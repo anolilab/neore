@@ -12,8 +12,8 @@ import { stripHiddenText } from "@neore/ai/utils";
 import type { Id } from "@neore/backend/dataModel";
 import { Button } from "@neore/ui/components/button";
 import { Textarea } from "@neore/ui/components/textarea";
+import { PaperPlaneTiltIcon } from "@phosphor-icons/react";
 import { useMutation } from "@tanstack/react-query";
-import { SendIcon } from "lucide-react";
 import type { FC, KeyboardEvent } from "react";
 import { useRef, useState } from "react";
 
@@ -230,7 +230,7 @@ const WorkerComposer: FC<WorkerComposerProps> = ({ archived, busy, className, fo
                         value={text}
                     />
                     <Button aria-label={t`Send`} disabled={!canSend} size="icon" type="submit">
-                        <SendIcon aria-hidden="true" />
+                        <PaperPlaneTiltIcon aria-hidden="true" />
                     </Button>
                 </div>
             </form>

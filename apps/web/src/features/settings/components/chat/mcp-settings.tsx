@@ -3,8 +3,8 @@
 import { useLingui } from "@lingui/react/macro";
 import { api } from "@neore/backend/api";
 import { urlCarriesLogin } from "@neore/backend/url-login";
+import { ArrowSquareOutIcon, PlusIcon } from "@phosphor-icons/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ExternalLink, Plus } from "lucide-react";
 import type { FC } from "react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
@@ -503,7 +503,7 @@ const MCPSettings: FC = () => {
                 actionLabel={
                     isAdding ? undefined : (
                         <>
-                            <Plus aria-hidden="true" className="mr-2 size-4" />
+                            <PlusIcon aria-hidden="true" className="mr-2 size-4" />
                             {t`Add Server`}
                         </>
                     )
@@ -519,7 +519,7 @@ const MCPSettings: FC = () => {
                         target="_blank"
                     >
                         {t`Learn more about MCP`}
-                        <ExternalLink aria-hidden="true" className="size-3" />
+                        <ArrowSquareOutIcon aria-hidden="true" className="size-3" />
                     </a>
                     <McpImportDialog servers={servers} />
                 </div>

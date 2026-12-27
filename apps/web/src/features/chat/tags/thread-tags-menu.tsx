@@ -11,7 +11,7 @@ import {
 } from "@neore/ui/components/responsive-dropdown-menu";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@neore/ui/components/tooltip";
 import cn from "@neore/ui/utils/cn";
-import { Settings2, Tag } from "lucide-react";
+import { SlidersHorizontalIcon, TagIcon } from "@phosphor-icons/react";
 import type { FC } from "react";
 
 import { showError } from "@/lib/toast";
@@ -62,7 +62,7 @@ export const ThreadTagsMenuItems: FC<Omit<ThreadTagsMenuProperties, "threadTitle
             )}
             <DropdownMenuSeparator />
             <DropdownMenuItem onClick={onManageTags}>
-                <Settings2 aria-hidden="true" className="h-3 w-3" />
+                <SlidersHorizontalIcon aria-hidden="true" className="h-3 w-3" />
                 {tags.length === 0 ? t`Create a tag…` : t`Manage tags…`}
             </DropdownMenuItem>
         </>
@@ -89,7 +89,7 @@ const ThreadTagsMenu: FC<ThreadTagsMenuProperties> = ({ onManageTags, tagIds, th
                                     size="icon-sm"
                                     variant="ghost"
                                 >
-                                    <Tag aria-hidden="true" className="h-3 w-3" />
+                                    <TagIcon aria-hidden="true" className="h-3 w-3" />
                                 </Button>
                             }
                         />

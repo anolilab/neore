@@ -1,4 +1,4 @@
-import { Check } from "lucide-react";
+import { CheckIcon } from "@phosphor-icons/react";
 import type { FC, ReactNode } from "react";
 
 /** The setup rows show on phones too: their small buttons get a full touch target there, and stay compact under a mouse. */
@@ -21,7 +21,7 @@ const SetupStepRow: FC<SetupStepRowProps> = ({ children, description, done = fal
     <li className="flex flex-wrap items-center gap-3">
         <div className="min-w-0 flex-1 basis-56">
             <p className="text-sm font-medium">
-                {done && <Check aria-hidden="true" className="mr-1 inline size-4" />}
+                {done && <CheckIcon aria-hidden="true" className="mr-1 inline size-4" />}
                 {title} <span className="text-muted-foreground font-normal">({statusLabel})</span>
             </p>
             <p className="text-muted-foreground text-xs">{description}</p>

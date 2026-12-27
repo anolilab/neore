@@ -2,7 +2,7 @@
 
 import { useLingui } from "@lingui/react/macro";
 import { Input } from "@neore/ui/components/input";
-import { ChevronDownIcon, ChevronUpIcon, XIcon } from "lucide-react";
+import { CaretDownIcon, CaretUpIcon, XIcon } from "@phosphor-icons/react";
 import type { ChangeEvent, FC, FormEvent, KeyboardEvent } from "react";
 import { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
@@ -224,10 +224,10 @@ const ThreadFindBar: FC = () => {
                 {status}
             </span>
             <TooltipIconButton disabled={matches.length === 0} onClick={() => step(-1)} tooltip={t`Previous match`} type="button">
-                <ChevronUpIcon aria-hidden="true" className="size-4" />
+                <CaretUpIcon aria-hidden="true" className="size-4" />
             </TooltipIconButton>
             <TooltipIconButton disabled={matches.length === 0} onClick={() => step(1)} tooltip={t`Next match`} type="button">
-                <ChevronDownIcon aria-hidden="true" className="size-4" />
+                <CaretDownIcon aria-hidden="true" className="size-4" />
             </TooltipIconButton>
             <TooltipIconButton onClick={close} tooltip={t`Close find`} type="button">
                 <XIcon aria-hidden="true" className="size-4" />

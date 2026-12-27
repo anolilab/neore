@@ -11,7 +11,19 @@ import getDataGridSelectColumn from "@neore/ui/components/data-grid/data-grid-se
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@neore/ui/components/responsive-dropdown-menu";
 import type { UseDataGridProps } from "@neore/ui/hooks/use-data-grid";
 import { useDataGrid } from "@neore/ui/hooks/use-data-grid";
-import { Braces, Check, Copy, Edit, History, MoreVertical, Play, Sparkles, Star, Trash2, X } from "lucide-react";
+import {
+    BracketsCurlyIcon,
+    CheckIcon,
+    ClockCounterClockwiseIcon,
+    CopyIcon,
+    DotsThreeVerticalIcon,
+    NotePencilIcon,
+    PlayIcon,
+    SparkleIcon,
+    StarIcon,
+    TrashIcon,
+    XIcon,
+} from "@phosphor-icons/react";
 import { useCallback, useMemo, useState } from "react";
 import { toast } from "sonner";
 
@@ -76,7 +88,7 @@ const PromptListView = ({ onDelete, onDeleteMany, onEdit, onOptimize, onToggleFa
                 cell: ({ row }) => {
                     const prompt = row.original;
 
-                    return prompt.isFavorite ? <Star className="fill-warning text-warning size-4" /> : null;
+                    return prompt.isFavorite ? <StarIcon className="text-warning size-4" weight="fill" /> : null;
                 },
                 enableResizing: false,
                 header: "",
@@ -91,7 +103,7 @@ const PromptListView = ({ onDelete, onDeleteMany, onEdit, onOptimize, onToggleFa
                     return (
                         <div className="flex items-center gap-2">
                             <span className="font-medium">{prompt.name}</span>
-                            {prompt.isFavorite && <Star className="fill-warning text-warning size-3" />}
+                            {prompt.isFavorite && <StarIcon className="text-warning size-3" weight="fill" />}
                         </div>
                     );
                 },
@@ -171,7 +183,7 @@ const PromptListView = ({ onDelete, onDeleteMany, onEdit, onOptimize, onToggleFa
 
                     return variables.length > 0 ? (
                         <Badge className="h-5 gap-1 px-1.5 text-[10px] font-normal" variant="outline">
-                            <Braces className="size-3" />
+                            <BracketsCurlyIcon className="size-3" />
                             {variables.length}
                         </Badge>
                     ) : null;
@@ -190,40 +202,40 @@ const PromptListView = ({ onDelete, onDeleteMany, onEdit, onOptimize, onToggleFa
                             <DropdownMenuTrigger
                                 render={
                                     <Button aria-label={t`More actions for ${prompt.name}`} size="icon-sm" variant="ghost">
-                                        <MoreVertical aria-hidden="true" className="size-4" />
+                                        <DotsThreeVerticalIcon aria-hidden="true" className="size-4" />
                                     </Button>
                                 }
                             />
                             <DropdownMenuContent align="end">
                                 <DropdownMenuItem onClick={() => onUsePrompt(prompt)}>
-                                    <Play className="mr-2 size-4" />
+                                    <PlayIcon className="mr-2 size-4" />
                                     {t`Use Prompt`}
                                 </DropdownMenuItem>
                                 <DropdownMenuItem onClick={() => handleCopy(prompt)}>
-                                    {copiedId === prompt._id ? <Check className="mr-2 size-4" /> : <Copy className="mr-2 size-4" />}
+                                    {copiedId === prompt._id ? <CheckIcon className="mr-2 size-4" /> : <CopyIcon className="mr-2 size-4" />}
                                     {t`Copy to Clipboard`}
                                 </DropdownMenuItem>
                                 <DropdownMenuSeparator />
                                 <DropdownMenuItem onClick={() => onOptimize(prompt)}>
-                                    <Sparkles className="mr-2 size-4" />
+                                    <SparkleIcon className="mr-2 size-4" />
                                     {t`Optimize with AI`}
                                 </DropdownMenuItem>
                                 <DropdownMenuItem onClick={() => onViewHistory(prompt)}>
-                                    <History className="mr-2 size-4" />
+                                    <ClockCounterClockwiseIcon className="mr-2 size-4" />
                                     {t`View History`}
                                 </DropdownMenuItem>
                                 <DropdownMenuSeparator />
                                 <DropdownMenuItem onClick={() => onEdit(prompt)}>
-                                    <Edit className="mr-2 size-4" />
+                                    <NotePencilIcon className="mr-2 size-4" />
                                     {t`Edit`}
                                 </DropdownMenuItem>
                                 <DropdownMenuItem onClick={() => onToggleFavorite(prompt._id)}>
-                                    <Star className={`mr-2 size-4 ${prompt.isFavorite ? "fill-current" : ""}`} />
+                                    <StarIcon className="mr-2 size-4" weight={prompt.isFavorite ? "fill" : "regular"} />
                                     {prompt.isFavorite ? t`Remove from Favorites` : t`Add to Favorites`}
                                 </DropdownMenuItem>
                                 <DropdownMenuSeparator />
                                 <DropdownMenuItem className="text-destructive" onClick={() => setPromptToDelete(prompt)}>
-                                    <Trash2 className="mr-2 size-4" />
+                                    <TrashIcon className="mr-2 size-4" />
                                     {t`Delete`}
                                 </DropdownMenuItem>
                             </DropdownMenuContent>
@@ -284,11 +296,11 @@ const PromptListView = ({ onDelete, onDeleteMany, onEdit, onOptimize, onToggleFa
                     </div>
                     <div className="flex items-center gap-2">
                         <Button onClick={handleDeleteSelected} size="sm" variant="destructive">
-                            <Trash2 className="mr-2 size-4" />
+                            <TrashIcon className="mr-2 size-4" />
                             {t`Delete Selected`}
                         </Button>
                         <Button onClick={handleClearSelection} size="sm" variant="ghost">
-                            <X className="mr-2 size-4" />
+                            <XIcon className="mr-2 size-4" />
                             {t`Clear Selection`}
                         </Button>
                     </div>

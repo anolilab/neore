@@ -1,7 +1,7 @@
 "use client";
 
 import { useLingui } from "@lingui/react/macro";
-import { ListTodoIcon, Loader2Icon } from "lucide-react";
+import { CircleNotchIcon, ListChecksIcon } from "@phosphor-icons/react";
 import type { FC } from "react";
 import { use } from "react";
 
@@ -53,9 +53,9 @@ const ComposerAddToTask: FC<{ projectId: string | undefined; ready: boolean }> =
             type="button"
         >
             {reading ? (
-                <Loader2Icon aria-hidden="true" className="size-3.5 shrink-0 animate-spin" />
+                <CircleNotchIcon aria-hidden="true" className="size-3.5 shrink-0 animate-spin" />
             ) : (
-                <ListTodoIcon aria-hidden="true" className="size-3.5 shrink-0" />
+                <ListChecksIcon aria-hidden="true" className="size-3.5 shrink-0" />
             )}
             {t`Add to task`}
         </button>

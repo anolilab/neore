@@ -2,7 +2,7 @@ import { useLingui } from "@lingui/react/macro";
 import type { ConnectorStatePart } from "@neore/backend/agent/connector-state-shape";
 import { connectorStateKey } from "@neore/backend/agent/connector-state-shape";
 import { Button } from "@neore/ui/components/button";
-import { BanIcon, CheckIcon } from "lucide-react";
+import { CheckIcon, ProhibitIcon } from "@phosphor-icons/react";
 import type { FC } from "react";
 
 import { useAuthSession } from "@/features/auth/hooks/use-auth-session";
@@ -46,7 +46,7 @@ const ConnectorStateCard: FC<ConnectorStateCardProps> = ({ parts, replyUserId })
                 if (chat.available && chat.isOff(slug, source)) {
                     return (
                         <div className="flex flex-wrap items-center gap-2" key={key}>
-                            <BanIcon aria-hidden="true" className="size-4 shrink-0" />
+                            <ProhibitIcon aria-hidden="true" className="size-4 shrink-0" />
                             <span>{t`${name} is turned off for this chat`}</span>
                             <Button
                                 aria-label={t`Turn ${name} back on for this chat`}

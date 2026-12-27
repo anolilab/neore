@@ -11,7 +11,7 @@ import {
     DropdownMenuSeparator,
     DropdownMenuTrigger,
 } from "@neore/ui/components/responsive-dropdown-menu";
-import { ChevronsUpDown, LogInIcon, PlusCircleIcon, SettingsIcon } from "lucide-react";
+import { CaretUpDownIcon, GearSixIcon, PlusCircleIcon, SignInIcon } from "@phosphor-icons/react";
 import type { FC } from "react";
 import { useCallback, useState } from "react";
 
@@ -161,7 +161,7 @@ const OrgSwitcher: FC<OrgSwitcherProps> = ({
                 {triggerAvatar}
             </span>
             {size === "icon" ? <span className="sr-only">{triggerLabel}</span> : <span className="min-w-0 truncate text-xs font-medium">{triggerLabel}</span>}
-            {size === "icon" ? null : <ChevronsUpDown aria-hidden="true" className="ml-auto size-3.5 shrink-0 opacity-40" />}
+            {size === "icon" ? null : <CaretUpDownIcon aria-hidden="true" className="ml-auto size-3.5 shrink-0 opacity-40" />}
         </div>
     );
 
@@ -206,7 +206,7 @@ const OrgSwitcher: FC<OrgSwitcherProps> = ({
                                     role="menuitem"
                                     type="button"
                                 >
-                                    <SettingsIcon aria-hidden="true" className="size-3.5" />
+                                    <GearSixIcon aria-hidden="true" className="size-3.5" />
                                 </button>
                             ) : null}
                         </div>
@@ -222,7 +222,7 @@ const OrgSwitcher: FC<OrgSwitcherProps> = ({
                                 <UserAvatar user={currentUser} />
                             ) : (
                                 <div aria-hidden="true" className="bg-muted flex size-5 items-center justify-center rounded-full">
-                                    <LogInIcon className="text-muted-foreground size-3" />
+                                    <SignInIcon className="text-muted-foreground size-3" />
                                 </div>
                             )}
                             <span>{t`Personal`}</span>
@@ -256,7 +256,7 @@ const OrgSwitcher: FC<OrgSwitcherProps> = ({
                     ) : null}
                     {onOpenSettings && !currentUser ? (
                         <DropdownMenuItem onClick={handleOpenSettings}>
-                            <SettingsIcon aria-hidden="true" className="text-muted-foreground size-4" />
+                            <GearSixIcon aria-hidden="true" className="text-muted-foreground size-4" />
                             <span>{t`Settings`}</span>
                         </DropdownMenuItem>
                     ) : null}

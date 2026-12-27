@@ -11,7 +11,17 @@ import { Button } from "@neore/ui/components/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@neore/ui/components/responsive-dropdown-menu";
 import { Skeleton } from "@neore/ui/components/skeleton";
 import useFocusTrap from "@neore/ui/hooks/use-focus-trap";
-import { ChevronLeft, ChevronRight, Download, FileText, Pencil, Presentation, SkipBack, SkipForward, X } from "lucide-react";
+import {
+    CaretLeftIcon,
+    CaretRightIcon,
+    DownloadSimpleIcon,
+    FileTextIcon,
+    PencilSimpleIcon,
+    PresentationIcon,
+    SkipBackIcon,
+    SkipForwardIcon,
+    XIcon,
+} from "@phosphor-icons/react";
 import React, { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 
 import { createSlideHtml, SLIDE_HEIGHT, SLIDE_WIDTH } from "../lib/slide-html-template";
@@ -286,7 +296,7 @@ const FullScreenPresentationViewer = ({
                 <div className="flex items-center justify-between p-4">
                     <div className="flex items-center gap-3">
                         <div className="surface-well relative flex-shrink-0 rounded-lg p-2">
-                            <Presentation className="text-muted-foreground h-5 w-5" />
+                            <PresentationIcon className="text-muted-foreground h-5 w-5" />
                         </div>
 
                         {(presentationTitle || totalSlides > 0) && (
@@ -305,7 +315,7 @@ const FullScreenPresentationViewer = ({
                         {/* Edit slide button */}
                         {currentSlideData && (
                             <Button className="h-8 w-8 p-0" onClick={() => setIsEditDialogOpen(true)} size="sm" title={t`Edit current slide`} variant="ghost">
-                                <Pencil className="h-3.5 w-3.5" />
+                                <PencilSimpleIcon className="h-3.5 w-3.5" />
                             </Button>
                         )}
 
@@ -315,17 +325,17 @@ const FullScreenPresentationViewer = ({
                                 <DropdownMenuTrigger
                                     render={
                                         <Button className="h-8 w-8 p-0" disabled={isDownloading} size="sm" title={t`Export presentation`} variant="ghost">
-                                            <Download className="h-3.5 w-3.5" />
+                                            <DownloadSimpleIcon className="h-3.5 w-3.5" />
                                         </Button>
                                     }
                                 />
                                 <DropdownMenuContent align="end" className="w-32">
                                     <DropdownMenuItem className="cursor-pointer" disabled={isDownloading} onClick={() => handleDownload("pdf")}>
-                                        <FileText className="mr-2 h-4 w-4" />
+                                        <FileTextIcon className="mr-2 h-4 w-4" />
                                         PDF
                                     </DropdownMenuItem>
                                     <DropdownMenuItem className="cursor-pointer" disabled={isDownloading} onClick={() => handleDownload("pptx")}>
-                                        <Presentation className="mr-2 h-4 w-4" />
+                                        <PresentationIcon className="mr-2 h-4 w-4" />
                                         PPTX
                                     </DropdownMenuItem>
                                 </DropdownMenuContent>
@@ -334,7 +344,7 @@ const FullScreenPresentationViewer = ({
 
                         {/* Close button */}
                         <Button className="h-8 w-8 p-0" onClick={onClose} size="sm" title={t`Close full screen`} variant="ghost">
-                            <X className="h-3.5 w-3.5" />
+                            <XIcon className="h-3.5 w-3.5" />
                         </Button>
                     </div>
                 </div>
@@ -380,7 +390,7 @@ const FullScreenPresentationViewer = ({
                                     size="sm"
                                     variant="ghost"
                                 >
-                                    <SkipBack className="h-3.5 w-3.5" />
+                                    <SkipBackIcon className="h-3.5 w-3.5" />
                                 </Button>
 
                                 <Button
@@ -391,7 +401,7 @@ const FullScreenPresentationViewer = ({
                                     size="sm"
                                     variant="ghost"
                                 >
-                                    <ChevronLeft className="h-4 w-4" />
+                                    <CaretLeftIcon className="h-4 w-4" />
                                 </Button>
                             </div>
 
@@ -423,7 +433,7 @@ const FullScreenPresentationViewer = ({
                                     size="sm"
                                     variant="ghost"
                                 >
-                                    <ChevronRight className="h-4 w-4" />
+                                    <CaretRightIcon className="h-4 w-4" />
                                 </Button>
 
                                 <Button
@@ -434,7 +444,7 @@ const FullScreenPresentationViewer = ({
                                     size="sm"
                                     variant="ghost"
                                 >
-                                    <SkipForward className="h-3.5 w-3.5" />
+                                    <SkipForwardIcon className="h-3.5 w-3.5" />
                                 </Button>
                             </div>
                         </div>

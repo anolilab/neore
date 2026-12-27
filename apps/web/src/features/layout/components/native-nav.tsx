@@ -2,8 +2,8 @@
 
 import { useLingui } from "@lingui/react/macro";
 import { Button } from "@neore/ui/components/button";
+import { ArrowLeftIcon, ArrowRightIcon } from "@phosphor-icons/react";
 import { useCanGoBack, useRouter } from "@tanstack/react-router";
-import { ArrowLeft, ArrowRight } from "lucide-react";
 import type { FC } from "react";
 
 /**
@@ -26,7 +26,7 @@ const NativeNav: FC = () => {
                 size="icon-sm"
                 variant="ghost"
             >
-                <ArrowLeft aria-hidden="true" className="size-4" />
+                <ArrowLeftIcon aria-hidden="true" className="size-4" />
             </Button>
             {/* The history cannot say whether there is a page ahead, so Forward stays enabled and does nothing at the end. */}
             <Button
@@ -36,7 +36,7 @@ const NativeNav: FC = () => {
                 size="icon-sm"
                 variant="ghost"
             >
-                <ArrowRight aria-hidden="true" className="size-4" />
+                <ArrowRightIcon aria-hidden="true" className="size-4" />
             </Button>
         </div>
     );

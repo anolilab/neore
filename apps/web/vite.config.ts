@@ -20,6 +20,7 @@ import { ViteImageOptimizer } from "vite-plugin-image-optimizer";
 import svgr from "vite-plugin-svgr";
 import wasm from "vite-plugin-wasm";
 
+import phosphorWeights from "../../packages/ui/phosphor-weights";
 import reactCompilerOptions from "./react-compiler-options";
 
 // Manual groups hold ONLY what every page loads anyway, for cache stability.
@@ -41,6 +42,8 @@ import reactCompilerOptions from "./react-compiler-options";
 // with `vite build --manifest`).
 const REACT_CHUNK_RE = /\/node_modules\/(react|react-dom|react-compiler-runtime|scheduler|use-sync-external-store)\//;
 const TANSTACK_CHUNK_RE = /\/node_modules\/@tanstack\/(react-query|react-router)\//;
+/** What every icon is drawn with. In the entry chunk it made each chunk with an icon import the entry, and the entry swallowed the small shared ones. */
+const ICON_BASE_CHUNK_RE = /\/node_modules\/@phosphor-icons\/react\/dist\/lib\//;
 const LUNORA_CHUNK_RE = /\/node_modules\/@lunora\//;
 
 /** A module the Lingui macro has to lower before the React Compiler reads it. */
@@ -96,6 +99,11 @@ export default defineConfig(async ({ mode }) => {
                                 test: REACT_CHUNK_RE,
                             },
                             {
+                                name: "vendor-icon-base",
+                                priority: 98,
+                                test: ICON_BASE_CHUNK_RE,
+                            },
+                            {
                                 name: "vendor-tanstack",
                                 priority: 99,
                                 test: TANSTACK_CHUNK_RE,
@@ -136,7 +144,7 @@ export default defineConfig(async ({ mode }) => {
                 "@tanstack/react-query",
                 "@tanstack/react-router",
                 "zustand",
-                "lucide-react",
+                "@phosphor-icons/react",
                 "motion/react",
                 "date-fns",
                 "zod",
@@ -186,6 +194,7 @@ export default defineConfig(async ({ mode }) => {
             // Enables ESM `import * as wasm from "*.wasm"` syntax used by
             // wasm-pack output (e.g. @silvia-odwyer/photon).
             wasm(),
+            phosphorWeights(),
             mswServiceWorker(),
             mdxPlugin(sourceConfig, { updateViteConfig: false }),
             purgePolyfills.vite({}),
@@ -351,8 +360,7 @@ export default defineConfig(async ({ mode }) => {
                     "react-dom/server",
                     "react/jsx-runtime",
                     "zod",
-                    "lucide-react",
-                    "lucide-react/dynamic",
+                    "@phosphor-icons/react",
                     "@tanstack/react-form",
                     "@tanstack/react-virtual",
                     "@tanstack/react-router",

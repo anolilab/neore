@@ -8,7 +8,7 @@ import { Badge } from "@neore/ui/components/badge";
 import { Button } from "@neore/ui/components/button";
 import { Skeleton } from "@neore/ui/components/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@neore/ui/components/tabs";
-import { ExternalLink } from "lucide-react";
+import { ArrowSquareOutIcon } from "@phosphor-icons/react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import { safeExternalUrl } from "../lib/format";
@@ -290,7 +290,7 @@ const PullRequestView = ({
                             target="_blank"
                         >
                             {t`Open on ${host.label}`}
-                            <ExternalLink aria-hidden className="size-3" />
+                            <ArrowSquareOutIcon aria-hidden className="size-3" />
                         </a>
                     )}
                     {detail.state === "open" && !detail.draft && (

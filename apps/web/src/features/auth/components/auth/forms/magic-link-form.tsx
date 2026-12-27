@@ -6,10 +6,10 @@ import { useAppForm } from "@neore/ui/components/form";
 import { Input } from "@neore/ui/components/input";
 import useIsHydrated from "@neore/ui/hooks/use-hydrated";
 import cn from "@neore/ui/utils/cn";
+import { CircleNotchIcon } from "@phosphor-icons/react";
 import { useStore } from "@tanstack/react-form";
 import { useSearch } from "@tanstack/react-router";
 import type { BetterFetchOption } from "better-auth/react";
-import { Loader2 } from "lucide-react";
 import { useEffect } from "react";
 import * as z from "zod";
 
@@ -142,7 +142,7 @@ const MagicLinkForm = ({
                 <form.Subscribe selector={(state) => ({ canSubmit: state.canSubmit, isSubmitting: state.isSubmitting }) as unknown as typeof state}>
                     {({ canSubmit, isSubmitting: isSubmittingState }) => (
                         <Button className={cn("w-full", classNames?.button, classNames?.primaryButton)} disabled={!canSubmit || isSubmitting} type="submit">
-                            {isSubmittingState || isSubmitting ? <Loader2 className="animate-spin" /> : t`Send Magic Link`}
+                            {isSubmittingState || isSubmitting ? <CircleNotchIcon className="animate-spin" /> : t`Send Magic Link`}
                         </Button>
                     )}
                 </form.Subscribe>

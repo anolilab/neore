@@ -11,9 +11,9 @@ import type { Id } from "@neore/backend/dataModel";
 import { useUnlockProof } from "@neore/client-runtime";
 import { Badge } from "@neore/ui/components/badge";
 import { Button } from "@neore/ui/components/button";
+import { CaretDownIcon, CaretRightIcon, RobotIcon, SquareIcon } from "@phosphor-icons/react";
 import { skipToken, useMutation, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { Bot, ChevronDownIcon, ChevronRightIcon, SquareIcon } from "lucide-react";
 import type { FC, RefObject } from "react";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 
@@ -99,7 +99,7 @@ const RunLine: FC<RunLineProps> = ({ onStopped, openChatLinkProps, rootThreadId,
 
     return (
         <div className="flex items-center gap-2 rounded-md border px-3 py-2 text-sm" ref={lineRef} tabIndex={-1}>
-            <Bot aria-hidden="true" className="text-muted-foreground size-4 shrink-0" />
+            <RobotIcon aria-hidden="true" className="text-muted-foreground size-4 shrink-0" />
             {childThreadId === null ? (
                 <span className="min-w-0 flex-1 truncate">{name}</span>
             ) : (
@@ -219,7 +219,7 @@ const SubAgentsPanel: FC<{ className?: string; threadId: string | undefined }> =
                 type="button"
                 variant="ghost"
             >
-                {isOpen ? <ChevronDownIcon aria-hidden="true" className="size-3.5" /> : <ChevronRightIcon aria-hidden="true" className="size-3.5" />}
+                {isOpen ? <CaretDownIcon aria-hidden="true" className="size-3.5" /> : <CaretRightIcon aria-hidden="true" className="size-3.5" />}
                 {t`Sub-agents`}
                 <span aria-hidden="true">{activeLabel}</span>
             </Button>

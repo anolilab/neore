@@ -1,9 +1,9 @@
 import { Plural, useLingui } from "@lingui/react/macro";
 import { ScrollArea } from "@neore/ui/components/scroll-area";
+import { FlowArrowIcon, GlobeIcon, PlusIcon } from "@phosphor-icons/react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { Button } from "@ui/components/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@ui/components/card";
-import { Globe, Plus, Workflow } from "lucide-react";
 
 import RouteErrorBoundary from "@/components/error-boundaries/route-error-boundary";
 import { useCreateWorkflow, useWorkflows } from "@/features/workflow";
@@ -43,12 +43,12 @@ const WorkflowListPage = () => {
                         <div className="flex items-center gap-2">
                             <Link to="/workflow/gallery">
                                 <Button variant="outline">
-                                    <Globe className="mr-2 size-4" />
+                                    <GlobeIcon className="mr-2 size-4" />
                                     {t`Community Gallery`}
                                 </Button>
                             </Link>
                             <Button disabled={createWorkflow.isPending} onClick={handleCreateWorkflow}>
-                                <Plus className="mr-2 size-4" />
+                                <PlusIcon className="mr-2 size-4" />
                                 {createWorkflow.isPending ? t`Creating...` : t`New Workflow`}
                             </Button>
                         </div>
@@ -57,12 +57,12 @@ const WorkflowListPage = () => {
                     {workflows.length === 0 ? (
                         <div className="surface-raised flex flex-col items-center justify-center rounded-xl px-6 py-16 text-center">
                             <div aria-hidden="true" className="surface-well text-muted-foreground mb-4 flex size-12 items-center justify-center rounded-xl">
-                                <Workflow className="size-6" />
+                                <FlowArrowIcon className="size-6" />
                             </div>
                             <h2 className="mb-1 text-[15px] font-semibold">{t`No workflows yet`}</h2>
                             <p className="text-muted-foreground mb-4 max-w-sm text-sm text-pretty">{t`Create your first workflow to automate AI tasks visually.`}</p>
                             <Button disabled={createWorkflow.isPending} onClick={handleCreateWorkflow}>
-                                <Plus className="mr-2 size-4" />
+                                <PlusIcon className="mr-2 size-4" />
                                 {t`Create Workflow`}
                             </Button>
                         </div>
@@ -80,7 +80,7 @@ const WorkflowListPage = () => {
                                                         color: workflow.color ?? "var(--muted-foreground)",
                                                     }}
                                                 >
-                                                    <Workflow className="size-4" />
+                                                    <FlowArrowIcon className="size-4" />
                                                 </div>
                                                 <span className="truncate">{workflow.title}</span>
                                             </CardTitle>

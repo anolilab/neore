@@ -3,7 +3,7 @@
 import { useLingui } from "@lingui/react/macro";
 import { Button } from "@neore/ui/components/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@neore/ui/components/responsive-dropdown-menu";
-import { Trash2Icon, UploadCloudIcon } from "lucide-react";
+import { CloudArrowUpIcon, TrashIcon } from "@phosphor-icons/react";
 import { useRef, useState } from "react";
 
 import type { SettingsCardClassNames, SettingsCardProperties } from "@/components/settings/settings-card";
@@ -145,12 +145,12 @@ const OrganizationLogoForm = ({ className, classNames, ...properties }: Organiza
 
                             <DropdownMenuContent align="end">
                                 <DropdownMenuItem disabled={loading || !hasPermission?.success} onClick={openFileDialog}>
-                                    <UploadCloudIcon />
+                                    <CloudArrowUpIcon />
                                     {t`Upload Logo`}
                                 </DropdownMenuItem>
                                 {activeOrganization?.logo && (
                                     <DropdownMenuItem disabled={loading || !hasPermission?.success} onClick={handleDeleteLogo} variant="destructive">
-                                        <Trash2Icon />
+                                        <TrashIcon />
                                         {t`Delete Logo`}
                                     </DropdownMenuItem>
                                 )}

@@ -1,6 +1,7 @@
 "use client";
 
 import { useLingui } from "@lingui/react/macro";
+import { CheckIcon, XIcon } from "@phosphor-icons/react";
 import type { RowData } from "@tanstack/react-table";
 import { Badge } from "@ui/components/badge";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList, CommandSeparator } from "@ui/components/command";
@@ -10,7 +11,6 @@ import { useBadgeOverflow } from "@ui/hooks/use-badge-overflow";
 import { getCellKey, getLineCount, overlapAnchor } from "@ui/lib/data-grid";
 import type { DataGridCellProps } from "@ui/types/data-grid";
 import cn from "@ui/utils/cn";
-import { Check, X } from "lucide-react";
 import * as React from "react";
 
 export const MultiSelectCell = <TData extends RowData>({
@@ -206,7 +206,7 @@ export const MultiSelectCell = <TData extends RowData>({
                                                     }}
                                                     type="button"
                                                 >
-                                                    <X className="size-3" />
+                                                    <XIcon className="size-3" />
                                                 </button>
                                             </Badge>
                                         );
@@ -234,7 +234,7 @@ export const MultiSelectCell = <TData extends RowData>({
                                                             isOptionSelected ? "bg-primary text-primary-foreground" : "opacity-50 [&_svg]:invisible",
                                                         )}
                                                     >
-                                                        <Check className="size-3" />
+                                                        <CheckIcon className="size-3" />
                                                     </div>
                                                     <span>{option.label}</span>
                                                 </CommandItem>

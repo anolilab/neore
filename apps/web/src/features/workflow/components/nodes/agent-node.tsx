@@ -1,11 +1,11 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import type { AgentStepTool } from "@neore/backend/workflow/agent-step-shape";
 import { AGENT_STEP_TOOLS, toolsOfStep } from "@neore/backend/workflow/agent-step-shape";
+import { RobotIcon } from "@phosphor-icons/react";
 import { Checkbox } from "@ui/components/checkbox";
 import { Label } from "@ui/components/label";
 import { Switch } from "@ui/components/switch";
 import type { Node, NodeProps } from "@xyflow/react";
-import { Bot } from "lucide-react";
 import { memo } from "react";
 
 import { ModelPicker } from "@/components/model-picker";
@@ -35,7 +35,7 @@ const AgentNodeComponent = (props: NodeProps<Node<AgentNodeData>>) => {
     };
 
     return (
-        <BaseNode {...props} color={config.color} icon={<Bot className="size-4" />} inputs={config.handles.inputs} outputs={config.handles.outputs}>
+        <BaseNode {...props} color={config.color} icon={<RobotIcon className="size-4" />} inputs={config.handles.inputs} outputs={config.handles.outputs}>
             <div className="space-y-3">
                 <PlaceholderField
                     label={<Trans>Instructions</Trans>}

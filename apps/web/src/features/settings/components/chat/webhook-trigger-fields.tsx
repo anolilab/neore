@@ -9,7 +9,7 @@ import { Button } from "@neore/ui/components/button";
 import { Input } from "@neore/ui/components/input";
 import { Label } from "@neore/ui/components/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@neore/ui/components/select";
-import { Plus, X } from "lucide-react";
+import { PlusIcon, XIcon } from "@phosphor-icons/react";
 import type { FC } from "react";
 import { useId } from "react";
 
@@ -159,7 +159,7 @@ const PayloadFiltersEditor: FC<{ filters: PayloadFilterRow[]; onChange: (filters
                         type="button"
                         variant="ghost"
                     >
-                        <X aria-hidden="true" className="size-4" />
+                        <XIcon aria-hidden="true" className="size-4" />
                     </Button>
                 </div>
             ))}
@@ -170,7 +170,7 @@ const PayloadFiltersEditor: FC<{ filters: PayloadFilterRow[]; onChange: (filters
                 type="button"
                 variant="outline"
             >
-                <Plus aria-hidden="true" className="mr-1.5 size-3" />
+                <PlusIcon aria-hidden="true" className="mr-1.5 size-3" />
                 {t`Add filter`}
             </Button>
         </div>

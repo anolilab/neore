@@ -10,8 +10,8 @@ import {
     DropdownMenuSeparator,
     DropdownMenuTrigger,
 } from "@neore/ui/components/dropdown-menu";
+import { BookOpenIcon, CaretDownIcon } from "@phosphor-icons/react";
 import { skipToken, useQuery } from "@tanstack/react-query";
-import { BookOpen, ChevronDown } from "lucide-react";
 import type { FC } from "react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -53,9 +53,9 @@ const ApplyPresetMenu: FC<ApplyPresetMenuProps> = ({ disabled, modelId, onApply 
                 disabled={disabled}
                 render={
                     <Button size="sm" type="button" variant="outline">
-                        <BookOpen aria-hidden="true" className="mr-1.5 size-3.5" />
+                        <BookOpenIcon aria-hidden="true" className="mr-1.5 size-3.5" />
                         {t`Load preset`}
-                        <ChevronDown aria-hidden="true" className="ml-1 size-3" />
+                        <CaretDownIcon aria-hidden="true" className="ml-1 size-3" />
                     </Button>
                 }
             />

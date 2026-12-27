@@ -2,7 +2,7 @@ import { plural } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
 import { REMOVED_SERVER_TOOL_NAME } from "@neore/ai/utils";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@neore/ui/components/collapsible";
-import { ChevronDown, ChevronRight, Wrench } from "lucide-react";
+import { CaretDownIcon, CaretRightIcon, WrenchIcon } from "@phosphor-icons/react";
 import type { FC, ReactNode } from "react";
 import { useState } from "react";
 
@@ -32,7 +32,7 @@ const ToolGroup: FC<{ children: ReactNode; group: ToolGroupSegment }> = ({ child
     const namesText = secondName ? t`${firstName}, ${secondName}` : firstName;
     const tail = more > 0 ? t`${namesText}, +${more} more` : namesText;
     const summary = t({ message: plural(total, { one: `Used # tool · ${tail}`, other: `Used # tools · ${tail}` }) });
-    const Chevron = open ? ChevronDown : ChevronRight;
+    const Chevron = open ? CaretDownIcon : CaretRightIcon;
 
     return (
         <Collapsible className="mb-4" onOpenChange={setOpen} open={open}>
@@ -41,7 +41,7 @@ const ToolGroup: FC<{ children: ReactNode; group: ToolGroupSegment }> = ({ child
                 data-testid="tool-group-trigger"
             >
                 <Chevron aria-hidden="true" className="size-4 shrink-0" />
-                <Wrench aria-hidden="true" className="size-4 shrink-0" />
+                <WrenchIcon aria-hidden="true" className="size-4 shrink-0" />
                 <span className="min-w-0 truncate">{summary}</span>
             </CollapsibleTrigger>
             <CollapsibleContent>

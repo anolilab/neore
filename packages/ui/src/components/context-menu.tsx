@@ -1,6 +1,6 @@
 import { ContextMenu as ContextMenuPrimitive } from "@base-ui/react/context-menu";
+import { CaretRightIcon, CheckIcon } from "@phosphor-icons/react";
 import cn from "@ui/utils/cn";
-import { CheckIcon, ChevronRightIcon } from "lucide-react";
 import * as React from "react";
 
 const ContextMenu = ({ ...props }: ContextMenuPrimitive.Root.Props) => <ContextMenuPrimitive.Root data-slot="context-menu" {...props} />;
@@ -91,7 +91,7 @@ const ContextMenuSubTrigger = ({
         {...props}
     >
         {children}
-        <ChevronRightIcon className="ml-auto" />
+        <CaretRightIcon className="ml-auto" />
     </ContextMenuPrimitive.SubmenuTrigger>
 );
 

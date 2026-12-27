@@ -17,6 +17,8 @@ const ROOTS = [
 const SOURCE_FILE_RE = /\.tsx?$/;
 const TEST_FILE_RE = /\.(?:test|spec)\.tsx?$/;
 const LUCIDE_NAMESPACE_IMPORT_RE = /import \* as \w+ from "lucide-react"/;
+const LUCIDE_IMPORT_RE = /from "lucide-react/;
+const UNSHIPPED_ICON_WEIGHT_RE = /weight(?:=|: |=\{)"(?:bold|duotone|light|thin)"/;
 const JSPDF_STATIC_IMPORT_RE = /^import [^;]*from "jspdf";/m;
 const LOBEHUB_BARREL_VALUE_IMPORT_RE = /^import (?!type )[^;]*from "@lobehub\/icons";/m;
 /** A route's `head` and `beforeLoad` stay in the entry chunk, so a value taken from a marketing page module keeps that page, its footer and all they import in the first load. */
@@ -49,6 +51,19 @@ const offenders = (pattern: RegExp): string[] => {
 describe("bundle guards", () => {
     it("never imports lucide-react as a namespace (keeps all ~1,600 icons), outside the lazily loaded icon map", () => {
         expect(offenders(LUCIDE_NAMESPACE_IMPORT_RE)).toStrictEqual([LUCIDE_ICON_MAP]);
+    });
+
+    it("takes icons from @phosphor-icons/react: only the ones people pick for a project or a collection are still Lucide's", () => {
+        expect(offenders(LUCIDE_IMPORT_RE)).toStrictEqual([
+            "packages/ui/src/components/icon-picker.tsx",
+            "packages/ui/src/components/lucide-icon-by-name.tsx",
+            "packages/ui/src/components/lucide-icon-loader.tsx",
+            LUCIDE_ICON_MAP,
+        ]);
+    });
+
+    it("never asks for an icon weight a build leaves out: the icon would be empty (`packages/ui/phosphor-weights.ts`)", () => {
+        expect(offenders(UNSHIPPED_ICON_WEIGHT_RE)).toStrictEqual([]);
     });
 
     it("never imports the icon map statically (it must stay its own lazy chunk)", () => {

@@ -3,7 +3,7 @@
 import { Plural, Trans, useLingui } from "@lingui/react/macro";
 import { Button } from "@neore/ui/components/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogPanel, DialogTitle } from "@neore/ui/components/dialog";
-import { FileDiffIcon, MessageSquarePlusIcon } from "lucide-react";
+import { ChatCircleDotsIcon, GitDiffIcon } from "@phosphor-icons/react";
 import type { FC } from "react";
 import { useEffect, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
@@ -98,7 +98,7 @@ const HostChanges: FC<HostChangesProps> = ({ changes, messageId, replyId, thread
                         type="button"
                         variant="outline"
                     >
-                        <FileDiffIcon aria-hidden="true" className="size-4" />
+                        <GitDiffIcon aria-hidden="true" className="size-4" />
                         <Trans>Open diff</Trans>
                     </Button>
                 )}
@@ -139,7 +139,7 @@ const HostChanges: FC<HostChangesProps> = ({ changes, messageId, replyId, thread
                                         type="button"
                                         variant="ghost"
                                     >
-                                        <MessageSquarePlusIcon aria-hidden="true" className="size-4" />
+                                        <ChatCircleDotsIcon aria-hidden="true" className="size-4" />
                                     </Button>
                                 )}
                             </span>

@@ -1,6 +1,6 @@
 import { useLingui } from "@lingui/react/macro";
 import { Button } from "@neore/ui/components/button";
-import { AlertTriangle, RefreshCw } from "lucide-react";
+import { ArrowsClockwiseIcon, WarningIcon } from "@phosphor-icons/react";
 import type { FC } from "react";
 
 import { ErrorUtilities } from "@/lib/errors";
@@ -17,13 +17,13 @@ const SettingsTabError: FC<{ error: Error; onRetry: () => void }> = ({ error, on
 
     return (
         <div className="flex h-64 flex-col items-center justify-center gap-4 p-6 text-center">
-            <AlertTriangle className="text-destructive h-8 w-8" />
+            <WarningIcon className="text-destructive h-8 w-8" />
             <div role="alert">
                 <p className="font-medium">{t`Something went wrong`}</p>
                 <p className="text-muted-foreground mt-1 text-sm">{userMessage}</p>
             </div>
             <Button onClick={onRetry} size="sm" variant="outline">
-                <RefreshCw className="mr-2 h-4 w-4" />
+                <ArrowsClockwiseIcon className="mr-2 h-4 w-4" />
                 {t`Try Again`}
             </Button>
             {chunkFailed ? (

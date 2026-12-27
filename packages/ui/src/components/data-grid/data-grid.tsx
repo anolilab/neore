@@ -1,6 +1,7 @@
 "use client";
 
 import { useLingui } from "@lingui/react/macro";
+import { PlusIcon } from "@phosphor-icons/react";
 import type { RowData } from "@tanstack/react-table";
 import DataGridColumnHeader from "@ui/components/data-grid/data-grid-column-header";
 import DataGridContextMenu from "@ui/components/data-grid/data-grid-context-menu";
@@ -12,7 +13,6 @@ import type { useDataGrid } from "@ui/hooks/use-data-grid";
 import { flexRender, getCommonPinningStyles } from "@ui/lib/data-grid";
 import type { Direction } from "@ui/types/data-grid";
 import cn from "@ui/utils/cn";
-import { Plus } from "lucide-react";
 import * as React from "react";
 
 const EMPTY_CELL_SELECTION_SET = new Set<string>();
@@ -214,7 +214,7 @@ const DataGrid = <TData extends RowData>({
                                 tabIndex={0}
                             >
                                 <div className="text-muted-foreground sticky start-0 flex items-center gap-2 px-3">
-                                    <Plus aria-hidden="true" className="size-3.5" />
+                                    <PlusIcon aria-hidden="true" className="size-3.5" />
                                     <span className="text-sm">{t`Add row`}</span>
                                 </div>
                             </div>

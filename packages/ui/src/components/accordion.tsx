@@ -1,6 +1,6 @@
 import { Accordion as AccordionPrimitive } from "@base-ui/react/accordion";
+import { CaretDownIcon, CaretUpIcon } from "@phosphor-icons/react";
 import cn from "@ui/utils/cn";
-import { ChevronDownIcon, ChevronUpIcon } from "lucide-react";
 
 export interface AccordionProps extends Omit<AccordionPrimitive.Root.Props, "onValueChange"> {
     /**
@@ -46,8 +46,8 @@ const AccordionTrigger = ({ children, className, ...props }: AccordionPrimitive.
             {...props}
         >
             {children}
-            <ChevronDownIcon className="pointer-events-none shrink-0 group-aria-expanded/accordion-trigger:hidden" data-slot="accordion-trigger-icon" />
-            <ChevronUpIcon className="pointer-events-none hidden shrink-0 group-aria-expanded/accordion-trigger:inline" data-slot="accordion-trigger-icon" />
+            <CaretDownIcon className="pointer-events-none shrink-0 group-aria-expanded/accordion-trigger:hidden" data-slot="accordion-trigger-icon" />
+            <CaretUpIcon className="pointer-events-none hidden shrink-0 group-aria-expanded/accordion-trigger:inline" data-slot="accordion-trigger-icon" />
         </AccordionPrimitive.Trigger>
     </AccordionPrimitive.Header>
 );

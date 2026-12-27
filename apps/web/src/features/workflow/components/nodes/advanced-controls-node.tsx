@@ -1,6 +1,7 @@
 import type { MessageDescriptor } from "@lingui/core";
 import { msg } from "@lingui/core/macro";
 import { Trans, useLingui } from "@lingui/react/macro";
+import { DiceFiveIcon, SlidersHorizontalIcon } from "@phosphor-icons/react";
 import { Button } from "@ui/components/button";
 import { Input } from "@ui/components/input";
 import { Label } from "@ui/components/label";
@@ -8,7 +9,6 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Slider } from "@ui/components/slider";
 import { Switch } from "@ui/components/switch";
 import type { Node, NodeProps } from "@xyflow/react";
-import { Dice5, SlidersHorizontal } from "lucide-react";
 import { memo } from "react";
 
 import { useWorkflowStore } from "../../stores/workflow-store";
@@ -96,7 +96,7 @@ const AdvancedControlsNodeComponent = (props: NodeProps<Node<AdvancedControlsNod
         <BaseNode
             {...props}
             color={config.color}
-            icon={<SlidersHorizontal className="size-4" />}
+            icon={<SlidersHorizontalIcon className="size-4" />}
             inputs={config.handles.inputs}
             outputs={config.handles.outputs}
         >
@@ -217,7 +217,7 @@ const AdvancedControlsNodeComponent = (props: NodeProps<Node<AdvancedControlsNod
                                 title={t`Generate random seed`}
                                 variant="outline"
                             >
-                                <Dice5 className="size-4" />
+                                <DiceFiveIcon className="size-4" />
                             </Button>
                         </div>
                     )}

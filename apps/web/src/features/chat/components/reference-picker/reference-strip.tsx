@@ -2,7 +2,7 @@
 
 import { useLingui } from "@lingui/react/macro";
 import cn from "@neore/ui/utils/cn";
-import { X } from "lucide-react";
+import { XIcon } from "@phosphor-icons/react";
 import type { FC } from "react";
 
 import type { ReferenceSelection } from "@/features/chat/components/reference-picker/types";
@@ -50,7 +50,7 @@ const ReferenceStrip: FC<ReferenceStripProps> = ({ className, numbered = true, o
                             onClick={() => onRemove(ref.id)}
                             type="button"
                         >
-                            <X aria-hidden="true" className="size-3" />
+                            <XIcon aria-hidden="true" className="size-3" />
                         </button>
                     </li>
                 );

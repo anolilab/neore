@@ -3,7 +3,7 @@ import { Button } from "@neore/ui/components/button";
 import { Input } from "@neore/ui/components/input";
 import { InputOTP } from "@neore/ui/components/input-otp";
 import { Label } from "@neore/ui/components/label";
-import { Loader2 } from "lucide-react";
+import { CircleNotchIcon } from "@phosphor-icons/react";
 import type { FormEvent } from "react";
 import { useId, useState } from "react";
 
@@ -83,7 +83,7 @@ const SecondFactorCodeForm = ({ allowBackupCode = true, onConfirmed }: { allowBa
             </div>
             <div className="flex flex-wrap items-center gap-2">
                 <Button disabled={!isComplete || isPending} type="submit">
-                    {isPending && <Loader2 className="animate-spin" />}
+                    {isPending && <CircleNotchIcon className="animate-spin" />}
                     {t`Confirm code`}
                 </Button>
                 {allowBackupCode && (

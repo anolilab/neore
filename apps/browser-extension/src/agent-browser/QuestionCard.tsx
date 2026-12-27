@@ -1,4 +1,4 @@
-import { GlobeIcon, TriangleAlertIcon } from "lucide-react";
+import { GlobeIcon, WarningIcon } from "@phosphor-icons/react";
 import { useEffect, useId, useRef, useState } from "react";
 
 import type { Answer, Line } from "./agent";
@@ -156,7 +156,7 @@ export function QuestionCard({ onAnswer, onStop, open }: QuestionCardProps) {
             )}
             {tainted && (
                 <p className="text-attention mt-3 flex items-start gap-1.5 text-xs">
-                    <TriangleAlertIcon aria-hidden="true" className="mt-px size-3.5 shrink-0" />
+                    <WarningIcon aria-hidden="true" className="mt-px size-3.5 shrink-0" />
                     This chat has read text you did not write, which can steer the agent. Check each step.
                 </p>
             )}

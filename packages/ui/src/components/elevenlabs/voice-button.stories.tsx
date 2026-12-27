@@ -1,5 +1,5 @@
+import { MicrophoneIcon } from "@phosphor-icons/react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { MicIcon } from "lucide-react";
 import { expect, fn, userEvent } from "storybook/test";
 
 import VoiceButton from "./voice-button";
@@ -57,7 +57,7 @@ export const Disabled: Story = {
 };
 
 export const IconOnly: Story = {
-    args: { icon: <MicIcon aria-hidden="true" className="size-4" />, label: undefined, size: "icon", trailing: undefined },
+    args: { icon: <MicrophoneIcon aria-hidden="true" className="size-4" />, label: undefined, size: "icon", trailing: undefined },
 };
 
 export const Small: Story = { args: { size: "sm", trailing: undefined } };

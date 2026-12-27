@@ -1,7 +1,7 @@
 import { useLingui } from "@lingui/react/macro";
 import cn from "@neore/ui/utils/cn";
+import { ChatCircleIcon, CodeIcon } from "@phosphor-icons/react";
 import { Link, useLocation, useRouter } from "@tanstack/react-router";
-import { Code2Icon, MessageSquareIcon } from "lucide-react";
 import type { FC } from "react";
 import { useEffect } from "react";
 
@@ -44,8 +44,8 @@ const WorkspaceSwitch: FC = () => {
     }
 
     const items = [
-        { icon: MessageSquareIcon, label: t`Chat`, mode: "chat" as const },
-        { icon: Code2Icon, label: t`Code`, mode: "code" as const },
+        { icon: ChatCircleIcon, label: t`Chat`, mode: "chat" as const },
+        { icon: CodeIcon, label: t`Code`, mode: "code" as const },
     ];
 
     return (

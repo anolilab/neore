@@ -15,8 +15,8 @@ import { Button } from "@neore/ui/components/button";
 import { Checkbox } from "@neore/ui/components/checkbox";
 import { Popover, PopoverContent, PopoverTrigger } from "@neore/ui/components/popover";
 import { RadioGroup, RadioGroupItem } from "@neore/ui/components/radio-group";
+import { SquareIcon, UsersIcon, XIcon } from "@phosphor-icons/react";
 import { skipToken, useMutation, useQuery } from "@tanstack/react-query";
-import { SquareIcon, UsersIcon, XIcon } from "lucide-react";
 import type { FC } from "react";
 import { useId, useState } from "react";
 

@@ -5,7 +5,7 @@ import { Input } from "@neore/ui/components/input";
 import { Label } from "@neore/ui/components/label";
 import { RadioGroup, RadioGroupItem } from "@neore/ui/components/radio-group";
 import { Textarea } from "@neore/ui/components/textarea";
-import { Loader2 } from "lucide-react";
+import { CircleNotchIcon } from "@phosphor-icons/react";
 import type { ComponentProps, FormEvent } from "react";
 import { useId, useState } from "react";
 
@@ -205,7 +205,7 @@ const SsoConnectionForm = ({
 
                 <div className="flex flex-wrap gap-2">
                     <Button disabled={isSaving} type="submit">
-                        {isSaving && <Loader2 className="animate-spin" />}
+                        {isSaving && <CircleNotchIcon className="animate-spin" />}
                         {isChange ? t`Save` : t`Connect`}
                     </Button>
                     <Button disabled={isSaving} onClick={onCancel} type="button" variant="ghost">{t`Cancel`}</Button>

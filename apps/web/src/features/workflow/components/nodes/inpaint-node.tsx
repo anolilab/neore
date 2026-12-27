@@ -1,10 +1,10 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import { resolveWorkflowModel } from "@neore/ai/models";
+import { EraserIcon } from "@phosphor-icons/react";
 import { Input } from "@ui/components/input";
 import { Label } from "@ui/components/label";
 import { Textarea } from "@ui/components/textarea";
 import type { Node, NodeProps } from "@xyflow/react";
-import { Eraser } from "lucide-react";
 import { memo } from "react";
 
 import useFeatureFlaggedModels from "@/hooks/use-feature-flagged-models";
@@ -60,7 +60,7 @@ const InpaintNodeComponent = (props: NodeProps<Node<InpaintNodeData>>) => {
     };
 
     return (
-        <BaseNode {...props} color={config.color} icon={<Eraser className="size-4" />} inputs={config.handles.inputs} outputs={config.handles.outputs}>
+        <BaseNode {...props} color={config.color} icon={<EraserIcon className="size-4" />} inputs={config.handles.inputs} outputs={config.handles.outputs}>
             <div className="space-y-3">
                 <div className="space-y-1.5">
                     <ModelSelect

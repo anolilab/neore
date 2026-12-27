@@ -1,5 +1,5 @@
+import { InfoIcon, WarningCircleIcon } from "@phosphor-icons/react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { AlertCircleIcon, InfoIcon } from "lucide-react";
 
 import { Alert, AlertAction, AlertDescription, AlertTitle } from "./alert";
 import { Button } from "./button";
@@ -35,7 +35,7 @@ export const Destructive: Story = {
     args: { variant: "destructive" },
     render: (args) => (
         <Alert {...args}>
-            <AlertCircleIcon aria-hidden="true" />
+            <WarningCircleIcon aria-hidden="true" />
             <AlertTitle>Payment failed</AlertTitle>
             <AlertDescription>We could not charge your card. Update it to keep your plan.</AlertDescription>
         </Alert>

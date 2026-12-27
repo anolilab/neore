@@ -1,6 +1,6 @@
 import { Checkbox as CheckboxPrimitive } from "@base-ui/react/checkbox";
+import { CheckIcon } from "@phosphor-icons/react";
 import cn from "@ui/utils/cn";
-import { CheckIcon } from "lucide-react";
 
 export interface CheckboxProps extends Omit<CheckboxPrimitive.Root.Props, "onCheckedChange"> {
     /**

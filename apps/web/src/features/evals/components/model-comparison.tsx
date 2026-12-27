@@ -3,8 +3,8 @@ import { useLingui } from "@lingui/react/macro";
 import type { Id } from "@neore/backend/dataModel";
 import { Badge } from "@neore/ui/components/badge";
 import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from "@neore/ui/components/table";
+import { LockIcon } from "@phosphor-icons/react";
 import { useQuery } from "@tanstack/react-query";
-import { Lock } from "lucide-react";
 
 import { useCRPC } from "@/lib/lunora/crpc";
 
@@ -149,7 +149,7 @@ const ModelComparison = ({ datasetId }: ModelComparisonProps) => {
                                 <TableCell className="max-w-md truncate" title={entry.input}>
                                     {entry.frozen && (
                                         <>
-                                            <Lock aria-hidden className="mr-1 inline size-3" />
+                                            <LockIcon aria-hidden className="mr-1 inline size-3" />
                                             <span className="sr-only">{t`Frozen`}</span>
                                         </>
                                     )}

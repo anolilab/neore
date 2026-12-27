@@ -9,7 +9,7 @@
  */
 
 import { Trans } from "@lingui/react/macro";
-import { Loader2 } from "lucide-react";
+import { CircleNotchIcon } from "@phosphor-icons/react";
 
 interface LoadMoreTriggerProps {
     status: "LoadingFirstPage" | "LoadingMore" | "Exhausted" | "CanLoadMore";
@@ -24,7 +24,7 @@ const LoadMoreTrigger: React.FC<LoadMoreTriggerProps> = ({ status }) => {
         // overflow-anchor: none keeps this element out of the browser's CSS scroll-anchor
         // candidate list so it doesn't interfere with position restoration.
         <div className="text-muted-foreground flex items-center justify-center gap-2 py-4 text-sm" style={{ overflowAnchor: "none" }}>
-            <Loader2 className="size-4 animate-spin" />
+            <CircleNotchIcon className="size-4 animate-spin" />
             <span>
                 <Trans>Loading older messages...</Trans>
             </span>

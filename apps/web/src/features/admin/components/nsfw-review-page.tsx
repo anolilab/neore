@@ -1,7 +1,7 @@
 "use client";
 
 import { useLingui } from "@lingui/react/macro";
-import { ShieldAlert } from "lucide-react";
+import { ShieldWarningIcon } from "@phosphor-icons/react";
 
 import { AdminBlock, AdminSection } from "./admin-section";
 
@@ -14,7 +14,7 @@ const NsfwReviewPage = () => {
                 description={t`Review and moderate flagged content across chat and vault.`}
                 title={
                     <span className="flex items-center gap-2">
-                        <ShieldAlert aria-hidden="true" className="size-4" />
+                        <ShieldWarningIcon aria-hidden="true" className="size-4" />
                         {t`NSFW Content Review`}
                     </span>
                 }

@@ -1,6 +1,6 @@
 import { Trans } from "@lingui/react/macro";
 import { Button } from "@neore/ui/components/button";
-import { Columns2Icon } from "lucide-react";
+import { ColumnsIcon } from "@phosphor-icons/react";
 import type { FC } from "react";
 
 import { useDiffViewStore } from "@/features/develop/lib/diff-view-store";
@@ -18,7 +18,7 @@ const SideBySideToggle: FC = () => {
             type="button"
             variant="ghost"
         >
-            <Columns2Icon aria-hidden="true" className="size-3.5" />
+            <ColumnsIcon aria-hidden="true" className="size-3.5" />
             <Trans>Side by side, where there is room</Trans>
         </Button>
     );

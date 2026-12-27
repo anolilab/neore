@@ -10,8 +10,8 @@ import { DialogAction } from "@neore/ui/components/dialog-action";
 import { RadioGroup, RadioGroupItem } from "@neore/ui/components/radio-group";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@neore/ui/components/responsive-dialog";
 import { Textarea } from "@neore/ui/components/textarea";
+import { CircleNotchIcon, ImageSquareIcon, XIcon } from "@phosphor-icons/react";
 import { useLocation } from "@tanstack/react-router";
-import { ImagePlus, Loader2, X } from "lucide-react";
 import type { ClipboardEvent, DragEvent, FC } from "react";
 import { useEffect, useId, useRef, useState } from "react";
 
@@ -317,7 +317,7 @@ const SendFeedbackDialog: FC<SendFeedbackDialogProperties> = ({ onOpenChange, op
                                                 type="button"
                                             >
                                                 <span className="bg-background group-focus-visible:ring-ring flex size-6 items-center justify-center rounded-full border group-focus-visible:ring-2">
-                                                    <X aria-hidden="true" className="size-3" />
+                                                    <XIcon aria-hidden="true" className="size-3" />
                                                 </span>
                                             </button>
                                         </li>
@@ -331,7 +331,7 @@ const SendFeedbackDialog: FC<SendFeedbackDialogProperties> = ({ onOpenChange, op
                                                 type="button"
                                                 variant="outline"
                                             >
-                                                <ImagePlus aria-hidden="true" />
+                                                <ImageSquareIcon aria-hidden="true" />
                                                 <span className="sr-only">{t`Add images`}</span>
                                             </Button>
                                         </li>
@@ -386,7 +386,7 @@ const SendFeedbackDialog: FC<SendFeedbackDialogProperties> = ({ onOpenChange, op
                                 {t`Cancel`}
                             </Button>
                             <DialogAction disabled={!canSend} shortcut="mod-enter" type="submit">
-                                {sending ? <Loader2 aria-hidden="true" className="mr-2 size-4 animate-spin" /> : null}
+                                {sending ? <CircleNotchIcon aria-hidden="true" className="mr-2 size-4 animate-spin" /> : null}
                                 {sending ? t`Sending…` : t`Send`}
                             </DialogAction>
                         </DialogFooter>

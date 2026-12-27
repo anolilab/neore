@@ -24,9 +24,9 @@ import { isThreadLockedError } from "@neore/client-runtime";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@neore/ui/components/tooltip";
 import cn from "@neore/ui/utils/cn";
 import { formatNumber } from "@neore/ui/utils/locale-format";
+import { InfoIcon, NotePencilIcon, PencilSimpleIcon, WarningIcon, XIcon } from "@phosphor-icons/react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useRouter } from "@tanstack/react-router";
-import { AlertTriangleIcon, EditIcon, InfoIcon, PencilIcon, XIcon } from "lucide-react";
 import type { ChangeEvent, DragEvent, FC, ReactNode } from "react";
 import {
     lazy,
@@ -433,7 +433,7 @@ const AttachmentPreviewInner: FC<{
                                             }}
                                             type="button"
                                         >
-                                            <EditIcon aria-hidden="true" className="size-3.5" />
+                                            <NotePencilIcon aria-hidden="true" className="size-3.5" />
                                         </button>
                                     }
                                 />
@@ -508,7 +508,7 @@ const AttachmentPreviewInner: FC<{
                                         type="button"
                                     >
                                         <span className="rounded bg-white/90 p-0.5 text-gray-800 shadow-sm group-hover:bg-white">
-                                            <PencilIcon aria-hidden="true" className="size-3" />
+                                            <PencilSimpleIcon aria-hidden="true" className="size-3" />
                                         </span>
                                     </button>
                                 }
@@ -3041,7 +3041,7 @@ const ComposerInput = ({
                                         )}
                                     >
                                         {contextWarning.level === "error" ? (
-                                            <AlertTriangleIcon className="mt-0.5 size-4 shrink-0 text-red-600 dark:text-red-400" />
+                                            <WarningIcon className="mt-0.5 size-4 shrink-0 text-red-600 dark:text-red-400" />
                                         ) : (
                                             <InfoIcon className="mt-0.5 size-4 shrink-0 text-amber-600 dark:text-amber-400" />
                                         )}

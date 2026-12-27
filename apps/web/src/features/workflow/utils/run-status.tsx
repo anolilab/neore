@@ -1,6 +1,6 @@
 import type { MessageDescriptor } from "@lingui/core";
 import { msg } from "@lingui/core/macro";
-import { AlertCircle, Ban, CheckCircle2, Clock, Hourglass, Loader2, MinusCircle } from "lucide-react";
+import { CheckCircleIcon, CircleNotchIcon, ClockIcon, HourglassIcon, MinusCircleIcon, ProhibitIcon, WarningCircleIcon } from "@phosphor-icons/react";
 import type { ReactNode } from "react";
 
 interface StatusView {
@@ -9,18 +9,18 @@ interface StatusView {
     label: MessageDescriptor;
 }
 
-const PENDING: StatusView = { color: "text-yellow-500", icon: <Clock aria-hidden="true" className="size-3.5" />, label: msg`Pending` };
+const PENDING: StatusView = { color: "text-yellow-500", icon: <ClockIcon aria-hidden="true" className="size-3.5" />, label: msg`Pending` };
 
 const STATUS_VIEWS: Record<string, StatusView> = {
-    cancelled: { color: "text-muted-foreground", icon: <Ban aria-hidden="true" className="size-3.5" />, label: msg`Cancelled` },
-    cancelling: { color: "text-yellow-500", icon: <Loader2 aria-hidden="true" className="size-3.5 animate-spin" />, label: msg`Stopping…` },
-    completed: { color: "text-green-500", icon: <CheckCircle2 aria-hidden="true" className="size-3.5" />, label: msg`Completed` },
-    failed: { color: "text-red-500", icon: <AlertCircle aria-hidden="true" className="size-3.5" />, label: msg`Failed` },
+    cancelled: { color: "text-muted-foreground", icon: <ProhibitIcon aria-hidden="true" className="size-3.5" />, label: msg`Cancelled` },
+    cancelling: { color: "text-yellow-500", icon: <CircleNotchIcon aria-hidden="true" className="size-3.5 animate-spin" />, label: msg`Stopping…` },
+    completed: { color: "text-green-500", icon: <CheckCircleIcon aria-hidden="true" className="size-3.5" />, label: msg`Completed` },
+    failed: { color: "text-red-500", icon: <WarningCircleIcon aria-hidden="true" className="size-3.5" />, label: msg`Failed` },
     pending: PENDING,
-    ready: { color: "text-blue-500", icon: <Clock aria-hidden="true" className="size-3.5" />, label: msg`Queued` },
-    running: { color: "text-blue-500", icon: <Loader2 aria-hidden="true" className="size-3.5 animate-spin" />, label: msg`Running` },
-    skipped: { color: "text-muted-foreground", icon: <MinusCircle aria-hidden="true" className="size-3.5" />, label: msg`Skipped` },
-    waiting: { color: "text-yellow-500", icon: <Hourglass aria-hidden="true" className="size-3.5" />, label: msg`Waiting` },
+    ready: { color: "text-blue-500", icon: <ClockIcon aria-hidden="true" className="size-3.5" />, label: msg`Queued` },
+    running: { color: "text-blue-500", icon: <CircleNotchIcon aria-hidden="true" className="size-3.5 animate-spin" />, label: msg`Running` },
+    skipped: { color: "text-muted-foreground", icon: <MinusCircleIcon aria-hidden="true" className="size-3.5" />, label: msg`Skipped` },
+    waiting: { color: "text-yellow-500", icon: <HourglassIcon aria-hidden="true" className="size-3.5" />, label: msg`Waiting` },
 };
 
 /** How a run or a step in this status is shown. */

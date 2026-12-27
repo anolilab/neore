@@ -2,12 +2,12 @@
 
 import { useDirection } from "@base-ui/react/direction-provider";
 import { useLingui } from "@lingui/react/macro";
+import { MagnifyingGlassIcon, XIcon } from "@phosphor-icons/react";
 import { Button } from "@ui/components/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@ui/components/dialog";
 import { Input } from "@ui/components/input";
 import { Kbd, KbdGroup } from "@ui/components/kbd";
 import { Separator } from "@ui/components/separator";
-import { SearchIcon, XIcon } from "lucide-react";
 import * as React from "react";
 
 const SHORTCUT_KEY = "/";
@@ -337,7 +337,7 @@ function DataGridKeyboardShortcutsImpl({ enableSearch = false }: DataGridKeyboar
                 </DialogHeader>
                 <div className="px-6">
                     <div className="relative">
-                        <SearchIcon className="text-muted-foreground absolute start-3 top-1/2 size-3.5 -translate-y-1/2" />
+                        <MagnifyingGlassIcon className="text-muted-foreground absolute start-3 top-1/2 size-3.5 -translate-y-1/2" />
                         <Input className="h-8 ps-8" onChange={onInputChange} placeholder={t`Search shortcuts...`} ref={inputRef} value={input} />
                     </div>
                 </div>
@@ -346,7 +346,7 @@ function DataGridKeyboardShortcutsImpl({ enableSearch = false }: DataGridKeyboar
                     {filteredGroups.length === 0 ? (
                         <div className="flex h-full flex-col items-center justify-center gap-3 text-center">
                             <div className="bg-muted text-foreground flex size-10 shrink-0 items-center justify-center rounded-lg">
-                                <SearchIcon className="pointer-events-none size-6" />
+                                <MagnifyingGlassIcon className="pointer-events-none size-6" />
                             </div>
                             <div className="flex flex-col gap-1">
                                 <div className="text-lg font-medium tracking-tight">{t`No shortcuts found`}</div>

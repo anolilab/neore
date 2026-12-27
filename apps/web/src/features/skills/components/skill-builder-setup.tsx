@@ -2,7 +2,7 @@
 
 import { useLingui } from "@lingui/react/macro";
 import { Button } from "@neore/ui/components/button";
-import { Cable, X } from "lucide-react";
+import { PlugsIcon, XIcon } from "@phosphor-icons/react";
 import { useCallback, useEffect, useId, useState } from "react";
 
 import { useOpenSettings } from "@/components/settings/settings-link";
@@ -82,13 +82,13 @@ const SkillBuilderSetup = ({ onDismiss, onDone, pending }: SkillBuilderSetupProp
             <div className="flex items-start justify-between gap-2">
                 <div className="space-y-1">
                     <h2 className="flex items-center gap-2 text-sm font-medium" id={id}>
-                        <Cable aria-hidden="true" className="size-4" />
+                        <PlugsIcon aria-hidden="true" className="size-4" />
                         {t`Finish setting up "${pending.name}"`}
                     </h2>
                     <p className="text-muted-foreground text-xs">{t`You chose these integrations in the agent builder. Each one opens for you to review before anything connects.`}</p>
                 </div>
                 <Button aria-label={t`Dismiss setup suggestions`} onClick={onDismiss} size="icon" type="button" variant="ghost">
-                    <X aria-hidden="true" className="size-4" />
+                    <XIcon aria-hidden="true" className="size-4" />
                 </Button>
             </div>
             <ul className="space-y-2">

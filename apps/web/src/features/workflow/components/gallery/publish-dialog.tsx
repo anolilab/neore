@@ -2,6 +2,7 @@ import type { MessageDescriptor } from "@lingui/core";
 import { msg } from "@lingui/core/macro";
 import { Trans, useLingui } from "@lingui/react/macro";
 import type { Id } from "@neore/backend/dataModel";
+import { GlobeIcon, LockIcon, XIcon } from "@phosphor-icons/react";
 import { Badge } from "@ui/components/badge";
 import { Button } from "@ui/components/button";
 import { DialogAction } from "@ui/components/dialog-action";
@@ -10,7 +11,6 @@ import { Label } from "@ui/components/label";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@ui/components/responsive-dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@ui/components/select";
 import { Textarea } from "@ui/components/textarea";
-import { Globe, Lock, X } from "lucide-react";
 import { memo, useCallback, useId, useState } from "react";
 
 import isImeKey from "@/lib/is-ime-key";
@@ -149,12 +149,12 @@ const PublishDialogComponent = ({
                         <Button size="sm" variant={isPublished ? "outline" : "default"}>
                             {isPublished ? (
                                 <>
-                                    <Globe className="mr-1.5 size-4" />
+                                    <GlobeIcon className="mr-1.5 size-4" />
                                     <Trans>Published</Trans>
                                 </>
                             ) : (
                                 <>
-                                    <Globe className="mr-1.5 size-4" />
+                                    <GlobeIcon className="mr-1.5 size-4" />
                                     <Trans>Publish</Trans>
                                 </>
                             )}
@@ -242,7 +242,7 @@ const PublishDialogComponent = ({
                                             onClick={() => handleRemoveTag(tag)}
                                             type="button"
                                         >
-                                            <X aria-hidden="true" className="size-3" />
+                                            <XIcon aria-hidden="true" className="size-3" />
                                         </button>
                                     </Badge>
                                 ))}
@@ -255,7 +255,7 @@ const PublishDialogComponent = ({
                     {isPublished ? (
                         <>
                             <DialogAction disabled={isPending} onClick={handleUnpublish} shortcut="none" size="sm" variant="destructive">
-                                <Lock className="mr-1.5 size-4" />
+                                <LockIcon className="mr-1.5 size-4" />
                                 <Trans>Unpublish</Trans>
                             </DialogAction>
                             <DialogAction disabled={isPending} onClick={handleUpdateMeta} shortcut="mod-enter" size="sm">
@@ -264,7 +264,7 @@ const PublishDialogComponent = ({
                         </>
                     ) : (
                         <DialogAction disabled={isPending} onClick={handlePublish} shortcut="mod-enter">
-                            <Globe className="mr-1.5 size-4" />
+                            <GlobeIcon className="mr-1.5 size-4" />
                             {isPending ? <Trans>Publishing...</Trans> : <Trans>Publish to Gallery</Trans>}
                         </DialogAction>
                     )}

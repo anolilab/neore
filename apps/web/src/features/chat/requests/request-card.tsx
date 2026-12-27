@@ -3,7 +3,7 @@
 import { useLingui } from "@lingui/react/macro";
 import { Button } from "@neore/ui/components/button";
 import cn from "@neore/ui/utils/cn";
-import { ArrowDown } from "lucide-react";
+import { ArrowDownIcon } from "@phosphor-icons/react";
 import type { FC, ReactNode, Ref, RefObject } from "react";
 import { useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -86,7 +86,7 @@ const TrayCard: FC<{ children: ReactNode; tray: HTMLElement }> = ({ children, tr
                     type="button"
                     variant="ghost"
                 >
-                    <ArrowDown aria-hidden="true" />
+                    <ArrowDownIcon aria-hidden="true" />
                     {t`Go to the request`}
                 </Button>
             </div>

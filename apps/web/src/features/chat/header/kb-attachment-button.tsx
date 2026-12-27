@@ -6,8 +6,8 @@ import { Button } from "@neore/ui/components/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@neore/ui/components/responsive-popover";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@neore/ui/components/tooltip";
 import cn from "@neore/ui/utils/cn";
+import { BookOpenIcon, BooksIcon, CheckIcon, CircleNotchIcon, FileTextIcon } from "@phosphor-icons/react";
 import { skipToken, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { BookOpenIcon, CheckIcon, FileTextIcon, LibraryIcon, Loader2Icon } from "lucide-react";
 import type { FC } from "react";
 import { useCallback, useMemo, useState } from "react";
 import { toast } from "sonner";
@@ -218,7 +218,7 @@ const KBAttachmentButton: FC<KBAttachmentButtonProps> = ({ label, threadId }) =>
                                             >
                                                 {isAttached && <CheckIcon className="h-3 w-3" />}
                                             </div>
-                                            <LibraryIcon aria-hidden="true" className="text-muted-foreground h-3.5 w-3.5 shrink-0" />
+                                            <BooksIcon aria-hidden="true" className="text-muted-foreground h-3.5 w-3.5 shrink-0" />
                                             <span className="min-w-0 flex-1 truncate">{collection.name}</span>
                                             {!collection.isOwner && <span className="text-muted-foreground text-[10px]">{t`shared`}</span>}
                                         </button>
@@ -256,7 +256,7 @@ const KBAttachmentButton: FC<KBAttachmentButtonProps> = ({ label, threadId }) =>
                                             </div>
                                             <FileTextIcon aria-hidden="true" className="text-muted-foreground h-3.5 w-3.5 shrink-0" />
                                             <span className="min-w-0 flex-1 truncate">{file.name}</span>
-                                            {isBusy && <Loader2Icon aria-hidden="true" className="h-3 w-3 animate-spin" />}
+                                            {isBusy && <CircleNotchIcon aria-hidden="true" className="h-3 w-3 animate-spin" />}
                                         </button>
                                     );
                                 })}

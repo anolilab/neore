@@ -9,7 +9,7 @@
 
 import { useLingui } from "@lingui/react/macro";
 import { Button } from "@neore/ui/components/button";
-import { SquareIcon } from "lucide-react";
+import { SquareIcon } from "@phosphor-icons/react";
 import type { FC } from "react";
 
 import { useQuietMinutes, useStopWorker } from "@/features/sub-agents/hooks/use-stop-worker";

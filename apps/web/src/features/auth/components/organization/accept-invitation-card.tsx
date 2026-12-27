@@ -4,8 +4,8 @@ import { useLingui } from "@lingui/react/macro";
 import { Button } from "@neore/ui/components/button";
 import { Skeleton } from "@neore/ui/components/skeleton";
 import cn from "@neore/ui/utils/cn";
+import { CheckIcon, CircleNotchIcon, XIcon } from "@phosphor-icons/react";
 import { useParams } from "@tanstack/react-router";
-import { CheckIcon, Loader2, XIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import type { SettingsCardClassNames } from "@/components/settings/settings-card";
@@ -189,13 +189,13 @@ const AcceptInvitationContent = ({ className, classNames, invitationId }: Accept
                         size="xl"
                         variant="outline"
                     >
-                        {isRejecting ? <Loader2 className="animate-spin" /> : <XIcon />}
+                        {isRejecting ? <CircleNotchIcon className="animate-spin" /> : <XIcon />}
 
                         {t`Reject`}
                     </Button>
 
                     <Button className={cn(classNames?.button, classNames?.primaryButton)} disabled={isProcessing} onClick={acceptInvitation} size="xl">
-                        {isAccepting ? <Loader2 className="animate-spin" /> : <CheckIcon />}
+                        {isAccepting ? <CircleNotchIcon className="animate-spin" /> : <CheckIcon />}
 
                         {t`Accept`}
                     </Button>

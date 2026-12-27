@@ -2,8 +2,8 @@
 
 import { useLingui } from "@lingui/react/macro";
 import { Command, CommandEmpty, CommandGroup, CommandGroupLabel, CommandInput, CommandItem, CommandList, CommandSeparator } from "@neore/ui/components/command";
+import { BracketsCurlyIcon, ChatCircleIcon, UserIcon } from "@phosphor-icons/react";
 import { clsx } from "clsx";
-import { Braces, MessageSquare, User } from "lucide-react";
 import type { JSX, ReactNode, RefObject } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -39,9 +39,9 @@ const EMPTY_CUSTOM_VARIABLES: PromptVariable[] = [];
 
 const MENU_WIDTH = { width: 320 };
 
-const CATEGORY_ICONS: Record<string, typeof Braces> = {
-    conversation: MessageSquare,
-    user: User,
+const CATEGORY_ICONS: Record<string, typeof BracketsCurlyIcon> = {
+    conversation: ChatCircleIcon,
+    user: UserIcon,
 };
 
 const useMenuPosition = (isOpen: boolean, inputSelector: string): MenuPosition | null => {
@@ -118,7 +118,7 @@ const VariableList = ({ items, onSelect, query }: VariableListProps): JSX.Elemen
 
         return [
             {
-                icon: CATEGORY_ICONS[key] ?? Braces,
+                icon: CATEGORY_ICONS[key] ?? BracketsCurlyIcon,
                 key,
                 variables: categoryItems,
             },
@@ -131,7 +131,7 @@ const VariableList = ({ items, onSelect, query }: VariableListProps): JSX.Elemen
         return (
             <CommandEmpty>
                 <div className="flex flex-col items-center gap-2 py-6">
-                    <Braces className="text-muted-foreground size-8" />
+                    <BracketsCurlyIcon className="text-muted-foreground size-8" />
                     <p className="text-muted-foreground text-sm">{t`No variables found`}</p>
                     {query && <p className="text-muted-foreground/70 text-xs">{t`Create a custom variable by typing the full name`}</p>}
                 </div>

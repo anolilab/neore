@@ -7,9 +7,9 @@ import { useAppForm } from "@neore/ui/components/form";
 import { InputOTP } from "@neore/ui/components/input-otp";
 import useIsHydrated from "@neore/ui/hooks/use-hydrated";
 import cn from "@neore/ui/utils/cn";
+import { CircleNotchIcon, PaperPlaneTiltIcon, QrCodeIcon } from "@phosphor-icons/react";
 import { Link, useSearch } from "@tanstack/react-router";
 import type { BetterFetchError } from "better-auth/react";
-import { Loader2, QrCodeIcon, SendIcon } from "lucide-react";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import QrCodeSvg from "react-qr-code";
 import * as z from "zod";
@@ -340,7 +340,7 @@ const TwoFactorForm = ({ className, classNames, isSubmitting, otpSeparators = 0,
                         <form.Subscribe selector={(state) => ({ canSubmit: state.canSubmit, isSubmitting: state.isSubmitting }) as unknown as typeof state}>
                             {({ canSubmit, isSubmitting: isSubmittingState }) => (
                                 <Button className={cn(classNames?.button, classNames?.primaryButton)} disabled={!canSubmit || isSubmittingState} type="submit">
-                                    {isSubmittingState && <Loader2 className="animate-spin" />}
+                                    {isSubmittingState && <CircleNotchIcon className="animate-spin" />}
                                     {t`Verify`}
                                 </Button>
                             )}
@@ -355,7 +355,7 @@ const TwoFactorForm = ({ className, classNames, isSubmitting, otpSeparators = 0,
                             type="button"
                             variant="outline"
                         >
-                            {isSendingOtp ? <Loader2 className="animate-spin" /> : <SendIcon className={classNames?.icon} />}
+                            {isSendingOtp ? <CircleNotchIcon className="animate-spin" /> : <PaperPlaneTiltIcon className={classNames?.icon} />}
 
                             {t`Resend code`}
                             {cooldownSeconds > 0 && ` (${cooldownSeconds})`}
@@ -372,7 +372,7 @@ const TwoFactorForm = ({ className, classNames, isSubmitting, otpSeparators = 0,
                             type="button"
                             variant="outline"
                         >
-                            <SendIcon className={classNames?.icon} />
+                            <PaperPlaneTiltIcon className={classNames?.icon} />
                             {t`Send verification code`}
                         </Button>
                     )}

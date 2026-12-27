@@ -3,7 +3,7 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import { Button } from "@neore/ui/components/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@neore/ui/components/card";
-import { AlertTriangle, ArrowLeft, Home, RefreshCw } from "lucide-react";
+import { ArrowLeftIcon, ArrowsClockwiseIcon, HouseIcon, WarningIcon } from "@phosphor-icons/react";
 import type { ErrorInfo, FC, ReactNode } from "react";
 import { useEffect } from "react";
 
@@ -76,14 +76,14 @@ const ErrorContent: FC<{
     } else if (ErrorUtilities.isRetryable(error)) {
         primaryAction = (
             <Button className="w-full" onClick={retry}>
-                <RefreshCw className="mr-2 h-4 w-4" />
+                <ArrowsClockwiseIcon className="mr-2 h-4 w-4" />
                 {t`Try Again`}
             </Button>
         );
     } else {
         primaryAction = (
             <Button className="w-full" onClick={handleReload}>
-                <RefreshCw className="mr-2 h-4 w-4" />
+                <ArrowsClockwiseIcon className="mr-2 h-4 w-4" />
                 {t`Reload Page`}
             </Button>
         );
@@ -94,7 +94,7 @@ const ErrorContent: FC<{
             <Card className="w-full max-w-lg">
                 <CardHeader className="text-center">
                     <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-red-100 dark:bg-red-900">
-                        <AlertTriangle className="h-8 w-8 text-red-600 dark:text-red-400" />
+                        <WarningIcon className="h-8 w-8 text-red-600 dark:text-red-400" />
                     </div>
                     <CardTitle className="text-xl">{title}</CardTitle>
                     <CardDescription className="text-base">{userMessage}</CardDescription>
@@ -110,11 +110,11 @@ const ErrorContent: FC<{
 
                         <div className="grid grid-cols-2 gap-2">
                             <Button onClick={handleGoBack} variant="outline">
-                                <ArrowLeft className="mr-2 h-4 w-4" />
+                                <ArrowLeftIcon className="mr-2 h-4 w-4" />
                                 {t`Go Back`}
                             </Button>
                             <Button onClick={handleGoHome} variant="outline">
-                                <Home className="mr-2 h-4 w-4" />
+                                <HouseIcon className="mr-2 h-4 w-4" />
                                 {t`Home`}
                             </Button>
                         </div>

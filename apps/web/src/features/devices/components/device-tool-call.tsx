@@ -17,8 +17,8 @@ import { resolveDeviceToolName } from "@neore/chat-ui/utils/device-tool-name";
 import { toolImageSource } from "@neore/chat-ui/utils/tool-image-source";
 import { Button } from "@neore/ui/components/button";
 import cn from "@neore/ui/utils/cn";
+import { CaretDownIcon, CaretRightIcon, CircleNotchIcon, MonitorIcon } from "@phosphor-icons/react";
 import { skipToken, useMutation, useQuery } from "@tanstack/react-query";
-import { ChevronDown, ChevronRight, Loader2, Monitor } from "lucide-react";
 import type { FC } from "react";
 import { useEffect, useId, useState } from "react";
 
@@ -296,15 +296,19 @@ const DeviceToolCall: FC<{ part: ToolPart }> = ({ part }) => {
                 onClick={() => setIsExpanded(!isExpanded)}
                 type="button"
             >
-                {isExpanded ? <ChevronDown aria-hidden="true" className="size-4 shrink-0" /> : <ChevronRight aria-hidden="true" className="size-4 shrink-0" />}
-                <Monitor aria-hidden="true" className="text-muted-foreground size-4 shrink-0" />
+                {isExpanded ? (
+                    <CaretDownIcon aria-hidden="true" className="size-4 shrink-0" />
+                ) : (
+                    <CaretRightIcon aria-hidden="true" className="size-4 shrink-0" />
+                )}
+                <MonitorIcon aria-hidden="true" className="text-muted-foreground size-4 shrink-0" />
                 <span className="font-mono font-medium">{toolName}</span>
                 <span className="truncate rounded-full bg-sky-100 px-1.5 py-0.5 text-[10px] font-medium text-sky-800 dark:bg-sky-900/50 dark:text-sky-200">
                     {device}
                 </span>
             </button>
             <div className={cn("flex items-center gap-2 px-3 pb-3 text-xs", isFailed ? "text-red-700 dark:text-red-300" : "text-muted-foreground")}>
-                {isWaiting && <Loader2 aria-hidden="true" className="size-3 shrink-0 animate-spin motion-reduce:animate-none" />}
+                {isWaiting && <CircleNotchIcon aria-hidden="true" className="size-3 shrink-0 animate-spin motion-reduce:animate-none" />}
                 <span aria-live="polite" role="status">
                     {statusText[display]}
                 </span>

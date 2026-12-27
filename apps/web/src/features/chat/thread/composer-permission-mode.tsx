@@ -13,8 +13,8 @@ import { useUnlockProof } from "@neore/client-runtime";
 import { Button } from "@neore/ui/components/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from "@neore/ui/components/dropdown-menu";
 import cn from "@neore/ui/utils/cn";
+import { ShieldCheckIcon, ShieldIcon, ShieldWarningIcon } from "@phosphor-icons/react";
 import { skipToken, useIsMutating, useMutation, useMutationState, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Shield, ShieldAlert, ShieldCheck } from "lucide-react";
 import type { FC } from "react";
 import { useId } from "react";
 
@@ -42,7 +42,7 @@ const MODE_ORDER = THREAD_PERMISSION_MODES;
 
 const isMode = isThreadPermissionMode;
 
-const MODE_ICONS: Record<ThreadPermissionMode, typeof Shield> = { auto: ShieldCheck, full: ShieldAlert, supervised: Shield };
+const MODE_ICONS: Record<ThreadPermissionMode, typeof ShieldIcon> = { auto: ShieldCheckIcon, full: ShieldWarningIcon, supervised: ShieldIcon };
 
 interface ComposerPermissionModeProps {
     disabled?: boolean;

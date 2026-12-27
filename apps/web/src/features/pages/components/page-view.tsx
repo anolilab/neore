@@ -6,10 +6,19 @@ import { Button } from "@neore/ui/components/button";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@neore/ui/components/empty";
 import type { TiptapCanvasEditorRef } from "@neore/ui/components/tiptap-canvas-editor";
 import cn from "@neore/ui/utils/cn";
+import {
+    ChatCircleDotsIcon,
+    ChatCircleIcon,
+    CircleNotchIcon,
+    ClockCounterClockwiseIcon,
+    FileDashedIcon,
+    ShareNetworkIcon,
+    SparkleIcon,
+    StarIcon,
+} from "@phosphor-icons/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import type { JSONContent } from "@tiptap/core";
-import { FileQuestion, History, Loader2, MessageSquare, MessageSquarePlus, Share2, Sparkles, Star } from "lucide-react";
 import type { FC } from "react";
 import { Fragment, useCallback, useEffect, useId, useRef, useState } from "react";
 
@@ -51,7 +60,7 @@ export const PageLoading: FC = () => {
                 <PagesSidebarToggle />
             </div>
             <p aria-live="polite" className="text-muted-foreground flex min-w-0 flex-1 items-center justify-center gap-2 p-8 text-sm" role="status">
-                <Loader2 aria-hidden="true" className="size-4 animate-spin" />
+                <CircleNotchIcon aria-hidden="true" className="size-4 animate-spin" />
                 {t`Loading page…`}
             </p>
         </div>
@@ -214,7 +223,7 @@ const PageView: FC<{ pageId: string }> = ({ pageId }) => {
                 <Empty className="min-w-0" role="alert">
                     <EmptyHeader>
                         <EmptyMedia variant="icon">
-                            <FileQuestion aria-hidden="true" />
+                            <FileDashedIcon aria-hidden="true" />
                         </EmptyMedia>
                         <EmptyTitle>
                             <h1>{t`Page not found`}</h1>
@@ -458,17 +467,17 @@ const PageView: FC<{ pageId: string }> = ({ pageId }) => {
                             size="icon-sm"
                             variant="ghost"
                         >
-                            <Star aria-hidden="true" className={cn(page.isFavorite && "fill-amber-400 text-amber-500")} />
+                            <StarIcon aria-hidden="true" className={cn(page.isFavorite && "text-amber-500")} weight={page.isFavorite ? "fill" : "regular"} />
                         </Button>
                         {canComment && (
                             <Button onClick={handleStartComment} size="sm" variant="ghost">
-                                <MessageSquarePlus aria-hidden="true" />
+                                <ChatCircleDotsIcon aria-hidden="true" />
                                 {t`Comment`}
                             </Button>
                         )}
                         {canWrite && (
                             <Button onClick={() => setAgentOpen(true)} size="sm" variant="ghost">
-                                <Sparkles aria-hidden="true" />
+                                <SparkleIcon aria-hidden="true" />
                                 {t`Page agent`}
                             </Button>
                         )}
@@ -479,7 +488,7 @@ const PageView: FC<{ pageId: string }> = ({ pageId }) => {
                             size="icon-sm"
                             variant="ghost"
                         >
-                            <MessageSquare aria-hidden="true" />
+                            <ChatCircleIcon aria-hidden="true" />
                         </Button>
                         <Button
                             aria-label={t`Version history`}
@@ -488,11 +497,11 @@ const PageView: FC<{ pageId: string }> = ({ pageId }) => {
                             size="icon-sm"
                             variant="ghost"
                         >
-                            <History aria-hidden="true" />
+                            <ClockCounterClockwiseIcon aria-hidden="true" />
                         </Button>
                         {canManage && (
                             <Button onClick={() => setShareOpen(true)} size="sm" variant="outline">
-                                <Share2 aria-hidden="true" />
+                                <ShareNetworkIcon aria-hidden="true" />
                                 {t`Share`}
                             </Button>
                         )}

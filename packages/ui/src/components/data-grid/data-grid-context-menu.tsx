@@ -2,13 +2,13 @@
 
 import { plural } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
+import { CopyIcon, EraserIcon, ScissorsIcon, TrashIcon } from "@phosphor-icons/react";
 import type { ColumnDef, RowData, TableMeta } from "@tanstack/react-table";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@ui/components/dropdown-menu";
 import { useAsRef } from "@ui/hooks/use-as-ref";
 import { parseCellKey } from "@ui/lib/data-grid";
 import type { DataGridFeatures } from "@ui/lib/data-grid-features";
 import type { ContextMenuState, UpdateCell } from "@ui/types/data-grid";
-import { CopyIcon, EraserIcon, ScissorsIcon, Trash2Icon } from "lucide-react";
 import * as React from "react";
 import { toast } from "sonner";
 
@@ -236,7 +236,7 @@ function ContextMenuImpl<TData extends RowData>({
                     <>
                         <DropdownMenuSeparator />
                         <DropdownMenuItem onSelect={onDelete} variant="destructive">
-                            <Trash2Icon />
+                            <TrashIcon />
                             {t`Delete rows`}
                         </DropdownMenuItem>
                     </>

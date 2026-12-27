@@ -6,8 +6,8 @@ import { Card } from "@neore/ui/components/card";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@neore/ui/components/dialog";
 import { DialogAction } from "@neore/ui/components/dialog-action";
 import cn from "@neore/ui/utils/cn";
+import { CircleNotchIcon } from "@phosphor-icons/react";
 import type { Organization } from "better-auth/plugins/organization";
-import { Loader2 } from "lucide-react";
 import type { ComponentProps } from "react";
 import { useState } from "react";
 
@@ -99,7 +99,7 @@ const LeaveOrganizationDialog = ({ className, classNames, onOpenChange, organiza
                         type="button"
                         variant="destructive"
                     >
-                        {isLeaving && <Loader2 className="animate-spin" />}
+                        {isLeaving && <CircleNotchIcon className="animate-spin" />}
 
                         {t`Leave Organization`}
                     </DialogAction>

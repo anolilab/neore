@@ -3,8 +3,8 @@
 import { useLingui } from "@lingui/react/macro";
 import { Button } from "@neore/ui/components/button";
 import { Input } from "@neore/ui/components/input";
+import { XIcon } from "@phosphor-icons/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { X } from "lucide-react";
 import type { FC } from "react";
 import { useId, useState } from "react";
 import { toast } from "sonner";
@@ -155,7 +155,7 @@ const SensitiveTermsSettings: FC = () => {
                                 type="button"
                                 variant="ghost"
                             >
-                                <X aria-hidden="true" />
+                                <XIcon aria-hidden="true" />
                             </Button>
                         </li>
                     ))}

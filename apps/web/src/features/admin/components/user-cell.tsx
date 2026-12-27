@@ -8,7 +8,17 @@ import { Button } from "@neore/ui/components/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@neore/ui/components/responsive-dropdown-menu";
 import cn from "@neore/ui/utils/cn";
 import { formatDate } from "@neore/ui/utils/locale-format";
-import { Ban, Ghost, Key, MoreHorizontal, Shield, ShieldOff, Unlock, UserCheck, UserX } from "lucide-react";
+import {
+    DotsThreeIcon,
+    GhostIcon,
+    KeyIcon,
+    LockOpenIcon,
+    ProhibitIcon,
+    ShieldIcon,
+    ShieldSlashIcon,
+    UserCheckIcon,
+    UserMinusIcon,
+} from "@phosphor-icons/react";
 import { useState } from "react";
 
 import type { SettingsCardClassNames } from "@/components/settings/settings-card";
@@ -72,19 +82,19 @@ const UserCell = ({ classNames, hideActions, onUserUpdated, user }: UserCellProp
                             <span className="text-sm font-medium">{user.name || t`No name`}</span>
                             {user.isAnonymous && (
                                 <Badge className="text-xs" variant="outline">
-                                    <Ghost className="mr-1 size-3" />
+                                    <GhostIcon className="mr-1 size-3" />
                                     {t`Anonymous`}
                                 </Badge>
                             )}
                             {user.isAdmin && (
                                 <Badge className="text-xs" variant="secondary">
-                                    <Shield className="mr-1 size-3" />
+                                    <ShieldIcon className="mr-1 size-3" />
                                     {t`Admin`}
                                 </Badge>
                             )}
                             {user.isBanned && (
                                 <Badge className="text-xs" variant="destructive">
-                                    <Ban className="mr-1 size-3" />
+                                    <ProhibitIcon className="mr-1 size-3" />
                                     {t`Banned`}
                                 </Badge>
                             )}
@@ -100,7 +110,7 @@ const UserCell = ({ classNames, hideActions, onUserUpdated, user }: UserCellProp
                         <DropdownMenuTrigger
                             render={
                                 <Button size="icon" variant="ghost">
-                                    <MoreHorizontal aria-hidden="true" className="size-4" />
+                                    <DotsThreeIcon aria-hidden="true" className="size-4" />
                                     <span className="sr-only">{t`Open menu`}</span>
                                 </Button>
                             }
@@ -109,25 +119,25 @@ const UserCell = ({ classNames, hideActions, onUserUpdated, user }: UserCellProp
                             <DropdownMenuItem onClick={() => setRoleDialogOpen(true)}>
                                 {user.isAdmin ? (
                                     <>
-                                        <ShieldOff className="mr-2 size-4" />
+                                        <ShieldSlashIcon className="mr-2 size-4" />
                                         {t`Remove Admin`}
                                     </>
                                 ) : (
                                     <>
-                                        <Shield className="mr-2 size-4" />
+                                        <ShieldIcon className="mr-2 size-4" />
                                         {t`Make Admin`}
                                     </>
                                 )}
                             </DropdownMenuItem>
 
                             <DropdownMenuItem onClick={() => setSessionsDialogOpen(true)}>
-                                <Key className="mr-2 size-4" />
+                                <KeyIcon className="mr-2 size-4" />
                                 {t`View Sessions`}
                             </DropdownMenuItem>
 
                             {!user.isAdmin && !user.isBanned && (
                                 <DropdownMenuItem onClick={() => setImpersonateDialogOpen(true)}>
-                                    <UserCheck className="mr-2 size-4" />
+                                    <UserCheckIcon className="mr-2 size-4" />
                                     {t`Impersonate`}
                                 </DropdownMenuItem>
                             )}
@@ -136,12 +146,12 @@ const UserCell = ({ classNames, hideActions, onUserUpdated, user }: UserCellProp
 
                             {user.isBanned ? (
                                 <DropdownMenuItem className="text-success" onClick={() => setBanDialogOpen(true)}>
-                                    <Unlock className="mr-2 size-4" />
+                                    <LockOpenIcon className="mr-2 size-4" />
                                     {t`Unban User`}
                                 </DropdownMenuItem>
                             ) : (
                                 <DropdownMenuItem className="text-destructive" onClick={() => setBanDialogOpen(true)}>
-                                    <UserX className="mr-2 size-4" />
+                                    <UserMinusIcon className="mr-2 size-4" />
                                     {t`Ban User`}
                                 </DropdownMenuItem>
                             )}

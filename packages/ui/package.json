@@ -37,6 +37,7 @@
         "@lingo-reader/epub-parser": "catalog:file-renderers",
         "@lingui/core": "catalog:i18n",
         "@lingui/react": "catalog:i18n",
+        "@phosphor-icons/react": "catalog:icons",
         "@radix-ui/react-use-controllable-state": "catalog:ui",
         "@rive-app/react-webgl2": "catalog:animation",
         "@silvia-odwyer/photon": "catalog:ui",

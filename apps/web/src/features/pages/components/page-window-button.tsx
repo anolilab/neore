@@ -1,6 +1,6 @@
 import { useLingui } from "@lingui/react/macro";
 import { Button } from "@neore/ui/components/button";
-import { ExternalLink } from "lucide-react";
+import { ArrowSquareOutIcon } from "@phosphor-icons/react";
 
 import { openPageWindow } from "@/lib/native/bridge";
 import { useNativeCapability } from "@/lib/native/use-native-capability";
@@ -27,7 +27,7 @@ const PageWindowButton = ({ pageId }: { pageId: string }) => {
             size="icon-sm"
             variant="ghost"
         >
-            <ExternalLink aria-hidden="true" className="size-4" />
+            <ArrowSquareOutIcon aria-hidden="true" className="size-4" />
         </Button>
     );
 };

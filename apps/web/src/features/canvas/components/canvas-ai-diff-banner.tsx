@@ -6,7 +6,7 @@
  */
 
 import { useLingui } from "@lingui/react/macro";
-import { SparklesIcon, XIcon } from "lucide-react";
+import { SparkleIcon, XIcon } from "@phosphor-icons/react";
 import { AnimatePresence, motion } from "motion/react";
 import type { FC } from "react";
 
@@ -32,7 +32,7 @@ const CanvasAiDiffBanner: FC<CanvasAiDiffBannerProps> = ({ onDismiss, onUndo, on
                 >
                     <div className="flex items-center justify-between gap-2 bg-blue-50 px-4 py-2 dark:bg-blue-950/30">
                         <div className="flex items-center gap-2">
-                            <SparklesIcon className="size-4 text-blue-500" />
+                            <SparkleIcon className="size-4 text-blue-500" />
                             <span className="text-sm font-medium text-blue-700 dark:text-blue-300">{t`AI updated this document`}</span>
                         </div>
                         <div className="flex items-center gap-1">

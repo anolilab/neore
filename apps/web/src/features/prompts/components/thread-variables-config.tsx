@@ -8,8 +8,8 @@ import { Input } from "@neore/ui/components/input";
 import { Label } from "@neore/ui/components/label";
 import { ScrollArea } from "@neore/ui/components/scroll-area";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@neore/ui/components/tooltip";
+import { BracketsCurlyIcon, CircleNotchIcon, FloppyDiskIcon, PlusIcon, QuestionIcon, XIcon } from "@phosphor-icons/react";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { Braces, HelpCircle, Loader2, Plus, Save, X } from "lucide-react";
 import { useCallback, useState } from "react";
 import { toast } from "sonner";
 
@@ -175,7 +175,7 @@ const ThreadVariablesConfig = ({ threadId }: ThreadVariablesConfigProps) => {
     if (threadVariables === undefined) {
         return (
             <div className="flex items-center justify-center py-8">
-                <Loader2 className="text-muted-foreground size-6 animate-spin" />
+                <CircleNotchIcon className="text-muted-foreground size-6 animate-spin" />
             </div>
         );
     }
@@ -185,12 +185,12 @@ const ThreadVariablesConfig = ({ threadId }: ThreadVariablesConfigProps) => {
             {/* Header */}
             <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
-                    <Braces className="text-foreground size-4" />
+                    <BracketsCurlyIcon className="text-foreground size-4" />
                     <h3 className="text-foreground text-sm font-medium">{t`Chat Variables`}</h3>
                     {localVariables.length > 0 && <Badge variant="secondary">{localVariables.length}</Badge>}
                 </div>
                 <Tooltip>
-                    <TooltipTrigger render={<HelpCircle className="text-muted-foreground size-4" />} />
+                    <TooltipTrigger render={<QuestionIcon className="text-muted-foreground size-4" />} />
                     <TooltipContent className="max-w-xs">
                         {t`Configure variable values for this chat. These values will replace ${VARIABLE_PLACEHOLDER} placeholders when you use prompts.`}
                     </TooltipContent>
@@ -207,7 +207,7 @@ const ThreadVariablesConfig = ({ threadId }: ThreadVariablesConfigProps) => {
                     value={newVariableName}
                 />
                 <Button aria-label={t`Add variable`} disabled={!newVariableName.trim()} onClick={handleAddVariable} size="icon" variant="outline">
-                    <Plus aria-hidden="true" className="size-4" />
+                    <PlusIcon aria-hidden="true" className="size-4" />
                 </Button>
             </div>
 
@@ -244,7 +244,7 @@ const ThreadVariablesConfig = ({ threadId }: ThreadVariablesConfigProps) => {
                                         <code className="bg-primary/10 text-primary-text rounded px-1">{`{{${variable.name}}}`}</code>
                                     </Label>
                                     <Button aria-label={t`Remove ${variable.name}`} onClick={() => handleRemoveVariable(index)} size="icon-sm" variant="ghost">
-                                        <X aria-hidden="true" className="size-3" />
+                                        <XIcon aria-hidden="true" className="size-3" />
                                     </Button>
                                 </div>
                                 {impersonatedNames.has(variable.name) && (
@@ -283,12 +283,12 @@ const ThreadVariablesConfig = ({ threadId }: ThreadVariablesConfigProps) => {
                 <Button className="w-full" disabled={isSaving} onClick={handleSave}>
                     {isSaving ? (
                         <>
-                            <Loader2 className="mr-2 size-4 animate-spin" />
+                            <CircleNotchIcon className="mr-2 size-4 animate-spin" />
                             {t`Saving...`}
                         </>
                     ) : (
                         <>
-                            <Save className="mr-2 size-4" />
+                            <FloppyDiskIcon className="mr-2 size-4" />
                             {t`Save Variables`}
                         </>
                     )}

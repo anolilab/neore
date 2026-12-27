@@ -7,7 +7,7 @@ import { Badge } from "@neore/ui/components/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@neore/ui/components/select";
 import { Skeleton } from "@neore/ui/components/skeleton";
 import { formatDate } from "@neore/ui/utils/locale-format";
-import { Ban, Ghost, Shield, TrendingUp, User, Users } from "lucide-react";
+import { GhostIcon, ProhibitIcon, ShieldIcon, TrendUpIcon, UserIcon, UsersIcon } from "@phosphor-icons/react";
 import { useState } from "react";
 
 import { useAdminDashboardStats } from "../hooks/use-admin";
@@ -90,35 +90,35 @@ const AdminDashboardStats = () => {
                     stats={[
                         {
                             description: t`All accounts`,
-                            icon: <Users aria-hidden="true" className="size-3.5" />,
+                            icon: <UsersIcon aria-hidden="true" className="size-3.5" />,
                             id: "total",
                             label: t`Total Users`,
                             value: stats.totalUsers,
                         },
                         {
                             description: t`With email/password`,
-                            icon: <User aria-hidden="true" className="size-3.5" />,
+                            icon: <UserIcon aria-hidden="true" className="size-3.5" />,
                             id: "regular",
                             label: t`Regular Users`,
                             value: stats.totalRegularUsers,
                         },
                         {
                             description: t`Guest accounts`,
-                            icon: <Ghost aria-hidden="true" className="size-3.5" />,
+                            icon: <GhostIcon aria-hidden="true" className="size-3.5" />,
                             id: "anonymous",
                             label: t`Anonymous Users`,
                             value: stats.totalAnonymousUsers,
                         },
                         {
                             description: t`With admin privileges`,
-                            icon: <Shield aria-hidden="true" className="size-3.5" />,
+                            icon: <ShieldIcon aria-hidden="true" className="size-3.5" />,
                             id: "admins",
                             label: t`Administrators`,
                             value: stats.totalAdmins,
                         },
                         {
                             description: t`Currently restricted`,
-                            icon: <Ban aria-hidden="true" className="size-3.5" />,
+                            icon: <ProhibitIcon aria-hidden="true" className="size-3.5" />,
                             id: "banned",
                             label: t`Banned Users`,
                             needsAttention: stats.totalBannedUsers > 0,
@@ -126,7 +126,7 @@ const AdminDashboardStats = () => {
                         },
                         {
                             description: t`New this week`,
-                            icon: <TrendingUp aria-hidden="true" className="size-3.5" />,
+                            icon: <TrendUpIcon aria-hidden="true" className="size-3.5" />,
                             id: "growth",
                             label: t`Weekly Growth`,
                             value: stats.userGrowth.all.reduce((sum: number, d: UserGrowthPoint) => sum + d.count, 0),
@@ -211,7 +211,7 @@ const AdminDashboardStats = () => {
                                         <p className="truncate text-sm font-medium">{user.name || t`No name`}</p>
                                         {user.isAnonymous && (
                                             <Badge className="shrink-0 text-xs" variant="outline">
-                                                <Ghost className="mr-1 size-3" />
+                                                <GhostIcon className="mr-1 size-3" />
                                                 {t`Anonymous`}
                                             </Badge>
                                         )}

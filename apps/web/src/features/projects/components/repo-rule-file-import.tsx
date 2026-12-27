@@ -9,8 +9,8 @@ import { Button } from "@neore/ui/components/button";
 import { Checkbox } from "@neore/ui/components/checkbox";
 import { Label } from "@neore/ui/components/label";
 import { RadioGroup, RadioGroupItem } from "@neore/ui/components/radio-group";
+import { GitBranchIcon } from "@phosphor-icons/react";
 import { useQuery } from "@tanstack/react-query";
-import { GitBranch } from "lucide-react";
 import type { FC } from "react";
 import { useEffect, useId, useRef, useState } from "react";
 
@@ -207,7 +207,7 @@ const RepoRuleFileImport: FC<{
     if (!open) {
         return (
             <Button disabled={disabled} focusableWhenDisabled id={triggerId} onClick={() => toggle(true)} size="sm" type="button" variant="outline">
-                <GitBranch aria-hidden="true" className="size-4" />
+                <GitBranchIcon aria-hidden="true" className="size-4" />
                 {t`Import from repository`}
             </Button>
         );
