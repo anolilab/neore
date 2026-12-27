@@ -138,6 +138,10 @@
     --surface-drop: 0 1px 1px rgb(0 0 0 / 0.04), 0 6px 16px -10px rgb(0 0 0 / 0.14);
     /* A card on the chat panel: the panel's own fill, told apart by the hairline `--border` alone. */
     --surface-flat: var(--surface-panel);
+    /* The words that changed in a line of a diff. Solid, and no harder to read code on than a selected line, which `readableOnDiff` adjusts
+       every syntax colour for (`contrast-presets.test.ts`): a tint over the row would need other colours for all code. */
+    --diff-word-add: #a7f3d0;
+    --diff-word-remove: #ffcccc;
     /* The open thread's card: the accent fading from its top-left corner. Ink is strong, so it takes less than a colour. */
     --surface-glow: radial-gradient(90% 140% at 0% 0%, color-mix(in oklab, var(--primary) 6%, transparent), transparent 70%);
     /* Text and icons for "needs you": 5:1 on white and on the row surface. */
@@ -243,6 +247,8 @@
     --surface-drop: 0 1px 1px rgb(0 0 0 / 0.3), 0 8px 20px -12px rgb(0 0 0 / 0.7);
     /* Dark mode tells a card from the panel by a background step, as a hairline barely shows there. */
     --surface-flat: var(--surface-row-active);
+    --diff-word-add: #004a30;
+    --diff-word-remove: #7a1420;
     --surface-glow: radial-gradient(90% 140% at 0% 0%, color-mix(in oklab, var(--primary) 8%, transparent), transparent 70%);
     --attention: #f5b84a;
 }
@@ -854,6 +860,26 @@ html.dark [data-streamdown="code-block-body"] pre {
 [data-copy-side="old"] [data-side="new"],
 [data-copy-side="new"] [data-side="old"] {
     user-select: none;
+}
+
+/* The words that changed in a line. Where the background alone does not tell them they are underlined, which takes no room, so no line moves:
+   on a selected line, which is about as light as the marks, in high contrast, and in forced colours, which take the background away. */
+.diff-word {
+    border-radius: 2px;
+    box-decoration-break: clone;
+}
+
+[aria-selected="true"] > .diff-word,
+:root[data-contrast="high"] .diff-word {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+}
+
+@media (forced-colors: active) {
+    .diff-word {
+        text-decoration: underline;
+        text-underline-offset: 3px;
+    }
 }
 
 /* ── Large diffs ───────────────────────────────────────── */

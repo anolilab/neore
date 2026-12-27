@@ -136,6 +136,10 @@ export const FilesDiffOpen: Story = {
     play: async ({ canvas }) => {
         await userEvent.click(await canvas.findByRole("button", FILE_ROW, PAGE_WAIT));
         await expect(await canvas.findByText(isAddedLine, undefined, PAGE_WAIT)).toBeVisible();
+        // The words that changed in a line stand out in it.
+        await expect(canvas.getByText(isLine("+export const titleFor = (owner: string, id: string) => {")).querySelector(".diff-word")).toHaveTextContent(
+            "owner: string,",
+        );
         await showTabs(canvas);
     },
 };

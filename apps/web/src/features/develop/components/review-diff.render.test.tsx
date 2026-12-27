@@ -58,6 +58,10 @@ beforeEach(() => {
     });
 });
 
+const TOTAL = /^[12]$/u;
+/** A changed word: its text, or the piece of code in it that has a colour. */
+const MARKED = ".diff-word, .diff-word *";
+
 describe("DraftComment", () => {
     it("sends the stored start line when only the text changed", async () => {
         render(
@@ -582,6 +586,12 @@ describe("ReviewDiff: new comments on a retained diff", () => {
         pullUrl: "https://github.com/octo/hello/pull/7",
         threads: [],
     };
+
+    it("marks the words that changed in a line", () => {
+        render(<ReviewDiff {...props} headSha={"a".repeat(40)} patch={"@@ -1,1 +1,1 @@\n-const total = 1;\n+const total = 2;\n"} />);
+
+        expect(screen.getAllByText(TOTAL, { selector: MARKED }).map((mark) => mark.textContent)).toEqual(["1", "2"]);
+    });
 
     it("offers no new comment while the diff is an earlier head's or another base branch's", () => {
         const { rerender } = render(<ReviewDiff {...props} headSha={"a".repeat(40)} />);
