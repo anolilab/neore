@@ -46,6 +46,11 @@ export class SetupApprovals {
         return this.approvals.get(folder);
     }
 
+    /** The folders that have an approval. */
+    public folders(): string[] {
+        return [...this.approvals].map(([folder]) => folder);
+    }
+
     /** Approves the script with this hash. The folder keeps its choice about waiting; a first approval waits. */
     public approve(folder: string, hash: string): void {
         this.replace(folder, { hash, hold: this.approvals.get(folder)?.hold ?? true });

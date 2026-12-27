@@ -34,19 +34,26 @@ export interface RequestedStartDependencies {
 
     manager: () => {
         startSession: (agentKey: string, agentLabel: string, folder: string, remote: { folderId: string; forkSessionId?: string; guidanceMayBeHeld?: boolean; nativeSessionId?: string; sessionId: string; threadId: string }) => Promise<string>;
-        /** Says one of the app's own lines in the session: to the chat, and to the agent with `isForAgent`. */
-        tell: (sessionId: string, note: string, options: { isForAgent: boolean }) => void;
+        /** Says one of the app's own lines in the thread's session: to the chat, and to the agent with `isForAgent`. */
+        tellThread: (threadId: string, note: string, options: { isForAgent: boolean }) => void;
     };
     /** Told that the start runs, before anything else: a session of this id that an earlier run left is neither closed nor refused a message meanwhile (`owed-sessions.ts`). */
     poster: () => { startBegins: (sessionId: string) => void; startFailed: (sessionId: string) => void };
     /** Tells the backend, as a code the chat words itself, that the project's own agent settings are not trusted here, and the person at this computer, who alone can trust it. */
     projectUntrusted: (command: StartCommand) => void;
 
-    /**
-     * Looks at the repository's setup script in a checkout this start made, and runs it if the person approved it (`setup/worktree-setup.ts`).
-     * Absent where none is run: a server has no worktrees. Never rejects.
-     */
-    setup?: (command: StartCommand, worktree: string) => Promise<SetupStart | undefined>;
+    /** The repository's setup script in this start's worktree (`setup/worktree-setup.ts`). Absent where none is run: a server has no worktrees. */
+    setup?: {
+        /**
+         * Asked after an agent was held for its script: throws when the start was overtaken meanwhile (a Stop, or the pairing it was asked
+         * under went), so no agent starts.
+         */
+        assertStillWanted: (command: StartCommand) => void;
+        /** Runs the script of a checkout this start made, if the person approved it. Never rejects. */
+        begin: (command: StartCommand, worktree: string) => Promise<SetupStart | undefined>;
+        /** Told of every start in a worktree before anything else, so a Stop finds the thread's run. */
+        starting: (command: StartCommand) => void;
+    };
     /** Tells the backend the worktree this start asked for could not be made, so the session ends with a phrase instead of waiting out its grace. */
     worktreeFailed: (sessionId: string, phrase: string) => void;
 
@@ -59,16 +66,16 @@ export interface RequestedStartDependencies {
 }
 
 /** A failed run is told to the agent too; a script that was not run only to the chat. */
-const tellSetup = (note: string, sessionId: string, dependencies: RequestedStartDependencies): void => {
-    dependencies.manager().tell(sessionId, note, { isForAgent: !SETUP_SKIPPED_NOTES.has(note) });
+const tellSetup = (note: string, threadId: string, dependencies: RequestedStartDependencies): void => {
+    dependencies.manager().tellThread(threadId, note, { isForAgent: !SETUP_SKIPPED_NOTES.has(note) });
 };
 
 /** A script the agent does not wait for tells the session how it went once it has ended. */
-const tellWhenEnded = async (ended: Promise<string | undefined>, sessionId: string, dependencies: RequestedStartDependencies): Promise<void> => {
+const tellWhenEnded = async (ended: Promise<string | undefined>, threadId: string, dependencies: RequestedStartDependencies): Promise<void> => {
     const note = await ended;
 
     if (note !== undefined) {
-        tellSetup(note, sessionId, dependencies);
+        tellSetup(note, threadId, dependencies);
     }
 };
 
@@ -80,6 +87,10 @@ export const runRequestedStart = async (command: StartCommand, dependencies: Req
     try {
         dependencies.poster().startBegins(command.sessionId);
 
+        if (command.worktree !== undefined) {
+            dependencies.setup?.starting(command);
+        }
+
         if (command.worktree?.handoff !== undefined) {
             dependencies.early().expect(command.sessionId, HANDOFF_OPEN_WAIT_MS);
         }
@@ -89,7 +100,7 @@ export const runRequestedStart = async (command: StartCommand, dependencies: Req
             const folder = await dependencies.folderOf(command, () => {
                 isNewCheckout = true;
             });
-            const setup = isNewCheckout ? await dependencies.setup?.(command, folder) : undefined;
+            const setup = isNewCheckout ? await dependencies.setup?.begin(command, folder) : undefined;
             const held = setup !== undefined && "ended" in setup && setup.hold;
 
             let note = setup !== undefined && "note" in setup ? setup.note : undefined;
@@ -98,6 +109,7 @@ export const runRequestedStart = async (command: StartCommand, dependencies: Req
                 // A setup can run longer than a message is otherwise kept for a session that is not open.
                 dependencies.early().expect(command.sessionId, SETUP_OPEN_WAIT_MS);
                 note = await setup.ended;
+                dependencies.setup?.assertStillWanted(command);
             }
 
             const sessionId = await dependencies.manager().startSession(command.agentKey, command.agentLabel, folder, {
@@ -111,11 +123,11 @@ export const runRequestedStart = async (command: StartCommand, dependencies: Req
 
             // Before what waited for the session goes in, so the first prompt carries the note.
             if (note !== undefined) {
-                tellSetup(note, sessionId, dependencies);
+                tellSetup(note, command.threadId, dependencies);
             }
 
             if (setup !== undefined && "ended" in setup && !setup.hold) {
-                void tellWhenEnded(setup.ended, sessionId, dependencies);
+                void tellWhenEnded(setup.ended, command.threadId, dependencies);
             }
 
             return sessionId;

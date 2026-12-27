@@ -10,7 +10,7 @@ import path from "node:path";
 import { writeFileAtomic } from "../../atomic-file";
 import type { Spawner } from "../process";
 import type { AcpView } from "../types";
-import type { SetupApproval, SetupApprovals } from "./approvals";
+import type { SetupApprovals } from "./approvals";
 import type { SetupOutcome } from "./run";
 import { runSetupScript, SETUP_TIMEOUT_MS } from "./run";
 import type { SetupScript } from "./script";
@@ -26,6 +26,8 @@ export const SETUP_OPEN_WAIT_MS = 7 * 60_000;
 const SHOWN_LOG_BYTES = 16 * 1024;
 /** How many folders' skipped scripts and last results are remembered while the app runs. */
 const MAX_REMEMBERED = 20;
+/** How many started sessions are remembered, for a Stop to find its thread's run. */
+const MAX_SESSIONS = 500;
 
 const SUBJECT = "Neore: the repository's setup script (.neore/setup)";
 const WHERE = "in the Neore app on that computer, under Coding agents, Folder features, Setup script";
@@ -119,24 +121,46 @@ export const approvedFolderOf = (view: Pick<AcpView, "consents">, folderId: stri
 
 const runIdOf = (sessionId: string): string => `setup:${sessionId}`;
 
-const remember = <Value>(map: Map<string, Value>, key: string, value: Value): void => {
+const remember = <Value>(map: Map<string, Value>, key: string, value: Value, limit = MAX_REMEMBERED): void => {
     map.delete(key);
     map.set(key, value);
 
-    if (map.size > MAX_REMEMBERED) {
+    if (map.size > limit) {
         map.delete(map.keys().next().value as string);
     }
 };
 
+/** A session a start in a worktree opened, or is opening: a Stop names it, and the run it ends is its thread's. */
+interface Session {
+    isStopped: boolean;
+    threadId: string;
+}
+
+/** A run under way, by the id of the session whose start began it. */
+interface Run {
+    ended: Promise<unknown>;
+    folder: string;
+    threadId: string;
+}
+
 export class WorktreeSetup {
-    /** Session id to the approved folder of its run. */
-    private readonly running = new Map<string, string>();
+    private readonly sessions = new Map<string, Session>();
+
+    private readonly running = new Map<string, Run>();
 
     private readonly skipped = new Map<string, { hash: string; text: string }>();
 
     private readonly results = new Map<string, string>();
 
     public constructor(private readonly options: WorktreeSetupOptions) {}
+
+    /**
+     * Told of every start in a worktree before anything else: a later session of a thread then stops the run an earlier one began, and a Stop
+     * that comes while the worktree is still being made is not lost.
+     */
+    public starting(sessionId: string, threadId: string): void {
+        remember(this.sessions, sessionId, { isStopped: false, threadId }, MAX_SESSIONS);
+    }
 
     /**
      * For a worktree this start has just made: `undefined` when it holds no setup script, else a note when it is not run, or the run.
@@ -154,18 +178,30 @@ export class WorktreeSetup {
                 return { note: SETUP_NOTES.windows };
             }
 
-            const approval = this.approvalFor(folder, script);
+            const approved = this.approvedRun(folder, script);
 
-            if (typeof approval === "string") {
-                return { note: approval };
+            if (typeof approved === "string") {
+                return { note: approved };
+            }
+
+            const session = this.sessions.get(sessionId);
+
+            if (session?.isStopped === true) {
+                return { ended: Promise.resolve(SETUP_NOTES.stopped), hold: approved.hold };
             }
 
             const id = runIdOf(sessionId);
             const signal = this.options.runs.begin(id, worktree);
+            const run: Run = { ended: Promise.resolve(), folder, threadId: session?.threadId ?? sessionId };
 
-            this.running.set(sessionId, folder);
+            // Listed before it starts, so however soon it ends, it takes itself off the list afterwards.
+            this.running.set(sessionId, run);
 
-            return { ended: this.run({ folder, id, sessionId, signal, worktree }), hold: approval.hold };
+            const ended = this.run({ folder, id, sessionId, signal, worktree });
+
+            run.ended = ended;
+
+            return { ended, hold: approved.hold };
         } catch (error) {
             this.options.log?.(`[acp-setup] the setup script could not be looked at: ${(error as Error).message}`);
 
@@ -173,11 +209,24 @@ export class WorktreeSetup {
         }
     }
 
-    /** A Stop of the session's thread ends its run. */
+    /** A Stop of a session ends what runs for its thread, whichever of the thread's sessions began it. */
     public stop(sessionId: string): void {
-        if (this.running.has(sessionId)) {
-            this.options.runs.cancel(runIdOf(sessionId));
+        const session = this.sessions.get(sessionId);
+
+        if (session !== undefined) {
+            session.isStopped = true;
         }
+
+        for (const [startedBy, run] of this.running) {
+            if (run.threadId === (session?.threadId ?? sessionId)) {
+                this.options.runs.cancel(runIdOf(startedBy));
+            }
+        }
+    }
+
+    /** Whether a Stop named this session. */
+    public wasStopped(sessionId: string): boolean {
+        return this.sessions.get(sessionId)?.isStopped === true;
     }
 
     public async view(folder: string): Promise<SetupView> {
@@ -196,7 +245,7 @@ export class WorktreeSetup {
         return {
             approved: approval !== undefined,
             hold: approval?.hold ?? true,
-            running: new Set(this.running.values()).has(folder),
+            running: this.runsIn(folder).length > 0,
             state,
             ...(current !== undefined && { hash: current.hash, script: current.text }),
             ...(last !== undefined && { last }),
@@ -219,22 +268,39 @@ export class WorktreeSetup {
         this.options.approvals.setHold(folder, hold);
     }
 
-    /** Takes the approval back, and ends what runs under it. */
+    /** Takes the approval back, ends what runs under it, and removes the log once nothing can write it again. */
     public async revoke(folder: string): Promise<void> {
         this.options.approvals.revoke(folder);
+        this.skipped.delete(folder);
 
-        for (const [sessionId, running] of this.running) {
-            if (running === folder) {
-                this.stop(sessionId);
-            }
+        const runs = this.runsIn(folder);
+
+        for (const [startedBy] of runs) {
+            this.options.runs.cancel(runIdOf(startedBy));
         }
 
+        await Promise.all(runs.map(async ([, run]) => await run.ended));
         await rm(this.logFile(folder), { force: true });
         this.results.delete(folder);
     }
 
-    /** The approval that covers this script, or the note that says why it is not run. */
-    private approvalFor(folder: string, script: SetupScript): SetupApproval | string {
+    /** Revokes every approval of a folder that is not in `folders`: an approval goes with the folder's last agent approval. */
+    public async keepOnly(folders: ReadonlySet<string>): Promise<void> {
+        // Each revoke forgets its approval before its first wait, so all of them are gone when this returns its promise.
+        await Promise.all(
+            this.options.approvals
+                .folders()
+                .filter((folder) => !folders.has(folder))
+                .map(async (folder) => await this.revoke(folder)),
+        );
+    }
+
+    private runsIn(folder: string): [string, Run][] {
+        return [...this.running].filter(([, run]) => run.folder === folder);
+    }
+
+    /** What runs under the folder's approval, or the note that says why nothing does. */
+    private approvedRun(folder: string, script: SetupScript): string | { hold: boolean; text: string } {
         if (script.state !== "ok") {
             return SETUP_NOTES.invalid;
         }
@@ -242,7 +308,7 @@ export class WorktreeSetup {
         const approval = this.options.approvals.get(folder);
 
         if (approval?.hash === script.hash) {
-            return approval;
+            return { hold: approval.hold, text: script.text };
         }
 
         // Kept so the person can read and approve it: it may not be the version their own checkout holds.
@@ -253,20 +319,23 @@ export class WorktreeSetup {
 
     private async run({ folder, id, sessionId, signal, worktree }: { folder: string; id: string; sessionId: string; signal: AbortSignal; worktree: string }): Promise<string | undefined> {
         try {
-            // Asked first: it can take seconds, and nothing may pass between the last look at the script and its start.
+            // Asked first: it can take seconds, and the script is read again as late as possible before its start.
             const env = await this.options.environment(worktree);
             const script = await readSetupScript(worktree);
-            const approval = script.state === "none" ? SETUP_NOTES.changed : this.approvalFor(folder, script);
+            const approved = script.state === "none" ? SETUP_NOTES.changed : this.approvedRun(folder, script);
 
-            if (typeof approval === "string") {
-                return approval;
+            if (typeof approved === "string") {
+                return approved;
             }
 
-            const { outcome, output } = await runSetupScript({ cwd: worktree, env, signal, spawn: this.options.spawn, timeoutMs: this.options.timeoutMs });
+            const { outcome, output } = await runSetupScript({ cwd: worktree, env, script: approved.text, signal, spawn: this.options.spawn, timeoutMs: this.options.timeoutMs });
             const note = noteOf(outcome);
 
-            remember(this.results, folder, note ?? `${SUBJECT} ran to the end.`);
-            await this.keepLog(folder, output);
+            // Nothing is kept of a run whose approval was taken back meanwhile.
+            if (this.options.approvals.get(folder) !== undefined) {
+                remember(this.results, folder, note ?? `${SUBJECT} ran to the end.`);
+                await this.keepLog(folder, output);
+            }
 
             return note;
         } catch (error) {

@@ -17,10 +17,11 @@ export const SETUP_OUTPUT_KEEP_BYTES = 1024 * 1024;
 const DRAIN_MS = 1000;
 
 /**
- * `.` reads the file whole before it runs any of it, so an edit made while it runs (an agent at work beside it) changes nothing, and the script
- * sees itself where it is, as with `bash ./.neore/setup`. Standard error joins standard output, in the order it was written.
+ * bash is given the text the approval was checked against, never the path: a file replaced after that check, by an agent at work beside it, is
+ * not read. The outer bash only folds standard error into standard output, in the order it was written, and starts the inner one, whose `$0`
+ * is the script's path as with `bash ./.neore/setup`. `BASH_SOURCE` is empty, since no file is read.
  */
-const RUN = `exec 2>&1; . ./${SETUP_PATH}`;
+const RUN = `exec 2>&1; exec "$BASH" -c "$0" ./${SETUP_PATH}`;
 
 export type SetupOutcome =
     | { code: number | null; status: "failed" }
@@ -33,6 +34,8 @@ export interface SetupRequest {
     /** The new worktree. */
     cwd: string;
     env: Record<string, string>;
+    /** The script itself, as it was approved. */
+    script: string;
     /** Ends the run now: a Stop, the app quitting, or an approval that was withdrawn. */
     signal: AbortSignal;
     spawn: Spawner;
@@ -79,7 +82,7 @@ const end = async (child: AgentProcess): Promise<void> => {
     }
 };
 
-export const runSetupScript = async ({ cwd, env, signal, spawn, timeoutMs = SETUP_TIMEOUT_MS }: SetupRequest): Promise<{ outcome: SetupOutcome; output: Buffer }> => {
+export const runSetupScript = async ({ cwd, env, script, signal, spawn, timeoutMs = SETUP_TIMEOUT_MS }: SetupRequest): Promise<{ outcome: SetupOutcome; output: Buffer }> => {
     if (signal.aborted) {
         return { outcome: { status: "stopped" }, output: Buffer.alloc(0) };
     }
@@ -88,7 +91,7 @@ export const runSetupScript = async ({ cwd, env, signal, spawn, timeoutMs = SETU
 
     try {
         child = spawn(
-            { args: ["-c", RUN, `./${SETUP_PATH}`], command: "bash", cwd, env, firstParty: false, gatewayRoute: false, scratch: false, secretNames: [] },
+            { args: ["-c", RUN, script], command: "bash", cwd, env, firstParty: false, gatewayRoute: false, scratch: false, secretNames: [] },
             "worktree-setup",
         );
     } catch (error) {

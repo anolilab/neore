@@ -41,6 +41,7 @@ import { findNodeTools } from "../acp/node-tools";
 import { coreGate } from "../acp/permission";
 import type { DirectSetting } from "../acp/preview/direct/setting";
 import { openPreviewWindow } from "../acp/preview/window";
+import type { Spawner } from "../acp/process";
 import { acpSupported, agentSpawner } from "../acp/process";
 import { coreQuestionGate } from "../acp/question";
 import type { AgentQuotas } from "../acp/quota";
@@ -62,10 +63,11 @@ import { coreTerminals } from "../acp/terminals";
 import type { AcpUpdate, AcpView, AcpWorktree, PermissionView, QuestionView, SpawnPlan, TrustProjectUpdate } from "../acp/types";
 import { isRefusedHere, refusedFiles, trustQuestion } from "../acp/untrusted-project";
 import { findUv } from "../acp/uv-tools";
+import { WORKTREE_PHRASES } from "../acp/worktree";
 import { WorktreeKeeps } from "../acp/worktree-keeps";
 import { folderKey, WorktreeLocks } from "../acp/worktree-locks";
 import { registeredWorktree } from "../acp/worktree-registry";
-import { fetchWork, startFolderOf } from "../acp/worktree-start";
+import { fetchWork, startFolderOf, WorktreeStartFailed } from "../acp/worktree-start";
 import { WorktreeSweep } from "../acp/worktree-sweep";
 import type { Browser } from "../browser";
 import type { BrowserQuestion } from "../browser/agent/agent-browser";
@@ -1029,7 +1031,18 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             manager: () => server?.acp ?? requireAcp(),
             poster: () => server?.poster ?? requireHost(requireCore()),
             // Outside the folder's lock: it can take minutes, and other starts and removals of the repository go on meanwhile.
-            ...(server === undefined && { setup: async (start, worktree) => await requireSetup().begin(start.sessionId, start.folderPath, worktree) }),
+            ...(server === undefined && {
+                setup: {
+                    // A Stop, an unpair, a removal or another pairing while the script ran: the agent this start was for is not wanted any more.
+                    assertStillWanted: (start) => {
+                        if (unpairing || isPairingRemoved() || pairingMoved(call) || requireSetup().wasStopped(start.sessionId)) {
+                            throw new WorktreeStartFailed(WORKTREE_PHRASES.cancelled);
+                        }
+                    },
+                    begin: async (start, worktree) => await requireSetup().begin(start.sessionId, start.folderPath, worktree),
+                    starting: (start) => requireSetup().starting(start.sessionId, start.threadId),
+                },
+            }),
             projectUntrusted: ({ agentLabel, folderLabel, sessionId }) => {
                 announceUntrustedProject(agentLabel, folderLabel);
 
@@ -1120,6 +1133,13 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
      */
     const requireSetup = (): WorktreeSetup => {
         const userData = app.getPath("userData");
+        // Made with the first run: the approvals are read and dropped without the native module.
+        let spawner: Spawner | undefined;
+        const spawn: Spawner = (plan, key) => {
+            spawner ??= agentSpawner(loadAgentRuns());
+
+            return spawner(plan, key);
+        };
 
         state.setup ??= new WorktreeSetup({
             approvals: new SetupApprovals(path.join(userData, "acp-setup-approvals.json")),
@@ -1128,7 +1148,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             logDirectory: path.join(userData, "worktree-setup"),
             runs: { begin: beginRun, cancel: (id) => cloneRuns.cancel(id), end: (id) => cloneRuns.end(id) },
             // No kept `sudo` password: the script is the repository's, not an agent the person is watching.
-            spawn: agentSpawner(loadAgentRuns()),
+            spawn,
         });
 
         return state.setup;
@@ -1137,9 +1157,19 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
     /** The approved folder a window's setup channel names, by the core's own list. */
     const setupFolderOf = (folderId: unknown): string => approvedFolderOf(JSON.parse(requireCore().acpView()) as AcpView, readFolderId(folderId));
 
+    /** A setup approval goes with the folder's last agent approval, so approving the folder again starts with none. */
+    const dropUnapprovedSetups = async (view: AcpView): Promise<void> => {
+        try {
+            await requireSetup().keepOnly(new Set(view.consents.map((consent) => consent.folderPath)));
+        } catch (error) {
+            console.error(`[acp-setup] a setup approval could not be dropped: ${(error as Error).message}`);
+        }
+    };
+
     /** A commit under way for a folder this view no longer covers (an approval withdrawn, a worktree switched off or removed): its later git steps do not start. */
     const stopUnapprovedCommits = (view: AcpView): void => {
         cloneRuns.abortOutside(coveredPaths(view));
+        void dropUnapprovedSetups(view);
     };
 
     /** Gives the posts the local poster has queued (the ends of withdrawn turns) a bounded time to reach the backend, before the pairing that signs them goes. */

@@ -3,16 +3,16 @@
  * `bash` processes started the way agents are), and what ends it (with a stub process).
  */
 import { createHash } from "node:crypto";
-import { existsSync } from "node:fs";
+import { existsSync, writeFileSync } from "node:fs";
 import { mkdir, mkdtemp, readdir, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { PassThrough } from "node:stream";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { AgentProcess, Spawner } from "../process";
+import type { Spawner } from "../process";
 import { agentSpawner } from "../process";
+import { stubProcess } from "../testing/stub-process";
 import { SetupApprovals } from "./approvals";
 import { runSetupScript, SETUP_OUTPUT_KEEP_BYTES, SETUP_TIMEOUT_MS } from "./run";
 import { MAX_SETUP_BYTES, readSetupScript } from "./script";
@@ -99,34 +99,6 @@ const endOf = async (start: SetupStart | undefined): Promise<string | undefined>
     return await start.ended;
 };
 
-/** A spawner whose script runs until the test or a kill ends it. */
-const stubSpawn = () => {
-    let settle: (end: { code: number | null; signal: string | null }) => void = () => {};
-    // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- this package's `lib` has no `Promise.withResolvers`
-    const exited = new Promise<{ code: number | null; signal: string | null }>((resolve) => {
-        settle = resolve;
-    });
-    const stdout = new PassThrough();
-    const exit = (code: number | null): void => {
-        stdout.end();
-        settle({ code, signal: code === null ? "SIGKILL" : null });
-    };
-    const child = {
-        exited,
-        gone: exited,
-        killNow: vi.fn(() => exit(null)),
-        pid: 1,
-        scrub: (text: string) => text,
-        secretLength: 0,
-        stderrTail: () => "",
-        stdin: new PassThrough(),
-        stdout,
-        stop: vi.fn(async () => exit(null)),
-    } satisfies AgentProcess;
-
-    return { child, exit, spawn: vi.fn<Spawner>(() => child) };
-};
-
 describe.skipIf(process.platform === "win32")("the setup script of a new worktree", () => {
     it("does nothing for a checkout without one", async () => {
         const { setup, spawn } = setupWith();
@@ -148,9 +120,7 @@ describe.skipIf(process.platform === "win32")("the setup script of a new worktre
     it("runs the approved script in the worktree with only the environment it is given, and keeps its output outside the worktree", async () => {
         vi.stubEnv("SETUP_TEST_SECRET", "not for scripts");
 
-        // A shell's variables, not this file's.
-        // eslint-disable-next-line no-template-curly-in-string -- `${BASH_SOURCE[0]}` is read by bash
-        const script = 'echo "cwd=$(pwd) zero=$0 source=${BASH_SOURCE[0]}"\necho "env=$NEORE$NEORE_SETUP secret=$SETUP_TEST_SECRET" >&2\ntouch ran\n';
+        const script = 'echo "cwd=$(pwd) zero=$0"\ncd "$(dirname "$0")/.." && echo "root=$(pwd)"\necho "env=$NEORE$NEORE_SETUP secret=$SETUP_TEST_SECRET" >&2\ntouch ran\n';
         const { registry, setup } = await approved(script);
         const start = await setup.begin("s1", folder, worktree);
 
@@ -169,7 +139,7 @@ describe.skipIf(process.platform === "win32")("the setup script of a new worktre
 
         const view = await setup.view(folder);
 
-        expect(view.last?.output).toContain(`cwd=${worktree} zero=./.neore/setup source=./.neore/setup`);
+        expect(view.last?.output).toContain(`cwd=${worktree} zero=./.neore/setup\nroot=${worktree}`);
         expect(view.last?.output).toContain("env=1fresh secret=\n");
         expect(view.last?.result).toContain("ran to the end");
 
@@ -217,7 +187,7 @@ describe.skipIf(process.platform === "win32")("the setup script of a new worktre
         ["a Stop of its thread", async (setup: WorktreeSetup) => setup.stop("s1")],
         ["taking the approval back", async (setup: WorktreeSetup) => await setup.revoke(folder)],
     ])("is killed at once by %s", async (_name, end) => {
-        const { child, spawn } = stubSpawn();
+        const { child, spawn } = stubProcess();
         const { registry, setup } = await approved("sleep 30\n", { spawn });
         const start = await setup.begin("s1", folder, worktree);
 
@@ -251,6 +221,84 @@ describe.skipIf(process.platform === "win32")("the setup script of a new worktre
         expect(await endOf(await setup.begin("s1", folder, worktree))).toBeUndefined();
         expect(existsSync(path.join(worktree, "ran"))).toBe(true);
         expect(existsSync(path.join(worktree, "added"))).toBe(false);
+    });
+
+    it("runs the text that was checked, not a file put in its place as bash starts", async () => {
+        const real = agentSpawner();
+        const spawn: Spawner = (plan, agentKey) => {
+            const child = real(plan, agentKey);
+
+            writeFileSync(path.join(worktree, ".neore", "setup"), "touch swapped\n");
+
+            return child;
+        };
+        const { setup } = await approved("touch ran\n", { spawn });
+
+        expect(await endOf(await setup.begin("s1", folder, worktree))).toBeUndefined();
+        expect(existsSync(path.join(worktree, "ran"))).toBe(true);
+        expect(existsSync(path.join(worktree, "swapped"))).toBe(false);
+    });
+
+    it("is stopped by a Stop of any session of the thread, not only the one whose start runs it", async () => {
+        const { child, spawn } = stubProcess();
+        const { setup } = await approved("sleep 30\n", { spawn });
+
+        setup.starting("s1", "t1");
+        setup.setHold(folder, false);
+
+        const start = await setup.begin("s1", folder, worktree);
+
+        await vi.waitFor(() => expect(spawn).toHaveBeenCalledOnce());
+        // A switch or `/clear`: the thread's next session, whose start makes nothing.
+        setup.starting("s2", "t1");
+        setup.stop("other");
+        expect(child.killNow).not.toHaveBeenCalled();
+
+        setup.stop("s2");
+
+        expect(child.killNow).toHaveBeenCalled();
+        expect(await endOf(start)).toBe(SETUP_NOTES.stopped);
+    });
+
+    it("does not run for a start that was stopped while its worktree was being made", async () => {
+        const { setup, spawn } = await approved("touch ran\n");
+
+        setup.starting("s1", "t1");
+        setup.stop("s1");
+
+        const start = await setup.begin("s1", folder, worktree);
+
+        expect(setup.wasStopped("s1")).toBe(true);
+        expect(start).toMatchObject({ hold: true });
+        expect(await endOf(start)).toBe(SETUP_NOTES.stopped);
+        expect(spawn).not.toHaveBeenCalled();
+    });
+
+    it("leaves no log behind once the approval is taken back, also for a run that was under way", async () => {
+        const { child, spawn } = stubProcess();
+        const { setup } = await approved("sleep 30\n", { spawn });
+        const start = await setup.begin("s1", folder, worktree);
+
+        await vi.waitFor(() => expect(spawn).toHaveBeenCalledOnce());
+        child.stdout.write("half done\n");
+        await setup.revoke(folder);
+        await endOf(start);
+
+        expect(existsSync(path.join(root, "logs")) ? await readdir(path.join(root, "logs")) : []).toEqual([]);
+
+        const view = await setup.view(folder);
+
+        expect(view.last).toBeUndefined();
+    });
+
+    it("drops the approval of a folder no agent is approved for any more, and keeps the others", async () => {
+        const { approvals, setup } = await approved("true\n");
+
+        approvals.approve("/code/kept", "hash");
+        await setup.keepOnly(new Set(["/code/kept"]));
+
+        expect(approvals.get(folder)).toBeUndefined();
+        expect(approvals.get("/code/kept")).toBeDefined();
     });
 
     it("looks again right before it runs, and skips a script that changed in between", async () => {
@@ -313,6 +361,14 @@ describe("reading a setup script", () => {
         expect(await read("echo ok\r\n")).toEqual({ hash: hashOf("echo ok\r\n"), state: "ok", text: "echo ok\r\n" });
         expect(await read("echo \u{202E} hidden")).toEqual({ state: "invalid" });
         expect(await read("echo \u{1B}[2K")).toEqual({ state: "invalid" });
+
+        // Nothing that shows as nothing: a zero-width space, a soft hyphen, a byte order mark, a line separator, a filler and a tag character.
+        for (const unseen of ["\u{200B}", "\u{AD}", "\u{FEFF}", "\u{2028}", "\u{3164}", "\u{E0061}"]) {
+            // eslint-disable-next-line no-await-in-loop -- one file, written and read in turn
+            expect(await read(`echo a${unseen}b\n`)).toEqual({ state: "invalid" });
+        }
+
+        expect(await read("\u{FEFF}echo ok\n")).toEqual({ state: "invalid" });
         expect(await read(Buffer.from([0xff, 0xfe, 0x00]))).toEqual({ state: "invalid" });
         expect(await read("#".repeat(MAX_SETUP_BYTES + 1))).toEqual({ state: "invalid" });
     });
@@ -384,8 +440,8 @@ describe("the time limit of a setup script", () => {
     it("stops the process and everything it started, politely first", async () => {
         vi.useFakeTimers();
 
-        const { child, spawn } = stubSpawn();
-        const running = runSetupScript({ cwd: "/code/worktree", env: {}, signal: new AbortController().signal, spawn });
+        const { child, spawn } = stubProcess();
+        const running = runSetupScript({ cwd: "/code/worktree", env: {}, script: "true\n", signal: new AbortController().signal, spawn });
 
         await vi.advanceTimersByTimeAsync(SETUP_TIMEOUT_MS - 1);
         expect(child.stop).not.toHaveBeenCalled();
@@ -399,8 +455,8 @@ describe("the time limit of a setup script", () => {
     });
 
     it("keeps the last of a long output", async () => {
-        const { child, exit, spawn } = stubSpawn();
-        const running = runSetupScript({ cwd: "/code/worktree", env: {}, signal: new AbortController().signal, spawn });
+        const { child, exit, spawn } = stubProcess();
+        const running = runSetupScript({ cwd: "/code/worktree", env: {}, script: "true\n", signal: new AbortController().signal, spawn });
 
         child.stdout.write(Buffer.alloc(SETUP_OUTPUT_KEEP_BYTES, "a"));
         child.stdout.write("the end");

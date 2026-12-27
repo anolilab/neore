@@ -73,19 +73,27 @@ When a chat's coding agent on your computer gets a new git worktree, the desktop
 - **Approval.** Given only in the desktop app, in the device window: **Coding agents → Folder features → Setup
   script**. It shows the whole file, and your approval is for exactly that text in that folder. A changed file does not
   run until you approve it again. Unlike a cloud approval it does not name a commit: what the script calls (package
-  scripts, build files) comes from the checkout, and can change without asking you. You can revoke it there.
+  scripts, build files) comes from the checkout, and can change without asking you. You can revoke it there, and it
+  goes by itself once no agent is approved for the folder. A file that holds characters which show nothing (control,
+  direction and zero-width characters, a byte order mark, some emoji selectors) is never run.
 - **When it runs.** Once, when the worktree's checkout is made, also when it is made again from the chat's branch
   because its folder was gone. Not when a worktree is reused, not in your own checkout, and not for a chat you move into
   a worktree. A setup that failed, was skipped or was cut off by quitting the app is not run again for that worktree.
 - **Waiting.** By default the agent starts after setup ends. Turn off **Hold the agent until setup ends** to start it at
-  once, with setup running beside it. Stopping the chat stops the setup.
+  once, with setup running beside it. Stopping the chat stops the setup, also after a switch of agent or `/clear`.
+  A Stop or an unpair while the agent is still waiting for setup starts no agent.
+- **Run from its text.** `bash` is given the text you approved, not the file, so a file changed after your approval was
+  checked is never read. `$0` is `./.neore/setup` as in the cloud, but `BASH_SOURCE` is empty: find the repository with
+  `$0` or `NEORE_REPO_DIR`. A path built from `BASH_SOURCE`, such as `cd "$(dirname "${BASH_SOURCE[0]}")/.."`, ends up
+  outside the worktree, and the card warns about a script that reads it.
 - **Same as the cloud.** It runs with `bash` from the worktree's root, has 5 minutes, and only the last 1 MiB of its
   output is kept. A failure or timeout does not stop the agent: it is told, with the exit code. Anything setup leaves
   running is stopped.
 - **Different from the cloud.** It runs as **you**, with no sandbox: it can read and change what you can, and reach the
   network. Its environment is the basic one your agents start with (`PATH` from your shell, `HOME` and the like) plus
   `NEORE=1`, `NEORE_SETUP=fresh` and `NEORE_REPO_DIR`; `CI` is not set, and no other variable you set for agents is
-  passed. `.git` is writable. Its output stays on your computer and is shown in the same window.
+  passed. `.git` is writable. Its output stays on your computer: the same window shows the last 16 KiB of the 1 MiB
+  that is kept.
 - **Cleanup.** What setup builds outside `node_modules` and tagged cache folders, such as `dist/` or `.venv`, counts
   as unsaved work even when the repository ignores it, so such a worktree is not removed by itself. It is listed under
   **Worktrees held back** in the device window.

@@ -363,6 +363,9 @@ export class AcpManager {
 
     private readonly sessions = new Map<string, AgentSession>();
 
+    /** Lines for a thread that had no session when they came ({@link AcpManager.tellThread}), by thread id. */
+    private readonly owedNotes = new Map<string, { isForAgent: boolean; note: string }[]>();
+
     /** The root (folder and worktree) each host session works in, for the checkpoints of its turns and for judging whether a restore of a root may start. */
     private readonly roots = new WeakMap<AgentSession, CheckpointRoot>();
 
@@ -646,6 +649,10 @@ export class AcpManager {
 
                 this.sessions.set(created.id, created);
 
+                if (remote !== undefined) {
+                    this.sayOwedNotes(created, remote.threadId);
+                }
+
                 if (root !== undefined) {
                     this.roots.set(created, root);
                 }
@@ -904,9 +911,26 @@ export class AcpManager {
         };
     }
 
-    /** Says one of the app's own lines in the session ({@link AgentSession.tell}); nothing for a session that is gone. */
-    public tell(sessionId: string, note: string, options: { isForAgent: boolean }): void {
-        this.sessions.get(sessionId)?.tell(note, options);
+    /**
+     * Says one of the app's own lines in the thread's session ({@link AgentSession.tell}), whichever that is by now. With none (a switch or a
+     * `/clear` is between two), the next one of the thread says it.
+     */
+    public tellThread(threadId: string, note: string, options: { isForAgent: boolean }): void {
+        let live: AgentSession | undefined;
+
+        for (const session of this.sessions.values()) {
+            if (session.threadId === threadId && session.summary().status !== "ended") {
+                live = session;
+            }
+        }
+
+        if (live === undefined) {
+            this.owedNotes.set(threadId, [...(this.owedNotes.get(threadId) ?? []), { ...options, note }]);
+
+            return;
+        }
+
+        live.tell(note, options);
     }
 
     /** Stops the turn the backend named, if that session still runs it. A turn that already ended is not an error. */
@@ -1390,6 +1414,16 @@ export class AcpManager {
     public retire(): void {
         this.refuse();
         this.killAll();
+    }
+
+    private sayOwedNotes(session: AgentSession, threadId: string): void {
+        const owed = this.owedNotes.get(threadId) ?? [];
+
+        for (const { isForAgent, note } of owed) {
+            session.tell(note, { isForAgent });
+        }
+
+        this.owedNotes.delete(threadId);
     }
 
     /** Closes every session this computer still runs for the thread. */

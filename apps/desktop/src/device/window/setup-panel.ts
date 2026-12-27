@@ -44,6 +44,15 @@ const block = (label: string, content: string): HTMLPreElement => {
     return pre;
 };
 
+/** A script run from its text has no `BASH_SOURCE`, so a path built from it points somewhere else than it would as a file. */
+const BASH_SOURCE_WARNING
+    = "This script uses BASH_SOURCE, which is empty here: a path built from it, such as one a folder up from the script, points outside the worktree. Use $0 instead.";
+
+const scriptBlock = (label: string, script: string): HTMLElement[] => [
+    block(label, script),
+    ...(script.includes("BASH_SOURCE") ? [element("p", BASH_SOURCE_WARNING, "error")] : []),
+];
+
 /** Counts the cards opened or closed, and the draws: a read or a button of an older one does nothing. */
 const shown = { card: 0, drawn: 0 };
 
@@ -101,7 +110,7 @@ export const openSetupPanel = (folder: Folder, guarded: Guarded): void => {
         const actions: HTMLElement[] = [];
 
         if (view.script !== undefined) {
-            parts.push(block("The setup script in this folder", view.script));
+            parts.push(...scriptBlock("The setup script in this folder", view.script));
         }
 
         if (view.hash !== undefined && view.state !== "approved") {
@@ -109,7 +118,10 @@ export const openSetupPanel = (folder: Folder, guarded: Guarded): void => {
         }
 
         if (view.worktree !== undefined && !view.worktree.approved) {
-            parts.push(element("p", "The last new worktree had another version, which was not run:", "muted"), block("The setup script of the last new worktree", view.worktree.script));
+            parts.push(
+                element("p", "The last new worktree had another version, which was not run:", "muted"),
+                ...scriptBlock("The setup script of the last new worktree", view.worktree.script),
+            );
             actions.push(approve("Approve the worktree's version", view.worktree.hash));
         }
 
@@ -119,7 +131,19 @@ export const openSetupPanel = (folder: Folder, guarded: Guarded): void => {
 
             box.type = "checkbox";
             box.checked = view.hold;
-            box.addEventListener("change", then(async () => await globalThis.neoreDevice.acpSetupHold(folder.folderId, box.checked)));
+            box.addEventListener(
+                "change",
+                then(async () => {
+                    try {
+                        await globalThis.neoreDevice.acpSetupHold(folder.folderId, box.checked);
+                    } catch (error) {
+                        // Not saved: the box shows what is.
+                        box.checked = view.hold;
+
+                        throw error;
+                    }
+                }),
+            );
             label.append(box, " Hold the agent until setup ends");
             actions.push(label, button("Revoke approval", then(async () => await globalThis.neoreDevice.acpSetupRevoke(folder.folderId))));
         }

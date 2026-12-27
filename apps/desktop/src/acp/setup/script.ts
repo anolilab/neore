@@ -10,8 +10,12 @@ export const MAX_SETUP_BYTES = 64 * 1024;
 
 export type SetupScript = { hash: string; state: "ok"; text: string } | { state: "invalid" } | { state: "none" };
 
-/** A control or text-direction character other than tab and line ends would make what the person reads differ from what runs. */
-const HIDDEN_CHARACTER = /[^\P{Cc}\t\n\r]|\p{Bidi_Control}/u;
+/**
+ * A character that shows nothing or turns the direction of what follows would make what the person reads differ from what runs: the set of
+ * `shown.ts`, but for tab and line ends. A leading byte order mark is one of them and refuses the file, which `bash` would trip over anyway;
+ * so is the selector behind some emoji.
+ */
+const HIDDEN_CHARACTER = /[^\P{Cc}\t\n\r]|[\p{Cf}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}\u{2800}]/u;
 
 export const readSetupScript = async (folder: string, fs: Pick<HookFs, "readInside" | "realpath"> = nodeHookFs): Promise<SetupScript> => {
     const root = await fs.realpath(folder);
@@ -34,7 +38,8 @@ export const readSetupScript = async (folder: string, fs: Pick<HookFs, "readInsi
     let text: string;
 
     try {
-        text = new TextDecoder("utf-8", { fatal: true }).decode(read.bytes);
+        // The byte order mark is kept, so the text that is judged, shown and run is the whole file.
+        text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(read.bytes);
     } catch {
         return { state: "invalid" };
     }
