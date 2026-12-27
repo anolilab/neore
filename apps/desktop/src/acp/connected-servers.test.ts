@@ -152,6 +152,15 @@ describe("what the agent is given", () => {
         await expect(open()).resolves.toMatchObject({ given: [] });
     });
 
+    it("is nothing when the backend's answer is past its cap, counted in bytes", async () => {
+        // 2.7 million "é" are under the 5 MiB cap as characters and over it as the bytes that came over the wire.
+        answers = () => {
+            return { body: { servers: [{ id: "connector:tracker", name: "é".repeat(2_700_000) }] } };
+        };
+
+        await expect(open()).resolves.toMatchObject({ given: [] });
+    });
+
     it("leaves no secret of an earlier run behind", async () => {
         const first = await open();
         const old = path.join(directory, "old.json");

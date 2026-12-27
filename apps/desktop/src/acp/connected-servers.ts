@@ -255,7 +255,7 @@ export class ConnectedServers {
         const payload = JSON.stringify({ ...fields, check: "mcp", deviceId, issuedAt: (this.options.now ?? Date.now)(), kind: "turn", sessionId, v: 1 });
         const response = await postSigned(this.options, this.options.endpoint, payload, timeoutMs);
         const text = await response.text();
-        const body: unknown = text.length > MAX_ANSWER_BYTES ? null : JSON.parse(text);
+        const body: unknown = Buffer.byteLength(text) > MAX_ANSWER_BYTES ? null : JSON.parse(text);
 
         return { body: isRecord(body) ? body : {}, status: response.status };
     }

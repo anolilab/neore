@@ -67,7 +67,7 @@ const MAX_ERROR_CHARS = 300;
 
 /** Parses the file's text. Never throws: an unreadable or unknown file is a reason, and fires nothing. */
 export const parseHooks = (text: string): ParsedHooks => {
-    if (text.length > MAX_FILE_BYTES) {
+    if (Buffer.byteLength(text) > MAX_FILE_BYTES) {
         return { error: `the file is larger than ${String(MAX_FILE_BYTES)} bytes`, ok: false };
     }
 
