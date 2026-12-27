@@ -14,7 +14,10 @@ export const KEEP_BYTES = 2 * 1024 * 1024 * 1024;
 
 const KIB = 1024;
 
-/** The disk the store's objects use, from git's own count. */
+/**
+ * The disk the store's objects use, from git's own count. `size-garbage` is left out: `gc --prune=now` does not remove it, so a repack could never
+ * bring a store under its size while it counted, and `fitting` measures objects alone.
+ */
 export const storeBytes = async (plain: RunGit): Promise<number> => {
     const out = await plain(["count-objects", "-v"]);
     const text = out.toString("utf8");
@@ -23,7 +26,7 @@ export const storeBytes = async (plain: RunGit): Promise<number> => {
     for (const line of text.split("\n")) {
         const [name, value] = line.split(": ", 2);
 
-        if (["size", "size-garbage", "size-pack"].includes(name ?? "")) {
+        if (["size", "size-pack"].includes(name ?? "")) {
             kib += Number(value) || 0;
         }
     }

@@ -3754,6 +3754,33 @@ describe("the copies kept for file checkpoints", () => {
         expect(left()).toStrictEqual(["0123456789abcdef", "fedcba9876543210"]);
     });
 
+    it("goes on a removed agent only for a folder that had an approval or a worktree before and has neither now", async () => {
+        const approved = "0123456789abcdef";
+        const waiting = "fedcba9876543210";
+        const never = "aaaaaaaaaaaaaaaa";
+        const withdrawn = "bbbbbbbbbbbbbbbb";
+        const pruned = "cccccccccccccccc";
+
+        make(approved, `${approved}-0a1b2c3d`, waiting, `${waiting}-0a1b2c3d`, never, withdrawn, pruned, `${pruned}-0a1b2c3d`);
+        await invoke(DEVICE_CHANNEL.openSettings, siteEvent());
+
+        const consent = (folderId: string) => {
+            return { agentKey: "beta", folderId, folderLabel: folderId, folderPath: `/${folderId}` };
+        };
+        const worktree = (folderId: string) => {
+            return { branch: "b", containerDev: "1", containerIno: "2", createdAt: 1, folderId, id: "0a1b2c3d" };
+        };
+
+        // `waiting` lost its approval to an agent's update earlier and only has its worktree; `pruned` loses that worktree with the agent.
+        core.acpView.mockReturnValue(
+            JSON.stringify({ agents: [], consents: [consent(approved), consent(withdrawn)], envNames: [], worktrees: [worktree(waiting), worktree(pruned)] }),
+        );
+        core.acpUpdate.mockReturnValueOnce(JSON.stringify({ agents: [], consents: [consent(approved)], envNames: [], worktrees: [worktree(waiting)] }));
+        await invoke(LOCAL_CHANNEL.acpUpdate, localEvent(), { key: "alpha", op: "removeAgent" });
+
+        expect(left()).toStrictEqual([approved, `${approved}-0a1b2c3d`, never, waiting, `${waiting}-0a1b2c3d`].toSorted((first, second) => first.localeCompare(second)));
+    });
+
     // A folder that cannot be listed is not an empty one: root can read anything, so there is nothing to refuse.
     describe.skipIf(process.getuid?.() === 0)("when the copies cannot be listed", () => {
         afterEach(() => {

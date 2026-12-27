@@ -16,6 +16,7 @@ import type { PruneLimits } from "./prune";
 import { fitting, LIMITS, storeBytes, trim } from "./prune";
 import { orUndefined } from "./quiet";
 import type { CheckpointStore, StoreIndex } from "./store";
+import { removeStaleLocks } from "./store";
 import type { CheckpointRoot } from "./types";
 import { rootIdOf } from "./types";
 
@@ -44,6 +45,12 @@ export interface UpkeepOptions {
 }
 
 type Outcome = "done" | "failed" | "stopped";
+
+const hasJournals = async (store: CheckpointStore): Promise<boolean> => {
+    const journals = await store.journalsStrictly();
+
+    return journals.length > 0;
+};
 
 export class StoreUpkeep {
     private readonly limits: PruneLimits;
@@ -184,36 +191,49 @@ export class StoreUpkeep {
             return undefined;
         }
 
-        const records = index?.checkpoints ?? [];
+        const { freed, kept } = index === undefined ? { freed: false, kept: 0 } : await this.age(store, index);
 
-        if (records.length > 0) {
-            const { freed, kept } = await trim(store, store.gitFor(undefined), records, this.options.clock(), this.limits);
-
-            if (index !== undefined && kept.length < records.length) {
-                index.checkpoints = kept;
-                await store.writeIndex(index);
-            }
-
-            if (freed) {
-                const upkeep = await store.readUpkeep();
-
-                await store.writeUpkeep({ ...upkeep, due: true });
-            }
-
-            if (kept.length > 0) {
-                return store;
-            }
+        if (kept > 0) {
+            return store;
         }
 
-        const journals = await store.journalsStrictly();
-
-        if (journals.length > 0) {
-            return undefined;
+        if (await hasJournals(store)) {
+            // Only the journals are left: what they held may be repacked away.
+            return freed ? store : undefined;
         }
 
         await this.options.remove(root);
 
         return undefined;
+    }
+
+    /**
+     * Drops the checkpoints that are too old or too many, and the finished journals that are. A store with no checkpoint left is looked at too: the
+     * journals of its finished restores age out, and it is removed once the last one has. Under the root's lock.
+     */
+    private async age(store: CheckpointStore, index: StoreIndex): Promise<{ freed: boolean; kept: number }> {
+        const records = index.checkpoints;
+
+        if (records.length === 0 && !(await hasJournals(store))) {
+            return { freed: false, kept: 0 };
+        }
+
+        // A repack that was stopped can have left a lock of git behind, which would fail every ref removal below.
+        await removeStaleLocks(store);
+
+        const { freed, kept } = await trim(store, store.gitFor(undefined), records, this.options.clock(), this.limits);
+
+        if (kept.length < records.length) {
+            await store.writeIndex({ ...index, checkpoints: kept });
+        }
+
+        if (freed) {
+            const upkeep = await store.readUpkeep();
+
+            await store.writeUpkeep({ ...upkeep, due: true });
+        }
+
+        return { freed, kept: kept.length };
     }
 
     private async dropUnreadable(root: RootIds, store: CheckpointStore): Promise<void> {
@@ -295,8 +315,10 @@ export class StoreUpkeep {
             return false;
         }
 
-        await trim(store, plain, kept, this.options.clock(), this.limits);
-        index.checkpoints = kept;
+        // What stays is what `trim` keeps: time passed during the repack, and a checkpoint that has become too old goes with the rest.
+        const trimmed = await trim(store, plain, kept, this.options.clock(), this.limits);
+
+        index.checkpoints = trimmed.kept;
         await store.writeIndex(index);
 
         return true;
@@ -309,6 +331,9 @@ export class StoreUpkeep {
             if ((await orUndefined(async () => await stat(store.indexPath))) === undefined) {
                 return undefined;
             }
+
+            // Nothing of ours is at work in the store now; a lock left by a repack that was stopped would make this one fail.
+            await orUndefined(async () => await removeStaleLocks(store));
 
             this.running = { collecting: (this.options.collect ?? startCollect)(store), isStopped: false, rootId: store.rootId };
 

@@ -1164,6 +1164,9 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
 
     const approvedFolders = (view: Pick<AcpView, "consents">): Set<string> => new Set(view.consents.map((consent) => consent.folderId));
 
+    /** The folders that an agent is approved for or that have a registered worktree: a folder an agent's update took the approval of is still one. */
+    const foldersInUse = (view: Pick<AcpView, "consents" | "worktrees">): Set<string> => new Set([...approvedFolders(view), ...(view.worktrees ?? []).map((worktree) => worktree.folderId)]);
+
     /** Deletes the file checkpoints of every folder that is not in `approved`: a removed agent, an unpair. */
     const dropCheckpointStores = async (approved: ReadonlySet<string>): Promise<void> => {
         try {
@@ -2479,7 +2482,8 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         // Refused before anything is saved: a sign-out is checking the account on the command or variables it would change.
         state.acp?.refuseUpdateWhileSigningOut(parsed);
 
-        const approvedBefore = approvedFolders(JSON.parse(requireCore().acpView()) as AcpView);
+        const viewBefore = JSON.parse(requireCore().acpView()) as AcpView;
+        const approvedBefore = approvedFolders(viewBefore);
         const view = JSON.parse(requireCore().acpUpdate(update)) as AcpView;
 
         stopUnapprovedCommits(view);
@@ -2499,8 +2503,14 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         await state.acp?.closeUnapproved(view);
         // The cleanup card lists only worktrees of approved folders: the window reads it again.
         send(state.local?.webContents, LOCAL_EVENT.acp);
-        // A removed agent may have been the only one a folder waits for.
-        await (op === "removeAgent" ? dropCheckpointStores(approvedFolders(view)) : dropWithdrawnStores(approvedBefore, approvedFolders(view)));
+        await dropWithdrawnStores(approvedBefore, approvedFolders(view));
+
+        // A removed agent may have been the only one a folder waited for: the core then forgot that folder's worktrees. The copies of a folder that
+        // was approved or had a worktree before, and has neither now, go; those of a folder that never had either, or still has a worktree, stay.
+        if (op === "removeAgent") {
+            await dropWithdrawnStores(foldersInUse(viewBefore), foldersInUse(view));
+        }
+
         // The variables for every agent reach a server's agents as well, and the core drops their approvals the same way.
         await state.servers?.reviewApprovals();
         raiseCheckpointCleanupFailure();

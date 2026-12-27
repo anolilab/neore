@@ -192,7 +192,7 @@ describe("a repack of a store", () => {
         expect(repacks.started).toHaveLength(1);
     });
 
-    it("frees what was dropped, and leaves nothing of git running when it is stopped", async () => {
+    it("frees what was dropped by a real repack", async () => {
         const { startCollect } = await vi.importActual<typeof import("./collect")>("./collect");
         const collects: Collecting[] = [];
         const made = world({ limits: { bytes: 1e9, checkpoints: 1, ms: 30 * DAY } });
@@ -268,6 +268,37 @@ describe("a store over its size", () => {
     });
 });
 
+describe("a store that is repacked after the time for a checkpoint ran out", () => {
+    it("writes the index from what the prune keeps, so no record names a checkpoint it let go of", async () => {
+        let at = Date.now();
+        const { startCollect } = await vi.importActual<typeof import("./collect")>("./collect");
+        const made = world({ clock: () => at, limits: { bytes: 330_000, checkpoints: 100, ms: 30 * DAY } });
+
+        // The repack takes the days that make the oldest of the two newest too old.
+        repacks.start = (store) => {
+            at += DAY + 1;
+
+            return startCollect(store);
+        };
+
+        for (const name of ["t1", "t2", "t3"]) {
+            // eslint-disable-next-line no-await-in-loop -- turns come one after the other
+            await turn(made, name, () => made.write("a.bin", randomBytes(100_000)));
+        }
+
+        at += 29 * DAY;
+        await turn(made, "t4", () => made.write("a.bin", randomBytes(100_000)));
+        await made.checkpoints.idle();
+
+        const references = git(path.join(made.dataDirectory, "checkpoints", "f1", "git"), "for-each-ref", "--format=%(refname)");
+        const records = await made.checkpoints.list(made.root);
+
+        // Whatever the index names, its refs are there.
+        expect(records.map((record) => record.turnId)).toEqual(["t4"]);
+        expect(records.every((record) => references.includes(`${record.id}-after`))).toBe(true);
+    });
+});
+
 describe("the stores of chats with no more turns", () => {
     /** Looks after all stores as a launch does. */
     const launch = async (made: World): Promise<void> => {
@@ -326,6 +357,59 @@ describe("the stores of chats with no more turns", () => {
         utimesSync(path.join(later.dataDirectory, "checkpoints", "fedcba9876543210", "index.json"), old, old);
         await launch(later);
         expect(storesOf(later)).toEqual([]);
+    });
+
+    it("ages out the journal of a finished restore in a store with no checkpoint left, and then removes the store", async () => {
+        let at = Date.now();
+        const made = world({ clock: () => at, root: ROOT });
+        const store = path.join(made.dataDirectory, "checkpoints", ROOT.folderId);
+        const restore = "aaaaaaaaaaaaaaaa";
+
+        made.write("a.txt", "a\n");
+        await turn(made, "t1");
+        await made.checkpoints.idle();
+
+        // A restore that finished 20 days in, so it outlives the checkpoint it restored to.
+        at += 20 * DAY;
+        writeFileSync(path.join(store, `restore-${restore}.json`), JSON.stringify({ checkpointId: "ckpt_x", id: restore, ops: [], preRestore: "", startedAt: at, state: "done" }));
+
+        // A stopped `Checkpoints` looks at nothing again, so these looks go without a `stop` between them.
+        at += 11 * DAY;
+        made.checkpoints.start();
+        await made.checkpoints.idle();
+        // The checkpoint is dropped, and the journal, 11 days old, keeps the store.
+        expect(await turnsOf(made)).toEqual([]);
+        expect(storesOf(made)).toEqual([ROOT.folderId]);
+
+        at += 20 * DAY;
+        made.checkpoints.start();
+        await made.checkpoints.idle();
+        made.checkpoints.stop();
+
+        expect(storesOf(made)).toEqual([]);
+    });
+
+    it("looks after a store again after a repack was stopped and left locks of git behind", async () => {
+        let at = Date.now();
+        const made = world({ clock: () => at, root: ROOT });
+        const gitDirectory = path.join(made.dataDirectory, "checkpoints", ROOT.folderId, "git");
+
+        made.write("a.txt", "a\n");
+        await turn(made, "t1");
+        await made.checkpoints.idle();
+
+        // The lock of a ref that is in the store, and the one of the packed refs, as git leaves them when it is killed in the middle of a write.
+        const [ref] = git(gitDirectory, "for-each-ref", "--format=%(refname)").split("\n", 1);
+
+        for (const lock of [path.join(gitDirectory, "packed-refs.lock"), path.join(gitDirectory, `${ref}.lock`)]) {
+            writeFileSync(lock, "");
+        }
+
+        // Its refs must go, which a lock of git would refuse.
+        at += 31 * DAY;
+        await launch(made);
+
+        expect(storesOf(made)).toEqual([]);
     });
 
     it("lets go of a state that a stop in the middle of a capture left without a record", async () => {

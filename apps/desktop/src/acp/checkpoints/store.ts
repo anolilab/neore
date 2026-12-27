@@ -255,6 +255,35 @@ export const unpin = async (run: RunGit, name: string): Promise<void> => {
     await run(["update-ref", "-d", `${REF_PREFIX}${name}`]);
 };
 
+/** The `*.lock` files of git under a directory of the store's git directory; the object folders hold none and are many, so they are not entered. */
+const locksUnder = async (directory: string, isTop: boolean): Promise<string[]> => {
+    const entries = (await orUndefined(async () => await readdir(directory, { withFileTypes: true }))) ?? [];
+    const found = await Promise.all(
+        entries.map(async (entry) => {
+            const entryPath = path.join(directory, entry.name);
+
+            if (entry.isDirectory()) {
+                return isTop && entry.name === "objects" ? [] : await locksUnder(entryPath, false);
+            }
+
+            return entry.isFile() && entry.name.endsWith(".lock") ? [entryPath] : [];
+        }),
+    );
+
+    return found.flat();
+};
+
+/**
+ * Removes the lock files that git left in the store when its processes were stopped in the middle of a ref write (`packed-refs.lock`, one under
+ * `refs/neore/`): while one is there every `update-ref` of the store fails. Only for a caller that holds the root's lock with no git of ours at work in
+ * the store; only `*.lock` files, only in this store's git directory.
+ */
+export const removeStaleLocks = async (store: CheckpointStore): Promise<void> => {
+    const locks = await locksUnder(store.gitDir, true);
+
+    await Promise.all(locks.map(async (lock) => await rm(lock, { force: true })));
+};
+
 /** Removes one root's store without opening it. Safe for a name this module made; any other name is refused. */
 export const removeStore = async (dataDirectory: string, rootId: string): Promise<void> => {
     if (ROOT_ID.test(rootId)) {
