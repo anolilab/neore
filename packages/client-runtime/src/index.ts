@@ -15,6 +15,7 @@ export * from "./device-relay";
 export * from "./device-start";
 export * from "./diff-comments";
 export * from "./host-send";
+export * from "./steer-words";
 export * from "./hydrate-auth-token";
 export * from "./ids";
 export * from "./live-queries";

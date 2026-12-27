@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "r
 
 import { agentPatches } from "../chat/agent-changes/phone-agent-patches";
 import { clearChatFiles } from "../chat/files/file-tools";
+import { steerWords } from "../chat/host-run/add-to-turn";
 import { clearLastThread } from "../chat/last-thread-store";
 import { heldSecrets } from "../chat/secrets/secret-store";
 import { sendSessions } from "../chat/send-sessions";
@@ -140,6 +141,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
                 unsentKeeper.signOut();
                 agentStarts.clear();
                 heldSecrets.clear();
+                steerWords.clear();
                 unsavedText.clear();
                 agentPatches.clear();
                 // Retries a cache wipe that failed at sign-out; the credential side never waits on it.
@@ -210,6 +212,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         unsentKeeper.signOut();
         agentStarts.clear();
         heldSecrets.clear();
+        steerWords.clear();
         unsavedText.clear();
         agentPatches.clear();
 
@@ -224,6 +227,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
                 settleQuietly(clearChatFiles());
                 agentStarts.clear();
                 heldSecrets.clear();
+                steerWords.clear();
                 unsavedText.clear();
                 agentPatches.clear();
             },

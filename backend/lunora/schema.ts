@@ -1433,6 +1433,9 @@ export const schema = defineSchema({
         phaseAt: v.optional(v.number()),
         signature: v.string(),
         status: vDeviceCallStatus,
+        // A call that adds words to a running turn (`acp_send` with `steer`): `sent` when it was made, then what the computer reported became of the words
+        // (`steer` and `steer_outcome` events, once). Absent on any other call and on a steer made before this column. Survives the call's own cleanup.
+        steerOutcome: v.optional(v.union(v.literal("applied"), v.literal("dropped"), v.literal("handed_back"), v.literal("sent"))),
         taintedBy: v.array(vDeviceTaintSource),
         // Absent for the one call no chat starts: the rule-file editor's read of global instruction files
         // (`devices/global-instructions.ts`).

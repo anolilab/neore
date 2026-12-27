@@ -35,7 +35,7 @@ vi.mock(import("react-native"), () => ({
 
         return <span>{children}</span>;
     },
-    View: ({ children }: { children: ReactNode }) => <div>{children}</div>,
+    View: ({ children, style }: { children: ReactNode; style?: { borderStartWidth?: number; paddingStart?: number } }) => <div data-style={JSON.stringify(style ?? {})}>{children}</div>,
 } as never));
 
 const row = (id: string, text: string): ShownRow => {
@@ -202,5 +202,52 @@ describe("a message whose writer's account is gone", () => {
     it("says it in the phone's language, and in English for one it has no words for", () => {
         expect(deletedUserText("de-AT")).toBe("Gelöschter Benutzer");
         expect(deletedUserText("sv")).toBe("Deleted user");
+    });
+});
+
+describe("a reply the person added words to while it ran", () => {
+    it("draws their words as a divider where the agent took them, apart from the agent's own text", () => {
+        const host = document.createElement("div");
+        const root = createRoot(host);
+        const steered: ShownRow = { ...row("m2", "on it and then done"), hostSteers: [{ at: 5, words: "go **left**" }] };
+
+        act(() => root.render(<MessageRowView onOpenChanges={onOpenChanges} onOpenFile={onOpenFile} onShare={onShare} row={steered} />));
+
+        const pieces = [...host.querySelectorAll("span")].map((entry) => entry.textContent);
+
+        // The agent's text on both sides, and the person's words as typed, under a label.
+        expect(pieces).toEqual(expect.arrayContaining(["on it", " and then done", "go **left**"]));
+        expect(host.textContent).toContain("You added to the turn");
+
+        act(() => root.unmount());
+    });
+
+    it("sets the divider off on the start side of the line, so a right-to-left language gets it on the right", () => {
+        const host = document.createElement("div");
+        const root = createRoot(host);
+        const steered: ShownRow = { ...row("m4", "on it and then done"), hostSteers: [{ at: 5, words: "go left" }] };
+
+        act(() => root.render(<MessageRowView onOpenChanges={onOpenChanges} onOpenFile={onOpenFile} onShare={onShare} row={steered} />));
+
+        const styles = [...host.querySelectorAll<HTMLElement>("[data-style]")].map((entry) => entry.dataset.style ?? "");
+
+        expect(styles.some((style) => style.includes("borderStartWidth") && style.includes("paddingStart"))).toBe(true);
+        expect(styles.some((style) => style.includes("borderLeftWidth") || style.includes("paddingLeft"))).toBe(false);
+
+        act(() => root.unmount());
+    });
+
+    it("draws the words added to a turn that wrote no text, with no placeholder in their place", () => {
+        const host = document.createElement("div");
+        const root = createRoot(host);
+        const steered: ShownRow = { ...row("m3", ""), files: [], hostSteers: [{ at: 0, words: "go left" }] };
+
+        act(() => root.render(<MessageRowView onOpenChanges={onOpenChanges} onOpenFile={onOpenFile} onShare={onShare} row={steered} />));
+
+        expect(host.textContent).toContain("go left");
+        expect(host.textContent).toContain("You added to the turn");
+        expect(host.textContent).not.toContain("...");
+
+        act(() => root.unmount());
     });
 });
