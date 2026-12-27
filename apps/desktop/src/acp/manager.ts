@@ -1341,6 +1341,22 @@ export class AcpManager {
         return this.sendChains.size > 0;
     }
 
+    /** The sessions that run a turn on this computer, with the roots of their processes: what a load warning may name, since a Stop reaches only a turn. */
+    public busyAgentProcesses(): { agentName: string; pids: number[]; sessionId: string }[] {
+        const busy: { agentName: string; pids: number[]; sessionId: string }[] = [];
+
+        for (const session of this.sessions.values()) {
+            const { agentLabel, id, status } = session.summary();
+            const pids = session.processRoots;
+
+            if (status === "busy" && pids.length > 0) {
+                busy.push({ agentName: agentLabel, pids, sessionId: id });
+            }
+        }
+
+        return busy;
+    }
+
     public summaries(): SessionSummary[] {
         return Array.from(this.sessions.values(), (session) => session.summary());
     }

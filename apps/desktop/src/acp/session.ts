@@ -1081,6 +1081,13 @@ export class AgentSession {
         return this.status === "ended" ? undefined : this.options.process.pid;
     }
 
+    /** The processes this session's trees start at while it is live: the agent, and the commands the app runs for it in terminals. */
+    public get processRoots(): number[] {
+        const agent = this.agentPid;
+
+        return agent === undefined ? [] : [agent, ...(this.terminals?.runningPids() ?? [])];
+    }
+
     /** The agent's own id of the session; empty until it has opened. */
     public get nativeSessionId(): string {
         return this.agentSessionId;

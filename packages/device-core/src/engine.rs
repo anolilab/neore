@@ -54,6 +54,7 @@ mod sudo_touch_id;
 
 pub use folder_files::{FilesAnswer, FilesCheck, FilesOp, FilesRequest};
 pub use hosts::{HostProbe, HostSpec, HostUpdate};
+pub use load_report::LoadAgent;
 pub use mcp_commands::{CommandsAdded, CommandsSkipped};
 pub use reconnect::ReconnectView;
 

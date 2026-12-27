@@ -7,6 +7,7 @@
  */
 import { loadDeviceCore } from "./addon";
 import type { LoadWarnings } from "./load";
+import type { HeaviestAgents } from "./load-agents";
 import type { BrowsePage, CoreEvent, CreatedFolder, DeviceCore as DeviceCoreHandle, DeviceStatus, Download, FileRead, FilesPage, HostProbe, HostSpec, HostUpgrade, Prompt, SettingsView, Signed, TouchIdAnswer } from "./types";
 
 export interface HostTransport {
@@ -56,7 +57,7 @@ export interface HostTransport {
     hostUpgrade: (deviceId: string) => Promise<HostUpgrade>;
     readonly kind: "local";
     /** This computer's load warnings, signed for the backend. */
-    loadReport: (warnings: LoadWarnings) => Signed;
+    loadReport: (warnings: LoadWarnings, heaviest: HeaviestAgents) => Signed;
     /** This computer's signed tool list, or a server's (signed with that server's own secret), without the simulators' unless the backend takes them. */
     manifest: (deviceId: string | undefined, takesSimulators: boolean) => Promise<Signed>;
     pair: (deviceId: string, secret: string, accountLabel: string) => Promise<boolean>;
@@ -108,7 +109,7 @@ export const createLocalTransport = (dataDirectory: string, onEvent: (event: Cor
         hostTerminalAttach: async (deviceId) => JSON.parse(await core.hostTerminalAttach(deviceId)) as string[],
         hostUpgrade: async (deviceId) => JSON.parse(await core.hostUpgrade(deviceId)) as HostUpgrade,
         kind: "local",
-        loadReport: ({ highCpu, lowDisk, lowMemory }) => JSON.parse(core.signLoadReport(lowMemory, lowDisk, highCpu)) as Signed,
+        loadReport: ({ highCpu, lowDisk, lowMemory }, { cpu, memory }) => JSON.parse(core.signLoadReport(lowMemory, lowDisk, highCpu, memory, cpu)) as Signed,
         manifest: async (deviceId, takesSimulators) => JSON.parse(await core.manifest(deviceId, takesSimulators)) as Signed,
         pair: (deviceId, secret, accountLabel) => core.pair(deviceId, secret, accountLabel),
         promptAnswer: (id, answer) => core.promptAnswer(id, answer),

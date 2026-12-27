@@ -56,6 +56,7 @@ import {
     vDevicePlatform,
     vDeviceTaintSource,
     vDeviceTransport,
+    vLoadAgent,
 } from "./devices/validators";
 import { embed } from "./embed";
 import { vFeedbackKind } from "./feedback/validators";
@@ -1529,6 +1530,9 @@ export const schema = defineSchema({
         // The wire protocol the computer's signed manifest reported (`MIN_DEVICE_PROTOCOL`); unset until a build that reports it has sent one.
         hostProtocol: v.optional(v.number()),
         lastSeenAt: v.optional(v.number()),
+        // The coding agent session that used the most when that latest report raised its memory or processor warning
+        // (`devices/lib/load-agents.ts`): replaced or cleared with the warnings below. Display only.
+        loadAgents: v.optional(v.object({ highCpu: v.optional(vLoadAgent), lowMemory: v.optional(vLoadAgent) })),
         // Low memory, low disk, busy processor: booleans from the computer's signed load report on its latest heartbeat
         // (`devices/lib/load.ts`), cleared by a beat that raises none. Display only; no agent reads them.
         loadReportedAt: v.optional(v.number()),

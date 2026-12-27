@@ -454,7 +454,6 @@
         "apps/web/src/features/develop/components/watched-repositories.render.test.tsx": 9,
         "apps/web/src/features/develop/components/work-on-issue.render.test.tsx": 14,
         "apps/web/src/features/develop/components/work-on-pull-request.render.test.tsx": 3,
-        "apps/web/src/features/devices/components/device-load-warnings.render.test.tsx": 2,
         "apps/web/src/features/devices/components/device-scope.render.test.tsx": 3,
         "apps/web/src/features/devices/components/device-tool-call.render.test.tsx": 3,
         "apps/web/src/features/feedback/components/send-feedback-dialog.render.test.tsx": 5,
