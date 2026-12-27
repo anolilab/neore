@@ -11,13 +11,15 @@
  * The driver is picked in one place (`openHost`), and the page reads what
  * the host can do from the capability report.
  */
+import { readFileAtHead } from "./file-at-head";
 import { readCommitsPage, readFilesPage } from "./files-read";
-import { v } from "lunorash/server";
+import { LunoraError, v } from "lunorash/server";
 
 import { internal } from "../_generated/internal";
 import { hasGithubGrant } from "../connectors/lib/github-token";
 import { authAction, rateLimit } from "../lib/crpc";
 import { MAX_LENGTH } from "../lib/validators";
+import { requireCapability } from "./capability-gate";
 import { rollupOf } from "./checks-logic";
 import { leftOutPast } from "./coverage";
 import { DEVELOP_DRIVER } from "./develop-driver";
@@ -343,6 +345,64 @@ export const getPullRequestFiles = authAction
         ctx.log.event("source_control.get_files", { status: outcome.status });
 
         return { ...outcome, readAs: ctx.user.userId };
+    });
+
+/**
+ * The text of one file the pull request changes, at the head whose diff is on screen, for the lines around its changes. Only a path the
+ * host lists as changed is read, and only while `headSha` is the head: after a push the diff on screen is an old one, and is read again first.
+ */
+export const getPullRequestFileText = authAction
+    .use(rateLimit("sourceControl/read"))
+    .input({
+        ...vRef,
+        headSha: v.string().max(MAX_LENGTH.short),
+        // The page of `getPullRequestFiles` the file was on, so that a host is not asked for the whole list again.
+        page: v.number(),
+        path: v.string().max(MAX_LENGTH.key),
+    })
+    .output(
+        v.union(
+            v.object({ status: v.literal("ok"), text: v.string() }),
+            v.object({
+                reason: v.union(v.literal("moved"), v.literal("not_a_file"), v.literal("not_changed"), v.literal("not_text"), v.literal("too_large")),
+                status: v.literal("refused"),
+            }),
+            vFailed,
+        ),
+    )
+    .action(async ({ args, ctx }) => {
+        const { driver, readToken } = await openHost(ctx, ctx.user.userId, args.repository);
+
+        requireCapability(driver, "pullRequest.fileText");
+
+        const { changedFiles } = driver;
+
+        if (changedFiles === undefined) {
+            throw new LunoraError("BAD_REQUEST", "This host does not offer that");
+        }
+
+        const token = await readToken();
+        const outcome = await readFromHost(driver, token, async (request) => {
+            return { file: await readFileAtHead({ changedFiles, readComparison: driver.readComparison }, request, args, args) };
+        });
+
+        if (outcome.status !== "ok") {
+            ctx.log.event("source_control.get_file_text", { status: outcome.status });
+
+            return outcome;
+        }
+
+        const { file } = outcome;
+
+        if ("reason" in file) {
+            ctx.log.event("source_control.get_file_text", { reason: file.reason, status: "refused" });
+
+            return { reason: file.reason, status: "refused" as const };
+        }
+
+        ctx.log.event("source_control.get_file_text", { status: "ok" });
+
+        return { status: "ok" as const, text: file.text };
     });
 
 export const getPullRequestChecks = authAction

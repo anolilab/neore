@@ -87,6 +87,7 @@ const AZURE_CAPABILITIES: HostCapabilityReport = {
             diff: synthetic("Azure DevOps sends no patches: they are made here from both versions of a file. A file over 1 MB is listed without one."),
             edit: divergent("A description is at most 4000 characters."),
             files: NATIVE,
+            fileText: divergent("A file over 1 MB, or not in UTF-8, is not shown."),
             guide: NATIVE,
             // Who may push to a fork is a permission of the fork there, not of the pull request.
             maintainerEdits: NOT_OFFERED,
@@ -261,6 +262,7 @@ export const createAzureDriver = (server: AzureServer): HostDriver => {
         ...createReviewCalls(context),
         apiOrigin: context.origin,
         authorization: azureAuthorization,
+        changedFiles: files.changedFiles,
         checkoutOf: (ref) => {
             const { repository } = context.namesOf(ref.repository);
 

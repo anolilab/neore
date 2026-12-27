@@ -1,11 +1,12 @@
 /** GitHub's part of `repo-files.ts`: git trees and blobs by their ids. A tree names the size of every file in it. */
 import z from "zod/v4";
 
+import type { BlobRead } from "../file-at-head";
 import type { HostRequest } from "../origin-fetch";
 import { HostApiError } from "../origin-fetch";
 import type { RepoAtCommit, RepoEntry, RepoFileReader } from "../repo-files";
 import { bytesOfBase64, SYMLINK_MODE } from "../repo-files";
-import { parse, readJson } from "../response";
+import { parse, readBytes, readJson } from "../response";
 import { splitGithubRepo } from "./github-address";
 
 const entrySchema = z.object({
@@ -33,6 +34,21 @@ const repoPath = (repo: string): string => {
     }
 
     return `/repos/${parts.owner}/${parts.name}`;
+};
+
+/** A blob's bytes as they are, not wrapped in JSON, so a large one is left after `maxBytes`. */
+export const readGithubBlob = async (request: HostRequest, repo: string, sha: string, maxBytes: number): Promise<BlobRead> => {
+    try {
+        const response = await request(`${repoPath(repo)}/git/blobs/${encodeURIComponent(sha)}`, { accept: "application/vnd.github.raw+json" });
+
+        return (await readBytes(response, maxBytes)) ?? "too_large";
+    } catch (error) {
+        if (isNotThere(error)) {
+            return undefined;
+        }
+
+        throw error;
+    }
 };
 
 const atCommit = (request: HostRequest, path: string, commit: string, root: string): RepoAtCommit => {

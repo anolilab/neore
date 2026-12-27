@@ -11,6 +11,7 @@ import type { HostCapabilityReport } from "../capabilities";
 import { excerptLog, excerptRead, isLogAddress, readTail } from "../check-log";
 import { requirementOf } from "../checks-logic";
 import type { CreatePullRequestInput, CreatedPullRequest, HostDriver, ListReviewsOptions } from "../driver";
+import type { ChangedFileReader } from "../file-at-head";
 import { graphqlRequest } from "../graphql";
 import { FETCH_TIMEOUT_LONG_MS, FETCH_TIMEOUT_MS, fetchWithDeadline } from "../../lib/fetch-timeout";
 import { HostApiError } from "../origin-fetch";
@@ -59,7 +60,7 @@ import { DESCRIPTION_CHANGED_REASON } from "../types";
 import { cutText } from "../../lib/cut-text";
 import { GITHUB_WEB_ORIGIN, signedInLogin, splitGithubRepo } from "./github-address";
 import { COMMENT_FIELDS, commentsOf, editComment, listDiscussions, newestNoteAt, postComment, readUpload } from "./github-comments";
-import { githubFileReader } from "./github-files";
+import { githubFileReader, readGithubBlob } from "./github-files";
 import { githubIssueReader } from "./github-issues";
 import { approveRun, listRunsAwaitingApproval } from "./github-runs";
 import { mergeStack, pullStackSchema, readBackgroundMerge, readStack, stackOf, stackOrUnreadable } from "./github-stack";
@@ -132,6 +133,7 @@ export const GITHUB_CAPABILITIES: HostCapabilityReport = {
             diff: NATIVE,
             edit: NATIVE,
             files: NATIVE,
+            fileText: { degradation: "divergent", note: "A file over 1 MB, or not in UTF-8, is not shown.", supported: true },
             guide: NATIVE,
             maintainerEdits: NATIVE,
             media: NATIVE,
@@ -473,6 +475,20 @@ const toFile = (value: unknown): PullRequestFile | undefined => {
         previousPath: data.previous_filename ?? null,
         status: (FILE_STATUSES.has(data.status) ? data.status : "changed") as FileStatus,
     };
+};
+
+const changedFiles: ChangedFileReader = {
+    find: async (request, ref, _at, { page, path }) => {
+        const listed = parse(
+            z.array(z.object({ filename: z.string(), sha: z.string().nullish(), status: z.string() })),
+            await readJson(await request(`${repoPath(ref)}/pulls/${ref.number}/files`, { query: pageQuery(page, MAX_FILE_PAGE) })),
+        );
+        const file = listed.find(({ filename }) => filename === path);
+
+        // A deleted file is listed with the id of the content it had.
+        return file && (file.status === "removed" ? null : (file.sha ?? null));
+    },
+    readBlob: readGithubBlob,
 };
 
 const pullIdentitySchema = z.object({ base: z.object({ ref: z.string(), sha: z.string().optional() }), head: z.object({ sha: z.string() }) });
@@ -2158,6 +2174,7 @@ const revertPullRequest = async (request: HostRequest, ref: PullRequestRef, reve
 export const githubDriver: HostDriver = {
     apiOrigin: GITHUB_API_ORIGIN,
     approveRun: async (request, ref, runId) => await approveRun(request, repoPath(ref), runId),
+    changedFiles,
     changeLabelsAndReviewers,
     checkoutOf: (ref) => {
         return {

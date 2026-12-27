@@ -79,3 +79,41 @@ export const parse = <T>(schema: z.ZodType<T>, value: unknown): T => {
 
     return result.data;
 };
+
+/** The whole body, or `null` past `maxBytes`. */
+export const readBytes = async (response: Response, maxBytes: number): Promise<Uint8Array | null> => {
+    if (Number(response.headers.get("content-length")) > maxBytes) {
+        await discard(response);
+
+        return null;
+    }
+
+    const body = response.body ?? [];
+    const chunks: Uint8Array[] = [];
+    let received = 0;
+
+    try {
+        // Leaving the loop early cancels the body.
+        for await (const chunk of body) {
+            received += chunk.byteLength;
+
+            if (received > maxBytes) {
+                return null;
+            }
+
+            chunks.push(chunk);
+        }
+    } catch {
+        throw new HostApiError("The file could not be read", 0);
+    }
+
+    const bytes = new Uint8Array(received);
+    let offset = 0;
+
+    for (const chunk of chunks) {
+        bytes.set(chunk, offset);
+        offset += chunk.byteLength;
+    }
+
+    return bytes;
+};

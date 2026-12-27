@@ -4,9 +4,10 @@
  */
 import z from "zod/v4";
 
+import type { BlobRead, ChangedFileReader } from "../file-at-head";
 import type { HostRequest } from "../origin-fetch";
 import { HostApiError } from "../origin-fetch";
-import { discard } from "../response";
+import { readBytes } from "../response";
 import type { BranchComparison, CommitPage, FilePage, FileStatus, PullRequestFile, PullRequestRef } from "../types";
 import type { AzureContext, PullAtHead } from "./azure-context";
 import { inParallel, readable, refOf, requireSha } from "./azure-context";
@@ -104,44 +105,6 @@ const toChangedFile = ({ changeType, item, sourceServerItem }: z.infer<typeof ch
     ];
 };
 
-/** The whole body, or `null` past `maxBytes`. */
-const readBytes = async (response: Response, maxBytes: number): Promise<Uint8Array | null> => {
-    if (Number(response.headers.get("content-length")) > maxBytes) {
-        await discard(response);
-
-        return null;
-    }
-
-    const body = response.body ?? [];
-    const chunks: Uint8Array[] = [];
-    let received = 0;
-
-    try {
-        // Leaving the loop early cancels the body.
-        for await (const chunk of body) {
-            received += chunk.byteLength;
-
-            if (received > maxBytes) {
-                return null;
-            }
-
-            chunks.push(chunk);
-        }
-    } catch {
-        throw new HostApiError("The file could not be read", 0);
-    }
-
-    const bytes = new Uint8Array(received);
-    let offset = 0;
-
-    for (const chunk of chunks) {
-        bytes.set(chunk, offset);
-        offset += chunk.byteLength;
-    }
-
-    return bytes;
-};
-
 export const createFileReads = (context: AzureContext) => {
     const changesRead = new WeakMap<HostRequest, Map<string, Promise<Changes>>>();
 
@@ -206,24 +169,29 @@ export const createFileReads = (context: AzureContext) => {
     const changesOf = async (request: HostRequest, repo: string, pull: PullAtHead): Promise<Changes> =>
         await changesBetween(request, repo, pull.lastMergeTargetCommit?.commitId ?? "", pull.head);
 
-    /** One version of a file; `null` when it is binary, too large, or no file at all (a submodule). */
-    const readBlob = async (request: HostRequest, repo: string, sha: string): Promise<Uint8Array | null> => {
+    /** A blob's bytes, up to `maxBytes`; `undefined` for an id the repository holds no blob of, as a submodule's commit is. */
+    const readBlobBytes = async (request: HostRequest, repo: string, sha: string, maxBytes: number): Promise<BlobRead> => {
         let response: Response;
 
         try {
             response = await context.ask(request, `${context.repoPath(repo)}/blobs/${encodeURIComponent(sha)}`, { query: { $format: "octetstream" } });
         } catch (error) {
-            // The host answers 400 for an object the repository does not hold, as a submodule's commit is.
+            // The host answers 400 for an object the repository does not hold.
             if (error instanceof HostApiError && !error.rateLimited && [400, 404].includes(error.status)) {
-                return null;
+                return undefined;
             }
 
             throw error;
         }
 
-        const bytes = await readBytes(response, BLOB_MAX_BYTES);
+        return (await readBytes(response, maxBytes)) ?? "too_large";
+    };
 
-        return bytes === null || isBinary(bytes) ? null : bytes;
+    /** One version of a file; `null` when it is binary, too large, or no file at all (a submodule). */
+    const readBlob = async (request: HostRequest, repo: string, sha: string): Promise<Uint8Array | null> => {
+        const bytes = await readBlobBytes(request, repo, sha, BLOB_MAX_BYTES);
+
+        return bytes === undefined || bytes === "too_large" || isBinary(bytes) ? null : bytes;
     };
 
     const toFile = async (request: HostRequest, repo: string, change: ChangedFile): Promise<PullRequestFile> => {
@@ -250,6 +218,16 @@ export const createFileReads = (context: AzureContext) => {
     };
 
     return {
+        changedFiles: {
+            // By the commit pair, so the page of the list does not matter.
+            find: async (request, ref, at, { path }) => {
+                const { files } = await changesBetween(request, ref.repository, at.baseSha, at.headSha);
+                const file = files.find((entry) => entry.path === path);
+
+                return file && file.after;
+            },
+            readBlob: readBlobBytes,
+        } satisfies ChangedFileReader,
         /** How a head commit compares with where a branch points now. */
         compare: async (request: HostRequest, repo: string, baseBranch: string, headSha: string): Promise<BranchComparison> => {
             if (refOf(baseBranch) === undefined) {
