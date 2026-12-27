@@ -344,5 +344,3 @@ export const answerOwnTools = async (
         }
     }
 };
-
-export const isOwnToolsServer = (server: string): boolean => server === NEORE_TOOLS_SERVER_ID;

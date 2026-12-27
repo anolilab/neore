@@ -39,8 +39,8 @@ import { MAX_LENGTH } from "../lib/validators";
 import { sharedServerKeys } from "../projects/tool-choice-rules";
 import { json, verifyDevicePost } from "./http";
 import { hostServerId, uniquelyNamed } from "./lib/connected-servers";
-import { NEORE_TOOLS_KEY } from "./lib/own-tools-key";
-import { answerOwnTools, isOwnToolsServer, OWN_SERVER } from "./own-tools";
+import { NEORE_TOOLS_KEY, NEORE_TOOLS_SERVER_ID } from "./lib/own-tools-key";
+import { answerOwnTools, OWN_SERVER } from "./own-tools";
 
 const log = logger.scope("acp-mcp");
 
@@ -414,7 +414,7 @@ const answerOnShard = async (ctx: ShardContext, userId: string, deviceId: string
     }
 
     // Neore's own tools, answered here alone (`own-tools.ts`).
-    if (isOwnToolsServer(asked.server)) {
+    if (asked.server === NEORE_TOOLS_SERVER_ID) {
         const answer = ownTools
             ? await answerOwnTools(ctx, asked, { deviceId, threadId: admitted.threadId, userId })
             : { error: "server_not_allowed", status: 403 as const };

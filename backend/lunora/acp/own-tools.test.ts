@@ -132,15 +132,7 @@ const ready = async () => {
     return { device, threadId };
 };
 
-const listedIds = async (device: Paired): Promise<string[]> => {
-    const answer = await call(device, "list_chats");
-
-    if (answer.json.result === undefined || answer.json.result.isError === true) {
-        throw new Error(JSON.stringify(answer));
-    }
-
-    return (output(answer).chats as Row[]).map((listed) => listed.id as string);
-};
+const listedIds = async (device: Paired): Promise<string[]> => (output(await call(device, "list_chats")).chats as Row[]).map((listed) => listed.id as string);
 
 beforeEach(async () => {
     await setup();
@@ -225,7 +217,6 @@ describe("which chats an agent reads", () => {
         const ids = await listedIds(device);
 
         expect(ids).toEqual(expect.arrayContaining([mine, threadId]));
-        expect(ids).not.toEqual(expect.arrayContaining([strangers]));
 
         for (const hidden of [strangers, shared, group, locked, temporary, deleting, otherSpace, publicChat]) {
             expect(ids).not.toContain(hidden);
