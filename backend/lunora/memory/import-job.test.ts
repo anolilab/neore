@@ -13,6 +13,7 @@ import { BATCH } from "../gdpr/batch";
 import { deleteUserMemoryReflectionData } from "./gdpr";
 import { importMemoryFile } from "./import";
 import { MEMORY_FILE_BATCH_SIZE, MEMORY_FILE_INLINE_MAX_ENTRIES } from "./import-file-logic";
+import { IMPORT_ACCOUNT_CLOSED_MESSAGE } from "./import-logic";
 import {
     beginImportJob,
     cancelMemoryImport,
@@ -326,6 +327,27 @@ describe("running the batches", () => {
         await expect(jobRows()).resolves.toMatchObject([{ status: "failed" }]);
         await expect(batchRows()).resolves.toStrictEqual([]);
         await expect(memoryRows()).resolves.toStrictEqual([]);
+    });
+
+    it("ends a job whose owner was suspended while it waited, calling no model for it", async () => {
+        expect.assertions(4);
+
+        const { jobId } = await start(40);
+
+        await run(async (ctx) => {
+            await ctx.db.insert(
+                "user",
+                { _id: USER, banned: true, createdAt: 1, email: "a@example.com", emailVerified: true, name: "A", updatedAt: 1 },
+                { allowExplicitId: true },
+            );
+        });
+        generateText.mockClear();
+        await runBatch({ index: 0, jobId });
+
+        await expect(jobRows()).resolves.toMatchObject([{ error: IMPORT_ACCOUNT_CLOSED_MESSAGE, status: "failed" }]);
+        await expect(batchRows()).resolves.toStrictEqual([]);
+        await expect(memoryRows()).resolves.toStrictEqual([]);
+        expect(generateText).not.toHaveBeenCalled();
     });
 });
 

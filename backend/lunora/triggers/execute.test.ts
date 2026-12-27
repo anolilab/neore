@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mappedReferences } from "../../test/registered-api";
 import { LEFT_ORGANIZATION_MESSAGE } from "../auth/lib/organization-policy";
 import { AgentRunError } from "../chat/lib/agent-run";
+import { ACCOUNT_CLOSED_MESSAGE } from "../tasks/account";
 import { buildEventPayload } from "./event-sources";
 import { sha256Hex } from "../lib/crypto";
 import { executeTrigger } from "./execute";
@@ -1327,5 +1328,35 @@ describe("a run queued before its owner paused", () => {
         });
 
         expect(state.mutations.map((mutation) => mutation.name)).toStrictEqual(["holdTriggerRun", "switchOffConsumedMoment"]);
+    });
+
+    it("goes on to admission, which refuses it, when its owner is suspended too, with no quiet check or look before", async () => {
+        state.trigger = { ...state.trigger, precheck: { sources: [{ kind: "page", url: "https://example.com/invoices" }] }, quietWhenEmpty: true };
+        state.pages = { "https://example.com/invoices": "Invoice 1" };
+        state.admissionRefusal = ACCOUNT_CLOSED_MESSAGE;
+
+        const base = ctx() as any;
+        const paused = {
+            ...base,
+            runMutation: async (ref: unknown, args: unknown) => {
+                const answer = await base.runMutation(ref, args);
+
+                return state.mutations.at(-1)?.name === "holdTriggerRun" ? "suspended" : answer;
+            },
+            runQuery: async (ref: unknown, args: unknown) => {
+                const answer = await base.runQuery(ref, args);
+
+                return answer?.ownThread === true ? { ...answer, scope: "all" } : answer;
+            },
+        };
+
+        await (executeTrigger as unknown as { handler: (context: unknown, args: unknown) => Promise<unknown> }).handler(paused, { triggerId: "trigger-1" });
+
+        expect(names()).toContain("admitTriggerRun");
+        expect(names()).not.toContain("claimPrecheck");
+        expect(state.queries).not.toContain("loadQuietSnapshot");
+        expect(state.judgePrompts).toStrictEqual([]);
+        expect(state.runs).toStrictEqual([]);
+        expect(state.mutations.find((entry) => entry.name === "updateExecution")?.args).toMatchObject({ error: ACCOUNT_CLOSED_MESSAGE, status: "failed" });
     });
 });
