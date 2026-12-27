@@ -390,7 +390,7 @@ export interface DeviceCore {
     agentSessionsForgetAll: () => Promise<number>;
     auditTail: () => string[];
     /** The confined writer of file checkpoints (`checkpoint*`): the folder comes from the approval, never from the caller, and only while its switch is on. Each throws a fixed phrase. */
-    checkpointPutBack: (folderId: string, worktreeId: string | undefined, relativePath: string, expect: string) => boolean;
+    checkpointPutBack: (folderId: string, worktreeId: string | undefined, relativePath: string, expect: string, isReplaced: boolean) => boolean;
     checkpointRemove: (folderId: string, worktreeId: string | undefined, relativePath: string, expect: string) => void;
     checkpointRemoveEmptyDir: (folderId: string, worktreeId: string | undefined, relativePath: string) => void;
     checkpointStat: (folderId: string, worktreeId: string | undefined, relativePath: string) => string | null;

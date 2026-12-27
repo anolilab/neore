@@ -37,10 +37,10 @@ describe("what crosses to the core's writer", () => {
         );
 
         expect(writer.stat("a/b.txt")).toEqual(stamp);
-        expect(writer.putBack("a/b.txt", stamp)).toBe(true);
+        expect(writer.putBack("a/b.txt", stamp, true)).toBe(true);
         expect(calls).toEqual([
             ["f1", "0a1b2c3d", "a/b.txt"],
-            ["f1", "0a1b2c3d", "a/b.txt", expectText({ is: stamp })],
+            ["f1", "0a1b2c3d", "a/b.txt", expectText({ is: stamp }), true],
         ]);
         expect(() => writer.writeFile("a/b.txt", Buffer.from("x"), false, { is: stamp })).toThrow(WriteRefused);
         expect(() => writer.writeFile("a/b.txt", Buffer.from("x"), false, "any")).toThrow("changed");

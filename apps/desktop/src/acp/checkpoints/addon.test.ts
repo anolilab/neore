@@ -1,0 +1,146 @@
+/**
+ * A restore through the BUILT addon (`packages/device-core-node`): the engine here and the real confined writer together, stopped inside a file and
+ * then finished or undone. The other tests use a plain-`fs` stand-in for the writer, which cannot show a difference between the two. Skipped where the
+ * addon is not built; on Linux in CI it is, so a missing one fails (`move/addon.test.ts` says how it gets there).
+ */
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { tmpdir } from "node:os";
+import path from "node:path";
+
+import { afterAll, describe, expect, it } from "vitest";
+
+import type { DeviceCore } from "../../device/types";
+import { Checkpoints, coreWriter } from "./index";
+import type { RootWriter } from "./writer";
+
+interface Addon {
+    DeviceCore: new (dataFolder: string, onEvent: (event: string) => void) => DeviceCore;
+    isSecretPath: (relativePath: string) => boolean;
+}
+
+const load = (): Addon | undefined => {
+    try {
+        return createRequire(import.meta.url)("@neore/device-core-node") as Addon;
+    } catch {
+        return undefined;
+    }
+};
+
+const addon = process.platform === "win32" ? undefined : load();
+const mustBeBuilt = process.env.CI !== undefined && process.env.CI !== "" && process.platform === "linux";
+const LEFT = /^\.neore-restore-/u;
+const FILES = ["a.txt", "sub/m.txt", "z.txt"];
+const cleanups: string[] = [];
+
+afterAll(() => {
+    for (const folder of cleanups) {
+        rmSync(folder, { force: true, recursive: true });
+    }
+});
+
+/** A folder whose three files a turn has rewritten, and a restore to before it whose writer can be stopped inside a file. */
+const makeRestore = async ({ DeviceCore: Core, isSecretPath }: Addon) => {
+    const base = realpathSync(mkdtempSync(path.join(tmpdir(), "restore-core-")));
+    const folder = path.join(base, "folder");
+    const data = path.join(base, "data");
+    const root = { folderId: "folder-1", path: folder };
+    const stop: { at?: string } = {};
+
+    cleanups.push(base);
+    mkdirSync(path.join(folder, "sub"), { recursive: true });
+    mkdirSync(data);
+    writeFileSync(
+        path.join(data, "device.json"),
+        JSON.stringify({
+            acpConsents: [{ agentKey: "agent", folderId: root.folderId, folderLabel: "repo", folderPath: folder }],
+            folderFeatures: { [root.folderId]: { checkpoints: true, files: false, worktrees: false } },
+        }),
+    );
+
+    const real = coreWriter(new Core(data, () => undefined), root);
+    const writer: RootWriter = {
+        ...real,
+        writeFile: (relativePath, bytes, executable, expected) => {
+            if (stop.at !== relativePath) {
+                real.writeFile(relativePath, bytes, executable, expected);
+
+                return;
+            }
+
+            // What the real writer has on the disk between its two steps (`install`), which nothing here can hold it at.
+            const beside = (name: string): string => path.join(folder, path.dirname(relativePath), name);
+
+            delete stop.at;
+            writeFileSync(beside(".neore-restore-7-0-1"), bytes);
+            renameSync(path.join(folder, relativePath), beside(".neore-restore-7-1-1"));
+
+            throw new Error("the app stopped here");
+        },
+    };
+    const checkpoints = new Checkpoints({
+        dataDirectory: data,
+        enabled: () => true,
+        isSecret: isSecretPath,
+        rootBusy: () => false,
+        shared: () => [folder],
+        writerFor: () => writer,
+    });
+    const writeAll = (text: string): void => {
+        for (const file of FILES) {
+            writeFileSync(path.join(folder, file), `${file} ${text}\n`);
+        }
+    };
+
+    writeAll("old");
+
+    const { id } = await checkpoints.beforeTurn(root, { sessionId: "s1", turnId: "t1" });
+
+    writeAll("new and longer");
+    await checkpoints.afterTurn(root, "t1");
+
+    const planned = await checkpoints.plan(root, id);
+
+    if (planned.status !== "planned") {
+        throw new Error(planned.phrase);
+    }
+
+    return {
+        apply: async () => await checkpoints.apply(root, id, planned.plan.token, [0, 1, 2]),
+        checkpoints,
+        folder,
+        read: () => FILES.map((file) => readFileSync(path.join(folder, file), "utf8")),
+        root,
+        stop,
+    };
+};
+
+const all = (text: string): string[] => FILES.map((file) => `${file} ${text}\n`);
+
+describe("a restore through the built addon", () => {
+    it.runIf(mustBeBuilt)("is built where CI runs this test", () => {
+        expect(addon, "run `pnpm --filter @neore/device-core-node run build` before the desktop tests").toBeDefined();
+    });
+
+    it.skipIf(addon === undefined).each([
+        ["finish", "old"],
+        ["undo", "new and longer"],
+    ] as const)("can be ended with a %s after a stop inside a file, and after a second one", async (action, text) => {
+        const made = await makeRestore(addon as Addon);
+
+        made.stop.at = "sub/m.txt";
+        await expect(made.apply()).rejects.toThrow("the app stopped here");
+        expect(readdirSync(path.join(made.folder, "sub"))).not.toContain("m.txt");
+
+        const [journal] = await made.checkpoints.interrupted(made.root);
+
+        made.stop.at = "z.txt";
+        await expect(made.checkpoints.finish(made.root, journal?.id ?? "")).rejects.toThrow("the app stopped here");
+        expect(readdirSync(made.folder)).not.toContain("z.txt");
+
+        expect(await made.checkpoints[action](made.root, journal?.id ?? "")).toMatchObject({ phrase: "restored", skipped: 0 });
+        expect(made.read()).toEqual(all(text));
+        // What had been made ready for the two stopped files is all that stays.
+        expect([...readdirSync(made.folder), ...readdirSync(path.join(made.folder, "sub"))].filter((name) => LEFT.test(name))).toHaveLength(2);
+    });
+});

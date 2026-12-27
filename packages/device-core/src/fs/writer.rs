@@ -32,6 +32,8 @@ const MAX_LINK_TARGET: usize = 4096;
 pub enum WriteError {
     /// The leaf is not what the caller expected: it changed since the plan.
     Changed,
+    /// The permissions of the folder or the file do not allow it. It says something about this path alone, and waiting does not help.
+    Denied,
     /// Something else failed (a full disk, a permission, a folder where a file is).
     Io,
     /// A link, or a file where a folder must be, below the root; or the root itself is not one this can open.
@@ -51,6 +53,7 @@ impl WriteError {
     pub fn phrase(self) -> &'static str {
         match self {
             WriteError::Changed => "changed",
+            WriteError::Denied => "denied",
             WriteError::Io => "io",
             WriteError::Outside => "outside_folder",
             WriteError::Path => "path",
@@ -140,7 +143,7 @@ mod unix {
     };
     use crate::fs::confined::{names_in, open_dir, openat, traverse, SEARCH};
     use sha2::{Digest, Sha256};
-    use std::ffi::{CString, OsStr};
+    use std::ffi::{CStr, CString, OsStr};
     use std::fs::File;
     use std::io::{Read, Write};
     use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
@@ -150,6 +153,14 @@ mod unix {
 
     static COUNTER: AtomicU64 = AtomicU64::new(0);
 
+    /// What a failed step says: that this path may not be changed, or a fault that can pass (a full disk, too many open files).
+    fn fault(error: &std::io::Error) -> WriteError {
+        match error.raw_os_error() {
+            Some(libc::EACCES | libc::EPERM) => WriteError::Denied,
+            _ => WriteError::Io,
+        }
+    }
+
     fn c_name(name: &str) -> Result<CString, WriteError> {
         CString::new(name).map_err(|_| WriteError::Path)
     }
@@ -157,16 +168,33 @@ mod unix {
     /// The root, then each folder of `segments` below it, none followed if it is a link. A missing folder is made when
     /// `create`; a missing one otherwise ends the walk with `Ok(None)`.
     fn parent(root: &Path, segments: &[&str], create: bool) -> Result<Option<OwnedFd>, WriteError> {
-        parent_with(root, segments, create, &[])
+        parent_with(root, segments, create, &[], false)
+    }
+
+    /// Makes the names in an open folder last through a power cut, so that what is noted down after a change is never ahead of it. A file
+    /// system that cannot do it for a folder is left as it is.
+    fn sync_names(dir: &OwnedFd) -> Result<(), WriteError> {
+        let dir = openat(
+            dir.as_raw_fd(),
+            OsStr::new("."),
+            libc::O_RDONLY | libc::O_DIRECTORY,
+        )
+        .map_err(|_| WriteError::Io)?;
+
+        match File::from(dir).sync_all() {
+            Err(error) if error.raw_os_error() == Some(libc::EIO) => Err(WriteError::Io),
+            _ => Ok(()),
+        }
     }
 
     /// As [`parent`]; a folder this call makes below the root gets `modes[index]` (its source's bits) when there is one, the owner's
-    /// bits always on so that what goes into it can be written. One that exists is left as it is.
+    /// bits always on so that what goes into it can be written. One that exists is left as it is. With `sync`, a new one lasts through a power cut.
     fn parent_with(
         root: &Path,
         segments: &[&str],
         create: bool,
         modes: &[u32],
+        sync: bool,
     ) -> Result<Option<OwnedFd>, WriteError> {
         let roots = [root.to_path_buf()];
         let mut dir = open_dir(&roots, root, false).map_err(|_| WriteError::Outside)?;
@@ -194,6 +222,10 @@ mod unix {
                     // Opened again, never taken as made: a link put there since is refused like any other.
                     let next =
                         traverse(dir.as_raw_fd(), name, SEARCH).map_err(|_| WriteError::Outside)?;
+
+                    if ours && sync {
+                        sync_names(&dir)?;
+                    }
 
                     if let Some(bits) = modes.get(index).filter(|_| ours) {
                         // `next` may be a search-only handle (`O_PATH` on Linux), which `fchmod` refuses: `.` below it is the very folder it holds,
@@ -280,17 +312,18 @@ mod unix {
 
     const TEMP_PREFIX: &str = ".neore-restore-";
 
-    /// Whether a name has the exact shape of [`temp_name`].
-    fn is_temp_name(name: &[u8]) -> bool {
-        let Some(rest) = name.strip_prefix(TEMP_PREFIX.as_bytes()) else {
-            return false;
+    /// The process and the count in a name of the exact shape of [`temp_name`]. Within a process a higher count was given out later.
+    fn temp_order(name: &CStr) -> Option<(u32, u64)> {
+        let mut parts = name.to_str().ok()?.strip_prefix(TEMP_PREFIX)?.split('-');
+        let mut number = || {
+            parts
+                .next()
+                .filter(|part| part.bytes().all(|byte| byte.is_ascii_digit()))
         };
-        let parts: Vec<_> = rest.split(|byte| *byte == b'-').collect();
+        let (process, count, nanos) = (number()?, number()?, number()?);
 
-        parts.len() == 3
-            && parts
-                .iter()
-                .all(|part| !part.is_empty() && part.iter().all(u8::is_ascii_digit))
+        (parts.next().is_none() && !nanos.is_empty())
+            .then(|| Some((process.parse().ok()?, count.parse().ok()?)))?
     }
 
     fn temp_name() -> CString {
@@ -345,7 +378,8 @@ mod unix {
 
         match std::io::Error::last_os_error().raw_os_error() {
             Some(libc::ENOENT) => Err(WriteError::Changed),
-            _ => Err(WriteError::Io),
+            Some(code) => Err(fault(&std::io::Error::from_raw_os_error(code))),
+            None => Err(WriteError::Io),
         }
     }
 
@@ -627,7 +661,8 @@ mod unix {
     ) -> Result<(), WriteError> {
         let segments = judged(rel)?;
         let (last, folders) = segments.split_last().ok_or(WriteError::Path)?;
-        let dir = parent_with(root, folders, true, how.folder_modes)?.ok_or(WriteError::Io)?;
+        let dir =
+            parent_with(root, folders, true, how.folder_modes, how.sync)?.ok_or(WriteError::Io)?;
         let name = c_name(last)?;
         let temp = temp_name();
         // What the file will be: a file that is replaced keeps its permission bits and changes only its execute bits (a private file
@@ -641,7 +676,7 @@ mod unix {
             OsStr::from_bytes(temp.to_bytes()),
             libc::O_WRONLY | libc::O_CREAT | libc::O_EXCL,
         )
-        .map_err(|_| WriteError::Io)?;
+        .map_err(|error| fault(&error))?;
         // SAFETY: `fd` is an owned, open descriptor that `File` takes over.
         let mut file = unsafe { File::from_raw_fd(std::os::fd::IntoRawFd::into_raw_fd(fd)) };
 
@@ -658,6 +693,8 @@ mod unix {
 
         if finish.is_err() {
             let _ = unlink(&dir, &temp, 0);
+        } else if how.sync {
+            return sync_names(&dir);
         }
 
         finish
@@ -669,7 +706,7 @@ mod unix {
         target: &str,
         expect: &Expect,
     ) -> Result<(), WriteError> {
-        write_link_with(root, rel, target, expect, &[])
+        write_link_with(root, rel, target, expect, &[], true)
     }
 
     pub fn write_link_with(
@@ -678,6 +715,7 @@ mod unix {
         target: &str,
         expect: &Expect,
         folder_modes: &[u32],
+        sync: bool,
     ) -> Result<(), WriteError> {
         if target.is_empty() || target.len() > MAX_LINK_TARGET || target.contains('\0') {
             return Err(WriteError::Path);
@@ -685,7 +723,7 @@ mod unix {
 
         let segments = judged(rel)?;
         let (last, folders) = segments.split_last().ok_or(WriteError::Path)?;
-        let dir = parent_with(root, folders, true, folder_modes)?.ok_or(WriteError::Io)?;
+        let dir = parent_with(root, folders, true, folder_modes, sync)?.ok_or(WriteError::Io)?;
         let name = c_name(last)?;
         let temp = temp_name();
         let target = c_name(target)?;
@@ -693,13 +731,15 @@ mod unix {
         let made = unsafe { libc::symlinkat(target.as_ptr(), dir.as_raw_fd(), temp.as_ptr()) };
 
         if made != 0 {
-            return Err(WriteError::Io);
+            return Err(fault(&std::io::Error::last_os_error()));
         }
 
         let finish = install(&dir, &name, &temp, expect);
 
         if finish.is_err() {
             let _ = unlink(&dir, &temp, 0);
+        } else if sync {
+            return sync_names(&dir);
         }
 
         finish
@@ -720,9 +760,11 @@ mod unix {
 
         let found = leaf(&dir, &name)?;
 
-        if found
-            .as_ref()
-            .is_some_and(|stamp| stamp.kind == StampKind::Dir)
+        // Another thing than the one that was captured is a change, a folder too: only without an expectation is it a fault.
+        if *expect == Expect::Any
+            && found
+                .as_ref()
+                .is_some_and(|stamp| stamp.kind == StampKind::Dir)
         {
             return Err(WriteError::Io);
         }
@@ -730,7 +772,10 @@ mod unix {
         match expect {
             Expect::Any => match found {
                 None => Ok(()),
-                Some(_) => unlink(&dir, &name, 0).map_err(|_| WriteError::Io),
+                Some(_) => {
+                    unlink(&dir, &name, 0).map_err(|_| WriteError::Io)?;
+                    sync_names(&dir)
+                }
             },
             Expect::Absent => found.map_or(Ok(()), |_| Err(WriteError::Changed)),
             Expect::Is(wanted) => {
@@ -750,12 +795,33 @@ mod unix {
                     return Err(put_back(&dir, &aside, &name));
                 }
 
-                unlink(&dir, &aside, 0).map_err(|_| WriteError::Io)
+                unlink(&dir, &aside, 0).map_err(|_| WriteError::Io)?;
+                sync_names(&dir)
             }
         }
     }
 
-    pub fn put_back_cut_off(root: &Path, rel: &str, wanted: &Stamp) -> Result<bool, WriteError> {
+    /// The number of the device an open folder is on, as a [`Stamp`] writes it.
+    // `st_dev` is 32 bits wide on macOS, 64 on Linux.
+    #[allow(clippy::unnecessary_cast)]
+    fn device_of(dir: &OwnedFd) -> Result<String, WriteError> {
+        // SAFETY: an all-zero `stat` is a valid out-parameter for `fstat`.
+        let mut stat: libc::stat = unsafe { std::mem::zeroed() };
+
+        // SAFETY: `dir` is open and `stat` is a valid out-parameter.
+        if unsafe { libc::fstat(dir.as_raw_fd(), &mut stat) } != 0 {
+            return Err(WriteError::Io);
+        }
+
+        Ok((stat.st_dev as u64).to_string())
+    }
+
+    pub fn put_back_cut_off(
+        root: &Path,
+        rel: &str,
+        wanted: &Stamp,
+        is_replaced: bool,
+    ) -> Result<bool, WriteError> {
         let segments = judged(rel)?;
         let (last, folders) = segments.split_last().ok_or(WriteError::Path)?;
         let Some(dir) = parent(root, folders, false)? else {
@@ -768,32 +834,68 @@ mod unix {
             return Ok(false);
         }
 
-        let mut asides = Vec::new();
+        let mut names = Vec::new();
 
         names_in(&dir, |entry| {
-            if is_temp_name(entry.to_bytes()) {
-                asides.push(entry.to_owned());
+            if let Some(order) = temp_order(entry) {
+                names.push((order, entry.to_owned()));
             }
 
             true
         })
-        .map_err(|_| WriteError::Io)?;
+        .map_err(|error| fault(&error))?;
 
-        let mut found = None;
+        // The number of a device can be another one after a restart or a new mount: what counts is that the file is on its folder's.
+        let device = device_of(&dir)?;
+        let mut asides = Vec::new();
+        let mut others = Vec::new();
 
-        for aside in asides {
-            if leaf(&dir, &aside)?.as_ref() == Some(wanted) && found.replace(aside).is_some() {
-                return Err(WriteError::Changed);
+        for (order, temp) in names {
+            match leaf(&dir, &temp)? {
+                Some(stamp)
+                    if stamp.ino == wanted.ino
+                        && stamp.kind == wanted.kind
+                        && (stamp.dev == device || stamp.dev == wanted.dev) =>
+                {
+                    asides.push((order, temp, stamp));
+                }
+                Some(_) => others.push(order),
+                None => {}
             }
         }
 
-        let Some(aside) = found else {
+        if asides.is_empty() {
             return Ok(false);
+        }
+
+        // Names of one file, whichever goes back. It is that file and no longer as it was captured: the text in it is newer.
+        if asides
+            .iter()
+            .any(|(_, _, stamp)| stamp.size != wanted.size || stamp.mtime_ns != wanted.mtime_ns)
+        {
+            return Err(WriteError::Changed);
+        }
+
+        // What a replacement makes ready is there until it is put in place. Without it the new file was, and is gone since: not a cut-off step.
+        let is_cut_off = |(process, count): (u32, u64)| {
+            !is_replaced
+                || others
+                    .iter()
+                    .any(|(other, before)| *other == process && *before < count)
         };
 
-        match link_new(&dir, &aside, &name) {
+        if !asides.iter().any(|(order, _, _)| is_cut_off(*order)) {
+            return Err(WriteError::Changed);
+        }
+
+        match link_new(&dir, &asides[0].1, &name) {
             Ok(()) => {
-                let _ = unlink(&dir, &aside, 0);
+                // The file keeps one name: with two it reads as hard-linked, which a capture skips.
+                for (_, aside, _) in &asides {
+                    let _ = unlink(&dir, aside, 0);
+                }
+
+                sync_names(&dir)?;
 
                 Ok(true)
             }
@@ -1032,7 +1134,7 @@ mod unix {
             StampKind::Link => {
                 let target = String::from_utf8(bytes).map_err(|_| WriteError::Path)?;
 
-                write_link_with(to, rel, &target, &Expect::Any, &folder_modes)?;
+                write_link_with(to, rel, &target, &Expect::Any, &folder_modes, false)?;
             }
             _ => return Err(WriteError::Changed),
         }
@@ -1138,15 +1240,22 @@ pub fn copy(
 }
 
 /// Undoes the first step of a [`write_file`], [`write_link`] or [`remove`] the app stopped in: the file or link that went aside goes back
-/// under its name. Only while nothing has the name, and only for the one name beside it that has the shape of this writer's and is, by its
-/// identity, the captured file; one with two such names is `Changed`, and neither is touched. A link is moved itself, never followed.
-/// Returns whether it was put back. Any other leftover stays as it is.
-pub fn put_back_cut_off(root: &Path, rel: &str, wanted: &Stamp) -> Result<bool, WriteError> {
+/// under its name. Only while nothing has the name, and only a file beside it under a name of this writer's shape that is, by its identity on
+/// its folder's device, the captured one. A link is moved itself, never followed. Returns whether it was put back.
+///
+/// `Changed`, and nothing is touched, when that file is there and is not to go back: it was written to since it went aside, or, for a
+/// replacement (`is_replaced`), the new file had been put in place and is gone since. Any other leftover stays as it is.
+pub fn put_back_cut_off(
+    root: &Path,
+    rel: &str,
+    wanted: &Stamp,
+    is_replaced: bool,
+) -> Result<bool, WriteError> {
     #[cfg(unix)]
-    return unix::put_back_cut_off(root, rel, wanted);
+    return unix::put_back_cut_off(root, rel, wanted, is_replaced);
     #[cfg(not(unix))]
     {
-        let _ = (root, rel, wanted);
+        let _ = (root, rel, wanted, is_replaced);
         Err(WriteError::Unsupported)
     }
 }

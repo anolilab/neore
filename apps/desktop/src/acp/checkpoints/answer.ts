@@ -19,6 +19,11 @@ export const answerOf = (outcome: ApplyOutcome | PlanResult): string => {
         throw new RestoreRefused(outcome.phrase);
     }
 
+    // The person reads that the restore is to be finished on the computer.
+    if (outcome.status === "stopped") {
+        throw new RestoreRefused("interrupted");
+    }
+
     if (outcome.status === "planned") {
         const document = JSON.stringify({
             paths: outcome.plan.rows.map(({ conflict, edited, op, path }) => {

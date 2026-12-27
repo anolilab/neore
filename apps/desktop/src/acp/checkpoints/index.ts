@@ -76,7 +76,8 @@ type Blocked = "not_enabled" | "session_running";
 
 export type PlanResult = { phrase: Refusal; status: "refused" } | { plan: Plan; status: "planned" };
 
-export type ApplyOutcome = { phrase: Refusal; status: "refused" } | { result: ApplyResult; status: "done" };
+/** `stopped`: a refusal that can pass came up on the way. The restore can be finished or undone in the local window. */
+export type ApplyOutcome = { phrase: Refusal; status: "refused" } | { result: ApplyResult; status: "done" } | { status: "stopped" };
 
 const newId = (): string => `ckpt_${randomBytes(20).toString("hex")}`;
 
@@ -364,6 +365,10 @@ export class Checkpoints {
                     target: outcome.target,
                 });
 
+                if (result === "stopped") {
+                    return { status: "stopped" };
+                }
+
                 if (typeof result === "string") {
                     // Refused before any file changed: the token and the safety copy go back.
                     await unpin(plain, `pre-${restoreId}`);
@@ -416,7 +421,7 @@ export class Checkpoints {
         });
     }
 
-    public async finish(root: CheckpointRoot, restoreId: string): Promise<ApplyResult | undefined> {
+    public async finish(root: CheckpointRoot, restoreId: string): Promise<ApplyResult | "stopped" | undefined> {
         return await this.exclusive(root, async () => {
             if (this.blockedFor(root) !== undefined) {
                 return undefined;
@@ -431,7 +436,7 @@ export class Checkpoints {
     }
 
     /** Goes back to the state the folder held just before a restore, for the files that restore changed. */
-    public async undo(root: CheckpointRoot, restoreId: string, states: ReadonlyArray<Journal["state"]> = ["applying", "done", "partly"]): Promise<ApplyResult | undefined> {
+    public async undo(root: CheckpointRoot, restoreId: string, states: ReadonlyArray<Journal["state"]> = ["applying", "done", "partly"]): Promise<ApplyResult | "stopped" | undefined> {
         return await this.exclusive(root, async () => {
             if (this.blockedFor(root) !== undefined) {
                 return undefined;
@@ -458,6 +463,10 @@ export class Checkpoints {
     public async resume(root: CheckpointRoot, restoreId: string, action: "finish" | "undo"): Promise<ApplyOutcome> {
         // Judged under the lock `undo` takes: a row drawn while a Finish was still running must not undo the restore that Finish has completed since.
         const result = action === "finish" ? await this.finish(root, restoreId) : await this.undo(root, restoreId, ["applying"]);
+
+        if (result === "stopped") {
+            return { status: "stopped" };
+        }
 
         if (result !== undefined) {
             return { result, status: "done" };

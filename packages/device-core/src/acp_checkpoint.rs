@@ -284,11 +284,12 @@ mod command {
             worktree_id: Option<&str>,
             rel: &str,
             expect: &str,
+            is_replaced: bool,
         ) -> Result<bool, String> {
             let root = self.checkpoint_root(folder_id, worktree_id)?;
 
             match parse_expect(expect)? {
-                Expect::Is(stamp) => writer::put_back_cut_off(&root, rel, &stamp),
+                Expect::Is(stamp) => writer::put_back_cut_off(&root, rel, &stamp, is_replaced),
                 Expect::Any | Expect::Absent => Err(WriteError::Path),
             }
             .map_err(|error| error.phrase().to_owned())

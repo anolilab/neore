@@ -34,6 +34,8 @@ export interface World {
         crashAfterWrite: number | undefined;
         /** The app stops inside this change, counted from now on, after the old file went aside and before the name is used again (`install` and `remove` in `writer.rs`). */
         cutOffAt: number | undefined;
+        /** The word the writer refuses a step with, before it touches anything. */
+        refuse: ((step: "putBack" | "stat" | "write", relativePath: string) => string | undefined) | undefined;
         enabled: boolean;
         failWriteAfter: number | undefined;
         /** The pairing that restore calls are signed under is over. */
@@ -74,6 +76,9 @@ const stampMatches = (file: string, expect: Expect): boolean => {
     return expect === "absent" ? now === null : JSON.stringify(now) === JSON.stringify(expect.is);
 };
 
+/** The names the writer gives what it moves aside or has ready, with the count that orders them. */
+const LEFT_ASIDE = /^\.neore-restore-\d+-(\d+)-\d+$/u;
+
 const isSecret = (relativePath: string): boolean => relativePath.split("/").some((segment) => segment === ".env" || segment.endsWith(".pem"));
 
 export const makeWorld = (options: WorldOptions = {}): World => {
@@ -85,11 +90,18 @@ export const makeWorld = (options: WorldOptions = {}): World => {
     mkdirSync(folder, { recursive: true });
     mkdirSync(dataDirectory, { recursive: true });
 
-    const set: World["set"] = { beforeStat: undefined, beforeWrite: undefined, busy: false, crashAfterWrite: undefined, cutOffAt: undefined, enabled: true, failWriteAfter: undefined, withdrawn: false };
+    const set: World["set"] = { beforeStat: undefined, beforeWrite: undefined, busy: false, crashAfterWrite: undefined, cutOffAt: undefined, enabled: true, failWriteAfter: undefined, refuse: undefined, withdrawn: false };
     const shared = options.shared?.(folder, dataDirectory) ?? [folder];
     let writes = 0;
     const looks = new Map<string, number>();
     const abs = (relativePath: string): string => path.join(folder, relativePath);
+    const judge = (step: "putBack" | "stat" | "write", relativePath: string): void => {
+        const phrase = set.refuse?.(step, relativePath);
+
+        if (phrase !== undefined) {
+            throw new WriteRefused(phrase);
+        }
+    };
     // The write is refused when the file is not what the plan read; a new name is made beside it and renamed over it, as the real writer does.
     const begin = (relativePath: string, expect: Expect): string => {
         writes += 1;
@@ -98,6 +110,7 @@ export const makeWorld = (options: WorldOptions = {}): World => {
             throw new Error("the app stopped here");
         }
 
+        judge("write", relativePath);
         set.beforeWrite?.(relativePath);
 
         if (!stampMatches(abs(relativePath), expect)) {
@@ -122,10 +135,10 @@ export const makeWorld = (options: WorldOptions = {}): World => {
         const beside = (name: string): string => path.join(path.dirname(abs(relativePath)), name);
 
         set.cutOffAt = undefined;
-        renameSync(abs(relativePath), beside(".neore-restore-7-1-100"));
+        renameSync(abs(relativePath), beside(`.neore-restore-7-${String(2 * writes + 1)}-1`));
 
         if (ready !== undefined) {
-            renameSync(ready, beside(".neore-restore-7-0-99"));
+            renameSync(ready, beside(`.neore-restore-7-${String(2 * writes)}-1`));
         }
 
         throw new Error("the app stopped here");
@@ -136,26 +149,35 @@ export const makeWorld = (options: WorldOptions = {}): World => {
         }
     };
     const writer: RootWriter = {
-        putBack: (relativePath, was) => {
+        putBack: (relativePath, was, isReplaced) => {
+            judge("putBack", relativePath);
+
             const directory = path.dirname(abs(relativePath));
 
             if (stampOfSync(abs(relativePath)) !== null || !existsSync(directory)) {
                 return false;
             }
 
-            const [aside, second] = readdirSync(directory).filter(
-                (name) => name.startsWith(".neore-restore-") && JSON.stringify(stampOfSync(path.join(directory, name))) === JSON.stringify(was),
-            );
+            const left = readdirSync(directory).flatMap((name) => {
+                const count = LEFT_ASIDE.exec(name)?.[1];
+                const stamp = stampOfSync(path.join(directory, name));
 
-            if (second !== undefined) {
+                return count === undefined || stamp === null ? [] : [{ count: Number(count), name, stamp }];
+            });
+            const own = left.filter(({ stamp }) => stamp.ino === was.ino && stamp.kind === was.kind);
+            const aside = own.find(({ stamp }) => stamp.mtimeNs === was.mtimeNs && stamp.size === was.size);
+
+            if (own.length === 0) {
+                return false;
+            }
+
+            if (aside === undefined || (isReplaced && !left.some(({ count, stamp }) => count < aside.count && stamp.ino !== was.ino))) {
                 throw new WriteRefused("changed");
             }
 
-            if (aside !== undefined) {
-                renameSync(path.join(directory, aside), abs(relativePath));
-            }
+            renameSync(path.join(directory, aside.name), abs(relativePath));
 
-            return aside !== undefined;
+            return true;
         },
         remove: (relativePath, expect) => {
             begin(relativePath, expect);
@@ -167,6 +189,8 @@ export const makeWorld = (options: WorldOptions = {}): World => {
             rmdirSync(abs(relativePath));
         },
         stat: (relativePath) => {
+            judge("stat", relativePath);
+
             const call = looks.get(relativePath) ?? 0;
 
             looks.set(relativePath, call + 1);
