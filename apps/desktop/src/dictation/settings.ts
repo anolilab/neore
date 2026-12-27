@@ -1,7 +1,4 @@
-import { mkdirSync, readFileSync } from "node:fs";
-import path from "node:path";
-
-import { writeFileAtomicSync } from "../atomic-file";
+import { StateFile } from "../state-file";
 import { normalizeWords } from "./words";
 
 /** What the recogniser may be told to listen for: the nine languages the speech benchmark covers (Appendix A), and detection. */
@@ -85,21 +82,15 @@ export interface SettingsStore {
  * Local only: nothing here goes to the backend.
  */
 export const createSettingsStore = (file: string, knownModels: ReadonlySet<string>): SettingsStore => {
-    let current: DictationSettings;
-
-    try {
-        current = parseSettings(readFileSync(file, "utf8"), knownModels);
-    } catch {
-        current = DEFAULT_SETTINGS;
-    }
+    const stored = new StateFile(file);
+    let current = parseSettings(stored.text, knownModels);
 
     return {
         get: () => current,
         update: (update) => {
             const next = { ...current, ...update, words: normalizeWords(update.words ?? current.words) };
 
-            mkdirSync(path.dirname(file), { mode: 0o700, recursive: true });
-            writeFileAtomicSync(file, `${JSON.stringify(next, null, 2)}\n`, { mode: 0o600 });
+            stored.write(`${JSON.stringify(next, null, 2)}\n`);
             current = next;
 
             return current;

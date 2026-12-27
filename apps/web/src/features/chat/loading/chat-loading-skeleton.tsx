@@ -36,7 +36,12 @@ const ChatLoadingSkeleton: FC = () => {
                     {/* Mirrors SidebarShortcut's geometry; the real one reads session and settings data, so it is not mounted here. */}
                     <div className="z-20 hidden h-full w-(--rail-width) shrink-0 pb-(--shell-gap) md:block">
                         <div className="bg-surface-rail dark:bg-surface-panel rail-names:px-1 flex h-full flex-col items-center gap-1 rounded-e-(--shell-panel-radius) px-2 pt-px pb-2">
-                            {Array.from({ length: 6 }, (_, index) => (
+                            {/* The toggle on the header's line, New chat, then the pages. */}
+                            <div className="flex h-(--header-height) shrink-0 items-center">
+                                <Skeleton className="size-8 rounded-lg" />
+                            </div>
+                            <Skeleton className="mb-4 size-8 shrink-0 rounded-lg" />
+                            {Array.from({ length: 5 }, (_, index) => (
                                 <Skeleton className="size-10 shrink-0 rounded-[10px]" key={index} />
                             ))}
                         </div>

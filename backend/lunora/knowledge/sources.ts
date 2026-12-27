@@ -166,9 +166,10 @@ const endOfElement = (html: string, name: string, from: number, note: (character
  * HTML → readable text with its paragraph structure, for when no parser is
  * configured. Blank lines between blocks matter: the chunker splits on them.
  *
- * One forward pass over a stranger's page, up to {@link MAX_URL_BYTES}: a tag runs from its `<` to the first `>` outside a quoted attribute
- * value (`endOfTag`), a comment or an element whose end the page never has is looked for once, and once a quote has no end every later tag ends at its first `>` (nothing after it can close it), and
- * a `<` with no `>` left ends the search. A pattern per construct would read to the end of the page again from every opener that stays open.
+ * One forward pass over a stranger's page, up to {@link MAX_URL_BYTES}. A tag runs from its `<` to the first `>` outside a quoted
+ * attribute value (`endOfTag`). A comment or an element whose end the page never has is looked for once, because nothing after it can
+ * close it; so is a quote with no end, after which every tag ends at its first `>`. A `<` with no `>` left ends the search. A pattern per
+ * construct would read to the end of the page again from every opener that stays open.
  */
 export const htmlToText = (html: string, stats?: ReadStats): string => {
     const parts: string[] = [];

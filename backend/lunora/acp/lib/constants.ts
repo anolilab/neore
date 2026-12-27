@@ -53,6 +53,12 @@ export const START_GRACE_MS = 2 * 60_000;
  */
 export const HANDOFF_START_GRACE_MS = 4 * 60_000 + START_GRACE_MS;
 
+/**
+ * The longest a start in a worktree may spend on the repository's setup script before its agent starts: the computer's own limit
+ * (`SETUP_TIMEOUT_MS` in `apps/desktop/src/acp/setup/run.ts`, which a test here reads). Such a start gets this much longer to open.
+ */
+export const WORKTREE_SETUP_MS = 5 * 60_000;
+
 /** Written on every terminal path of a coding-agent call, beside its status: the prompt does not outlive the call. */
 export const ACP_CLEARED = { envelope: "", input: "" } as const;
 

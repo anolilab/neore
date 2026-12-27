@@ -1125,6 +1125,14 @@ msgstr "{agentLabel} in {folderLabel} su {computer}"
 msgid "{agentLabel} on {repo}"
 msgstr "{agentLabel} su {repo}"
 
+#: src/features/devices/components/device-load-warnings.tsx
+msgid "{agentName} in “<0>{chat}</0>” uses {amount} of memory."
+msgstr "{agentName} in «<0>{chat}</0>» usa {amount} di memoria."
+
+#: src/features/devices/components/device-load-warnings.tsx
+msgid "{agentName} in “<0>{chat}</0>” uses {amount} of the processor."
+msgstr "{agentName} in «<0>{chat}</0>» usa {amount} del processore."
+
 #: src/features/chat/host/host-composer.tsx
 msgid "{agentName} is signed in on {computerName}. Your next message starts it."
 msgstr "{agentName} ha ora effettuato l'accesso su {computerName}. Il tuo prossimo messaggio lo avvia."
@@ -25439,6 +25447,7 @@ msgstr "Bloccata"
 #: src/features/chat/split/tab-info.tsx
 #: src/features/chat/thread-list/thread-node.tsx
 #: src/features/chat/thread/arrange-chats-details.tsx
+#: src/features/devices/components/device-load-warnings.tsx
 #: src/features/settings/components/chat/archived-chats-settings.tsx
 #: src/features/settings/components/chat/archived-retention-card.tsx
 msgid "Locked chat"
@@ -41705,6 +41714,7 @@ msgstr "Azioni"
 #: src/features/chat/thread/composer-tray.tsx
 #: src/features/chat/thread/rate-limit-pause-notice.tsx
 #: src/features/develop/components/watched-repositories.tsx
+#: src/features/devices/components/device-load-warnings.tsx
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
 #: src/features/sub-agents/components/sub-agent-tool-view.tsx
 #: src/features/sub-agents/components/worker-stop-bar.tsx
@@ -43814,6 +43824,10 @@ msgstr "Impossibile avviare l'agente su quel computer."
 msgid "The agent could not finish the sign-in. Its own message is on the computer."
 msgstr "L'agente non ha potuto completare l'accesso. Il suo messaggio è sul computer."
 
+#: src/features/chat/thread/host-stop-note.tsx
+msgid "The agent declined to go on with this message."
+msgstr "L'agente ha rifiutato di proseguire con questo messaggio."
+
 #: src/features/chat/host/host-options.tsx
 msgid "the agent did not accept the change"
 msgstr "l’agente non ha accettato la modifica"
@@ -43838,6 +43852,10 @@ msgstr "L'agente non si è avviato. Il tuo prossimo messaggio lo avvia di nuovo.
 #: src/features/chat/host/host-options.tsx
 msgid "the agent does not offer that choice"
 msgstr "l’agente non offre quella scelta"
+
+#: src/features/chat/thread/host-stop-note.tsx
+msgid "The agent ended its turn without an answer."
+msgstr "L'agente ha terminato il suo turno senza una risposta."
 
 #: src/features/develop/components/guide-tab.tsx
 msgid "The agent finished without giving a guide. Write it again."
@@ -43956,6 +43974,14 @@ msgstr "L'agente avvia una nuova sessione con un riassunto di questa chat."
 #: src/features/chat/checkpoints/restore-copy.ts
 msgid "The agent still remembers the whole conversation, including the later turns. Your next message tells it that files were restored."
 msgstr "L'agente ricorda ancora l'intera conversazione, compresi i turni successivi. Il tuo prossimo messaggio gli dirà che i file sono stati ripristinati."
+
+#: src/features/chat/thread/host-stop-note.tsx
+msgid "The agent stopped at its limit of steps for one message. Write to it to go on."
+msgstr "L'agente si è fermato al suo limite di passaggi per un messaggio. Scrivigli per farlo continuare."
+
+#: src/features/chat/thread/host-stop-note.tsx
+msgid "The agent stopped at its output limit, so its answer may be cut off."
+msgstr "L'agente si è fermato al suo limite di output, quindi la risposta potrebbe essere troncata."
 
 #: src/features/chat/host/host-guidance.tsx
 msgid "The agent was told that earlier skills and rules no longer apply. They are withdrawn, not removed from its memory, until its session ends."
@@ -49555,6 +49581,7 @@ msgstr "Senza titolo"
 #: src/features/chat/sharing/snapshot-share.tsx
 #: src/features/chat/thread/arrange-chats-details.tsx
 #: src/features/develop/components/work-on-issue.tsx
+#: src/features/devices/components/device-load-warnings.tsx
 #: src/features/home/components/home-page.tsx
 #: src/features/settings/components/chat/archived-chats-settings.tsx
 #: src/features/settings/components/chat/archived-retention-card.tsx

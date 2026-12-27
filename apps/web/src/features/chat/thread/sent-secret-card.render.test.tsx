@@ -129,6 +129,16 @@ const deferred = () => {
     return { promise, resolve: (value: { value: string }) => resolve(value) };
 };
 
+/** Presses Show and waits until the card also listens for what hides the value: its effect runs after the value is on screen. */
+const showSecret = async (): Promise<void> => {
+    const listen = vi.spyOn(document, "addEventListener");
+
+    fireEvent.click(await button("Show"));
+    await screen.findByText(SECRET);
+    await waitFor(() => expect(listen).toHaveBeenCalledWith("visibilitychange", expect.any(Function)));
+    listen.mockRestore();
+};
+
 const writeText = vi.fn(async (_text: string) => undefined);
 
 beforeEach(() => {
@@ -144,6 +154,8 @@ beforeEach(() => {
 
 afterEach(() => {
     vi.useRealTimers();
+    // Here too, so a test that fails with the page hidden does not leave it hidden for the next one.
+    vi.restoreAllMocks();
 });
 
 describe("SentSecretCard", () => {
@@ -185,29 +197,21 @@ describe("SentSecretCard", () => {
         show();
         await button("Show");
         vi.useFakeTimers({ shouldAdvanceTime: true });
-        fireEvent.click(await button("Show"));
-        await screen.findByText(SECRET);
-        // The timer starts with the effect that follows the paint.
-        await act(async () => {
-            await Promise.resolve();
-        });
+        await showSecret();
         act(() => {
             vi.advanceTimersByTime(HIDE_AFTER_MS);
         });
 
         expect(screen.queryByText(SECRET)).toBeNull();
 
-        fireEvent.click(await button("Show"));
-        await screen.findByText(SECRET);
+        await showSecret();
 
-        const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
-
+        vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
         act(() => {
             document.dispatchEvent(new Event("visibilitychange"));
         });
 
         expect(screen.queryByText(SECRET)).toBeNull();
-        visibility.mockRestore();
     });
 
     it("copies without showing", async () => {

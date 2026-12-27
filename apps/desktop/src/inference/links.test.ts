@@ -125,7 +125,7 @@ describe("linking", () => {
         await expect(host.links.link("opencode", serverId, "small")).rejects.toThrow("its own OPENCODE_CONFIG_CONTENT variable");
 
         await box.close();
-        await expect(host.links.link("opencode", serverId, "small")).rejects.toThrow();
+        await expect(host.links.link("opencode", serverId, "small")).rejects.toThrow("this agent has its own OPENCODE_CONFIG_CONTENT variable, which a link would");
         expect(host.links.view().agents.every(({ link }) => link === undefined)).toBe(true);
     });
 
@@ -203,7 +203,7 @@ describe("a session of a linked agent", () => {
 
         const broken = await post(url);
 
-        await expect(broken.text()).rejects.toThrow();
+        await expect(broken.text()).rejects.toThrow("terminated");
         await vi.waitFor(() => expect(start?.link.failure).toContain("broke off"));
 
         const asked = box.requests.length;
@@ -238,7 +238,7 @@ describe("a session of a linked agent", () => {
 
         await start?.link.ready(new AbortController().signal);
         held.breakOff?.();
-        await expect(late.text()).rejects.toThrow();
+        await expect(late.text()).rejects.toThrow("terminated");
         await vi.waitFor(() => expect(log.statsOf(serverId).failed).toBe(1));
         expect(start?.link.failure).toBeUndefined();
     });

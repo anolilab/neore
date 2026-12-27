@@ -20,9 +20,10 @@
  * The remote launch has not been run against a real server; it follows the documentation only.
  */
 import { spawn } from "node:child_process";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 
+import { writeFileAtomicSync } from "./atomic-file";
 import { readSshAlias } from "./device/validate.js";
 
 /** The shell's own file manager, opened with `shell.openPath`. */
@@ -265,7 +266,7 @@ export const readLastTarget = (file: string): string | undefined => {
 /** Keeps the pick as an id and nothing else. A failed write only loses the ordering. */
 export const rememberTarget = (file: string, id: string): void => {
     try {
-        writeFileSync(file, JSON.stringify({ last: id }));
+        writeFileAtomicSync(file, JSON.stringify({ last: id }));
     } catch {
         // The ordering is a convenience.
     }

@@ -268,7 +268,7 @@ export const readFolderId = (value: unknown): string => {
 
 const RESTORE_ID = /^[0-9a-f]{16}$/u;
 
-/** The window's request to finish or undo an interrupted restore: ids and one of two words, never a path. */
+/** The window's request to finish or undo an interrupted restore: ids and one of three words, never a path. */
 export const readCheckpointResume = (value: unknown): ResumeRequest => {
     if (typeof value !== "object" || value === null || Array.isArray(value)) {
         throw new Error("device: restore is invalid");
@@ -276,7 +276,7 @@ export const readCheckpointResume = (value: unknown): ResumeRequest => {
 
     const { action, folderId, restoreId, worktreeId } = value as Record<string, unknown>;
 
-    if (typeof restoreId !== "string" || !RESTORE_ID.test(restoreId) || (action !== "finish" && action !== "undo")) {
+    if (typeof restoreId !== "string" || !RESTORE_ID.test(restoreId) || (action !== "finish" && action !== "undo" && action !== "remove")) {
         throw new Error("device: restore is invalid");
     }
 
@@ -352,6 +352,14 @@ export const readHookId = (value: unknown): string => text(value, "hook", 40);
 export const readHooksHash = (value: unknown): string => {
     if (typeof value !== "string" || !SHA256_HEX.test(value)) {
         throw new Error("device: hooks file hash is invalid");
+    }
+
+    return value;
+};
+
+export const readSetupHash = (value: unknown): string => {
+    if (typeof value !== "string" || !SHA256_HEX.test(value)) {
+        throw new Error("device: setup script hash is invalid");
     }
 
     return value;

@@ -772,7 +772,7 @@ describe("a usage report the agent sends before its session answers", () => {
         await expect.poll(() => (session as unknown as { startupReads: Map<string, unknown[]> }).startupReads.size).toBe(1);
 
         agent.say({ error: { code: -32_000, message: "no session" }, id: agent.written.find((frame) => frame.method === "session/new")?.id });
-        await expect(started).rejects.toThrow();
+        await expect(started).rejects.toThrow("the agent needs you to sign in first. Sign in with the agent's own login");
 
         expect((session as unknown as { startupReads: Map<string, unknown[]> }).startupReads.size).toBe(0);
     });

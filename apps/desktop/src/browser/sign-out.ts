@@ -1,3 +1,5 @@
+import { isStateUnreadable } from "../state-file";
+
 /**
  * Signs every profile of the panel out when the pairing they were used under ends. It is written down as owed BEFORE the pairing goes and struck
  * out only once everything went, so a failure or a quit in between is made up for at the next start, and nothing opens in the panel until then.
@@ -59,7 +61,9 @@ export class SignOut {
             try {
                 this.io.setOwed(true);
             } catch (error) {
-                throw new Error("The browser panel's sign-out could not be written down, so this computer was not unpaired. Is the disk full?", { cause: error });
+                const why = isStateUnreadable(error) ? error.message : "Is the disk full?";
+
+                throw new Error(`The browser panel's sign-out could not be written down, so this computer was not unpaired. ${why}`, { cause: error });
             }
         }
 

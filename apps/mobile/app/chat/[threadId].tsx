@@ -1,6 +1,7 @@
 import type { LegendListRef } from "@legendapp/list/react-native";
 import { LegendList } from "@legendapp/list/react-native";
 import type { SavedHostSteer } from "@neore/backend/acp/host-steers";
+import type { HostStop } from "@neore/backend/acp/host-stop";
 import type { SavedHostQuestion } from "@neore/backend/agent/ui-messages";
 import { api } from "@neore/backend/api";
 import type { Id } from "@neore/backend/dataModel";
@@ -183,7 +184,11 @@ const withoutRefusal = (current: string | null): string | null => {
 const ERROR_CODE = /^\w+$/u;
 
 /** A failed reply with no words of its own says why: a turn that never reached its computer, for one. A code is for the app, not to read. */
-const withFailure = (text: string, { error, status }: { error?: string; status: string }): string => {
+const withFailure = (text: string, { error, hostStop, status }: { error?: string; hostStop?: HostStop; status: string }): string => {
+    if (text === "" && hostStop !== undefined) {
+        return hostRunText()[`stop_${hostStop}`];
+    }
+
     if (text !== "" || status !== "failed" || !error || ERROR_CODE.test(error)) {
         return text;
     }
@@ -193,13 +198,26 @@ const withFailure = (text: string, { error, status }: { error?: string; status: 
 
 /* eslint-disable no-underscore-dangle -- `_creationTime` is the Lunora document field, not a private one */
 const toRow = (
-    message: { _creationTime: number; error?: string; hostChanges?: AgentChanges; hostQuestions?: SavedHostQuestion[]; hostSteers?: SavedHostSteer[]; id: string; parts: unknown[]; role: string; status: string; userId?: string },
+    message: {
+        _creationTime: number;
+        error?: string;
+        hostChanges?: AgentChanges;
+        hostQuestions?: SavedHostQuestion[];
+        hostSteers?: SavedHostSteer[];
+        hostStop?: HostStop;
+        id: string;
+        parts: unknown[];
+        role: string;
+        status: string;
+        userId?: string;
+    },
     threadId: string,
     syncedAt: number,
     readerId: string | undefined,
 ): Row => {
     const files = filesOf(message.parts, loadConfig().lunoraUrl, message.role);
     const voiceTranscript = voiceTranscriptOf(message.parts);
+    const text = displayTextOf(message.parts, isFilePart);
 
     return {
         createdAt: message._creationTime,
@@ -214,8 +232,10 @@ const toRow = (
         role: message.role,
         shareText: shareTextOf(message.parts),
         status: message.status,
+        // Beside the agent's own words, never in them; with none, the reason is the row's text.
+        ...message.hostStop !== undefined && text !== "" && { stopNote: hostRunText()[`stop_${message.hostStop}`] },
         syncedAt,
-        text: withFailure(displayTextOf(message.parts, isFilePart), message),
+        text: withFailure(text, message),
         threadId,
         updatedAt: message._creationTime,
         ...voiceTranscript !== undefined && { voiceTranscript },

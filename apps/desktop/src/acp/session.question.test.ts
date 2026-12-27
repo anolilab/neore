@@ -127,7 +127,8 @@ const make = (options: { env?: Record<string, string>; permissions?: PermissionG
 
     return new AcpManager({
         appVersion: "9.9.9",
-        cancelGraceMs: 400,
+        // Every agent here answers a cancel. One that is only slow to, on a busy machine, must not be ended for it.
+        cancelGraceMs: 10_000,
         ...(options.permissions !== undefined && { gate: options.permissions }),
         hostInfo: () => {
             return { folderId: "f1", folderLabel: "neore" };

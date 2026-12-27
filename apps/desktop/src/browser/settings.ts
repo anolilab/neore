@@ -1,7 +1,4 @@
-import { mkdirSync, readFileSync } from "node:fs";
-import path from "node:path";
-
-import { writeFileAtomicSync } from "../atomic-file";
+import { StateFile } from "../state-file";
 import { DEFAULT_PANEL_WIDTH, MIN_PANEL_WIDTH } from "./layout.js";
 import { isProfileId } from "./profile.js";
 
@@ -23,7 +20,7 @@ export interface BrowserSettings {
 export const DEFAULT_SETTINGS: BrowserSettings = { agents: {}, enabled: false, record: false, signOut: false, width: DEFAULT_PANEL_WIDTH };
 
 /** Whose the profiles are, and whether a sign-out is owed, cannot be told any more: they are signed out. */
-const UNREADABLE: BrowserSettings = { ...DEFAULT_SETTINGS, signOut: true };
+const DAMAGED: BrowserSettings = { ...DEFAULT_SETTINGS, signOut: true };
 
 const MAX_WIDTH = 10_000;
 
@@ -36,7 +33,7 @@ export const parseSettings = (raw: string): BrowserSettings => {
     try {
         data = JSON.parse(raw);
     } catch {
-        return UNREADABLE;
+        return DAMAGED;
     }
 
     const { agents, enabled, pairedAs, record, signOut, width } = (typeof data === "object" && data !== null ? data : {}) as Record<string, unknown>;
@@ -62,24 +59,16 @@ export interface SettingsStore {
 
 /** The settings file under app data. Local only: nothing here goes to the backend, and no page can change it. */
 export const createSettingsStore = (file: string): SettingsStore => {
-    let current = DEFAULT_SETTINGS;
-
-    try {
-        current = parseSettings(readFileSync(file, "utf8"));
-    } catch (error) {
-        // Not there: not written yet.
-        if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
-            current = UNREADABLE;
-        }
-    }
+    const stored = new StateFile(file);
+    // One that could not be read still says whose the profiles are, so they stay signed in; the panel is off until it can be.
+    let current = stored.text === undefined ? DEFAULT_SETTINGS : parseSettings(stored.text);
 
     return {
         get: () => current,
         update: (update) => {
             const next = { ...current, ...update };
 
-            mkdirSync(path.dirname(file), { mode: 0o700, recursive: true });
-            writeFileAtomicSync(file, `${JSON.stringify(next, null, 2)}\n`, { mode: 0o600 });
+            stored.write(`${JSON.stringify(next, null, 2)}\n`);
             current = next;
 
             return current;

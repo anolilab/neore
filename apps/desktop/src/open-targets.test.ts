@@ -254,7 +254,7 @@ describe("the file manager and the browser in an AppImage", () => {
         expect(opener.mock.calls).toStrictEqual([[new URL(url).href], ["mailto:me@example.com"]]);
         expect(openExternal).not.toHaveBeenCalled();
 
-        await expect(openAddress(url, openExternal, opening("failed"), inImage, "linux")).rejects.toThrow();
+        await expect(openAddress(url, openExternal, opening("failed"), inImage, "linux")).rejects.toThrow("xdg-open did not open it");
         expect(openExternal).not.toHaveBeenCalled();
 
         await openAddress(url, openExternal, opening("missing"), inImage, "linux");

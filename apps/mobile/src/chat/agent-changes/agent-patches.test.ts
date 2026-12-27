@@ -69,6 +69,20 @@ describe(createAgentPatches, () => {
         expect(patches.get()).toStrictEqual({ opened: undefined, patches: new Map() });
     });
 
+    it("shows no other patch of a chat once one of them is refused", async () => {
+        const { answers, patches, stateOf } = start();
+        const asked = [patches.load("t1", "r1"), patches.load("t2", "other"), patches.load("t1", "r2")];
+
+        answers[0]?.resolve("read before the chat was locked");
+        answers[1]?.resolve("another chat's");
+        answers[2]?.reject(refusal("FORBIDDEN"));
+        await Promise.all(asked);
+
+        expect(stateOf("r1")).toBeUndefined();
+        expect(stateOf("r2")).toStrictEqual({ kind: "refused" });
+        expect(stateOf("other")).toStrictEqual({ kind: "patch", patch: "another chat's" });
+    });
+
     it.each(["forget", "clear"] as const)("drops an answer that lands after %s", async (how) => {
         const { answers, patches, stateOf } = start();
         const asked = patches.load("t1", "r1");

@@ -1,6 +1,6 @@
 /**
  * The rows under a folder's checkpoints for a restore the app stopped in: what each says and which buttons it offers, as plain data, so the words and
- * the choices are tested without a page. A row names a restore by its id and a worktree by its branch; nothing here is a path.
+ * the choices are tested without a page. A row names a restore by its id and a worktree by its branch; only a record that cannot be read names its file.
  */
 import type { InterruptedRestore, ResumeAction } from "../checkpoint-resume";
 
@@ -16,6 +16,15 @@ export const restoreRows = (entries: ReadonlyArray<InterruptedRestore> | undefin
     (entries ?? []).map((entry) => {
         const branch = entry.worktreeId === undefined ? undefined : branchOf(entry.worktreeId);
         const where = branch === undefined ? "" : ` on ${branch}`;
+
+        if (entry.file !== undefined) {
+            return {
+                actions: [{ action: "remove", ariaLabel: `Remove the restore record${where} that cannot be read`, text: "Remove it" }],
+                label: `↳ The restore record${where} in ${entry.file} cannot be read. New restores and clean-up of old checkpoints wait until it is removed.`,
+                restoreId: entry.restoreId,
+                ...(entry.worktreeId !== undefined && { worktreeId: entry.worktreeId }),
+            };
+        }
 
         return {
             actions: [

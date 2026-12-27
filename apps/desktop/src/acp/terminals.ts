@@ -66,6 +66,8 @@ export interface TerminalHost {
     available: (folder: string) => boolean;
     kill: (handle: number) => void;
     output: (handle: number) => TerminalOutput;
+    /** The pid of the command's shell while it runs. */
+    pid: (handle: number) => number | undefined;
     release: (handle: number) => void;
     start: (request: TerminalStart) => Promise<number>;
     wait: (handle: number) => Promise<TerminalExitStatus>;
@@ -76,6 +78,7 @@ export interface TerminalCore {
     acpTerminalAvailable: (folder: string) => boolean;
     acpTerminalKill: (handle: number) => void;
     acpTerminalOutput: (handle: number) => string;
+    acpTerminalPid: (handle: number) => null | number | undefined;
     acpTerminalRelease: (handle: number) => void;
     acpTerminalStart: (request: string) => Promise<number>;
     acpTerminalWait: (handle: number) => Promise<string>;
@@ -103,6 +106,14 @@ export const coreTerminals = (core: TerminalCore): TerminalHost => {
                 output: typeof fields.output === "string" ? fields.output : "",
                 truncated: fields.truncated === true,
             };
+        },
+        pid: (handle) => {
+            try {
+                return core.acpTerminalPid(handle) ?? undefined;
+            } catch {
+                // The core forgot the terminal meanwhile: one tree less to read, never a failed load report.
+                return undefined;
+            }
         },
         release: (handle) => core.acpTerminalRelease(handle),
         start: async (request) => await core.acpTerminalStart(JSON.stringify(request)),
@@ -259,6 +270,21 @@ export class SessionTerminals {
         }
 
         return count;
+    }
+
+    /** The shells of the commands that still run, which are no children of the agent. */
+    public runningPids(): number[] {
+        const pids: number[] = [];
+
+        for (const terminal of this.open.values()) {
+            const pid = terminal.freed || terminal.ended !== undefined ? undefined : this.host.pid(terminal.handle);
+
+            if (pid !== undefined) {
+                pids.push(pid);
+            }
+        }
+
+        return pids;
     }
 
     /** Terminals made and not yet released. */

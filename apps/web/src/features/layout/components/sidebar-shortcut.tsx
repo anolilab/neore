@@ -41,7 +41,7 @@ import useChangelogStore from "@/features/changelog/stores/changelog-store";
 import UsageCard from "@/features/chat/sidebar/usage-card";
 import { useThreadListUIStore } from "@/features/chat/thread-list/stores/thread-list-ui-store";
 import NavUser from "@/features/layout/components/nav-user";
-import { RAIL_NAV_ITEM, RAIL_NAV_NAME } from "@/features/layout/components/rail-nav-item";
+import { RAIL_CONTROL, RAIL_ICON, RAIL_NAV_ITEM, RAIL_NAV_NAME } from "@/features/layout/components/rail-nav-item";
 import { useModalState, useUserPreferences } from "@/features/layout/hooks/use-ui-state";
 import NotificationBell from "@/features/notifications/components/notification-bell";
 import useAfterFirstPaint from "@/hooks/use-after-first-paint";
@@ -173,15 +173,14 @@ const RAIL_ITEM_IDLE = "text-muted-foreground hover:bg-surface-row-hover hover:t
 const RAIL_ITEM_CURRENT = "bg-surface-row-active surface-hairline [--hairline-color:var(--surface-edge)] text-foreground";
 
 /**
- * The rail's one spacing system, all on the 4px grid: every control is a `size-10` square in one centred column, 4px (`gap-1`) apart
- * inside a cluster, and the clusters are 16px (`h-4`) apart with a hairline centred in the gap (8px on a window under 700px high).
+ * The rail's one spacing system, all on the 4px grid: page links are 40px high and the other controls 32px (`RAIL_CONTROL`), in one
+ * centred column, 4px (`gap-1`) apart inside a cluster, and the clusters are 16px (`h-4`) apart with a hairline centred in the gap (8px on a window under 700px high).
  */
 const CLUSTER = "flex flex-col items-center gap-1";
 
 /**
- * The rail's middle cluster. On a window too short for every link it scrolls, and says so: a thin scrollbar sits in the rail's own
- * edge (it bleeds into the rail's side padding, and the links stay centred in the column), and the edge that has more behind it fades. The fade and the scrollbar are there only
- * while something is clipped.
+ * The rail's middle cluster. On a window too short for every link it scrolls, and the edge that has more behind it fades. It has no
+ * scrollbar: the room for one, on both sides, would cut the names of the pages.
  */
 const RailScroller: FC<{ children: ReactNode }> = ({ children }) => {
     const reference = useRef<HTMLDivElement>(null);
@@ -217,7 +216,6 @@ const RailScroller: FC<{ children: ReactNode }> = ({ children }) => {
         };
     }, []);
 
-    const isScrolling = edges.above || edges.below;
     let fade = "";
 
     if (edges.above && edges.below) {
@@ -230,14 +228,7 @@ const RailScroller: FC<{ children: ReactNode }> = ({ children }) => {
 
     return (
         <div
-            className={cn(
-                CLUSTER,
-                "-mx-2 min-h-0 w-[calc(100%+1rem)] overflow-y-auto overscroll-y-contain rail-names:mx-0 rail-names:w-full",
-                // Scrolling: a thin bar with a gutter on both edges, so the 40px links stay on the rail's centre line whatever width the
-                // platform draws the bar at. Not scrolling: no bar at all.
-                isScrolling ? "[scrollbar-gutter:stable_both-edges] [scrollbar-width:thin]" : "[scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
-                fade,
-            )}
+            className={cn(CLUSTER, "min-h-0 w-full overflow-y-auto overscroll-y-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden", fade)}
             data-rail-scroller=""
             ref={reference}
         >
@@ -294,7 +285,7 @@ const SidebarShortcut: FC<SidebarShortcutProps> = ({ top, userDropdown = false }
     const navLinks = useNavLinks();
 
     const avatarElement = (
-        <Avatar className={cn("size-8", hidePersonalInfo && "blur-sm")}>
+        <Avatar className={cn("size-7", hidePersonalInfo && "blur-sm")}>
             {user?.image && <AvatarImage alt={user?.name || t`User`} src={user.image} />}
             <AvatarFallback name={user?.name || user?.email || undefined} />
         </Avatar>
@@ -303,13 +294,13 @@ const SidebarShortcut: FC<SidebarShortcutProps> = ({ top, userDropdown = false }
     const userTrigger = userDropdown ? (
         <NavUser
             trigger={
-                <button aria-label={t`Open user menu`} className={cn(RAIL_ITEM, RAIL_ITEM_IDLE)} type="button">
+                <button aria-label={t`Open user menu`} className={cn(RAIL_ITEM, RAIL_CONTROL, RAIL_ITEM_IDLE)} type="button">
                     {avatarElement}
                 </button>
             }
         />
     ) : (
-        <div className="flex size-10 items-center justify-center">{avatarElement}</div>
+        <div className="flex size-8 items-center justify-center">{avatarElement}</div>
     );
 
     return (
@@ -339,8 +330,6 @@ const SidebarShortcut: FC<SidebarShortcutProps> = ({ top, userDropdown = false }
 
                 {/* The middle cluster scrolls on a short window, so the bottom one never lands on it. */}
                 <RailScroller>
-                    <UsageCard className="mb-1" />
-
                     {navLinks.map(({ icon: Icon, matcher, shortLabelKey, to }) => {
                         const isActive = matcher(location.pathname);
                         const name = t(shortLabelKey);
@@ -354,7 +343,7 @@ const SidebarShortcut: FC<SidebarShortcutProps> = ({ top, userDropdown = false }
                                             className={cn(RAIL_ITEM, RAIL_NAV_ITEM, isActive ? RAIL_ITEM_CURRENT : RAIL_ITEM_IDLE)}
                                             to={to}
                                         >
-                                            <Icon aria-hidden="true" className="size-5 shrink-0" strokeWidth={1.5} />
+                                            <Icon aria-hidden="true" className={RAIL_ICON} strokeWidth={1.5} />
                                             <span className={RAIL_NAV_NAME}>{name}</span>
                                         </Link>
                                     }
@@ -370,20 +359,21 @@ const SidebarShortcut: FC<SidebarShortcutProps> = ({ top, userDropdown = false }
                 <ClusterDivider />
 
                 <div className={cn(CLUSTER, "shrink-0")}>
+                    <UsageCard className="mb-1" />
                     {isAdmin && (
                         <Link
                             aria-current={isAdminActive ? "page" : undefined}
                             aria-label={t`Admin`}
-                            className={cn(RAIL_ITEM, isAdminActive ? RAIL_ITEM_CURRENT : RAIL_ITEM_IDLE)}
+                            className={cn(RAIL_ITEM, RAIL_CONTROL, isAdminActive ? RAIL_ITEM_CURRENT : RAIL_ITEM_IDLE)}
                             to="/admin"
                         >
-                            <ShieldCheck className="size-5" strokeWidth={1.5} />
+                            <ShieldCheck className={RAIL_ICON} strokeWidth={1.5} />
                         </Link>
                     )}
-                    {!isAnonymous && <NotificationBell />}
+                    {!isAnonymous && <NotificationBell className={RAIL_CONTROL} />}
                     <button
                         aria-label={t`Open Settings`}
-                        className={cn(RAIL_ITEM, isSettingsOpen ? RAIL_ITEM_CURRENT : RAIL_ITEM_IDLE)}
+                        className={cn(RAIL_ITEM, RAIL_CONTROL, isSettingsOpen ? RAIL_ITEM_CURRENT : RAIL_ITEM_IDLE)}
                         onClick={(e) => {
                             e.currentTarget.blur();
                             openSettingsModal();
@@ -391,11 +381,14 @@ const SidebarShortcut: FC<SidebarShortcutProps> = ({ top, userDropdown = false }
                         onMouseEnter={preloadSettingsTabs}
                         type="button"
                     >
-                        <Cog className="size-5" strokeWidth={1.5} />
+                        <Cog className={RAIL_ICON} strokeWidth={1.5} />
                     </button>
                     <HoverCard>
-                        <HoverCardTrigger className={cn(RAIL_ITEM, RAIL_ITEM_IDLE)} render={<button aria-label={t`Help`} ref={helpTriggerRef} type="button" />}>
-                            <HelpCircle className="size-5" strokeWidth={1.5} />
+                        <HoverCardTrigger
+                            className={cn(RAIL_ITEM, RAIL_CONTROL, RAIL_ITEM_IDLE)}
+                            render={<button aria-label={t`Help`} ref={helpTriggerRef} type="button" />}
+                        >
+                            <HelpCircle className={RAIL_ICON} strokeWidth={1.5} />
                             {unreadCount > 0 && <span className="bg-destructive absolute top-1 right-1 flex size-2 rounded-full" />}
                         </HoverCardTrigger>
                         <HoverCardContent align="end" side="right" sideOffset={8}>
@@ -433,8 +426,8 @@ const SidebarShortcut: FC<SidebarShortcutProps> = ({ top, userDropdown = false }
                     {isAnonymous ? (
                         <NavUser
                             trigger={
-                                <button aria-label={t`Open user menu`} className={cn(RAIL_ITEM, RAIL_ITEM_IDLE)} type="button">
-                                    <UserRound className="size-5" strokeWidth={1.5} />
+                                <button aria-label={t`Open user menu`} className={cn(RAIL_ITEM, RAIL_CONTROL, RAIL_ITEM_IDLE)} type="button">
+                                    <UserRound className={RAIL_ICON} strokeWidth={1.5} />
                                 </button>
                             }
                         />

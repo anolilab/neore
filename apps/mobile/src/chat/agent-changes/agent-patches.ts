@@ -89,7 +89,10 @@ export const createAgentPatches = (fetchPatch: (threadId: string, rowId: string)
                 return undefined;
             }
 
-            write({ ...snapshot, patches: new Map(snapshot.patches).set(rowId, { state, threadId }) });
+            // A chat that is refused may be locked by now: none of its other patches is shown again without asking.
+            const kept = [...snapshot.patches].filter(([, entry]) => state.kind !== "refused" || entry.threadId !== threadId);
+
+            write({ ...snapshot, patches: new Map(kept).set(rowId, { state, threadId }) });
 
             return state.kind;
         },
