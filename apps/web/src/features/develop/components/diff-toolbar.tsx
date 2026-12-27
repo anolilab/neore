@@ -16,16 +16,26 @@ import { ChevronsDownUp, Settings2, WrapText } from "lucide-react";
 import { useDiffViewStore } from "../lib/diff-view-store";
 
 /** How the diffs below are shown: one group with the choices made often, and a menu with all of them by name. */
-const DiffToolbar = ({ canHideViewed, onCollapseAll }: { canHideViewed: boolean; onCollapseAll: () => void }) => {
+const DiffToolbar = ({
+    canHideViewed,
+    isSideBySide,
+    onCollapseAll,
+}: {
+    canHideViewed: boolean;
+    /** The diffs are side by side now, where long lines always wrap. */
+    isSideBySide: boolean;
+    onCollapseAll: () => void;
+}) => {
     const { t } = useLingui();
-    const { groupByKind, hideViewed, setGroupByKind, setHideViewed, setWrapLines, wrapLines } = useDiffViewStore();
+    const { groupByKind, hideViewed, setGroupByKind, setHideViewed, setSideBySide, setWrapLines, sideBySide, wrapLines } = useDiffViewStore();
 
     return (
         <ButtonGroup aria-label={t`Diff view`}>
             <Button
                 aria-label={t`Wrap long lines`}
-                aria-pressed={wrapLines}
+                aria-pressed={wrapLines || isSideBySide}
                 className="aria-pressed:bg-muted"
+                disabled={isSideBySide}
                 onClick={() => setWrapLines(!wrapLines)}
                 size="icon"
                 title={t`Wrap long lines`}
@@ -41,7 +51,10 @@ const DiffToolbar = ({ canHideViewed, onCollapseAll }: { canHideViewed: boolean;
                     <Settings2 aria-hidden />
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end" className="w-52">
-                    <DropdownMenuCheckboxItem checked={wrapLines} onCheckedChange={setWrapLines}>
+                    <DropdownMenuCheckboxItem checked={sideBySide} onCheckedChange={setSideBySide}>
+                        {t`Side by side, where there is room`}
+                    </DropdownMenuCheckboxItem>
+                    <DropdownMenuCheckboxItem checked={wrapLines || isSideBySide} disabled={isSideBySide} onCheckedChange={setWrapLines}>
                         {t`Wrap long lines`}
                     </DropdownMenuCheckboxItem>
                     <DropdownMenuCheckboxItem checked={groupByKind} onCheckedChange={setGroupByKind}>

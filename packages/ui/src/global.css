@@ -831,6 +831,12 @@ html.dark [data-streamdown="code-block-body"] pre {
     color: var(--foreground);
 }
 
+/* A diff side by side (`split-rows.tsx`): a selection takes the side it was started on. */
+[data-copy-side="old"] [data-side="new"],
+[data-copy-side="new"] [data-side="old"] {
+    user-select: none;
+}
+
 /* ── Large diffs ───────────────────────────────────────── */
 /* A block of rows (`diff-blocks.tsx`). Off screen it skips style, layout and paint, and stays in find in page and the accessibility tree.
    It tells its size before it is drawn: one line high per line, and as wide as the longest line of the whole diff, so the panel's width
