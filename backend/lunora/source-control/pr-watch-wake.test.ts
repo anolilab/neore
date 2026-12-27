@@ -21,6 +21,7 @@ const { enqueued, probe, registry, runs } = vi.hoisted(() => {
             anonymous: false,
             beforeStart: undefined as (() => Promise<void>) | undefined,
             charges: 0,
+            closed: false,
             during: undefined as (() => Promise<void>) | undefined,
             endsAfter: [9000, 9000] as number[],
             endsBefore: [9000, 9000] as number[],
@@ -29,6 +30,7 @@ const { enqueued, probe, registry, runs } = vi.hoisted(() => {
             failBeforeModel: false,
             failWith: undefined as unknown,
             generated: 0,
+            gone: false,
             leaseSeenAtEnqueue: undefined as number | undefined,
             onSave: undefined as ((options: Record<string, any>) => Promise<void>) | undefined,
             readLease: undefined as ((linkId: string) => Promise<number | undefined>) | undefined,
@@ -66,9 +68,7 @@ vi.mock("../tasks/account", async (importOriginal) => {
 
             return probe.allowRound;
         },
-        loadTaskAccount: async () => {
-            return { isAdmin: false, isAnonymous: probe.anonymous, tier: probe.tier };
-        },
+        loadTaskAccount: async () => (probe.gone ? null : { isAdmin: false, isAnonymous: probe.anonymous, isClosed: probe.closed, tier: probe.tier }),
         refundRoundKeys: async (_ctx: unknown, _userId: string, keys: string[]) => {
             probe.refunds += 1;
             probe.refundedKeys.push(keys);
@@ -159,6 +159,8 @@ beforeEach(() => {
     probe.allowRound = true;
     probe.anonymous = false;
     probe.charges = 0;
+    probe.closed = false;
+    probe.gone = false;
     probe.enqueueFails = false;
     probe.failBeforeModel = false;
     probe.leaseSeenAtEnqueue = undefined;
@@ -2026,5 +2028,238 @@ describe("a merge whose wake already reached the model and failed", () => {
         expect(await start(linkId)).toBe(false);
         await expect(rowOf(linkId)).resolves.toMatchObject({ watchActive: false });
         expect(runs).toHaveLength(0);
+    });
+});
+
+describe("a watch in a chat on a computer", () => {
+    const notices = async (): Promise<any[]> => await harness.run(async (ctx: any) => await ctx.db.query("notifications").collect());
+    const messages = async (threadId: string): Promise<number> =>
+        await harness.run(async (ctx: any) => {
+            const rows: any[] = await ctx.db.query("messages").collect();
+
+            return rows.filter((row) => String(row.threadId) === threadId).length;
+        });
+
+    it("tells the person once, settles the wake as a delivered one is, and starts no turn", async () => {
+        const { linkId, threadId } = await seed({ watchPending: ["checks", "review"] }, { runner: "host" });
+
+        // No job is enqueued, so the step answers that nothing was started.
+        expect(await start(linkId)).toBe(false);
+
+        const [notice, ...rest] = await notices();
+        const row = await rowOf(linkId);
+
+        expect(rest).toHaveLength(0);
+        expect(notice).toMatchObject({
+            link: `/chat/${threadId}`,
+            title: "octo/hello#7",
+            type: "pull_request_watch",
+            userId: OWNER,
+        });
+        // Only the reason keys: each client words them, and nothing the host sent is in it.
+        expect(notice.body).toBe("checks,review");
+        // Counted and cleared like a delivery; no lease, no job, no round, no model, nothing in the chat.
+        expect(row.watch.wakes).toBe(1);
+        expect(row.watch.lastWakeAt).toBeGreaterThan(0);
+        expect(row.watchPending).toEqual([]);
+        expect(row.watchWakeLeaseUntil ?? 0).toBe(0);
+        expect(row.watchWakeCompleted).toMatchObject({ done: true, state: "completed" });
+        expect(enqueued).toHaveLength(0);
+        expect(probe.charges).toBe(0);
+        expect(runs).toHaveLength(0);
+        expect(await messages(threadId)).toBe(0);
+
+        // The same poll again finds nothing owed.
+        expect(await start(linkId)).toBe(false);
+        expect(await notices()).toHaveLength(1);
+    });
+
+    it("tells again for a later occurrence once the cooldown has passed, and not before", async () => {
+        const { linkId } = await seed({}, { runner: "host" });
+
+        await start(linkId);
+        expect(await notices()).toHaveLength(1);
+
+        // Owed again at once: the cooldown holds the second notice back, the reasons stay pending.
+        await harness.run(async (ctx: any) => {
+            await ctx.db.patch("pullRequestThreads", linkId, { watchPending: ["review"] });
+        });
+        await start(linkId);
+        expect(await notices()).toHaveLength(1);
+        const waiting = await rowOf(linkId);
+
+        expect(waiting.watchPending).toEqual(["review"]);
+
+        await harness.run(async (ctx: any) => {
+            const link = await ctx.db.get("pullRequestThreads", linkId);
+
+            await ctx.db.patch("pullRequestThreads", linkId, { watch: { ...link.watch, lastWakeAt: Date.now() - PR_WATCH_WAKE_COOLDOWN_MS - 1000 } });
+        });
+        await start(linkId);
+
+        expect(await notices()).toHaveLength(2);
+
+        const settled = await rowOf(linkId);
+
+        expect(settled.watch.wakes).toBe(2);
+        expect(settled.watchPending).toEqual([]);
+    });
+
+    it("keeps every refusal of a wake: the cap, the cooldown, nothing pending, another run, a stopped watch, a lock, a reply streaming, a pause, a lease", async () => {
+        const host = { runner: "host" };
+        const capped = await seed({ watch: { baselined: true, startedAt: STARTED_AT, wakes: PR_WATCH_MAX_WAKES } }, host);
+        const cooling = await seed(
+            { watch: { baselined: true, lastWakeAt: Date.now() - PR_WATCH_WAKE_COOLDOWN_MS / 2, startedAt: STARTED_AT, wakes: 1 } },
+            host,
+        );
+        const empty = await seed({ watchPending: [] }, host);
+        const other = await seed({}, host);
+        const stopped = await seed({ watch: { baselined: true, startedAt: STARTED_AT, stoppedAt: 2000 }, watchActive: false }, host);
+        const locked = await seed({}, { ...host, lockedAt: Date.now() });
+        const busy = await seed({}, host);
+        const leased = await seed({ watchWakeLeaseUntil: Date.now() + 60_000 }, host);
+        const retry = await seed({ watchWakeFailure: { at: Date.now(), attempts: 1, kind: "retryable", retryAt: Date.now() + 60_000 } }, host);
+
+        await harness.run(async (ctx: any) => {
+            await ctx.db.persistentStreams.insert({ status: "streaming", threadId: busy.threadId });
+        });
+
+        for (const refused of [capped, cooling, empty, stopped, locked, busy, leased, retry]) {
+            expect(await start(refused.linkId)).toBe(false);
+        }
+
+        expect(await start(other.linkId, { run: "run-2" })).toBe(false);
+        expect(await start(other.linkId, { startedAt: STARTED_AT + 1 })).toBe(false);
+        expect(await notices()).toHaveLength(0);
+
+        const stillOwed = await rowOf(capped.linkId);
+
+        expect(stillOwed.watchPending).toEqual(["checks"]);
+    });
+
+    it("tells the person even when the account may not run unattended turns or the chat's model is gone: no turn is run", async () => {
+        const { linkId } = await seed({}, { model: "retired-model-9000", runner: "host" });
+
+        probe.anonymous = true;
+
+        expect(await start(linkId)).toBe(false);
+        expect(await notices()).toHaveLength(1);
+
+        const row = await rowOf(linkId);
+
+        expect(row.watchWakeFailure).toBeUndefined();
+    });
+
+    describe("waits as any wake does, with no notice and the reasons kept", () => {
+        const host = { runner: "host" };
+
+        /** One claim on a link set up by `setup` alone: nothing of another case is in the database. */
+        const claimed = async (setup: (ids: { linkId: string; threadId: string }) => Promise<void>, extra: Record<string, unknown> = {}) => {
+            const ids = await seed(extra, host);
+
+            await setup(ids);
+
+            expect(await start(ids.linkId)).toBe(false);
+            expect(await notices()).toHaveLength(0);
+
+            const row = await rowOf(ids.linkId);
+
+            expect(row.watchPending).toEqual(["checks"]);
+            expect(row.watch.wakes).toBeUndefined();
+
+            return row;
+        };
+
+        it("for a pause of everything", async () => {
+            const row = await claimed(async () => {
+                await harness.run(async (ctx: any) => {
+                    await ctx.db.insert("aiUserPreferences", { pausedAllAt: Date.now(), userId: OWNER });
+                });
+            });
+
+            expect(row.watchWakeFailure).toBeUndefined();
+        });
+
+        it("for a chat shared since the watch started", async () => {
+            const row = await claimed(async ({ threadId }) => {
+                await harness.run(async (ctx: any) => {
+                    await ctx.db.patch("threads", threadId, { isPublic: true });
+                });
+            });
+
+            expect(row.watchWakeFailure).toMatchObject({ kind: "shared" });
+        });
+
+        it("while another watch's turn holds a lease in the chat", async () => {
+            const row = await claimed(async ({ threadId }) => {
+                await harness.run(async (ctx: any) => {
+                    await ctx.db.insert("pullRequestThreads", {
+                        createdAt: 0,
+                        kind: "linked",
+                        number: 8,
+                        repository: "octo/hello",
+                        threadId,
+                        title: "pull 8",
+                        url: "https://github.com/octo/hello/pull/8",
+                        userId: OWNER,
+                        watchWakeLeaseUntil: Date.now() + 60_000,
+                    });
+                });
+            });
+
+            expect(row.watchWakeFailure).toBeUndefined();
+        });
+
+        it("for an earlier occurrence of this watch that started and never ended: settled as a failed attempt", async () => {
+            const row = await claimed(async () => undefined, {
+                watchWakeCompleted: {
+                    claim: 1,
+                    done: false,
+                    markers: { checks: "sha-1" },
+                    reasons: ["checks"],
+                    run: "run-1",
+                    startedAt: STARTED_AT,
+                    state: "running",
+                },
+            });
+
+            expect(row.watchWakeFailure).toMatchObject({ attempts: 1, kind: "retryable" });
+            expect(row.watchWakeCompleted).toMatchObject({ done: true });
+        });
+    });
+
+    it("tells a guest like anyone, and nobody whose account is closed or gone: no notice, no wake counted, the reasons stay", async () => {
+        const guest = await seed({}, { runner: "host" });
+
+        probe.anonymous = true;
+        await start(guest.linkId);
+        expect(await notices()).toHaveLength(1);
+
+        for (const state of [{ closed: true }, { gone: true }]) {
+            const { linkId } = await seed({}, { runner: "host" });
+
+            probe.closed = state.closed === true;
+            probe.gone = state.gone === true;
+            expect(await start(linkId)).toBe(false);
+
+            const row = await rowOf(linkId);
+
+            expect(row.watchPending).toEqual(["checks"]);
+            expect(row.watch.wakes).toBeUndefined();
+        }
+
+        expect(await notices()).toHaveLength(1);
+    });
+
+    it("leaves a cloud chat as it was: a turn is claimed and no notice is written", async () => {
+        const { linkId } = await seed();
+
+        expect(await start(linkId)).toBe(true);
+        expect(enqueued).toHaveLength(1);
+        expect(await notices()).toHaveLength(0);
+
+        const row = await rowOf(linkId);
+
+        expect(row.watchPending).toEqual(["checks"]);
     });
 });

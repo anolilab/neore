@@ -36,46 +36,45 @@ msgstr "-- NORMALE --"
 msgid ", unread"
 msgstr ", non letta"
 
-#: src/features/develop/components/files-tab.tsx
-msgid "Configuration"
-msgstr "Configurazione"
+#: src/features/notifications/lib/notification-labels.ts
+msgid "Checks are failing on its latest commit."
+msgstr "I controlli falliscono sull'ultimo commit."
 
-#: src/features/develop/components/files-tab.tsx
-msgid "Dependencies"
-msgstr "Dipendenze"
+#: src/features/notifications/lib/notification-labels.ts
+msgid "It has to be rebased on its base branch before it can merge."
+msgstr "Va fatto il rebase sul suo branch di base prima di poterla unire."
 
-#: src/features/develop/components/files-tab.tsx
-msgid "Docs"
-msgstr "Documentazione"
+#: src/features/notifications/lib/notification-labels.ts
+msgid "It now conflicts with its base branch."
+msgstr "Ora è in conflitto con il suo branch di base."
 
-#: src/features/develop/components/files-tab.tsx
-msgid "Generated"
-msgstr "Generati"
+#: src/features/notifications/lib/notification-labels.ts
+msgid "It was merged."
+msgstr "È stata unita."
 
-#: src/features/develop/components/diff-toolbar.tsx
-msgid "Group files by kind"
-msgstr "Raggruppa i file per tipo"
+#: src/features/notifications/lib/notification-labels.ts
+msgid "Its base branch moved."
+msgstr "Il suo branch di base si è spostato."
 
-#: src/features/develop/components/review-diff.tsx
-msgid "New file, line {number}"
-msgstr "File nuovo, riga {number}"
+#: src/features/notifications/lib/notification-labels.ts
+msgid "Its checks passed on its latest commit."
+msgstr "I suoi controlli sono passati sull'ultimo commit."
 
-#: src/features/develop/components/review-diff.tsx
-msgid "Old file, line {number}"
-msgstr "File precedente, riga {number}"
+#: src/features/notifications/lib/notification-labels.ts
+msgid "Someone else reviewed it."
+msgstr "Qualcun altro l'ha revisionata."
 
-#: src/features/chat/thread/side-by-side-toggle.tsx
-#: src/features/develop/components/diff-toolbar.tsx
-msgid "Side by side, where there is room"
-msgstr "Affiancati, dove c’è spazio"
+#: src/features/notifications/lib/notification-labels.ts
+msgid "Someone else wrote or edited a comment on it."
+msgstr "Qualcun altro ha scritto o modificato un commento."
 
-#: src/features/develop/components/files-tab.tsx
-msgid "Tests"
-msgstr "Test"
+#: src/features/notifications/lib/notification-labels.ts
+msgid "The rest of its checks finished after the failure."
+msgstr "Gli altri controlli sono terminati dopo l'errore."
 
-#: src/features/develop/components/files-tab.tsx
-msgid "Viewed {done} of {total}"
-msgstr "Visti {done} di {total}"
+#: src/features/notifications/lib/notification-labels.ts
+msgid "Who approves it or asks for changes is different now."
+msgstr "Chi la approva o chiede modifiche è cambiato."
 
 #: src/features/sub-agents/components/sub-agent-approvals.tsx
 msgid "… ({omitted, plural, one {# more character not shown} other {# more characters not shown}}; approving runs the whole call)"
@@ -3427,6 +3426,10 @@ msgstr "File di regole di un progetto"
 #: src/features/settings/components/chat/event-trigger-fields.tsx
 msgid "A public http or https address. The first check only records how the page looks. Only the first 1 MiB of a page is read."
 msgstr "Un indirizzo http o https pubblico. Il primo controllo registra solo l’aspetto della pagina. Viene letto solo il primo 1 MiB di una pagina."
+
+#: src/features/notifications/lib/notification-labels.ts
+msgid "A pull request you watch changed"
+msgstr "Una pull request che segui è cambiata"
 
 #: src/features/notifications/lib/notification-labels.ts
 msgid "A question is waiting for you"
@@ -9575,8 +9578,8 @@ msgid "Claude Code, Codex and other agents in the desktop app can call its tools
 msgstr "Claude Code, Codex e altri agenti nell’app desktop possono chiamare i suoi strumenti. Il tuo accesso resta in Neore. Tutto ciò che non è di sola lettura ti chiede prima il permesso. Le nuove chat applicano la modifica."
 
 #: src/features/settings/components/chat/coding-agent-switch.tsx
-msgid "Claude Code, Codex and other agents in the desktop app can read what you typed in your own chats, never the replies, in the same space and the computer's projects, and the {requestNouns} linked to their chat. They cannot change anything, and never see chats shared with others, group, public or locked chats, or chats that run on a computer. An agent can send what it reads anywhere it can reach, so turn this on only for agents you trust. New chats pick up a change."
-msgstr "Claude Code, Codex e gli altri agenti dell'app desktop possono leggere ciò che hai scritto nelle tue chat, mai le risposte, nello stesso spazio e nei progetti del computer, e le {requestNouns} collegate alla loro chat. Non possono modificare nulla e non vedono mai chat condivise con altri, chat di gruppo, pubbliche o bloccate, né chat che girano su un computer. Un agente può inviare ciò che legge ovunque possa arrivare, quindi attivalo solo per agenti di cui ti fidi. Le nuove chat applicano la modifica."
+msgid "Claude Code, Codex and other agents in the desktop app can read what you typed in your own chats, never the replies, in the same space and the computer's projects, and the {requestNouns} linked to their chat. They can change one thing: start a watch on one of the {requestNouns} linked to their chat. You are asked each time, and the watch tells you, not them, when something changes. They never see chats shared with others, group, public or locked chats, or chats that run on a computer. An agent can send what it reads anywhere it can reach, so turn this on only for agents you trust. New chats pick up a change."
+msgstr "Claude Code, Codex e gli altri agenti dell'app desktop possono leggere ciò che hai scritto nelle tue chat, mai le risposte, nello stesso spazio e nei progetti del computer, e le {requestNouns} collegate alla loro chat. Possono modificare una sola cosa: avviare il controllo di una delle {requestNouns} collegate alla loro chat. Ti viene chiesto ogni volta, e il controllo avvisa te, non loro, quando qualcosa cambia. Non vedono mai chat condivise con altri, chat di gruppo, pubbliche o bloccate, né chat che girano su un computer. Un agente può inviare ciò che legge ovunque possa arrivare, quindi attivalo solo per agenti di cui ti fidi. Le nuove chat applicano la modifica."
 
 #: src/features/marketing/coding-agents/app-window.tsx
 msgid "Claude Code, in the cloud"
@@ -10857,6 +10860,10 @@ msgstr "Riassumi i messaggi più vecchi per il modello"
 msgid "Conditional branching"
 msgstr "Ramificazione condizionale"
 
+#: src/features/develop/components/files-tab.tsx
+msgid "Configuration"
+msgstr "Configurazione"
+
 #: src/features/settings/components/account/account-settings.tsx
 msgid "Configure chat behavior and preferences."
 msgstr "Configura il comportamento e le preferenze della chat."
@@ -11258,6 +11265,14 @@ msgstr "Connessione riuscita"
 #: src/features/settings/components/chat/native-providers-settings.tsx
 msgid "Connection test failed"
 msgstr "Test di connessione non riuscito"
+
+#: src/features/chat/thread/composer-voice-input.tsx
+msgid "Connection to the transcription service failed"
+msgstr ""
+
+#: src/features/chat/thread/composer-voice-input.tsx
+msgid "Connection to the transcription service was lost"
+msgstr ""
 
 #: src/features/devices/lib/device-diagnostics.ts
 msgid "Connection: {name}"
@@ -14498,6 +14513,10 @@ msgstr "Rifiuto in corso…"
 msgid "Depart:"
 msgstr "Partenza:"
 
+#: src/features/develop/components/files-tab.tsx
+msgid "Dependencies"
+msgstr "Dipendenze"
+
 #: src/features/tasks/components/task-form-dialog.tsx
 msgid "Depends on"
 msgstr "Dipende da"
@@ -15113,6 +15132,10 @@ msgstr "Non digitare qui password o chiavi. Impostale invece sul tuo computer."
 #: ../../packages/ui/src/components/data-grid/data-grid-paste-dialog.tsx
 msgid "Do you want to add more rows?"
 msgstr "Vuoi aggiungere altre righe?"
+
+#: src/features/develop/components/files-tab.tsx
+msgid "Docs"
+msgstr "Documentazione"
 
 #: ../../packages/chat-ui/src/chat/document-artifact.tsx
 #: ../../packages/chat-ui/src/chat/message-content.tsx
@@ -20289,6 +20312,10 @@ msgstr "Genera voce"
 msgid "Generate Workflow with AI"
 msgstr "Genera workflow con l'IA"
 
+#: src/features/develop/components/files-tab.tsx
+msgid "Generated"
+msgstr "Generati"
+
 #: src/features/chat/thread/media-gallery-view.tsx
 msgid "Generated image"
 msgstr "Immagine generata"
@@ -21064,6 +21091,10 @@ msgstr "Chat di gruppo — più agenti in una sola chat"
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "Group chats in Neore: several agents with their own roles answer in one chat. Run a review panel, a debate, or a round-robin, with a cap on speakers per turn."
 msgstr "Chat di gruppo in Neore: più agenti con ruoli propri rispondono nella stessa chat. Avvia un pannello di revisione, un dibattito o un turno a rotazione, con un limite di interlocutori per turno."
+
+#: src/features/develop/components/diff-toolbar.tsx
+msgid "Group files by kind"
+msgstr "Raggruppa i file per tipo"
 
 #: src/features/knowledge/components/collection-dialog.tsx
 msgid "Group knowledge files into a library you can attach to a chat or a project as a whole."
@@ -28419,6 +28450,10 @@ msgstr "Nuova esportazione"
 msgid "New file"
 msgstr "Nuovo file"
 
+#: src/features/develop/components/review-diff.tsx
+msgid "New file, line {number}"
+msgstr "File nuovo, riga {number}"
+
 #: src/components/model-picker/model-picker.tsx
 msgid "New first"
 msgstr "Prima le nuove"
@@ -30454,6 +30489,10 @@ msgstr "Va bene, non lo chiederemo più. Puoi attivarlo in qualsiasi momento nel
 #: src/features/settings/lib/settings-keywords.ts
 msgid "old chats"
 msgstr "chat vecchie"
+
+#: src/features/develop/components/review-diff.tsx
+msgid "Old file, line {number}"
+msgstr "File precedente, riga {number}"
 
 #: src/lib/model-descriptions.ts
 msgid "Old generation cinematic model with higher consistency"
@@ -39800,6 +39839,11 @@ msgstr "riduci"
 msgid "side by side"
 msgstr "affiancati"
 
+#: src/features/chat/thread/side-by-side-toggle.tsx
+#: src/features/develop/components/diff-toolbar.tsx
+msgid "Side by side, where there is room"
+msgstr "Affiancati, dove c’è spazio"
+
 #: src/features/chat/thread-list/thread-options-menu.tsx
 msgid "Side chat"
 msgstr "Chat laterale"
@@ -41099,14 +41143,15 @@ msgstr "voce"
 
 #. placeholder {0}: errorText(error)
 #. placeholder {0}: event.error
+#. placeholder {0}: reason ? t(reason) : message
 #: src/features/chat/thread/composer-voice-input.tsx
 #: src/features/chat/voice-mode/voice-mode-controller.tsx
 msgid "Speech recognition error: {0}"
 msgstr "Errore di riconoscimento vocale: {0}"
 
 #: src/features/chat/thread/composer-voice-input.tsx
-msgid "Speech recognition error: {message}"
-msgstr "Errore di riconoscimento vocale: {message}"
+#~ msgid "Speech recognition error: {message}"
+#~ msgstr "Errore di riconoscimento vocale: {message}"
 
 #: src/features/chat/thread/composer-voice-input.tsx
 #: src/features/chat/voice-mode/voice-mode-controller.tsx
@@ -43333,6 +43378,10 @@ msgstr "test"
 msgid "Testing"
 msgstr "Test"
 
+#: src/features/develop/components/files-tab.tsx
+msgid "Tests"
+msgstr "Test"
+
 #: ../../packages/chat-ui/src/model-picker/utils.ts
 msgid "text"
 msgstr "testo"
@@ -45437,6 +45486,10 @@ msgstr "Impossibile aprire l'anteprima. Riprova tra poco."
 msgid "The preview stops after {0} records and {1} problem lines. The rest of the file is not shown."
 msgstr "L’anteprima si ferma dopo {0} record e {1} righe con problemi. Il resto del file non viene mostrato."
 
+#: src/lib/errors/index.ts
+msgid "The previous prompt is too long. Please keep it under {limit} characters."
+msgstr ""
+
 #. placeholder {0}: formatDateTime(trigger.webhookPreviousSecretExpiresAt, i18n.locale)
 #: src/features/settings/components/chat/trigger-settings.tsx
 msgid "The previous secret is still accepted until {0}."
@@ -45469,6 +45522,10 @@ msgstr "Il prompt diventa l'input del caso e questa risposta la risposta attesa.
 #: src/features/chat/thread/composer-prompt-search.tsx
 msgid "The prompt could not be checked. Try again."
 msgstr "Impossibile verificare il prompt. Riprova."
+
+#: src/lib/errors/index.ts
+msgid "The prompt is too long. Please keep it under {limit} characters."
+msgstr ""
 
 #: src/features/settings/components/chat/native-providers-settings.tsx
 msgid "The provider bills you directly for these requests. Where we know the model's price, the usual platform fee for your own keys is charged in credits."
@@ -45872,6 +45929,10 @@ msgstr "Impossibile caricare il suggerimento."
 msgid "The suggestions could not be loaded."
 msgstr "Impossibile caricare i suggerimenti."
 
+#: src/lib/errors/index.ts
+msgid "The system prompt is too long. Please keep it under {limit} characters."
+msgstr ""
+
 #: src/features/chat/tags/manage-thread-tags-dialog.tsx
 msgid "The tag \"{pendingDeleteName}\" will be removed from every chat that has it. The chats themselves are not deleted."
 msgstr "Il tag \"{pendingDeleteName}\" verrà rimosso da tutte le chat che lo hanno. Le chat non verranno eliminate."
@@ -45952,6 +46013,10 @@ msgstr "Il trigger smette di essere eseguito e la cronologia delle esecuzioni vi
 #: src/features/workflow/components/nodes/video-trim-dialog.tsx
 msgid "The trimmed video is larger than {0} MB. Choose a shorter range."
 msgstr "Il video tagliato supera i {0} MB. Scegli un intervallo più breve."
+
+#: src/features/chat/host/host-composer.tsx
+msgid "The turn could not take your message, so it runs next as a message."
+msgstr ""
 
 #: src/features/chat/lock/thread-lock-dialog.tsx
 msgid "The two passcodes do not match."
@@ -50893,6 +50958,10 @@ msgstr "Visto"
 msgid "Viewed (changed since)"
 msgstr "Visto (modificato da allora)"
 
+#: src/features/develop/components/files-tab.tsx
+msgid "Viewed {done} of {total}"
+msgstr "Visti {done} di {total}"
+
 #. placeholder {0}: listed.length
 #: src/features/develop/components/files-tab.tsx
 msgid "Viewed {viewedCount} of {0} files"
@@ -52621,6 +52690,10 @@ msgstr "Tu"
 msgid "You (another tab)"
 msgstr "Tu (un'altra scheda)"
 
+#: src/features/chat/thread/host-steer-divider.tsx
+msgid "You added to the turn"
+msgstr ""
+
 #: src/features/settings/components/chat/trigger-settings.tsx
 msgid "You are a helpful assistant that summarizes emails..."
 msgstr "Sei un assistente utile che riassume le email..."
@@ -53489,6 +53562,7 @@ msgid "Your message changed while the uploads ran, so it was not sent. Press sen
 msgstr "Il messaggio è cambiato durante i caricamenti, quindi non è stato inviato. Premi Invia per inviarlo."
 
 #: src/features/chat/core/context/chat-context.tsx
+#: src/features/chat/core/hooks/use-banned-word-validation.ts
 #: src/features/chat/core/hooks/use-comparison-refusal-message.ts
 msgid "Your message contains inappropriate content that cannot be sent."
 msgstr "Il tuo messaggio contiene contenuti inappropriati e non può essere inviato."
@@ -53500,6 +53574,14 @@ msgstr "Il tuo messaggio è troppo lungo per aggiungerlo alla risposta di un'alt
 #: src/features/chat/guest-links/guest-page.tsx
 msgid "Your message waits for the owner of this conversation. Nothing happens until they send it."
 msgstr "Il tuo messaggio attende il proprietario di questa conversazione. Non succede nulla finché non lo invia."
+
+#: src/features/chat/host/host-composer.tsx
+msgid "Your message was added to the turn."
+msgstr ""
+
+#: src/features/chat/host/host-composer.tsx
+msgid "Your message was not added to the turn."
+msgstr ""
 
 #: src/features/chat/thread/message-author.tsx
 msgid "Your message:"

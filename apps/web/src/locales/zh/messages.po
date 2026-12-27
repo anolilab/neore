@@ -36,46 +36,45 @@ msgstr "-- 普通 --"
 msgid ", unread"
 msgstr "，未读"
 
-#: src/features/develop/components/files-tab.tsx
-msgid "Configuration"
-msgstr "配置"
+#: src/features/notifications/lib/notification-labels.ts
+msgid "Checks are failing on its latest commit."
+msgstr "最新提交的检查未通过。"
 
-#: src/features/develop/components/files-tab.tsx
-msgid "Dependencies"
-msgstr "依赖"
+#: src/features/notifications/lib/notification-labels.ts
+msgid "It has to be rebased on its base branch before it can merge."
+msgstr "合并前需要先变基到其基础分支。"
 
-#: src/features/develop/components/files-tab.tsx
-msgid "Docs"
-msgstr "文档"
+#: src/features/notifications/lib/notification-labels.ts
+msgid "It now conflicts with its base branch."
+msgstr "现在与其基础分支存在冲突。"
 
-#: src/features/develop/components/files-tab.tsx
-msgid "Generated"
-msgstr "生成的文件"
+#: src/features/notifications/lib/notification-labels.ts
+msgid "It was merged."
+msgstr "已合并。"
 
-#: src/features/develop/components/diff-toolbar.tsx
-msgid "Group files by kind"
-msgstr "按类型对文件分组"
+#: src/features/notifications/lib/notification-labels.ts
+msgid "Its base branch moved."
+msgstr "其基础分支已更新。"
 
-#: src/features/develop/components/review-diff.tsx
-msgid "New file, line {number}"
-msgstr "新文件，第 {number} 行"
+#: src/features/notifications/lib/notification-labels.ts
+msgid "Its checks passed on its latest commit."
+msgstr "最新提交的检查已通过。"
 
-#: src/features/develop/components/review-diff.tsx
-msgid "Old file, line {number}"
-msgstr "旧文件，第 {number} 行"
+#: src/features/notifications/lib/notification-labels.ts
+msgid "Someone else reviewed it."
+msgstr "其他人审查了它。"
 
-#: src/features/chat/thread/side-by-side-toggle.tsx
-#: src/features/develop/components/diff-toolbar.tsx
-msgid "Side by side, where there is room"
-msgstr "并排显示（空间足够时）"
+#: src/features/notifications/lib/notification-labels.ts
+msgid "Someone else wrote or edited a comment on it."
+msgstr "其他人撰写或编辑了评论。"
 
-#: src/features/develop/components/files-tab.tsx
-msgid "Tests"
-msgstr "测试"
+#: src/features/notifications/lib/notification-labels.ts
+msgid "The rest of its checks finished after the failure."
+msgstr "失败后其余检查已完成。"
 
-#: src/features/develop/components/files-tab.tsx
-msgid "Viewed {done} of {total}"
-msgstr "已查看 {done}/{total}"
+#: src/features/notifications/lib/notification-labels.ts
+msgid "Who approves it or asks for changes is different now."
+msgstr "批准或请求更改的人已发生变化。"
 
 #: src/features/sub-agents/components/sub-agent-approvals.tsx
 msgid "… ({omitted, plural, one {# more character not shown} other {# more characters not shown}}; approving runs the whole call)"
@@ -3427,6 +3426,10 @@ msgstr "某个项目的规则文件"
 #: src/features/settings/components/chat/event-trigger-fields.tsx
 msgid "A public http or https address. The first check only records how the page looks. Only the first 1 MiB of a page is read."
 msgstr "公开的 http 或 https 地址。首次检查只记录页面的外观。仅读取页面的前 1 MiB。"
+
+#: src/features/notifications/lib/notification-labels.ts
+msgid "A pull request you watch changed"
+msgstr "你关注的拉取请求有更新"
 
 #: src/features/notifications/lib/notification-labels.ts
 msgid "A question is waiting for you"
@@ -9575,8 +9578,8 @@ msgid "Claude Code, Codex and other agents in the desktop app can call its tools
 msgstr "桌面应用中的 Claude Code、Codex 等代理可以调用它的工具。你的登录信息保留在 Neore。任何非只读操作都会先征求你的同意。更改会在新聊天中生效。"
 
 #: src/features/settings/components/chat/coding-agent-switch.tsx
-msgid "Claude Code, Codex and other agents in the desktop app can read what you typed in your own chats, never the replies, in the same space and the computer's projects, and the {requestNouns} linked to their chat. They cannot change anything, and never see chats shared with others, group, public or locked chats, or chats that run on a computer. An agent can send what it reads anywhere it can reach, so turn this on only for agents you trust. New chats pick up a change."
-msgstr "桌面应用中的 Claude Code、Codex 和其他代理可以读取你在同一空间和这台电脑的项目中的聊天里输入的内容（从不读取回复），以及链接到其聊天的{requestNouns}。它们不能更改任何内容，也看不到与他人共享的聊天、群聊、公开聊天、已锁定的聊天或在电脑上运行的聊天。代理可以把读到的内容发送到它能访问的任何地方，因此只为你信任的代理开启。新聊天会应用此更改。"
+msgid "Claude Code, Codex and other agents in the desktop app can read what you typed in your own chats, never the replies, in the same space and the computer's projects, and the {requestNouns} linked to their chat. They can change one thing: start a watch on one of the {requestNouns} linked to their chat. You are asked each time, and the watch tells you, not them, when something changes. They never see chats shared with others, group, public or locked chats, or chats that run on a computer. An agent can send what it reads anywhere it can reach, so turn this on only for agents you trust. New chats pick up a change."
+msgstr "桌面应用中的 Claude Code、Codex 和其他代理可以读取你在同一空间和这台电脑的项目中的聊天里输入的内容（从不读取回复），以及链接到其聊天的{requestNouns}。它们只能更改一件事：对链接到其聊天的{requestNouns}之一启动监视。每次都会询问你，有变化时监视通知的是你，而不是它们。它们看不到与他人共享的聊天、群聊、公开聊天、已锁定的聊天或在电脑上运行的聊天。代理可以把读到的内容发送到它能访问的任何地方，因此只为你信任的代理开启。新聊天会应用此更改。"
 
 #: src/features/marketing/coding-agents/app-window.tsx
 msgid "Claude Code, in the cloud"
@@ -10857,6 +10860,10 @@ msgstr "为模型精简较早的消息"
 msgid "Conditional branching"
 msgstr "条件分支"
 
+#: src/features/develop/components/files-tab.tsx
+msgid "Configuration"
+msgstr "配置"
+
 #: src/features/settings/components/account/account-settings.tsx
 msgid "Configure chat behavior and preferences."
 msgstr "配置聊天行为和偏好。"
@@ -11258,6 +11265,14 @@ msgstr "连接成功"
 #: src/features/settings/components/chat/native-providers-settings.tsx
 msgid "Connection test failed"
 msgstr "连接测试失败"
+
+#: src/features/chat/thread/composer-voice-input.tsx
+msgid "Connection to the transcription service failed"
+msgstr ""
+
+#: src/features/chat/thread/composer-voice-input.tsx
+msgid "Connection to the transcription service was lost"
+msgstr ""
 
 #: src/features/devices/lib/device-diagnostics.ts
 msgid "Connection: {name}"
@@ -14498,6 +14513,10 @@ msgstr "正在拒绝…"
 msgid "Depart:"
 msgstr "出发："
 
+#: src/features/develop/components/files-tab.tsx
+msgid "Dependencies"
+msgstr "依赖"
+
 #: src/features/tasks/components/task-form-dialog.tsx
 msgid "Depends on"
 msgstr "依赖于"
@@ -15113,6 +15132,10 @@ msgstr "请勿在此输入密码或密钥,请改为在你的电脑上设置。"
 #: ../../packages/ui/src/components/data-grid/data-grid-paste-dialog.tsx
 msgid "Do you want to add more rows?"
 msgstr "要添加更多行吗？"
+
+#: src/features/develop/components/files-tab.tsx
+msgid "Docs"
+msgstr "文档"
 
 #: ../../packages/chat-ui/src/chat/document-artifact.tsx
 #: ../../packages/chat-ui/src/chat/message-content.tsx
@@ -20289,6 +20312,10 @@ msgstr "生成语音"
 msgid "Generate Workflow with AI"
 msgstr "用 AI 生成工作流"
 
+#: src/features/develop/components/files-tab.tsx
+msgid "Generated"
+msgstr "生成的文件"
+
 #: src/features/chat/thread/media-gallery-view.tsx
 msgid "Generated image"
 msgstr "生成的图像"
@@ -21064,6 +21091,10 @@ msgstr "群聊——同一聊天中的多个智能体"
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "Group chats in Neore: several agents with their own roles answer in one chat. Run a review panel, a debate, or a round-robin, with a cap on speakers per turn."
 msgstr "Neore 中的群聊：多个各具角色的智能体在同一聊天中回答。可运行审查小组、辩论或轮流发言，并限制每轮的发言者数量。"
+
+#: src/features/develop/components/diff-toolbar.tsx
+msgid "Group files by kind"
+msgstr "按类型对文件分组"
 
 #: src/features/knowledge/components/collection-dialog.tsx
 msgid "Group knowledge files into a library you can attach to a chat or a project as a whole."
@@ -28419,6 +28450,10 @@ msgstr "新建导出"
 msgid "New file"
 msgstr "新文件"
 
+#: src/features/develop/components/review-diff.tsx
+msgid "New file, line {number}"
+msgstr "新文件，第 {number} 行"
+
 #: src/components/model-picker/model-picker.tsx
 msgid "New first"
 msgstr "最新优先"
@@ -30454,6 +30489,10 @@ msgstr "好的，我们不会再询问。你可以随时在设置中开启。"
 #: src/features/settings/lib/settings-keywords.ts
 msgid "old chats"
 msgstr "旧聊天"
+
+#: src/features/develop/components/review-diff.tsx
+msgid "Old file, line {number}"
+msgstr "旧文件，第 {number} 行"
 
 #: src/lib/model-descriptions.ts
 msgid "Old generation cinematic model with higher consistency"
@@ -39800,6 +39839,11 @@ msgstr "缩小"
 msgid "side by side"
 msgstr "并排"
 
+#: src/features/chat/thread/side-by-side-toggle.tsx
+#: src/features/develop/components/diff-toolbar.tsx
+msgid "Side by side, where there is room"
+msgstr "并排显示（空间足够时）"
+
 #: src/features/chat/thread-list/thread-options-menu.tsx
 msgid "Side chat"
 msgstr "侧边聊天"
@@ -41099,14 +41143,15 @@ msgstr "语音"
 
 #. placeholder {0}: errorText(error)
 #. placeholder {0}: event.error
+#. placeholder {0}: reason ? t(reason) : message
 #: src/features/chat/thread/composer-voice-input.tsx
 #: src/features/chat/voice-mode/voice-mode-controller.tsx
 msgid "Speech recognition error: {0}"
 msgstr "语音识别错误：{0}"
 
 #: src/features/chat/thread/composer-voice-input.tsx
-msgid "Speech recognition error: {message}"
-msgstr "语音识别错误：{message}"
+#~ msgid "Speech recognition error: {message}"
+#~ msgstr "语音识别错误：{message}"
 
 #: src/features/chat/thread/composer-voice-input.tsx
 #: src/features/chat/voice-mode/voice-mode-controller.tsx
@@ -43333,6 +43378,10 @@ msgstr "测试"
 msgid "Testing"
 msgstr "测试"
 
+#: src/features/develop/components/files-tab.tsx
+msgid "Tests"
+msgstr "测试"
+
 #: ../../packages/chat-ui/src/model-picker/utils.ts
 msgid "text"
 msgstr "文本"
@@ -45437,6 +45486,10 @@ msgstr "无法打开预览。请稍后重试。"
 msgid "The preview stops after {0} records and {1} problem lines. The rest of the file is not shown."
 msgstr "预览在 {0} 条记录和 {1} 个问题行后停止。文件的其余部分不显示。"
 
+#: src/lib/errors/index.ts
+msgid "The previous prompt is too long. Please keep it under {limit} characters."
+msgstr ""
+
 #. placeholder {0}: formatDateTime(trigger.webhookPreviousSecretExpiresAt, i18n.locale)
 #: src/features/settings/components/chat/trigger-settings.tsx
 msgid "The previous secret is still accepted until {0}."
@@ -45469,6 +45522,10 @@ msgstr "提示词将作为用例输入，此回答将作为预期答案。保存
 #: src/features/chat/thread/composer-prompt-search.tsx
 msgid "The prompt could not be checked. Try again."
 msgstr "无法检查该提示词，请重试。"
+
+#: src/lib/errors/index.ts
+msgid "The prompt is too long. Please keep it under {limit} characters."
+msgstr ""
 
 #: src/features/settings/components/chat/native-providers-settings.tsx
 msgid "The provider bills you directly for these requests. Where we know the model's price, the usual platform fee for your own keys is charged in credits."
@@ -45872,6 +45929,10 @@ msgstr "无法加载该建议。"
 msgid "The suggestions could not be loaded."
 msgstr "无法加载建议列表。"
 
+#: src/lib/errors/index.ts
+msgid "The system prompt is too long. Please keep it under {limit} characters."
+msgstr ""
+
 #: src/features/chat/tags/manage-thread-tags-dialog.tsx
 msgid "The tag \"{pendingDeleteName}\" will be removed from every chat that has it. The chats themselves are not deleted."
 msgstr "标签“{pendingDeleteName}”将从所有使用它的聊天中移除。聊天本身不会被删除。"
@@ -45952,6 +46013,10 @@ msgstr "触发器将停止运行，其执行历史也会被删除。此操作无
 #: src/features/workflow/components/nodes/video-trim-dialog.tsx
 msgid "The trimmed video is larger than {0} MB. Choose a shorter range."
 msgstr "裁剪后的视频超过 {0} MB。请选择更短的范围。"
+
+#: src/features/chat/host/host-composer.tsx
+msgid "The turn could not take your message, so it runs next as a message."
+msgstr ""
 
 #: src/features/chat/lock/thread-lock-dialog.tsx
 msgid "The two passcodes do not match."
@@ -50893,6 +50958,10 @@ msgstr "已查看"
 msgid "Viewed (changed since)"
 msgstr "已查看（此后有更改）"
 
+#: src/features/develop/components/files-tab.tsx
+msgid "Viewed {done} of {total}"
+msgstr "已查看 {done}/{total}"
+
 #. placeholder {0}: listed.length
 #: src/features/develop/components/files-tab.tsx
 msgid "Viewed {viewedCount} of {0} files"
@@ -52621,6 +52690,10 @@ msgstr "你"
 msgid "You (another tab)"
 msgstr "你（另一个标签页）"
 
+#: src/features/chat/thread/host-steer-divider.tsx
+msgid "You added to the turn"
+msgstr ""
+
 #: src/features/settings/components/chat/trigger-settings.tsx
 msgid "You are a helpful assistant that summarizes emails..."
 msgstr "你是一个帮助总结电子邮件的助手..."
@@ -53489,6 +53562,7 @@ msgid "Your message changed while the uploads ran, so it was not sent. Press sen
 msgstr "上传期间消息已更改，因此未发送。请按发送按钮发送。"
 
 #: src/features/chat/core/context/chat-context.tsx
+#: src/features/chat/core/hooks/use-banned-word-validation.ts
 #: src/features/chat/core/hooks/use-comparison-refusal-message.ts
 msgid "Your message contains inappropriate content that cannot be sent."
 msgstr "你的消息包含不当内容，无法发送。"
@@ -53500,6 +53574,14 @@ msgstr "您的消息过长，无法加入他人的回复。它将在回复结束
 #: src/features/chat/guest-links/guest-page.tsx
 msgid "Your message waits for the owner of this conversation. Nothing happens until they send it."
 msgstr "你的消息正在等待此对话的所有者。在对方发送之前不会有任何操作。"
+
+#: src/features/chat/host/host-composer.tsx
+msgid "Your message was added to the turn."
+msgstr ""
+
+#: src/features/chat/host/host-composer.tsx
+msgid "Your message was not added to the turn."
+msgstr ""
 
 #: src/features/chat/thread/message-author.tsx
 msgid "Your message:"

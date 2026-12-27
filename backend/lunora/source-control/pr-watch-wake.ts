@@ -7,7 +7,9 @@
  * 1. `claimWatchWake` (a mutation, called by `startWatchWake`) CLAIMS the delivery. It refuses when the watch is no longer the one
  *    that was polled (run and start), the cap of wakes is reached, the cooldown or a failure's retry time has not passed, another
  *    delivery holds the lease, the thread cannot take a run now (locked, deleted or being deleted, a reply streaming) or the account may
- *    not run unattended turns. A refusal changes nothing: the reasons stay pending and the next poll tries again.
+ *    not run unattended turns. A refusal changes nothing: the reasons stay pending and the next poll tries again. A chat on a computer
+ *    (`threads.runner === "host"`) has no turn to run: once it passes the same checks the claim writes one inbox notice and settles the
+ *    wake itself (counted, reasons cleared), and answers null.
  * 2. `startWatchWake` (an action, scheduled by the poller) enqueues the turn on the jobs queue under a claim-once id only AFTER the
  *    claim committed, so a fast consumer always finds its lease. A send that fails releases the claim at once (nothing counted); a send
  *    that succeeds but is never consumed leaves the lease to lapse (`PR_WATCH_WAKE_LEASE_MS`), after which the next poll claims again.
@@ -42,11 +44,13 @@ import { threadIsShared } from "../agent/live-grant";
 import { isDeviceEligibleThread } from "../devices/internal";
 import { deleteMessage, getMaxMessage } from "../agent/messages";
 import { isThreadLocked } from "../lib/thread-lock";
+import { isHostRunThread } from "../acp/lib/host-thread";
+import { notify } from "../notifications/notify";
 import { organizationAllowsUnattendedRuns } from "../auth/lib/permission-cap-read";
 import { chargeRound, loadTaskAccount, refundRoundKeys, roundQuotaKeys, roundWindowEnds, taskAccessProblem } from "../tasks/account";
 import { wakeLeaseHeld } from "./pr-watch-wake-lease";
 import { isTaskModelAllowed } from "../tasks/logic";
-import { PR_WATCH_MAX_WAKES, PR_WATCH_WAKE_COOLDOWN_MS, type WatchWakeReason } from "./pr-watch-logic";
+import { PR_WATCH_MAX_WAKES, PR_WATCH_WAKE_COOLDOWN_MS, REASON_TEXT, type WatchWakeReason } from "./pr-watch-logic";
 import { pauseScopeOfThread } from "../chat/lib/pause-scope";
 
 /**
@@ -132,19 +136,6 @@ const vTurn = v.object({
 type Markers = Partial<Record<WatchWakeReason, string>>;
 
 type Watch = NonNullable<Doc<"pullRequestThreads">["watch"]>;
-
-const REASON_TEXT: Record<WatchWakeReason, string> = {
-    approval: "who approves it or asks for changes is different now",
-    base: "its base branch moved",
-    checks: "checks are failing on its latest commit",
-    conflict: "it now conflicts with its base branch",
-    merged: "it was merged",
-    note: "someone else wrote or edited a comment on it",
-    passed: "its checks passed on its latest commit",
-    rebase: "it has to be rebased on its base branch before it can merge",
-    review: "someone else reviewed it",
-    settled: "the rest of its checks finished after the failure",
-};
 
 /**
  * The note the thread gets. Only what the watch knows (which pull request, which kinds of occurrence): nothing the host sent, so there
@@ -280,9 +271,10 @@ const payOwedRefund = async (ctx: MutationCtx, link: Doc<"pullRequestThreads">, 
 };
 
 /**
- * Claims the delivery of the link's pending reasons and answers the turn to run, or null and nothing is changed: the watch is not the
- * polled one, nothing is pending, the cap, the cooldown or a failure's retry time forbids a wake, another delivery holds the lease, the
- * thread cannot take a run now, or the account may not run unattended turns. Nothing is charged here.
+ * Claims the delivery of the link's pending reasons and answers the turn to run, or null: the watch is not the polled one, nothing is
+ * pending, the cap, the cooldown or a failure's retry time forbids a wake, another delivery holds the lease, the thread cannot take a run
+ * now, or the account may not run unattended turns (all of these change nothing). A chat on a computer also answers null, but after it
+ * wrote its notice and settled the wake. Nothing is charged here.
  */
 export const claimWatchWake = internalMutation
     .input(key)
@@ -391,6 +383,49 @@ export const claimWatchWake = internalMutation
 
         // Another watch's turn is running in this thread (a thread can link several pull requests): no replacement claim beside it.
         if (await wakeLeaseHeld(ctx, link.userId, link.threadId, ctx.now, link._id)) {
+            return null;
+        }
+
+        // No cloud model to wake here: the person is told, and the wake is settled in this transaction as a delivered one is. A notice that
+        // fails to write rolls the claim back, so the reasons stay pending for the next poll.
+        if (isHostRunThread(thread)) {
+            // A closed or gone account is told nothing and charged no wake; a guest is told like anyone.
+            const account = await loadTaskAccount(ctx, link.userId);
+
+            if (account === null || account.isClosed) {
+                return null;
+            }
+
+            await notify(ctx, {
+                // The reason keys, never a word the host sent: each client words them in the viewer's language.
+                body: reasons.join(","),
+                dedupeKey: `pr-watch:${String(link._id)}:${link.watchRun ?? ""}:${String(link.watch.wakes ?? 0)}`,
+                link: `/chat/${String(thread._id)}`,
+                title: `${link.repository}#${String(link.number)}`,
+                type: "pull_request_watch",
+                userId: link.userId,
+            });
+            await ctx.db.patch(
+                "pullRequestThreads",
+                link._id,
+                withoutUndefined(
+                    settledPatch(
+                        link,
+                        link.watch,
+                        {
+                            claim: ctx.now,
+                            done: true,
+                            markers: markersOf(link.watch),
+                            reasons,
+                            startedAt: args.startedAt,
+                            state: "completed",
+                            ...(link.watchRun !== undefined && { run: link.watchRun }),
+                        },
+                        ctx.now,
+                    ),
+                ),
+            );
+
             return null;
         }
 

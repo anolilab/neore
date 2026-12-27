@@ -4,6 +4,8 @@
  * English here, and the in-app inbox words the same types in the viewer's
  * language (`features/notifications/lib/notification-labels.ts`).
  */
+import { REASON_TEXT, watchReasonsOf } from "../source-control/pr-watch-logic";
+
 const HEADLINES: Record<string, { failure?: string; success: string }> = {
     archived_chats: { success: "Archived chats will be deleted in a week" },
     ask_user: { success: "A question is waiting for you" },
@@ -15,6 +17,7 @@ const HEADLINES: Record<string, { failure?: string; success: string }> = {
     device_paired: { success: "A new device signed in" },
     eval: { failure: "Eval run failed", success: "Eval run finished" },
     input_needed: { success: "A command on your computer needs you" },
+    pull_request_watch: { success: "A pull request you watch changed" },
     review_request: { success: "Your review was requested" },
     secret_request: { success: "The assistant is asking for a secret" },
     sub_agent: { failure: "Sub-agent failed", success: "Sub-agent finished" },
@@ -54,11 +57,18 @@ export const pushHeadline = (notification: {
     title: string;
     type: string;
 }): { body: string; title: string } => {
+    // A watch notice's body is its reason keys: worded here in English, as the headlines are.
+    const text =
+        notification.type === "pull_request_watch"
+            ? watchReasonsOf(notification.body)
+                  .map((reason) => REASON_TEXT[reason])
+                  .join("; ")
+            : notification.body;
     // This subject is a bare number.
     const subject = notification.type === "archived_chats" ? `Chats: ${notification.title}. Open to see them or keep one.` : notification.title;
 
     return {
-        body: (notification.body ? `${subject}\n${notification.body}` : subject).slice(0, PUSH_BODY_MAX),
+        body: (text ? `${subject}\n${text}` : subject).slice(0, PUSH_BODY_MAX),
         title: pushTitle(notification.type, notification.outcome),
     };
 };

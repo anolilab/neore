@@ -3,6 +3,7 @@
 /** A voice take can be thrown away, and a microphone button that cannot start says why. */
 import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { useChatUIStore } from "@/features/chat/core/stores/chat-ui-store";
@@ -12,16 +13,38 @@ import ComposerVoiceInput from "./composer-voice-input";
 vi.mock("@lingui/react/macro", () => {
     return {
         useLingui: () => {
-            return { t: (strings: TemplateStringsArray, ...values: unknown[]) => String.raw({ raw: strings }, ...values) };
+            return {
+                t: (strings: TemplateStringsArray | { message: string }, ...values: unknown[]) =>
+                    "message" in strings ? strings.message : String.raw({ raw: strings }, ...values),
+            };
+        },
+    };
+});
+
+// The unit-test transform does not compile Lingui macros: a descriptor carries its English source.
+vi.mock("@lingui/core/macro", () => {
+    return {
+        msg: (strings: TemplateStringsArray, ...values: unknown[]) => {
+            const text = String.raw({ raw: strings }, ...values);
+
+            return { id: text, message: text };
         },
     };
 });
 
 const scribe = vi.hoisted(() => {
-    return { fetchScribeToken: vi.fn(), startScribeSession: vi.fn() };
+    return {
+        fetchScribeToken: vi.fn(),
+        SCRIBE_CONNECTION_FAILED: "Connection to the transcription service failed",
+        SCRIBE_CONNECTION_LOST: "Connection to the transcription service was lost",
+        startScribeSession: vi.fn(),
+    };
 });
 
 vi.mock("./dictation/elevenlabs-scribe", () => scribe);
+vi.mock("sonner", () => {
+    return { toast: { error: vi.fn() } };
+});
 
 /** The browser's recognition, driven by the test: the one the last take made. */
 const recognition: {
@@ -165,6 +188,28 @@ describe("ComposerVoiceInput", () => {
         scribe.startScribeSession.mockResolvedValueOnce({ cancel: vi.fn(), stop: async () => {} });
         await startTake();
         expect(scribe.startScribeSession).toHaveBeenCalledTimes(2);
+    });
+
+    it("tells a lost connection in the reader's words, and a text of the server as it came", async () => {
+        stubRealtime();
+
+        let callbacks: { onError: (message: string) => void } | undefined;
+
+        scribe.fetchScribeToken.mockResolvedValue("token");
+        scribe.startScribeSession.mockImplementation(async (options: { callbacks: { onError: (message: string) => void } }) => {
+            callbacks = options.callbacks;
+
+            return { cancel: vi.fn(), stop: async () => {} };
+        });
+        render(<ComposerVoiceInput />);
+        await userEvent.click(button("Voice input"));
+        await waitFor(() => expect(scribe.startScribeSession).toHaveBeenCalledOnce());
+
+        act(() => callbacks?.onError(scribe.SCRIBE_CONNECTION_LOST));
+        expect(vi.mocked(toast.error)).toHaveBeenLastCalledWith("Speech recognition error: Connection to the transcription service was lost");
+
+        act(() => callbacks?.onError("quota_exceeded"));
+        expect(vi.mocked(toast.error)).toHaveBeenLastCalledWith("Speech recognition error: quota_exceeded");
     });
 
     it("adds the words to what is in the box now: text typed before and after them while dictating stays", async () => {

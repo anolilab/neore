@@ -19,6 +19,8 @@
  * start, the button stays, dimmed, and says why (`use-voice-input-block.ts`).
  */
 
+import type { MessageDescriptor } from "@lingui/core";
+import { msg } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
 import { buttonVariants } from "@neore/ui/components/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@neore/ui/components/tooltip";
@@ -32,12 +34,18 @@ import { useChatUIStore } from "@/features/chat/core/stores/chat-ui-store";
 import { composerInputNear } from "@/features/chat/split/focus-composer";
 
 import type { ScribeSession } from "./dictation/elevenlabs-scribe";
-import { fetchScribeToken, startScribeSession } from "./dictation/elevenlabs-scribe";
+import { fetchScribeToken, SCRIBE_CONNECTION_FAILED, SCRIBE_CONNECTION_LOST, startScribeSession } from "./dictation/elevenlabs-scribe";
 import { joinTranscript } from "./dictation/pcm";
 import { useVoiceInputBlock } from "./dictation/use-voice-input-block";
 import { canCaptureRealtime, getSpeechRecognition } from "./dictation/web-speech";
 
 type DictationStatus = "connecting" | "idle" | "listening" | "stopping";
+
+/** What the Scribe session says of its own connection, each with its translation. Any other text (the server's) is shown as it came. */
+const SCRIBE_REASONS: ReadonlyMap<string, MessageDescriptor> = new Map([
+    [SCRIBE_CONNECTION_FAILED, msg`Connection to the transcription service failed`],
+    [SCRIBE_CONNECTION_LOST, msg`Connection to the transcription service was lost`],
+]);
 
 /** An active session of either engine, reduced to what the button needs. */
 interface ActiveDictation {
@@ -193,7 +201,9 @@ const ComposerVoiceInput: FC<ComposerVoiceInputProps> = ({ compact, disabled, hi
             } else {
                 const message = error instanceof Error ? error.message : String(error);
 
-                toast.error(t`Speech recognition error: ${message}`);
+                const reason = SCRIBE_REASONS.get(message);
+
+                toast.error(t`Speech recognition error: ${reason ? t(reason) : message}`);
             }
         },
         [t],
@@ -324,7 +334,9 @@ const ComposerVoiceInput: FC<ComposerVoiceInputProps> = ({ compact, disabled, hi
                             },
                             onError: (message) => {
                                 writer.finalize();
-                                toast.error(t`Speech recognition error: ${message}`);
+                                const reason = SCRIBE_REASONS.get(message);
+
+                                toast.error(t`Speech recognition error: ${reason ? t(reason) : message}`);
 
                                 if (sessionRef.current === session) {
                                     sessionRef.current = null;

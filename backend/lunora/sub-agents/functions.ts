@@ -98,6 +98,7 @@ import {
     chainPauseProblem,
     chainWaitProblem,
     COMPLETION_MESSAGE_IDS_MAX,
+    DELETED_QUEUE_CANCEL_MAX,
     DISPATCH_SOURCES,
     type DispatchSource,
     dispatchSourceProblem,
@@ -2713,9 +2714,6 @@ export const cancelDeletedThreadDelegated = internalMutation
 
         return null;
     });
-
-/** Queued runs of a deleted worker thread cancelled per call; past them a continuation goes on. */
-const DELETED_QUEUE_CANCEL_MAX = 200;
 
 /**
  * Cancels the queued runs of a deleted (worker) thread, newest first, so ending the head last starts nothing after it. A
