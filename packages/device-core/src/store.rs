@@ -667,8 +667,10 @@ fn write_owner_only(
             if let Err(error) = outcome {
                 eprintln!("[device-core] a settings file could not be replaced: {error}");
 
-                // Only while no newer save has come: the keychain then belongs to the newer one.
-                if *lock.lock().unwrap() == number {
+                // Only while no newer save has come, and the lock is kept while `lost` puts the secrets back: the keychain then belongs to the newer one.
+                let saves = lock.lock().unwrap();
+
+                if *saves == number {
                     lost(error.to_string());
                 }
             }
@@ -1160,6 +1162,58 @@ mod tests {
         assert!(outcome
             .expect("the nonces were saved while the settings waited")
             .is_ok());
+    }
+
+    /// While a save that gave up puts its secrets back, no other save of the file may start: it would write its own secret and the put-back would then undo it.
+    #[test]
+    fn a_save_that_gives_up_keeps_the_lock_while_it_puts_the_secrets_back() {
+        let (_dir, path) = temp_file("give-up-lock");
+        let (answered, hear) = std::sync::mpsc::channel();
+        let (started, newer) = std::sync::mpsc::channel();
+        let other = path.clone();
+        let lost = move |_: String| {
+            // A newer save of the same file, started while the put-back is under way, must wait for it.
+            let (saved, saved_hear) = std::sync::mpsc::channel();
+
+            started
+                .send(std::thread::spawn(move || {
+                    let _ = saved.send(write_owner_only(
+                        &other,
+                        || Ok("{}".to_owned()),
+                        || {},
+                        Wait::Here,
+                        REAL_FILES,
+                    ));
+                }))
+                .unwrap();
+            answered
+                .send(saved_hear.recv_timeout(Duration::from_millis(300)).is_err())
+                .unwrap();
+        };
+        let waiting = write_owner_only(
+            &path,
+            || Ok("first".to_owned()),
+            || {},
+            Wait::Behind {
+                landed: Box::new(|| {}),
+                lost: Box::new(lost),
+            },
+            Files {
+                rename: always_busy,
+                held: is_busy,
+                pause: Duration::ZERO,
+            },
+        )
+        .unwrap()
+        .expect("a held save finishes on another thread");
+
+        waiting.join().unwrap();
+        newer.recv().unwrap().join().unwrap();
+
+        assert!(
+            hear.recv().unwrap(),
+            "a newer save ran while the secrets were being put back"
+        );
     }
 
     static HOLD_FIRST: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
