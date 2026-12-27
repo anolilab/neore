@@ -1,5 +1,7 @@
 import type { AcpCommand } from "./commands";
 import { HANDOFF_OPEN_WAIT_MS } from "./early-sends";
+import type { SetupStart } from "./setup/worktree-setup";
+import { SETUP_OPEN_WAIT_MS } from "./setup/worktree-setup";
 import { AgentSignedOutError } from "./signed-out";
 import { isUntrustedProject, UNTRUSTED_FOR_CHAT } from "./untrusted-project";
 import { worktreeKey } from "./worktree-locks";
@@ -22,18 +24,29 @@ export interface RequestedStartDependencies {
 
     /**
      * The folder the agent runs in. The approved folder for an ordinary start; for a start that asks for a worktree, the thread's worktree, and it
-     * throws when there is none to be had: the agent is then not started, in the approved folder or anywhere else.
+     * throws when there is none to be had: the agent is then not started, in the approved folder or anywhere else. `onNewCheckout` is called when
+     * this start made the worktree's checkout.
      */
-    folderOf: (command: StartCommand) => Promise<string>;
+    folderOf: (command: StartCommand, onNewCheckout: () => void) => Promise<string>;
     /** The saved history this start loads or forks may hold guidance an earlier process was sent. */
     guidanceMayBeHeld: boolean;
     log: (message: string, error: unknown) => void;
 
-    manager: () => { startSession: (agentKey: string, agentLabel: string, folder: string, remote: { folderId: string; forkSessionId?: string; guidanceMayBeHeld?: boolean; nativeSessionId?: string; sessionId: string; threadId: string }) => Promise<string> };
+    manager: () => {
+        startSession: (agentKey: string, agentLabel: string, folder: string, remote: { folderId: string; forkSessionId?: string; guidanceMayBeHeld?: boolean; nativeSessionId?: string; sessionId: string; threadId: string }) => Promise<string>;
+        /** Says one of the app's own lines in the session, to the chat and to the agent. */
+        tell: (sessionId: string, note: string) => void;
+    };
     /** Told that the start runs, before anything else: a session of this id that an earlier run left is neither closed nor refused a message meanwhile (`owed-sessions.ts`). */
     poster: () => { startBegins: (sessionId: string) => void; startFailed: (sessionId: string) => void };
     /** Tells the backend, as a code the chat words itself, that the project's own agent settings are not trusted here, and the person at this computer, who alone can trust it. */
     projectUntrusted: (command: StartCommand) => void;
+
+    /**
+     * Looks at the repository's setup script in a checkout this start made, and runs it if the person approved it (`setup/worktree-setup.ts`).
+     * Absent where none is run: a server has no worktrees. Never rejects.
+     */
+    setup?: (command: StartCommand, worktree: string) => Promise<SetupStart | undefined>;
     /** Tells the backend the worktree this start asked for could not be made, so the session ends with a phrase instead of waiting out its grace. */
     worktreeFailed: (sessionId: string, phrase: string) => void;
 
@@ -44,6 +57,15 @@ export interface RequestedStartDependencies {
      */
     worktreeLock?: <Result>(key: string, work: () => Promise<Result>) => Promise<Result>;
 }
+
+/** A script the agent does not wait for tells the session how it went once it has ended. */
+const tellWhenEnded = async (ended: Promise<string | undefined>, sessionId: string, dependencies: RequestedStartDependencies): Promise<void> => {
+    const note = await ended;
+
+    if (note !== undefined) {
+        dependencies.manager().tell(sessionId, note);
+    }
+};
 
 /**
  * Opens the session the backend asked for. The agent is started in the folder `folderOf` names and nowhere else; a failure to find or make that
@@ -58,9 +80,25 @@ export const runRequestedStart = async (command: StartCommand, dependencies: Req
         }
 
         const open = async (): Promise<string> => {
-            const folder = await dependencies.folderOf(command);
+            let isNewCheckout = false;
+            const folder = await dependencies.folderOf(command, () => {
+                isNewCheckout = true;
+            });
+            const setup = isNewCheckout ? await dependencies.setup?.(command, folder) : undefined;
+            const held = setup !== undefined && "ended" in setup && setup.hold;
 
-            return await dependencies.manager().startSession(command.agentKey, command.agentLabel, folder, {
+            // A setup can run longer than a message is otherwise kept for a session that is not open.
+            if (held) {
+                dependencies.early().expect(command.sessionId, SETUP_OPEN_WAIT_MS);
+            }
+
+            let note = setup !== undefined && "note" in setup ? setup.note : undefined;
+
+            if (held) {
+                note = await setup.ended;
+            }
+
+            const sessionId = await dependencies.manager().startSession(command.agentKey, command.agentLabel, folder, {
                 ...(command.forkSessionId !== undefined && { forkSessionId: command.forkSessionId }),
                 ...(command.nativeSessionId !== undefined && { nativeSessionId: command.nativeSessionId }),
                 folderId: command.folderId,
@@ -68,6 +106,17 @@ export const runRequestedStart = async (command: StartCommand, dependencies: Req
                 sessionId: command.sessionId,
                 threadId: command.threadId,
             });
+
+            // Before what waited for the session goes in, so the first prompt carries the note.
+            if (note !== undefined) {
+                dependencies.manager().tell(sessionId, note);
+            }
+
+            if (setup !== undefined && "ended" in setup && !setup.hold) {
+                void tellWhenEnded(setup.ended, sessionId, dependencies);
+            }
+
+            return sessionId;
         };
         // The folder is resolved and the session registered in one hold of the worktree's lock; a start that asks for no worktree has none to hold.
         const sessionId =

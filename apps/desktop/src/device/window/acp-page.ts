@@ -32,6 +32,7 @@ import { PromptSubmit } from "./prompt-submit";
 import type { QuestionBar } from "./question-card";
 import { questionBar } from "./question-card";
 import { REFUSED_PROMPT_MESSAGE, RefusedPrompts } from "./refused-prompts";
+import { openSetupPanel } from "./setup-panel";
 import { fillUnseen, fillUnseenParts } from "./unseen-dom";
 
 const TOOL_LABELS: Record<ToolStatus, string> = {
@@ -810,6 +811,7 @@ const renderFolders = (): void => {
                     label,
                     filesLabel,
                     checkpointsLabel,
+                    button("Setup script", `Show the setup script of ${folder.folderPath}`, () => openSetupPanel(folder, guarded)),
                     button("Delete checkpoints", `Delete the checkpoints kept for ${folder.folderPath}`, () => deleteCheckpoints(folder)),
                 );
 

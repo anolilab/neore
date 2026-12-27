@@ -2,7 +2,7 @@ import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 import { isTerminalCallStatus } from "../../devices/lib/state";
 import { patchRow } from "../../lib/patch";
-import { START_GRACE_MS } from "./constants";
+import { START_GRACE_MS, WORKTREE_SETUP_MS } from "./constants";
 
 /** How many of the pending rows one read takes; a page that holds only stale rows is cleared and read again, so none is skipped. */
 const PENDING_FORKS_PAGE = 20;
@@ -34,7 +34,8 @@ export const startCallOf = async (
 /**
  * Whether a fork's own session can still be answered by its agent's open report. A restored fork comes back `offline` with its wait kept
  * (`restoreHostThread`), and the end of its start no longer ends it (`endStartingSession` only ends a `starting` session), so the wait is
- * read off the start call itself: still open before its deadline, or answered less than {@link START_GRACE_MS} ago. Past that the agent will
+ * read off the start call itself: still open before its deadline, or answered less than {@link START_GRACE_MS} ago (longer for a session in
+ * a worktree, whose setup script may run first). Past that the agent will
  * not open, and the chat takes a turn instead of answering `session_starting` for good.
  */
 export const forkStartLapsed = async (ctx: Pick<MutationCtx, "db">, session: Doc<"acpSessions">, now: number): Promise<boolean> => {
@@ -45,7 +46,7 @@ export const forkStartLapsed = async (ctx: Pick<MutationCtx, "db">, session: Doc
     }
 
     if (start.status === "completed") {
-        return now >= (start.completedAt ?? start.deadline) + START_GRACE_MS;
+        return now >= (start.completedAt ?? start.deadline) + START_GRACE_MS + (session.worktreeId === undefined ? 0 : WORKTREE_SETUP_MS);
     }
 
     return isTerminalCallStatus(start.status) || now >= start.deadline;

@@ -750,6 +750,22 @@ describe("relay channels (the site window)", () => {
         expect(core.acpWorktreeUnregister).not.toHaveBeenCalled();
     });
 
+    it("take the setup script's approval from the device window alone, by ids and a hash", async () => {
+        invoke(DEVICE_CHANNEL.openSettings, siteEvent());
+
+        for (const channel of [LOCAL_CHANNEL.acpSetup, LOCAL_CHANNEL.acpSetupApprove, LOCAL_CHANNEL.acpSetupHold, LOCAL_CHANNEL.acpSetupRevoke]) {
+            expect(() => invoke(channel, siteEvent(), "0123456789abcdef", "a".repeat(64))).toThrow("device: not the device window");
+        }
+
+        core.acpView.mockReturnValue(JSON.stringify({ agents: [], consents: [], envNames: [], folderFeatures: {}, worktrees: [] }));
+
+        // A path is not an id, a word is not a hash, and a folder nobody approved has no script to approve.
+        await expect(invoke(LOCAL_CHANNEL.acpSetup, localEvent(), "/home/me/repo")).rejects.toThrow("device: folder is invalid");
+        await expect(invoke(LOCAL_CHANNEL.acpSetupApprove, localEvent(), "0123456789abcdef", "yes")).rejects.toThrow();
+        await expect(invoke(LOCAL_CHANNEL.acpSetupApprove, localEvent(), "0123456789abcdef", "a".repeat(64))).rejects.toThrow("not approved on this computer");
+        await expect(invoke(LOCAL_CHANNEL.acpSetup, localEvent(), "0123456789abcdef")).rejects.toThrow("not approved on this computer");
+    });
+
     describe("the worktree cleanup", () => {
         const FOLDER = "0123456789abcdef";
         const registered = {

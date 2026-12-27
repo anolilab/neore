@@ -74,7 +74,7 @@ const move = await import("./move");
 const send = await import("./send");
 const { commitHostSwitch } = await import("./switch");
 const { endStartingSession, onAcpCallEnded } = await import("./lib/calls");
-const { HANDOFF_START_GRACE_MS, START_GRACE_MS } = await import("./lib/constants");
+const { HANDOFF_START_GRACE_MS, START_GRACE_MS, WORKTREE_SETUP_MS } = await import("./lib/constants");
 const { MOVE_COPY_BOUND_MS, MOVE_SWITCH_RETRY_MS } = await import("./lib/move-marker");
 
 registerModule(registry, "acp_calls", calls);
@@ -488,7 +488,8 @@ describe("a chat that goes to another computer with its work", () => {
             .filter((job: Row) => (job.args as Row).hostSessionId === hostSessionId)
             .map((job: Row) => (job.scheduledFor as number) - (job.enqueuedAt as number));
 
-        expect(due).toEqual([HANDOFF_START_GRACE_MS]);
+        // A handoff's start is always in a worktree, which has the time for a setup script too.
+        expect(due).toEqual([HANDOFF_START_GRACE_MS + WORKTREE_SETUP_MS]);
     });
 
     it("takes a request id again as the same handoff, and an answer once", async () => {

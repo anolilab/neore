@@ -904,6 +904,11 @@ export class AcpManager {
         };
     }
 
+    /** Says one of the app's own lines in the session, to the chat and to the agent; nothing for a session that is gone. */
+    public tell(sessionId: string, note: string): void {
+        this.sessions.get(sessionId)?.tell(note);
+    }
+
     /** Stops the turn the backend named, if that session still runs it. A turn that already ended is not an error. */
     public cancelTurn(sessionId: string, turnId: string, options: { keepQueue?: boolean } = {}): boolean {
         return this.sessions.get(sessionId)?.cancelTurn(turnId, options) ?? false;

@@ -3,6 +3,8 @@ import { describe, expect, it, vi } from "vitest";
 import { HANDOFF_OPEN_WAIT_MS } from "./early-sends";
 import type { StartCommand } from "./requested-start";
 import { runRequestedStart } from "./requested-start";
+import type { SetupStart } from "./setup/worktree-setup";
+import { SETUP_OPEN_WAIT_MS } from "./setup/worktree-setup";
 import { AgentSignedOutError } from "./signed-out";
 import { UNTRUSTED_FOR_CHAT, UNTRUSTED_PROJECT } from "./untrusted-project";
 import { WorktreeStartFailed } from "./worktree-start";
@@ -19,7 +21,7 @@ const COMMAND: StartCommand = {
 };
 const WORKTREE_COMMAND: StartCommand = { ...COMMAND, worktree: { id: "0a1b2c3d" } };
 
-const dependenciesFor = (folderOf: (command: StartCommand) => Promise<string>) => {
+const dependenciesFor = (folderOf: (command: StartCommand, onNewCheckout: () => void) => Promise<string>) => {
     const startSession = vi.fn(async (_agent: string, _label: string, _folder: string, _remote: object) => "local-1");
     const early = { expect: vi.fn(), failed: vi.fn(), opened: vi.fn() };
     const finished = vi.fn(async () => {});
@@ -27,6 +29,7 @@ const dependenciesFor = (folderOf: (command: StartCommand) => Promise<string>) =
     const agentSignedOut = vi.fn();
     const poster = { startBegins: vi.fn(), startFailed: vi.fn() };
     const projectUntrusted = vi.fn();
+    const tell = vi.fn();
 
     return {
         agentSignedOut,
@@ -38,7 +41,7 @@ const dependenciesFor = (folderOf: (command: StartCommand) => Promise<string>) =
             guidanceMayBeHeld: false,
             log: vi.fn(),
             manager: () => {
-                return { startSession };
+                return { startSession, tell };
             },
             poster: () => poster,
             projectUntrusted,
@@ -48,6 +51,7 @@ const dependenciesFor = (folderOf: (command: StartCommand) => Promise<string>) =
         finished,
         projectUntrusted,
         startSession,
+        tell,
         worktreeFailed,
     };
 };
@@ -189,5 +193,84 @@ describe("a start the backend asked for", () => {
         expect(agentSignedOut).not.toHaveBeenCalled();
         expect(projectUntrusted).not.toHaveBeenCalled();
         expect(early.failed).toHaveBeenCalledWith("s1", "spawn claude ENOENT");
+    });
+});
+
+/** A run's end, for the test to decide when it comes. */
+const pendingNote = () => {
+    let settle: (note: string | undefined) => void = () => {};
+    // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- this package's `lib` has no `Promise.withResolvers`
+    const promise = new Promise<string | undefined>((resolve) => {
+        settle = resolve;
+    });
+
+    return { promise, resolve: settle };
+};
+
+const givenSetup = (start: SetupStart) => async (): Promise<SetupStart> => start;
+
+describe("the repository's setup script in a start's worktree", () => {
+    const WORKTREE = "/code/repo.neore-worktrees/0a1b2c3d";
+    const newCheckout = async (_command: StartCommand, onNewCheckout: () => void): Promise<string> => {
+        onNewCheckout();
+
+        return WORKTREE;
+    };
+
+    it("is looked at only in a checkout this start made, never in a worktree that was there or the approved folder", async () => {
+        const setup = vi.fn(async () => undefined);
+
+        await runRequestedStart(WORKTREE_COMMAND, { ...dependenciesFor(async () => WORKTREE).deps, setup });
+        await runRequestedStart(COMMAND, { ...dependenciesFor(async (command) => command.folderPath).deps, setup });
+
+        expect(setup).not.toHaveBeenCalled();
+
+        await runRequestedStart(WORKTREE_COMMAND, { ...dependenciesFor(newCheckout).deps, setup });
+
+        expect(setup).toHaveBeenCalledExactlyOnceWith(WORKTREE_COMMAND, WORKTREE);
+    });
+
+    it("holds the agent until the script has ended, keeps messages for as long, and gives the note before they go in", async () => {
+        const { deps, early, startSession, tell } = dependenciesFor(newCheckout);
+        const ended = pendingNote();
+        const running = runRequestedStart(WORKTREE_COMMAND, { ...deps, setup: givenSetup({ ended: ended.promise, hold: true }) });
+
+        await vi.waitFor(() => expect(early.expect).toHaveBeenCalledExactlyOnceWith("s1", SETUP_OPEN_WAIT_MS));
+        expect(startSession).not.toHaveBeenCalled();
+
+        ended.resolve("it failed");
+        await running;
+
+        expect(tell).toHaveBeenCalledExactlyOnceWith("local-1", "it failed");
+        expect(tell.mock.invocationCallOrder[0]).toBeLessThan(early.opened.mock.invocationCallOrder[0] as number);
+    });
+
+    it("starts the agent beside a script it does not wait for, and tells the session how it went", async () => {
+        const { deps, early, startSession, tell } = dependenciesFor(newCheckout);
+        const ended = pendingNote();
+
+        await runRequestedStart(WORKTREE_COMMAND, { ...deps, setup: givenSetup({ ended: ended.promise, hold: false }) });
+
+        expect(startSession).toHaveBeenCalledTimes(1);
+        expect(early.expect).not.toHaveBeenCalled();
+        expect(early.opened).toHaveBeenCalledWith("local-1");
+        expect(tell).not.toHaveBeenCalled();
+
+        ended.resolve("it timed out");
+
+        await vi.waitFor(() => expect(tell).toHaveBeenCalledExactlyOnceWith("local-1", "it timed out"));
+    });
+
+    it("says nothing for a run that ended well, and says why one was skipped", async () => {
+        const quiet = dependenciesFor(newCheckout);
+
+        await runRequestedStart(WORKTREE_COMMAND, { ...quiet.deps, setup: givenSetup({ ended: Promise.resolve(undefined), hold: true }) });
+        expect(quiet.tell).not.toHaveBeenCalled();
+
+        const skipped = dependenciesFor(newCheckout);
+
+        await runRequestedStart(WORKTREE_COMMAND, { ...skipped.deps, setup: givenSetup({ note: "not approved" }) });
+        expect(skipped.tell).toHaveBeenCalledExactlyOnceWith("local-1", "not approved");
+        expect(skipped.early.expect).not.toHaveBeenCalled();
     });
 });

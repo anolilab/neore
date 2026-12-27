@@ -57,12 +57,36 @@ npm run build
   before the agent starts.
 - **Changes setup makes** to tracked files (a regenerated lockfile, generated code) show up in the agent's diff. Keep
   build output in ignored paths.
-- **Cloud runs only.** Runs on your own computer or an SSH server use that machine as it is and do not run
+- **Where it runs.** The rules above are for cloud runs. An agent on your own computer runs setup only in a new
+  git worktree (see below). Runs in your own checkout, or on an SSH server, use that machine as it is and do not run
   `.neore/setup`.
 - **Tools installed globally** go to the setup user's home and are not on the agent's `PATH`. Anything setup puts
   under `$HOME` (browser binaries, managed Python interpreters, toolchains such as rustup or cargo, `pip --user`) is
   not usable by the agent. Install what the agent needs into the repository instead, for example as `node_modules`.
   A `.venv` works only when it links to an interpreter outside that home.
+
+### In a new worktree on your computer
+
+When a chat's coding agent on your computer gets a new git worktree, the desktop app can run the repository's
+`.neore/setup` in it before the agent works there.
+
+- **Approval.** Given only in the desktop app, in the device window: **Coding agents → Folder features → Setup
+  script**. It shows the whole file, and your approval is for exactly that text in that folder. A changed file does not
+  run until you approve it again. Unlike a cloud approval it does not name a commit: what the script calls (package
+  scripts, build files) comes from the checkout, and can change without asking you. You can revoke it there.
+- **When it runs.** Once, when the worktree's checkout is made, also when it is made again from the chat's branch
+  because its folder was gone. Not when a worktree is reused, not in your own checkout, and not for a chat you move into
+  a worktree. A setup that failed, was skipped or was cut off by quitting the app is not run again for that worktree.
+- **Waiting.** By default the agent starts after setup ends. Turn off **Hold the agent until setup ends** to start it at
+  once, with setup running beside it. Stopping the chat stops the setup.
+- **Same as the cloud.** It runs with `bash` from the worktree's root, has 5 minutes, and only the last 1 MiB of its
+  output is kept. A failure or timeout does not stop the agent: it is told, with the exit code. Anything setup leaves
+  running is stopped.
+- **Different from the cloud.** It runs as **you**, with no sandbox: it can read and change what you can, and reach the
+  network. Its environment is the basic one your agents start with (`PATH` from your shell, `HOME` and the like) plus
+  `NEORE=1`, `NEORE_SETUP=fresh` and `NEORE_REPO_DIR`; `CI` is not set, and no other variable you set for agents is
+  passed. `.git` is writable. Its output stays on your computer and is shown in the same window.
+- **Not on Windows.** Setup is not run there; the chat says so.
 
 ## Related Features
 

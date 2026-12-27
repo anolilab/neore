@@ -551,6 +551,11 @@ export class AgentSession {
     /** Whether the notices have been said (the first turn's reply starts with them). */
     private noticeSaid = false;
 
+    /** The app's own lines ({@link tell}) still to be said: in the reply, and to the agent in front of its next prompt. */
+    private readonly unsaidNotes: string[] = [];
+
+    private readonly untoldNotes: string[] = [];
+
     /** What loading the saved session changed, in the app's words (`saved-model.ts`): said once with the options' `notice`. */
     private modelNotice: string | undefined;
 
@@ -705,6 +710,25 @@ export class AgentSession {
     /** What the agent reported at the handshake; unset until it has. */
     public get handshake(): Handshake | undefined {
         return this.agent;
+    }
+
+    /**
+     * One of the app's own lines about this session, such as how the repository's setup went: the chat shows it, in the running turn or at the
+     * start of the next, and the agent reads it in front of its next prompt. The app's words: never the agent's or a file's.
+     */
+    public tell(note: string): void {
+        if (this.status === "ended") {
+            return;
+        }
+
+        this.unsaidNotes.push(note);
+        this.untoldNotes.push(note);
+
+        if (this.current !== undefined) {
+            this.sayNotes(this.current);
+            this.observeDelta(this.current, "text", false);
+            this.options.onChange();
+        }
     }
 
     /** Handshakes and opens the session; ends the process when either fails. */
@@ -1749,6 +1773,24 @@ export class AgentSession {
         turn.append("text", `${lines.join("\n\n")}\n\n`);
     }
 
+    private sayNotes(turn: Turn): void {
+        if (this.unsaidNotes.length === 0) {
+            return;
+        }
+
+        turn.append("text", `${this.unsaidNotes.join("\n\n")}\n\n`);
+        this.unsaidNotes.length = 0;
+    }
+
+    /** What the agent is given: the notes it has not heard, the chat's pending handoff and the typed text. A command stays first, so it stays one. */
+    private promptText(turn: Turn): string {
+        const notes = turn.user.startsWith("/") ? [] : [...this.untoldNotes];
+
+        this.untoldNotes.length -= notes.length;
+
+        return [...notes, ...(turn.handoff === undefined ? [] : [turn.handoff]), turn.user].join("\n\n");
+    }
+
     private run(prompt: string, turnId?: string, onTurn?: (turnId: string | undefined) => void, handoff?: string, context?: string): void {
         const turn = new Turn(prompt, this.options.process.scrub, turnId, handoff);
 
@@ -1779,6 +1821,7 @@ export class AgentSession {
         this.current = turn;
         this.status = "busy";
         this.sayNotice(turn);
+        this.sayNotes(turn);
         this.cancelRequested = false;
         this.options.lifecycle?.turnStarted();
     }
@@ -1802,7 +1845,7 @@ export class AgentSession {
         try {
             const response = await this.connection.request(
                 METHOD.prompt,
-                promptParams(this.agentSessionId, turn.handoff === undefined ? turn.user : `${turn.handoff}\n\n${turn.user}`, context),
+                promptParams(this.agentSessionId, this.promptText(turn), context),
             );
             const reason = isRecord(response) ? response.stopReason : undefined;
 
