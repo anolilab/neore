@@ -1,0 +1,38 @@
+{
+    "merge-above-kept": {
+        "base": "solution",
+        "expect": "fail",
+        "why": "the page-top row is still merged into the row above on its later lines",
+        "edits": [
+            {
+                "file": "table/table.go",
+                "from": "!t.firstRowOfPage && !t.rowAtPageTop &&",
+                "to": "!t.firstRowOfPage &&"
+            }
+        ]
+    },
+    "every-row-unmerged": {
+        "base": "solution",
+        "expect": "fail",
+        "why": "every row, not only the first of a page, shows its cells in full",
+        "edits": [
+            {
+                "file": "table/render.go",
+                "from": "t.rowAtPageTop = t.firstRowOfPage",
+                "to": "t.rowAtPageTop = true"
+            }
+        ]
+    },
+    "differently-written": {
+        "base": "solution",
+        "expect": "pass",
+        "why": "the condition is written with the two page flags grouped",
+        "edits": [
+            {
+                "file": "table/table.go",
+                "from": "!t.firstRowOfPage && !t.rowAtPageTop &&",
+                "to": "!(t.firstRowOfPage || t.rowAtPageTop) &&"
+            }
+        ]
+    }
+}

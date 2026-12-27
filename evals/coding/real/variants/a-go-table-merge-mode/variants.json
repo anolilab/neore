@@ -1,0 +1,32 @@
+{
+    "new-field-ignored": {
+        "base": "solution",
+        "expect": "fail",
+        "why": "the helper reads only the old field, as the code did before",
+        "edits": [
+            {
+                "file": "helpers.go",
+                "from": "if cfg.Merging.Mode != tw.MergeNone {",
+                "to": "if false {"
+            }
+        ]
+    },
+    "differently-written": {
+        "base": "solution",
+        "expect": "pass",
+        "why": "the helper is written with the fallback first",
+        "edits": [
+            {
+                "file": "helpers.go",
+                "from": "\tif cfg.Merging.Mode != tw.MergeNone {\n\t\treturn cfg.Merging.Mode\n\t}\n\treturn cfg.Formatting.MergeMode",
+                "to": "\tif cfg.Merging.Mode == tw.MergeNone {\n\t\treturn cfg.Formatting.MergeMode\n\t}\n\treturn cfg.Merging.Mode"
+            }
+        ]
+    },
+    "merge-code-unchanged": {
+        "base": "solution",
+        "expect": "fail",
+        "why": "the helper exists but the merge code (vertical, hierarchical, footer, the preparation of every section) still reads the old field",
+        "restore": ["merge.go"]
+    }
+}

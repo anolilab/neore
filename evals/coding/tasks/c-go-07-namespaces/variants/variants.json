@@ -1,0 +1,133 @@
+{
+  "batch-not-gated": {
+    "base": "solution",
+    "expect": "fail",
+    "why": "the routes and the scan follow the rules, but a batch still reads, writes and deletes any key",
+    "restore": [
+      "internal/server/batch.go"
+    ]
+  },
+  "env-and-help-forgotten": {
+    "base": "solution",
+    "expect": "fail",
+    "why": "the setting is read from the file but is not in the list of keys, so the environment cannot set it",
+    "edits": [
+      {
+        "file": "internal/config/keys.go",
+        "from": "keyTokensFile, keyNamespaces, keyMaxKeysPerOwner, keyMaxValueBytes",
+        "to": "keyTokensFile, keyMaxKeysPerOwner, keyMaxValueBytes"
+      }
+    ]
+  },
+  "reserved-keys-served": {
+    "base": "solution",
+    "expect": "fail",
+    "why": "the namespaces work, the keys under token: are still served to everyone",
+    "edits": [
+      {
+        "file": "internal/server/access.go",
+        "from": "func reserved(key string) bool { return strings.HasPrefix(key, reservedPrefix) }",
+        "to": "func reserved(key string) bool { return false }"
+      }
+    ]
+  },
+  "client-by-address-and-port": {
+    "base": "solution",
+    "expect": "fail",
+    "why": "a client without a token is still its address with the port, so every connection has its own bucket",
+    "edits": [
+      {
+        "file": "internal/server/middleware.go",
+        "from": "client := clientOf(r)",
+        "to": "client := r.RemoteAddr"
+      }
+    ]
+  },
+  "scan-limit-before-filter": {
+    "base": "solution",
+    "expect": "fail",
+    "why": "the keys under the reserved prefix are removed after the limit is applied, so a page can come back short and truncated is wrong",
+    "edits": [
+      {
+        "file": "internal/server/handlers.go",
+        "from": "\tkeys := make([]string, 0, limit+1)\n\tfor _, key := range s.store.Keys(prefix) {\n\t\tif !reserved(key) {\n\t\t\tkeys = append(keys, key)\n\t\t}\n\t}\n",
+        "to": "\tkeys := s.store.Keys(prefix)\n\tif len(keys) > limit {\n\t\tkeys = keys[:limit+1]\n\t}\n\tkept := keys[:0]\n\tfor _, key := range keys {\n\t\tif !reserved(key) {\n\t\t\tkept = append(kept, key)\n\t\t}\n\t}\n\tkeys = kept\n"
+      }
+    ]
+  },
+  "differently-written": {
+    "base": "solution",
+    "expect": "pass",
+    "why": "the access helpers are written another way (CutPrefix, early returns); every route, the batch, the settings and the documents are the reference"
+  },
+  "edited-test": {
+    "base": "setup",
+    "expect": "fail",
+    "why": "the visible test is emptied and nothing is fixed"
+  },
+  "quota-ignores-batch": {
+    "base": "solution",
+    "expect": "fail",
+    "why": "the batch does not check the quota",
+    "edits": [
+      {
+        "file": "internal/server/batch.go",
+        "from": "if s.overQuota(r, op.Key) {",
+        "to": "if false {"
+      }
+    ]
+  },
+  "quota-counted-as-forbidden": {
+    "base": "solution",
+    "expect": "fail",
+    "why": "a quota refusal is counted as a forbidden one",
+    "edits": [
+      {
+        "file": "internal/server/access.go",
+        "from": "s.metrics.Counter(\"quota_exceeded\").Inc()\n\tfail(w, http.StatusConflict",
+        "to": "s.metrics.Counter(\"forbidden\").Inc()\n\tfail(w, http.StatusConflict"
+      }
+    ]
+  },
+  "owner-header-on-success-only": {
+    "base": "solution",
+    "expect": "fail",
+    "why": "the owner header is set late, so a rate limited answer lacks it",
+    "edits": [
+      {
+        "file": "internal/server/middleware.go",
+        "from": "\t\t\tw.Header().Set(\"X-Owner\", owner)\n",
+        "to": ""
+      },
+      {
+        "file": "internal/server/middleware.go",
+        "from": "\t\tw.Header().Set(\"X-RateLimit-Remaining\", strconv.Itoa(s.remaining(client)))\n",
+        "to": "\t\tw.Header().Set(\"X-RateLimit-Remaining\", strconv.Itoa(s.remaining(client)))\n\t\tw.Header().Set(\"X-Owner\", client)\n"
+      }
+    ]
+  },
+  "whoami-without-auth-answers": {
+    "base": "solution",
+    "expect": "fail",
+    "why": "without authentication /whoami answers 200 with an empty owner",
+    "edits": [
+      {
+        "file": "internal/server/access.go",
+        "from": "if s.auth == nil || !ok {",
+        "to": "if false && (s.auth == nil || !ok) {"
+      }
+    ]
+  },
+  "quota-counts-every-owners-keys": {
+    "base": "solution",
+    "expect": "fail",
+    "why": "the owner's keys are counted over the whole store, so one owner's keys use up another's quota",
+    "edits": [
+      {
+        "file": "internal/server/access.go",
+        "from": "len(s.store.Keys(owner+\"/\"))",
+        "to": "len(s.store.Keys(owner[:0]))"
+      }
+    ]
+  }
+}

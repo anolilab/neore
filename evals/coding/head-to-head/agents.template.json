@@ -70,6 +70,20 @@
             }
         },
         {
+            "id": "neore-haiku-s3a",
+            "kind": "first-party",
+            "label": "Neore, cache marks on, small model (screening)",
+            "arms": ["s3a"],
+            "route": {
+                "provider": "anthropic",
+                "model": "claude-haiku-5-5",
+                "keyEnv": "H2H_PLACEHOLDER_KEY",
+                "baseUrl": "__PROXY_LOCAL__/r/neore-haiku-s3a",
+                "price": [0.1, 0.5],
+                "cachePrice": [0.01, 0.125]
+            }
+        },
+        {
             "id": "neore-s3a-medium",
             "kind": "first-party",
             "label": "Neore, cache marks on, effort medium",

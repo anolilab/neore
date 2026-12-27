@@ -1,0 +1,49 @@
+{
+    "int-only": {
+        "base": "solution",
+        "expect": "fail",
+        "why": "only int is changed; the ten other numeric types still hide the reason",
+        "restore": ["float32.go", "float64.go", "int16.go", "int32.go", "int64.go", "int8.go", "uint.go", "uint16.go", "uint32.go", "uint64.go", "uint8.go"]
+    },
+    "range-message-kept-short": {
+        "base": "solution",
+        "expect": "fail",
+        "why": "an out-of-range number still gets the short syntax message",
+        "edits": [
+            {
+                "file": "errors.go",
+                "from": "return &numericValueError{message: strconv.ErrRange.Error(), cause: err}",
+                "to": "return &numericValueError{message: syntaxHint, cause: err}"
+            }
+        ]
+    },
+    "cause-not-wrapped": {
+        "base": "solution",
+        "expect": "fail",
+        "why": "the messages are right but the error no longer unwraps to the strconv error",
+        "edits": [
+            {
+                "file": "errors.go",
+                "from": "func (e *numericValueError) Unwrap() error { return e.cause }",
+                "to": "func (e *numericValueError) Unwrap() error { return nil }"
+            }
+        ]
+    },
+    "differently-written": {
+        "base": "solution",
+        "expect": "pass",
+        "why": "the range test uses errors.Is on the parse error instead of comparing the field",
+        "edits": [
+            {
+                "file": "errors.go",
+                "from": "import (\n\t\"fmt\"\n\t\"strconv\"\n)",
+                "to": "import (\n\t\"errors\"\n\t\"fmt\"\n\t\"strconv\"\n)"
+            },
+            {
+                "file": "errors.go",
+                "from": "if ne, ok := err.(*strconv.NumError); ok && ne.Err == strconv.ErrRange { //nolint:errorlint // strconv returns *NumError directly; Go 1.12 lacks errors.As and errors.Is.",
+                "to": "if errors.Is(err, strconv.ErrRange) {"
+            }
+        ]
+    }
+}
