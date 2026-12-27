@@ -4,7 +4,7 @@
  * Only the local device window's channels write here (`device/index.ts`); a hooks file cannot approve itself, and
  * a changed file hashes differently, so it has no approval until the person gives one.
  */
-import { readFileSync, renameSync, writeFileSync } from "node:fs";
+import { StateFile } from "../../state-file";
 
 const MAX_FOLDERS = 200;
 /** Version 1 keyed an approval by folder alone; those are not read, so nothing they approved still counts. */
@@ -14,9 +14,9 @@ const VERSION = 2;
 const keyOf = (agentKey: string, folder: string): string => JSON.stringify([agentKey, folder]);
 
 export class HookApprovals {
-    private static read(file: string): Map<string, string> {
+    private static parse(text = ""): Map<string, string> {
         try {
-            const parsed = JSON.parse(readFileSync(file, "utf8")) as { approvals?: Record<string, unknown>; version?: number };
+            const parsed = JSON.parse(text) as { approvals?: Record<string, unknown>; version?: number };
 
             if (parsed.version !== VERSION) {
                 return new Map();
@@ -31,10 +31,13 @@ export class HookApprovals {
         }
     }
 
+    private readonly file: StateFile;
+
     private approvals = new Map<string, string>();
 
-    public constructor(private readonly file: string) {
-        this.approvals = HookApprovals.read(file);
+    public constructor(file: string) {
+        this.file = new StateFile(file);
+        this.approvals = HookApprovals.parse(this.file.text);
     }
 
     /** The hash approved for this agent in this folder (its real path), if any. */
@@ -78,9 +81,6 @@ export class HookApprovals {
     }
 
     private save(): void {
-        const temporary = `${this.file}.tmp`;
-
-        writeFileSync(temporary, JSON.stringify({ approvals: Object.fromEntries(this.approvals), version: VERSION }), { mode: 0o600 });
-        renameSync(temporary, this.file);
+        this.file.write(JSON.stringify({ approvals: Object.fromEntries(this.approvals), version: VERSION }));
     }
 }

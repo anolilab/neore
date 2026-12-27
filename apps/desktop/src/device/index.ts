@@ -92,6 +92,7 @@ import { interruptedRestores, resumeRestore } from "./checkpoint-resume";
 import { tooLargeFolders } from "./checkpoints-too-large";
 import { deviceDiagnostics, serverDiagnostics } from "./diagnostics";
 import { createLoadMonitor, systemLoad } from "./load";
+import { createAgentLoadSampler, systemProcessReader } from "./load-agents";
 import { createAddProjectMachines } from "./machines";
 import { McpCommands } from "./mcp-commands";
 import { McpImport } from "./mcp-import";
@@ -223,6 +224,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
 
     /** Low memory, low disk and a busy processor, sampled when the page asks before a heartbeat. */
     const load = createLoadMonitor(systemLoad());
+    const agentLoad = createAgentLoadSampler(systemProcessReader());
 
     /** One turn at a time for each worktree: a start in it and a removal of it never overlap. */
     const worktreeLocks = new WorktreeLocks();
@@ -516,11 +518,21 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         return true;
     };
 
+    /**
+     * The settings file could not be read, so "not paired" and every empty list are not the person's: nothing may be deleted, forgotten or
+     * given up for them.
+     */
+    const areSettingsUnread = (): boolean => requireTransport().settingsGet().settingsUnread;
+
     /** Whether the account removed the pairing that stands now. */
     const isPairingRemoved = (): boolean => removed.has(requireTransport().status().deviceId ?? "");
 
     /** An unpair or another pairing is the person's own answer to a removal, and so is a server they removed here. */
     const forgetUnpairedRemovals = (): void => {
+        if (areSettingsUnread()) {
+            return;
+        }
+
         const { deviceId } = requireTransport().status();
 
         removed.retain([...deviceId ? [deviceId] : [], ...requireTransport().settingsGet().hosts.map((host) => host.deviceId)]);
@@ -732,7 +744,8 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         console.error("[neore-desktop] device execution unavailable", error);
     }
 
-    if (state.core !== undefined) {
+    // "None" would sign the profiles out.
+    if (state.core !== undefined && !areSettingsUnread()) {
         options.browser?.ownedBy(requireTransport().status().deviceId ?? null);
     }
 
@@ -1689,7 +1702,9 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
 
     // What the start found left over (the command log, the turns running) is dealt with before guidance can be switched on: a held message
     // replayed under a switch turned on meanwhile would be delivered.
-    const recovery: Promise<void> | undefined = state.core === undefined ? undefined : recoverFromRestart(state.core);
+    // Without the pairing every held message would be refused and dropped, and the worktrees kept would be forgotten: all of it waits for a start
+    // that can read the settings.
+    const recovery: Promise<void> | undefined = state.core === undefined || areSettingsUnread() ? undefined : recoverFromRestart(state.core);
 
     // Asked on launch (once the restart's own recovery is over), when a session ends (a worktree it held may be free to go) and every few hours.
     let hasQuit = false;
@@ -1722,7 +1737,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         }
     };
 
-    if (state.core !== undefined) {
+    if (recovery !== undefined) {
         const cleaned = startCleanup();
 
         options.onStartCleanup?.(cleaned);
@@ -1865,7 +1880,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
     relay(DEVICE_CHANNEL.loadReport, async () => {
         const warnings = await load.sample();
 
-        return requireTransport().loadReport(warnings);
+        return requireTransport().loadReport(warnings, await agentLoad(state.acp?.busyAgentProcesses() ?? [], warnings));
     });
 
     relay(DEVICE_CHANNEL.manifest, async (_event, deviceId, newerKinds) => {

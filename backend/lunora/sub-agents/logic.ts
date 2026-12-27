@@ -612,7 +612,7 @@ export const buildResultMessage = (input: {
             ? "This sub-agent was stopped before it finished. Its turn on the computer was cancelled; runs on a computer are not charged. Its work so far is in its thread."
             : "This sub-agent was stopped before it finished. The step it was working on when it was stopped still ran to its end and was billed; no further steps ran. Its work so far is in its thread.";
     } else {
-        body = input.error ?? "The sub-agent stopped without a result.";
+        body = [input.error ?? "The sub-agent stopped without a result.", input.result?.trim()].filter(Boolean).join("\n\n");
     }
 
     const link = input.childThreadId ? `\n\n[Open the sub-agent's thread](/chat/${input.childThreadId})` : "";

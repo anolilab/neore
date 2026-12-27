@@ -26,11 +26,12 @@
  * - **A session's end** is owed to the backend until it answered, over a restart too (`owed-sessions.ts`, in the same file).
  */
 import { createHash } from "node:crypto";
-import { mkdir, readFile } from "node:fs/promises";
+import { mkdir } from "node:fs/promises";
 import path from "node:path";
 
 import { writeFileAtomic } from "../atomic-file";
 import { guarded } from "../guarded";
+import { readState as readStateText } from "../state-file";
 import type { CheckpointEvent } from "./checkpoints/types";
 import type { ChildEvent } from "./children";
 import type { AgentUsage, ForkHold, ForkHoldReserved, ForkRenewal, HostEvent, HostSessionInfo, PermissionOutcomeKind, PermissionRequestEvent, PostResult, QuestionRefusedEvent, QuestionRequestEvent, QuestionResolvedEvent, SessionEnd, SessionObserver, SessionStatePatch, SteerOutcomeEvent, ToolReport, TurnSummary } from "./host-events";
@@ -278,6 +279,9 @@ export class HostPoster implements SessionObserver {
 
     /** What the last run left running, until `recover` has ended it. */
     private unrecovered: RunningTurn[] = [];
+
+    /** The state file is there and could not be read: what it holds is not known, so nothing is written over it until a read works. */
+    private stateUnreadable = false;
 
     /** Serialises writes of the state file; a write never overtakes the one before it. */
     private writing: Promise<void> = Promise.resolve();
@@ -742,14 +746,14 @@ export class HostPoster implements SessionObserver {
 
         // A turn that failed leaves no reply to show files in; one without an image reference has nothing to read.
         if (info === undefined || this.stopped || this.options.media === undefined || endReasonOf(reason) === "failed" || imageReferences(text).length === 0) {
-            channel.end(endReasonOf(reason), error, summary, reason === "usage_limit" ? { ...(resetAt !== undefined && { resetAt }) } : undefined);
+            channel.end(endReasonOf(reason), error, summary, reason === "usage_limit" ? { ...(resetAt !== undefined && { resetAt }) } : undefined, reason);
 
             return;
         }
 
         // Never rejects: every failure inside is caught, and the turn ends whatever happens.
         // eslint-disable-next-line unicorn/prefer-await -- turnEnded is synchronous, and the call has no rejection to await
-        this.attachMediaThenEnd(channel, info, text, endReasonOf(reason), error, summary).catch(() => {});
+        this.attachMediaThenEnd(channel, info, text, reason, error, summary).catch(() => {});
     }
 
     /** What an import needs to post: the same signing, endpoint and clock the turns use. */
@@ -936,7 +940,7 @@ export class HostPoster implements SessionObserver {
         channel: TurnChannel,
         info: HostSessionInfo,
         text: string,
-        reason: "cancelled" | "failed" | "finished",
+        reason: StopReason | "failed",
         error?: string,
         summary?: TurnSummary,
     ): Promise<void> {
@@ -965,7 +969,7 @@ export class HostPoster implements SessionObserver {
         } catch (error_) {
             this.options.log?.(`[acp-host] a reply's files could not be attached: ${(error_ as Error).name}`);
         } finally {
-            channel.end(reason, error, summary);
+            channel.end(endReasonOf(reason), error, summary, undefined, reason);
         }
     }
 
@@ -1521,8 +1525,20 @@ export class HostPoster implements SessionObserver {
     // ─── The turns that are running, on disk ────────────────────────────────
 
     private async readState(): Promise<{ sessions: OwedSession[]; turns: RunningTurn[] }> {
+        let text: string | undefined;
+
         try {
-            const parsed: unknown = JSON.parse(await readFile(this.options.stateFile, "utf8"));
+            text = await readStateText(this.options.stateFile);
+            this.stateUnreadable = false;
+        } catch (error) {
+            this.stateUnreadable = true;
+            this.options.log?.(`[acp-host] the running-turns file could not be read (${(error as NodeJS.ErrnoException).code ?? "unknown"}); it is left as it is until it can be`);
+
+            return { sessions: [], turns: [] };
+        }
+
+        try {
+            const parsed: unknown = JSON.parse(text ?? "{}");
             const turns = isRecord(parsed) && Array.isArray(parsed.turns) ? parsed.turns : [];
 
             return {
@@ -1539,6 +1555,23 @@ export class HostPoster implements SessionObserver {
     }
 
     private async writeState(): Promise<void> {
+        if (this.stateUnreadable) {
+            // Read again: what an earlier run left in it is kept (it is ended at the next start), and the file is not written until it can be read.
+            const found = await this.readState();
+
+            if (this.stateUnreadable) {
+                return;
+            }
+
+            const stopped = found.turns.map(({ sessionId }) => {
+                return { end: "app_stopped" as const, sessionId };
+            });
+            const known = new Set(this.unrecovered.map(({ turnId }) => turnId));
+
+            this.owed.adopt([...found.sessions, ...stopped]);
+            this.unrecovered = [...this.unrecovered, ...found.turns.filter(({ turnId }) => !known.has(turnId) && !this.channels.has(turnId))];
+        }
+
         const turns: RunningTurn[] = [];
 
         for (const channel of this.channels.values()) {

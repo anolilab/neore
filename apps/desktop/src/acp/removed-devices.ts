@@ -3,18 +3,19 @@
  * person unpairs or pairs again. A file of device ids, nothing else: an id joins only for a notice that holds (`HostPoster.noteRemoval`), and a new
  * pairing has an id of its own, so one left here says nothing about it.
  */
-import { readFileSync } from "node:fs";
-
-import { writeFileAtomicSync } from "../atomic-file";
+import { StateFile } from "../state-file";
 
 export class RemovedDevices {
+    private readonly file: StateFile;
+
     private ids: ReadonlySet<string>;
 
     public constructor(
-        private readonly file: string,
+        file: string,
         private readonly log: (message: string) => void,
     ) {
-        this.ids = this.read();
+        this.file = new StateFile(file);
+        this.ids = this.parse();
     }
 
     public has(deviceId: string): boolean {
@@ -34,15 +35,13 @@ export class RemovedDevices {
         }
     }
 
-    private read(): ReadonlySet<string> {
+    private parse(): ReadonlySet<string> {
         try {
-            const { removed } = JSON.parse(readFileSync(this.file, "utf8")) as { removed: string[] };
+            const { removed } = JSON.parse(this.file.text ?? '{"removed":[]}') as { removed: string[] };
 
             return new Set(removed);
         } catch (error) {
-            if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
-                this.log(`[acp-host] the list of removed computers could not be read: ${(error as Error).message}`);
-            }
+            this.log(`[acp-host] the list of removed computers is damaged: ${(error as Error).message}`);
 
             return new Set();
         }
@@ -53,7 +52,7 @@ export class RemovedDevices {
         this.ids = new Set(ids);
 
         try {
-            writeFileAtomicSync(this.file, JSON.stringify({ removed: ids }), { mode: 0o600 });
+            this.file.write(JSON.stringify({ removed: ids }));
         } catch (error) {
             this.log(`[acp-host] the list of removed computers could not be written: ${(error as Error).message}`);
         }

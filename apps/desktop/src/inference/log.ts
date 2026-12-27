@@ -2,12 +2,9 @@
  * How the requests to a server went: when, who asked, how long it took, and why one failed. Never what was asked or answered.
  * Kept on this computer, the newest {@link MAX_ENTRIES}, for the figures and the advice the window shows.
  */
-import { mkdirSync, readFileSync } from "node:fs";
-import path from "node:path";
-
 import type { LocalRefusal } from "@neore/ai/models";
 
-import { writeFileAtomicSync } from "../atomic-file";
+import { StateFile } from "../state-file";
 import type { Priority } from "./queue";
 import type { TokenCounts } from "./usage";
 
@@ -83,9 +80,9 @@ export const statsOf = (entries: ReadonlyArray<RequestEntry>): ServerStats => {
     };
 };
 
-const readEntries = (file: string): RequestEntry[] => {
+const parseEntries = (text = "[]"): RequestEntry[] => {
     try {
-        const stored = JSON.parse(readFileSync(file, "utf8")) as unknown;
+        const stored = JSON.parse(text) as unknown;
 
         return Array.isArray(stored)
             ? (stored as (Partial<RequestEntry> | null)[]).filter(
@@ -100,13 +97,13 @@ const readEntries = (file: string): RequestEntry[] => {
 export class RequestLog {
     #entries: RequestEntry[];
 
-    readonly #file: string;
+    readonly #file: StateFile;
 
     #timer: ReturnType<typeof setTimeout> | undefined;
 
     public constructor(file: string) {
-        this.#file = file;
-        this.#entries = readEntries(file).slice(-MAX_ENTRIES);
+        this.#file = new StateFile(file);
+        this.#entries = parseEntries(this.#file.text).slice(-MAX_ENTRIES);
     }
 
     public add(entry: RequestEntry): void {
@@ -146,8 +143,7 @@ export class RequestLog {
         this.#timer = undefined;
 
         try {
-            mkdirSync(path.dirname(this.#file), { recursive: true });
-            writeFileAtomicSync(this.#file, JSON.stringify(this.#entries), { mode: 0o600 });
+            this.#file.write(JSON.stringify(this.#entries));
         } catch (error) {
             // Figures only: a full disk must not fail a request.
             console.warn("[neore-desktop] could not write the inference request log:", (error as Error).message);

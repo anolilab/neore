@@ -100,15 +100,9 @@ describe("lib/services", () => {
     });
 
     it("puts a deadline on a binding call too", async () => {
-        const slow = new FakeBinding(async () => {
-            await new Promise((resolve) => {
-                setTimeout(resolve, 200);
-            });
-
-            return Response.json({});
-        });
-        const via = serviceFetch(servicesCtx({ browserRenderer: slow }), "browserRenderer");
-        const spy = vi.spyOn(slow, "fetch");
+        const binding = new FakeBinding(async () => Response.json({}));
+        const via = serviceFetch(servicesCtx({ browserRenderer: binding }), "browserRenderer");
+        const spy = vi.spyOn(binding, "fetch");
 
         await fetchWithDeadline("https://browser-renderer.internal/action", { method: "POST", timeoutMs: 1000, via });
 
