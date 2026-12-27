@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { classifyPatch, splitPatchFiles } from "./host-changes-lines";
+import { classifyPatch, splitPatchFiles } from "./patch-lines";
 
 describe("classifyPatch", () => {
     it("tells file headers from lines by where they sit: a removed `-- comment` is a removal inside a hunk", () => {

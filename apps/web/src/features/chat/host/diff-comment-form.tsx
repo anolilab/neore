@@ -1,13 +1,13 @@
 "use client";
 
 import { Trans, useLingui } from "@lingui/react/macro";
+import { MAX_COMMENT_CHARS } from "@neore/client-runtime";
 import { Button } from "@neore/ui/components/button";
 import type { FC, KeyboardEvent } from "react";
 import { useEffect, useId, useRef, useState } from "react";
 
 import isImeKey from "@/lib/is-ime-key";
 
-import { MAX_COMMENT_CHARS } from "./diff-comments";
 import { useUnfinishedCommentsStore } from "./unfinished-comments-store";
 
 interface DiffCommentFormProps {

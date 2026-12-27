@@ -9,7 +9,7 @@ source (`src/index.ts`), no build step.
 Nothing here imports the router, `react-dom` or the generated `api`. The
 pieces that need the browser or the app's own wiring (the shared session read,
 the better-auth client, `crpc`) stay in `apps/web/src/lib`. Depends on
-`@lunora/client`, `@lunora/react` and `@tanstack/react-query`; `react` is a
+`@lunora/client`, `@lunora/react`, `@tanstack/react-query` and `@neore/ai/utils`; `react` is a
 peer.
 
 Used by `apps/web` (`crpc`, the router, chat hooks) and `apps/mobile`
@@ -34,6 +34,9 @@ Everything is re-exported from the package root, `@neore/client-runtime`:
 | `lunora-helpers`     | `runLunoraAction`, `useAction`, `useLunoraAuth`, `createLunoraQueryOptions`, `createLunoraActionQueryOptions`                                                   |
 | `query-client`       | `createQueryClient`, `hydrationConfig`: deterministic client errors are never retried, auth errors get two attempts                                             |
 | `auth-errors`        | `isAuthError`                                                                                                                                                   |
+| `patch-lines` | `classifyPatch`, `splitPatchFiles`: the lines of a coding agent's patch, sorted into what they are, and by file |
+| `diff-comments` | `parsePatchFiles`, `rangeOf`, `sameHunk`, `describeRange`, `composeDiffComments` and its limits: comments on an agent's diff, and the one message that carries them |
+| `parse-diff-comments` | `parseDiffComments`, `draftFromSent`: the way back from that message to its comments |
 | `pull-request-diff` | `numberDiffLines`, `parseDiffLines`, `diffLineTarget`: a patch as numbered lines, and which line and side a comment on one goes to |
 | `pull-request-review` | `lineKey`, `threadLineKey`, `groupByLine`, `unplacedThreads`, `VERDICT_CAPABILITIES`, `isApprovalFromEarlier`, `countViewed`: placing review comments on a diff |
 | `pull-request-writes` | `methodToUse`, `isPreHostRefusal`, `isValidationRefusal`: which merge method to offer, and which thrown errors prove nothing reached the Git host |

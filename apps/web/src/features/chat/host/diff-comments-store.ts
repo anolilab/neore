@@ -5,12 +5,9 @@
  * and moving between chats, not a reload, and the server never sees them until they are sent as one message.
  */
 
+import type { DiffComment } from "@neore/client-runtime";
+import { MAX_DRAFT_COMMENTS } from "@neore/client-runtime";
 import { create } from "zustand";
-
-import type { DiffComment } from "./diff-comments";
-
-/** The most comments one thread's draft holds; the message could not carry more anyway. */
-export const MAX_DRAFT_COMMENTS = 30;
 
 const NONE: ReadonlyArray<DiffComment> = [];
 

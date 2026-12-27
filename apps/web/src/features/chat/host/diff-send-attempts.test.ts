@@ -1,6 +1,6 @@
+import type { DiffComment } from "@neore/client-runtime";
 import { beforeEach, describe, expect, it } from "vitest";
 
-import type { DiffComment } from "./diff-comments";
 import { finishSendAttempt, requestIdForAttempt } from "./diff-send-attempts";
 
 const comment = (id: string): DiffComment => {
