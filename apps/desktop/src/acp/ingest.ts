@@ -1550,12 +1550,12 @@ export class HostPoster implements SessionObserver {
                 return;
             }
 
-            this.owed.adopt([...found.sessions, ...found.turns.map(({ sessionId }) => {
-                    return { end: "app_stopped" as const, sessionId };
-                }),
-            ]);
+            const stopped = found.turns.map(({ sessionId }) => {
+                return { end: "app_stopped" as const, sessionId };
+            });
             const known = new Set(this.unrecovered.map(({ turnId }) => turnId));
 
+            this.owed.adopt([...found.sessions, ...stopped]);
             this.unrecovered = [...this.unrecovered, ...found.turns.filter(({ turnId }) => !known.has(turnId))];
         }
 

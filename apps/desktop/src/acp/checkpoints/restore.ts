@@ -471,7 +471,6 @@ export const interruptedJournals = async (store: CheckpointStore): Promise<Journ
 /** The ids of journals that are there and cannot be read: any of them may be a restore that did not finish, so none may be taken for "no restore is open". */
 export const unreadableJournals = async (store: CheckpointStore): Promise<string[]> => {
     const found: string[] = [];
-
     const ids = await store.journals();
 
     for (const id of ids) {
