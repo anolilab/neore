@@ -8,5 +8,5 @@ export interface DictationSettingsWindowApi {
     /** A download or deletion ended; the handler gets a sentence for the status line. Returns the unsubscribe function. */
     onChanged: (handler: (message: string | undefined) => void) => () => void;
     remove: (id: string) => Promise<SettingsView>;
-    update: (update: { enabled?: boolean; language?: Language; model?: string }) => Promise<SettingsView>;
+    update: (update: { enabled?: boolean; language?: Language; model?: string; words?: string[] }) => Promise<SettingsView>;
 }

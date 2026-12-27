@@ -28,7 +28,7 @@ import { createModelStore } from "./model-store.js";
 import type { PermissionPolicy } from "./permissions.js";
 import { createPermissionPolicy, isDictationAsset, microphoneAllowed as osAllowsMicrophone, microphoneSettingsPath } from "./permissions.js";
 import type { HelperCommand, Recognizer } from "./recognizer.js";
-import { startRecognizer } from "./recognizer.js";
+import { startRecognizer, sweepPromptFiles } from "./recognizer.js";
 import { createSettingsStore } from "./settings.js";
 import { createSettingsApi } from "./settings-api.js";
 import { createSettingsWindow } from "./settings-window.js";
@@ -398,7 +398,9 @@ export const createDictation = (options: DictationOptions): Dictation => {
             openWindow,
             startRecognizer: (modelPath) => {
                 // The folder is ours and empty: if the helper ever wrote a file, this is where it would land.
-                const started = startRecognizer({ cwd: dictationFolder, helper: helper(), language: settings.get().language, modelPath });
+                // The person's own words are read now, so a change applies to the next dictation. They go to the helper in a private file, never on its command line.
+                const { language, words } = settings.get();
+                const started = startRecognizer({ cwd: dictationFolder, helper: helper(), language, modelPath, words });
 
                 recognizer = started;
 
@@ -440,6 +442,7 @@ export const createDictation = (options: DictationOptions): Dictation => {
         void (async () => {
             try {
                 await mkdir(dictationFolder, { mode: 0o700, recursive: true });
+                sweepPromptFiles(dictationFolder);
                 await models.sweepPartials();
             } catch (error) {
                 options.log(`dictation: could not prepare its folder: ${String(error)}`);

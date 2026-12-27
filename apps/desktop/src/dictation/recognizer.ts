@@ -1,9 +1,12 @@
 import type { ChildProcess, SpawnOptions } from "node:child_process";
 import { spawn as nodeSpawn } from "node:child_process";
+import { randomBytes } from "node:crypto";
+import { readdirSync, rmSync, writeFileSync } from "node:fs";
+import path from "node:path";
 
 import { SAMPLE_RATE } from "./channels.js";
 import type { Language } from "./settings.js";
-import { isLanguage } from "./settings.js";
+import { isLanguage, normalizeWords } from "./settings.js";
 import { wavBytes } from "./wav.js";
 
 /** Waiting for text after the audio is in: model load is mostly done by then, so this covers only the decode. */
@@ -61,7 +64,31 @@ export interface RecognizerOptions {
     modelPath: string;
     spawn?: (command: string, args: ReadonlyArray<string>, options: SpawnOptions) => ChildProcess;
     timeoutMs?: number;
+
+    /**
+     * The person's own words, which the helper is primed with (its initial prompt). They never reach its command line, which other accounts
+     * on the computer can read: they go in a response file in `cwd`, which must be a private folder, removed when the helper has ended.
+     * Cleaned again here (`normalizeWords`), since the text ends up in the helper's input.
+     */
+    words?: ReadonlyArray<string>;
 }
+
+/** A response file the helper reads its arguments from (`@name`): one argument per line. Its name is random; `sweepPromptFiles` removes leftovers. */
+const LINE_BREAK_ANYWHERE = /[\n\r]/u;
+const PROMPT_FILE = /^prompt-[0-9a-f]{32}\.args$/u;
+
+/** Removes the response files an earlier run left behind (the app was killed while a helper was running). */
+export const sweepPromptFiles = (directory: string): void => {
+    try {
+        for (const name of readdirSync(directory)) {
+            if (PROMPT_FILE.test(name)) {
+                rmSync(path.join(directory, name), { force: true });
+            }
+        }
+    } catch {
+        // No folder yet, or not readable: there is nothing of ours to remove.
+    }
+};
 
 /** The timestamps the helper prints before each segment. */
 const TIMESTAMP = /^\[\d+:\d{2}:\d{2}\.\d{3} --> \d+:\d{2}:\d{2}\.\d{3}\]\s*/u;
@@ -86,6 +113,30 @@ export const parseTranscript = (output: string): Transcript => {
         .filter((line) => line !== "" && !ANNOTATION.test(line));
 
     return { segments, text: segments.join(" ") };
+};
+
+/**
+ * Writes the arguments to a new owner-only file in `cwd` and returns its name (relative to `cwd`, which the helper runs in: a path with
+ * non-ASCII letters in a profile folder would not open on Windows). The helper reads a lone `@file` argument as its argument list, one
+ * per line, so a line break in any of them would split it: the words have none, and a model path with one is refused.
+ */
+const writePromptFile = (cwd: string, lines: ReadonlyArray<string>): { name: string; remove: () => void } => {
+    if (lines.some((line) => LINE_BREAK_ANYWHERE.test(line))) {
+        throw new RecognizerError("unavailable", "The speech engine could not be started");
+    }
+
+    const name = `prompt-${randomBytes(16).toString("hex")}.args`;
+    const file = path.join(cwd, name);
+
+    try {
+        writeFileSync(file, `${lines.join("\n")}\n`, { flag: "wx", mode: 0o600 });
+    } catch (error) {
+        rmSync(file, { force: true });
+
+        throw new RecognizerError("unavailable", "The speech engine could not be started", String((error as NodeJS.ErrnoException).code ?? "write failed"));
+    }
+
+    return { name, remove: () => rmSync(file, { force: true }) };
 };
 
 const helperEnvironment = (): NodeJS.ProcessEnv => {
@@ -113,13 +164,26 @@ export const startRecognizer = (options: RecognizerOptions): Recognizer => {
     const spawn = options.spawn ?? nodeSpawn;
     const timeoutMs = options.timeoutMs ?? TRANSCRIBE_TIMEOUT_MS;
     // `-l`: the default is English, which would turn other languages into English, so it is always given (`auto` detects).
-    const args = [...options.helper.args, "-m", options.modelPath, "-f", "-", ...OUTPUT_ARGUMENTS, "-np", "-l", options.language];
-    const child = spawn(options.helper.command, args, {
-        cwd: options.cwd,
-        env: helperEnvironment(),
-        stdio: ["pipe", "pipe", "pipe"],
-        windowsHide: true,
-    });
+    const helperArguments = ["-m", options.modelPath, "-f", "-", ...OUTPUT_ARGUMENTS, "-np", "-l", options.language];
+    const words = normalizeWords(options.words);
+    // Nothing is passed for an empty list. The prompt goes in with `--carry-initial-prompt` so that every 30 s window of a long dictation has it.
+    const promptFile = words.length === 0 ? undefined : writePromptFile(options.cwd, [...helperArguments, "--prompt", words.join(", "), "--carry-initial-prompt"]);
+    const args = [...options.helper.args, ...promptFile === undefined ? helperArguments : [`@${promptFile.name}`]];
+    let child: ChildProcess;
+
+    try {
+        child = spawn(options.helper.command, args, {
+            cwd: options.cwd,
+            env: helperEnvironment(),
+            stdio: ["pipe", "pipe", "pipe"],
+            windowsHide: true,
+        });
+    } catch (error) {
+        promptFile?.remove();
+
+        throw error;
+    }
+
     const stdout: Buffer[] = [];
     let stdoutBytes = 0;
     let stderrTail = "";
@@ -138,6 +202,7 @@ export const startRecognizer = (options: RecognizerOptions): Recognizer => {
         }
 
         ended = outcome;
+        promptFile?.remove();
 
         if (outcome !== "clean" && !transcribing) {
             for (const listener of earlyExitListeners) {
@@ -165,6 +230,11 @@ export const startRecognizer = (options: RecognizerOptions): Recognizer => {
         stdout.push(chunk);
     });
     child.stderr?.on("data", (chunk: Buffer) => {
+        // With the person's words in use the helper's own text is not kept: it can print them back (its usage text shows the prompt).
+        if (promptFile !== undefined) {
+            return;
+        }
+
         stderrTail = (stderrTail + chunk.toString("utf8")).slice(-STDERR_TAIL_BYTES);
     });
     child.once("error", (error: NodeJS.ErrnoException) => {

@@ -1,14 +1,16 @@
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readdir, rm, stat, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { parseTranscript, RecognizerError, startRecognizer } from "./recognizer.js";
+import { parseTranscript, RecognizerError, startRecognizer, sweepPromptFiles } from "./recognizer.js";
 
 const FAKE = fileURLToPath(new URL("../../e2e/fixtures/fake-whisper-cli.mjs", import.meta.url));
 const helper = { args: [FAKE], command: process.execPath };
+const PROMPT_FILE_NAME = /^prompt-[0-9a-f]{32}\.args$/u;
+const PROMPT_PREFIX = /^prompt-/u;
 const pcm = (samples: number): Buffer => Buffer.alloc(samples * 2, 1);
 
 /**
@@ -208,5 +210,152 @@ describe("startRecognizer", () => {
         recognizer.kill();
         // Ended by our own handle, Windows may or may not report a signal; both are an error.
         await expect(recognizer.transcribe(pcm(100))).rejects.toMatchObject({ code: process.platform === "win32" ? expect.stringMatching(ENDED) : "crashed" });
+    });
+
+    describe("the person's own words", () => {
+        const spawned = async (options: { model?: string; words?: ReadonlyArray<string> }) => {
+            const seen: string[] = [];
+            const { spawn } = await import("node:child_process");
+            const recognizer = startRecognizer({
+                cwd: directory,
+                helper,
+                language: "de",
+                modelPath: options.model ?? model,
+                spawn: (command, args, spawnOptions) => {
+                    seen.push(...args);
+
+                    return spawn(command, args, spawnOptions);
+                },
+                words: options.words,
+            });
+
+            return { recognizer, seen };
+        };
+
+        it("passes nothing for an empty list: the helper gets the same arguments as before and no file is made", async () => {
+            const { recognizer, seen } = await spawned({ words: [] });
+
+            await recognizer.transcribe(pcm(100));
+            expect(seen.slice(seen.indexOf("-m"))).toStrictEqual(["-m", model, "-f", "-", "-of", "unused", "-np", "-l", "de"]);
+            expect(seen).not.toContain("--prompt");
+            expect(await readdir(directory)).not.toContainEqual(expect.stringMatching(PROMPT_PREFIX));
+        });
+
+        it("primes the helper with the words, and keeps every one of them off its command line", async () => {
+            const { recognizer, seen } = await spawned({ words: ["Neore", "Lunora Chat", "Zoë"] });
+            const result = await recognizer.transcribe(pcm(100));
+
+            expect(result.text).toContain("Prompt: Neore, Lunora Chat, Zoë (carried)");
+            // The command line other accounts can read holds the script and one argument, the name of a file: no words, no model path.
+            expect(seen).toHaveLength(2);
+            expect(seen[1]?.slice(1)).toMatch(PROMPT_FILE_NAME);
+        });
+
+        it("writes the file for the owner alone and removes it once the helper has ended", async () => {
+            const { recognizer, seen } = await spawned({ words: ["Neore"] });
+            const name = seen.find((argument) => argument.startsWith("@"))?.slice(1) ?? "";
+
+            expect(name).toMatch(PROMPT_FILE_NAME);
+
+            if (process.platform !== "win32") {
+                expect((await stat(path.join(directory, name))).mode % 0o1000).toBe(0o600);
+            }
+
+            await recognizer.transcribe(pcm(100));
+            await recognizer.exited();
+            expect(await readdir(directory)).not.toContain(name);
+        });
+
+        it("removes the file when the helper is killed or cannot be started", async () => {
+            const killed = await spawned({ words: ["Neore"] });
+
+            killed.recognizer.kill();
+            await killed.recognizer.exited();
+
+            const missing = startRecognizer({ cwd: directory, helper: { args: [], command: path.join(directory, "no-such-helper") }, language: "auto", modelPath: model, words: ["Neore"] });
+
+            await missing.exited();
+            expect((await readdir(directory)).filter((name) => name.startsWith("prompt-"))).toStrictEqual([]);
+
+            expect(() =>
+                startRecognizer({
+                    cwd: directory,
+                    helper,
+                    language: "auto",
+                    modelPath: model,
+                    spawn: () => {
+                        throw new Error("no process");
+                    },
+                    words: ["Neore"],
+                }),
+            ).toThrow("no process");
+            expect((await readdir(directory)).filter((name) => name.startsWith("prompt-"))).toStrictEqual([]);
+        });
+
+        it("cleans the words again before they reach the helper", async () => {
+            const { recognizer } = await spawned({ words: ["a\nb", `${"x".repeat(500)}`, "a", "--prompt"] });
+            const result = await recognizer.transcribe(pcm(100));
+
+            expect(result.text).toContain("Prompt: a, b, --prompt (carried)");
+        });
+
+        it("refuses a model path that would split the argument file", async () => {
+            expect(() => startRecognizer({ cwd: directory, helper, language: "auto", modelPath: `${model}\n-l\nxx`, words: ["Neore"] })).toThrow(RecognizerError);
+            expect((await readdir(directory)).filter((name) => name.startsWith("prompt-"))).toStrictEqual([]);
+        });
+
+        it("does not keep the helper's own text for the log, since its usage text prints the prompt back", async () => {
+            await writeFile(model, "usage");
+
+            let failure: unknown;
+
+            try {
+                await startRecognizer({ cwd: directory, helper, language: "auto", modelPath: model, words: ["Neore"] }).transcribe(pcm(100));
+            } catch (error) {
+                failure = error;
+            }
+
+            expect(failure).toBeInstanceOf(RecognizerError);
+            expect((failure as RecognizerError).code).toBe("failed");
+            expect((failure as RecognizerError).detail).not.toContain("Neore");
+            expect((failure as RecognizerError).detail).toContain("exit 2");
+        });
+
+        it("still keeps the helper's text for the log when there are no words", async () => {
+            await writeFile(model, "usage");
+
+            await expect(startRecognizer({ cwd: directory, helper, language: "auto", modelPath: model }).transcribe(pcm(100))).rejects.toMatchObject({ detail: expect.stringContaining("usage: fake-whisper-cli") });
+        });
+
+        it("reports a folder it cannot write in as unavailable, and never starts the helper", async () => {
+            let started = false;
+
+            expect(() =>
+                startRecognizer({
+                    cwd: path.join(directory, "missing-folder"),
+                    helper,
+                    language: "auto",
+                    modelPath: model,
+                    spawn: () => {
+                        started = true;
+
+                        throw new Error("must not be started");
+                    },
+                    words: ["Neore"],
+                }),
+            ).toThrow(RecognizerError);
+            expect(started).toBe(false);
+        });
+
+        it("sweeps argument files an earlier run left behind and nothing else", async () => {
+            const stale = `prompt-${"a".repeat(32)}.args`;
+
+            await writeFile(path.join(directory, stale), "-m\n");
+            await writeFile(path.join(directory, "prompt-notes.args"), "keep");
+            await writeFile(path.join(directory, "settings.json"), "{}");
+            sweepPromptFiles(directory);
+            sweepPromptFiles(path.join(directory, "missing-folder"));
+            expect((await readdir(directory)).filter((name) => name !== "model.bin").toSorted((a, b) => a.localeCompare(b))).toStrictEqual(["prompt-notes.args", "settings.json"]);
+        });
     });
 });

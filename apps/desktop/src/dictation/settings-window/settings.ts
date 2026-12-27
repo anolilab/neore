@@ -1,5 +1,5 @@
 /**
- * The dictation settings page: the opt-in switch, the speech model and its download or deletion, and the language. It reaches the
+ * The dictation settings page: the opt-in switch, the speech model and its download or deletion, the language and the person's own words. It reaches the
  * main process only through `window.neoreDictationSettings`, and renders with `textContent` alone.
  */
 import type { ModelView, SettingsView } from "../settings-api";
@@ -19,8 +19,11 @@ const $ = <Found extends HTMLElement>(id: string): Found => {
 
 const enabled = $<HTMLInputElement>("enabled");
 const language = $<HTMLSelectElement>("language");
+const words = $<HTMLTextAreaElement>("words");
 const status = $("status");
 const list = $("model-list");
+
+const WORD_SEPARATORS = /[\n\r,]+/u;
 
 const IPC_PREFIX = /^Error invoking remote method '[^']*': (?:\w*Error: )?/u;
 const SETTINGS_PREFIX = /^dictation settings: /u;
@@ -140,6 +143,14 @@ const render = (view: SettingsView): void => {
     language.value = view.language;
     language.disabled = !view.available;
 
+    // The box keeps what is being typed: a model download that ends while the person is in it must not replace their text.
+    if (document.activeElement !== words) {
+        words.value = view.words.join("\n");
+    }
+
+    words.disabled = !view.available;
+    $("words-limits").textContent = `Up to ${view.wordLimits.count} words, each up to ${view.wordLimits.length} letters, and ${view.wordLimits.total} letters in all.`;
+
     for (const model of view.models) {
         if (!rows.has(model.id)) {
             buildRow(model);
@@ -166,6 +177,29 @@ const render = (view: SettingsView): void => {
     }
 };
 
+words.addEventListener("change", () => {
+    const entered = new Set(words.value.split(WORD_SEPARATORS).map((word) => word.trim()).filter((word) => word !== ""));
+    let notice: string | undefined;
+
+    void (async () => {
+        await run(async () => {
+        await api.update({ words: words.value.split(WORD_SEPARATORS) });
+
+        const view = await api.get();
+
+        // Words the limits cut are said so, instead of vanishing: the box shows the list that is used.
+        if (view.words.length < entered.size) {
+            notice = `Kept ${view.words.length} of ${entered.size} words. The rest were too long, repeated or over the limit.`;
+        }
+
+        return view;
+        });
+
+        if (notice !== undefined) {
+            show(notice);
+        }
+    })();
+});
 enabled.addEventListener("change", () => {
     void change({ enabled: enabled.checked });
 });

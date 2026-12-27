@@ -18,3 +18,27 @@ The rules are summarized in `apps/desktop/AGENTS.md`; this is the detail and the
   hashed while streaming, renamed into place only on a match. **`getUserMedia` with `--use-fake-device-for-media-stream`
   hangs in a sandboxed shell and on a Mac without a usable audio service**, so the e2e feeds audio through the page's own
   preload bridge; `NEORE_E2E_MICROPHONE=1` uses the (fake) microphone, and `NEORE_WHISPER_CLI` / `_MODEL` / `_CLIP` run a real recogniser.
+
+**Your words** (`settings.ts#normalizeWords`, the `words` field): a short list of names and terms (product names, people, functions) the
+  recogniser is primed with so it spells them right. They are whisper.cpp's initial prompt, `--prompt "a, b, c"`, with
+  `--carry-initial-prompt` so every 30 s window of a long dictation has it. Rules:
+  - **Local only.** They live in `settings.json` (0600, in the 0700 dictation folder) and nowhere else: not on the backend, in a log,
+    analytics or a crash report. The site page cannot read or change them, as it cannot read any dictation setting: the settings channels
+    answer the local settings window's own top frame alone (`isOwnFrame`), and the site's preload has no dictation call. Only that window edits
+    them (`words` is the fourth field of `parseUpdate`), and `SettingsView.words` goes back to that window alone.
+  - **Bounded, and the stored list is the used list.** At most 50 words of at most 40 letters, and at most 400 letters as the prompt (`, `
+    between words); commas and line breaks separate words, control characters become spaces, repeats and overlong words are dropped, and a
+    value that is not a list of strings is an empty list (its own fallback in `parseSettings`: it never changes `enabled` or another field). The
+    window says when the limits cut something. whisper.cpp keeps only the last `n_text_ctx / 2` (224) tokens of an over-long prompt, so a word list
+    in a script that needs many tokens per letter is cut by the engine, not refused.
+  - **Not on the command line.** Other accounts on the computer can read a process's arguments, so the words must not be in them. The pinned
+    helper reads a LONE `@file` argument as its argument list, one argument per line (`examples/cli/cli.cpp`, "response file"), so with words the
+    recogniser writes every helper argument, `--prompt` included, to `prompt-<32 hex>.args` in its `cwd` (the private dictation folder; `wx`,
+    mode 0600) and starts the helper with that one argument. The name is relative to `cwd` on purpose: the helper opens it with a narrow-character
+    path, which a profile folder with non-ASCII letters would break on Windows. The file is removed when the helper ends (exit, kill, failed start),
+    and `sweepPromptFiles` removes leftovers at start-up (the app was killed while a helper ran). An empty list passes nothing and writes nothing.
+    The file's lines are one argument each, so a line break in the model path is refused.
+  - **The helper's stderr is not kept while words are in use.** On a bad argument the helper's usage text prints the prompt back, and
+    `RecognizerError.detail` goes to the log, so `detail` is the exit code or signal alone.
+  - Not verified against a real helper on every OS: `fake-whisper-cli.mjs` reads a lone `@file` the way the pinned source does, and
+    the `real-helper` test (`NEORE_WHISPER_CLI`) does not set words.

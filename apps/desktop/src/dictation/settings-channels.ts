@@ -9,7 +9,7 @@ export const SETTINGS_CHANNEL = {
     get: "neore:dictation-settings:get",
     /** Page → main: delete a model's file. The argument is a model id. */
     remove: "neore:dictation-settings:remove",
-    /** Page → main: change the switch, the model or the language. */
+    /** Page → main: change the switch, the model, the language or the person's own words. */
     update: "neore:dictation-settings:update",
 } as const;
 
