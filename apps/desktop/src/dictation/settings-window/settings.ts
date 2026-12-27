@@ -3,6 +3,7 @@
  * main process only through `window.neoreDictationSettings`, and renders with `textContent` alone.
  */
 import type { ModelView, SettingsView } from "../settings-api";
+import { splitWords } from "../words";
 import type { DictationSettingsWindowApi } from "./api";
 
 const api = (globalThis as unknown as { neoreDictationSettings: DictationSettingsWindowApi }).neoreDictationSettings;
@@ -23,7 +24,8 @@ const words = $<HTMLTextAreaElement>("words");
 const status = $("status");
 const list = $("model-list");
 
-const WORD_SEPARATORS = /[\n\r,]+/u;
+/** How long after the last key the words are saved, so a window closed while the cursor is still in the box has them saved. */
+const WORDS_SAVE_DELAY_MS = 600;
 
 const IPC_PREFIX = /^Error invoking remote method '[^']*': (?:\w*Error: )?/u;
 const SETTINGS_PREFIX = /^dictation settings: /u;
@@ -149,7 +151,7 @@ const render = (view: SettingsView): void => {
     }
 
     words.disabled = !view.available;
-    $("words-limits").textContent = `Up to ${view.wordLimits.count} words, each up to ${view.wordLimits.length} letters, and ${view.wordLimits.total} letters in all.`;
+    $("words-limits").textContent = `Up to ${view.wordLimits.count} words, each up to ${view.wordLimits.length} characters, and ${view.wordLimits.total} characters in all.`;
 
     for (const model of view.models) {
         if (!rows.has(model.id)) {
@@ -177,19 +179,30 @@ const render = (view: SettingsView): void => {
     }
 };
 
-words.addEventListener("change", () => {
-    const entered = new Set(words.value.split(WORD_SEPARATORS).map((word) => word.trim()).filter((word) => word !== ""));
+const wordsSave: { timer: ReturnType<typeof setTimeout> | undefined; unsaved: boolean } = { timer: undefined, unsaved: false };
+
+const saveWords = (): void => {
+    clearTimeout(wordsSave.timer);
+
+    if (!wordsSave.unsaved) {
+        return;
+    }
+
+    wordsSave.unsaved = false;
+
+    const typed = [words.value];
+    const entered = splitWords(typed).length;
     let notice: string | undefined;
 
     void (async () => {
         await run(async () => {
-            await api.update({ words: words.value.split(WORD_SEPARATORS) });
+            await api.update({ words: typed });
 
             const view = await api.get();
 
-            // Words the limits cut are said so, instead of vanishing: the box shows the list that is used.
-            if (view.words.length < entered.size) {
-                notice = `Kept ${view.words.length} of ${entered.size} words. The rest were too long, repeated or over the limit.`;
+            // Words the limits cut are said so, instead of vanishing: the box shows the list that is used once the person leaves it.
+            if (view.words.length < entered) {
+                notice = `Kept ${view.words.length} of ${entered} words. The rest were too long or over the limit.`;
             }
 
             return view;
@@ -199,8 +212,15 @@ words.addEventListener("change", () => {
             show(notice);
         }
     })();
-});
+};
 
+words.addEventListener("input", () => {
+    wordsSave.unsaved = true;
+    clearTimeout(wordsSave.timer);
+    wordsSave.timer = setTimeout(saveWords, WORDS_SAVE_DELAY_MS);
+});
+words.addEventListener("change", saveWords);
+window.addEventListener("pagehide", saveWords);
 enabled.addEventListener("change", () => {
     void change({ enabled: enabled.checked });
 });

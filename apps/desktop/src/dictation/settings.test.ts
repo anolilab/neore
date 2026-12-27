@@ -4,7 +4,8 @@ import path from "node:path";
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { createSettingsStore, DEFAULT_SETTINGS, LANGUAGES, MAX_PROMPT_LENGTH, MAX_WORD_LENGTH, MAX_WORDS, normalizeWords, parseSettings, parseUpdate } from "./settings.js";
+import { createSettingsStore, DEFAULT_SETTINGS, LANGUAGES, parseSettings, parseUpdate } from "./settings.js";
+import { MAX_PROMPT_LENGTH, MAX_WORD_LENGTH, MAX_WORDS, normalizeWords, splitWords } from "./words.js";
 
 const SEPARATORS_AND_CONTROLS = /[\p{Cc}\u{2028}\u{2029}]/u;
 const KNOWN = new Set(["large-v3-turbo-q5_0", "small"]);
@@ -93,6 +94,23 @@ describe("normalizeWords", () => {
         expect(words.join(", ").length).toBeLessThanOrEqual(MAX_PROMPT_LENGTH);
         expect(words.length).toBeLessThan(MAX_WORDS);
         expect(words.length).toBeGreaterThan(0);
+    });
+
+    it("counts the total in characters like the word length, not in UTF-16 units", () => {
+        const emoji = "😀".repeat(MAX_WORD_LENGTH);
+        const words = normalizeWords(Array.from({ length: 12 }, (_, index) => `${String(index).padStart(2, "0")}${emoji.slice(0, -2 * 2)}`));
+
+        expect([...words.join(", ")].length).toBeLessThanOrEqual(MAX_PROMPT_LENGTH);
+        expect(words.length).toBeGreaterThan(5);
+    });
+});
+
+describe("splitWords", () => {
+    it("is the words before any limit, so a window can tell what a limit cut", () => {
+        const long = "x".repeat(MAX_WORD_LENGTH + 1);
+
+        expect(splitWords(["a,  b\nc  d", long, "a"])).toStrictEqual(["a", "b", "c d", long]);
+        expect(normalizeWords(["a,  b\nc  d", long, "a"])).toStrictEqual(["a", "b", "c d"]);
     });
 });
 

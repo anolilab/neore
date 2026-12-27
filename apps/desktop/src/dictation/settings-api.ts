@@ -2,7 +2,8 @@ import type { OfferedModel } from "./catalog.js";
 import type { ModelStore } from "./model-store.js";
 import { ModelError } from "./model-store.js";
 import type { DictationSettings, Language, SettingsStore } from "./settings.js";
-import { LANGUAGES, MAX_PROMPT_LENGTH, MAX_WORD_LENGTH, MAX_WORDS, parseUpdate } from "./settings.js";
+import { LANGUAGES, parseUpdate } from "./settings.js";
+import { MAX_PROMPT_LENGTH, MAX_WORD_LENGTH, MAX_WORDS } from "./words.js";
 
 const LANGUAGE_LABELS: Record<Language, string> = {
     auto: "Detect the language",

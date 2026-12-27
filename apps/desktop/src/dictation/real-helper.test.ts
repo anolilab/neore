@@ -28,6 +28,7 @@ import { startRecognizer } from "./recognizer.js";
  * A retry keeps the 1.5x budget meaningful (the rejected Windows arm64 build took 4.3x every time); raising it past 3.6x would not.
  */
 const BUDGET = 1.5;
+const SPOKEN_WORDS = /neore|lunora|zoë/u;
 
 const cli = process.env.NEORE_WHISPER_CLI;
 const clip = process.env.NEORE_WHISPER_CLIP;
@@ -87,5 +88,12 @@ describe.runIf(cli !== undefined && clip !== undefined && models.length > 0)("th
         await recognizer.exited();
         expect(text.toLowerCase()).toContain(process.env.NEORE_WHISPER_EXPECT ?? "");
         expect(await readdir(directory)).toStrictEqual([]);
+    });
+
+    it.each(models.slice(0, 1))("does not put the person's words in the text of a silent clip with %s", { timeout: 300_000 }, async (_name, modelPath) => {
+        const silence = Buffer.alloc(SAMPLE_RATE * 2);
+        const { text } = await startRecognizer({ cwd: directory, helper: { args: [], command: cli as string }, language: "en", modelPath, words: ["Neore", "Lunora", "Zoë"] }).transcribe(silence);
+
+        expect(text.toLowerCase()).not.toMatch(SPOKEN_WORDS);
     });
 });

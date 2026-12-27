@@ -4,6 +4,7 @@
 // The helper's environment is allowlisted, so its behaviour comes from the model file's text instead:
 //   "blank" → prints only a silence annotation
 //   "die"   → kills itself once the audio has arrived
+//   "echo"  → says the prompt back as its only segment, as the real one can on silence
 //   "usage" → prints its arguments to stderr, as the real helper's usage text does, and exits with an error
 //   anything else → recognises
 // Like the real one, a lone `@file` argument is a list of arguments, one per line. With `--prompt` it adds one segment that
@@ -51,9 +52,11 @@ if (mode === "die") {
 
 const samples = (wav.length - 44) / 2;
 const prompt = args.includes("--prompt") ? valueOf("--prompt") : undefined;
-const promptSegment = prompt === undefined ? "" : `[00:00:02.000 --> 00:00:03.000]   Prompt: ${prompt}${args.includes("--carry-initial-prompt") ? " (carried)" : ""}\n`;
+const promptSegment = prompt === undefined ? "" : `[00:00:02.000 --> 00:00:03.000]   Prompt: ${prompt}\n`;
 
-if (mode === "blank") {
+if (mode === "echo") {
+    process.stdout.write(`\n[00:00:00.000 --> 00:00:30.000]   ${prompt ?? ""}\n`);
+} else if (mode === "blank") {
     process.stdout.write("\n[00:00:00.000 --> 00:00:30.000]   [BLANK_AUDIO]\n");
 } else {
     // What the real helper prints with `-of`: a leading blank line, and each segment behind its timestamps.

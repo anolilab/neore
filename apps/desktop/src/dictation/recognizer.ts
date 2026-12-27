@@ -6,8 +6,9 @@ import path from "node:path";
 
 import { SAMPLE_RATE } from "./channels.js";
 import type { Language } from "./settings.js";
-import { isLanguage, normalizeWords } from "./settings.js";
+import { isLanguage } from "./settings.js";
 import { wavBytes } from "./wav.js";
+import { normalizeWords, WORD_JOINER } from "./words.js";
 
 /** Waiting for text after the audio is in: model load is mostly done by then, so this covers only the decode. */
 const TRANSCRIBE_TIMEOUT_MS = 120_000;
@@ -77,12 +78,21 @@ const LINE_BREAK_ANYWHERE = /[\n\r]/u;
 /** A response file the helper reads its arguments from (`@name`): one argument per line. Its name is random; `sweepPromptFiles` removes leftovers. */
 const PROMPT_FILE = /^prompt-[0-9a-f]{32}\.args$/u;
 
+/** Removes a file, retrying where Windows holds it for a moment (a scanner), and never throws: a file left behind is swept at the next start. */
+const removeQuietly = (file: string): void => {
+    try {
+        rmSync(file, { force: true, maxRetries: 3, recursive: true });
+    } catch {
+        // Held by something else: `sweepPromptFiles` removes it at the next start.
+    }
+};
+
 /** Removes the response files an earlier run left behind (the app was killed while a helper was running). */
 export const sweepPromptFiles = (directory: string): void => {
     try {
         for (const name of readdirSync(directory)) {
             if (PROMPT_FILE.test(name)) {
-                rmSync(path.join(directory, name), { force: true });
+                removeQuietly(path.join(directory, name));
             }
         }
     } catch {
@@ -116,6 +126,17 @@ export const parseTranscript = (output: string): Transcript => {
 };
 
 /**
+ * The model's path relative to `cwd` when it lies inside it, else as it is. The helper checks that the model exists with the Windows
+ * code page, before it reads the path as UTF-8, so an absolute path under a profile folder with non-ASCII letters is "not found"; the
+ * model's own name is ASCII and the folder it runs in is `cwd`.
+ */
+const relativeModelPath = (cwd: string, modelPath: string): string => {
+    const relative = path.relative(cwd, modelPath);
+
+    return relative === "" || relative.startsWith("..") || path.isAbsolute(relative) ? modelPath : relative;
+};
+
+/**
  * Writes the arguments to a new owner-only file in `cwd` and returns its name (relative to `cwd`, which the helper runs in: a path with
  * non-ASCII letters in a profile folder would not open on Windows). The helper reads a lone `@file` argument as its argument list, one
  * per line, so a line break in any of them would split it: the words have none, and a model path with one is refused.
@@ -131,12 +152,23 @@ const writePromptFile = (cwd: string, lines: ReadonlyArray<string>): { name: str
     try {
         writeFileSync(file, `${lines.join("\n")}\n`, { flag: "wx", mode: 0o600 });
     } catch (error) {
-        rmSync(file, { force: true });
+        removeQuietly(file);
 
         throw new RecognizerError("unavailable", "The speech engine could not be started", String((error as NodeJS.ErrnoException).code ?? "write failed"));
     }
 
-    return { name, remove: () => rmSync(file, { force: true }) };
+    return { name, remove: () => removeQuietly(file) };
+};
+
+const NOT_LETTERS = /[^\p{L}\p{N}]+/gu;
+const spelled = (text: string): string => text.toLowerCase().replaceAll(NOT_LETTERS, " ").trim();
+
+/** Silence or a very short clip can make the engine say its own prompt back; a segment that is the person's words and nothing else is not speech. */
+const withoutPrompt = (transcript: Transcript, prompt: string): Transcript => {
+    const echo = spelled(prompt);
+    const segments = transcript.segments.filter((segment) => spelled(segment) !== echo);
+
+    return segments.length === transcript.segments.length ? transcript : { segments, text: segments.join(" ") };
 };
 
 const helperEnvironment = (): NodeJS.ProcessEnv => {
@@ -164,11 +196,12 @@ export const startRecognizer = (options: RecognizerOptions): Recognizer => {
     const spawn = options.spawn ?? nodeSpawn;
     const timeoutMs = options.timeoutMs ?? TRANSCRIBE_TIMEOUT_MS;
     // `-l`: the default is English, which would turn other languages into English, so it is always given (`auto` detects).
-    const helperArguments = ["-m", options.modelPath, "-f", "-", ...OUTPUT_ARGUMENTS, "-np", "-l", options.language];
+    const helperArguments = (modelPath: string): string[] => ["-m", modelPath, "-f", "-", ...OUTPUT_ARGUMENTS, "-np", "-l", options.language];
     const words = normalizeWords(options.words);
-    // Nothing is passed for an empty list. The prompt goes in with `--carry-initial-prompt` so that every 30 s window of a long dictation has it.
-    const promptFile = words.length === 0 ? undefined : writePromptFile(options.cwd, [...helperArguments, "--prompt", words.join(", "), "--carry-initial-prompt"]);
-    const args = [...options.helper.args, ...promptFile === undefined ? helperArguments : [`@${promptFile.name}`]];
+    const prompt = words.length === 0 ? undefined : words.join(WORD_JOINER);
+    // Nothing is passed for an empty list.
+    const promptFile = prompt === undefined ? undefined : writePromptFile(options.cwd, [...helperArguments(relativeModelPath(options.cwd, options.modelPath)), "--prompt", prompt]);
+    const args = [...options.helper.args, ...promptFile === undefined ? helperArguments(options.modelPath) : [`@${promptFile.name}`]];
     let child: ChildProcess;
 
     try {
@@ -202,7 +235,6 @@ export const startRecognizer = (options: RecognizerOptions): Recognizer => {
         }
 
         ended = outcome;
-        promptFile?.remove();
 
         if (outcome !== "clean" && !transcribing) {
             for (const listener of earlyExitListeners) {
@@ -213,6 +245,8 @@ export const startRecognizer = (options: RecognizerOptions): Recognizer => {
         for (const listener of endedListeners) {
             listener();
         }
+
+        promptFile?.remove();
     };
 
     // A killed helper makes the write to its stdin fail with EPIPE; unhandled, that would take the app down with it.
@@ -303,7 +337,9 @@ export const startRecognizer = (options: RecognizerOptions): Recognizer => {
             throw later;
         }
 
-        return parseTranscript(Buffer.concat(stdout).toString("utf8"));
+        const transcript = parseTranscript(Buffer.concat(stdout).toString("utf8"));
+
+        return prompt === undefined ? transcript : withoutPrompt(transcript, prompt);
     };
 
     return {

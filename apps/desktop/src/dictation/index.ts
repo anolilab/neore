@@ -442,7 +442,6 @@ export const createDictation = (options: DictationOptions): Dictation => {
         void (async () => {
             try {
                 await mkdir(dictationFolder, { mode: 0o700, recursive: true });
-                sweepPromptFiles(dictationFolder);
                 await models.sweepPartials();
             } catch (error) {
                 options.log(`dictation: could not prepare its folder: ${String(error)}`);
@@ -462,6 +461,8 @@ export const createDictation = (options: DictationOptions): Dictation => {
         }
 
         settingsWindow.register();
+        // Before the shortcut exists, so a dictation cannot be started and have its own argument file swept.
+        sweepPromptFiles(dictationFolder);
 
         if (unsupported !== undefined) {
             options.log(`dictation: unsupported on ${process.platform} ${process.arch}, so the shortcut is not registered`);

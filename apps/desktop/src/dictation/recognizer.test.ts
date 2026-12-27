@@ -1,3 +1,4 @@
+import { chmodSync, readFileSync } from "node:fs";
 import { mkdtemp, readdir, rm, stat, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -245,7 +246,7 @@ describe("startRecognizer", () => {
             const { recognizer, seen } = await spawned({ words: ["Neore", "Lunora Chat", "Zoë"] });
             const result = await recognizer.transcribe(pcm(100));
 
-            expect(result.text).toContain("Prompt: Neore, Lunora Chat, Zoë (carried)");
+            expect(result.text).toContain("Prompt: Neore, Lunora Chat, Zoë");
             // The command line other accounts can read holds the script and one argument, the name of a file: no words, no model path.
             expect(seen).toHaveLength(2);
             expect(seen[1]?.slice(1)).toMatch(PROMPT_FILE_NAME);
@@ -292,11 +293,81 @@ describe("startRecognizer", () => {
             expect((await readdir(directory)).filter((name) => name.startsWith("prompt-"))).toStrictEqual([]);
         });
 
+        it("tells the helper the model by its name inside its folder, and by its full path outside it", async () => {
+            const { spawn } = await import("node:child_process");
+            const files: string[][] = [];
+            const spy = (modelPath: string) =>
+                startRecognizer({
+                    cwd: directory,
+                    helper,
+                    language: "auto",
+                    modelPath,
+                    spawn: (command, args, options) => {
+                        const name = args.at(-1)?.slice(1) ?? "";
+
+                        files.push(readFileSync(path.join(directory, name), "utf8").split("\n"));
+
+                        return spawn(command, args, options);
+                    },
+                    words: ["Neore"],
+                });
+
+            await spy(model).transcribe(pcm(100));
+            await writeFile(path.join(os.tmpdir(), "neore-outside-model.bin"), "weights");
+            await spy(path.join(os.tmpdir(), "neore-outside-model.bin")).transcribe(pcm(100));
+            await rm(path.join(os.tmpdir(), "neore-outside-model.bin"), { force: true });
+
+            expect(files[0]?.slice(0, 2)).toStrictEqual(["-m", "model.bin"]);
+            expect(files[1]?.slice(0, 2)).toStrictEqual(["-m", path.join(os.tmpdir(), "neore-outside-model.bin")]);
+        });
+
+        it.skipIf(process.platform === "win32" || process.getuid?.() === 0)("still finishes when the argument file cannot be removed", async () => {
+            const { spawn } = await import("node:child_process");
+            const recognizer = startRecognizer({
+                cwd: directory,
+                helper,
+                language: "auto",
+                modelPath: model,
+                spawn: (command, args, options) => {
+                    chmodSync(directory, 0o500);
+
+                    return spawn(command, args, options);
+                },
+                words: ["Neore"],
+            });
+
+            try {
+                const { text } = await recognizer.transcribe(pcm(100));
+
+                await recognizer.exited();
+                expect(text).toContain("Hello");
+            } finally {
+                chmodSync(directory, 0o700);
+            }
+
+            // Left for the next start to sweep, which removes it.
+            sweepPromptFiles(directory);
+            expect((await readdir(directory)).filter((name) => name.startsWith("prompt-"))).toStrictEqual([]);
+        });
+
+        it("leaves out a segment that is only the person's words said back, and keeps real speech around it", async () => {
+            await writeFile(model, "echo");
+
+            const echoed = await startRecognizer({ cwd: directory, helper, language: "auto", modelPath: model, words: ["Neore", "Lunora Chat"] }).transcribe(pcm(100));
+
+            expect(echoed).toStrictEqual({ segments: [], text: "" });
+            await writeFile(model, "weights");
+
+            const spoken = await startRecognizer({ cwd: directory, helper, language: "auto", modelPath: model, words: ["Neore"] }).transcribe(pcm(100));
+
+            expect(spoken.segments).toContain("Hello from the fake recogniser, 100 samples.");
+        });
+
         it("cleans the words again before they reach the helper", async () => {
             const { recognizer } = await spawned({ words: ["a\nb", `${"x".repeat(500)}`, "a", "--prompt"] });
             const result = await recognizer.transcribe(pcm(100));
 
-            expect(result.text).toContain("Prompt: a, b, --prompt (carried)");
+            expect(result.text).toContain("Prompt: a, b, --prompt");
         });
 
         it("refuses a model path that would split the argument file", async () => {
