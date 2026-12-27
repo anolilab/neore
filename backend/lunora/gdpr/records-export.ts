@@ -8,11 +8,37 @@
  */
 
 /** Tables exported as records, in the order of the file. */
-export const RECORD_SECTIONS = ["systemPromptPresets", "threadVariables", "userVariableDefaults"] as const;
+export const RECORD_SECTIONS = [
+    "systemPromptPresets",
+    "threadVariables",
+    "userVariableDefaults",
+    "apiKeys",
+    "teamMemberships",
+    "organizationInvitations",
+    "signUpInvitations",
+    "pageInvitesSent",
+    "pageInvitesAccepted",
+] as const;
 
 export type RecordSection = (typeof RECORD_SECTIONS)[number];
 
 export const isRecordSection = (name: string): name is RecordSection => (RECORD_SECTIONS as ReadonlyArray<string>).includes(name);
+
+/**
+ * The fields of `row` named in `keys` that it has, and nothing else: an allow-list, so a column added to the table later never reaches the
+ * export until someone names it here.
+ */
+export const pickFields = <T extends object, K extends keyof T>(row: T, keys: ReadonlyArray<K>): Partial<Pick<T, K>> => {
+    const picked: Partial<Pick<T, K>> = {};
+
+    for (const key of keys) {
+        if (row[key] !== undefined) {
+            picked[key] = row[key];
+        }
+    }
+
+    return picked;
+};
 
 /** Where a run's section is stored: under the run's browser prefix, so the run's cleanup, the sweep of a dead run and account erasure delete it with the browser pages. */
 export const recordsExportKey = (prefix: string, section: RecordSection): string => `${prefix}records-${section}.json`;

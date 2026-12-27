@@ -55,6 +55,18 @@ msgstr "Generated"
 msgid "Group files by kind"
 msgstr "Group files by kind"
 
+#: src/features/develop/components/review-diff.tsx
+msgid "New file, line {number}"
+msgstr "New file, line {number}"
+
+#: src/features/develop/components/review-diff.tsx
+msgid "Old file, line {number}"
+msgstr "Old file, line {number}"
+
+#: src/features/develop/components/diff-toolbar.tsx
+msgid "Side by side, where there is room"
+msgstr "Side by side, where there is room"
+
 #: src/features/develop/components/files-tab.tsx
 msgid "Tests"
 msgstr "Tests"

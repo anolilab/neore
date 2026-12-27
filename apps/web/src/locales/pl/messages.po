@@ -56,6 +56,18 @@ msgstr "Wygenerowane"
 msgid "Group files by kind"
 msgstr "Grupuj pliki według rodzaju"
 
+#: src/features/develop/components/review-diff.tsx
+msgid "New file, line {number}"
+msgstr "Nowy plik, wiersz {number}"
+
+#: src/features/develop/components/review-diff.tsx
+msgid "Old file, line {number}"
+msgstr "Stary plik, wiersz {number}"
+
+#: src/features/develop/components/diff-toolbar.tsx
+msgid "Side by side, where there is room"
+msgstr "Obok siebie, gdy jest miejsce"
+
 #: src/features/develop/components/files-tab.tsx
 msgid "Tests"
 msgstr "Testy"

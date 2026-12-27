@@ -38,6 +38,16 @@
                 <p id="language-hint" class="muted">Choose the language you speak for the best result, or let the model detect it.</p>
             </div>
 
+            <div class="field">
+                <label for="words">Your words</label>
+                <textarea id="words" rows="6" maxlength="4000" spellcheck="false" autocomplete="off" aria-describedby="words-hint"></textarea>
+                <p id="words-hint" class="muted">
+                    Names and terms you say often, such as product names or people, one per line or separated by commas. The speech engine is told them
+                    so it spells them right. They stay on this computer: they are not sent anywhere and are not part of your account. Saved as you type.
+                    <span id="words-limits"></span>
+                </p>
+            </div>
+
             <p id="status" role="status" aria-live="polite"></p>
         </main>
     </body>

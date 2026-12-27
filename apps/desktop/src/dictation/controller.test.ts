@@ -328,6 +328,21 @@ describe("a failure", () => {
         expect(h.controller.state()).toBe("idle");
     });
 
+    it("shows the error and closes the window when the helper cannot be started", async () => {
+        const h = harness();
+
+        h.deps.startRecognizer.mockImplementation(() => {
+            throw new RecognizerError("unavailable", "The speech engine could not be started");
+        });
+
+        await speak(h);
+        await settled();
+
+        expect(h.notices).toStrictEqual(["Dictation: The speech engine could not be started"]);
+        expect(h.window.closed).toBe(1);
+        expect(h.controller.state()).toBe("idle");
+    });
+
     it("shows the error and uses nothing when the model fails its checksum", async () => {
         const h = harness();
 

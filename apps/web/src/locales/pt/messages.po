@@ -56,6 +56,18 @@ msgstr "Gerados"
 msgid "Group files by kind"
 msgstr "Agrupar arquivos por tipo"
 
+#: src/features/develop/components/review-diff.tsx
+msgid "New file, line {number}"
+msgstr "Arquivo novo, linha {number}"
+
+#: src/features/develop/components/review-diff.tsx
+msgid "Old file, line {number}"
+msgstr "Arquivo antigo, linha {number}"
+
+#: src/features/develop/components/diff-toolbar.tsx
+msgid "Side by side, where there is room"
+msgstr "Lado a lado, onde houver espaço"
+
 #: src/features/develop/components/files-tab.tsx
 msgid "Tests"
 msgstr "Testes"

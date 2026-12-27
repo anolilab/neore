@@ -1279,6 +1279,18 @@ const stoppedText = (reason: string, resetAt: number | undefined): string =>
 /** What a turn begins with: the person's words, or none when the agent began it itself. */
 const openerText = ({ own, user }: SessionSnapshot["turns"][number]): string => (own === true ? "The agent continued on its own" : `You: ${user}`);
 
+/** The person's words that went into the turn from the web or the phone: the agent's own reply's neighbours, not part of it. */
+const addedWordsNodes = (words: string): HTMLElement[] => {
+    const label = document.createElement("p");
+    const added = document.createElement("pre");
+
+    label.className = "muted";
+    label.textContent = "You added to the turn:";
+    added.textContent = words;
+
+    return [label, added];
+};
+
 const renderTranscript = (snapshot: SessionSnapshot): void => {
     const box = $("acp-transcript");
     const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 24;
@@ -1317,18 +1329,7 @@ const renderTranscript = (snapshot: SessionSnapshot): void => {
             nodes.push(reply);
         }
 
-        // The person's words that went into the turn from the web or the phone are the agent's own reply's neighbours, not part of it.
-        const addedWords = turn.added ?? [];
-
-        for (const words of addedWords) {
-            const label = document.createElement("p");
-            const added = document.createElement("pre");
-
-            label.className = "muted";
-            label.textContent = "You added to the turn:";
-            added.textContent = words;
-            nodes.push(label, added);
-        }
+        nodes.push(...(turn.added ?? []).flatMap((words) => addedWordsNodes(words)));
 
         if (turn.stopReason !== undefined && turn.stopReason !== "end_turn") {
             const note = document.createElement("p");
