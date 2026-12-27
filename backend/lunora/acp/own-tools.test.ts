@@ -3,6 +3,9 @@
  * reads only what the agent's owner may read from that chat, and the one tool that changes something (a pull request watch) asks every time. The harness is one database for every shard, so each refusal of another
  * account's data is proved by an explicit owner comparison, never by shard isolation.
  */
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
 import type { Id } from "../_generated/dataModel";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -767,8 +770,7 @@ describe("what can change something", () => {
     });
 
     it("reaches the dependencies that can start a watch from the one function that starts it, and from nowhere else in the file", async () => {
-        const { readFileSync } = await import("node:fs");
-        const source = readFileSync(new URL("own-tools.ts", import.meta.url), "utf8");
+        const source = readFileSync(join(import.meta.dirname, "own-tools.ts"), "utf8");
         const uses = [...source.matchAll(/\bagentDependenciesFor\(/gu)];
         const start = source.indexOf("const watchPullRequest = async");
         const end = source.indexOf("\n};\n", start);
