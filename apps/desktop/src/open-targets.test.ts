@@ -265,12 +265,15 @@ describe("the file manager and the browser in an AppImage", () => {
         expect(opener).toHaveBeenCalledTimes(2);
     });
 
-    /** `URL.parse` drops tabs and newlines and takes a backslash for a slash: what `xdg-open` reads line by line is the parsed address, never the raw text. */
+    /** `URL.parse` drops tabs and newlines and takes a backslash in a path for a slash; one it keeps is written `%5C`: `xdg-open` reads the parsed address, never the raw text. */
     it.each([
         ["a newline before a file: line", "https://x.com/\nfile:///etc/passwd", "https://x.com/file:///etc/passwd"],
         ["a tab", "https://x.com/\tpath", "https://x.com/path"],
         ["spaces around it", "  https://x.com/a  ", "https://x.com/a"],
         ["a backslash", String.raw`https://x.com\a`, "https://x.com/a"],
+        ["a written newline in the query", String.raw`https://x.com/?\nfile:///etc/passwd`, "https://x.com/?%5Cnfile:///etc/passwd"],
+        ["a written newline in the fragment", String.raw`https://x.com/#\nfile:///etc/passwd`, "https://x.com/#%5Cnfile:///etc/passwd"],
+        ["a written newline in a mail address", String.raw`mailto:a@b.c\nfile:///etc/passwd`, "mailto:a@b.c%5Cnfile:///etc/passwd"],
     ])("hands xdg-open the parsed address of %s, never the raw text", async (_name, raw, parsed) => {
         const opener = opening("opened");
 

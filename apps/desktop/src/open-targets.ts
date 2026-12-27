@@ -230,8 +230,9 @@ const XDG_OPEN_SCHEMES = new Set(["http:", "https:", "mailto:"]);
 /**
  * Opens an address in the system's browser or mail app the way `shell.openExternal` does, and throws when it did not open. In an AppImage on Linux an
  * `http:`, `https:` or `mailto:` address goes to `xdg-open`, which leaves `APPIMAGE` out, as the parsed address in one argument and never through a shell:
- * the text the caller checked can differ from what `xdg-open` reads (it takes a line that starts with `file:` for a path). Anything else, and a missing
- * `xdg-open`, is Electron's own.
+ * the text the caller checked can differ from what `xdg-open` reads (it takes a line that starts with `file:` for a path). A backslash left in a query,
+ * a fragment or a `mailto:` is written `%5C`, since the `echo` of some shells turns `\n` into a line. Anything else, and a missing `xdg-open`, is
+ * Electron's own.
  */
 export const openAddress = async (
     url: string,
@@ -241,7 +242,7 @@ export const openAddress = async (
     platform: NodeJS.Platform = process.platform,
 ): Promise<void> => {
     const parsed = viaXdgOpen(env, platform) ? URL.parse(url) : null;
-    const result = parsed !== null && XDG_OPEN_SCHEMES.has(parsed.protocol) ? await opener(parsed.href) : "missing";
+    const result = parsed !== null && XDG_OPEN_SCHEMES.has(parsed.protocol) ? await opener(parsed.href.replaceAll("\\", "%5C")) : "missing";
 
     if (result === "missing") {
         await openExternal(url);
