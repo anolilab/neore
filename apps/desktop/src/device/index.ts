@@ -1177,7 +1177,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
     };
 
     /**
-     * Deletes the file checkpoints of the folders a change withdrew, and of no other: an update of an agent takes its approvals as well, and a folder
+     * Deletes the file checkpoints of the folders that were in use before a change and are not after, and of no other: an update of an agent takes its approvals as well, and a folder
      * that waits to be approved again must not lose its copies when another one is approved first.
      */
     const dropWithdrawnStores = async (before: ReadonlySet<string>, after: ReadonlySet<string>): Promise<void> => {
@@ -2483,7 +2483,6 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         state.acp?.refuseUpdateWhileSigningOut(parsed);
 
         const viewBefore = JSON.parse(requireCore().acpView()) as AcpView;
-        const approvedBefore = approvedFolders(viewBefore);
         const view = JSON.parse(requireCore().acpUpdate(update)) as AcpView;
 
         stopUnapprovedCommits(view);
@@ -2503,13 +2502,10 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         await state.acp?.closeUnapproved(view);
         // The cleanup card lists only worktrees of approved folders: the window reads it again.
         send(state.local?.webContents, LOCAL_EVENT.acp);
-        await dropWithdrawnStores(approvedBefore, approvedFolders(view));
 
-        // A removed agent may have been the only one a folder waited for: the core then forgot that folder's worktrees. The copies of a folder that
-        // was approved or had a worktree before, and has neither now, go; those of a folder that never had either, or still has a worktree, stay.
-        if (op === "removeAgent") {
-            await dropWithdrawnStores(foldersInUse(viewBefore), foldersInUse(view));
-        }
+        // A folder that was approved or had a worktree before, and has neither now, loses its copies: a revoke, a removed agent. A folder an agent's
+        // update took the approval of, and that still has worktrees, waits to be approved again (the core keeps them), so its copies stay.
+        await dropWithdrawnStores(foldersInUse(viewBefore), foldersInUse(view));
 
         // The variables for every agent reach a server's agents as well, and the core drops their approvals the same way.
         await state.servers?.reviewApprovals();

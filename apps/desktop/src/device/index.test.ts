@@ -3760,8 +3760,9 @@ describe("the copies kept for file checkpoints", () => {
         const never = "aaaaaaaaaaaaaaaa";
         const withdrawn = "bbbbbbbbbbbbbbbb";
         const pruned = "cccccccccccccccc";
+        const held = "dddddddddddddddd";
 
-        make(approved, `${approved}-0a1b2c3d`, waiting, `${waiting}-0a1b2c3d`, never, withdrawn, pruned, `${pruned}-0a1b2c3d`);
+        make(approved, `${approved}-0a1b2c3d`, waiting, `${waiting}-0a1b2c3d`, never, withdrawn, pruned, `${pruned}-0a1b2c3d`, held, `${held}-0a1b2c3d`);
         await invoke(DEVICE_CHANNEL.openSettings, siteEvent());
 
         const consent = (folderId: string) => {
@@ -3771,14 +3772,15 @@ describe("the copies kept for file checkpoints", () => {
             return { branch: "b", containerDev: "1", containerIno: "2", createdAt: 1, folderId, id: "0a1b2c3d" };
         };
 
-        // `waiting` lost its approval to an agent's update earlier and only has its worktree; `pruned` loses that worktree with the agent.
+        // `waiting` lost its approval to an agent's update earlier and only has its worktree; `pruned` loses that worktree with the agent; `held` is
+        // approved for the removed agent and waits for another one after it: the core keeps its worktrees.
         core.acpView.mockReturnValue(
-            JSON.stringify({ agents: [], consents: [consent(approved), consent(withdrawn)], envNames: [], worktrees: [worktree(waiting), worktree(pruned)] }),
+            JSON.stringify({ agents: [], consents: [consent(approved), consent(withdrawn), consent(held)], envNames: [], worktrees: [worktree(waiting), worktree(pruned), worktree(held)] }),
         );
-        core.acpUpdate.mockReturnValueOnce(JSON.stringify({ agents: [], consents: [consent(approved)], envNames: [], worktrees: [worktree(waiting)] }));
+        core.acpUpdate.mockReturnValueOnce(JSON.stringify({ agents: [], consents: [consent(approved)], envNames: [], worktrees: [worktree(waiting), worktree(held)] }));
         await invoke(LOCAL_CHANNEL.acpUpdate, localEvent(), { key: "alpha", op: "removeAgent" });
 
-        expect(left()).toStrictEqual([approved, `${approved}-0a1b2c3d`, never, waiting, `${waiting}-0a1b2c3d`].toSorted((first, second) => first.localeCompare(second)));
+        expect(left()).toStrictEqual([approved, `${approved}-0a1b2c3d`, never, waiting, `${waiting}-0a1b2c3d`, held, `${held}-0a1b2c3d`].toSorted((first, second) => first.localeCompare(second)));
     });
 
     // A folder that cannot be listed is not an empty one: root can read anything, so there is nothing to refuse.

@@ -234,6 +234,31 @@ describe("a store over its size", () => {
         expect(off).not.toHaveBeenCalled();
     });
 
+    it("clears the locks that a stopped repack left, before the next repack starts", async () => {
+        const made = world({ limits: { bytes: 330_000, checkpoints: 100, ms: 30 * DAY } });
+        // A lock of git that does no harm to the steps between the two repacks: only the removal before the second one can clear it.
+        const lock = path.join(made.dataDirectory, "checkpoints", "f1", "git", "stale.lock");
+        const seen: boolean[] = [];
+
+        repacks.start = () => {
+            seen.push(existsSync(lock));
+            writeFileSync(lock, "");
+
+            return { done: Promise.resolve(true), stop: async () => {} };
+        };
+
+        for (const name of ["t1", "t2", "t3", "t4"]) {
+            // eslint-disable-next-line no-await-in-loop -- turns come one after the other
+            await turn(made, name, () => made.write("a.bin", randomBytes(100_000)));
+        }
+
+        await made.checkpoints.idle();
+
+        // The repack that follows a drop starts in the same pass as the one before it, so nothing else could have cleared the lock.
+        expect(seen.length).toBeGreaterThan(1);
+        expect(seen).toEqual(seen.map(() => false));
+    });
+
     it("keeps every checkpoint when the repack fails, and records no more", async () => {
         const off = vi.fn();
         const made = world({ limits: { bytes: 1, checkpoints: 100, ms: 30 * DAY }, onOverBudget: off });
