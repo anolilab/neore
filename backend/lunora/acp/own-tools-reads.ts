@@ -153,7 +153,7 @@ const readableChat = async (ctx: Reader, userId: string, scope: AgentScope, chat
 
 /** The chat's name for the agent: the start of the owner's first prompt. */
 const titleOf = (opening: string): { title: string; titleCut: boolean } => {
-    const { cut, text } = forMasking(opening.replaceAll(/\s+/gu, " "), CHAT_TITLE_MAX_CHARS);
+    const { cut, text } = forMasking(opening, CHAT_TITLE_MAX_CHARS);
 
     return { title: text, titleCut: cut };
 };

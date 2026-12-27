@@ -205,6 +205,10 @@ const readAccess = async (ctx: ShardContext, userId: string, threadId: string | 
 /** The person's terms masked first, then the text cut to its limit: the reads hand over a little more for this. */
 const masked = (mask: SensitiveTermMask | undefined, text: string, cut: boolean, max: number): string => finishCut(mask ? mask.mask(text) : text, cut, max);
 
+/** A title on one line, its whitespace squeezed only after masking: a term may itself hold a tab or two spaces. */
+const maskedTitle = (mask: SensitiveTermMask | undefined, title: string, cut: boolean): string =>
+    masked(mask, title, cut, CHAT_TITLE_MAX_CHARS).replaceAll(/\s+/gu, " ");
+
 const listChats = async (ctx: ShardContext, scope: CallScope, input: Record<string, unknown>): Promise<OwnAnswer> => {
     const cursor = optionalText(input.cursor, 1, MAX_LENGTH.cursor);
     const limit = optionalCount(input.limit, MAX_LISTED_CHATS);
@@ -237,7 +241,7 @@ const listChats = async (ctx: ShardContext, scope: CallScope, input: Record<stri
     return ran({
         ...listed,
         chats: listed.chats.map(({ titleCut, ...chat }) => {
-            return { ...chat, title: masked(mask, chat.title, titleCut, CHAT_TITLE_MAX_CHARS) };
+            return { ...chat, title: maskedTitle(mask, chat.title, titleCut) };
         }),
     });
 };
@@ -271,7 +275,7 @@ const readChat = async (ctx: ShardContext, scope: CallScope, input: Record<strin
         prompts: chat.prompts.map(({ cut, ...prompt }) => {
             return { ...prompt, text: masked(mask, prompt.text, cut, MESSAGE_MAX_CHARS) };
         }),
-        title: masked(mask, chat.title, titleCut, CHAT_TITLE_MAX_CHARS),
+        title: maskedTitle(mask, chat.title, titleCut),
     });
 };
 

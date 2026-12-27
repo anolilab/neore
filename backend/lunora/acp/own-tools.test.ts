@@ -450,22 +450,26 @@ describe("which chats an agent reads", () => {
         const mine = await opened({ title: "Project Bluebird plan" }, "Ship Bluebird on Friday");
         const long = await opened({}, `${"x".repeat(3995)} Bluebird`);
         const longTitle = await opened({}, `${"t".repeat(195)} Bluebird ${"t".repeat(300)}`);
+        // A term holding two spaces stays masked in the title, whose whitespace is squeezed only after masking.
+        const spaced = await opened({}, "Ask Jane  Doe about it");
         // A long term masked early in the text pulls a term cut in half at the end back inside the limit: that half is never shown.
         const sliding = await opened({ title: "Sliding" }, `${longTerm} ${"x".repeat(3948)} ${longTerm} ${"y".repeat(300)}`);
         const { setSensitiveTerms } = await import("../chat/sensitive-terms-store");
 
-        await as(state.owner).mutation(setSensitiveTerms as never, { terms: ["Bluebird", longTerm] } as never);
+        await as(state.owner).mutation(setSensitiveTerms as never, { terms: ["Bluebird", longTerm, "Jane  Doe"] } as never);
 
         const answers = JSON.stringify([
             await call(device, "list_chats"),
             await call(device, "read_chat", { chatId: mine }),
             await call(device, "read_chat", { chatId: long }),
             await call(device, "read_chat", { chatId: longTitle }),
+            await call(device, "read_chat", { chatId: spaced }),
             await call(device, "read_chat", { chatId: sliding }),
         ]);
 
         expect(answers).not.toContain("Blue");
         expect(answers).not.toContain("QuokkaQuokka");
+        expect(answers).not.toContain("Jane");
         expect(answers).toContain("Ship ");
     });
 
