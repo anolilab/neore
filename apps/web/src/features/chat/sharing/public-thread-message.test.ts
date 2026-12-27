@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { PublicThreadMessage } from "./public-thread-message";
-import { formatToolName, toPublicThreadRenderable } from "./public-thread-message";
+import { formatToolName, toolLabel, toPublicThreadRenderable } from "./public-thread-message";
 
 describe("toPublicThreadRenderable", () => {
     it("routes tool and attachment parts out of the rendered message", () => {
@@ -70,5 +70,13 @@ describe("formatToolName", () => {
     it("turns identifiers into words", () => {
         expect(formatToolName("web_search")).toBe("web search");
         expect(formatToolName("github__list-issues")).toBe("github list issues");
+    });
+});
+
+describe("toolLabel", () => {
+    it("words a tool whose name went with a deleted account's server, and formats every other", () => {
+        expect(toolLabel("mcp_removed__tool", "Outil")).toBe("Outil");
+        expect(toolLabel("mcp_removed__search_mail", "Outil")).toBe("search mail");
+        expect(toolLabel("web_search", "Outil")).toBe("web search");
     });
 });

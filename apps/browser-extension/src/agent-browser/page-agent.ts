@@ -360,7 +360,7 @@ export function pageAgent(command: PageCommand): PageAnswer {
             return true;
         }
 
-        // Dots instead of letters, and the boxes that take one digit of a code each.
+        // Dots instead of letters (the desktop app's browser panel has the same rule: `HAS_DOTS`), and the boxes that take one digit of a code each.
         if (
             !["", "none"].includes(getComputedStyle(element).getPropertyValue("-webkit-text-security")) ||
             (field instanceof HTMLInputElement && field.maxLength === 1)

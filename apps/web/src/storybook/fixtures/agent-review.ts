@@ -152,6 +152,22 @@ export const LONG_LINES = agentReply(
     ]),
 );
 
+/** A diff long enough to be drawn in blocks (`diff-blocks.tsx`): twelve hunks, and its one long line far down. */
+export const LARGE_CHANGE = agentReply(
+    "Every exchange rate has its own entry now.",
+    1,
+    filePatch(
+        "src/billing/rates.ts",
+        Array.from({ length: 12 }, (_, table) =>
+            hunk(table * 100 + 1, [
+                `+/** ${table === 9 ? "Rates of the provinces that bill in more than one currency, which finance updates by hand on the first of each month and nowhere else." : "Rates."} */`,
+                ...Array.from({ length: 49 }, (__, row) => `+rates.set("${String(table)}-${String(row)}", ${String(row / 100)});`),
+            ]),
+        ),
+        "created",
+    ),
+);
+
 /** A reply that changed too much for its diff to be kept. */
 export const NO_DIFF_KEPT = assistantMessage("Regenerated the billing client from the new schema.", 2, {
     hostChanges: {

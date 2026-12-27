@@ -1032,8 +1032,16 @@ export const schema = defineSchema({
         extractedTextKey: v.optional(v.string()),
         /** Worded for a person (`lib/extraction-reason.ts`); never the parser's own answer. */
         extractionError: v.optional(v.string()),
+        /**
+         * Set while a document-jobs run (`services/document-jobs`) reads the file: the id the backend gave it (`^[\w-]{1,64}$`), written by the
+         * mutation that starts the job, before the Worker is called. A queue message or a status answer for any other id is dropped, so a
+         * retry, a cancel or an old job cannot touch the row. Kept after the run ends; a new run replaces it, a fall back to the Worker parser turns it into `abandoned:<id>` (`lib/document-job-id.ts`).
+         */
+        extractionJobId: v.optional(v.string()),
         /** Set when the row goes to `pending`; a `pending` row older than `STALE_PENDING_MS` is shown as failed (`lib/extraction-reason.ts`). */
         extractionPendingAt: v.optional(v.number()),
+        /** The job's last reported progress, for the chip; `updatedAt` is also its last sign of life (`lib/extraction-reason.ts#isStalePending`). */
+        extractionProgress: v.optional(v.object({ pagesDone: v.number(), pagesTotal: v.number(), updatedAt: v.number() })),
         extractionReason: v.optional(vExtractionReason),
         extractionStatus: v.optional(
             v.union(v.literal("pending"), v.literal("processing"), v.literal("completed"), v.literal("failed"), v.literal("unsupported")),
@@ -2145,6 +2153,9 @@ export const schema = defineSchema({
         storageId: v.optional(v.string()),
         userEmail: v.string(),
         userId: v.string(),
+        // A deletion's confirmation mail is written in this language (`appLanguage` as it was when the request was made, since the settings
+        // are gone by the time it is sent). Cleared wherever `userEmail` is.
+        userLanguage: v.optional(v.string()),
         workflowId: v.optional(v.string()),
     })
         .shardBy("userId")
@@ -2928,6 +2939,8 @@ export const schema = defineSchema({
         name: v.string(),
         ownerId: v.optional(v.string()),
         slug: v.optional(v.string()),
+        /** When Team last ended (`billing/team-ended.ts`), whoever ended it; `null` once the organization has Team again. */
+        teamEndedAt: v.optional(v.union(v.number(), v.null())),
     })
         .externallyManaged()
         .global()
@@ -6413,6 +6426,9 @@ export const schema = defineSchema({
         aboutMe: v.optional(v.string()),
         // Appearance presets (accepted values: `auth/fields.ts`).
         accentColor: v.optional(v.string()),
+        // The language the person uses the app in, and the one mails they did not ask for are written in (`email/language.ts`). One of the nine web
+        // locales. NOT `language` below, which is the language of the AI's replies. Absent = English.
+        appLanguage: v.optional(v.string()),
         // Ask before a sub-agent runs on another model than the reply that delegates (`sub-agents/delegation-model.ts`). Absent = on.
         askBeforeOtherModel: v.optional(v.boolean()),
         // Auto-archive threads idle this many days (`agent/auto-archive.ts`). Absent or 0 = off; 7-365 otherwise.

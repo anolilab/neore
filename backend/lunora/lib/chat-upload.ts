@@ -241,7 +241,7 @@ export const finalizeStagedUploadFile = async (ctx: ActionCtx, userId: string, a
 
         // Text extraction runs in the background via the document-parser Worker.
         if (isServiceBound(ctx, "documentParser")) {
-            await ctx.scheduler.runAfter(0, internal.agent.extraction.extractDocumentText, { fileId, mediaType: contentType, storageId });
+            await ctx.scheduler.runAfter(0, internal.agent.extraction.extractDocumentText, { fileId, mediaType: contentType, storageId, userId });
         }
 
         return { fileId, mediaType: contentType, storageId, url };

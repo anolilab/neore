@@ -10,7 +10,7 @@
  */
 import { v } from "lunorash/server";
 
-import type { Id } from "../_generated/dataModel";
+import type { Doc, Id } from "../_generated/dataModel";
 import { internal } from "../_generated/internal";
 import type { MutationCtx } from "../_generated/server";
 import { internalAction, internalMutation, internalQuery } from "../_generated/server";
@@ -41,19 +41,15 @@ export const collectCodingAgentRunsForExport = internalQuery
         };
     });
 
-/** Runs one page of a chat's delete takes: a run holds the prompt, the log and a diff of up to 256 KB, and a transaction reads at most 32 MiB. */
+/** Runs one page of a delete takes: a run holds the prompt, the log and a diff of up to 256 KB, and a transaction reads at most 32 MiB. */
 const RUNS_PER_PAGE = 20;
 
 /**
- * Deletes one batch of the runs a deleted chat started (`agent/threads.ts#deletePageForThreadIdHandler`): the prompt, the log, the diff and the
- * repository they worked on. `true` when none are left; `false` means the page runs again. A sandbox that may still run, the run's or the one
- * that was pushing its pull request, is killed by a job that carries its id, since the row is gone by then (`cancelRun` does the same). A run
- * that belongs to a task keeps its row: the task shows it and a round may be waiting on it, and the task's own deletion takes it.
+ * Deletes runs. A sandbox that may still run, the run's or the one that was pushing its pull request, is killed by a job that carries its id,
+ * since the row is gone by then (`cancelRun` does the same).
  */
-export const deleteCodingAgentRunsOfThread = async (ctx: MutationCtx, threadId: Id<"threads">): Promise<boolean> => {
-    const { page } = await ctx.db.codingAgentRuns.findMany({ limit: RUNS_PER_PAGE, where: { taskId: { isNull: true }, threadId: threadId as string } });
-
-    for (const run of page) {
+const deleteRunsAndKillSandboxes = async (ctx: MutationCtx, runs: ReadonlyArray<Doc<"codingAgentRuns">>): Promise<void> => {
+    for (const run of runs) {
         const live = run.status === "queued" || run.status === "running";
 
         if (live && run.sandboxId !== undefined) {
@@ -66,6 +62,26 @@ export const deleteCodingAgentRunsOfThread = async (ctx: MutationCtx, threadId: 
 
         await ctx.db.delete("codingAgentRuns", run._id);
     }
+};
+
+/**
+ * Deletes one batch of the runs a deleted chat started (`agent/threads.ts#deletePageForThreadIdHandler`): the prompt, the log, the diff and the
+ * repository they worked on. `true` when none are left; `false` means the page runs again. A run that belongs to a task keeps its row: the task
+ * shows it and a round may be waiting on it, and the task's own deletion takes it ({@link deleteCodingAgentRunsOfTask}).
+ */
+export const deleteCodingAgentRunsOfThread = async (ctx: MutationCtx, threadId: Id<"threads">): Promise<boolean> => {
+    const { page } = await ctx.db.codingAgentRuns.findMany({ limit: RUNS_PER_PAGE, where: { taskId: { isNull: true }, threadId: threadId as string } });
+
+    await deleteRunsAndKillSandboxes(ctx, page);
+
+    return page.length < RUNS_PER_PAGE;
+};
+
+/** Deletes one batch of the runs of a deleted task, in whatever chat they ran, with the kill jobs of {@link deleteRunsAndKillSandboxes}. `true` when none are left. */
+export const deleteCodingAgentRunsOfTask = async (ctx: MutationCtx, taskId: Id<"tasks">): Promise<boolean> => {
+    const { page } = await ctx.db.codingAgentRuns.findMany({ limit: RUNS_PER_PAGE, where: { taskId } });
+
+    await deleteRunsAndKillSandboxes(ctx, page);
 
     return page.length < RUNS_PER_PAGE;
 };

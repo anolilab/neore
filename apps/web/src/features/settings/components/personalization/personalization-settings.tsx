@@ -388,7 +388,7 @@ const PersonalizationSettings: FC = () => {
             {onboardingCompleted && (
                 <SettingsCard
                     action={() => {
-                        setOnboardingCompleted(false);
+                        void setOnboardingCompleted(false);
                         toast.success(t`Onboarding will restart on your next visit to chat.`);
                     }}
                     actionLabel={t`Replay Onboarding`}

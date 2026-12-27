@@ -3,8 +3,60 @@
  * calls this). A plain function over the caller's `ctx`: the deletes stay in the
  * orchestrator's mutation, and the writes are the owner's.
  */
+import { v } from "lunorash/server";
+
+import type { Doc } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
+import { internalQuery } from "../_generated/server";
 import { BATCH, type BatchResult, deleteOneByOne, full } from "../gdpr/batch";
+import { fitVariables, RECORD_PAGE_ROWS } from "../gdpr/records-export";
+import { MAX_LENGTH } from "../lib/validators";
+
+/** The variable values the person typed into one chat's prompts, as the export carries them: the fields named here and no others. */
+export const threadVariablesRow = (row: Pick<Doc<"threadVariables">, "threadId" | "updatedAt" | "variables">) => {
+    const { truncated, variables } = fitVariables(row.variables);
+
+    return { threadId: row.threadId, updatedAt: row.updatedAt, variables, ...(truncated && { truncated: ["variables"] }) };
+};
+
+/** The person's default variable values (one row a space), as the export carries them: the fields named here and no others. */
+export const userVariableDefaultsRow = (row: Pick<Doc<"userVariableDefaults">, "organizationId" | "updatedAt" | "variables">) => {
+    const { truncated, variables } = fitVariables(row.variables);
+
+    return {
+        updatedAt: row.updatedAt,
+        variables,
+        ...(row.organizationId !== undefined && { organizationId: row.organizationId }),
+        ...(truncated && { truncated: ["variables"] }),
+    };
+};
+
+/** One page of the variable values the person typed into chats, in the chats this shard holds, for the export's records (`gdpr/records-section.ts`). */
+export const collectThreadVariablesForExport = internalQuery
+    .input({ cursor: v.optional(v.union(v.string().max(MAX_LENGTH.cursor), v.null())), userId: v.string().max(MAX_LENGTH.id) })
+    .output(v.object({ cursor: v.union(v.string(), v.null()), rows: v.array(v.any()) }))
+    .query(async ({ args: { cursor, userId }, ctx }) => {
+        const page = await ctx.db
+            .query("threadVariables")
+            .withIndex("by_user", (q) => q.eq("userId", userId))
+            .paginate({ cursor: cursor ?? null, numItems: RECORD_PAGE_ROWS });
+
+        return { cursor: page.isDone ? null : page.continueCursor, rows: page.page.map((row) => threadVariablesRow(row)) };
+    });
+
+/** One page of the person's default variable values (`.global()`: through the ORM facade), for the export's records (`gdpr/records-section.ts`). */
+export const collectUserVariableDefaultsForExport = internalQuery
+    .input({ cursor: v.optional(v.union(v.string().max(MAX_LENGTH.cursor), v.null())), userId: v.string().max(MAX_LENGTH.id) })
+    .output(v.object({ cursor: v.union(v.string(), v.null()), rows: v.array(v.any()) }))
+    .query(async ({ args: { cursor, userId }, ctx }) => {
+        const page = await ctx.db.userVariableDefaults.findMany({
+            ...(cursor !== undefined && cursor !== null && { cursor }),
+            limit: RECORD_PAGE_ROWS,
+            where: { userId },
+        });
+
+        return { cursor: page.isDone ? null : (page.continueCursor ?? null), rows: page.page.map((row) => userVariableDefaultsRow(row)) };
+    });
 
 /**
  * The user's prompts, their version history, the per-thread variable values and

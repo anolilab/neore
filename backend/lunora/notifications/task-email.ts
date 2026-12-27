@@ -13,6 +13,7 @@ import { internal } from "../_generated/internal";
 import type { Id } from "../_generated/dataModel";
 import { internalAction, internalMutation, internalQuery } from "../_generated/server";
 import { saveUserSettings } from "../auth/lib/preference-writes";
+import { DEFAULT_EMAIL_LOCALE, emailLocaleOf } from "../email/locale";
 import { queueEmail } from "../email/mailer";
 import { SITE_URL } from "../env";
 import { isAccountDeletionUnderway } from "../gdpr/deletion-guard";
@@ -52,9 +53,10 @@ export const setTaskEmailEnabled = authMutation
         return null;
     });
 
+/** The address to mail and the language to write in (`userSettings.appLanguage`, `null` when none is stored), or `null` for no mail. */
 export const loadRecipientEmail = internalQuery
     .input({ userId: v.string().max(MAX_LENGTH.id) })
-    .output(v.union(v.string(), v.null()))
+    .output(v.union(v.object({ email: v.string(), language: v.union(v.string(), v.null()) }), v.null()))
     .query(async ({ args: { userId }, ctx }) => {
         // Checked again here: the setting or the account may have changed after the row was written.
         if (await isAccountDeletionUnderway(ctx, userId)) {
@@ -74,7 +76,7 @@ export const loadRecipientEmail = internalQuery
             return null;
         }
 
-        return user.email || null;
+        return user.email ? { email: user.email, language: emailLocaleOf(settings.appLanguage) ?? null } : null;
     });
 
 /** A claim this old belongs to a run that died; its row is sent again by the next run. */
@@ -82,7 +84,7 @@ const OUTCOME_CLAIM_RECOVERY_MS = 10 * 60 * 1000;
 
 export const listPendingOutcomeEmails = internalQuery
     .input({})
-    .output(v.array(v.object({ id: v.id("outcomeEmails"), link: v.string(), title: v.string(), userId: v.string() })))
+    .output(v.array(v.object({ id: v.id("outcomeEmails"), isLocked: v.boolean(), link: v.string(), title: v.string(), userId: v.string() })))
     .query(async ({ ctx }) => {
         const cutoff = ctx.now - OUTCOME_CLAIM_RECOVERY_MS;
         const { page: pending } = await ctx.db.outcomeEmails.findMany({ limit: SEND_BATCH, orderBy: [{ createdAt: "asc" }], where: { status: "pending" } });
@@ -92,12 +94,13 @@ export const listPendingOutcomeEmails = internalQuery
             where: { claimedAt: { lt: cutoff }, status: "sending" },
         });
 
-        // The subject and the template carry this title. A chat locked after the row was queued sends the generic one.
+        // The subject and the template carry this title. A chat locked after the row was queued sends the generic one, which the
+        // template words in the reader's language (the row of a redacted notification already holds the generic title).
         return await Promise.all(
             [...pending, ...abandoned].slice(0, SEND_BATCH).map(async ({ _id, link, title, userId }) => {
-                const shown = (await linksToLockedThread(ctx.db, link)) ? LOCKED_THREAD_TITLE : title;
+                const isLocked = title === LOCKED_THREAD_TITLE || (await linksToLockedThread(ctx.db, link));
 
-                return { id: _id, link, title: shown, userId };
+                return { id: _id, isLocked, link, title: isLocked ? LOCKED_THREAD_TITLE : title, userId };
             }),
         );
     });
@@ -253,7 +256,7 @@ export const sendPendingOutcomeEmails = internalAction
         const pending = await ctx.runQuery(internal.notifications.task_email.listPendingOutcomeEmails, {});
         let progressed = 0;
 
-        for (const { id, link, title, userId } of pending) {
+        for (const { id, isLocked, link, title, userId } of pending) {
             // Another run may have taken this row since it was listed.
             const claimedAt = await ctx.runMutation(internal.notifications.task_email.claimOutcomeEmail, { id });
 
@@ -264,21 +267,26 @@ export const sendPendingOutcomeEmails = internalAction
             let result: "deferred" | "failed" | "sent" | "skipped" = "skipped";
 
             try {
-                const to = await ctx.runQuery(internal.notifications.task_email.loadRecipientEmail, { userId });
+                const recipient = await ctx.runQuery(internal.notifications.task_email.loadRecipientEmail, { userId });
 
                 // A configuration gap is not a skip: the row stays owed and is retried once the site URL is set.
-                if (to && !SITE_URL) {
+                if (recipient && !SITE_URL) {
                     result = "deferred";
-                } else if (to && SITE_URL) {
+                } else if (recipient && SITE_URL) {
                     // Narrows the window in which a reclaimed row could be mailed twice to this check and the queue call.
                     if (!(await ctx.runQuery(internal.notifications.task_email.holdsOutcomeEmailClaim, { claimedAt, id }))) {
                         continue;
                     }
 
-                    const { default: TaskOutcomeEmail } = await import("../email/templates/task-outcome");
-                    const subject = `${title.replaceAll(/\s+/g, " ")} has finished`;
+                    const { default: TaskOutcomeEmail, subject } = await import("../email/templates/task-outcome");
+                    const locale = emailLocaleOf(recipient.language) ?? DEFAULT_EMAIL_LOCALE;
+                    const shown = isLocked ? null : title;
 
-                    await queueEmail({ react: TaskOutcomeEmail({ title, url: new URL(link, SITE_URL).href }), subject, to });
+                    await queueEmail({
+                        react: TaskOutcomeEmail({ locale, title: shown, url: new URL(link, SITE_URL).href }),
+                        subject: subject(locale, shown),
+                        to: recipient.email,
+                    });
                     result = "sent";
                 }
             } catch (error) {

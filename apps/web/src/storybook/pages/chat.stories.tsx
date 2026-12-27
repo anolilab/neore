@@ -185,6 +185,8 @@ export const VoiceTake: Story = {
             useChatUIStore.getState().clearComposer();
         };
     },
+    // The button is a chunk of its own. Loaded before the play, so that building it does not count against the wait for the button.
+    loaders: [async () => await import("@/features/chat/thread/composer-voice-input")],
     // No realtime token: the take runs on the browser's own recognition.
     parameters: { msw: { handlers: { speech: http.post("/api/scribe-token", () => new HttpResponse(null, { status: 404 })) } } },
     play: async ({ canvas }) => {
@@ -729,9 +731,15 @@ export const HostThreadReview: Story = {
         ]),
     },
     play: async ({ canvas }) => {
-        const followUp = await canvas.findByRole("region", { name: "Changes since this review" }, STATE_WAIT);
+        const followUp = await canvas.findByRole("group", { name: "Changes since this review" }, STATE_WAIT);
 
         await expect(within(followUp).getByText("Changed after the review")).toBeInTheDocument();
+
+        // The prompts' minimap stands beside the messages: they are no wider for it than their column, which the message box fills.
+        const list = followUp.closest(".message-list");
+        const column = followUp.closest(".assistant-message");
+
+        await expect(list?.getBoundingClientRect().width).toBeLessThanOrEqual(column?.getBoundingClientRect().width ?? 0);
         await lunoraIdle();
         followUp.scrollIntoView({ block: "center" });
     },
@@ -743,12 +751,8 @@ export const HostThreadReview: Story = {
  */
 export const HostThreadFilesChanged: Story = {
     parameters: {
-        // As in `HostThreadReview`: axe checks what this story is about. The cards of two replies are landmarks of one name, which
-        // `landmark-unique` refuses: that predates this story, and every other rule still runs on both.
-        a11y: {
-            config: { rules: [{ enabled: false, id: "landmark-unique" }] },
-            context: { include: ['[aria-label="Files changed by this turn"]'] },
-        },
+        // As in `HostThreadReview`: axe checks what this story is about.
+        a11y: { context: { include: ['[aria-label="Files changed by this turn"]'] } },
         ...hostChat([
             userMessage("Regenerate the billing client.", 2),
             NO_DIFF_KEPT,
@@ -757,7 +761,7 @@ export const HostThreadFilesChanged: Story = {
         ]),
     },
     play: async ({ canvas }) => {
-        await canvas.findAllByRole("region", { name: "Files changed by this turn" }, STATE_WAIT);
+        await canvas.findAllByRole("group", { name: "Files changed by this turn" }, STATE_WAIT);
 
         await userEvent.click(await canvas.findByRole("button", { name: "Comment on src/billing/saved-cursor.ts" }, STATE_WAIT));
         await userEvent.type(

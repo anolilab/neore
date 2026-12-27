@@ -804,7 +804,11 @@ export class AcpManager {
      * is decided, and the fork would miss it. A prompt the backend already accepted (`acp_send`, held for an opening session) goes through
      * {@link send}, never here: refusing it would leave its turn on "Sending".
      */
-    public async sendLocal(sessionId: string, prompt: string | (() => Promise<string>), options: { onlyIfIdle?: boolean } = {}): Promise<SendResult> {
+    public async sendLocal(
+        sessionId: string,
+        prompt: string | (() => Promise<string>),
+        options: { onlyIfIdle?: boolean; steer?: { turnId: string } } = {},
+    ): Promise<SendResult> {
         this.refuseWhileMoving(sessionId);
 
         // A Stop drops what the session has queued, but not a prompt that is still waiting here for its answer: it is current only while the session's
@@ -903,6 +907,40 @@ export class AcpManager {
     /** Stops the turn the backend named, if that session still runs it. A turn that already ended is not an error. */
     public cancelTurn(sessionId: string, turnId: string, options: { keepQueue?: boolean } = {}): boolean {
         return this.sessions.get(sessionId)?.cancelTurn(turnId, options) ?? false;
+    }
+
+    /**
+     * Words the person sent from the web or the phone into the turn `turnId` (`AgentSession.steer`). The agent applies them, or hands them back, and words it
+     * cannot take (the turn is over, the agent has no steering, too many wait) are sent as a prompt typed on this computer: the same path, and the same hold
+     * against a fork of the chat, as any prompt that did not come from the backend.
+     */
+    public async steerRemote(sessionId: string, words: string, turnId: string): Promise<void> {
+        try {
+            const session = this.require(sessionId);
+            // A Stop after this point drops the words, whether the agent hands them back or no turn is left to steer into.
+            const epoch = session.submissionEpoch;
+            const result = await session.steer(words, {}, { expectTurnId: turnId, handBack: true });
+
+            if (result.status === "handed_back" && session.submissionEpoch === epoch) {
+                // The turn's own Stop leaves the session's submission epoch alone, so `sendLocal` judges it too, as often as it asks the backend.
+                await this.sendLocal(sessionId, words, { steer: { turnId } });
+            } else if (result.status === "lost" || (result.status === "dropped" && !session.wasStopped(turnId))) {
+                // The agent ended before it answered, or a failed turn dropped the queue: no Stop of the person's meant these words to go, so they are given back.
+                this.keepRefused(sessionId, words);
+                session.showUnsent(words);
+            }
+        } catch (error) {
+            // Not sent, and nothing else will send it: the words are put back where the person can find them, in this window's own box and in the turn the
+            // thread shows, and the failure is told to the caller to log. A Stop that named the turn meant them not to go: nothing is kept.
+            if (this.sessions.get(sessionId)?.wasStopped(turnId) === true) {
+                return;
+            }
+
+            this.keepRefused(sessionId, words);
+            this.sessions.get(sessionId)?.showUnsent(words);
+
+            throw error;
+        }
     }
 
     /** A change asked for from the web or the phone (`AgentSession.setRemoteOption`). */
@@ -1552,11 +1590,14 @@ export class AcpManager {
     private async handOver(
         sessionId: string,
         prompt: string | (() => Promise<string>),
-        options: { onlyIfIdle?: boolean },
+        options: { onlyIfIdle?: boolean; steer?: { turnId: string } },
         submittedAt: number,
     ): Promise<HandedOver> {
         const now = this.options.now ?? (() => performance.now());
-        const stopped = (): boolean => this.require(sessionId).submissionEpoch !== submittedAt;
+        const session = this.require(sessionId);
+        // Words added to a turn that a Stop named are not that prompt's to send, wherever they wait: a Stop for their turn leaves the submission epoch alone.
+        const stoppedSteer = (): boolean => options.steer !== undefined && session.wasStopped(options.steer.turnId);
+        const stopped = (): boolean => session.submissionEpoch !== submittedAt || stoppedSteer();
 
         // Set when the backend's clear answer also reserved the chat against a fork: given back once the backend has recorded the prompt's turn
         // (the prompt is in the agent, but the fork would still copy the chat without it), or at once when the prompt is refused. A queued prompt
@@ -1660,22 +1701,39 @@ export class AcpManager {
             // The window cleared the typed text when the prompt was queued, so a refusal here is also kept for the window to show and to give the text
             // back (`SessionSnapshot.refused`). A hook's prompt is not typed text: the runner keeps its own trigger. The error goes on unchanged, so
             // the session drops the prompt, logs it and frees the reservation as before.
+            // Words added to a turn (the person's, from the web) are kept the same way and also shown in the turn that runs, as "Not sent": the web's box has
+            // let them go. A Stop meant them not to go, so one that names their turn, or drops the queue, keeps nothing.
+            const keepUnsent = (): void => {
+                if (typeof prompt !== "string") {
+                    return;
+                }
+
+                if (options.steer === undefined) {
+                    this.keepRefused(sessionId, prompt);
+
+                    return;
+                }
+
+                if (!stoppedSteer()) {
+                    this.keepRefused(sessionId, prompt);
+                    session.showUnsent(prompt);
+                }
+            };
             const recheck = async (): Promise<void> => {
                 try {
                     await judge();
                 } catch (error) {
-                    if (typeof prompt === "string") {
-                        this.keepRefused(sessionId, prompt);
-                    }
+                    keepUnsent();
 
                     throw error;
                 }
             };
 
-            // A Stop drops a prompt that still waits in the queue without judging it: its text goes back to the window the same way.
-            const dropped = (): void => {
-                if (typeof prompt === "string") {
-                    this.keepRefused(sessionId, prompt);
+            // A Stop drops a prompt that still waits in the queue without judging it: its text goes back to the window the same way. A failed turn or a usage limit
+            // drops it too, for words added to a turn they are kept; a Stop's drop is not.
+            const dropped = (reason: string): void => {
+                if (reason !== "cancelled" || options.steer === undefined) {
+                    keepUnsent();
                 }
             };
 

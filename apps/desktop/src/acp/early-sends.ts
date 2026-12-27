@@ -22,6 +22,8 @@ import type { SessionStatus } from "./types";
 
 export const NEVER_OPENED = "the agent did not open its session in time, so the message was not sent";
 export const NOT_OPEN_HERE = "this session is not open on this computer, so the message was not sent";
+/** Why a message for a session an earlier run of the app left behind fails at once: nothing in this run will ever open it, so waiting would only delay the answer. */
+export const LEFT_BEHIND = "the app on this computer was restarted since this session began, so the message was not sent; send it again";
 /** Why a message held with account guidance fails when its server is removed. */
 export const SERVER_REMOVED = "the server was removed, so the message was not sent; send it again";
 /** What a held message with account guidance fails with when the person switches guidance off for its computer or server. */
@@ -61,6 +63,8 @@ export interface EarlySendsOptions {
     finished: (callId: string, strict?: boolean) => Promise<void> | void;
     /** The epoch of the consent for account guidance of the computer or server these messages are for, as it stands now. */
     guidanceEpoch?: () => number;
+    /** Whether an earlier run of the app left this session behind (`HostPoster.isLost`): a message for it fails now, not after the wait for a session nobody has heard of. */
+    isLost?: (sessionId: string) => boolean;
     log?: (message: string) => void;
     now?: () => number;
     observer: Pick<SessionObserver, "turnEnded"> & { turnHeld?: (sessionId: string, turnId: string, user: string, threadId: string) => void };
@@ -99,6 +103,10 @@ export class EarlySends {
             this.options.send(sessionId, text, turnId, context);
 
             return ACCEPTED;
+        }
+
+        if (status === undefined && this.options.isLost?.(sessionId) === true) {
+            throw new Error(LEFT_BEHIND);
         }
 
         if (call.threadId === undefined) {

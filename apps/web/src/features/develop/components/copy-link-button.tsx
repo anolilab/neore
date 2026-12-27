@@ -499,7 +499,10 @@ export const useRowReveal = (keep: boolean, action?: RowAction, onFocusLost?: ()
                           }
 
                           if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-                              const rows = [...(event.currentTarget.parentElement?.querySelectorAll<HTMLElement>("[data-copy-row]") ?? [])];
+                              const { parentElement } = event.currentTarget;
+                              // The rows of a large diff stand in blocks (`diff-blocks.tsx`): the arrows go on from one to the next.
+                              const list = parentElement?.matches(".diff-block") ? parentElement.parentElement : parentElement;
+                              const rows = [...(list?.querySelectorAll<HTMLElement>("[data-copy-row]") ?? [])];
                               const next = rows[rows.indexOf(event.currentTarget) + (event.key === "ArrowDown" ? 1 : -1)];
 
                               if (next !== undefined) {

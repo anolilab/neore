@@ -8,6 +8,8 @@ import { v } from "lunorash/server";
 import { internal } from "../_generated/internal";
 import { internalAction, internalMutation, internalQuery } from "../_generated/server";
 import { sendDomainProofMissing } from "../email/functions";
+import { DEFAULT_EMAIL_LOCALE } from "../email/locale";
+import { storedLanguageOf } from "../email/stored-language";
 import { MEMBERSHIP_LIMIT } from "../lib/constants";
 import { enqueueJob } from "../lib/job-queue";
 import { logger } from "../lib/logger";
@@ -40,7 +42,7 @@ export const listProvedDomains = internalQuery
 /** What DNS said of one domain. Answers whom to tell of a change, if there is one: nobody hears of the same thing twice. */
 export const recordRecheck = internalMutation
     .input({ domainId: v.string().max(MAX_LENGTH.id), isProved: v.boolean() })
-    .output(v.union(v.object({ isLapsed: v.boolean(), lapsesAt: v.number(), owners: v.array(v.string()) }), v.null()))
+    .output(v.union(v.object({ isLapsed: v.boolean(), lapsesAt: v.number(), owners: v.array(v.object({ email: v.string(), userId: v.string() })) }), v.null()))
     .mutation(async ({ args, ctx }) => {
         const row = await ctx.db.organizationDomains.findFirst({
             consistency: "primary",
@@ -88,7 +90,13 @@ export const recordRecheck = internalMutation
                 ? { page: [] }
                 : await ctx.db.user.findMany({ limit: MEMBERSHIP_LIMIT, where: { _id: { in: owners.map((owner) => ctx.db.asId("user", owner.userId)) } } });
 
-        return { isLapsed, lapsesAt, owners: people.map((person) => person.email) };
+        return {
+            isLapsed,
+            lapsesAt,
+            owners: people.map((person) => {
+                return { email: person.email, userId: String(person._id) };
+            }),
+        };
     });
 
 /** Asks DNS about a page of domains, on the jobs queue. Safe to deliver twice: each step reads what the one before it stored. */
@@ -109,9 +117,12 @@ export const recheckDomains = internalAction
 
             const owners = change?.owners ?? [];
 
-            for (const to of owners) {
+            for (const { email: to, userId } of owners) {
                 try {
-                    await sendDomainProofMissing({ domain, isLapsed: change!.isLapsed, lapsesAt: change!.lapsesAt, to });
+                    // Not a reply to anyone: each owner is written to in the language stored for them.
+                    const locale = (await storedLanguageOf(userId)) ?? DEFAULT_EMAIL_LOCALE;
+
+                    await sendDomainProofMissing({ domain, isLapsed: change!.isLapsed, lapsesAt: change!.lapsesAt, locale, to });
                 } catch (error) {
                     recheckLogger.error("A mail about a domain whose DNS record is gone could not be queued", { domainId: id, error });
 

@@ -4,9 +4,9 @@ import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "r
 
 import { clearChatFiles } from "../chat/files/file-tools";
 import { clearLastThread } from "../chat/last-thread-store";
-import { returnedPrompts } from "../chat/returned-prompts";
 import { heldSecrets } from "../chat/secrets/secret-store";
 import { sendSessions } from "../chat/send-sessions";
+import { unsentKeeper } from "../chat/unsent-keeper";
 import { agentStarts } from "../computers/agent-starts";
 import { loadConfig } from "../lib/config";
 import { withFinally } from "../lib/guarded";
@@ -136,7 +136,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
             if (jwt === null) {
                 dispatch({ type: "signed-out" });
                 sendSessions.signOut();
-                returnedPrompts.clear();
+                unsentKeeper.signOut();
                 agentStarts.clear();
                 heldSecrets.clear();
                 unsavedText.clear();
@@ -205,7 +205,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         // the next sign-in opens them.
         sendSessions.signOut();
         // The departed account's returned prompts and agent starts go with it, what it typed on a pull request, and the secrets kept out of its drafts.
-        returnedPrompts.clear();
+        unsentKeeper.signOut();
         agentStarts.clear();
         heldSecrets.clear();
         unsavedText.clear();

@@ -27,7 +27,7 @@ import type { Id } from "../_generated/dataModel";
 import { internal } from "../_generated/internal";
 import { internalAction } from "../_generated/server";
 import { runHeadlessAgent } from "../chat/lib/headless-run";
-import { isAgentRunError } from "../chat/lib/agent-run";
+import { readableRunError } from "../chat/lib/agent-run";
 import { RUN_BEAT_MS } from "../chat/lib/interrupted-run";
 import { toUserFacingError } from "../chat/lib/user-facing-error";
 import { isTaskModelAllowed } from "../tasks/logic";
@@ -228,11 +228,7 @@ export const runSubAgent = internalAction.input({ runId: v.id("subAgentRuns") })
     } catch (error) {
         console.error(`[SubAgent] Run ${runId} failed:`, error);
 
-        // The owner left the run's organization: our own wording, safe to show, and it says what to do.
-        const message =
-            error instanceof SubAgentRunError || isAgentRunError(error, "left-organization") || isAgentRunError(error, "organization-policy")
-                ? error.message
-                : toUserFacingError(error, { customEndpoint: false });
+        const message = error instanceof SubAgentRunError ? error.message : (readableRunError(error) ?? toUserFacingError(error, { customEndpoint: false }));
 
         await ctx.runMutation(internal.sub_agents.functions.completeRun, { outcome: { error: message, kind: "failed" }, runId });
     } finally {

@@ -13,7 +13,7 @@ import type { WebContents } from "electron";
 import type { Box } from "./covers.js";
 import { attributeOf, findCovers } from "./covers.js";
 import { DriverError } from "./driver-error.js";
-import { CHOOSE_OPTION, DRAWN, IS_CLEAR, IS_HIT, KEEPS_KEYBOARD, MEASURE, REPLACE_TEXT } from "./page-scripts.js";
+import { CHOOSE_OPTION, DRAWN, HAS_DOTS, IS_CLEAR, IS_HIT, KEEPS_KEYBOARD, MEASURE, REPLACE_TEXT } from "./page-scripts.js";
 import type { AxNode, ElementRef, FrameTree, Snapshot } from "./snapshot.js";
 import { COLOR_FIELD, takeSnapshot } from "./snapshot.js";
 
@@ -910,7 +910,7 @@ export class PageDriver {
             }
         }
 
-        return { children, document, hidden: await this.hiddenFields(nodes, process), isPart, isTheirs: this.isTheirs, nodes, origin, process };
+        return { children, document, hidden: await this.hiddenFields(nodes, { document, process }), isPart, isTheirs: this.isTheirs, nodes, origin, process };
     }
 
     /** The tree inside a frame element, from the frame's own session when it has a process of its own. */
@@ -947,19 +947,23 @@ export class PageDriver {
     }
 
     /** The fields whose content is a secret, or was typed by the person. */
-    private async hiddenFields(nodes: AxNode[], process: string | undefined): Promise<Set<number>> {
+    private async hiddenFields(nodes: AxNode[], place: { document: string; process: string | undefined }): Promise<Set<number>> {
+        const { process } = place;
         const hidden = new Set<number>();
         const filled = nodes.flatMap(({ backendDOMNodeId: id, role, value }) =>
             // A list says nothing itself, but its options say which of them is chosen.
             id !== undefined && FIELDS.has(String(role?.value)) && (role?.value === "listbox" || String(value?.value ?? "") !== "") ? [id] : [],
         );
 
-        for (const id of filled) {
+        const dots = await this.runEach(place, HAS_DOTS, filled);
+
+        for (const [index, id] of filled.entries()) {
             // eslint-disable-next-line no-await-in-loop -- a page has a few of them
             const { node } = (await this.send("DOM.describeNode", { backendNodeId: id }, this.sessionOf(process))) as { node: { attributes?: string[] } };
             const field = fieldKey(id, process);
 
-            if (isSecretField(node.attributes ?? [])) {
+            // A field the script gave no answer for counts as one with dots.
+            if (dots[index] !== false || isSecretField(node.attributes ?? [])) {
                 this.secret.add(field);
             }
 

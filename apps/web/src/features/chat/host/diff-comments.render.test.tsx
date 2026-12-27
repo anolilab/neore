@@ -95,6 +95,7 @@ class InertResizeObserver {
 /* eslint-enable class-methods-use-this */
 
 const { MAX_DRAFT_COMMENTS, useDiffCommentStore } = await import("@/features/chat/host/diff-comments-store");
+const { useUnfinishedCommentsStore } = await import("@/features/chat/host/unfinished-comments-store");
 const { default: HostChanges } = await import("@/features/chat/thread/host-changes");
 const { default: DiffCommentsDraft } = await import("@/features/chat/host/diff-comments-draft");
 
@@ -119,6 +120,7 @@ const GONE = /-gone$/u;
 const TWENTY = / twenty$/u;
 const ONE = / one$/u;
 const REMOVED_WORD = /\(removed\)/u;
+const B_TEXT = /\+text$/u;
 const NEW_LINE = /\+new line$/u;
 const ANOTHER_LINE = /\+another new line$/u;
 
@@ -147,6 +149,7 @@ beforeEach(() => {
     harness.translations = {};
     harness.data = { "acp.functions.getHostSession": { status: "idle" } };
     useDiffCommentStore.setState({ drafts: {} });
+    useUnfinishedCommentsStore.setState({ boxes: {} });
 });
 
 describe("commenting on a turn's diff", () => {
@@ -363,6 +366,75 @@ describe("commenting on a turn's diff", () => {
         fireEvent.keyDown(screen.getByLabelText("Comment on the whole file src/a.ts"), { ctrlKey: true, key: "Enter" });
         expect(useDiffCommentStore.getState().drafts["thread-1"]).toHaveLength(MAX_DRAFT_COMMENTS);
         expect((screen.getByLabelText("Comment on the whole file src/a.ts") as HTMLTextAreaElement).value).toBe("one too many");
+    });
+
+    describe("a comment that is not finished", () => {
+        const TWO_FILES = [PATCH.trimEnd(), "--- a/b.md", "+++ b/b.md", "@@ -1,1 +1,2 @@", " title", "+text", ""].join("\n");
+        const BOX_A = "Comment on src/a.ts, lines 4";
+        const REASON = "Save or discard your earlier comment on this file before you start another.";
+        const text = (name: string) => screen.getByRole<HTMLTextAreaElement>("textbox", { name }).value;
+
+        it("stays when lines are commented in another file, and when the dialog is closed and opened", async () => {
+            const user = userEvent.setup();
+
+            mount(TWO_FILES);
+            await user.click(screen.getByRole("button", { name: "Open diff" }));
+            await user.click(await screen.findByRole("option", { name: NEW_LINE }));
+            await user.keyboard("cWhy this?");
+            await user.click(screen.getByRole("option", { name: B_TEXT }));
+            await user.keyboard("{Enter}And this?");
+
+            expect(text(BOX_A)).toBe("Why this?");
+            expect(text("Comment on b.md, lines 2")).toBe("And this?");
+
+            await user.click(screen.getByRole("button", { name: "Close" }));
+            await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+            await user.click(screen.getByRole("button", { name: "Open diff" }));
+            await screen.findByRole("textbox", { name: BOX_A });
+
+            expect(text(BOX_A)).toBe("Why this?");
+
+            await user.click(screen.getByRole("textbox", { name: BOX_A }));
+            await user.keyboard("{Control>}{Enter}{/Control}");
+
+            expect(useDiffCommentStore.getState().drafts["thread-1"]).toMatchObject([{ path: "src/a.ts", range: { from: 4, to: 4 }, text: "Why this?" }]);
+        });
+
+        it("is not moved to other lines of its file: the box takes the focus and says why, while an empty one moves", async () => {
+            const user = userEvent.setup();
+
+            mount(PATCH);
+            await user.click(screen.getByRole("button", { name: "Open diff" }));
+            await user.click(await screen.findByRole("option", { name: ANOTHER_LINE }));
+            await user.keyboard("c");
+            await user.click(screen.getByRole("option", { name: NEW_LINE }));
+            await user.keyboard("cWhy this?");
+            await user.click(screen.getByRole("option", { name: ANOTHER_LINE }));
+            await user.keyboard("c");
+
+            const box = screen.getByRole("textbox", { name: BOX_A });
+
+            expect(text(BOX_A)).toBe("Why this?");
+            // eslint-disable-next-line testing-library/no-node-access -- focus placement is what this test asserts
+            expect(document.activeElement).toBe(box);
+            expect(screen.getByText(REASON).id).toBe(box.getAttribute("aria-describedby"));
+
+            await user.keyboard("!");
+
+            expect(screen.queryByText(REASON)).toBeNull();
+        });
+
+        it("stays in the reply's own list of files when another file's box is opened or its button is pressed again", async () => {
+            const user = userEvent.setup();
+
+            mount({ tooLarge: true });
+            await user.click(screen.getByRole("button", { name: "Comment on src/a.ts" }));
+            await user.keyboard("Too big");
+            await user.click(screen.getByRole("button", { name: "Comment on b.md" }));
+            await user.click(screen.getByRole("button", { name: "Comment on src/a.ts" }));
+
+            expect(text("Comment on the whole file src/a.ts")).toBe("Too big");
+        });
     });
 
     describe("a diff with two hunks", () => {

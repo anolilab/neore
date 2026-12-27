@@ -783,7 +783,10 @@ describe("expireRevocationsExportFile", () => {
     it("keeps the reference when storage rejects the delete, so the next sweep retries", async () => {
         const { cleared, ctx } = revocationsContext(expired, true, true);
 
-        await expect((expireRevocationsExportFile as unknown as Handler).handler(ctx, { requestId: "request-1" })).rejects.toThrow();
+        await expect((expireRevocationsExportFile as unknown as Handler).handler(ctx, { requestId: "request-1" })).rejects.toMatchObject({
+            code: "SERVICE_UNAVAILABLE",
+            message: "file storage failed",
+        });
         expect(cleared).toStrictEqual([]);
     });
 
@@ -833,6 +836,9 @@ describe("deleteRevocationsExportFile", () => {
     it("fails when storage rejects the delete", async () => {
         const { ctx } = revocationsContext({ status: "failed", userId: "user" }, true, true);
 
-        await expect((deleteRevocationsExportFile as unknown as Handler).handler(ctx, { requestId: "request-1", userId: "user" })).rejects.toThrow();
+        await expect((deleteRevocationsExportFile as unknown as Handler).handler(ctx, { requestId: "request-1", userId: "user" })).rejects.toMatchObject({
+            code: "SERVICE_UNAVAILABLE",
+            message: "file storage failed",
+        });
     });
 });

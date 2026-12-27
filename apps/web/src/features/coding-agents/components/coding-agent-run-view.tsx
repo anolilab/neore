@@ -17,6 +17,7 @@ import { api } from "@neore/backend/api";
 import { Badge } from "@neore/ui/components/badge";
 import { Button, buttonVariants } from "@neore/ui/components/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@neore/ui/components/collapsible";
+import DiffBlocks from "@neore/ui/components/diff-blocks";
 import DiffLineContent from "@neore/ui/components/diff-line-content";
 import useDiffHighlight from "@neore/ui/hooks/use-diff-highlight";
 import cn from "@neore/ui/utils/cn";
@@ -40,7 +41,7 @@ export type CodingAgentRun = NonNullable<ReturnOf<typeof api.coding_agents.funct
 const DIFF_LINE_CLASS: Record<DiffLineKind, string> = {
     added: "bg-emerald-500/10",
     context: "",
-    file: "mt-2 font-semibold text-foreground first:mt-0",
+    file: "font-semibold text-foreground",
     hunk: "text-sky-700 dark:text-sky-300",
     meta: "text-muted-foreground",
     removed: "bg-rose-500/10",
@@ -57,13 +58,15 @@ const DiffViewer: FC<{ diff: string }> = memo(({ diff }) => {
     return (
         <div>
             <pre className="bg-muted/40 grid max-h-96 overflow-auto rounded-md p-2 font-mono text-xs leading-5">
-                {visible.map((line, index) => (
-                    // Lines have no identity beyond their position in an immutable diff.
-                    // eslint-disable-next-line react-x/no-array-index-key
-                    <div className={cn("px-1 whitespace-pre", DIFF_LINE_CLASS[line.kind])} key={index}>
-                        {line.text ? <DiffLineContent text={line.text} tokens={tokens[index]} /> : " "}
-                    </div>
-                ))}
+                <DiffBlocks className="grid" gutter={0.5} lines={visible}>
+                    {visible.map((line, index) => (
+                        // Lines have no identity beyond their position in an immutable diff.
+                        // eslint-disable-next-line react-x/no-array-index-key
+                        <div className={cn("px-1 whitespace-pre", DIFF_LINE_CLASS[line.kind], line.kind === "file" && index > 0 && "mt-2")} key={index}>
+                            {line.text ? <DiffLineContent text={line.text} tokens={tokens[index]} /> : " "}
+                        </div>
+                    ))}
+                </DiffBlocks>
             </pre>
             {hidden > 0 && (
                 <Button className="mt-1" onClick={() => setShowAll(true)} size="sm" variant="ghost">

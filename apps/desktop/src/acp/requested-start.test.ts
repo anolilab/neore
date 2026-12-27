@@ -25,6 +25,7 @@ const dependenciesFor = (folderOf: (command: StartCommand) => Promise<string>) =
     const finished = vi.fn(async () => {});
     const worktreeFailed = vi.fn();
     const agentSignedOut = vi.fn();
+    const poster = { startBegins: vi.fn(), startFailed: vi.fn() };
     const projectUntrusted = vi.fn();
 
     return {
@@ -39,6 +40,7 @@ const dependenciesFor = (folderOf: (command: StartCommand) => Promise<string>) =
             manager: () => {
                 return { startSession };
             },
+            poster: () => poster,
             projectUntrusted,
             worktreeFailed,
         },

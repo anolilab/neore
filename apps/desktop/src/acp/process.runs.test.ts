@@ -48,12 +48,12 @@ const plan = (script: string): SpawnPlan => {
 /** Detaches a job that writes its pid, and waits until it has; the shell between the agent and the job is gone by then. */
 const DETACH = String.raw`${SETSID} /bin/sh -c '(/bin/sh -c "echo \$\$ > job; while :; do sleep 0.2; done" >/dev/null 2>&1 &)'; while [ ! -s job ]; do sleep 0.02; done`;
 
-/** Whether it runs: one that has ended and that nobody has collected yet (state `Z`) does not. */
+/** Whether it runs: one that has ended and that nobody has collected yet (state `Z`) does not, nor one that macOS is still taking down (`E`), which a busy computer does slowly. */
 const isAlive = (pid: number): boolean => {
     const { stdout } = spawnSync("/bin/ps", ["-o", "stat=", "-p", String(pid)], { encoding: "utf8" });
     const state = stdout.trim();
 
-    return state !== "" && !state.startsWith("Z");
+    return state !== "" && !state.startsWith("Z") && !state.includes("E");
 };
 
 const jobOf = async (): Promise<number> => {

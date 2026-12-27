@@ -403,6 +403,7 @@ export const NOT_USER_REFERENCE_FIELDS: Readonly<Record<string, string>> = {
     trustedAuthorizationServerHosts: "host names",
     userColor: "a presence color",
     userEmail: "an address",
+    userLanguage: "a language code (`gdprRequests`), not a person",
     userName: "a display name",
     username: "a saved site login's name",
     userTurnCount: "a count",

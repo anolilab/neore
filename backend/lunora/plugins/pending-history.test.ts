@@ -89,7 +89,7 @@ describe("recordMissingRevision", () => {
 
                 return await recordMissingRevision(context, snapshot);
             }),
-        ).rejects.toThrow();
+        ).rejects.toMatchObject({ code: "FORBIDDEN", message: "update denied by policy" });
 
         // The harness rolls the failed run back whole: no revision and no moved version are left.
         const skill = await run(async (context) => await context.db.skills.findFirst({ where: { _id: skillId } }));

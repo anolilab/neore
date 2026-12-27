@@ -186,9 +186,9 @@ describe("what a reader and a run see", () => {
     });
 
     it("fails for a chat it cannot read, so a run offers no external server", async () => {
-        await expect(
-            harness.run(async (context: any) => await context.runQuery(getRunOffServers as never, { threadId: "missing" } as never)),
-        ).rejects.toThrow();
+        await expect(harness.run(async (context: any) => await context.runQuery(getRunOffServers as never, { threadId: "missing" } as never))).rejects.toThrow(
+            "The chat of a run could not be read.",
+        );
     });
 });
 

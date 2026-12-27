@@ -152,6 +152,20 @@ mod tests {
         assert_eq!(names.len(), switches.len(), "{names:?}");
     }
 
+    /// The starter's names (`agent_policy`, ungated) are the agent's: a switch of the person's that names the steering arm turns on exactly that
+    /// arm, through the variable the agent reads.
+    #[test]
+    fn the_starters_names_are_the_agents() {
+        assert_eq!(Arms::VARIABLE, crate::agent_policy::ARMS_VARIABLE);
+        assert_eq!(
+            Arms::parse(Some(crate::agent_policy::STEERING_ARM)),
+            Ok(Arms {
+                s11: true,
+                ..Arms::default()
+            })
+        );
+    }
+
     #[test]
     fn only_the_s4b_arm_runs_the_calls_of_a_reply_together() {
         for arms in [

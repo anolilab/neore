@@ -11,6 +11,7 @@
  */
 
 import { useLingui } from "@lingui/react/macro";
+import { REMOVED_SERVER_TOOL_NAME } from "@neore/ai/utils";
 import { Reasoning, ReasoningContent, ReasoningTrigger } from "@neore/ui/components/ai-elements/reasoning";
 import { Source, Sources, SourcesContent, SourcesTrigger } from "@neore/ui/components/ai-elements/sources";
 import AnimatedTiles from "@neore/ui/components/animated-tiles";
@@ -219,19 +220,26 @@ const makeDefaultToolCall = (
         const [isExpanded, setIsExpanded] = useState(false);
         const rawToolName = part.type.replace("tool-", "");
         const mcpInfo = resolveMcpToolName(part);
-        const displayName = mcpInfo ? mcpInfo.toolName : rawToolName;
+        // A server whose person deleted their account has no name any more, and its tool may have lost its own.
+        const isNameRemoved = mcpInfo?.toolName === REMOVED_SERVER_TOOL_NAME;
+        const displayName = isNameRemoved ? t`Tool` : (mcpInfo?.toolName ?? rawToolName);
+        const removedServerChip = isNameRemoved ? undefined : t`Tool`;
+        const serverChip = mcpInfo?.serverRemoved ? removedServerChip : mcpInfo?.serverName;
         const isError = part.state === "output-error";
         const isLoading = part.state === "input-streaming" || part.state === "input-available";
         const hasOutput = part.state === "output-available" || isError;
 
         // By real names first; the runtime-name key only matches unlabelled (older) parts.
-        const meta = toolMeta && mcpInfo ? (toolMeta.get(mcpToolMetaKey(mcpInfo.serverName, mcpInfo.toolName)) ?? toolMeta.get(rawToolName)) : undefined;
+        const meta =
+            toolMeta && mcpInfo && !mcpInfo.serverRemoved
+                ? (toolMeta.get(mcpToolMetaKey(mcpInfo.serverName, mcpInfo.toolName)) ?? toolMeta.get(rawToolName))
+                : undefined;
         const hasMcpApp = !!meta && !!McpApp && hasOutput;
         // On the error tint the muted grey is too faint to read; the labels take the card's red there instead.
         const detailLabelClass = cn("font-mono text-xs", !isError && "text-muted-foreground");
 
         return (
-            <div className={cn("mb-4 rounded-xl", isError ? "bg-destructive/10 surface-hairline" : "surface-flat")}>
+            <div className={cn("not-prose mb-4 rounded-xl", isError ? "bg-destructive/10 surface-hairline" : "surface-flat")}>
                 <button
                     aria-expanded={isExpanded}
                     className={cn("flex w-full items-center gap-2 p-3 text-left text-sm font-medium", isError && "text-destructive")}
@@ -240,9 +248,7 @@ const makeDefaultToolCall = (
                 >
                     {isExpanded ? <ChevronDown aria-hidden="true" className="size-4" /> : <ChevronRight aria-hidden="true" className="size-4" />}
                     <span className="font-mono">{displayName}</span>
-                    {mcpInfo && (
-                        <span className="surface-well text-muted-foreground rounded-full px-1.5 py-0.5 font-mono text-[10px]">{mcpInfo.serverName}</span>
-                    )}
+                    {serverChip && <span className="surface-well text-muted-foreground rounded-full px-1.5 py-0.5 font-mono text-[10px]">{serverChip}</span>}
                     {isLoading && <span className="ml-2 animate-pulse text-xs opacity-80 dark:opacity-100">{t`Running...`}</span>}
                     {isError && <AlertCircle aria-hidden="true" className="text-destructive ml-2 size-4" />}
                 </button>
@@ -608,7 +614,7 @@ const CodeExecutionResultView: FC<{ messageId: string; part: ToolPart }> = memo(
     const input = part.input as { code?: string } | undefined;
 
     return (
-        <div className="border-border mb-4 overflow-hidden rounded-lg border">
+        <div className="not-prose border-border mb-4 overflow-hidden rounded-lg border">
             {/* Header with code toggle */}
             {input?.code && (
                 <button
@@ -646,7 +652,7 @@ const CodeExecutionResultView: FC<{ messageId: string; part: ToolPart }> = memo(
                     {/* Stderr (warnings) */}
                     {output.stderr && (
                         <div className="border-border border-b p-3">
-                            <pre className="text-attention overflow-x-auto font-mono text-xs whitespace-pre-wrap">{output.stderr}</pre>
+                            <pre className="overflow-x-auto font-mono text-xs whitespace-pre-wrap text-amber-800 dark:text-amber-300">{output.stderr}</pre>
                         </div>
                     )}
 
@@ -746,7 +752,7 @@ const BrowserToolResultView: FC<{ messageId: string; part: ToolPart }> = memo(({
         const actionLabel = input?.action === "navigate" ? t`Navigating to ${target}...` : (browserLoadingLabels[input?.action ?? ""] ?? t`Browser working...`);
 
         return (
-            <div className="border-border bg-muted mb-4 flex items-center gap-3 rounded-lg border px-4 py-3">
+            <div className="not-prose border-border bg-muted mb-4 flex items-center gap-3 rounded-lg border px-4 py-3">
                 <div className="border-border border-t-muted-foreground size-5 animate-spin rounded-full border-2" />
                 <div className="min-w-0 flex-1">
                     <span className="text-muted-foreground text-sm">{actionLabel}</span>
@@ -779,7 +785,7 @@ const BrowserToolResultView: FC<{ messageId: string; part: ToolPart }> = memo(({
     // If we have a screenshot, show it prominently
     if (output && screenshotSource) {
         return (
-            <div className="border-border mb-4 overflow-hidden rounded-lg border">
+            <div className="not-prose border-border mb-4 overflow-hidden rounded-lg border">
                 {/* Header */}
                 <div className="border-border bg-muted flex items-center gap-2 border-b px-3 py-2">
                     <Globe aria-hidden="true" className="text-muted-foreground size-3.5" />
@@ -812,7 +818,7 @@ const BrowserToolResultView: FC<{ messageId: string; part: ToolPart }> = memo(({
         const doneLabel = browserDoneLabels[input?.action ?? ""];
 
         return (
-            <div className="border-border mb-4 overflow-hidden rounded-lg border">
+            <div className="not-prose border-border mb-4 overflow-hidden rounded-lg border">
                 <div className="bg-muted flex items-center gap-2 px-3 py-2">
                     <Globe aria-hidden="true" className="text-success-foreground size-3.5" />
                     <span className="text-muted-foreground text-xs font-medium">{doneLabel ?? input?.action ?? t`Browser`}</span>
@@ -833,7 +839,7 @@ const BrowserToolResultView: FC<{ messageId: string; part: ToolPart }> = memo(({
     // Error state
     if (isError || output?.error) {
         return (
-            <div className="border-destructive/30 bg-destructive/10 mb-4 flex items-start gap-2 rounded-lg border px-4 py-3">
+            <div className="not-prose border-destructive/30 bg-destructive/10 mb-4 flex items-start gap-2 rounded-lg border px-4 py-3">
                 <AlertCircle className="text-destructive mt-0.5 size-4 shrink-0" />
                 <div className="min-w-0 flex-1">
                     <span className="text-destructive text-sm font-medium">{t`Browser error`}</span>
@@ -899,7 +905,11 @@ const MessageContent: FC<MessageContentProps> = memo(({ citationLabel, className
             const mcpInfo = resolveMcpToolName(part);
             // Same lookup as DefaultToolCall: an MCP App call keeps its live view under the header.
             const hasMcpApp =
-                !!McpApp && !!toolMeta && !!mcpInfo && !!(toolMeta.get(mcpToolMetaKey(mcpInfo.serverName, mcpInfo.toolName)) ?? toolMeta.get(name));
+                !!McpApp &&
+                !!toolMeta &&
+                !!mcpInfo &&
+                !mcpInfo.serverRemoved &&
+                !!(toolMeta.get(mcpToolMetaKey(mcpInfo.serverName, mcpInfo.toolName)) ?? toolMeta.get(name));
 
             return (
                 !hasMcpApp &&

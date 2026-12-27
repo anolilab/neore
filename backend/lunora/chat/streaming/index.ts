@@ -73,6 +73,7 @@ const vStreamBody = v.object({
                     }),
                 ),
             ),
+            silentMinutes: v.optional(v.number()),
             tools: v.array(
                 v.object({
                     exit: v.optional(

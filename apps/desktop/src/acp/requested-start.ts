@@ -30,6 +30,8 @@ export interface RequestedStartDependencies {
     log: (message: string, error: unknown) => void;
 
     manager: () => { startSession: (agentKey: string, agentLabel: string, folder: string, remote: { folderId: string; forkSessionId?: string; guidanceMayBeHeld?: boolean; nativeSessionId?: string; sessionId: string; threadId: string }) => Promise<string> };
+    /** Told that the start runs, before anything else: a session of this id that an earlier run left is neither closed nor refused a message meanwhile (`owed-sessions.ts`). */
+    poster: () => { startBegins: (sessionId: string) => void; startFailed: (sessionId: string) => void };
     /** Tells the backend, as a code the chat words itself, that the project's own agent settings are not trusted here, and the person at this computer, who alone can trust it. */
     projectUntrusted: (command: StartCommand) => void;
     /** Tells the backend the worktree this start asked for could not be made, so the session ends with a phrase instead of waiting out its grace. */
@@ -49,6 +51,8 @@ export interface RequestedStartDependencies {
  */
 export const runRequestedStart = async (command: StartCommand, dependencies: RequestedStartDependencies): Promise<void> => {
     try {
+        dependencies.poster().startBegins(command.sessionId);
+
         if (command.worktree?.handoff !== undefined) {
             dependencies.early().expect(command.sessionId, HANDOFF_OPEN_WAIT_MS);
         }
@@ -90,6 +94,7 @@ export const runRequestedStart = async (command: StartCommand, dependencies: Req
         }
 
         dependencies.early().failed(command.sessionId, isUntrusted ? UNTRUSTED_FOR_CHAT : (error as Error).message);
+        dependencies.poster().startFailed(command.sessionId);
     } finally {
         await dependencies.finished();
     }
