@@ -47,16 +47,19 @@ export const SplitCopy = ({
     as: Cell,
     className,
     gutter,
+    index,
     text,
     tokens,
 }: {
     as: "div" | "span";
     className?: string;
     gutter: string;
+    /** The line's position in the patch, for what finds a line by the pointer. */
+    index?: number;
     text: string | undefined;
     tokens: DiffLineTokens | undefined;
 }) => (
-    <Cell aria-hidden className={cn("flex", className)} data-side="old">
+    <Cell aria-hidden className={cn("flex", className)} data-line-copy={index} data-side="old">
         <span className={cn("shrink-0", gutter)} />
         <span className="min-w-0 flex-1 px-1 wrap-anywhere whitespace-pre-wrap">{text ? <DiffLineContent text={text} tokens={tokens} /> : " "}</span>
     </Cell>

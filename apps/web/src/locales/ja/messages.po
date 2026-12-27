@@ -3069,8 +3069,8 @@ msgid "A comment covers lines of one block of the diff: the lines between two bl
 msgstr "コメントの対象は差分の 1 つのブロック内の行です。2 つのブロックの間の行はここに表示されていません。"
 
 #: src/features/develop/components/comment-range.tsx
-msgid "A comment covers lines of one file: removed lines and added lines cannot be in the same comment."
-msgstr "コメントの対象は 1 つのファイルの行です。削除された行と追加された行を同じコメントに含めることはできません。"
+msgid "These lines cannot share a comment: a removed line can only be followed by removed lines, an added line only by added or unchanged ones."
+msgstr "これらの行を 1 つのコメントにまとめることはできません。削除された行の後には削除された行だけ、追加された行の後には追加された行か変更のない行だけを続けられます。"
 
 #: src/features/chat/header/commit-reasons.ts
 msgid "A commit has a message."

@@ -52,8 +52,10 @@ const buttonIndex = (target: EventTarget): number | undefined => {
     return index === undefined ? undefined : Number(index);
 };
 
+/** The line under the pointer; side by side, an unchanged one also stands on the old side, as a copy. */
 const rowIndex = (target: EventTarget): number | undefined => {
-    const index = (target as Element).closest<HTMLElement>("[data-line-row]")?.dataset.lineRow;
+    const row = (target as Element).closest<HTMLElement>("[data-line-row], [data-line-copy]")?.dataset;
+    const index = row?.lineRow ?? row?.lineCopy;
 
     return index === undefined ? undefined : Number(index);
 };
@@ -187,7 +189,7 @@ export const useCommentRange = ({
 
     const reasons: Record<RangeRefusal, string> = {
         hunk: t`A comment covers lines of one block of the diff: the lines between two blocks are not shown here.`,
-        side: t`A comment covers lines of one file: removed lines and added lines cannot be in the same comment.`,
+        side: t`These lines cannot share a comment: a removed line can only be followed by removed lines, an added line only by added or unchanged ones.`,
     };
     const range = chosen === null ? null : commentRange(lines, chosen.anchor, chosen.head);
 

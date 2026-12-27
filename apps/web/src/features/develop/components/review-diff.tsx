@@ -720,7 +720,7 @@ const ReviewDiff = ({
             {canRange && (
                 // repo-rule-disable-next-line live-region-mounted-with-its-message -- it is there with the diff, before any line is refused
                 <p className="sr-only" role="status">
-                    {refusal}
+                    {refusal ?? (choiceEnd !== undefined && choosing !== null ? labelOf(choosing) : null)}
                 </p>
             )}
             <CopyLinkStatus outcome={outcome} />
@@ -740,6 +740,7 @@ const ReviewDiff = ({
                                       as="div"
                                       className={markOf(isMarked(index, "old", lines[index] as NumberedDiffLine))}
                                       gutter={canComment ? "w-12 any-pointer-coarse:w-22" : "w-12 any-pointer-coarse:w-17"}
+                                      index={index}
                                       text={lines[index]?.text}
                                       tokens={tokens[index]}
                                   />

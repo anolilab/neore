@@ -3068,8 +3068,8 @@ msgid "A comment covers lines of one block of the diff: the lines between two bl
 msgstr "A comment covers lines of one block of the diff: the lines between two blocks are not shown here."
 
 #: src/features/develop/components/comment-range.tsx
-msgid "A comment covers lines of one file: removed lines and added lines cannot be in the same comment."
-msgstr "A comment covers lines of one file: removed lines and added lines cannot be in the same comment."
+msgid "These lines cannot share a comment: a removed line can only be followed by removed lines, an added line only by added or unchanged ones."
+msgstr "These lines cannot share a comment: a removed line can only be followed by removed lines, an added line only by added or unchanged ones."
 
 #: src/features/chat/header/commit-reasons.ts
 msgid "A commit has a message."

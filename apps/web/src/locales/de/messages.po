@@ -3069,8 +3069,8 @@ msgid "A comment covers lines of one block of the diff: the lines between two bl
 msgstr "Ein Kommentar gilt für Zeilen aus einem Block des Diffs: Die Zeilen zwischen zwei Blöcken werden hier nicht angezeigt."
 
 #: src/features/develop/components/comment-range.tsx
-msgid "A comment covers lines of one file: removed lines and added lines cannot be in the same comment."
-msgstr "Ein Kommentar gilt für Zeilen einer Datei: Entfernte und hinzugefügte Zeilen können nicht im selben Kommentar stehen."
+msgid "These lines cannot share a comment: a removed line can only be followed by removed lines, an added line only by added or unchanged ones."
+msgstr "Diese Zeilen können keinen gemeinsamen Kommentar haben: Auf eine entfernte Zeile können nur entfernte Zeilen folgen, auf eine hinzugefügte nur hinzugefügte oder unveränderte."
 
 #: src/features/chat/header/commit-reasons.ts
 msgid "A commit has a message."

@@ -63,7 +63,7 @@ const HEAD = "b".repeat(40);
 const NATIVE = { degradation: "none", supported: true };
 // One hunk of unchanged, removed and added lines, and a second one.
 const PATCH = "@@ -10,4 +10,5 @@\n top\n-old eleven\n-old twelve\n+new eleven\n+new twelve\n+new thirteen\n end\n@@ -40,1 +41,1 @@\n far\n";
-const ONE_FILE = /covers lines of one file/u;
+const ONE_FILE = /cannot share a comment/u;
 const ONE_BLOCK = /covers lines of one block/u;
 const PRESS_OTHER_END = /press the comment button of the line at the other end/u;
 const COMMENT = /^Comment on line/u;
@@ -156,6 +156,17 @@ describe("a comment on several lines", () => {
         expect(saveComment).toHaveBeenCalledWith(expect.objectContaining({ line: 11, side: "new", startLine: 10 }));
     });
 
+    it("takes a drag up the old column, over the copy of an unchanged line", async () => {
+        const user = userEvent.setup();
+
+        render(diff({ isSideBySide: true }));
+        fireEvent.pointerDown(buttonOf("-old eleven"), { button: 0, buttons: 1, pointerType: "mouse" });
+        fireEvent.pointerOver(rowsOf(" top").find((row) => row.dataset.side === "old") as HTMLElement, { buttons: 1, pointerType: "mouse" });
+        letGo();
+        await save(user);
+        expect(saveComment).toHaveBeenCalledWith(expect.objectContaining({ line: 11, side: "old", startLine: 10 }));
+    });
+
     it("stops a drag at the edge of the hunk and says why once it is let go", () => {
         render(diff());
         drag("+new thirteen", [" end", " far"]);
@@ -197,6 +208,7 @@ describe("a comment on several lines", () => {
 
         // The button the focus is on now names the lines, so a screen reader says them.
         expect(isFocused(screen.getByRole("button", { name: "Comment on lines 11 to 12" }))).toBe(true);
+        expect(screen.getAllByRole("status").map((region) => region.textContent)).toContain("Comment on lines 11 to 12");
         expect(marked()).toEqual(["-old eleven", "-old twelve"]);
 
         // Only added lines and an unchanged one follow: none of them can end a comment that starts at a removed line.
