@@ -562,7 +562,7 @@ const FilesTabContent = ({
     const listRoot = useRef<HTMLDivElement>(null);
     const keysId = useId();
     const [filesElement, setFilesElement] = useState<HTMLDivElement | null>(null);
-    const isSideBySide = useIsSideBySide(filesElement);
+    const isSideBySide = useIsSideBySide(filesElement) === true;
     const pressed = useRef<Element | null>(null);
     const focusList = useCallback(() => {
         listRoot.current?.focus();
