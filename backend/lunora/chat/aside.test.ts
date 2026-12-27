@@ -29,6 +29,15 @@ const { generateText, getAgent, getUtilityModel, registry, runAfterOnShard, sess
     };
 });
 
+/** Whether the caller's sign-in is someone else's words (an admin acting as the owner, a browser extension's grant). */
+const session = vi.hoisted(() => {
+    return { notOwn: false };
+});
+
+vi.mock("../auth/lib/caller-session", async (importOriginal) => {
+    return { ...(await importOriginal<Record<string, unknown>>()), callerSessionNotOwn: async () => session.notOwn };
+});
+
 // The test identity has no sign-in session to place: its space is the personal one.
 vi.mock("./lib/session-organization", async (importOriginal) => {
     return {
@@ -759,6 +768,24 @@ describe("addAsideToThread", () => {
         );
 
         await expect(addToThread()).rejects.toThrow("Wait for the reply");
+    });
+
+    it("marks the chat as holding others' words when the session is not the owner's own, and only then", async () => {
+        await finishReply();
+        const mark = async () => ((await harness.run(async (ctx: any) => await ctx.db.get("threads", threadId))) as { othersWordsAt?: number }).othersWordsAt;
+
+        await addToThread();
+        expect(await mark()).toBeUndefined();
+
+        session.notOwn = true;
+
+        try {
+            await addToThread();
+        } finally {
+            session.notOwn = false;
+        }
+
+        expect(await mark()).toEqual(expect.any(Number));
     });
 
     it("writes exactly one assistant message once the reply has finished", async () => {

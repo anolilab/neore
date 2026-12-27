@@ -34,6 +34,7 @@ import {
 } from "./acp/validators";
 import { vAgentRef } from "./agent/agent-switch-validators";
 import { mergedArchiveTriggers } from "./agent/merged-archive-triggers";
+import { othersWordsMessageTriggers, othersWordsThreadTriggers } from "./agent/others-words";
 import { shareCardTriggers } from "./agent/share-card-triggers";
 import { threadSearchMessageTriggers, threadSearchTriggers } from "./agent/thread-search-triggers";
 import { vGoalRunConfig, vGoalStatus as vThreadGoalStatus, vGoalStopReason, vGoalVerdict, vPinnedGoal } from "./chat/goals/validators";
@@ -2784,7 +2785,9 @@ export const schema = defineSchema({
         .searchIndex("text_search", { field: "text", filterFields: ["userId", "threadId"] })
         .searchIndex("typed_text_search", { field: "typedText", filterFields: ["userId"] })
         // A deleted user turn can drop its thread below the palette search's turn gate (`agent/thread-search-triggers.ts`).
-        .triggers((t) => threadSearchMessageTriggers(t))
+        .triggers((t) => {
+            return { ...threadSearchMessageTriggers(t), ...othersWordsMessageTriggers(t) };
+        })
         .relations((r) => {
             return {
                 thread: r.one("threads", { field: "threadId" }),
@@ -5726,6 +5729,8 @@ export const schema = defineSchema({
         orgSharedWith: v.optional(v.string()),
         // The marker of the share that set `orgSharedWith`, fresh with every share write and kept in the row (`threadShares.shareId`): a queued clear removes the field only if it still carries the marker it was told to remove, so a share written meanwhile survives it.
         orgShareId: v.optional(v.string()),
+        // When the chat first took in words its owner did not write; set once, never cleared (`agent/others-words.ts`). Server-only.
+        othersWordsAt: v.optional(v.number()),
         parentThreadIds: v.optional(v.array(v.string())),
         // How much of a cloud run the owner leaves unasked (`chat/lib/thread-permission-mode.ts`). Unset = "auto", today's
         // behaviour. Never set on a host thread, whose approvals keep their own rules.
@@ -5802,6 +5807,8 @@ export const schema = defineSchema({
         userTurnCount: v.optional(v.number()),
         // Which sources may dispatch to this lead's workers; unset = the lead and the user.
         workerPolicy: v.optional(vWorkerPolicy),
+        // The others-words mark version a chat a person started by typing was created under (`agent/others-words.ts`). Server-only.
+        wordsMarkVersion: v.optional(v.number()),
     })
         .shardBy("userId")
         // The usage backfill's walk (`usage/backfill.ts`): a key no thread edit
@@ -5837,7 +5844,13 @@ export const schema = defineSchema({
         .searchIndex("title", { field: "title", filterFields: ["userId"] })
         .searchIndex("summary", { field: "summary", filterFields: ["userId"] })
         .triggers((t) => {
-            return { ...threadSearchTriggers(t), ...groupSkillIndexTriggers(t), ...shareCardTriggers(t), ...mergedArchiveTriggers(t) };
+            return {
+                ...threadSearchTriggers(t),
+                ...groupSkillIndexTriggers(t),
+                ...shareCardTriggers(t),
+                ...mergedArchiveTriggers(t),
+                ...othersWordsThreadTriggers(t),
+            };
         })
         .relations((r) => {
             return {

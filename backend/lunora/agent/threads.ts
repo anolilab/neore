@@ -89,6 +89,9 @@ export const publicThread = (thread: Doc<"threads">): ThreadDoc => {
         "shareCard",
         // When sharing last ended: the snapshot read's bookkeeping (`chat/snapshots.ts#threadStillShareable`), no client reads it.
         "snapshotsEndedAt",
+        // Whether the chat holds only its owner's words: read by the server alone (`agent/others-words.ts`).
+        "othersWordsAt",
+        "wordsMarkVersion",
     ]);
 
     // `vThreadDoc` types `projectId` as a plain string, and `Id<"projects">` is a

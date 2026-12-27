@@ -779,6 +779,8 @@ export const vThreadDocFields = {
     // Written only by `chat/sharing.ts#setThreadOrgShare` and the org-share revocation (`agent/org-share.ts`), so not a create or patch field.
     orgSharedWith: v.optional(v.string()),
     orgShareId: v.optional(v.string()),
+    // Written only by `agent/others-words.ts`: the triggers there and `markOthersWords`. Internal: `publicThread` omits it.
+    othersWordsAt: v.optional(v.number()),
     // Written by `chat/thread-state.ts#setThreadPermissionMode` (the owner, for a cloud thread), by its internal
     // `copyThreadPermissionMode` (a branch of the owner's own thread, or a new chat of the owner's bot taking the bot's mode, after the
     // owner check), and by the ACP handoff's insert
@@ -833,6 +835,8 @@ export const vThreadDocFields = {
     userTurnCount: v.optional(v.number()),
     // Written only by `sub-agents/functions.ts#setWorkerPolicy`, which checks the caller owns the thread.
     workerPolicy: v.optional(vWorkerPolicy),
+    // Written only in the insert of a chat a person starts by typing (`wordsMarkStamp`). Internal: `publicThread` omits it.
+    wordsMarkVersion: v.optional(v.number()),
 };
 
 export const vThreadDoc = v.object(vThreadDocFields);

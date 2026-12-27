@@ -30,6 +30,7 @@ import {
     writeGrant,
     writeGrantOver,
 } from "./grant-revision";
+import { markOthersWords } from "./others-words";
 import { meetsThreadPermission, resolveThreadReadAccess, type ThreadPermission } from "./thread-read-access";
 import { findLiveGrant, GRANT_COPIES_SCANNED, isTombstonedGrant } from "./live-grant";
 import { revokeOrgShare } from "./org-share";
@@ -296,6 +297,8 @@ export const insertThreadAccess = async (
     }
 
     const { ownerId } = args;
+    // A person with a grant can write in the chat, rename it or read it: it is no longer the owner's words alone, for good.
+    await markOthersWords(ctx, args.threadId, ctx.now);
     const revision = await advanceGrantRevision(ctx, { ownerId, threadId: args.threadId, userId: args.userId });
     // lunora-advisor-exempt owner_field_from_args_not_auth -- a helper, not a procedure: its one caller, the internal `createThreadAccess`, is called only by `acceptThreadInvite`, which passes the session's `ctx.user.userId` as `userId` and the stored invite's `ownerId`, never request input
     const insertedId = (await ctx.db.insert("threadAccess", {
@@ -781,6 +784,7 @@ export const createThreadInvite = internalMutation
         // swept, and its gate is the shard's own, so it rolls back. Its owner is the thread's, so an admin grantee's invite makes the owner's card.
         if (thread !== null) {
             await ensureShareCard(ctx, thread);
+            await markOthersWords(ctx, thread._id, ctx.now);
         }
 
         const insertedId = await ctx.db.insert("threadInvites", {

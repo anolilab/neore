@@ -23,6 +23,7 @@ import type { Id } from "../_generated/dataModel";
 import type { MutationCtx as MutationContext } from "../_generated/server";
 import { callerSessionMarks } from "../auth/lib/caller-session";
 import { modelListOf, policyOrganizationOf, readRunPolicy } from "../auth/lib/run-settings";
+import { wordsMarkStamp } from "../agent/others-words";
 import { syncActiveAgent } from "../agent/agent-switch";
 import { getThreadRow } from "../agent/branch-rows";
 import { saveEditedSiblingHandler } from "../agent/branches";
@@ -233,6 +234,7 @@ export const saveLocalTurnHandler = async (
             title: deriveLocalThreadTitle(prompt),
             updatedAt: now,
             userId,
+            ...wordsMarkStamp(),
         })) as Id<"threads">;
 
         if (args.temporary) {

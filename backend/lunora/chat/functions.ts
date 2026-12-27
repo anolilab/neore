@@ -1,6 +1,7 @@
 import type { ImageModelV2, JSONValue, LanguageModelV3 } from "@ai-sdk/provider";
 import { getUser } from "../auth/lib/better-auth-queries";
 import { isHostRunThread, refuseHostThread } from "../acp/lib/host-thread";
+import { stampWordsMark, wordsMarkStamp } from "../agent/others-words";
 import { rowsAfterContextReset } from "../agent/context-reset";
 import { type AgentRef, vAgentRef } from "../agent/agent-switch-validators";
 import { withoutSwitchIds } from "../agent/agent-switch-logic";
@@ -678,6 +679,8 @@ export const createThread = authMutation
                 },
                 threadId: threadId as Id<"threads">,
             });
+            // A chat the person starts here and types into: it holds only their words until a writer marks it.
+            await stampWordsMark(context, threadId as Id<"threads">);
 
             // Create temporary thread record if requested
             if (temporary) {
@@ -822,6 +825,7 @@ export const createThreadWithInitialMessage = internalMutation
                 title: title ?? DEFAULT_THREAD_TITLE,
                 updatedAt: context.now,
                 userId,
+                ...wordsMarkStamp(),
             });
 
             // A composer chat created as temporary gets the same record as the temporary-chat control writes.
