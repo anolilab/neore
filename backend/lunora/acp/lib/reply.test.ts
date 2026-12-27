@@ -69,7 +69,7 @@ describe("buildHostReply", () => {
 
         expect(buildHostReply({ agentKey: "claude", reason: "finished", transcript: withSteer })).toMatchObject({
             error: HOST_STOP_TEXT.empty,
-            providerMetadata: { neore: { hostStop: "empty", hostSteers: [{ at: 0, words: "Use the other file." }] } },
+            providerMetadata: { neore: { hostSteers: [{ at: 0, words: "Use the other file." }], hostStop: "empty" } },
             status: "failed",
         });
     });
