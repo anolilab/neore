@@ -64,6 +64,7 @@ msgstr "新文件，第 {number} 行"
 msgid "Old file, line {number}"
 msgstr "旧文件，第 {number} 行"
 
+#: src/features/chat/thread/side-by-side-toggle.tsx
 #: src/features/develop/components/diff-toolbar.tsx
 msgid "Side by side, where there is room"
 msgstr "并排显示（空间足够时）"
