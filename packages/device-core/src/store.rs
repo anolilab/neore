@@ -527,7 +527,12 @@ const RENAME_TRIES: u32 = 40;
 
 /// The number of the latest save of each file. Held for a whole save, and by a waiting one for each try: a save that was
 /// overtaken gives up, so an older state never lands over a newer one.
-static SAVES: LazyLock<Mutex<HashMap<PathBuf, u64>>> = LazyLock::new(Mutex::default);
+static SAVES: LazyLock<Mutex<HashMap<PathBuf, Arc<Mutex<u64>>>>> = LazyLock::new(Mutex::default);
+
+/// The lock and counter of one file's saves. Each file has its own, so the keychain work of `device.json` never holds up the saves of another file.
+fn saves_of(path: &Path) -> Arc<Mutex<u64>> {
+    Arc::clone(SAVES.lock().unwrap().entry(path.to_owned()).or_default())
+}
 
 /// Whether another program holds the file (a virus scanner, a backup): Windows refuses to replace one that is open, and says "access denied", "sharing
 /// violation" or "lock violation". Elsewhere an open file is replaced, and these numbers mean other things.
@@ -568,7 +573,12 @@ fn write_owner_only(
     wait: Wait,
     files: Files,
 ) -> Result<Option<std::thread::JoinHandle<()>>, String> {
-    let mut saves = SAVES.lock().unwrap();
+    let (landed, lost) = match wait {
+        Wait::Here => (None, None),
+        Wait::Behind { landed, lost } => (Some(landed), Some(lost)),
+    };
+    let lock = saves_of(path);
+    let mut saves = lock.lock().unwrap();
     let temporary = path.with_extension(format!(
         "json.{}.tmp",
         TEMPORARIES.fetch_add(1, Ordering::Relaxed)
@@ -591,9 +601,9 @@ fn write_owner_only(
             return Err(error.to_string());
         }
         Ok(()) => {
-            *saves.entry(path.to_owned()).or_default() += 1;
+            *saves += 1;
 
-            if let Wait::Behind { landed, .. } = wait {
+            if let Some(landed) = landed {
                 landed();
             }
 
@@ -601,26 +611,36 @@ fn write_owner_only(
         }
     }
 
-    let number = {
-        let save = saves.entry(path.to_owned()).or_default();
+    *saves += 1;
 
-        *save += 1;
-
-        *save
-    };
+    let number = *saves;
 
     drop(saves);
 
     let path = path.to_owned();
-    let finish = {
-        let (path, temporary) = (path.clone(), temporary.clone());
+    let mut finish = {
+        let (lock, path, temporary) = (Arc::clone(&lock), path.clone(), temporary.clone());
+        let mut landed = landed;
 
         move || {
             rename_trying(
                 || {
-                    let saves = SAVES.lock().unwrap();
+                    let saves = lock.lock().unwrap();
 
-                    (saves.get(&path) == Some(&number)).then(|| (files.rename)(&temporary, &path))
+                    if *saves != number {
+                        return None;
+                    }
+
+                    let renamed = (files.rename)(&temporary, &path);
+
+                    // In the same hold of the lock as the rename: no newer save comes between the file landing and the keychain following it.
+                    if renamed.is_ok() {
+                        if let Some(landed) = landed.take() {
+                            landed();
+                        }
+                    }
+
+                    Some(renamed)
                 },
                 files.held,
                 files.pause,
@@ -628,31 +648,29 @@ fn write_owner_only(
         }
     };
 
-    // What a held save does once it is over, under the lock and only while no newer save has come: the keychain then belongs to the newer one.
-    let latest = move |then: Box<dyn FnOnce()>| {
-        let saves = SAVES.lock().unwrap();
-
-        if saves.get(&path) == Some(&number) {
-            then();
-        }
-    };
-
-    match wait {
-        Wait::Here => finish()
+    match lost {
+        None => finish()
             .map(|_| None)
             .map_err(|error| error.to_string())
             .inspect_err(|_| {
                 let _ = fs::remove_file(&temporary);
             }),
-        Wait::Behind { landed, lost } => Ok(Some(std::thread::spawn(move || match finish() {
-            Ok(true) => latest(landed),
-            Ok(false) => {
-                let _ = fs::remove_file(&temporary);
+        Some(lost) => Ok(Some(std::thread::spawn(move || {
+            let outcome = finish();
+
+            if matches!(outcome, Ok(true)) {
+                return;
             }
-            Err(error) => {
-                let _ = fs::remove_file(&temporary);
+
+            let _ = fs::remove_file(&temporary);
+
+            if let Err(error) = outcome {
                 eprintln!("[device-core] a settings file could not be replaced: {error}");
-                latest(Box::new(move || lost(error.to_string())));
+
+                // Only while no newer save has come: the keychain then belongs to the newer one.
+                if *lock.lock().unwrap() == number {
+                    lost(error.to_string());
+                }
             }
         }))),
     }
@@ -1102,6 +1120,48 @@ mod tests {
         assert_eq!(keychain_get("hx-b").unwrap(), "old-b");
     }
 
+    /// The keychain can wait for the person to answer ("allow access"): while the settings wait for it, the nonces of signed calls must still be saved.
+    #[test]
+    fn a_save_that_waits_for_the_keychain_does_not_hold_up_the_saves_of_another_file() {
+        let (_dir, path) = temp_file("keychain-wait");
+        let nonces = path.with_file_name("device-nonces.json");
+        let (waiting, is_waiting) = std::sync::mpsc::channel();
+        let (answer, answered) = std::sync::mpsc::channel::<()>();
+        let settings = path.clone();
+        let blocked = std::thread::spawn(move || {
+            write_owner_only(
+                &settings,
+                || {
+                    waiting.send(()).unwrap();
+                    answered.recv().unwrap();
+
+                    Ok("{}".to_owned())
+                },
+                || {},
+                Wait::Here,
+                REAL_FILES,
+            )
+        });
+
+        is_waiting.recv().unwrap();
+
+        let (saved, hear) = std::sync::mpsc::channel();
+        let other = std::thread::spawn(move || {
+            saved
+                .send(save_nonces(&nonces, &HashMap::from([("n".to_owned(), 1)])))
+                .unwrap();
+        });
+        let outcome = hear.recv_timeout(Duration::from_secs(5));
+
+        answer.send(()).unwrap();
+        blocked.join().unwrap().unwrap();
+        other.join().unwrap();
+
+        assert!(outcome
+            .expect("the nonces were saved while the settings waited")
+            .is_ok());
+    }
+
     static HOLD_FIRST: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
     fn held_while_asked(from: &Path, to: &Path) -> io::Result<()> {
@@ -1184,7 +1244,7 @@ mod tests {
     fn busy_with_a_save_before_the_end(error: &io::Error) -> bool {
         let calls = RACE_CALLS.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
 
-        if calls == RENAME_TRIES + 1 {
+        if calls == RENAME_TRIES + 2 {
             if let Some(hook) = RACE_HOOK.lock().unwrap().take() {
                 hook();
             }

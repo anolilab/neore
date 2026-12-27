@@ -1794,8 +1794,8 @@ describe("a restart", () => {
         return await work;
     };
 
-    // A file the user may not read (root may read anything, so there is nothing to refuse).
-    it.skipIf(process.getuid?.() === 0)("leaves a running-turns file that cannot be read alone, and keeps what it holds once it can be read", async () => {
+    // A file the user may not read (root may read anything, and on Windows a mode only makes a file read-only, so there is nothing to refuse).
+    it.skipIf(process.getuid?.() === 0 || process.platform === "win32")("leaves a running-turns file that cannot be read alone, and keeps what it holds once it can be read", async () => {
         const file = path.join(scratch, "acp-host-turns.json");
 
         await writeFile(file, JSON.stringify({ turns: [{ sessionId: "old", threadId: "thread-9", turnId: "t-old" }] }));
@@ -1826,7 +1826,7 @@ describe("a restart", () => {
         });
     });
 
-    it.skipIf(process.getuid?.() === 0)("does not list a turn again that already has a channel when the file is read late", async () => {
+    it.skipIf(process.getuid?.() === 0 || process.platform === "win32")("does not list a turn again that already has a channel when the file is read late", async () => {
         const file = path.join(scratch, "acp-host-turns.json");
 
         await writeFile(file, JSON.stringify({ turns: [{ sessionId: "s1", threadId: "thread-9", turnId: "t-old" }] }));

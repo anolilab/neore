@@ -131,8 +131,8 @@ describe("AgentQuotas", () => {
         expect(open().list()).toStrictEqual([]);
     });
 
-    // A file the user may not read (root may read anything, so there is nothing to refuse).
-    it.skipIf(process.getuid?.() === 0)("leaves a file that cannot be read alone", () => {
+    // A file the user may not read (root may read anything, and on Windows a mode only makes a file read-only, so there is nothing to refuse).
+    it.skipIf(process.getuid?.() === 0 || process.platform === "win32")("leaves a file that cannot be read alone", () => {
         const file = path.join(folder, QUOTA_FILE);
         const first = open();
 

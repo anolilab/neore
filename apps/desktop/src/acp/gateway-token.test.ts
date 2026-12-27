@@ -382,8 +382,8 @@ describe("the revokes owed", () => {
         expect(second.revoke).toHaveBeenCalledTimes(2);
     });
 
-    // A file the user may not read (root may read anything, so there is nothing to refuse).
-    it.skipIf(process.getuid?.() === 0)("leaves a file it cannot read alone, and sends what it owed once it can be read", async () => {
+    // A file the user may not read (root may read anything, and on Windows a mode only makes a file read-only, so there is nothing to refuse).
+    it.skipIf(process.getuid?.() === 0 || process.platform === "win32")("leaves a file it cannot read alone, and sends what it owed once it can be read", async () => {
         writeFileSync(file, JSON.stringify({ sessions: { "s-left": 1_700_000_000_000 - 60_000 } }));
         chmodSync(file, 0o000);
 
