@@ -3,7 +3,8 @@
  * delete failed, the rest of an older-version delete) and the background import jobs (with their stored entries) in
  * account deletion. The import's job and batch rows are erased, never exported: they are a
  * short-lived copy of a file the user supplied, deleted when the job ends, and their entries become memories, which are
- * exported. (Chat import's job rows are handled the same way, `chat-import/gdpr.ts`.)
+ * exported. (Chat import's job rows are not a copy of a file: they are a run log and are exported as records, `chat-import/gdpr.ts`;
+ * so are the pending clean-ups here, as `memoryCleanups`.)
  *
  * Wired into `gdpr/workflows/export-workflow.ts` ("collect-memories") and
  * `gdpr/workflows/deletion-workflow.ts` ("delete-user-memory-reflection", after
@@ -14,9 +15,12 @@
  */
 import { v } from "lunorash/server";
 
+import type { Doc } from "../_generated/dataModel";
 import { internalMutation, internalQuery, type MutationCtx } from "../_generated/server";
 import { eraseEmbeddingRow } from "../agent/gdpr";
 import { BATCH, type BatchResult } from "../gdpr/batch";
+import { pickFields, RECORD_PAGE_ROWS } from "../gdpr/records-export";
+import { MAX_LENGTH } from "../lib/validators";
 
 /** Memories in the export — every one the user has, superseded history included (Art. 15 covers it). */
 const EXPORT_MEMORY_CAP = 5000;
@@ -147,4 +151,22 @@ export const deleteUserMemoryReflectionData = internalMutation
             cleanupCursor: cleanupPage.isDone ? null : cleanupPage.continueCursor,
             hasMore: !cleanupPage.isDone || digests.length >= BATCH || states.length >= BATCH || importJobs.length >= BATCH || importBatches.length >= BATCH,
         };
+    });
+
+/** One memory clean-up the person has pending, as the export carries it: what kind, when it is next worked and how often it failed. Never the memory, vector or chain it names. */
+export const memoryCleanupRow = (row: Pick<Doc<"memoryCleanups">, "_id" | "attempts" | "dueAt" | "kind" | "startedAt">) => {
+    return { ...pickFields(row, ["attempts", "dueAt", "kind", "startedAt"] as const), id: row._id as string };
+};
+
+/** One page of the person's pending memory clean-ups, for the export's records (`gdpr/records-section.ts`). */
+export const collectMemoryCleanupsForExport = internalQuery
+    .input({ cursor: v.optional(v.union(v.string().max(MAX_LENGTH.cursor), v.null())), userId: v.string().max(MAX_LENGTH.id) })
+    .output(v.object({ cursor: v.union(v.string(), v.null()), rows: v.array(v.any()) }))
+    .query(async ({ args: { cursor, userId }, ctx }) => {
+        const page = await ctx.db
+            .query("memoryCleanups")
+            .withIndex("by_userId", (q) => q.eq("userId", userId))
+            .paginate({ cursor: cursor ?? null, numItems: RECORD_PAGE_ROWS });
+
+        return { cursor: page.isDone ? null : page.continueCursor, rows: page.page.map((row) => memoryCleanupRow(row)) };
     });
