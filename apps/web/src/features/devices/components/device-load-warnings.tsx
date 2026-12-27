@@ -109,7 +109,8 @@ const StopAgent: FC<{ describedBy: string; streamId: string | undefined; threadI
             aria-disabled={isInactive}
             className="aria-disabled:opacity-50"
             onClick={() => {
-                if (streamId === undefined) {
+                // Not while its own stop is on the way: the reply's end can be read before the stop is answered.
+                if (streamId === undefined && !cancel.isPending) {
                     toast.error(alreadyEnded);
                 }
 
