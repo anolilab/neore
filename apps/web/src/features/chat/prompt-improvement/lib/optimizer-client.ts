@@ -12,7 +12,8 @@
 import type { SystemOptimizerStyle, UserOptimizerStyle } from "@neore/ai/prompts/optimizer";
 
 import env from "@/lib/env";
-import { ContentError, ErrorFactory, NetworkError, RateLimitError, ValidationError } from "@/lib/errors";
+import type { PromptSubject } from "@/lib/errors";
+import { ErrorFactory, NetworkError, PROMPT_SUBJECT_NAMES, PromptTooLongError, RateLimitError, ValidationError } from "@/lib/errors";
 
 export type { SystemOptimizerStyle, UserOptimizerStyle } from "@neore/ai/prompts/optimizer";
 
@@ -54,13 +55,13 @@ interface IteratePromptArgs extends BaseArgs {
     mode?: "user" | "system";
 }
 
-const validatePromptLength = (value: string, fieldLabel: string, maxChars: number): void => {
+const validatePromptLength = (value: string, subject: PromptSubject, maxChars: number): void => {
     if (!value.trim()) {
-        throw new ValidationError(`${fieldLabel} cannot be empty`, "prompt");
+        throw new ValidationError(`${PROMPT_SUBJECT_NAMES[subject]} cannot be empty`, "prompt");
     }
 
     if (value.trim().length > maxChars) {
-        throw new ContentError(`${fieldLabel} is too long. Please keep it under ${maxChars.toLocaleString()} characters.`, "prompt");
+        throw new PromptTooLongError(subject, maxChars);
     }
 };
 
@@ -123,7 +124,7 @@ const post = async (url: string, body: Record<string, unknown>, jwtToken?: strin
 };
 
 export const optimizeUserPromptRequest = async ({ improvementInstructions, jwtToken, prompt, style, threadId }: OptimizeUserPromptArgs): Promise<string> => {
-    validatePromptLength(prompt, "Prompt", MAX_PROMPT_CHARS);
+    validatePromptLength(prompt, "prompt", MAX_PROMPT_CHARS);
 
     const { improvedPrompt } = await post(
         `${env.VITE_LLM_GATEWAY_URL}/v1/chat/improve-prompt`,
@@ -147,7 +148,7 @@ export const optimizeSystemPromptRequest = async ({
     style,
     threadId,
 }: OptimizeSystemPromptArgs): Promise<string> => {
-    validatePromptLength(prompt, "System prompt", MAX_SYSTEM_PROMPT_CHARS);
+    validatePromptLength(prompt, "system", MAX_SYSTEM_PROMPT_CHARS);
 
     const { improvedPrompt } = await post(
         `${env.VITE_LLM_GATEWAY_URL}/v1/chat/optimize-system-prompt`,
@@ -165,7 +166,7 @@ export const optimizeSystemPromptRequest = async ({
 };
 
 export const iteratePromptRequest = async ({ iterateInput, jwtToken, lastOptimizedPrompt, mode, threadId }: IteratePromptArgs): Promise<string> => {
-    validatePromptLength(lastOptimizedPrompt, "Previous prompt", MAX_SYSTEM_PROMPT_CHARS);
+    validatePromptLength(lastOptimizedPrompt, "previous", MAX_SYSTEM_PROMPT_CHARS);
 
     if (!iterateInput.trim()) {
         throw new ValidationError("Feedback cannot be empty", "instructions");

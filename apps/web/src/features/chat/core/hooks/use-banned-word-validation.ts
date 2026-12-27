@@ -2,6 +2,7 @@
 
 import type { BannedWordMatch } from "@visulima/content-safety";
 import { checkBannedWords } from "@visulima/content-safety";
+import { useLingui } from "@lingui/react/macro";
 import { useState } from "react";
 
 interface UseBannedWordValidationReturn {
@@ -16,6 +17,7 @@ interface UseBannedWordValidationReturn {
 }
 
 const useBannedWordValidation = (): UseBannedWordValidationReturn => {
+    const { t } = useLingui();
     const [matches, setMatches] = useState<BannedWordMatch[]>([]);
     const [error, setError] = useState<string | null>(null);
 
@@ -24,7 +26,7 @@ const useBannedWordValidation = (): UseBannedWordValidationReturn => {
 
         if (result.hasBannedWords) {
             setMatches(result.matches);
-            setError("Your message contains inappropriate content that cannot be sent.");
+            setError(t`Your message contains inappropriate content that cannot be sent.`);
 
             return false;
         }
