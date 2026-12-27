@@ -292,6 +292,39 @@ describe("the offer after a usage limit", () => {
         await focused(await screen.findByRole("button", { name }));
     });
 
+    it("leaves the focus where the person has gone since the press", async () => {
+        const resetAt = Date.now() + 60_000;
+        const user = userEvent.setup();
+
+        harness.offer = stopped({ autoContinue: { state: "available" }, resetAt });
+        // The press alone changes nothing: the answer comes later.
+        harness.after = harness.offer;
+        show();
+        render(<textarea aria-label="Message" />);
+        await user.click(await screen.findByRole("button", { name: CONTINUE }));
+
+        const field = screen.getByRole("textbox", { name: "Message" });
+
+        await user.type(field, "hel");
+        harness.offer = stopped({ autoContinue: waiting(resetAt), resetAt });
+        await act(async () => await harness.client?.invalidateQueries({ queryKey: ["offer"] }));
+        await screen.findByRole("button", { name: "Cancel" });
+        await user.keyboard("lo wor");
+
+        expect(field).toHaveProperty("value", "hello wor");
+        expect(harness.continued).toEqual([["continue", { threadId: "t1" }]]);
+    });
+
+    it("holds the re-run while the chat's session is starting", async () => {
+        harness.sessionStatus = "starting";
+        harness.offer = stopped({ autoContinue: { state: "available" }, rerun: RERUN, resetAt: Date.now() - 1000 });
+        show();
+
+        const button = await screen.findByRole("button", { name: "Run it again" });
+
+        await waitFor(() => expect(button).toHaveProperty("disabled", true));
+    });
+
     it("says why the chat does not continue, and runs the stopped prompt again on a click", async () => {
         harness.offer = stopped({ autoContinue: { reason: "offline", state: "failed" }, rerun: RERUN, resetAt: Date.now() - 1000 });
         show();
@@ -307,13 +340,15 @@ describe("the offer after a usage limit", () => {
         await waitFor(() => expect(harness.hostSends).toEqual([{ draftFrom: undefined, requestId: "rerun-p-m", text: "fix the build", threadId: "t1" }]));
     });
 
-    it("keeps Cancel while the wish still stands, and says what is in its way", async () => {
-        harness.offer = stopped({ autoContinue: { pending: true, reason: "archived", state: "failed" }, resetAt: Date.now() + 60_000 });
+    it("keeps Cancel while the wish still stands, and offers no re-run before the reset", async () => {
+        harness.offer = stopped({ autoContinue: { pending: true, reason: "archived", state: "failed" }, rerun: RERUN, resetAt: Date.now() + 60_000 });
         show();
 
         const status = await screen.findByRole("status");
 
         expect(status.textContent).toBe("This chat will not continue by itself while it is archived.");
+        // A send now would meet the same limit.
+        expect(screen.queryByRole("button", { name: "Run it again" })).toBeNull();
         await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
 
         expect(harness.continued).toEqual([["cancel", { threadId: "t1" }]]);

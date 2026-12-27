@@ -1145,8 +1145,12 @@ msgid "{agentName} is signed out on {computerName}. Open Neore on that computer 
 msgstr "{agentName} ist auf {computerName} abgemeldet. Öffne Neore auf diesem Computer und melde dich unter „Geräte“ an."
 
 #: src/features/chat/thread/usage-limit-offer.tsx
-msgid "{agentName} reached its usage limit. You can continue with another agent or a cloud model; that account is billed."
-msgstr "{agentName} hat sein Nutzungslimit erreicht. Sie können mit einem anderen Agenten oder einem Cloud-Modell fortfahren; abgerechnet wird dessen Konto."
+msgid "{agentName} reached its usage limit. If you switch to another agent or a cloud model, that account is billed."
+msgstr "{agentName} hat sein Nutzungslimit erreicht. Wenn Sie zu einem anderen Agenten oder einem Cloud-Modell wechseln, wird dessen Konto belastet."
+
+#: src/features/chat/thread/usage-limit-offer.tsx
+#~ msgid "{agentName} reached its usage limit. You can continue with another agent or a cloud model; that account is billed."
+#~ msgstr "{agentName} hat sein Nutzungslimit erreicht. Sie können mit einem anderen Agenten oder einem Cloud-Modell fortfahren; abgerechnet wird dessen Konto."
 
 #: src/features/chat/host/host-composer.tsx
 msgid "{agentName} was not started: this project has agent settings that can run programs (hooks, MCP servers or plugins), and it is not trusted yet. Open Neore on the computer it runs on and trust the project under Coding agents, then send your message again."

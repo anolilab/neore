@@ -51,6 +51,7 @@ const { usageLimitOfferHandler } = await import("./usage-limit-offer");
 const { clearHostSessionHandler, writeSwitch } = await import("./switch");
 const { sessionOfThread } = await import("./lib/sessions");
 const { leafRowOf } = await import("../agent/agent-switch");
+const { checkRateLimit } = await import("../lib/rate-limiter");
 
 registerModule(registry, "acp_calls", await import("./calls"));
 registerModule(registry, "acp_ingest", await import("./ingest"));
@@ -117,6 +118,13 @@ const stoppedThread = async (resetAt: number | null = Date.now() + HOUR) => {
     return { device, threadId };
 };
 
+/** A send limit counts by the wall-clock minute: a test that reads one starts just inside the next, so none is crossed midway. */
+const startJustInsideAMinute = () => {
+    const minute = 60 * 1000;
+
+    vi.useFakeTimers({ now: (Math.floor(Date.now() / minute) + 1) * minute + 1000, shouldAdvanceTime: true, toFake: ["Date"] });
+};
+
 const patchSession = async (threadId: string, changes: Row) =>
     await run(async (ctx) => await ctx.db.patch("acpSessions", (await sessionOfThread(ctx, threadId as never))?._id, changes));
 
@@ -130,6 +138,16 @@ const computerTookTheSends = async () => {
         await run(async (ctx) => await ctx.db.patch("deviceCalls", call._id, { status: "completed" }));
     }
 };
+
+/** The computer holds `count` more sends it has not answered. */
+const holdSends = async (count: number) =>
+    await run(async (ctx) => {
+        const call = (await ctx.db.deviceCalls.findFirst({ where: { toolName: "acp_send" } })) as Row;
+
+        for (let index = 0; index < count; index += 1) {
+            await ctx.db.insert("deviceCalls", { ...omitIds(call), createdAt: Date.now(), status: "pending" } as never);
+        }
+    });
 
 const optIn = async (threadId: string) => await asOwner().mutation(continuing.continueAtReset as never, { threadId } as never);
 const takeBack = async (threadId: string) => await asOwner().mutation(continuing.cancelContinueAtReset as never, { threadId } as never);
@@ -150,6 +168,7 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
+    vi.useRealTimers();
     harness.close();
 });
 
@@ -334,6 +353,82 @@ describe("continuing a chat when its usage limit resets", () => {
         expect((await session(threadId)).limitContinue).toMatchObject({ reason });
     });
 
+    it.each<[string, (threadId: string) => Promise<void>]>([
+        [
+            "moving",
+            async (threadId) =>
+                await patchSession(threadId, {
+                    move: { at: Date.now(), callId: "c", requestId: "r", state: "copying", until: Date.now() + HOUR, worktreeId: "0a1b2c3d" },
+                }),
+        ],
+        [
+            "rate_limited",
+            async () =>
+                await run(async (ctx) => {
+                    for (let index = 0; index < 30; index += 1) {
+                        await checkRateLimit(ctx, "hosts/send:free", { key: ownerId });
+                    }
+                }),
+        ],
+        [
+            "fork_pending",
+            // A fork of the chat whose agent has not said yet whether it forked.
+            async (threadId) =>
+                await run(async (ctx) => {
+                    const { limitContinue, ...row } = omitIds((await sessionOfThread(ctx, threadId as never)) as Row);
+                    const forkId = await ctx.db.insert("threads", { model: "claude", status: "active", title: "Fork", userId: ownerId });
+
+                    expect(limitContinue).toBeDefined();
+                    await ctx.db.insert("acpSessions", {
+                        ...row,
+                        awaitingForkResult: true,
+                        forkSourceThreadId: threadId,
+                        hostSessionId: "host-fork",
+                        status: "starting",
+                        threadId: forkId,
+                    } as never);
+                }),
+        ],
+    ])("tries again later: %s", async (_outcome, hold) => {
+        startJustInsideAMinute();
+
+        const { threadId } = await stoppedThread();
+
+        await optIn(threadId);
+        await hold(threadId);
+        await runJob((await session(threadId)) as never);
+
+        expect(await acpSends()).toHaveLength(1);
+
+        const { limitContinue } = await session(threadId);
+
+        expect(limitContinue.tries).toBe(1);
+        expect(limitContinue.reason).toBeUndefined();
+    });
+
+    it("waits for two places before it reopens a session, and reports a computer that is gone as that", async () => {
+        const { device, threadId } = await stoppedThread();
+
+        await computerTookTheSends();
+        await optIn(threadId);
+        await patchSession(threadId, { status: "ended", stoppedBy: "app_stopped" });
+        // One place left: the reopening start would take it, and the send would find none.
+        await holdSends(2);
+
+        const ended = await session(threadId);
+
+        await runJob(ended as never);
+
+        expect((await session(threadId))._id).toBe(ended._id);
+        expect((await session(threadId)).limitContinue).toMatchObject({ tries: 1 });
+
+        await holdSends(1);
+        await run(async (ctx) => await ctx.db.patch("devices", device.deviceId as never, { lastSeenAt: 0 }));
+        await runJob((await session(threadId)) as never);
+
+        expect((await session(threadId)).limitContinue).toMatchObject({ reason: "offline" });
+    });
+
     it("writes nothing onto a session the chat moved to before the job ran", async () => {
         const { threadId } = await stoppedThread();
 
@@ -401,6 +496,8 @@ describe("continuing a chat when its usage limit resets", () => {
     });
 
     it("sends for every chat of one computer, putting off those it has no room for", async () => {
+        startJustInsideAMinute();
+
         const device = await fixtures.pairedDevice(ownerId);
         const threadIds: string[] = [];
 
@@ -451,13 +548,7 @@ describe("continuing a chat when its usage limit resets", () => {
         await optIn(last);
         await patchSession(last, { limitContinue: { ...(await session(last)).limitContinue, tries: continuing.LIMIT_CONTINUE_RETRIES } });
 
-        await run(async (ctx) => {
-            const call = (await ctx.db.deviceCalls.findFirst({ where: { toolName: "acp_send" } })) as Row;
-
-            for (let index = 0; index < 3; index += 1) {
-                await ctx.db.insert("deviceCalls", { ...omitIds(call), createdAt: Date.now(), status: "pending" } as never);
-            }
-        });
+        await holdSends(3);
         await runJob((await session(last)) as never);
 
         expect((await session(last)).limitContinue).toMatchObject({ reason: "unavailable" });

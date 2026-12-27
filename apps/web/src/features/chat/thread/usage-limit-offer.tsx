@@ -100,7 +100,10 @@ const OwnUsageLimitOffer: FC = () => {
     // Right after a switch the new agent is still starting, and a prompt sent then is refused.
     // For a switch, the folder the chat works in: another computer with the same repository can take its files.
     const carriesWork = useFeatureFlagEnabled(HANDOFF_FLAG) === true && offer?.kind === "switch" && thread?.runner === "host";
-    const { data: session } = useQuery(crpc.acp.functions.getHostSession.queryOptions((hostRerun || carriesWork) && threadId ? { threadId } : skipToken));
+    const offersRerun = offer?.kind === "switch" && offer.rerun !== undefined;
+    const { data: session } = useQuery(
+        crpc.acp.functions.getHostSession.queryOptions((hostRerun || carriesWork || offersRerun) && threadId ? { threadId } : skipToken),
+    );
     const sendErrors = useHostSendErrorMessages();
     const [pickingModel, setPickingModel] = useState(false);
     const [handingOff, setHandingOff] = useState<HandoffTarget | undefined>(undefined);
@@ -129,7 +132,21 @@ const OwnUsageLimitOffer: FC = () => {
     // After every render, not from a ref on the button: the one to take the focus may have been on screen already.
     useEffect(() => {
         const next = focusNext.current;
-        const button = next === undefined ? null : card.current?.querySelector<HTMLButtonElement>(PRESS_SELECTORS[next]);
+
+        if (next === undefined) {
+            return;
+        }
+
+        const active = document.activeElement;
+
+        // The person has gone elsewhere since the press: taking the focus back would send their keys to a button.
+        if (active && active !== document.body && !card.current?.contains(active)) {
+            focusNext.current = undefined;
+
+            return;
+        }
+
+        const button = card.current?.querySelector<HTMLButtonElement>(PRESS_SELECTORS[next]);
 
         if (button) {
             focusNext.current = undefined;
@@ -215,8 +232,11 @@ const OwnUsageLimitOffer: FC = () => {
     // Offered only for a reset still ahead; the backend judges it again.
     const canContinue = autoContinue?.state === "available" && resetAt !== undefined && resetAt > now;
     const canCancel = isWaiting || failed?.pending === true;
-    // Once nothing more is offered or to come: the reset has passed with no wish, or the wish will not send.
-    const rerun = failed !== undefined || (autoContinue?.state === "available" && !canContinue) ? offer.rerun : undefined;
+    // Once nothing more is offered: the reset has passed with no wish, or the wish will not send. One that is only held up waits for the
+    // reset too, since a send before it would meet the same limit.
+    const isDue = resetAt !== undefined && resetAt <= now;
+    const isOver = failed !== undefined && (failed.pending !== true || isDue);
+    const rerun = isOver || (autoContinue?.state === "available" && !canContinue) ? offer.rerun : undefined;
     const continueTime = autoContinue?.state === "waiting" ? i18n.date(new Date(autoContinue.at), { dateStyle: "medium", timeStyle: "short" }) : "";
     const press = (mutation: typeof continuing, next: "cancel" | "continue") => {
         focusNext.current = next;
@@ -245,7 +265,7 @@ const OwnUsageLimitOffer: FC = () => {
 
     return (
         <div className="bg-muted mb-2 flex flex-wrap items-center gap-2 rounded-lg border p-3 text-sm" ref={card}>
-            <p className="min-w-0 flex-1">{t`${agentName} reached its usage limit. You can continue with another agent or a cloud model; that account is billed.`}</p>
+            <p className="min-w-0 flex-1">{t`${agentName} reached its usage limit. If you switch to another agent or a cloud model, that account is billed.`}</p>
             <DropdownMenu onOpenChange={() => setNow(Date.now())}>
                 <DropdownMenuTrigger
                     render={
@@ -324,7 +344,7 @@ const OwnUsageLimitOffer: FC = () => {
                 <Button
                     className="min-h-11"
                     data-press={canCancel ? undefined : "continue"}
-                    disabled={sentId === rerun.id}
+                    disabled={sentId === rerun.id || session?.status === "starting"}
                     onClick={() => runAgain(rerun)}
                     type="button"
                     variant="outline"

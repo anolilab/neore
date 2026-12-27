@@ -17,6 +17,7 @@ import { internalMutation } from "../_generated/server";
 import { callerPlace } from "../auth/session-organization";
 import { pauseScopeOfThread } from "../chat/lib/pause-scope";
 import { hasOpenCallRoom } from "../devices/lib/acp-call";
+import { isDeviceOnline } from "../devices/lib/state";
 import { authMutation, rateLimit } from "../lib/crpc";
 import { notTypedMarksOfDraftFrom } from "../lib/not-typed-text";
 import { patchById, patchRow } from "../lib/patch";
@@ -26,7 +27,7 @@ import { isAccountClosed } from "../organization-security/access-rows";
 import { isWorkerThread } from "../sub-agents/worker-thread";
 import { isHostRunThread, ownHostThread } from "./lib/host-thread";
 import { cancelLimitContinue } from "./lib/limit-continue";
-import { sessionOfThread } from "./lib/sessions";
+import { reopenDeviceOf, sessionOfThread } from "./lib/sessions";
 import { CONTINUE_STALE_MS, continuableResetAt, continueBlockOf, newestTurnRow, promptOfTurn, rerunIdOf } from "./lib/stopped-turn";
 import { sendToHostFor } from "./send";
 import type { vLimitContinueReason } from "./validators";
@@ -176,8 +177,12 @@ const sendStoppedPrompt = async (ctx: MutationCtx, session: Doc<"acpSessions">, 
         return "unavailable";
     }
 
-    // Asked first: the send spends the person's send limit before the computer can answer `busy`.
-    if (!(await hasOpenCallRoom(ctx, current.deviceId, "acp_send", ctx.now))) {
+    // Asked first: the send spends the person's send limit before the computer can answer `busy`. An ended session takes two calls, the
+    // start that reopens it and the send. A computer that is not there is the send's to report, whatever it still holds.
+    const device = await reopenDeviceOf(ctx, current);
+    const calls = current.status === "ended" ? 2 : 1;
+
+    if (device && isDeviceOnline(device, ctx.now) && !(await hasOpenCallRoom(ctx, device._id, "acp_send", ctx.now, calls))) {
         return "later";
     }
 

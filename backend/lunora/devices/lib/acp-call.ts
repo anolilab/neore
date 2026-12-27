@@ -162,15 +162,15 @@ const inputRefusal = (
 };
 
 /**
- * Whether the device can hold one more call of this kind, by the budget {@link createAcpCall} answers `busy` from: for a caller that must
- * know before it spends anything on the call.
+ * Whether the device can hold `calls` more of this kind, by the budget {@link createAcpCall} answers `busy` from: for a caller that must
+ * know before it spends anything on them.
  *
  * A pending call past its claim window can no longer be claimed (it expires on its own): it must not block a cancel. A clone whose lease
  * lapsed is the exception: it is claimed again, and its first window may still answer, so it keeps the computer's one clone.
  * Stop, an option change and a clone have budgets of their own, so three answers waiting to be delivered cannot swallow any of them.
  * A clone, a commit and a restore answer when their work ends, long after the claim window: claimed once, they keep their slot until their deadline.
  */
-export const hasOpenCallRoom = async (ctx: Pick<MutationCtx, "db">, deviceId: Id<"devices">, kind: AcpCallKind, now: number): Promise<boolean> => {
+export const hasOpenCallRoom = async (ctx: Pick<MutationCtx, "db">, deviceId: Id<"devices">, kind: AcpCallKind, now: number, calls = 1): Promise<boolean> => {
     const limit = openBudgetOf(kind);
     const budgetOf = (name: string): string => {
         if (isAcpAuthTool(name)) {
@@ -195,7 +195,7 @@ export const hasOpenCallRoom = async (ctx: Pick<MutationCtx, "db">, deviceId: Id
         limit,
     );
 
-    return open < limit;
+    return open + calls <= limit;
 };
 
 export const createAcpCall = async (
