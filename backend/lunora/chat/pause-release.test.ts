@@ -170,6 +170,7 @@ describe("held routine runs", () => {
         await pause();
 
         await expect(hold("a")).resolves.toBe("held");
+        await expect(rows("heldTriggerRuns")).resolves.toHaveLength(1);
     });
 });
 
