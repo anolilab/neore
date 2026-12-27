@@ -5,6 +5,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import SsoSignIn from "./sso-sign-in";
 
+const PLAN_WORDS = /Team|plan|pay|upgrade/iu;
+
 const state = vi.hoisted(() => {
     return { fetch: vi.fn(), search: { current: {} as Record<string, string> } };
 });
@@ -100,5 +102,18 @@ describe("signing in with a company", () => {
 
         expect(screen.getByRole("alert").textContent).toBe(text);
         expect(document.body.textContent).not.toContain("555");
+    });
+
+    it("tells somebody the organization cannot take new people right now on a page of its own, without naming a plan", () => {
+        state.search.current = { error: "TEAM_PLAN_REQUIRED" };
+        render(<SsoSignIn />);
+
+        expect(screen.getByRole("heading", { name: "You cannot join this organization right now" })).toBeDefined();
+        expect(document.body.textContent).toContain(
+            "Your company sign-in worked, but this organization cannot add new people at the moment. Ask an owner of the organization.",
+        );
+        expect(document.body.textContent).not.toMatch(PLAN_WORDS);
+        expect(screen.getByRole("link", { name: "Back to sign-in" })).toBeDefined();
+        expect(screen.queryByLabelText("Work email")).toBeNull();
     });
 });

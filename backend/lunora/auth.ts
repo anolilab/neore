@@ -67,7 +67,9 @@ import { ac, roles } from "./auth/permissions";
 import type { SignInMethods } from "./auth/sign-in-methods";
 import { signInMethods } from "./auth/sign-in-methods";
 import { sendEmailVerification, sendMagicLink, sendOrganizationInvite, sendOTPVerification, sendResetPassword, sendTwoFactorChanged } from "./email/functions";
+import { requestEmailLocale, requestLocaleOf } from "./email/locale";
 import { deliversMail } from "./email/mailer";
+import { storedLanguageOf } from "./email/stored-language";
 import {
     AUTH_GITHUB_CLIENT_ID,
     AUTH_GITHUB_CLIENT_SECRET,
@@ -371,8 +373,9 @@ export const buildAuthOptions = (hooks: AuthOptionHooks = {}): BetterAuthOptions
             // A reset ends every sign-in of the account (browser, desktop, phone and extension grants are all `session` rows), as
             // a password change from the settings does. Someone who held a session before the reset must not keep it.
             revokeSessionsOnPasswordReset: true,
-            sendResetPassword: async ({ url, user }) => {
+            sendResetPassword: async ({ url, user }, request) => {
                 await sendResetPassword({
+                    locale: requestLocaleOf(request),
                     to: user.email,
                     // The link carries the client's `redirectTo`; a snapshot link's token never goes into a mail.
                     url: withoutBearerDestinations(url),
@@ -387,6 +390,7 @@ export const buildAuthOptions = (hooks: AuthOptionHooks = {}): BetterAuthOptions
             sendOnSignUp: deliversMail(),
             sendVerificationEmail: async ({ url, user }, request) => {
                 await sendEmailVerification({
+                    locale: requestLocaleOf(request),
                     to: user.email,
                     url: withVerificationReturn(url, request?.headers.get(RETURN_TO_HEADER)),
                 });
@@ -588,12 +592,14 @@ export const buildAuthOptions = (hooks: AuthOptionHooks = {}): BetterAuthOptions
                         },
                     },
                 },
-                sendInvitationEmail: async (data) => {
+                sendInvitationEmail: async (data, request) => {
                     await sendOrganizationInvite({
-                        acceptUrl: new URL(`/auth/accept-invitation/${data.id}`, SITE_URL).href,
+                        invitationId: data.id,
                         inviterEmail: data.inviter.user.email,
-                        inviterName: data.inviter.user.name || "Team Admin",
+                        inviterId: data.inviter.user.id,
+                        inviterName: data.inviter.user.name,
                         organizationName: data.organization.name,
+                        requestLocale: requestEmailLocale(request?.headers),
                         role: data.role,
                         to: data.email,
                     });
@@ -611,17 +617,19 @@ export const buildAuthOptions = (hooks: AuthOptionHooks = {}): BetterAuthOptions
                 roles: { admin: roles.admin, user: roles.member },
             }),
             magicLink({
-                sendMagicLink: async ({ email, url }) => {
+                sendMagicLink: async ({ email, url }, ctx) => {
                     await sendMagicLink({
+                        locale: requestLocaleOf(ctx?.request ?? { headers: ctx?.headers ?? new Headers() }),
                         to: email,
                         url: withoutBearerDestinations(url),
                     });
                 },
             }),
             emailOTP({
-                async sendVerificationOTP({ email, otp }) {
+                async sendVerificationOTP({ email, otp }, ctx) {
                     await sendOTPVerification({
                         code: otp,
+                        locale: requestLocaleOf(ctx?.request ?? { headers: ctx?.headers ?? new Headers() }),
                         to: email,
                     });
                 },
@@ -632,11 +640,14 @@ export const buildAuthOptions = (hooks: AuthOptionHooks = {}): BetterAuthOptions
             // Records how each session was made, and closes the account to one an organization refuses.
             organizationAccessGuard({
                 ...(hooks.accessReader && { read: hooks.accessReader }),
-                onTwoFactorChanged: async ({ email, enabled, userId }) => {
+                onTwoFactorChanged: async ({ email, enabled, headers, userId }) => {
                     await hooks.auditSink?.({ accountId: userId, actorId: userId, kind: enabled ? "two_factor.turned_on" : "two_factor.turned_off" });
 
                     try {
-                        await sendTwoFactorChanged({ enabled, to: email });
+                        // The person's own language first: whoever made the change chose the language of the request, and this mail warns about them.
+                        const locale = (await storedLanguageOf(userId)) ?? requestLocaleOf({ headers: headers ?? new Headers() });
+
+                        await sendTwoFactorChanged({ enabled, locale, to: email });
                     } catch (error) {
                         // The change is made; a mail that could not be queued must not turn its answer into a failure.
                         authLogger.error("[auth] the mail about a two-factor change could not be queued", { error });

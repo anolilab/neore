@@ -6,7 +6,7 @@ import { LunoraError } from "lunorash/server";
 
 import type { Id } from "../_generated/dataModel";
 import type { ActionCtx, MutationCtx } from "../_generated/server";
-import { ACCOUNT_CLOSED_MESSAGE } from "../tasks/account";
+import { ACCOUNT_CLOSED_CODE } from "../tasks/account";
 import { launchRun, resolveAccountWithoutSession } from "../workflow/launch";
 import { fillPlaceholders } from "../workflow/value-schema";
 import type { TriggerWorkflow } from "./validators";
@@ -108,11 +108,15 @@ export const startTriggeredWorkflow = async (
  * suspension may end, so neither is the owner's to fix: the delivery is given back and the trigger is not blamed for it.
  */
 export const workflowRefusal = (error: unknown): { isPassing: boolean; reason: string } | undefined => {
-    const code = error instanceof LunoraError ? error.code : undefined;
-
-    if (code === "TOO_MANY_REQUESTS" || (error instanceof LunoraError && error.message === ACCOUNT_CLOSED_MESSAGE)) {
-        return { isPassing: true, reason: (error as Error).message };
+    if (!(error instanceof LunoraError)) {
+        return undefined;
     }
 
-    return code !== undefined && ["BAD_REQUEST", "FORBIDDEN", "NOT_FOUND"].includes(code) ? { isPassing: false, reason: (error as Error).message } : undefined;
+    const { code, data, message: reason } = error;
+
+    if (code === "TOO_MANY_REQUESTS" || (data as { code?: unknown } | undefined)?.code === ACCOUNT_CLOSED_CODE) {
+        return { isPassing: true, reason };
+    }
+
+    return ["BAD_REQUEST", "FORBIDDEN", "NOT_FOUND"].includes(code) ? { isPassing: false, reason } : undefined;
 };

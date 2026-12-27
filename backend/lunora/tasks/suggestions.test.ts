@@ -510,7 +510,10 @@ describe("accepting", () => {
         await setSwitch(A, true);
         await insert(A, [proposal()]);
 
-        await expect(as(A).mutation(acceptTaskSuggestion as never, { suggestionId: await pendingId(A) } as never)).rejects.toThrow();
+        await expect(as(A).mutation(acceptTaskSuggestion as never, { suggestionId: await pendingId(A) } as never)).rejects.toMatchObject({
+            code: "FORBIDDEN",
+            message: "Tasks need an account. Sign up to create and run tasks.",
+        });
 
         expect(await rowsOf("tasks", A)).toHaveLength(0);
         expect(await firstRow("taskSuggestions", A)).toMatchObject({ status: "pending" });

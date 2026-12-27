@@ -6,6 +6,11 @@ import { createInstallRow } from "../../plugins/install-steps";
 import { createPluginSkill } from "../../skills/create-skill";
 import { createPluginGroupChat } from "./functions";
 
+// The registry is lazy: a function is registered only once its module has been evaluated.
+const { loadAllFunctions } = await import("../../_generated/functions");
+
+await loadAllFunctions();
+
 const OWNER = "owner-a";
 const INSTALL = "install-1";
 const GROUP_MARKER = `${INSTALL}:group:panel`;
@@ -28,11 +33,7 @@ const skill = (slug: string) => {
 describe("plugin group chats", () => {
     let harness: ReturnType<typeof lunoraTest>;
 
-    beforeEach(async () => {
-        // The registry is lazy: a function is registered only once its module has been evaluated.
-        const { loadAllFunctions } = await import("../../_generated/functions");
-
-        await loadAllFunctions();
+    beforeEach(() => {
         harness = lunoraTest(schema as never);
     });
 

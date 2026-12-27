@@ -91,7 +91,8 @@ type UserPreferencesHookReturn = UserPreferences & {
     resetUserPreferences: () => void;
     setHidePersonalInfo: (hidePersonalInfo: boolean) => void;
     setLastChatId: (lastChatId?: string) => void;
-    setOnboardingCompleted: (onboardingCompleted: boolean) => void;
+    /** Settles once the server has it and the settings were read again, or once it could not be saved. */
+    setOnboardingCompleted: (onboardingCompleted: boolean) => Promise<void>;
     setScrollingPanes: (scrollingPanes: boolean) => void;
     setSendBehavior: (sendBehavior: UserPreferences["sendBehavior"]) => void;
     setShowTimestamps: (showTimestamps: boolean) => void;
@@ -314,8 +315,8 @@ export const useUserPreferences = (): UserPreferencesHookReturn => {
         setLastChatId: (lastChatId?: string) => {
             void updateUserSettings({ lastChatId });
         },
-        setOnboardingCompleted: (onboardingCompleted: boolean) => {
-            void updateUserSettings({ onboardingCompleted });
+        setOnboardingCompleted: async (onboardingCompleted: boolean) => {
+            await updateUserSettings({ onboardingCompleted });
         },
         setScrollingPanes: (scrollingPanes: boolean) => setUserPreferencesAction({ scrollingPanes }),
         setSendBehavior: (sendBehavior: UserPreferences["sendBehavior"]) => {

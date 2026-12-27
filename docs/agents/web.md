@@ -14,7 +14,7 @@ For detailed docs (cRPC patterns, TanStack Start patterns, feature structure), s
 pnpm dev:backend          # Start the Lunora backend (run alongside dev:app)
 pnpm dev:app              # Start main app
 pnpm build:chat           # Build chat application
-pnpm lint:types           # TypeScript check (NOT pnpm typecheck); inside apps/web it is `tsc --noEmit`
+pnpm lint:types:fast      # TypeScript check while you work (tsrs, seconds); `pnpm lint:types` (tsc) once, before a PR
 ```
 
 ## KEY ENTRY POINTS

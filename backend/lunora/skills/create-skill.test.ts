@@ -107,7 +107,7 @@ describe("plugin skills", () => {
             harness
                 .withIdentity({ userId: OWNER } as never)
                 .mutation(procedureAt("skills_functions", "createSkill"), { ...skillInput, source: { type: "plugin", version: "1.0.0" } } as never),
-        ).rejects.toThrow();
+        ).rejects.toMatchObject({ code: "VALIDATION_ERROR", message: expect.stringContaining("args.source") });
 
         const { page } = await harness.run(async (context: any) => await context.db.skills.findMany({ where: { slug: skillInput.slug, userId: OWNER } }));
 

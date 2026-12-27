@@ -93,6 +93,6 @@ describe("getSessionOrganizationForCap", () => {
     });
 
     it("refuses a session id longer than any id", async () => {
-        await expect(read("s".repeat(129))).rejects.toThrow();
+        await expect(read("s".repeat(129))).rejects.toMatchObject({ code: "VALIDATION_ERROR", message: expect.stringContaining("args.sessionId") });
     });
 });

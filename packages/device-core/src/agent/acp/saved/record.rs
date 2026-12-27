@@ -35,6 +35,9 @@ pub(in crate::agent::acp) enum Record {
     },
     /// The person's words: a new turn, or more words for the one that was cut off.
     Prompt { text: String },
+    /// The person's words added to a turn that is running, at the point between the results of one reply and the next
+    /// request. Unlike a `Prompt` it opens no turn and moves nothing a turn counts (`turn_start`, `unfinished`).
+    Steer { text: String },
     /// The model's reply, written **before** its calls run.
     Reply { message: Message },
     /// A call is about to run (written before it does).
@@ -92,6 +95,7 @@ impl Record {
                 json!({ "t": "cfg", "model": model, "effort": effort, "mode": mode })
             }
             Record::Prompt { text } => json!({ "t": "prompt", "text": text }),
+            Record::Steer { text } => json!({ "t": "steer", "text": text }),
             Record::Reply { message } => {
                 json!({ "t": "assistant", "message": message_json(message) })
             }
@@ -138,6 +142,9 @@ impl Record {
                 mode: text("mode")?,
             },
             "prompt" => Record::Prompt {
+                text: text("text")?,
+            },
+            "steer" => Record::Steer {
                 text: text("text")?,
             },
             "assistant" => Record::Reply {
@@ -300,6 +307,16 @@ impl State {
 
                 self.turn_open = true;
                 self.join = false;
+            }
+            Record::Steer { text } => {
+                // Written only once every call of the last reply has its result; a record that says otherwise is closed as a
+                // `Prompt` closes it, so no user message ever follows a call that has no result.
+                self.settle();
+
+                // Joined in both views by the one function a prompt uses, and nothing a turn counts moves: a `blocked` end
+                // and an `Abandon` still cut the whole turn, steer included.
+                add_prompt(&mut self.history, text, true);
+                add_prompt(&mut self.transcript, text, true);
             }
             Record::Reply { message } => {
                 self.calls = message

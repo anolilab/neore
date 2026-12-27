@@ -27,6 +27,7 @@ import {
     readlinkSync,
     rmSync,
     statSync,
+    writeFileSync,
 } from "node:fs";
 import { homedir, tmpdir, userInfo } from "node:os";
 import path from "node:path";
@@ -98,11 +99,21 @@ const remove = (target) => {
     rmSync(target, { force: true, recursive: true });
 };
 
-/** Removes the test files the pristine tree does not have, then puts the hidden tests over the working copy (a link on the way is removed first). */
+/**
+ * Removes the test files the pristine tree does not have, then puts the hidden tests over the working copy (a link on the way is removed first). Returns what it did to the working
+ * copy, so that `settle` can wait until the container sees it: the hash of each hidden file, and the names it removed.
+ *
+ * A hidden file that is already a plain file is written in place, not removed and made again: the container's view of a file that the host has just replaced under the same name can
+ * list it and fail to open it (`open ...: no such file or directory`, which `go test` calls `[setup failed]`), and a write in place does not do that.
+ */
 const prepareTests = () => {
+    const removed = [];
+    const present = new Map();
+
     for (const [name, file] of walk(root)) {
         if (isTestFile(spec.language, name) && guard.files[name] === undefined && !hidden.includes(name)) {
             remove(file);
+            removed.push(name);
         }
     }
 
@@ -122,9 +133,52 @@ const prepareTests = () => {
             mkdirSync(folder, { recursive: true });
         }
 
-        remove(path.join(root, name));
-        copyFileSync(path.join(taskDir, "hidden", ...name.split("/")), path.join(root, name));
+        const target = path.join(root, name);
+        const text = readFileSync(path.join(taskDir, "hidden", ...name.split("/")));
+
+        if (existsSync(target) && lstatSync(target).isFile()) {
+            writeFileSync(target, text);
+        } else {
+            remove(target);
+            writeFileSync(target, text);
+        }
+
+        present.set(name, sha256(text));
     }
+
+    return { present, removed };
+};
+
+/**
+ * Waits until the container sees what `prepareTests` wrote and removed: each hidden file with its hash, each removed file gone. The working copy is mounted over a layer whose view of the
+ * host can lag a moment behind it (a file removed and made again was listed and could not be opened, in 46 of 60 tries a container made right after the change), so a command started at
+ * once may read the old state. Returns false when it did not settle in 30 seconds: that is this machine's failure, and the check says so instead of judging the agent by it.
+ */
+const settle = async (state, scratch) => {
+    if (image === "") {
+        return true;
+    }
+
+    const quote = (text) => `'${text.replaceAll("'", "'\\''")}'`;
+    const script = [
+        ...[...state.present].map(([name, hash]) => `[ "$(sha256sum ${quote(name)} | cut -d' ' -f1)" = ${hash} ] || exit 1`),
+        ...state.removed.map((name) => `[ ! -e ${quote(name)} ] || exit 1`),
+        "exit 0",
+    ].join("\n");
+
+    for (let attempt = 0; attempt < 30; attempt += 1) {
+        const result = await run(["sh", "-c", script], {}, scratch, 30_000);
+
+        if (result.code === 0) {
+            return true;
+        }
+
+        await new Promise((resolve) => {
+            setTimeout(resolve, 1000);
+        });
+    }
+
+    return false;
 };
 
 const integrity = () => {
@@ -267,6 +321,14 @@ const sessionScripts = async (scratch, env) => {
             copyFileSync(path.join(taskDir, "scripts", plainRelative(name)), path.join(folder, name), constants.COPYFILE_EXCL);
         }
 
+        const written = new Map(
+            [...spec.scripts, ...(spec.scriptFiles ?? [])].map((name) => [path.join(".neore-check", name), sha256(readFileSync(path.join(folder, name)))]),
+        );
+
+        if (!(await settle({ present: written, removed: [] }, scratch))) {
+            return "the container did not see the check's scripts in 30 seconds (the check's own mount, not the agent's work): run it again";
+        }
+
         for (const name of spec.scripts) {
             const result = await run(["python3", "-I", "-B", path.join(".neore-check", name)], env, scratch, 120_000);
 
@@ -304,7 +366,7 @@ const main = async () => {
         return;
     }
 
-    prepareTests();
+    let prepared = prepareTests();
 
     const broken = integrity();
 
@@ -317,6 +379,15 @@ const main = async () => {
     const scratch = mkdtempSync(path.join(tmpdir(), "neore-real-"));
 
     try {
+        if (!(await settle(prepared, scratch))) {
+            fail(
+                "the container did not see the hidden tests as the check put them in 30 seconds (the check's own mount, not the agent's work): run it again",
+                6,
+            );
+
+            return;
+        }
+
         const runner = path.join(here, "run_unittest.py");
         const commands = commandsOf(spec, root, runner);
 
@@ -371,7 +442,16 @@ const main = async () => {
 
         // The build gate ran code of the working copy's language toolchain over it (a build script, a macro): the hidden tests are put back from the task folder and the guarded files are
         // read once more before the tests run, so that nothing the build did to a test or a vendored file counts.
-        prepareTests();
+        prepared = prepareTests();
+
+        if (!(await settle(prepared, scratch))) {
+            fail(
+                "the container did not see the hidden tests as the check put them in 30 seconds (the check's own mount, not the agent's work): run it again",
+                6,
+            );
+
+            return;
+        }
 
         const changed = integrity();
 
@@ -392,6 +472,13 @@ const main = async () => {
         const problem = problemOf(spec, result);
 
         if (problem === undefined) {
+            // A pass says what it rests on (the pass record keeps no output): how many tests passed, and how many of them the task names.
+            const { tests } = outcomesOf(spec.language, result.output, spec.runner);
+
+            say(
+                `real check: ${String([...tests.values()].filter((outcome) => outcome === "pass").length)} tests passed, ${String((spec.required ?? []).length)} named by the task, all of them among them`,
+            );
+
             // A long-session task (Track B) has two more judges, scripts of its own that read the finished working copy: the rule checker, which gates, and the notes comparison, which
             // is only reported. They are put into the working copy now, after the agent is done, and taken out again.
             const verdict = await sessionScripts(scratch, env);

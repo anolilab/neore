@@ -7,6 +7,11 @@ import { createInstallRow } from "./install-steps";
 import { markerFor } from "./logic";
 import { recordMissingRevision } from "./pending-history";
 
+// The registry is lazy: a function is registered only once its module has been evaluated.
+const { loadAllFunctions } = await import("../_generated/functions");
+
+await loadAllFunctions();
+
 const OWNER = "owner-a";
 
 const RE_CHANGED = /changed while its revision was recorded/;
@@ -14,10 +19,7 @@ const RE_CHANGED = /changed while its revision was recorded/;
 describe("recordMissingRevision", () => {
     let harness: ReturnType<typeof lunoraTest>;
 
-    beforeEach(async () => {
-        const { loadAllFunctions } = await import("../_generated/functions");
-
-        await loadAllFunctions();
+    beforeEach(() => {
         harness = lunoraTest(schema as never);
     });
 
@@ -87,7 +89,7 @@ describe("recordMissingRevision", () => {
 
                 return await recordMissingRevision(context, snapshot);
             }),
-        ).rejects.toThrow();
+        ).rejects.toMatchObject({ code: "FORBIDDEN", message: "update denied by policy" });
 
         // The harness rolls the failed run back whole: no revision and no moved version are left.
         const skill = await run(async (context) => await context.db.skills.findFirst({ where: { _id: skillId } }));

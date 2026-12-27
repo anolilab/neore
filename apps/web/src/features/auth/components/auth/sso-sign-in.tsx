@@ -14,6 +14,7 @@ import { useAuth } from "@/features/auth/lib/auth-ui-provider";
 import { authCallbackURL, resolveSignInRedirect } from "@/features/auth/lib/sign-in-redirect";
 import { ssoRefusal, startSso } from "@/features/auth/lib/sso-sign-in";
 import { isValidEmail } from "@/features/auth/lib/utilities";
+import { TEAM_PLAN_REQUIRED } from "@/features/team-plan/lib/team-plan-error";
 
 import { AUTH_FORM, AUTH_TITLE } from "./auth-styles";
 
@@ -34,6 +35,26 @@ const SsoSignIn = () => {
     const [refusal, setRefusal] = useState(() => (typeof search.error === "string" ? search.error : undefined));
 
     usePageRestored(() => setIsPending(false));
+
+    // The sign-in itself worked and the organization cannot take somebody new right now: a page of its own, not an error above the form.
+    if (refusal === TEAM_PLAN_REQUIRED) {
+        return (
+            <div className="w-full">
+                <div className="grid gap-4">
+                    <h1 className={AUTH_TITLE}>{t`You cannot join this organization right now`}</h1>
+                    <p className="text-muted-foreground max-w-[46ch] text-lg text-pretty">{i18n._(ssoRefusal(refusal))}</p>
+                </div>
+                <Link
+                    className="text-foreground focus-visible:ring-ring mt-7 inline-block rounded-xs font-medium underline underline-offset-4 outline-none focus-visible:ring-2"
+                    onClick={() => setRefusal(undefined)}
+                    search={search.redirectTo ? { redirectTo: search.redirectTo } : {}}
+                    to="/auth/sign-in"
+                >
+                    {t`Back to sign-in`}
+                </Link>
+            </div>
+        );
+    }
 
     const start = async (event: FormEvent) => {
         event.preventDefault();

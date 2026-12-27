@@ -15,6 +15,11 @@ import { markerFor } from "./logic";
 import { detachSkill, patchSkillIfCurrent, setAsideSlug, slugToRestore } from "./set-aside";
 import { dropSetAsideSkill, restoreSetAsideSkill } from "./set-aside-settle";
 
+// The registry is lazy: a function is registered only once its module has been evaluated.
+const { loadAllFunctions } = await import("../_generated/functions");
+
+await loadAllFunctions();
+
 vi.mock("../lib/shard-routes", async (importOriginal) => {
     return {
         ...(await importOriginal<typeof import("../lib/shard-routes")>()),
@@ -59,10 +64,7 @@ const RE_UNREGISTERED = /expected a registered mutation/;
 describe("plugin rollback and set-aside keeps", () => {
     let harness: ReturnType<typeof lunoraTest>;
 
-    beforeEach(async () => {
-        const { loadAllFunctions } = await import("../_generated/functions");
-
-        await loadAllFunctions();
+    beforeEach(() => {
         harness = lunoraTest(schemaWithShardedTables(["skills", "skillStats", "skillHistory", "triggers"]) as never);
     });
 

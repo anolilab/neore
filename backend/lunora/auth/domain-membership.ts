@@ -8,7 +8,7 @@ import { LunoraError, v } from "lunorash/server";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { internalMutation } from "../_generated/server";
 import { queueSeatSync } from "../billing/seats";
-import { requireTeamPlan } from "../billing/team-plan";
+import { hasTeamPlan, requireTeamPlan } from "../billing/team-plan";
 import { MEMBERSHIP_LIMIT } from "../lib/constants";
 import { authMutation, authQuery, rateLimit, refuseImpersonated } from "../lib/crpc";
 import { MAX_LENGTH } from "../lib/validators";
@@ -63,7 +63,12 @@ const findOffer = async (ctx: Pick<QueryCtx, "db">, userId: string): Promise<Off
 export const getJoinOffer = authQuery
     .input({})
     .output(v.union(v.object({ asksMoreOfSignIn: v.boolean(), name: v.string(), organizationId: v.string() }), v.null()))
-    .query(async ({ ctx }) => await findOffer(ctx, ctx.user.userId));
+    .query(async ({ ctx }) => {
+        const offer = await findOffer(ctx, ctx.user.userId);
+
+        // Without Team nobody can join (`joinByDomain` refuses it), and why is not a stranger's business: there is no offer then.
+        return offer && (await hasTeamPlan(ctx, offer.organizationId)) ? offer : null;
+    });
 
 /** Ends the open invitations of an address: one left open would bring the person back after a later removal, with its old role. */
 const cancelInvitations = async (ctx: MutationCtx, organizationId: string, email: string): Promise<void> => {

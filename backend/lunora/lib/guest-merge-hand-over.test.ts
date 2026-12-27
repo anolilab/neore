@@ -251,8 +251,8 @@ describe("withRetryRecord", () => {
             throw new Error("queue down");
         };
 
-        await expect(withRetryRecord(store, "guest-1", "user-1", log, fail)).rejects.toThrow();
-        await expect(withRetryRecord(store, "guest-2", "user-1", log, fail)).rejects.toThrow();
+        await expect(withRetryRecord(store, "guest-1", "user-1", log, fail)).rejects.toThrow("queue down");
+        await expect(withRetryRecord(store, "guest-2", "user-1", log, fail)).rejects.toThrow("queue down");
         expect(rows.size).toBe(4);
 
         await clearRetryRecord(store, "guest-1", "user-1", log);

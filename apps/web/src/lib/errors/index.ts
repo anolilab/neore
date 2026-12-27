@@ -6,6 +6,8 @@
 import type { I18n, MessageDescriptor } from "@lingui/core";
 import { msg, plural } from "@lingui/core/macro";
 
+import { isTeamPlanRequired } from "@/features/team-plan/lib/team-plan-error";
+
 import { AppError } from "./app-error";
 import { AuthenticationError } from "./authentication-error";
 import { GatewayDeadlineError } from "./gateway-deadline-error";
@@ -161,6 +163,11 @@ export const ErrorUtilities = {
      * messages).
      */
     getUserMessageDescriptor(error: Error): MessageDescriptor | string {
+        // The refusal of a Lunora function for an organization without Team: its text is English, so the code is what is translated.
+        if (isTeamPlanRequired(error)) {
+            return msg`This needs an organization on the Team plan.`;
+        }
+
         if (error instanceof MessageLimitError) {
             return error.message === DEFAULT_MESSAGE_LIMIT_MESSAGE ? msg`You've reached the message limit. Please sign up to continue.` : error.message;
         }

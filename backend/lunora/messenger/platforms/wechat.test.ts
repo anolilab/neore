@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { compareStrings } from "../../lib/collections";
 import { base64ToBytes, bytesToBase64, digestHex } from "../../lib/crypto";
 import { isFreshInbound } from "../lib/types";
-import { decryptWeChatMessage, parseWeChatMessage, readXmlField, validateWeChatSignature } from "./wechat";
+import { decryptWeChatMessage, MAX_WECHAT_MESSAGE_CHARS, parseWeChatMessage, readXmlField, validateWeChatSignature } from "./wechat";
 
 const TOKEN = "wechat-token";
 const APP_ID = "wx5823bf96d3bd56c7";
@@ -104,6 +104,11 @@ describe("parseWeChatMessage", () => {
         });
     });
 
+    it("refuses a body over the limit and reads one at it", () => {
+        expect(parseWeChatMessage(textXml("a".repeat(MAX_WECHAT_MESSAGE_CHARS)))).toBeNull();
+        expect(parseWeChatMessage(textXml("a".repeat(MAX_WECHAT_MESSAGE_CHARS - 400)))?.text).toHaveLength(MAX_WECHAT_MESSAGE_CHARS - 400);
+    });
+
     it("marks voice and images unsupported and skips events", () => {
         expect(parseWeChatMessage(textXml("", "voice"))?.kind).toBe("unsupported");
         expect(parseWeChatMessage("<xml><MsgType><![CDATA[event]]></MsgType><FromUserName>o</FromUserName><Event>subscribe</Event></xml>")).toBeNull();
@@ -119,5 +124,9 @@ describe("parseWeChatMessage", () => {
         expect(readXmlField("<xml><A>1</A><B><![CDATA[<b>]]></B></xml>", "A")).toBe("1");
         expect(readXmlField("<xml><A>1</A><B><![CDATA[<b>]]></B></xml>", "B")).toBe("<b>");
         expect(readXmlField("<xml></xml>", "A")).toBeUndefined();
+        expect(readXmlField("<A>  <![CDATA[x]]> \n</A>", "A")).toBe("x");
+        expect(readXmlField("<A> padded </A>", "A")).toBe("padded ");
+        expect(readXmlField("<A><![CDATA[a]]>b<A>c</A>", "A")).toBe("c");
+        expect(readXmlField("<A><![CDATA[a]]>b]]></A>", "A")).toBe("a]]>b");
     });
 });

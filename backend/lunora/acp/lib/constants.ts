@@ -25,6 +25,9 @@ export const HOST_STREAM_IDLE_MS = 3 * 60_000;
  */
 export const HOST_TURN_MAX_MS = 6 * 60 * 60_000;
 
+/** How long the agent of a running turn may give no sign of life before its chat says so (`lib/silence.ts`). Nothing ends the turn for it. */
+export const HOST_SILENT_AFTER_MS = 10 * 60_000;
+
 /** Unauthenticated posts one address may make a minute, before any database is touched. */
 export const INGEST_FLOOD_LIMIT_PER_MINUTE = 1200;
 
@@ -177,3 +180,6 @@ export const HOST_CONTEXT_RECHECK_MS = 6 * 60 * 60 * 1000;
 
 /** The most worktree ids one question or report of a computer names (`acp/worktree-state.ts`): the computer's own limit, `engine.rs`. */
 export const WORKTREE_STATE_MAX_IDS = 50;
+
+/** What a steer's call is refused with when the computer restarted before it could tell whether the agent took the words (`apps/desktop/src/acp/commands.ts`): the words may have been applied, so they are not given back. */
+export const STEER_INTERRUPTED_REASON = "interrupted";
