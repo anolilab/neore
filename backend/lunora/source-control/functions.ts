@@ -13,13 +13,13 @@
  */
 import { readFileAtHead } from "./file-at-head";
 import { readCommitsPage, readFilesPage } from "./files-read";
-import { LunoraError, v } from "lunorash/server";
+import { v } from "lunorash/server";
 
 import { internal } from "../_generated/internal";
 import { hasGithubGrant } from "../connectors/lib/github-token";
 import { authAction, rateLimit } from "../lib/crpc";
 import { MAX_LENGTH } from "../lib/validators";
-import { requireCapability } from "./capability-gate";
+import { offered, requireCapability } from "./capability-gate";
 import { rollupOf } from "./checks-logic";
 import { leftOutPast } from "./coverage";
 import { DEVELOP_DRIVER } from "./develop-driver";
@@ -375,34 +375,23 @@ export const getPullRequestFileText = authAction
 
         requireCapability(driver, "pullRequest.fileText");
 
-        const { changedFiles } = driver;
-
-        if (changedFiles === undefined) {
-            throw new LunoraError("BAD_REQUEST", "This host does not offer that");
-        }
-
+        const changedFiles = offered(driver.changedFiles);
         const token = await readToken();
         const outcome = await readFromHost(driver, token, async (request) => {
             return { file: await readFileAtHead({ changedFiles, readComparison: driver.readComparison }, request, args, args) };
         });
 
-        if (outcome.status !== "ok") {
-            ctx.log.event("source_control.get_file_text", { status: outcome.status });
+        if (outcome.status === "ok" && "reason" in outcome.file) {
+            const { reason } = outcome.file;
 
-            return outcome;
+            ctx.log.event("source_control.get_file_text", { reason, status: "refused" });
+
+            return { reason, status: "refused" as const };
         }
 
-        const { file } = outcome;
+        ctx.log.event("source_control.get_file_text", { status: outcome.status });
 
-        if ("reason" in file) {
-            ctx.log.event("source_control.get_file_text", { reason: file.reason, status: "refused" });
-
-            return { reason: file.reason, status: "refused" as const };
-        }
-
-        ctx.log.event("source_control.get_file_text", { status: "ok" });
-
-        return { status: "ok" as const, text: file.text };
+        return outcome.status === "ok" ? { status: outcome.status, text: outcome.file.text } : outcome;
     });
 
 export const getPullRequestChecks = authAction

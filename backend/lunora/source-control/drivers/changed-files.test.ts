@@ -99,7 +99,9 @@ describe("gitlab", () => {
         };
     };
     const routes = {
-        "/api/graphql": { data: { project: { repository: { base: { nodes: [] }, head: { nodes: [{ oid: "new-a", path: "a.ts" }] } } } } },
+        "/api/graphql": {
+            data: { project: { repository: { base: { nodes: [{ oid: "old-gone", path: "gone.ts" }] }, head: { nodes: [{ oid: "new-a", path: "a.ts" }] } } } },
+        },
         [`${MR}/diffs`]: page([diff({}), diff({ deleted_file: true, new_path: "gone.ts" }), diff({ new_path: "module" })], 3),
         [MR]: mergeRequest(),
     };

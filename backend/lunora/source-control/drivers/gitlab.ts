@@ -175,7 +175,10 @@ const FILE_VERSIONS_QUERY = `query ($project: ID!, $paths: [String!]!, $base: St
 const blobsSchema = z.object({ nodes: z.array(z.object({ oid: z.string(), path: z.string() })) }).nullable();
 const fileVersionsSchema = z.object({ project: z.object({ repository: z.object({ base: blobsSchema, head: blobsSchema }).nullable() }).nullable() });
 
-const changedPathSchema = z.object({ deleted_file: z.boolean(), new_path: z.string() });
+const changedPathSchema = z.object({ new_path: z.string() });
+
+/** Before the id of what a deleted file held. */
+const REMOVED = "removed:";
 
 /** An upload's address: under the project's page, by its path or by its number. */
 const UPLOAD = /^(?<path>(?:\/[\w.-]+)*?(?:\/-\/project\/(?<project>\d{1,12}))?)\/uploads\/(?<secret>[\da-f]{32})\/(?<file>(?!.*%2f)[^/]{1,255})$/iu;
@@ -306,7 +309,7 @@ export const createGitlabDriver = (gitlab: GitlabServer): HostDriver => {
             const after = project?.repository?.head?.nodes ?? [];
 
             for (const { oid, path } of before) {
-                versions.set(path, `removed:${oid}`);
+                versions.set(path, `${REMOVED}${oid}`);
             }
 
             for (const { oid, path } of after) {
@@ -322,20 +325,17 @@ export const createGitlabDriver = (gitlab: GitlabServer): HostDriver => {
             const response = await request(`${host.mergeRequestPath(ref)}/diffs`, {
                 query: { page: clampPage(page, MAX_FILE_PAGE), per_page: GITLAB_PAGE_SIZE },
             });
-            const file = readable(changedPathSchema, await readList(response)).find((entry) => entry.new_path === path);
+            const listed = readable(changedPathSchema, await readList(response));
 
-            if (file === undefined) {
+            if (listed.every((entry) => entry.new_path !== path)) {
                 return undefined;
             }
 
-            if (file.deleted_file) {
-                return null;
-            }
-
-            // The list names no content, so the host is asked for the path at the head. It names none for a submodule.
+            // The list names no content, so the host is asked for the path. A deleted file is named by what it held, a submodule not at all.
             const versions = await readFileVersions(request, ref, at, [path]);
+            const version = versions.get(path);
 
-            return versions.get(path) ?? null;
+            return version === undefined || version.startsWith(REMOVED) ? null : version;
         },
         readBlob: async (request, repo, id, maxBytes) => {
             try {
