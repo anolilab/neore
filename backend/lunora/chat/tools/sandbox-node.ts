@@ -545,7 +545,7 @@ export const executeFileOperation = internalAction
                     }
 
                     await sandbox.files.write(safePath, args.content);
-                    result = { bytesWritten: args.content.length, path: safePath, success: true };
+                    result = { bytesWritten: new TextEncoder().encode(args.content).length, path: safePath, success: true };
                     break;
                 }
 
