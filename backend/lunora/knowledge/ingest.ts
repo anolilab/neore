@@ -13,6 +13,7 @@ import { internal } from "../_generated/internal";
 import type { Doc } from "../_generated/dataModel";
 import { type ActionCtx, internalAction } from "../_generated/server";
 import { validateVectorDimension, type VectorDimension } from "../agent/vector/tables";
+import { reportUnguardedBrowser } from "../chat/tools/browser-node";
 import { fetchWithTimeout, isSafeUrl } from "../chat/tools/utilities";
 import {
     MARKDOWN_EXTRACTION_MAX_BYTES,
@@ -201,7 +202,7 @@ export const documentParser = (ctx: ServicesContext): ParseDocument | undefined 
  * the same session. `undefined` when its binding is absent — the URL path then
  * fetches the HTML itself.
  */
-const pageRenderer = (ctx: ServicesContext): ((url: string) => Promise<{ content: string; title?: string }>) | undefined => {
+export const pageRenderer = (ctx: ActionCtx): ((url: string) => Promise<{ content: string; title?: string }>) | undefined => {
     if (!isServiceBound(ctx, "browserRenderer")) {
         return undefined;
     }
@@ -209,6 +210,8 @@ const pageRenderer = (ctx: ServicesContext): ((url: string) => Promise<{ content
     return async (url) => {
         const client = createBrowserRendererClient({ fetch: serviceFetch(ctx, "browserRenderer") });
         const navigated = await browserAction({ body: { action: "navigate", url }, client, signal: AbortSignal.timeout(FETCH_TIMEOUT_LONG_MS) });
+
+        reportUnguardedBrowser(ctx, navigated.response);
 
         if (navigated.error || !navigated.response?.ok || !navigated.data?.success) {
             throw new LunoraError("INTERNAL", `Browser renderer could not open the page (${String(navigated.response?.status ?? "no response")})`);
@@ -219,6 +222,8 @@ const pageRenderer = (ctx: ServicesContext): ((url: string) => Promise<{ content
             client,
             signal: AbortSignal.timeout(FETCH_TIMEOUT_LONG_MS),
         });
+
+        reportUnguardedBrowser(ctx, extracted.response);
 
         if (extracted.error || !extracted.response?.ok || !extracted.data?.success) {
             throw new LunoraError("INTERNAL", `Browser renderer could not read the page (${String(extracted.response?.status ?? "no response")})`);

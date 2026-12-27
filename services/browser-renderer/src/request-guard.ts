@@ -98,6 +98,8 @@ const within = async <T>(work: Promise<T>, ms: number): Promise<T> => {
 /** Puts `judge` before every request of the browser `page` is in, for as long as this connection to it lasts. */
 export const guardRequests = async (browser: Browser, page: Page, judge: Judge): Promise<RequestGuard> => {
     const context = page.context();
+    /** The tabs open when the guard went up: a refusal of one of those is not of a window this call opened. */
+    let before = new Set<Page>();
     /** Why the last document of a tab was refused: by the id of its main frame, which is its target's, and by its page. */
     const byFrame = new Map<string, string>();
     const byPage = new Map<Page, string>();
@@ -158,6 +160,8 @@ export const guardRequests = async (browser: Browser, page: Page, judge: Judge):
     });
 
     const intercept = async (): Promise<{ known: Set<string>; session: CDPSession }> => {
+        before = new Set(context.pages());
+
         const session = await browser.newBrowserCDPSession();
 
         await hold(session);
@@ -201,7 +205,7 @@ export const guardRequests = async (browser: Browser, page: Page, judge: Judge):
         unguarded = error;
     }
 
-    const routedWindow = (): string | undefined => refusedOpening ?? [...byPage].find(([tab]) => tab !== page)?.[1];
+    const routedWindow = (): string | undefined => refusedOpening ?? [...byPage].find(([tab]) => tab !== page && !before.has(tab))?.[1];
 
     return {
         refusal: () => byPage.get(page) ?? (mainFrame === undefined ? undefined : byFrame.get(mainFrame)),

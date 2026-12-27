@@ -225,6 +225,30 @@ describe("guardRequests", () => {
         );
     });
 
+    it("does not blame a click for a tab an earlier call opened, that was refused since", async () => {
+        const refusing = {
+            newBrowserCDPSession: async () => {
+                throw new Error("Not allowed");
+            },
+        };
+
+        await page.close();
+        await connection.close();
+        connection = await chromium.connectOverCDP(`http://127.0.0.1:${String(debugPort)}`);
+
+        const [context] = connection.contexts();
+        const earlier = await context?.newPage();
+
+        page = (await context?.newPage()) ?? page;
+        guard = await guardRequests(refusing as unknown as WorkerBrowser, page as unknown as WorkerPage, anywhere);
+        await expect(earlier?.goto(at("blocked.test", "/landed"))).rejects.toThrow("ERR_BLOCKED_BY_CLIENT");
+        await page.goto(at("start.test", "/links"));
+        await page.click("#away").catch(() => undefined);
+
+        await expect(guard.refusedWindow()).resolves.toBeUndefined();
+        await earlier?.close();
+    });
+
     it("still refuses a page, its scripts and its windows an address when the browser takes no interception", async () => {
         const refusing = {
             newBrowserCDPSession: async () => {

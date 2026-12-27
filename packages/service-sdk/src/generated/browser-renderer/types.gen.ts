@@ -297,6 +297,10 @@ export type BrowserLoginErrors = {
      */
     400: ErrorResponse;
     /**
+     * The browser accepts no request interception, so it could not be held to the allowed and blocked sites; nothing was typed (`x-browser-action: not-run`). `sessionId` names the browser it was reconnected to, which is still open
+     */
+    403: BrowserLoginErrorResponse;
+    /**
      * The browser session is busy with another call, of any isolate; nothing was typed
      */
     409: BrowserLoginErrorResponse;

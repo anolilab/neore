@@ -128,6 +128,14 @@
                             }
                         }
                     },
+                    "403": {
+                        "description": "The browser accepts no request interception, so it could not be held to the allowed and blocked sites; nothing was typed (`x-browser-action: not-run`). `sessionId` names the browser it was reconnected to, which is still open",
+                        "content": {
+                            "application/json": {
+                                "schema": { "$ref": "#/components/schemas/BrowserLoginErrorResponse" }
+                            }
+                        }
+                    },
                     "409": {
                         "description": "The browser session is busy with another call, of any isolate; nothing was typed",
                         "content": {

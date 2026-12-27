@@ -23,7 +23,10 @@ ranges. While a call is connected to the browser, every request the page makes
 (each hop of a redirect, subresources, workers, popups) passes the same check
 (`src/request-guard.ts`), and a page it refuses is not loaded; the browser stays open.
 Not judged: WebSockets, what a page loads between two calls, and a public name that
-resolves to a private address.
+resolves to a private address. What a page, or a frame in it, shows since the last call is judged
+when the next action starts: if the page or one of its frames is on an address the call refuses, the
+action is not run (403, `x-browser-action: not-run`). A person's view of the page
+(`reconnectOnly`) navigates nowhere, so it is not guarded: no interception, no worker stop.
 
 If the browser takes no interception (`Fetch.enable` on its CDP session is refused, or not
 answered within 5 seconds), a call with the person's site lists runs nothing. Any other call

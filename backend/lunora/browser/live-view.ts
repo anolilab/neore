@@ -23,7 +23,7 @@ import { fetchWithDeadline } from "../lib/fetch-timeout";
 import { getRateLimitKey, getUserTier, rateLimitGuard } from "../lib/rate-limiter";
 import { systemDb } from "../lib/rls/scope";
 import { isServiceBound, serviceFetch } from "../lib/services";
-import { reportUnguardedBrowser } from "../chat/tools/browser-node";
+import { reportUnguardedBrowser, sanitizeBrowserError } from "../chat/tools/browser-node";
 import { siteRulesOf, validateDomain } from "../chat/tools/utilities";
 import { lastGrantRevision } from "../agent/grant-revision";
 import { activeThreadSession } from "./functions";
@@ -1085,6 +1085,11 @@ export const navigateInControl = authAction
                 : undefined;
         const withheldSessionId = typeof withheld?.sessionId === "string" ? withheld.sessionId : undefined;
         const withheldError = typeof withheld?.error === "string" ? withheld.error : undefined;
+        // The renderer refused the page (403 or 400: not allowed, or a browser that could not be held to the person's lists) and says why.
+        const refusedError =
+            (response?.status === 403 || response?.status === 400) && typeof (error as { error?: unknown } | undefined)?.error === "string"
+                ? sanitizeBrowserError((error as { error: string }).error)
+                : undefined;
 
         // A call cut off at its deadline may still be loading the page in the renderer: its hold runs out on its own, so
         // the agent never acts while it lands. The signal, as the clock may lag the timer that fired it.
@@ -1103,7 +1108,7 @@ export const navigateInControl = authAction
                     action: "navigate",
                     actor: navigation.byOwner ? "owner" : "collaborator",
                     durationMs: Date.now() - startedAt,
-                    ...(result?.success !== true && { errorMessage: result?.error ?? withheldError ?? "The page could not be opened." }),
+                    ...(result?.success !== true && { errorMessage: result?.error ?? withheldError ?? refusedError ?? "The page could not be opened." }),
                     ...((result !== undefined || isRetired) && { providerSessionId: result?.sessionId ?? NO_PROVIDER_SESSION }),
                     ...(withheldSessionId !== undefined && { providerSessionId: withheldSessionId }),
                     sessionId: navigation.sessionId,
@@ -1149,7 +1154,7 @@ export const navigateInControl = authAction
         }
 
         if (result?.success !== true) {
-            return { error: result?.error ?? withheldError ?? "The page could not be opened.", status: "refused" as const };
+            return { error: result?.error ?? withheldError ?? refusedError ?? "The page could not be opened.", status: "refused" as const };
         }
 
         return { status: "ok" as const, ...(result.url !== undefined && { url: result.url }) };

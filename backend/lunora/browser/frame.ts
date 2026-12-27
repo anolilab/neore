@@ -11,6 +11,7 @@ import { browserAction, type BrowserActionResponse, createBrowserRendererClient 
 import { v } from "lunorash/server";
 
 import { internal } from "../_generated/internal";
+import { reportUnguardedBrowser } from "../chat/tools/browser-node";
 import { authAction, rateLimit } from "../lib/crpc";
 import { throwThreadNotFound } from "../lib/error-helpers";
 import { FETCH_TIMEOUT_MS } from "../lib/fetch-timeout";
@@ -75,6 +76,8 @@ export const readBrowserFrame = authAction
         }).catch(() => {
             return { data: undefined, response: undefined };
         });
+
+        reportUnguardedBrowser(ctx, response);
 
         if (response?.status === 404 || response?.status === 410) {
             ctx.log.event("browser.frame_read", { ok: false, reason: "ended" });

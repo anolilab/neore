@@ -137,6 +137,21 @@ const { actionStart, renderer, rendererStart } = vi.hoisted(() => {
     return { actionStart: { hook: undefined as (() => void) | undefined }, renderer: vi.fn(), rendererStart: { hook: undefined as (() => void) | undefined } };
 });
 
+const reported = vi.hoisted(() => vi.fn());
+
+vi.mock("../chat/tools/browser-node", async (importOriginal) => {
+    const actual = await importOriginal<typeof import("../chat/tools/browser-node")>();
+
+    return {
+        ...actual,
+        reportUnguardedBrowser: (...args: Parameters<typeof actual.reportUnguardedBrowser>) => {
+            reported(...args);
+
+            return actual.reportUnguardedBrowser(...args);
+        },
+    };
+});
+
 vi.mock("../lib/services", async (importOriginal) => {
     return {
         ...(await importOriginal<typeof import("../lib/services")>()),
@@ -1401,6 +1416,18 @@ describe("opening a page while in control", () => {
         expect(after.control).not.toHaveProperty("navigatingUntil");
     });
 
+    it.each([400, 403])("tells the person why the renderer refused a page, as it says it (%i)", async (status) => {
+        await addSession();
+        await take(OWNER);
+        renderer.mockResolvedValueOnce({
+            data: undefined,
+            error: { error: 'Domain "elsewhere.example" is not in your allowed domains list', success: false },
+            response: { headers: new Headers({ "x-browser-action": "not-run" }), ok: false, status },
+        });
+
+        await expect(navigate(OWNER)).resolves.toEqual({ error: 'Domain "elsewhere.example" is not in your allowed domains list', status: "refused" });
+    });
+
     it("forgets a browser the renderer retired for good, and tells the person it is gone", async () => {
         await addSession();
         await take(OWNER);
@@ -1827,6 +1854,16 @@ describe("a still frame of the browser", () => {
         // A watching phone keeps no browser alive and holds no agent action off.
         await expect(session()).resolves.toMatchObject({ lastActivityAt: NOW - 1000 });
         await expect(session()).resolves.not.toHaveProperty("inUseHolds");
+    });
+
+    it("hands the renderer's answer to the report of a browser that took no interception", async () => {
+        const headers = new Headers({ "x-browser-unguarded": encodeURIComponent("Error: refused") });
+
+        await addSession({ lastActivityAt: NOW - 1000 });
+        renderer.mockResolvedValueOnce({ ...shot(), response: { headers, ok: true, status: 200 } });
+
+        await expect(frame(READER)).resolves.toMatchObject({ status: "ok" });
+        expect(reported).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ headers }));
     });
 
     it("refuses a stranger and a locked chat without asking the renderer", async () => {

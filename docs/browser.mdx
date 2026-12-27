@@ -151,11 +151,14 @@ page asks for after that: each redirect, link, frame, popup and picture.
 What the check does not cover:
 
 - WebSocket connections a page opens.
-- What a page loads by itself between two actions, while no action runs. An action on a
-  page that ended up on such an address is not run.
+- What a page loads by itself between two actions, while no action runs. The next action is
+  not run if the page, or a frame in it, ended up on such an address, or on a site your lists
+  keep closed. A window the page opened by itself is not looked at.
 - A public name that points to a private address: the name is checked, not where it leads.
 
-There is no setting yet to limit the browser to certain sites, or to keep it off some.
+Your lists of allowed and blocked sites are enforced for pages, frames and popups, and
+an entry may be a site name, a web address or a name with a port (`*.example.com` is the
+site and its subdomains). Only the settings screen to edit them is still missing.
 
 ## Common Use Cases
 

@@ -434,11 +434,20 @@ interface GuardedPage {
     page: Page;
 }
 
-/** The session's page as {@link pageOf} sets it up, or `undefined` when it has none: none is opened. */
-const existingPageOf = async (browser: Browser, sites: SiteRules | undefined, onUnguarded: OnUnguarded): Promise<GuardedPage | undefined> => {
+/**
+ * The session's page, or `undefined` when it has none: none is opened. Not guarded: a read that only reconnects (a person's frame of
+ * the page) navigates nowhere, and a guard stops the service workers of a page the agent may be using, on a shared lock.
+ */
+const existingPageOf = (browser: Browser): GuardedPage | undefined => {
     const page = browser.contexts()[0]?.pages()[0];
 
-    return page === undefined ? undefined : await pageOf(browser, sites, onUnguarded);
+    if (page === undefined) {
+        return undefined;
+    }
+
+    page.setDefaultTimeout(PAGE_TIMEOUT);
+
+    return { guard: { refusal: () => undefined, refusedWindow: async () => undefined }, page };
 };
 
 /** The session's page (a reconnected session keeps its page), guarded and with the default timeout. */
@@ -613,6 +622,14 @@ const actHeld = async (
         return Response.json({ error: "A reconnect-only action needs the session it reconnects to", success: false }, { headers: NOT_RUN, status: 400 });
     }
 
+    // A read that is not guarded navigates nowhere: anything else that reconnects runs under the guard.
+    if (reconnectOnly === true && action !== "screenshot") {
+        return Response.json(
+            { error: "A reconnect-only action can only take a screenshot; nothing was run", success: false },
+            { headers: NOT_RUN, status: 400 },
+        );
+    }
+
     const judge = judgeWith(sites);
 
     // Validate URL for navigate action (SSRF protection)
@@ -688,7 +705,7 @@ const actHeld = async (
         }
 
         // A person's view of the page never opens one: a browser with no page has nothing to show.
-        const guarded = reconnectOnly === true ? await existingPageOf(browser, sites, onUnguarded) : await pageOf(browser, sites, onUnguarded);
+        const guarded = reconnectOnly === true ? existingPageOf(browser) : await pageOf(browser, sites, onUnguarded);
 
         if (guarded === undefined) {
             return Response.json({ error: "The browser has no page open; nothing was run", success: false }, { headers: NOT_RUN, status: 422 });
@@ -696,11 +713,13 @@ const actHeld = async (
 
         const { guard, page } = guarded;
 
-        // The page can have moved on since the last call, which guarded it only while it ran, or a person can have driven it there.
-        if (reconnectOnly !== true && action !== "navigate" && WEB_PAGE_RE.test(page.url())) {
-            const pageError = judge(page.url(), true);
+        // The page, or a frame in it, can have moved on since the last call, which guarded them only while it ran, or a person can have driven it there.
+        if (reconnectOnly !== true && action !== "navigate") {
+            const [pageError] = [page.url(), ...page.frames().map((frame) => frame.url())].flatMap((address) =>
+                WEB_PAGE_RE.test(address) ? (judge(address, true) ?? []) : [],
+            );
 
-            if (pageError !== null) {
+            if (pageError !== undefined) {
                 return Response.json(
                     { error: `The browser is on a page that may not be opened, so nothing was run: ${pageError}`, sessionId: activeSessionId, success: false },
                     { headers: NOT_RUN, status: 403 },
@@ -1191,7 +1210,12 @@ const setUpWithin = async (env: Env, sessionId: string | undefined, sites: SiteR
         }
     });
     const ready = await settledWithin(setting, deadline - Date.now()).catch((error: unknown) => {
-        throw Object.assign(new Error(error instanceof Error ? error.message : String(error)), { sessionClosed: isSessionClosed() });
+        throw Object.assign(new Error(error instanceof Error ? error.message : String(error)), {
+            isUnheld: error instanceof UnheldError,
+            // A browser reconnected to stays the caller's; one launched here was closed with its failed setup.
+            ...(opened !== undefined && !opened.isLaunched && { sessionId: opened.sessionId }),
+            sessionClosed: isSessionClosed(),
+        });
     });
 
     // Settles once nothing of the setup runs any more (a late one's browser closed when it launched it): until then a
@@ -1301,7 +1325,11 @@ app.post("/login", async (c) => {
     let closing: Promise<boolean> | undefined;
 
     try {
-        const { body: answer, status } = await logIn(c.env, {
+        const {
+            body: answer,
+            status,
+            ...rest
+        } = await logIn(c.env, {
             deadline,
             // Closed once either close confirmed it.
             hold: (pending) => {
@@ -1320,6 +1348,10 @@ app.post("/login", async (c) => {
             url,
             username,
         });
+
+        if ("isUnrun" in rest) {
+            c.header("x-browser-action", NOT_RUN["x-browser-action"]);
+        }
 
         return c.json(answer, status);
     } finally {
@@ -1382,7 +1414,22 @@ const logIn = async (
     try {
         setup = await setUpWithin(env, sessionId, sites, deadline, onUnguarded);
     } catch (error) {
-        const isSessionClosed = (error as { sessionClosed?: boolean }).sessionClosed === true;
+        const { isUnheld, sessionClosed, sessionId: kept } = error as { isUnheld?: boolean; sessionClosed?: boolean; sessionId?: string };
+        const isSessionClosed = sessionClosed === true;
+
+        // The browser takes no interception while the call has lists: nothing was typed, as `/action` answers it.
+        if (isUnheld === true) {
+            return {
+                body: {
+                    error: scrub(error),
+                    success: false,
+                    ...(kept !== undefined && !isSessionClosed && { sessionId: kept }),
+                    ...(isSessionClosed && { sessionClosed: true }),
+                },
+                isUnrun: true,
+                status: 403,
+            } as const;
+        }
 
         return {
             body: { error: `Failed to launch browser: ${scrub(error)}`, success: false, ...(isSessionClosed && { sessionClosed: true }) },
