@@ -110,6 +110,7 @@ describe("streaming placeholder render cost", () => {
 
     afterEach(() => {
         harness.finish?.();
+        vi.useRealTimers();
         vi.unstubAllGlobals();
     });
 
@@ -125,7 +126,8 @@ describe("streaming placeholder render cost", () => {
         vi.stubGlobal("cancelAnimationFrame", () => {});
 
         mount();
-        await wait(20);
+        // The stream is being read; the paints before the first chunk are not the burst's.
+        await vi.waitFor(() => expect(fetch).toHaveBeenCalled());
 
         const baseline = harness.contentPaints;
 
@@ -143,14 +145,17 @@ describe("streaming placeholder render cost", () => {
             frame(performance.now());
         }
 
-        await wait(20);
+        const everything = Array.from({ length: CHUNKS }, (_, index) => `t${index} `).join("");
+
+        await vi.waitFor(() => expect(harness.lastText).toBe(everything));
 
         // Before frame batching: one render per chunk, so 50 here.
         expect(harness.contentPaints - baseline).toBe(1);
-        expect(harness.lastText).toBe(Array.from({ length: CHUNKS }, (_, index) => `t${index} `).join(""));
     });
 
     it("does not re-render the markdown while no chunk arrives", async () => {
+        // Only the metrics bar's interval is faked, so the stream and React keep their real clocks.
+        vi.useFakeTimers({ toFake: ["clearInterval", "setInterval"] });
         mount();
 
         harness.push?.(JSON.stringify({ text: "hello" }));
@@ -160,7 +165,7 @@ describe("streaming placeholder render cost", () => {
         const baseline = harness.contentPaints;
 
         // The metrics bar ticks every 100ms; the reply itself did not change.
-        await wait(550);
+        await vi.advanceTimersByTimeAsync(550);
 
         // Before the metrics bar was split out: one render per tick (5 here).
         expect(harness.contentPaints - baseline).toBe(0);
