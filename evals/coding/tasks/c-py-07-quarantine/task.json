@@ -1,0 +1,17 @@
+{
+  "id": "c-py-07-quarantine",
+  "repo": "py-ingest",
+  "prompts": [
+    "`ingest` ends a whole run when `on_error` is `stop` and quietly drops a rejected record when it is `skip`, and nobody can see what was dropped. Add the third policy that docs/quarantine.md describes, `quarantine`, and make `PYTHONPATH=vendor:. python3 -m unittest tests.test_quarantine` pass. The document is the specification: it says what the new setting is, what counts as a rejected record for every kind of source, what the file holds, and what the counters say. Keep `PYTHONPATH=vendor:. python3 -m unittest discover -s tests -t .` passing, and keep docs/config.md and ingest.sample.ini in step with the new setting. Do not edit the existing tests; a test of your own goes in a new file, which is not judged."
+  ],
+  "tags": [
+    "tc",
+    "py",
+    "real",
+    "hard",
+    "search-everywhere",
+    "spec-in-doc"
+  ],
+  "check": "../../real/check.mjs",
+  "timeoutMs": 900000
+}

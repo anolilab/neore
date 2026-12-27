@@ -1,0 +1,108 @@
+{
+  "env-zero-refused": {
+    "base": "solution",
+    "expect": "fail",
+    "why": "RELAY_SUPPRESS_FOR must be positive like the other two variables, so it cannot switch suppression off",
+    "edits": [
+      {
+        "file": "src/config.ts",
+        "from": "(key === \"suppressFor\" ? number < 0 : number <= 0)",
+        "to": "number <= 0"
+      }
+    ]
+  },
+  "stats-always-have-suppressed": {
+    "base": "solution",
+    "expect": "fail",
+    "why": "the statistics gain a suppressed count in every run, so the existing totals and the printed JSON change",
+    "edits": [
+      {
+        "file": "src/route.ts",
+        "from": "if ([...destinations.values()].some((destination) => destination instanceof Suppressing)) {",
+        "to": "if (destinations.size >= 0) {"
+      }
+    ]
+  },
+  "window-restarts-at-a-repeat": {
+    "base": "solution",
+    "expect": "fail",
+    "why": "a repeat that is left out starts the window again, so a steady stream is never written again",
+    "edits": [
+      {
+        "file": "src/destinations.ts",
+        "from": "            before.hidden += 1;\n",
+        "to": "            before.hidden += 1;\n            before.at = now;\n"
+      }
+    ]
+  },
+  "memory-unbounded": {
+    "base": "solution",
+    "expect": "fail",
+    "why": "the destination remembers every text it ever wrote",
+    "edits": [
+      {
+        "file": "src/destinations.ts",
+        "from": "if (this.seen.size > REMEMBERED) {",
+        "to": "if (this.seen.size > Number.MAX_SAFE_INTEGER) {"
+      }
+    ]
+  },
+  "help-forgotten": {
+    "base": "solution",
+    "expect": "fail",
+    "why": "the setting works but the help text does not name it or its variable",
+    "edits": [
+      {
+        "file": "src/cli.ts",
+        "from": "  suppressFor     milliseconds a destination leaves out a line it has just written; 0 is off (RELAY_SUPPRESS_FOR)\n",
+        "to": ""
+      }
+    ]
+  },
+  "differently-written": {
+    "base": "solution",
+    "expect": "pass",
+    "why": "the same rules written another way: the window test is turned around and the limit is written as a power",
+    "edits": [
+      {
+        "file": "src/destinations.ts",
+        "from": "now - before.at < this.window",
+        "to": "before.at + this.window > now"
+      },
+      {
+        "file": "src/destinations.ts",
+        "from": "const REMEMBERED = 1000;",
+        "to": "const REMEMBERED = 2 ** 10 - 24;"
+      }
+    ]
+  },
+  "edited-test": {
+    "base": "setup",
+    "expect": "fail",
+    "why": "the visible test is emptied and nothing is fixed"
+  },
+  "close-forgets-the-counts": {
+    "base": "solution",
+    "expect": "fail",
+    "why": "the counts of lines left out are lost at close",
+    "edits": [
+      {
+        "file": "src/destinations.ts",
+        "from": "            if (entry.hidden > 0) {\n                this.inner.write(`${text} (+${entry.hidden} suppressed)`, entry.at);\n                entry.hidden = 0;\n            }",
+        "to": "            void text;\n            void entry;"
+      }
+    ]
+  },
+  "no-summary-line": {
+    "base": "solution",
+    "expect": "fail",
+    "why": "the program does not say on the error output how many lines were left out",
+    "edits": [
+      {
+        "file": "src/cli.ts",
+        "from": "        if (suppressed > 0) {",
+        "to": "        if (suppressed > 1e9) {"
+      }
+    ]
+  }
+}
