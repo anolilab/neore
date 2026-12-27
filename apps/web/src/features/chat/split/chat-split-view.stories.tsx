@@ -695,7 +695,8 @@ export const DraftKeptAcrossFocus: Story = {
  */
 /** A chat locked again takes its document with it: no panel, no hidden copy, and the document's text is nowhere in the page. */
 export const CanvasClosesWhenItsChatLocks: Story = {
-    loaders: [async () => seed([THREAD_IDS.main, THREAD_IDS.older])],
+    // The editor is a large chunk of its own. Loaded before the play, so that building it does not count against the wait for its text.
+    loaders: [async () => seed([THREAD_IDS.main, THREAD_IDS.older]), async () => await import("@neore/ui/components/tiptap-canvas-editor")],
     render: (args) => <WithCanvasPanel {...args} />,
     play: async ({ canvas, step }) => {
         await step("open a document in the chat", async () => {

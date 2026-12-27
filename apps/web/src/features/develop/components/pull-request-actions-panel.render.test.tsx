@@ -32,6 +32,7 @@ vi.mock("@lingui/react/macro", () => {
 
 vi.mock("@lingui/core/macro", () => {
     return {
+        msg: String.raw,
         plural: (value: number, forms: { one: string; other: string }) => (value === 1 ? forms.one : forms.other).split("#").join(String(value)),
     };
 });

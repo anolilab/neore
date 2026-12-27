@@ -1,7 +1,8 @@
 import { msg } from "@lingui/core/macro";
 import { createFileRoute } from "@tanstack/react-router";
 
-import PricingPage, { PRICING_QUESTIONS } from "@/features/marketing/search-pages/pricing-page";
+import PricingPage from "@/features/marketing/search-pages/pricing-page";
+import { PRICING_QUESTIONS } from "@/features/marketing/search-pages/pricing-questions";
 import env from "@/lib/env";
 import { localizedPage } from "@/lib/localized-page";
 import { jsonLd, questionsLd, seo } from "@/lib/seo";

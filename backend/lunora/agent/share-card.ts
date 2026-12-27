@@ -45,7 +45,6 @@ import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { patchRow } from "../lib/patch";
 import { systemDb } from "../lib/rls/scope";
 import { isThreadLocked } from "../lib/thread-lock";
-import { type StoredRow, storedRows } from "../lib/stored-row";
 import { MAX_LENGTH } from "../lib/validators";
 
 type Writer = Pick<MutationCtx, "db" | "now">;
@@ -81,17 +80,14 @@ const CARDS_PER_READ = 25;
  * grant or the share row already admitted (the card DECORATES, so what is read here is never an admission). One statement per
  * {@link CARDS_PER_READ} chats; a chat with no card is absent from the map.
  */
-export const findShareCards = async (
-    ctx: Pick<QueryCtx, "db">,
-    threadIds: ReadonlyArray<Id<"threads">>,
-): Promise<Map<string, StoredRow<Doc<"threadShareCards">>>> => {
-    const cards = new Map<string, StoredRow<Doc<"threadShareCards">>>();
+export const findShareCards = async (ctx: Pick<QueryCtx, "db">, threadIds: ReadonlyArray<Id<"threads">>): Promise<Map<string, Doc<"threadShareCards">>> => {
+    const cards = new Map<string, Doc<"threadShareCards">>();
 
     for (let from = 0; from < threadIds.length; from += CARDS_PER_READ) {
         const ids = threadIds.slice(from, from + CARDS_PER_READ);
         const { page } = await systemDb(ctx).threadShareCards.findMany({ limit: ids.length, where: { threadId: { in: [...ids] } } });
 
-        for (const card of storedRows(page)) {
+        for (const card of page) {
             cards.set(card.threadId, card);
         }
     }

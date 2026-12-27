@@ -136,7 +136,8 @@ export const useAutoSaveWorkflow = (projectId: string | undefined, enabled: bool
         }
 
         const timeout = setTimeout(() => {
-            save();
+            // A failed save leaves the workflow dirty, and the hook's `error` says so; the next change tries again.
+            save().catch(() => {});
         }, 2000); // 2 second debounce
 
         return () => clearTimeout(timeout);

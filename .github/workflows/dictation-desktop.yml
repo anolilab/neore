@@ -8,7 +8,10 @@
 # (`real-helper.test.ts`). A platform that cannot pass is left out of `SUPPORTED` in `src/dictation/catalog.ts`, which settings
 # shows as unavailable; `catalog.test.ts` asserts that table against the runner (`NEORE_DICTATION_EXPECT`).
 #
-# Runs on a pull request that touches dictation or the desktop shell, or by hand. Nothing else depends on it.
+# Six jobs on four OSes, two of them Windows, so it runs where it pays: on a pull request that touches dictation (its
+# code, helper build, end-to-end suite, or the desktop's dependencies), on a `desktop-v*` tag, every night when
+# something the desktop uses changed on `main` since the last nightly run, and by hand. A change elsewhere in the desktop shell is caught by the next
+# nightly run. Nothing else depends on it, and it is not a required check.
 
 name: "Dictation (desktop)"
 
@@ -16,11 +19,31 @@ on: # yamllint disable-line rule:truthy
     pull_request:
         paths:
             - ".github/workflows/dictation-desktop.yml"
-            - "apps/desktop/**"
+            - "apps/desktop/src/dictation/**"
+            - "apps/desktop/scripts/build-dictation-helper.mjs"
+            - "apps/desktop/e2e/dictation.spec.ts"
+            - "apps/desktop/e2e/fixtures/**"
+            - "apps/desktop/dictation-licenses/**"
+            - "apps/desktop/package.json"
+            - "apps/desktop/playwright.config.ts"
+            - "apps/desktop/vitest.config.ts"
+            # What the dictation code imports outside its folder.
+            - "apps/desktop/src/channels.ts"
+            - "apps/desktop/src/site.ts"
+            - "apps/desktop/src/trust.ts"
+            - "apps/desktop/src/guarded.ts"
+            - "apps/desktop/src/atomic-file.ts"
+            - "apps/desktop/src/load-failure.ts"
+    push:
+        tags:
+            - "desktop-v*"
+    schedule:
+        - cron: "30 2 * * *"
     workflow_dispatch:
 
 concurrency:
-    group: "${{ github.workflow }}-${{ github.ref }}"
+    # Per event, so a run by hand and the nightly run on `main` do not cancel each other.
+    group: "${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}"
     cancel-in-progress: true
 
 permissions:
@@ -31,10 +54,56 @@ env:
     MODEL_REVISION: "5359861c739e955e79d9a303bcbc70fb988958b1"
 
 jobs:
+    # The nightly run only when something the desktop uses changed since the last one; every other trigger always runs.
+    changed:
+        name: "Desktop changed"
+        if: "github.event_name == 'schedule'"
+        runs-on: "ubuntu-24.04"
+        timeout-minutes: 5
+        permissions:
+            actions: "read" # to find the last nightly run
+            contents: "read" # to compare commits
+        outputs:
+            desktop: "${{ steps.commits.outputs.desktop }}"
+        steps:
+            - name: "Harden Runner"
+              uses: "step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c" # v2.24.1
+              with:
+                  egress-policy: "audit"
+
+            # Compared with the commit the last successful nightly run tested, so a night GitHub skips loses nothing.
+            # The desktop, the workspace packages it bundles, the dependency set and this workflow's own files count.
+            - name: "Look for desktop changes"
+              id: "commits"
+              shell: "bash"
+              env:
+                  GH_TOKEN: "${{ secrets.GITHUB_TOKEN }}"
+                  GH_REPO: "${{ github.repository }}"
+                  HEAD_SHA: "${{ github.sha }}"
+              run: |
+                  set -euo pipefail
+                  base="$(gh run list --workflow dictation-desktop.yml --event schedule --status success --limit 1 --json headSha --jq '.[0].headSha // ""')"
+                  if [[ -z "${base}" ]]; then
+                      echo "No earlier successful nightly run; testing."
+                      echo "desktop=true" >> "${GITHUB_OUTPUT}"
+                      exit 0
+                  fi
+                  files="$(gh api "repos/${GH_REPO}/compare/${base}...${HEAD_SHA}" --jq '.files[].filename')"
+                  # The compare lists at most 300 files: a longer change counts as touching the desktop.
+                  if [[ "$(grep -c . <<< "${files}" || true)" -ge 300 ]] \
+                      || grep -qE '^(apps/desktop/|packages/(ai|device-core-node|preview-wire)/|pnpm-(lock|workspace)\.yaml$|\.github/workflows/dictation-desktop\.yml$|\.github/scripts/apt-retry\.sh$)' <<< "${files}"; then
+                      echo "desktop=true" >> "${GITHUB_OUTPUT}"
+                  else
+                      echo "desktop=false" >> "${GITHUB_OUTPUT}"
+                      echo "Nothing the desktop uses changed since ${base}; nothing to test."
+                  fi
+
     # The Linux helper is built where the release builds it (the oldest runner it ships from, capped at that runner's glibc) and the
     # test legs below run that binary on the newer runners, so CI tests what ships. Windows builds in its own leg.
     linux-helper:
         name: "Speech helper (${{ matrix.os }})"
+        needs: "changed"
+        if: "${{ !cancelled() && (github.event_name != 'schedule' || needs.changed.outputs.desktop == 'true') }}"
         runs-on: "${{ matrix.os }}"
         timeout-minutes: 60
         strategy:
@@ -78,9 +147,9 @@ jobs:
 
     dictation:
         name: "Dictation (${{ matrix.os }})"
-        needs: "linux-helper"
+        needs: ["changed", "linux-helper"]
         # A failed Linux build must not skip the Windows legs; it fails the Linux ones by the missing artifact.
-        if: "${{ !cancelled() }}"
+        if: "${{ !cancelled() && (github.event_name != 'schedule' || needs.changed.outputs.desktop == 'true') }}"
         runs-on: "${{ matrix.os }}"
         timeout-minutes: 90
         strategy:

@@ -1,0 +1,115 @@
+---
+title: Git in the Windows sandbox (administrators)
+description: An opt-in step for administrators that lets Neore's agent run git inside the Windows sandbox, what it changes, how to undo it, and what has not been tested
+---
+
+# Git in the Windows sandbox (administrators)
+
+On Windows, Neore's own agent runs its commands in a restricted container. Git does not work there until an
+administrator makes one change to the computer. This page says what the change is, how to make, check and undo it, and
+what has not been tested. It is off by default and is never made at install or at first run.
+
+> **Note:** This is about the tools of Neore's own agent on Windows. The table under
+> [Shell sandbox](/docs/devices#shell-sandbox) describes the shell commands that the paired computer runs for the assistant,
+> which have no sandbox on Windows.
+
+## The problem
+
+Inside the container the `NUL` device cannot be opened. Git opens `/dev/null` when it starts, so every `git` command
+fails with `fatal: could not open '/dev/null' for reading and writing: Permission denied` (exit 128). `cmd /c "echo hi > nul"`
+prints `Access is denied.` The agent's file read and edit tools are not affected: it can still read and change a
+repository, but not commit.
+
+Measured on Windows 10 Pro 19045 and Windows 11 Pro 26200 (both x64), with a standard user and the AppContainer
+confinement. The process-container confinement, Windows on ARM and other editions were not measured.
+
+## What the step changes
+
+One entry in the permissions of the `NUL` device, for the group `ALL APPLICATION PACKAGES` (every AppContainer on the
+computer):
+
+```text
+before: O:BAG:SYD:(A;;0x1201bf;;;WD)(A;;FA;;;SY)(A;;FA;;;BA)(A;;0x1200a9;;;RC)S:AI(ML;;NW;;;LW)
+after:  O:BAG:SYD:(A;;0x1201bf;;;WD)(A;;FA;;;SY)(A;;FA;;;BA)(A;;0x1200a9;;;RC)(A;;0x1201bf;;;AC)S:AI(ML;;NW;;;LW)
+```
+
+`0x1201bf` is what Everyone already has on `NUL`: read and write data, attributes, `READ_CONTROL` and `SYNCHRONIZE`. It does not
+include the right to change permissions, to take ownership or to delete. The device discards what is written to it and reads as
+an empty file, so the entry gives a sandboxed command no data and no way to change anything.
+
+- **It lets** a sandboxed command open `NUL`. With it, `git --version`, `init`, `add`, `commit`, `status` and `log` ran with
+  exit 0 on both machines, and `cmd /c "echo hi > nul"` worked.
+- **It widens** which processes can open `NUL`: every AppContainer program on the computer, not only Neore's. That is why an
+  administrator decides.
+- **It does not change** any other permission, any account, or the sandbox's other limits. The only file it writes is the record
+  of the permissions it replaced, `nul-access.json` in `ProgramData\Neore` (a folder only administrators can write to).
+- **Still blocked:** git's own Unix programs (`sh.exe`, which hooks, filters, `ssh` and `gpg` need) do not start in the sandbox,
+  with or without the entry. Measured: `sh.exe` exits `0xC0000142`.
+
+## Run it, check it, undo it
+
+`neore-host` is not on the path. The desktop app ships it as `resources\neore-host\neore-host-x86_64-pc-windows-msvc.exe` in its
+install folder. Run these from an elevated prompt, using a copy of that file in a folder that only administrators can write
+to (the app installs per user, where a standard user could replace the file before you run it):
+
+```text
+neore-host windows-allow-nul             # add the entry, and save the permissions it had
+neore-host windows-nul-status            # look; no administrator needed
+neore-host windows-deny-nul              # put the permissions back as they were
+```
+
+- **Not elevated:** `windows-allow-nul` and `windows-deny-nul` exit 3 and change nothing.
+- **An identical entry that Neore did not make:** exit 4, nothing changed. An entry made by hand is never removed by `windows-deny-nul`.
+- **Status** prints these lines: `NUL device entry (ALL APPLICATION PACKAGES, 0x1201bf): present` (or `absent`);
+  `Scheduled task "Neore NUL access" (only with --persist):` `registered`, `not registered` or `cannot be told without an administrator`;
+  `Record of the entry:` `present and valid`, `absent` or `cannot be told without an administrator` (an administrator sees the first two);
+  and `Policy NulAccessExpected: not set`. After a plain `windows-allow-nul` it adds that the entry lasts until the next restart. If you
+  set the DWORD `NulAccessExpected` to `1` under `HKLM\SOFTWARE\Policies\Neore\Agent`, status says so and exits 1 while the entry is
+  missing.
+- **Undo** puts the `NUL` permissions back exactly as saved. Without the program, delete the task if there is one
+  (`schtasks /Delete /TN "Neore NUL access" /F`) and restart. Do this before uninstalling the app: the uninstaller does not remove it.
+
+### At a restart
+
+Windows makes the `NUL` device again at every boot, so the entry is gone after a restart (measured on both machines). By default
+nothing puts it back. Two ways to keep it:
+
+- **A startup script of your own** (group policy or your device-management tool) that runs `neore-host windows-allow-nul --reapply` as the system.
+  It adds the entry only when the saved record is valid.
+- **`--persist`:** `neore-host windows-allow-nul --persist` also copies the host program to `ProgramData\Neore\neore-host-nul.exe`
+  and registers a boot task, `Neore NUL access`, that runs that copy as the system. Run it again after an update to refresh the copy.
+  `windows-deny-nul` removes the task, the entry, the record and the copy.
+
+`--persist` is off by default because it puts a program and a boot task on the computer, and a security product has flagged
+that (next section). Do not use it on a fleet until a signed build has run on a managed computer.
+
+## Managed computers
+
+On one Windows 11 machine, Defender (real-time protection on) reported an **unsigned release build** of `neore-host.exe`, its task
+file and the task's registry key as `Behavior:Win32/Persistence.A!ml` after `--persist`, and then refused to run or copy the
+file. A debug build of the same code was not flagged, and the detection did not repeat on a fresh copy of that machine. On
+Windows 10 the same detection later fired on the test program that makes the task. Why it fires is not known. A block can quarantine the program you ran it from, which for the app is its own host.
+
+What to do:
+
+- Use a signed build when one exists. None has been tested.
+- Try it on one computer first, without `--persist`, and add `--persist` only after that works.
+- Do not add an exclusion just to make it pass. If a product flags it, stop and send us the detection name.
+
+Not tested: a signed build, Windows on ARM, a real UAC prompt, a computer under group policy or with another endpoint product,
+and the process-container confinement. A hosted CI runner is not a managed computer. A manual workflow to test a signed
+build is `.github/workflows/windows-nul-signed.yml` (pull request 1850). No result from it is recorded on this page.
+
+## How do I know it works
+
+1. Run `neore-host windows-nul-status`. The first line should end in `present`.
+2. Restart the agent (it looks at the entry when it starts), then ask it to run `git --version` and make a commit in a shared
+   folder. Pass the author with `git -c user.name=... -c user.email=... commit`: a commit with no identity exits 128 with or without
+   this step.
+
+## If it fails, send us
+
+- The Windows edition and build (`winver`) and whether it is a managed computer.
+- The full output of `windows-nul-status` and of the failing command, with its exit code.
+- For a detection: the product, the detection name and signature version, and the file it named.
+- Whether you ran `--persist`, and whether the program was signed.

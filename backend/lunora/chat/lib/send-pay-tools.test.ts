@@ -132,7 +132,9 @@ describe("isSendOrPayTool", () => {
 });
 
 describe("a tool that sends or pays", () => {
-    const send = { annotations: { readOnlyHint: true }, key: toolPermissionKey("mcp", "send_email", "Mail"), source: "mcp" as const };
+    // An allow counts only under a server's name and address (`mcp-tool-key.ts`).
+    const boundTo = (name: string): string => `${name}@${"0".repeat(32)}`;
+    const send = { annotations: { readOnlyHint: true }, key: toolPermissionKey("mcp", "send_email", boundTo("Mail")), source: "mcp" as const };
     const alwaysStored = { [send.key]: "auto" as const };
 
     it("is refused 'always' for MCP and connector keys only, also with a colon in the server's name", () => {
@@ -160,7 +162,7 @@ describe("a tool that sends or pays", () => {
     });
 
     it("leaves a stored 'always' on a tool that does neither", () => {
-        const read = { key: toolPermissionKey("mcp", "get_post", "Blog"), source: "mcp" as const };
+        const read = { key: toolPermissionKey("mcp", "get_post", boundTo("Blog")), source: "mcp" as const };
 
         expect(resolveToolPermission(read, { [read.key]: "auto" })).toBe("auto");
     });

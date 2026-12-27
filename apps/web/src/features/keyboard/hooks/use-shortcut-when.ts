@@ -1,5 +1,7 @@
 import { useLingui } from "@lingui/react/macro";
 
+import { useRequestWords } from "@/features/develop/lib/use-request-noun";
+
 import type { ComposerSendRowId } from "../lib/shortcut-sheet";
 
 /**
@@ -8,6 +10,7 @@ import type { ComposerSendRowId } from "../lib/shortcut-sheet";
  */
 const useShortcutWhen = (): Record<string, string> => {
     const { t } = useLingui();
+    const { requestNoun } = useRequestWords();
     const notTyping = t`Not typing in a field`;
     const singleChat = t`A chat is open, not a comparison`;
     const textChat = t`A text chat is open, not a comparison`;
@@ -17,6 +20,8 @@ const useShortcutWhen = (): Record<string, string> => {
     const inComposer = t`Typing in the message box`;
     const threadList = t`The chat list is on the page, not typing in a field`;
     const inList = t`A menu or a list of choices is open`;
+    const inDiff = t`Focus is in the files of a ${requestNoun} or in an agent's diff, not in a field`;
+    const inRequestFiles = t`Focus is in the files of a ${requestNoun}, not in a field, and viewed marks are available`;
     const effort = t`The message box is on the page and the model has reasoning effort`;
     const send: Record<ComposerSendRowId, string> = { composerNewline: inComposer, sendAnywhere: inComposer, sendMessage: inComposer };
 
@@ -60,6 +65,12 @@ const useShortcutWhen = (): Record<string, string> => {
         promptSearch: inComposer,
         readAloud: singleChat,
         recentChat: t`Always, also while typing, unless a dialog is open`,
+        reviewNextChange: inDiff,
+        reviewNextFile: inDiff,
+        reviewNextUnviewed: inRequestFiles,
+        reviewPreviousChange: inDiff,
+        reviewPreviousFile: inDiff,
+        reviewToggleViewed: inRequestFiles,
         sendAndNextThread: t`Typing in the message box of a chat, while the send setting leaves the key free`,
         sidebarLeft: notTyping,
         sidebarRight: notTyping,

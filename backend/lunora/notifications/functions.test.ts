@@ -194,7 +194,10 @@ describe("createNotifications", () => {
     });
 
     it("refuses a batch past the cap and writes none of it", async () => {
-        await expect(runInternal(createNotifications, { notifications: batch(MAX_NOTIFICATIONS_PER_BATCH + 1) })).rejects.toThrow();
+        await expect(runInternal(createNotifications, { notifications: batch(MAX_NOTIFICATIONS_PER_BATCH + 1) })).rejects.toMatchObject({
+            code: "VALIDATION_ERROR",
+            message: expect.stringContaining("args.notifications"),
+        });
 
         await expect(stored()).resolves.toBe(0);
     });

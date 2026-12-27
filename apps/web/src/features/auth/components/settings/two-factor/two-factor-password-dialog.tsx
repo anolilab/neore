@@ -133,15 +133,7 @@ const TwoFactorPasswordDialog = ({ classNames, hasPassword = true, isTwoFactorEn
             await (isTwoFactorEnabled ? disableTwoFactor(value) : enableTwoFactor(value));
         },
         validators: {
-            onChange: ({ value }) => {
-                const result = formSchema.safeParse(value);
-
-                if (!result.success) {
-                    return { password: result.error.issues[0]?.message };
-                }
-
-                return undefined;
-            },
+            onChange: formSchema,
         },
     });
 
@@ -161,7 +153,7 @@ const TwoFactorPasswordDialog = ({ classNames, hasPassword = true, isTwoFactorEn
                             onSubmit={(e) => {
                                 e.preventDefault();
                                 e.stopPropagation();
-                                form.handleSubmit();
+                                void form.handleSubmit();
                             }}
                         >
                             {!asksForNothing && (

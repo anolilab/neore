@@ -34,7 +34,8 @@ import {
     hostResultText,
 } from "./reply";
 import { sessionOfThread, touchSession } from "./sessions";
-import { withdrawPermissionAnswers, withdrawQuestionAnswers, withdrawSend } from "./withdraw";
+import { isUnreceived, recordReceipt } from "./unreceived-prompt";
+import { withdrawPermissionAnswers, withdrawQuestionAnswers, withdrawSend, withdrawSteers } from "./withdraw";
 import { recordWorkCheckpoint } from "./work-checkpoint";
 
 type Stream = Doc<"persistentStreams">;
@@ -286,6 +287,10 @@ export const endHostTurn = async (ctx: MutationCtx, stream: Stream, end: HostTur
     // A pull request's guide written by this turn is finished, or failed, by how the turn ended. A turn the agent began itself wrote none.
     const opener = await ctx.db.get("messages", stream.messageId as Id<"messages">);
 
+    if (opener) {
+        await recordReceipt(ctx, opener, isUnreceived(stream.hostState, end.reason));
+    }
+
     if (!opener || !isOwnTurnRow(opener)) {
         await settleHostGuide(ctx, stream, end.reason);
     }
@@ -428,6 +433,9 @@ export const stopHostTurn = async (ctx: MutationCtx, stream: Stream, now: number
     if (stream.hostState === "accepted") {
         await withdrawSend(ctx, stream, now);
     }
+
+    // Words added to the turn that the computer has not taken do not start a prompt after the Stop, whatever state the turn was in.
+    await withdrawSteers(ctx, stream, now);
 
     // The cancel is signed BEFORE the turn ends: ending it can start the worker's next queued message, whose send must
     // follow the cancel, not reach the computer while it is still running the turn that was stopped.

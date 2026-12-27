@@ -234,7 +234,7 @@ export class TurnChannel {
         this.timer = undefined;
         clearTimeout(this.keepalive);
         this.keepalive = undefined;
-        this.flush();
+        void this.flush();
     }
 
     /**
@@ -294,7 +294,7 @@ export class TurnChannel {
 
         this.timer = setTimeout(() => {
             this.timer = undefined;
-            this.flush();
+            void this.flush();
         }, delayMs);
     }
 
@@ -367,7 +367,7 @@ export class TurnChannel {
             batch.push(next);
             this.pending.shift();
 
-            // A post with a file in it ends there: the backend stores one file per request (it holds the whole file in memory).
+            // A post with a file in it ends there: the backend stores one file per request (hashing and copying a file is a heavy request).
             if (next.kind === "media") {
                 break;
             }
@@ -519,7 +519,7 @@ export class TurnChannel {
 
         this.keepalive = setTimeout(() => {
             this.keepalive = undefined;
-            this.flush();
+            void this.flush();
         }, KEEPALIVE_MS);
     }
 

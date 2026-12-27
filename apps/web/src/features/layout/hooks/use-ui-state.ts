@@ -91,7 +91,8 @@ type UserPreferencesHookReturn = UserPreferences & {
     resetUserPreferences: () => void;
     setHidePersonalInfo: (hidePersonalInfo: boolean) => void;
     setLastChatId: (lastChatId?: string) => void;
-    setOnboardingCompleted: (onboardingCompleted: boolean) => void;
+    /** Settles once the server has it and the settings were read again, or once it could not be saved. */
+    setOnboardingCompleted: (onboardingCompleted: boolean) => Promise<void>;
     setScrollingPanes: (scrollingPanes: boolean) => void;
     setSendBehavior: (sendBehavior: UserPreferences["sendBehavior"]) => void;
     setShowTimestamps: (showTimestamps: boolean) => void;
@@ -292,7 +293,12 @@ export const useUserPreferences = (): UserPreferencesHookReturn => {
 
         // Update via Lunora mutation (with optimistic updates)
         // userId is automatically set by the mutation handler
-        await updateUserSettingsMutation.mutateAsync(updates);
+        try {
+            await updateUserSettingsMutation.mutateAsync(updates);
+        } catch {
+            // The mutation rolled the setting back: the stored one is what the page shows.
+            return;
+        }
 
         // Also update UI state for immediate feedback
         setUserPreferencesAction(updates as Partial<UserPreferences>);
@@ -304,23 +310,23 @@ export const useUserPreferences = (): UserPreferencesHookReturn => {
         // Client-side preferences (only update UI state)
         // Lunora-based preferences (update both collection and UI state)
         setHidePersonalInfo: (hidePersonalInfo: boolean) => {
-            updateUserSettings({ hidePersonalInfo });
+            void updateUserSettings({ hidePersonalInfo });
         },
         setLastChatId: (lastChatId?: string) => {
-            updateUserSettings({ lastChatId });
+            void updateUserSettings({ lastChatId });
         },
-        setOnboardingCompleted: (onboardingCompleted: boolean) => {
-            updateUserSettings({ onboardingCompleted });
+        setOnboardingCompleted: async (onboardingCompleted: boolean) => {
+            await updateUserSettings({ onboardingCompleted });
         },
         setScrollingPanes: (scrollingPanes: boolean) => setUserPreferencesAction({ scrollingPanes }),
         setSendBehavior: (sendBehavior: UserPreferences["sendBehavior"]) => {
-            updateUserSettings({ sendBehavior });
+            void updateUserSettings({ sendBehavior });
         },
         setShowTimestamps: (showTimestamps: boolean) => setUserPreferencesAction({ showTimestamps }),
         setSoundEffects: (soundEffects: boolean) => setUserPreferencesAction({ soundEffects }),
         setSplitViewEnabled: (splitViewEnabled: boolean) => setUserPreferencesAction({ splitViewEnabled }),
         setTemporaryChatRetentionHours: (hours: number) => {
-            updateUserSettings({ temporaryChatRetentionHours: hours });
+            void updateUserSettings({ temporaryChatRetentionHours: hours });
         },
         setUserPreferences: (prefs: Partial<UserPreferences>) => {
             // Split into client-side and Lunora-backed
@@ -384,7 +390,7 @@ export const useUserPreferences = (): UserPreferencesHookReturn => {
             }
 
             if (Object.keys(serverBacked).length > 0) {
-                updateUserSettings(serverBacked);
+                void updateUserSettings(serverBacked);
             }
         },
         temporaryChatRetentionHours: userSettings?.temporaryChatRetentionHours ?? 24,

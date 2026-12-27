@@ -13,6 +13,7 @@ import { domainOfEmail } from "./domain-name";
 import type { AccessRefusal, OrganizationRules, SignIn, Use } from "./rules";
 import { INSTALLATION_SSO_METHOD, judgeSignIn, SIGN_IN_RULES } from "./rules";
 import { SSO_PROVIDER_PREFIX } from "./sso-provider";
+import { isSuspended } from "./suspension";
 
 type AccessDatabase = Pick<D1DatabaseLike, "prepare">;
 
@@ -223,9 +224,6 @@ const rulesOf = (row: RulesRow): OrganizationRules => {
 /** A credential has no end here. An end that could not be read is over. */
 const isLive = (expiresAt: number | undefined, now: number): boolean => expiresAt === undefined || expiresAt > now;
 
-/** A suspension without an end, or with one that cannot be read, holds. */
-const hasEnded = (end: number | undefined, now: number): boolean => end !== undefined && end < now;
-
 export const judgeFacts = (facts: Facts | null, use: Use): AccessVerdict => {
     const { now } = use;
 
@@ -235,7 +233,7 @@ export const judgeFacts = (facts: Facts | null, use: Use): AccessVerdict => {
 
     const { account } = facts;
 
-    if (account.banned && !hasEnded(account.banExpires, now)) {
+    if (isSuspended(account, now)) {
         return { status: "banned", ...(account.banReason !== undefined && { reason: account.banReason }) };
     }
 

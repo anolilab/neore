@@ -438,7 +438,7 @@ const DirectCommitDialog: FC<DirectCommitDialogProps> = ({ commit, draft, onClos
                     <Button
                         disabled={!canOpenPullRequest}
                         onClick={() => {
-                            open({ body: draft.body, title: draft.title });
+                            void open({ body: draft.body, title: draft.title });
                             // This button is disabled while the request runs: focus moves to a button that stays.
                             closeButton.current?.focus();
                         }}

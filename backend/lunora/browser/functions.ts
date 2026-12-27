@@ -4,7 +4,7 @@
  * Internal mutations for creating, updating, and querying browser sessions.
  * Phase 2 adds extension pairing and management functions.
  */
-import { v } from "lunorash/server";
+import { LunoraError, v } from "lunorash/server";
 
 import type { Doc, Id } from "../_generated/dataModel";
 import { internalMutation, internalQuery, type QueryCtx } from "../_generated/server";
@@ -150,6 +150,13 @@ export const createSession = internalMutation
     })
     .mutation(async ({ args: { connectUrl, providerSessionId, source, threadId, userId }, ctx }) => {
         const { now } = ctx;
+        const thread = await ctx.db.get("threads", threadId);
+
+        // A run that outlived its chat's deletion starts no session: the delete has passed, and nothing would delete this one.
+        if (!thread || thread.deletingAt !== undefined) {
+            throw new LunoraError("NOT_FOUND", "This chat was deleted");
+        }
+
         // Two first actions at once both found no row: the second gets the first's row, whose browser stays the
         // thread's. Its own result names another browser, so `logAction` keeps only its audit row.
         const existing = await activeThreadSession(ctx.db, threadId);
@@ -345,6 +352,13 @@ export const logAction = internalMutation
             },
             ctx,
         }) => {
+            const session = await ctx.db.get("browserSessions", sessionId);
+
+            // Its chat was deleted while the action ran: the delete took the session, and a log row of a session that is gone is found by no erasure.
+            if (!session) {
+                return { replaced: false };
+            }
+
             await ctx.db.insert("browserActions", {
                 action,
                 actor,
@@ -356,12 +370,6 @@ export const logAction = internalMutation
                 timestamp: ctx.now,
                 value,
             });
-
-            const session = await ctx.db.get("browserSessions", sessionId);
-
-            if (!session) {
-                return { replaced: false };
-            }
 
             const holds = holdsReleased(session, ctx.now, heldUntil === undefined ? undefined : { reaped: heldReaped, until: heldUntil });
 

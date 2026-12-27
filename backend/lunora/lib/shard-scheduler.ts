@@ -38,6 +38,8 @@
  * default name carries none. Nothing in the app uses one; long work runs on the
  * jobs queue instead.
  */
+import type { Scheduler, ScheduleRunOptions } from "lunorash/server";
+
 import { currentUserShard, ROOT_SHARD_KEY } from "./shard-context";
 
 interface StubLike {
@@ -184,48 +186,26 @@ export const shardScopedSchedulerNamespace = <N extends object>(namespace: N, re
 };
 
 /** A per-job retry policy for the scheduler; `forever` keeps retrying with no attempt cap. */
-export type RetryPolicy = {
-    backoff?: "exponential" | "linear";
-    baseMs?: number;
-    forever?: boolean;
-    maxAttempts?: number;
-    maxMs?: number;
-};
+export type RetryPolicy = NonNullable<ScheduleRunOptions["retry"]>;
 
-/**
- * `ctx.scheduler.runAfter` with a per-job retry policy. `@lunora/server`'s `Scheduler` type declares three arguments,
- * but the runtime forwards the fourth (`RunOptions`) to the SchedulerDO, so the one cast lives here.
- */
-export const runAfterWithRetry = async <A extends Record<string, unknown>>(
-    scheduler: unknown,
+/** What of `ctx.scheduler` these need: a mutation's, an action's and an HTTP action's all fit. */
+export type RunAfter = Pick<Scheduler, "runAfter">;
+
+/** `ctx.scheduler.runAfter` with a per-job retry policy. */
+export const runAfterWithRetry = async (
+    scheduler: RunAfter,
     delayMs: number,
     target: { __lunoraRef: string },
-    args: A,
+    args: Record<string, unknown>,
     retry: RetryPolicy,
-): Promise<string> =>
-    await (scheduler as { runAfter: (delay: number, target: unknown, args: A, options: { retry: typeof retry }) => Promise<string> }).runAfter(
-        delayMs,
-        target,
-        args,
-        { retry },
-    );
+): Promise<string> => await scheduler.runAfter(delayMs, target, args, { retry });
 
-/**
- * `ctx.scheduler.runAfter` onto a NAMED shard, with an optional per-job retry
- * policy (as {@link runAfterWithRetry}). The runtime forwards a fourth
- * `{ shardKey, retry }` argument (see `routeSchedule` above) but
- * `@lunora/server`'s `Scheduler` type declares three, so the one cast lives here.
- */
-export const runAfterOnShard = async <A extends Record<string, unknown>>(
-    scheduler: unknown,
+/** `ctx.scheduler.runAfter` onto a NAMED shard, with an optional per-job retry policy (as {@link runAfterWithRetry}). */
+export const runAfterOnShard = async (
+    scheduler: RunAfter,
     delayMs: number,
     target: { __lunoraRef: string },
-    args: A,
+    args: Record<string, unknown>,
     shardKey: string,
     retry?: RetryPolicy,
-): Promise<string> =>
-    await (
-        scheduler as {
-            runAfter: (delay: number, target: unknown, args: A, options: { retry?: typeof retry; shardKey: string }) => Promise<string>;
-        }
-    ).runAfter(delayMs, target, args, { shardKey, ...(retry !== undefined && { retry }) });
+): Promise<string> => await scheduler.runAfter(delayMs, target, args, { shardKey, ...(retry !== undefined && { retry }) });

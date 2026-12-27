@@ -26,8 +26,15 @@ vi.mock(import("react-native"), () => {
     const Box = ({ children }: { children?: ReactNode }) => <div>{children}</div>;
 
     return {
-        AccessibilityInfo: { announceForAccessibility: () => {} },
+        AccessibilityInfo: {
+            addEventListener: () => {
+                return { remove: () => {} };
+            },
+            announceForAccessibility: () => {},
+            isReduceMotionEnabled: async () => true,
+        },
         KeyboardAvoidingView: Box,
+        LayoutAnimation: { configureNext: () => {} },
         Modal: Box,
         Platform: { OS: "ios" },
         Pressable: ({ accessibilityLabel, children, disabled, onPress }: { accessibilityLabel?: string; children: ReactNode; disabled?: boolean; onPress?: () => void }) => (
@@ -40,6 +47,9 @@ vi.mock(import("react-native"), () => {
         TextInput: ({ accessibilityLabel, onChangeText, secureTextEntry, value }: { accessibilityLabel: string; onChangeText: (text: string) => void; secureTextEntry?: boolean; value: string }) => (
             <input aria-label={accessibilityLabel} onChange={(event) => onChangeText(event.target.value)} type={secureTextEntry ? "password" : "text"} value={value} />
         ),
+        useWindowDimensions: () => {
+            return { fontScale: 1 };
+        },
         View: Box,
     } as never;
 });
@@ -47,8 +57,8 @@ vi.mock(import("react-native"), () => {
 // eslint-disable-next-line no-restricted-syntax -- the keyboard wrapper is a native view
 vi.mock(import("react-native-external-keyboard"), () => ({
     K: {
-        Input: ({ accessibilityLabel, onChangeText, value }: { accessibilityLabel: string; onChangeText: (text: string) => void; value: string }) => (
-                <textarea aria-label={accessibilityLabel} onChange={(event) => onChangeText(event.target.value)} value={value} />
+        Input: ({ accessibilityLabel, onBlur, onChangeText, onFocus, value }: { accessibilityLabel: string; onBlur?: () => void; onChangeText: (text: string) => void; onFocus?: () => void; value: string }) => (
+                <textarea aria-label={accessibilityLabel} onBlur={onBlur} onChange={(event) => onChangeText(event.target.value)} onFocus={onFocus} value={value} />
         ),
     },
 } as never));
@@ -122,6 +132,12 @@ describe("a secret in the message box", () => {
             field?.dispatchEvent(new Event("input", { bubbles: true }));
         });
     };
+    /** The box is one line until the field has focus, and its secret button is in the open form. */
+    const open = () => {
+        act(() => {
+            mounted.container.querySelector("textarea")?.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
+        });
+    };
     const press = async (label: string) => {
         await act(async () => {
             button(label)?.click();
@@ -192,6 +208,7 @@ describe("a secret in the message box", () => {
     });
 
     it("saves one added by hand as a header, hidden while it is typed, and only writes the note", async () => {
+        open();
         await press(words.add);
         await press(words.mcp);
         await press("Linear");
@@ -290,6 +307,7 @@ describe("a secret in the message box", () => {
 
     it("says that the servers could not be read, and reads them again", async () => {
         query.mockRejectedValueOnce(new Error("down"));
+        open();
         await press(words.add);
         await press(words.mcp);
 

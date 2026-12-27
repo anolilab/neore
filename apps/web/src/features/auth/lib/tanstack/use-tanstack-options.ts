@@ -103,7 +103,7 @@ const useTanstackOptions = ({ authClient }: { authClient: AnyAuthClient }) => {
     const onSessionChange = useCallback(async () => {
         await queryClient.refetchQueries({ queryKey: sessionKey });
 
-        queryClient.invalidateQueries({
+        void queryClient.invalidateQueries({
             predicate: (query) => query.queryKey !== sessionKey,
         });
     }, [queryClient, sessionKey]);

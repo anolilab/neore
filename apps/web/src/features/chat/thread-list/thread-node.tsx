@@ -968,7 +968,7 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
 
                 isTransitioningRef.current = true;
 
-                router.navigate({
+                void router.navigate({
                     params: { threadId: node.threadId },
                     search: {},
                     to: "/chat/$threadId",
@@ -1470,7 +1470,7 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
 
                             isTransitioningRef.current = true;
 
-                            router.navigate({
+                            void router.navigate({
                                 params: { threadId: node.threadId },
                                 search: {},
                                 to: "/chat/$threadId",

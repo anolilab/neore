@@ -282,7 +282,7 @@ const SharedThreadList: FC = () => {
                 <p>{t`Could not load the shared chats.`}</p>
                 <Button
                     onClick={() => {
-                        refetch();
+                        void refetch();
                     }}
                     size="sm"
                     variant="outline"
@@ -324,7 +324,7 @@ const SharedThreadList: FC = () => {
         const startedAt = router.state.location.href;
 
         setOpening(row.threadId);
-        (async () => {
+        void (async () => {
             const probe = await probeOpen(queryClient, crpc, row.threadId, session?.user?.id ?? "");
 
             // Only the newest attempt, in the context it began in, may navigate or change what the list shows.

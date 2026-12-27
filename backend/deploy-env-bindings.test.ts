@@ -30,6 +30,7 @@ import { describe, expect, it } from "vitest";
 import { GATEWAY_CRONS } from "../services/llm-gateway/src/crons";
 import lunoraConfig from "./lunora.config";
 import { OPTIONAL_ENV_KEYS, REQUIRED_ENV_KEYS } from "./lunora/lib/env-validation";
+import { documentExtractions } from "./lunora/queues";
 
 const REPO_ROOT = join(import.meta.dirname, "..");
 
@@ -188,6 +189,8 @@ describe("deploy env bindings", () => {
      */
     const SERVICES = [
         { key: "browserRenderer", private: true, worker: "BrowserRenderer" },
+        // Deployed only where `DOCUMENT_JOBS_ENABLED` is set; unbound, the backend reads every document with `documentParser`.
+        { key: "documentJobs", private: true, worker: "DocumentJobs" },
         { key: "documentParser", private: true, worker: "DocumentParser" },
         { key: "llmGateway", private: false, worker: "gateway" },
         { key: "nsfwChecker", private: true, worker: "NsfwChecker" },
@@ -214,11 +217,8 @@ describe("deploy env bindings", () => {
 
     it.each(SERVICES)("binds $key as a service binding on both the dev and the deploy side", ({ key, worker }) => {
         const binding = bindingName(key);
-        const declared = lunoraConfig.services[key] as { dir: string; entrypoint?: string };
+        const { entrypoint } = lunoraConfig.services[key] as { dir: string; entrypoint?: string };
         const wranglerEntry = backendWrangler.services?.find((entry) => entry.binding === binding);
-
-        // The entrypoints of the two public ones live only in their hand-written wrangler entries (see lunora.config.ts).
-        const entrypoint = { llmGateway: "InternalApi", previewRelay: "RelayControl" }[key as string] ?? declared.entrypoint;
 
         // Dev: Lunora's reconcile wrote it (run `lunora dev` / `pnpm run prepare:deploy` after editing lunora.config.ts).
         expect(wranglerEntry, `backend/wrangler.jsonc has no services[] entry for ${binding}`).toBeDefined();
@@ -240,7 +240,17 @@ describe("deploy env bindings", () => {
         // No public URL on either side — wrangler for dev/`lunora doctor`, Alchemy for the deploy.
         expect(serviceWrangler.workers_dev).toBe(false);
         expect(workerStart).toBeGreaterThan(-1);
-        expect(workerBlock).toContain("workersDev: false,");
+
+        if (key === "documentJobs") {
+            // The one exception: a staging-only placement probe gives it a workers.dev URL, which `documentJobsProbe` makes false on production and
+            // wherever the Worker itself is off.
+            expect(workerBlock).toContain("workersDev: documentJobsProbe,");
+            expect(alchemyScript).toContain(
+                'const documentJobsProbe = documentJobsEnabled && stage !== "production" && process.env.DOCUMENT_JOBS_PROBE === "true";',
+            );
+        } else {
+            expect(workerBlock).toContain("workersDev: false,");
+        }
 
         // The binding is the auth: the old per-service HMAC secret and URL are gone everywhere.
         for (const dead of [`${prefix}_SIGNING_SECRET`, `${prefix}_URL`]) {
@@ -250,16 +260,50 @@ describe("deploy env bindings", () => {
         }
     });
 
+    // Production gets none of the container-backed reader until its EU placement is checked on staging: every piece rides the one switch.
+    it("binds the document-jobs service, its queue and its consumer only where DOCUMENT_JOBS_ENABLED is set", () => {
+        const spread = alchemyScript.indexOf("...(documentJobsEnabled\n");
+
+        expect(spread).toBeGreaterThan(-1);
+        expect(alchemyScript.slice(spread, spread + 250)).toContain("SERVICE_DOCUMENT_JOBS: DocumentJobs,");
+        expect(alchemyScript.slice(spread, spread + 250)).toContain("QUEUE_DOCUMENT_EXTRACTIONS: DocumentExtractions,");
+
+        const enabled = alchemyScript.indexOf("if (documentJobsEnabled) {");
+        const block = alchemyScript.slice(enabled, alchemyScript.indexOf("\n        }", enabled));
+
+        expect(block).toContain('Cloudflare.Queues.Consumer("document-extractions-consumer"');
+        expect(block).toContain("yield* DocumentJobs;");
+        // The queue the Worker is bound to is the one the backend declares, under the deploy's stage rule.
+        expect(alchemyScript).toContain(`Cloudflare.Queues.Queue("document-extractions", { name: named("${documentExtractions.name}") })`);
+    });
+
+    // The first switch is a variable that could be set for every environment at once; this one is the owner's word that the EU check passed.
+    it("refuses a production deploy of the document-jobs Worker unless DOCUMENT_JOBS_EU_VERIFIED says its EU placement was checked", () => {
+        expect(alchemyScript).toContain('const documentJobsEuVerified = process.env.DOCUMENT_JOBS_EU_VERIFIED === "true";');
+        expect(alchemyScript).toContain('if (documentJobsEnabled && stage === "production" && !documentJobsEuVerified && !destroying) {');
+
+        // The guard stands before anything of the Worker is declared, and both workflows pass the variable (the deploy-bundle test pins the rest).
+        expect(alchemyScript.indexOf("!documentJobsEuVerified")).toBeLessThan(alchemyScript.indexOf("export const DocumentJobs = "));
+        // eslint-disable-next-line no-template-curly-in-string -- the needle is a GitHub Actions expression
+        const needle = 'DOCUMENT_JOBS_EU_VERIFIED: "${{ vars.DOCUMENT_JOBS_EU_VERIFIED }}"';
+
+        expect(deployWorkflow).toContain(needle);
+        expect(readFileSync(join(REPO_ROOT, ".github/workflows/drift.yml"), "utf8")).toContain(needle);
+    });
+
+    it("refuses to deploy the document-jobs Worker without its secret", () => {
+        expect(alchemyScript).toContain('if (documentJobsEnabled && documentJobsSecret === "" && !destroying) {');
+    });
+
     it("binds the gateway's InternalApi entrypoint, never its public fetch handler", () => {
         // The gateway is public (the browser posts to `/v1/*`); its `/internal/*`
         // routes answer only the `InternalApi` entrypoint, which no route serves.
-        // The entrypoint is set in a HAND-WRITTEN wrangler entry Lunora does not
-        // own — declaring it in lunora.config.ts would type the binding from the
-        // gateway's sources and drag them into every consumer's tsc.
-        expect(lunoraConfig.services.llmGateway).toEqual({ dir: "../services/llm-gateway" });
+        // `rpc: false` keeps the binding a plain `fetch`: typed as an RPC service
+        // it would drag the gateway's sources into every consumer's tsc.
+        expect(lunoraConfig.services.llmGateway).toEqual({ dir: "../services/llm-gateway", entrypoint: "InternalApi", rpc: false });
         expect(backendWrangler.services?.find((entry) => entry.binding === "SERVICE_LLM_GATEWAY")?.entrypoint).toBe("InternalApi");
-        expect(lunoraOwnedServices).not.toContain("SERVICE_LLM_GATEWAY");
-        expect(lunoraOwnedServices).not.toContain("SERVICE_PREVIEW_RELAY");
+        expect(lunoraOwnedServices).toContain("SERVICE_LLM_GATEWAY");
+        expect(lunoraOwnedServices).toContain("SERVICE_PREVIEW_RELAY");
         expect(bindingLines).not.toContain("SERVICE_LLM_GATEWAY: gateway,");
     });
 

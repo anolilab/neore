@@ -1,5 +1,4 @@
 import type { Doc } from "../_generated/dataModel";
-import type { StoredRow } from "../lib/stored-row";
 
 /** Rows one query reads for the skills list. */
 export const SKILLS_PAGE = 200;
@@ -50,7 +49,7 @@ export const idGroups = <T>(ids: T[]): T[][] => {
 };
 
 /** A skill as the list returns it: the stored row with what the caller may do with it and whether it is switched on. */
-export type ListedSkill = StoredRow<Doc<"skills">> & {
+export type ListedSkill = Doc<"skills"> & {
     canEdit: boolean;
     /** May offer a change the owner decides (access level `suggest`). */
     canSuggest: boolean;

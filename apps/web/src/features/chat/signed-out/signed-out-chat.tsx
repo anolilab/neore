@@ -181,7 +181,7 @@ const SignedOutComposerToolbar: FC = () => {
         }
     }, []);
 
-    const languages = createLanguageList(i18n, t);
+    const languages = createLanguageList(i18n);
     const languageLabel = (languages.find((item) => item.value === language) ?? languages[0])?.label ?? t`English (US)`;
 
     return (

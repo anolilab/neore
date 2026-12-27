@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import { isTokenStale, tokenExpiresAt } from "@/lib/access-token";
 
-import { isReplyPersisted, toChatMessages, withLiveReply } from "./messages";
+import { isReplyPersisted, toChatMessages, withLiveReply, withoutEmptyLive } from "./messages";
 import { createLineBuffer } from "./stream";
 
 const base64Url = (value: string) => btoa(value).replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "");
@@ -77,6 +77,39 @@ describe("live reply merging", () => {
 
         expect(isReplyPersisted(done, { promptMessageId: "prompt" })).toBe(true);
         expect(withLiveReply(done, { promptMessageId: "prompt", reasoning: "", text: "Hello" })).toBe(done);
+    });
+});
+
+describe("a stopped reply", () => {
+    it('drops a live copy that ended with nothing in it, so no "Thinking" stays on screen', () => {
+        expect(withoutEmptyLive({ promptMessageId: "prompt", reasoning: "", text: "" })).toBeNull();
+        expect(withoutEmptyLive(null)).toBeNull();
+    });
+
+    it("keeps a live copy that has text or only reasoning", () => {
+        const withText = { promptMessageId: "prompt", reasoning: "", text: "Hel" };
+        const withReasoning = { promptMessageId: "prompt", reasoning: "Let me think", text: "" };
+
+        expect(withoutEmptyLive(withText)).toBe(withText);
+        expect(withoutEmptyLive(withReasoning)).toBe(withReasoning);
+    });
+
+    it("counts a saved reply that has only reasoning as the reply", () => {
+        const saved = toChatMessages([
+            { _creationTime: 1, _id: "prompt", parts: [{ text: "hi", type: "text" }], role: "user" },
+            { _creationTime: 2, _id: "reply", parts: [{ text: "Let me think", type: "reasoning" }], role: "assistant", status: "success" },
+        ]);
+
+        expect(isReplyPersisted(saved, { promptMessageId: "prompt" })).toBe(true);
+    });
+
+    it("does not count a pending row, or a saved one with nothing in it", () => {
+        const empty = toChatMessages([
+            { _creationTime: 1, _id: "prompt", parts: [{ text: "hi", type: "text" }], role: "user" },
+            { _creationTime: 2, _id: "reply", parts: [{ text: "  ", type: "reasoning" }], role: "assistant", status: "success" },
+        ]);
+
+        expect(isReplyPersisted(empty, { promptMessageId: "prompt" })).toBe(false);
     });
 });
 

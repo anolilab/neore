@@ -107,7 +107,7 @@ const useAuthData = <T>({
     }, [stableCacheKey, toast, cacheEntry, t]);
 
     const onRefetch = useEffectEvent(() => {
-        refetch();
+        void refetch();
     });
 
     useEffect(() => {

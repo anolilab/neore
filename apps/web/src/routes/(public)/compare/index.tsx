@@ -1,7 +1,8 @@
 import { msg } from "@lingui/core/macro";
 import { createFileRoute } from "@tanstack/react-router";
 
-import ComparePage, { COMPARE_QUESTIONS } from "@/features/marketing/search-pages/compare-page";
+import ComparePage from "@/features/marketing/search-pages/compare-page";
+import { COMPARE_QUESTIONS } from "@/features/marketing/search-pages/compare-questions";
 import env from "@/lib/env";
 import { localizedPage } from "@/lib/localized-page";
 import { questionsLd, seo } from "@/lib/seo";

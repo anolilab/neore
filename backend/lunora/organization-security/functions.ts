@@ -7,8 +7,10 @@
 import { LunoraError, v } from "lunorash/server";
 
 import { internal } from "../_generated/internal";
+import type { QueryCtx } from "../_generated/server";
 import { getMemberByOrganizationAndUser } from "../auth/lib/better-auth-queries";
 import { assertOwnOrganizationId } from "../auth/lib/organization-helpers";
+import { hasTeamPlan } from "../billing/team-plan";
 import { createAuditLogEntry } from "../admin/audit-log";
 import type { AuthActionCtx } from "../lib/crpc";
 import { adminMutation, authAction, authQuery, rateLimit, refuseImpersonated } from "../lib/crpc";
@@ -91,6 +93,17 @@ export const getMySignInStanding = authQuery
         };
     });
 
+/**
+ * Whether an organization that is not on Team had it once, and when it ended (`organization.teamEndedAt`, written with the tier). An organization whose Team ended before that
+ * was stored has only its subscription id, which is never removed: it had Team, and a screen says it ended without saying when.
+ */
+const readTeamEnding = async (ctx: QueryCtx, organizationId: string): Promise<{ hadTeam: boolean; teamEndedAt: null | number }> => {
+    const organization = await ctx.db.organization.findFirst({ consistency: "primary", where: { _id: ctx.db.asId("organization", organizationId) } });
+    const teamEndedAt = organization?.teamEndedAt ?? null;
+
+    return { hadTeam: teamEndedAt !== null || organization?.creemSubscriptionId !== undefined, teamEndedAt };
+};
+
 /** The active organization's rules. Every member may read what is asked of them; only an owner may change it. */
 export const getOrganizationSecurity = authQuery
     .input({})
@@ -101,14 +114,23 @@ export const getOrganizationSecurity = authQuery
             canEdit: v.boolean(),
             /** People with an address of a proved domain may join by themselves; `false` for anyone but an owner. */
             domainJoin: v.boolean(),
+            /** Whether the organization had Team once and does not now (the freeze). Owners only; `false` for anyone else and while Team is not asked for here. */
+            hadTeam: v.optional(v.boolean()),
             /** The address ranges members may work from; empty when any will do, and for anyone but an owner. */
             ipRanges: v.array(v.string()),
             /** Whether members may work from certain addresses only. */
             isAddressLimited: v.boolean(),
+            /**
+             * Whether the organization may set up or tighten these rules (`billing/team-plan.ts`): `true` while Team is not asked for here. Without it a rule that is set
+             * goes on holding, and an owner may take it back or loosen it. Every member reads it, as they read the rules; a refusal tells a member nothing of it.
+             */
+            isTeamPlan: v.boolean(),
             organizationId: v.union(v.string(), v.null()),
             revision: v.number(),
             sessionMaxHours: v.union(v.number(), v.null()),
             signInRule: vSignInRule,
+            /** When Team ended; `null` when it is not known. Owners only. */
+            teamEndedAt: v.optional(v.union(v.number(), v.null())),
         }),
     )
     .query(async ({ ctx }) => {
@@ -121,6 +143,7 @@ export const getOrganizationSecurity = authQuery
                 domainJoin: false,
                 ipRanges: [],
                 isAddressLimited: false,
+                isTeamPlan: true,
                 organizationId: null,
                 revision: 0,
                 sessionMaxHours: null,
@@ -128,16 +151,23 @@ export const getOrganizationSecurity = authQuery
             };
         }
 
-        const row = await ctx.db.organizationSecurity.findFirst({ consistency: "primary", where: { organizationId: organization.id } });
+        const [row, isTeamPlan] = await Promise.all([
+            ctx.db.organizationSecurity.findFirst({ consistency: "primary", where: { organizationId: organization.id } }),
+            hasTeamPlan(ctx, organization.id),
+        ]);
 
         const canEdit = organization.role === "owner";
+        // Said to an owner of an organization that is not on Team, and to nobody else: with Team, or the limit off, the answer is what it was.
+        const ended = canEdit && !isTeamPlan ? await readTeamEnding(ctx, organization.id) : undefined;
 
         return {
             auditLogSince: canEdit ? (row?.auditLogSince ?? null) : null,
             canEdit,
             domainJoin: canEdit && row?.domainJoin === true,
+            ...(ended !== undefined && { hadTeam: ended.hadTeam, teamEndedAt: ended.teamEndedAt }),
             ipRanges: canEdit ? (row?.ipRanges ?? []) : [],
             isAddressLimited: row?.ipRanges !== undefined,
+            isTeamPlan,
             organizationId: organization.id,
             revision: row?.revision ?? 0,
             sessionMaxHours: row?.sessionMaxHours ?? null,

@@ -13,7 +13,7 @@ import { LunoraError, v } from "lunorash/server";
 import type { Doc, Id } from "../../../_generated/dataModel";
 import { internal } from "../../../_generated/internal";
 import { internalMutation } from "../../../_generated/server";
-import { enqueueJob } from "../../../lib/job-queue";
+import { enqueueJobAfterCommit } from "../../../lib/job-queue";
 import { hasNotTypedMarks } from "../../../lib/not-typed-text";
 import { patchRow } from "../../../lib/patch";
 import { activeGoalsOf } from "../../goals/rows";
@@ -374,7 +374,8 @@ export const inspectRun = internalMutation
             await recordRunEnd(ctx, { outcome: "succeeded", streamId: stream._id, threadId: stream.threadId });
 
             if (ownGoal) {
-                await enqueueJob(internal.chat.goals.execute.reviewGoalRound, { goalId: ownGoal._id, round: ownGoal.round + 1 });
+                // The review's claim reads the goal and not the stream, so it would pass, and pay for a model call, if this write failed.
+                await enqueueJobAfterCommit(ctx, internal.chat.goals.execute.reviewGoalRound, { goalId: ownGoal._id, round: ownGoal.round + 1 });
             }
 
             // Delivered steers keep their row (the text lives there; the entry no longer carries it).

@@ -28,7 +28,8 @@ const SecuritySettingsCards = ({ className, classNames }: AuthCardProps) => {
 
     return (
         <div className={cn("flex w-full flex-col gap-4 md:gap-6", className, classNames?.card)}>
-            {credentials && <ChangePasswordCard accounts={accounts} classNames={classNames} isPending={accountsPending} skipHook />}
+            {/* A guest's address is made up: a mail to set a password would reach nobody. */}
+            {credentials && !isAnonymous && <ChangePasswordCard accounts={accounts} classNames={classNames} isPending={accountsPending} skipHook />}
 
             {(socialProviders.length > 0 || Boolean(genericOAuth?.providers?.length)) && (
                 <ProvidersCard accounts={accounts} classNames={classNames} isPending={accountsPending} refetch={refetchAccounts} skipHook />

@@ -6,6 +6,7 @@
  */
 import { resolveRetiredModelId } from "@neore/ai/models";
 
+import { omit } from "../lib/collections";
 import { type AgentSwitchPart, type SwitchAgentRef, vAgentSwitch } from "./agent-switch-validators";
 
 import { AGENT_SWITCH_KEY } from "./agent-switch-shape";
@@ -60,12 +61,10 @@ export { AGENT_SWITCH_KEY } from "./agent-switch-shape";
  * is named by its label and folder alone: the computer's id, the agent's key and the folder's id are not for a reader of a
  * thread (a public copy of it included).
  */
-export const agentSwitchForWire = (part: AgentSwitchPart): Omit<AgentSwitchPart, "catchUp" | "from" | "handoff" | "to"> & { from: unknown; to: unknown } => {
-    const { from, to, ...withText } = part;
-    const rest = Object.fromEntries(Object.entries(withText).filter(([key]) => key !== "catchUp" && key !== "handoff")) as Omit<
-        AgentSwitchPart,
-        "catchUp" | "from" | "handoff" | "to"
-    >;
+export const agentSwitchForWire = (
+    part: AgentSwitchPart,
+): Omit<AgentSwitchPart, "catchUp" | "from" | "handoff" | "stoppedBy" | "to"> & { from: unknown; to: unknown } => {
+    const { from, to, ...rest } = omit(part, ["catchUp", "handoff", "stoppedBy"]);
     const labelsOf = (agent: SwitchAgentRef) =>
         agent.kind === "host" ? { agentLabel: agent.agentLabel, folderLabel: agent.folderLabel, kind: agent.kind } : agent;
 

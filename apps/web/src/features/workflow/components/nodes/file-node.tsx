@@ -139,7 +139,9 @@ const FileNodeComponent = (props: NodeProps<Node<FileNodeData>>) => {
     const { getInputProps, getRootProps, isDragActive } = useDropzone({
         disabled: isUploading,
         multiple: false,
-        onDrop,
+        onDrop: (files) => {
+            void onDrop(files);
+        },
     });
 
     const handleClear = (e: React.MouseEvent) => {

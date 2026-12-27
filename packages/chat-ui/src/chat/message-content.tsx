@@ -11,6 +11,7 @@
  */
 
 import { useLingui } from "@lingui/react/macro";
+import { REMOVED_SERVER_TOOL_NAME } from "@neore/ai/utils";
 import { Reasoning, ReasoningContent, ReasoningTrigger } from "@neore/ui/components/ai-elements/reasoning";
 import { Source, Sources, SourcesContent, SourcesTrigger } from "@neore/ui/components/ai-elements/sources";
 import AnimatedTiles from "@neore/ui/components/animated-tiles";
@@ -219,19 +220,26 @@ const makeDefaultToolCall = (
         const [isExpanded, setIsExpanded] = useState(false);
         const rawToolName = part.type.replace("tool-", "");
         const mcpInfo = resolveMcpToolName(part);
-        const displayName = mcpInfo ? mcpInfo.toolName : rawToolName;
+        // A server whose person deleted their account has no name any more, and its tool may have lost its own.
+        const isNameRemoved = mcpInfo?.toolName === REMOVED_SERVER_TOOL_NAME;
+        const displayName = isNameRemoved ? t`Tool` : (mcpInfo?.toolName ?? rawToolName);
+        const removedServerChip = isNameRemoved ? undefined : t`Tool`;
+        const serverChip = mcpInfo?.serverRemoved ? removedServerChip : mcpInfo?.serverName;
         const isError = part.state === "output-error";
         const isLoading = part.state === "input-streaming" || part.state === "input-available";
         const hasOutput = part.state === "output-available" || isError;
 
         // By real names first; the runtime-name key only matches unlabelled (older) parts.
-        const meta = toolMeta && mcpInfo ? (toolMeta.get(mcpToolMetaKey(mcpInfo.serverName, mcpInfo.toolName)) ?? toolMeta.get(rawToolName)) : undefined;
+        const meta =
+            toolMeta && mcpInfo && !mcpInfo.serverRemoved
+                ? (toolMeta.get(mcpToolMetaKey(mcpInfo.serverName, mcpInfo.toolName)) ?? toolMeta.get(rawToolName))
+                : undefined;
         const hasMcpApp = !!meta && !!McpApp && hasOutput;
         // On the error tint the muted grey is too faint to read; the labels take the card's red there instead.
         const detailLabelClass = cn("font-mono text-xs", !isError && "text-muted-foreground");
 
         return (
-            <div className={cn("mb-4 rounded-xl", isError ? "bg-destructive/10 surface-hairline" : "surface-flat")}>
+            <div className={cn("not-prose mb-4 rounded-xl", isError ? "bg-destructive/10 surface-hairline" : "surface-flat")}>
                 <button
                     aria-expanded={isExpanded}
                     className={cn("flex w-full items-center gap-2 p-3 text-left text-sm font-medium", isError && "text-destructive")}
@@ -240,9 +248,7 @@ const makeDefaultToolCall = (
                 >
                     {isExpanded ? <ChevronDown aria-hidden="true" className="size-4" /> : <ChevronRight aria-hidden="true" className="size-4" />}
                     <span className="font-mono">{displayName}</span>
-                    {mcpInfo && (
-                        <span className="surface-well text-muted-foreground rounded-full px-1.5 py-0.5 font-mono text-[10px]">{mcpInfo.serverName}</span>
-                    )}
+                    {serverChip && <span className="surface-well text-muted-foreground rounded-full px-1.5 py-0.5 font-mono text-[10px]">{serverChip}</span>}
                     {isLoading && <span className="ml-2 animate-pulse text-xs opacity-80 dark:opacity-100">{t`Running...`}</span>}
                     {isError && <AlertCircle aria-hidden="true" className="text-destructive ml-2 size-4" />}
                 </button>
@@ -442,7 +448,7 @@ const NsfwBlockedPlaceholder: FC<{ nsfwStatus: string }> = memo(({ nsfwStatus })
                 </>
             ) : (
                 <>
-                    <AlertCircle className="size-8 text-amber-500" />
+                    <AlertCircle className="text-attention size-8" />
                     <p className="text-sm font-medium">{t`This image has been flagged for review`}</p>
                     <p className="text-muted-foreground text-xs">{t`It will be visible once approved by a moderator`}</p>
                 </>
@@ -516,7 +522,7 @@ const DefaultFile: FC<{ part: FilePart }> = memo(({ part }) => {
 
     return (
         <a
-            className="mb-4 inline-flex items-center gap-2 rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-sm text-gray-700 hover:bg-gray-100 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300 dark:hover:bg-gray-800"
+            className="border-border bg-muted text-foreground hover:bg-accent mb-4 inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-sm"
             href={url}
             rel="noopener noreferrer"
             target="_blank"
@@ -546,9 +552,9 @@ const GenerationLoading: FC<{ type: "audio" | "image" | "video" }> = memo(({ typ
     if (type === "audio") {
         // Audio generation uses a simple loading spinner
         return (
-            <div className="mb-4 flex items-center gap-3 rounded-lg border border-gray-200 bg-gray-50 px-4 py-3 dark:border-gray-700 dark:bg-gray-900/50">
-                <div className="size-5 animate-spin rounded-full border-2 border-gray-300 border-t-gray-600 dark:border-gray-600 dark:border-t-gray-300" />
-                <span className="text-sm text-gray-600 dark:text-gray-400">{label}</span>
+            <div className="border-border bg-muted mb-4 flex items-center gap-3 rounded-lg border px-4 py-3">
+                <div className="border-border border-t-muted-foreground size-5 animate-spin rounded-full border-2" />
+                <span className="text-muted-foreground text-sm">{label}</span>
             </div>
         );
     }
@@ -559,12 +565,12 @@ const GenerationLoading: FC<{ type: "audio" | "image" | "video" }> = memo(({ typ
             <AnimatedTiles
                 className="rounded-lg"
                 cols={8}
-                containerClassName="rounded-lg bg-gray-100 dark:bg-gray-800 p-4"
+                containerClassName="rounded-lg bg-muted p-4"
                 gradientColor="rgb(156, 163, 175)"
                 rows={8}
                 tileSize={40}
             />
-            <span className="text-sm text-gray-600 dark:text-gray-400">{label}</span>
+            <span className="text-muted-foreground text-sm">{label}</span>
         </div>
     );
 });
@@ -596,9 +602,9 @@ const CodeExecutionResultView: FC<{ messageId: string; part: ToolPart }> = memo(
 
     if (isLoading) {
         return (
-            <div className="mb-4 flex items-center gap-3 rounded-lg border border-blue-200 bg-blue-50 px-4 py-3 dark:border-blue-800 dark:bg-blue-950/50">
-                <div className="size-5 animate-spin rounded-full border-2 border-blue-300 border-t-blue-600 dark:border-blue-600 dark:border-t-blue-300" />
-                <span className="text-sm text-blue-600 dark:text-blue-400">{t`Running code...`}</span>
+            <div className="border-border bg-muted mb-4 flex items-center gap-3 rounded-lg border px-4 py-3">
+                <div className="border-border border-t-muted-foreground size-5 animate-spin rounded-full border-2" />
+                <span className="text-muted-foreground text-sm">{t`Running code...`}</span>
             </div>
         );
     }
@@ -608,11 +614,11 @@ const CodeExecutionResultView: FC<{ messageId: string; part: ToolPart }> = memo(
     const input = part.input as { code?: string } | undefined;
 
     return (
-        <div className="mb-4 overflow-hidden rounded-lg border border-gray-200 dark:border-gray-700">
+        <div className="not-prose border-border mb-4 overflow-hidden rounded-lg border">
             {/* Header with code toggle */}
             {input?.code && (
                 <button
-                    className="dark:hover:bg-gray-750 flex w-full items-center gap-2 border-b border-gray-200 bg-gray-50 px-3 py-2 text-left text-xs font-medium text-gray-600 hover:bg-gray-100 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-400"
+                    className="border-border bg-muted text-muted-foreground hover:bg-accent flex w-full items-center gap-2 border-b px-3 py-2 text-left text-xs font-medium"
                     onClick={() => setIsCodeExpanded(!isCodeExpanded)}
                     type="button"
                 >
@@ -624,29 +630,29 @@ const CodeExecutionResultView: FC<{ messageId: string; part: ToolPart }> = memo(
 
             {/* Collapsible code block */}
             {isCodeExpanded && input?.code && (
-                <div className="border-b border-gray-200 bg-gray-900 p-3 dark:border-gray-700">
-                    <pre className="overflow-x-auto font-mono text-xs whitespace-pre-wrap text-gray-100">{input.code}</pre>
+                <div className="border-border bg-muted border-b p-3">
+                    <pre className="text-foreground overflow-x-auto font-mono text-xs whitespace-pre-wrap">{input.code}</pre>
                 </div>
             )}
 
             {/* Output section */}
             {output && (
-                <div className="bg-white dark:bg-gray-900/50">
+                <div className="bg-background">
                     {/* Stdout */}
                     {output.stdout && (
-                        <div className="border-b border-gray-100 p-3 dark:border-gray-800">
+                        <div className="border-border border-b p-3">
                             <div className="mb-1 flex items-center gap-1.5">
-                                <Terminal className="size-3 text-gray-600 dark:text-gray-400" />
-                                <span className="text-[10px] font-semibold text-gray-600 uppercase dark:text-gray-400">{t`Output`}</span>
+                                <Terminal className="text-muted-foreground size-3" />
+                                <span className="text-muted-foreground text-[10px] font-semibold uppercase">{t`Output`}</span>
                             </div>
-                            <pre className="overflow-x-auto font-mono text-xs whitespace-pre-wrap text-gray-700 dark:text-gray-300">{output.stdout}</pre>
+                            <pre className="text-foreground overflow-x-auto font-mono text-xs whitespace-pre-wrap">{output.stdout}</pre>
                         </div>
                     )}
 
                     {/* Stderr (warnings) */}
                     {output.stderr && (
-                        <div className="border-b border-gray-100 p-3 dark:border-gray-800">
-                            <pre className="overflow-x-auto font-mono text-xs whitespace-pre-wrap text-yellow-600 dark:text-yellow-400">{output.stderr}</pre>
+                        <div className="border-border border-b p-3">
+                            <pre className="overflow-x-auto font-mono text-xs whitespace-pre-wrap text-amber-800 dark:text-amber-300">{output.stderr}</pre>
                         </div>
                     )}
 
@@ -660,7 +666,7 @@ const CodeExecutionResultView: FC<{ messageId: string; part: ToolPart }> = memo(
                             const source = toolImageSource({ inline: result.value, mediaType: `image/${result.format || "png"}`, url: result.url });
 
                             return source === undefined ? null : (
-                                <div className="flex justify-center border-b border-gray-100 p-3 last:border-b-0 dark:border-gray-800" key={resultKey}>
+                                <div className="border-border flex justify-center border-b p-3 last:border-b-0" key={resultKey}>
                                     <GalleryImage
                                         alt={t`Code output`}
                                         className="max-w-full rounded"
@@ -674,16 +680,16 @@ const CodeExecutionResultView: FC<{ messageId: string; part: ToolPart }> = memo(
 
                         if (result.type === "error") {
                             return (
-                                <div className="border-b border-gray-100 p-3 last:border-b-0 dark:border-gray-800" key={resultKey}>
-                                    <pre className="overflow-x-auto font-mono text-xs whitespace-pre-wrap text-red-700 dark:text-red-400">{result.value}</pre>
+                                <div className="border-border border-b p-3 last:border-b-0" key={resultKey}>
+                                    <pre className="text-destructive overflow-x-auto font-mono text-xs whitespace-pre-wrap">{result.value}</pre>
                                 </div>
                             );
                         }
 
                         if (result.type === "text" && result.value) {
                             return (
-                                <div className="border-b border-gray-100 p-3 last:border-b-0 dark:border-gray-800" key={resultKey}>
-                                    <pre className="overflow-x-auto font-mono text-xs whitespace-pre-wrap text-gray-700 dark:text-gray-300">{result.value}</pre>
+                                <div className="border-border border-b p-3 last:border-b-0" key={resultKey}>
+                                    <pre className="text-foreground overflow-x-auto font-mono text-xs whitespace-pre-wrap">{result.value}</pre>
                                 </div>
                             );
                         }
@@ -692,14 +698,14 @@ const CodeExecutionResultView: FC<{ messageId: string; part: ToolPart }> = memo(
                     })}
 
                     {output.unsavedMedia ? (
-                        <p className="border-b border-gray-100 p-3 text-xs text-gray-600 last:border-b-0 dark:border-gray-800 dark:text-gray-400">
+                        <p className="border-border text-muted-foreground border-b p-3 text-xs last:border-b-0">
                             {t`Some images from this run could not be saved.`}
                         </p>
                     ) : null}
 
                     {/* Execution error */}
                     {(output.error || isError) && (
-                        <div className="flex items-start gap-2 p-3 text-red-700 dark:text-red-400">
+                        <div className="text-destructive flex items-start gap-2 p-3">
                             <AlertCircle className="mt-0.5 size-3.5 shrink-0" />
                             <pre className="overflow-x-auto font-mono text-xs whitespace-pre-wrap">{output.error || part.errorText || t`Execution failed`}</pre>
                         </div>
@@ -709,7 +715,7 @@ const CodeExecutionResultView: FC<{ messageId: string; part: ToolPart }> = memo(
 
             {/* Error without output */}
             {!output && isError && (
-                <div className="flex items-start gap-2 p-3 text-red-700 dark:text-red-400">
+                <div className="text-destructive flex items-start gap-2 p-3">
                     <AlertCircle className="mt-0.5 size-3.5 shrink-0" />
                     <pre className="overflow-x-auto font-mono text-xs whitespace-pre-wrap">{part.errorText || t`Code execution failed`}</pre>
                 </div>
@@ -746,11 +752,11 @@ const BrowserToolResultView: FC<{ messageId: string; part: ToolPart }> = memo(({
         const actionLabel = input?.action === "navigate" ? t`Navigating to ${target}...` : (browserLoadingLabels[input?.action ?? ""] ?? t`Browser working...`);
 
         return (
-            <div className="mb-4 flex items-center gap-3 rounded-lg border border-blue-200 bg-blue-50 px-4 py-3 dark:border-blue-800 dark:bg-blue-950/50">
-                <div className="size-5 animate-spin rounded-full border-2 border-blue-300 border-t-blue-600 dark:border-blue-600 dark:border-t-blue-300" />
+            <div className="not-prose border-border bg-muted mb-4 flex items-center gap-3 rounded-lg border px-4 py-3">
+                <div className="border-border border-t-muted-foreground size-5 animate-spin rounded-full border-2" />
                 <div className="min-w-0 flex-1">
-                    <span className="text-sm text-blue-600 dark:text-blue-400">{actionLabel}</span>
-                    {input?.url && input.action === "navigate" && <p className="truncate text-[11px] text-blue-700 dark:text-blue-400">{input.url}</p>}
+                    <span className="text-muted-foreground text-sm">{actionLabel}</span>
+                    {input?.url && input.action === "navigate" && <p className="text-muted-foreground truncate text-[11px]">{input.url}</p>}
                 </div>
             </div>
         );
@@ -779,15 +785,13 @@ const BrowserToolResultView: FC<{ messageId: string; part: ToolPart }> = memo(({
     // If we have a screenshot, show it prominently
     if (output && screenshotSource) {
         return (
-            <div className="mb-4 overflow-hidden rounded-lg border border-gray-200 dark:border-gray-700">
+            <div className="not-prose border-border mb-4 overflow-hidden rounded-lg border">
                 {/* Header */}
-                <div className="flex items-center gap-2 border-b border-gray-200 bg-gray-50 px-3 py-2 dark:border-gray-700 dark:bg-gray-800">
-                    <Globe aria-hidden="true" className="size-3.5 text-blue-700 dark:text-blue-400" />
-                    <span className="min-w-0 flex-1 truncate text-xs font-medium text-gray-600 dark:text-gray-400">
-                        {output.title || output.url || t`Screenshot`}
-                    </span>
+                <div className="border-border bg-muted flex items-center gap-2 border-b px-3 py-2">
+                    <Globe aria-hidden="true" className="text-muted-foreground size-3.5" />
+                    <span className="text-muted-foreground min-w-0 flex-1 truncate text-xs font-medium">{output.title || output.url || t`Screenshot`}</span>
                     {output.url && (
-                        <a className="text-[10px] text-blue-700 hover:underline dark:text-blue-400" href={output.url} rel="noopener noreferrer" target="_blank">
+                        <a className="text-muted-foreground text-[10px] hover:underline" href={output.url} rel="noopener noreferrer" target="_blank">
                             {t`Open`}
                         </a>
                     )}
@@ -814,16 +818,16 @@ const BrowserToolResultView: FC<{ messageId: string; part: ToolPart }> = memo(({
         const doneLabel = browserDoneLabels[input?.action ?? ""];
 
         return (
-            <div className="mb-4 overflow-hidden rounded-lg border border-gray-200 dark:border-gray-700">
-                <div className="flex items-center gap-2 bg-gray-50 px-3 py-2 dark:bg-gray-800">
-                    <Globe aria-hidden="true" className="size-3.5 text-green-500" />
-                    <span className="text-xs font-medium text-gray-600 dark:text-gray-400">{doneLabel ?? input?.action ?? t`Browser`}</span>
-                    {output.title && <span className="min-w-0 truncate text-xs text-gray-600 dark:text-gray-400">—{output.title}</span>}
+            <div className="not-prose border-border mb-4 overflow-hidden rounded-lg border">
+                <div className="bg-muted flex items-center gap-2 px-3 py-2">
+                    <Globe aria-hidden="true" className="text-success-foreground size-3.5" />
+                    <span className="text-muted-foreground text-xs font-medium">{doneLabel ?? input?.action ?? t`Browser`}</span>
+                    {output.title && <span className="text-muted-foreground min-w-0 truncate text-xs">—{output.title}</span>}
                 </div>
-                {output.unsavedMedia ? <p className="px-3 py-2 text-xs text-gray-600 dark:text-gray-400">{t`The screenshot could not be saved.`}</p> : null}
+                {output.unsavedMedia ? <p className="text-muted-foreground px-3 py-2 text-xs">{t`The screenshot could not be saved.`}</p> : null}
                 {output.content && (
                     <div className="max-h-40 overflow-y-auto p-3">
-                        <pre className="overflow-x-auto font-mono text-xs whitespace-pre-wrap text-gray-700 dark:text-gray-300">
+                        <pre className="text-foreground overflow-x-auto font-mono text-xs whitespace-pre-wrap">
                             {output.content.length > 500 ? `${output.content.slice(0, 500)}\n…` : output.content}
                         </pre>
                     </div>
@@ -835,11 +839,11 @@ const BrowserToolResultView: FC<{ messageId: string; part: ToolPart }> = memo(({
     // Error state
     if (isError || output?.error) {
         return (
-            <div className="mb-4 flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-4 py-3 dark:border-red-800 dark:bg-red-950/50">
-                <AlertCircle className="mt-0.5 size-4 shrink-0 text-red-700 dark:text-red-400" />
+            <div className="not-prose border-destructive/30 bg-destructive/10 mb-4 flex items-start gap-2 rounded-lg border px-4 py-3">
+                <AlertCircle className="text-destructive mt-0.5 size-4 shrink-0" />
                 <div className="min-w-0 flex-1">
-                    <span className="text-sm font-medium text-red-700 dark:text-red-300">{t`Browser error`}</span>
-                    <pre className="mt-1 overflow-x-auto font-mono text-xs whitespace-pre-wrap text-red-700 dark:text-red-400">
+                    <span className="text-destructive text-sm font-medium">{t`Browser error`}</span>
+                    <pre className="text-destructive mt-1 overflow-x-auto font-mono text-xs whitespace-pre-wrap">
                         {output?.error || part.errorText || t`Browser action failed`}
                     </pre>
                 </div>
@@ -901,7 +905,11 @@ const MessageContent: FC<MessageContentProps> = memo(({ citationLabel, className
             const mcpInfo = resolveMcpToolName(part);
             // Same lookup as DefaultToolCall: an MCP App call keeps its live view under the header.
             const hasMcpApp =
-                !!McpApp && !!toolMeta && !!mcpInfo && !!(toolMeta.get(mcpToolMetaKey(mcpInfo.serverName, mcpInfo.toolName)) ?? toolMeta.get(name));
+                !!McpApp &&
+                !!toolMeta &&
+                !!mcpInfo &&
+                !mcpInfo.serverRemoved &&
+                !!(toolMeta.get(mcpToolMetaKey(mcpInfo.serverName, mcpInfo.toolName)) ?? toolMeta.get(name));
 
             return (
                 !hasMcpApp &&
@@ -1249,7 +1257,7 @@ const MessageContent: FC<MessageContentProps> = memo(({ citationLabel, className
 
                     if (dataPart.data) {
                         renderedParts.push(
-                            <pre className="mb-4 overflow-x-auto rounded-lg bg-gray-100 p-3 text-xs dark:bg-gray-900" key={key}>
+                            <pre className="bg-muted mb-4 overflow-x-auto rounded-lg p-3 text-xs" key={key}>
                                 {JSON.stringify(dataPart.data, null, 2)}
                             </pre>,
                         );
@@ -1300,7 +1308,7 @@ const MessageContent: FC<MessageContentProps> = memo(({ citationLabel, className
 
         renderedParts.push(
             <div
-                className="mb-2 flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-800 dark:bg-red-950/50 dark:text-red-300"
+                className="border-destructive/30 bg-destructive/10 text-destructive mb-2 flex items-start gap-2 rounded-lg border px-4 py-3 text-sm"
                 key="error"
             >
                 <AlertCircle className="mt-0.5 size-4 shrink-0" />

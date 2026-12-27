@@ -20,12 +20,13 @@ The rules for working in `backend/`. Each section's detail and reasoning are in
 - `@lunora/testing`'s action ctx has no `services`: mock `lib/services` in harness suites, or use a fake `Fetcher`.
 - Dev runs two gateways (binding target inside `lunora dev`, standalone on :8787); migrate the usage D1 for both.
 - No `ai` binding at the top level of a service's `wrangler.jsonc`; only in `env.production` / `env.preview`.
+- `documentJobs` (the container-backed reader, `services/document-jobs`) is declared like `previewRelay`: bound only where `DOCUMENT_JOBS_ENABLED` is set (staging first; production also needs `DOCUMENT_JOBS_EU_VERIFIED`, the owner's word that the EU placement check passed, or the deploy stops), and the one private service whose Worker may have a workers.dev URL (the staging probe). Unbound, or without `DOCUMENT_JOBS_SECRET`, or without the flag `documentParserJobs`, a document is read by `documentParser` as before. Its code is `agent/extraction-jobs.ts`; notes in `lunora/chat/AGENTS.md`.
 - document-parser is a Rust Worker: its `build.command` stays `pnpm --filter document-parser run build:worker`; starting the backend needs the Rust toolchain unless `services/document-parser/build/` exists. The 25 MB cap must agree in `src/shape.rs` and `lib/document-limits.ts`.
 
 ## Codegen
 
 ```bash
-cd backend && pnpm codegen     # lunora codegen, then backend/scripts/check-generated.mjs
+pnpm codegen:backend           # from the root: vis-cached, shared by all worktrees. `pnpm codegen` in backend/ always reruns
 ```
 
 - Never edit `_generated/`; fix non-compiling output in a `.d.ts`, our source, or upstream.
@@ -50,7 +51,7 @@ cd backend && pnpm codegen     # lunora codegen, then backend/scripts/check-gene
 - `v` differences: `.check()` for refinements; `.safeParse()` returns `{ ok, value }`; no `enum` (union of literals); no `.strict()`/`.extend()`/`looseObject`; `.default()` is a column default, so use `v.optional` and default in the handler.
 - `.output()` REJECTS undeclared keys: spread the full doc fields (`{ ...vThreadDocFields }`), never a hand-listed subset.
 - A bare `v.any()` is an optional key; write `v.optional(v.any())` only for truly optional fields.
-- Codegen cannot read a bare const reference, `v.object(fieldsConst)` or a call: inline or spread (`v.object({ ...fieldsConst })`). A call in `.input()` yields an empty argument shape (`lib/argument-shapes.guard.test.ts`).
+- Codegen reads a const validator and `v.object(fieldsConst)`, but not a call that returns fields: inline or spread it. A call in `.input()` yields an empty argument shape (`lib/argument-shapes.guard.test.ts`).
 - Trust a typecheck's exit code, never an error count: run `pnpm lint:types` to completion.
 - Declare `.output()` on every procedure; otherwise import types from the declaring module, never a barrel.
 
@@ -65,7 +66,7 @@ cd backend && pnpm codegen     # lunora codegen, then backend/scripts/check-gene
 - `findMany` without `limit` returns every row and always a `QueryPage` (`.page`); test past 25 rows before claiming read completeness. `findUnique` throws `NOT_UNIQUE`, takes no `limit`/`cursor`.
 - Index `.eq()` takes `null`, never `undefined` (`args.x ?? null`).
 - Never pass `undefined` to `ctx.db.patch`: use `lib/patch.ts` (`patchRow`/`patchById` remove the field, `withoutUndefined` leaves it). A `null` removes a `v.optional` column that does not accept `null`.
-- Since codegen 443 (lunora#1668, closed), `Doc_*` types an optional `.global()` column as absent, so `lib/stored-row.ts` (`storedRow`/`storedRows`/`storedPage`) is a no-op on those reads. Existing call sites stay until a follow-up removes them. Filter an optional column for "not set" with `{ isNull: true }`, not `null`. Clients name such a row `StoredRow<Doc<…>>` (`@neore/backend/stored-row`).
+- `Doc_*` types an optional `.global()` column as absent, never `null`. Filter an optional column for "not set" with `{ isNull: true }`, not `null`.
 - `.global()` D1 tables are created lazily: exercise the route before checking `sqlite_master`; drop the `globalSchemaMarker` row if you drop a table by hand.
 - `lunora build` gates schema drift against `backend/lunora/.lunora-schema.json`: commit it with schema changes; with data at rest, widen → migrate → narrow.
 - `defineMigration` never reaches a `.global()` table (it runs in the shard DOs): backfill D1 through an admin route the deploy calls (`docs/agents/build-and-deploy.md`).
@@ -82,7 +83,7 @@ cd backend && pnpm codegen     # lunora codegen, then backend/scripts/check-gene
 - A new `.global()` table with a user column belongs in `GLOBAL_USER_COLUMNS` (`lib/account-merge.ts`).
 - `__root__` holds only root work (cron `cronRuns`, HTTP-level rate limits, anonymous writes).
 - **Scheduler lanes**: one SchedulerDO per user shard via `lib/shard-scheduler.ts`; `cancel`/`get` only from the target shard. For the root shard pass `ROOT_SHARD_KEY`, never `shardKey: null` (the wrapper reads it as the calling shard), and never set `instanceName`. Keep scheduled work SHORT.
-- Long work goes on the jobs queue (`enqueueJob`); config in `lib/job-queue-config.ts`. Every queue target must claim its work in a mutation first and tolerate redelivery; a paid target without its own row uses `{ once }` (`runJobOnce`).
+- Long work goes on the jobs queue (`enqueueJob`); config in `lib/job-queue-config.ts`. Every queue target must claim its work in a mutation first and tolerate redelivery; a paid target without its own row uses `{ once }` (`runJobOnce`). An enqueue is not undone when its mutation fails: where the target's claim would not notice, a mutation uses `enqueueJobAfterCommit(ctx, …)`.
 - Crons: one one-minute `tick`. Add periodic jobs to `PERIODIC_JOBS`, never a new `crons.interval`; per-user periodic work goes in `shardSweeps()`. Census writes must never fail the caller.
 - `rateLimits` must NOT be `.global()`.
 - Never hand `.global({ d1 })` a fresh wrapper per request.

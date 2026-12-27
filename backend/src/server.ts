@@ -14,11 +14,9 @@ import { identityFromBearerClaims } from "./bearer-identity";
 import { withoutExtensionCookie } from "./extension-cookie.js";
 import { createJwksCache, type JwksCache, JwksUnavailableError } from "./jwks-cache.js";
 import { inTimingFrame, installFetchTiming, isTimingEnabled, logTiming, timedD1 } from "./development-timing.js";
-import { env as workerEnv } from "cloudflare:workers";
 
 import { authorizeBilling } from "../lunora/billing/authorize.js";
 import { buildCreemAdapter } from "../lunora/billing/creem-adapter.js";
-import { allowLocalJurisdiction } from "../lunora/lib/local-jurisdiction.js";
 import { routedShardNamespace } from "../lunora/lib/shard-namespace.js";
 import { posthogErrorSink } from "./posthog-sink.js";
 import { defineApp } from "../lunora/_generated/app.js";
@@ -393,12 +391,6 @@ const resolveCaller = async (env: Env, request: Request): Promise<Caller> => {
     return await judged(env, request, identity ? { ...identity } : null);
 };
 
-// workerd (`lunora dev`) does not implement Durable Object jurisdictions, and the schema pins the
-// EU; codegen reads that as a literal, so nothing can be left out of the generated code. Module
-// scope, so every entry point of the isolate is covered. Development only.
-// eslint-disable-next-line unicorn/no-top-level-side-effects -- must run before any entry point of the isolate
-allowLocalJurisdiction(workerEnv as Parameters<typeof allowLocalJurisdiction>[0]);
-
 const app = defineApp<Env>()
     .shard((env) => routedShardNamespace(env.SHARD, env))
     /**
@@ -764,7 +756,7 @@ const withCors = (response: Response, request: Request): Response => {
     // NOT open a subscription, and fell back to polling — a single authenticated
     // first paint issued 96 RPCs. Nothing is lost by skipping: browsers do not
     // apply CORS to the WebSocket handshake, which has its own origin model, and
-    // the upgrade is gated by `LUNORA_ALLOWED_ORIGINS` plus the RPC auth checks.
+    // Lunora itself refuses a cross-origin upgrade that carries a cookie. One without a cookie proves who it is with a ticket.
     if (response.status === 101 || (response as { webSocket?: unknown }).webSocket) {
         return response;
     }

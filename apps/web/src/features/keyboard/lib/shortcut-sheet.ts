@@ -1,7 +1,7 @@
 import type { SendBehavior } from "@/features/chat/thread/composer-tiptap/send-behavior";
 import type { KeyboardShortcuts } from "@/features/layout/stores/ui-state-store";
 
-export type ShortcutGroupId = "chat" | "composer" | "navigation" | "threadList";
+export type ShortcutGroupId = "chat" | "composer" | "navigation" | "review" | "threadList";
 
 /** Either a user-bindable action (shown with the user's current chord) or a key that is fixed in code. */
 export type ShortcutEntry = { action: keyof KeyboardShortcuts; group: ShortcutGroupId; id: string } | { fixed: string; group: ShortcutGroupId; id: string };
@@ -14,7 +14,7 @@ export const TAB_SHORTCUT_CHORDS: ReadonlyArray<string> = [
     ...Array.from({ length: 9 }, (_, i) => `control+alt+${i + 1}`),
 ];
 
-export const SHORTCUT_GROUP_ORDER: ReadonlyArray<ShortcutGroupId> = ["navigation", "chat", "composer", "threadList"];
+export const SHORTCUT_GROUP_ORDER: ReadonlyArray<ShortcutGroupId> = ["navigation", "chat", "composer", "review", "threadList"];
 
 export const SHORTCUT_ENTRIES: ReadonlyArray<ShortcutEntry> = [
     { action: "commandPalette", group: "navigation", id: "commandPalette" },
@@ -59,6 +59,13 @@ export const SHORTCUT_ENTRIES: ReadonlyArray<ShortcutEntry> = [
     { action: "sendAndNextThread", group: "composer", id: "sendAndNextThread" },
     // Fixed in the composer (`prompt-search-key.ts`): Ctrl, literally, so it stays out of the browser's reload.
     { fixed: "control+r", group: "composer", id: "promptSearch" },
+    // Fixed (`review-keys.ts`): bare letters, live only while focus is inside the files or the diff.
+    { fixed: "j", group: "review", id: "reviewNextChange" },
+    { fixed: "k", group: "review", id: "reviewPreviousChange" },
+    { fixed: "n", group: "review", id: "reviewNextFile" },
+    { fixed: "p", group: "review", id: "reviewPreviousFile" },
+    { fixed: "v", group: "review", id: "reviewToggleViewed" },
+    { fixed: "u", group: "review", id: "reviewNextUnviewed" },
     { fixed: "arrowup+arrowdown", group: "threadList", id: "listNavigate" },
     { fixed: "enter", group: "threadList", id: "listOpen" },
     { fixed: "ctrl+a", group: "threadList", id: "listSelectAll" },

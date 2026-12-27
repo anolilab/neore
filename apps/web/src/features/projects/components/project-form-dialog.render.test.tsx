@@ -253,4 +253,13 @@ describe("project form dialog", () => {
         expect(onClose).toHaveBeenCalledOnce();
         expect(screen.queryByRole("alertdialog")).toBeNull();
     });
+
+    it("says why at the title when it is left blank", async () => {
+        const user = userEvent.setup();
+
+        render(<ProjectFormDialog onClose={vi.fn()} open />);
+        await user.type(screen.getByRole("textbox", { name: "Title*" }), " ");
+
+        expect(await screen.findByRole("textbox", { description: "Title is required", name: "Title*" })).toBeTruthy();
+    });
 });

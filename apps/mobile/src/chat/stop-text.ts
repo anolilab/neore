@@ -12,6 +12,7 @@ const en = {
     ownerRun: "The owner's reply is running. Only they can stop it.",
     rateLimited: "Too many changes at once. Try again in a minute.",
     refused: "You do not have permission to stop the reply in this chat.",
+    replying: "Replying",
     stop: "Stop",
 };
 
@@ -28,6 +29,7 @@ const de: StopText = {
     ownerRun: "Es läuft eine Antwort der Person, der dieser Chat gehört. Nur sie kann sie stoppen.",
     rateLimited: "Zu viele Änderungen auf einmal. Versuche es in einer Minute erneut.",
     refused: "Du hast keine Berechtigung, die Antwort in diesem Chat zu stoppen.",
+    replying: "Antwortet",
     stop: "Stopp",
 };
 
@@ -42,6 +44,7 @@ const es: StopText = {
     ownerRun: "Se está generando una respuesta de la persona propietaria. Solo ella puede detenerla.",
     rateLimited: "Demasiados cambios a la vez. Inténtalo de nuevo en un minuto.",
     refused: "No tienes permiso para detener la respuesta en este chat.",
+    replying: "Respondiendo",
     stop: "Detener",
 };
 
@@ -56,6 +59,7 @@ const fr: StopText = {
     ownerRun: "Une réponse du propriétaire est en cours. Seul le propriétaire peut l’arrêter.",
     rateLimited: "Trop de modifications à la fois. Réessayez dans une minute.",
     refused: "Vous n’avez pas l’autorisation d’arrêter la réponse dans cette discussion.",
+    replying: "Réponse en cours",
     stop: "Arrêter",
 };
 
@@ -70,6 +74,7 @@ const it: StopText = {
     ownerRun: "È in corso una risposta del proprietario. Solo il proprietario può interromperla.",
     rateLimited: "Troppe modifiche in una volta. Riprova tra un minuto.",
     refused: "Non hai l’autorizzazione per interrompere la risposta in questa chat.",
+    replying: "Risposta in corso",
     stop: "Interrompi",
 };
 
@@ -84,6 +89,7 @@ const ja: StopText = {
     ownerRun: "所有者の返信を実行中です。停止できるのは所有者だけです。",
     rateLimited: "一度に多くの変更が行われました。1 分後にもう一度お試しください。",
     refused: "このチャットの返信を停止する権限がありません。",
+    replying: "返信中",
     stop: "停止",
 };
 
@@ -98,6 +104,7 @@ const pl: StopText = {
     ownerRun: "Trwa odpowiedź właściciela. Tylko właściciel może ją zatrzymać.",
     rateLimited: "Zbyt wiele zmian naraz. Spróbuj ponownie za minutę.",
     refused: "Nie masz uprawnień, aby zatrzymać odpowiedź na tym czacie.",
+    replying: "Odpowiada",
     stop: "Zatrzymaj",
 };
 
@@ -112,6 +119,7 @@ const pt: StopText = {
     ownerRun: "Está em curso uma resposta do proprietário. Só o proprietário a pode parar.",
     rateLimited: "Demasiadas alterações de uma vez. Tente novamente daqui a um minuto.",
     refused: "Não tem permissão para parar a resposta nesta conversa.",
+    replying: "A responder",
     stop: "Parar",
 };
 
@@ -126,6 +134,7 @@ const zh: StopText = {
     ownerRun: "所有者的回复正在运行，只有所有者可以停止。",
     rateLimited: "操作过于频繁。请一分钟后重试。",
     refused: "你无权停止此聊天中的回复。",
+    replying: "正在回复",
     stop: "停止",
 };
 

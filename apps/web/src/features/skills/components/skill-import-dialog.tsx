@@ -135,7 +135,7 @@ const SkillImportDialogBody: FC<Omit<SkillImportDialogProps, "open">> = ({ onClo
         }
 
         event.preventDefault();
-        handleFetchLink();
+        void handleFetchLink();
     };
 
     const handleImport = async () => {

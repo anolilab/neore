@@ -22,6 +22,8 @@ import type { SessionStatus } from "./types";
 
 export const NEVER_OPENED = "the agent did not open its session in time, so the message was not sent";
 export const NOT_OPEN_HERE = "this session is not open on this computer, so the message was not sent";
+/** Why a message for a session an earlier run of the app left behind fails at once: nothing in this run will ever open it, so waiting would only delay the answer. */
+export const LEFT_BEHIND = "the app on this computer was restarted since this session began, so the message was not sent; send it again";
 /** Why a message held with account guidance fails when its server is removed. */
 export const SERVER_REMOVED = "the server was removed, so the message was not sent; send it again";
 /** What a held message with account guidance fails with when the person switches guidance off for its computer or server. */
@@ -61,6 +63,8 @@ export interface EarlySendsOptions {
     finished: (callId: string, strict?: boolean) => Promise<void> | void;
     /** The epoch of the consent for account guidance of the computer or server these messages are for, as it stands now. */
     guidanceEpoch?: () => number;
+    /** Whether an earlier run of the app left this session behind (`HostPoster.isLost`): a message for it fails now, not after the wait for a session nobody has heard of. */
+    isLost?: (sessionId: string) => boolean;
     log?: (message: string) => void;
     now?: () => number;
     observer: Pick<SessionObserver, "turnEnded"> & { turnHeld?: (sessionId: string, turnId: string, user: string, threadId: string) => void };
@@ -99,6 +103,10 @@ export class EarlySends {
             this.options.send(sessionId, text, turnId, context);
 
             return ACCEPTED;
+        }
+
+        if (status === undefined && this.options.isLost?.(sessionId) === true) {
+            throw new Error(LEFT_BEHIND);
         }
 
         if (call.threadId === undefined) {
@@ -160,7 +168,7 @@ export class EarlySends {
             clearTimeout(entry.timer);
 
             if (this.now() >= entry.expiresAt) {
-                this.end(entry, NEVER_OPENED);
+                void this.end(entry, NEVER_OPENED);
 
                 continue;
             }
@@ -168,22 +176,22 @@ export class EarlySends {
             // Judged again as it is released: a pairing or a switch that changed meanwhile must stop guidance held under the old one,
             // also when the switch is on again by now (a re-paired server is not the one that was asked).
             if (entry.context !== undefined && this.options.contextAllowed?.() === false) {
-                this.end(entry, CONTEXT_SWITCHED_OFF);
+                void this.end(entry, CONTEXT_SWITCHED_OFF);
 
                 continue;
             }
 
             if (entry.context !== undefined && entry.guidanceEpoch !== undefined && this.options.guidanceEpoch?.() !== entry.guidanceEpoch) {
-                this.end(entry, CONTEXT_CHANGED);
+                void this.end(entry, CONTEXT_CHANGED);
 
                 continue;
             }
 
             try {
                 this.options.send(entry.sessionId, entry.text, entry.turnId, entry.context);
-                this.options.finished(entry.callId);
+                void this.options.finished(entry.callId);
             } catch (error) {
-                this.end(entry, `the agent could not take the message: ${(error as Error).message}`);
+                void this.end(entry, `the agent could not take the message: ${(error as Error).message}`);
             }
         }
     }
@@ -198,7 +206,7 @@ export class EarlySends {
 
         for (const entry of waiting) {
             clearTimeout(entry.timer);
-            this.end(entry, `the agent did not start, so the message was not sent: ${reason}`);
+            void this.end(entry, `the agent did not start, so the message was not sent: ${reason}`);
         }
     }
 
@@ -215,7 +223,7 @@ export class EarlySends {
         this.forgetIfEmpty(sessionId, waiting);
         clearTimeout(entry.timer);
         this.options.observer.turnEnded(sessionId, turnId, "cancelled");
-        this.options.finished(entry.callId);
+        void this.options.finished(entry.callId);
 
         return true;
     }
@@ -301,7 +309,7 @@ export class EarlySends {
 
         waiting.splice(index, 1);
         this.forgetIfEmpty(entry.sessionId, waiting);
-        this.end(entry, reason);
+        void this.end(entry, reason);
     }
 
     /** A session with nothing held leaves no key behind. */

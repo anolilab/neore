@@ -234,7 +234,7 @@ const SubAgentsPanel: FC<{ className?: string; threadId: string | undefined }> =
                         <PanelItem
                             key={row.run.runId}
                             onStopped={() => {
-                                refetch();
+                                void refetch();
                             }}
                             openChatLinkProps={openChatLinkProps}
                             rootThreadId={threadId}

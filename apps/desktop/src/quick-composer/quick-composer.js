@@ -25,13 +25,13 @@ const send = async () => {
 
 form.addEventListener("submit", (event) => {
     event.preventDefault();
-    send();
+    void send();
 });
 
 prompt.addEventListener("keydown", (event) => {
     if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
         event.preventDefault();
-        send();
+        void send();
     } else if (event.key === "Escape") {
         closeQuickComposer();
     }

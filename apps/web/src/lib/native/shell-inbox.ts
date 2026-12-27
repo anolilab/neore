@@ -89,7 +89,9 @@ const onNativePending = <T>(
         }
     };
 
-    const stop = listen(() => drain());
+    const stop = listen(() => {
+        void drain();
+    });
 
     if (stop === undefined) {
         return () => {};

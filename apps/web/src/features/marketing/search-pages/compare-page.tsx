@@ -1,4 +1,3 @@
-import { msg } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
 import cn from "@neore/ui/utils/cn";
 import { Link } from "@tanstack/react-router";
@@ -6,28 +5,9 @@ import type { FC } from "react";
 
 import AccountButton from "../components/account-button";
 import PublicPage, { GROUNDS, HEADING, SECTION, SMALL_HEADING, TEXT_LINK } from "../components/public-page";
-import type { Question } from "../components/questions";
 import Questions from "../components/questions";
 import { COLUMN, PAGE_MARGIN } from "../landing-chat/column";
-
-export const COMPARE_QUESTIONS: ReadonlyArray<Question> = [
-    {
-        answer: msg`Small models from OpenAI and Google, and open ones such as DeepSeek, Qwen and Llama, are in the free plan. Claude, Grok and the strongest models from OpenAI and Google need Pro, which is $20 a month.`,
-        question: msg`Which models can I compare for free?`,
-    },
-    {
-        answer: msg`Yes. Each answer counts as one message, so a question to three models uses three of the day’s messages.`,
-        question: msg`Does every answer count?`,
-    },
-    {
-        answer: msg`Yes. Every answer is a chat of its own. Open the one you like in full and go on from there.`,
-        question: msg`Can I go on with one of them?`,
-    },
-    {
-        answer: msg`No. One Neore account is enough for all of them. You can add your own API keys if you have some.`,
-        question: msg`Do I need an account with every model maker?`,
-    },
-];
+import { COMPARE_QUESTIONS } from "./compare-questions";
 
 const ON_DARK = "text-white";
 const ON_LIGHT = "text-(--brand-ink)";

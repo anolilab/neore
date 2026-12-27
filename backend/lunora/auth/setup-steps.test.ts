@@ -113,6 +113,6 @@ describe("setSetupStepSkipped", () => {
     });
 
     it("refuses an unknown step", async () => {
-        await expect(toggle("nope", true)).rejects.toThrow();
+        await expect(toggle("nope", true)).rejects.toMatchObject({ code: "VALIDATION_ERROR", message: expect.stringContaining("args.stepId") });
     });
 });

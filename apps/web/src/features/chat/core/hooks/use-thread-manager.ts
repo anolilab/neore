@@ -172,7 +172,7 @@ export const useThreadManager = (enabled: boolean = true, currentThreadId?: stri
 
         trackEvent("thread_branched", { parent_model: parentThread?.model });
 
-        navigate({
+        void navigate({
             params: { threadId: branchId },
             to: "/chat/$threadId",
         });
@@ -235,7 +235,9 @@ export const useThreadManager = (enabled: boolean = true, currentThreadId?: stri
                     return;
                 }
 
-                navigate(survivor === undefined ? { replace: true, to: "/chat" } : { params: { threadId: survivor }, replace: true, to: "/chat/$threadId" });
+                void navigate(
+                    survivor === undefined ? { replace: true, to: "/chat" } : { params: { threadId: survivor }, replace: true, to: "/chat/$threadId" },
+                );
             })();
         }
 
@@ -346,7 +348,7 @@ export const useThreadManager = (enabled: boolean = true, currentThreadId?: stri
             return newMetadata;
         });
 
-        navigate({
+        void navigate({
             params: { threadId },
             to: "/chat/$threadId",
         });

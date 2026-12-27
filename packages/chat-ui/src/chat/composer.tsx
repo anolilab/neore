@@ -1,46 +1,81 @@
 import { useLingui } from "@lingui/react/macro";
-import { Loader2, Send, Zap } from "lucide-react";
-import type { KeyboardEvent } from "react";
+import { buttonVariants } from "@neore/ui/components/button";
+import { ArrowUp } from "lucide-react";
+import type { KeyboardEvent, ReactNode } from "react";
 import { memo, useCallback, useEffect, useRef, useState } from "react";
 
 import cn from "../utils/cn";
+import { restoreDraft } from "../utils/draft";
+
+/** The tray every message box lies on: what matters now on its top edge, how the message is answered on its bottom edge. */
+const COMPOSER_TRAY = "surface-well rounded-[26px] p-[5px]";
+
+/** The card on the tray: what the person says. Its corners are the tray's, less the gap between them. */
+const COMPOSER_CARD = cn(
+    "surface-raised rounded-[21px]",
+    // Where the caret is: the card's own edge, in ink. The field itself has no edge.
+    "outline-ring -outline-offset-1 has-[textarea:focus]:outline-2",
+);
+
+/** The tray's bottom edge. */
+const COMPOSER_STRIP = "flex flex-row flex-wrap items-center gap-0.5 px-1 pt-1.5 pb-0.5 [&_button]:rounded-full";
 
 interface ComposerProps {
+    /** Inside the card, above the text: the page on offer, or what is attached. */
+    cardSlot?: ReactNode;
     className?: string;
     disabled?: boolean;
 
     /**
      * Text to load into the composer from outside (a quick prompt, a restored
      * draft). Applied whenever `id` changes, so the same text can be loaded
-     * twice; the textarea is focused afterwards.
+     * twice; the textarea is focused afterwards. With `keepTyped` the text goes
+     * in front of what the field holds now (a failed send's text, which must
+     * not overwrite what was typed since).
      */
-    draft?: { id: number; text: string };
+    draft?: { id: number; keepTyped?: boolean; text: string };
+    /** Changes whenever the field should take focus (after Stop, after the page card is removed). */
+    focusRequest?: number;
+    /** What the field holds at the start: an unsent draft kept elsewhere. */
+    initialText?: string;
+    /** Sending waits (a page is being read), with no sign of a reply: nothing is cleared and no Enter is lost. */
+    isSendBlocked?: boolean;
+    /** A Stop is out: the control waits for its answer. */
+    isStopping?: boolean;
+    /** A reply runs: the field stays usable for writing, sending waits. */
     isStreaming?: boolean;
-    onAutoContinueChange?: (enabled: boolean) => void;
-    onSend: (text: string, options?: { shouldAutoContinue?: boolean }) => void;
+    onSend: (text: string) => void;
+    /** Shown as Stop on the tray's top edge while a reply runs. */
+    onStop?: () => void;
+    /** Told what the field holds after every change. */
+    onTextChange?: (text: string) => void;
     placeholder?: string;
-    shouldAutoContinue?: boolean;
-    showAutoContinue?: boolean;
+    /** The tray's bottom edge: the model and what else is set per message. */
+    strip?: ReactNode;
 }
 
 const Composer = memo(
     ({
+        cardSlot,
         className,
         disabled = false,
         draft,
+        focusRequest,
+        initialText = "",
+        isSendBlocked = false,
+        isStopping = false,
         isStreaming = false,
-        onAutoContinueChange,
         onSend,
+        onStop,
+        onTextChange,
         placeholder,
-        shouldAutoContinue = false,
-        showAutoContinue = false,
+        strip,
     }: ComposerProps) => {
         const { t } = useLingui();
-        const [text, setText] = useState("");
+        const [text, setText] = useState(initialText);
         const textareaRef = useRef<HTMLTextAreaElement>(null);
 
-        const isDisabled = disabled || isStreaming;
-        const canSend = text.trim().length > 0 && !isDisabled;
+        const canSend = text.trim().length > 0 && !disabled && !isStreaming && !isSendBlocked;
 
         // Auto-resize textarea
         const adjustHeight = useCallback(() => {
@@ -62,31 +97,35 @@ const Composer = memo(
             adjustHeight();
         }, [text, adjustHeight]);
 
+        useEffect(() => {
+            onTextChange?.(text);
+        }, [onTextChange, text]);
+
         // Load a new `draft` during render (React's "adjust state on prop change"
         // pattern) rather than in an effect, so the text never renders stale.
         const [appliedDraftId, setAppliedDraftId] = useState<number | undefined>(undefined);
 
         if (draft && draft.id !== appliedDraftId) {
             setAppliedDraftId(draft.id);
-            setText(draft.text);
+            setText((typed) => (draft.keepTyped ? restoreDraft(draft.text, typed) : draft.text));
         }
 
         const draftId = draft?.id;
 
         useEffect(() => {
-            if (draftId !== undefined) {
+            if (draftId !== undefined || focusRequest !== undefined) {
                 textareaRef.current?.focus();
             }
-        }, [draftId]);
+        }, [draftId, focusRequest]);
 
         const handleSend = () => {
             const trimmed = text.trim();
 
-            if (!trimmed || isDisabled) {
+            if (!trimmed || disabled || isStreaming || isSendBlocked) {
                 return;
             }
 
-            onSend(trimmed, { shouldAutoContinue });
+            onSend(trimmed);
             setText("");
 
             // Reset height after clearing
@@ -111,79 +150,71 @@ const Composer = memo(
         };
 
         return (
-            <div className={cn("w-full px-3 py-3", className)}>
-                {/* Auto-continue toolbar */}
-                {showAutoContinue && (
-                    <div className="mb-2 flex items-center gap-2">
-                        <button
-                            aria-label={shouldAutoContinue ? t`Disable deep work mode` : t`Enable deep work mode`}
-                            aria-pressed={shouldAutoContinue}
-                            className={cn(
-                                "flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-medium transition-colors",
-                                "focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 focus-visible:outline-none",
-                                shouldAutoContinue
-                                    ? "bg-amber-100 text-amber-800 hover:bg-amber-200 dark:bg-amber-900/30 dark:text-amber-400 dark:hover:bg-amber-900/50"
-                                    : "bg-gray-100 text-gray-600 hover:bg-gray-200 hover:text-gray-700 dark:bg-gray-800 dark:text-gray-400 dark:hover:bg-gray-700 dark:hover:text-gray-300",
+            <div className={cn("w-full px-3 pb-3", className)}>
+                <div className={COMPOSER_TRAY}>
+                    {isStreaming && (
+                        <div className="flex items-center gap-2.5 ps-3 pe-2 pt-0.5 pb-2">
+                            <span aria-hidden="true" className="bg-foreground size-2 shrink-0 rounded-full" />
+                            <span className="min-w-0 flex-1 truncate text-sm font-medium">{t`Replying`}</span>
+                            {onStop && (
+                                <button
+                                    // Not `disabled`: that would drop focus from the control while it waits for its answer.
+                                    aria-disabled={isStopping}
+                                    className={cn(
+                                        buttonVariants({ size: "sm", variant: "outline" }),
+                                        "bg-surface-panel h-8 rounded-full px-3.5 aria-disabled:cursor-default aria-disabled:opacity-50",
+                                    )}
+                                    onClick={() => {
+                                        if (!isStopping) {
+                                            onStop();
+                                        }
+                                    }}
+                                    type="button"
+                                >
+                                    {t`Stop`}
+                                </button>
                             )}
-                            disabled={isDisabled}
-                            onClick={() => onAutoContinueChange?.(!shouldAutoContinue)}
-                            type="button"
-                        >
-                            <Zap aria-hidden="true" className={cn("size-3.5", shouldAutoContinue && "fill-current")} />
-                            {t`Deep Work`}
-                        </button>
-                        {shouldAutoContinue && <span className="text-[11px] text-amber-800 dark:text-amber-400">{t`Up to 25 iterations`}</span>}
-                    </div>
-                )}
-
-                <div
-                    className={cn(
-                        "flex items-end gap-2 rounded-2xl border bg-white px-3 py-2",
-                        "border-gray-200 dark:border-gray-700 dark:bg-gray-900",
-                        "focus-within:border-blue-400 focus-within:ring-2 focus-within:ring-blue-400/20",
-                        "transition-all",
+                        </div>
                     )}
-                >
-                    <textarea
-                        aria-label={t`Message input`}
-                        className={cn(
-                            "flex-1 resize-none bg-transparent text-sm text-gray-900 dark:text-gray-50",
-                            "placeholder:text-gray-400 dark:placeholder:text-gray-500",
-                            "focus:outline-none",
-                            "max-h-[200px] min-h-[36px]",
-                            "scrollbar-thin scrollbar-thumb-gray-300 dark:scrollbar-thumb-gray-600",
-                            "disabled:cursor-not-allowed disabled:opacity-50",
-                            "py-1 leading-6",
-                        )}
-                        disabled={isDisabled}
-                        onChange={(event) => setText(event.target.value)}
-                        onKeyDown={handleKeyDown}
-                        placeholder={placeholder ?? t`Message...`}
-                        ref={textareaRef}
-                        rows={1}
-                        spellCheck
-                        value={text}
-                    />
 
-                    <button
-                        aria-label={isStreaming ? t`Generating response` : t`Send message`}
-                        className={cn(
-                            "flex size-8 shrink-0 items-center justify-center rounded-xl transition-colors",
-                            canSend
-                                ? "bg-blue-600 text-white hover:bg-blue-700 active:bg-blue-800"
-                                : "bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-400",
-                            "focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 focus-visible:outline-none",
-                            "disabled:cursor-not-allowed",
-                        )}
-                        disabled={!canSend}
-                        onClick={handleSend}
-                        type="button"
-                    >
-                        {isStreaming ? <Loader2 aria-hidden="true" className="size-4 animate-spin" /> : <Send aria-hidden="true" className="size-4" />}
-                    </button>
+                    <div className={COMPOSER_CARD}>
+                        {cardSlot}
+                        <div className="flex items-end gap-2 px-3 pt-1 pb-2.5">
+                            <textarea
+                                aria-label={t`Message input`}
+                                className={cn(
+                                    "text-foreground placeholder:text-muted-foreground flex-1 resize-none bg-transparent text-[15px] focus:outline-none",
+                                    "max-h-[200px] min-h-[56px] px-1 py-2 leading-6",
+                                    "disabled:cursor-not-allowed disabled:opacity-50",
+                                )}
+                                disabled={disabled}
+                                onChange={(event) => setText(event.target.value)}
+                                onKeyDown={handleKeyDown}
+                                placeholder={placeholder ?? t`Message...`}
+                                ref={textareaRef}
+                                rows={1}
+                                spellCheck
+                                value={text}
+                            />
+
+                            <button
+                                aria-label={t`Send message`}
+                                className={cn(
+                                    "bg-primary text-primary-label hover:bg-primary-hover flex size-9 shrink-0 items-center justify-center rounded-full transition-colors",
+                                    "focus-visible:outline-ring focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid",
+                                    "disabled:cursor-not-allowed disabled:opacity-30",
+                                )}
+                                disabled={!canSend}
+                                onClick={handleSend}
+                                type="button"
+                            >
+                                <ArrowUp aria-hidden="true" className="size-4" />
+                            </button>
+                        </div>
+                    </div>
+
+                    {strip && <div className={COMPOSER_STRIP}>{strip}</div>}
                 </div>
-
-                <p className="mt-1.5 text-center text-[11px] text-gray-600 dark:text-gray-400">{t`Press Enter to send, Shift+Enter for new line`}</p>
             </div>
         );
     },

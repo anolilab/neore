@@ -86,7 +86,7 @@ describe("the owner's default for new chats is set only from their own live sess
             harness
                 .withIdentity({ sessionId: "ended-session", userId: OWNER })
                 .mutation(updateUserSettings as never, { defaultPermissionMode: "full" } as never),
-        ).rejects.toThrow();
+        ).rejects.toMatchObject({ code: "FORBIDDEN", message: "The default permission mode cannot be changed from an impersonated or grant session" });
 
         expect(await storedDefault()).toBeUndefined();
     });
@@ -96,7 +96,7 @@ describe("the owner's default for new chats is set only from their own live sess
 
         await expect(
             harness.withIdentity({ sessionId, userId: OWNER }).mutation(updateUserSettings as never, { defaultPermissionMode: "full" } as never),
-        ).rejects.toThrow();
+        ).rejects.toMatchObject({ code: "FORBIDDEN", message: "The default permission mode cannot be changed from an impersonated or grant session" });
 
         expect(await storedDefault()).toBeUndefined();
     });
@@ -106,7 +106,7 @@ describe("the owner's default for new chats is set only from their own live sess
 
         await expect(
             harness.withIdentity({ sessionId, userId: OWNER }).mutation(updateUserSettings as never, { defaultPermissionMode: "full" } as never),
-        ).rejects.toThrow();
+        ).rejects.toMatchObject({ code: "FORBIDDEN", message: "The default permission mode cannot be changed from an impersonated or grant session" });
 
         expect(await storedDefault()).toBeUndefined();
     });
@@ -118,7 +118,7 @@ describe("the owner's default for new chats is set only from their own live sess
 
         await expect(
             harness.withIdentity({ sessionId, userId: OWNER }).mutation(updateUserSettings as never, { defaultPermissionMode: "full" } as never),
-        ).rejects.toThrow();
+        ).rejects.toMatchObject({ code: "FORBIDDEN", message: "The default permission mode cannot be changed from an impersonated or grant session" });
 
         expect(await storedDefault()).toBeUndefined();
     });
@@ -128,7 +128,7 @@ describe("the owner's default for new chats is set only from their own live sess
             harness
                 .withIdentity({ grantSessionId: "grant-1", userId: OWNER })
                 .mutation(updateUserSettings as never, { defaultPermissionMode: "full" } as never),
-        ).rejects.toThrow();
+        ).rejects.toMatchObject({ code: "FORBIDDEN", message: "The default permission mode cannot be changed from an impersonated or grant session" });
 
         expect(await storedDefault()).toBeUndefined();
     });
@@ -136,7 +136,7 @@ describe("the owner's default for new chats is set only from their own live sess
     it("a grant session cannot turn merged-chat archiving on, since that would archive the owner's chats", async () => {
         await expect(
             harness.withIdentity({ grantSessionId: "grant-1", userId: OWNER }).mutation(updateUserSettings as never, { autoArchiveMergedChats: true } as never),
-        ).rejects.toThrow();
+        ).rejects.toMatchObject({ code: "FORBIDDEN", message: "Merged-chat archiving cannot be turned on from an impersonated or grant session" });
 
         const row = await harness.run(
             async (ctx: any) =>

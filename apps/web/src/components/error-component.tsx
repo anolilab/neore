@@ -31,7 +31,7 @@ const ErrorComponent = ({ error }: { error: unknown }) => {
             <div className="mt-8 flex flex-wrap gap-3">
                 <Button
                     onClick={() => {
-                        router.invalidate();
+                        void router.invalidate();
                     }}
                     size="xl"
                 >

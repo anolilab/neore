@@ -35,6 +35,7 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import path from "node:path";
 
+import { guarded } from "../../guarded";
 import type { EvalTask } from "./tasks";
 
 /** Tokens the scripted model reports per call: the first call reads `PROMPT_TOKENS_BASE`, each later one `PROMPT_TOKENS_STEP` more. A test works the cost out from these. */
@@ -484,13 +485,11 @@ export const startScriptedModel = async (options: ScriptedModelOptions = {}): Pr
         }
     };
 
-    const server: Server = createServer(async (request, response) => {
-        try {
-            await handle(request, response);
-        } catch {
+    const server: Server = createServer(
+        guarded(handle, (_error, _request, response) => {
             response.destroy();
-        }
-    });
+        }),
+    );
 
     await new Promise<void>((resolve) => {
         server.listen(0, "127.0.0.1", resolve);

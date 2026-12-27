@@ -71,10 +71,17 @@ export const createVoiceNoteSession = ({
 
         update({ phase: "finishing" });
 
-        const note = await recorder.finish();
+        try {
+            const note = await recorder.finish();
 
-        if (!isCancelled) {
-            onRecorded(note, end);
+            if (!isCancelled) {
+                onRecorded(note, end);
+            }
+        } catch (error) {
+            // The bar would stay on "finishing" for good.
+            if (!isCancelled) {
+                update({ failure: failureOf(error), phase: "failed" });
+            }
         }
     };
 
@@ -84,7 +91,9 @@ export const createVoiceNoteSession = ({
                 audioContext,
                 lang,
                 onProgress: (level, seconds) => update({ levels: [...state.levels, level].slice(-LEVELS_SHOWN), seconds }),
-                onStopped: finish,
+                onStopped: (reason) => {
+                    void finish(reason);
+                },
             });
         } catch (error) {
             if (!isCancelled) {

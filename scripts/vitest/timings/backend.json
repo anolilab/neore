@@ -366,7 +366,6 @@
     "lunora/lib/job-once.test.ts": 1118,
     "lunora/lib/job-queue.test.ts": 3116,
     "lunora/lib/json-limit.test.ts": 262,
-    "lunora/lib/local-jurisdiction.test.ts": 59,
     "lunora/lib/message-file-links.guard.test.ts": 2256,
     "lunora/lib/patch-undefined.guard.test.ts": 10828,
     "lunora/lib/rate-limiter.anonymous.test.ts": 3148,

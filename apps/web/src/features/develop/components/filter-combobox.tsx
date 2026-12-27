@@ -103,7 +103,7 @@ const FilterCombobox = ({
                 />
                 <ComboboxPopup aria-label={label}>
                     <ComboboxEmpty>{emptyText}</ComboboxEmpty>
-                    <ComboboxList>
+                    <ComboboxList aria-label={label}>
                         {(item: string) => (
                             <ComboboxItem key={item} value={item}>
                                 <span className="truncate">{describe(item)}</span>

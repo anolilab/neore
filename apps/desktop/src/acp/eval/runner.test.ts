@@ -294,6 +294,30 @@ describe("a check that cannot run is this machine's failure, not the agent's", (
         expect(left(task)).toEqual([]);
     });
 
+    it("records a check that exits 6 (its container did not see the working copy) as unjudged too", async () => {
+        const task = taskWithCheck("check.mjs", "process.exit(6);\n");
+        const records = await runEval({ arms: quiet, budget: { maxRuns: 10 }, requireCost: true, runs: 1, tasks: [task] });
+
+        expect(records[0].checkError).toContain("did not see the working copy");
+        expect(records[0].success).toBe(false);
+        expect(ran(records[0])).toBe(false);
+        expect(toSamples(records)).toEqual([]);
+    });
+
+    it("keeps the line in which a passing check says what the pass rests on", async () => {
+        const task = taskWithCheck(
+            "check.mjs",
+            [
+                'console.log("real check: 57 tests passed, 57 named by the task, all of them among them");',
+                'console.log("EVAL-CHECK-PASSED " + process.env.EVAL_NONCE);',
+            ].join("\n"),
+        );
+        const records = await runEval({ arms: quiet, budget: { maxRuns: 10 }, requireCost: true, runs: 1, tasks: [task] });
+
+        expect(records[0].success).toBe(true);
+        expect(records[0].detail).toBe("real check: 57 tests passed, 57 named by the task, all of them among them");
+    });
+
     it("records a check that cannot even be started the same way, and does not lose the run that finished", async () => {
         const task = taskWithCheck("check.unknown", "");
         const records = await runEval({ arms: quiet, budget: { maxRuns: 10 }, requireCost: true, runs: 1, tasks: [task] });

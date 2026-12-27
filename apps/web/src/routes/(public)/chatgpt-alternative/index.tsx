@@ -1,7 +1,8 @@
 import { msg } from "@lingui/core/macro";
 import { createFileRoute } from "@tanstack/react-router";
 
-import SwitchPage, { SWITCH_QUESTIONS } from "@/features/marketing/search-pages/switch-page";
+import SwitchPage from "@/features/marketing/search-pages/switch-page";
+import { SWITCH_QUESTIONS } from "@/features/marketing/search-pages/switch-questions";
 import env from "@/lib/env";
 import { localizedPage } from "@/lib/localized-page";
 import { questionsLd, seo } from "@/lib/seo";

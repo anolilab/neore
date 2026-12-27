@@ -199,7 +199,7 @@ const ComposerPromptSearch = ({ onClose, onPick }: ComposerPromptSearchProps) =>
 
                 if (picked) {
                     event.preventDefault();
-                    pick(picked);
+                    void pick(picked);
                 }
 
                 break;

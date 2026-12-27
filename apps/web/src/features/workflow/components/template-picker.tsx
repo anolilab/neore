@@ -85,7 +85,7 @@ const TemplatePicker = ({ onTemplateSelect }: TemplatePickerProps) => {
         setIsOpen(false);
         // Give React Flow one frame to process the new nodes before fitting
         requestAnimationFrame(() => {
-            fitView({ duration: 400, padding: 0.15 });
+            void fitView({ duration: 400, padding: 0.15 });
         });
         onTemplateSelect?.(template);
     };

@@ -63,7 +63,7 @@ const SessionsCard = ({ className, classNames }: SessionsCardProperties) => {
     const handleRevokeSession = async (sessionToken: string) => {
         try {
             await revokeSession({ token: sessionToken });
-            refetch?.();
+            void refetch?.();
         } catch {
             toast({
                 message: t`Failed to revoke session`,

@@ -47,7 +47,7 @@ const PasskeyButton = ({ classNames, isSubmitting, redirectTo, setIsSubmitting }
 
                 setIsSubmitting?.(false);
             } else {
-                onSuccess();
+                void onSuccess();
             }
         } catch (error) {
             toast({

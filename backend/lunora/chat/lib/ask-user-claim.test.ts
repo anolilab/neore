@@ -266,17 +266,22 @@ describe("multi-question askUser", () => {
     });
 
     it("refuses a malformed list without claiming", async () => {
-        const refuse = async (answers: { note?: string; selected: string[] }[]) => await expect(claimReply({ answers, kind: "answers" })).rejects.toThrow();
+        const refuse = async (answers: { note?: string; selected: string[] }[], message: string) =>
+            await expect(claimReply({ answers, kind: "answers" })).rejects.toMatchObject({ code: "BAD_REQUEST", message });
 
-        await refuse([{ selected: ["Blue"] }]);
-        await refuse([{ selected: ["Green"] }, { selected: ["Gloss"] }]);
-        await refuse([{ selected: ["Red", "Blue"] }, { selected: ["Gloss"] }]);
-        await refuse([{ selected: ["Blue", "Blue"] }, { selected: ["Gloss"] }]);
+        await refuse([{ selected: ["Blue"] }], "Answer every question");
+        await refuse([{ selected: ["Green"] }, { selected: ["Gloss"] }], "A selected choice is not one of the question's choices");
+        await refuse([{ selected: ["Red", "Blue"] }, { selected: ["Gloss"] }], "This question takes one choice");
+        await refuse([{ selected: ["Blue", "Blue"] }, { selected: ["Gloss"] }], "A selected choice is not one of the question's choices");
         expect(await statuses()).toStrictEqual(["pending"]);
     });
 
     it("refuses an empty single-choice question, even when the other one is multi-select", async () => {
-        const refuse = async (answers: { note?: string; selected: string[] }[]) => await expect(claimReply({ answers, kind: "answers" })).rejects.toThrow();
+        const refuse = async (answers: { note?: string; selected: string[] }[]) =>
+            await expect(claimReply({ answers, kind: "answers" })).rejects.toMatchObject({
+                code: "BAD_REQUEST",
+                message: "Answer every question with a choice or a note",
+            });
 
         await refuse([{ note: "  ", selected: [] }, { selected: ["Gloss"] }]);
         await refuse([{ selected: [] }, { selected: [] }]);
@@ -297,7 +302,10 @@ describe("multi-question askUser", () => {
     });
 
     it("takes a list only: a text answer is refused, a dismissal closes the whole card", async () => {
-        await expect(claimReply({ answer: "Blue", kind: "answer" })).rejects.toThrow();
+        await expect(claimReply({ answer: "Blue", kind: "answer" })).rejects.toMatchObject({
+            code: "BAD_REQUEST",
+            message: "These questions take a list of answers",
+        });
         expect(await statuses()).toStrictEqual(["pending"]);
         expect(await claimReply({ kind: "dismiss" })).toMatchObject({ kind: "claimed" });
         expect(await statuses()).toStrictEqual(["denied"]);
@@ -306,7 +314,10 @@ describe("multi-question askUser", () => {
 
 describe("single-question askUser", () => {
     it("is unchanged: text in, text out, and a list is refused", async () => {
-        await expect(claimReply({ answers: [{ selected: ["Blue"] }], kind: "answers" })).rejects.toThrow();
+        await expect(claimReply({ answers: [{ selected: ["Blue"] }], kind: "answers" })).rejects.toMatchObject({
+            code: "BAD_REQUEST",
+            message: "This question takes a text answer",
+        });
         expect(await statuses()).toStrictEqual(["pending"]);
         expect(await reply("Blue")).toMatchObject({ answer: "Blue", kind: "claimed" });
         expect(await statuses()).toStrictEqual(["approved"]);

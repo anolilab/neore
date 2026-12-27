@@ -31,6 +31,15 @@ describe(attachmentContentType, () => {
         [{ name: "data.jsonl", type: "video/mp4" }, "video/mp4"],
         [{ name: "data.csv", type: "application/vnd.ms-excel" }, "text/plain"],
         [{ name: "data.tsv", type: "application/vnd.ms-excel" }, "text/plain"],
+        [{ name: "a.odt", type: "" }, "application/vnd.oasis.opendocument.text"],
+        [{ name: "a.ods", type: "" }, "application/vnd.oasis.opendocument.spreadsheet"],
+        [{ name: "a.odp", type: "application/octet-stream" }, "application/vnd.oasis.opendocument.presentation"],
+        [{ name: "a.rtf", type: "" }, "application/rtf"],
+        [{ name: "a.epub", type: "" }, "application/epub+zip"],
+        [{ name: "a.doc", type: "" }, "application/msword"],
+        [{ name: "a.XLSX", type: "" }, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"],
+        [{ name: "a.pptx", type: "" }, "application/vnd.openxmlformats-officedocument.presentationml.presentation"],
+        [{ name: "a.odt", type: "application/vnd.oasis.opendocument.text" }, "application/vnd.oasis.opendocument.text"],
         [{ name: "noextension", type: "" }, "application/octet-stream"],
     ])("%o is uploaded as %s", (file, expected) => {
         expect(attachmentContentType(file)).toBe(expected);

@@ -21,10 +21,12 @@ import { testTimeoutOverride, unrestoredStub } from "./test-rules.mjs";
 import { sliceSplitsPair } from "./text-rules.mjs";
 import {
     enterWithoutCompositionCheck,
+    formValidatorReturnsResult,
     leadingImportantModifier,
     liveRegionMountedWithItsMessage,
     numberShownWithToFixed,
     smallIconButtonWithoutCoarseArea,
+    translateTemplateFromArgument,
 } from "./web-rules.mjs";
 
 /** Every rule of this repository. A new one needs a case in `rules.test.mjs`; `check.mjs --update` records what it finds today. */
@@ -43,6 +45,7 @@ export default [
     // Components and routes load through the query client, which has its own retries and limits.
     fetchWithoutDeadline((path) => isSource(path) && !/\.tsx$|(?:^|\/)(?:client|components|e2e|features|pages|routes|scripts|tools)\//u.test(path)),
     fireEventForInput,
+    formValidatorReturnsResult,
     hostMatchedAsText,
     leadingImportantModifier,
     liveRegionMountedWithItsMessage,
@@ -59,6 +62,7 @@ export default [
     sliceSplitsPair,
     smallIconButtonWithoutCoarseArea,
     testTimeoutOverride,
+    translateTemplateFromArgument,
     unlistedClaimScope,
     unmaskedToken,
     unpinnedBaseImage,

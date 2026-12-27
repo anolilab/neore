@@ -689,7 +689,7 @@ const MediaGalleryView: FC<MediaGalleryViewProps> = ({ className, composerActive
                             <Button
                                 disabled={!selectedItem?.prompt || originalPromptHasSecret || runBusy}
                                 onClick={() => {
-                                    handleRun(selectedItem?.prompt ?? "");
+                                    void handleRun(selectedItem?.prompt ?? "");
                                 }}
                                 variant="outline"
                             >
@@ -699,7 +699,7 @@ const MediaGalleryView: FC<MediaGalleryViewProps> = ({ className, composerActive
                             <Button
                                 disabled={!newPrompt.trim() || newPrompt.length > MAX_PROMPT_CHARS || editedPromptHasSecret || runBusy}
                                 onClick={() => {
-                                    handleRun(newPrompt);
+                                    void handleRun(newPrompt);
                                 }}
                             >
                                 {t`Edit and run`}

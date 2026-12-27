@@ -25,8 +25,8 @@ const meta: Meta<typeof ThreadList> = {
     args: { onCreateThread: fn(), onSelect: fn(), selectedId: "t2", threads: THREADS },
     component: ThreadList,
     decorators: [
-        (Story) => (
-            <div className="h-[28rem] w-72 rounded-lg border">
+        (Story, { parameters }) => (
+            <div className={parameters.phone ? "h-[640px] w-[360px] border" : "h-[28rem] w-72 rounded-lg border"}>
                 <Story />
             </div>
         ),
@@ -41,14 +41,25 @@ type Story = StoryObj<typeof meta>;
 export const Default: Story = {
     play: async ({ args, canvas }) => {
         await expect(canvas.getByText("Today")).toBeVisible();
+        await expect(canvas.getByRole("heading", { name: "Pinned" })).toBeVisible();
         await userEvent.click(canvas.getByRole("button", { name: /Draft the launch announcement/u }));
         await expect(args.onSelect).toHaveBeenCalledWith("t3");
     },
 };
 
+/** The list at the side panel's width: pinned first, the time at the right edge, New chat as the primary row. */
+export const Panel: Story = {
+    args: { threads: [...THREADS, thread("t5", "Rust lifetimes, explained", 3 * DAY), thread("t6", "Pricing page copy", 4 * DAY)] },
+    parameters: { layout: "fullscreen", phone: true },
+    play: async ({ canvas }) => {
+        await expect(canvas.getByRole("heading", { name: "Last 7 days" })).toBeVisible();
+        await expect(canvas.getByRole("button", { name: "New chat" })).toBeVisible();
+    },
+};
+
 export const NewChat: Story = {
     play: async ({ args, canvas }) => {
-        await userEvent.click(canvas.getByRole("button", { name: "New Chat" }));
+        await userEvent.click(canvas.getByRole("button", { name: "New chat" }));
         await expect(args.onCreateThread).toHaveBeenCalledOnce();
     },
 };

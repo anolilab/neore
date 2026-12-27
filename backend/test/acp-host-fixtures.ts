@@ -1,9 +1,12 @@
+/* eslint-disable unicorn/no-await-expression-member -- reads a function off a module, or a field off a row, just awaited */
 /**
  * Fixtures for suites that need a paired computer with an open coding-agent session and a turn waiting on a permission request
  * (`acp/remote.test.ts`, `notifications/phone-host-permission.test.ts`). The suite owns the harness and the owner, so it passes
  * them in as getters; the modules under test are imported on first use, after the suite's own `vi.mock` and `vi.stubEnv` calls.
  */
 import type { lunoraTest } from "@lunora/testing";
+
+import { MIN_WORKTREE_PROTOCOL } from "../lunora/devices/lib/constants";
 
 export type Harness = ReturnType<typeof lunoraTest>;
 export type Row = Record<string, any>;
@@ -47,11 +50,11 @@ export const hostFixtures = (suite: { harness: () => Harness; ownerId: () => str
         });
 
     /** A paired, online device that offers the (agent, folder) pair. */
-    const pairedDevice = async (userId: string, offers: unknown[] = [OFFER]): Promise<Device> => {
+    const pairedDevice = async (userId: string, offers: unknown[] = [OFFER], extra: Row = {}): Promise<Device> => {
         const devices = await import("../lunora/devices/functions");
         const { deviceId, secret } = (await as(userId).mutation(devices.registerDevice as never, { name: "Laptop", platform: "linux" } as never)) as Device;
 
-        await as(userId).mutation(devices.updateDeviceManifest as never, (await manifest(deviceId, secret, { acpOffers: offers })) as never);
+        await as(userId).mutation(devices.updateDeviceManifest as never, (await manifest(deviceId, secret, { acpOffers: offers, ...extra })) as never);
 
         return { deviceId, secret };
     };
@@ -105,4 +108,96 @@ export const hostFixtures = (suite: { harness: () => Harness; ownerId: () => str
         });
 
     return { addRequest, as, insertUser, manifest, openSession, pairedDevice, rows, run, sendText, streamOf };
+};
+
+export const CLAUDE = OFFER;
+export const CODEX = { agentKey: "codex", agentLabel: "Codex", folderId: "f1", folderLabel: "neore" };
+
+/** On top of {@link hostFixtures}: a chat with history on such a computer, and what its sessions, starts and sends come to (`session-reopen.test.ts`, `session-resume.test.ts`). */
+export const hostChatFixtures = (suite: { ownerId: () => string }, fixtures: ReturnType<typeof hostFixtures>) => {
+    /** A paired, online computer that offers both agents and reports the worktree protocol. */
+    const pairedDevice = async (): Promise<Device> => await fixtures.pairedDevice(suite.ownerId(), [CLAUDE, CODEX], { protocol: MIN_WORKTREE_PROTOCOL });
+
+    const addTurn = async (threadId: string, order: number, role: "assistant" | "user", text: string, parentMessageId?: string) =>
+        await fixtures.run(
+            async (ctx) =>
+                await ctx.db.insert("messages", {
+                    message: role === "user" ? { content: text, role } : { content: [{ text, type: "text" as const }], role },
+                    order,
+                    ...(parentMessageId !== undefined && { parentMessageId }),
+                    status: "success",
+                    stepOrder: role === "user" ? 0 : 1,
+                    text,
+                    threadId,
+                    tool: false,
+                    userId: suite.ownerId(),
+                }),
+        );
+
+    /** A host thread whose agent is open and idle, with two turns of history. */
+    const hostThread = async (device: Device): Promise<string> => {
+        const result = await fixtures.run(
+            async (ctx) =>
+                await ctx.runMutation((await import("../lunora/acp/ingest")).applyHostEvents, {
+                    deviceId: device.deviceId,
+                    events: [{ ...CLAUDE, kind: "session_open" }],
+                    sessionId: "host-s1",
+                }),
+        );
+        const threadId = result.threadId as string;
+
+        // Linked as a chat's rows are, with the thread's leaf on the last, so a divider follows it and the path reaches the first prompt.
+        let parent: string | undefined;
+
+        for (let order = 0; order < 2; order += 1) {
+            parent = (await addTurn(threadId, order, "user", `question ${String(order)}`, parent)) as string;
+            parent = (await addTurn(threadId, order, "assistant", `answer ${String(order)}`, parent)) as string;
+        }
+
+        await fixtures.run(async (ctx) => await ctx.db.patch("threads", threadId as never, { activeLeafMessageId: parent as never }));
+
+        return threadId;
+    };
+
+    const sessionsOf = async (threadId: string): Promise<Row[]> =>
+        (await fixtures.rows("acpSessions", { threadId })).toSorted((a, b) => a._creationTime - b._creationTime);
+
+    const newest = async (threadId: string): Promise<Row> => (await sessionsOf(threadId)).at(-1) as Row;
+
+    const startCalls = async (): Promise<Row[]> =>
+        (await fixtures.rows("deviceCalls", { toolName: "acp_start" })).toSorted((a, b) => a._creationTime - b._creationTime);
+
+    const acpSends = async (): Promise<Row[]> =>
+        (await fixtures.rows("deviceCalls", { toolName: "acp_send" })).toSorted((a, b) => a._creationTime - b._creationTime);
+
+    const sendOutcome = async (threadId: string, text = "carry on", requestId = crypto.randomUUID(), extra: Row = {}) =>
+        (
+            await fixtures.run(
+                async (ctx) =>
+                    await ctx.runMutation((await import("../lunora/acp/send")).sendToHost, {
+                        plan: "free",
+                        requestId,
+                        text,
+                        threadId,
+                        userId: suite.ownerId(),
+                        ...extra,
+                    }),
+            )
+        ).outcome as string;
+
+    const readSession = async (threadId: string) =>
+        (await fixtures.as(suite.ownerId()).query((await import("../lunora/acp/functions")).getHostSession as never, { threadId } as never)) as Row | null;
+
+    const post = async (device: Device, hostSessionId: string, events: Row[], extra: Row = {}) =>
+        await fixtures.run(
+            async (ctx) =>
+                await ctx.runMutation((await import("../lunora/acp/ingest")).applyHostEvents, {
+                    deviceId: device.deviceId,
+                    events,
+                    sessionId: hostSessionId,
+                    ...extra,
+                }),
+        );
+
+    return { acpSends, addTurn, hostThread, newest, pairedDevice, post, readSession, sendOutcome, sessionsOf, startCalls };
 };

@@ -4,7 +4,7 @@ import type { WorktreeKeeps } from "./worktree-keeps";
 import type { WorktreeLocks } from "./worktree-locks";
 import { worktreeKey } from "./worktree-locks";
 import type { RegistryCore, Removal, RemovalOutcome } from "./worktree-registry";
-import { keptMessage, registeredWorktree, removeRegistered } from "./worktree-registry";
+import { approvalOf, keptMessage, registeredWorktree, removeRegistered } from "./worktree-registry";
 import type { SaveRequest } from "./worktree-save";
 import { saveWork, WorktreeSaveRefused } from "./worktree-save";
 
@@ -149,9 +149,18 @@ export class WorktreeSweep {
 
     public constructor(private readonly options: SweepOptions) {}
 
-    /** What the window shows now. */
+    /**
+     * What the window shows now. Judged against the approvals as they are at this read, not as a pass found them: a row is listed only while its
+     * worktree is registered and an agent is approved for its folder, and is there again as soon as one is.
+     */
     public view(): CleanupView {
-        return { kept: Array.from(this.keptNow.values(), (item) => item), unlinked: Array.from(this.unlinkedNow.values(), (item) => item) };
+        const view = JSON.parse(this.options.core().acpView()) as AcpView;
+        const listed = (items: ReadonlyMap<string, CleanupItem>): CleanupItem[] =>
+            Array.from(items.values(), (item) => item).filter(
+                ({ folderId, id }) => registeredWorktree(view, folderId, id) !== undefined && approvalOf(view, folderId) !== undefined,
+            );
+
+        return { kept: listed(this.keptNow), unlinked: listed(this.unlinkedNow) };
     }
 
     /** Asks now, then every {@link CLEANUP_INTERVAL_MS}. Call `stop` when the app quits. */
@@ -322,16 +331,20 @@ export class WorktreeSweep {
         const worktrees = view.worktrees ?? [];
         const registered = new Set(worktrees.map((worktree) => worktreeKey(worktree.folderId, worktree.id)));
 
+        // A folder whose approval went with an agent's update keeps its worktrees registered, and the person's Keep with them. Until it is
+        // approved again nothing there is this app's to touch.
+        const approved = worktrees.filter((worktree) => approvalOf(view, worktree.folderId) !== undefined);
+
         await this.options.keeps.prune(registered);
         this.forgetGone(registered);
 
-        const answers = await this.ask([...new Set(worktrees.map((worktree) => worktree.id))]);
+        const answers = await this.ask([...new Set(approved.map((worktree) => worktree.id))]);
 
         if (answers === undefined) {
             return;
         }
 
-        for (const worktree of worktrees) {
+        for (const worktree of approved) {
             // eslint-disable-next-line no-await-in-loop -- one worktree at a time: each removal is a git run in a folder of the person's
             await this.consider(worktree, answers.get(worktree.id), now);
         }

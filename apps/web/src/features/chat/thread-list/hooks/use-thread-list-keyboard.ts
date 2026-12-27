@@ -54,7 +54,7 @@ interface UseThreadListKeyboardProps {
     handleSelectAll: () => void;
     isKeyboardNavigating: boolean;
     isSelectionMode: boolean;
-    navigate: (options: { from: string; params?: { threadId: string }; search?: any; to: string }) => void;
+    navigate: (options: { from: string; params?: { threadId: string }; search?: any; to: string }) => Promise<void> | void;
     onExitSelectionMode: () => void;
     selectedThreadIndex: number;
     setShowKeyboardHelp: (value: boolean | ((previous: boolean) => boolean)) => void;
@@ -229,7 +229,7 @@ const useThreadListKeyboard = ({
                 if (isCtrlOrCommand) {
                     event.preventDefault();
                     // Navigate to new thread
-                    navigate({ from: "/chat/$threadId", search: {}, to: "/chat" });
+                    void navigate({ from: "/chat/$threadId", search: {}, to: "/chat" });
                 }
 
                 break;

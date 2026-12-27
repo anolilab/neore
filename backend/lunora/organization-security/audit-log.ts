@@ -7,6 +7,7 @@ import { LunoraError, v } from "lunorash/server";
 import type { Doc } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
 import { getMemberByOrganizationAndUser } from "../auth/lib/better-auth-queries";
+import { requireTeamPlan } from "../billing/team-plan";
 import { DELETED_USER_MARKER } from "../gdpr/constants";
 import type { SessionUser } from "../lib/auth-types";
 import { authMutation, authQuery, rateLimit, refuseImpersonated } from "../lib/crpc";
@@ -29,6 +30,9 @@ const requireOwner = async (ctx: Pick<QueryCtx, "db"> & { user: SessionUser }): 
     if (!organization || member?.role !== "owner") {
         throw new LunoraError("FORBIDDEN", "Only organization owners can read the audit log");
     }
+
+    // After the role: a member who may not read learns nothing of the plan. Reading and exporting need Team; recording never does (`audit-record.ts`).
+    await requireTeamPlan(ctx, organization.id);
 
     return organization.id;
 };

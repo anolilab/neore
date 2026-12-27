@@ -4,7 +4,7 @@ import { expect, userEvent, within } from "storybook/test";
 
 import DownloadPage from "@/features/download/components/download-page";
 import CodingAgentsPage from "@/features/marketing/coding-agents/coding-agents-page";
-import GatewayLandingPage from "@/features/marketing/components/gateway-landing-page";
+import DevelopersPage from "@/features/marketing/components/developers-page";
 import ModelDetailPage from "@/features/marketing/components/model-detail-page";
 import ModelsPage from "@/features/marketing/components/models-page";
 import TutorialsPage from "@/features/marketing/components/tutorials-page";
@@ -124,7 +124,7 @@ export const Pricing: Story = {
 export const Tutorials: Story = {
     args: at(TutorialsPage, "/tutorials"),
     play: async ({ canvas }) => {
-        await expect(await canvas.findByRole("link", { name: "Deep Work mode" }, PAGE_WAIT)).toHaveAttribute("href", "/docs/chat#deep-work-mode-auto-continue");
+        await expect(await canvas.findByRole("link", { name: "Run until done" }, PAGE_WAIT)).toHaveAttribute("href", "/docs/chat#run-until-done-goals");
     },
 };
 
@@ -135,14 +135,11 @@ export const Download: Story = {
     },
 };
 
-export const Gateway: Story = {
-    args: at(GatewayLandingPage, "/gateway"),
+export const Developers: Story = {
+    args: at(DevelopersPage, "/developers"),
     play: async ({ canvas }) => {
-        const pricing = within(await canvas.findByRole("region", { name: "Pay for what you use" }, PAGE_WAIT));
-
-        await expect(pricing.getByText(/\$29/u)).toBeVisible();
-        await userEvent.click(pricing.getByRole("button", { name: "Monthly" }));
-        await expect(pricing.getByText(/\$39/u)).toBeVisible();
+        await expect(await canvas.findByRole("heading", { level: 1, name: "Neore in your own code" }, PAGE_WAIT)).toBeVisible();
+        await expect(canvas.getByRole("link", { name: "Read the docs" })).toHaveAttribute("href", "/docs/api");
     },
 };
 

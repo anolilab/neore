@@ -250,8 +250,14 @@ describe("a draft lives on the server", () => {
     });
 
     it("refuses lines, commits and text that are not any", async () => {
-        for (const bad of [{ line: 0 }, { line: 1.5 }, { line: 5, startLine: 5 }, { commitId: "main" }, { body: "  " }]) {
-            await expect(save(A, bad)).rejects.toThrow();
+        for (const [bad, message] of [
+            [{ line: 0 }, "Not a line of the diff"],
+            [{ line: 1.5 }, "Not a line of the diff"],
+            [{ line: 5, startLine: 5 }, "Not a line of the diff"],
+            [{ commitId: "main" }, "Not a commit id"],
+            [{ body: "  " }, "A comment needs a file and some text"],
+        ] as const) {
+            await expect(save(A, bad)).rejects.toMatchObject({ code: "BAD_REQUEST", message });
         }
 
         expect(await rows()).toEqual([]);
@@ -342,7 +348,10 @@ describe("a draft lives on the server", () => {
 
         const ids = Array.from({ length: MAX_DRAFT_COMMENTS + 1 }, (_, index) => `c${index}`);
 
-        await expect(as(A).mutation(discardReviewDraft as never, { ...PULL, commentIds: ids, confirmedBy: A } as never)).rejects.toThrow();
+        await expect(as(A).mutation(discardReviewDraft as never, { ...PULL, commentIds: ids, confirmedBy: A } as never)).rejects.toMatchObject({
+            code: "VALIDATION_ERROR",
+            message: expect.stringContaining("args.commentIds"),
+        });
         expect(await read(A)).not.toBeNull();
         expect(await as(A).mutation(discardReviewDraft as never, { ...PULL, commentIds: [...(await idsOf(A))], confirmedBy: A } as never)).toEqual({
             status: "ok",

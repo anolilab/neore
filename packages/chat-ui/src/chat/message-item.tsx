@@ -22,6 +22,8 @@ interface MessageItemProps {
     isStreaming?: boolean;
     maxWidth?: string;
     message: ChatMessage;
+    /** What to call the model under a reply, when the caller knows its name; otherwise the id shows. */
+    modelName?: string;
     onBranch?: () => void;
     onCopy?: () => void;
     onPin?: () => void;
@@ -74,7 +76,7 @@ const CopyButton = ({ onCopy }: CopyButtonProps) => {
 
     return (
         <MessageAction aria-label={t`Copy message`} onClick={handleCopy} tooltip={t`Copy`}>
-            {copied ? <Check aria-hidden="true" className="size-3.5 text-green-500" /> : <Copy aria-hidden="true" className="size-3.5" />}
+            {copied ? <Check aria-hidden="true" className="text-success-foreground size-3.5" /> : <Copy aria-hidden="true" className="size-3.5" />}
         </MessageAction>
     );
 };
@@ -134,7 +136,7 @@ const UserMessage = ({ maxWidth, message, onBranch, onCopy, onPin }: Pick<Messag
                         <PageContextChip info={pageContext.info} key={pageContext.key} text={pageContext.text} />
                     ))}
                     {text && (
-                        <MessageContentWrapper className="rounded-2xl rounded-tr-sm bg-blue-600 px-4 py-2.5 text-sm text-white">
+                        <MessageContentWrapper className="border-border text-foreground group-[.is-user]:bg-surface-panel border text-sm group-[.is-user]:rounded-2xl group-[.is-user]:rounded-tr-sm group-[.is-user]:py-2.5">
                             <span className="whitespace-pre-wrap">{text}</span>
                         </MessageContentWrapper>
                     )}
@@ -163,11 +165,15 @@ const AssistantMessage = ({
     isStreaming,
     maxWidth,
     message,
+    modelName,
     onBranch,
     onCopy,
     onPin,
     onRegenerate,
-}: Pick<MessageItemProps, "message" | "isStreaming" | "isLast" | "maxWidth" | "components" | "onCopy" | "onPin" | "onRegenerate" | "onBranch">) => {
+}: Pick<
+    MessageItemProps,
+    "message" | "isStreaming" | "isLast" | "maxWidth" | "components" | "modelName" | "onCopy" | "onPin" | "onRegenerate" | "onBranch"
+>) => {
     const { t } = useLingui();
     const isCurrentlyStreaming = isStreaming && isLast;
     const hasUsage = !!message.usage && message.status !== "streaming" && message.status !== "pending";
@@ -209,7 +215,7 @@ const AssistantMessage = ({
 
                 {/* Stats bar */}
                 {hasUsage && (
-                    <div className="flex flex-wrap items-center gap-3 px-1 text-[11px] text-gray-600 dark:text-gray-400">
+                    <div className="text-muted-foreground flex flex-wrap items-center gap-3 px-1 text-[11px]">
                         {tokenRate && (
                             <span className="flex items-center gap-1">
                                 <Timer aria-hidden="true" className="size-3" />
@@ -223,16 +229,14 @@ const AssistantMessage = ({
                                 {ttft}
                             </span>
                         )}
-                        {message.model && <span className="rounded bg-gray-100 px-1.5 py-0.5 font-mono text-[10px] dark:bg-gray-800">{message.model}</span>}
+                        {message.model && <span className={modelName ? undefined : "font-mono"}>{modelName ?? message.model}</span>}
                     </div>
                 )}
 
                 {/* Model badge when no usage */}
                 {!hasUsage && message.model && (
-                    <div className="px-1">
-                        <span className="rounded bg-gray-100 px-1.5 py-0.5 font-mono text-[10px] text-gray-600 dark:bg-gray-800 dark:text-gray-400">
-                            {message.model}
-                        </span>
+                    <div className="text-muted-foreground px-1 text-[11px]">
+                        <span className={modelName ? undefined : "font-mono"}>{modelName ?? message.model}</span>
                     </div>
                 )}
             </div>
@@ -244,7 +248,7 @@ const AssistantMessage = ({
     );
 };
 
-const MessageItem = memo(({ components, isLast, isStreaming, maxWidth, message, onBranch, onCopy, onPin, onRegenerate }: MessageItemProps) => {
+const MessageItem = memo(({ components, isLast, isStreaming, maxWidth, message, modelName, onBranch, onCopy, onPin, onRegenerate }: MessageItemProps) => {
     if (message.role === "user") {
         return <UserMessage maxWidth={maxWidth} message={message} onBranch={onBranch} onCopy={onCopy} onPin={onPin} />;
     }
@@ -257,6 +261,7 @@ const MessageItem = memo(({ components, isLast, isStreaming, maxWidth, message, 
                 isStreaming={isStreaming ?? false}
                 maxWidth={maxWidth}
                 message={message}
+                modelName={modelName}
                 onBranch={onBranch}
                 onCopy={onCopy}
                 onPin={onPin}

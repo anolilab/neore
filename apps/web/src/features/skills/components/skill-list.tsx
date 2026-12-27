@@ -1,7 +1,6 @@
 import { useLingui } from "@lingui/react/macro";
 import { api } from "@neore/backend/api";
 import type { Doc, Id } from "@neore/backend/dataModel";
-import type { StoredRow } from "@neore/backend/stored-row";
 import { Button } from "@neore/ui/components/button";
 import ConfirmDialog from "@neore/ui/components/confirm-dialog";
 import { Input } from "@neore/ui/components/input";
@@ -32,7 +31,7 @@ import type { ListedSkill } from "./skill-item";
 import SkillItem from "./skill-item";
 
 /** A skill row as the backend sends it: an unset optional column is absent, never `null`. */
-type SavedSkill = StoredRow<Doc<"skills">>;
+type SavedSkill = Doc<"skills">;
 
 // Opened on demand; it pulls the SKILL.md parser and, for a .zip, JSZip.
 const SkillImportDialog = lazy(() => import("./skill-import-dialog"));

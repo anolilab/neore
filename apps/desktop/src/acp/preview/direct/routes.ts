@@ -10,6 +10,7 @@ import { ANSWER_MS, MAX_MESSAGE_BYTES } from "@neore/preview-wire/limits";
 import type { RawData } from "ws";
 import { WebSocket, WebSocketServer } from "ws";
 
+import { guarded } from "../../../guarded";
 import { bytesOf } from "../link";
 import type { Caller, OpenSocket } from "./caller";
 import type { Route } from "./door";
@@ -135,17 +136,30 @@ export const directRoute = (caller: Caller, there: string): Route => {
                         const waiting = { count: 0 };
 
                         state.local = local;
-                        local.on("message", async (data: RawData, isBinary) => {
-                            // No more of them until this one is on its way.
-                            waiting.count += 1;
-                            local.pause();
-                            await state.remote?.send(bytesOf(data), isBinary);
-                            waiting.count -= 1;
+                        local.on(
+                            "message",
+                            guarded(
+                                async (data: RawData, isBinary: boolean) => {
+                                    // No more of them until this one is on its way.
+                                    waiting.count += 1;
+                                    local.pause();
 
-                            if (waiting.count === 0) {
-                                local.resume();
-                            }
-                        });
+                                    try {
+                                        await state.remote?.send(bytesOf(data), isBinary);
+                                    } finally {
+                                        waiting.count -= 1;
+
+                                        if (waiting.count === 0) {
+                                            local.resume();
+                                        }
+                                    }
+                                },
+                                // The link broke under it: the page's socket ends with it, instead of staying paused.
+                                () => {
+                                    local.terminate();
+                                },
+                            ),
+                        );
                         local.on("close", (code, reason) => state.remote?.close(code, reason.toString()));
                         local.on("error", () => {});
                     });

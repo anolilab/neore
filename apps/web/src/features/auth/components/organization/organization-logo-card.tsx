@@ -119,7 +119,7 @@ const OrganizationLogoForm = ({ className, classNames, ...properties }: Organiza
                                 const file = e.target.files?.item(0);
 
                                 if (file) {
-                                    handleLogoChange(file);
+                                    void handleLogoChange(file);
                                 }
 
                                 e.target.value = "";

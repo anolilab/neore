@@ -75,6 +75,7 @@ describe("the single cron trigger", () => {
             sweepExpiredRateLimits: { everyMinutes: 60, kind: "interval" },
             sweepExpiredSharingEvents: { hourUTC: 5, kind: "daily", minuteUTC: 10 },
             sweepExpiredSnapshots: { everyMinutes: 30, kind: "interval" },
+            sweepExpiredVerifications: { everyMinutes: 60, kind: "interval" },
             sweepOrphanedEraseMarkers: { hourUTC: 4, kind: "daily", minuteUTC: 50 },
             sweepOrphanedOrganizationPolicies: { hourUTC: 4, kind: "daily", minuteUTC: 15 },
             sweepOrphanedOrganizationRepositories: { hourUTC: 4, kind: "daily", minuteUTC: 30 },
@@ -126,6 +127,7 @@ describe("claimDueCronJobs", () => {
             "sweepExpiredAuthRateLimits",
             "sweepExpiredRateLimits",
             "sweepExpiredSnapshots",
+            "sweepExpiredVerifications",
         ]);
         // 13:00: no six-hourly slot.
         expect(await claim(at("2026-09-23T13:00:05Z"))).not.toContain("cleanupExpiredExports");

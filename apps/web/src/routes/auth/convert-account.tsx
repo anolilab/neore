@@ -15,7 +15,7 @@ const ConvertAccountPage = () => {
     useEffect(() => {
         // Redirect non-anonymous users away from this page
         if (!isAnonymous) {
-            navigate({ to: "/" });
+            void navigate({ to: "/" });
         }
     }, [isAnonymous, navigate]);
 
@@ -28,7 +28,7 @@ const ConvertAccountPage = () => {
             {canSignUp ? (
                 <ConvertAnonymousAccount
                     onSuccess={() => {
-                        navigate({ to: "/chat", search: {} });
+                        void navigate({ to: "/chat", search: {} });
                     }}
                 />
             ) : (

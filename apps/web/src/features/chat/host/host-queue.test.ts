@@ -30,7 +30,7 @@ const observed = (live: string | undefined, end?: [string, string]): HostQueueEv
     return { end: end && { reason: end[1], streamId: end[0] }, live, starting: false, type: "observed" };
 };
 
-const gates = { blocked: false, editing: false, headId: "a", paused: false, running: false, starting: false };
+const gates = { blocked: false, editing: false, headId: "a", held: false, paused: false, running: false, starting: false };
 
 /** Idle, with turn `stream-0` ended as finished. */
 const IDLE = run([observed(undefined, ["stream-0", "finished"])]).state;
@@ -294,6 +294,28 @@ describe("an accepted send that names its turn", () => {
 });
 
 describe("a refused send", () => {
+    it.each([
+        ["session_starting", "held"],
+        ["moving", "held"],
+        ["rate_limited", "send-refused"],
+    ])("that only came too early is held, not refused (%s: %s)", (error, type) => {
+        const step = run(
+            [
+                { itemId: "a", type: "send" },
+                { error, itemId: "a", live: undefined, type: "refused" },
+            ],
+            IDLE,
+        );
+
+        expect(step.state.phase.kind).toBe("idle");
+        expect(step.effects).toEqual([{ error, itemId: "a", type }]);
+    });
+
+    it("goes past a paused queue while the server holds it, but not past a session that is still opening", () => {
+        expect(canSendQueueHead(IDLE, { ...gates, held: true, paused: true })).toBe(true);
+        expect(canSendQueueHead(IDLE, { ...gates, held: true, paused: true, starting: true })).toBe(false);
+    });
+
     it("reports why, for the composer to pause the queue behind it", () => {
         const step = run(
             [

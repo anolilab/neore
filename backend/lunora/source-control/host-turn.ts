@@ -15,7 +15,6 @@ import { startHostSessionFor } from "../acp/remote";
 import { sendToHostFor } from "../acp/send";
 import { isDeviceOnline } from "../devices/lib/state";
 import type { DeviceTaintSource } from "../devices/lib/taint";
-import type { StoredRow } from "../lib/stored-row";
 import { MAX_LENGTH } from "../lib/validators";
 import { ownProjectIdsListingRepo, writableProject } from "../projects/functions";
 import { folderMatchesRepo } from "./guide-logic";
@@ -34,18 +33,13 @@ const REPORTED_OUTCOMES: ReadonlySet<string> = new Set(["busy", "offline", "outd
  * `null` when there is none, which the start would refuse. A computer offered in any chat files it under no
  * project.
  */
-const projectOf = async (
-    ctx: MutationCtx,
-    device: Doc<"devices">,
-    userId: string,
-    repo: string,
-): Promise<{ project: StoredRow<Doc<"projects">> | undefined } | null> => {
+const projectOf = async (ctx: MutationCtx, device: Doc<"devices">, userId: string, repo: string): Promise<{ project: Doc<"projects"> | undefined } | null> => {
     if (device.projectIds === undefined) {
         return { project: undefined };
     }
 
     const listing = await ownProjectIdsListingRepo(ctx, userId, repo, device.projectIds);
-    let oldest: StoredRow<Doc<"projects">> | undefined;
+    let oldest: Doc<"projects"> | undefined;
 
     for (const projectId of listing) {
         // The same check the start makes: the caller's client never names this project, the repository does.
@@ -102,7 +96,7 @@ interface HostTarget {
 export const checkHostTarget = async (
     ctx: MutationCtx,
     target: HostTarget,
-): Promise<Unavailable | { project: StoredRow<Doc<"projects">> | undefined; status: "ready" } | { status: "folder_mismatch" | "not_allowed" }> => {
+): Promise<Unavailable | { project: Doc<"projects"> | undefined; status: "ready" } | { status: "folder_mismatch" | "not_allowed" }> => {
     const { userId } = target;
     // From the primary, as the start reads it: its project scope decides the project the session is filed under.
     const device = await ctx.db.devices.findFirst({ consistency: "primary", where: { _id: target.deviceId, userId } });
@@ -142,7 +136,7 @@ export const checkHostTarget = async (
 export const startHostTurn = async (
     ctx: MutationCtx,
     target: HostTarget,
-    turn: { plan: "free" | "premium"; project: StoredRow<Doc<"projects">> | undefined; text: string; worktree: boolean },
+    turn: { plan: "free" | "premium"; project: Doc<"projects"> | undefined; text: string; worktree: boolean },
 ): Promise<string> => {
     // The session start refuses only when the computer is busy, or went offline or out of scope between `checkHostTarget` and now.
     const started = await startHostSessionFor(ctx, target.userId, {

@@ -1,10 +1,11 @@
 "use client";
 
+import { useAuth } from "@lunora/react";
+import { tokenSessionId } from "@neore/client-runtime";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 
 import useAfterFirstPaint from "@/hooks/use-after-first-paint";
-import { authClient } from "@/lib/auth/client";
 import { useCRPC } from "@/lib/lunora/crpc";
 
 import { renewBrowserPush } from "../lib/web-push-client";
@@ -14,7 +15,9 @@ const PushSubscriptionSync = () => {
     const crpc = useCRPC();
     const queryClient = useQueryClient();
     const isPainted = useAfterFirstPaint();
-    const sessionId = authClient.useSession().data?.session.id;
+    const { token } = useAuth();
+    // The session the server answers for. A changed password replaces the open one some moments before the bearer names it.
+    const sessionId = token === null ? undefined : tokenSessionId(token);
     const { mutateAsync: subscribePush } = useMutation(crpc.notifications.push.subscribePush.mutationOptions());
 
     useEffect(() => {

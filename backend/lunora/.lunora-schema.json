@@ -5373,6 +5373,28 @@
             }
           ]
         },
+        "stoppedBy": {
+          "kind": "union",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "members": [
+            {
+              "kind": "literal",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
+              "literal": "\"app_stopped\""
+            },
+            {
+              "kind": "literal",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
+              "literal": "\"stop_unanswered\""
+            }
+          ]
+        },
         "taintVersion": {
           "kind": "number",
           "nullable": false,
@@ -8046,11 +8068,43 @@
           "optional": true,
           "unique": false
         },
+        "extractionJobId": {
+          "kind": "string",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
         "extractionPendingAt": {
           "kind": "number",
           "nullable": false,
           "optional": true,
           "unique": false
+        },
+        "extractionProgress": {
+          "kind": "object",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "fields": {
+            "pagesDone": {
+              "kind": "number",
+              "nullable": false,
+              "optional": false,
+              "unique": false
+            },
+            "pagesTotal": {
+              "kind": "number",
+              "nullable": false,
+              "optional": false,
+              "unique": false
+            },
+            "updatedAt": {
+              "kind": "number",
+              "nullable": false,
+              "optional": false,
+              "unique": false
+            }
+          }
         },
         "extractionReason": {
           "kind": "union",
@@ -8058,6 +8112,13 @@
           "optional": true,
           "unique": false,
           "members": [
+            {
+              "kind": "literal",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
+              "literal": "\"cancelled\""
+            },
             {
               "kind": "literal",
               "nullable": false,
@@ -9388,6 +9449,12 @@
           "fields": [
             "taskId",
             "createdAt"
+          ],
+          "unique": false
+        },
+        "by_threadId": {
+          "fields": [
+            "threadId"
           ],
           "unique": false
         },
@@ -11143,6 +11210,12 @@
           "fields": [
             "documentId",
             "version"
+          ],
+          "unique": false
+        },
+        "by_userId": {
+          "fields": [
+            "userId"
           ],
           "unique": false
         }
@@ -14507,6 +14580,12 @@
           "optional": false,
           "unique": false
         },
+        "userLanguage": {
+          "kind": "string",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
         "workflowId": {
           "kind": "string",
           "nullable": false,
@@ -17401,6 +17480,12 @@
         }
       },
       "indexes": {
+        "by_maskOwner": {
+          "fields": [
+            "maskOwner"
+          ],
+          "unique": false
+        },
         "by_threadId_order_stepOrder": {
           "fields": [
             "threadId",
@@ -17413,6 +17498,12 @@
           "fields": [
             "threadId",
             "parentMessageId"
+          ],
+          "unique": false
+        },
+        "by_userId": {
+          "fields": [
+            "userId"
           ],
           "unique": false
         },
@@ -18685,6 +18776,26 @@
           "nullable": false,
           "optional": true,
           "unique": false
+        },
+        "teamEndedAt": {
+          "kind": "union",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "members": [
+            {
+              "kind": "null",
+              "nullable": false,
+              "optional": false,
+              "unique": false
+            },
+            {
+              "kind": "number",
+              "nullable": false,
+              "optional": false,
+              "unique": false
+            }
+          ]
         }
       },
       "indexes": {
@@ -40115,6 +40226,12 @@
     "threadInvites": {
       "commitOrdered": false,
       "fields": {
+        "acceptedAs": {
+          "kind": "string",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
         "acceptedAt": {
           "kind": "number",
           "nullable": false,
@@ -40231,6 +40348,12 @@
         }
       },
       "indexes": {
+        "by_accepted_as": {
+          "fields": [
+            "acceptedAs"
+          ],
+          "unique": false
+        },
         "by_accepted_by": {
           "fields": [
             "acceptedBy"
@@ -43160,6 +43283,12 @@
             }
           }
         },
+        "startedBy": {
+          "kind": "string",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
         "status": {
           "kind": "union",
           "nullable": false,
@@ -43212,6 +43341,12 @@
         "by_approvalId": {
           "fields": [
             "approvalId"
+          ],
+          "unique": false
+        },
+        "by_startedBy": {
+          "fields": [
+            "startedBy"
           ],
           "unique": false
         },
@@ -45742,6 +45877,12 @@
           "unique": false
         },
         "accentColor": {
+          "kind": "string",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
+        "appLanguage": {
           "kind": "string",
           "nullable": false,
           "optional": true,

@@ -11,6 +11,8 @@ import type { SettingsCardProperties } from "@/components/settings/settings-card
 import SettingsCard from "@/components/settings/settings-card";
 import { useActiveOrganization } from "@/features/auth/hooks/organization-management";
 import { useAuth } from "@/features/auth/lib/auth-ui-provider";
+import TeamLine from "@/features/team-plan/components/team-line";
+import { useTeamPlan } from "@/features/team-plan/hooks/use-team-plan";
 import { useCRPC } from "@/lib/lunora/crpc";
 
 import CreateTeamDialog from "./create-team-dialog";
@@ -29,6 +31,8 @@ const TeamsCard = ({ className, classNames, ...properties }: SettingsCardPropert
     const isPending = !isHydrated || teamsPending;
 
     const [createDialogOpen, setCreateDialogOpen] = useState(false);
+    // Without Team no team is made: the button makes way for the line, and the teams that exist stay listed.
+    const { isTeamPlan } = useTeamPlan();
 
     // Only show teams for organizations
     if (!activeOrganization) {
@@ -48,10 +52,14 @@ const TeamsCard = ({ className, classNames, ...properties }: SettingsCardPropert
     return (
         <>
             <SettingsCard
-                action={() => {
-                    setCreateDialogOpen(true);
-                }}
-                actionLabel={t`Create Team`}
+                action={
+                    isTeamPlan
+                        ? () => {
+                              setCreateDialogOpen(true);
+                          }
+                        : undefined
+                }
+                actionLabel={isTeamPlan ? t`Create Team` : undefined}
                 className={className}
                 classNames={classNames}
                 description={t`Manage teams within your organization`}
@@ -68,6 +76,10 @@ const TeamsCard = ({ className, classNames, ...properties }: SettingsCardPropert
                     </CardContent>
                 )}
             </SettingsCard>
+
+            {!isTeamPlan && (
+                <TeamLine actionLabel={t`Get Team`} description={t`Invite people, share chats and projects, and make teams.`} title={t`Work with others`} />
+            )}
 
             <CreateTeamDialog classNames={classNames} onOpenChange={setCreateDialogOpen} open={createDialogOpen} refetchTeams={refetchTeams} />
         </>

@@ -96,7 +96,10 @@ export const addDomain = authAction
         });
     });
 
-/** Asks DNS for the proof now. `missing` and `unknown` change nothing: a record can take a while to be seen everywhere. */
+/**
+ * Asks DNS for the proof now. `missing` and `unknown` change nothing: a record can take a while to be seen everywhere. A domain that is proved is
+ * answered `found` with no plan asked; proving one that was never proved needs Team, proving a lapsed one again does not (`domain-store.ts`).
+ */
 export const checkDomain = authAction
     .use(refuseImpersonated(IMPERSONATED))
     .use(rateLimit("organization/security"))

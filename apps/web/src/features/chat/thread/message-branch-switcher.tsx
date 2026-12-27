@@ -46,7 +46,9 @@ const MessageBranchSwitcher: FC<MessageBranchSwitcherProps> = ({ branch, threadI
             {
                 onError: (error) => showError(error as Error),
                 // The active path changed, possibly in history the minimap has not loaded: read its prompt outline again.
-                onSuccess: () => queryClient.invalidateQueries({ queryKey: crpc.chat.prompt_outline.getThreadPromptOutline.queryKey({ threadId }) }),
+                onSuccess: () => {
+                    void queryClient.invalidateQueries({ queryKey: crpc.chat.prompt_outline.getThreadPromptOutline.queryKey({ threadId }) });
+                },
             },
         );
     };

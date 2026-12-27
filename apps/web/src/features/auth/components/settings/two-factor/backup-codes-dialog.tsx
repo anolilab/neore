@@ -20,10 +20,16 @@ const BackupCodesDialog = ({ backupCodes, classNames, onOpenChange, ...propertie
     const [copied, setCopied] = useState(false);
     const { t } = useLingui();
 
-    const handleCopy = () => {
+    const handleCopy = async () => {
         const codesText = backupCodes.join("\n");
 
-        navigator.clipboard.writeText(codesText);
+        try {
+            await navigator.clipboard.writeText(codesText);
+        } catch {
+            // Not shown as copied: the codes are on screen and in the download.
+            return;
+        }
+
         setCopied(true);
         setTimeout(() => {
             setCopied(false);

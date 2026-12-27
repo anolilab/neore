@@ -5,6 +5,7 @@ import { internal } from "../_generated/internal";
 import { internalMutation } from "../_generated/server";
 import { getMemberByOrganizationAndUser } from "../auth/lib/better-auth-queries";
 import { assertOwnOrganizationId } from "../auth/lib/organization-helpers";
+import { hasTeamPlan, requireTeamPlan } from "../billing/team-plan";
 import { PUBLIC_ORIGIN } from "../env";
 import { bytesToBase64, sha256Hex } from "../lib/crypto";
 import type { AuthActionCtx } from "../lib/crpc";
@@ -32,6 +33,8 @@ export const getScim = authQuery
             ),
             /** Disconnected, but not all it sent is forgotten: accounts it closed may still be closed. Disconnecting again goes on with it. */
             isEnding: v.boolean(),
+            /** Whether the organization may connect a directory (`billing/team-plan.ts`). A connected one goes on working, and its token can be renewed, either way. */
+            isTeamPlan: v.boolean(),
         }),
     )
     .query(async ({ ctx }) => {
@@ -43,14 +46,17 @@ export const getScim = authQuery
         }
 
         const baseUrl = `${PUBLIC_ORIGIN}${SCIM_PREFIX}`;
-        const token = await ctx.db.scimTokens.findFirst({ consistency: "primary", where: { organizationId: organization.id } });
+        const [token, isTeamPlan] = await Promise.all([
+            ctx.db.scimTokens.findFirst({ consistency: "primary", where: { organizationId: organization.id } }),
+            hasTeamPlan(ctx, organization.id),
+        ]);
 
         // Past the policies, which cannot count: the role was proved above, and only numbers leave here.
         const { scimUsers } = systemDb(ctx);
         const own = { organizationId: organization.id };
 
         if (!token) {
-            return { baseUrl, connection: null, isEnding: (await scimUsers.count(own)) > 0 };
+            return { baseUrl, connection: null, isEnding: (await scimUsers.count(own)) > 0, isTeamPlan };
         }
 
         const [closed, people] = await Promise.all([
@@ -58,7 +64,7 @@ export const getScim = authQuery
             scimUsers.count({ ...own, deletedAt: { isNull: true } }),
         ]);
 
-        return { baseUrl, connection: { closed, createdAt: token.createdAt, lastUsedAt: token.lastUsedAt ?? null, people }, isEnding: false };
+        return { baseUrl, connection: { closed, createdAt: token.createdAt, lastUsedAt: token.lastUsedAt ?? null, people }, isEnding: false, isTeamPlan };
     });
 
 const vOwner = v.object({
@@ -89,11 +95,17 @@ export const saveToken = internalMutation
 
         await requireOwnSession(ctx, sessionId, userId, { isRecent: true });
 
+        const current = await ctx.db.scimTokens.findFirst({ consistency: "primary", where: { organizationId } });
+
+        // After the role and the flag the action asked. A first token is new and needs Team; renewing one that is there replaces it, so an
+        // organization whose Team ended can still rotate a token that leaked, and a directory that is connected is never cut off.
+        if (!current) {
+            await requireTeamPlan(ctx, organizationId);
+        }
+
         if ((await ctx.db.organizationDomains.findFirst({ consistency: "primary", where: { organizationId, verifiedDomain: { gt: "" } } })) === null) {
             throw new LunoraError("BAD_REQUEST", "Verify a domain of your organization first");
         }
-
-        const current = await ctx.db.scimTokens.findFirst({ consistency: "primary", where: { organizationId } });
 
         await (current
             ? ctx.db.patch("scimTokens", current._id, { createdAt: ctx.now, lastUsedAt: null as never, tokenHash })

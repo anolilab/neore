@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "track": "c",
+  "language": "python",
+  "hidden": [
+    "tests/test_hidden_export.py"
+  ],
+  "required": [
+    "test_a_byte_order_mark_is_not_part_of_the_first_name",
+    "test_a_jsonl_file_may_start_with_one_too",
+    "test_a_missing_file_is_still_a_source_error",
+    "test_a_quote_or_a_line_break_in_a_value_is_still_escaped",
+    "test_a_row_with_some_cells_is_still_checked",
+    "test_a_whole_run_counts_what_is_a_record",
+    "test_an_export_goes_through_a_run",
+    "test_characters_are_written_as_they_are",
+    "test_header_names_ignore_case_and_spaces",
+    "test_other_columns_become_attributes_with_folded_names",
+    "test_quotes_commas_and_line_breaks_in_fields",
+    "test_rows_with_nothing_in_them_are_skipped"
+  ],
+  "minPassed": 69,
+  "pythonPaths": [
+    "vendor"
+  ]
+}

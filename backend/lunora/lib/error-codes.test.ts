@@ -34,6 +34,8 @@ describe("ERROR_CODES", () => {
 
     it("should include all business error codes", () => {
         expect(ERROR_CODES.PREMIUM_MODEL_ACCESS_DENIED).toBe("PREMIUM_MODEL_ACCESS_DENIED");
+        expect(ERROR_CODES.TEAM_PLAN_REQUIRED).toBe("TEAM_PLAN_REQUIRED");
+        expect(getErrorMessage(ERROR_CODES.TEAM_PLAN_REQUIRED)).toContain("Team plan");
         expect(ERROR_CODES.UNSUPPORTED_MODEL).toBe("UNSUPPORTED_MODEL");
         expect(ERROR_CODES.USER_KEY_REQUIRED).toBe("USER_KEY_REQUIRED");
     });

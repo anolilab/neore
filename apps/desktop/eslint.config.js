@@ -43,6 +43,8 @@ export default [
             // A conditional arrow body is the clearest form for the one-line selectors in this app; parentheses around
             // it conflict with no-extra-parens, and a block body conflicts with arrow-body-style.
             "no-confusing-arrow": "off",
+            // As a statement it marks a call nobody waits for, which `no-floating-promises` asks to be written out.
+            "no-void": ["error", { allowAsStatement: true }],
             // Boolean functions name a capability or an action (`supportsBadge`, `registerDeviceIpc`), not a predicate prefix.
             "unicorn/consistent-boolean-name": "off",
             // Two rules that order class members in opposite ways (private first, public first); the TypeScript one

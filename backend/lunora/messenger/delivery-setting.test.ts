@@ -28,7 +28,7 @@ vi.mock("../lib/shard-scheduler", async (importOriginal) => {
     return {
         ...actual,
         runAfterOnShard: async (
-            scheduler: unknown,
+            scheduler: import("../lib/shard-scheduler").RunAfter,
             delayMs: number,
             target: { __lunoraRef: string },
             args: Record<string, unknown>,

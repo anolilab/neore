@@ -192,18 +192,17 @@ export const claimReflectionRun = internalMutation
         ),
     )
     .mutation(async ({ args: { userId }, ctx }) => {
-        const [settings, state] = await Promise.all([loadUserSettings(ctx, userId), loadState(ctx, userId)]);
+        const [accountClosed, settings, state] = await Promise.all([isAccountClosed(ctx, userId), loadUserSettings(ctx, userId), loadState(ctx, userId)]);
         const { now } = ctx;
         const timeZone = settings?.timezone ?? undefined;
-        const eligibility = (await isAccountClosed(ctx, userId))
-            ? { eligible: false as const, reason: "account_closed" as const }
-            : checkReflectionEligibility({
-                  lastActiveAt: state?.lastActiveAt,
-                  lastRunLocalDay: state?.lastRunLocalDay ?? undefined,
-                  memoryEnabled: settings?.memoryEnabled ?? false,
-                  now,
-                  timeZone,
-              });
+        const eligibility = checkReflectionEligibility({
+            accountClosed,
+            lastActiveAt: state?.lastActiveAt,
+            lastRunLocalDay: state?.lastRunLocalDay ?? undefined,
+            memoryEnabled: settings?.memoryEnabled ?? false,
+            now,
+            timeZone,
+        });
 
         if (!state) {
             return { claimed: false as const, reason: eligibility.eligible ? "no_state" : eligibility.reason };

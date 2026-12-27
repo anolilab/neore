@@ -23,22 +23,27 @@
  * - **A keepalive** (a post with no events) while a turn runs, so a long tool call is not mistaken for a dead host.
  * - **A turn cut off by a restart** is recorded on disk while it runs. On the next start each such turn is ended
  * with the reason `interrupted`, at the `seq` the backend says is next.
+ * - **A session's end** is owed to the backend until it answered, over a restart too (`owed-sessions.ts`, in the same file).
  */
 import { createHash } from "node:crypto";
 import { mkdir, readFile } from "node:fs/promises";
 import path from "node:path";
 
 import { writeFileAtomic } from "../atomic-file";
+import { guarded } from "../guarded";
 import type { CheckpointEvent } from "./checkpoints/types";
 import type { ChildEvent } from "./children";
-import type { AgentUsage, ForkHold, ForkHoldReserved, ForkRenewal, HostEvent, HostSessionInfo, PermissionOutcomeKind, PermissionRequestEvent, PostResult, QuestionRefusedEvent, QuestionRequestEvent, QuestionResolvedEvent, SessionObserver, SessionStatePatch, ToolReport, TurnSummary } from "./host-events";
+import type { AgentUsage, ForkHold, ForkHoldReserved, ForkRenewal, HostEvent, HostSessionInfo, PermissionOutcomeKind, PermissionRequestEvent, PostResult, QuestionRefusedEvent, QuestionRequestEvent, QuestionResolvedEvent, SessionEnd, SessionObserver, SessionStatePatch, ToolReport, TurnSummary } from "./host-events";
 import { capExit, capPermissionRequest, capPrompt, capQuestionRefused, capQuestionResolved, capRequestId, CHECKPOINT_POSTING, childHostEvents, endReasonOf, jitteredBackoff, sessionOpenInfo, wirePost } from "./host-events";
 import type { ImportIo } from "./import-post";
 import type { MediaOptions } from "./media";
 import { collectMedia, imageReferences } from "./media";
+import type { OwedSession } from "./owed-sessions";
+import { OwedSessions, owedSessionsOf } from "./owed-sessions";
 import type { PlanEntry } from "./plan";
+import type { RemovedDevices } from "./removed-devices";
 import { SessionLink } from "./session-link";
-import { isRecord, postSigned } from "./signed-post";
+import { answerFields, isRecord, postSigned } from "./signed-post";
 import { MAX_TOOL_OUTPUT_CHARS } from "./tool-output";
 import type { ChannelHost } from "./turn-channel";
 import { TurnChannel } from "./turn-channel";
@@ -122,6 +127,8 @@ const changeOnlyFieldsOf = (state: SessionStatePatch): SessionStatePatch => {
 const REVOKED_AFTER_MS = 60_000;
 const REVOKED_AFTER_ATTEMPTS = 5;
 
+type StartReport = { code: "agent_signed_out" | "project_untrusted"; kind: "start_failed" } | { kind: "worktree_failed"; reason: string };
+
 export interface PosterOptions {
     /** Stops a turn the backend ended while this computer's agent was still on it (`AcpManager.cancelTurn`). */
     cancelTurn?: (sessionId: string, turnId: string) => void;
@@ -135,6 +142,17 @@ export interface PosterOptions {
     media?: Omit<MediaOptions, "deviceId" | "fetch" | "log" | "now">;
     now?: () => number;
     random?: () => number;
+
+    /**
+     * What a removal of this computer from the account does. `holds` checks the backend's signed notice (`DeviceCore.removalNoticeHolds`); only one that holds
+     * puts the device among the `removed` ones, for which nothing is posted, and then calls `onRemoved`, once for a pairing. No other answer does: not a bare
+     * 401, an error, a timeout or a body that says so without the signature.
+     */
+    removal?: {
+        holds: (deviceId: string, payload: string, signature: string) => boolean;
+        onRemoved: (deviceId: string) => void;
+        removed: RemovedDevices;
+    };
     /** Ends the agent of a session whose chat is gone (`AcpManager.closeIdle`). Without it, nothing is asked. */
     sessionOver?: (sessionId: string) => Promise<void>;
     /** `DeviceCore.signTurn`. */
@@ -264,6 +282,22 @@ export class HostPoster implements SessionObserver {
     /** Serialises writes of the state file; a write never overtakes the one before it. */
     private writing: Promise<void> = Promise.resolve();
 
+    /** The report of a start that failed, on its way: the session's close waits for it. */
+    private readonly startReports = new Map<string, Promise<void>>();
+
+    private readonly owed = new OwedSessions({
+        changed: () => this.persist(),
+        deviceId: () => this.options.deviceId(),
+        now: () => this.now(),
+        random: () => this.random(),
+        ready: async (sessionId) => {
+            await this.startReports.get(sessionId);
+            await this.sessions.get(sessionId)?.answered();
+            await this.flushReport(sessionId);
+        },
+        request: async (payload) => await this.request(payload),
+    });
+
     public constructor(private readonly options: PosterOptions) {
         this.channelHost = {
             endedByBackend: (channel) => this.options.cancelTurn?.(channel.sessionId, channel.turnId),
@@ -294,20 +328,30 @@ export class HostPoster implements SessionObserver {
      * Asks the backend about each session that is idle here whether its chat still needs it, and ends the agent of one whose chat was deleted or
      * taken over elsewhere. An idle session posts nothing, so its agent would otherwise run on for as long as the app does. Only a clear yes ends
      * one: no answer (offline, asleep, a backend that does not know the question) leaves it for the next time. Never throws.
+     *
+     * The question is also how a computer without a running turn learns that it was removed (`isOver`). A session whose open was refused stays local and has no
+     * chat to ask about, so when there is no other, one of those asks: for the notice alone, whatever else the answer says.
      */
     public async checkSessions(): Promise<void> {
         const { sessionOver } = this.options;
         const deviceId = this.options.deviceId();
 
-        if (deviceId === undefined || sessionOver === undefined || this.stopped) {
+        if (deviceId === undefined || sessionOver === undefined || this.stopped || this.isRemoved()) {
             return;
         }
 
         const idle = new Set<string>();
+        let local: string | undefined;
 
         for (const [sessionId, link] of this.sessions) {
-            if (typeof link.threadId === "string" && !link.isClosed) {
+            if (link.isClosed) {
+                continue;
+            }
+
+            if (typeof link.threadId === "string") {
                 idle.add(sessionId);
+            } else if (link.threadId === null) {
+                local = sessionId;
             }
         }
 
@@ -315,10 +359,14 @@ export class HostPoster implements SessionObserver {
             idle.delete(channel.sessionId);
         }
 
+        const asking = local !== undefined && idle.size === 0 ? [local] : [...idle];
+
         await Promise.all(
-            Array.from(idle, async (sessionId) => {
+            asking.map(async (sessionId) => {
                 try {
-                    if (await this.isOver(sessionId, deviceId)) {
+                    const isOver = await this.isOver(sessionId, deviceId);
+
+                    if (isOver && idle.has(sessionId)) {
                         await sessionOver(sessionId);
                     }
                 } catch (error) {
@@ -397,7 +445,7 @@ export class HostPoster implements SessionObserver {
      * other. Tried a few times and then left: the backend ends a start that never opens by itself, only without the phrase. Never throws.
      */
     public async worktreeFailed(sessionId: string, reason: string): Promise<void> {
-        await this.postStartReport(sessionId, { kind: "worktree_failed", reason: reason.slice(0, 200) });
+        await this.reportStart(sessionId, { kind: "worktree_failed", reason: reason.slice(0, 200) });
     }
 
     /**
@@ -406,7 +454,7 @@ export class HostPoster implements SessionObserver {
      * that does not know the event refuses it whole, and the start already ends there by itself). Never throws.
      */
     public async agentSignedOut(sessionId: string): Promise<void> {
-        await this.postStartReport(sessionId, { code: "agent_signed_out", kind: "start_failed" });
+        await this.reportStart(sessionId, { code: "agent_signed_out", kind: "start_failed" });
     }
 
     /**
@@ -414,16 +462,18 @@ export class HostPoster implements SessionObserver {
      * where to trust it. Only the fixed code leaves: never a file's name. Posted like {@link agentSignedOut}. Never throws.
      */
     public async projectUntrusted(sessionId: string): Promise<void> {
-        await this.postStartReport(sessionId, { code: "project_untrusted", kind: "start_failed" });
+        await this.reportStart(sessionId, { code: "project_untrusted", kind: "start_failed" });
     }
 
     public sessionOpened(sessionId: string, info: HostSessionInfo, threadId?: string): void {
         this.infos.set(sessionId, info);
+        this.owed.opened(sessionId);
 
         const link = new SessionLink(sessionId, sessionOpenInfo(info), {
             bound: (id, thread) => this.bindThread(id, thread),
             deviceId: () => this.options.deviceId(),
-            flushReport: async (id) => await this.flushReport(id),
+            forgotten: (id) => this.owed.forget(id),
+            known: (id, deviceId) => this.owed.known(id, deviceId),
             now: () => this.now(),
             random: () => this.random(),
             released: (id) => this.releaseSession(id),
@@ -446,7 +496,7 @@ export class HostPoster implements SessionObserver {
 
         // A session the backend started already has its thread; the open still goes out, to turn it from starting to idle.
         link.threadId = threadId;
-        link.open();
+        void link.open();
     }
 
     /**
@@ -480,7 +530,20 @@ export class HostPoster implements SessionObserver {
         }
     }
 
-    public sessionEnded(sessionId: string): void {
+    /** A start of this session was accepted: one that an earlier run left is alive again, unless the start fails. */
+    public startBegins(sessionId: string): void {
+        this.owed.startBegins(sessionId);
+    }
+
+    /** The start failed: a session an earlier run left is closed after all. */
+    public startFailed(sessionId: string): void {
+        if (this.owed.startFailed(sessionId)) {
+            this.closeLeft(sessionId);
+        }
+    }
+
+    public sessionEnded(sessionId: string, end: SessionEnd): void {
+        this.owed.ended(sessionId, end);
         this.endedSessions.add(sessionId);
         this.sessions.get(sessionId)?.close();
         this.closing.add(sessionId);
@@ -698,14 +761,30 @@ export class HostPoster implements SessionObserver {
         // A write queued from here on lands after the read, so it cannot drop the turns the read is about to find.
         this.writing = settledAfter(this.writing, read);
 
-        this.unrecovered = await read;
+        const { sessions, turns } = await read;
 
-        return this.unrecovered;
+        // Lost before anything can send to one: a message for them fails at once. An older app's file names a session only by a running turn, and does not say
+        // whether the person had closed it; it is taken for one the app's stop left.
+        this.owed.adopt([
+            ...sessions,
+            ...turns.map(({ sessionId }) => {
+                return { end: "app_stopped" as const, sessionId };
+            }),
+        ]);
+        this.unrecovered = turns;
+
+        return turns;
+    }
+
+    /** Whether an earlier run left this session, and no agent has it or is being started for it: nothing here can take a message for it. */
+    public isLost(sessionId: string): boolean {
+        return this.owed.isLost(sessionId);
     }
 
     /**
      * Ends, as `interrupted`, every turn a previous run left behind, except the ones that have a channel since (a held
-     * message the replay took up again). Call once after the core is up, with what `readLeftovers` returned.
+     * message the replay took up again), and closes the sessions it left, each once its turns are delivered. Call once after the core
+     * is up and the commands were replayed, with what `readLeftovers` returned. The closes are not waited for.
      */
     public async recover(leftovers?: RunningTurn[]): Promise<void> {
         const left = leftovers ?? await this.readLeftovers();
@@ -722,6 +801,10 @@ export class HostPoster implements SessionObserver {
         }
 
         this.unrecovered = [];
+
+        for (const sessionId of this.owed.left()) {
+            this.closeLeft(sessionId);
+        }
     }
 
     /** Stops every timer. Output not yet sent is lost, as the process is going away; the next start ends those turns as interrupted. */
@@ -731,6 +814,7 @@ export class HostPoster implements SessionObserver {
         clearTimeout(this.stateTimer);
         this.stateTimer = undefined;
         this.stopped = true;
+        this.owed.stop();
 
         for (const channel of this.channels.values()) {
             channel.stop();
@@ -941,7 +1025,7 @@ export class HostPoster implements SessionObserver {
 
     /**
      * Tells the backend a local session is over, once its last turn has been delivered: the backend refuses turn
-     * posts into an ended session, so closing first would lose the final reply.
+     * posts into an ended session, so closing first would lose the final reply. The turns `recover` has still to end count as well.
      */
     private closeWhenDrained(sessionId: string): void {
         if (!this.closing.has(sessionId) || this.stopped) {
@@ -954,6 +1038,10 @@ export class HostPoster implements SessionObserver {
             }
         }
 
+        if (this.unrecovered.some((turn) => turn.sessionId === sessionId)) {
+            return;
+        }
+
         this.closing.delete(sessionId);
 
         // An ended session's id is needed only while a report of it may still be held back.
@@ -961,8 +1049,13 @@ export class HostPoster implements SessionObserver {
             this.endedSessions.delete(sessionId);
         }
 
-        this.sessions.get(sessionId)?.announceClose();
+        this.owed.close(sessionId);
         this.forgetStateOf(sessionId);
+    }
+
+    private closeLeft(sessionId: string): void {
+        this.closing.add(sessionId);
+        this.closeWhenDrained(sessionId);
     }
 
     /**
@@ -1060,16 +1153,28 @@ export class HostPoster implements SessionObserver {
             return;
         }
 
-        this.checkTimer = setInterval(async () => {
-            await this.checkSessions();
-        }, SESSION_CHECK_MS);
+        this.checkTimer = setInterval(
+            guarded(async () => {
+                await this.checkSessions();
+            }),
+            SESSION_CHECK_MS,
+        );
         this.checkTimer.unref();
     }
 
-    /** Its own request, as the fork-hold question's: a refusal here is no answer, and must not count towards the revoked-device streak. */
+    /**
+     * Its own request, as the fork-hold question's: a refusal here is no answer, and must not count towards the revoked-device streak. But for an idle session
+     * it is the only post there is, so a 401 is read for the notice that this computer was removed.
+     */
     private async isOver(sessionId: string, deviceId: string): Promise<boolean> {
         const payload = JSON.stringify({ check: true, deviceId, events: [], issuedAt: this.now(), kind: "turn", sessionId, v: 1 });
         const response = await postSigned(this.options, this.options.endpoint, payload, SESSION_CHECK_TIMEOUT_MS);
+
+        if (response.status === 401) {
+            this.noteRemoval(await answerFields(response));
+
+            return false;
+        }
 
         if (response.status !== 200) {
             await response.body?.cancel();
@@ -1077,9 +1182,9 @@ export class HostPoster implements SessionObserver {
             return false;
         }
 
-        const body: unknown = await response.json();
+        const { ended } = await answerFields(response);
 
-        return isRecord(body) && body.ended === true;
+        return ended === true;
     }
 
     private bindThread(sessionId: string, threadId: string): void {
@@ -1110,11 +1215,14 @@ export class HostPoster implements SessionObserver {
 
         clearTimeout(this.stateTimer);
         this.stateDueAt = dueAt;
-        this.stateTimer = setTimeout(async () => {
-            this.stateTimer = undefined;
-            this.stateDueAt = undefined;
-            await this.runStateFlush();
-        }, ms);
+        this.stateTimer = setTimeout(
+            guarded(async () => {
+                this.stateTimer = undefined;
+                this.stateDueAt = undefined;
+                await this.runStateFlush();
+            }),
+            ms,
+        );
     }
 
     /**
@@ -1304,24 +1412,53 @@ export class HostPoster implements SessionObserver {
         return await this.request(payload);
     }
 
-    /** One signed POST, mapped to what the poster does next. */
-    private async request(payload: string): Promise<PostResult> {
-        const response = await postSigned(this.options, this.options.endpoint, payload, REQUEST_TIMEOUT_MS);
-        let body: unknown = null;
+    /** Whether the account this computer is paired with has removed it (`noteRemoval`). */
+    private isRemoved(): boolean {
+        const deviceId = this.options.deviceId();
 
-        try {
-            body = await response.json();
-        } catch {
-            // Not JSON (a proxy's error page): the status below decides.
+        return deviceId !== undefined && this.options.removal?.removed.has(deviceId) === true;
+    }
+
+    /** Whether a 401 brought the signed notice that this computer was removed; the first time, its agents are stopped. */
+    private noteRemoval(answer: Record<string, unknown>): boolean {
+        const { removal } = this.options;
+        const deviceId = this.options.deviceId();
+        const { error, payload, signature } = answer;
+
+        if (removal === undefined || deviceId === undefined || error !== "device_removed" || typeof payload !== "string" || typeof signature !== "string") {
+            return false;
         }
 
+        if (!removal.holds(deviceId, payload, signature)) {
+            this.options.log?.("[acp-host] an answer said that this computer was removed without a signature that holds; it is not believed");
+
+            return false;
+        }
+
+        // Two posts can be out at once: the agents are stopped for the first answer.
+        if (!removal.removed.has(deviceId)) {
+            this.options.log?.("[acp-host] this computer was removed from the account; its coding agents are stopped");
+            removal.removed.add(deviceId);
+            removal.onRemoved(deviceId);
+        }
+
+        return true;
+    }
+
+    /** One signed POST, mapped to what the poster does next. */
+    private async request(payload: string): Promise<PostResult> {
+        if (this.isRemoved()) {
+            return { kind: "refused" };
+        }
+
+        const response = await postSigned(this.options, this.options.endpoint, payload, REQUEST_TIMEOUT_MS);
+        const fields = await answerFields(response);
+
         if (response.status === 401) {
-            return this.unauthorizedResult();
+            return this.noteRemoval(fields) ? { kind: "refused" } : this.unauthorizedResult();
         }
 
         this.unauthorized = undefined;
-
-        const fields = isRecord(body) ? body : {};
 
         if (response.status === 409 && typeof fields.next === "number") {
             return { kind: "gap", next: fields.next };
@@ -1370,18 +1507,21 @@ export class HostPoster implements SessionObserver {
 
     // ─── The turns that are running, on disk ────────────────────────────────
 
-    private async readState(): Promise<RunningTurn[]> {
+    private async readState(): Promise<{ sessions: OwedSession[]; turns: RunningTurn[] }> {
         try {
             const parsed: unknown = JSON.parse(await readFile(this.options.stateFile, "utf8"));
             const turns = isRecord(parsed) && Array.isArray(parsed.turns) ? parsed.turns : [];
 
-            return turns.flatMap((entry: unknown) =>
-                isRecord(entry) && typeof entry.sessionId === "string" && typeof entry.threadId === "string" && typeof entry.turnId === "string"
-                    ? [{ sessionId: entry.sessionId, threadId: entry.threadId, turnId: entry.turnId }]
-                    : [],
-            );
+            return {
+                sessions: owedSessionsOf(parsed),
+                turns: turns.flatMap((entry: unknown) =>
+                    isRecord(entry) && typeof entry.sessionId === "string" && typeof entry.threadId === "string" && typeof entry.turnId === "string"
+                        ? [{ sessionId: entry.sessionId, threadId: entry.threadId, turnId: entry.turnId }]
+                        : [],
+                ),
+            };
         } catch {
-            return [];
+            return { sessions: [], turns: [] };
         }
     }
 
@@ -1403,7 +1543,7 @@ export class HostPoster implements SessionObserver {
 
         try {
             await mkdir(path.dirname(this.options.stateFile), { recursive: true });
-            await writeFileAtomic(this.options.stateFile, JSON.stringify({ turns }), { mode: 0o600 });
+            await writeFileAtomic(this.options.stateFile, JSON.stringify({ sessions: this.owed.list(), turns }), { mode: 0o600 });
         } catch (error) {
             this.options.log?.(`[acp-host] could not record the running turns: ${(error as Error).message}`);
         }
@@ -1427,7 +1567,15 @@ export class HostPoster implements SessionObserver {
         return (this.options.random ?? Math.random)();
     }
 
-    private async postStartReport(sessionId: string, event: { code: "agent_signed_out" | "project_untrusted"; kind: "start_failed" } | { kind: "worktree_failed"; reason: string }): Promise<void> {
+    private async reportStart(sessionId: string, event: StartReport): Promise<void> {
+        const report = this.postStartReport(sessionId, event);
+
+        this.startReports.set(sessionId, report);
+        await report;
+        this.startReports.delete(sessionId);
+    }
+
+    private async postStartReport(sessionId: string, event: StartReport): Promise<void> {
         for (let attempt = 1; attempt <= START_REPORT_ATTEMPTS; attempt += 1) {
             const deviceId = this.options.deviceId();
 

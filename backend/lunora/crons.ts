@@ -267,6 +267,8 @@ export const PERIODIC_JOBS: ReadonlyArray<CronJob & PeriodicJob> = [
         schedule: { hourUTC: 5, kind: "daily", minuteUTC: 0 },
     },
     { name: "sweepExpiredAuthRateLimits", ref: internal.auth.rate_limit_sweep.sweepExpiredAuthRateLimits, schedule: { everyMinutes: 60, kind: "interval" } },
+    // better-auth's one-time tokens past their expiry (`auth/verification-sweep.ts`).
+    { name: "sweepExpiredVerifications", ref: internal.auth.verification_sweep.sweepExpiredVerifications, schedule: { everyMinutes: 60, kind: "interval" } },
     // Claim-once rows past their TTL (`lib/claim-once.ts`).
     { name: "purgeIdempotencyClaims", ref: internal.lib.claim_once.purgeExpiredClaims, schedule: { everyMinutes: 60, kind: "interval" } },
     // Rule files a failed project delete left marked (`projects/gdpr.ts`).

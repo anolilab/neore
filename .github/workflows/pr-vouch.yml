@@ -4,6 +4,10 @@ name: "PR Vouch"
 # (collaborator, bot or listed in `.github/VOUCHED.td`), `vouch:unvouched` or
 # `vouch:denounced`. It labels only; nothing is blocked. The work is done by the
 # shared `vouch` workflow, which checks nothing out.
+#
+# Organization members (the agents open their pull requests from the owner's
+# account) and bots get no trust label and take no runner: the job is skipped
+# before one is asked for.
 on: # yamllint disable-line rule:truthy
     pull_request_target:
         types:
@@ -20,6 +24,7 @@ permissions: {}
 
 jobs:
     vouch:
+        if: "github.event.pull_request.user.type != 'Bot' && github.event.pull_request.author_association != 'OWNER' && github.event.pull_request.author_association != 'MEMBER'"
         permissions:
             contents: "read"
             issues: "write" # to create the labels

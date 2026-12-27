@@ -670,10 +670,12 @@ def third(argv):
     print("Runs by end reason:", {n: dict(sorted(__import__("collections").Counter(r["ended"] for r in rows).items())) for n, rows in named.items()})
 
 
-# The plan's per-run cost estimate by track at the first-party rate (3.2 dollars for 8 runs of A, 3.2 for 2 of B, 2.1 for 3 of C), and the measured multiplier of each agent.
-# What a run of a track costs the first-party agent, from the pilot's measured runs (a fix $0.11 to $0.22, a fixture $0.11 to $0.14, a 32-prompt long session $1.70 to $1.88 for the three agents); a long
-# session of 37 to 40 prompts with five long reads is estimated at $3.1 (the reads and a compaction roughly double the 32-prompt figure's cache reads and fresh input). The multipliers are the measured ratios.
-TRACK_ESTIMATE_USD = {"a": 0.20, "b": 3.10, "c": 0.15}
+# The plan's per-run cost estimate by track at the first-party rate, and the measured multiplier of each agent.
+# What a run of a track costs the first-party agent. The first tasks of A and C were measured at $0.10 to $0.24 a run (7 to 10 requests); the harder set (several files, a requirement in a docs file, a cause away from
+# the failing test) is ESTIMATED, not measured, at 20 to 30 requests with a context that grows to 50,000 to 80,000 tokens: $0.50 for a fix of A and $0.40 for a fixture of C (a range of $0.30 to $0.80 is expected, and
+# G5 refuses a measured mean above 1.5 times the estimate). A 32-prompt long session was measured at $1.70 to $1.88 for the three agents; one of 37 to 40 prompts with five long reads is estimated at $3.1 (the reads and
+# a compaction roughly double the 32-prompt figure's cache reads and fresh input). The multipliers are the measured ratios.
+TRACK_ESTIMATE_USD = {"a": 0.50, "b": 3.10, "c": 0.40}
 AGENT_MULTIPLIER = {"neore": 1.0, "claude": 1.3, "opencode": 1.1}
 # A long-session run is valid for the compaction question when the agent had read enough before its first edit (the first-party agent edited at 0.16 of the window after the exploration prompt, the
 # other two later) and the whole session wrote at least 1.3 windows of fresh input, so that a window of 200,000 tokens cannot hold it unfolded.

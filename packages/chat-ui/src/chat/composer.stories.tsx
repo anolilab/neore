@@ -30,7 +30,7 @@ export const Default: Story = {
         await userEvent.type(input, "  Summarize the design doc{Shift>}{Enter}{/Shift}with action items  ");
         await expect(send).toBeEnabled();
         await userEvent.keyboard("{Enter}");
-        await expect(args.onSend).toHaveBeenCalledWith("Summarize the design doc\nwith action items", { shouldAutoContinue: false });
+        await expect(args.onSend).toHaveBeenCalledWith("Summarize the design doc\nwith action items");
         await expect(input).toHaveValue("");
     },
 };
@@ -56,29 +56,68 @@ export const WithDraft: Story = {
     },
 };
 
-/** While a reply streams the input is locked and the send button spins. */
+/** While a reply runs the tray shows Replying and Stop; the field stays usable, sending waits. */
 export const Streaming: Story = {
-    args: { isStreaming: true },
+    args: { isStreaming: true, onStop: fn() },
+    play: async ({ args, canvas }) => {
+        const input = canvas.getByRole("textbox", { name: "Message input" });
+
+        await expect(input).toBeEnabled();
+        await userEvent.type(input, "Next question{Enter}");
+        await expect(args.onSend).not.toHaveBeenCalled();
+        await expect(input).toHaveValue("Next question");
+        await expect(canvas.getByRole("button", { name: "Send message" })).toBeDisabled();
+        await userEvent.click(canvas.getByRole("button", { name: "Stop" }));
+        await expect(args.onStop).toHaveBeenCalledOnce();
+    },
+};
+
+/** A Stop is out: the control waits for its answer. */
+export const Stopping: Story = {
+    args: { isStopping: true, isStreaming: true, onStop: fn() },
     play: async ({ canvas }) => {
-        await expect(canvas.getByRole("textbox", { name: "Message input" })).toBeDisabled();
-        await expect(canvas.getByRole("button", { name: "Generating response" })).toBeDisabled();
+        await expect(canvas.getByRole("button", { name: "Stop" })).toHaveAttribute("aria-disabled", "true");
+    },
+};
+
+/** A page is being read: sending waits, nothing is cleared, and there is no sign of a reply. */
+export const SendBlocked: Story = {
+    args: { isSendBlocked: true },
+    play: async ({ args, canvas }) => {
+        const input = canvas.getByRole("textbox", { name: "Message input" });
+
+        await userEvent.type(input, "Second question{Enter}");
+        await expect(args.onSend).not.toHaveBeenCalled();
+        await expect(input).toHaveValue("Second question");
+        await expect(canvas.queryByText("Replying")).toBeNull();
+    },
+};
+
+/** A failed send's text goes in front of what was typed since. */
+export const RestoredDraft: Story = {
+    args: { draft: { id: 2, keepTyped: true, text: "Failed question" }, initialText: "Typed since" },
+    play: async ({ canvas }) => {
+        await expect(canvas.getByRole("textbox", { name: "Message input" })).toHaveValue("Failed question\nTyped since");
     },
 };
 
 export const Disabled: Story = { args: { disabled: true } };
 
-export const DeepWorkOff: Story = {
-    args: { onAutoContinueChange: fn(), showAutoContinue: true },
-    play: async ({ args, canvas }) => {
-        await userEvent.click(canvas.getByRole("button", { name: "Enable deep work mode" }));
-        await expect(args.onAutoContinueChange).toHaveBeenCalledWith(true);
+/** The card holds what goes along; the tray's bottom edge holds how it is answered. */
+export const WithCardAndStrip: Story = {
+    args: {
+        cardSlot: (
+            <div className="p-2 pb-0">
+                <p className="border-border rounded-xl border px-3 py-2 text-xs font-semibold">Retry policies in distributed systems</p>
+            </div>
+        ),
+        strip: <span className="text-muted-foreground px-2.5 text-xs">Claude Sonnet 4.5</span>,
     },
-};
-
-export const DeepWorkOn: Story = {
-    args: { onAutoContinueChange: fn(), shouldAutoContinue: true, showAutoContinue: true },
-    play: async ({ canvas }) => {
-        await expect(canvas.getByRole("button", { name: "Disable deep work mode" })).toHaveAttribute("aria-pressed", "true");
-        await expect(canvas.getByText("Up to 25 iterations")).toBeVisible();
-    },
+    decorators: [
+        (Story) => (
+            <div className="w-[360px]">
+                <Story />
+            </div>
+        ),
+    ],
 };

@@ -396,7 +396,7 @@ export class GatewayTokens {
             // revoke owed at the session's end covers a mint that finishes after this one.
             this.later(() => {
                 // Not waited for and not owed less: the answer does not clear the revoke owed at the session's end.
-                this.revokeAnswered(sessionId);
+                void this.revokeAnswered(sessionId);
             }, this.options.unknownRevokeMs ?? DEFAULT_UNKNOWN_REVOKE_MS);
         }
 

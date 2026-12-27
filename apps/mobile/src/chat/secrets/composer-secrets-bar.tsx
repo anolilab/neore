@@ -45,6 +45,6 @@ export const AddSecretButton = ({ control, label, onPress }: { control: { disabl
         onPress={onPress}
         style={{ alignItems: "center", justifyContent: "center", minHeight: 44, minWidth: 44, opacity: control.disabled ? 0.5 : 1 }}
     >
-        <Text>🔑</Text>
+        <Text maxFontSizeMultiplier={1.3}>🔑</Text>
     </Pressable>
 );

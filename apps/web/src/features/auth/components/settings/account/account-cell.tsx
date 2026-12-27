@@ -133,7 +133,7 @@ const AccountCell = ({ className, classNames, deviceSession, deviceSessions, ref
                                 return;
                             }
 
-                            handleRevoke();
+                            void handleRevoke();
                         }}
                     >
                         <LogOutIcon className={classNames?.icon} />

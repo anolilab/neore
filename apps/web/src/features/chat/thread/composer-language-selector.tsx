@@ -77,7 +77,7 @@ const ComposerLanguageSelector: FC = () => {
     const setPendingSettings = useModelStore((state) => state.setPendingSettings);
     const { language: selectedLanguage } = useResponseLanguage();
     // Create language list with translated labels using shared utility
-    const languages = useMemo(() => createLanguageList(i18n, t), [i18n, t]);
+    const languages = useMemo(() => createLanguageList(i18n), [i18n]);
 
     // Find the selected language object
     const selectedLanguageItem = useMemo(

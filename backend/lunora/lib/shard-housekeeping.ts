@@ -39,8 +39,6 @@ import { cronsLogger } from "./logger";
 import { patchRow } from "./patch";
 import { currentUserShard } from "./shard-context";
 import { runAfterOnShard } from "./shard-scheduler";
-import { storedPage, storedRow } from "./stored-row";
-
 /** How long a shard stays in the daily sweep after its last activity. */
 export const HOUSEKEEPING_HORIZON_MS = 30 * 24 * 60 * 60 * 1000;
 /** A swept shard with no new activity is swept again after this long. */
@@ -169,6 +167,8 @@ const shardSweeps = (): ReadonlyArray<Sweep> => [
     { name: "sweepAbandonedHostForks", ref: internal.acp.remote.sweepAbandonedHostForks },
     // A guest merge whose queued job ran out of redeliveries is queued again from its saved progress (`lib/account-merge.ts`).
     { name: "resumeStalledGuestMerges", ref: internal.lib.account_merge.resumeStalledGuestMerges },
+    // Once a day, the authors in this person's chats whose account is gone (`agent/deleted-authors.ts`): their messages stay, without them.
+    { name: "sweepGoneAuthors", ref: internal.agent.deleted_authors.sweepGoneAuthors },
     // Saved send claims written before routes and the chat link existed get them, once per shard (`chat/start-claim.ts`).
     { name: "sweepStartClaimRoutes", ref: internal.chat.start_claim.sweepStartClaimRoutes },
 ];
@@ -203,7 +203,7 @@ const bestEffort = async (what: string, write: () => Promise<void>): Promise<boo
 
 /** `primary` for a read whose answer decides a flag write: a lagging replica could still show a flag the sweep cleared. */
 const censusRow = async (ctx: CensusCtx, shardKey: string, consistency?: "primary") =>
-    storedRow(await ctx.db.shardActivity.findFirst({ ...(consistency && { consistency }), where: { shardKey } }));
+    await ctx.db.shardActivity.findFirst({ ...(consistency && { consistency }), where: { shardKey } });
 
 const touchedAt = new Map<string, number>();
 
@@ -561,13 +561,11 @@ export const dispatchShardHousekeeping = internalMutation
     .output(v.object({ dispatched: v.number() }))
     .mutation(async ({ ctx }) => {
         const { now } = ctx;
-        const { page: recent } = storedPage(
-            await ctx.db.shardActivity.findMany({
-                limit: DISPATCH_BATCH * 5,
-                orderBy: [{ lastActiveAt: "desc" }],
-                where: { lastActiveAt: { gte: now - HOUSEKEEPING_HORIZON_MS } },
-            }),
-        );
+        const { page: recent } = await ctx.db.shardActivity.findMany({
+            limit: DISPATCH_BATCH * 5,
+            orderBy: [{ lastActiveAt: "desc" }],
+            where: { lastActiveAt: { gte: now - HOUSEKEEPING_HORIZON_MS } },
+        });
         const due = recent.filter((row) => needsHousekeeping(row, now)).slice(0, DISPATCH_BATCH);
 
         for (const row of due) {
@@ -696,9 +694,10 @@ export const runShardTick = internalMutation
         await bestEffort("dispatchDueRepoPolls", async () => {
             await ctx.runMutation(internal.source_control.freshness_internal.dispatchDueRepoPolls, {});
         });
-        // Coding-agent turns that went silent; re-arms this shard for the next one to expire.
+        // Coding-agent turns whose computer went silent, and when the next one expires.
+        let hostStreamExpiresAt: number | undefined;
         const reaped = await bestEffort("reapHostStreams", async () => {
-            await ctx.runMutation(internal.acp.ingest.reapHostStreams, {});
+            ({ nextWakeAt: hostStreamExpiresAt } = await ctx.runMutation(internal.acp.ingest.reapHostStreams, {}));
         });
 
         // Gateway tokens of a closed account that are still live, and revokes the gateway has not acknowledged (`acp/lib/gateway-token.ts`): a
@@ -835,6 +834,7 @@ export const runShardTick = internalMutation
             subscriptionsNextWakeAt,
             checkpointsNextWakeAt,
             revokesNextWakeAt,
+            hostStreamExpiresAt,
             retentionLater,
             ...stuckChecks.map((row) => row?.stuckCheckAt),
             nextRetryRead?.nextAttemptAt,

@@ -44,6 +44,7 @@ export const ROUTE_SECTIONS: ReadonlySet<string> = new Set([
     "dashboard",
     "datenschutz",
     "develop",
+    "developers",
     "docs",
     "download",
     "evals",

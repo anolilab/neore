@@ -41,7 +41,6 @@ import { repoUrlsOf } from "../source-control/repo-urls";
 import { readProjectRuleFiles } from "./rule-file-rows";
 import { commitRuleFiles, deleteUnderway } from "./rule-file-save";
 import { isLegacyContextFile, renderRuleFiles, type RuleFile, ruleFilesRevision, type RunInstruction, selectRuleFiles } from "./rule-files";
-import { type StoredRow, storedPage, storedRow } from "../lib/stored-row";
 
 /** Patterns one file may carry into `setProjectRuleFiles`: past `MAX_RULE_GLOBS`, so `normalizeRuleFiles` names it. */
 const RULE_GLOBS_INPUT_MAX = 50;
@@ -65,7 +64,7 @@ export const readableProject = async (
     projectId: Id<"projects">,
     userId: string,
     { primary = false } = {},
-): Promise<StoredRow<Doc<"projects">> | null> => {
+): Promise<Doc<"projects"> | null> => {
     const consistency = primary ? { consistency: "primary" as const } : {};
     // Decide on the row's owner and organization past RLS: a project of a member's
     // NON-active organization is invisible to the guarded `ctx.db` until the org is admitted.
@@ -84,7 +83,7 @@ export const readableProject = async (
         admitOrganization(context, found.organizationId!);
     }
 
-    return storedRow(await context.db.projects.findFirst({ where: { _id: projectId }, ...consistency }));
+    return await context.db.projects.findFirst({ where: { _id: projectId }, ...consistency });
 };
 
 /**
@@ -135,7 +134,7 @@ export const readableProjectRows = async (
     projectIds: ReadonlyArray<Id<"projects">>,
     userId: string,
     options: { measure?: boolean; primary?: boolean } = {},
-): Promise<{ readBytes: number; rows: StoredRow<Doc<"projects">>[] }> => {
+): Promise<{ readBytes: number; rows: Doc<"projects">[] }> => {
     if (projectIds.length === 0) {
         return { readBytes: 0, rows: [] };
     }
@@ -147,7 +146,7 @@ export const readableProjectRows = async (
     let readBytes = 0;
 
     for (const ids of inBatches(projectIds)) {
-        const { page } = storedPage(await systemDb(context).projects.findMany({ ...consistency, where: { _id: { in: ids } } }));
+        const { page } = await systemDb(context).projects.findMany({ ...consistency, where: { _id: { in: ids } } });
 
         if (options.measure !== false) {
             for (const row of page) {
@@ -206,8 +205,8 @@ export const projectWithEditableSettings = async (
     projectId: Id<"projects">,
     userId: string,
     { primary = false } = {},
-): Promise<StoredRow<Doc<"projects">> | null> => {
-    const project = storedRow(await context.db.projects.findFirst({ where: { _id: projectId }, ...(primary && { consistency: "primary" as const }) }));
+): Promise<Doc<"projects"> | null> => {
+    const project = await context.db.projects.findFirst({ where: { _id: projectId }, ...(primary && { consistency: "primary" as const }) });
 
     return project && mayEditProject(project, userId) ? project : null;
 };
@@ -222,7 +221,7 @@ export const writableProject = async (
     projectId: Id<"projects">,
     userId: string,
     options: { primary?: boolean } = {},
-): Promise<StoredRow<Doc<"projects">> | null> => {
+): Promise<Doc<"projects"> | null> => {
     const project = await readableProject(context, projectId, userId, options);
 
     return project && (!project.userId || project.userId === userId) ? project : null;
@@ -826,7 +825,7 @@ const editableProject = async (context: MutationCtx, projectId: Id<"projects">, 
 
 /** A stored repo, when the caller may change the project it belongs to (decided on the row's project, never an argument). */
 const editableRepo = async (context: MutationCtx, repoId: Id<"projectRepositories">, userId: string): Promise<Doc<"projectRepositories">> => {
-    const repo = storedRow(await context.db.projectRepositories.findFirst({ where: { _id: repoId } }));
+    const repo = await context.db.projectRepositories.findFirst({ where: { _id: repoId } });
 
     // A delete's marker or the default counter is not a repository: no remove, branch edit or pick reaches it by id.
     if (!repo || !isRepoRow(repo)) {
@@ -858,18 +857,12 @@ const checked = <T>(read: () => T): T => {
  * A project's repo rows, never a delete's marker. More than the cap only while a concurrent add is taking its row back.
  * `primary` reads the authoritative copy, for a check a lagging D1 replica must not answer (the cap).
  */
-const repoRows = async (
-    context: MutationCtx | QueryCtx,
-    projectId: Id<"projects">,
-    { primary = false } = {},
-): Promise<StoredRow<Doc<"projectRepositories">>[]> => {
-    const { page } = storedPage(
-        await context.db.projectRepositories.findMany({
-            limit: MAX_PROJECT_REPOSITORIES * 2,
-            where: { projectId },
-            ...(primary && { consistency: "primary" as const }),
-        }),
-    );
+const repoRows = async (context: MutationCtx | QueryCtx, projectId: Id<"projects">, { primary = false } = {}): Promise<Doc<"projectRepositories">[]> => {
+    const { page } = await context.db.projectRepositories.findMany({
+        limit: MAX_PROJECT_REPOSITORIES * 2,
+        where: { projectId },
+        ...(primary && { consistency: "primary" as const }),
+    });
 
     return page.filter((row) => isRepoRow(row));
 };
@@ -922,7 +915,7 @@ export const repoForRuleFileImport = internalQuery
             return null;
         }
 
-        const repo = storedRow(await context.db.projectRepositories.findFirst({ consistency: "primary", where: { _id: repoId, projectId } }));
+        const repo = await context.db.projectRepositories.findFirst({ consistency: "primary", where: { _id: repoId, projectId } });
 
         if (!repo || !isRepoRow(repo)) {
             return null;
@@ -973,15 +966,15 @@ export const ownProjectIdsListingRepo = async (
                     return { batch, url };
                 }),
             )
-            .map(async ({ batch, url }) =>
-                storedPage(
-                    await context.db.projectRepositories.findMany({
-                        consistency: "primary",
-                        limit: batch.length,
-                        where: { projectId: { in: batch }, url, userId },
-                    }),
-                ).page.filter((row) => isRepoRow(row)),
-            ),
+            .map(async ({ batch, url }) => {
+                const { page } = await context.db.projectRepositories.findMany({
+                    consistency: "primary",
+                    limit: batch.length,
+                    where: { projectId: { in: batch }, url, userId },
+                });
+
+                return page.filter((row) => isRepoRow(row));
+            }),
     );
 
     // A project that lists the repository under two of the URLs counts once.
@@ -1332,7 +1325,7 @@ export const setDefaultProjectRepo = authMutation
     .mutation(async ({ args, ctx: context }) => {
         const repo = await editableRepo(context, args.repoId as Id<"projectRepositories">, context.user.userId);
         // The owner and organization the counter copies, from the project as it is now, not the row's copy of them.
-        const project = storedRow(await systemDb(context).projects.findFirst({ consistency: "primary", where: { _id: repo.projectId } }));
+        const project = await systemDb(context).projects.findFirst({ consistency: "primary", where: { _id: repo.projectId } });
 
         if (!project || (await deleteUnderway(context, repo.projectId))) {
             throw new LunoraError("NOT_FOUND", "Repository not found");

@@ -1,12 +1,11 @@
 /** A project's active notes as a run is given them: the rows, filtered; and one row as its reader sees it, a paired computer's too. */
 import type { Doc, Id } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
-import type { StoredRow } from "../lib/stored-row";
 import type { TeamNoteEntry } from "./frame";
 import { MAX_ACTIVE_NOTES } from "./limits";
 import { dayOf } from "./text";
 
-export type NoteRow = StoredRow<Doc<"projectNotes">>;
+export type NoteRow = Doc<"projectNotes">;
 
 /**
  * The active rows of `projectId` whose organization copy is `organizationId`, newest first, without the ones another active row

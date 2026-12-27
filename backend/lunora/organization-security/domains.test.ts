@@ -16,13 +16,15 @@ const OWNER = "user-owner";
 const ADMIN = "user-admin-member";
 const RIVAL_OWNER = "user-rival";
 
-const { dns, flag, mailer, mails, sessionFrom, sessions } = vi.hoisted(() => {
+const { dns, flag, languages, mailer, mails, sessionFrom, sessions } = vi.hoisted(() => {
     const sessionByUser = new Map<string, { id: string; role: string }>();
 
     return {
         /** TXT records by name; `null` for a resolver that is down. */
         dns: { records: new Map<string, string[]>() as Map<string, string[]> | null },
         flag: { on: true },
+        /** The language stored for each person (`userSettings.appLanguage`), by user id. */
+        languages: new Map<string, string | null>(),
         mailer: { isDown: false },
         mails: [] as object[],
         sessionFrom: async (context: { auth: { userId?: string | null } }) => {
@@ -47,6 +49,10 @@ vi.mock("../lib/crpc-auth-helpers", async (importOriginal) => {
 const registry = vi.hoisted(() => new Map<string, unknown>());
 
 vi.mock("../_generated/internal", async (importOriginal) => registeredApi(await importOriginal(), registry));
+// The owner's language is read on their own shard; here it comes from `languages`.
+vi.mock("../lib/cross-shard", () => {
+    return { callOnShard: async (_reference: unknown, { userId }: { userId: string }) => languages.get(userId) ?? null };
+});
 vi.mock("../email/functions", () => {
     return {
         sendDomainProofMissing: async (mail: object) => {
@@ -195,6 +201,7 @@ describe("an organization's domains", () => {
     beforeEach(async () => {
         vi.stubGlobal("fetch", resolver);
         flag.on = true;
+        languages.clear();
         mails.length = 0;
         dns.records = new Map();
         sessions.clear();
@@ -331,7 +338,7 @@ describe("an organization's domains", () => {
             await recheck(start + DAY);
             await recheck(start + 2 * DAY);
             await expect(list()).resolves.toMatchObject([{ isVerified: true, lapsesAt: start + 8 * DAY }]);
-            expect(mails).toStrictEqual([{ domain: "acme.com", isLapsed: false, lapsesAt: start + 8 * DAY, to: `${OWNER}@example.com` }]);
+            expect(mails).toStrictEqual([{ domain: "acme.com", isLapsed: false, lapsesAt: start + 8 * DAY, locale: "en", to: `${OWNER}@example.com` }]);
 
             await recheck(start + 8 * DAY);
             await expect(list()).resolves.toMatchObject([{ isVerified: false, lapsesAt: null }]);
@@ -341,6 +348,25 @@ describe("an organization's domains", () => {
 
             await recheck(start + 9 * DAY);
             expect(mails).toHaveLength(2);
+        });
+
+        it.each([
+            ["de", "de"],
+            ["ja", "ja"],
+            [null, "en"],
+            ["xx", "en"],
+            ["../", "en"],
+        ])("writes to the owner in the language stored for them (%j gives %s), not in one of the request", async (stored, expected) => {
+            languages.set(OWNER, stored);
+
+            const id = await addWithRecord("acme.com");
+
+            await check(id);
+            dns.records!.clear();
+            await recheck(Date.now());
+
+            expect(mails).toHaveLength(1);
+            expect(mails[0]).toMatchObject({ locale: expected, to: `${OWNER}@example.com` });
         });
 
         it("starts the week again when the warning could not be sent", async () => {

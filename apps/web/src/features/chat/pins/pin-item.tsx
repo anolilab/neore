@@ -256,7 +256,7 @@ const PinItem: FC<PinItemProps> = ({ pin }) => {
                                     isUser ? "text-blue-500 dark:text-blue-400" : "text-amber-600 dark:text-amber-400",
                                 )}
                             >
-                                {isUser ? t`You` : t`AI`}
+                                {isUser ? t`Prompt` : t`AI`}
                             </span>
                             <span className="text-muted-foreground/40 text-xs">·</span>
                             <span className="text-muted-foreground/50 text-xs">{i18n._(relativeTime(pin.createdAt))}</span>

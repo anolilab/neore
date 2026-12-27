@@ -142,7 +142,7 @@ export const SharedPreviewCard: FC<{ share: PreviewShare; threadId: string }> = 
         if (tab === undefined) {
             setFailure("blocked");
         } else {
-            enter(
+            void enter(
                 name,
                 () => !tab.closed,
                 () => tab.close(),
@@ -201,7 +201,7 @@ export const SharedPreviewCard: FC<{ share: PreviewShare; threadId: string }> = 
             {isShown && canShow && (
                 <PreviewFrame
                     onEnter={(target, isThere) => {
-                        enter(target, isThere, () => setIsShown(false));
+                        void enter(target, isThere, () => setIsShown(false));
                     }}
                     port={port}
                 />

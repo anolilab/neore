@@ -3,6 +3,8 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 
+import { guarded } from "../guarded.js";
+
 export interface TestServer {
     baseUrl: string;
     close: () => Promise<void>;
@@ -14,7 +16,7 @@ export type TestHandler = (request: { body: string; headers: IncomingMessage["he
 
 export const startServer = async (handler: TestHandler, port = 0): Promise<TestServer> => {
     const requests: TestServer["requests"] = [];
-    const server = createServer(async (request, response) => {
+    const server = createServer(guarded(async (request: IncomingMessage, response: ServerResponse) => {
         const chunks: Buffer[] = [];
 
         for await (const chunk of request) {
@@ -25,7 +27,7 @@ export const startServer = async (handler: TestHandler, port = 0): Promise<TestS
 
         requests.push(seen);
         await handler(seen, response);
-    });
+    }));
 
     await new Promise<void>((resolve) => {
         server.listen(port, "127.0.0.1", resolve);

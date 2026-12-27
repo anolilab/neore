@@ -20,7 +20,6 @@ import { readPolicyState } from "../../auth/lib/organization-policy";
 import { inBatches } from "../../lib/id-batches";
 import { logger } from "../../lib/logger";
 import { systemDb } from "../../lib/rls/scope";
-import { storedRow, storedRows } from "../../lib/stored-row";
 import { wakeLeaseHeld } from "../../source-control/pr-watch-wake-lease";
 import { activeGoalsOf, hasLiveStream } from "../goals/rows";
 import {
@@ -59,7 +58,7 @@ export const readOrganizationRetention = async (ctx: Pick<QueryCtx, "db">, userI
             getMemberByOrganizationAndUser({ db } as QueryCtx, organizationId, userId, "primary"),
             db.organizationPolicies.findFirst({ consistency: "primary", where: { organizationId } }),
         ]);
-        const row = storedRow(found);
+        const row = found;
 
         if (member === null || row === null) {
             return RETENTION_OFF;
@@ -163,7 +162,7 @@ const sharedWithPeople = async (ctx: Reader, threads: ReadonlyArray<Thread>): Pr
             shared.add(threadId as string);
         }
 
-        for (const grant of storedRows(grants.page)) {
+        for (const grant of grants.page) {
             if (!isTombstonedGrant(grant) && (grant.expiresAt === undefined || grant.expiresAt > ctx.now)) {
                 shared.add(grant.threadId as string);
             }
@@ -180,7 +179,7 @@ const inPinnedProjects = async (ctx: Reader, threads: ReadonlyArray<Thread>): Pr
     const pages = await Promise.all(
         inBatches(projectIds).map(async (batch) => await db.projects.findMany({ consistency: "primary", limit: batch.length, where: { _id: { in: batch } } })),
     );
-    const pinned = new Set(pages.flatMap(({ page }) => storedRows(page).flatMap((project) => (project.pinnedAt === undefined ? [] : [project._id as string]))));
+    const pinned = new Set(pages.flatMap(({ page }) => page.flatMap((project) => (project.pinnedAt === undefined ? [] : [project._id as string]))));
 
     return new Set(idsOf(threads.filter((thread) => thread.projectId !== undefined && pinned.has(thread.projectId as string))));
 };

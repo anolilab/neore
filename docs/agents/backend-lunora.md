@@ -328,7 +328,7 @@ keeping it current is a row patch. A failed schedule from the threads update tri
 forever, as nothing re-queues it. An idle shard is not swept. The backfill's place is on an `idempotencyClaims` row that
 never expires, the chain's lease inside; only the step whose chain, kind and cursor equal the place runs, and nothing
 runs once account deletion is underway. Writers read the thread's current status. Vectorize indexes a property only for
-vectors written after its index; a failed upsert is logged, not retried (`lunora-upstream.md`).
+vectors written after its index; a failed upsert is retried, then parked (`lunora-upstream.md`).
 
 ## DOCUMENTATION & RESOURCES
 
@@ -484,5 +484,5 @@ The rules are in `backend/lunora/agent/AGENTS.md`; the reasoning behind the long
   Its place is on an `idempotencyClaims` row that never expires, with the chain's lease inside; only the step whose
   chain, kind and cursor equal the place runs, and nothing runs once account deletion is underway.
 - Writers read the thread's current status, patch only its own vectors of the same owner, and skip a thread gone or
-  being deleted. Vectorize indexes a property only for vectors written after its index; a failed upsert is logged, not
-  retried (`lunora-upstream.md`).
+  being deleted. Vectorize indexes a property only for vectors written after its index; a failed upsert is retried,
+  then parked (`lunora-upstream.md`).

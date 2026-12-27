@@ -10,22 +10,39 @@ import type { DraftStore } from "./draft-store";
 import { createDraftStore } from "./draft-store";
 import type { Suggestion } from "./suggested-prompt/use-suggested-prompt";
 
+/** The system's motion setting and the animation the box asks for when it opens or closes. */
+const motion = vi.hoisted(() => {
+    return { configureNext: vi.fn(), isReduced: false };
+});
+
 // The native primitives as plain DOM elements: what is measured here is which components render, not how they look.
 // eslint-disable-next-line no-restricted-syntax -- react-native's primitives cannot load in Node; there is nothing to inject
 vi.mock(import("react-native"), () => ({
     // iOS: the newline may come before the submit, so the tests can send both orders.
+    AccessibilityInfo: {
+        addEventListener: () => {
+            return { remove: () => {} };
+        },
+        isReduceMotionEnabled: async () => motion.isReduced,
+    },
+    LayoutAnimation: { configureNext: motion.configureNext },
     Platform: { OS: "ios" },
-    Pressable: ({ accessibilityLabel, children, disabled, onPress }: { accessibilityLabel?: string; children: ReactNode; disabled?: boolean; onPress?: () => void }) => (
-            <button aria-label={accessibilityLabel} disabled={disabled} onClick={onPress} type="button">
+    Pressable: ({ accessibilityHint, accessibilityLabel, children, disabled, onPress }: { accessibilityHint?: string; accessibilityLabel?: string; children: ReactNode; disabled?: boolean; onPress?: () => void }) => (
+            <button aria-label={accessibilityLabel} data-hint={accessibilityHint} disabled={disabled} onClick={onPress} type="button">
                 {children}
             </button>
     ),
     Text: ({ children }: { children: ReactNode }) => <span>{children}</span>,
+    useWindowDimensions: () => {
+        return { fontScale: 1 };
+    },
     View: ({ children }: { children: ReactNode }) => <div>{children}</div>,
 }) as never);
 
 /** What the composer gives the keyboard wrapper's input, which the tests read and call. */
 interface KeyboardInputProps {
+    onBlur?: () => void;
+    onFocus?: () => void;
     onSubmitEditing?: (event: { nativeEvent: { text: string } }) => void;
     submitBehavior?: string;
 }
@@ -42,14 +59,16 @@ vi.mock(import("react-native-external-keyboard"), () => ({
     K: {
         Input: ({
             accessibilityLabel,
+            onBlur,
             onChangeText,
+            onFocus,
             onSubmitEditing,
             submitBehavior,
             value,
         }: KeyboardInputProps & { accessibilityLabel: string; onChangeText: (text: string) => void; value: string }) => {
             keyboard.props = { onSubmitEditing, submitBehavior };
 
-            return <textarea aria-label={accessibilityLabel} onChange={(event) => onChangeText(event.target.value)} value={value} />;
+            return <textarea aria-label={accessibilityLabel} onBlur={onBlur} onChange={(event) => onChangeText(event.target.value)} onFocus={onFocus} value={value} />;
         },
     },
 }) as never);
@@ -112,7 +131,7 @@ const noClient = () => {
 };
 
 /** The chat screen's wiring: it owns the draft store, the composer subscribes to it. */
-const ChatScreen = ({ attach, hasFiles, isSendBlocked = false, onSend, onStop, suggestion }: Pick<ComponentProps<typeof ChatComposer>, "attach" | "hasFiles"> & { isSendBlocked?: boolean; onSend: () => void; onStop?: () => void; suggestion?: Suggestion }) => {
+const ChatScreen = ({ attach, hasFiles, isSendBlocked = false, onSend, onStop, sendReason, suggestion }: Pick<ComponentProps<typeof ChatComposer>, "attach" | "hasFiles"> & { isSendBlocked?: boolean; onSend: () => void; onStop?: () => void; sendReason?: string; suggestion?: Suggestion }) => {
     const [draft] = useState(createDraftStore);
 
     useEffect(() => {
@@ -124,7 +143,7 @@ const ChatScreen = ({ attach, hasFiles, isSendBlocked = false, onSend, onStop, s
             <Profiler id="message-list" onRender={countListRender}>
                 <MessageList />
             </Profiler>
-            <ChatComposer attach={attach} client={noClient} control={{ disabled: false, reason: undefined }} draft={draft} hasFiles={hasFiles} isSendBlocked={isSendBlocked} isShown onSend={onSend} safeBottom={0} sendReason={undefined} stop={onStop && { control: { disabled: false, reason: undefined }, isStopping: false, onStop }} suggestion={suggestion} />
+            <ChatComposer attach={attach} client={noClient} control={{ disabled: false, reason: undefined }} draft={draft} hasFiles={hasFiles} isSendBlocked={isSendBlocked} isShown onSend={onSend} safeBottom={0} sendReason={sendReason} stop={onStop && { control: { disabled: false, reason: undefined }, isStopping: false, onStop }} suggestion={suggestion} />
         </>
     );
 };
@@ -159,6 +178,23 @@ const typeInto = (box: HTMLTextAreaElement, value: string) => {
     act(() => {
         Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set?.call(box, value);
         box.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+};
+
+const sendControl = (): HTMLButtonElement | null => mounted.container?.querySelector<HTMLButtonElement>("button[aria-label='Send']") ?? null;
+const secretControl = (): HTMLButtonElement | null => mounted.container?.querySelector<HTMLButtonElement>("button[aria-label='Add a secret']") ?? null;
+/** Whether the box shows its open form: the row with the secret and the send controls. */
+const isOpen = (): boolean => secretControl() !== null;
+
+const focusBox = () => {
+    act(() => {
+        messageBox().dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
+    });
+};
+
+const blurBox = () => {
+    act(() => {
+        messageBox().dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
     });
 };
 
@@ -210,7 +246,7 @@ describe(ChatComposer, () => {
         mount(onSend);
         typeInto(messageBox(), "Hi");
         act(() => {
-            [...mounted.container?.querySelectorAll("button") ?? []].find((button) => button.textContent === "Send")?.click();
+            [...mounted.container?.querySelectorAll("button") ?? []].find((button) => button.getAttribute("aria-label") === "Send")?.click();
         });
 
         expect(onSend).toHaveBeenCalledOnce();
@@ -275,19 +311,19 @@ describe(ChatComposer, () => {
     });
 
     it("keeps Send beside Stop while files are attached, with no text", () => {
-        const sendButton = () => [...mounted.container?.querySelectorAll("button") ?? []].find((button) => button.textContent === "Send");
+        const sendButton = () => sendControl();
 
         act(() => {
             mounted.root?.render(<ChatScreen onSend={() => {}} onStop={() => {}} />);
         });
 
-        expect(sendButton()).toBeUndefined();
+        expect(sendButton()).toBeNull();
 
         act(() => {
             mounted.root?.render(<ChatScreen hasFiles onSend={() => {}} onStop={() => {}} />);
         });
 
-        expect(sendButton()).toBeDefined();
+        expect(sendButton()).not.toBeNull();
     });
 });
 
@@ -304,16 +340,16 @@ describe("while a reply runs", () => {
         });
     });
 
-    const buttons = (): string[] => [...mounted.container?.querySelectorAll("button:not([aria-label='Add a secret'])") ?? []].map((button) => button.textContent ?? "");
+    const buttons = (): string[] => [...mounted.container?.querySelectorAll("button:not([aria-label='Add a secret'])") ?? []].map((button) => button.getAttribute("aria-label") ?? "");
 
-    it("shows Stop where Send is, and Send beside it only while it could send the typed text", () => {
+    it("shows Stop on top, and Send beside dictate only while it could send the typed text", () => {
         const onStop = vi.fn();
 
         act(() => {
             mounted.root?.render(<ChatScreen onSend={() => {}} onStop={onStop} />);
         });
 
-        expect(buttons()).toStrictEqual(["Stop"]);
+        expect(buttons()).toStrictEqual(["Stop reply"]);
 
         act(() => {
             mounted.container?.querySelector<HTMLButtonElement>("button[aria-label='Stop reply']")?.click();
@@ -323,13 +359,13 @@ describe("while a reply runs", () => {
 
         typeInto(messageBox(), "Also this");
 
-        expect(buttons()).toStrictEqual(["Stop", "Send"]);
+        expect(buttons()).toStrictEqual(["Stop reply", "Send"]);
 
         act(() => {
             mounted.root?.render(<ChatScreen isSendBlocked onSend={() => {}} onStop={onStop} />);
         });
 
-        expect(buttons()).toStrictEqual(["Stop"]);
+        expect(buttons()).toStrictEqual(["Stop reply"]);
     });
 });
 
@@ -490,5 +526,163 @@ describe("the suggested next prompt", () => {
         offer({ ...suggestion, replyId: "a2" });
 
         expect(chip()).not.toBeNull();
+    });
+});
+
+describe("the box at rest and open", () => {
+    beforeEach(() => {
+        motion.configureNext.mockClear();
+        motion.isReduced = false;
+        dictation.phase = "idle";
+        Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
+        mounted.container = document.createElement("div");
+        mounted.root = createRoot(mounted.container);
+    });
+
+    afterEach(() => {
+        act(() => {
+            mounted.root?.unmount();
+        });
+    });
+
+    it("is one line at rest: no secret and no send control", () => {
+        mount(() => {});
+
+        expect(isOpen()).toBe(false);
+        expect(sendControl()).toBeNull();
+    });
+
+    it("opens when the field takes focus, and closes on blur only while it is empty", () => {
+        mount(() => {});
+        focusBox();
+
+        expect(isOpen()).toBe(true);
+        expect(sendControl()?.disabled).toBe(true);
+
+        blurBox();
+
+        expect(isOpen()).toBe(false);
+
+        focusBox();
+        typeInto(messageBox(), "Hello");
+        blurBox();
+
+        expect(isOpen()).toBe(true);
+        expect(sendControl()?.disabled).toBe(false);
+
+        typeInto(messageBox(), "");
+
+        expect(isOpen()).toBe(false);
+    });
+
+    it("opens on a draft that was saved", () => {
+        mount(() => {});
+        act(() => {
+            rendered.store?.set("from last time");
+        });
+
+        expect(isOpen()).toBe(true);
+    });
+
+    it("opens with an attachment, and keeps Send for it with no text", () => {
+        act(() => {
+            mounted.root?.render(<ChatScreen hasFiles onSend={() => {}} />);
+        });
+
+        expect(isOpen()).toBe(true);
+        expect(sendControl()?.disabled).toBe(false);
+    });
+
+    it("opens while dictation runs, and closes when it ends", () => {
+        dictation.phase = "recording";
+        mount(() => {});
+
+        expect(isOpen()).toBe(true);
+
+        dictation.phase = "idle";
+        mount(() => {});
+
+        expect(isOpen()).toBe(false);
+    });
+
+    it("keeps the same field element, with its draft, across opening and closing", () => {
+        mount(() => {});
+
+        const box = messageBox();
+
+        focusBox();
+        typeInto(box, "Hello");
+
+        expect(messageBox()).toBe(box);
+        expect(isOpen()).toBe(true);
+
+        typeInto(box, "");
+        blurBox();
+
+        expect(messageBox()).toBe(box);
+        expect(isOpen()).toBe(false);
+    });
+
+    it("greys Send while it cannot send, and gives the reason as its hint", () => {
+        act(() => {
+            mounted.root?.render(<ChatScreen isSendBlocked onSend={() => {}} sendReason="You are offline." />);
+        });
+        typeInto(messageBox(), "Hello");
+
+        expect(sendControl()?.disabled).toBe(true);
+        expect(sendControl()?.dataset.hint).toBe("You are offline.");
+    });
+
+    it("shows Replying and Stop at rest and open, with Send only once there is something to send", () => {
+        const onStop = vi.fn();
+
+        act(() => {
+            mounted.root?.render(<ChatScreen onSend={() => {}} onStop={onStop} />);
+        });
+
+        expect(mounted.container?.textContent).toContain("Replying");
+        expect(isOpen()).toBe(false);
+        expect(sendControl()).toBeNull();
+
+        focusBox();
+
+        expect(mounted.container?.textContent).toContain("Replying");
+        expect(mounted.container?.querySelector("button[aria-label='Stop reply']")).not.toBeNull();
+        expect(sendControl()).toBeNull();
+
+        typeInto(messageBox(), "Also this");
+
+        expect(sendControl()).not.toBeNull();
+    });
+
+    it("animates opening and closing for text, but leaves a change of focus to the keyboard's own animation", async () => {
+        mount(() => {});
+        await act(async () => {});
+        focusBox();
+        blurBox();
+
+        expect(motion.configureNext).not.toHaveBeenCalled();
+
+        typeInto(messageBox(), "Hello");
+
+        expect(motion.configureNext).toHaveBeenCalledOnce();
+
+        typeInto(messageBox(), "");
+
+        expect(motion.configureNext).toHaveBeenCalledTimes(2);
+    });
+
+    it("does not animate when the system asks for less motion", async () => {
+        motion.isReduced = true;
+        mount(() => {});
+        await act(async () => {});
+        typeInto(messageBox(), "Hello");
+
+        expect(isOpen()).toBe(true);
+
+        typeInto(messageBox(), "");
+
+        expect(isOpen()).toBe(false);
+        expect(motion.configureNext).not.toHaveBeenCalled();
     });
 });

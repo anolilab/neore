@@ -54,6 +54,12 @@ export const CREEM_TEST_MODE = read("CREEM_TEST_MODE");
 export const TRUSTED_EXTENSION_REDIRECT_URIS = read("TRUSTED_EXTENSION_REDIRECT_URIS");
 export const ENCRYPTION_KEY = read("ENCRYPTION_KEY");
 
+/**
+ * The shared secret of the document-jobs Worker, sent as `x-internal-secret` (`lib/document-jobs-client.ts`). Bound only where the Worker is
+ * deployed (`alchemy.run.ts`); empty = documents never go to it, whatever the flag says.
+ */
+export const DOCUMENT_JOBS_SECRET = read("DOCUMENT_JOBS_SECRET");
+
 /** Watching the agent's cloud browser (`browser/live-view.ts`): the account and a token with Browser Rendering Write. Either empty = off. */
 export const CLOUDFLARE_ACCOUNT_ID = read("CLOUDFLARE_ACCOUNT_ID");
 export const BROWSER_LIVE_VIEW_API_TOKEN = read("BROWSER_LIVE_VIEW_API_TOKEN");
@@ -100,6 +106,13 @@ export const OIDC_BUTTON_LABEL = read("OIDC_BUTTON_LABEL");
  * comma-separated list of names (`organization-security/features.ts`). Unset opens none.
  */
 export const ORGANIZATION_SECURITY_FEATURES = read("ORGANIZATION_SECURITY_FEATURES");
+
+/**
+ * `"true"` or `"1"` makes adding people and teams, setting up or tightening security features, and reading the organization's usage and audit log ask for an organization on the Team plan (`billing/team-plan.ts`). Anything else, including unset,
+ * is off and nothing is limited. An environment setting and not a PostHog flag: better-auth's hooks and the mutations that add people or change security settings have no
+ * `ctx.flags` and may not call out, and a flag service that cannot be reached must not decide who is let in.
+ */
+export const TEAM_PLAN_LIMITS = read("TEAM_PLAN_LIMITS") === "true" || read("TEAM_PLAN_LIMITS") === "1";
 
 export const JWKS = read("JWKS");
 

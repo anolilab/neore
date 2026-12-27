@@ -183,7 +183,7 @@ const RunStep = ({
                             <Button
                                 disabled={isBusy}
                                 onClick={() => {
-                                    onRepeat();
+                                    void onRepeat();
                                 }}
                                 size="sm"
                                 variant="outline"

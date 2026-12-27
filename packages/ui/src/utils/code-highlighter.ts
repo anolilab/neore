@@ -51,7 +51,8 @@ const EXTRA_ALIASES: Readonly<Record<string, string>> = {
 
 const PLAIN_NAMES: ReadonlySet<string> = new Set(["plaintext", "text", "txt"]);
 
-const resolveLanguage = (language: string): string | undefined => {
+/** The grammar for a language name or alias, `undefined` when there is none. */
+export const resolveLanguage = (language: string): string | undefined => {
     const lowered = language.toLowerCase();
     const normalized = highlighter.normalizeLanguage(lowered);
 
@@ -66,6 +67,28 @@ const resolveLanguage = (language: string): string | undefined => {
     const alias = EXTRA_ALIASES[lowered];
 
     return alias !== undefined && SUPPORTED.has(alias) ? alias : undefined;
+};
+
+/**
+ * The JSX grammars read a tag that does not close again from every tag inside it, so their time doubles with each one: 3,000 characters can
+ * hold the page for minutes. Read as plain TypeScript, the same code takes milliseconds, but tags and attributes lose
+ * their colours and words in JSX text can be coloured as code.
+ */
+const JSX_LANGUAGES: ReadonlySet<string> = new Set(["jsx", "tsrx", "tsx"]);
+const createUntrustedHighlighter = () =>
+    createHighlighter({
+        fallbackLanguage: "plaintext",
+        languages: Object.values(languages).map((language) => (JSX_LANGUAGES.has(language.name) ? { ...language, tokenize: languages.ts.tokenize } : language)),
+    });
+
+// Made on first use: this module loads at startup, in the browser and in the Worker, and most pages show no diff.
+const untrusted: { highlighter?: ReturnType<typeof createUntrustedHighlighter> } = {};
+
+/** Tokenizes text from an untrusted source, without the cache below, which is kept for chat code blocks. `language` comes from `resolveLanguage`. */
+export const tokenizeUntrusted = (source: string, language: string): ReadonlyArray<{ className?: string; value: string }> => {
+    untrusted.highlighter ??= createUntrustedHighlighter();
+
+    return untrusted.highlighter.tokenize(source, { lang: language }).tokens;
 };
 
 const CACHE_LIMIT = 64;

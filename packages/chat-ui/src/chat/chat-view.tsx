@@ -1,7 +1,8 @@
 import { useLingui } from "@lingui/react/macro";
 import type { GatewayModel } from "@neore/ai/models";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, SquarePen } from "lucide-react";
 import type { FC, ReactNode } from "react";
+import { useMemo } from "react";
 
 import type { ModelPickerButtonProps } from "../model-picker/model-picker-button";
 import { ModelPickerButton } from "../model-picker/model-picker-button";
@@ -9,14 +10,11 @@ import type { OrgSwitcherOrganization } from "../org-switcher/org-switcher";
 import type { ChatMessage, ToolPart } from "../types/message";
 import type { Thread } from "../types/thread";
 import cn from "../utils/cn";
-import type { AutoContinueState } from "./auto-continue-status";
-import AutoContinueStatus from "./auto-continue-status";
 import Composer from "./composer";
 import MessageList from "./message-list";
 
 interface ChatViewProps {
     activeOrgId?: null | string;
-    autoContinueState?: AutoContinueState;
     availableModels: GatewayModel[];
     className?: string;
     components?: {
@@ -25,118 +23,146 @@ interface ChatViewProps {
         PresentationArtifact?: FC<{ presentationId: string; slideCount: number; styleName?: string; title: string }>;
         toolMeta?: Map<string, { resourceUri: string; serverName: string }>;
     };
+    /** Inside the message card, above the text: the page on offer, or what is attached. */
+    composerCardSlot?: ReactNode;
     /** Loaded into the composer whenever `id` changes (see `Composer`'s `draft`). */
-    composerDraft?: { id: number; text: string };
-    /** Rendered directly above the composer — attachment chips, notices. */
-    composerSlot?: ReactNode;
+    composerDraft?: { id: number; keepTyped?: boolean; text: string };
+    /** Changes whenever the message box should take focus. */
+    composerFocusRequest?: number;
+    /** What the message box holds at the start (an unsent draft kept elsewhere). */
+    composerInitialText?: string;
+    /** Rendered directly above the message box: notices and errors. */
+    composerNotice?: ReactNode;
+    composerPlaceholder?: string;
+    /** Sending waits while a page is read; no reply is shown for it. */
+    composerSendBlocked?: boolean;
+    /** The tray's bottom edge, after the model picker. */
+    composerStrip?: ReactNode;
+    /** Shown instead of the default words while the chat has no messages. */
+    emptyState?: ReactNode;
     favorites?: string[];
     hasMoreMessages?: boolean;
-    /** Extra controls rendered in the header after the model picker. */
+    /** Replaces the whole header (a new chat has its own). */
+    header?: ReactNode;
+    /** Extra controls rendered at the end of the header. */
     headerActions?: ReactNode;
+    isStopping?: boolean;
     isStreaming: boolean;
     messages: ChatMessage[];
     modelPickerProps?: Partial<ModelPickerButtonProps>;
-    onAutoContinueChange?: (enabled: boolean) => void;
     onBack?: () => void;
     onBranchMessage?: (id: string) => void;
-    onCancelAutoContinue?: () => void;
+    /** Told what the message box holds after every change. */
+    onComposerTextChange?: (text: string) => void;
     onCopyMessage?: (id: string) => void;
     onLoadMoreMessages?: () => void;
+    /** Adds a "New chat" button to the header. */
+    onNewChat?: () => void;
     onPinMessage?: (id: string) => void;
     onRegenerateMessage?: (id: string) => void;
     onSelectModel: (modelId: string) => void;
-    onSendMessage: (text: string, options?: { shouldAutoContinue?: boolean }) => void;
+    onSendMessage: (text: string) => void;
+    /** Shown as Stop on the message box while a reply runs. */
+    onStop?: () => void;
     onSwitchOrg?: (orgId: null | string) => void;
     onToggleFavorite?: (modelId: string) => void;
     organizations?: OrgSwitcherOrganization[];
     selectedModelId: string;
-    shouldAutoContinue?: boolean;
-    showAutoContinue?: boolean;
     thread: Thread;
 }
 
 const ChatView = ({
-    autoContinueState,
     availableModels,
     className,
     components,
+    composerCardSlot,
     composerDraft,
-    composerSlot,
+    composerFocusRequest,
+    composerInitialText,
+    composerNotice,
+    composerPlaceholder,
+    composerSendBlocked,
+    composerStrip,
+    emptyState,
     favorites,
     hasMoreMessages = false,
+    header,
     headerActions,
+    isStopping,
     isStreaming,
     messages,
     modelPickerProps,
-    onAutoContinueChange,
     onBack,
     onBranchMessage,
-    onCancelAutoContinue,
+    onComposerTextChange,
     onCopyMessage,
     onLoadMoreMessages,
+    onNewChat,
     onPinMessage,
     onRegenerateMessage,
     onSelectModel,
     onSendMessage,
+    onStop,
     onToggleFavorite,
     selectedModelId,
-    shouldAutoContinue,
-    showAutoContinue = false,
     thread,
 }: ChatViewProps) => {
     const { t } = useLingui();
-    const title = thread.title || t`New Chat`;
+    const title = thread.title || t`New chat`;
+    // One stable map for the list, so its memoised rows only change with the catalog.
+    const modelNames = useMemo(() => new Map(availableModels.flatMap((model) => (model.name ? [[model.id, model.name] as const] : []))), [availableModels]);
 
     return (
-        <div className={cn("flex h-full flex-col bg-white dark:bg-gray-950", className)}>
-            {/* ── Header ────────────────────────────────────────────────────── */}
-            <header className="flex shrink-0 items-center gap-2 border-b border-gray-200 px-3 py-2.5 dark:border-gray-800">
-                {onBack && (
-                    <button
-                        aria-label={t`Go back`}
-                        className={cn(
-                            "flex size-7 shrink-0 items-center justify-center rounded-lg",
-                            "text-gray-600 hover:bg-gray-100 hover:text-gray-700",
-                            "dark:text-gray-400 dark:hover:bg-gray-800 dark:hover:text-gray-200",
-                            "focus-visible:ring-2 focus-visible:ring-gray-400 focus-visible:outline-none",
-                            "transition-colors",
-                        )}
-                        onClick={onBack}
-                        type="button"
-                    >
-                        <ArrowLeft aria-hidden="true" className="size-4" />
-                    </button>
-                )}
+        <div className={cn("bg-surface-main text-foreground flex h-full flex-col", className)}>
+            {header ?? (
+                <header className="border-border flex shrink-0 items-center gap-1 border-b px-2 py-2">
+                    {onBack && (
+                        <button
+                            aria-label={t`Go back`}
+                            className={cn(
+                                "text-muted-foreground hover:bg-accent hover:text-foreground flex size-8 shrink-0 items-center justify-center rounded-full",
+                                "focus-visible:ring-ring focus-visible:ring-2 focus-visible:outline-none",
+                                "transition-colors",
+                            )}
+                            onClick={onBack}
+                            type="button"
+                        >
+                            <ArrowLeft aria-hidden="true" className="size-4" />
+                        </button>
+                    )}
 
-                <h1 className="min-w-0 flex-1 truncate text-sm font-semibold text-gray-800 dark:text-gray-100" title={title}>
-                    {title}
-                </h1>
+                    <h1 className="min-w-0 flex-1 truncate ps-1 text-sm font-semibold outline-none" data-initial-focus tabIndex={-1} title={title}>
+                        {title}
+                    </h1>
 
-                <div className="shrink-0">
-                    <ModelPickerButton
-                        className="h-7 max-w-[160px] text-xs"
-                        disabled={isStreaming}
-                        favorites={favorites}
-                        modelId={selectedModelId}
-                        models={availableModels}
-                        onSelect={onSelectModel}
-                        onToggleFavorite={onToggleFavorite}
-                        size="sm"
-                        variant="outline"
-                        {...modelPickerProps}
-                    />
-                </div>
+                    {headerActions}
 
-                {headerActions}
-            </header>
+                    {onNewChat && (
+                        <button
+                            aria-label={t`New chat`}
+                            className={cn(
+                                "text-muted-foreground hover:bg-accent hover:text-foreground flex size-8 shrink-0 items-center justify-center rounded-full",
+                                "focus-visible:ring-ring focus-visible:ring-2 focus-visible:outline-none",
+                                "transition-colors",
+                            )}
+                            onClick={onNewChat}
+                            type="button"
+                        >
+                            <SquarePen aria-hidden="true" className="size-4" />
+                        </button>
+                    )}
+                </header>
+            )}
 
             {/* ── Message list ────────────────────────────────────────────── */}
             <div className="min-h-0 flex-1">
                 <MessageList
                     components={components}
+                    emptyState={emptyState}
                     hasMore={hasMoreMessages}
                     isStreaming={isStreaming}
                     messages={messages}
+                    modelNames={modelNames}
                     onBranchMessage={onBranchMessage}
                     onCopyMessage={onCopyMessage}
                     onLoadMore={onLoadMoreMessages}
@@ -145,21 +171,39 @@ const ChatView = ({
                 />
             </div>
 
-            {/* ── Auto-continue status bar ─────────────────────────────── */}
-            {autoContinueState?.active && <AutoContinueStatus onCancel={onCancelAutoContinue} state={autoContinueState} />}
-
             {/* ── Composer ────────────────────────────────────────────────── */}
-            <div className="shrink-0 border-t border-gray-200 dark:border-gray-800">
-                {composerSlot}
+            <div className="shrink-0">
+                {composerNotice}
                 <Composer
+                    cardSlot={composerCardSlot}
                     disabled={false}
                     draft={composerDraft}
+                    focusRequest={composerFocusRequest}
+                    initialText={composerInitialText}
+                    isSendBlocked={composerSendBlocked}
+                    isStopping={isStopping}
                     isStreaming={isStreaming}
-                    onAutoContinueChange={onAutoContinueChange}
                     onSend={onSendMessage}
-                    placeholder={t`Message...`}
-                    shouldAutoContinue={shouldAutoContinue}
-                    showAutoContinue={showAutoContinue}
+                    onStop={onStop}
+                    onTextChange={onComposerTextChange}
+                    placeholder={composerPlaceholder ?? t`Message...`}
+                    strip={
+                        <>
+                            <ModelPickerButton
+                                className="text-muted-foreground hover:text-foreground h-8 max-w-[200px] px-2.5 text-xs"
+                                disabled={isStreaming}
+                                favorites={favorites}
+                                modelId={selectedModelId}
+                                models={availableModels}
+                                onSelect={onSelectModel}
+                                onToggleFavorite={onToggleFavorite}
+                                size="sm"
+                                variant="ghost"
+                                {...modelPickerProps}
+                            />
+                            {composerStrip}
+                        </>
+                    }
                 />
             </div>
         </div>

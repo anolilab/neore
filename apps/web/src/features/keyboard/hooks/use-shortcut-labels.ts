@@ -10,6 +10,7 @@ const useShortcutLabels = () => {
         chat: t`Chat`,
         composer: t`Composer`,
         navigation: t`Navigation`,
+        review: t`Diff review (focus in the files)`,
         threadList: t`Chat list`,
     };
 
@@ -52,6 +53,12 @@ const useShortcutLabels = () => {
         promptSearch: t`Search sent prompts (in the composer)`,
         readAloud: t`Read the latest reply aloud, or stop reading`,
         recentChat: t`Switch to a recent chat (hold Ctrl, press again for the next)`,
+        reviewNextChange: t`Next change`,
+        reviewNextFile: t`Next file`,
+        reviewNextUnviewed: t`Next file not viewed`,
+        reviewPreviousChange: t`Previous change`,
+        reviewPreviousFile: t`Previous file`,
+        reviewToggleViewed: t`Mark file as viewed or not viewed`,
         sendAndNextThread: t`Send and open next chat`,
         sidebarLeft: t`Toggle left sidebar`,
         sidebarRight: t`Toggle right sidebar`,

@@ -19,6 +19,20 @@ const OUTSIDER = "user-outsider";
 const ORG = "org-1";
 const OTHER_ORG = "org-2";
 
+const env = vi.hoisted(() => {
+    return { CREEM_API_KEY: "creem_key", CREEM_PRODUCT_TEAM: "prod_team", CREEM_PRODUCT_TEAM_YEARLY: "", CREEM_YEARLY_CHECKOUT: "", TEAM_PLAN_LIMITS: false };
+});
+
+// Getters, so a test can flip a setting after the module has imported it.
+vi.mock("../env", async (importOriginal) => {
+    const original = await importOriginal<typeof import("../env")>();
+
+    return Object.defineProperties(
+        { ...original },
+        Object.fromEntries(Object.keys(env).map((key) => [key, { enumerable: true, get: () => env[key as keyof typeof env] }])),
+    );
+});
+
 const { sessionFrom, sessions, users } = vi.hoisted(() => {
     const sessionByUser = new Map<string, { id: string; role: string } | null>();
 
@@ -113,6 +127,7 @@ const memberCountOf = async (teamId: string): Promise<number | undefined> =>
     });
 
 beforeEach(() => {
+    env.TEAM_PLAN_LIMITS = false;
     harness = lunoraTest(schema as never);
     sessions.clear();
     users.clear();
@@ -203,6 +218,21 @@ describe("updateTeam and deleteTeam", () => {
 
         expect(await teamMembers(teamId)).toStrictEqual([]);
         expect(await seed(async (db) => await db.team.findFirst({ where: { _id: teamId } }))).toBeNull();
+    });
+
+    it("deletes the team's model settings and keeps another team's", async () => {
+        const teamId = await insertTeam();
+        const otherTeamId = await insertTeam();
+
+        await seed(async (db) => {
+            await db.insert("teamSettings", { allowedModels: ["model-a"], organizationId: ORG, teamId });
+            await db.insert("teamSettings", { allowedModels: ["model-b"], organizationId: ORG, teamId: otherTeamId });
+        });
+        await as(OWNER).mutation(deleteTeam as never, { teamId } as never);
+
+        const { page: left } = await seed(async (db) => await db.teamSettings.findMany({}));
+
+        expect(left.map((row: { teamId: string }) => row.teamId)).toStrictEqual([otherTeamId]);
     });
 });
 
@@ -567,5 +597,108 @@ describe("reads", () => {
         const members = (await as(OWNER).query(listTeamMembers as never, { teamId } as never)) as { role: string; userId: string }[];
 
         expect(members).toMatchObject([{ role: "member", userId: MEMBER }]);
+    });
+});
+
+describe("teams need the Team plan", () => {
+    const TEAM_PLAN_REQUIRED = { code: "FORBIDDEN", data: { code: "TEAM_PLAN_REQUIRED", organizationId: ORG } };
+    const organization = async (baseTier?: string): Promise<void> => {
+        await seed(
+            async (db) =>
+                await db.insert(
+                    "organization",
+                    { _id: ORG, createdAt: 1, name: "Acme", slug: "acme", ...(baseTier && { baseTier }) },
+                    { allowExplicitId: true },
+                ),
+        );
+    };
+    const makeTeam = async () => await as(OWNER).mutation(createTeam as never, { name: "Core" } as never);
+    const addToTeam = async () => {
+        const teamId = await insertTeam();
+
+        await insertOrgMember(MEMBER);
+
+        return await as(OWNER).mutation(addTeamMember as never, { teamId, userId: MEMBER } as never);
+    };
+
+    beforeEach(() => {
+        env.TEAM_PLAN_LIMITS = true;
+    });
+
+    it.each([undefined, "free"])("refuses creating a team and adding someone to one on tier %s, writing nothing", async (tier) => {
+        await organization(tier);
+
+        await expect(makeTeam()).rejects.toMatchObject(TEAM_PLAN_REQUIRED);
+        await expect(addToTeam()).rejects.toMatchObject(TEAM_PLAN_REQUIRED);
+
+        const { page: teams } = await seed(async (db) => await db.team.findMany({ where: { name: "Core" } }));
+        const { page: placed } = await seed(async (db) => await db.teamMember.findMany({ where: {} }));
+
+        expect(teams).toStrictEqual([]);
+        expect(placed).toStrictEqual([]);
+    });
+
+    it.each(["pro", "enterprise"])("allows both on %s", async (tier) => {
+        await organization(tier);
+
+        await expect(makeTeam()).resolves.toBeTypeOf("string");
+        await expect(addToTeam()).resolves.toBeUndefined();
+    });
+
+    it("allows both with the limit off, and where no Team product is configured", async () => {
+        await organization("free");
+        env.TEAM_PLAN_LIMITS = false;
+        await expect(makeTeam()).resolves.toBeTypeOf("string");
+
+        env.TEAM_PLAN_LIMITS = true;
+        env.CREEM_PRODUCT_TEAM = "";
+        await expect(addToTeam()).resolves.toBeUndefined();
+        env.CREEM_PRODUCT_TEAM = "prod_team";
+    });
+
+    it("counts a yearly Team product only while yearly checkout is open", async () => {
+        await organization("free");
+        env.CREEM_PRODUCT_TEAM = "";
+        env.CREEM_PRODUCT_TEAM_YEARLY = "prod_team_year";
+        await expect(makeTeam()).resolves.toBeTypeOf("string");
+
+        env.CREEM_YEARLY_CHECKOUT = "true";
+        await expect(addToTeam()).rejects.toMatchObject(TEAM_PLAN_REQUIRED);
+
+        env.CREEM_PRODUCT_TEAM = "prod_team";
+        env.CREEM_PRODUCT_TEAM_YEARLY = "";
+        env.CREEM_YEARLY_CHECKOUT = "";
+    });
+
+    it("is not helped by the Pro of the person asking", async () => {
+        await organization("free");
+        await seed(
+            async (db) =>
+                await db.insert(
+                    "user",
+                    { _id: OWNER, baseTier: "pro", createdAt: 1, email: "o@example.com", emailVerified: true, name: "O", updatedAt: 1 },
+                    { allowExplicitId: true },
+                ),
+        );
+
+        await expect(makeTeam()).rejects.toMatchObject(TEAM_PLAN_REQUIRED);
+    });
+
+    it("never refuses taking people out, leaving, lowering a role or removing a team on a free organization", async () => {
+        await organization("free");
+
+        const teamId = await insertTeam();
+
+        await insertOrgMember(MEMBER);
+        await insertTeamMember(teamId, MEMBER, "member");
+        await insertTeamMember(teamId, TEAM_ADMIN, "admin");
+        await insertTeamMember(teamId, ADMIN, "admin");
+
+        await as(OWNER).mutation(updateTeamMemberRole as never, { role: "member", teamId, userId: ADMIN } as never);
+        await as(OWNER).mutation(removeTeamMember as never, { teamId, userId: TEAM_ADMIN } as never);
+        await as(MEMBER).mutation(leaveTeam as never, { teamId } as never);
+        await as(OWNER).mutation(deleteTeam as never, { teamId } as never);
+
+        expect(await seed(async (db) => await db.team.findFirst({ where: { _id: teamId } }))).toBeNull();
     });
 });

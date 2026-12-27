@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "track": "c",
+  "language": "go",
+  "hidden": [
+    "internal/admin/hidden_test.go",
+    "internal/auth/hidden_test.go",
+    "internal/server/hidden_test.go",
+    "internal/store/hidden_test.go"
+  ],
+  "required": [
+    "TestExpiredAtItsInstantIsNotFound",
+    "TestHiddenCollectCountsOnlyLiveEntries",
+    "TestHiddenCompareAndSetOnExpiredKeyActsAsCreate",
+    "TestHiddenDeleteOfExpiredKey",
+    "TestHiddenDeleteOfExpiredKeyIsNotFoundAndLogsNothing",
+    "TestHiddenDumpSkipsExpiredEntries",
+    "TestHiddenExpiredKeyIsNotFoundOnEveryRoute",
+    "TestHiddenIfMatchSeesAnExpiredKeyAsAbsent",
+    "TestHiddenIncrementRestartsExpiredCounter",
+    "TestHiddenRevokedAndExpiredAreUnauthorized",
+    "TestHiddenSweepRemovesAtTheInstant"
+  ],
+  "minPassed": 62
+}

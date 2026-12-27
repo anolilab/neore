@@ -1,5 +1,7 @@
 /* The shared design tokens, base layer and reduced-motion rule. */
 @import "@neore/ui/global.css";
+@import "@fontsource-variable/geist";
+@import "@fontsource-variable/geist-mono";
 
 /* Tailwind only scans this project by default; the chat UI lives in packages. */
 @source "../../../packages/ui/src";

@@ -55,6 +55,7 @@ beforeEach(() => {
 });
 
 const WAITING = /Waiting for the linked server/u;
+const NO_SIGN = /No sign from it/u;
 
 describe("a coding agent's plan", () => {
     it("puts each task's status at the logical end of its row, so it sits on the far side in right-to-left text", () => {
@@ -97,6 +98,25 @@ describe("a turn that waits for the linked server", () => {
 
         rerender(<HostActivity activity={{ tools: [] }} />);
         expect(screen.queryByText(WAITING)).toBeNull();
+    });
+});
+
+describe("an agent that shows no sign of life", () => {
+    it("is told in one line with the minutes, which are not announced again each minute, and the line goes when it moves", () => {
+        const { rerender } = render(<HostActivity activity={undefined} />);
+        const regions = screen.getAllByRole("status");
+
+        rerender(<HostActivity activity={{ silentMinutes: 12, tools: [] }} />);
+
+        const region = screen.getByText("The agent may be stuck.");
+
+        expect(regions).toContain(region);
+        expect(region.textContent).toBe("The agent may be stuck.");
+        expect(screen.getByText("No sign from it for 12 min. Stop ends its turn.")).toBeTruthy();
+
+        rerender(<HostActivity activity={{ tools: [] }} />);
+        expect(region.textContent).toBe("");
+        expect(screen.queryByText(NO_SIGN)).toBeNull();
     });
 });
 

@@ -17,6 +17,8 @@ import type { BetterAuthPlugin } from "better-auth";
 import { APIError, createAuthMiddleware } from "better-auth/api";
 
 import { internal } from "../_generated/internal";
+import type { TeamPlanReader } from "../billing/team-plan";
+import { isTeamLimitInForce, isTeamPlan } from "../billing/team-plan";
 import { MEMBERSHIP_LIMIT } from "../lib/constants";
 import { enqueueJob } from "../lib/job-queue";
 import { authLogger } from "../lib/logger";
@@ -66,6 +68,8 @@ export interface DomainJoinOptions {
     /** Told of a new member: the audit log and the seats of a paid plan. */
     onJoined?: (joined: Joined) => Promise<void>;
     read?: DomainJoinReader;
+    /** The plan of an organization: without Team, a new account signs in and is not added. Unset: nobody is refused. */
+    teamPlan?: TeamPlanReader;
 }
 
 interface Condition {
@@ -207,7 +211,24 @@ const memberOf = (returned: unknown): { organizationId: string; userId: string }
         : undefined;
 };
 
-export const domainJoin = ({ onJoined, read }: DomainJoinOptions = {}) => {
+/** Whether the organization may take another person: it is on Team, or the limit is off. A read that fails counts as no: nobody is added half-way. */
+const mayAdd = async (teamPlan: TeamPlanReader | undefined, organizationId: string): Promise<boolean> => {
+    if (!teamPlan || !isTeamLimitInForce()) {
+        return true;
+    }
+
+    try {
+        const facts = await teamPlan(organizationId);
+
+        return facts === null || isTeamPlan(facts);
+    } catch (error) {
+        authLogger.error("[auth] the plan of an organization could not be read: a new account was not added to it", { error, organizationId });
+
+        return false;
+    }
+};
+
+export const domainJoin = ({ onJoined, read, teamPlan }: DomainJoinOptions = {}) => {
     /** What the account being created in a request joins, until its first session is written. */
     const joining = new WeakMap<object, { email: string; organizationId: string }>();
 
@@ -272,6 +293,15 @@ export const domainJoin = ({ onJoined, read }: DomainJoinOptions = {}) => {
                                     ) {
                                         // The account exists, and the offer to join stays in its settings for when there is room.
                                         authLogger.warn("[auth] an organization is full: a new account could not join it by its domain", { organizationId });
+
+                                        return undefined;
+                                    }
+
+                                    if (!(await mayAdd(teamPlan, organizationId))) {
+                                        // The account exists and signs in; the offer to join stays in its settings for when the organization is on Team.
+                                        authLogger.warn("[auth] an organization is not on the Team plan: a new account could not join it by its domain", {
+                                            organizationId,
+                                        });
 
                                         return undefined;
                                     }

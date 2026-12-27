@@ -492,13 +492,7 @@ export const runMoveSwitch = internalMutation
                 throw error;
             }
 
-            // A refused start throws after `openHostSession` wrote its row: the row goes, the chat stays as it was and says why.
-            const orphan = await ctx.db.acpSessions.findFirst({ where: { deviceId: device._id, hostSessionId } });
-
-            if (orphan) {
-                await ctx.db.delete("acpSessions", orphan._id);
-            }
-
+            // A refused start took its own row back (`startOn`): the chat stays as it was and says why.
             // A refused start is most often a full budget of the computer's calls or a computer that went away between the checks and the start: a
             // try later may succeed, so it is tried again for as long as the ten minutes allow, and gives the chat up after.
             const fresh = await ctx.db.get("acpSessions", session._id);

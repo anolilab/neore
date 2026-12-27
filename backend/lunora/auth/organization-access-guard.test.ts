@@ -67,6 +67,8 @@ const createWorld = () => {
     const rule: { current?: SignInRule; ipRanges?: string[]; isOwner?: boolean } = {};
     const links: string[] = [];
     const changes: boolean[] = [];
+    /** The `Accept-Language` of the request that changed it, `null` for none. */
+    const changeLanguages: (string | null)[] = [];
     let cookies = new Map<string, string>();
 
     const read: AccessReader = async (subject) => {
@@ -121,8 +123,9 @@ const createWorld = () => {
             twoFactor({ allowPasswordless: true }),
             passkeyRoute,
             organizationAccessGuard({
-                onTwoFactorChanged: async ({ enabled }) => {
+                onTwoFactorChanged: async ({ enabled, headers }) => {
                     changes.push(enabled);
+                    changeLanguages.push(headers?.get("accept-language") ?? null);
                 },
                 read,
             }),
@@ -163,6 +166,7 @@ const createWorld = () => {
     const get = async (url: string) => await send(new Request(url.startsWith("http") ? url : `${BASE}/api/auth${url}`, { headers: headers() }));
 
     return {
+        changeLanguages,
         changes,
         database,
         forgetCookies: () => {
@@ -370,6 +374,17 @@ describe("the organization access guard", () => {
         expect(world.changes).toStrictEqual([true]);
         await world.post("/two-factor/disable", { password: PASSWORD });
         expect(world.changes).toStrictEqual([true, false]);
+    });
+
+    it("hands the language of the request that turned two-factor on or off to the mail about it", async () => {
+        await world.signUp();
+
+        const code = await enableTwoFactor(world, PASSWORD);
+
+        await world.post("/two-factor/verify-totp", { code: code() });
+        await world.post("/two-factor/disable", { password: PASSWORD }, { "accept-language": "de-AT,de;q=0.9" });
+
+        expect(world.changeLanguages).toStrictEqual([null, "de-AT,de;q=0.9"]);
     });
 
     describe("an account without a password", () => {

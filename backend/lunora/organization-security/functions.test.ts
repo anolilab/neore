@@ -128,6 +128,7 @@ describe("organization security settings", () => {
             domainJoin: false,
             ipRanges: [],
             isAddressLimited: false,
+            isTeamPlan: true,
             organizationId: ORG,
             revision: 1,
             sessionMaxHours: null,

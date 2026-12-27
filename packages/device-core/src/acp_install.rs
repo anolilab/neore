@@ -432,7 +432,7 @@ impl DeviceState {
                                 .as_ref()
                                 .map(|pin| (&pin.sha256, &pin.tree_sha256))
                     {
-                        settings.acp_consents.retain(|c| c.agent_key != agent.key);
+                        crate::acp_worktree::drop_updated_approvals(settings, &agent.key);
                     }
 
                     settings.acp_agents[i] = agent.clone();
@@ -443,7 +443,7 @@ impl DeviceState {
                 None => settings.acp_agents.push(agent.clone()),
             }
 
-            // The approvals it dropped take their folders' switches and worktrees with them.
+            // The approvals it dropped take their folders' switches with them. The worktrees stay registered.
             crate::acp_worktree::prune(settings);
 
             Ok(())
@@ -1456,6 +1456,25 @@ mod tests {
             .unwrap();
         assert!(!state.settings().folder_features.is_empty());
 
+        let worktree = crate::acp_worktree::AcpWorktree {
+            branch: "neore/0a1b2c3d".into(),
+            container_dev: "1".into(),
+            container_ino: "2".into(),
+            created_at: 1,
+            folder_id: folder_id.clone(),
+            id: "0a1b2c3d".into(),
+            path: "/work.neore-worktrees/0a1b2c3d".into(),
+            thread_id: "t1".into(),
+        };
+
+        state
+            .change_settings(|settings| {
+                settings.acp_worktrees.push(worktree.clone());
+
+                Ok(())
+            })
+            .unwrap();
+
         // Same version, same command, different archive: the approval goes.
         let view = state
             .acp_install(request(
@@ -1473,6 +1492,39 @@ mod tests {
         assert!(view.consents.is_empty());
         // ...and the switch of its folder with it, so a later approval of the folder does not find it on.
         assert!(state.settings().folder_features.is_empty());
+
+        let covered = || {
+            crate::acp_worktree::consent_for(&state.settings(), "demo", &worktree.path).is_some()
+        };
+        let update = |json: serde_json::Value| {
+            state
+                .acp_update(serde_json::from_value(json).unwrap())
+                .unwrap()
+        };
+
+        // The worktree on disk stays known, and covers nothing. A change that has nothing to do with it does not lose it.
+        update(serde_json::json!({ "op": "setEnv", "name": "LANG", "value": "C" }));
+        assert_eq!(
+            state.settings().acp_worktrees,
+            std::slice::from_ref(&worktree)
+        );
+        assert!(!covered());
+
+        // The new version is approved: the worktree is there again, for the person to switch on.
+        update(serde_json::json!({
+            "op": "grant", "agentKey": "demo", "folder": folder.to_string_lossy(),
+        }));
+        assert_eq!(
+            state.settings().acp_worktrees,
+            std::slice::from_ref(&worktree)
+        );
+        assert!(state.settings().acp_updated_folders.is_empty());
+        assert!(!covered());
+
+        // Withdrawn by hand, the folder's worktrees are forgotten.
+        update(serde_json::json!({ "op": "revoke", "agentKey": "demo", "folderId": folder_id }));
+        assert!(state.settings().acp_worktrees.is_empty());
+
         assert_eq!(
             fs::read(dir.join("acp-agents/demo/1.2.3/agent")).unwrap(),
             b"two"

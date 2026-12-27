@@ -13,6 +13,7 @@ import type { Doc } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { internalMutation, internalQuery } from "../_generated/server";
 import { allowAddress, closeMembership, findMembership, hasRoomFor, isOnlyOwner, reopenMembership } from "../auth/account-access";
+import { hasTeamPlan } from "../billing/team-plan";
 import { createRatelimit } from "../lib/rate-limiter";
 import { applyLimit } from "../lib/rate-limiter-mutations";
 import { MAX_LENGTH } from "../lib/validators";
@@ -189,13 +190,18 @@ const closeAccess = async (ctx: MutationCtx, row: Row): Promise<"only_owner" | u
     return undefined;
 };
 
-/** Opens again: whoever was closed is a member once more, and the row lets go of the account, so a later closing asks again whose it is. */
+/**
+ * Opens again: the row and the account always open, because the row closes the person's whole account, their personal space included. Whoever was
+ * closed is a member once more only while the organization may take people (`billing/team-plan.ts`); the row lets go of the account, so a later
+ * closing asks again whose it is.
+ */
 const openAccess = async (ctx: MutationCtx, row: Row): Promise<"members_full" | undefined> => {
     if (row.active) {
         return undefined;
     }
 
-    const refusal = await openingRefusal(ctx, row);
+    const takesPeople = await hasTeamPlan(ctx, row.organizationId);
+    const refusal = takesPeople ? await openingRefusal(ctx, row) : undefined;
 
     if (refusal) {
         return refusal;
@@ -208,7 +214,10 @@ const openAccess = async (ctx: MutationCtx, row: Row): Promise<"members_full" | 
     if (user) {
         const userId = user._id as string;
 
-        await reopenMembership(ctx, { email: user.email, organizationId: row.organizationId, userId });
+        if (takesPeople) {
+            await reopenMembership(ctx, { email: user.email, organizationId: row.organizationId, userId });
+        }
+
         await recordAuditEvent(ctx, row.organizationId, { actorId: AUDIT_SYSTEM_ACTOR, kind: "scim.access_restored", subjectId: userId });
     }
 
@@ -270,8 +279,10 @@ export const createUser = internalMutation
             return { refusal: "conflict" as const };
         }
 
-        // Asked before anything is written: a user refused halfway would be in the way of the next try.
-        const refusal = active ? known && (await openingRefusal(ctx, known)) : await closingRefusal(ctx, known ?? { address, organizationId });
+        // Asked before anything is written: a user refused halfway would be in the way of the next try. Without Team nobody is added, so no room is needed.
+        const refusal = active
+            ? known && (await hasTeamPlan(ctx, organizationId)) && (await openingRefusal(ctx, known))
+            : await closingRefusal(ctx, known ?? { address, organizationId });
 
         if (refusal) {
             return { refusal };

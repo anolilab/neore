@@ -5,7 +5,6 @@
 import type { Doc, Id } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
 import { systemDb } from "../lib/rls/scope";
-import { storedRows } from "../lib/stored-row";
 import { isOrgMember, rowsOfThread } from "./org-share";
 
 type Reader = Pick<QueryCtx, "db">;
@@ -50,7 +49,7 @@ export const memberships = async (
     if (owners.length > 0) {
         const limit = Math.max(OWNER_ROWS, owners.length * ROWS_PER_LISTED_OWNER);
         const { page } = await systemDb(ctx).member.findMany({ ...consistency, limit, where: { organizationId, userId: { in: owners } } });
-        const rows = storedRows(page);
+        const rows = page;
 
         for (const member of rows) {
             ownerJoinedAt.set(member.userId, Math.max(ownerJoinedAt.get(member.userId) ?? -Infinity, joinedAtMs(member.createdAt)));
@@ -79,7 +78,7 @@ export const memberships = async (
                 const { page: own } = await systemDb(ctx).member.findMany({ ...consistency, limit: OWNER_ROWS, where: { organizationId, userId: owner } });
 
                 if (own.length > 0) {
-                    ownerJoinedAt.set(owner, own.length >= OWNER_ROWS ? Infinity : Math.max(...storedRows(own).map((member) => joinedAtMs(member.createdAt))));
+                    ownerJoinedAt.set(owner, own.length >= OWNER_ROWS ? Infinity : Math.max(...own.map((member) => joinedAtMs(member.createdAt))));
                 }
             }
         }

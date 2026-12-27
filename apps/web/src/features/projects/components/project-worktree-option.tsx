@@ -48,8 +48,8 @@ const ProjectWorktreeOption: FC<{ projectId: string }> = ({ projectId }) => {
                         code === OPTION_FULL ? t`Too many projects have this turned on. Turn it off in one first.` : t`The change was not saved. Try again.`,
                     );
                 },
-                onSettled: async () => {
-                    await queryClient.invalidateQueries({ queryKey: crpc.acp.worktree_option.getProjectWorktreeOption.queryKey(args) });
+                onSettled: () => {
+                    void queryClient.invalidateQueries({ queryKey: crpc.acp.worktree_option.getProjectWorktreeOption.queryKey(args) });
                 },
             },
         );

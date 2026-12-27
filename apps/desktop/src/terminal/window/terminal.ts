@@ -336,7 +336,18 @@ const copyFromProgram = async (text: string): Promise<void> => {
     // must not replay that older text over it. A refusal below makes this one the pending text instead.
     copyPrompt.newer();
 
-    const written = await api.programCopy(text);
+    let written: boolean;
+
+    try {
+        written = await api.programCopy(text);
+    } catch {
+        // The shell was allowed, but the system refused the write: the person is told, the program is not.
+        if (generation === state.generation) {
+            showNotice("The text could not be copied.");
+        }
+
+        return;
+    }
 
     if (written || generation !== state.generation) {
         return;

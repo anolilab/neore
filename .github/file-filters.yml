@@ -114,6 +114,8 @@ code:
     - "vis.config.ts"
     - "eslint.config.mjs"
     - ".oxlintrc.json"
+    # What "Check the schema baseline is committed" compares: a change to this file alone is the stale baseline it exists to catch.
+    - "backend/lunora/.lunora-schema.json"
     - ".github/scripts/**"
     - ".github/workflows/lint.yml"
     - ".github/actions/**"

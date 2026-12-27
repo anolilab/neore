@@ -19,8 +19,6 @@
 import type { Doc } from "../../_generated/dataModel";
 import type { QueryCtx } from "../../_generated/server";
 import { systemDb } from "../../lib/rls/scope";
-import { storedRows } from "../../lib/stored-row";
-
 /** User ids per read of the `user` table. */
 const USER_IDS_PER_READ = 50;
 
@@ -88,7 +86,7 @@ const readBatch = async (ctx: Pick<QueryCtx, "db">, ownerId: string, ids: string
         });
 
         budget.rows += limit - result.page.length;
-        grants.push(...storedRows(result.page as Doc<"threadAccess">[]));
+        grants.push(...(result.page as Doc<"threadAccess">[]));
 
         if (result.isDone) {
             return { done: true, grants };

@@ -13,7 +13,6 @@ import { internalMutation, internalQuery, type MutationCtx, type QueryCtx as Que
  */
 import { assert } from "../lib/error-helpers";
 import { withoutUndefined } from "../lib/patch";
-import { storedRow, storedRows } from "../lib/stored-row";
 import { mergedGuestTarget } from "../lib/shard-routes";
 import { isThreadLocked } from "../lib/thread-lock";
 import { recordSharingEvent } from "../sharing-history/record";
@@ -201,21 +200,21 @@ export const listThreadAccessHandler = async (context: QueryContext, args: { thr
     const { page } = await context.db.threadAccess.findMany({ limit: 100, orderBy: [{ userId: "asc" }], where: { threadId: args.threadId } });
 
     // A copy being deleted (a removal that stopped part way) is no one's access any more.
-    return storedRows(page).filter((grant) => !isTombstonedGrant(grant));
+    return page.filter((grant) => !isTombstonedGrant(grant));
 };
 
 /** A thread's invites (`.global()`), oldest first. */
 const loadThreadInvites = async (context: Pick<QueryContext, "db">, threadId: Id<"threads">) => {
     const { page } = await context.db.threadInvites.findMany({ limit: 100, orderBy: [{ _creationTime: "asc" }], where: { threadId } });
 
-    return storedRows(page);
+    return page;
 };
 
 /** The highest revision a grant copy of `userId` on `threadId` stands for (a tombstone reads as the revision it marks), or `null` with none left. */
 const survivingCopyRevision = async (ctx: Pick<MutationCtx, "db">, threadId: Id<"threads">, userId: string): Promise<number | null> => {
     const { page } = await ctx.db.threadAccess.findMany({ consistency: "primary", limit: GRANT_COPIES_SCANNED, where: { threadId, userId } });
 
-    return page.length === 0 ? null : Math.max(...storedRows(page).map((copy) => Math.abs(copy.revision ?? 0)));
+    return page.length === 0 ? null : Math.max(...page.map((copy) => Math.abs(copy.revision ?? 0)));
 };
 
 /**
@@ -239,7 +238,7 @@ const purgeGrantOfDeletedAccount = async (
         return;
     }
 
-    const counter = storedRow(await ctx.db.threadAccessRevisions.findFirst({ consistency: "primary", where: { threadId, userId } }));
+    const counter = await ctx.db.threadAccessRevisions.findFirst({ consistency: "primary", where: { threadId, userId } });
 
     if (!counter) {
         return;
@@ -262,7 +261,7 @@ const purgeGrantOfDeletedAccount = async (
 const clearTombstonedCopies = async (ctx: Pick<MutationCtx, "db">, threadId: Id<"threads">, userId: string, keep: Id<"threadAccess">): Promise<void> => {
     const { page } = await ctx.db.threadAccess.findMany({ consistency: "primary", limit: GRANT_COPIES_SCANNED, where: { threadId, userId } });
 
-    for (const copy of storedRows(page)) {
+    for (const copy of page) {
         if (copy._id !== keep && isTombstonedGrant(copy)) {
             await ctx.db.delete("threadAccess", copy._id);
         }
@@ -378,8 +377,7 @@ export const updateThreadAccess = internalMutation
     .output(v.number())
     .mutation(async ({ args, ctx }) => {
         // The role before the change, for the history row; a lost race writes again from the row it reads, so this is the role the row held when read.
-        const before =
-            args.permission === undefined ? null : storedRow(await ctx.db.threadAccess.findFirst({ consistency: "primary", where: { _id: args.accessId } }));
+        const before = args.permission === undefined ? null : await ctx.db.threadAccess.findFirst({ consistency: "primary", where: { _id: args.accessId } });
 
         // Conditional on the revision it read, claimed again on a lost race: a concurrent change never ends up older.
         const written = await writeGrant(ctx, args.accessId, {
@@ -451,7 +449,7 @@ export const undoInviteGrant = internalMutation
     })
     .output(v.null())
     .mutation(async ({ args, ctx }) => {
-        const grant = storedRow(await ctx.db.threadAccess.findFirst({ consistency: "primary", where: { _id: args.accessId } }));
+        const grant = await ctx.db.threadAccess.findFirst({ consistency: "primary", where: { _id: args.accessId } });
 
         if (!grant) {
             return null;
@@ -468,7 +466,7 @@ export const undoInviteGrant = internalMutation
     });
 
 /**
- * Revokes a page of a thread's pending invites (`purge`: deletes every invite, whose address outlives its use), then removes its share grants, then (`purge`) its grant revisions, within
+ * Revokes a page of a thread's pending invites (`purge`: every invite, whose address outlives its use), then removes its share grants, then (`purge`) its grant revisions, within
  * {@link GRANT_PAGE_STATEMENTS} of the invocation's D1 queries: each page read is one, a removal
  * {@link REMOVE_GRANT_STATEMENTS}, a purged grant, a revision or an invite {@link WRITE_STATEMENTS}. `true` when none of them is left. A
  * trashed chat's grants advance their revisions as any removal does, so a grant given again after a restore continues
@@ -493,13 +491,17 @@ export const revokeThreadGrantsPage = async (ctx: Pick<MutationCtx, "db" | "now"
     const invites = await ctx.db.threadInvites.findMany({
         consistency: "primary",
         limit: inviteRoom + 1,
-        where: { threadId, ...(!purge && { status: "pending" }) },
+        where: { threadId, ...(purge ? { OR: [{ status: "pending" as const }, { invitedEmail: { gt: "" } }] } : { status: "pending" }) },
     });
     const ended = invites.page.slice(0, inviteRoom);
 
     for (const invite of ended) {
         if (purge) {
-            await ctx.db.delete("threadInvites", invite._id);
+            // One somebody joined by stays, without its address and its token: the owner may have copied the chat, and only this leads their
+            // erasure to the copy (`deleted-authors.ts`).
+            await (typeof invite.acceptedBy === "string" && invite.acceptedBy !== invite.ownerId
+                ? ctx.db.patch("threadInvites", invite._id, { invitedEmail: "", inviteToken: "" })
+                : ctx.db.delete("threadInvites", invite._id));
         } else {
             await ctx.db.patchIf("threadInvites", invite._id, { patch: { status: "revoked" }, where: { status: "pending" } });
         }
@@ -518,7 +520,7 @@ export const revokeThreadGrantsPage = async (ctx: Pick<MutationCtx, "db" | "now"
     }
 
     const grants = await ctx.db.threadAccess.findMany({ consistency: "primary", limit: grantRoom + 1, where: { threadId } });
-    const removed = storedRows(grants.page.slice(0, grantRoom));
+    const removed = grants.page.slice(0, grantRoom);
 
     for (const grant of removed) {
         if (purge) {
@@ -619,7 +621,7 @@ export const deleteThreadAccess = internalMutation
     .mutation(async ({ args, ctx }) => {
         // Run only under the chat's revoke hold (`holdFollowupRevoke`, in `chat/sharing.ts`): no suggestion request starts on the chat
         // until the hold is released, so this delete is not raced by one.
-        const grant = storedRow(await ctx.db.threadAccess.findFirst({ consistency: "primary", where: { _id: args.accessId } }));
+        const grant = await ctx.db.threadAccess.findFirst({ consistency: "primary", where: { _id: args.accessId } });
 
         if (grant) {
             // The revision outlives the row: a denial after the removal names it, and a later grant continues past it.
@@ -639,6 +641,7 @@ export const getThreadInvite = internalQuery
             v.object({
                 _creationTime: v.number(),
                 _id: v.id("threadInvites"),
+                acceptedAs: v.optional(v.string()),
                 acceptedAt: v.optional(v.number()),
                 acceptedBy: v.optional(v.string()),
                 expiresAt: v.number(),
@@ -654,7 +657,7 @@ export const getThreadInvite = internalQuery
         ),
     )
     // Primary: an invite its owner has revoked must not be redeemed from a replica that still shows it pending.
-    .query(async ({ args, ctx }) => storedRow(await ctx.db.threadInvites.findFirst({ consistency: "primary", where: { inviteToken: args.inviteToken } })));
+    .query(async ({ args, ctx }) => await ctx.db.threadInvites.findFirst({ consistency: "primary", where: { inviteToken: args.inviteToken } }));
 
 export const getThreadInviteById = internalQuery
     .input({
@@ -665,6 +668,7 @@ export const getThreadInviteById = internalQuery
             v.object({
                 _creationTime: v.number(),
                 _id: v.id("threadInvites"),
+                acceptedAs: v.optional(v.string()),
                 acceptedAt: v.optional(v.number()),
                 acceptedBy: v.optional(v.string()),
                 expiresAt: v.number(),
@@ -679,7 +683,7 @@ export const getThreadInviteById = internalQuery
             v.null(),
         ),
     )
-    .query(async ({ args, ctx }) => storedRow(await ctx.db.threadInvites.findFirst({ where: { _id: args.inviteId } })));
+    .query(async ({ args, ctx }) => await ctx.db.threadInvites.findFirst({ where: { _id: args.inviteId } }));
 
 export const listThreadInvites = internalQuery
     .input({
@@ -690,6 +694,7 @@ export const listThreadInvites = internalQuery
             v.object({
                 _creationTime: v.number(),
                 _id: v.id("threadInvites"),
+                acceptedAs: v.optional(v.string()),
                 acceptedAt: v.optional(v.number()),
                 acceptedBy: v.optional(v.string()),
                 expiresAt: v.number(),
@@ -710,6 +715,7 @@ const vGetThreadInvitesWithAccessCheckOutput = v.union(
         v.object({
             _creationTime: v.number(),
             _id: v.id("threadInvites"),
+            acceptedAs: v.optional(v.string()),
             acceptedAt: v.optional(v.number()),
             acceptedBy: v.optional(v.string()),
             expiresAt: v.number(),
@@ -819,7 +825,7 @@ export const updateThreadInvite = internalMutation
     })
     .output(v.object({ acceptedBy: v.optional(v.string()), applied: v.boolean(), status: v.from(vInviteStatus) }))
     .mutation(async ({ args, ctx }) => {
-        const invite = storedRow(await ctx.db.threadInvites.findFirst({ where: { _id: args.inviteId } }));
+        const invite = await ctx.db.threadInvites.findFirst({ where: { _id: args.inviteId } });
 
         // Deleted with its chat since the caller read it: as good as revoked, and an accept must hear so to take its grant back.
         if (!invite && args.onlyPending === true) {
@@ -828,7 +834,7 @@ export const updateThreadInvite = internalMutation
 
         assert(invite, `Thread invite ${args.inviteId} not found`);
 
-        const patch: { acceptedAt?: number; acceptedBy?: string; status?: "accepted" | "expired" | "pending" | "revoked" } = {};
+        const patch: { acceptedAs?: string; acceptedAt?: number; acceptedBy?: string; status?: "accepted" | "expired" | "pending" | "revoked" } = {};
 
         if (args.status !== undefined) {
             patch.status = args.status;
@@ -839,6 +845,7 @@ export const updateThreadInvite = internalMutation
         }
 
         if (args.acceptedBy !== undefined) {
+            patch.acceptedAs = args.acceptedBy;
             patch.acceptedBy = args.acceptedBy;
         }
 
@@ -849,7 +856,7 @@ export const updateThreadInvite = internalMutation
         }
 
         const { applied } = await ctx.db.patchIf("threadInvites", args.inviteId, { patch: withoutUndefined(patch), where: { status: "pending" } });
-        const now = applied ? null : storedRow(await ctx.db.threadInvites.findFirst({ consistency: "primary", where: { _id: args.inviteId } }));
+        const now = applied ? null : await ctx.db.threadInvites.findFirst({ consistency: "primary", where: { _id: args.inviteId } });
 
         // Gone meanwhile (the chat was deleted): as good as revoked.
         return applied

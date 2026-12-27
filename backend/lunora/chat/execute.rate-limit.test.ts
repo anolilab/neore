@@ -80,6 +80,9 @@ vi.mock("../lib/job-queue", () => {
         enqueueJob: vi.fn(async (_ref: unknown, args: Record<string, unknown>, options: { delayMs?: number } = {}) => {
             enqueued.push({ args, delayMs: options.delayMs });
         }),
+        enqueueJobAfterCommit: vi.fn(async (_ctx: unknown, _ref: unknown, args: Record<string, unknown>) => {
+            enqueued.push({ args, delayMs: 0 });
+        }),
     };
 });
 
@@ -664,7 +667,10 @@ describe("Retry now", () => {
         const { retryRateLimitedRun } = await import("./rate-limit-retry");
         const as = (userId: string) => harness.withIdentity({ userId } as never);
 
-        await expect(as("stranger-1").mutation(retryRateLimitedRun as never, { threadId: ids.threadId } as never)).rejects.toThrow();
+        await expect(as("stranger-1").mutation(retryRateLimitedRun as never, { threadId: ids.threadId } as never)).rejects.toMatchObject({
+            code: "UNAUTHORIZED",
+            message: "Write access denied to this thread",
+        });
         expect(enqueued).toHaveLength(1);
 
         expect(await as(OWNER).mutation(retryRateLimitedRun as never, { threadId: ids.threadId } as never)).toStrictEqual({ resumed: true });
@@ -2222,7 +2228,9 @@ describe("a person pauses the reply", () => {
             });
         });
 
-        await expect(harness.withIdentity({ userId: "guest-1" } as never).mutation(pauseRun as never, { threadId: ids.threadId } as never)).rejects.toThrow();
+        await expect(
+            harness.withIdentity({ userId: "guest-1" } as never).mutation(pauseRun as never, { threadId: ids.threadId } as never),
+        ).rejects.toMatchObject({ code: "CONFLICT", message: "The owner's reply is running. Only they can stop it." });
         await expect(heldFlags()).resolves.toMatchObject({ requested: undefined });
     });
 });

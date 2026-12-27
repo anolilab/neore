@@ -33,6 +33,9 @@ runs:
               shared-key: "document-parser-worker"
               # ~/.cargo/bin, so worker-build below is restored rather than compiled.
               cache-bin: "true"
+              # Saved by `main` only. An entry is 400 MB to 1.2 GB and only its own pull request can read it, so one
+              # per pull request pushed the repository past GitHub's 10 GB and evicted the entries everyone reads.
+              save-if: "${{ github.ref == 'refs/heads/main' }}"
 
         # Pinned: `scripts/build.mjs`, Cargo.toml's `worker` crate and the
         # docs name 0.9.0. A no-op when the cache restored this exact version.

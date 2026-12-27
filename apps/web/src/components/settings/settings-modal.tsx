@@ -447,7 +447,7 @@ export const SettingsModal: FC = () => {
             Object.fromEntries(Object.entries(previous).filter(([key]) => !MODAL_SEARCH_KEYS.has(key)));
 
         // Replaced, not pushed: Back from here must go to the page before the settings link, not to the link again.
-        navigate({ replace: true, search: stripModalSearchParams as unknown as SearchUpdater });
+        void navigate({ replace: true, search: stripModalSearchParams as unknown as SearchUpdater });
     };
 
     // The control that switched the view is hidden by it, so on a phone focus moves to the view that appeared. Never on desktop, never on close.

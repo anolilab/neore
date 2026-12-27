@@ -3,10 +3,6 @@
 import type { I18n } from "@lingui/core";
 import { msg } from "@lingui/core/macro";
 
-// Type for lingui's t macro (template literal tag function)
-
-type LinguiT = (template: TemplateStringsArray, ...args: any[]) => string;
-
 // Comprehensive list of BCP 47 language codes supported by Web Speech API and ElevenLabs
 // These are language codes (ISO 639-1) combined with country codes (ISO 3166-1 alpha-2)
 export const LANGUAGE_CODES = [
@@ -411,13 +407,11 @@ const COUNTRY_NAMES = {
 } as const;
 
 /**
- * Gets a readable language name from a BCP 47 code using lingui's t macro.
- * This function must be called within a component that has access to useLingui().
+ * Gets a readable language name from a BCP 47 code.
  * @param code BCP 47 language code (e.g., "en-US", "es-ES")
- * @param t The translation function from useLingui() (template literal function)
  * @returns Translated language name
  */
-export const getLanguageName = (code: string, t: LinguiT, i18n?: I18n): string => {
+export const getLanguageName = (code: string, i18n?: I18n): string => {
     // First, try to get the complete name from the full language code map
     const fullNameDescriptor = LANGUAGE_VARIANT_NAMES[code as keyof typeof LANGUAGE_VARIANT_NAMES];
 
@@ -444,7 +438,7 @@ export const getLanguageName = (code: string, t: LinguiT, i18n?: I18n): string =
     const countryDescriptor = COUNTRY_NAMES[country as keyof typeof COUNTRY_NAMES];
     const countryName = countryDescriptor && i18n ? i18n._(countryDescriptor) : null;
 
-    return countryName ? t`${langName} (${countryName})` : langName;
+    return countryName ? `${langName} (${countryName})` : langName;
 };
 
 /**
@@ -553,13 +547,12 @@ export const mapNavigatorLanguage = (navigatorLang: string): string => {
 /**
  * Creates a list of languages with translated labels.
  * @param i18n The i18n instance from useLingui()
- * @param t The translation function from useLingui() (template literal function)
  * @returns Array of language objects with code and label
  */
-export const createLanguageList = (i18n: I18n, t: LinguiT): { label: string; value: string }[] =>
+export const createLanguageList = (i18n: I18n): { label: string; value: string }[] =>
     LANGUAGE_CODES.map((code) => {
         return {
-            label: getLanguageName(code, t, i18n),
+            label: getLanguageName(code, i18n),
             value: code,
         };
     });

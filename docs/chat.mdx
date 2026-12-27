@@ -296,67 +296,32 @@ under **Settings → Keyboard**.
 - When a model has finished thinking, **Copy reasoning** and **Collapse** appear below the reasoning text, so a long block can be copied or closed from its end without scrolling back up
 
 **Bring Your Own Key (BYOK):**
-- Use your own API keys for any supported provider
-- Keys are encrypted at rest and never exposed to the client
-- Manage keys in **Settings → API Keys**
-- Supported providers: OpenAI, Anthropic, Google, OpenRouter, Groq, and more
+- Add your own key in **Settings → API Keys**. Keys are encrypted at rest and never shown again
+- A key for OpenRouter, Groq, xAI or Requesty pays for the models Neore runs through that provider
+- An Anthropic key is for handing work to Claude Code, an OpenAI key for Codex. Chats with Claude and GPT models run through OpenRouter, so an OpenRouter key covers them
+- Under **Cloud Provider Accounts** you can connect Google Gemini, Azure OpenAI, Amazon Bedrock or Mistral. Their models then appear in the model picker
 
 **Stateless Mode:**
 - Enable stateless mode per chat
 - Process messages without history
 - Custom system prompt support
 
-## Deep Work Mode (Auto-Continue)
+## Steps in a Reply
 
-Deep Work mode lets the AI run up to 25 tool-use iterations in a single
-request — chaining searches, reads, and document creation without
-requiring you to send follow-up messages. It's designed for complex
-multi-step tasks that would otherwise need back-and-forth.
+While it works on a reply, the AI can search, read pages and use other
+tools, one step after another. An ordinary message may take up to 5
+steps. A [goal](#run-until-done-goals) and every
+[trigger](/docs/triggers) may take up to 25, which is enough for longer
+work such as research with a report at the end.
 
-### Enabling Deep Work mode
-
-Click the **Deep Work** button (lightning bolt icon) in the composer
-toolbar before sending your message. When active, the button turns
-amber and a label confirms "Up to 25 iterations."
-
-### How it works
-
-When Deep Work mode is on:
-
-1. The AI receives a higher iteration limit (25 instead of the
-   default 5).
-2. After each step, the system checks whether the context window is
-   getting full and compresses older messages if needed.
-3. A status bar appears above the composer showing the current
-   iteration, tool calls in progress, and a progress bar.
-4. You can cancel at any time — partial results are preserved.
-
-### When to use it
-
-| Task type | Deep Work? | Why |
-|---|---|---|
-| Simple question | No | One step is enough |
-| Search + answer | No | Default iterations handle it |
-| Multi-step research and report | Yes | Needs many tool calls |
-| Trigger-initiated execution | Automatic | All triggers use Deep Work |
-
-### Status bar
-
-While Deep Work is active, a status bar shows:
-
-- Current iteration count (for example, "3/25")
-- Number of completed tool calls
-- Names of the last three tools executed
-- A cancel button to stop early
-
-> **Note:** Deep Work mode uses more tokens per request. For simple
-> questions, leave it off.
+When a run fills the model's context, older tool results are shortened
+between steps so it can go on. Press **Stop** to end a reply early. What
+is already written stays.
 
 ## Run Until Done (Goals)
 
-A goal builds on Deep Work: instead of stopping when the AI thinks it is
-finished, a short review checks whether your goal is actually met, and the
-AI keeps going until it is.
+With a goal, the AI does not stop when it thinks it is finished. A short
+review checks whether your goal is met, and the AI keeps going until it is.
 
 ### Setting a goal
 
@@ -367,7 +332,7 @@ own chats.
 
 ### How it works
 
-1. The AI works on the goal as in Deep Work mode.
+1. The AI works on the goal, with up to 25 steps in a round.
 2. When it would stop, a reviewer reads the goal and the last turn's text
    and tool results, and says whether the goal is met.
 3. If not, another round runs. The reviewer's one-line reason is passed to

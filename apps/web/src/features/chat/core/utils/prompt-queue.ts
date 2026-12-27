@@ -10,6 +10,8 @@
  * - a queue restored after a reload is always paused: nothing a user can no
  *   longer remember typing is sent without them asking for it. Its attachments
  *   come back by their uploaded file ids, never their bytes.
+ * - a HELD prompt (`heldAt`) was sent by the person and is only waiting for its
+ *   coding agent, so a pause does not keep it back, nor does a reload soon after.
  * - a STEERED prompt (`steer`) was handed to the running reply. It is
  *   withdrawn before it is sent (`chat_steering.withdrawSteer`): the reply may
  *   already have taken it, and then it is dropped instead.
@@ -67,6 +69,12 @@ export interface QueuedPrompt<A> {
     draftFrom?: DraftFrom;
     /** Attachments that did not survive a reload: ones that had no uploaded file id to keep. */
     droppedAttachments?: number;
+
+    /**
+     * When the server last answered its send with "not yet" (the coding agent is opening its session, or the chat is moving): it was sent, so it goes by itself
+     * once that is over, past a paused queue too. Kept across a reload within {@link HELD_FOR_MS}.
+     */
+    heldAt?: number;
     id: string;
 
     /**
@@ -88,6 +96,9 @@ export interface QueuedPrompt<A> {
     /** A send was made under its id whose answer may have been lost, so the turn running now may be its own. Kept across a reload. */
     tried?: boolean;
 }
+
+/** How long after its last try a held message still goes by itself when the page is loaded again: well past the minutes an agent has to open, not another day. */
+export const HELD_FOR_MS = 10 * 60_000;
 
 export interface QueuedSteer {
     id: string;
@@ -303,6 +314,7 @@ interface StoredPromptQueue {
         attachments?: StoredAttachment[];
         draftFrom?: DraftFrom;
         droppedAttachments: number;
+        heldAt?: number;
         id: string;
         media?: MediaRunOverrides;
         model?: string;
@@ -359,6 +371,7 @@ export const serializePromptQueue = <A>(
                 ...(attachments.length > 0 && { attachments }),
                 ...(item.draftFrom !== undefined && { draftFrom: item.draftFrom }),
                 droppedAttachments: item.attachments.length - attachments.length + (item.droppedAttachments ?? 0),
+                ...(item.heldAt !== undefined && { heldAt: item.heldAt }),
                 id: item.id,
                 ...(item.media !== undefined && { media: item.media }),
                 ...(item.model !== undefined && { model: item.model }),
@@ -594,10 +607,11 @@ export const restorePromptQueue = <A = never>(
     const items: QueuedPrompt<A>[] = [];
 
     for (const candidate of rawItems as unknown[]) {
-        const { attachments, draftFrom, droppedAttachments, id, media, model, searchMode, steer, text, tried } = (candidate ?? {}) as {
+        const { attachments, draftFrom, droppedAttachments, heldAt, id, media, model, searchMode, steer, text, tried } = (candidate ?? {}) as {
             attachments?: unknown;
             draftFrom?: unknown;
             droppedAttachments?: unknown;
+            heldAt?: unknown;
             id?: unknown;
             media?: unknown;
             model?: unknown;
@@ -638,6 +652,7 @@ export const restorePromptQueue = <A = never>(
             attachments: kept,
             ...(mark !== undefined && { draftFrom: mark ?? "promptLink" }),
             ...(dropped > 0 && { droppedAttachments: dropped }),
+            ...(typeof heldAt === "number" && Date.now() - heldAt < HELD_FOR_MS && { heldAt }),
             id,
             ...(restoredMedia && { media: restoredMedia }),
             ...readOverrides(model, searchMode),

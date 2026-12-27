@@ -137,7 +137,10 @@ describe("saveComputerSkill", () => {
     });
 
     it("saves nothing from a file that is no skill, or for an admin acting as the person", async () => {
-        await expect(save("no front matter")).rejects.toThrow();
+        await expect(save("no front matter")).rejects.toMatchObject({
+            code: "BAD_REQUEST",
+            message: "SKILL.md must start with YAML frontmatter between --- lines",
+        });
 
         impersonation.by = "admin";
         await expect(save(FIRST)).rejects.toThrow("impersonating");

@@ -26,7 +26,6 @@ import { ensureSlugUnique, validateSlug, vSkillConfigInput } from "./validators"
 import { insertSkill, skillCreateFields } from "./create-skill";
 import { scheduleObjectDeletion } from "../lib/storage-cleanup";
 import { assertJsonWithinLimit, MAX_LENGTH, vJsonValue } from "../lib/validators";
-import { type StoredRow, storedRow, storedRows } from "../lib/stored-row";
 
 /**
  * Throws NOT_FOUND — not FORBIDDEN — for a skill the caller may not read, so a
@@ -64,7 +63,7 @@ export const getSkillsByUserInternal = internalQuery
     .query(async ({ args: { cursor, userId }, ctx: context }) => {
         const { continueCursor, isDone, page } = await context.db.skills.findMany({ cursor, limit: SKILLS_PAGE, where: { userId } });
 
-        return { continueCursor: continueCursor ?? null, isDone, rows: storedRows(page) };
+        return { continueCursor: continueCursor ?? null, isDone, rows: page };
     });
 
 export const getUserSkillsStateInternal = internalQuery
@@ -88,7 +87,7 @@ export const getSkillsByOrganizationInternal = internalQuery
     .query(async ({ args: { cursor, organizationId }, ctx: context }) => {
         const { continueCursor, isDone, page } = await context.db.skills.findMany({ cursor, limit: SKILLS_PAGE, where: { organizationId } });
 
-        return { continueCursor: continueCursor ?? null, isDone, rows: storedRows(page) };
+        return { continueCursor: continueCursor ?? null, isDone, rows: page };
     });
 
 export const getSkillsByIdsInternal = internalQuery
@@ -98,7 +97,7 @@ export const getSkillsByIdsInternal = internalQuery
     .query(async ({ args: { skillIds }, ctx: context }) => {
         const skills = await Promise.all(skillIds.map((skillId) => context.db.skills.findFirst({ where: { _id: skillId } })));
 
-        return storedRows(skills.filter((skill): skill is Doc<"skills"> => skill !== null));
+        return skills.filter((skill): skill is Doc<"skills"> => skill !== null);
     });
 
 /** The plugin fields only the owner of a skill reads (`getSkill` leaves them out for anyone else). */
@@ -290,21 +289,18 @@ export const getSkill = authQuery
             args: { skillId },
             ctx,
         }): Promise<
-            | (StoredRow<Doc<"skills">> & { enabled?: boolean; isOwner: true; stats?: StoredRow<Doc<"skillStats">> })
-            | (Omit<
-                  StoredRow<Doc<"skills">>,
-                  "organizationId" | "pluginInstallId" | "pluginMarker" | "pluginSetAsideAt" | "pluginSetAsideSlug" | "source" | "userId"
-              > & {
+            | (Doc<"skills"> & { enabled?: boolean; isOwner: true; stats?: Doc<"skillStats"> })
+            | (Omit<Doc<"skills">, "organizationId" | "pluginInstallId" | "pluginMarker" | "pluginSetAsideAt" | "pluginSetAsideSlug" | "source" | "userId"> & {
                   enabled?: boolean;
                   isOwner: false;
-                  stats?: StoredRow<Doc<"skillStats">>;
+                  stats?: Doc<"skillStats">;
               })
             | null
         > => {
             const { userId } = ctx.user;
             const organizationId = ctx.user.activeOrganization?.id;
 
-            const skill = storedRow(await ctx.db.skills.findFirst({ where: { _id: skillId as Id<"skills"> } }));
+            const skill = await ctx.db.skills.findFirst({ where: { _id: skillId as Id<"skills"> } });
 
             if (!skill) {
                 return null;
@@ -320,7 +316,7 @@ export const getSkill = authQuery
                     .query("userSkills")
                     .withIndex("by_user_and_skill", (query) => query.eq("userId", userId).eq("skillId", skillId))
                     .first(),
-                ctx.db.skillStats.findFirst({ where: { skillId } }).then(storedRow),
+                ctx.db.skillStats.findFirst({ where: { skillId } }),
             ]);
 
             // A reader who is not the owner (a public or org-shared skill) gets the

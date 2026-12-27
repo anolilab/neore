@@ -17,7 +17,7 @@ use std::path::Path;
 use serde::{Deserialize, Serialize};
 
 use super::acp::{AcpAgent, AcpConsent, EnvVars};
-use super::acp_worktree::{AcpWorktree, FolderFeatures};
+use super::acp_worktree::{AcpWorktree, FolderFeatures, UpdatedFolder};
 use super::mcp::McpServerConfig;
 use super::sandbox::NetworkTier;
 
@@ -99,6 +99,11 @@ pub struct Settings {
     /// the local window; a signed call cannot change it, and a pairing or an unpair switches it off.
     #[serde(default)]
     pub acp_remote_sign_in: bool,
+    /// The person lets Neore's own agent on this computer take a message while a turn runs, applied at its next safe point (the `s11` arm,
+    /// `agent/acp/steer.rs`): a start of it then names that arm. Off unless switched on in the local window; a signed call cannot change it,
+    /// and a pairing or an unpair switches it off.
+    #[serde(default)]
+    pub agent_steering: bool,
     /// The person lets the coding agents on this computer use their ssh agent, so `git` over ssh and signed commits work in a chat: an agent's
     /// environment gets `SSH_AUTH_SOCK` (`login_path::agent_socket`). It lets every command an agent runs log in with every key loaded there,
     /// so it is off unless switched on in the local window; a signed call cannot change it, and a pairing or an unpair switches it off. For a
@@ -109,6 +114,10 @@ pub struct Settings {
     /// (`acp_worktree.rs`). Only the main process writes it.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub acp_worktrees: Vec<AcpWorktree>,
+    /// The folders with worktrees that an agent's update took the approval of. It approves nothing: it only keeps those worktrees
+    /// registered until that agent is approved for the folder again (`acp_worktree.rs`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub acp_updated_folders: Vec<UpdatedFolder>,
     /// What the person switched on for each approved folder, by folder id. Off unless set in the local window; a
     /// signed call cannot change it, and a pairing or an unpair switches every folder off.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]

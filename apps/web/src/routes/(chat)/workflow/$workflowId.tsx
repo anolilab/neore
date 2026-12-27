@@ -75,7 +75,8 @@ const WorkflowPage = () => {
     const route = "/(chat)/workflow/$workflowId";
 
     const handleSave = () => {
-        save();
+        // A failed save leaves the workflow dirty, and the hook's `error` says so.
+        save().catch(() => {});
     };
 
     // A run reads the saved workflow, so what is on the canvas is saved first.

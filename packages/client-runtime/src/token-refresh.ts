@@ -16,8 +16,8 @@ const MIN_DELAY_MS = 30_000;
 /** Retry delay after a failed or inconclusive renewal. The current token keeps working until it expires. */
 export const TOKEN_RETRY_DELAY_MS = 60_000;
 
-/** `exp` and `iat` in seconds, or `undefined` when the token is not a JWT with a sane pair of them. */
-const lifetimeClaims = (token: string): { exp: number; iat: number } | undefined => {
+/** The claims of a JWT, unverified, or `undefined` when the token is not one. */
+const claimsOf = (token: string): Record<string, unknown> | undefined => {
     const payload = token.split(".", 2)[1];
 
     if (!payload) {
@@ -25,16 +25,24 @@ const lifetimeClaims = (token: string): { exp: number; iat: number } | undefined
     }
 
     try {
-        const claims = JSON.parse(atob(payload.replaceAll("-", "+").replaceAll("_", "/"))) as { exp?: unknown; iat?: unknown };
-
-        if (typeof claims.exp !== "number" || typeof claims.iat !== "number" || claims.exp <= claims.iat) {
-            return undefined;
-        }
-
-        return { exp: claims.exp, iat: claims.iat };
+        return JSON.parse(atob(payload.replaceAll("-", "+").replaceAll("_", "/"))) as Record<string, unknown>;
     } catch {
         return undefined;
     }
+};
+
+/** `exp` and `iat` in seconds, or `undefined` when the token is not a JWT with a sane pair of them. */
+const lifetimeClaims = (token: string): { exp: number; iat: number } | undefined => {
+    const { exp, iat } = claimsOf(token) ?? {};
+
+    return typeof exp !== "number" || typeof iat !== "number" || exp <= iat ? undefined : { exp, iat };
+};
+
+/** The web session a bearer names (`sid`), or `undefined` when it names none. Only compared, never trusted: the backend verifies the token. */
+export const tokenSessionId = (token: string): string | undefined => {
+    const sid = claimsOf(token)?.sid;
+
+    return typeof sid === "string" ? sid : undefined;
 };
 
 /**

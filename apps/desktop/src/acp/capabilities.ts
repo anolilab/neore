@@ -10,6 +10,7 @@
 import type { CapabilityReport } from "@neore/ai/capabilities";
 
 import type { SessionStatePatch } from "./host-events";
+import type { Handshake } from "./protocol";
 import type { AgentCapabilities } from "./types";
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
@@ -21,10 +22,12 @@ const NOT_OFFERED = { reason: "not_offered", supported: false } as const;
 const MAX_MODELS = 200;
 
 /**
+ * `steers` (the agent advertised `neore/steer`, and it is Neore's own on this computer) is the one member read from an extension: a message sent while a turn runs reaches the model at its next step. Nothing in the web composer acts on it for a host turn yet.
+ *
  * `loadSession` is a boolean; `sessionCapabilities.list` and `.fork` are "present means supported" (ACP: omitted or `null` is no
  * support, `{}` is support). The agent answered the handshake, so what it left out is not offered, not unknown.
  */
-export const reportFromHandshake = (capabilities: AgentCapabilities, now: number): CapabilityReport => {
+export const reportFromHandshake = (capabilities: AgentCapabilities, now: number, steers = false): CapabilityReport => {
     const sessionCapabilities = isRecord(capabilities.sessionCapabilities) ? capabilities.sessionCapabilities : {};
 
     return {
@@ -34,11 +37,19 @@ export const reportFromHandshake = (capabilities: AgentCapabilities, now: number
                 listNative: isRecord(sessionCapabilities.list) ? NATIVE : NOT_OFFERED,
                 load: capabilities.loadSession === true ? NATIVE : NOT_OFFERED,
             },
+            // Said only where it is true (the agent advertised `neore/steer` and the core's flag says it is Neore's own), so any other report is as it was.
+            ...steers && { turns: { followUp: { kind: "steer" as const } } },
         },
         reportedAt: now,
         version: 1,
     };
 };
+
+/**
+ * Whether the handshake's `neore/steer` note counts: only Neore's own agent (the core's `firstParty` flag, never its name) on this computer. The same rule
+ * as `AgentSession.steerAdvertised`, for the report made before a session exists.
+ */
+export const steers = (handshake: Pick<Handshake, "steerControl">, firstParty: boolean, folderIsRemote: boolean): boolean => firstParty && !folderIsRemote && handshake.steerControl;
 
 /** The first option the agent filed under a category, if it sent any. The category is read without regard to case, as the backend reads it. */
 const optionIn = (options: SessionStatePatch, category: string) => options.configOptions?.find((option) => option.category?.toLowerCase() === category);

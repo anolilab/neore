@@ -55,7 +55,7 @@ const UserSessionsDialog = ({ onOpenChange, open, userId, userName }: UserSessio
 
             showSuccess(t`Revoked ${result.revokedCount} sessions`);
 
-            refetch();
+            void refetch();
         } catch (error: any) {
             showError(error.message || t`Failed to revoke sessions`);
         }

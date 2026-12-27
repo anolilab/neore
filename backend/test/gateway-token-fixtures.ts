@@ -74,6 +74,10 @@ export const jobQueueMock = (original: object) => {
 
             fakes.jobs.push({ args, ref: registeredKeyOf(ref) });
         },
+        // Recorded where it is asked for; that it waits for the commit is `lib/job-queue.test.ts`'s to prove. A queue that is down does not reach the caller.
+        enqueueJobAfterCommit: async (_ctx: unknown, ref: unknown, args: Record<string, unknown>) => {
+            fakes.jobs.push({ args, ref: registeredKeyOf(ref) });
+        },
     };
 };
 

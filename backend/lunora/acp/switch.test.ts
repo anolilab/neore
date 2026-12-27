@@ -55,7 +55,7 @@ const { readPasscodeRow } = await import("../agent/thread-passcode");
 const { listMessagesByThreadId } = await import("../agent/messages");
 const { agentKeyOf, sameAgent } = await import("../agent/agent-switch-logic");
 const { reattachFailureOf } = await import("./lib/reattach");
-const { stopHostTurn } = await import("./lib/finish");
+const { endHostTurn, stopHostTurn } = await import("./lib/finish");
 const { reapExpiredHostStreams } = await import("./lib/reap");
 const { onAcpCallEnded } = await import("./lib/calls");
 const { stripHiddenText } = await import("@neore/ai/utils");
@@ -1356,7 +1356,10 @@ describe("what a switch may target", () => {
         const source = await cloudThread();
         const stranger = await insertUser();
 
-        await expect(switchTo(source, hostTarget(device, CLAUDE), stranger)).rejects.toThrow();
+        await expect(switchTo(source, hostTarget(device, CLAUDE), stranger)).rejects.toMatchObject({
+            code: "NOT_FOUND",
+            message: "Thread not found or you do not have access to it.",
+        });
 
         // A collaborator with a write grant may pick a cloud model, not start something on the owner's computer.
         await run(
@@ -1394,6 +1397,28 @@ describe("native reattach (S4)", () => {
         await openStartedSession(device, threadId, { loaded: true }, "native-1");
         expect((await sendText(threadId, "carry on")).outcome).toBe("sent");
         expect((await acpSends()).at(-1)).toBe("carry on");
+    });
+
+    it("hands the conversation over on a switch back when the agent never got its last prompt: its saved session lacks it", async () => {
+        const device = await pairedDevice(ownerId);
+        const threadId = await loadableHostThread(device);
+
+        expect((await sendText(threadId, "add the tests")).outcome).toBe("sent");
+        // The computer went away with the prompt still in the backend: the reaper times the turn out.
+        await run(async (ctx) => {
+            const { page } = await ctx.db.persistentStreams.findMany({ where: { threadId } });
+
+            await endHostTurn(ctx, page[0], { idle: true, reason: "timeout" }, Date.now());
+        });
+        await switchAway(device, threadId);
+        await switchTo(threadId, hostTarget(device, CLAUDE));
+
+        expect((await lastStart()).nativeSessionId).toBeUndefined();
+
+        const back = (await dividers(threadId)).at(-1);
+
+        expect(back).toMatchObject({ mode: "portable" });
+        expect(back?.handoff).toContain("add the tests");
     });
 
     it("never reloads a session from before a /clear: that session holds the turns that were cleared", async () => {
@@ -1678,7 +1703,11 @@ describe("native reattach (S4)", () => {
         });
 
         // Another agent would be handed the conversation, and the newest turn does not fit beside a prompt.
-        await expect(switchTo(threadId, hostTarget(device, CODEX))).rejects.toThrow();
+        await expect(switchTo(threadId, hostTarget(device, CODEX))).rejects.toMatchObject({
+            code: "BAD_REQUEST",
+            message:
+                "The latest message in this conversation is too long to hand over to another model. Shorten or split it, or switch to a model with a larger context window.",
+        });
 
         // The agent's own session needs none of it.
         await switchTo(threadId, hostTarget(device, CLAUDE));
@@ -2126,7 +2155,7 @@ describe("a saved session is reattached only if it received the conversation", (
 
         expect((await lastStart()).nativeSessionId).toBeUndefined();
         expect((await dividers(threadId)).at(-1)?.mode).toBe("portable");
-    }, 20_000); // Walks a long history past the search bound; over the 5 s default on a loaded CI runner.
+    });
 
     it("reattaches once the agent has been prompted with it", async () => {
         const device = await pairedDevice(ownerId);

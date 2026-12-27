@@ -74,6 +74,9 @@ export const vAgentSwitch = v.object({
         v.object({ branch: v.optional(v.string().max(100)), copied: v.optional(v.number()), outcome: v.union(v.literal("failed"), v.literal("moved")) }),
     ),
     startMessageId: v.string().max(MAX_LENGTH.id),
+    // Set when the switch reopened a session the app's stop ended (`acp/switch.ts#switchForResume`): why (`acp/validators.ts#vStoppedBy`). The agent's first
+    // prompt begins with the fixed note of it. Apart from `handoff` and `catchUp`, because it is no conversation an agent can have missed.
+    stoppedBy: v.optional(v.union(v.literal("app_stopped"), v.literal("stop_unanswered"))),
     summarized: v.optional(v.boolean()),
     to: vSwitchAgentRef,
 });

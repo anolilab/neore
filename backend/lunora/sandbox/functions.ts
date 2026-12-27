@@ -4,7 +4,7 @@
  * Internal mutations for creating, updating, and querying sandbox sessions.
  * Follows the browserSessions pattern from browser/functions.ts.
  */
-import { v } from "lunorash/server";
+import { LunoraError, v } from "lunorash/server";
 
 import type { Doc, Id } from "../_generated/dataModel";
 import { internal } from "../_generated/internal";
@@ -35,6 +35,13 @@ export const createSession = internalMutation
     })
     .mutation(async ({ args: { sandboxId, templateId, threadId, timeoutMs, userId }, ctx }) => {
         const { now } = ctx;
+        const thread = await ctx.db.get("threads", threadId);
+
+        // A run that outlived its chat's deletion starts no session: the delete has passed, and nothing would delete this one.
+        if (!thread || thread.deletingAt !== undefined) {
+            throw new LunoraError("NOT_FOUND", "This chat was deleted");
+        }
+
         const insertedId = await ctx.db.insert("sandboxSessions", {
             lastActivityAt: now,
             sandboxId,
@@ -88,6 +95,11 @@ export const logAction = internalMutation
         success: v.boolean(),
     })
     .mutation(async ({ args: { action, command, durationMs, exitCode, sessionId, stderr, stdout, success }, ctx }) => {
+        // Its chat was deleted while the command ran: the delete took the session, and a log row of a session that is gone is found by no erasure.
+        if ((await ctx.db.get("sandboxSessions", sessionId)) === null) {
+            return;
+        }
+
         await ctx.db.insert("sandboxActions", {
             action,
             command,

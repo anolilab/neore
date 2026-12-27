@@ -247,7 +247,7 @@ export class Caller {
             this.send("open", id, head);
 
             if (body !== null) {
-                this.sendBody(id, body, outgoing, (code) => fail(code, true));
+                void this.sendBody(id, body, outgoing, (code) => fail(code, true));
             }
         }
 
@@ -303,13 +303,19 @@ export class Caller {
                         if (message === undefined) {
                             give(length);
                         } else {
-                            // eslint-disable-next-line unicorn/prefer-await -- a queue: each message goes after the one before
-                            state.passing = state.passing.then(async () => {
-                                await sink.message(message, type === "binary");
-                                give(length);
+                            const passAfter = async (before: Promise<unknown>): Promise<void> => {
+                                await before;
 
-                                return undefined;
-                            });
+                                try {
+                                    await sink.message(message, type === "binary");
+                                    give(length);
+                                } catch {
+                                    // A sink that refused a message ends the stream; the queue goes on, so what waits behind it and the close are not lost.
+                                    fail(RESET.failed, true);
+                                }
+                            };
+
+                            state.passing = passAfter(state.passing);
                         }
 
                         return true;
@@ -318,15 +324,13 @@ export class Caller {
                         const { code, reason } = readClose(payload);
                         // What the server said last goes first.
                         const closeAfter = async (): Promise<void> => {
-                            try {
-                                await state.passing;
-                            } finally {
-                                sink.close(code, reason);
-                            }
+                            // `passing` never rejects: a message the sink refused is caught where it is queued.
+                            await state.passing;
+                            sink.close(code, reason);
                         };
 
                         finish();
-                        closeAfter();
+                        void closeAfter();
 
                         return true;
                     }

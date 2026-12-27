@@ -188,7 +188,7 @@ const McpAppView = memo<McpAppViewProps>(({ framePath, frameSource, lunoraSiteUr
 
     if (isError) {
         return (
-            <div className="flex items-center gap-2 rounded-md bg-red-50 p-3 text-sm text-red-700 dark:bg-red-950/50 dark:text-red-300">
+            <div className="bg-destructive/10 text-destructive flex items-center gap-2 rounded-md p-3 text-sm">
                 <AlertCircle aria-hidden="true" className="size-4 shrink-0" />
                 <span>{part.errorText ?? t`Tool call failed`}</span>
             </div>

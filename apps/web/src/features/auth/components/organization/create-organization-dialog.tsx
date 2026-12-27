@@ -11,7 +11,7 @@ import cn from "@neore/ui/utils/cn";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { CheckCircle2Icon, Loader2, Trash2Icon, UploadCloudIcon, XCircleIcon } from "lucide-react";
 import type { ComponentProps } from "react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import * as z from "zod";
 
 import type { SettingsCardClassNames } from "@/components/settings/settings-card";
@@ -41,6 +41,7 @@ const CreateOrganizationDialog = ({ className: _className, classNames, onOpenCha
     const [slugToCheck, setSlugToCheck] = useState<string>("");
     const [debouncedSlug, setDebouncedSlug] = useState<string>("");
 
+    const slugTakenId = useId();
     const fileInputReference = useRef<HTMLInputElement>(null);
     const openFileDialog = () => fileInputReference.current?.click();
 
@@ -67,7 +68,7 @@ const CreateOrganizationDialog = ({ className: _className, classNames, onOpenCha
     });
 
     const formSchema = z.strictObject({
-        logo: z.string().optional(),
+        logo: z.string(),
         name: z.string().min(1, {
             message: t`Organization name is required`,
         }),
@@ -124,15 +125,7 @@ const CreateOrganizationDialog = ({ className: _className, classNames, onOpenCha
             }
         },
         validators: {
-            onChange: ({ value }) => {
-                const result = formSchema.safeParse(value);
-
-                if (!result.success) {
-                    return z.treeifyError(result.error);
-                }
-
-                return undefined;
-            },
+            onChange: formSchema,
         },
     });
 
@@ -182,7 +175,7 @@ const CreateOrganizationDialog = ({ className: _className, classNames, onOpenCha
                         onSubmit={(e) => {
                             e.preventDefault();
                             e.stopPropagation();
-                            form.handleSubmit();
+                            void form.handleSubmit();
                         }}
                     >
                         {organization?.logo && (
@@ -197,7 +190,7 @@ const CreateOrganizationDialog = ({ className: _className, classNames, onOpenCha
                                                 const file = e.target.files?.item(0);
 
                                                 if (file) {
-                                                    handleLogoChange(file);
+                                                    void handleLogoChange(file);
                                                 }
 
                                                 e.target.value = "";
@@ -286,23 +279,27 @@ const CreateOrganizationDialog = ({ className: _className, classNames, onOpenCha
                         </form.AppField>
 
                         <form.AppField name="slug">
-                            {(field) => (
-                                <field.FormItem>
-                                    <field.FormLabel>{t`Organization Slug`}</field.FormLabel>
+                            {(field) => {
+                                const isSlugTaken = field.state.value.length >= 3 && !isCheckingSlug && slugAvailability?.available === false;
 
-                                    <field.FormControl>
+                                return (
+                                    <field.FormItem>
+                                        <field.FormLabel>{t`Organization Slug`}</field.FormLabel>
+
                                         <div className="relative">
-                                            <Input
-                                                onBlur={field.handleBlur}
-                                                onChange={(e) => {
-                                                    const value = e.target.value.toLowerCase();
+                                            <field.FormControl {...(isSlugTaken && { "aria-describedby": slugTakenId, "aria-invalid": true })}>
+                                                <Input
+                                                    onBlur={field.handleBlur}
+                                                    onChange={(e) => {
+                                                        const value = e.target.value.toLowerCase();
 
-                                                    field.handleChange(value);
-                                                    setSlugToCheck(value);
-                                                }}
-                                                placeholder={t`Enter organization slug`}
-                                                value={field.state.value}
-                                            />
+                                                        field.handleChange(value);
+                                                        setSlugToCheck(value);
+                                                    }}
+                                                    placeholder={t`Enter organization slug`}
+                                                    value={field.state.value}
+                                                />
+                                            </field.FormControl>
                                             {field.state.value && field.state.value.length >= 3 && ORGANIZATION_SLUG_RE.test(field.state.value) && (
                                                 <div className="absolute top-1/2 right-3 -translate-y-1/2">
                                                     {isCheckingSlug && <Loader2 className="text-muted-foreground size-4 animate-spin" />}
@@ -315,19 +312,21 @@ const CreateOrganizationDialog = ({ className: _className, classNames, onOpenCha
                                                 </div>
                                             )}
                                         </div>
-                                    </field.FormControl>
 
-                                    {field.state.value && field.state.value.length >= 3 && !isCheckingSlug && slugAvailability?.available === false && (
-                                        <p className="text-destructive text-sm">{t`This slug is already taken`}</p>
-                                    )}
+                                        {isSlugTaken && (
+                                            <p className="text-destructive text-sm" id={slugTakenId}>
+                                                {t`This slug is already taken`}
+                                            </p>
+                                        )}
 
-                                    {field.state.value && field.state.value.length >= 3 && !isCheckingSlug && slugAvailability?.available && (
-                                        <p className="text-sm text-green-600">{t`This slug is available`}</p>
-                                    )}
+                                        {field.state.value && field.state.value.length >= 3 && !isCheckingSlug && slugAvailability?.available && (
+                                            <p className="text-sm text-green-600">{t`This slug is available`}</p>
+                                        )}
 
-                                    <field.FormMessage />
-                                </field.FormItem>
-                            )}
+                                        <field.FormMessage />
+                                    </field.FormItem>
+                                );
+                            }}
                         </form.AppField>
 
                         <DialogFooter className={classNames?.dialog?.footer}>

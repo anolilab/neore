@@ -35,7 +35,7 @@ export interface ToolPart {
      * `neore` carries an MCP call's real server and tool names, when the backend labelled it, and `autoApproval` when the
      * user's quick check let the call run without asking (`utils/auto-approval.ts`).
      */
-    callProviderMetadata?: { neore?: { autoApproval?: unknown; mcpServerName?: unknown; mcpToolName?: unknown } };
+    callProviderMetadata?: { neore?: { autoApproval?: unknown; mcpServerName?: unknown; mcpServerRemoved?: unknown; mcpToolName?: unknown } };
     errorText?: string;
     input?: unknown;
     output?: unknown;

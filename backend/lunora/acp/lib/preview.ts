@@ -11,7 +11,7 @@ import type { Doc } from "../../_generated/dataModel";
 import { internal } from "../../_generated/internal";
 import type { MutationCtx } from "../../_generated/server";
 import { hmacSha256Hex, sha256Hex } from "../../lib/crypto";
-import { enqueueJob } from "../../lib/job-queue";
+import { enqueueJob, enqueueJobAfterCommit } from "../../lib/job-queue";
 import { logger } from "../../lib/logger";
 import { patchById } from "../../lib/patch";
 import { isServiceBound, SERVICE_ORIGIN, serviceFetch, type ServicesContext } from "../../lib/services";
@@ -132,8 +132,8 @@ export type PreviewRefusal = OpenSessionRefusal;
 export const judgePreview = judgeOpenSession;
 
 /**
- * Has the relay end a share, from a mutation, which cannot call it itself. Never throws: a queue that is down must not undo the end of a session. The
- * computer hears it with its next beat all the same, and the relay ends the share by itself at its time.
+ * Has the relay end a share, from an action. Never throws: the computer hears it with its next beat all the same, and the relay ends the share by itself
+ * at its time.
  */
 export const queuePreviewClose = async (share: string | undefined, userId: Session["userId"]): Promise<void> => {
     if (share === undefined) {
@@ -147,14 +147,21 @@ export const queuePreviewClose = async (share: string | undefined, userId: Sessi
     }
 };
 
+/** The same for a mutation. The relay is told only once the share's end is stored: told of one that was undone, it would cut off a share that is still live. */
+export const closePreviewAfterCommit = async (ctx: Pick<MutationCtx, "scheduler">, share: string | undefined, userId: Session["userId"]): Promise<void> => {
+    if (share !== undefined) {
+        await enqueueJobAfterCommit(ctx, internal.acp.preview.closeAtRelay, { share }, { shardKey: userId });
+    }
+};
+
 /** Ends a session's share: nobody gets a ticket for it any more, and the relay is told. Does nothing for a session without one. */
-export const endPreview = async (ctx: Pick<MutationCtx, "db">, session: Pick<Session, "_id" | "preview" | "userId">): Promise<void> => {
+export const endPreview = async (ctx: Pick<MutationCtx, "db" | "scheduler">, session: Pick<Session, "_id" | "preview" | "userId">): Promise<void> => {
     if (session.preview === undefined) {
         return;
     }
 
     await patchById(ctx.db, "acpSessions", session._id, { preview: undefined, previewUntil: undefined });
-    await queuePreviewClose(session.preview.share, session.userId);
+    await closePreviewAfterCommit(ctx, session.preview.share, session.userId);
 };
 
 /** Whether the relay took the order. A relay that is not there or does not answer is a no. */

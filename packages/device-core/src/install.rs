@@ -211,7 +211,15 @@ impl Bundle {
             .and_then(|file| file.take(MAX_BINARY_BYTES + 1).read_to_end(&mut bytes))
             .map_err(|error| format!("{}: {error}", path.display()))?;
 
-        if bytes.len() as u64 > MAX_BINARY_BYTES || hex(&Sha256::digest(&bytes)) != entry.sha256 {
+        if bytes.len() as u64 > MAX_BINARY_BYTES {
+            return Err(format!(
+                "{} is larger than the {} MiB a neore-host may have",
+                entry.file,
+                MAX_BINARY_BYTES >> 20
+            ));
+        }
+
+        if hex(&Sha256::digest(&bytes)) != entry.sha256 {
             return Err(format!(
                 "{} does not match the checksum shipped with this build",
                 entry.file
@@ -676,6 +684,14 @@ mod tests {
         let error = bundle.read("x86_64-apple-darwin").unwrap_err();
 
         assert!(error.contains("does not match the checksum"), "{error}");
+
+        let file = fs::File::create(dir.join("neore-host-a")).unwrap();
+
+        file.set_len(MAX_BINARY_BYTES + 1).unwrap();
+
+        let error = bundle.read("x86_64-apple-darwin").unwrap_err();
+
+        assert!(error.contains("larger than the 64 MiB"), "{error}");
 
         let _ = fs::remove_dir_all(dir);
     }

@@ -119,7 +119,7 @@ const WorkflowBottomToolbar = () => {
     const handleZoomReset = () => {
         const vp = getViewport();
 
-        setViewport({ x: vp.x, y: vp.y, zoom: 1 }, { duration: 200 });
+        void setViewport({ x: vp.x, y: vp.y, zoom: 1 }, { duration: 200 });
     };
 
     const handleAddNode = (type: WorkflowNodeType) => {

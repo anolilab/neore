@@ -60,7 +60,7 @@ const ForkBranchDialog: FC<ForkBranchDialogProps> = ({ onCancel, onCreate, open 
         }
 
         e.preventDefault();
-        handleCreate();
+        void handleCreate();
     };
 
     return (

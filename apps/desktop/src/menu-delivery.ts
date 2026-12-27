@@ -36,7 +36,7 @@ export interface MenuDeliveryOptions<W> {
     fallback: (win: W, command: MenuCommand) => void;
     isShowingSite: (win: W) => boolean;
     /** The committed document is not the site (the recovery page): it holds no work, so New Chat may replace it. */
-    offSite: (win: W, command: MenuCommand) => void;
+    offSite: (win: W, command: MenuCommand) => Promise<void> | void;
     send: (win: W, command: MenuCommand) => void;
 }
 
@@ -90,7 +90,7 @@ export const createMenuDelivery = <W>({ fallback, isShowingSite, offSite, send }
 
         // Only a committed document is ever off the site: a navigation under way counts as going to the site.
         if (!state.toSite) {
-            offSite(win, command);
+            void offSite(win, command);
 
             return;
         }

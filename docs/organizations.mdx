@@ -14,6 +14,37 @@ Organizations allow you to collaborate with team members, share resources, and m
 3. **Set Permissions**: Assign roles (Owner, Admin, Member)
 4. **Start Collaborating**: Switch to organization and begin working together
 
+## What Needs the Team Plan
+
+Creating an organization is free, and so is everything a single person does in it. Adding people, and the controls for organizations that must decide who gets in,
+come with the **Team** plan (see [Pricing](/pricing) for the price). Only an owner can buy it, in Settings → Billing, or with **Get Team** where a setting asks for it.
+
+| Needs Team | Stays free |
+|---|---|
+| Inviting people, resending an invitation, accepting one | Creating, renaming and deleting an organization; leaving it |
+| Letting people join with their company address, and a directory (SCIM) adding people | Removing members, lowering a role, revoking an invitation |
+| Creating a team, adding someone to a team | Removing a team, or someone from one |
+| [Single sign-on](#company-domains-and-single-sign-on), [company domains](#company-domains-and-single-sign-on), the [sign-in rule](#require-two-factor-sign-in), [session length and addresses](#session-length-and-allowed-addresses), the [audit log](#audit-log): setting up and tightening | Taking a rule back, loosening it, switching it off, removing a connection |
+| Reading and exporting the audit log; the organization's usage by project | Your own usage, under **Mine**; recording into the audit log |
+
+Which of the security settings you see also depends on whether the feature is open to your organization yet. Without Team, **Settings → Organization** lists the open
+ones in one **Security** card, with **Get Team**. Everything that is set up keeps its own card.
+
+### When Team Ends
+
+If a subscription ends or is not paid, nobody is locked out and nothing that is set stops working:
+
+- Every member keeps access, and the chats, projects and bots they share stay shared.
+- Rules that are set keep holding: a required second factor or single sign-on, session length, allowed addresses, and the audit log's recording. A directory can still close an account.
+- Open invitations stay in the list and can be revoked. Whoever accepts one is told that the organization cannot add people at the moment, and the invitation stays valid. Someone new who signs in through
+  your company's single sign-on gets the same answer, without a word about plans.
+- You cannot invite people, make teams, add or change rules, open the audit log, or see the organization's usage until you have Team again. You can still repair a connection, renew a
+  directory token, take a rule back or remove what you set up.
+- Owners see a notice at the top of **Members** and **Organization**, and get one email on the day it ends. A payment that is late (`past_due`) changes nothing.
+- Organizations that already had members before the limit started are treated the same way: they keep everyone.
+
+On an installation where Team cannot be bought, nothing here applies.
+
 ## Organization Management
 
 ### Creating Organizations

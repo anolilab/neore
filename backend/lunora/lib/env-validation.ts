@@ -137,6 +137,8 @@ const optionalEnvSchema = z.object({
     CREEM_TEST_MODE: z.string().trim().optional(),
     CREEM_WEBHOOK_SECRET: z.string().trim().optional(),
     CREEM_YEARLY_CHECKOUT: z.string().trim().optional(),
+    // The shared secret of the document-jobs Worker (`env.ts`); bound only where that Worker is deployed. Unset, documents use the Worker parser.
+    DOCUMENT_JOBS_SECRET: z.string().trim().optional(),
     DPO_EMAIL: z.string().trim().optional(),
     // Phone push through Expo's push service (`notifications/native-push-config.ts`), with
     // its access-token security on. Optional: unset, phones get no push.
@@ -179,6 +181,8 @@ const optionalEnvSchema = z.object({
     SIGNUP_INVITE_ONLY: z.string().trim().optional(),
     SLACK_CONNECTOR_CLIENT_ID: z.string().trim().optional(),
     SLACK_CONNECTOR_CLIENT_SECRET: z.string().trim().optional(),
+    // "true"/"1" makes adding people and teams need the Team plan (`billing/team-plan.ts`); unset is off.
+    TEAM_PLAN_LIMITS: z.string().trim().optional(),
     // "true"/"1" lets a teammate propose a message into the owner's running reply (`env.ts`).
     TEAMMATE_STEERING: z.string().trim().optional(),
     // `identity.launchWebAuthFlow` redirect URIs for the browser extension's sign-in,

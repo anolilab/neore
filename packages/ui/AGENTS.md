@@ -46,6 +46,8 @@ packages/ui/src/
 - The primary button of a dialog is `DialogAction` (`components/dialog-action.tsx`; `AlertDialogAction` and `ConfirmDialog` use it),
   one per dialog. It shows its key and runs it: Enter, or Cmd/Ctrl+Enter for a destructive one (automatic), a multi-line field, a
   step that is hard to take back, or a dialog that opens by itself (`shortcut="mod-enter"`). A second action takes `shortcut="none"`.
+- A dialog's `<form>` goes inside `DialogContent` (`className="contents"`), never around it: the popup is portalled, so around it the
+  submit button has no form in the DOM and saves nothing.
 
 ## DATA GRID LAYOUT
 

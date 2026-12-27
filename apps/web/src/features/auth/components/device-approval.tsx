@@ -334,7 +334,7 @@ export const DeviceApproval = ({ onCode, rawCode }: { onCode: (code: string) => 
                 </p>
                 <Button
                     onClick={() => {
-                        refetch();
+                        void refetch();
                     }}
                     size="xl"
                     type="button"

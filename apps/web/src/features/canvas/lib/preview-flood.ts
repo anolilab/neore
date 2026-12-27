@@ -28,25 +28,34 @@ export const createReloadGate = () => {
     };
 };
 
-/** Counts one frame's messages: whether to read this one, to drop it, or to stop the page. `now` is the app's clock in milliseconds. */
+/**
+ * Counts each frame's messages on its own: whether to read this one, to drop it, or to stop the page. `now` is the app's clock in
+ * milliseconds. Two frames can be open at once (the shown page and the one that replaces it), so one shared count would start over each
+ * time they take turns and never reach a limit.
+ */
 export const createFloodGate = () => {
-    let count = 0;
-    let frame: number | undefined;
-    let startedAt = 0;
+    const frames = new Map<number, { count: number; startedAt: number }>();
 
     return (frameKey: number, now: number): "drop" | "flood" | "ok" => {
-        if (frame !== frameKey || now - startedAt >= 1000) {
-            count = 0;
-            frame = frameKey;
-            startedAt = now;
+        for (const [key, seen] of frames) {
+            if (key !== frameKey && now - seen.startedAt >= 1000) {
+                frames.delete(key);
+            }
         }
 
-        count += 1;
+        let seen = frames.get(frameKey);
 
-        if (count > FLOOD_PER_SECOND) {
+        if (seen === undefined || now - seen.startedAt >= 1000) {
+            seen = { count: 0, startedAt: now };
+            frames.set(frameKey, seen);
+        }
+
+        seen.count += 1;
+
+        if (seen.count > FLOOD_PER_SECOND) {
             return "flood";
         }
 
-        return count > MESSAGES_PER_SECOND ? "drop" : "ok";
+        return seen.count > MESSAGES_PER_SECOND ? "drop" : "ok";
     };
 };

@@ -45,7 +45,7 @@ const useFavoriteModels = () => {
     }, [userSettings, updateUserSettings]);
 
     const toggleFavorite = (modelId: string, isFavorite: boolean) => {
-        updateLatest((current) => {
+        void updateLatest((current) => {
             const favorites = canonicalFavorites(current?.favoriteModels ?? []);
 
             if (!isFavorite) {
@@ -58,7 +58,7 @@ const useFavoriteModels = () => {
 
     /** Moves `movedId` onto `targetId`'s place in the stored list, not in a list read when the drag began. */
     const reorderFavorites = (movedId: string, targetId: string) => {
-        updateLatest((current) => {
+        void updateLatest((current) => {
             return { favoriteModels: moveFavorite(canonicalFavorites(current?.favoriteModels ?? []), movedId, targetId) };
         });
     };

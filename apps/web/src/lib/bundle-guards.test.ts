@@ -19,6 +19,8 @@ const TEST_FILE_RE = /\.(?:test|spec)\.tsx?$/;
 const LUCIDE_NAMESPACE_IMPORT_RE = /import \* as \w+ from "lucide-react"/;
 const JSPDF_STATIC_IMPORT_RE = /^import [^;]*from "jspdf";/m;
 const LOBEHUB_BARREL_VALUE_IMPORT_RE = /^import (?!type )[^;]*from "@lobehub\/icons";/m;
+/** A route's `head` and `beforeLoad` stay in the entry chunk, so a value taken from a marketing page module keeps that page, its footer and all they import in the first load. */
+const MARKETING_PAGE_VALUE_IMPORT_RE = /^import \w+, \{[^}]*\} from "@\/features\/marketing\/[^"]*-page";/m;
 const ICON_MAP_STATIC_IMPORT_RE = /^import [^;]*from "[^"]*lucide-icon-map";/m;
 /** The one module that may hold every lucide icon: it is only ever loaded with `import()` (`lucide-icon-loader.tsx`). */
 const LUCIDE_ICON_MAP = "packages/ui/src/components/lucide-icon-map.tsx";
@@ -55,6 +57,12 @@ describe("bundle guards", () => {
 
     it("never imports jspdf statically (~390KB; `await import` it)", () => {
         expect(offenders(JSPDF_STATIC_IMPORT_RE)).toStrictEqual([]);
+    });
+
+    it("never takes a value from a marketing page module in a route (put it in a small module of its own)", () => {
+        // The pricing, compare and switch pages did: their questions, read by `head`, put the footer's ~60 provider
+        // wordmarks and the markdown renderer (~300 KiB gzip) in every page's first load.
+        expect(offenders(MARKETING_PAGE_VALUE_IMPORT_RE).filter((path) => path.startsWith("apps/web/src/routes/"))).toStrictEqual([]);
     });
 
     it("never imports values from the @lobehub/icons barrel (every variant of every icon used)", () => {

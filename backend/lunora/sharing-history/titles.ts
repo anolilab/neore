@@ -16,7 +16,6 @@ import { isTombstonedGrant } from "../agent/live-grant";
 import { membershipAdmitsShare, memberships } from "../agent/org-share-read";
 import { findShareCards } from "../agent/share-card";
 import { hasThreadReadAccess } from "../agent/thread-read-access";
-import { storedRows } from "../lib/stored-row";
 import { readableProjectGrants } from "../projects/functions";
 import { canReadSkill } from "../skills/access";
 
@@ -67,7 +66,7 @@ const readableChatTitles = async (ctx: Reader, viewer: Viewer, threadIds: Readon
         where: { threadId: { in: others }, userId },
     });
 
-    for (const grant of storedRows(grants)) {
+    for (const grant of grants) {
         if (!isTombstonedGrant(grant) && hasThreadReadAccess({ access: grant, now, thread: { userId: grant.ownerId }, userId })) {
             readable.add(grant.threadId);
         }

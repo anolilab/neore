@@ -12,6 +12,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CheckpointEvent } from "./checkpoints/types";
 import type { HostEvent, PosterOptions } from "./ingest";
 import { HostPoster, KEEPALIVE_MS, MAX_STATE_ATTEMPTS, newerPending, POST_INTERVAL_MS } from "./ingest";
+import { RemovedDevices } from "./removed-devices";
 
 interface Post {
     carriesHandoff?: boolean;
@@ -74,6 +75,11 @@ class FakeBackend {
             return custom;
         }
 
+        // A close always answers that the session is over, also for one the backend does not know.
+        if (post.close === true) {
+            return Response.json({ ended: true, next: 0 });
+        }
+
         if (post.threadId === undefined) {
             return Response.json({ ended: false, next: 0, threadId: "thread-1" });
         }
@@ -119,8 +125,9 @@ const cancelled: string[][] = [];
 /** The sessions the poster ended because the backend said their chat is gone. */
 const over: string[] = [];
 
-const poster = (media?: PosterOptions["media"], fetcher: typeof fetch = backend.fetch as typeof fetch) => {
+const poster = (media?: PosterOptions["media"], fetcher: typeof fetch = backend.fetch as typeof fetch, removal?: PosterOptions["removal"]) => {
     const host = new HostPoster({
+        ...removal && { removal },
         cancelTurn: (sessionId, turnId) => {
             cancelled.push([sessionId, turnId]);
         },
@@ -592,7 +599,7 @@ describe("a session that never gets a thread", () => {
 
         await open(host);
         host.turnStarted("s1", "t1", "hello");
-        host.sessionEnded("s1");
+        host.sessionEnded("s1", "closed");
         await settle(60_000);
 
         // One open, then a close: the failed open may have reached the backend before the answer was lost.
@@ -1053,7 +1060,7 @@ describe("a turn", () => {
         expect(backend.chunks.get("t1")?.at(-1)).toEqual({ kind: "turn_end", reason: "finished" });
         expect(backend.texts("t1")).toBe("done");
         await host.persisted();
-        expect(await runningTurns()).toEqual({ turns: [] });
+        expect(await runningTurns()).toMatchObject({ turns: [] });
         expect(host.busy).toBe(false);
     });
 
@@ -1327,7 +1334,153 @@ describe("a computer the backend no longer knows", () => {
         expect(backend.posts).toHaveLength(posts);
         expect(logs.filter((message) => message.includes("no longer accepts this computer"))).toHaveLength(1);
         await host.persisted();
-        expect(await runningTurns()).toEqual({ turns: [] });
+        expect(await runningTurns()).toMatchObject({ turns: [] });
+    });
+
+    describe("that was removed from the account", () => {
+        const NOTICE = { error: "device_removed", payload: "the notice", signature: "signed with the device's own secret" };
+        const answering = (body: unknown, status = 401) => {
+            backend.respond = () => Response.json(body, { status });
+        };
+        const removable = () => {
+            const stopped: string[] = [];
+            const host = poster(undefined, undefined, {
+                holds: (deviceId, payload, signature) => deviceId === paired && payload === NOTICE.payload && signature === NOTICE.signature,
+                onRemoved: (deviceId) => {
+                    stopped.push(deviceId);
+                },
+                removed: new RemovedDevices(path.join(scratch, "removed.json"), () => {}),
+            });
+
+            return { host, stopped };
+        };
+
+        it("stops its agents once, for the signed notice, and posts nothing more", async () => {
+            const { host, stopped } = removable();
+
+            await open(host);
+            await open(host, "s2");
+            answering(NOTICE);
+            host.turnStarted("s1", "t1", "go");
+            host.turnStarted("s2", "t2", "go");
+            await settle();
+
+            expect(stopped).toEqual(["dev1"]);
+
+            const posts = backend.posts.length;
+
+            await open(host, "s3");
+            await settleInSteps(120_000);
+
+            expect(host.busy).toBe(false);
+            expect(backend.posts).toHaveLength(posts);
+        });
+
+        it.each([
+            ["a bare 401, which a wrong clock gets too", { error: "unauthorized" }, 401],
+            ["the word without a signature", { error: "device_removed" }, 401],
+            ["an answer that is no object", null, 401],
+            ["a notice whose signature does not hold", { ...NOTICE, signature: "made up" }, 401],
+            ["the notice of another pairing", { ...NOTICE, payload: "for another computer" }, 401],
+            ["the notice under another status", NOTICE, 403],
+            ["a server error", NOTICE, 500],
+        ])("does not stop them for %s, however long it goes on", async (_case, body, status) => {
+            const { host, stopped } = removable();
+
+            await open(host);
+            answering(body, status);
+            // The idle session's question first, which is the only post there is without a turn.
+            await host.checkSessions();
+            host.turnStarted("s1", "t1", "go");
+            await settleInSteps(180_000);
+
+            expect(stopped).toEqual([]);
+        });
+
+        it("learns it from the one question of a session that is idle, and asks no more", async () => {
+            const { host, stopped } = removable();
+
+            await open(host);
+            answering(NOTICE);
+            await host.checkSessions();
+            await host.checkSessions();
+
+            expect(stopped).toEqual(["dev1"]);
+            expect(backend.posts.filter(({ post }) => post.check === true)).toHaveLength(1);
+        });
+
+        it("learns it from a session whose open was refused, when there is no other", async () => {
+            const { host, stopped } = removable();
+
+            answering({ error: "access_refused" }, 403);
+            await open(host);
+            await open(host, "s2");
+            answering(NOTICE);
+            await host.checkSessions();
+
+            expect(stopped).toEqual(["dev1"]);
+            expect(backend.posts.filter(({ post }) => post.check === true)).toHaveLength(1);
+        });
+
+        it("asks for a session whose open was refused only while it is open and no other can, and never ends it for the answer", async () => {
+            const { host, stopped } = removable();
+            const asked = () => backend.posts.filter(({ post }) => post.check === true).map(({ post }) => post.sessionId);
+
+            answering({ error: "access_refused" }, 403);
+            await open(host);
+            answering({ ended: true, next: 0 }, 200);
+            await host.checkSessions();
+
+            expect(asked()).toEqual(["s1"]);
+            expect(over).toEqual([]);
+
+            backend.respond = undefined;
+            await open(host, "s2");
+            await host.checkSessions();
+
+            expect(asked()).toEqual(["s1", "s2"]);
+
+            host.sessionEnded("s1", "closed");
+            host.sessionEnded("s2", "closed");
+            await settle();
+            await host.checkSessions();
+
+            expect(asked()).toEqual(["s1", "s2"]);
+            expect(stopped).toEqual([]);
+        });
+
+        it("reads no more of a refusal than a notice can hold, and counts none of an idle session's towards a revoked computer", async () => {
+            const { host, stopped } = removable();
+
+            await open(host);
+            answering({ ...NOTICE, padding: "x".repeat(16 * 1024) });
+
+            for (let asked = 0; asked < 10; asked += 1) {
+                // eslint-disable-next-line no-await-in-loop -- one question a minute, as the timer asks them
+                await host.checkSessions();
+                // eslint-disable-next-line no-await-in-loop -- as above
+                await settle(60_000);
+            }
+
+            expect(stopped).toEqual([]);
+            expect(logs.some((line) => line.includes("no longer accepts this computer"))).toBe(false);
+        });
+
+        it("posts again under a new pairing", async () => {
+            const { host } = removable();
+
+            await open(host);
+            answering(NOTICE);
+            host.turnStarted("s1", "t1", "go");
+            await settle();
+            backend.respond = undefined;
+            paired = "dev2";
+            await open(host, "s2");
+            host.turnStarted("s2", "t2", "go");
+            await settle();
+
+            expect(backend.posts.at(-1)?.post).toMatchObject({ deviceId: "dev2", turnId: "t2" });
+        });
     });
 
     it("starts the count again after a long gap, so one later 401 does not drop the turn", async () => {
@@ -1378,7 +1531,7 @@ describe("a session that ends locally", () => {
         host.turnStarted("s1", "t1", "go");
         host.text("s1", "t1", "done");
         host.turnEnded("s1", "t1", "end_turn");
-        host.sessionEnded("s1");
+        host.sessionEnded("s1", "closed");
         await settle(POST_INTERVAL_MS);
 
         const [close] = closes();
@@ -1399,7 +1552,7 @@ describe("a session that ends locally", () => {
         await settle(POST_INTERVAL_MS);
         backend.failNext = [503, 503];
         host.turnEnded("s1", "t1", "end_turn");
-        host.sessionEnded("s1");
+        host.sessionEnded("s1", "closed");
         await settle(POST_INTERVAL_MS);
 
         expect(closes()).toHaveLength(0);
@@ -1416,7 +1569,7 @@ describe("a session that ends locally", () => {
 
         await open(host);
         host.sessionState("s1", { usage: { size: 200_000, used: 10 } });
-        host.sessionEnded("s1");
+        host.sessionEnded("s1", "closed");
         await settle(POST_INTERVAL_MS);
 
         const reportIndex = backend.posts.findIndex(({ post }) => (post.events[0] as { kind?: string } | undefined)?.kind === "session_state");
@@ -1430,22 +1583,29 @@ describe("a session that ends locally", () => {
         const host = poster();
 
         await open(host);
-        host.sessionEnded("s1");
+        host.sessionEnded("s1", "closed");
         await settle();
 
         expect(closes()).toHaveLength(1);
     });
 
-    it("tries a close that failed again, and gives up after a few tries", async () => {
+    it("tries a close that failed again until the backend answers it, however long that takes", async () => {
         const host = poster();
+        let down = true;
 
         await open(host);
-        backend.respond = (post) => post.close === true ? Response.json({ error: "down" }, { status: 503 }) : undefined;
-        host.sessionEnded("s1");
+        backend.respond = (post) => down && post.close === true ? Response.json({ error: "down" }, { status: 503 }) : undefined;
+        host.sessionEnded("s1", "agent_ended");
         await settleInSteps(600_000);
+        down = false;
+        await settleInSteps(30_000);
 
-        expect(closes().length).toBeGreaterThan(1);
-        expect(closes().length).toBeLessThanOrEqual(7);
+        const answered = closes().length;
+
+        await settleInSteps(60_000);
+
+        expect(answered).toBeGreaterThan(7);
+        expect(closes()).toHaveLength(answered);
     });
 
     it("closes a session that ended while its session_open was still in flight, once the backend has answered it", async () => {
@@ -1467,7 +1627,7 @@ describe("a session that ends locally", () => {
 
         host.sessionOpened("s1", INFO);
         await settle();
-        host.sessionEnded("s1");
+        host.sessionEnded("s1", "closed");
         await settle(POST_INTERVAL_MS);
 
         // The open has not been answered: a close sent now would be answered "unknown" and the open would then create a session.
@@ -1504,7 +1664,7 @@ describe("a session that ends locally", () => {
         host.sessionOpened("s1", INFO);
         await settle();
         host.sessionState("s1", { usage: { size: 200_000, used: 9 } });
-        host.sessionEnded("s1");
+        host.sessionEnded("s1", "closed");
         await settle(4000);
 
         // The open is unanswered: the report waits for the thread, and the close waits for the report.
@@ -1526,7 +1686,7 @@ describe("a session that ends locally", () => {
 
         backend.respond = (post) => post.close === true ? undefined : Response.json({ error: "no" }, { status: 403 });
         await open(host);
-        host.sessionEnded("s1");
+        host.sessionEnded("s1", "closed");
         await settle(60_000);
 
         expect(closes()).toHaveLength(0);
@@ -1538,7 +1698,7 @@ describe("a session that ends locally", () => {
         const host = poster();
 
         await open(host);
-        host.sessionEnded("s1");
+        host.sessionEnded("s1", "closed");
         await settle(60_000);
 
         expect(backend.posts).toEqual([]);
@@ -1565,7 +1725,7 @@ describe("a restart", () => {
         expect(posts[1]?.post).toMatchObject({ events: [{ kind: "turn_end", reason: "interrupted" }], firstSeq: 2, threadId: "thread-9" });
         expect(backend.chunks.get("t-old")?.at(-1)).toEqual({ kind: "turn_end", reason: "interrupted" });
         await host.persisted();
-        expect(await runningTurns()).toEqual({ turns: [] });
+        expect(await runningTurns()).toMatchObject({ turns: [] });
     });
 
     it("keeps a turn left behind while this computer is not paired, and ends it once it is", async () => {
@@ -1580,7 +1740,7 @@ describe("a restart", () => {
         await host.persisted();
 
         expect(backend.posts).toHaveLength(0);
-        expect(await runningTurns()).toEqual({ turns: [{ sessionId: "old", threadId: "thread-9", turnId: "t-old" }] });
+        expect(await runningTurns()).toMatchObject({ turns: [{ sessionId: "old", threadId: "thread-9", turnId: "t-old" }] });
 
         paired = "dev1";
         await settle(60_000);
@@ -1600,7 +1760,7 @@ describe("a restart", () => {
         await host.persisted();
 
         // The file keeps the turn that is still to be ended, beside the new one.
-        expect(await runningTurns()).toEqual({
+        expect(await runningTurns()).toMatchObject({
             turns: [
                 { sessionId: "s2", threadId: "thread-2", turnId: "t-held" },
                 { sessionId: "old", threadId: "thread-9", turnId: "t-old" },
@@ -1623,7 +1783,7 @@ describe("a restart", () => {
         await settle(POST_INTERVAL_MS);
         await host.persisted();
 
-        expect(await runningTurns()).toEqual({ turns: [{ sessionId: "s1", threadId: "thread-1", turnId: "t1" }] });
+        expect(await runningTurns()).toMatchObject({ turns: [{ sessionId: "s1", threadId: "thread-1", turnId: "t1" }] });
     });
 });
 
@@ -1827,7 +1987,7 @@ describe("what the agent reports about itself", () => {
 
         host.sessionOpened("s1", INFO);
         host.sessionState("s1", { usage: usage(9) });
-        host.sessionEnded("s1");
+        host.sessionEnded("s1", "closed");
         await settle(2000);
 
         paired = "dev1";
@@ -2034,7 +2194,7 @@ describe("what the agent reports about itself", () => {
         await open(host);
         host.sessionState("s1", { usage: usage(10) });
         await settle(2000);
-        host.sessionEnded("s1");
+        host.sessionEnded("s1", "closed");
         await settle(2000);
 
         // The per-session maps are private: read them to see that nothing is left for the ended session.
@@ -2676,10 +2836,323 @@ describe("an idle session whose chat is gone", () => {
         await host.checkSessions();
         paired = "dev1";
         await settleInSteps(2000, 500);
-        host.sessionEnded("s1");
+        host.sessionEnded("s1", "closed");
         await settle();
         await host.checkSessions();
 
         expect(checks()).toEqual([]);
+    });
+});
+
+const closesPosted = () => backend.posts.filter(({ post }) => post.close === true);
+const reasonsPosted = () => closesPosted().map(({ post }) => (post as { reason?: string }).reason);
+
+const sessionsOnDisk = async (): Promise<unknown> => {
+    try {
+        return ((await runningTurns()) as { sessions: unknown }).sessions;
+    } catch {
+        // Nothing was ever written: no session is owed.
+        return [];
+    }
+};
+
+describe("a session the backend can know of is owed its close", () => {
+    /** Opens a session whose `session_open` is answered only when the test says so. */
+    const openSlowly = async (host: HostPoster, threadId?: string) => {
+        let answer = (): void => {};
+
+        backend.gate = (post) =>
+            post.events.some((event) => event.kind === "session_open")
+                ? // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- the supported Node range starts before it exists
+                  new Promise<void>((resolve) => {
+                      answer = resolve;
+                  })
+                : undefined;
+        host.sessionOpened("s1", INFO, threadId);
+        await settle();
+
+        return async () => {
+            answer();
+            await settle(POST_INTERVAL_MS);
+            await host.persisted();
+        };
+    };
+
+    it.each([undefined, "thread-7"])("is written down as its open leaves, before the backend has answered (thread %s)", async (threadId) => {
+        const host = poster();
+
+        await openSlowly(host, threadId);
+        await host.persisted();
+
+        expect(await sessionsOnDisk()).toEqual([{ deviceId: "dev1", end: "app_stopped", sessionId: "s1" }]);
+    });
+
+    it("is not written down while the computer is not paired", async () => {
+        paired = undefined;
+
+        const host = poster();
+
+        await open(host);
+        await host.persisted();
+
+        expect(await sessionsOnDisk()).toEqual([]);
+    });
+
+    it.each([
+        ["closed", undefined],
+        ["agent_ended", "app_stopped"],
+        ["stop_unanswered", "stop_unanswered"],
+    ] as const)("that ended as %s is closed with the word %s, also while its open was not answered, and forgotten then", async (end, reason) => {
+        const host = poster();
+
+        await open(host);
+        host.sessionEnded("s1", end);
+        await settle(POST_INTERVAL_MS);
+
+        const slow = poster();
+        const answerOpen = await openSlowly(slow);
+
+        slow.sessionEnded("s1", end);
+        await answerOpen();
+        await host.persisted();
+
+        expect(reasonsPosted()).toEqual([reason, reason]);
+        expect(await sessionsOnDisk()).toEqual([]);
+    });
+
+    it("is closed with how it ended when the answer to its open was lost", async () => {
+        const host = poster();
+
+        backend.failNext = ["network"];
+        await open(host);
+        host.sessionEnded("s1", "stop_unanswered");
+        await settle(POST_INTERVAL_MS);
+
+        expect(reasonsPosted()).toEqual(["stop_unanswered"]);
+    });
+
+    it("keeps how it ended while its close is not answered, also when its open is answered between the end and a quit", async () => {
+        const host = poster();
+        const answerOpen = await openSlowly(host);
+
+        host.sessionEnded("s1", "closed");
+        backend.failNext = [503, 503, 503];
+        await answerOpen();
+        host.stop();
+
+        expect(await sessionsOnDisk()).toEqual([{ deviceId: "dev1", end: "closed", sessionId: "s1" }]);
+    });
+
+    it("is closed plainly after its last turn when it was closed on purpose before its open was answered", async () => {
+        const host = poster();
+        const answerOpen = await openSlowly(host, "thread-1");
+
+        host.turnStarted("s1", "t1", "go");
+        host.sessionEnded("s1", "closed");
+        await answerOpen();
+        expect(closesPosted()).toHaveLength(0);
+
+        host.turnEnded("s1", "t1", "end_turn");
+        await settle(POST_INTERVAL_MS);
+        await settle(POST_INTERVAL_MS);
+
+        expect(reasonsPosted()).toEqual([undefined]);
+    });
+
+    it("is closed when the backend started it and refused its open", async () => {
+        const host = poster();
+
+        backend.failNext = [403];
+        host.sessionOpened("s1", INFO, "thread-1");
+        await settle();
+        host.sessionEnded("s1", "closed");
+        await settle(POST_INTERVAL_MS);
+
+        expect(closesPosted()).toHaveLength(1);
+    });
+
+    it("does not take an agent's exit that follows a quit for the end of its session", async () => {
+        const host = poster();
+
+        await open(host);
+        // The quit kills the agents, then stops the poster; the exit the killed agent reports comes after.
+        host.stop();
+        host.sessionEnded("s1", "closed");
+        await host.persisted();
+
+        expect(await sessionsOnDisk()).toEqual([{ deviceId: "dev1", end: "app_stopped", sessionId: "s1" }]);
+    });
+});
+
+describe("a session an earlier run left behind", () => {
+    const LEFT = { deviceId: "dev1", end: "app_stopped", sessionId: "gone" };
+
+    /** A start of the app that finds this in the file, up to where the commands are replayed. */
+    const startWith = async (sessions: unknown[], turns: unknown[] = []) => {
+        await writeFile(path.join(scratch, "acp-host-turns.json"), JSON.stringify({ sessions, turns }));
+
+        const host = poster();
+        const leftovers = await host.readLeftovers();
+
+        return {
+            host,
+            /** The rest of the start. */
+            recover: async () => {
+                await host.recover(leftovers);
+                await settle();
+                await host.persisted();
+            },
+        };
+    };
+
+    it("is lost as soon as the file is read, and stays so after its close was answered", async () => {
+        const { host, recover } = await startWith([LEFT]);
+
+        expect(host.isLost("gone")).toBe(true);
+        expect(host.isLost("another")).toBe(false);
+
+        await recover();
+
+        expect(await sessionsOnDisk()).toEqual([]);
+        expect(host.isLost("gone")).toBe(true);
+    });
+
+    it.each([
+        ["app_stopped", "app_stopped"],
+        ["agent_ended", "app_stopped"],
+        ["stop_unanswered", "stop_unanswered"],
+        ["closed", undefined],
+    ])("is closed, when its record says %s, with the word %s", async (end, reason) => {
+        const { recover } = await startWith([{ ...LEFT, end }]);
+
+        await recover();
+
+        expect(closesPosted()[0]?.post).toMatchObject({ close: true, deviceId: "dev1", events: [], sessionId: "gone" });
+        expect(closesPosted()[0]?.signature).toMatch(SIGNED);
+        expect(reasonsPosted()).toEqual([reason]);
+    });
+
+    it("is closed again until the backend answers, more rarely after a refusal, and kept on disk meanwhile", async () => {
+        const { host, recover } = await startWith([LEFT]);
+
+        // The rule of an organization, before the network it wants is up; a clock that is wrong for a minute.
+        backend.failNext = [503, 403, 401, 403];
+        await recover();
+        await settleInSteps(50_000, 1000);
+        await host.persisted();
+
+        expect(closesPosted()).toHaveLength(2);
+        expect(await sessionsOnDisk()).toEqual([LEFT]);
+
+        await settleInSteps(240_000, 1000);
+        await host.persisted();
+
+        expect(closesPosted()).toHaveLength(5);
+        expect(await sessionsOnDisk()).toEqual([]);
+    });
+
+    it("is closed after the turn the restart cut off has been ended, also when only that turn names it", async () => {
+        backend.chunks.set("t-old", [{ kind: "turn_start", text: "x" }]);
+
+        const { host, recover } = await startWith([], [{ sessionId: "gone", threadId: "thread-9", turnId: "t-old" }]);
+
+        await recover();
+        await settle(POST_INTERVAL_MS * 2);
+        await host.persisted();
+
+        const endIndex = backend.posts.findIndex(({ post }) => post.events.some((event) => event.kind === "turn_end"));
+
+        expect(endIndex).toBeGreaterThanOrEqual(0);
+        expect(reasonsPosted()).toEqual(["app_stopped"]);
+        expect(backend.posts.indexOf(closesPosted()[0] as never)).toBeGreaterThan(endIndex);
+        expect(await runningTurns()).toEqual({ sessions: [], turns: [] });
+    });
+
+    it("is neither lost nor closed while a start runs it again under the same id, and owed a close of its own once it opened", async () => {
+        const { host, recover } = await startWith([{ ...LEFT, end: "closed" }]);
+
+        host.startBegins("gone");
+        await recover();
+        await settleInSteps(120_000);
+
+        expect(host.isLost("gone")).toBe(false);
+        expect(await sessionsOnDisk()).toEqual([{ ...LEFT, end: "closed" }]);
+
+        await open(host, "gone");
+        await host.persisted();
+
+        expect(closesPosted()).toHaveLength(0);
+        expect(await sessionsOnDisk()).toEqual([LEFT]);
+    });
+
+    it("is closed after all when that start fails, once the backend has heard why", async () => {
+        const { host, recover } = await startWith([LEFT]);
+
+        host.startBegins("gone");
+        await recover();
+        backend.failNext = [503];
+        void host.worktreeFailed("gone", "no space");
+        host.startFailed("gone");
+        await settle();
+
+        expect(host.isLost("gone")).toBe(true);
+        expect(closesPosted()).toHaveLength(0);
+
+        await settle(5000);
+
+        expect(backend.posts.map(({ post }) => (post.close === true ? "close" : post.events[0]?.kind))).toEqual(["worktree_failed", "worktree_failed", "close"]);
+    });
+
+    it("is not closed any more when it opens between two tries of its close, nor settled by the answer to one on its way", async () => {
+        const { host, recover } = await startWith([LEFT]);
+
+        backend.failNext = [503];
+        await recover();
+        host.startBegins("gone");
+        await open(host, "gone");
+        await settleInSteps(120_000);
+        expect(closesPosted()).toHaveLength(1);
+
+        const second = await startWith([LEFT]);
+        let answer = (): void => {};
+
+        backend.gate = async (post) => {
+            if (post.close === true) {
+                // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- the supported Node range starts before it exists
+                await new Promise<void>((resolve) => {
+                    answer = resolve;
+                });
+            }
+        };
+        await second.recover();
+        await open(second.host, "gone");
+        answer();
+        await settle();
+        await second.host.persisted();
+
+        expect(await sessionsOnDisk()).toEqual([LEFT]);
+    });
+
+    it("is dropped, never posted, when the computer is paired to another device now", async () => {
+        const { recover } = await startWith([{ ...LEFT, deviceId: "dev-old" }]);
+
+        await recover();
+
+        expect(closesPosted()).toHaveLength(0);
+        expect(await sessionsOnDisk()).toEqual([]);
+    });
+
+    it("waits for the pairing when the computer is not paired yet, then is closed", async () => {
+        paired = undefined;
+
+        const { recover } = await startWith([LEFT]);
+
+        await recover();
+        expect(closesPosted()).toHaveLength(0);
+
+        paired = "dev1";
+        await settleInSteps(60_000, 1000);
+
+        expect(closesPosted()).toHaveLength(1);
     });
 });

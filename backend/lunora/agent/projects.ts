@@ -31,8 +31,6 @@ import { eraseProjectRepositories, eraseProjectRuleFiles, markProjectRuleFilesEr
 import { mayEditProject } from "../projects/edit-access";
 import { forViewer } from "../projects/machine-location";
 import type { SubAgentRoles } from "../sub-agents/roles";
-import { storedRow } from "../lib/stored-row";
-
 /**
  * A workflow keeps its images and reference media as chat-file references
  * (`imageFileId`, a file node's `fileId`), and a chat file nothing counts is
@@ -265,7 +263,7 @@ export const updateProject = internalMutation
     })
     .output(v.from(vProjectDocument))
     .mutation(async ({ args, ctx }) => {
-        const project = storedRow(await ctx.db.projects.findFirst({ consistency: "primary", where: { _id: args.projectId } }));
+        const project = await ctx.db.projects.findFirst({ consistency: "primary", where: { _id: args.projectId } });
 
         assert(project, `Project ${args.projectId} not found`);
 
@@ -327,7 +325,7 @@ export const deleteProject = internalMutation
     })
     .output(v.null())
     .mutation(async ({ args, ctx }) => {
-        const project = storedRow(await ctx.db.projects.findFirst({ where: { _id: args.projectId } }));
+        const project = await ctx.db.projects.findFirst({ where: { _id: args.projectId } });
 
         assert(project, `Project ${args.projectId} not found`);
 
@@ -365,6 +363,8 @@ export const deleteProject = internalMutation
         // Its suggestions and its history rows, queued like the notes: each is a page a call.
         await ctx.scheduler.runAfter(0, internal.content_proposals.jobs.eraseProposalsOfProject, { projectId: args.projectId });
         await ctx.scheduler.runAfter(0, internal.sharing_history.gdpr.eraseSharingEventsOfProject, { projectId: args.projectId });
+        // Its workflow runs and steps, versions and presence rows: a run still going is stopped first, and each page is a call of its own.
+        await ctx.scheduler.runAfter(0, internal.workflow.gdpr.eraseDeletedProjectWorkflowRows, { projectId: args.projectId });
 
         // The owner's own choice of servers for it (`projects/tool-choice.ts`); another member's entry is inert once the project is gone, and a task that still names the project runs with no external server.
         if (project.userId) {

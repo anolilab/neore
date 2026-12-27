@@ -11,14 +11,10 @@
 import { internal } from "../_generated/internal";
 import { streamLogger } from "../lib/logger";
 import { currentUserShard, servesUser } from "../lib/shard-context";
-import { runAfterOnShard } from "../lib/shard-scheduler";
+import { type RunAfter, runAfterOnShard } from "../lib/shard-scheduler";
 import type { ReplyUsageArgs } from "./activity-logic";
 
-interface SchedulerLike {
-    runAfter: (delayMs: number, target: never, args: never) => Promise<unknown>;
-}
-
-export const scheduleReplyUsage = (scheduler: SchedulerLike, usageArgs: ReplyUsageArgs | undefined): void => {
+export const scheduleReplyUsage = (scheduler: RunAfter, usageArgs: ReplyUsageArgs | undefined): void => {
     if (!usageArgs) {
         return;
     }

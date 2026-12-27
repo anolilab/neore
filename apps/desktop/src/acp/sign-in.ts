@@ -281,7 +281,7 @@ export class AgentSignIn {
         }
 
         // Not awaited: the outcome is the attempt's state, told through `onChange`.
-        this.run(attempt);
+        void this.run(attempt);
 
         return attempt.snapshot;
     }
@@ -545,7 +545,7 @@ export class AgentSignIn {
             login = await Promise.race([opening, stopped]);
         } catch (error) {
             // Cancelled while the window was opening: it is closed as soon as it exists.
-            closeWhenOpen(opening);
+            void closeWhenOpen(opening);
 
             throw error;
         }

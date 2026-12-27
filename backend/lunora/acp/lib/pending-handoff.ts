@@ -4,6 +4,8 @@ import { leafRowOf } from "../../agent/agent-switch";
 import { agentSwitchOf } from "../../agent/agent-switch-logic";
 import { isContextResetRow } from "../../agent/context-reset-shape";
 import { walkPath } from "../../agent/branch-rows";
+import type { AgentSwitchPart } from "../../agent/agent-switch-validators";
+import { STOPPED_NOTICES } from "./stopped-notice";
 
 /**
  * The most a handoff to a coding agent may weigh, in UTF-8 bytes as the signed call carries it. The call's whole input
@@ -22,6 +24,13 @@ const MAX_UNOPENED_PROMPTS = 100;
 
 /** How many of a thread's newest sessions are read to tell which of them a prompt was saved in. */
 const SESSIONS_READ = 20;
+
+/**
+ * What the first prompt after a divider carries: the note of why the session was started again, then the conversation the agent lacks. A `native` divider
+ * stores the handoff for a reattach that fails; until then the agent has its own session, and lacks only what happened while it was away (`catchUp`).
+ */
+const owedBy = ({ catchUp, handoff, mode, stoppedBy }: AgentSwitchPart): string | undefined =>
+    [stoppedBy && STOPPED_NOTICES[stoppedBy], mode === "native" ? catchUp : handoff].filter(Boolean).join("\n\n") || undefined;
 
 /**
  * The handoff a coding agent has not been sent yet: the newest divider on the thread's path that carries one, when no
@@ -75,14 +84,11 @@ export const pendingHandoffOf = async (ctx: QueryCtx, thread: Doc<"threads">): P
 
             const part = agentSwitchOf(row);
 
-            // A `native` divider stores the handoff for a reattach that fails; until then the agent has its own session, and
-            // no earlier divider's handoff is for it. What it lacks is what happened while it was away (`catchUp`).
-            if (part?.mode === "native") {
-                return part.catchUp;
-            }
+            const owed = part && owedBy(part);
 
-            if (part?.handoff) {
-                return part.handoff;
+            // Past a `native` divider no earlier divider's handoff is for the agent, whether or not it is owed anything.
+            if (owed !== undefined || part?.mode === "native") {
+                return owed;
             }
 
             if (isPrompt && !(await carriedUnreceivedHandoff(ctx, row, session))) {

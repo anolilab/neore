@@ -614,7 +614,7 @@ const TextAttachmentEditorDialog: FC<TextAttachmentEditorDialogProps> = ({ file,
             }
         };
 
-        loadContent();
+        void loadContent();
 
         return () => {
             isCancelled = true;

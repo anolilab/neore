@@ -21,7 +21,6 @@ import { patchRow } from "../lib/patch";
 import { claimOnce } from "../lib/claim-once";
 import { currentUserShard } from "../lib/shard-context";
 import { runAfterOnShard } from "../lib/shard-scheduler";
-import { storedPage, storedRows } from "../lib/stored-row";
 import { MAX_LENGTH } from "../lib/validators";
 import { GRANT_COPIES_SCANNED, isTombstonedGrant } from "./live-grant";
 import { SHARE_GRACE_MS } from "./org-share";
@@ -101,7 +100,7 @@ const referenceOf = async (ctx: MutationCtx, thread: Doc<"threads">): Promise<"n
             where: { expiresAt, threadId: thread._id },
         });
 
-        if (storedRows(page).some((grant) => !isTombstonedGrant(grant))) {
+        if (page.some((grant) => !isTombstonedGrant(grant))) {
             return "yes";
         }
 
@@ -136,7 +135,7 @@ const sweepCardsPage = async (ctx: MutationCtx, cursor: string | null): Promise<
         return;
     }
 
-    const cards = storedPage(await ctx.db.threadShareCards.findMany({ consistency: "primary", cursor, limit: CARD_PAGE, where: { ownerId: userId } }));
+    const cards = await ctx.db.threadShareCards.findMany({ consistency: "primary", cursor, limit: CARD_PAGE, where: { ownerId: userId } });
 
     for (const card of cards.page) {
         const thread = await ctx.db.get("threads", card.threadId);
@@ -311,7 +310,7 @@ const discoverPage = async (ctx: MutationCtx, phase: Phase, cursor: string | nul
     let found: { continueCursor: string | null; isDone: boolean; refs: { shareId?: string; threadId: Doc<"threads">["_id"] }[] };
 
     if (phase === "grants") {
-        const page = storedPage(await ctx.db.threadAccess.findMany({ consistency: "primary", cursor, limit: DISCOVER_PAGE, where: { ownerId: userId } }));
+        const page = await ctx.db.threadAccess.findMany({ consistency: "primary", cursor, limit: DISCOVER_PAGE, where: { ownerId: userId } });
 
         found = {
             continueCursor: page.continueCursor ?? null,

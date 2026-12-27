@@ -357,7 +357,7 @@ describe("plugin update with group chats", () => {
             "1.1.0",
         );
 
-        await expect(update(next)).rejects.toThrow();
+        await expect(update(next)).rejects.toMatchObject({ code: "BAD_REQUEST", message: "Panel: The synthesizer must be one of the participants" });
         expect(await installRow()).toMatchObject({ version: "1.0.0" });
     });
 
@@ -780,7 +780,7 @@ describe("plugin update with group chats", () => {
         const dropSpy = vi.spyOn(drop, "handler").mockRejectedValueOnce(new Error("link delete failed"));
 
         try {
-            await expect(update(await fileOf(["analyst"], undefined, "1.1.0"))).rejects.toThrow();
+            await expect(update(await fileOf(["analyst"], undefined, "1.1.0"))).rejects.toThrow("link delete failed");
         } finally {
             dropSpy.mockRestore();
         }
@@ -849,7 +849,7 @@ describe("plugin update with group chats", () => {
                     expectedVersion: planned.targetVersion,
                     markdown: next.markdown,
                 } as never),
-            ).rejects.toThrow();
+            ).rejects.toThrow("group write failed");
         } finally {
             spy.mockRestore();
         }

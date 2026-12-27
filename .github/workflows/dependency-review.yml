@@ -1,7 +1,19 @@
 name: "Dependency review"
+# Reviews the dependencies a pull request adds or changes, so it runs only when a manifest or
+# lockfile changes: npm and Cargo, the pnpm catalog, and the workflows and actions (their
+# `uses:` are dependencies too). It is not a required check: a workflow-level `paths:`
+# filter cannot leave a pull request waiting.
 on:
     pull_request:
         branches: ["main"]
+        paths:
+            - "pnpm-lock.yaml"
+            - "pnpm-workspace.yaml"
+            - "**/package.json"
+            - "**/Cargo.lock"
+            - "**/Cargo.toml"
+            - ".github/workflows/**"
+            - ".github/actions/**"
 permissions: {}
 jobs:
     dependency-review:
