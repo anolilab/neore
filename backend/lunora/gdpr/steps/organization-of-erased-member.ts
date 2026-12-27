@@ -130,7 +130,7 @@ const decide = async (ctx: MutationCtx, look: Look): Promise<void> => {
 
         if (saved?.result && ((await hasMember(ctx, look)) || (await hasLiveSubscription(ctx, organizationId)))) {
             // Written by this job from a row it read, so it has that row's shape.
-            await ctx.db.insert("organization", JSON.parse(saved.result) as Doc<"organization">, { allowExplicitId: true });
+            await ctx.db.insert("organization", { ...(JSON.parse(saved.result) as Doc<"organization">) }, { allowExplicitId: true });
             await releaseClaim(ctx, SAVED_SCOPE, organizationId);
             keep(organizationId, "joined_meanwhile");
 
@@ -196,7 +196,7 @@ const decide = async (ctx: MutationCtx, look: Look): Promise<void> => {
     await ctx.db.delete("organization", row._id);
 
     if ((await hasMember(ctx, look)) || (await hasLiveSubscription(ctx, organizationId))) {
-        await ctx.db.insert("organization", restorable, { allowExplicitId: true });
+        await ctx.db.insert("organization", { ...restorable }, { allowExplicitId: true });
         await releaseClaim(ctx, SAVED_SCOPE, organizationId);
         keep(organizationId, "joined_meanwhile");
 
