@@ -21,6 +21,7 @@ import { v } from "lunorash/server";
 
 import { internal } from "../_generated/internal";
 import { internalMutation, internalQuery } from "../_generated/server";
+import { HISTORY_GONE_WITH_ORGANIZATION } from "./audit-triggers";
 import { enqueueJob } from "./job-queue";
 import { logger } from "./logger";
 import { ROOT_SHARD_KEY } from "./shard-context";
@@ -130,14 +131,20 @@ const ORGANIZATION_ERASE_PAGE = 20;
 const LATER_LOOKS_MS = [15 * 60_000, 2 * 3_600_000];
 
 /**
- * A deleted organization's history: the entry of the organization row itself holds its billing address and owner, and the entries of what
- * it filed hold the old rows. Pages a call, rescheduled while a page was full, and looked at again twice later (`LATER_LOOKS_MS`). Safe to run twice.
+ * A deleted organization's history: the entry of the organization row itself holds its billing address and owner, and the entries of its
+ * members, teams, policy and invitations hold their old contents. Only the tables `ORGANIZATION_HISTORY` marks `goes`: a file or a prompt
+ * stays its owner's after the organization is deleted, and so does its history (their export reads it). Pages a call, rescheduled while a
+ * page was full, and looked at again twice later (`LATER_LOOKS_MS`). Safe to run twice.
  */
 export const eraseHistoryOfOrganization = internalMutation
     .input({ look: v.optional(v.number()), organizationId: v.string().max(MAX_LENGTH.id) })
     .output(v.null())
     .mutation(async ({ args: { look = 0, organizationId }, ctx }) => {
-        const { page } = await ctx.db.documentHistory.findMany({ consistency: "primary", limit: ORGANIZATION_ERASE_PAGE, where: { organizationId } });
+        const { page } = await ctx.db.documentHistory.findMany({
+            consistency: "primary",
+            limit: ORGANIZATION_ERASE_PAGE,
+            where: { organizationId, tableName: { in: [...HISTORY_GONE_WITH_ORGANIZATION] } },
+        });
 
         for (const row of page) {
             await ctx.db.delete("documentHistory", row._id);

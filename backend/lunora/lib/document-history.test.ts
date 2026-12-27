@@ -4,7 +4,8 @@ import { beforeEach, describe, expect, it } from "vitest";
 
 import { jobsQueueMessages } from "../../test/stubs/cloudflare-workers";
 import schema from "../schema";
-import { eraseHistoryOfOrganization } from "./document-history";
+import { AUDIT_TABLES, HISTORY_GONE_WITH_ORGANIZATION, ORGANIZATION_HISTORY } from "./audit-triggers";
+import { eraseHistoryOfOrganization, listUserActivity } from "./document-history";
 
 const ORG = "org-1";
 const OTHER_ORG = "org-2";
@@ -24,7 +25,7 @@ describe("eraseHistoryOfOrganization", () => {
                     documentId: crypto.randomUUID(),
                     isDeleted: false,
                     organizationId: ORG,
-                    tableName: "prompts",
+                    tableName: "member",
                     ts: 1000 + index,
                     ...fields,
                 });
@@ -42,7 +43,7 @@ describe("eraseHistoryOfOrganization", () => {
         t = lunoraTest(schema);
     });
 
-    it("deletes every entry that names the organization, its own row's included, and no other organization's or person's", async () => {
+    it("deletes the entries of what goes with the organization, its own row's included, and no other organization's or person's", async () => {
         await insert(3);
         await insert(1, { doc: { billingAddress: "1 Main Street" }, documentId: ORG, isDeleted: true, tableName: "organization", userId: "user-owner" });
         await insert(2, { organizationId: OTHER_ORG });
@@ -56,6 +57,48 @@ describe("eraseHistoryOfOrganization", () => {
         expect(rows.filter((row) => row.organizationId === OTHER_ORG)).toHaveLength(2);
         expect(rows.filter((row) => row.organizationId === undefined && row.userId === "user-owner")).toHaveLength(2);
         expect(rows.some((row) => row.organizationId === ORG)).toBe(false);
+    });
+
+    it("leaves the history of a file or a prompt, which stays its owner's, in that person's export", async () => {
+        await insert(2, { tableName: "prompts", userId: "user-member" });
+        await insert(2, { tableName: "files", userId: "user-member" });
+        await insert(1, { tableName: "member", userId: "user-member" });
+
+        await erase({ organizationId: ORG });
+
+        const activity = await run(async (ctx) => await ctx.runQuery(listUserActivity, { userId: "user-member" }));
+
+        expect((activity as { tableName: string }[]).map((row) => row.tableName).toSorted()).toStrictEqual(["files", "files", "prompts", "prompts"]);
+    });
+
+    it("is not stopped by entries that stay, however many come before the ones that go", async () => {
+        await insert(25, { tableName: "files", ts: 1, userId: "user-member" });
+        await insert(3, { tableName: "member", ts: 2 });
+
+        await erase({ organizationId: ORG });
+
+        const rows = await left();
+
+        expect(rows).toHaveLength(25);
+        expect(rows.every((row) => row.tableName === "files")).toBe(true);
+    });
+
+    it("has a decision for every audited table that names an organization, and only for those", () => {
+        const naming = Object.entries(AUDIT_TABLES)
+            .filter(([, attribution]) => attribution.organizationId !== undefined)
+            .map(([table]) => table)
+            .toSorted();
+
+        expect(Object.keys(ORGANIZATION_HISTORY).toSorted()).toStrictEqual(naming);
+        expect(HISTORY_GONE_WITH_ORGANIZATION.toSorted()).toStrictEqual([
+            "invitation",
+            "member",
+            "memberCredits",
+            "organization",
+            "organizationPolicies",
+            "team",
+            "teamSettings",
+        ]);
     });
 
     it("deletes a page a call and goes on with the rest, without waiting for a later look", async () => {
