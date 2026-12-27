@@ -1,8 +1,11 @@
 // @vitest-environment jsdom
 import { api } from "@neore/backend/api";
+import type { RouterHistory } from "@tanstack/react-router";
 import { act, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import { mayComposerTakeFocus, watchComposerAutofocus } from "@/features/chat/thread/composer-autofocus";
 
 const deleteBranch = vi.fn();
 // The stored settings the hook reads; `undefined` is a user who has never saved them.
@@ -647,6 +650,30 @@ describe("useThreadHandlers deletes", () => {
         expect(successes).toHaveLength(0);
         expect(errors).toStrictEqual(["Failed to delete chats"]);
         expect(navigate).not.toHaveBeenCalled();
+    });
+
+    it("lets the empty chat's message box take the focus after the chat on show was deleted, and only then", async () => {
+        expect.assertions(2);
+
+        // Ending a watch forgets what the tests before this one did.
+        watchComposerAutofocus({ location: { pathname: "/chat/root" }, subscribe: () => () => {} } as unknown as RouterHistory)();
+
+        const handlers = setup();
+
+        render(<button type="button">New chat</button>);
+        screen.getByRole("button", { name: "New chat" }).focus();
+
+        await act(async () => {
+            await handlers.current.handleBulkDeleteThreads(["other"]);
+            await flush();
+        });
+        expect(mayComposerTakeFocus()).toBe(false);
+
+        await act(async () => {
+            await handlers.current.handleBulkDeleteThreads(["root"]);
+            await flush();
+        });
+        expect(mayComposerTakeFocus()).toBe(true);
     });
 
     it("closes the deleted chats' tabs once every requested chat is gone", async () => {

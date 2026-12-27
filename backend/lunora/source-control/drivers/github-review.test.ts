@@ -446,7 +446,7 @@ describe("viewed marks", () => {
         for (const data of [null, {}]) {
             const odd = host((call) => (call.json.query.includes("mutation") ? { data } : { data: { repository: { pullRequest: { id: "PR_node" } } } }));
 
-            await expect(viewedDriver.setViewed(odd.request, REF, "a.ts", true)).rejects.toBeDefined();
+            await expect(viewedDriver.setViewed(odd.request, REF, "a.ts", true)).rejects.toThrow("The host's response did not have the expected shape");
         }
     });
 });

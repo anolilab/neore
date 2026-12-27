@@ -548,7 +548,7 @@ describe("createWorker", () => {
 
         await expect(
             as(STRANGER).mutation(createWorker as never, { clientId: "c-2", leadThreadId: leadId, name: "Writer", task: "Draft it" } as never),
-        ).rejects.toThrow();
+        ).rejects.toMatchObject({ code: "NOT_FOUND", message: "Thread not found or you do not have access to it." });
     });
 });
 
@@ -1036,7 +1036,10 @@ describe("setWorkerPolicy", () => {
 
     it("answers a stranger as it would a conversation that does not exist, and refuses an hourly cap past the tier limit", async () => {
         expect(await setPolicy(STRANGER).catch((error: unknown) => error)).toMatchObject({ code: "NOT_FOUND" });
-        await expect(setPolicy(OWNER, { maxDispatchesPerHour: 1000 })).rejects.toBeDefined();
+        await expect(setPolicy(OWNER, { maxDispatchesPerHour: 1000 })).rejects.toMatchObject({
+            code: "VALIDATION_ERROR",
+            message: expect.stringContaining("args.maxDispatchesPerHour"),
+        });
     });
 
     it("refuses a locked lead's policy change without its unlock proof", async () => {
@@ -1046,6 +1049,9 @@ describe("setWorkerPolicy", () => {
     });
 
     it("refuses a fractional hourly cap, which would admit one dispatch more than it says", async () => {
-        await expect(setPolicy(OWNER, { maxDispatchesPerHour: 2.5 })).rejects.toBeDefined();
+        await expect(setPolicy(OWNER, { maxDispatchesPerHour: 2.5 })).rejects.toMatchObject({
+            code: "VALIDATION_ERROR",
+            message: expect.stringContaining("args.maxDispatchesPerHour"),
+        });
     });
 });

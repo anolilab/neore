@@ -12,6 +12,7 @@ import DefaultLoading from "@/components/default-loading";
 import GlobalErrorBoundaryProvider from "@/components/error-boundaries/global-error-boundary-provider";
 import ErrorComponent from "@/components/error-component";
 import NotFound from "@/components/not-found";
+import { watchComposerAutofocus } from "@/features/chat/thread/composer-autofocus";
 import { withAccessRefusedMark } from "@/features/organization-security/lib/access-refused";
 import { getBackendFetch } from "@/lib/auth/backend-fetch";
 import { createIdentityProbeFetch } from "@/lib/auth/shared-session";
@@ -115,6 +116,10 @@ export const getRouter = (): ReturnType<typeof createTanstackRouter> => {
             </GlobalErrorBoundaryProvider>
         ),
     });
+
+    if (globalThis.document !== undefined) {
+        watchComposerAutofocus(router.history);
+    }
 
     setupRouterSsrQueryIntegration({
         queryClient,

@@ -262,7 +262,7 @@ describe("a merge held to the comparison the reviewer confirmed", () => {
 
         await expect(
             harness.withIdentity({ userId: "user-a" }).action(mergePullRequest as never, { ...ref, headSha: "head1", method: "squash" } as never),
-        ).rejects.toThrow();
+        ).rejects.toMatchObject({ code: "VALIDATION_ERROR", message: expect.stringContaining("args.expected") });
 
         expect(comparison).not.toHaveBeenCalled();
         expect(merging).not.toHaveBeenCalled();
