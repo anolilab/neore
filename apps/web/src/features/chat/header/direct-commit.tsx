@@ -1,6 +1,7 @@
 "use client";
 
 import { Trans, useLingui } from "@lingui/react/macro";
+import { changedPathsOf, commitMessageFits, PULL_REQUEST_BODY_MAX, PULL_REQUEST_TITLE_MAX } from "@neore/client-runtime";
 import { Button } from "@neore/ui/components/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogPanel, DialogTitle } from "@neore/ui/components/dialog";
 import { Input } from "@neore/ui/components/input";
@@ -22,7 +23,7 @@ import { describeLocalError } from "@/features/local-models/lib/local-errors";
 import { useFeatureFlagEnabled } from "@/lib/analytics/posthog-client";
 
 import type { CommitDraft } from "./commit-draft";
-import { buildDraftPrompt, changedPathsOf, commitMessageFits, lastDraftOf, PULL_REQUEST_BODY_MAX, PULL_REQUEST_TITLE_MAX } from "./commit-draft";
+import { buildDraftPrompt, lastDraftOf } from "./commit-draft";
 import { commitReasonText, pullRequestMessageText } from "./commit-reasons";
 import type { CommitRefusal, HostCommitState, PullRequestState, SignInProblem } from "./use-host-commit";
 import useHostCommit from "./use-host-commit";

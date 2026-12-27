@@ -165,6 +165,31 @@ It counts only the files the agent's own tools reported writing, so "No change
 recorded since" does not rule out a change made another way. It does not say
 whether a comment was dealt with.
 
+### Commit what an agent changed and open a pull request
+
+In a chat that runs on your computer, you can commit the files the agent changed and open
+the pull request without leaving Neore. It is on the web and in the desktop app, as
+**Commit and open a pull request** in the chat's header, and on the phone, as **Commit**
+in the chat's header. It is being rolled out, so you may not see it yet.
+
+1. The sheet lists the files the chat's turns changed, and nothing else is staged. A phone
+   reads the chat's last 500 messages; if the chat is longer, the sheet says the older
+   ones were not read.
+2. Write the commit message. On the web you can also ask the agent, or your own local model,
+   to write the text.
+3. Press **Commit and push**. Your computer makes the commit and pushes the branch. The
+   sheet says it was pushed only when the computer says so. **Stop** asks the computer to
+   stop; a commit already made or a push already sent is not undone.
+4. Enter a title and a description, then press **Open the pull request**. It is opened with
+   your own sign-in on the Git host, and the sheet links to it. If that sign-in is missing
+   or has expired, the sheet names the host to connect again in Settings; the branch stays
+   pushed. The title and description go to the host, never to your computer.
+
+Only the chat's owner sees it, and not in a locked chat. The agent must have finished its
+turn, and the computer must be online and up to date; if not, the sheet says why. The phone
+keeps what you typed and the file list on the screen only, and drops them when you leave
+the chat.
+
 ### Requests of an agent that was resumed
 
 A coding agent can go on with a session it had saved, for example when you switch
