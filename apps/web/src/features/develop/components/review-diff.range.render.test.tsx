@@ -64,6 +64,7 @@ const NATIVE = { degradation: "none", supported: true };
 // One hunk of unchanged, removed and added lines, and a second one.
 const PATCH = "@@ -10,4 +10,5 @@\n top\n-old eleven\n-old twelve\n+new eleven\n+new twelve\n+new thirteen\n end\n@@ -40,1 +41,1 @@\n far\n";
 const ONE_FILE = /cannot share a comment/u;
+const NEW_FILE = /^New file, line/u;
 const ONE_BLOCK = /covers lines of one block/u;
 const PRESS_OTHER_END = /press the comment button of the line at the other end/u;
 const COMMENT = /^Comment on line/u;
@@ -304,6 +305,20 @@ describe("a comment on several lines", () => {
         expect(screen.getByRole("textbox", { name: RANGE_BOX })).toBeTruthy();
     });
 
+    it("says the place of an open comment once, side by side", async () => {
+        const user = userEvent.setup();
+
+        render(diff({ isSideBySide: true }));
+        await user.click(buttonOf("+new thirteen"));
+        expect(screen.getByRole("group", { name: "New file, line 13" })).toBeTruthy();
+
+        await user.keyboard("{Shift>}");
+        await user.click(buttonOf("+new eleven"));
+        await user.keyboard("{/Shift}");
+        expect(screen.getAllByText(NEW_FILE).map((place) => place.textContent)).toEqual(["New file, lines 11 to 13"]);
+        expect(screen.getByRole("group", { name: "New file, line 13" })).toBeTruthy();
+    });
+
     it("names the lines of a pending comment and of a conversation, and marks them on their own side only", () => {
         const thread = {
             canResolve: false,
@@ -326,7 +341,7 @@ describe("a comment on several lines", () => {
             }),
         );
 
-        expect(screen.getByText("New file, lines 12 to 13")).toBeTruthy();
+        expect(screen.getAllByText(NEW_FILE).map((place) => place.textContent)).toEqual(["New file, lines 12 to 13"]);
         expect(screen.getByText("Old file, lines 10 to 12")).toBeTruthy();
 
         const barred = (text: string) => rowsOf(text).map((row) => [row.dataset.side, row.classList.contains("before:border-primary/50")]);
