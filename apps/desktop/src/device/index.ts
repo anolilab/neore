@@ -1650,7 +1650,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             console.error(`[neore-desktop] the saved sessions marked for deletion could not be read: ${error instanceof Error ? error.message : String(error)}`);
         }
 
-        // `will-quit` stops what has started by then, so nothing may start after it.
+        // `will-quit` stops these two only if they have started by then.
         if (hasQuit) {
             return;
         }
