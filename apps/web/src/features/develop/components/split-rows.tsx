@@ -45,16 +45,18 @@ export const splitRows = ({ as: Cell, copy, pairs, row }: SplitRowsOptions): Rea
 /** An unchanged line on the old side, where a real row has controls before its text (`gutter`: as wide as those). */
 export const SplitCopy = ({
     as: Cell,
+    className,
     gutter,
     text,
     tokens,
 }: {
     as: "div" | "span";
+    className?: string;
     gutter: string;
     text: string | undefined;
     tokens: DiffLineTokens | undefined;
 }) => (
-    <Cell aria-hidden className="flex" data-side="old">
+    <Cell aria-hidden className={cn("flex", className)} data-side="old">
         <span className={cn("shrink-0", gutter)} />
         <span className="min-w-0 flex-1 px-1 wrap-anywhere whitespace-pre-wrap">{text ? <DiffLineContent text={text} tokens={tokens} /> : " "}</span>
     </Cell>

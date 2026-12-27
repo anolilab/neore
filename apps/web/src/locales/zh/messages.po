@@ -14,6 +14,10 @@ msgstr ""
 "Plural-Forms: \n"
 "X-Generator: @lingui/cli\n"
 
+#: src/features/develop/components/comment-range.tsx
+msgid "Comment on line {line}"
+msgstr "评论第 {line} 行"
+
 #: src/features/settings/components/chat/usage-settings.tsx
 msgid " · model: {modelFilter}"
 msgstr " · 模型：{modelFilter}"
@@ -3059,6 +3063,14 @@ msgstr "一个集合最多包含 25 个对话。"
 #: src/features/notifications/lib/notification-labels.ts
 msgid "A command on your computer needs you"
 msgstr "你电脑上的一个命令需要你操作"
+
+#: src/features/develop/components/comment-range.tsx
+msgid "A comment covers lines of one block of the diff: the lines between two blocks are not shown here."
+msgstr "一条评论只能包含差异中同一个区块的行:两个区块之间的行未在此显示。"
+
+#: src/features/develop/components/comment-range.tsx
+msgid "A comment covers lines of one file: removed lines and added lines cannot be in the same comment."
+msgstr "一条评论只能包含同一个文件的行:删除的行和新增的行不能在同一条评论中。"
 
 #: src/features/chat/header/commit-reasons.ts
 msgid "A commit has a message."
@@ -8663,6 +8675,10 @@ msgstr "已提出修改建议"
 msgid "Change the connection"
 msgstr "更改连接"
 
+#: src/features/develop/components/review-diff.tsx
+msgid "Change the lines"
+msgstr "更改行"
+
 #. placeholder {0}: pinned.text
 #: src/features/chat/goal/pinned-goal.tsx
 msgid "Change the pinned goal: {0}"
@@ -10386,12 +10402,6 @@ msgstr "评论文件"
 msgid "Comment on file {0}"
 msgstr "评论文件 {0}"
 
-#. placeholder {0}: strandedComposer.line
-#. placeholder {0}: target.line
-#: src/features/develop/components/review-diff.tsx
-msgid "Comment on line {0}"
-msgstr "评论第 {0} 行"
-
 #: src/features/develop/components/files-tab.tsx
 msgid "Comment on line {line} of {path}"
 msgstr "对 {path} 第 {line} 行的评论"
@@ -10399,6 +10409,18 @@ msgstr "对 {path} 第 {line} 行的评论"
 #: src/features/chat/thread/host-diff-viewer.tsx
 msgid "Comment on lines {rangeLabel}"
 msgstr "评论第 {rangeLabel} 行"
+
+#: src/features/develop/components/comment-range.tsx
+msgid "Comment on lines {startLine} to {line}"
+msgstr "评论第 {startLine} 至 {line} 行"
+
+#: src/features/develop/components/files-tab.tsx
+msgid "Comment on lines {startLine} to {line} of {path}"
+msgstr "对 {path} 第 {startLine} 至 {line} 行的评论"
+
+#: src/features/develop/components/review-diff.tsx
+msgid "Comment on several lines"
+msgstr "评论多行"
 
 #. placeholder {0}: file.path
 #: src/features/chat/thread/host-changes.tsx
@@ -28454,6 +28476,10 @@ msgstr "新文件"
 msgid "New file, line {number}"
 msgstr "新文件，第 {number} 行"
 
+#: src/features/develop/components/comment-range.tsx
+msgid "New file, lines {startLine} to {line}"
+msgstr "新文件，第 {startLine} 至 {line} 行"
+
 #: src/components/model-picker/model-picker.tsx
 msgid "New first"
 msgstr "最新优先"
@@ -30308,6 +30334,10 @@ msgstr "刚刚"
 msgid "Now"
 msgstr "现在"
 
+#: src/features/develop/components/review-diff.tsx
+msgid "Now press the comment button of the line at the other end."
+msgstr "现在按另一端那一行的评论按钮。"
+
 #. placeholder {0}: memory.successor
 #: src/features/settings/components/personalization/retired-memories.tsx
 msgid "Now remembered as: {0}"
@@ -30493,6 +30523,10 @@ msgstr "旧聊天"
 #: src/features/develop/components/review-diff.tsx
 msgid "Old file, line {number}"
 msgstr "旧文件，第 {number} 行"
+
+#: src/features/develop/components/comment-range.tsx
+msgid "Old file, lines {startLine} to {line}"
+msgstr "旧文件，第 {startLine} 至 {line} 行"
 
 #: src/lib/model-descriptions.ts
 msgid "Old generation cinematic model with higher consistency"
@@ -53946,6 +53980,14 @@ msgstr "你在 {path} 第 {line} 行的未保存评论写于较早的修订 ({co
 #: src/features/develop/components/review-diff.tsx
 msgid "Your unsaved comment on line {strandedLine} was written on an earlier revision ({strandedCommit}); this diff no longer shows that line"
 msgstr "你在第 {strandedLine} 行的未保存评论写于较早的修订 ({strandedCommit});此差异不再显示该行"
+
+#: src/features/develop/components/files-tab.tsx
+msgid "Your unsaved comment on lines {startLine} to {line} of {path} was written on an earlier revision ({commit}); this change shows no diff for that file now"
+msgstr "你在 {path} 第 {startLine} 至 {line} 行的未保存评论写于较早的修订 ({commit});此更改不再显示该文件的差异"
+
+#: src/features/develop/components/review-diff.tsx
+msgid "Your unsaved comment on lines {strandedStart} to {strandedLine} was written on an earlier revision ({strandedCommit}); this diff no longer shows those lines"
+msgstr "你在第 {strandedStart} 至 {strandedLine} 行的未保存评论写于较早的修订 ({strandedCommit});此差异不再显示这些行"
 
 #: src/features/pages/components/page-kept-draft.tsx
 msgid "Your unsaved version"

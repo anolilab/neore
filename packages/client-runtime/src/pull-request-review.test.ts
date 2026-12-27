@@ -1,7 +1,20 @@
 import { describe, expect, it } from "vitest";
 
+import { numberDiffLines } from "./pull-request-diff";
 import type { LinePlace } from "./pull-request-review";
-import { countViewed, groupByLine, isApprovalFromEarlier, lineKey, threadLineKey, unplacedThreads, VERDICT_CAPABILITIES } from "./pull-request-review";
+import {
+    commentRange,
+    commentRangeText,
+    countViewed,
+    groupByLine,
+    isApprovalFromEarlier,
+    lineKey,
+    rangePositions,
+    stepCommentRange,
+    threadLineKey,
+    unplacedThreads,
+    VERDICT_CAPABILITIES,
+} from "./pull-request-review";
 
 const thread = (overrides: Partial<LinePlace & { id: string }> = {}): LinePlace & { id: string } => {
     return { id: "T1", line: 12, side: "new", ...overrides };
@@ -53,5 +66,54 @@ describe("review helpers", () => {
         ]);
 
         expect(countViewed(["a", "b", "c", "d"], states)).toBe(1);
+    });
+});
+
+describe("a comment on several lines", () => {
+    // Positions: 0 hunk, 1 " a" (1/1), 2 "-b" (old 2), 3 "-c" (old 3), 4 "+B" (new 2), 5 " d" (4/3), 6 hunk, 7 " x" (20/19), 8 "+y" (new 20), 9 meta.
+    const LINES = numberDiffLines("@@ -1,4 +1,3 @@\n a\n-b\n-c\n+B\n d\n@@ -20,1 +19,2 @@\n x\n+y\n\\ No newline at end of file");
+
+    it.each([
+        ["one line", 4, 4, { line: 2, side: "new", startLine: null }],
+        ["removed lines", 2, 3, { line: 3, side: "old", startLine: 2 }],
+        ["upwards the same as downwards", 3, 2, { line: 3, side: "old", startLine: 2 }],
+        ["from an unchanged line to a removed one, on the old file", 1, 3, { line: 3, side: "old", startLine: 1 }],
+        ["over removed lines, on the new file", 1, 4, { line: 2, side: "new", startLine: 1 }],
+        ["from an added line to an unchanged one", 4, 5, { line: 3, side: "new", startLine: 2 }],
+        ["a removed and an added line", 3, 4, "side"],
+        ["a removed line above an unchanged one", 2, 5, "side"],
+        ["two hunks", 5, 7, "hunk"],
+        ["a hunk header", 5, 6, "hunk"],
+        ["the note on a missing newline", 8, 9, "hunk"],
+        ["a position the patch does not have", 8, 40, "hunk"],
+    ] as const)("%s", (_name, from, to, expected) => {
+        expect(commentRange(LINES, from, to)).toEqual(expected);
+    });
+
+    it.each([
+        ["passes lines of the other side", 4, 4, -1, 1],
+        ["goes back towards where it began", 1, 3, -1, 2],
+        ["stops at the end of the hunk", 5, 5, 1, "hunk"],
+        ["stops at the end of the patch, past the note on a missing newline", 8, 8, 1, "hunk"],
+        ["stops where only lines of the other file follow", 3, 3, 1, "side"],
+    ] as const)("a step %s", (_name, anchor, head, step, expected) => {
+        expect(stepCommentRange(LINES, anchor, head, step)).toBe(expected);
+    });
+
+    it("covers the lines of its own side only, and quotes them", () => {
+        const range = { line: 2, side: "new", startLine: 1 } as const;
+
+        expect(commentRangeText(LINES, range)).toBe(" a\n+B");
+        expect([...rangePositions(LINES, [range]).new]).toEqual([1, 4]);
+        expect([...rangePositions(LINES, [{ line: 3, side: "old", startLine: 1 }]).old]).toEqual([1, 2, 3]);
+    });
+
+    it("covers nothing for a comment on one line, or on none", () => {
+        const positions = rangePositions(LINES, [
+            { line: 2, side: "new", startLine: null },
+            { line: null, side: "new", startLine: 1 },
+        ]);
+
+        expect([positions.new.size, positions.old.size]).toEqual([0, 0]);
     });
 });

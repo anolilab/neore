@@ -91,11 +91,30 @@ beside the new one. Long lines wrap, so both sides stay in line. In a narrow
 window Neore shows one column and keeps your choice. Selecting text takes the
 side you start on. A comment stands under its line and says which side it is on.
 
+## Comment on several lines
+
+Every line of a diff has a comment button. A comment can cover more than one
+line:
+
+- **With a mouse**, press a comment button, drag to the last line and let go.
+- **With the keyboard**, hold Shift on a comment button and press the up or
+  down arrow, then press Enter. Escape lets the lines go.
+- **By touch, or any other way**, open a comment on one line, press **Comment on
+  several lines** and then the comment button at the other end. While a comment
+  is open, Shift with a click does the same.
+
+A bar marks the lines while you choose and while the comment is there. All of
+them have to be in one block of the diff and in one file, the old or the new
+one: a removed line and an added line cannot share a comment. Neore says so
+when a line cannot be added. On a phone the app shows such a comment at its
+last line.
+
 ## What differs between hosts
 
 | | GitHub | GitLab | Azure DevOps |
 |---|---|---|---|
 | A review is posted | at once | at once, an approval right after | comment by comment, then your vote |
+| Comments on several lines | yes | yes | yes |
 | Request changes | yes | needs GitLab 19.2 | votes "wait for author" |
 | Merge a stack | yes | no | no |
 | Files you marked viewed | on GitHub | in Neore | in Neore |

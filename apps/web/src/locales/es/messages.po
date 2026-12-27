@@ -14,6 +14,10 @@ msgstr ""
 "Plural-Forms: \n"
 "X-Generator: @lingui/cli\n"
 
+#: src/features/develop/components/comment-range.tsx
+msgid "Comment on line {line}"
+msgstr "Comentar en la línea {line}"
+
 #: src/features/settings/components/chat/usage-settings.tsx
 msgid " · model: {modelFilter}"
 msgstr " · modelo: {modelFilter}"
@@ -3059,6 +3063,14 @@ msgstr "Una colección admite como máximo 25 chats."
 #: src/features/notifications/lib/notification-labels.ts
 msgid "A command on your computer needs you"
 msgstr "Un comando en tu ordenador te necesita"
+
+#: src/features/develop/components/comment-range.tsx
+msgid "A comment covers lines of one block of the diff: the lines between two blocks are not shown here."
+msgstr "Un comentario abarca líneas de un solo bloque del diff: las líneas entre dos bloques no se muestran aquí."
+
+#: src/features/develop/components/comment-range.tsx
+msgid "A comment covers lines of one file: removed lines and added lines cannot be in the same comment."
+msgstr "Un comentario abarca líneas de un solo archivo: las líneas eliminadas y las añadidas no pueden estar en el mismo comentario."
 
 #: src/features/chat/header/commit-reasons.ts
 msgid "A commit has a message."
@@ -8663,6 +8675,10 @@ msgstr "Cambio sugerido"
 msgid "Change the connection"
 msgstr "Cambiar la conexión"
 
+#: src/features/develop/components/review-diff.tsx
+msgid "Change the lines"
+msgstr "Cambiar las líneas"
+
 #. placeholder {0}: pinned.text
 #: src/features/chat/goal/pinned-goal.tsx
 msgid "Change the pinned goal: {0}"
@@ -10386,12 +10402,6 @@ msgstr "Comentar en el archivo"
 msgid "Comment on file {0}"
 msgstr "Comentar en el archivo {0}"
 
-#. placeholder {0}: strandedComposer.line
-#. placeholder {0}: target.line
-#: src/features/develop/components/review-diff.tsx
-msgid "Comment on line {0}"
-msgstr "Comentar en la línea {0}"
-
 #: src/features/develop/components/files-tab.tsx
 msgid "Comment on line {line} of {path}"
 msgstr "Comentario en la línea {line} de {path}"
@@ -10399,6 +10409,18 @@ msgstr "Comentario en la línea {line} de {path}"
 #: src/features/chat/thread/host-diff-viewer.tsx
 msgid "Comment on lines {rangeLabel}"
 msgstr "Comentar en las líneas {rangeLabel}"
+
+#: src/features/develop/components/comment-range.tsx
+msgid "Comment on lines {startLine} to {line}"
+msgstr "Comentar en las líneas {startLine} a {line}"
+
+#: src/features/develop/components/files-tab.tsx
+msgid "Comment on lines {startLine} to {line} of {path}"
+msgstr "Comentario en las líneas {startLine} a {line} de {path}"
+
+#: src/features/develop/components/review-diff.tsx
+msgid "Comment on several lines"
+msgstr "Comentar varias líneas"
 
 #. placeholder {0}: file.path
 #: src/features/chat/thread/host-changes.tsx
@@ -28454,6 +28476,10 @@ msgstr "Archivo nuevo"
 msgid "New file, line {number}"
 msgstr "Archivo nuevo, línea {number}"
 
+#: src/features/develop/components/comment-range.tsx
+msgid "New file, lines {startLine} to {line}"
+msgstr "Archivo nuevo, líneas {startLine} a {line}"
+
 #: src/components/model-picker/model-picker.tsx
 msgid "New first"
 msgstr "Nuevos primero"
@@ -30308,6 +30334,10 @@ msgstr "ahora"
 msgid "Now"
 msgstr "Ahora"
 
+#: src/features/develop/components/review-diff.tsx
+msgid "Now press the comment button of the line at the other end."
+msgstr "Ahora pulsa el botón de comentario de la línea del otro extremo."
+
 #. placeholder {0}: memory.successor
 #: src/features/settings/components/personalization/retired-memories.tsx
 msgid "Now remembered as: {0}"
@@ -30493,6 +30523,10 @@ msgstr "chats antiguos"
 #: src/features/develop/components/review-diff.tsx
 msgid "Old file, line {number}"
 msgstr "Archivo antiguo, línea {number}"
+
+#: src/features/develop/components/comment-range.tsx
+msgid "Old file, lines {startLine} to {line}"
+msgstr "Archivo antiguo, líneas {startLine} a {line}"
 
 #: src/lib/model-descriptions.ts
 msgid "Old generation cinematic model with higher consistency"
@@ -53946,6 +53980,14 @@ msgstr "Tu comentario sin guardar en la línea {line} de {path} se escribió en 
 #: src/features/develop/components/review-diff.tsx
 msgid "Your unsaved comment on line {strandedLine} was written on an earlier revision ({strandedCommit}); this diff no longer shows that line"
 msgstr "Tu comentario sin guardar en la línea {strandedLine} se escribió en una revisión anterior ({strandedCommit}); este diff ya no muestra esa línea"
+
+#: src/features/develop/components/files-tab.tsx
+msgid "Your unsaved comment on lines {startLine} to {line} of {path} was written on an earlier revision ({commit}); this change shows no diff for that file now"
+msgstr "Tu comentario sin guardar en las líneas {startLine} a {line} de {path} se escribió en una revisión anterior ({commit}); este cambio ya no muestra un diff de ese archivo"
+
+#: src/features/develop/components/review-diff.tsx
+msgid "Your unsaved comment on lines {strandedStart} to {strandedLine} was written on an earlier revision ({strandedCommit}); this diff no longer shows those lines"
+msgstr "Tu comentario sin guardar en las líneas {strandedStart} a {strandedLine} se escribió en una revisión anterior ({strandedCommit}); este diff ya no muestra esas líneas"
 
 #: src/features/pages/components/page-kept-draft.tsx
 msgid "Your unsaved version"

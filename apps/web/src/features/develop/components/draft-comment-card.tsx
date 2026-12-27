@@ -3,6 +3,7 @@
 import { useLingui } from "@lingui/react/macro";
 import { Badge } from "@neore/ui/components/badge";
 import { Button } from "@neore/ui/components/button";
+import type { ReactNode } from "react";
 import { use, useCallback, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 
 import { ComposerForm, useSaveFailedMessage } from "./comment-composer";
@@ -15,6 +16,7 @@ const DraftCommentCard = ({
     locked,
     onDelete,
     onEdit,
+    place,
 }: {
     body: string;
     /** Names this comment's edit in the list's shared edits, which outlive the card when a push moves it. */
@@ -22,6 +24,8 @@ const DraftCommentCard = ({
     locked: boolean;
     onDelete: () => Promise<string | null>;
     onEdit: (body: string) => Promise<string | null>;
+    /** The lines it covers, when they are several. */
+    place?: ReactNode;
 }) => {
     const { t } = useLingui();
     const failedMessage = useSaveFailedMessage();
@@ -56,6 +60,7 @@ const DraftCommentCard = ({
             tabIndex={-1}
         >
             <Badge variant="outline">{t`Pending: posted when you submit the review`}</Badge>
+            {place}
             {edit === undefined ? (
                 <>
                     <p className="break-words whitespace-pre-wrap">{body}</p>

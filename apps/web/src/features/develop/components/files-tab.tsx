@@ -705,13 +705,15 @@ const FilesTabContent = ({
     const apartSection =
         shownApart.length > 0 ? (
             <section aria-label={t`Unsaved comments on files this list shows no diff for`} className="space-y-2">
-                {shownApart.map(({ base, baseSha: openedBaseSha, line, path, sha }) => {
+                {shownApart.map(({ base, baseSha: openedBaseSha, line, path, sha, startLine }) => {
                     const commit = sha.slice(0, 7);
 
                     return (
                         <div key={path}>
                             <p className="text-muted-foreground font-mono text-xs">
-                                {t`Your unsaved comment on line ${line} of ${path} was written on an earlier revision (${commit}); this change shows no diff for that file now`}
+                                {startLine === null
+                                    ? t`Your unsaved comment on line ${line} of ${path} was written on an earlier revision (${commit}); this change shows no diff for that file now`
+                                    : t`Your unsaved comment on lines ${startLine} to ${line} of ${path} was written on an earlier revision (${commit}); this change shows no diff for that file now`}
                             </p>
                             <div className="surface-raised text-foreground mt-1 max-w-3xl rounded-xl p-3 text-sm">
                                 <NewCommentCard
@@ -724,7 +726,7 @@ const FilesTabContent = ({
                                     currentHead={headSha}
                                     draftCommitId={reviewCommitId}
                                     hostLabel={hostLabel}
-                                    label={t`Comment on line ${line} of ${path}`}
+                                    label={startLine === null ? t`Comment on line ${line} of ${path}` : t`Comment on lines ${startLine} to ${line} of ${path}`}
                                     onDismiss={() => listRoot.current?.focus()}
                                     path={path}
                                     stale={actionsHeld || deniedRead}
