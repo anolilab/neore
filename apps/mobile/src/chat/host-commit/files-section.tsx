@@ -23,7 +23,7 @@ export const FilesSection = ({ files, onReread }: { files: FilesState; onReread:
     if (files.kind === "failed") {
         return (
             <View style={{ gap: 8 }}>
-                <Text accessibilityRole="alert" style={{ color: COLORS.error }}>
+                <Text accessibilityLiveRegion="polite" accessibilityRole="alert" style={{ color: COLORS.error }}>
                     {text.readFailed}
                 </Text>
                 <Action label={text.readAgain} onPress={onReread} />

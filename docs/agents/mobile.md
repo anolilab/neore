@@ -145,7 +145,7 @@ change, one write after another from the store as it is by then, and never drops
     - 422 `CLIENT_MESSAGE_ID_REUSED`: show it, never retry, drop the id.
     - A message has ONE record from before its first request until the server has it or its person drops it (`returned-prompts.ts`: `sending`, `resending`,
       `settled`; only that store changes it). `unsent-keeper.ts` copies the records to the phone for 30 days; a secret is never written, nothing saved is
-      sent by the app, and what the phone does not hold says so ([reference](../../docs/agents/mobile.md#messages-that-did-not-go-out)).
+      sent by the app, and what the phone does not hold says so (see [Messages that did not go out](#messages-that-did-not-go-out)).
     - A send that fails leaves an item above the message box, per chat, never merged into the composer. Resend reuses the item's id (`clientMessageIdFor`) and
       `model`: the server binds the id to both. Sending its exact text from the box is a resend too, but only when exactly one item holds that text. The
       reason is on the item only. An unsaved chat has its own key until the server gives it a thread id; its items then follow it there (`move`).

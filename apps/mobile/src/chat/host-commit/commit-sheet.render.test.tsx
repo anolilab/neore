@@ -11,6 +11,7 @@ import type { Root } from "react-dom/client";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import type { StopProblem } from "./api";
 import { CommitSheet } from "./commit-sheet";
 import type { CommitDraft } from "./draft";
 import { EMPTY_DRAFT } from "./draft";
@@ -55,8 +56,18 @@ vi.mock(import("react-native"), () => ({
         </button>
     ),
     ScrollView: ({ children }: { children: ReactNode }) => <div>{children}</div>,
-    Text: ({ accessibilityRole, children, importantForAccessibility }: { accessibilityRole?: string; children?: ReactNode; importantForAccessibility?: string }) => (
-        <span data-important={importantForAccessibility} data-role={accessibilityRole}>
+    Text: ({
+        accessibilityLiveRegion,
+        accessibilityRole,
+        children,
+        importantForAccessibility,
+    }: {
+        accessibilityLiveRegion?: string;
+        accessibilityRole?: string;
+        children?: ReactNode;
+        importantForAccessibility?: string;
+    }) => (
+        <span data-important={importantForAccessibility} data-live={accessibilityLiveRegion} data-role={accessibilityRole}>
             {children}
         </span>
     ),
@@ -138,7 +149,7 @@ describe(CommitSheet, () => {
         files?: FilesState;
         pullRequest?: PullRequestState;
         state?: HostCommitState;
-        stopProblem?: "refused" | "unreachable";
+        stopProblem?: StopProblem;
     }
 
     const Harness = ({ canWrite = true, draft = EMPTY_DRAFT, files = READY, pullRequest = IDLE_PULL_REQUEST, state = IDLE_STATE, stopProblem }: Shown) => {
@@ -213,6 +224,11 @@ describe(CommitSheet, () => {
 
         expect(text()).toContain("Could not read the files this chat changed.");
 
+        // Android reads a live region: without one the failure would be silent there.
+        const failure = [...mounted.container.querySelectorAll("span")].find((node) => node.textContent === "Could not read the files this chat changed.");
+
+        expect(failure?.dataset.live).toBe("polite");
+
         press("Read again");
 
         expect(onReread).toHaveBeenCalledTimes(1);
@@ -280,6 +296,11 @@ describe(CommitSheet, () => {
 
         expect(text()).toContain("The computer was not asked to stop.");
         expect(text()).not.toContain("Could not reach the server.");
+
+        render({ state: { callId: "c1", kind: "running" }, stopProblem: "unpaired" });
+
+        expect(text()).toContain("That computer is no longer paired.");
+        expect(text()).not.toContain("A stop may already be on its way");
 
         render({ canWrite: false, state: { callId: "c1", kind: "running" } });
 

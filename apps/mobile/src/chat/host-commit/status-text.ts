@@ -2,6 +2,7 @@ import type { HostCommitState, MadeCommit, PullRequestState, SignInProblem } fro
 
 import { fill } from "@/chat/collections/text";
 
+import type { StopProblem } from "./api";
 import { commitPhraseText } from "./reasons";
 import { hostCommitText, refusalTextOf } from "./text";
 import type { HostCommit } from "./use-host-commit";
@@ -16,9 +17,13 @@ const RETRYABLE: ReadonlySet<HostCommitState["kind"]> = new Set(["failed", "refu
 
 export const canStartAgain = (state: HostCommitState): boolean => RETRYABLE.has(state.kind);
 
-/** What to say when a stop was not sent: the stop was refused (one may already be open), or the server could not be reached. */
-export const stopProblemText = (problem: "refused" | "unreachable", locale?: string): string => {
+/** What to say when a stop was not sent: another may already be open, the computer is no longer paired, or the server could not be reached. */
+export const stopProblemText = (problem: StopProblem, locale?: string): string => {
     const text = hostCommitText(locale);
+
+    if (problem === "unpaired") {
+        return text.refusals.unpaired;
+    }
 
     return problem === "refused" ? text.stopRefused : text.unreachable;
 };

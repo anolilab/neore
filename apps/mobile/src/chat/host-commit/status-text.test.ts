@@ -89,9 +89,11 @@ describe(noPullRequestOf, () => {
 });
 
 describe(stopProblemText, () => {
-    it("tells a refused stop apart from a lost connection", () => {
+    it("tells a refused stop and an unpaired computer apart from a lost connection", () => {
         expect(stopProblemText("unreachable", "en")).toBe("Could not reach the server. Try again.");
         expect(stopProblemText("refused", "en")).toContain("A stop may already be on its way");
+        expect(stopProblemText("unpaired", "en")).toBe("That computer is no longer paired.");
+        expect(stopProblemText("unpaired", "de")).toBe("Dieser Computer ist nicht mehr gekoppelt.");
     });
 });
 

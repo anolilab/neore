@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { withCatch } from "@/lib/guarded";
 import { settleQuietly } from "@/offline/quietly";
 
-import type { CommitClient } from "./api";
+import type { CommitClient, StopProblem } from "./api";
 import { openPullRequest, readCommitStatus, sendCommit, stopCommit } from "./api";
 
 /** Reads of the status that fail one after the other before the commit is called unknown: one dropped connection is not the end of the wait. */
@@ -28,7 +28,7 @@ export interface HostCommit {
     start: (input: { message: string; paths: string[] }) => void;
     state: HostCommitState;
     /** Why the stop was not sent, once it was asked for and not queued; none otherwise. */
-    stopProblem: "refused" | "unreachable" | undefined;
+    stopProblem: StopProblem | undefined;
 }
 
 /**
@@ -45,7 +45,7 @@ export const useHostCommit = (client: () => CommitClient, threadId: string): Hos
     const [failedFor, setFailedFor] = useState<string>();
     const [timedOut, setTimedOut] = useState<string>();
     const [pullRequest, setPullRequest] = useState<PullRequestState>({ kind: "idle" });
-    const [stopProblem, setStopProblem] = useState<"refused" | "unreachable">();
+    const [stopProblem, setStopProblem] = useState<StopProblem>();
     // Which commit the screen is on: an answer for an earlier one says nothing about this one.
     const generation = useRef(0);
     const isOpening = useRef(false);
@@ -172,7 +172,7 @@ export const useHostCommit = (client: () => CommitClient, threadId: string): Hos
             const outcome = await stopCommit(client(), { callId, threadId });
 
             if (generation.current === mine) {
-                setStopProblem(outcome === "refused" || outcome === "unreachable" ? outcome : undefined);
+                setStopProblem(outcome === "over" || outcome === "queued" ? undefined : outcome);
             }
         };
 

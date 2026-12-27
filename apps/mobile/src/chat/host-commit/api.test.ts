@@ -102,13 +102,13 @@ describe(stopCommit, () => {
         expect(await stopCommit(over, call)).toBe("over");
     });
 
-    it("is refused when the server did not queue it, and unreachable when no answer came", async () => {
+    it("is refused when the server did not queue it, unpaired when the computer is no longer paired, and unreachable when no answer came", async () => {
         const busy = answering({ reason: "busy", sent: false });
         const unpaired = answering({ reason: "unpaired", sent: false });
         const lost = failing(new Error("offline"));
 
         expect(await stopCommit(busy, call)).toBe("refused");
-        expect(await stopCommit(unpaired, call)).toBe("refused");
+        expect(await stopCommit(unpaired, call)).toBe("unpaired");
         expect(await stopCommit(lost, call)).toBe("unreachable");
     });
 });

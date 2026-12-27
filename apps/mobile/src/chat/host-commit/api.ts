@@ -87,12 +87,14 @@ export const sendCommit = async (client: CommitClient, { message, paths, threadI
 export const readCommitStatus = async (client: CommitClient, { callId, threadId }: { callId: string; threadId: string }): Promise<HostCommitStatus> =>
     await client.query(api.acp.commit.getHostCommit, { callId, threadId: threadId as Id<"threads"> });
 
-export type StopOutcome = "over" | "queued" | "refused" | "unreachable";
+/** Why a stop was not queued: another is already open or the computer is busy (`refused`), the computer is no longer paired, or no answer came. */
+export type StopProblem = "refused" | "unpaired" | "unreachable";
+
+export type StopOutcome = "over" | "queued" | StopProblem;
 
 /**
  * Asks the computer to stop a commit. `queued` means the stop was queued, not that anything stopped: the status read tells that. `over` is a commit that was
- * already over (its status read says so), `refused` a stop the server did not queue (one may already be open, or the computer is not paired), `unreachable` a
- * call that got no answer.
+ * already over (its status read says so); the rest are a {@link StopProblem}.
  */
 export const stopCommit = async (client: CommitClient, { callId, threadId }: { callId: string; threadId: string }): Promise<StopOutcome> => {
     try {
@@ -102,7 +104,11 @@ export const stopCommit = async (client: CommitClient, { callId, threadId }: { c
             return "queued";
         }
 
-        return result.reason === "done" ? "over" : "refused";
+        if (result.reason === "done") {
+            return "over";
+        }
+
+        return result.reason === "unpaired" ? "unpaired" : "refused";
     } catch {
         return "unreachable";
     }

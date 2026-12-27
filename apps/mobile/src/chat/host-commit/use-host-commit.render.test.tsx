@@ -227,6 +227,14 @@ describe(useHostCommit, () => {
 
         expect(current().stopProblem).toBe("refused");
 
+        mutation.mockResolvedValue({ reason: "unpaired", sent: false });
+        act(() => {
+            current().cancel();
+        });
+        await settle();
+
+        expect(current().stopProblem).toBe("unpaired");
+
         mutation.mockRejectedValue(new Error("offline"));
         act(() => {
             current().cancel();
