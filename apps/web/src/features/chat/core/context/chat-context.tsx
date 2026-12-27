@@ -46,6 +46,7 @@ import type { PendingAttachment } from "../stores/chat-ui-store";
 import { useChatUIStore } from "../stores/chat-ui-store";
 import type { ModelId } from "../stores/model-store";
 import { useModelStore } from "../stores/model-store";
+import { unmarkThisVisitIn } from "../stores/this-visit-queue";
 import { mapNavigatorLanguage } from "../utils/language-utilities";
 import { createReadinessGate } from "../utils/readiness-gate";
 import { markTurnEnded } from "../utils/turn-ended";
@@ -836,6 +837,10 @@ export const ChatProvider = ({ children, initialThread, jwtToken, model: modelPr
                 });
             }
 
+            // A media run has no stream for the tab-wide sender to see end: what is still queued in the chat waits for the person from here.
+            // Every media start passes through this (the composer's own, a gallery run, a queued run, a regenerate of a media reply).
+            unmarkThisVisitIn(media.threadId);
+
             const controller = new AbortController();
 
             kickoffsRef.current.set(media.messageId, { controller, messageId: media.messageId, threadId: media.threadId, turn });
@@ -918,6 +923,9 @@ export const ChatProvider = ({ children, initialThread, jwtToken, model: modelPr
                         mediaRunNotSent: () => t`We could not confirm your session in time. The run was not started; try again.`,
                         ownerRequestOpen: () => t`The owner has a request open in this chat that only they can answer. Your message is still in the composer.`,
                         paused: () => t`This is paused, so nothing new starts. Your message is still in the composer.`,
+                        messageIdReused: () =>
+                            t`This message was already sent once and has changed since. Check the chat for it, then send it again as a new message.`,
+                        sendInProgress: () => t`This message is still being sent. Wait a moment, then try again.`,
                         sessionNotReady: () =>
                             t`We could not confirm your session in time. Your message is still in the composer. Please try sending it again.`,
                     },

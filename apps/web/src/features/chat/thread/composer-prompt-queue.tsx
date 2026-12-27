@@ -82,6 +82,7 @@ import { permissionModeSaveKey, usePermissionModeSaving } from "./composer-permi
 import { useChatOwnerName } from "./message-author";
 import { queuedOverridesFor } from "./offscreen-queue";
 import QueueChipOptions from "./queue-chip-options";
+import { putBackQueued } from "./queued-put-back";
 import type { OwnerWait } from "./teammate-wait-label";
 import TeammateWaitLabel from "./teammate-wait-label";
 import useQueuedModelChoice, { useQueuedModelChoiceState } from "./use-queued-model-choice";
@@ -148,6 +149,7 @@ const releasableHeldSend = (threadId: string, hasError: boolean): HeldSend | und
  * holds the user's NEXT draft. Snapshot it around the call and put it back.
  */
 const useSendQueuedPrompt = () => {
+    const { t } = useLingui();
     const { sendMessage } = useChatActions();
     const { model: chatModel, threadId } = useChatThread();
     const canChoose = useQueuedModelChoice();
@@ -203,11 +205,27 @@ const useSendQueuedPrompt = () => {
             const overrides = queuedOverridesFor(prompt, chatModel, picks);
 
             // Its failure is kept for the recovered draft by the send itself (`runSendMessage`).
-            void sendMessage(prompt.text, prompt.attachments, { draftFrom: prompt.draftFrom, ...overrides });
+            // Under its queue id: a send of the same queued message again (Send next after a lost answer) is the same message to the server.
+            // A send that fails outright goes back to the composer as a draft, which has no queue id and is a new message when sent.
+            void sendMessage(prompt.text, prompt.attachments, {
+                clientMessageId: prompt.id,
+                draftFrom: prompt.draftFrom,
+                keepWhenInProgress: true,
+                ...overrides,
+            }).then((outcome) => {
+                // An earlier send of this message, whose answer was lost, is still being taken in: sent again it could be saved beside the
+                // first. It goes back under its id, paused, and the person sends it once that has settled.
+                if (outcome.inProgress && threadId) {
+                    putBackQueued(threadId, prompt, { byError: true });
+                    showInfo(t`This message is still being sent. Wait a moment, then try again.`, { id: "queue-send-in-progress" });
+                }
+
+                return undefined;
+            });
 
             useChatUIStore.setState({ attachedReferences, composerAttachments, composerDraftFrom, composerText });
         },
-        [chatModel, sendMessage, threadId],
+        [chatModel, sendMessage, t, threadId],
     );
 };
 

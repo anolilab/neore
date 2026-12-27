@@ -28,7 +28,7 @@ import { createModelStore } from "./model-store.js";
 import type { PermissionPolicy } from "./permissions.js";
 import { createPermissionPolicy, isDictationAsset, microphoneAllowed as osAllowsMicrophone, microphoneSettingsPath } from "./permissions.js";
 import type { HelperCommand, Recognizer } from "./recognizer.js";
-import { startRecognizer, sweepPromptFiles } from "./recognizer.js";
+import { startRecognizer, sweepLeftoverFiles } from "./recognizer.js";
 import { createSettingsStore } from "./settings.js";
 import { createSettingsApi } from "./settings-api.js";
 import { createSettingsWindow } from "./settings-window.js";
@@ -462,7 +462,7 @@ export const createDictation = (options: DictationOptions): Dictation => {
 
         settingsWindow.register();
         // Before the shortcut exists, so a dictation cannot be started and have its own argument file swept.
-        sweepPromptFiles(dictationFolder);
+        sweepLeftoverFiles(dictationFolder);
 
         if (unsupported !== undefined) {
             options.log(`dictation: unsupported on ${process.platform} ${process.arch}, so the shortcut is not registered`);
@@ -474,7 +474,7 @@ export const createDictation = (options: DictationOptions): Dictation => {
 
         app.on("will-quit", () => {
             controller?.cancel();
-            recognizer?.kill();
+            recognizer?.kill({ removeNow: true });
             globalShortcut.unregister(DICTATION_SHORTCUT);
         });
     };
