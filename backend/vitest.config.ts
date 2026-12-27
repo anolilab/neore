@@ -2,6 +2,7 @@ import { fileURLToPath } from "node:url";
 
 import { configDefaults, defineConfig } from "vitest/config";
 
+import { localLimits } from "../scripts/vitest/local-limits";
 import { timeSharding } from "../scripts/vitest/time-sharding";
 
 /**
@@ -14,8 +15,9 @@ import { timeSharding } from "../scripts/vitest/time-sharding";
  * hook timeout when they share the machine with the rest of the suite. They run
  * alone, after the parallel group has finished (`sequence.groupOrder`).
  */
-// `browser/gdpr.test.ts` writes and reads 40 MB of typed actions to pass the transaction's 32 MiB read limit.
-const SERIAL_FILES = ["lunora/admin/shard-footprint.test.ts", "lunora/browser/gdpr.test.ts"];
+// `browser/gdpr.test.ts` writes and reads 40 MB of typed actions to pass the transaction's 32 MiB read limit. `acp/remote.test.ts` forks chats
+// of more than 1,024 rows and of 1.9 MB rows, and `acp/switch.test.ts` walks a history past the divider search's 3,000-row bound.
+const SERIAL_FILES = ["lunora/acp/remote.test.ts", "lunora/acp/switch.test.ts", "lunora/admin/shard-footprint.test.ts", "lunora/browser/gdpr.test.ts"];
 
 /**
  * Tests that pass alone and fail only when the whole suite shares the machine (timing, or fixtures that compete for CPU). They run in
@@ -34,6 +36,7 @@ export default defineConfig({
     },
     test: {
         ...timeSharding(import.meta.url),
+        ...localLimits(),
         projects: [
             {
                 extends: true,
@@ -63,5 +66,7 @@ export default defineConfig({
             },
         ],
         setupFiles: ["test/setup-harness.ts"],
+        // CI keeps Vitest's 5 seconds. A developer's computer runs several suites at once, and a test cut off there cost a rerun.
+        testTimeout: process.env.CI ? 5000 : 20_000,
     },
 });

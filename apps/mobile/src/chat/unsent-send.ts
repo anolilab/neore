@@ -1,4 +1,4 @@
-import { ChatError, isClientMessageIdReused, isStartInProgress } from "./chat-api";
+import { ChatError, isClientMessageIdReused, isFileGone, isStartInProgress } from "./chat-api";
 
 /** The rows after a send the server never accepted: its local prompt and reply rows go, since no read will ever confirm them. */
 export const withoutUnsentRows = <T extends { id: string }>(rows: T[], ids: ReadonlyArray<string>): T[] => rows.filter((row) => !ids.includes(row.id));
@@ -25,6 +25,18 @@ export const shouldKeepClientMessageId = (error: unknown): boolean => !isClientM
 
 /** The notice that ends the reason of a send that may have reached the server: its prompt is kept, and resending it unchanged is safe. */
 export const MAY_HAVE_BEEN_SENT_NOTICE = "It may have been sent: it is kept above the message box. Resending it unchanged will not send it twice.";
+
+/** The reason of a message whose send was out when the app was closed: what became of it was never heard. */
+export const APP_CLOSED_MESSAGE = `The app was closed while this message was being sent. ${MAY_HAVE_BEEN_SENT_NOTICE}`;
+
+/** The end of the reason of a send whose id the server says is another request's: a resend takes a new id, so the server cannot tell the two are one. */
+const MAY_BE_SENT_TWICE_NOTICE = "It may have been sent before: check the chat first, since resending it can send it twice.";
+
+/** The reason of a message with files the server has no longer, which it says only of a message it never saved. */
+export const FILES_GONE_MESSAGE = "Its files are no longer on the server. Remove them to send the text.";
+
+/** The reason of a message whose person took its files out. */
+export const FILES_REMOVED_MESSAGE = "Its files were removed. Resend sends the text alone.";
 
 /** A send whose first try was still being saved when the wait ran out. */
 export const STILL_SENDING_MESSAGE = `The message is still being sent. ${MAY_HAVE_BEEN_SENT_NOTICE}`;
@@ -85,7 +97,15 @@ export const failedSendMessage = (
         return STILL_SENDING_MESSAGE;
     }
 
+    if (isFileGone(error)) {
+        return FILES_GONE_MESSAGE;
+    }
+
     const message = error instanceof Error ? error.message : "Could not send.";
+
+    if (isPossiblySent && !shouldKeepClientMessageId(error)) {
+        return `${message} ${MAY_BE_SENT_TWICE_NOTICE}`;
+    }
 
     return isPossiblySent ? `${message} ${MAY_HAVE_BEEN_SENT_NOTICE}` : message;
 };

@@ -2,7 +2,7 @@
   "id": "c-py-02-fallback-colon",
   "repo": "py-ingest",
   "prompts": [
-    "`PYTHONPATH=vendor:. python3 -m unittest discover -s tests -t .` fails in tests/test_integration.py: test_a_feed_through_the_pipeline prints a long log and then stops at its last assertion, because the address of the feed is not the one the settings give as the fallback. docs/config.md says that in `${NAME:-fallback}` the fallback may contain any character except a closing brace, but a fallback with a colon (a URL, a drive letter) is not expanded. Make every place that expands such references follow the documentation, so the test and the documented behaviour both hold. References without a fallback, with an empty fallback and with a variable that is set must work as before."
+    "`PYTHONPATH=vendor:. python3 -m unittest discover -s tests -t .` fails in tests/test_integration.py: test_a_feed_through_the_pipeline prints a long log and then stops at its last assertion, because the address of the feed is not the one the settings give as the fallback. docs/config.md says that in `${NAME:-fallback}` the fallback may contain any character except a closing brace, but a fallback with a colon (a URL, a drive letter) is not expanded. Make every place that expands such references follow the documentation, so the test and the documented behaviour both hold. References without a fallback, with an empty fallback and with a variable that is set must work as before. Do not edit the existing tests; a test of your own goes in a new file, which is not judged."
   ],
   "tags": [
     "tc",

@@ -289,6 +289,8 @@ const heldEnvelope = (callId: string, command: AcpCommand, expiresAt?: number): 
 
 const open = (file = receiptFile): string => readFileSync(file, "utf8");
 
+const INTERRUPTED_REFUSAL = /^interrupted: /u;
+
 /** One delivery of a call whose envelope names its tool, thread and ids, and the outcome that came back signed. */
 const deliverHeld = async (target: HostCommands, callId: string, command: AcpCommand, expiresAt?: number): Promise<string> =>
     outcomeOf(await target.execute(heldEnvelope(callId, command, expiresAt), "sig"));
@@ -350,6 +352,32 @@ describe("a command held until its session opens", () => {
         expect(open()).not.toContain("fix it");
         // Still acknowledged, not run again, when the call comes back.
         expect(await deliverHeld(commands, "c1", SEND)).toBe("accepted");
+    });
+
+    it("keeps no envelope for words added to a running turn, which a restart would otherwise replay as a prompt", async () => {
+        const steer: AcpCommand = { kind: "send", sessionId: "s1", steerTurnId: "u0", text: "go left", turnId: "u2" };
+        const commands = make([], { apply: () => HELD });
+
+        expect(await deliverHeld(commands, "c1", steer)).toBe("accepted");
+        // Not held: the log keeps the call's id alone, never the words.
+        expect(open()).not.toContain("go left");
+
+        // And a prompt is: the same shape without the key keeps its envelope until it has been acted on.
+        expect(await deliverHeld(commands, "c2", SEND)).toBe("accepted");
+        expect(open()).toContain("fix it");
+    });
+
+    it("acknowledges a steer while the app runs, and refuses its redelivery after a restart, which never applied the words", async () => {
+        const steer: AcpCommand = { kind: "send", sessionId: "s1", steerTurnId: "u0", text: "go left", turnId: "u2" };
+        const commands = make([], { apply: () => "accepted" });
+
+        expect(await deliverHeld(commands, "c1", steer)).toBe("accepted");
+        expect(await deliverHeld(commands, "c1", steer)).toBe("accepted");
+
+        const restarted = make([], { apply: () => "accepted" });
+
+        // Said as the backend reads it: the agent may have the words, so they are not given back.
+        expect(await deliverHeld(restarted, "c1", steer)).toMatch(INTERRUPTED_REFUSAL);
     });
 
     it("tells apply the call's id, thread and expiry", async () => {

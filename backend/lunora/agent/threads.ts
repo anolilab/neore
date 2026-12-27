@@ -8,6 +8,7 @@ import { query } from "../lib/crpc";
 import { claimThreadPurge, markThreadPurged, releaseThreadPurgeClaim } from "./grant-revision";
 import { getAuthUserIdentity } from "../auth";
 import { deleteAcpRowsOfThread } from "../acp/lib/thread-rows";
+import { deleteCodingAgentRunsOfThread } from "../coding-agents/gdpr";
 import { deleteBrowserSessionsOfThread, deleteHumanChecksOfThread } from "../browser/gdpr";
 import { ERASE_DRAIN_ROWS, eraseThreadPinsAndRoutesBatch } from "../chat/gdpr";
 import { deleteFollowRowsOfThread } from "../chat/follows/functions";
@@ -926,6 +927,7 @@ async function deletePageForThreadIdHandler(context: MutationContext, args: Dele
             await deleteSuggestionsOfThread(context, args.threadId),
             // A coding agent's sessions, checkpoints and hand-off state; the first page recorded the sessions as gone, so a late open makes no chat.
             await deleteAcpRowsOfThread(context, args.threadId),
+            await deleteCodingAgentRunsOfThread(context, args.threadId),
             await deleteBrowserSessionsOfThread(context, args.threadId),
             await deleteSandboxSessionsOfThread(context, args.threadId),
             await deleteKnowledgeLinksOfThread(context, args.threadId),

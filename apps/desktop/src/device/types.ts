@@ -230,6 +230,8 @@ export interface SettingsView {
     acpRemoteSignIn: boolean;
     /** Whether this computer's coding agents may use the person's ssh agent (`SSH_AUTH_SOCK`). Off until the person turns it on here. */
     acpSshAgent: boolean;
+    /** Whether Neore's own agent on this computer starts with steering: a message sent while a turn runs reaches it at its next safe point. Off until the person turns it on here. */
+    agentSteering: boolean;
     allowRules: string[];
     /** `shellNetwork === "on"`; kept for the Rust view's older readers. */
     allowShellNetwork: boolean;
@@ -372,6 +374,8 @@ export interface DeviceCore {
     acpView: () => string;
     /** Records a worktree git just made for a thread (JSON). The core makes the path and checks the disk; nothing else writes the registry. */
     acpWorktreeRegister: (request: string) => string;
+    /** Marks a worktree whose folder git is about to delete, or takes the mark back; `false` when none was registered under that folder and id. */
+    acpWorktreeRemoving: (folderId: string, id: string, isRemoving: boolean) => boolean;
     /** Forgets a worktree once its folder is gone; `false` when none was registered under that folder and id. */
     acpWorktreeUnregister: (folderId: string, id: string) => boolean;
     /** Deletes the saved sessions of Neore's own agent on THIS computer that have these ids: how many went; rejects with a fixed phrase, never a path. */

@@ -53,6 +53,9 @@ const NOW = Date.UTC(2026, 11, 1, 12);
 
 let harness: ReturnType<typeof lunoraTest>;
 
+/** The workflow every run belongs to: a run waiting for a place starts only while its workflow is there. */
+let projectId = "";
+
 const node = (id: string, type: string, data: Record<string, unknown> = {}): WorkflowNode => {
     return { data: { label: id, ...data }, id, position: { x: 0, y: 0 }, type };
 };
@@ -65,7 +68,7 @@ const runInternal = async (reference: unknown, args: Record<string, unknown>): P
     await harness.run(async (ctx: any) => await ctx.runMutation(reference, args));
 
 const start = async (nodes: WorkflowNode[], edges: WorkflowEdge[], overrides: Record<string, unknown> = {}): Promise<string> =>
-    await runInternal(startRun, { graph: { edges, nodes }, origin: "manual", projectId: "project-1", userId: USER, ...overrides });
+    await runInternal(startRun, { graph: { edges, nodes }, origin: "manual", projectId, userId: USER, ...overrides });
 
 const execution = async (id: string): Promise<any> => await harness.run(async (ctx: any) => await ctx.db.get("workflowExecutions", id));
 
@@ -103,7 +106,7 @@ const chain = {
     nodes: [node("prompt", "text", { content: "hello", mode: "input" }), node("first", "ai"), node("second", "ai"), node("out", "output")],
 };
 
-beforeEach(() => {
+beforeEach(async () => {
     vi.useFakeTimers({ now: NOW, toFake: ["Date"] });
     jobsQueueMessages.length = 0;
     members.clear();
@@ -111,11 +114,27 @@ beforeEach(() => {
     users.clear();
     users.set(USER, {});
     harness = lunoraTest(schema as never);
+    projectId = await harness.run(async (ctx: any) => await ctx.db.insert("projects", { createdAt: NOW, title: "Workflow", updatedAt: NOW, userId: USER }));
 });
 
 afterEach(() => {
     harness.close();
     vi.useRealTimers();
+});
+
+describe("starting a run", () => {
+    it("refuses a workflow that was deleted after its graph was read, and sends no job", async () => {
+        await harness.run(async (ctx: any) => {
+            await ctx.db.delete("projects", projectId);
+        });
+
+        await expect(start(chain.nodes, chain.edges)).rejects.toThrow("This workflow was deleted");
+
+        expect(jobsQueueMessages).toHaveLength(0);
+        const executions = await harness.run(async (ctx: any) => await ctx.db.query("workflowExecutions").collect());
+
+        expect(executions).toHaveLength(0);
+    });
 });
 
 describe("a run", () => {
@@ -329,7 +348,7 @@ describe("a step that waits", () => {
         const notices = await inbox();
 
         expect(notices).toHaveLength(1);
-        expect(notices[0]).toMatchObject({ link: `/workflow/project-1/runs/${id}`, title: "Workflow", type: "ask_user", userId: USER });
+        expect(notices[0]).toMatchObject({ link: `/workflow/${projectId}/runs/${id}`, title: "Workflow", type: "ask_user", userId: USER });
         expect(JSON.stringify(notices)).not.toContain("draft");
 
         await expect(answer(id, { choice: "Yes" }, "someone-else")).resolves.toMatchObject({ outcome: "not_found" });
@@ -697,6 +716,24 @@ describe("stopping and holding", () => {
         await expect(execution(id)).resolves.toMatchObject({ error: ACCOUNT_CLOSED_MESSAGE, status: "failed" });
         // It says nothing about the trigger that started it, so it does not bring the trigger nearer to its pause.
         expect(harness.scheduler.list().find((job) => job.args.triggerId === "trigger-1")?.args).toMatchObject({ counts: false, status: "failed" });
+    });
+
+    it("holds a step of an account a directory closed, for the pause that is on its way, also when it is suspended too", async () => {
+        const id = await start(chain.nodes, chain.edges);
+
+        await harness.run(async (ctx: any) => {
+            const ada = { banned: true, createdAt: 1, email: "ada@acme.com", emailVerified: true, name: "Ada", updatedAt: 1 };
+            const organizationId = await ctx.db.insert("organization", { createdAt: 1, name: "Acme", slug: "acme" });
+            const row = { active: false, address: ada.email, createdAt: 1, domain: "acme.com", organizationId, updatedAt: 1, userId: USER };
+
+            await ctx.db.insert("user", { _id: USER, ...ada }, { allowExplicitId: true });
+            await ctx.db.insert("organizationDomains", { createdAt: 1, domain: "acme.com", organizationId, token: "t", verifiedDomain: "acme.com" });
+            await ctx.db.insert("scimUsers", { ...row, userName: "ada", userNameKey: "ada" });
+        });
+
+        await expect(claim(id, "first")).resolves.toBeNull();
+        await expect(statuses(id)).resolves.toMatchObject({ first: "ready" });
+        await expect(execution(id)).resolves.toMatchObject({ status: "running" });
     });
 
     it("fails at the next step once its owner has left the organization", async () => {

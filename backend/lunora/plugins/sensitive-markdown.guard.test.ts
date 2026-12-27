@@ -5,6 +5,11 @@
 import { sensitiveArgumentNames } from "lunorash/values";
 import { describe, expect, it } from "vitest";
 
+// The registry is lazy: an entry carries only its metadata until its module is evaluated.
+const { loadAllFunctions, LUNORA_FUNCTIONS } = await import("../_generated/functions");
+
+const { failures } = await loadAllFunctions();
+
 const PROCEDURES = [
     "plugins_install_action:previewPlugin",
     "plugins_install_action:installPlugin",
@@ -17,14 +22,10 @@ const PROCEDURES = [
 
 describe("bundle file arguments", () => {
     it("marks `markdown` sensitive on every procedure that takes a file", async () => {
-        const { loadAllFunctions, LUNORA_FUNCTIONS } = await import("../_generated/functions");
-
-        const { failures } = await loadAllFunctions();
-
         expect(failures).toEqual([]);
 
         const unmarked = PROCEDURES.filter((path) => !sensitiveArgumentNames(LUNORA_FUNCTIONS[path]?.args ?? {}).has("markdown"));
 
         expect(unmarked).toEqual([]);
-    }, 60_000);
+    });
 });

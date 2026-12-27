@@ -124,7 +124,7 @@ describe("getLocalTitleNeed", () => {
         await run(async (ctx) => await ctx.db.insert("userSettings", { backgroundModel: MODEL, userId: "stranger" }));
 
         await expect(need(await seedChat(), {}, "stranger")).rejects.toThrow("not found");
-        await expect(need(await seedChat({ lockedAt: 1 }))).rejects.toThrow();
+        await expect(need(await seedChat({ lockedAt: 1 }))).rejects.toMatchObject({ code: "FORBIDDEN", message: "This chat is locked." });
     });
 });
 

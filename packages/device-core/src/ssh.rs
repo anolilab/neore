@@ -545,6 +545,16 @@ pub fn close_forward(target: &Target, paths: &SshPaths, local: u16, remote: u16)
     control_within(&forward_args(target, paths, "cancel", local, remote));
 }
 
+/// The `ssh` client, without the file of the AppImage the desktop app runs from: a `ProxyCommand` or `LocalCommand` in the person's own ssh
+/// configuration is a program of theirs, and one that finds `APPIMAGE` takes the file for its own.
+fn ssh_command() -> Command {
+    let mut command = Command::new("ssh");
+
+    command.env_remove(crate::shell::APP_IMAGE);
+
+    command
+}
+
 /// Runs one control operation on a master and answers whether it succeeded, within a limit: a wedged master never answers,
 /// and the thread supervising every kept server waits here.
 fn control_within(args: &[String]) -> bool {
@@ -552,7 +562,7 @@ fn control_within(args: &[String]) -> bool {
         return false;
     }
 
-    let Ok(mut control) = Command::new("ssh")
+    let Ok(mut control) = ssh_command()
         .args(args)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
@@ -620,7 +630,7 @@ pub fn reach(
     target.validate().map_err(SshError::Other)?;
     paths.prepare().map_err(SshError::Other)?;
 
-    let mut command = Command::new("ssh");
+    let mut command = ssh_command();
 
     command
         .args(ssh_args(target, paths))
@@ -1498,7 +1508,7 @@ impl HostConnection {
         let desktop_tag = paths.desktop_tag().map_err(|error| {
             SshError::Other(format!("the install id could not be read: {error}"))
         })?;
-        let mut command = Command::new("ssh");
+        let mut command = ssh_command();
 
         command
             .args(ssh_args(target, paths))
@@ -2091,7 +2101,7 @@ pub fn exec(
     paths.prepare().map_err(SshError::Other)?;
     require_host_key(target, paths, interact.as_ref())?;
 
-    let mut process = Command::new("ssh");
+    let mut process = ssh_command();
 
     process
         .args(ssh_args(target, paths))
@@ -2221,6 +2231,27 @@ fn explain(target: &Target, reason: &str, stderr: &Mutex<String>) -> String {
 mod tests {
     use super::*;
     use crate::test_dir::TestDir;
+
+    /// A `ProxyCommand` of the person's own is started by ssh and would inherit the app's AppImage file.
+    #[test]
+    fn the_ssh_client_does_not_inherit_the_file_of_the_appimage() {
+        let command = ssh_command();
+        let removed = command
+            .get_envs()
+            .any(|(name, value)| name == crate::shell::APP_IMAGE && value.is_none());
+
+        assert!(removed, "APPIMAGE is passed on to ssh");
+
+        // Every start of the client goes through `ssh_command`: a direct one would bring the variable back.
+        let source = include_str!("ssh.rs");
+        let direct = format!("Command::new(\"{}\")", "ssh");
+
+        assert_eq!(
+            source.matches(&direct).count(),
+            1,
+            "ssh is started directly"
+        );
+    }
 
     fn target() -> Target {
         Target {

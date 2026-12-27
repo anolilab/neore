@@ -1,6 +1,8 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
+import { CODE_THEME_NAMES, resolveCodeTheme } from "@neore/ui/utils/code-highlight-themes";
+import { readableOnDiff } from "@neore/ui/utils/diff-highlight";
 import { describe, expect, it } from "vitest";
 
 import { contrastRatio } from "./color-contrast";
@@ -62,6 +64,34 @@ describe.each([
 
     it.each(NON_TEXT_PAIRS)("%s against %s reaches 4.5:1", (foreground, background) => {
         expect(contrastRatio(values[foreground]!, values[background]!)).toBeGreaterThanOrEqual(NON_TEXT);
+    });
+});
+
+/** `alpha` of `top` over `bottom`. */
+const mix = (top: string, alpha: number, bottom: string): string =>
+    `#${[1, 3, 5]
+        .map((at) => {
+            const [over, under] = [top, bottom].map((hex) => Number.parseInt(hex.slice(at, at + 2), 16)) as [number, number];
+
+            return Math.round(over * alpha + under * (1 - alpha))
+                .toString(16)
+                .padStart(2, "0");
+        })
+        .join("")}`;
+
+describe("code on a selected line of a diff, in high contrast", () => {
+    it.each(CODE_THEME_NAMES)("keeps every colour of %s at 4.5:1", (name) => {
+        const { foreground, tokens: colours, type } = resolveCodeTheme(name, "dark");
+        const values = tokens(type === "dark" ? ':root.dark[data-contrast="high"]' : ':root[data-contrast="high"]');
+        // What `--surface-flat` stands for in `global.css` where high contrast does not set it.
+        const card = values["--surface-flat"] ?? values[type === "dark" ? "--surface-row-active" : "--surface-panel"]!;
+        const rows = [card, mix("#00bc7d", 0.1, card), mix("#fb2c36", 0.1, card)]; // emerald-500, red-500
+        // The accent nobody chose: high contrast leaves it as the theme has it.
+        const selected = rows.map((row) => mix(type === "dark" ? "#f4f4f2" : "#0e0f11", 0.1, row));
+
+        for (const colour of [foreground, ...Object.values(colours)]) {
+            expect(Math.min(...selected.map((row) => contrastRatio(readableOnDiff(colour, type), row)))).toBeGreaterThanOrEqual(4.5);
+        }
     });
 });
 

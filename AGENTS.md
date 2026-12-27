@@ -61,11 +61,11 @@ Entry points: `apps/web/src/routes/__root.tsx` (app), `backend/lunora/chat/execu
 Always `pnpm`. Lint does not include types: run both. Git hooks format on commit and check formatting on push.
 
 ```bash
-pnpm lint:types                          # vis run lint:types — NOT `pnpm typecheck`
+pnpm lint:types:fast                     # while you work (tsrs, seconds); `pnpm lint:types` (tsc, minutes, GBs) once per PR
 pnpm lint                                # vis run lint:all: eslint + oxlint + oxfmt (Prettier for md) + dedupe; `lint:eslint:fix`, `lint:oxfmt:fix`
 pnpm vis run test                        # every test; there is NO root `pnpm test` (`pnpm test` inside a project)
 pnpm build:packages                      # then `pnpm --filter @neore/backend run build` for the Worker
-cd backend && pnpm codegen               # backend codegen
+pnpm codegen:backend                     # backend codegen, cached across worktrees; `pnpm codegen` in backend/ never is
 ```
 
 ## SCOPED KNOWLEDGE — READ BEFORE YOU TOUCH
@@ -85,7 +85,7 @@ the files from the root down to their working directory, so **read the file for 
 | Project team notes: shared notes and decisions, levels per member, their erasure   | `backend/lunora/project-notes/AGENTS.md`                |
 | Workflows: the durable engine, step kinds, limits, typed inputs and results       | `backend/lunora/workflow/AGENTS.md`                     |
 | Host-run threads, coding agents on a paired computer                                | `backend/lunora/acp/AGENTS.md`                          |
-| Messenger, memory, knowledge, usage, triggers, evals, sub-agents, pages, notifications, connectors, coding agents, chat import, source control, public API, devices, vault, projects (rule files), skills (learned procedures), sharing history, shared items (what a person shares now), content proposals | `backend/lunora/<folder>/AGENTS.md`   |
+| Email (templates, languages), messenger, memory, knowledge, usage, triggers, evals, sub-agents, pages, notifications, connectors, coding agents, chat import, source control, public API, devices, vault, projects (rule files), skills (learned procedures), sharing history, shared items (what a person shares now), content proposals | `backend/lunora/<folder>/AGENTS.md`   |
 | Organization security: the sign-in rule and the one access check every request passes | `backend/lunora/organization-security/AGENTS.md`          |
 | AI model registry, prompt optimizer, multi-reference images                         | `packages/ai/AGENTS.md`                                 |
 | LLM gateway, video render queue, FAL media                                          | `services/llm-gateway/AGENTS.md`                        |

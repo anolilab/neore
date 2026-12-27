@@ -7,6 +7,7 @@
  * ({@link parsePageSelector}) refuses anything else, so a selector never silently matches nothing.
  */
 import { htmlToText } from "../../knowledge/sources";
+import { codeAt, endOfTag, isSpace } from "../../lib/html-tag";
 
 export interface SimpleSelector {
     className?: string;
@@ -63,45 +64,8 @@ interface Tag {
     start: number;
 }
 
-const codeAt = (text: string, index: number): number => text.codePointAt(index) ?? 0;
 const isLetter = (code: number): boolean => (code >= 65 && code <= 90) || (code >= 97 && code <= 122);
 const isNameChar = (code: number): boolean => isLetter(code) || (code >= 48 && code <= 57) || code === 45;
-const isSpace = (code: number): boolean => code === 32 || (code >= 9 && code <= 13);
-
-/** The index of the `>` that ends the tag whose name ends at `from`, or -1 when the page ends first. A quoted attribute value may hold a `>`. */
-const endOfTag = (html: string, from: number): number => {
-    let index = from;
-
-    while (index < html.length) {
-        const code = codeAt(html, index);
-
-        if (code === 62) {
-            return index;
-        }
-
-        index += 1;
-
-        if (code === 61) {
-            while (isSpace(codeAt(html, index))) {
-                index += 1;
-            }
-
-            const quote = html.charAt(index);
-
-            if (quote === '"' || quote === "'") {
-                const close = html.indexOf(quote, index + 1);
-
-                if (close === -1) {
-                    return -1;
-                }
-
-                index = close + 1;
-            }
-        }
-    }
-
-    return -1;
-};
 
 /**
  * The next start or end tag at or after `from`. One forward pass, like a browser's tokenizer: a tag runs to its first

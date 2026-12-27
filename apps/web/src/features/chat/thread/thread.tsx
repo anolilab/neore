@@ -405,7 +405,8 @@ const ThreadContent: FC<ThreadProps> = ({ className, composerActive = true, init
                         )}
                         {composerMode === "text" && showMessageList && (
                             <div className="flex w-full flex-1">
-                                <div className="flex min-w-0 flex-1 flex-col">
+                                {/* As wide as the message box at most: the minimap gives back more than its own width, which would widen the column. */}
+                                <div className="flex max-w-(--thread-max-width) min-w-0 flex-1 flex-col">
                                     {/* Room for the suggestion panel above the composer, so it never covers the end of the newest reply. The panel opens for any
                                         viewer with a cached suggestion (the owner's setting decides that), so the room does not depend on the viewer's setting. */}
                                     <MessageList className={isStreaming ? "pb-6" : "pb-[190px]"} editComposerComponent={EditComposer} maxWidth={maxWidth} />

@@ -1239,6 +1239,26 @@ mod tests {
     }
 
     #[test]
+    fn a_steer_joined_to_the_results_of_a_reply_is_restated_as_a_prompt_by_a_cut() {
+        let mut history = vec![];
+
+        asked(&mut history, "the task");
+        history.extend(pair("a"));
+        // The steer rides in the message of results, after them.
+        history[2]
+            .blocks
+            .push(Block::Text("go left instead".into()));
+        history.extend(pair("b"));
+
+        let lead = next_lead("so far", &history, None, 4);
+
+        assert_eq!(lead.prompts, ["the task", "go left instead"]);
+        // Joined text moves no result: a result is still addressed by its message and block.
+        assert!(matches!(history[2].blocks[0], Block::ToolResult { .. }));
+        assert!(pairs(&history).is_ok());
+    }
+
+    #[test]
     fn restated_prompts_are_bounded_but_the_last_one_is_never_cut() {
         let mut prompts = vec!["T".repeat(20_000)];
 

@@ -116,6 +116,21 @@ fn the_persons_variables_cannot_replace_the_forwarded_agent_socket() {
 }
 
 #[test]
+fn an_agent_on_a_mac_server_gets_a_character_set_unless_one_is_set() {
+    // The rule is tested as data in `agent_env.rs`; this checks the wiring, on a Mac runner.
+    let none = agent_environment(vars(&[("PATH", "/usr/bin")]), &BTreeMap::new()).unwrap();
+
+    assert_eq!(
+        none.get("LC_CTYPE").map(String::as_str),
+        cfg!(target_os = "macos").then_some(crate::agent_env::MAC_CTYPE)
+    );
+
+    let own = agent_environment(vars(&[("LANG", "fr_FR.UTF-8")]), &BTreeMap::new()).unwrap();
+
+    assert!(!own.contains_key("LC_CTYPE"));
+}
+
+#[test]
 fn a_failed_wait_is_a_failure_and_not_a_normal_exit() {
     let failed = exit_report(Err(std::io::Error::other("no child")));
 

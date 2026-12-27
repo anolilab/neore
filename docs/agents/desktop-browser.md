@@ -8,6 +8,18 @@ Code: `apps/desktop/src/browser/`. The rules are in its `AGENTS.md`; this is the
   resizing that changes nothing (tried on Electron 45.8.2). A viewport override (`enableDeviceEmulation` with `viewSize`) does make the
   site lay itself out in less room, keeps `hover`, the pixel ratio and touch as they were, and clicks land where they should. It is
   dropped by every new document, a reload included, so the panel applies it on `did-navigate`.
+- **User agent.** Measured in the panel of a built app on Electron 45.8.2 (Linux, 2026-12-27):
+  - The session's cleaned string reaches the page, its requests and a dedicated worker of the same site. A frame of another site
+    (Cloudflare's own check frame, say) reads the app-wide fallback, which still names the app and Electron. Cloudflare's checks passed
+    anyway: the non-interactive one gave a token, a site behind its challenge page opened, and the managed one showed its checkbox, as plain
+    Chromium does. Whether a ticked box passes was not measured.
+  - A cleaned `app.userAgentFallback` takes `Electron/` from the site window and its service worker, even with the default session
+    set to Electron's string first, and the offline shell finds the app by that. So the fallback stays as Electron sets it.
+  - Google's sign-in, with the cleaned string, ends after the email step at "This browser or app may not be secure". The session's own string
+    (the app's name and version, and `Electron/`) for `accounts.google.com` alone gets its plain sign-in, which goes on. Every request to
+    that host gets it, the "Continue with Google" button of other sites too: that button looked the same with either string (two sites),
+    and the sign-in it opens was not tried. Chrome's `sec-ch-ua` hints, which Electron sends on no request,
+    changed nothing there and are not added.
 - **No search engine.** Text that is not a web address is refused and sent nowhere.
 - **Popups are real windows to the page** (`createWindow` with the contents Electron hands over), because sign-in windows report back
   through `window.opener`. They become tabs: at most 20, and only the tab on screen may open one.

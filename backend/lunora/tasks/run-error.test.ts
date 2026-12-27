@@ -22,6 +22,14 @@ describe(taskErrorMessage, () => {
         );
     });
 
+    it.each(["account-closed", "local-endpoint", "plan-required"] as const)("keeps the run's own words for a refusal (%s)", (kind) => {
+        expect(taskErrorMessage(new AgentRunError(kind, "What would have to change."), "gpt-x")).toBe("What would have to change.");
+    });
+
+    it("words a removed custom endpoint itself, not in the run's words", () => {
+        expect(taskErrorMessage(new AgentRunError("custom-endpoint", "Endpoint p1 is gone"), "custom:p1/llama")).toBe(USER_FACING_ERRORS.customEndpoint);
+    });
+
     it("tells the owner they left the task's organization, and stops its schedule", () => {
         const refusal = new AgentRunError("left-organization", LEFT_ORGANIZATION_MESSAGE);
 

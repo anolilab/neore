@@ -11,6 +11,7 @@ import { pathToFileURL } from "node:url";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { LEFT_BEHIND } from "../acp/early-sends";
 import type { LoginLaunch, SshTerminal } from "../terminal/index";
 import { isTrustedUrl } from "../trust.js";
 import type { DeviceIpcOptions } from "./index";
@@ -303,7 +304,7 @@ const makeCore = () => {
         acpPermissionDecline: vi.fn(),
         acpPermissionDeclineRemote: vi.fn(),
         acpPermissions: vi.fn(() => "[]"),
-        acpPrepare: vi.fn((): string =>
+        acpPrepare: vi.fn((_envelope?: string, _signature?: string): string =>
             JSON.stringify({ callId: "c1", command: null, expiresAt: Date.now() + 60_000, refusal: "not approved on this computer" }),
         ),
         acpProjectSettingsAsync: vi.fn(async (_folderId: string) => "[]"),
@@ -332,6 +333,7 @@ const makeCore = () => {
             JSON.stringify({ agents: [{ args: [], command: "agent", envNames: [], install: null, key: "alpha", label: "Alpha" }], consents: [], envNames: [] }),
         ),
         acpWorktreeRegister: vi.fn((_request: string) => "{}"),
+        acpWorktreeRemoving: vi.fn((_folderId: string, _id: string, _isRemoving: boolean) => true),
         acpWorktreeUnregister: vi.fn((_folderId: string, _id: string) => true),
         agentSessionsForget: vi.fn(async (_ids: string[]) => 0),
         agentSessionsForgetAll: vi.fn(async () => 0),
@@ -1461,6 +1463,30 @@ describe("coding agents on a server", () => {
                     await committing;
 
                     expect(vi.mocked(commitAndPush).mock.calls[0]?.[0].signal?.aborted).toBe(true);
+                });
+
+                it("refuses a restore that waited for its root's lock and gets it only afterwards", async () => {
+                    const folder = latch();
+                    const lock = vi.spyOn(WorktreeLocks.prototype, "run").mockImplementationOnce(async (_key, work) => {
+                        await folder.opened;
+
+                        return await work();
+                    });
+                    const restoring = deliver("c13", { checkpointId: `ckpt_${"e".repeat(40)}`, dryRun: false, kind: "restore", planToken: "a".repeat(64), selected: [0] });
+
+                    await vi.waitFor(() => expect(lock).toHaveBeenCalledOnce());
+                    lock.mockRestore();
+                    core.removalNoticeHolds.mockReturnValue(true);
+                    await contact();
+                    // The folder's switch is on: without the removal the answer is that the checkpoint is not there.
+                    const approved = JSON.parse(core.acpView()) as object;
+
+                    core.acpView.mockReturnValue(JSON.stringify({ ...approved, folderFeatures: { f1: { checkpoints: true } } }));
+
+                    folder.open();
+                    await restoring;
+
+                    expect(core.acpSign).toHaveBeenLastCalledWith(ACP_ENVELOPE, ACP_SIGNATURE, "not_enabled");
                 });
 
                 it("is left running when the notice does not hold", async () => {
@@ -3396,16 +3422,17 @@ describe("a restart that finds a running turn and a held message", () => {
     });
 
     it("ends the running turn and the held message as interrupted, and runs neither", async () => {
-        const posts: { events: { kind: string; reason?: string }[]; threadId?: string; turnId?: string }[] = [];
+        const posts: { close?: boolean; events: { kind: string; reason?: string }[]; threadId?: string; turnId?: string }[] = [];
 
         vi.stubGlobal(
             "fetch",
             vi.fn(async (_url: unknown, init?: { body?: string }) => {
                 const { payload } = JSON.parse(String(init?.body)) as { payload: string };
+                const post = JSON.parse(payload) as (typeof posts)[number];
 
-                posts.push(JSON.parse(payload) as (typeof posts)[number]);
+                posts.push(post);
 
-                return Response.json({ ended: false, next: 0, threadId: "thread-1" });
+                return Response.json({ ended: post.close === true, next: 0, threadId: "thread-1" });
             }),
         );
         // A folder of its own for the instance registered below: the one `beforeEach` registered would read the leftovers too.
@@ -3442,8 +3469,111 @@ describe("a restart that finds a running turn and a held message", () => {
         const record = path.join(fake.userData, "acp-host-turns.json");
 
         await vi.waitFor(() => {
-            expect(JSON.parse(readFileSync(record, "utf8"))).toEqual({ turns: [] });
+            expect(JSON.parse(readFileSync(record, "utf8"))).toEqual({ sessions: [], turns: [] });
         });
+    });
+});
+
+describe("a restart that finds a session the last run left", () => {
+    let posts: { close?: boolean; events: { kind: string; reason?: string }[]; reason?: string; sessionId?: string; threadId?: string; turnId?: string }[];
+
+    beforeEach(() => {
+        posts = [];
+        vi.stubGlobal(
+            "fetch",
+            vi.fn(async (_url: unknown, init?: { body?: string }) => {
+                const { payload } = JSON.parse(String(init?.body)) as { payload: string };
+                const post = JSON.parse(payload) as (typeof posts)[number];
+
+                posts.push(post);
+
+                return Response.json(post.close === true ? { ended: true, next: 0 } : { ended: false, next: 0, threadId: "thread-1" });
+            }),
+        );
+        // As above: a folder of its own for the instance each test registers.
+        const firstFolder = fake.userData;
+
+        fake.userData = mkdtempSync(path.join(tmpdir(), "neore-device-index-"));
+        rmSync(firstFolder, { force: true, recursive: true });
+        core.status.mockReturnValue(JSON.stringify({ accountLabel: null, deviceId: "dev1", platform: "macos" }));
+        fake.handlers.clear();
+    });
+
+    it("closes the session a quit left, and refuses a message for it at once", async () => {
+        const record = path.join(fake.userData, "acp-host-turns.json");
+
+        writeFileSync(record, JSON.stringify({ sessions: [{ deviceId: "dev1", end: "app_stopped", sessionId: "s1" }], turns: [] }));
+        registerDeviceIpc(options);
+
+        await vi.waitFor(() => {
+            expect(posts).toEqual([expect.objectContaining({ close: true, reason: "app_stopped", sessionId: "s1" })]);
+        });
+
+        const envelope = JSON.stringify({ callId: "c3", threadId: "thread-1", tool: "acp_send" });
+
+        core.acpPrepare.mockReturnValue(
+            JSON.stringify({ callId: "c3", command: { kind: "send", sessionId: "s1", text: "go", turnId: "t3" }, expiresAt: Date.now() + 60_000, refusal: null }),
+        );
+        await invoke(DEVICE_CHANNEL.execute, siteEvent(), { envelope, signature: ACP_SIGNATURE });
+
+        // Not "accepted", which would hold it for a session that never opens.
+        expect(core.acpSign).toHaveBeenLastCalledWith(envelope, ACP_SIGNATURE, LEFT_BEHIND);
+        await vi.waitFor(() => {
+            expect(JSON.parse(readFileSync(record, "utf8"))).toEqual({ sessions: [], turns: [] });
+        });
+    });
+
+    it("opens a new chat's session the app stopped in the start of, gives it its first message, and closes nothing", async () => {
+        const scratch = new Scratch();
+        const actual = await vi.importActual<typeof import("../acp/process")>("../acp/process");
+        const record = path.join(fake.userData, "acp-host-turns.json");
+        const receiptOf = (callId: string, tool: string): unknown[] => [
+            callId,
+            Date.now() + 60_000,
+            null,
+            JSON.stringify({ callId, input: { sessionId: "s5", text: "first", turnId: "t5" }, threadId: "thread-5", tool }),
+            "sig",
+        ];
+        const commands: Record<string, object> = {
+            c5: { agentKey: "claude", agentLabel: "Claude", folderId: "f1", folderLabel: "app", folderPath: scratch.work, kind: "start", sessionId: "s5", threadId: "thread-5" },
+            c6: { kind: "send", sessionId: "s5", text: "first", turnId: "t5" },
+        };
+
+        // The app went down while the agent was starting: the start and the message held for it are not acted on yet, and the turn is on record.
+        writeFileSync(record, JSON.stringify({ sessions: [], turns: [{ sessionId: "s5", threadId: "thread-5", turnId: "t5" }] }));
+        writeFileSync(path.join(fake.userData, "acp-host-receipts.json"), JSON.stringify({ receipts: [receiptOf("c6", "acp_send"), receiptOf("c5", "acp_start")] }));
+        core.acpPrepare.mockImplementation((envelope) => {
+            const { callId } = JSON.parse(String(envelope)) as { callId: string };
+
+            return JSON.stringify({ callId, command: commands[callId], deviceId: "dev1", expiresAt: Date.now() + 60_000, refusal: null, server: null });
+        });
+        core.acpView.mockReturnValue(
+            JSON.stringify({ agents: [], consents: [{ agentKey: "claude", folderId: "f1", folderLabel: "app", folderPath: scratch.work }], envNames: [] }),
+        );
+        core.acpSpawnPlanAsync.mockImplementation(async () => JSON.stringify(scratch.plan({}, scratch.work)));
+        spawnAgent.mockImplementationOnce((plan_, key) => actual.spawnAgent(plan_, key));
+
+        try {
+            registerDeviceIpc(options);
+
+            await vi.waitFor(
+                () => {
+                    expect(posts.some((post) => post.turnId === "t5" && post.events.some((event) => event.kind === "turn_end"))).toBe(true);
+                },
+                { timeout: 8000 },
+            );
+
+            const events = posts.flatMap((post) => (post.turnId === "t5" ? post.events : []));
+
+            expect(events.filter((event) => event.kind === "turn_end")).toEqual([expect.objectContaining({ reason: "finished" })]);
+            expect(scratch.methods()).toContain("session/prompt");
+            expect(posts.filter((post) => post.close === true)).toEqual([]);
+            await vi.waitFor(() => {
+                expect(JSON.parse(readFileSync(record, "utf8"))).toEqual({ sessions: [{ deviceId: "dev1", end: "app_stopped", sessionId: "s5" }], turns: [] });
+            });
+        } finally {
+            scratch.dispose();
+        }
     });
 });
 
@@ -3640,7 +3770,12 @@ describe("the copies kept for file checkpoints", () => {
         make("0123456789abcdef", "fedcba9876543210");
         await invoke(DEVICE_CHANNEL.openSettings, siteEvent());
 
+        const consent = (folderId: string) => {
+            return { agentKey: "alpha", folderId, folderLabel: folderId, folderPath: `/${folderId}` };
+        };
+
         // Removing one approval leaves the other folder's copies.
+        core.acpView.mockReturnValue(JSON.stringify({ agents: [], consents: [consent("0123456789abcdef"), consent("fedcba9876543210")], envNames: [] }));
         core.acpUpdate.mockReturnValueOnce(JSON.stringify({ agents: [], consents: [{ agentKey: "alpha", folderId: "fedcba9876543210", folderLabel: "b", folderPath: "/b" }], envNames: [] }));
         await invoke(LOCAL_CHANNEL.acpUpdate, localEvent(), { agentKey: "alpha", folderId: "0123456789abcdef", op: "revoke" });
         expect(left()).toStrictEqual(["fedcba9876543210"]);
@@ -3649,6 +3784,44 @@ describe("the copies kept for file checkpoints", () => {
         core.acpView.mockReturnValueOnce(JSON.stringify({ agents: [], consents: [{ agentKey: "alpha", folderId: "fedcba9876543210", folderLabel: "b", folderPath: "/b" }], envNames: [] }));
         await invoke(LOCAL_CHANNEL.settingsUpdate, localEvent(), { unpair: true });
         expect(left()).toStrictEqual([]);
+    });
+
+    it("stays for a folder that an agent's update left without an approval, when another folder is approved first", async () => {
+        make("0123456789abcdef", "fedcba9876543210");
+        await invoke(DEVICE_CHANNEL.openSettings, siteEvent());
+
+        core.acpUpdate.mockReturnValueOnce(JSON.stringify({ agents: [], consents: [{ agentKey: "alpha", folderId: "fedcba9876543210", folderLabel: "b", folderPath: "/b" }], envNames: [] }));
+        await invoke(LOCAL_CHANNEL.acpUpdate, localEvent(), { args: [], command: "/bin/alpha", key: "alpha", label: "Alpha", op: "saveAgent" });
+        expect(left()).toStrictEqual(["0123456789abcdef", "fedcba9876543210"]);
+    });
+
+    it("goes on a removed agent only for a folder that had an approval or a worktree before and has neither now", async () => {
+        const approved = "0123456789abcdef";
+        const waiting = "fedcba9876543210";
+        const never = "aaaaaaaaaaaaaaaa";
+        const withdrawn = "bbbbbbbbbbbbbbbb";
+        const pruned = "cccccccccccccccc";
+        const held = "dddddddddddddddd";
+
+        make(approved, `${approved}-0a1b2c3d`, waiting, `${waiting}-0a1b2c3d`, never, withdrawn, pruned, `${pruned}-0a1b2c3d`, held, `${held}-0a1b2c3d`);
+        await invoke(DEVICE_CHANNEL.openSettings, siteEvent());
+
+        const consent = (folderId: string) => {
+            return { agentKey: "beta", folderId, folderLabel: folderId, folderPath: `/${folderId}` };
+        };
+        const worktree = (folderId: string) => {
+            return { branch: "b", containerDev: "1", containerIno: "2", createdAt: 1, folderId, id: "0a1b2c3d" };
+        };
+
+        // `waiting` lost its approval to an agent's update earlier and only has its worktree; `pruned` loses that worktree with the agent; `held` is
+        // approved for the removed agent and waits for another one after it: the core keeps its worktrees.
+        core.acpView.mockReturnValue(
+            JSON.stringify({ agents: [], consents: [consent(approved), consent(withdrawn), consent(held)], envNames: [], worktrees: [worktree(waiting), worktree(pruned), worktree(held)] }),
+        );
+        core.acpUpdate.mockReturnValueOnce(JSON.stringify({ agents: [], consents: [consent(approved)], envNames: [], worktrees: [worktree(waiting), worktree(held)] }));
+        await invoke(LOCAL_CHANNEL.acpUpdate, localEvent(), { key: "alpha", op: "removeAgent" });
+
+        expect(left()).toStrictEqual([approved, `${approved}-0a1b2c3d`, never, waiting, `${waiting}-0a1b2c3d`, held, `${held}-0a1b2c3d`].toSorted((first, second) => first.localeCompare(second)));
     });
 
     // A folder that cannot be listed is not an empty one: root can read anything, so there is nothing to refuse.

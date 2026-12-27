@@ -13,6 +13,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { useShallow } from "zustand/react/shallow";
 
 import { forgetDeletedChats, routeIsOn, survivingPaneAfterDelete } from "@/features/chat/split/split-layout-store";
+import { noteChatOpened } from "@/features/chat/thread/composer-autofocus";
 import { trackEvent } from "@/lib/analytics";
 import { providerLogger } from "@/lib/logger";
 import { useCRPC, useLunora } from "@/lib/lunora/crpc";
@@ -188,6 +189,10 @@ export const useThreadManager = (enabled: boolean = true, currentThreadId?: stri
         const childBranches = getChildBranches(threadId);
         // Each row settles on its own: a row whose delete failed reappears, one that was deleted stays hidden.
         const targets = [...childBranches, threadId];
+
+        if (currentThreadId !== undefined && targets.includes(currentThreadId)) {
+            noteChatOpened();
+        }
 
         // Hidden at once, and shown again for any row the server refuses (an admin acting as the owner is refused).
         for (const id of targets) {

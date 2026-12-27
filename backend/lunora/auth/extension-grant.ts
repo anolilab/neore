@@ -57,6 +57,7 @@ import { sha256Bytes, timingSafeEqual } from "../lib/crypto";
 import { type ClientGrantKind, clientGrantKindOf } from "./lib/sign-in-standing";
 import type { AccessVerdict } from "../organization-security/access-reader";
 import { accessRefusalMessage } from "../organization-security/rules";
+import { isSuspended } from "../organization-security/suspension";
 import type { SessionProof } from "./organization-access-guard";
 
 /** How long a code lives. It only has to survive one redirect and one POST. */
@@ -206,7 +207,7 @@ const profileOf = (user: ExtensionGrantUser): ExtensionGrantProfile => {
     return { email: user.email, id: user.id, image: user.image ?? null, name: user.name };
 };
 
-/** A user the extension may act for: signed up (not a guest) and not suspended. A suspension without an end holds. */
+/** A user the extension may act for: signed up (not a guest) and not suspended. */
 const assertEligible = (user: ExtensionGrantUser | null, now: number): ExtensionGrantUser => {
     if (!user) {
         throw new ExtensionGrantError("unauthorized", "Not signed in.");
@@ -216,7 +217,7 @@ const assertEligible = (user: ExtensionGrantUser | null, now: number): Extension
         throw new ExtensionGrantError("access_denied", "Guest accounts cannot connect the extension. Sign in with your account first.");
     }
 
-    if (user.banned && !(user.banExpires && user.banExpires.valueOf() < now)) {
+    if (isSuspended(user, now)) {
         throw new ExtensionGrantError("access_denied", "This account is suspended.");
     }
 

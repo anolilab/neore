@@ -310,8 +310,8 @@ const resolveMedia = async (context: HttpActionCtx, ownerId: string, post: Post)
     const gap = next !== null && post.firstSeq > next;
     const resolved: Post["events"] = [];
 
-    // One at a time: a finalize holds the whole file in memory (`FINALIZE_MAX_BYTES`), and the host posts one file per
-    // request for the same reason.
+    // One at a time: a finalize streams the file through a hash and a multipart copy (`lib/staged-copy.ts`), a heavy
+    // request for a Worker, and the host posts one file per request for the same reason.
     for (const [index, event] of post.events.entries()) {
         if (event.kind !== "media") {
             resolved.push(event);

@@ -6,13 +6,16 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogPanel, Di
 import { FileDiffIcon, MessageSquarePlusIcon } from "lucide-react";
 import type { FC } from "react";
 import { useEffect, useRef, useState } from "react";
+import { useShallow } from "zustand/react/shallow";
 
 import DiffCommentForm from "@/features/chat/host/diff-comment-form";
 import DiffCommentsDraft from "@/features/chat/host/diff-comments-draft";
 import { useDiffCommentStore, useDiffDraftFull } from "@/features/chat/host/diff-comments-store";
+import { boxKey, useUnfinishedCommentsStore } from "@/features/chat/host/unfinished-comments-store";
 import type { UIMessage } from "@/lib/agent";
 
 import HostDiffViewer from "./host-diff-viewer";
+import ReviewPath from "./review-path";
 import { turnDiffChannel } from "./turn-diff-request";
 
 type HostChangesData = NonNullable<UIMessage["hostChanges"]>;
@@ -35,7 +38,6 @@ interface HostChangesProps {
 const HostChanges: FC<HostChangesProps> = ({ changes, messageId, replyId, threadId }) => {
     const { t } = useLingui();
     const [open, setOpen] = useState(false);
-    const [commenting, setCommenting] = useState<string | undefined>();
     const [focusPath, setFocusPath] = useState<string | undefined>();
     const { files, patch } = changes;
     const hasPatch = typeof patch === "string";
@@ -61,17 +63,30 @@ const HostChanges: FC<HostChangesProps> = ({ changes, messageId, replyId, thread
     // The button that opened each file's comment box: closing the box hands keyboard focus back to it.
     const openers = useRef(new Map<string, HTMLButtonElement>());
 
+    const rowBox = (path: string): string => boxKey(threadId ?? "", messageId ?? "", "row", path);
+    const commenting = useUnfinishedCommentsStore(
+        useShallow((state) => files.map(({ path }) => path).filter((path) => state.boxes[rowBox(path)] !== undefined)),
+    );
+
     const closeComment = (path: string): void => {
-        setCommenting(undefined);
+        useUnfinishedCommentsStore.getState().close(rowBox(path));
         openers.current.get(path)?.focus();
     };
 
     return (
-        <section aria-label={t`Files changed by this turn`} className="surface-raised my-2 overflow-hidden rounded-xl text-sm" data-testid="host-changes">
-            <div className="flex items-center justify-between gap-2 px-3 py-2">
+        // A group, not a landmark: every reply can have one.
+        <div
+            aria-label={t`Files changed by this turn`}
+            className="not-prose surface-raised my-2 overflow-hidden rounded-xl text-sm"
+            data-testid="host-changes"
+            role="group"
+        >
+            <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
                 <p className="font-medium">
                     <Plural one="# file changed" other="# files changed" value={files.length} />{" "}
-                    <span className="text-green-700 dark:text-green-400">+{added}</span> <span className="text-red-700 dark:text-red-400">−{removed}</span>
+                    <span dir="ltr">
+                        <span className="text-green-700 dark:text-green-400">+{added}</span> <span className="text-red-700 dark:text-red-400">−{removed}</span>
+                    </span>
                 </p>
                 {typeof patch === "string" && (
                     <Button
@@ -91,18 +106,28 @@ const HostChanges: FC<HostChangesProps> = ({ changes, messageId, replyId, thread
             <ul className="border-border/50 divide-border/50 divide-y border-t">
                 {files.map((file) => (
                     <li key={file.path}>
-                        <div className="flex items-center justify-between gap-2 px-3 py-1">
-                            <span className="min-w-0 truncate font-mono text-xs">{file.path}</span>
-                            <span className="flex shrink-0 items-center gap-2 font-mono text-xs">
-                                <span>
+                        <div className="flex items-center justify-between gap-3 px-3 py-1.5 text-xs">
+                            <ReviewPath path={file.path} />
+                            <span className="flex shrink-0 items-center gap-2 font-mono">
+                                <span dir="ltr">
                                     <span className="text-green-700 dark:text-green-400">+{file.added}</span>{" "}
                                     <span className="text-red-700 dark:text-red-400">−{file.removed}</span>
                                 </span>
                                 {commentable && (
                                     <Button
-                                        aria-expanded={commenting === file.path}
+                                        aria-expanded={commenting.includes(file.path)}
                                         aria-label={t`Comment on ${file.path}`}
-                                        onClick={() => setCommenting(commenting === file.path ? undefined : file.path)}
+                                        onClick={() => {
+                                            const { boxes, close, open: openBox } = useUnfinishedCommentsStore.getState();
+                                            const box = rowBox(file.path);
+
+                                            // A box with text in it stays, and takes the focus.
+                                            if (boxes[box]?.text.trim() === "") {
+                                                close(box);
+                                            } else {
+                                                openBox(box);
+                                            }
+                                        }}
                                         ref={(element) => {
                                             if (element) {
                                                 openers.current.set(file.path, element);
@@ -119,8 +144,9 @@ const HostChanges: FC<HostChangesProps> = ({ changes, messageId, replyId, thread
                                 )}
                             </span>
                         </div>
-                        {commentable && commenting === file.path && (
+                        {commentable && commenting.includes(file.path) && (
                             <DiffCommentForm
+                                box={rowBox(file.path)}
                                 full={full}
                                 label={t`Comment on the whole file ${file.path}`}
                                 onCancel={() => closeComment(file.path)}
@@ -161,7 +187,7 @@ const HostChanges: FC<HostChangesProps> = ({ changes, messageId, replyId, thread
                     </DialogContent>
                 </Dialog>
             )}
-        </section>
+        </div>
     );
 };
 

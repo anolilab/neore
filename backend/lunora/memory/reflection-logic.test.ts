@@ -523,7 +523,7 @@ describe("scheduling", () => {
 
 describe("eligibility", () => {
     const night = Date.UTC(2026, 8, 23, 3, 30);
-    const base = { lastActiveAt: night - 60 * 60 * 1000, lastRunLocalDay: undefined, memoryEnabled: true, now: night, timeZone: "UTC" };
+    const base = { accountClosed: false, lastActiveAt: night - 60 * 60 * 1000, lastRunLocalDay: undefined, memoryEnabled: true, now: night, timeZone: "UTC" };
 
     it("runs for an opted-in user active in the last 24h, at night", () => {
         expect(checkReflectionEligibility(base)).toEqual({ eligible: true, localDay: "2026-09-23" });

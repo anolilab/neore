@@ -8,6 +8,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import { registeredApi, registerModule } from "../../test/registered-api";
 
 import { internalMutation } from "../_generated/server";
+import { restoreThread } from "../agent/threads";
 import schema from "../schema";
 import { deleteThread, deleteThreadOfOwner, deleteThreads, hardDeleteThread, softDeleteThread } from "./functions";
 
@@ -193,5 +194,56 @@ describe("share routes of a deleted thread", () => {
         await harness.run(async (ctx: any) => await ctx.runMutation(hardDeleteThread, { threadId }));
 
         await expect(routeKeys()).resolves.toEqual([`thread-public:tok-2`, `thread-share:${other}`]);
+    });
+
+    describe("a trashed chat's delayed delete", () => {
+        const trash = async (threadId: string) => {
+            await as(OWNER).mutation(softDeleteThread as never, { threadId } as never);
+
+            const jobs = harness.scheduler.list().filter((job: any) => job.args.threadId === threadId);
+
+            return jobs.at(-1)!.args as { threadId: string; trashedAt?: number };
+        };
+        const restore = async (threadId: string) => await harness.run(async (ctx: any) => await ctx.runMutation(restoreThread, { threadId }));
+        const runDelete = async (args: { threadId: string; trashedAt?: number }) =>
+            await harness.run(async (ctx: any) => {
+                await ctx.runMutation(hardDeleteThread, args);
+
+                const thread = await ctx.db.get("threads", args.threadId);
+
+                return thread !== null && thread.deletingAt === undefined ? "kept" : "deleted";
+            });
+
+        beforeEach(() => {
+            vi.useFakeTimers({ now: new Date("2026-01-01T00:00:00Z"), toFake: ["Date"] });
+        });
+
+        afterEach(() => {
+            vi.useRealTimers();
+        });
+
+        it("leaves a restored chat alone, also when the job is one an older version scheduled", async () => {
+            const threadId = await publicThread("tok-1");
+            const job = await trash(threadId);
+
+            await restore(threadId);
+
+            await expect(runDelete(job)).resolves.toBe("kept");
+            await expect(runDelete({ threadId })).resolves.toBe("kept");
+            await expect(routeKeys()).resolves.toContain("thread-public:tok-1");
+        });
+
+        it("deletes a chat trashed again only with the second job", async () => {
+            const threadId = await publicThread("tok-1");
+            const first = await trash(threadId);
+
+            await restore(threadId);
+            vi.setSystemTime(new Date("2026-01-01T10:00:00Z"));
+
+            const second = await trash(threadId);
+
+            await expect(runDelete(first)).resolves.toBe("kept");
+            await expect(runDelete(second)).resolves.toBe("deleted");
+        });
     });
 });

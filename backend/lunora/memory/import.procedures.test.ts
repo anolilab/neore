@@ -218,7 +218,7 @@ describe("memory import procedures", () => {
 
             generateText.mockRejectedValue(new Error("no model"));
 
-            await expect(call(importMemoryFile, { content: "The user likes green tea", format: "text" })).rejects.toThrow();
+            await expect(call(importMemoryFile, { content: "The user likes green tea", format: "text" })).rejects.toThrow("no model");
             await expect(stored()).resolves.toStrictEqual([]);
         });
 

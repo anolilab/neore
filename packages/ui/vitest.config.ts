@@ -2,6 +2,7 @@ import { fileURLToPath } from "node:url";
 
 import { defineConfig } from "vitest/config";
 
+import { localLimits } from "../../scripts/vitest/local-limits";
 import { timeSharding } from "../../scripts/vitest/time-sharding";
 
 export default defineConfig({
@@ -12,6 +13,7 @@ export default defineConfig({
     },
     test: {
         ...timeSharding(import.meta.url),
+        ...localLimits(),
         globals: true,
         include: ["src/**/*.{test,spec}.{ts,tsx}"],
         // A loaded CI runner can take far longer than a laptop for a test that does almost nothing.

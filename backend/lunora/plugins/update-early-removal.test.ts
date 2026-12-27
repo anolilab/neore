@@ -182,7 +182,10 @@ describe("plugin update: early removal", () => {
         const spy = vi.spyOn(create, "handler").mockRejectedValueOnce(new Error("create failed"));
 
         try {
-            await expect(apply(next)).rejects.toThrow();
+            await expect(apply(next)).rejects.toMatchObject({
+                code: "BAD_REQUEST",
+                message: '"f" could not be imported (create failed). Nothing was imported.',
+            });
         } finally {
             spy.mockRestore();
         }
@@ -209,7 +212,10 @@ describe("plugin update: early removal", () => {
         });
 
         // A rated skill is detached, not deleted, when it goes: it would not free the slot, so the create is refused as it always was.
-        await expect(apply(await fileOf(SWAPPED, "1.1.0"))).rejects.toThrow();
+        await expect(apply(await fileOf(SWAPPED, "1.1.0"))).rejects.toMatchObject({
+            code: "UNPROCESSABLE",
+            message: "Free accounts are limited to 5 skills. Upgrade to Pro for unlimited skills.",
+        });
 
         expect(await setAsideRows()).toHaveLength(0);
         expect(await skillSlugs()).toStrictEqual(["a", "b", "c", "d", "e"]);
@@ -224,7 +230,10 @@ describe("plugin update: early removal", () => {
         const spy = vi.spyOn(create, "handler").mockRejectedValueOnce(new Error("create failed"));
 
         try {
-            await expect(apply(next)).rejects.toThrow();
+            await expect(apply(next)).rejects.toMatchObject({
+                code: "BAD_REQUEST",
+                message: '"f" could not be imported (create failed). Nothing was imported.',
+            });
         } finally {
             spy.mockRestore();
         }
@@ -238,7 +247,10 @@ describe("plugin update: early removal", () => {
     it("keeps today's order when the owner's index is not complete: the free limit refuses the create", async () => {
         const next = await fileOf(SWAPPED, "1.1.0");
 
-        await expect(apply(next)).rejects.toThrow();
+        await expect(apply(next)).rejects.toMatchObject({
+            code: "UNPROCESSABLE",
+            message: "Free accounts are limited to 5 skills. Upgrade to Pro for unlimited skills.",
+        });
         expect(await skillSlugs()).toStrictEqual(["a", "b", "c", "d", "e"]);
     });
 
@@ -389,7 +401,10 @@ describe("plugin update: early removal", () => {
         const spy = vi.spyOn(create, "handler").mockRejectedValueOnce(new Error("create failed"));
 
         try {
-            await expect(apply(next)).rejects.toThrow();
+            await expect(apply(next)).rejects.toMatchObject({
+                code: "BAD_REQUEST",
+                message: '"e" could not be imported (create failed). Nothing was imported.',
+            });
         } finally {
             spy.mockRestore();
         }
@@ -458,7 +473,7 @@ describe("plugin update: early removal", () => {
         const spy = vi.spyOn(finish, "handler").mockRejectedValueOnce(new Error("remove failed"));
 
         try {
-            await expect(apply(next)).rejects.toThrow();
+            await expect(apply(next)).rejects.toThrow("remove failed");
         } finally {
             spy.mockRestore();
         }
@@ -492,7 +507,10 @@ describe("plugin update: early removal", () => {
         const failSpy = vi.spyOn(fail, "handler").mockRejectedValue(new Error("fail step lost"));
 
         try {
-            await expect(apply(next)).rejects.toThrow();
+            await expect(apply(next)).rejects.toMatchObject({
+                code: "BAD_REQUEST",
+                message: '"e" could not be imported (create failed). Nothing was imported.',
+            });
         } finally {
             createSpy.mockRestore();
             restoreSpy.mockRestore();
@@ -533,7 +551,10 @@ describe("plugin update: early removal", () => {
         const restoreSpy = vi.spyOn(restore, "handler").mockRejectedValue(new Error("restore failed"));
 
         try {
-            await expect(apply(next)).rejects.toThrow();
+            await expect(apply(next)).rejects.toMatchObject({
+                code: "BAD_REQUEST",
+                message: '"e" could not be imported (create failed). Nothing was imported.',
+            });
         } finally {
             createSpy.mockRestore();
             restoreSpy.mockRestore();
@@ -567,7 +588,10 @@ describe("plugin update: early removal", () => {
 
         const restore = procedureAt("plugins_update_apply", "restoreSetAside") as { handler: (...args: unknown[]) => Promise<unknown> };
 
-        await expect(run(async (context) => await restore.handler(context, { generation: install.generation, installId: install._id }))).rejects.toThrow();
+        await expect(run(async (context) => await restore.handler(context, { generation: install.generation, installId: install._id }))).rejects.toMatchObject({
+            code: "CONFLICT",
+            message: "STALE_LEASE: this install was taken over by another action",
+        });
         expect(await rowE()).toMatchObject({ pluginSetAsideAt: 1, slug: moved });
     });
 
@@ -595,7 +619,7 @@ describe("plugin update: early removal", () => {
 
                 return await restore.handler(ctx, { generation: install.generation, installId: install._id });
             }),
-        ).rejects.toThrow();
+        ).rejects.toMatchObject({ code: "CONFLICT", message: "STALE_LEASE: this install was taken over by another action" });
         expect(await rowE()).toMatchObject({ pluginSetAsideAt: 1, slug: moved });
     });
 

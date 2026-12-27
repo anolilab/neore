@@ -223,6 +223,61 @@ describe("a prompt typed on this computer while a fork of its chat is being copi
         expect(scratch.violations()).toEqual([]);
     });
 
+    it("keeps the words of a message sent into a turn that is over, when starting them as a prompt is refused, for the window to give back", async () => {
+        const id = await start();
+
+        answer = "held";
+
+        // No turn runs, so the words are handed back and started as a prompt typed here, which the held fork refuses.
+        await expect(manager.steerRemote(id, "go left instead", "turn-gone")).rejects.toThrow(FORK_HELD_MESSAGE);
+
+        expect(manager.snapshot(id).refused?.map((entry) => entry.text)).toEqual(["go left instead"]);
+        expect(manager.snapshot(id).turns).toEqual([]);
+    });
+
+    it("gives the words of a message sent into a turn back when the agent was lost or a failure dropped them, and not when a Stop did", async () => {
+        const id = await start();
+        const session = (manager as unknown as { sessions: Map<string, { steer: () => Promise<unknown>; wasStopped: (turnId: string) => boolean }> }).sessions.get(id);
+        const steer = vi.spyOn(session as { steer: () => Promise<unknown> }, "steer");
+        const kept = () => manager.snapshot(id).refused?.map((entry) => entry.text) ?? [];
+
+        steer.mockResolvedValueOnce({ status: "lost" });
+        await manager.steerRemote(id, "lost words", "turn-1");
+        expect(kept()).toEqual(["lost words"]);
+
+        // Dropped, though no Stop named the turn: a failed turn emptied the queue.
+        steer.mockResolvedValueOnce({ status: "dropped" });
+        await manager.steerRemote(id, "failed turn words", "turn-2");
+        expect(kept()).toEqual(["lost words", "failed turn words"]);
+
+        // Dropped by a Stop: the person meant them not to go.
+        vi.spyOn(session as { wasStopped: (turnId: string) => boolean }, "wasStopped").mockReturnValue(true);
+        steer.mockResolvedValueOnce({ status: "dropped" });
+        await manager.steerRemote(id, "stopped words", "turn-3");
+        expect(kept()).toEqual(["lost words", "failed turn words"]);
+    });
+
+    it("drops the words of a message that were handed back when a Stop named their turn while the fork question was open", async () => {
+        const id = await start();
+        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- this package's `lib` has no `Promise.withResolvers`
+        const held = new Promise<void>((resolve) => {
+            release = resolve;
+        });
+
+        questionGates = [held];
+
+        // No turn runs, so the words are handed back and started as a prompt typed here, which waits for the backend's answer.
+        const sent = manager.steerRemote(id, "go left instead", "turn-gone");
+
+        await questionAsked(1);
+        manager.cancelTurn(id, "turn-gone");
+        release?.();
+        await sent;
+
+        expect(manager.snapshot(id).refused ?? []).toEqual([]);
+        expect(manager.snapshot(id).turns).toEqual([]);
+    });
+
     it("is refused the same way when the backend could not be asked", async () => {
         const id = await start();
 
@@ -985,6 +1040,35 @@ describe("a prompt typed here that waits behind a running turn", () => {
         expect(scratch.violations()).toEqual([]);
         // The window cleared the text when it was queued: the refusal is kept for it, with the text, to show and to give back.
         expect(manager.snapshot(id).refused).toEqual([{ at: expect.any(Number), id: expect.any(Number), text: "second" }]);
+    });
+
+    it("keeps words added to a turn for the window when they were handed back, queued behind a running turn and then refused", async () => {
+        const id = await start();
+
+        manager.send(id, "slow turn");
+        await manager.steerRemote(id, "go left instead", "turn-gone");
+        expect(manager.snapshot(id).queued).toHaveLength(1);
+
+        answer = "held";
+
+        await expect.poll(() => logged.some((line) => line.includes("a queued prompt was not sent")), { timeout: 8000 }).toBe(true);
+        await expect.poll(() => manager.snapshot(id).status, { timeout: 8000 }).toBe("idle");
+
+        expect(manager.snapshot(id).refused?.map((entry) => entry.text)).toEqual(["go left instead"]);
+    });
+
+    it("does not run words added to a turn that a Stop named after they were queued behind a later turn", async () => {
+        const id = await start();
+
+        manager.send(id, "slow turn");
+        await manager.steerRemote(id, "go left instead", "turn-gone");
+        expect(manager.snapshot(id).queued).toHaveLength(1);
+
+        manager.cancelTurn(id, "turn-gone");
+        await expect.poll(() => manager.snapshot(id).status, { timeout: 8000 }).toBe("idle");
+
+        expect(manager.snapshot(id).turns.map((turn) => turn.user)).toEqual(["slow turn"]);
+        expect(manager.snapshot(id).refused ?? []).toEqual([]);
     });
 
     it("keeps each refused prompt for the window, in order, until the session is forgotten", async () => {

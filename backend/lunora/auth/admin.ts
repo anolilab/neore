@@ -441,8 +441,8 @@ export const getDashboardStats = adminQuery
 
             ctx.db.user.count({ isAnonymous: true }),
 
-            // Banned users (active bans only)
-            ctx.db.user.count({ AND: [{ banned: true }, { OR: [{ banExpires: { isNull: true } }, { banExpires: { gt: now } }] }] }),
+            // Banned users: the suspensions that still stand, by the rule of `organization-security/suspension.ts#isSuspended`
+            ctx.db.user.count({ AND: [{ banned: true }, { OR: [{ banExpires: { isNull: true } }, { banExpires: { gte: now } }] }] }),
 
             // Rows, not a count: each one is bucketed by signup day below. Bounded by
             // the seven-day window rather than by the limit in practice.
@@ -683,13 +683,14 @@ export const banUser = adminMutation
         });
 
         // The ban above already refuses the account everywhere. What it still holds ends in jobs of their own: the gateway tokens first, and with
-        // the shard's tick armed, which revokes them should that job be lost; then the replies and the sign-ins.
+        // the shard's tick armed, which revokes them should that job be lost; then the replies, and the sign-ins.
         await noteShardDueOrRetry(ctx, ctx.now, input.userId);
 
-        // Each is sent whatever happens to the other; one that was not is told, so that the administrator can try again.
+        // Each is sent whatever happens to the others; one that was not is told, so that the administrator can try again.
         const sends = await Promise.allSettled([
             enqueueJob(internal.acp.gateway_token_eligibility.revokeTokensOfClosedAccount, {}, { shardKey: input.userId }),
             enqueueJob(internal.chat.pause_scope.stopSuspendedAccount, { userId: input.userId }, { shardKey: input.userId }),
+            enqueueJob(internal.auth.account_access.endSignInsOfSuspendedAccount, { userId: input.userId }, { shardKey: input.userId }),
         ]);
         const refused = sends.find((send) => send.status === "rejected");
 

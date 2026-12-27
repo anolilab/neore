@@ -1090,16 +1090,10 @@ export const spendHostBudget = internalMutation
         return spent.ok;
     });
 
-/** The shard tick (`lib/shard-housekeeping.ts#runShardTick`): reap silent host streams, then re-arm for the next. */
+/** The shard tick (`lib/shard-housekeeping.ts#runShardTick`): reaps the host streams whose computer went silent, and says when the next one expires, for the tick to arm. */
 export const reapHostStreams = internalMutation
     .input({})
-    .output(v.null())
+    .output(v.object({ nextWakeAt: v.optional(v.number()) }))
     .mutation(async ({ ctx }) => {
-        const next = await reapExpiredHostStreams(ctx, ctx.now);
-
-        if (next !== undefined) {
-            await noteShardDue(ctx, next);
-        }
-
-        return null;
+        return { nextWakeAt: await reapExpiredHostStreams(ctx, ctx.now) };
     });
