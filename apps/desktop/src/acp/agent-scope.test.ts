@@ -58,6 +58,7 @@ describe("finding out whether agents can have scopes", () => {
         expect(unitOf(first?.options ?? [])).not.toBe(unitOf(second?.options ?? []));
         // An `app-` name would make the core leave the agent's processes running as a program of the person's.
         expect(unitOf(first?.options ?? [])).toMatch(UNIT_NAME);
+        expect(first?.unit).toBe(unitOf(first?.options ?? []));
         expect(first?.eventsFile).toBe(`/sys/fs/cgroup${GROUP}/${unitOf(first?.options ?? [])}/memory.events`);
         expect(linux.warn).not.toHaveBeenCalled();
     });
@@ -91,7 +92,7 @@ describe("finding out whether agents can have scopes", () => {
 
     it("probes once, and has nothing until the answer is there", async () => {
         const scopes = (): AgentScope => {
-            return { bus: {}, command: "/usr/bin/systemd-run", eventsFile: "/e", options: [] };
+            return { bus: {}, command: "/usr/bin/systemd-run", eventsFile: "/e", options: [], unit: "u.scope" };
         };
         const probe = vi.fn(async () => scopes);
         const cached = onceProbed(probe);
@@ -107,7 +108,7 @@ describe("finding out whether agents can have scopes", () => {
 });
 
 describe("a start inside a scope", () => {
-    const scope: AgentScope = { bus: { XDG_RUNTIME_DIR: "/run/user/1000" }, command: "/usr/bin/systemd-run", eventsFile: "/e", options: ["--user", "--scope"] };
+    const scope: AgentScope = { bus: { XDG_RUNTIME_DIR: "/run/user/1000" }, command: "/usr/bin/systemd-run", eventsFile: "/e", options: ["--user", "--scope"], unit: "u.scope" };
     const launch = { args: ["-c", "script", "sh", "agent"], command: "/bin/sh", env: { PATH: "/bin" }, lifeline: true, lowerAfterSpawn: { nice: false, oomScoreAdj: false } };
 
     it("runs systemd-run, then a sh that takes away what the wrapper added, then the launch unchanged", () => {

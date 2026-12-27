@@ -874,7 +874,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         const gatewayTokens = requireGateway(core);
 
         // The core decides what may start: it refuses an unregistered agent and a folder that is not allowed.
-        const spawnMarked = agentSpawner(loadAgentRuns());
+        const spawnMarked = agentSpawner(loadAgentRuns(), agentScopes.current);
 
         state.acp ??= new AcpManager({
             appVersion: app.getVersion(),
@@ -1159,7 +1159,8 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             runs: { begin: beginRun, cancel: (id) => cloneRuns.cancel(id), end: (id) => cloneRuns.end(id) },
             // No kept `sudo` password: the script is the repository's, not an agent the person is watching.
             // Made at a run, not now: the approvals are read and dropped without the native module.
-            spawn: (plan, key) => agentSpawner(loadAgentRuns())(plan, key),
+            // In a memory scope as an agent is: a build the script runs ends alone when it runs out.
+            spawn: (plan, key) => agentSpawner(loadAgentRuns(), agentScopes.current)(plan, key),
         });
 
         return state.setup;

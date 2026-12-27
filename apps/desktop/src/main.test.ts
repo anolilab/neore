@@ -91,6 +91,11 @@ interface Fake {
     windows: FakeWindow[];
 }
 
+/** No unit test asks the machine's systemd for scopes. */
+vi.mock("./acp/agent-scope", () => {
+    return { agentScopes: { current: () => undefined, start: async () => {} } };
+});
+
 vi.mock("electron", () => {
     const fakeElectron: Fake = {
         accentChangedListeners: [],

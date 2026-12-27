@@ -3,9 +3,10 @@
  * is otherwise unchanged is tried against the real one, and skipped where this machine gives no scopes.
  */
 import { execFileSync, spawn } from "node:child_process";
-import { chmodSync, mkdtempSync, readFileSync, readlinkSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdtempSync, readFileSync, readlinkSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
@@ -16,6 +17,8 @@ import { agentLaunch, createSpawner, LIFELINE_FD, unixGroup } from "./process";
 import type { SpawnPlan } from "./types";
 
 const UNIT_NAME = /^neore-agent-[0-9a-f]{16}\.scope$/u;
+
+const NO_KILL = /^oom_kill 0$/mu;
 
 const planFor = (script: string, args: string[] = [], env: Record<string, string> = {}): SpawnPlan => {
     return {
@@ -69,7 +72,7 @@ describe.skipIf(process.platform === "win32")("how the end of an agent in a scop
 
         writeFileSync(eventsFile, `oom 1\noom_kill ${String(oomKills)}\n`);
 
-        const scope: AgentScope = { bus: {}, command: path.join(directory, "systemd-run"), eventsFile, options: [] };
+        const scope: AgentScope = { bus: {}, command: path.join(directory, "systemd-run"), eventsFile, options: [], unit: "stand-in.scope" };
         const agent = createSpawner(unixGroup, undefined, () => () => scope)(planFor(script), "agent");
 
         agents.push(agent);
@@ -174,6 +177,61 @@ describe.skipIf(scopes === undefined)("an agent in a real systemd scope", () => 
         );
     });
 
+    it("counts the scope's own kills, and ends what the agent started in the background", async () => {
+        const made: AgentScope[] = [];
+        const spawner = createSpawner(unixGroup, undefined, () => () => {
+            made.push(next());
+
+            return made.at(-1) as AgentScope;
+        });
+        const agent = spawner(planFor('sleep 30 & echo "$!"; wait'), "agent");
+
+        agents.push(agent);
+
+        const child = Number(await firstLine(agent.stdout));
+
+        // Read, not guessed: a wrong path would read as "no kill" everywhere else.
+        expect(readFileSync(made[0]?.eventsFile ?? "", "utf8")).toMatch(NO_KILL);
+        expect(readFileSync(`/proc/${String(child)}/cgroup`, "utf8")).toContain(made[0]?.unit);
+
+        await agent.stop();
+
+        await vi.waitFor(() => {
+            expect(existsSync(`/proc/${String(child)}`)).toBe(false);
+        });
+    });
+
+    it("leaves no unit behind for an agent ended while its scope was being made", async () => {
+        const units: string[] = [];
+        const spawner = createSpawner(unixGroup, undefined, () => () => {
+            const scope = next();
+
+            units.push(scope.unit);
+
+            return scope;
+        });
+
+        // The kill has to land while `systemd-run` registers the unit, a few milliseconds after the start; several tries at several delays.
+        await Promise.all(
+            [0, 3, 5, 5, 8, 8, 10, 12, 12, 15].map(async (wait) => {
+                const agent = spawner(planFor("exec sleep 30"), "agent");
+
+                await delay(wait);
+                agent.killNow();
+                await agent.exited;
+            }),
+        );
+
+        await vi.waitFor(
+            () => {
+                const left = execFileSync("/usr/bin/systemctl", ["--user", "list-units", "--all", "--plain", "--no-legend", ...units], { encoding: "utf8" });
+
+                expect(left.trim()).toBe("");
+            },
+            { interval: 500, timeout: 10_000 },
+        );
+    }, 20_000);
+
     it.each([
         ["no bus variables", {}],
         ["its own bus variables", { DBUS_SESSION_BUS_ADDRESS: "unix:path=/nowhere", XDG_RUNTIME_DIR: "/nowhere" }],
@@ -185,8 +243,10 @@ describe.skipIf(scopes === undefined)("an agent in a real systemd scope", () => 
         const environment = async ({ agent }: { agent: AgentProcess }): Promise<string[]> => {
             const pid = agent.pid as number;
 
+            // Read a moment after the exec, the environment can still be empty.
             await vi.waitFor(() => {
                 expect(readFileSync(`/proc/${String(pid)}/comm`, "utf8").trim()).toBe("sleep");
+                expect(environmentOf(pid)).not.toEqual([]);
             });
 
             return environmentOf(pid);

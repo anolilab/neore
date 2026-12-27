@@ -17,7 +17,11 @@ import type { AgentLaunch } from "./process";
 
 /** Fixed places, never a `PATH`: a plan's `PATH` is partly the person's and partly the folder's. */
 const SYSTEMD_RUN_PATHS = ["/usr/bin/systemd-run", "/bin/systemd-run"];
+const SYSTEMCTL_PATHS = ["/usr/bin/systemctl", "/bin/systemctl"];
 const SH_PATH = "/bin/sh";
+
+/** How long after an agent is gone its scope is looked at: a unit can be registered after the process that asked for it has died. */
+const SWEEP_AFTER_MS = 1500;
 
 /** The slice of every agent's scope. Under `app.slice`, which is what `systemd-oomd` watches, so it can pick one agent there. */
 export const AGENT_SLICE = "app-neore-agents.slice";
@@ -52,6 +56,8 @@ export interface AgentScope {
     readonly eventsFile: string;
     /** `systemd-run`'s options, up to the `--` before the command. */
     readonly options: string[];
+    /** The scope's unit, by its name. */
+    readonly unit: string;
 }
 
 /** A new scope for each start. */
@@ -121,6 +127,35 @@ export const hasOomKill = (eventsFile: string): boolean => {
     }
 };
 
+const EMPTY = /^populated 0$/mu;
+
+/**
+ * Removes the scope of an agent that is gone, if it stands empty: an agent stopped while `systemd-run` was still registering leaves a unit
+ * that systemd never sees become empty, and keeps until the person logs out. A scope with anything in it is left alone (a shared daemon the
+ * agent started lives on there). Best effort, and not waited for.
+ */
+export const sweepScope = (scope: AgentScope): void => {
+    const state = path.join(path.dirname(scope.eventsFile), "cgroup.events");
+    const timer = setTimeout(() => {
+        try {
+            if (!EMPTY.test(readFileSync(state, "utf8"))) {
+                return;
+            }
+        } catch {
+            // Gone, as it should be.
+            return;
+        }
+
+        const systemctl = SYSTEMCTL_PATHS.find((file) => existsSync(file));
+
+        if (systemctl !== undefined) {
+            execFile(systemctl, ["--user", "stop", scope.unit], { env: scope.bus, timeout: PROBE_TIMEOUT_MS }, () => {});
+        }
+    }, SWEEP_AFTER_MS);
+
+    timer.unref();
+};
+
 /** What the probe looks at and runs; a test replaces it. */
 export interface ProbeHost {
     readonly env: NodeJS.ProcessEnv;
@@ -183,7 +218,7 @@ export const probeAgentScopes = async (host: ProbeHost = nodeProbeHost()): Promi
         return () => {
             const next = newUnit();
 
-            return { bus, command, eventsFile: path.posix.join(slice, next, "memory.events"), options: scopeOptions(next) };
+            return { bus, command, eventsFile: path.posix.join(slice, next, "memory.events"), options: scopeOptions(next), unit: next };
         };
     } catch (error) {
         host.warn(`[neore-desktop] agents start without a memory scope of their own: ${(error as Error).message.trim()}`);

@@ -27,7 +27,7 @@ import { setTimeout as delay } from "node:timers/promises";
 
 import { requireSupported } from "./agent-platform";
 import type { AgentScopes } from "./agent-scope";
-import { agentScopes, hasOomKill, scopedLaunch } from "./agent-scope";
+import { hasOomKill, scopedLaunch, sweepScope } from "./agent-scope";
 import type { GatewayGrant } from "./gateway-token";
 import type { SpawnPlan } from "./types";
 
@@ -559,6 +559,10 @@ export const createSpawner = (tree: TreeControl, runs?: AgentRuns, scopes?: () =
         const exited: Exited = (async () => {
             const end = await gone;
 
+            if (scope !== undefined) {
+                sweepScope(scope);
+            }
+
             if (run !== undefined) {
                 try {
                     await runs?.end(run.mark);
@@ -612,11 +616,7 @@ export const createSpawner = (tree: TreeControl, runs?: AgentRuns, scopes?: () =
         };
     };
 
-/** The spawner of this platform. */
-export const agentSpawner = (runs?: AgentRuns): Spawner => {
-    void agentScopes.start();
-
-    return createSpawner(platformTree(), runs, agentScopes.current);
-};
+/** The spawner of this platform. The app passes `scopes` (`agentScopes.current`); without it an agent gets none. */
+export const agentSpawner = (runs?: AgentRuns, scopes?: () => AgentScopes | undefined): Spawner => createSpawner(platformTree(), runs, scopes);
 
 export const spawnAgent: Spawner = (plan, agentKey) => agentSpawner()(plan, agentKey);

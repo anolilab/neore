@@ -45,10 +45,21 @@ With `OOMPolicy=continue` the unit's `Result` stays `success` after a kernel kil
 kill counted, and not by the app, ends its session and running turn with a fixed sentence (`session.ts#OUT_OF_MEMORY`).
 
 Not told as such: a kill by `systemd-oomd` (it takes the whole scope and counts nothing there), and an agent whose launcher turns its
-child's death into another exit code.
+child's death into another exit code. Told wrongly: an agent killed by something else after the kernel had already killed another process
+of its scope. With no turn running, the chat learns only that the agent ended; the sentence shows in the device window.
+
+## Which starts get a scope
+
+The device module passes the scopes to its spawner: coding agents, and a new worktree's setup script, whose build is as able to fill the
+machine. `agentSpawner` gives none by itself, so the eval, the checkpoint collector and tests start plain unless they ask.
+
+## The end of a scope
+
+A scope goes when its last process does. One case does not: a stop that arrives while `systemd-run` is still registering (the first few
+milliseconds) leaves a unit that systemd never sees become empty. `sweepScope` stops it a moment after the agent is gone, only while it
+says `populated 0`: a scope with anything in it (a shared daemon the agent started) is left alone. A sweep that the app's quit cuts off
+leaves an empty unit until the person logs out.
 
 ## Limits
 
 - Commands a coding agent asks the **app** to run (ACP `terminal/*`, `terminals.ts`) are the app's children and stay in its cgroup.
-- A stop that arrives while `systemd-run` is still registering (the first few milliseconds) can leave an empty scope listed as running until
-  the person logs out. It holds no process and no memory.
