@@ -6,8 +6,8 @@ import { Button } from "@neore/ui/components/button";
 import { DialogAction } from "@neore/ui/components/dialog-action";
 import { Input } from "@neore/ui/components/input";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogPanel, DialogTitle } from "@neore/ui/components/responsive-dialog";
+import { CaretRightIcon, CircleNotchIcon, FolderIcon, HardDrivesIcon, MonitorIcon } from "@phosphor-icons/react";
 import { useMutation } from "@tanstack/react-query";
-import { ChevronRight, Folder, Loader2, Monitor, Server } from "lucide-react";
 import type { KeyboardEvent } from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
 
@@ -539,7 +539,7 @@ const AddProjectContent = ({ onAddingChange, onClose, onCreateNew, pairedHosts, 
                     <>
                         {machines === null && getAddProjectBridge() !== undefined && error === "" && (
                             <p className="text-muted-foreground flex items-center gap-2 text-sm" role="status">
-                                <Loader2 aria-hidden="true" className="size-4 animate-spin" />
+                                <CircleNotchIcon aria-hidden="true" className="size-4 animate-spin" />
                                 {t`Looking for machines…`}
                             </p>
                         )}
@@ -548,7 +548,7 @@ const AddProjectContent = ({ onAddingChange, onClose, onCreateNew, pairedHosts, 
                                 {machines.map((row) => {
                                     const state = machineRowState(row);
                                     const key = row.sshAlias ?? row.id ?? row.name;
-                                    const Icon = row.kind === "server" ? Server : Monitor;
+                                    const Icon = row.kind === "server" ? HardDrivesIcon : MonitorIcon;
                                     const reason = state.kind === "disabled" ? state.reason : "";
 
                                     return (
@@ -573,9 +573,9 @@ const AddProjectContent = ({ onAddingChange, onClose, onCreateNew, pairedHosts, 
                                                     )}
                                                 </span>
                                                 {pairingHost !== null && pairingHost === row.sshAlias ? (
-                                                    <Loader2 aria-hidden="true" className="size-4 shrink-0 animate-spin" />
+                                                    <CircleNotchIcon aria-hidden="true" className="size-4 shrink-0 animate-spin" />
                                                 ) : (
-                                                    <ChevronRight aria-hidden="true" className="text-muted-foreground size-4 shrink-0" />
+                                                    <CaretRightIcon aria-hidden="true" className="text-muted-foreground size-4 shrink-0" />
                                                 )}
                                             </button>
                                         </li>
@@ -637,7 +637,7 @@ const AddProjectContent = ({ onAddingChange, onClose, onCreateNew, pairedHosts, 
                                         onKeyDown={moveFocus}
                                         type="button"
                                     >
-                                        <Folder aria-hidden="true" className="text-muted-foreground size-4 shrink-0" />
+                                        <FolderIcon aria-hidden="true" className="text-muted-foreground size-4 shrink-0" />
                                         <span>..</span>
                                     </button>
                                 </li>
@@ -654,7 +654,7 @@ const AddProjectContent = ({ onAddingChange, onClose, onCreateNew, pairedHosts, 
                                         onKeyDown={moveFocus}
                                         type="button"
                                     >
-                                        <Folder aria-hidden="true" className="text-muted-foreground size-4 shrink-0" />
+                                        <FolderIcon aria-hidden="true" className="text-muted-foreground size-4 shrink-0" />
                                         <span className="truncate">{entry.name}</span>
                                     </button>
                                 </li>

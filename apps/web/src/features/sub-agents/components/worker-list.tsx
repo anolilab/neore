@@ -12,9 +12,9 @@ import { useUnlockProof } from "@neore/client-runtime";
 import { Badge } from "@neore/ui/components/badge";
 import { Button } from "@neore/ui/components/button";
 import ConfirmDialog from "@neore/ui/components/confirm-dialog";
+import { ArchiveIcon, RobotIcon, SquareIcon } from "@phosphor-icons/react";
 import { skipToken, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { ArchiveIcon, Bot, SquareIcon } from "lucide-react";
 import type { FC } from "react";
 import { useEffect, useRef, useState } from "react";
 
@@ -120,7 +120,7 @@ const WorkerList: FC<{ className?: string; threadId: string | undefined }> = ({ 
             <ul className="flex flex-col gap-1">
                 {workers.map((worker) => (
                     <li className="flex items-center gap-2 rounded-md border px-3 py-2 text-sm" key={worker.workerId}>
-                        <Bot aria-hidden="true" className="text-muted-foreground size-4 shrink-0" />
+                        <RobotIcon aria-hidden="true" className="text-muted-foreground size-4 shrink-0" />
                         <Link
                             className="min-w-0 flex-1 truncate underline-offset-4 hover:underline"
                             data-worker-link={worker.workerId}

@@ -2,7 +2,7 @@
 
 import { useLingui } from "@lingui/react/macro";
 import { Button } from "@neore/ui/components/button";
-import { QuoteIcon } from "lucide-react";
+import { QuotesIcon } from "@phosphor-icons/react";
 import type { FC } from "react";
 import { useState } from "react";
 
@@ -36,7 +36,7 @@ const QuotePlanButton: FC<{ plan: string }> = ({ plan }) => {
                 {quoted === plan ? t`Quoted in composer` : ""}
             </span>
             <Button className="gap-1.5 pointer-coarse:min-h-11" onClick={quote} size="sm" type="button" variant="ghost">
-                <QuoteIcon aria-hidden="true" className="size-3" />
+                <QuotesIcon aria-hidden="true" className="size-3" />
                 {t`Quote plan`}
             </Button>
         </span>

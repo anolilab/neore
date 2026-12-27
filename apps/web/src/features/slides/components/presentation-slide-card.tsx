@@ -9,7 +9,7 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import { Badge } from "@neore/ui/components/badge";
 import { Button } from "@neore/ui/components/button";
-import { Maximize2, Presentation } from "lucide-react";
+import { ArrowsOutSimpleIcon, PresentationIcon } from "@phosphor-icons/react";
 import { useEffect, useMemo, useState } from "react";
 
 import { createSlideHtml, SLIDE_HEIGHT, SLIDE_WIDTH } from "../lib/slide-html-template";
@@ -97,7 +97,7 @@ const PresentationSlideCard = ({
                 </div>
                 <div className="bg-muted/30 flex h-48 items-center justify-center">
                     <div className="text-center">
-                        <Presentation className="mx-auto mb-4 h-12 w-12 text-zinc-400" />
+                        <PresentationIcon className="mx-auto mb-4 h-12 w-12 text-zinc-400" />
                         <p className="text-sm text-zinc-500 dark:text-zinc-400">
                             <Trans>No slide content to preview</Trans>
                         </p>
@@ -128,7 +128,7 @@ const PresentationSlideCard = ({
                         title={t`Open in full screen`}
                         variant="ghost"
                     >
-                        <Maximize2 className="h-4 w-4" />
+                        <ArrowsOutSimpleIcon className="h-4 w-4" />
                     </Button>
                 )}
             </div>

@@ -10,9 +10,9 @@ import { DialogAction } from "@neore/ui/components/dialog-action";
 import { Input } from "@neore/ui/components/input";
 import { Label } from "@neore/ui/components/label";
 import cn from "@neore/ui/utils/cn";
+import { GitPullRequestIcon } from "@phosphor-icons/react";
 import { skipToken, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { GitPullRequestArrow, GitPullRequestCreate } from "lucide-react";
 import type { ReactNode, RefObject } from "react";
 import { useEffect, useId, useRef, useState } from "react";
 
@@ -88,7 +88,7 @@ const LinkedPullRequest = ({ link, onFocusLost, readStatus, threadId }: LinkedPu
                 search={{ number: link.number, repository: link.repository }}
                 to="/develop"
             >
-                <GitPullRequestArrow aria-hidden className="size-3" />
+                <GitPullRequestIcon aria-hidden className="size-3" />
                 <span>
                     {link.repository}#{link.number}
                 </span>
@@ -382,7 +382,7 @@ const ThreadPullRequests = ({
                     title={compact ? t`Link ${requestNoun}` : undefined}
                     variant="ghost"
                 >
-                    {compact && <GitPullRequestCreate aria-hidden="true" className="size-4" />}
+                    {compact && <GitPullRequestIcon aria-hidden="true" className="size-4" />}
                     <span className={cn(compact && "sr-only")}>{t`Link ${requestNoun}`}</span>
                 </Button>
             )}

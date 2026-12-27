@@ -8,8 +8,8 @@ import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from "
 import { Kbd } from "@neore/ui/components/kbd";
 import { Skeleton } from "@neore/ui/components/skeleton";
 import cn from "@neore/ui/utils/cn";
+import { ArrowsClockwiseIcon, ChatCircleIcon, GitPullRequestIcon } from "@phosphor-icons/react";
 import { Link } from "@tanstack/react-router";
-import { GitPullRequest, MessageSquare, RefreshCw } from "lucide-react";
 import { useState } from "react";
 
 import { formatWhen } from "../lib/format";
@@ -62,14 +62,14 @@ const IssueRow = ({
                         <span className="tabular-nums @[52rem]:hidden">#{issue.number}</span>
                         {issue.openPullRequests > 0 && (
                             <span className="inline-flex items-center gap-1">
-                                <GitPullRequest aria-hidden className="size-3" />
+                                <GitPullRequestIcon aria-hidden className="size-3" />
                                 {t`In progress`}
                             </span>
                         )}
                         {issue.assignees.length > 0 && <span className="max-w-48 truncate">{t`Assigned to ${issue.assignees.join(", ")}`}</span>}
                         {issue.commentCount > 0 && (
                             <span className="inline-flex items-center gap-1 tabular-nums">
-                                <MessageSquare aria-hidden className="size-3" />
+                                <ChatCircleIcon aria-hidden className="size-3" />
                                 <span aria-hidden>{issue.commentCount}</span>
                                 <span className="sr-only">
                                     <Plural one="# comment" other="# comments" value={issue.commentCount} />
@@ -196,7 +196,7 @@ const IssueList = ({
                     size="icon-sm"
                     variant="ghost"
                 >
-                    <RefreshCw aria-hidden />
+                    <ArrowsClockwiseIcon aria-hidden />
                 </Button>
             </div>
             {rows.length === 0 && !issues.isPlaceholderData && (

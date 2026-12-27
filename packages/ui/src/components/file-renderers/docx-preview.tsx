@@ -12,11 +12,11 @@
  */
 
 import { useLingui } from "@lingui/react/macro";
+import { DownloadSimpleIcon, FileTextIcon } from "@phosphor-icons/react";
 import cn from "@ui/utils/cn";
 import { assertOfficeZipWithinLimits } from "@ui/utils/office-zip-limits";
 import { saveOnClick } from "@ui/utils/save-from-url";
 import DOMPurify from "dompurify";
-import { Download, FileText } from "lucide-react";
 import type { FC } from "react";
 import { memo, useEffect, useState } from "react";
 
@@ -111,7 +111,7 @@ const DocxPreview: FC<DocxPreviewProps> = memo(({ className, filename, url }) =>
             {/* Header */}
             <div className="bg-muted/50 flex items-center justify-between border-b px-3 py-1.5">
                 <div className="flex items-center gap-2">
-                    <FileText aria-hidden="true" className="text-muted-foreground size-4" />
+                    <FileTextIcon aria-hidden="true" className="text-muted-foreground size-4" />
                     <span className="max-w-[200px] truncate text-xs font-medium">{filename || t`Document`}</span>
                 </div>
                 <a
@@ -123,7 +123,7 @@ const DocxPreview: FC<DocxPreviewProps> = memo(({ className, filename, url }) =>
                     rel="noopener noreferrer"
                     target="_blank"
                 >
-                    <Download aria-hidden="true" className="size-3.5" />
+                    <DownloadSimpleIcon aria-hidden="true" className="size-3.5" />
                 </a>
             </div>
 

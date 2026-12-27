@@ -3,7 +3,7 @@
 import { useLingui } from "@lingui/react/macro";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@neore/ui/components/dropdown-menu";
 import cn from "@neore/ui/utils/cn";
-import { ChevronDownIcon, FolderOpen } from "lucide-react";
+import { CaretDownIcon, FolderOpenIcon } from "@phosphor-icons/react";
 import type { FC } from "react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
@@ -62,7 +62,7 @@ const HostFolderChip: FC<HostFolderChipProps> = ({ deviceId, folderId, folderLab
     if (!capable || deviceId === undefined || folderId === undefined || targets.length === 0) {
         return (
             <ComposerChip>
-                <FolderOpen aria-hidden="true" className="size-3 shrink-0" />
+                <FolderOpenIcon aria-hidden="true" className="size-3 shrink-0" />
                 <span className="sr-only">{t`Folder`}</span>
                 <span className="truncate font-mono">{folderLabel}</span>
             </ComposerChip>
@@ -108,9 +108,9 @@ const HostFolderChip: FC<HostFolderChipProps> = ({ deviceId, folderId, folderLab
                         )}
                         type="button"
                     >
-                        <FolderOpen aria-hidden="true" className="size-3 shrink-0" />
+                        <FolderOpenIcon aria-hidden="true" className="size-3 shrink-0" />
                         <span className="truncate font-mono">{folderLabel}</span>
-                        <ChevronDownIcon aria-hidden="true" className="size-3 shrink-0 opacity-60" />
+                        <CaretDownIcon aria-hidden="true" className="size-3 shrink-0 opacity-60" />
                     </button>
                 }
             />

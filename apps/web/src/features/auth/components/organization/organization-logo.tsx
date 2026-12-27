@@ -4,8 +4,8 @@ import { useLingui } from "@lingui/react/macro";
 import { Avatar, AvatarFallback, AvatarImage } from "@neore/ui/components/avatar";
 import { Skeleton } from "@neore/ui/components/skeleton";
 import cn from "@neore/ui/utils/cn";
+import { BuildingIcon } from "@phosphor-icons/react";
 import type { Organization } from "better-auth/plugins/organization";
-import { BuildingIcon } from "lucide-react";
 import type { ComponentProps } from "react";
 
 export interface OrganizationLogoClassNames {

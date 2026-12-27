@@ -5,9 +5,9 @@ import { Button } from "@neore/ui/components/button";
 import { Card } from "@neore/ui/components/card";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@neore/ui/components/responsive-dropdown-menu";
 import cn from "@neore/ui/utils/cn";
+import { DotsThreeIcon, UserGearIcon, UserMinusIcon } from "@phosphor-icons/react";
 import type { User } from "better-auth";
 import type { Member } from "better-auth/plugins/organization";
-import { EllipsisIcon, UserCogIcon, UserXIcon } from "lucide-react";
 import { useState } from "react";
 
 import type { SettingsCardClassNames } from "@/components/settings/settings-card";
@@ -62,7 +62,7 @@ const MemberCell = ({ className, classNames, hideActions, member }: MemberCellPr
                                     type="button"
                                     variant="outline"
                                 >
-                                    <EllipsisIcon className={classNames?.icon} />
+                                    <DotsThreeIcon className={classNames?.icon} />
                                 </Button>
                             }
                         />
@@ -73,7 +73,7 @@ const MemberCell = ({ className, classNames, hideActions, member }: MemberCellPr
                                     setUpdateRoleDialogOpen(true);
                                 }}
                             >
-                                <UserCogIcon className={classNames?.icon} />
+                                <UserGearIcon className={classNames?.icon} />
                                 {t`Update Role`}
                             </DropdownMenuItem>
 
@@ -83,7 +83,7 @@ const MemberCell = ({ className, classNames, hideActions, member }: MemberCellPr
                                 }}
                                 variant="destructive"
                             >
-                                <UserXIcon className={classNames?.icon} />
+                                <UserMinusIcon className={classNames?.icon} />
                                 {t`Remove Member`}
                             </DropdownMenuItem>
                         </DropdownMenuContent>

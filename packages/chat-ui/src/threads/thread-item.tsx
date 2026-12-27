@@ -1,5 +1,5 @@
 import { useLingui } from "@lingui/react/macro";
-import { Hash, Pin, Trash2 } from "lucide-react";
+import { HashIcon, PushPinIcon, TrashIcon } from "@phosphor-icons/react";
 import { useState } from "react";
 
 import type { Thread } from "../types/thread";
@@ -26,7 +26,7 @@ const SourceBadge = ({ source }: { source: string }) => {
 
     return (
         <span className="bg-muted text-muted-foreground inline-flex shrink-0 items-center gap-0.5 rounded px-1 py-0.5 text-[10px] leading-none font-medium">
-            <Hash aria-hidden="true" className="size-2.5" />
+            <HashIcon aria-hidden="true" className="size-2.5" />
             {label}
         </span>
     );
@@ -80,7 +80,7 @@ const ThreadItem = ({ isSelected = false, onArchive, onDelete, onPin, onSelect, 
                             }}
                             type="button"
                         >
-                            <Pin aria-hidden="true" className="size-3.5" />
+                            <PushPinIcon aria-hidden="true" className="size-3.5" />
                         </button>
                     )}
                     {onArchive && (
@@ -113,7 +113,7 @@ const ThreadItem = ({ isSelected = false, onArchive, onDelete, onPin, onSelect, 
                             }}
                             type="button"
                         >
-                            <Trash2 aria-hidden="true" className="size-3.5" />
+                            <TrashIcon aria-hidden="true" className="size-3.5" />
                         </button>
                     )}
                 </div>

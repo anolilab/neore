@@ -18,7 +18,22 @@ import {
     CommandPanel,
 } from "@neore/ui/components/command";
 import cn from "@neore/ui/utils/cn";
-import { ArrowDown, ArrowUp, CheckIcon, CheckSquare2, EyeOff, Image, Info, Layers2, Lock, Mic, Square, Star, Type, Video } from "lucide-react";
+import {
+    ArrowDownIcon,
+    ArrowUpIcon,
+    CheckIcon,
+    CheckSquareIcon,
+    EyeSlashIcon,
+    ImageIcon,
+    InfoIcon,
+    LockIcon,
+    MicrophoneIcon,
+    SquareIcon,
+    StackIcon,
+    StarIcon,
+    TextTIcon,
+    VideoCameraIcon,
+} from "@phosphor-icons/react";
 import type { FC, ReactNode } from "react";
 import React, { memo, useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -426,7 +441,7 @@ const ModelItemActions = memo<{
                 tabIndex={-1}
                 type="button"
             >
-                <Star className={cn("size-3.5", isFavorite && "fill-current")} />
+                <StarIcon className="size-3.5" weight={isFavorite ? "fill" : "regular"} />
             </button>
             {onMove ? (
                 <>
@@ -440,7 +455,7 @@ const ModelItemActions = memo<{
                         tabIndex={-1}
                         type="button"
                     >
-                        <ArrowUp aria-hidden="true" className="size-3.5" />
+                        <ArrowUpIcon aria-hidden="true" className="size-3.5" />
                     </button>
                     <button
                         aria-label={t`Move ${label} down in starred`}
@@ -452,7 +467,7 @@ const ModelItemActions = memo<{
                         tabIndex={-1}
                         type="button"
                     >
-                        <ArrowDown aria-hidden="true" className="size-3.5" />
+                        <ArrowDownIcon aria-hidden="true" className="size-3.5" />
                     </button>
                 </>
             ) : null}
@@ -468,7 +483,7 @@ const ModelItemActions = memo<{
                 tabIndex={-1}
                 type="button"
             >
-                <Info className="size-3.5" />
+                <InfoIcon className="size-3.5" />
             </button>
         </div>
     );
@@ -539,11 +554,11 @@ const ModelRow = memo<{
         let parallelIndicator: ReactNode;
 
         if (isTypeMismatch) {
-            parallelIndicator = <Lock className="text-muted-foreground size-4" />;
+            parallelIndicator = <LockIcon className="text-muted-foreground size-4" />;
         } else if (isParallelSelected) {
-            parallelIndicator = <CheckSquare2 className="text-primary-text size-4" />;
+            parallelIndicator = <CheckSquareIcon className="text-primary-text size-4" />;
         } else {
-            parallelIndicator = <Square className={cn("size-4", isDisabled ? "text-muted-foreground/20" : "text-muted-foreground")} />;
+            parallelIndicator = <SquareIcon className={cn("size-4", isDisabled ? "text-muted-foreground/20" : "text-muted-foreground")} />;
         }
 
         return (
@@ -574,7 +589,7 @@ const ModelRow = memo<{
                     {/* Anonymous lock icon */}
                     {isLockedForAnonymous ? (
                         <span className="mr-2 flex shrink-0 items-center justify-center">
-                            <Lock className="text-muted-foreground size-4" />
+                            <LockIcon className="text-muted-foreground size-4" />
                         </span>
                     ) : null}
 
@@ -695,7 +710,7 @@ const MAX_PARALLEL = 6;
 
 // Stable icon for the "All providers" sidebar button. Module-level rather than a
 // `useMemo` with an empty dependency array, which is not a stability guarantee.
-const ALL_PROVIDERS_ICON = <Layers2 className="size-3.5" />;
+const ALL_PROVIDERS_ICON = <StackIcon className="size-3.5" />;
 
 // Module-level so the default never mints a new array identity per render.
 const NO_FAVORITES: string[] = [];
@@ -1161,7 +1176,7 @@ const ModelPicker: FC<ModelPickerProps> = ({
                 <Command filter={() => true} items={filteredGroupedItems} onValueChange={setSearchQuery} value={searchQuery}>
                     {isAnonymous && (
                         <div className="flex items-center gap-2.5 border-b bg-amber-50 px-3 py-2.5 dark:bg-amber-950/20">
-                            <Lock className="size-3.5 shrink-0 text-amber-600 dark:text-amber-400" />
+                            <LockIcon className="size-3.5 shrink-0 text-amber-600 dark:text-amber-400" />
                             <p className="text-[12px] leading-snug text-amber-700 dark:text-amber-300">
                                 {t`Guest accounts use free models only.`}{" "}
                                 {canSignUp ? (
@@ -1195,7 +1210,10 @@ const ModelPicker: FC<ModelPickerProps> = ({
                                 onClick={() => handleTabChange("starred")}
                                 type="button"
                             >
-                                <Star className={cn("size-3", activeTab === "starred" ? "fill-amber-400 text-amber-400" : "opacity-50")} />
+                                <StarIcon
+                                    className={cn("size-3", activeTab === "starred" ? "text-amber-400" : "opacity-50")}
+                                    weight={activeTab === "starred" ? "fill" : "regular"}
+                                />
                                 {t`Starred`}
                             </button>
                             <button
@@ -1208,7 +1226,7 @@ const ModelPicker: FC<ModelPickerProps> = ({
                                 onClick={() => handleTabChange("all")}
                                 type="button"
                             >
-                                <Layers2 className={cn("size-3", activeTab === "all" ? "opacity-80" : "opacity-40")} />
+                                <StackIcon className={cn("size-3", activeTab === "all" ? "opacity-80" : "opacity-40")} />
                                 {t`All models`}
                             </button>
                         </div>
@@ -1273,7 +1291,7 @@ const ModelPicker: FC<ModelPickerProps> = ({
                                     onClick={() => setModeFilter("text")}
                                     type="button"
                                 >
-                                    <Type className="size-3" />
+                                    <TextTIcon className="size-3" />
                                     {t`Text`}
                                 </button>
                                 <button
@@ -1286,7 +1304,7 @@ const ModelPicker: FC<ModelPickerProps> = ({
                                     onClick={() => setModeFilter("image")}
                                     type="button"
                                 >
-                                    <Image className="size-3" />
+                                    <ImageIcon className="size-3" />
                                     {t`Image`}
                                 </button>
                                 <button
@@ -1299,7 +1317,7 @@ const ModelPicker: FC<ModelPickerProps> = ({
                                     onClick={() => setModeFilter("video")}
                                     type="button"
                                 >
-                                    <Video className="size-3" />
+                                    <VideoCameraIcon className="size-3" />
                                     {t`Video`}
                                 </button>
                                 <button
@@ -1312,7 +1330,7 @@ const ModelPicker: FC<ModelPickerProps> = ({
                                     onClick={() => setModeFilter("speech-to-text")}
                                     type="button"
                                 >
-                                    <Mic className="size-3" />
+                                    <MicrophoneIcon className="size-3" />
                                     {t`Audio`}
                                 </button>
                             </>
@@ -1353,7 +1371,7 @@ const ModelPicker: FC<ModelPickerProps> = ({
                                                 onClick={() => handleHideCreator(slug, name)}
                                                 type="button"
                                             >
-                                                <EyeOff aria-hidden="true" className="size-3" />
+                                                <EyeSlashIcon aria-hidden="true" className="size-3" />
                                             </button>
                                         ) : null}
                                     </div>
@@ -1367,7 +1385,7 @@ const ModelPicker: FC<ModelPickerProps> = ({
                                 {isStarredEmpty ? (
                                     <div className="flex flex-1 flex-col items-center justify-center gap-3 px-6 py-10 text-center">
                                         <div className="border-border/30 flex size-10 items-center justify-center rounded-xl border">
-                                            <Star className="text-muted-foreground size-4" />
+                                            <StarIcon className="text-muted-foreground size-4" />
                                         </div>
                                         <div>
                                             <p className="text-foreground/80 text-sm font-medium">{t`No starred models`}</p>
@@ -1418,7 +1436,7 @@ const ModelPicker: FC<ModelPickerProps> = ({
                                 </span>
                                 {anchorMode ? (
                                     <span className="text-muted-foreground flex items-center gap-1 text-[10px]">
-                                        <Lock className="size-2.5" />
+                                        <LockIcon className="size-2.5" />
                                         {t`Locked to ${getModelModeName(anchorMode)} models`}
                                     </span>
                                 ) : null}

@@ -11,8 +11,8 @@ import type { Id } from "@neore/backend/dataModel";
 import type { ImageRendererProps } from "@neore/chat-ui/chat/message-content";
 import { DefaultImage } from "@neore/chat-ui/chat/message-content";
 import { Button } from "@neore/ui/components/button";
+import { PushPinIcon } from "@phosphor-icons/react";
 import { useMutation } from "@tanstack/react-query";
-import { PinIcon } from "lucide-react";
 import type { FC } from "react";
 import { memo } from "react";
 
@@ -80,7 +80,7 @@ const PinImageButton: FC<{ imageIndex: number; messageId: string; part: ImageRen
             title={t`Pin image`}
             variant="outline"
         >
-            <PinIcon aria-hidden="true" className="size-4" />
+            <PushPinIcon aria-hidden="true" className="size-4" />
         </Button>
     );
 };

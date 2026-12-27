@@ -11,7 +11,7 @@ import {
     DropdownMenuSeparator,
     DropdownMenuTrigger,
 } from "@neore/ui/components/dropdown-menu";
-import { ChevronsDownUp, Settings2, WrapText } from "lucide-react";
+import { ArrowsInLineVerticalIcon, ArrowUDownLeftIcon, SlidersHorizontalIcon } from "@phosphor-icons/react";
 
 import { useDiffViewStore } from "../lib/diff-view-store";
 
@@ -41,14 +41,14 @@ const DiffToolbar = ({
                 title={t`Wrap long lines`}
                 variant="outline"
             >
-                <WrapText aria-hidden />
+                <ArrowUDownLeftIcon aria-hidden />
             </Button>
             <Button aria-label={t`Collapse all files`} onClick={onCollapseAll} size="icon" title={t`Collapse all files`} variant="outline">
-                <ChevronsDownUp aria-hidden />
+                <ArrowsInLineVerticalIcon aria-hidden />
             </Button>
             <DropdownMenu>
                 <DropdownMenuTrigger render={<Button aria-label={t`View options`} size="icon" title={t`View options`} variant="outline" />}>
-                    <Settings2 aria-hidden />
+                    <SlidersHorizontalIcon aria-hidden />
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end" className="w-52">
                     <DropdownMenuCheckboxItem checked={sideBySide} onCheckedChange={setSideBySide}>

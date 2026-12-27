@@ -11,8 +11,8 @@ import { api } from "@neore/backend/api";
 import { LIVE_META_KEY } from "@neore/client-runtime";
 import cn from "@neore/ui/utils/cn";
 import { formatNumber } from "@neore/ui/utils/locale-format";
+import { GitMergeIcon, GitPullRequestIcon, LinkIcon, RadioButtonIcon, StarIcon } from "@phosphor-icons/react";
 import { useQuery } from "@tanstack/react-query";
-import { CircleDotIcon, GitMergeIcon, GitPullRequestIcon, LinkIcon, StarIcon } from "lucide-react";
 import type { FC } from "react";
 import { useEffect, useRef, useState } from "react";
 
@@ -88,7 +88,7 @@ const GithubStateIcon: FC<{ kind: string; state?: string }> = ({ kind, state }) 
     return kind === "github-pull" ? (
         <GitPullRequestIcon aria-hidden="true" className={cn("size-3.5 shrink-0", color)} />
     ) : (
-        <CircleDotIcon aria-hidden="true" className={cn("size-3.5 shrink-0", color)} />
+        <RadioButtonIcon aria-hidden="true" className={cn("size-3.5 shrink-0", color)} />
     );
 };
 

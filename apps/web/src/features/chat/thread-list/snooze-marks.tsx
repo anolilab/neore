@@ -1,7 +1,7 @@
 import { useLingui } from "@lingui/react/macro";
 import type { SnoozeColumns, SnoozeWake } from "@neore/client-runtime";
 import { isSnoozedWithoutEnd } from "@neore/client-runtime";
-import { AlarmClock, GitPullRequestArrow } from "lucide-react";
+import { AlarmIcon, GitPullRequestIcon } from "@phosphor-icons/react";
 
 import { useRequestWords } from "@/features/develop/lib/use-request-noun";
 
@@ -14,7 +14,7 @@ export const SnoozeLabel = ({ snoozedUntil, snoozePullRequestSince }: SnoozeColu
 
     return (
         <span className="inline-flex shrink-0 items-center gap-1">
-            <AlarmClock aria-hidden="true" className="size-3" />
+            <AlarmIcon aria-hidden="true" className="size-3" />
             {snoozePullRequestSince === undefined ? timed : t`Until its ${requestNoun} changes`}
         </span>
     );
@@ -41,7 +41,7 @@ export const SnoozeWakeMark = ({ number, reason, repository }: SnoozeWake) => {
 
     return (
         <span className="text-foreground inline-flex shrink-0 items-center gap-1" title={repository}>
-            <GitPullRequestArrow aria-hidden="true" className="size-3" />
+            <GitPullRequestIcon aria-hidden="true" className="size-3" />
             <span className="sr-only">{t`Back from its snooze.`} </span>
             {words[reason]}
         </span>

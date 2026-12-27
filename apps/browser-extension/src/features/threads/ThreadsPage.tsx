@@ -3,7 +3,7 @@ import { api } from "@neore/backend/api";
 import OrgSwitcher from "@neore/chat-ui/org-switcher/org-switcher";
 import ThreadList from "@neore/chat-ui/threads/thread-list";
 import type { Thread } from "@neore/chat-ui/types";
-import { ArrowLeftIcon } from "lucide-react";
+import { ArrowLeftIcon } from "@phosphor-icons/react";
 
 import { useSession } from "@/lib/session";
 

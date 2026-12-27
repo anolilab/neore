@@ -1,7 +1,7 @@
 import { useLingui } from "@lingui/react/macro";
 import { Button } from "@neore/ui/components/button";
 import cn from "@neore/ui/utils/cn";
-import { Building2Icon } from "lucide-react";
+import { BuildingsIcon } from "@phosphor-icons/react";
 
 import { useAuth } from "@/features/auth/lib/auth-ui-provider";
 import { authViewSearch, SSO_PATH } from "@/features/auth/lib/auth-view-paths";
@@ -30,7 +30,7 @@ const SsoButton = ({ classNames, isSubmitting, redirectTo }: SsoButtonProperties
             type="button"
             variant="outline"
         >
-            <Building2Icon />
+            <BuildingsIcon />
             {t`Sign in with your company`}
         </Button>
     );

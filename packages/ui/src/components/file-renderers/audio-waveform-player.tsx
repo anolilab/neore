@@ -12,9 +12,9 @@
  */
 
 import { useLingui } from "@lingui/react/macro";
+import { PauseIcon, PlayIcon } from "@phosphor-icons/react";
 import SaveFileButton from "@ui/components/save-file-button";
 import cn from "@ui/utils/cn";
-import { Pause, Play } from "lucide-react";
 import type { FC } from "react";
 import { memo, useCallback, useEffect, useRef, useState } from "react";
 import WaveSurfer from "wavesurfer.js";
@@ -112,7 +112,7 @@ const AudioWaveformPlayer: FC<AudioWaveformPlayerProps> = memo(({ className, dur
                 onClick={togglePlay}
                 type="button"
             >
-                {isPlaying ? <Pause aria-hidden="true" className="size-4" /> : <Play aria-hidden="true" className="ml-0.5 size-4" />}
+                {isPlaying ? <PauseIcon aria-hidden="true" className="size-4" /> : <PlayIcon aria-hidden="true" className="ml-0.5 size-4" />}
             </button>
 
             <div className="min-w-0 flex-1">

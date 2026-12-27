@@ -9,9 +9,9 @@ import type { Id } from "@neore/backend/dataModel";
 import { useUnlockProof } from "@neore/client-runtime";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@neore/ui/components/tooltip";
 import cn from "@neore/ui/utils/cn";
+import { CaretDownIcon, PlusIcon } from "@phosphor-icons/react";
 import { useQuery } from "@tanstack/react-query";
 import { clsx } from "clsx";
-import { ChevronDown, PlusIcon } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import type { FC } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -241,7 +241,7 @@ const ComposerFollowupSuggestions: FC = () => {
                                         !isOpen && "rotate-180",
                                     )}
                                 >
-                                    <ChevronDown className="size-4" />
+                                    <CaretDownIcon className="size-4" />
                                 </div>
                             </button>
                         }

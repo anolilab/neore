@@ -1,5 +1,5 @@
+import { ArrowsClockwiseIcon, CopyIcon, ThumbsUpIcon } from "@phosphor-icons/react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { CopyIcon, RefreshCwIcon, ThumbsUpIcon } from "lucide-react";
 import { expect, fn, userEvent } from "storybook/test";
 
 import {
@@ -74,7 +74,7 @@ export const WithActions: Story = {
                             <CopyIcon aria-hidden="true" />
                         </MessageAction>
                         <MessageAction label="Retry">
-                            <RefreshCwIcon aria-hidden="true" />
+                            <ArrowsClockwiseIcon aria-hidden="true" />
                         </MessageAction>
                         <MessageAction label="Like">
                             <ThumbsUpIcon aria-hidden="true" />

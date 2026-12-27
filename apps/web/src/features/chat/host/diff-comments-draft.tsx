@@ -11,8 +11,8 @@ import type { Id } from "@neore/backend/dataModel";
 import type { DiffComment } from "@neore/client-runtime";
 import { describeRange } from "@neore/client-runtime";
 import { Button } from "@neore/ui/components/button";
+import { PaperPlaneTiltIcon, XIcon } from "@phosphor-icons/react";
 import { useQuery } from "@tanstack/react-query";
-import { SendIcon, XIcon } from "lucide-react";
 import type { FC } from "react";
 import { useEffect, useRef } from "react";
 
@@ -114,7 +114,7 @@ const DiffCommentsDraft: FC<{ takesFocus?: boolean; threadId: string }> = ({ tak
                             size="sm"
                             type="button"
                         >
-                            <SendIcon aria-hidden="true" className="size-4" />
+                            <PaperPlaneTiltIcon aria-hidden="true" className="size-4" />
                             <Trans>Send to agent</Trans>
                         </Button>
                         <Button disabled={sending} onClick={() => useDiffCommentStore.getState().clear(threadId)} size="sm" type="button" variant="outline">

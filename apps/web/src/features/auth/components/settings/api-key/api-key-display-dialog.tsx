@@ -5,7 +5,7 @@ import { Button } from "@neore/ui/components/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogPanel, DialogTitle } from "@neore/ui/components/dialog";
 import { DialogAction } from "@neore/ui/components/dialog-action";
 import cn from "@neore/ui/utils/cn";
-import { CheckIcon, CopyIcon } from "lucide-react";
+import { CheckIcon, CopyIcon } from "@phosphor-icons/react";
 import type { ComponentProps } from "react";
 
 import type { SettingsCardClassNames } from "@/components/settings/settings-card";

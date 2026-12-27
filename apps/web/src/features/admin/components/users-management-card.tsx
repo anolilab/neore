@@ -6,7 +6,7 @@ import { Input } from "@neore/ui/components/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@neore/ui/components/select";
 import { Skeleton } from "@neore/ui/components/skeleton";
 import cn from "@neore/ui/utils/cn";
-import { Search, Users } from "lucide-react";
+import { MagnifyingGlassIcon, UsersIcon } from "@phosphor-icons/react";
 import { useEffect, useState } from "react";
 
 import type { SettingsCardProperties } from "@/components/settings/settings-card";
@@ -102,7 +102,7 @@ const UsersManagementCard = ({
             </div>
         ) : (
             <div className="text-muted-foreground flex flex-col items-center justify-center py-8">
-                <Users className="mb-2 size-8 opacity-50" />
+                <UsersIcon className="mb-2 size-8 opacity-50" />
                 <p>{search ? t`No users found matching "${search}"` : t`No users found`}</p>
             </div>
         );
@@ -121,7 +121,7 @@ const UsersManagementCard = ({
                 {/* Filters */}
                 <div className="flex flex-col gap-3 sm:flex-row">
                     <div className="relative flex-1">
-                        <Search className="text-muted-foreground absolute top-1/2 left-3 size-4 -translate-y-1/2" />
+                        <MagnifyingGlassIcon className="text-muted-foreground absolute top-1/2 left-3 size-4 -translate-y-1/2" />
                         <Input className="pl-9" onChange={(e) => setSearch(e.target.value)} placeholder={t`Search by name or email...`} value={search} />
                     </div>
 

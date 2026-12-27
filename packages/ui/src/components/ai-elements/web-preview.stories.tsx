@@ -1,5 +1,5 @@
+import { ArrowLeftIcon, ArrowRightIcon, ArrowsClockwiseIcon } from "@phosphor-icons/react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { ArrowLeftIcon, ArrowRightIcon, RefreshCwIcon } from "lucide-react";
 import { expect, fn, userEvent, waitFor } from "storybook/test";
 
 import { WebPreview, WebPreviewBody, WebPreviewConsole, WebPreviewNavigation, WebPreviewNavigationButton, WebPreviewUrl } from "./web-preview";
@@ -39,7 +39,7 @@ const Navigation = () => (
             <ArrowRightIcon aria-hidden="true" className="size-4" />
         </WebPreviewNavigationButton>
         <WebPreviewNavigationButton aria-label="Reload" tooltip="Reload">
-            <RefreshCwIcon aria-hidden="true" className="size-4" />
+            <ArrowsClockwiseIcon aria-hidden="true" className="size-4" />
         </WebPreviewNavigationButton>
         <WebPreviewUrl aria-label="Address" />
     </WebPreviewNavigation>

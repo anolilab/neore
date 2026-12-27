@@ -2,7 +2,7 @@
 
 import { useLingui } from "@lingui/react/macro";
 import { Button } from "@neore/ui/components/button";
-import { AlertTriangle, Loader2, X } from "lucide-react";
+import { CircleNotchIcon, WarningIcon, XIcon } from "@phosphor-icons/react";
 import { useState } from "react";
 
 import { authClient } from "@/lib/auth/client";
@@ -51,7 +51,7 @@ const ImpersonationBanner = () => {
         <div className="bg-amber-500 px-4 py-2 text-sm text-amber-950">
             <div className="container mx-auto flex items-center justify-between">
                 <div className="flex items-center gap-2">
-                    <AlertTriangle className="size-4" />
+                    <WarningIcon className="size-4" />
                     <span className="font-medium">{t`You are currently impersonating a user`}</span>
                     <span className="text-amber-800">{t`All actions are being logged.`}</span>
                 </div>
@@ -63,7 +63,7 @@ const ImpersonationBanner = () => {
                     size="sm"
                     variant="secondary"
                 >
-                    {isStoppingImpersonation ? <Loader2 className="mr-1 size-3 animate-spin" /> : <X className="mr-1 size-3" />}
+                    {isStoppingImpersonation ? <CircleNotchIcon className="mr-1 size-3 animate-spin" /> : <XIcon className="mr-1 size-3" />}
                     {t`Stop Impersonating`}
                 </Button>
             </div>

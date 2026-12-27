@@ -7,7 +7,19 @@
 import type { I18n, MessageDescriptor } from "@lingui/core";
 import { msg } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
-import { AlertCircle, CheckCircle2, Clock, ExternalLink, Globe, Loader2, MousePointer2, ScrollText, Square, Type, X } from "lucide-react";
+import {
+    ArrowSquareOutIcon,
+    CheckCircleIcon,
+    CircleNotchIcon,
+    ClockIcon,
+    CursorIcon,
+    GlobeIcon,
+    ScrollIcon,
+    SquareIcon,
+    TextTIcon,
+    WarningCircleIcon,
+    XIcon,
+} from "@phosphor-icons/react";
 import type { FC } from "react";
 import { memo, useState } from "react";
 
@@ -47,13 +59,13 @@ interface BrowserPanelProps {
 // ── Action icon map ─────────────────────────────────────────────────────
 
 const ACTION_ICONS: Record<string, FC<{ className?: string }>> = {
-    click: MousePointer2,
-    evaluate: ScrollText,
-    extract: ScrollText,
-    navigate: Globe,
-    screenshot: Globe,
-    scroll: ScrollText,
-    type: Type,
+    click: CursorIcon,
+    evaluate: ScrollIcon,
+    extract: ScrollIcon,
+    navigate: GlobeIcon,
+    screenshot: GlobeIcon,
+    scroll: ScrollIcon,
+    type: TextTIcon,
 };
 
 const STATUS_COLORS: Record<string, string> = {
@@ -67,7 +79,7 @@ const STATUS_LABELS: Record<string, MessageDescriptor> = {
     failed: msg`failed`,
 };
 
-const getActionIcon = (action: string): FC<{ className?: string }> => ACTION_ICONS[action] ?? Globe;
+const getActionIcon = (action: string): FC<{ className?: string }> => ACTION_ICONS[action] ?? GlobeIcon;
 
 const truncateUrl = (url: string): string => {
     try {
@@ -191,7 +203,7 @@ export const BrowserPanel = memo(({ actions, className, latestScreenshot, onTerm
             {/* ── Header ─────────────────────────────────────────────── */}
             <div className="flex items-center justify-between px-3 py-2">
                 <button className="flex min-w-0 flex-1 items-center gap-2 text-left" onClick={() => setIsExpanded(!isExpanded)} type="button">
-                    <Globe
+                    <GlobeIcon
                         aria-hidden="true"
                         className={cn("size-4 shrink-0", isActive ? "text-blue-700 dark:text-blue-400" : "text-gray-600 dark:text-gray-400")}
                     />
@@ -211,7 +223,7 @@ export const BrowserPanel = memo(({ actions, className, latestScreenshot, onTerm
                             rel="noopener noreferrer"
                             target="_blank"
                         >
-                            <ExternalLink aria-hidden="true" className="size-3.5" />
+                            <ArrowSquareOutIcon aria-hidden="true" className="size-3.5" />
                         </a>
                     )}
 
@@ -227,7 +239,7 @@ export const BrowserPanel = memo(({ actions, className, latestScreenshot, onTerm
                             onClick={onTerminate}
                             type="button"
                         >
-                            <Square aria-hidden="true" className="size-3" />
+                            <SquareIcon aria-hidden="true" className="size-3" />
                             {t`Stop`}
                         </button>
                     )}
@@ -238,7 +250,7 @@ export const BrowserPanel = memo(({ actions, className, latestScreenshot, onTerm
                         onClick={() => setIsExpanded(!isExpanded)}
                         type="button"
                     >
-                        <X aria-hidden="true" className={cn("size-3.5 transition-transform", !isExpanded && "rotate-45")} />
+                        <XIcon aria-hidden="true" className={cn("size-3.5 transition-transform", !isExpanded && "rotate-45")} />
                     </button>
                 </div>
             </div>
@@ -249,7 +261,7 @@ export const BrowserPanel = memo(({ actions, className, latestScreenshot, onTerm
                     {session.currentUrl && (
                         <div className="border-t border-gray-200/60 px-3 py-1.5 dark:border-gray-700/60">
                             <div className="flex items-center gap-1.5 text-[11px] text-gray-600 dark:text-gray-400">
-                                <Globe aria-hidden="true" className="size-3 shrink-0" />
+                                <GlobeIcon aria-hidden="true" className="size-3 shrink-0" />
                                 <span className="truncate">{session.currentUrl}</span>
                             </div>
                         </div>
@@ -281,9 +293,9 @@ export const BrowserPanel = memo(({ actions, className, latestScreenshot, onTerm
                                     return (
                                         <li className="flex items-start gap-1.5 py-0.5 text-[11px]" key={action._id}>
                                             {action.success ? (
-                                                <CheckCircle2 aria-hidden="true" className="mt-0.5 size-3 shrink-0 text-green-500" />
+                                                <CheckCircleIcon aria-hidden="true" className="mt-0.5 size-3 shrink-0 text-green-500" />
                                             ) : (
-                                                <AlertCircle aria-hidden="true" className="mt-0.5 size-3 shrink-0 text-red-700 dark:text-red-400" />
+                                                <WarningCircleIcon aria-hidden="true" className="mt-0.5 size-3 shrink-0 text-red-700 dark:text-red-400" />
                                             )}
                                             <Icon aria-hidden="true" className="mt-0.5 size-3 shrink-0 text-gray-600 dark:text-gray-400" />
                                             <span
@@ -307,7 +319,7 @@ export const BrowserPanel = memo(({ actions, className, latestScreenshot, onTerm
                     {/* ── Session timing ───────────────────────────────── */}
                     <div className="flex items-center gap-3 border-t border-gray-200/60 px-3 py-1.5 text-[10px] text-gray-600 dark:border-gray-700/60 dark:text-gray-400">
                         <span className="flex items-center gap-1">
-                            <Clock aria-hidden="true" className="size-3" />
+                            <ClockIcon aria-hidden="true" className="size-3" />
                             {t`Started ${startedAgo}`}
                         </span>
                         {session.lastActivityAt !== session.startedAt && <span>{t`Last activity ${lastActivityAgo}`}</span>}
@@ -335,7 +347,7 @@ export const BrowserToolStatus = memo(({ action, className, url }: { action: str
                 className,
             )}
         >
-            <Loader2 aria-hidden="true" className="size-4 animate-spin text-blue-700 dark:text-blue-400" />
+            <CircleNotchIcon aria-hidden="true" className="size-4 animate-spin text-blue-700 dark:text-blue-400" />
             <div className="min-w-0 flex-1">
                 <span className="text-sm font-medium text-blue-700 dark:text-blue-300">{formatAction(i18n, action, url)}</span>
                 {url && action === "navigate" && <p className="truncate text-[11px] text-blue-700 dark:text-blue-400">{url}</p>}

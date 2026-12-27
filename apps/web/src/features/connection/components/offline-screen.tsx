@@ -3,7 +3,7 @@
 import { useLingui } from "@lingui/react/macro";
 import { AlertDialog, AlertDialogContent, AlertDialogTitle } from "@neore/ui/components/alert-dialog";
 import { Button } from "@neore/ui/components/button";
-import { WifiOff } from "lucide-react";
+import { WifiSlashIcon } from "@phosphor-icons/react";
 
 import { useConnection } from "../hooks/use-connection";
 import useHasCachedAppData from "../lib/use-has-cached-app-data";
@@ -58,7 +58,7 @@ const OfflineScreen = () => {
         <div aria-live="polite" role="status">
             <AlertDialog open={message !== ""}>
                 <AlertDialogContent className="bg-background text-foreground inset-0 top-0 left-0 z-[100] grid h-dvh max-w-none translate-x-0 translate-y-0 place-content-center justify-items-center gap-4 rounded-none p-6 text-center ring-0 data-[size=default]:max-w-none data-[size=default]:sm:max-w-none">
-                    <WifiOff aria-hidden="true" className="text-muted-foreground size-10" />
+                    <WifiSlashIcon aria-hidden="true" className="text-muted-foreground size-10" />
                     <AlertDialogTitle className="max-w-sm text-sm font-normal">{message}</AlertDialogTitle>
                     <Button onClick={reloadWhenReachable} type="button" variant="outline">
                         {t`Try again`}

@@ -5,7 +5,7 @@ import type { Id } from "@neore/backend/dataModel";
 import { Button } from "@neore/ui/components/button";
 import { DialogAction } from "@neore/ui/components/dialog-action";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@neore/ui/components/responsive-dialog";
-import { Loader2, UserCheck } from "lucide-react";
+import { CircleNotchIcon, UserCheckIcon } from "@phosphor-icons/react";
 import { useState } from "react";
 
 import { authClient } from "@/lib/auth/client";
@@ -80,7 +80,7 @@ const ImpersonateUserDialog = ({ onOpenChange, onSuccess, open, userId, userName
                         {t`Cancel`}
                     </Button>
                     <DialogAction disabled={isPending} onClick={handleImpersonate} shortcut="mod-enter">
-                        {isPending ? <Loader2 className="mr-2 size-4 animate-spin" /> : <UserCheck className="mr-2 size-4" />}
+                        {isPending ? <CircleNotchIcon className="mr-2 size-4 animate-spin" /> : <UserCheckIcon className="mr-2 size-4" />}
                         {t`Start Impersonating`}
                     </DialogAction>
                 </DialogFooter>

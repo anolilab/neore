@@ -1,10 +1,10 @@
 import { msg } from "@lingui/core/macro";
 import { Trans, useLingui } from "@lingui/react/macro";
 import cn from "@neore/ui/utils/cn";
+import { ChartLineIcon } from "@phosphor-icons/react";
 import { createFileRoute, Link, Outlet } from "@tanstack/react-router";
-import { LineChart } from "lucide-react";
 
-const tabs = [{ icon: LineChart, label: msg`Analytics`, to: "/admin/gateway/" }] as const;
+const tabs = [{ icon: ChartLineIcon, label: msg`Analytics`, to: "/admin/gateway/" }] as const;
 
 // The settings navigation's rows: the open section in a soft well (pressed-in in light, a lifted row in dark).
 const activeLinkClass = "bg-surface-well dark:bg-surface-row-active text-foreground";

@@ -1,6 +1,6 @@
 import { useLingui } from "@lingui/react/macro";
 import { Message, MessageAction, MessageActions, MessageContent as MessageContentWrapper } from "@neore/ui/components/ai-elements/message";
-import { Check, Copy, GitBranch, Pin, RefreshCw, Timer } from "lucide-react";
+import { ArrowsClockwiseIcon, CheckIcon, CopyIcon, GitBranchIcon, PushPinIcon, TimerIcon } from "@phosphor-icons/react";
 import type { FC } from "react";
 import { memo, useState } from "react";
 
@@ -76,7 +76,7 @@ const CopyButton = ({ onCopy }: CopyButtonProps) => {
 
     return (
         <MessageAction aria-label={t`Copy message`} onClick={handleCopy} tooltip={t`Copy`}>
-            {copied ? <Check aria-hidden="true" className="text-success-foreground size-3.5" /> : <Copy aria-hidden="true" className="size-3.5" />}
+            {copied ? <CheckIcon aria-hidden="true" className="text-success-foreground size-3.5" /> : <CopyIcon aria-hidden="true" className="size-3.5" />}
         </MessageAction>
     );
 };
@@ -144,12 +144,12 @@ const UserMessage = ({ maxWidth, message, onBranch, onCopy, onPin }: Pick<Messag
                         {onCopy && <CopyButton onCopy={onCopy} />}
                         {onPin && (
                             <MessageAction aria-label={t`Pin message`} onClick={onPin} tooltip={t`Pin`}>
-                                <Pin aria-hidden="true" className="size-3.5" />
+                                <PushPinIcon aria-hidden="true" className="size-3.5" />
                             </MessageAction>
                         )}
                         {onBranch && (
                             <MessageAction aria-label={t`Branch from here`} onClick={onBranch} tooltip={t`Branch`}>
-                                <GitBranch aria-hidden="true" className="size-3.5" />
+                                <GitBranchIcon aria-hidden="true" className="size-3.5" />
                             </MessageAction>
                         )}
                     </MessageActions>
@@ -197,17 +197,17 @@ const AssistantMessage = ({
                         {onCopy && <CopyButton onCopy={onCopy} />}
                         {onPin && (
                             <MessageAction aria-label={t`Pin message`} onClick={onPin} tooltip={t`Pin`}>
-                                <Pin aria-hidden="true" className="size-3.5" />
+                                <PushPinIcon aria-hidden="true" className="size-3.5" />
                             </MessageAction>
                         )}
                         {onRegenerate && isLast && (
                             <MessageAction aria-label={t`Regenerate response`} onClick={onRegenerate} tooltip={t`Regenerate`}>
-                                <RefreshCw aria-hidden="true" className="size-3.5" />
+                                <ArrowsClockwiseIcon aria-hidden="true" className="size-3.5" />
                             </MessageAction>
                         )}
                         {onBranch && (
                             <MessageAction aria-label={t`Branch from here`} onClick={onBranch} tooltip={t`Branch`}>
-                                <GitBranch aria-hidden="true" className="size-3.5" />
+                                <GitBranchIcon aria-hidden="true" className="size-3.5" />
                             </MessageAction>
                         )}
                     </MessageActions>
@@ -218,14 +218,14 @@ const AssistantMessage = ({
                     <div className="text-muted-foreground flex flex-wrap items-center gap-3 px-1 text-[11px]">
                         {tokenRate && (
                             <span className="flex items-center gap-1">
-                                <Timer aria-hidden="true" className="size-3" />
+                                <TimerIcon aria-hidden="true" className="size-3" />
                                 {tokenRate}
                             </span>
                         )}
                         {tokens && <span>{tokens}</span>}
                         {ttft && (
                             <span className="flex items-center gap-1">
-                                <Timer aria-hidden="true" className="size-3" />
+                                <TimerIcon aria-hidden="true" className="size-3" />
                                 {ttft}
                             </span>
                         )}

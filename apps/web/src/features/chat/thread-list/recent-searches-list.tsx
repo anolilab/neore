@@ -2,7 +2,7 @@ import { useLingui } from "@lingui/react/macro";
 import type { RecentSearch } from "@neore/client-runtime";
 import { Button } from "@neore/ui/components/button";
 import cn from "@neore/ui/utils/cn";
-import { X } from "lucide-react";
+import { XIcon } from "@phosphor-icons/react";
 import type { FC, KeyboardEvent, MouseEvent } from "react";
 import { useEffect, useRef } from "react";
 
@@ -113,7 +113,7 @@ const RecentSearchesList: FC<RecentSearchesListProperties> = ({ activeIndex, bas
                                     tabIndex={-1}
                                     variant="ghost"
                                 >
-                                    <X aria-hidden="true" className="size-3" />
+                                    <XIcon aria-hidden="true" className="size-3" />
                                 </Button>
                             </div>
                         );

@@ -4,8 +4,8 @@ import { useLingui } from "@lingui/react/macro";
 import type { Id } from "@neore/backend/dataModel";
 import { Button } from "@neore/ui/components/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@neore/ui/components/tooltip";
+import { ArrowsInIcon } from "@phosphor-icons/react";
 import { skipToken, useQuery } from "@tanstack/react-query";
-import { Shrink } from "lucide-react";
 import type { FC } from "react";
 import { useEffect, useState } from "react";
 
@@ -73,7 +73,7 @@ const CompactionChip: FC = () => {
                         type="button"
                         variant="outline"
                     >
-                        <Shrink aria-hidden="true" className="size-3.5" />
+                        <ArrowsInIcon aria-hidden="true" className="size-3.5" />
                         {t`Compact`}
                     </Button>
                 }

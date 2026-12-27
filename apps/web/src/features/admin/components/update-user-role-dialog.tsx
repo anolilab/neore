@@ -5,7 +5,7 @@ import type { Id } from "@neore/backend/dataModel";
 import { Button } from "@neore/ui/components/button";
 import { DialogAction } from "@neore/ui/components/dialog-action";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@neore/ui/components/responsive-dialog";
-import { Loader2 } from "lucide-react";
+import { CircleNotchIcon } from "@phosphor-icons/react";
 
 import { showError, showSuccess } from "@/lib/toast";
 
@@ -66,7 +66,7 @@ const UpdateUserRoleDialog = ({ currentRole, onOpenChange, onSuccess, open, user
                         shortcut="mod-enter"
                         variant={isPromoting ? "default" : "destructive"}
                     >
-                        {updateRole.isPending && <Loader2 className="mr-2 size-4 animate-spin" />}
+                        {updateRole.isPending && <CircleNotchIcon className="mr-2 size-4 animate-spin" />}
                         {isPromoting ? t`Promote to Admin` : t`Remove Admin`}
                     </DialogAction>
                 </DialogFooter>

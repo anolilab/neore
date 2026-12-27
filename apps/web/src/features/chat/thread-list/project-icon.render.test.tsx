@@ -16,6 +16,9 @@ afterEach(() => {
     cleanup();
 });
 
+/** The folder is the only icon here that is not one of the picker's, which are Lucide's and on a 24 grid. */
+const FOLDER = 'svg[viewBox="0 0 256 256"]';
+
 describe("ProjectIcon", () => {
     it("renders the named lucide icon", async () => {
         const { container } = render(<ProjectIcon color="#ff0000" name="rocket" />);
@@ -34,14 +37,14 @@ describe("ProjectIcon", () => {
             expect(container.querySelector("svg")).not.toBeNull();
         });
 
-        expect(container.querySelector("svg.lucide-folder")).toBeNull();
+        expect(container.querySelector(FOLDER)).toBeNull();
     });
 
     it.each(["not-a-real-icon", "Rocket", "icon", "create-lucide-icon", ""])("falls back to the folder icon for %j", async (name: string) => {
         const { container } = render(<ProjectIcon color="#ff0000" name={name} />);
 
         await waitFor(() => {
-            expect(container.querySelector("svg.lucide-folder")).not.toBeNull();
+            expect(container.querySelector(FOLDER)).not.toBeNull();
         });
     });
 

@@ -7,7 +7,7 @@ import { DialogAction } from "@neore/ui/components/dialog-action";
 import { Label } from "@neore/ui/components/label";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogPanel, DialogTitle } from "@neore/ui/components/responsive-dialog";
 import { Textarea } from "@neore/ui/components/textarea";
-import { AlertCircle, Check, Loader2, Sparkles, X } from "lucide-react";
+import { CheckIcon, CircleNotchIcon, SparkleIcon, WarningCircleIcon, XIcon } from "@phosphor-icons/react";
 import { useCallback, useState } from "react";
 import { toast } from "sonner";
 
@@ -127,7 +127,7 @@ const PromptOptimizeDialog = ({ onClose, onOptimized, open, prompt }: PromptOpti
             <DialogContent className="max-w-2xl">
                 <DialogHeader>
                     <DialogTitle className="flex items-center gap-2">
-                        <Sparkles className="size-5" />
+                        <SparkleIcon className="size-5" />
                         {t`Optimize Prompt`}
                     </DialogTitle>
                     <DialogDescription>
@@ -141,7 +141,7 @@ const PromptOptimizeDialog = ({ onClose, onOptimized, open, prompt }: PromptOpti
                     <div className="divide-border/50 divide-y *:py-3 *:first:pt-0 *:last:pb-0">
                         {error && (
                             <div className="bg-destructive/10 border-destructive/20 text-destructive flex items-center gap-2 rounded-lg border px-3 py-2 text-sm">
-                                <AlertCircle className="size-4 flex-shrink-0" />
+                                <WarningCircleIcon className="size-4 flex-shrink-0" />
                                 <span>{error}</span>
                             </div>
                         )}
@@ -174,7 +174,7 @@ const PromptOptimizeDialog = ({ onClose, onOptimized, open, prompt }: PromptOpti
                         {optimizedContent && (
                             <div className="space-y-2">
                                 <Label className="text-primary-text flex items-center gap-2">
-                                    <Sparkles className="size-4" />
+                                    <SparkleIcon className="size-4" />
                                     {t`Optimized Prompt`}
                                 </Label>
                                 <div className="border-primary/30 bg-primary/5 max-h-60 overflow-y-auto rounded-lg border p-3">
@@ -198,18 +198,18 @@ const PromptOptimizeDialog = ({ onClose, onOptimized, open, prompt }: PromptOpti
                     {optimizedContent ? (
                         <>
                             <Button onClick={handleReject} variant="secondary">
-                                <X className="mr-2 size-4" />
+                                <XIcon className="mr-2 size-4" />
                                 {t`Reject`}
                             </Button>
                             <DialogAction disabled={isApplying} onClick={handleApply} shortcut="mod-enter">
                                 {isApplying ? (
                                     <>
-                                        <Loader2 className="mr-2 size-4 animate-spin" />
+                                        <CircleNotchIcon className="mr-2 size-4 animate-spin" />
                                         {t`Applying...`}
                                     </>
                                 ) : (
                                     <>
-                                        <Check className="mr-2 size-4" />
+                                        <CheckIcon className="mr-2 size-4" />
                                         {t`Apply`}
                                     </>
                                 )}
@@ -219,12 +219,12 @@ const PromptOptimizeDialog = ({ onClose, onOptimized, open, prompt }: PromptOpti
                         <DialogAction disabled={isOptimizing} onClick={handleOptimize} shortcut="mod-enter">
                             {isOptimizing ? (
                                 <>
-                                    <Loader2 className="mr-2 size-4 animate-spin" />
+                                    <CircleNotchIcon className="mr-2 size-4 animate-spin" />
                                     {t`Optimizing...`}
                                 </>
                             ) : (
                                 <>
-                                    <Sparkles className="mr-2 size-4" />
+                                    <SparkleIcon className="mr-2 size-4" />
                                     {t`Optimize`}
                                 </>
                             )}

@@ -2,8 +2,8 @@ import { useLingui } from "@lingui/react/macro";
 import type { Id } from "@neore/backend/dataModel";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@neore/ui/components/collapsible";
 import { formatDateTime, formatNumber } from "@neore/ui/utils/locale-format";
+import { CaretDownIcon } from "@phosphor-icons/react";
 import { skipToken, useQuery } from "@tanstack/react-query";
-import { ChevronDown } from "lucide-react";
 import type { FC } from "react";
 import { useState } from "react";
 
@@ -64,7 +64,7 @@ const HostGuidance: FC<{ threadId: string }> = ({ threadId }) => {
         <Collapsible onOpenChange={setOpen} open={open}>
             <CollapsibleTrigger className="flex w-full items-center gap-1 text-start text-sm">
                 {t`Skills, rules and notes`}
-                <ChevronDown aria-hidden="true" className={open ? "size-3.5 shrink-0 rotate-180" : "size-3.5 shrink-0"} />
+                <CaretDownIcon aria-hidden="true" className={open ? "size-3.5 shrink-0 rotate-180" : "size-3.5 shrink-0"} />
             </CollapsibleTrigger>
             <CollapsibleContent>
                 <div aria-busy={isFetching} className="text-muted-foreground mt-1 space-y-1.5 text-xs">

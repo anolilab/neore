@@ -5,8 +5,8 @@ import { Button } from "@neore/ui/components/button";
 import ConfirmDialog from "@neore/ui/components/confirm-dialog";
 import { Input } from "@neore/ui/components/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@neore/ui/components/select";
+import { FileArrowDownIcon, FileArrowUpIcon, LaptopIcon, MagicWandIcon, MagnifyingGlassIcon, PackageIcon, PlusIcon } from "@phosphor-icons/react";
 import { useMutation } from "@tanstack/react-query";
-import { FileDown, FileUp, Laptop, Package, Plus, Search, Wand2 } from "lucide-react";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 
@@ -464,7 +464,7 @@ const SkillList = ({ reloadKey = 0 }: SkillListProps) => {
 
     const builderButton = (
         <Button onClick={handleOpenBuilder} variant="outline">
-            <Wand2 aria-hidden="true" className="mr-2 size-4" />
+            <MagicWandIcon aria-hidden="true" className="mr-2 size-4" />
             {t`Build with AI`}
         </Button>
     );
@@ -480,7 +480,7 @@ const SkillList = ({ reloadKey = 0 }: SkillListProps) => {
             }}
             variant="outline"
         >
-            <FileUp aria-hidden="true" className="mr-2 size-4" />
+            <FileArrowUpIcon aria-hidden="true" className="mr-2 size-4" />
             {t`Import`}
         </Button>
     );
@@ -489,7 +489,7 @@ const SkillList = ({ reloadKey = 0 }: SkillListProps) => {
         <>
             {isLoggedIn && showsComputerSkills && (
                 <Button onClick={() => setIsComputerOpen(true)} variant="outline">
-                    <Laptop aria-hidden="true" className="mr-2 size-4" />
+                    <LaptopIcon aria-hidden="true" className="mr-2 size-4" />
                     {t`From my computer`}
                 </Button>
             )}
@@ -503,12 +503,12 @@ const SkillList = ({ reloadKey = 0 }: SkillListProps) => {
                 }}
                 variant="outline"
             >
-                <Package aria-hidden="true" className="mr-2 size-4" />
+                <PackageIcon aria-hidden="true" className="mr-2 size-4" />
                 {t`Import bundle`}
             </Button>
             {isLoggedIn && (
                 <Button onClick={() => setIsBundleExportOpen(true)} variant="outline">
-                    <FileDown aria-hidden="true" className="mr-2 size-4" />
+                    <FileArrowDownIcon aria-hidden="true" className="mr-2 size-4" />
                     {t`Export bundle`}
                 </Button>
             )}
@@ -544,7 +544,10 @@ const SkillList = ({ reloadKey = 0 }: SkillListProps) => {
                 <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                     <div className="flex flex-1 items-center gap-2">
                         <div className="relative flex-1">
-                            <Search aria-hidden="true" className="text-muted-foreground pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2" />
+                            <MagnifyingGlassIcon
+                                aria-hidden="true"
+                                className="text-muted-foreground pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2"
+                            />
                             <Input
                                 aria-label={t`Search your skills`}
                                 className="pl-9"
@@ -574,7 +577,7 @@ const SkillList = ({ reloadKey = 0 }: SkillListProps) => {
                         {importButton}
                         {bundleButtons}
                         <Button onClick={handleCreateSkill}>
-                            <Plus aria-hidden="true" className="mr-2 size-4" />
+                            <PlusIcon aria-hidden="true" className="mr-2 size-4" />
                             {t`Add Skill`}
                         </Button>
                     </div>

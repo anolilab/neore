@@ -8,7 +8,18 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@neor
 import { Checkbox } from "@neore/ui/components/checkbox";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@neore/ui/components/responsive-dropdown-menu";
 import cn from "@neore/ui/utils/cn";
-import { Braces, Check, Copy, Edit, History, Hourglass, Play, Sparkles, Star, Trash2 } from "lucide-react";
+import {
+    BracketsCurlyIcon,
+    CheckIcon,
+    ClockCounterClockwiseIcon,
+    CopyIcon,
+    HourglassIcon,
+    NotePencilIcon,
+    PlayIcon,
+    SparkleIcon,
+    StarIcon,
+    TrashIcon,
+} from "@phosphor-icons/react";
 import { useCallback, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 
@@ -154,7 +165,7 @@ const PromptItem = ({
                                 title={t`Edit Prompt`}
                                 variant="ghost"
                             >
-                                <Edit aria-hidden="true" className="size-4" />
+                                <NotePencilIcon aria-hidden="true" className="size-4" />
                             </Button>
                         )}
                         <DropdownMenu>
@@ -166,36 +177,36 @@ const PromptItem = ({
                                         size="icon-sm"
                                         variant="ghost"
                                     >
-                                        <Play aria-hidden="true" className="size-4" />
+                                        <PlayIcon aria-hidden="true" className="size-4" />
                                     </Button>
                                 }
                             />
                             <DropdownMenuContent align="end">
                                 <DropdownMenuItem onClick={() => handleUse(false)}>
-                                    <Play className="mr-2 size-4" />
+                                    <PlayIcon className="mr-2 size-4" />
                                     {t`Use in Chat`}
                                 </DropdownMenuItem>
                                 <DropdownMenuItem onClick={() => handleUse(true)}>
-                                    <Hourglass className="mr-2 size-4" />
+                                    <HourglassIcon className="mr-2 size-4" />
                                     {t`Use in Temp Chat`}
                                 </DropdownMenuItem>
                                 <DropdownMenuSeparator />
                                 <DropdownMenuItem onClick={handleCopy}>
-                                    {copied ? <Check className="mr-2 size-4" /> : <Copy className="mr-2 size-4" />}
+                                    {copied ? <CheckIcon className="mr-2 size-4" /> : <CopyIcon className="mr-2 size-4" />}
                                     {t`Copy to Clipboard`}
                                 </DropdownMenuItem>
                                 {onOptimize && (
                                     <>
                                         <DropdownMenuSeparator />
                                         <DropdownMenuItem onClick={handleOptimize}>
-                                            <Sparkles className="mr-2 size-4" />
+                                            <SparkleIcon className="mr-2 size-4" />
                                             {t`Optimize with AI`}
                                         </DropdownMenuItem>
                                     </>
                                 )}
                                 {onViewHistory && (
                                     <DropdownMenuItem onClick={handleViewHistory}>
-                                        <History className="mr-2 size-4" />
+                                        <ClockCounterClockwiseIcon className="mr-2 size-4" />
                                         {t`View History`}
                                     </DropdownMenuItem>
                                 )}
@@ -204,13 +215,13 @@ const PromptItem = ({
                                         <DropdownMenuSeparator />
                                         {onEdit && (
                                             <DropdownMenuItem onClick={handleEdit}>
-                                                <Edit className="mr-2 size-4" />
+                                                <NotePencilIcon className="mr-2 size-4" />
                                                 {t`Edit`}
                                             </DropdownMenuItem>
                                         )}
                                         {onToggleFavorite && (
                                             <DropdownMenuItem onClick={() => onToggleFavorite(prompt._id)}>
-                                                <Star className={`mr-2 size-4 ${prompt.isFavorite ? "fill-current" : ""}`} />
+                                                <StarIcon className="mr-2 size-4" weight={prompt.isFavorite ? "fill" : "regular"} />
                                                 {prompt.isFavorite ? t`Remove from Favorites` : t`Add to Favorites`}
                                             </DropdownMenuItem>
                                         )}
@@ -220,7 +231,7 @@ const PromptItem = ({
                                     <>
                                         <DropdownMenuSeparator />
                                         <DropdownMenuItem className="text-destructive" onClick={() => setShowDeleteDialog(true)}>
-                                            <Trash2 className="mr-2 size-4" />
+                                            <TrashIcon className="mr-2 size-4" />
                                             {t`Delete`}
                                         </DropdownMenuItem>
                                     </>
@@ -252,12 +263,12 @@ const PromptItem = ({
                         <span className={buttonVariants({ size: "sm", variant: "secondary" })}>
                             {copied ? (
                                 <>
-                                    <Check className="mr-2 size-4" />
+                                    <CheckIcon className="mr-2 size-4" />
                                     {t`Copied!`}
                                 </>
                             ) : (
                                 <>
-                                    <Copy className="mr-2 size-4" />
+                                    <CopyIcon className="mr-2 size-4" />
                                     {t`Copy Prompt`}
                                 </>
                             )}
@@ -282,11 +293,11 @@ const PromptItem = ({
                     <div className="flex items-center gap-2">
                         {variables.length > 0 && (
                             <Badge className="h-5 gap-1 px-1.5 text-[10px] font-normal" variant="outline">
-                                <Braces className="size-3" />
+                                <BracketsCurlyIcon className="size-3" />
                                 {variables.length}
                             </Badge>
                         )}
-                        {prompt.isFavorite && <Star aria-hidden="true" className="fill-warning text-warning size-3" />}
+                        {prompt.isFavorite && <StarIcon aria-hidden="true" className="text-warning size-3" weight="fill" />}
                     </div>
                 </div>
             </CardContent>

@@ -6,7 +6,7 @@ import { Label } from "@neore/ui/components/label";
 import { Separator } from "@neore/ui/components/separator";
 import { Textarea } from "@neore/ui/components/textarea";
 import cn from "@neore/ui/utils/cn";
-import { AlertCircle, ChevronLeft, ChevronRight, Loader2, RotateCcw, WifiOff } from "lucide-react";
+import { ArrowCounterClockwiseIcon, CaretLeftIcon, CaretRightIcon, CircleNotchIcon, WarningCircleIcon, WifiSlashIcon } from "@phosphor-icons/react";
 import { AnimatePresence, motion } from "motion/react";
 import type { FC } from "react";
 import { useCallback, useEffect, useState } from "react";
@@ -196,7 +196,7 @@ const PromptImprovementPanel: FC<PromptImprovementPanelProps> = ({ className, st
                                         initial={{ opacity: 0, x: -10 }}
                                         transition={{ duration: 0.2 }}
                                     >
-                                        <AlertCircle className="h-4 w-4 shrink-0" />
+                                        <WarningCircleIcon className="h-4 w-4 shrink-0" />
                                         <span>{ErrorUtilities.getUserMessage(error, i18n)}</span>
                                     </motion.div>
                                 )}
@@ -208,7 +208,7 @@ const PromptImprovementPanel: FC<PromptImprovementPanelProps> = ({ className, st
                                         initial={{ opacity: 0, x: -10 }}
                                         transition={{ duration: 0.2 }}
                                     >
-                                        <WifiOff className="h-4 w-4 shrink-0" />
+                                        <WifiSlashIcon className="h-4 w-4 shrink-0" />
                                         <span>{t`You're offline. Please check your connection.`}</span>
                                     </motion.div>
                                 )}
@@ -265,13 +265,13 @@ const PromptImprovementPanel: FC<PromptImprovementPanelProps> = ({ className, st
                                                 {improvedPrompts.length > 1 && (
                                                     <div className="flex items-center gap-2">
                                                         <Button disabled={!canGoPrevious || isImproving} onClick={previousPrompt} size="sm" variant="ghost">
-                                                            <ChevronLeft className="h-4 w-4" />
+                                                            <CaretLeftIcon className="h-4 w-4" />
                                                         </Button>
                                                         <span className="text-muted-foreground text-xs">
                                                             {currentPromptIndex + 1} /{improvedPrompts.length}
                                                         </span>
                                                         <Button disabled={!canGoNext || isImproving} onClick={nextPrompt} size="sm" variant="ghost">
-                                                            <ChevronRight className="h-4 w-4" />
+                                                            <CaretRightIcon className="h-4 w-4" />
                                                         </Button>
                                                     </div>
                                                 )}
@@ -315,7 +315,7 @@ const PromptImprovementPanel: FC<PromptImprovementPanelProps> = ({ className, st
                                                         size="sm"
                                                         variant="outline"
                                                     >
-                                                        <RotateCcw aria-hidden="true" className="mr-1.5 h-3.5 w-3.5" />
+                                                        <ArrowCounterClockwiseIcon aria-hidden="true" className="mr-1.5 h-3.5 w-3.5" />
                                                         {t`Refine`}
                                                     </Button>
                                                 </div>
@@ -338,7 +338,7 @@ const PromptImprovementPanel: FC<PromptImprovementPanelProps> = ({ className, st
                                     <Button disabled={isImproving || !currentPrompt.trim()} onClick={handleImprove}>
                                         {isImproving ? (
                                             <>
-                                                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                                                <CircleNotchIcon className="mr-2 h-4 w-4 animate-spin" />
                                                 {t`Improving...`}
                                             </>
                                         ) : (

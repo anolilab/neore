@@ -7,7 +7,7 @@ import { useAppForm } from "@neore/ui/components/form";
 import { Input } from "@neore/ui/components/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@neore/ui/components/select";
 import cn from "@neore/ui/utils/cn";
-import { Loader2 } from "lucide-react";
+import { CircleNotchIcon } from "@phosphor-icons/react";
 import type { ComponentProps } from "react";
 import * as z from "zod";
 
@@ -160,7 +160,7 @@ const InviteMemberDialog = ({ classNames, onOpenChange, ...properties }: InviteM
                             <form.Subscribe selector={(state) => ({ canSubmit: state.canSubmit, isSubmitting: state.isSubmitting }) as unknown as typeof state}>
                                 {({ canSubmit, isSubmitting }) => (
                                     <DialogAction className={classNames?.button} disabled={!canSubmit} type="submit">
-                                        {isSubmitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                                        {isSubmitting && <CircleNotchIcon className="mr-2 h-4 w-4 animate-spin" />}
                                         {t`Send Invitation`}
                                     </DialogAction>
                                 )}

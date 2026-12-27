@@ -1,11 +1,11 @@
 import { Trans, useLingui } from "@lingui/react/macro";
+import { ArrowLeftIcon, EyeIcon, FlowArrowIcon, GitForkIcon } from "@phosphor-icons/react";
 import { createFileRoute, useNavigate, useParams } from "@tanstack/react-router";
 import { Badge } from "@ui/components/badge";
 import { Button } from "@ui/components/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@ui/components/tooltip";
 import type { Node } from "@xyflow/react";
 import { Background, BackgroundVariant, MiniMap, ReactFlow, ReactFlowProvider } from "@xyflow/react";
-import { ArrowLeft, Eye, GitFork, Workflow } from "lucide-react";
 
 import RouteErrorBoundary from "@/components/error-boundaries/route-error-boundary";
 import { edgeTypes } from "@/features/workflow/components/edges";
@@ -40,7 +40,7 @@ const SharedWorkflowPage = () => {
         return (
             <RouteErrorBoundary routeName={route}>
                 <div className="flex h-full flex-col items-center justify-center gap-4">
-                    <Workflow className="text-muted-foreground size-12" />
+                    <FlowArrowIcon className="text-muted-foreground size-12" />
                     <h2 className="text-[15px] font-semibold">
                         <Trans>Workflow not found</Trans>
                     </h2>
@@ -48,7 +48,7 @@ const SharedWorkflowPage = () => {
                         <Trans>This workflow may have been unpublished or deleted.</Trans>
                     </p>
                     <Button onClick={() => navigate({ to: "/workflow/gallery" })} variant="outline">
-                        <ArrowLeft className="mr-2 size-4" />
+                        <ArrowLeftIcon className="mr-2 size-4" />
                         <Trans>Back to Gallery</Trans>
                     </Button>
                 </div>
@@ -88,7 +88,7 @@ const SharedWorkflowPage = () => {
                 <div className="border-border/50 flex items-center justify-between border-b px-4 py-3">
                     <div className="flex items-center gap-3">
                         <Button aria-label={t`Back to Gallery`} onClick={() => navigate({ to: "/workflow/gallery" })} size="icon" variant="ghost">
-                            <ArrowLeft className="size-4" />
+                            <ArrowLeftIcon className="size-4" />
                         </Button>
                         <div
                             className="flex size-8 items-center justify-center rounded-lg"
@@ -97,7 +97,7 @@ const SharedWorkflowPage = () => {
                                 color: workflow.color ?? "var(--muted-foreground)",
                             }}
                         >
-                            <Workflow className="size-4" />
+                            <FlowArrowIcon className="size-4" />
                         </div>
                         <div>
                             <h1 className="text-sm font-semibold">{workflow.title}</h1>
@@ -113,17 +113,17 @@ const SharedWorkflowPage = () => {
                                 </Badge>
                             )}
                             <span className="flex items-center gap-1">
-                                <Eye className="size-3" />
+                                <EyeIcon className="size-3" />
                                 {workflow.galleryViewCount}
                             </span>
                             <span className="flex items-center gap-1">
-                                <GitFork className="size-3" />
+                                <GitForkIcon className="size-3" />
                                 {workflow.galleryForkCount}
                             </span>
                         </div>
                         {isAuthenticated ? (
                             <Button disabled={forkWorkflow.isPending} onClick={handleFork} size="sm">
-                                <GitFork className="mr-1.5 size-4" />
+                                <GitForkIcon className="mr-1.5 size-4" />
                                 {forkWorkflow.isPending ? <Trans>Forking...</Trans> : <Trans>Fork Workflow</Trans>}
                             </Button>
                         ) : (
@@ -131,7 +131,7 @@ const SharedWorkflowPage = () => {
                                 <TooltipTrigger
                                     render={
                                         <Button disabled={authLoading} onClick={() => navigate({ to: "/sign-in" })} size="sm" variant="outline">
-                                            <GitFork className="mr-1.5 size-4" />
+                                            <GitForkIcon className="mr-1.5 size-4" />
                                             <Trans>Fork Workflow</Trans>
                                         </Button>
                                     }

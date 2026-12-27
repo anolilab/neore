@@ -1,5 +1,5 @@
+import { CheckIcon } from "@phosphor-icons/react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { Check } from "lucide-react";
 
 import { Badge } from "./badge";
 
@@ -30,7 +30,7 @@ export const WithIcon: Story = {
     args: {
         children: (
             <>
-                <Check aria-hidden="true" data-icon="inline-start" />
+                <CheckIcon aria-hidden="true" data-icon="inline-start" />
                 Verified
             </>
         ),

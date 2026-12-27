@@ -3,8 +3,8 @@
 import { Plural, useLingui } from "@lingui/react/macro";
 import { Button } from "@neore/ui/components/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@neore/ui/components/select";
+import { CircleNotchIcon, MagnifyingGlassIcon, WarningIcon } from "@phosphor-icons/react";
 import { useMutation } from "@tanstack/react-query";
-import { AlertTriangle, Loader2, Search } from "lucide-react";
 import type { FC } from "react";
 import { useState } from "react";
 
@@ -96,7 +96,11 @@ const LocalServerFinder: FC<LocalServerFinderProps> = ({ addedUrls, onAdd, onMak
     return (
         <div className="space-y-3 py-3">
             <Button disabled={isPending} onClick={() => search()} size="sm" type="button" variant="outline">
-                {isPending ? <Loader2 aria-hidden="true" className="mr-1 size-4 animate-spin" /> : <Search aria-hidden="true" className="mr-1 size-4" />}
+                {isPending ? (
+                    <CircleNotchIcon aria-hidden="true" className="mr-1 size-4 animate-spin" />
+                ) : (
+                    <MagnifyingGlassIcon aria-hidden="true" className="mr-1 size-4" />
+                )}
                 {t`Find servers on this computer`}
             </Button>
 
@@ -109,7 +113,7 @@ const LocalServerFinder: FC<LocalServerFinderProps> = ({ addedUrls, onAdd, onMak
                 {result?.problem && <p className="text-destructive text-xs">{i18n._(describeLocalError(result.problem))}</p>}
                 {result?.blocked.map((server) => (
                     <p className="text-attention flex items-start gap-2 text-xs" key={server.baseUrl}>
-                        <AlertTriangle aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
+                        <WarningIcon aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
                         <span>
                             <span className="font-medium">{server.name}</span>: {i18n._(describeLocalError(server.info))}
                         </span>

@@ -8,9 +8,9 @@ import { Button } from "@neore/ui/components/button";
 import { DialogAction } from "@neore/ui/components/dialog-action";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@neore/ui/components/responsive-dialog";
 import { code } from "@neore/ui/utils/code-highlighter";
+import { CaretDownIcon, GpsFixIcon, PencilSimpleIcon, PushPinIcon, TrashIcon } from "@phosphor-icons/react";
 import { useMutation } from "@tanstack/react-query";
 import { clsx } from "clsx";
-import { ChevronDownIcon, LocateFixedIcon, PencilIcon, PinIcon, Trash2Icon } from "lucide-react";
 import { motion } from "motion/react";
 import type { FC } from "react";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
@@ -194,7 +194,7 @@ const PinItem: FC<PinItemProps> = ({ pin }) => {
 
                     {pin.kind !== "image" && !isDocumentPin && !pin.selectedText && (
                         <div className="text-muted-foreground/60 mb-2 flex items-center gap-1.5 text-xs">
-                            <PinIcon className="size-3" />
+                            <PushPinIcon className="size-3" />
                             <span className="italic">{t`Full message pinned`}</span>
                         </div>
                     )}
@@ -232,7 +232,7 @@ const PinItem: FC<PinItemProps> = ({ pin }) => {
                                         initial={false}
                                         transition={{ duration: 0.2, ease: "easeInOut" }}
                                     >
-                                        <ChevronDownIcon className="size-4" />
+                                        <CaretDownIcon className="size-4" />
                                     </motion.span>
                                 </button>
                             )}
@@ -271,7 +271,7 @@ const PinItem: FC<PinItemProps> = ({ pin }) => {
                                     title={t`Go to message`}
                                     type="button"
                                 >
-                                    <LocateFixedIcon aria-hidden="true" className="size-4" />
+                                    <GpsFixIcon aria-hidden="true" className="size-4" />
                                 </button>
                             )}
                             {!isDocumentPin && (
@@ -281,7 +281,7 @@ const PinItem: FC<PinItemProps> = ({ pin }) => {
                                     title={t`Edit excerpt`}
                                     type="button"
                                 >
-                                    <PencilIcon className="size-4" />
+                                    <PencilSimpleIcon className="size-4" />
                                 </button>
                             )}
                             <button
@@ -290,7 +290,7 @@ const PinItem: FC<PinItemProps> = ({ pin }) => {
                                 title={t`Delete pin`}
                                 type="button"
                             >
-                                <Trash2Icon className="size-4" />
+                                <TrashIcon className="size-4" />
                             </button>
                         </div>
                     </div>

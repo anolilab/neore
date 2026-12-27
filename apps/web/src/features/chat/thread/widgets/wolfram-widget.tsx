@@ -1,7 +1,7 @@
 "use client";
 
 import { Plural, useLingui } from "@lingui/react/macro";
-import { Calculator } from "lucide-react";
+import { CalculatorIcon } from "@phosphor-icons/react";
 import type { FC } from "react";
 import { useState } from "react";
 
@@ -45,7 +45,7 @@ const WolframWidget: FC<WolframWidgetProps> = ({ output }) => {
         <div className="my-2 w-full max-w-sm overflow-hidden rounded-xl border bg-gradient-to-br from-orange-50/50 to-amber-50/50 dark:from-orange-950/10 dark:to-amber-950/10">
             {/* Header */}
             <div className="flex items-center gap-2 p-3 pb-2">
-                <Calculator aria-hidden="true" className="size-4 text-orange-600 dark:text-orange-400" />
+                <CalculatorIcon aria-hidden="true" className="size-4 text-orange-600 dark:text-orange-400" />
                 <span className="text-muted-foreground min-w-0 flex-1 truncate text-xs">{output.query}</span>
             </div>
 

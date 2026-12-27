@@ -1,6 +1,6 @@
 import { useLingui } from "@lingui/react/macro";
 import { safeImageDownloadUrl, saveOnClick } from "@neore/ui/utils/save-from-url";
-import { Download } from "lucide-react";
+import { DownloadSimpleIcon } from "@phosphor-icons/react";
 import type { FC } from "react";
 
 import cn from "../utils/cn";
@@ -58,7 +58,7 @@ export const GalleryImage: FC<{
                     target="_blank"
                     title={t`Download image`}
                 >
-                    <Download aria-hidden="true" className="size-4" />
+                    <DownloadSimpleIcon aria-hidden="true" className="size-4" />
                 </a>
                 {renderFileAction?.({ className: IMAGE_CONTROL_CLASS, filename: fallbackName, url: src })}
             </div>

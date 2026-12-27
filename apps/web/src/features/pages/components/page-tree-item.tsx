@@ -4,8 +4,19 @@ import { useLingui } from "@lingui/react/macro";
 import { Button } from "@neore/ui/components/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@neore/ui/components/dropdown-menu";
 import cn from "@neore/ui/utils/cn";
+import {
+    ArrowDownIcon,
+    ArrowUpIcon,
+    CaretRightIcon,
+    DotsThreeIcon,
+    FileTextIcon,
+    PlusIcon,
+    StarIcon,
+    TextIndentIcon,
+    TextOutdentIcon,
+    TrashIcon,
+} from "@phosphor-icons/react";
 import { Link } from "@tanstack/react-router";
-import { ArrowDown, ArrowUp, ChevronRight, FileText, IndentDecrease, IndentIncrease, MoreHorizontal, Plus, Star, StarOff, Trash2 } from "lucide-react";
 import type { DragEvent, FC } from "react";
 import { useState } from "react";
 
@@ -106,7 +117,7 @@ const PageTreeItem: FC<PageTreeItemProps> = ({ activePageId, expanded, node, onA
                         onClick={() => onToggleExpanded(node._id)}
                         type="button"
                     >
-                        <ChevronRight
+                        <CaretRightIcon
                             aria-hidden="true"
                             className={cn("size-3.5 transition-transform motion-reduce:transition-none", isExpanded && "rotate-90")}
                         />
@@ -125,7 +136,7 @@ const PageTreeItem: FC<PageTreeItemProps> = ({ activePageId, expanded, node, onA
                             {node.icon}
                         </span>
                     ) : (
-                        <FileText aria-hidden="true" className="text-muted-foreground size-3.5 shrink-0" />
+                        <FileTextIcon aria-hidden="true" className="text-muted-foreground size-3.5 shrink-0" />
                     )}
                     <span className={cn("truncate", !node.title && "text-muted-foreground italic")}>{title}</span>
                 </Link>
@@ -138,39 +149,43 @@ const PageTreeItem: FC<PageTreeItemProps> = ({ activePageId, expanded, node, onA
                                 size="icon-xs"
                                 variant="ghost"
                             >
-                                <MoreHorizontal aria-hidden="true" />
+                                <DotsThreeIcon aria-hidden="true" />
                             </Button>
                         }
                     />
                     <DropdownMenuContent align="start" className="w-52">
                         <DropdownMenuItem onClick={() => onAddChild(node._id)}>
-                            <Plus aria-hidden="true" className="mr-2 size-4" />
+                            <PlusIcon aria-hidden="true" className="mr-2 size-4" />
                             {t`Add sub-page`}
                         </DropdownMenuItem>
                         <DropdownMenuItem onClick={() => onToggleFavorite(node)}>
-                            {node.isFavorite ? <StarOff aria-hidden="true" className="mr-2 size-4" /> : <Star aria-hidden="true" className="mr-2 size-4" />}
+                            {node.isFavorite ? (
+                                <StarIcon aria-hidden="true" className="mr-2 size-4" weight="fill" />
+                            ) : (
+                                <StarIcon aria-hidden="true" className="mr-2 size-4" />
+                            )}
                             {node.isFavorite ? t`Remove from favorites` : t`Add to favorites`}
                         </DropdownMenuItem>
                         <DropdownMenuSeparator />
                         <DropdownMenuItem disabled={!moves.up} onClick={() => moves.up && onMove(node._id, moves.up)}>
-                            <ArrowUp aria-hidden="true" className="mr-2 size-4" />
+                            <ArrowUpIcon aria-hidden="true" className="mr-2 size-4" />
                             {t`Move up`}
                         </DropdownMenuItem>
                         <DropdownMenuItem disabled={!moves.down} onClick={() => moves.down && onMove(node._id, moves.down)}>
-                            <ArrowDown aria-hidden="true" className="mr-2 size-4" />
+                            <ArrowDownIcon aria-hidden="true" className="mr-2 size-4" />
                             {t`Move down`}
                         </DropdownMenuItem>
                         <DropdownMenuItem disabled={!moves.indent} onClick={() => moves.indent && onMove(node._id, moves.indent)}>
-                            <IndentIncrease aria-hidden="true" className="mr-2 size-4" />
+                            <TextIndentIcon aria-hidden="true" className="mr-2 size-4" />
                             {t`Nest under previous page`}
                         </DropdownMenuItem>
                         <DropdownMenuItem disabled={!moves.outdent} onClick={() => moves.outdent && onMove(node._id, moves.outdent)}>
-                            <IndentDecrease aria-hidden="true" className="mr-2 size-4" />
+                            <TextOutdentIcon aria-hidden="true" className="mr-2 size-4" />
                             {t`Move out one level`}
                         </DropdownMenuItem>
                         <DropdownMenuSeparator />
                         <DropdownMenuItem className="text-destructive" onClick={() => onDelete(node)}>
-                            <Trash2 aria-hidden="true" className="mr-2 size-4" />
+                            <TrashIcon aria-hidden="true" className="mr-2 size-4" />
                             {t`Delete`}
                         </DropdownMenuItem>
                     </DropdownMenuContent>

@@ -5,8 +5,8 @@ import { Button } from "@neore/ui/components/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@neore/ui/components/responsive-dropdown-menu";
 import { Skeleton } from "@neore/ui/components/skeleton";
 import cn from "@neore/ui/utils/cn";
+import { BuildingIcon, CaretUpDownIcon, CheckIcon, UsersIcon } from "@phosphor-icons/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Building, Check, ChevronsUpDown, Users } from "lucide-react";
 import type { ComponentProps } from "react";
 import { useCallback, useState } from "react";
 
@@ -111,16 +111,16 @@ const TeamSwitcher = ({ className, showAllOrganization = true, ...props }: TeamS
                 {!isPending &&
                     (activeTeam ? (
                         <>
-                            <Users className="size-4" />
+                            <UsersIcon className="size-4" />
                             <span className="truncate">{activeTeam.name}</span>
                         </>
                     ) : (
                         <>
-                            <Building className="size-4" />
+                            <BuildingIcon className="size-4" />
                             <span className="truncate">{t`All Organization`}</span>
                         </>
                     ))}
-                <ChevronsUpDown className="ml-auto size-4 opacity-50" />
+                <CaretUpDownIcon className="ml-auto size-4 opacity-50" />
             </DropdownMenuTrigger>
 
             <DropdownMenuContent align="start" className="w-[--radix-dropdown-menu-trigger-width] min-w-56">
@@ -128,9 +128,9 @@ const TeamSwitcher = ({ className, showAllOrganization = true, ...props }: TeamS
                 {showAllOrganization && (
                     <>
                         <DropdownMenuItem className="gap-2" onClick={() => handleTeamChange(null)}>
-                            <Building className="size-4" />
+                            <BuildingIcon className="size-4" />
                             <span className="flex-1">{t`All Organization`}</span>
-                            {activeTeamId === null && <Check className="size-4" />}
+                            {activeTeamId === null && <CheckIcon className="size-4" />}
                         </DropdownMenuItem>
                         <DropdownMenuSeparator />
                     </>
@@ -147,10 +147,10 @@ const TeamSwitcher = ({ className, showAllOrganization = true, ...props }: TeamS
                     (myTeams && myTeams.length > 0 ? (
                         myTeams.map((team: MyTeam) => (
                             <DropdownMenuItem className="gap-2" key={team.id} onClick={() => handleTeamChange(team.id)}>
-                                <Users className="size-4" />
+                                <UsersIcon className="size-4" />
                                 <span className="flex-1 truncate">{team.name}</span>
                                 {team.role === "admin" && <span className="text-muted-foreground text-xs">{t`Admin`}</span>}
-                                {activeTeamId === team.id && <Check className="size-4" />}
+                                {activeTeamId === team.id && <CheckIcon className="size-4" />}
                             </DropdownMenuItem>
                         ))
                     ) : (

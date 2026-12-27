@@ -5,7 +5,7 @@ import { Badge } from "@neore/ui/components/badge";
 import { InlineEdit } from "@neore/ui/components/inline-edit";
 import { SidebarTrigger } from "@neore/ui/components/sidebar";
 import ModeToggle from "@neore/ui/components/theme-toggle";
-import { PanelRightIcon, RefreshCw } from "lucide-react";
+import { ArrowsClockwiseIcon, SidebarSimpleIcon } from "@phosphor-icons/react";
 import type { FC } from "react";
 import { createPortal } from "react-dom";
 
@@ -50,7 +50,7 @@ interface SplitHeaderSlots {
  */
 export const LockedChatSiteHeader: FC<{ split?: SplitHeaderSlots }> = ({ split }) => {
     const { t } = useLingui();
-    const menu = <SidebarTrigger className="text-muted-foreground hover:text-foreground" icon={<PanelRightIcon />} name="right" />;
+    const menu = <SidebarTrigger className="text-muted-foreground hover:text-foreground" icon={<SidebarSimpleIcon mirrored />} name="right" />;
     const themeToggle = <ModeToggle className="text-muted-foreground hover:text-foreground" />;
 
     if (split) {
@@ -173,7 +173,7 @@ const ChatSiteHeader: FC<{ split?: SplitHeaderSlots; threadId?: string }> = ({ s
             <TemporaryChatDropdown threadId={actualThreadId} />
             <CopySharedChatButton ownerId={threadData?.userId} threadId={actualThreadId} />
             <ThreadShareButton threadId={actualThreadId} />
-            <SidebarTrigger className="text-muted-foreground hover:text-foreground" icon={<PanelRightIcon />} name="right" />
+            <SidebarTrigger className="text-muted-foreground hover:text-foreground" icon={<SidebarSimpleIcon mirrored />} name="right" />
         </>
     );
     const overflow = (
@@ -207,7 +207,7 @@ const ChatSiteHeader: FC<{ split?: SplitHeaderSlots; threadId?: string }> = ({ s
             />
             {statelessMode && (
                 <Badge className="gap-1" variant="secondary">
-                    <RefreshCw className="size-3" />
+                    <ArrowsClockwiseIcon className="size-3" />
                     <Trans>Stateless</Trans>
                 </Badge>
             )}

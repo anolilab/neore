@@ -17,8 +17,8 @@
  * Code-split: Import lazily to avoid including JSZip in the main bundle.
  */
 import { Plural, useLingui } from "@lingui/react/macro";
+import { CaretLeftIcon, CaretRightIcon, FileIcon } from "@phosphor-icons/react";
 import { assertOfficeZipWithinLimits } from "@ui/utils/office-zip-limits";
-import { ChevronLeftIcon, ChevronRightIcon, FileIcon } from "lucide-react";
 import type { FC } from "react";
 import { memo, useCallback, useEffect, useState } from "react";
 
@@ -288,7 +288,7 @@ const PptxPreview: FC<PptxPreviewProps> = memo(({ className, data, fileName }) =
                         onClick={() => goToSlide("prev")}
                         type="button"
                     >
-                        <ChevronLeftIcon aria-hidden="true" className="h-4 w-4" />
+                        <CaretLeftIcon aria-hidden="true" className="h-4 w-4" />
                     </button>
                     <span className="text-xs text-gray-600 dark:text-gray-400">
                         {activeSlide + 1} / {slides.length}
@@ -300,7 +300,7 @@ const PptxPreview: FC<PptxPreviewProps> = memo(({ className, data, fileName }) =
                         onClick={() => goToSlide("next")}
                         type="button"
                     >
-                        <ChevronRightIcon aria-hidden="true" className="h-4 w-4" />
+                        <CaretRightIcon aria-hidden="true" className="h-4 w-4" />
                     </button>
                 </div>
             </div>

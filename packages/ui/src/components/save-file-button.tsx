@@ -1,9 +1,9 @@
 "use client";
 
 import { useLingui } from "@lingui/react/macro";
+import { DownloadSimpleIcon } from "@phosphor-icons/react";
 import { Button } from "@ui/components/button";
 import { saveFromUrl } from "@ui/utils/save-from-url";
-import { Download } from "lucide-react";
 import type { FC } from "react";
 
 export interface SaveFileButtonProps {
@@ -38,7 +38,7 @@ const SaveFileButton: FC<SaveFileButtonProps> = ({ className, fallbackName, file
             type="button"
             variant="ghost"
         >
-            <Download aria-hidden="true" className="size-4" />
+            <DownloadSimpleIcon aria-hidden="true" className="size-4" />
         </Button>
     );
 };

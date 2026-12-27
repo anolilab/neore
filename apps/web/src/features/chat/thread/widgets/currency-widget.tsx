@@ -2,7 +2,7 @@
 
 import { Trans, useLingui } from "@lingui/react/macro";
 import { formatNumber } from "@neore/ui/utils/locale-format";
-import { ArrowRightLeft, TrendingUp } from "lucide-react";
+import { ArrowsLeftRightIcon, TrendUpIcon } from "@phosphor-icons/react";
 import type { FC } from "react";
 
 export interface CurrencyData {
@@ -64,7 +64,7 @@ const CurrencyWidget: FC<CurrencyWidgetProps> = ({ output }) => {
         <div className="my-2 w-full max-w-sm overflow-hidden rounded-xl border bg-gradient-to-br from-emerald-50 to-teal-50 dark:from-emerald-950/20 dark:to-teal-950/20">
             {/* Header */}
             <div className="flex items-center gap-2 p-4 pb-2">
-                <ArrowRightLeft aria-hidden="true" className="size-4 text-emerald-600 dark:text-emerald-400" />
+                <ArrowsLeftRightIcon aria-hidden="true" className="size-4 text-emerald-600 dark:text-emerald-400" />
                 <h3 className="text-sm font-semibold">
                     <Trans>Currency Conversion</Trans>
                 </h3>
@@ -97,7 +97,7 @@ const CurrencyWidget: FC<CurrencyWidgetProps> = ({ output }) => {
             {relatedEntries.length > 0 && (
                 <div className="border-t px-4 py-2.5">
                     <div className="mb-1.5 flex items-center gap-1">
-                        <TrendingUp aria-hidden="true" className="text-muted-foreground size-3" />
+                        <TrendUpIcon aria-hidden="true" className="text-muted-foreground size-3" />
                         <span className="text-muted-foreground text-[10px] font-medium tracking-wide uppercase">
                             <Trans>1 {from} in other currencies</Trans>
                         </span>

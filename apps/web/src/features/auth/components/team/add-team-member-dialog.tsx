@@ -8,8 +8,8 @@ import { DialogAction } from "@neore/ui/components/dialog-action";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@neore/ui/components/select";
 import { Skeleton } from "@neore/ui/components/skeleton";
 import cn from "@neore/ui/utils/cn";
+import { CircleNotchIcon } from "@phosphor-icons/react";
 import { useMutation } from "@tanstack/react-query";
-import { Loader2 } from "lucide-react";
 import type { ComponentProps } from "react";
 import { useState } from "react";
 
@@ -147,7 +147,7 @@ const AddTeamMemberDialog = ({ className: _className, classNames, onOpenChange, 
                         onClick={handleAddMember}
                         type="button"
                     >
-                        {isSubmitting && <Loader2 className="animate-spin" />}
+                        {isSubmitting && <CircleNotchIcon className="animate-spin" />}
                         {t`Add Member`}
                     </DialogAction>
                 </DialogFooter>

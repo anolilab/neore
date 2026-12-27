@@ -4,8 +4,8 @@ import { useLingui } from "@lingui/react/macro";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@neore/ui/components/select";
 import { Separator } from "@neore/ui/components/separator";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@neore/ui/components/tooltip";
+import { GaugeIcon, MicrophoneStageIcon, WaveformIcon } from "@phosphor-icons/react";
 import { clsx } from "clsx";
-import { AudioLines, Gauge, Mic2 } from "lucide-react";
 import type { FC } from "react";
 
 import { COMPOSER_STRIP_SELECT } from "./composer-strip-select";
@@ -74,9 +74,9 @@ const ComposerAudioSettings: FC<ComposerAudioSettingsProps> = ({ className, disa
                                             }
                                         >
                                             {part === "voice" ? (
-                                                <AudioLines aria-hidden="true" className="text-foreground size-8 shrink-0" />
+                                                <WaveformIcon aria-hidden="true" className="text-foreground size-8 shrink-0" />
                                             ) : (
-                                                <Mic2 className="text-muted-foreground size-3 shrink-0" />
+                                                <MicrophoneStageIcon className="text-muted-foreground size-3 shrink-0" />
                                             )}
                                             <SelectValue />
                                         </SelectTrigger>
@@ -110,7 +110,7 @@ const ComposerAudioSettings: FC<ComposerAudioSettingsProps> = ({ className, disa
                                         value={String(settings.speed || 1)}
                                     >
                                         <SelectTrigger aria-label={t`Speed`} className={triggerClass}>
-                                            <Gauge className="text-muted-foreground size-3 shrink-0" />
+                                            <GaugeIcon className="text-muted-foreground size-3 shrink-0" />
                                             <SelectValue />
                                         </SelectTrigger>
                                         <SelectContent>

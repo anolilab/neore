@@ -2,7 +2,7 @@
 
 import { useLingui } from "@lingui/react/macro";
 import { allowSays } from "@neore/ai/utils/permission-options";
-import { ShieldQuestion } from "lucide-react";
+import { ShieldWarningIcon } from "@phosphor-icons/react";
 import type { FC } from "react";
 import { useId, useMemo } from "react";
 
@@ -62,7 +62,7 @@ const PermissionRequestCard: FC<{ busy: boolean; onAnswer: (answer: PermissionAn
     return (
         <li className="bg-muted rounded-lg border p-3 text-sm" data-request-card="">
             <p className="flex items-center gap-2 font-medium">
-                <ShieldQuestion aria-hidden="true" className="size-4 shrink-0" />
+                <ShieldWarningIcon aria-hidden="true" className="size-4 shrink-0" />
                 <span className={UNSEEN_BLOCK.className} dir={UNSEEN_BLOCK.dir}>
                     <UnseenText text={request.tool} />
                 </span>

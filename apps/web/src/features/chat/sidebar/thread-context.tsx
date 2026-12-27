@@ -3,9 +3,20 @@ import type { ThreadPermissionMode } from "@neore/backend/chat/permission-mode";
 import { useUnlockProof } from "@neore/client-runtime";
 import useIsHydrated from "@neore/ui/hooks/use-hydrated";
 import cn from "@neore/ui/utils/cn";
+import type { Icon } from "@phosphor-icons/react";
+import {
+    BookOpenIcon,
+    BrainIcon,
+    CoinsIcon,
+    FolderSimpleIcon,
+    GitPullRequestIcon,
+    MonitorIcon,
+    RadioButtonIcon,
+    ShieldCheckIcon,
+    SparkleIcon,
+    TargetIcon,
+} from "@phosphor-icons/react";
 import { skipToken, useMutation, useQuery } from "@tanstack/react-query";
-import type { LucideIcon } from "lucide-react";
-import { BookOpen, Brain, CircleDot, Coins, FolderKanban, GitPullRequest, Monitor, ShieldCheck, Sparkles, Target } from "lucide-react";
 import type { FC, ReactNode } from "react";
 import { useRef, useState } from "react";
 
@@ -35,7 +46,7 @@ export interface ThreadContextRecord {
     runner?: string;
 }
 
-const Row: FC<{ children: ReactNode; className?: string; icon: LucideIcon; label: string }> = ({ children, className, icon: Icon, label }) => (
+const Row: FC<{ children: ReactNode; className?: string; icon: Icon; label: string }> = ({ children, className, icon: Icon, label }) => (
     <div className={cn("flex min-w-0 items-start gap-2.5 px-3 py-2 not-first:border-border/50 not-first:border-t", className)}>
         <Icon aria-hidden="true" className="text-muted-foreground mt-0.5 size-4 shrink-0" />
         <div className="min-w-0 flex-1">
@@ -98,7 +109,7 @@ const ThreadContext: FC<{ thread: ThreadContextRecord; threadId: string }> = ({ 
             tabIndex={-1}
         >
             {hostSession && (
-                <Row icon={Monitor} label={t`Computer`}>
+                <Row icon={MonitorIcon} label={t`Computer`}>
                     {/* A device revoked since keeps its session readable: say so rather than show the folder as the computer. */}
                     {deviceName !== undefined && <span className="me-1.5 font-medium">{deviceName}</span>}
                     <span className="text-muted-foreground font-mono text-xs">{hostSession.folderLabel}</span>
@@ -117,21 +128,21 @@ const ThreadContext: FC<{ thread: ThreadContextRecord; threadId: string }> = ({ 
 
             {/* What the agent on that computer is told of the owner's account; theirs alone, like the computer. */}
             {hostSession && access?.isOwner === true && (
-                <Row icon={BookOpen} label={t`Told to the agent`}>
+                <Row icon={BookOpenIcon} label={t`Told to the agent`}>
                     <HostGuidance key={threadId} threadId={threadId} />
                 </Row>
             )}
 
             {/* Linked pull requests and the Link button, as in the header; keyed so a thread switch starts fresh. Owner only, as there. */}
             {access?.isOwner === true && (
-                <Row icon={GitPullRequest} label={requestTitles}>
+                <Row icon={GitPullRequestIcon} label={requestTitles}>
                     <ThreadPullRequests key={threadId} threadId={threadId} />
                     <KeepAfterMerge key={`keep-${threadId}`} mark={thread.keepAfterMerge} threadId={threadId} />
                 </Row>
             )}
 
             {(issues.isError || (issues.data?.length ?? 0) > 0) && (
-                <Row icon={CircleDot} label={t`Issues`}>
+                <Row icon={RadioButtonIcon} label={t`Issues`}>
                     {issues.isError ? (
                         <p className="text-destructive text-xs" role="alert">
                             {t`Could not load the linked issues.`}
@@ -153,7 +164,7 @@ const ThreadContext: FC<{ thread: ThreadContextRecord; threadId: string }> = ({ 
             )}
 
             {goal && (
-                <Row icon={Target} label={t`Goal`}>
+                <Row icon={TargetIcon} label={t`Goal`}>
                     <span className="line-clamp-2">{goal.text}</span>
                     <span className="text-muted-foreground block font-mono text-xs tabular-nums">
                         {/* `round` counts finished rounds: an active goal is on the next one, as the goal note says. */}
@@ -164,25 +175,25 @@ const ThreadContext: FC<{ thread: ThreadContextRecord; threadId: string }> = ({ 
 
             {/* A thread on your computer runs the coding agent's own model; the agent row above says which. */}
             {!isHostRun && (model || isAuto) && (
-                <Row icon={isAuto ? Sparkles : Brain} label={t`Model`}>
+                <Row icon={isAuto ? SparkleIcon : BrainIcon} label={t`Model`}>
                     {isAuto ? t`Auto` : (modelName ?? model)}
                 </Row>
             )}
 
             {permissionMode && (
-                <Row icon={ShieldCheck} label={t`Permission mode`}>
+                <Row icon={ShieldCheckIcon} label={t`Permission mode`}>
                     {permissionLabels[permissionMode]}
                 </Row>
             )}
 
             {project && (
-                <Row icon={FolderKanban} label={t`Project`}>
+                <Row icon={FolderSimpleIcon} label={t`Project`}>
                     {project.title}
                 </Row>
             )}
 
             {totalTokens > 0 && (
-                <Row icon={Coins} label={t`Tokens`}>
+                <Row icon={CoinsIcon} label={t`Tokens`}>
                     <span className="font-mono tabular-nums">{formatTokenCount(totalTokens, i18n.locale)}</span>
                 </Row>
             )}

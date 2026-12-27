@@ -6,11 +6,16 @@
 
 import { createHash } from "node:crypto";
 
+import { CheckIcon } from "@phosphor-icons/react";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import DiffView from "./diff-view";
+
+/** An icon has no name in the page, only its drawing. */
+const CHECK = `path[d="${/ d="([^"]+)"/.exec(renderToStaticMarkup(<CheckIcon />))?.[1] ?? ""}"]`;
 
 // The unit-test transform does not compile Lingui macros (vi.mock is hoisted).
 vi.mock("@lingui/react/macro", () => {
@@ -295,7 +300,7 @@ describe("DiffView copy link", () => {
         await click(await screen.findByTitle("Copy link to the new file, line 2"));
 
         // eslint-disable-next-line testing-library/no-container, testing-library/no-node-access -- the check mark is an icon with no text
-        expect(container.querySelectorAll("svg.lucide-check")).toHaveLength(1);
+        expect(container.querySelectorAll(CHECK)).toHaveLength(1);
         expect(screen.getByRole("status").textContent).toBe("Link copied");
 
         // The same line (path, side, number, text) in another comparison: it was never copied from this diff.
@@ -303,7 +308,7 @@ describe("DiffView copy link", () => {
         await screen.findByTitle("Copy link to the new file, line 2");
 
         // eslint-disable-next-line testing-library/no-container, testing-library/no-node-access -- the check mark is an icon with no text
-        expect(container.querySelectorAll("svg.lucide-check")).toHaveLength(0);
+        expect(container.querySelectorAll(CHECK)).toHaveLength(0);
         expect(screen.getByRole("status").textContent).toBe("");
     });
 });

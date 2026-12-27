@@ -17,9 +17,9 @@
 import { useLingui } from "@lingui/react/macro";
 import { useUnlockProof } from "@neore/client-runtime";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@neore/ui/components/tooltip";
+import { CaretLeftIcon } from "@phosphor-icons/react";
 import { skipToken, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { ChevronLeftIcon } from "lucide-react";
 import type { FC } from "react";
 
 import { useOpenChatLinkProps } from "@/features/chat/split/use-open-chat-link-props";
@@ -97,7 +97,7 @@ const ParentChatBreadcrumb: FC<ParentChatBreadcrumbProps> = ({ className, thread
                             params={{ threadId: parentThreadId }}
                             to="/chat/$threadId"
                         >
-                            <ChevronLeftIcon aria-hidden="true" className="size-3.5 shrink-0" />
+                            <CaretLeftIcon aria-hidden="true" className="size-3.5 shrink-0" />
                             <span className="max-w-[40ch] truncate">{label}</span>
                         </Link>
                     }

@@ -14,9 +14,9 @@ import { plural } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
 import type { Id } from "@neore/backend/dataModel";
 import cn from "@neore/ui/utils/cn";
+import { ArrowDownIcon, ArrowElbowLeftUpIcon } from "@phosphor-icons/react";
 import { useMutation } from "@tanstack/react-query";
 import { clsx } from "clsx";
-import { ArrowDownIcon, CornerLeftUpIcon } from "lucide-react";
 import type { FC } from "react";
 import { useCallback, useEffect, useMemo, useRef } from "react";
 
@@ -124,7 +124,7 @@ const ScrollToBottomButton: FC<{ canJumpToPrompt: boolean; className?: string; o
                     tooltip={t`Jump to my last message`}
                     variant="outline"
                 >
-                    <CornerLeftUpIcon aria-hidden="true" className="size-4" />
+                    <ArrowElbowLeftUpIcon aria-hidden="true" className="size-4" />
                 </TooltipIconButton>
             )}
             <TooltipIconButton className={FLOATING_BUTTON_CLASS} onClick={onClick} tooltip={t`Scroll to bottom`} variant="outline">

@@ -19,23 +19,23 @@ import type { ChangeCommit } from "@neore/ui/components/tiptap-canvas-editor";
 import { ZoomableImage } from "@neore/ui/components/zoomable-image";
 import useFocusTrap from "@neore/ui/hooks/use-focus-trap";
 import cn from "@neore/ui/utils/cn";
+import {
+    CheckIcon,
+    ClockCounterClockwiseIcon,
+    CopyIcon,
+    CornersInIcon,
+    CornersOutIcon,
+    DownloadSimpleIcon,
+    EyeIcon,
+    FileArrowDownIcon,
+    PencilSimpleIcon,
+    TableIcon,
+    UploadSimpleIcon,
+    XIcon,
+} from "@phosphor-icons/react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import type { JSONContent } from "@tiptap/core";
 import DOMPurify from "dompurify";
-import {
-    CheckIcon,
-    CopyIcon,
-    DownloadIcon,
-    EyeIcon,
-    FileDown,
-    FileSpreadsheetIcon,
-    HistoryIcon,
-    MaximizeIcon,
-    MinimizeIcon,
-    PencilIcon,
-    UploadIcon,
-    XIcon,
-} from "lucide-react";
 import { useTheme } from "next-themes";
 import type { ChangeEvent, ComponentProps, FC } from "react";
 import { lazy, memo, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
@@ -802,12 +802,12 @@ const CanvasPanel: FC<CanvasPanelProps> = memo(({ className }) => {
                     )}
                     {isEditable && !isStreaming && !showCodePreview && (
                         <TooltipIconButton onClick={toggleEditMode} tooltip={canvasEditMode === "edit" ? t`Preview` : t`Edit`}>
-                            {canvasEditMode === "edit" ? <EyeIcon className="size-4" /> : <PencilIcon className="size-4" />}
+                            {canvasEditMode === "edit" ? <EyeIcon className="size-4" /> : <PencilSimpleIcon className="size-4" />}
                         </TooltipIconButton>
                     )}
                     {isOpenableKind && !isStreaming && document && document.version > 1 && (
                         <TooltipIconButton onClick={toggleHistory} tooltip={canvasViewMode === "history" ? t`Close history` : t`Version history`}>
-                            <HistoryIcon className="size-4" />
+                            <ClockCounterClockwiseIcon className="size-4" />
                         </TooltipIconButton>
                     )}
                     {/* XLSX import (sheets only) */}
@@ -815,7 +815,7 @@ const CanvasPanel: FC<CanvasPanelProps> = memo(({ className }) => {
                         <>
                             <input accept=".xlsx,.xls" className="hidden" onChange={handleXlsxImport} ref={xlsxInputRef} type="file" />
                             <TooltipIconButton onClick={() => xlsxInputRef.current?.click()} tooltip={t`Import XLSX`}>
-                                <UploadIcon className="size-4" />
+                                <UploadSimpleIcon className="size-4" />
                             </TooltipIconButton>
                         </>
                     )}
@@ -833,28 +833,28 @@ const CanvasPanel: FC<CanvasPanelProps> = memo(({ className }) => {
                             <DropdownMenuTrigger
                                 render={
                                     <TooltipIconButton tooltip={t`Download`}>
-                                        <DownloadIcon className="size-4" />
+                                        <DownloadSimpleIcon className="size-4" />
                                     </TooltipIconButton>
                                 }
                             />
                             <DropdownMenuContent align="end">
                                 <DropdownMenuItem onClick={handleDownload}>
-                                    <FileDown className="mr-2 size-4" />
+                                    <FileArrowDownIcon className="mr-2 size-4" />
                                     {t`Download as CSV`}
                                 </DropdownMenuItem>
                                 <DropdownMenuItem onClick={handleDownloadXlsx}>
-                                    <FileSpreadsheetIcon className="mr-2 size-4" />
+                                    <TableIcon className="mr-2 size-4" />
                                     {t`Download as XLSX`}
                                 </DropdownMenuItem>
                             </DropdownMenuContent>
                         </DropdownMenu>
                     ) : (
                         <TooltipIconButton onClick={handleDownload} tooltip={t`Download`}>
-                            <DownloadIcon className="size-4" />
+                            <DownloadSimpleIcon className="size-4" />
                         </TooltipIconButton>
                     )}
                     <TooltipIconButton onClick={() => setIsFullscreen((v) => !v)} tooltip={isFullscreen ? t`Exit fullscreen` : t`Fullscreen`}>
-                        {isFullscreen ? <MinimizeIcon className="size-4" /> : <MaximizeIcon className="size-4" />}
+                        {isFullscreen ? <CornersInIcon className="size-4" /> : <CornersOutIcon className="size-4" />}
                     </TooltipIconButton>
                     <TooltipIconButton onClick={closeCanvas} tooltip={t`Close`}>
                         <XIcon className="size-4" />

@@ -11,8 +11,8 @@ import { Input } from "@neore/ui/components/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@neore/ui/components/select";
 import { Skeleton } from "@neore/ui/components/skeleton";
 import cn from "@neore/ui/utils/cn";
+import { XIcon } from "@phosphor-icons/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { X } from "lucide-react";
 import { useCallback, useId, useState } from "react";
 import * as z from "zod";
 
@@ -233,7 +233,7 @@ const BillingSettingsEditor = ({ billingInfo, className, classNames, ...properti
                                             onClick={() => handleRemoveModel(model)}
                                             type="button"
                                         >
-                                            <X aria-hidden="true" className="h-3 w-3" />
+                                            <XIcon aria-hidden="true" className="h-3 w-3" />
                                         </button>
                                     </Badge>
                                 ))}

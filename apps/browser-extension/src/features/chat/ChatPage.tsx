@@ -9,7 +9,7 @@ import type { ToolOutputLoader } from "@neore/chat-ui/chat/tool-output-loader";
 import { ToolOutputLoaderProvider } from "@neore/chat-ui/chat/tool-output-loader";
 import { FetchableOriginsProvider } from "@neore/ui/components/file-renderers/fetchable-origins-provider";
 import { originsOf } from "@neore/ui/hooks/use-fetchable-origins";
-import { AlertCircleIcon, FilePlus2Icon, ListIcon, Loader2Icon, SettingsIcon } from "lucide-react";
+import { CircleNotchIcon, FilePlusIcon, GearSixIcon, ListIcon, WarningCircleIcon } from "@phosphor-icons/react";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { LUNORA_URL } from "@/lib/env";
@@ -90,7 +90,7 @@ function StartHeader({ onOpenSettings, onOpenThreads }: Pick<ChatPageProps, "onO
                 <ListIcon aria-hidden="true" className="size-4" />
             </button>
             <button aria-label="Settings" className={iconButton} onClick={onOpenSettings} type="button">
-                <SettingsIcon aria-hidden="true" className="size-4" />
+                <GearSixIcon aria-hidden="true" className="size-4" />
             </button>
         </header>
     );
@@ -289,7 +289,7 @@ export function ChatPage({
                     className="border-destructive/30 bg-destructive/10 text-destructive mx-3 mb-2 flex items-start gap-2 rounded-xl border px-3 py-2 text-xs"
                     role="alert"
                 >
-                    <AlertCircleIcon aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
+                    <WarningCircleIcon aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
                     <span>{shownError}</span>
                 </div>
             )}
@@ -333,9 +333,9 @@ export function ChatPage({
                 type="button"
             >
                 {captureStatus.pending ? (
-                    <Loader2Icon aria-hidden="true" className="size-3.5 animate-spin" />
+                    <CircleNotchIcon aria-hidden="true" className="size-3.5 animate-spin" />
                 ) : (
-                    <FilePlus2Icon aria-hidden="true" className="size-3.5" />
+                    <FilePlusIcon aria-hidden="true" className="size-3.5" />
                 )}
                 Attach this page
             </button>

@@ -8,8 +8,8 @@ import { useAppForm } from "@neore/ui/components/form";
 import { Input } from "@neore/ui/components/input";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@neore/ui/components/responsive-dropdown-menu";
 import cn from "@neore/ui/utils/cn";
+import { CheckCircleIcon, CircleNotchIcon, CloudArrowUpIcon, TrashIcon, XCircleIcon } from "@phosphor-icons/react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { CheckCircle2Icon, Loader2, Trash2Icon, UploadCloudIcon, XCircleIcon } from "lucide-react";
 import type { ComponentProps } from "react";
 import { useEffect, useId, useRef, useState } from "react";
 import * as z from "zod";
@@ -233,13 +233,13 @@ const CreateOrganizationDialog = ({ className: _className, classNames, onOpenCha
 
                                                 <DropdownMenuContent align="start">
                                                     <DropdownMenuItem disabled={uploadingLogo} onClick={openFileDialog}>
-                                                        <UploadCloudIcon />
+                                                        <CloudArrowUpIcon />
                                                         {t`Upload Logo`}
                                                     </DropdownMenuItem>
 
                                                     {logo && (
                                                         <DropdownMenuItem disabled={uploadingLogo} onClick={deleteLogo} variant="destructive">
-                                                            <Trash2Icon />
+                                                            <TrashIcon />
                                                             {t`Delete Logo`}
                                                         </DropdownMenuItem>
                                                     )}
@@ -247,7 +247,7 @@ const CreateOrganizationDialog = ({ className: _className, classNames, onOpenCha
                                             </DropdownMenu>
 
                                             <Button disabled={uploadingLogo} onClick={openFileDialog} type="button" variant="outline">
-                                                {uploadingLogo && <Loader2 className="animate-spin" />}
+                                                {uploadingLogo && <CircleNotchIcon className="animate-spin" />}
 
                                                 {t`Upload`}
                                             </Button>
@@ -302,9 +302,9 @@ const CreateOrganizationDialog = ({ className: _className, classNames, onOpenCha
                                             </field.FormControl>
                                             {field.state.value && field.state.value.length >= 3 && ORGANIZATION_SLUG_RE.test(field.state.value) && (
                                                 <div className="absolute top-1/2 right-3 -translate-y-1/2">
-                                                    {isCheckingSlug && <Loader2 className="text-muted-foreground size-4 animate-spin" />}
+                                                    {isCheckingSlug && <CircleNotchIcon className="text-muted-foreground size-4 animate-spin" />}
                                                     {!isCheckingSlug && slugAvailability?.available === true && (
-                                                        <CheckCircle2Icon className="size-4 text-green-500" />
+                                                        <CheckCircleIcon className="size-4 text-green-500" />
                                                     )}
                                                     {!isCheckingSlug && slugAvailability?.available === false && (
                                                         <XCircleIcon className="size-4 text-red-500" />
@@ -348,7 +348,7 @@ const CreateOrganizationDialog = ({ className: _className, classNames, onOpenCha
 
                                     return (
                                         <DialogAction className={cn(classNames?.button, classNames?.primaryButton)} disabled={!canCreate} type="submit">
-                                            {isSubmitting && <Loader2 className="animate-spin" />}
+                                            {isSubmitting && <CircleNotchIcon className="animate-spin" />}
 
                                             {t`Create Organization`}
                                         </DialogAction>

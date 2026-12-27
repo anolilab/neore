@@ -1,4 +1,4 @@
-import { CircleCheckIcon, InfoIcon, Loader2Icon, OctagonXIcon, TriangleAlertIcon, XIcon } from "lucide-react";
+import { CheckCircleIcon, CircleNotchIcon, InfoIcon, WarningIcon, WarningOctagonIcon, XIcon } from "@phosphor-icons/react";
 import { useTheme } from "next-themes";
 import type { ToasterProps } from "sonner";
 import { Toaster as Sonner } from "sonner";
@@ -18,11 +18,11 @@ const Toaster = ({ ...props }: ToasterProps) => {
             closeButton
             icons={{
                 close: <XIcon aria-hidden="true" className="size-4" />,
-                error: <OctagonXIcon aria-hidden="true" className="size-4" />,
+                error: <WarningOctagonIcon aria-hidden="true" className="size-4" />,
                 info: <InfoIcon aria-hidden="true" className="size-4" />,
-                loading: <Loader2Icon aria-hidden="true" className="size-4 animate-spin" />,
-                success: <CircleCheckIcon aria-hidden="true" className="size-4" />,
-                warning: <TriangleAlertIcon aria-hidden="true" className="size-4" />,
+                loading: <CircleNotchIcon aria-hidden="true" className="size-4 animate-spin" />,
+                success: <CheckCircleIcon aria-hidden="true" className="size-4" />,
+                warning: <WarningIcon aria-hidden="true" className="size-4" />,
             }}
             theme={theme as ToasterProps["theme"]}
             toastOptions={{

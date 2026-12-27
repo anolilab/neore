@@ -2,8 +2,8 @@
 
 import { useLingui } from "@lingui/react/macro";
 import { Button } from "@neore/ui/components/button";
+import { GitPullRequestIcon } from "@phosphor-icons/react";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { GitPullRequestArrow } from "lucide-react";
 import { useId, useState } from "react";
 
 import { isSessionUnder } from "../lib/session-live";
@@ -107,7 +107,7 @@ const WorkOnPullRequest = ({
                         size="sm"
                         variant="outline"
                     >
-                        <GitPullRequestArrow aria-hidden className="size-4" />
+                        <GitPullRequestIcon aria-hidden className="size-4" />
                         {start.isPending ? t`Opening a chat…` : t`Work on this ${requestNoun}`}
                     </Button>
                 )}
