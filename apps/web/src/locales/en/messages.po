@@ -35,6 +35,10 @@ msgstr "-- NORMAL --"
 msgid ", unread"
 msgstr ", unread"
 
+#: src/features/notifications/lib/notification-labels.ts
+msgid "Checks are failing on its latest commit."
+msgstr "Checks are failing on its latest commit."
+
 #: src/features/develop/components/files-tab.tsx
 msgid "Configuration"
 msgstr "Configuration"
@@ -55,6 +59,26 @@ msgstr "Generated"
 msgid "Group files by kind"
 msgstr "Group files by kind"
 
+#: src/features/notifications/lib/notification-labels.ts
+msgid "It has to be rebased on its base branch before it can merge."
+msgstr "It has to be rebased on its base branch before it can merge."
+
+#: src/features/notifications/lib/notification-labels.ts
+msgid "It now conflicts with its base branch."
+msgstr "It now conflicts with its base branch."
+
+#: src/features/notifications/lib/notification-labels.ts
+msgid "It was merged."
+msgstr "It was merged."
+
+#: src/features/notifications/lib/notification-labels.ts
+msgid "Its base branch moved."
+msgstr "Its base branch moved."
+
+#: src/features/notifications/lib/notification-labels.ts
+msgid "Its checks passed on its latest commit."
+msgstr "Its checks passed on its latest commit."
+
 #: src/features/develop/components/review-diff.tsx
 msgid "New file, line {number}"
 msgstr "New file, line {number}"
@@ -68,13 +92,29 @@ msgstr "Old file, line {number}"
 msgid "Side by side, where there is room"
 msgstr "Side by side, where there is room"
 
+#: src/features/notifications/lib/notification-labels.ts
+msgid "Someone else reviewed it."
+msgstr "Someone else reviewed it."
+
+#: src/features/notifications/lib/notification-labels.ts
+msgid "Someone else wrote or edited a comment on it."
+msgstr "Someone else wrote or edited a comment on it."
+
 #: src/features/develop/components/files-tab.tsx
 msgid "Tests"
 msgstr "Tests"
 
+#: src/features/notifications/lib/notification-labels.ts
+msgid "The rest of its checks finished after the failure."
+msgstr "The rest of its checks finished after the failure."
+
 #: src/features/develop/components/files-tab.tsx
 msgid "Viewed {done} of {total}"
 msgstr "Viewed {done} of {total}"
+
+#: src/features/notifications/lib/notification-labels.ts
+msgid "Who approves it or asks for changes is different now."
+msgstr "Who approves it or asks for changes is different now."
 
 #: src/features/sub-agents/components/sub-agent-approvals.tsx
 msgid "… ({omitted, plural, one {# more character not shown} other {# more characters not shown}}; approving runs the whole call)"

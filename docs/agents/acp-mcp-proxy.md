@@ -59,7 +59,9 @@ server nor a connected app can produce), answered by the backend alone: no outsi
   `watch_pull_request` (annotations `readOnlyHint: false`, `destructiveHint: false`, `openWorldHint: false`): it starts a watch on a pull
   request linked to the agent's chat, through `agentDependenciesFor` (the only own tool that may reach `setWatch`; the reads get
   `agentReadDependenciesFor`) and the cloud tool's `watchPullRequestForAgent`. It answers **Ask every time** unless the person set it to
-  Off: a stored Always, the chat's mode and `full` never skip the ask (`alwaysAsk`), and the desktop asks "Allow once" for each call. There is
+  Off: a stored Always, the chat's mode and `full` never skip the ask (`alwaysAsk`), and the desktop asks "Allow once" for each call. The call must name
+  `repository` and `number` (else it is refused before anyone is asked, so the question always shows the pull request), and the fingerprint holds
+  that pair: an approval for one pull request never runs another. There is
   no tool to stop a watch: text from a pull request must not be able to silence the person's own, who stops it in the web. **In a chat on a
   computer the watch only tells the PERSON** (an inbox notice and a push, `claimWatchWake`): it does not wake the agent, start a turn or
   charge a round, and its description says so. Every other tool that would change something waits for the owner's decisions in the private

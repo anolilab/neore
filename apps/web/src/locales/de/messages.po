@@ -36,6 +36,10 @@ msgstr "-- NORMAL --"
 msgid ", unread"
 msgstr ", ungelesen"
 
+#: src/features/notifications/lib/notification-labels.ts
+msgid "Checks are failing on its latest commit."
+msgstr "Die Prüfungen schlagen beim neuesten Commit fehl."
+
 #: src/features/develop/components/files-tab.tsx
 msgid "Configuration"
 msgstr "Konfiguration"
@@ -56,6 +60,26 @@ msgstr "Generiert"
 msgid "Group files by kind"
 msgstr "Dateien nach Art gruppieren"
 
+#: src/features/notifications/lib/notification-labels.ts
+msgid "It has to be rebased on its base branch before it can merge."
+msgstr "Er muss auf den Basis-Branch rebased werden, bevor er gemergt werden kann."
+
+#: src/features/notifications/lib/notification-labels.ts
+msgid "It now conflicts with its base branch."
+msgstr "Es steht jetzt im Konflikt mit dem Basis-Branch."
+
+#: src/features/notifications/lib/notification-labels.ts
+msgid "It was merged."
+msgstr "Er wurde zusammengeführt."
+
+#: src/features/notifications/lib/notification-labels.ts
+msgid "Its base branch moved."
+msgstr "Der Basis-Branch hat sich bewegt."
+
+#: src/features/notifications/lib/notification-labels.ts
+msgid "Its checks passed on its latest commit."
+msgstr "Die Prüfungen sind beim neuesten Commit durchgelaufen."
+
 #: src/features/develop/components/review-diff.tsx
 msgid "New file, line {number}"
 msgstr "Neue Datei, Zeile {number}"
@@ -69,13 +93,29 @@ msgstr "Alte Datei, Zeile {number}"
 msgid "Side by side, where there is room"
 msgstr "Nebeneinander, wo Platz ist"
 
+#: src/features/notifications/lib/notification-labels.ts
+msgid "Someone else reviewed it."
+msgstr "Jemand anderes hat ihn geprüft."
+
+#: src/features/notifications/lib/notification-labels.ts
+msgid "Someone else wrote or edited a comment on it."
+msgstr "Jemand anderes hat einen Kommentar dazu geschrieben oder bearbeitet."
+
 #: src/features/develop/components/files-tab.tsx
 msgid "Tests"
 msgstr "Tests"
 
+#: src/features/notifications/lib/notification-labels.ts
+msgid "The rest of its checks finished after the failure."
+msgstr "Die übrigen Prüfungen sind nach dem Fehlschlag abgeschlossen."
+
 #: src/features/develop/components/files-tab.tsx
 msgid "Viewed {done} of {total}"
 msgstr "{done} von {total} angesehen"
+
+#: src/features/notifications/lib/notification-labels.ts
+msgid "Who approves it or asks for changes is different now."
+msgstr "Wer zustimmt oder Änderungen anfordert, hat sich geändert."
 
 #: src/features/sub-agents/components/sub-agent-approvals.tsx
 msgid "… ({omitted, plural, one {# more character not shown} other {# more characters not shown}}; approving runs the whole call)"

@@ -1,7 +1,7 @@
 import { renderHook } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
-import { useNotificationSubject } from "./notification-labels";
+import { useNotificationBody, useNotificationSubject } from "./notification-labels";
 
 // The unit-test transform does not compile Lingui macros (vi.mock is hoisted).
 vi.mock("@lingui/core/macro", () => {
@@ -25,5 +25,23 @@ describe("useNotificationSubject", () => {
         expect(result.current({ title: "12", type: "archived_chats" })).toBe("12 chats. Open to see them or keep one.");
         expect(result.current({ title: "1", type: "archived_chats" })).toBe("1 chat. Open to see it or keep it.");
         expect(result.current({ title: "12", type: "task" })).toBe("12");
+    });
+});
+
+describe("useNotificationBody", () => {
+    it("words a watch notice's reason keys, in order, and leaves out one it does not know", () => {
+        const { result } = renderHook(() => useNotificationBody());
+
+        expect(result.current({ body: "checks,review,nonsense", type: "pull_request_watch" })).toBe(
+            "Checks are failing on its latest commit. Someone else reviewed it.",
+        );
+        expect(result.current({ type: "pull_request_watch" })).toBe("");
+    });
+
+    it("shows the stored text of every other type as it is", () => {
+        const { result } = renderHook(() => useNotificationBody());
+
+        expect(result.current({ body: "repo#7 · someone", type: "review_request" })).toBe("repo#7 · someone");
+        expect(result.current({ type: "task" })).toBeUndefined();
     });
 });

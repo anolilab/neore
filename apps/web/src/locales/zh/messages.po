@@ -36,6 +36,10 @@ msgstr "-- 普通 --"
 msgid ", unread"
 msgstr "，未读"
 
+#: src/features/notifications/lib/notification-labels.ts
+msgid "Checks are failing on its latest commit."
+msgstr "最新提交的检查未通过。"
+
 #: src/features/develop/components/files-tab.tsx
 msgid "Configuration"
 msgstr "配置"
@@ -56,6 +60,26 @@ msgstr "生成的文件"
 msgid "Group files by kind"
 msgstr "按类型对文件分组"
 
+#: src/features/notifications/lib/notification-labels.ts
+msgid "It has to be rebased on its base branch before it can merge."
+msgstr "合并前需要先变基到其基础分支。"
+
+#: src/features/notifications/lib/notification-labels.ts
+msgid "It now conflicts with its base branch."
+msgstr "现在与其基础分支存在冲突。"
+
+#: src/features/notifications/lib/notification-labels.ts
+msgid "It was merged."
+msgstr "已合并。"
+
+#: src/features/notifications/lib/notification-labels.ts
+msgid "Its base branch moved."
+msgstr "其基础分支已更新。"
+
+#: src/features/notifications/lib/notification-labels.ts
+msgid "Its checks passed on its latest commit."
+msgstr "最新提交的检查已通过。"
+
 #: src/features/develop/components/review-diff.tsx
 msgid "New file, line {number}"
 msgstr "新文件，第 {number} 行"
@@ -69,13 +93,29 @@ msgstr "旧文件，第 {number} 行"
 msgid "Side by side, where there is room"
 msgstr "并排显示（空间足够时）"
 
+#: src/features/notifications/lib/notification-labels.ts
+msgid "Someone else reviewed it."
+msgstr "其他人审查了它。"
+
+#: src/features/notifications/lib/notification-labels.ts
+msgid "Someone else wrote or edited a comment on it."
+msgstr "其他人撰写或编辑了评论。"
+
 #: src/features/develop/components/files-tab.tsx
 msgid "Tests"
 msgstr "测试"
 
+#: src/features/notifications/lib/notification-labels.ts
+msgid "The rest of its checks finished after the failure."
+msgstr "失败后其余检查已完成。"
+
 #: src/features/develop/components/files-tab.tsx
 msgid "Viewed {done} of {total}"
 msgstr "已查看 {done}/{total}"
+
+#: src/features/notifications/lib/notification-labels.ts
+msgid "Who approves it or asks for changes is different now."
+msgstr "批准或请求更改的人已发生变化。"
 
 #: src/features/sub-agents/components/sub-agent-approvals.tsx
 msgid "… ({omitted, plural, one {# more character not shown} other {# more characters not shown}}; approving runs the whole call)"

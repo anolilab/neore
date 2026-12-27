@@ -21,6 +21,7 @@ const { enqueued, probe, registry, runs } = vi.hoisted(() => {
             anonymous: false,
             beforeStart: undefined as (() => Promise<void>) | undefined,
             charges: 0,
+            closed: false,
             during: undefined as (() => Promise<void>) | undefined,
             endsAfter: [9000, 9000] as number[],
             endsBefore: [9000, 9000] as number[],
@@ -29,6 +30,7 @@ const { enqueued, probe, registry, runs } = vi.hoisted(() => {
             failBeforeModel: false,
             failWith: undefined as unknown,
             generated: 0,
+            gone: false,
             leaseSeenAtEnqueue: undefined as number | undefined,
             onSave: undefined as ((options: Record<string, any>) => Promise<void>) | undefined,
             readLease: undefined as ((linkId: string) => Promise<number | undefined>) | undefined,
@@ -66,9 +68,7 @@ vi.mock("../tasks/account", async (importOriginal) => {
 
             return probe.allowRound;
         },
-        loadTaskAccount: async () => {
-            return { isAdmin: false, isAnonymous: probe.anonymous, tier: probe.tier };
-        },
+        loadTaskAccount: async () => (probe.gone ? null : { isAdmin: false, isAnonymous: probe.anonymous, isClosed: probe.closed, tier: probe.tier }),
         refundRoundKeys: async (_ctx: unknown, _userId: string, keys: string[]) => {
             probe.refunds += 1;
             probe.refundedKeys.push(keys);
@@ -159,6 +159,8 @@ beforeEach(() => {
     probe.allowRound = true;
     probe.anonymous = false;
     probe.charges = 0;
+    probe.closed = false;
+    probe.gone = false;
     probe.enqueueFails = false;
     probe.failBeforeModel = false;
     probe.leaseSeenAtEnqueue = undefined;
@@ -2054,7 +2056,8 @@ describe("a watch in a chat on a computer", () => {
             type: "pull_request_watch",
             userId: OWNER,
         });
-        expect(notice.body).toBe("Checks are failing on its latest commit; someone else reviewed it.");
+        // Only the reason keys: each client words them, and nothing the host sent is in it.
+        expect(notice.body).toBe("checks,review");
         // Counted and cleared like a delivery; no lease, no job, no round, no model, nothing in the chat.
         expect(row.watch.wakes).toBe(1);
         expect(row.watch.lastWakeAt).toBeGreaterThan(0);
@@ -2145,6 +2148,80 @@ describe("a watch in a chat on a computer", () => {
         const row = await rowOf(linkId);
 
         expect(row.watchWakeFailure).toBeUndefined();
+    });
+
+    it("waits as any wake does for a pause of everything, a chat shared since, another watch's lease and an unsettled occurrence: no notice, the reasons stay", async () => {
+        const host = { runner: "host" };
+        const paused = await seed({}, host);
+        const shared = await seed({}, host);
+        const leased = await seed({}, host);
+        const unsettled = await seed(
+            {
+                watchWakeCompleted: {
+                    claim: 1,
+                    done: false,
+                    markers: { checks: "sha-1" },
+                    reasons: ["checks"],
+                    run: "run-1",
+                    startedAt: STARTED_AT,
+                    state: "running",
+                },
+            },
+            host,
+        );
+
+        await harness.run(async (ctx: any) => {
+            await ctx.db.insert("aiUserPreferences", { pausedAllAt: Date.now(), userId: OWNER });
+            await ctx.db.patch("threads", shared.threadId, { isPublic: true });
+
+            const link = await ctx.db.get("pullRequestThreads", leased.linkId);
+
+            await ctx.db.insert("pullRequestThreads", {
+                createdAt: 0,
+                kind: "linked",
+                number: 8,
+                repository: "octo/hello",
+                threadId: link.threadId,
+                title: "pull 8",
+                url: "https://github.com/octo/hello/pull/8",
+                userId: OWNER,
+                watchWakeLeaseUntil: Date.now() + 60_000,
+            });
+        });
+
+        for (const refused of [paused, shared, leased, unsettled]) {
+            expect(await start(refused.linkId)).toBe(false);
+
+            const row = await rowOf(refused.linkId);
+
+            expect(row.watchPending).toEqual(["checks"]);
+            expect(row.watch.wakes).toBeUndefined();
+        }
+
+        expect(await notices()).toHaveLength(0);
+    });
+
+    it("tells a guest like anyone, and nobody whose account is closed or gone: no notice, no wake counted, the reasons stay", async () => {
+        const guest = await seed({}, { runner: "host" });
+
+        probe.anonymous = true;
+        await start(guest.linkId);
+        expect(await notices()).toHaveLength(1);
+
+        for (const state of [{ closed: true }, { gone: true }]) {
+            const { linkId } = await seed({}, { runner: "host" });
+
+            probe.closed = state.closed === true;
+            probe.gone = state.gone === true;
+            expect(await start(linkId)).toBe(false);
+
+            const row = await rowOf(linkId);
+
+            expect(row.watchPending).toEqual(["checks"]);
+            expect(row.watch.wakes).toBeUndefined();
+        }
+
+        expect(await notices()).toHaveLength(1);
     });
 
     it("leaves a cloud chat as it was: a turn is claimed and no notice is written", async () => {

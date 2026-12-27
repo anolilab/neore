@@ -50,7 +50,7 @@ import { organizationAllowsUnattendedRuns } from "../auth/lib/permission-cap-rea
 import { chargeRound, loadTaskAccount, refundRoundKeys, roundQuotaKeys, roundWindowEnds, taskAccessProblem } from "../tasks/account";
 import { wakeLeaseHeld } from "./pr-watch-wake-lease";
 import { isTaskModelAllowed } from "../tasks/logic";
-import { PR_WATCH_MAX_WAKES, PR_WATCH_WAKE_COOLDOWN_MS, type WatchWakeReason } from "./pr-watch-logic";
+import { PR_WATCH_MAX_WAKES, PR_WATCH_WAKE_COOLDOWN_MS, REASON_TEXT, type WatchWakeReason } from "./pr-watch-logic";
 import { pauseScopeOfThread } from "../chat/lib/pause-scope";
 
 /**
@@ -137,19 +137,6 @@ type Markers = Partial<Record<WatchWakeReason, string>>;
 
 type Watch = NonNullable<Doc<"pullRequestThreads">["watch"]>;
 
-const REASON_TEXT: Record<WatchWakeReason, string> = {
-    approval: "who approves it or asks for changes is different now",
-    base: "its base branch moved",
-    checks: "checks are failing on its latest commit",
-    conflict: "it now conflicts with its base branch",
-    merged: "it was merged",
-    note: "someone else wrote or edited a comment on it",
-    passed: "its checks passed on its latest commit",
-    rebase: "it has to be rebased on its base branch before it can merge",
-    review: "someone else reviewed it",
-    settled: "the rest of its checks finished after the failure",
-};
-
 /**
  * The note the thread gets. Only what the watch knows (which pull request, which kinds of occurrence): nothing the host sent, so there
  * is no untrusted text in it. The agent reads the details with its own pull request tools.
@@ -159,16 +146,6 @@ export const wakePrompt = (target: { number: number; repository: string }, reaso
         `[Pull request watch] ${target.repository}#${String(target.number)}: ${reasons.map((reason) => REASON_TEXT[reason]).join("; ")}.`,
         "Read the pull request and its failing checks with your pull request tools, then act on what the person asked of this thread, or tell them what changed. Do not merge.",
     ].join("\n");
-
-/**
- * The notice a watch in a chat on a computer writes instead of a turn: only what the watch knows (the repository and number, the fixed
- * reason words), never a word the host sent. The first letter is raised so it reads as a sentence.
- */
-export const watchNoticeBody = (reasons: ReadonlyArray<WatchWakeReason>): string => {
-    const text = reasons.map((reason) => REASON_TEXT[reason]).join("; ");
-
-    return `${text.charAt(0).toUpperCase()}${text.slice(1)}.`;
-};
 
 const key = { linkId: v.id("pullRequestThreads"), run: v.optional(v.string()), startedAt: v.number() };
 
@@ -412,8 +389,16 @@ export const claimWatchWake = internalMutation
         // No cloud model to wake here: the person is told, and the wake is settled in this transaction as a delivered one is. A notice that
         // fails to write rolls the claim back, so the reasons stay pending for the next poll.
         if (isHostRunThread(thread)) {
+            // A closed or gone account is told nothing and charged no wake; a guest is told like anyone.
+            const account = await loadTaskAccount(ctx, link.userId);
+
+            if (account === null || account.isClosed) {
+                return null;
+            }
+
             await notify(ctx, {
-                body: watchNoticeBody(reasons),
+                // The reason keys, never a word the host sent: each client words them in the viewer's language.
+                body: reasons.join(","),
                 dedupeKey: `pr-watch:${String(link._id)}:${link.watchRun ?? ""}:${String(link.watch.wakes ?? 0)}`,
                 link: `/chat/${String(thread._id)}`,
                 title: `${link.repository}#${String(link.number)}`,

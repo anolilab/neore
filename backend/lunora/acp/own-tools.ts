@@ -71,6 +71,12 @@ const target = {
     },
 };
 
+/** What a watch is asked about and run for: the pull request is named in the call, so the question shows it. */
+const watchTarget = {
+    number: { description: "Pull request number", minimum: 1, type: "integer" },
+    repository: target.repository,
+};
+
 const OWN_TOOLS: ReadonlyArray<OwnTool> = [
     {
         annotations: READ_ANNOTATIONS,
@@ -133,8 +139,8 @@ const OWN_TOOLS: ReadonlyArray<OwnTool> = [
         annotations: WRITE_ANNOTATIONS,
         builtin: "watchPullRequest",
         description:
-            "Watch a pull request linked to this chat: Neore tells the person, in their inbox and on their phone, when its checks fail, pass, or finish after a failure, it conflicts with its base, has to be rebased, its base branch moves, someone else reviews it or comments, its approvals change, or it is merged. In a chat on a computer the watch only tells the PERSON what happened: it does not wake you or start a turn. At most five notices are sent per watch, at least ten minutes apart. Whatever is already so when the watch starts is not reported. The person is asked every time, and only they can stop a watch.",
-        inputSchema: { additionalProperties: false, properties: target, type: "object" },
+            "Watch the pull request named by repository and number, which must be linked to this chat: Neore tells the person, in their inbox and on their phone, when its checks fail, pass, or finish after a failure, it conflicts with its base, has to be rebased, its base branch moves, someone else reviews it or comments, its approvals change, or it is merged. In a chat on a computer the watch only tells the PERSON what happened: it does not wake you or start a turn. At most five notices are sent per watch, at least ten minutes apart. Whatever is already so when the watch starts is not reported. The person is asked every time, and only they can stop a watch.",
+        inputSchema: { additionalProperties: false, properties: watchTarget, required: ["repository", "number"], type: "object" },
         name: "watch_pull_request",
         title: "Watch pull request",
     },
@@ -151,7 +157,8 @@ export type OwnAnswer =
     | { body: { outcome: "refused" } };
 
 /** Changes when a tool's contract does, so a call the person was asked about runs only as it was described. */
-const fingerprintOf = (tool: OwnTool): string => fingerprint(JSON.stringify({ input: tool.inputSchema, name: tool.name, server: NEORE_TOOLS_SERVER_ID }));
+const fingerprintOf = (tool: OwnTool, pullRequest?: { number: number; repository: string }): string =>
+    fingerprint(JSON.stringify({ input: tool.inputSchema, name: tool.name, pullRequest, server: NEORE_TOOLS_SERVER_ID }));
 
 /** `undefined` when absent, `null` when present and not a string of that length. */
 const optionalText = (value: unknown, min: number, max: number): string | null | undefined => {
@@ -186,6 +193,13 @@ const wantedOf = (input: Record<string, unknown>): WantedPullRequest | null => {
     }
 
     return { ...(number !== undefined && { number }), ...(repo !== undefined && { repository: repo }) };
+};
+
+/** The pull request a call that changes something names, both parts of it; else `null`. */
+const namedPullRequest = (input: Record<string, unknown>): { number: number; repository: string } | null => {
+    const wanted = wantedOf(input);
+
+    return wanted?.repository !== undefined && wanted.number !== undefined ? { number: wanted.number, repository: wanted.repository } : null;
 };
 
 const ran = (output: Record<string, unknown>, isError = false): OwnAnswer => {
@@ -401,8 +415,15 @@ export const answerOwnTools = async (
         return badInput("Unknown argument: see the tool's input schema.");
     }
 
-    if (modeOf(tool) === "ask" && request.approved !== fingerprintOf(tool)) {
-        return { body: { fingerprint: fingerprintOf(tool), outcome: "ask", server: NEORE_TOOLS_SERVER_NAME, title: tool.title } };
+    // A call that changes something is asked about for the pull request it names, and the fingerprint holds it: an approval for one never runs another.
+    const named = tool.alwaysAsk === true ? namedPullRequest(input) : undefined;
+
+    if (named === null) {
+        return badInput('repository must be "owner/name" and number a pull request number: name both.');
+    }
+
+    if (modeOf(tool) === "ask" && request.approved !== fingerprintOf(tool, named)) {
+        return { body: { fingerprint: fingerprintOf(tool, named), outcome: "ask", server: NEORE_TOOLS_SERVER_NAME, title: tool.title } };
     }
 
     const scope: CallScope = {

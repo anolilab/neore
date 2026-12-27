@@ -694,6 +694,58 @@ describe("watching a pull request", () => {
         expect(await watching()).toHaveLength(0);
     });
 
+    it("names the pull request in the question: a call without both repository and number is refused before anyone is asked", async () => {
+        const { device, threadId } = await ready();
+
+        await link(threadId);
+
+        for (const input of [{}, { number: 7 }, { repository: "acme/site" }]) {
+            const refused = await call(device, "watch_pull_request", input);
+
+            expect(refused.json.result).toMatchObject({ isError: true, structuredContent: { status: "bad_input" } });
+            expect(refused.json.outcome).not.toBe("ask");
+        }
+
+        const listed = await post(device, { request: "tools", server: "neore" });
+        const tool = (listed.json.tools as Row[]).find((entry) => entry.name === "watch_pull_request");
+
+        expect(tool?.inputSchema).toMatchObject({ required: ["repository", "number"] });
+        expect(await watching()).toHaveLength(0);
+    });
+
+    it("binds an approval to the pull request it was asked about: the fingerprint for one never runs another", async () => {
+        const { device, threadId } = await ready();
+        const second = { number: 8, repository: "acme/site" };
+
+        await link(threadId);
+        await run(
+            async (ctx) =>
+                await ctx.db.insert("pullRequestThreads", {
+                    createdAt: 2,
+                    kind: "linked",
+                    number: 8,
+                    repository: "acme/site",
+                    threadId: threadId as Id<"threads">,
+                    userId: state.owner,
+                }),
+        );
+
+        const askedSeven = await call(device, "watch_pull_request", wanted);
+        const askedEight = await call(device, "watch_pull_request", second);
+
+        expect(askedEight.json.fingerprint).not.toBe(askedSeven.json.fingerprint);
+
+        const crossed = await call(device, "watch_pull_request", second, { approved: askedSeven.json.fingerprint });
+
+        expect(crossed.json).toMatchObject({ fingerprint: askedEight.json.fingerprint, outcome: "ask" });
+        expect(await watching()).toHaveLength(0);
+
+        const started = await call(device, "watch_pull_request", second, { approved: askedEight.json.fingerprint });
+
+        expect(started.json.result).toMatchObject({ structuredContent: { status: "ok" } });
+        expect(await watching()).toHaveLength(1);
+    });
+
     it("refuses arguments of the wrong shape and keys it does not know", async () => {
         const { device } = await ready();
         const asked = await call(device, "watch_pull_request", wanted);
@@ -703,6 +755,28 @@ describe("watching a pull request", () => {
 
             expect(refused.json.result).toMatchObject({ isError: true });
         }
+    });
+});
+
+describe("what can change something", () => {
+    it("keeps the pull request reads away from the watch: their dependencies have no way to start one", async () => {
+        const { agentReadDependenciesFor } = await import("../source-control/pr-agent-host");
+        const reads = agentReadDependenciesFor({ runMutation: vi.fn(), runQuery: vi.fn() } as never, state.owner, "thread");
+
+        expect("setWatch" in reads).toBe(false);
+    });
+
+    it("reaches the dependencies that can start a watch from the one function that starts it, and from nowhere else in the file", async () => {
+        const { readFileSync } = await import("node:fs");
+        const source = readFileSync(new URL("own-tools.ts", import.meta.url), "utf8");
+        const uses = [...source.matchAll(/\bagentDependenciesFor\(/gu)];
+        const start = source.indexOf("const watchPullRequest = async");
+        const end = source.indexOf("\n};\n", start);
+
+        expect(start).toBeGreaterThan(-1);
+        expect(uses).toHaveLength(1);
+        expect(uses[0]?.index).toBeGreaterThan(start);
+        expect(uses[0]?.index).toBeLessThan(end);
     });
 });
 

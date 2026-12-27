@@ -3,6 +3,13 @@ import { describe, expect, it } from "vitest";
 import { pushHeadline } from "./push-text";
 
 describe("pushHeadline", () => {
+    it("words a pull request watch notice's reason keys in English, and drops one it does not know", () => {
+        expect(pushHeadline({ body: "checks,review,nonsense", title: "octo/hello#7", type: "pull_request_watch" })).toStrictEqual({
+            body: "octo/hello#7\nchecks are failing on its latest commit; someone else reviewed it",
+            title: "A pull request you watch changed",
+        });
+    });
+
     it("words the bare number an archived-chats notice stores", () => {
         expect(pushHeadline({ title: "12", type: "archived_chats" })).toStrictEqual({
             body: "Chats: 12. Open to see them or keep one.",
