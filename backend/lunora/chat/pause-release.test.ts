@@ -141,6 +141,36 @@ describe("held routine runs", () => {
 
         await expect(rows("heldTriggerRuns")).resolves.toHaveLength(1);
     });
+
+    it("is not kept for an owner who is paused and suspended, so nothing of the suspension runs once both end", async () => {
+        await pause();
+        await harness.run(async (ctx: any) => await ctx.db.patch("user", owner, { banned: true }));
+
+        await expect(hold("a")).resolves.toBe("suspended");
+        await expect(rows("heldTriggerRuns")).resolves.toHaveLength(0);
+    });
+
+    it("is kept for an owner an organization's directory closed: that pause ends when the account opens again", async () => {
+        await harness.run(async (ctx: any) => {
+            await ctx.db.insert("organization", { _id: "org-1", createdAt: 1, name: "Acme", slug: "acme" }, { allowExplicitId: true });
+            await ctx.db.insert("organizationDomains", { createdAt: 1, domain: "acme.com", organizationId: "org-1", token: "t", verifiedDomain: "acme.com" });
+            await ctx.db.insert("scimUsers", {
+                active: false,
+                address: "o@acme.com",
+                createdAt: 1,
+                domain: "acme.com",
+                organizationId: "org-1",
+                updatedAt: 1,
+                userId: owner,
+                userName: "o",
+                userNameKey: "o",
+            });
+            await ctx.db.patch("user", owner, { banned: true });
+        });
+        await pause();
+
+        await expect(hold("a")).resolves.toBe("held");
+    });
 });
 
 describe("held routine runs with large deliveries", () => {

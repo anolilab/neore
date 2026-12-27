@@ -21,9 +21,10 @@ import { authMutation, authQuery, rateLimit } from "../lib/crpc";
 import { JOB_DISPATCH_TIMEOUT_MS } from "../lib/job-queue-config";
 import { enqueueJob } from "../lib/job-queue";
 import { runAfterOnShard } from "../lib/shard-scheduler";
+import { isAccountClosed } from "../organization-security/access-rows";
 import { readMemoryEnabled } from "./functions";
 import { importFacts, keepLabelledEntries } from "./import";
-import { IMPORT_ACCOUNT_DELETING_MESSAGE, IMPORT_MEMORY_OFF_MESSAGE } from "./import-logic";
+import { IMPORT_ACCOUNT_CLOSED_MESSAGE, IMPORT_ACCOUNT_DELETING_MESSAGE, IMPORT_MEMORY_OFF_MESSAGE } from "./import-logic";
 import { vMemoryType } from "./taxonomy";
 
 /** Past the longest a batch may take (the queue's dispatch timeout, and the retry that follows a failed one). */
@@ -216,6 +217,13 @@ export const claimImportBatch = internalMutation
 
         if (!(await readMemoryEnabled(ctx, job.userId))) {
             await failJob(ctx, job, IMPORT_MEMORY_OFF_MESSAGE);
+
+            return null;
+        }
+
+        // Each batch is a model call nobody asked for now: a suspended account, or one a directory closed, gets none.
+        if (await isAccountClosed(ctx, job.userId)) {
+            await failJob(ctx, job, IMPORT_ACCOUNT_CLOSED_MESSAGE);
 
             return null;
         }

@@ -1328,4 +1328,25 @@ describe("a run queued before its owner paused", () => {
 
         expect(state.mutations.map((mutation) => mutation.name)).toStrictEqual(["holdTriggerRun", "switchOffConsumedMoment"]);
     });
+
+    it("goes on to admission, which refuses it, when its owner is suspended too", async () => {
+        const base = ctx() as any;
+        const paused = {
+            ...base,
+            runMutation: async (ref: unknown, args: unknown) => {
+                const answer = await base.runMutation(ref, args);
+
+                return state.mutations.at(-1)?.name === "holdTriggerRun" ? "suspended" : answer;
+            },
+            runQuery: async (ref: unknown, args: unknown) => {
+                const answer = await base.runQuery(ref, args);
+
+                return answer?.ownThread === true ? { ...answer, scope: "all" } : answer;
+            },
+        };
+
+        await (executeTrigger as unknown as { handler: (context: unknown, args: unknown) => Promise<unknown> }).handler(paused, { triggerId: "trigger-1" });
+
+        expect(state.mutations.map((mutation) => mutation.name)).toContain("admitTriggerRun");
+    });
 });

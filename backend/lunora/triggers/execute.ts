@@ -254,7 +254,10 @@ export const executeTrigger = internalAction
                 await releaseFiring("was not kept through a pause");
             }
 
-            return;
+            // A suspended owner's run is not kept: admission refuses it below.
+            if (kept !== "suspended") {
+                return;
+            }
         }
 
         // A bot routine runs on the bot's model, with the bot's instructions ahead of the routine's own.
