@@ -149,7 +149,7 @@ const decide = async (ctx: MutationCtx, look: Look): Promise<void> => {
         return;
     }
 
-    const now = Date.now();
+    const { now } = ctx;
     const invitationLeft = await openInvitationFor(ctx, organizationId, now);
 
     if (invitationLeft !== undefined) {

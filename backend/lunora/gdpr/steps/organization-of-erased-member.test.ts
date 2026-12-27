@@ -2,7 +2,7 @@
  * The organization of an erased account: it goes when nobody and nothing else is its future, and stays, with a code and nothing more in the
  * log, when something is. The job runs after the person's member rows are gone, so every case below starts from an organization with none.
  */
-import { lunoraTest } from "@lunora/testing";
+import type { lunoraTest } from "@lunora/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { harnessWithSqlite } from "../../../test/better-auth-dates";
@@ -21,7 +21,12 @@ vi.mock("../../lib/logger", async (importOriginal) => {
 
     return {
         ...original,
-        logger: { ...original.logger, scope: () => ({ debug: () => undefined, error: () => undefined, info, warn }) },
+        logger: {
+            ...original.logger,
+            scope: () => {
+                return { debug: () => undefined, error: () => undefined, info, warn };
+            },
+        },
     };
 });
 
@@ -30,9 +35,9 @@ const OTHER_ORG = "org-2";
 const DAY_MS = 24 * 3_600_000;
 const SELF = "gdpr_steps_organization_of_erased_member:eraseOrganizationOfErasedMember";
 
-type Context = { db: Record<string, any> } & Record<string, any>;
+type Context = Record<string, any> & { db: Record<string, any> };
 
-const handler = (eraseOrganizationOfErasedMember as unknown as { handler: (context: object, args: object) => Promise<null> }).handler;
+const { handler } = eraseOrganizationOfErasedMember as unknown as { handler: (context: object, args: object) => Promise<null> };
 
 describe("the organization of an erased account", () => {
     let harness: ReturnType<typeof lunoraTest>;
@@ -113,7 +118,9 @@ describe("the organization of an erased account", () => {
 
         await job();
 
-        expect((await organizations()).map((row) => row["_id"])).toStrictEqual([OTHER_ORG]);
+        const remaining = await organizations();
+
+        expect(remaining.map((row) => row["_id"])).toStrictEqual([OTHER_ORG]);
         expect(queuedPaths()).toStrictEqual([...removal, SELF]);
         expect(jobsQueueMessages.at(-1)).toMatchObject({ body: { args: { attempt: 0, organizationId: ORG } }, delaySeconds: 3600 });
         expect(
@@ -130,11 +137,11 @@ describe("the organization of an erased account", () => {
 
         expect(await organizations()).toHaveLength(0);
 
-        const { threads, projects } = await run(async (ctx) => {
-            return {
-                projects: (await ctx.db.projects.findMany({ where: { userId: "user-gone" } })).page,
-                threads: (await ctx.db.threads.findMany({ where: { userId: "user-gone" } })).page,
-            };
+        const { projects, threads } = await run(async (ctx) => {
+            const ownProjects = await ctx.db.projects.findMany({ where: { userId: "user-gone" } });
+            const ownThreads = await ctx.db.threads.findMany({ where: { userId: "user-gone" } });
+
+            return { projects: ownProjects.page, threads: ownThreads.page };
         });
 
         expect(threads).toMatchObject([{ organizationId: ORG, userId: "user-gone" }]);
