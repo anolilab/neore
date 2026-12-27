@@ -1221,6 +1221,28 @@ fn a_file_that_could_not_go_back_is_told_and_goes_back_later() {
 }
 
 #[test]
+fn a_replace_that_an_earlier_version_was_stopped_in_is_known() {
+    let fixture = fixture("cut-earlier");
+
+    fs::write(fixture.root.join("f.txt"), "old").unwrap();
+
+    let stamp = stat(&fixture.root, "f.txt").unwrap().unwrap();
+
+    // It took a new time for each name; the counts follow one another.
+    fs::write(fixture.root.join(".neore-restore-7-4-111"), "restored").unwrap();
+    fs::rename(
+        fixture.root.join("f.txt"),
+        fixture.root.join(".neore-restore-7-5-222"),
+    )
+    .unwrap();
+
+    assert_eq!(
+        put_back_cut_off(&fixture.root, "f.txt", &stamp, true),
+        Ok(true)
+    );
+}
+
+#[test]
 fn what_another_write_made_ready_is_no_proof() {
     let (fixture, _, _) = cut_off_replace("cut-pair");
     let target = fixture.root.join("g.txt");

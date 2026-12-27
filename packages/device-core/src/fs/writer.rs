@@ -372,8 +372,11 @@ mod unix {
             })
         }
 
+        /// An earlier version took a new time for each of the two names; there the counts follow one another.
         fn is_ready_for(&self, aside: &TempName) -> bool {
-            self.process == aside.process && self.nanos == aside.nanos && self.count < aside.count
+            self.process == aside.process
+                && self.count < aside.count
+                && (self.nanos == aside.nanos || self.count + 1 == aside.count)
         }
     }
 

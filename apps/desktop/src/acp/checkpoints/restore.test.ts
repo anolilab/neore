@@ -671,6 +671,21 @@ describe("a restore that does not finish, and undoing one", () => {
         expect(made.readAll()).not.toHaveProperty(["a.txt"]);
     });
 
+    it("refuses a restore that cannot look at a file before it has changed one, and takes the same plan later", async () => {
+        const made = world();
+
+        made.write("a.txt", "a\n");
+
+        const id = await turn(made, "t1", () => rmSync(path.join(made.folder, "a.txt")));
+        const plan = await planOf(made, id);
+
+        made.set.refuse = (step) => (step === "stat" ? "io" : undefined);
+        expect(await made.checkpoints.apply(made.root, id, plan.token, everything(plan.rows))).toEqual({ phrase: "folder_changed", status: "refused" });
+        expect(await made.checkpoints.interrupted(made.root)).toEqual([]);
+        made.set.refuse = undefined;
+        expect(await made.checkpoints.apply(made.root, id, plan.token, everything(plan.rows))).toMatchObject({ result: { phrase: "restored" }, status: "done" });
+    });
+
     it("leaves a file whose folder may not be written, and goes on with the others", async () => {
         const made = world();
         const [, second] = await threeTurns(made);
