@@ -11,6 +11,8 @@ import { app, BrowserWindow, ipcMain, session } from "electron";
 
 import { reportLoadFailure } from "../load-failure.js";
 import { isOwnFrame } from "../trust.js";
+import type { CloseHold } from "./close-hold.js";
+import { createCloseHold, createQuitWatch } from "./close-hold.js";
 import { isDictationAsset } from "./permissions.js";
 import type { SettingsApi } from "./settings-api.js";
 import { SETTINGS_CHANNEL, SETTINGS_EVENT } from "./settings-channels.js";
@@ -42,9 +44,10 @@ export const createSettingsWindow = ({ api, log }: SettingsWindowOptions): Setti
     const assetFolder = `${pathToFileURL(WINDOW_DIR).href}/`;
     let win: BrowserWindowInstance | undefined;
     let secured = false;
-    let quitting = false;
-    /** Set while a closing window waits for its page: answering it (or the wait running out) lets the window close. */
-    let finishClose: (() => void) | undefined;
+    // A quit never waits for the page: a refused close would cancel it.
+    const quit = createQuitWatch();
+    /** The open window's hold on its close. */
+    let closeHold: CloseHold | undefined;
 
     const live = (): BrowserWindowInstance | undefined => win !== undefined && !win.isDestroyed() ? win : undefined;
 
@@ -72,6 +75,8 @@ export const createSettingsWindow = ({ api, log }: SettingsWindowOptions): Setti
                 existing.restore();
             }
 
+            // Opened again while its close was waiting for the page: it stays.
+            closeHold?.cancel();
             existing.show();
             existing.focus();
 
@@ -107,32 +112,22 @@ export const createSettingsWindow = ({ api, log }: SettingsWindowOptions): Setti
         webContents.on("will-redirect", (event) => event.preventDefault());
         webContents.on("will-attach-webview", (event) => event.preventDefault());
         // The words are saved as they are typed, with a short delay: a window closed in that moment asks its page to save them first.
-        // A quit never waits (a refused close would cancel it).
-        let closeAllowed = false;
-
-        created.on("close", (event) => {
-            if (closeAllowed || quitting) {
-                return;
-            }
-
-            event.preventDefault();
-
-            if (finishClose !== undefined) {
-                return;
-            }
-
-            const timer = setTimeout(() => finishClose?.(), FLUSH_WAIT_MS);
-
-            finishClose = () => {
-                clearTimeout(timer);
-                finishClose = undefined;
-                closeAllowed = true;
-
+        const hold = createCloseHold({
+            ask: () => webContents.send(SETTINGS_EVENT.flush),
+            close: () => {
                 if (!created.isDestroyed()) {
                     created.close();
                 }
-            };
-            webContents.send(SETTINGS_EVENT.flush);
+            },
+            quitting: quit.quitting,
+            waitMs: FLUSH_WAIT_MS,
+        });
+
+        closeHold = hold;
+        created.on("close", (event) => {
+            if (hold.onClose()) {
+                event.preventDefault();
+            }
         });
         created.on("closed", () => {
             if (win === created) {
@@ -156,11 +151,9 @@ export const createSettingsWindow = ({ api, log }: SettingsWindowOptions): Setti
             });
         };
 
-        app.on("before-quit", () => {
-            quitting = true;
-        });
+        app.on("before-quit", quit.onBeforeQuit);
         handle(SETTINGS_CHANNEL.flushed, () => {
-            finishClose?.();
+            closeHold?.answered();
         });
         handle(SETTINGS_CHANNEL.get, () => api.view());
         handle(SETTINGS_CHANNEL.update, async (payload) => {

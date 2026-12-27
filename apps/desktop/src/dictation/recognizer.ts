@@ -47,8 +47,8 @@ export interface Transcript {
 export interface Recognizer {
     /** Resolves once the helper process has ended (killed, crashed or done), so its model file is no longer open. */
     exited: () => Promise<void>;
-    /** Stops the helper. Safe to call after it has exited. */
-    kill: () => void;
+    /** Stops the helper. Safe to call after it has exited. `removeNow` also removes its argument file at once, for a quit that will not wait. */
+    kill: (options?: { removeNow?: boolean }) => void;
     /** Called once if the helper exits or fails to start before `transcribe` was called. */
     onEarlyExit: (listener: (error: RecognizerError) => void) => void;
     pid: number | undefined;
@@ -74,16 +74,19 @@ export interface RecognizerOptions {
     words?: ReadonlyArray<string>;
 }
 
+const REMOVE_RETRIES = 3;
 const REMOVE_RETRY_MS = 100;
 const LINE_BREAK_ANYWHERE = /[\n\r]/u;
-/** A response file the helper reads its arguments from (`@name`): one argument per line. Its name is random; `sweepPromptFiles` removes leftovers. */
+/** A response file the helper reads its arguments from (`@name`): one argument per line. Its name is random; `sweepLeftoverFiles` removes leftovers. */
 const PROMPT_FILE = /^prompt-[0-9a-f]{32}\.args$/u;
+/** The temporary file a settings write goes through (`atomic-file.ts`); a crash between its write and its rename leaves it, with the words in it. */
+const SETTINGS_TEMPORARY_FILE = /^settings\.json\.[0-9a-f-]{36}\.tmp$/u;
 
 /**
  * Removes a file and never throws. Where Windows holds it for a moment (a scanner) it tries again a few times, a little later and without
  * waiting here (`rmSync`'s own retries need `recursive`, which could remove a folder of that name); one still held is swept at the next start.
  */
-const removeQuietly = (file: string, retries = 3): void => {
+const removeQuietly = (file: string, retries = REMOVE_RETRIES): void => {
     try {
         rmSync(file, { force: true });
     } catch {
@@ -93,11 +96,11 @@ const removeQuietly = (file: string, retries = 3): void => {
     }
 };
 
-/** Removes the response files an earlier run left behind (the app was killed while a helper was running). */
-export const sweepPromptFiles = (directory: string): void => {
+/** Removes what an earlier run left behind (it was killed or crashed): argument files of a helper, and a settings write that did not finish. */
+export const sweepLeftoverFiles = (directory: string): void => {
     try {
         for (const name of readdirSync(directory)) {
-            if (PROMPT_FILE.test(name)) {
+            if (PROMPT_FILE.test(name) || SETTINGS_TEMPORARY_FILE.test(name)) {
                 removeQuietly(path.join(directory, name));
             }
         }
@@ -147,7 +150,7 @@ const relativeModelPath = (cwd: string, modelPath: string): string => {
  * non-ASCII letters in a profile folder would not open on Windows). The helper reads a lone `@file` argument as its argument list, one
  * per line, so a line break in any of them would split it: the words have none, and a model path with one is refused.
  */
-const writePromptFile = (cwd: string, lines: ReadonlyArray<string>): { name: string; remove: () => void } => {
+const writePromptFile = (cwd: string, lines: ReadonlyArray<string>): { name: string; remove: (retry?: boolean) => void } => {
     if (lines.some((line) => LINE_BREAK_ANYWHERE.test(line))) {
         throw new RecognizerError("unavailable", "The speech engine could not be started");
     }
@@ -163,7 +166,7 @@ const writePromptFile = (cwd: string, lines: ReadonlyArray<string>): { name: str
         throw new RecognizerError("unavailable", "The speech engine could not be started", String((error as NodeJS.ErrnoException).code ?? "write failed"));
     }
 
-    return { name, remove: () => removeQuietly(file) };
+    return { name, remove: (retry = true) => removeQuietly(file, retry ? REMOVE_RETRIES : 0) };
 };
 
 const NOT_LETTERS = /[^\p{L}\p{N}]+/gu;
@@ -317,9 +320,13 @@ export const startRecognizer = (options: RecognizerOptions): Recognizer => {
         }
     });
 
-    const kill = (): void => {
+    const kill = (killOptions?: { removeNow?: boolean }): void => {
         if (ended === undefined) {
             child.kill();
+        }
+
+        if (killOptions?.removeNow === true) {
+            promptFile?.remove(false);
         }
     };
 
