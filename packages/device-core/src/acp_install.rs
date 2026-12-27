@@ -1464,6 +1464,7 @@ mod tests {
             folder_id: folder_id.clone(),
             id: "0a1b2c3d".into(),
             path: "/work.neore-worktrees/0a1b2c3d".into(),
+            removing: false,
             thread_id: "t1".into(),
         };
 
