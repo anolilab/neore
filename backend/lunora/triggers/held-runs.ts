@@ -6,7 +6,7 @@
  * A held row is small on purpose: its payload is cut to what a run frames ({@link MAX_PAYLOAD_LENGTH}; a rendered
  * prompt is already bounded by `MAX_RENDERED_PROMPT_LENGTH`), so releasing, erasing and exporting many of them stays inside one transaction's limits. A mail watcher's firing
  * is never kept (other people's mail has no second copy): its hold is let go and the next check offers the mail again.
- * Held rows are dropped after the run log's retention.
+ * Held rows are dropped after the run log's retention. A suspended owner's delivery is not kept: a suspension keeps nothing for its end.
  */
 import { v } from "lunorash/server";
 
@@ -18,6 +18,7 @@ import { pauseScopeOf } from "../chat/lib/pause-scope";
 import { releaseClaim } from "../lib/claim-once";
 import { sha256Hex } from "../lib/crypto";
 import { noteShardActivity } from "../lib/shard-housekeeping";
+import { accountClosure } from "../organization-security/access-rows";
 import { MAX_PAYLOAD_LENGTH, sliceUnits } from "./webhook-template";
 
 /** Held runs one routine keeps. */
@@ -41,11 +42,12 @@ interface HeldArgs {
 
 /**
  * Keeps the run of `args` (`executeTrigger`'s own) for the end of the pause. `dropped`: nothing of it is kept, so the caller
- * lets go of what its firing holds.
+ * lets go of what its firing holds. `suspended`: not kept either, and the caller takes it to admission, which refuses it as it
+ * does for a suspended owner who is not paused. Kept, it would run once the suspension and the pause had both ended.
  */
 export const holdTriggerRun = internalMutation
     .input({ args: v.any(), triggerId: v.id("triggers") })
-    .output(v.union(v.literal("held"), v.literal("dropped")))
+    .output(v.union(v.literal("held"), v.literal("dropped"), v.literal("suspended")))
     .mutation(async ({ args: { args, triggerId }, ctx }) => {
         const trigger = await ctx.db.get("triggers", triggerId);
         const { claim, firing, payload, releaseUnlessRun, sensitive } = args as HeldArgs;
@@ -61,6 +63,11 @@ export const holdTriggerRun = internalMutation
 
         if (!trigger || sensitive === true || trigger.eventSource?.kind === "connector") {
             return await drop();
+        }
+
+        // A directory's closure is held by its own pause, which ends when the account opens again.
+        if ((await accountClosure(ctx, trigger.userId)) === "suspension") {
+            return "suspended" as const;
         }
 
         // The delivery as it arrived, before any cut; the replay claim tells two bodiless deliveries apart. The rendered prompt
