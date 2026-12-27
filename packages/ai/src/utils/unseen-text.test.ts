@@ -34,46 +34,64 @@ const SHARED = JSON.parse(readFileSync(new URL("../../../device-core/tests/commo
     spaceScripts: Range[];
 };
 
-/** The ranges of every code point `test` accepts, the way the fixture lists them. */
-const rangesOf = (test: (character: string, code: number) => boolean): Range[] => {
+/** Code points in ascending order as ranges, the way the fixture lists them. */
+const rangesIn = (codes: ReadonlyArray<number>): Range[] => {
     const out: Range[] = [];
-    let start = -1;
 
-    for (let code = 0; code <= 0x11_00_00; code += 1) {
-        const isOn = code <= 0x10_ff_ff && !(code >= 0xd8_00 && code <= 0xdf_ff) && test(String.fromCodePoint(code), code);
+    for (const code of codes) {
+        const last = out.at(-1);
 
-        if (isOn && start < 0) {
-            start = code;
-        }
-
-        if (!isOn && start >= 0) {
-            out.push([start, code - 1]);
-            start = -1;
+        if (last !== undefined && last[1] === code - 1) {
+            last[1] = code;
+        } else {
+            out.push([code, code]);
         }
     }
 
     return out;
 };
 
+const EVERY_CODE_POINT = Array.from({ length: 0x11_00_00 }, (_, code) => code).filter((code) => code < 0xd8_00 || code > 0xdf_ff);
+
+/** The part of `ranges` that lies in one plane (65,536 code points). */
+const inPlane = (ranges: Range[], plane: number): Range[] => {
+    const [first, last] = [plane * 0x1_00_00, plane * 0x1_00_00 + 0xff_ff];
+
+    return ranges.flatMap(([low, high]): Range[] => (low > last || high < first ? [] : [[Math.max(low, first), Math.min(high, last)]]));
+};
+
 describe("the list of characters that are spelled out", () => {
-    it("is the one the Rust side reads", () => {
-        // A character is spelled out when a text of only it is marked (a newline and a tab are layout, never marked).
-        const marked = rangesOf((character) => markUnseen(character).hasMarks);
+    // Every code point, plane by plane: all of them in one test are millions of calls, more than a busy machine makes in its time.
+    it.each(Array.from({ length: 17 }, (_, plane) => plane))("is the one the Rust side reads, quiet marks and look-alike spaces too, in plane %i", (plane) => {
+        const [hidden, quiet, spaces]: [number[], number[], number[]] = [[], [], []];
+
+        for (let code = plane * 0x1_00_00; code <= plane * 0x1_00_00 + 0xff_ff; code += 1) {
+            if (code >= 0xd8_00 && code <= 0xdf_ff) {
+                continue;
+            }
+
+            // A character is spelled out when a text of only it is marked (a newline and a tab are layout, never marked).
+            const character = String.fromCodePoint(code);
+            const command = markUnseen(character);
+            const prose = markUnseen(character, { kind: "prose" });
+
+            if (command.hasMarks) {
+                hidden.push(code);
+            }
+
+            if (prose.hasMarks && !prose.hasAlarm) {
+                quiet.push(code);
+            }
+
+            if (command.hasMarks && !prose.hasMarks) {
+                spaces.push(code);
+            }
+        }
 
         // The carriage return is marked too; the fixture lists it with the rest.
-        expect(marked).toStrictEqual(SHARED.hidden);
-    });
-
-    it("marks the quiet ones without a warning, and the look-alike spaces in a command only", () => {
-        const quiet = rangesOf((character) => {
-            const { hasAlarm, hasMarks } = markUnseen(character, { kind: "prose" });
-
-            return hasMarks && !hasAlarm;
-        });
-        const spaces = rangesOf((character) => markUnseen(character).hasMarks && !markUnseen(character, { kind: "prose" }).hasMarks);
-
-        expect(quiet).toStrictEqual(SHARED.quiet);
-        expect(spaces).toStrictEqual(SHARED.spaces);
+        expect(rangesIn(hidden)).toStrictEqual(inPlane(SHARED.hidden, plane));
+        expect(rangesIn(quiet)).toStrictEqual(inPlane(SHARED.quiet, plane));
+        expect(rangesIn(spaces)).toStrictEqual(inPlane(SHARED.spaces, plane));
     });
 
     it("marks an unpaired surrogate quietly, and a pair as the one character it is", () => {
@@ -86,7 +104,7 @@ describe("the list of characters that are spelled out", () => {
     });
 
     it("has the same emoji, joiner-script and ideograph ranges as the Rust side", () => {
-        expect(rangesOf((character) => EMOJI.test(character))).toStrictEqual(SHARED.emoji);
+        expect(rangesIn(EVERY_CODE_POINT.filter((code) => EMOJI.test(String.fromCodePoint(code))))).toStrictEqual(SHARED.emoji);
         expect(JOINER_SCRIPT_RANGES).toStrictEqual(SHARED.joinerScripts);
         expect(IDEOGRAPH_RANGES).toStrictEqual(SHARED.ideographs);
         expect(SPACE_SCRIPT_RANGES).toStrictEqual(SHARED.spaceScripts);
@@ -218,7 +236,8 @@ describe("a text of very many marks", () => {
     };
 
     it("draws a bounded number of pieces, whatever the text, and warns when a folded mark is an alarm", () => {
-        for (const text of [`a${"\u{200B}".repeat(1_000_000)}b`, "a\u{200B}".repeat(500_000)]) {
+        // A hundred times as many marks as pieces, and the same in pairs.
+        for (const text of [`a${"\u{200B}".repeat(MAX_UNSEEN_PIECES * 100)}b`, "a\u{200B}".repeat(MAX_UNSEEN_PIECES * 50)]) {
             const result = markUnseen(text);
 
             expect(result.pieces.length).toBeLessThanOrEqual(MAX_UNSEEN_PIECES + 1);
