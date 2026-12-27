@@ -50,7 +50,7 @@ export const readBrowserFrame = authAction
     )
     .action(async ({ args: { threadId }, ctx }) => {
         const { userId } = ctx.user;
-        const browser = await ctx.runQuery(internal.browser.live_view.getReaderBrowser, { threadId, userId });
+        const browser = await ctx.runQuery(internal.browser.live_view.getReaderBrowser, { threadId, userId, withSites: true });
 
         if (browser.kind === "denied") {
             return throwThreadNotFound();
@@ -70,13 +70,21 @@ export const readBrowserFrame = authAction
 
         const client = createBrowserRendererClient({ fetch: serviceFetch(ctx, "browserRenderer") });
         const { data, response } = await browserAction({
-            body: { action: "screenshot", fullPage: false, maxBytes: MAX_FRAME_BYTES, reconnectOnly: true, sessionId: browser.providerSessionId },
+            body: {
+                action: "screenshot",
+                fullPage: false,
+                maxBytes: MAX_FRAME_BYTES,
+                reconnectOnly: true,
+                sessionId: browser.providerSessionId,
+                sites: browser.sites,
+            },
             client,
             signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
         }).catch(() => {
             return { data: undefined, response: undefined };
         });
 
+        // A frame read is not guarded, so the renderer sends no such header today; kept so every caller hands its answer on.
         reportUnguardedBrowser(ctx, response);
 
         if (response?.status === 404 || response?.status === 410) {

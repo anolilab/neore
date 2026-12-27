@@ -306,7 +306,14 @@ export const getThreadBrowser = authQuery
  * lapsed while the provider minted is over even where a nested call still reads the time its action started at.
  */
 export const getReaderBrowser = internalQuery
-    .input({ at: v.optional(v.number()), claim: v.optional(v.string()), threadId: v.id("threads"), userId: v.string() })
+    .input({
+        at: v.optional(v.number()),
+        claim: v.optional(v.string()),
+        threadId: v.id("threads"),
+        userId: v.string(),
+        /** Also read the owner's lists of sites, for a call that judges the page against them. */
+        withSites: v.optional(v.boolean()),
+    })
     .output(
         v.union(
             v.object({ kind: v.literal("denied") }),
@@ -323,15 +330,26 @@ export const getReaderBrowser = internalQuery
                 providerSessionId: v.string(),
                 /** The revision of the caller's grant this read saw; none for the owner. */
                 revision: v.optional(v.number()),
+                /** The lists of sites the browser's owner set, when `withSites` asked and there are any. */
+                sites: v.optional(v.object({ allow: v.array(v.string()), block: v.array(v.string()) })),
             }),
         ),
     )
-    .query(async ({ args: { at, claim, threadId, userId }, ctx }) => {
+    .query(async ({ args: { at, claim, threadId, userId, withSites }, ctx }) => {
         const browser = await readerBrowser(ctx, threadId, userId, Math.max(ctx.now, at ?? 0), { primary: true });
 
         if (browser.kind !== "watchable") {
             return { kind: browser.kind };
         }
+
+        const preferences =
+            withSites === true
+                ? await ctx.db
+                      .query("aiUserPreferences")
+                      .withIndex("by_userId", (q) => q.eq("userId", browser.session.userId))
+                      .first()
+                : null;
+        const sites = siteRulesOf(preferences?.browserSettings);
 
         return {
             canControl: browser.canControl,
@@ -344,6 +362,7 @@ export const getReaderBrowser = internalQuery
             kind: browser.kind,
             providerSessionId: browser.providerSessionId,
             ...(browser.revision !== undefined && { revision: browser.revision }),
+            ...(sites !== undefined && { sites }),
         };
     });
 

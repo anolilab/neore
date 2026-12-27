@@ -137,21 +137,6 @@ const { actionStart, renderer, rendererStart } = vi.hoisted(() => {
     return { actionStart: { hook: undefined as (() => void) | undefined }, renderer: vi.fn(), rendererStart: { hook: undefined as (() => void) | undefined } };
 });
 
-const reported = vi.hoisted(() => vi.fn());
-
-vi.mock("../chat/tools/browser-node", async (importOriginal) => {
-    const actual = await importOriginal<typeof import("../chat/tools/browser-node")>();
-
-    return {
-        ...actual,
-        reportUnguardedBrowser: (...args: Parameters<typeof actual.reportUnguardedBrowser>) => {
-            reported(...args);
-
-            return actual.reportUnguardedBrowser(...args);
-        },
-    };
-});
-
 vi.mock("../lib/services", async (importOriginal) => {
     return {
         ...(await importOriginal<typeof import("../lib/services")>()),
@@ -1856,14 +1841,19 @@ describe("a still frame of the browser", () => {
         await expect(session()).resolves.not.toHaveProperty("inUseHolds");
     });
 
-    it("hands the renderer's answer to the report of a browser that took no interception", async () => {
-        const headers = new Headers({ "x-browser-unguarded": encodeURIComponent("Error: refused") });
-
+    it("sends the owner's lists of sites with the read, and shows no frame the renderer refused for them", async () => {
         await addSession({ lastActivityAt: NOW - 1000 });
-        renderer.mockResolvedValueOnce({ ...shot(), response: { headers, ok: true, status: 200 } });
+        await harness.run(
+            async (ctx: any) => await ctx.db.insert("aiUserPreferences", { browserSettings: { domainBlocklist: ["Blocked.example"] }, userId: OWNER }),
+        );
+        renderer.mockResolvedValueOnce({
+            data: undefined,
+            error: { error: "The browser is on a page that may not be opened, so nothing was run", success: false },
+            response: { headers: new Headers({ "x-browser-action": "not-run" }), ok: false, status: 403 },
+        });
 
-        await expect(frame(READER)).resolves.toMatchObject({ status: "ok" });
-        expect(reported).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ headers }));
+        await expect(frame(READER)).resolves.toStrictEqual({ status: "unavailable" });
+        expect(renderer.mock.calls[0]?.[0]).toMatchObject({ body: { reconnectOnly: true, sites: { allow: [], block: ["blocked.example"] } } });
     });
 
     it("refuses a stranger and a locked chat without asking the renderer", async () => {

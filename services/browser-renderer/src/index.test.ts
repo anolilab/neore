@@ -729,6 +729,7 @@ describe("the session hold every isolate shares", () => {
             evaluate: async () => {
                 return { height: 844, width: 390 };
             },
+            frames: () => [],
             screenshot: vi.fn(async () => new Uint8Array([1, 2, 3])),
             setDefaultTimeout: () => undefined,
             title: async () => "A page",
@@ -766,6 +767,7 @@ describe("the session hold every isolate shares", () => {
             evaluate: async () => {
                 return { height: 844, width: 390 };
             },
+            frames: () => [],
             screenshot: async () => new Uint8Array([1, 2, 3]),
             setDefaultTimeout: () => undefined,
             title: async () => "A page",
@@ -826,6 +828,7 @@ describe("the session hold every isolate shares", () => {
             evaluate: async () => {
                 return { height: 844, width: 390 };
             },
+            frames: () => [],
             screenshot: vi.fn(async ({ quality }: { quality: number }) => new Uint8Array(quality === 40 ? 10 : 100)),
             setDefaultTimeout: () => undefined,
             title: async () => "A page",
@@ -852,6 +855,7 @@ describe("the session hold every isolate shares", () => {
             evaluate: async () => {
                 return { height: 844, width: 390 };
             },
+            frames: () => [],
             screenshot: vi.fn(async () => new Uint8Array(100)),
             setDefaultTimeout: () => undefined,
             title: async () => "A page",
@@ -895,6 +899,7 @@ describe("the session hold every isolate shares", () => {
             evaluate: async () => {
                 return { height: 844, width: "x" };
             },
+            frames: () => [],
             screenshot: vi.fn(async () => new Uint8Array([1, 2, 3])),
             setDefaultTimeout: () => undefined,
             title: async () => "A page",
@@ -1190,6 +1195,19 @@ describe("the sites a call may open", () => {
     ])("runs nothing on an allowed page whose frame was set to %s between two calls", async (_what, frame, reason) => {
         const browser = guardedBrowser("https://good.example/", [], [], [], [frame, "about:blank"]);
         const refused = await respond({ action: "screenshot", sites }, browser);
+
+        expect(refused.status).toBe(403);
+        expect(refused.headers.get("x-browser-action")).toBe("not-run");
+        await expect(refused.json()).resolves.toMatchObject({ error: expect.stringContaining(reason), success: false });
+    });
+
+    it.each([
+        ["the page", "https://elsewhere.example/", [], "is not in your allowed domains list"],
+        ["a frame of the page", "https://good.example/", ["http://169.254.169.254/latest/meta-data/"], "is blocked for security reasons"],
+        ["a frame of the page", "https://good.example/", ["https://ads.good.example/"], "is blocked by your settings"],
+    ])("shows a person no still frame when %s moved to a refused address since the last call", async (_what, at, framed, reason) => {
+        const browser = guardedBrowser(at, [], [], [], framed);
+        const refused = await respond({ action: "screenshot", reconnectOnly: true, sites }, browser);
 
         expect(refused.status).toBe(403);
         expect(refused.headers.get("x-browser-action")).toBe("not-run");

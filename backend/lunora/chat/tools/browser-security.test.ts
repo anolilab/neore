@@ -187,6 +187,12 @@ describe("the person's lists of sites", () => {
         ["*.", ""],
         ["http://", ""],
         ["a b", ""],
+        ["*", ""],
+        [".example.com", ""],
+        ["*.*.x.com", ""],
+        ["*..x.com", ""],
+        ["a..b.com", ""],
+        ["x*.com", ""],
     ])("reads %j as the host %j", (entry, host) => {
         expect(siteEntry(entry)).toBe(host);
     });

@@ -79,6 +79,10 @@ describe("updateBrowserSettings", () => {
         await expect(save({ domainAllowlist: ["no host here"] })).rejects.toMatchObject({ code: "BAD_REQUEST" });
     });
 
+    it.each(["*", ".example.com", "*.*.x.com", "*..x.com"])("refuses an allowlist whose only entry, %j, can never match an address", async (entry) => {
+        await expect(save({ domainAllowlist: [entry] })).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    });
+
     it("refuses a list over the cap", async () => {
         const entries = Array.from({ length: MAX_SITE_ENTRIES + 1 }, (_, index) => `site${String(index)}.example`);
 

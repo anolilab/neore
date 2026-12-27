@@ -523,7 +523,7 @@ const SCHEME_RE = /^[a-z][\d+.a-z-]*:\/\//iu;
 
 /**
  * An entry of the person's list as the spelling a URL's host has: `bücher.de`, `https://x.com/shop` and `x.com:443` are all a site, as is a leading
- * `*.` (the site and its subdomains). `""` when it names no host, which no address has, so it matches nothing.
+ * `*.` (the site and its subdomains). `""` when it names no host, or a wildcard anywhere else, or an empty label (`.x.com`, `*..x.com`): no address has it, so it matches nothing.
  */
 export const siteEntry = (entry: string): string => {
     const trimmed = entry.trim();
@@ -533,7 +533,7 @@ export const siteEntry = (entry: string): string => {
     try {
         const host = hostSpelling(new URL(SCHEME_RE.test(named) ? named : `http://${named}`).hostname);
 
-        return host === "" ? "" : `${prefix}${host}`;
+        return host === "" || host.includes("*") || host.startsWith(".") || host.includes("..") ? "" : `${prefix}${host}`;
     } catch {
         return "";
     }

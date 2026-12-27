@@ -714,7 +714,8 @@ const actHeld = async (
         const { guard, page } = guarded;
 
         // The page, or a frame in it, can have moved on since the last call, which guarded them only while it ran, or a person can have driven it there.
-        if (reconnectOnly !== true && action !== "navigate") {
+        // This reads addresses only, so a person's frame of the page (`reconnectOnly`) is held to it too.
+        if (action !== "navigate") {
             const [pageError] = [page.url(), ...page.frames().map((frame) => frame.url())].flatMap((address) =>
                 WEB_PAGE_RE.test(address) ? (judge(address, true) ?? []) : [],
             );
