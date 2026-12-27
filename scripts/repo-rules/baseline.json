@@ -669,7 +669,6 @@
         "apps/web/src/features/chat/thread-list/thread-list-drop-zone.render.test.tsx": 3,
         "apps/web/src/features/chat/thread/composer-tiptap/composer-tiptap-editor.suggestions.render.test.tsx": 2,
         "apps/web/src/features/chat/thread/parent-chat-breadcrumb.render.test.tsx": 1,
-        "apps/web/src/features/chat/thread/streaming-placeholder.render.test.tsx": 3,
         "apps/web/src/features/develop/components/copy-link-button.render.test.tsx": 2,
         "apps/web/src/features/devices/components/agent-sign-in.render.test.tsx": 1,
         "apps/web/src/features/onboarding/components/setup-checklist.render.test.tsx": 1,
