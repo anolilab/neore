@@ -71,9 +71,9 @@ const LATE_LOOKS_MS = [3_600_000, 12 * 3_600_000];
 interface Look {
     attempt: number;
     erasedUserId: string | undefined;
-    organizationId: string;
     /** A look queued by the first step as a safety net: it finishes what a stopped second step left, and starts no look of its own. */
     late: boolean;
+    organizationId: string;
     /** Another member was seen on the first look: it is made once more, since two members erased together each see the other's row. */
     recheck: boolean;
     step: "check" | "delete";
