@@ -26,6 +26,9 @@ import type { CheckRun } from "./types";
 import { decideWatch, PR_WATCH_MAX_WAKES, PR_WATCH_WAKE_COOLDOWN_MS, stateOf, storedWatchOf } from "./pr-watch-logic";
 import type { PullRequestObservation } from "./pr-watch-logic";
 
+/** The clock the tests that check a stamp run on. */
+const NOW = 1_800_000_000_000;
+
 const OWNER = "user-a";
 const STARTED_AT = 1000;
 const LEASE = 5000;
@@ -37,6 +40,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+    vi.restoreAllMocks();
     harness.close();
 });
 
@@ -183,6 +187,7 @@ describe("dispatchDueWatches", () => {
     });
 
     it("reaches an older due watch behind many that are not due", async () => {
+        vi.spyOn(Date, "now").mockReturnValue(NOW);
         const recent = Date.now();
 
         for (let number = 1; number <= 24; number += 1) {
@@ -194,7 +199,7 @@ describe("dispatchDueWatches", () => {
         const { watchCheckedAt } = await rowOf(due);
 
         expect(result.dispatched).toBe(1);
-        expect(watchCheckedAt).toBeGreaterThan(0);
+        expect(watchCheckedAt).toBe(NOW);
     });
 
     it("takes a bounded number of watches per sweep", async () => {
@@ -491,6 +496,7 @@ describe("observeWatched", () => {
     });
 
     it("records the end of a closed pull request through the mutation", async () => {
+        vi.spyOn(Date, "now").mockReturnValue(NOW);
         const linkId = await seedWatch({ watch: { baselined: true, headSha: "sha-1", startedAt: STARTED_AT } });
         const driver = { getPullRequest: vi.fn().mockResolvedValue(detail("closed")), listChecks: vi.fn(), listReviews: vi.fn() };
         const { observation: observed } = await observeWatched(request, TARGET, { driver: driver as never, login: vi.fn() });
@@ -500,7 +506,7 @@ describe("observeWatched", () => {
         const row = await rowOf(linkId);
 
         expect(row.watchActive).toBe(false);
-        expect(row.watch.stoppedAt).toBeGreaterThan(0);
+        expect(row.watch.stoppedAt).toBe(NOW);
     });
 
     it("keeps the newest reviews when the host lists more than the bound: a new one at the top wakes the watch", async () => {
@@ -785,11 +791,11 @@ describe("observeWatched", () => {
         };
 
         it("are not read at first: the watch starts from the moment of the read", async () => {
+            vi.spyOn(Date, "now").mockReturnValue(NOW);
             const newestNoteAt = vi.fn();
-            const before = Date.now();
             const { observation: observed } = await observe(newestNoteAt);
 
-            expect(observed.noteAt).toBeGreaterThanOrEqual(before);
+            expect(observed.noteAt).toBe(NOW);
             expect(newestNoteAt).not.toHaveBeenCalled();
         });
 
@@ -908,6 +914,7 @@ describe("a watch that can never be read", () => {
     };
 
     it("ends after five terminal failures in a row, and not after four", async () => {
+        vi.spyOn(Date, "now").mockReturnValue(NOW);
         const linkId = await seedWatch({ watch: { baselined: true, startedAt: STARTED_AT } });
 
         await failTimes(linkId, 4, "forbidden");
@@ -921,7 +928,7 @@ describe("a watch that can never be read", () => {
         const five = await rowOf(linkId);
 
         expect(five.watchActive).toBe(false);
-        expect(five.watch.stoppedAt).toBeGreaterThan(0);
+        expect(five.watch.stoppedAt).toBe(NOW);
         expect(five.watchReadFailure).toMatchObject({ attempts: 5, status: "forbidden" });
     });
 
@@ -1140,6 +1147,7 @@ describe("recordWatchObservation", () => {
     });
 
     it("ends the watch and clears watchActive when the pull request is closed", async () => {
+        vi.spyOn(Date, "now").mockReturnValue(NOW);
         const linkId = await seedWatch();
 
         for (const state of ["closed", "merged"] as const) {
@@ -1151,12 +1159,13 @@ describe("recordWatchObservation", () => {
             const row = await rowOf(linkId);
 
             expect(row.watchActive).toBe(false);
-            expect(row.watch.stoppedAt).toBeGreaterThan(0);
+            expect(row.watch.stoppedAt).toBe(NOW);
             expect(row.watch.startedAt).toBe(STARTED_AT);
         }
     });
 
     it("ends a watch that reached its wake cap", async () => {
+        vi.spyOn(Date, "now").mockReturnValue(NOW);
         const linkId = await seedWatch({ watch: { baselined: true, headSha: "sha-1", startedAt: STARTED_AT, wakes: PR_WATCH_MAX_WAKES } });
 
         await record(linkId, { observation: observation() });
@@ -1164,7 +1173,7 @@ describe("recordWatchObservation", () => {
         const row = await rowOf(linkId);
 
         expect(row.watchActive).toBe(false);
-        expect(row.watch.stoppedAt).toBeGreaterThan(0);
+        expect(row.watch.stoppedAt).toBe(NOW);
         expect(row.watch.wakes).toBe(PR_WATCH_MAX_WAKES);
     });
 

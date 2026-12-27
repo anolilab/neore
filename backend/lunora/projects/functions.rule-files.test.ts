@@ -46,6 +46,9 @@ import { readProjectRuleFiles, ruleFileRow, writeProjectRuleFiles } from "./rule
 import { MAX_RULE_FILES, MAX_RULE_GLOB_LENGTH, MAX_RULE_GLOBS, MAX_RULE_TITLE_LENGTH, RULE_FILE_REFUSALS } from "./rule-file-limits";
 import { contextFingerprint, MAX_RULE_TEXT_PER_RUN } from "./rule-files";
 
+/** The clock the tests that check a stamp run on. */
+const NOW = 1_800_000_000_000;
+
 const OWNER = "user-owner";
 const MEMBER = "user-member";
 const STRANGER = "user-stranger";
@@ -119,6 +122,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+    vi.restoreAllMocks();
     harness.close();
     vi.mocked(readProjectRuleFiles).mockClear();
 });
@@ -617,17 +621,19 @@ describe("changing a project's rule files", () => {
     });
 
     it("deletes a project's rule files with the project, and with the owner's account", async () => {
+        vi.spyOn(Date, "now").mockReturnValue(NOW);
         const kept = await project({ createdAt: 0, ruleFiles: [sqlRules], title: "kept", userId: OWNER });
         const deleted = await project({ createdAt: 0, ruleFiles: [sqlRules], title: "deleted", userId: OWNER });
 
         const projectAtErase: unknown[] = [];
 
         vi.mocked(eraseProjectRuleFiles).mockImplementationOnce(async (ctx, projectId) => {
+            vi.spyOn(Date, "now").mockReturnValue(NOW);
             projectAtErase.push(await ctx.db.projects.findFirst({ where: { _id: projectId } }));
             // Marked before the project row went, so a sweep finishes an erase that fails here.
             const marked = await ctx.db.projectRuleFiles.findFirst({ where: { projectId } });
 
-            expect(marked?.deletingAt).toBeGreaterThan(0);
+            expect(marked?.deletingAt).toBe(NOW);
             const { eraseProjectRuleFiles: erase } = await vi.importActual<typeof import("./gdpr")>("./gdpr");
 
             await erase(ctx, projectId);
@@ -658,7 +664,7 @@ describe("changing a project's rule files", () => {
             // Marked before the project row went.
             const marked = await ctx.db.projectRuleFiles.findFirst({ where: { projectId: last as never } });
 
-            expect(marked?.deletingAt).toBeGreaterThan(0);
+            expect(marked?.deletingAt).toBe(NOW);
 
             const { eraseProjectsRuleFiles: erase } = await vi.importActual<typeof import("./gdpr")>("./gdpr");
 
