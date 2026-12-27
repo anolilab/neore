@@ -3,7 +3,8 @@
  * total. Every file an add schedules is fetched or read, parsed, chunked,
  * embedded and summarised, and its object sits in R2 — so the rate limits,
  * which only pace adds, need a ceiling on what accumulates. Checked by every
- * insert of a `knowledgeFiles` row (`addFile`, `addDocuments`, `addUrl`).
+ * insert of a `knowledgeFiles` row (`addFile`, `addDocuments`, `addUrl`,
+ * `finalizeKnowledgeUpload`).
  *
  * A URL's size is unknown until it is fetched (it is stored as 0, then the
  * text's length), so URLs count toward the file limit only when added.
@@ -17,7 +18,7 @@ export type KnowledgeTier = "free" | "premium";
 
 export const KNOWLEDGE_QUOTA: Record<KnowledgeTier, { maxBytes: number; maxFiles: number }> = {
     free: { maxBytes: 100 * 1024 * 1024, maxFiles: 300 },
-    premium: { maxBytes: 1024 * 1024 * 1024, maxFiles: 3000 },
+    premium: { maxBytes: 10 * 1024 * 1024 * 1024, maxFiles: 3000 },
 };
 
 /** The quota tier of a session user — the rate limiter's tier, so a paid plan gets the larger quota. */

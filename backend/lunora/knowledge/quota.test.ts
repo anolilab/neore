@@ -50,6 +50,13 @@ describe(knowledgeQuotaProblem, () => {
     });
 });
 
+describe("the tiers", () => {
+    it("gives premium 10 GiB and free 100 MB, with the same file ceilings", () => {
+        expect(KNOWLEDGE_QUOTA.premium).toEqual({ maxBytes: 10 * 1024 ** 3, maxFiles: 3000 });
+        expect(KNOWLEDGE_QUOTA.free).toEqual({ maxBytes: 100 * 1024 ** 2, maxFiles: 300 });
+    });
+});
+
 describe("insertStoredDocuments quota", () => {
     it("refuses a batch that would pass the file ceiling, inserting none of it", async () => {
         const { maxFiles } = KNOWLEDGE_QUOTA.free;

@@ -11,7 +11,9 @@
  */
 import { LunoraError, v } from "lunorash/server";
 
+import type { Id } from "../_generated/dataModel";
 import { internal } from "../_generated/internal";
+import type { MutationCtx } from "../_generated/server";
 import { internalMutation } from "../_generated/server";
 import { isSafeUrl } from "../chat/tools/utilities";
 import { authAction, authMutation, rateLimit } from "../lib/crpc";
@@ -50,6 +52,42 @@ const nameFromUrl = (url: string): string => {
     return `${parsed.hostname}${parsed.pathname === "/" ? "" : parsed.pathname}`.slice(0, 200);
 };
 
+/** A document whose object is already stored under `storageKey`, as its row records it. */
+export interface StoredDocument {
+    mimeType: string;
+    name: string;
+    relativePath?: string;
+    size: number;
+    storageKey: string;
+}
+
+/**
+ * Inserts the row of one stored document and schedules its ingestion. The
+ * caller has checked the collection and the quota, and `userId` is the
+ * authenticated caller's.
+ */
+export const insertStoredDocument = async (
+    ctx: Pick<MutationCtx, "db" | "now" | "scheduler">,
+    { collectionId, userId }: { collectionId: Id<"knowledgeCollections"> | undefined; userId: string },
+    document: StoredDocument,
+): Promise<Id<"knowledgeFiles">> => {
+    const knowledgeFileId = await ctx.db.insert("knowledgeFiles", {
+        collectionId,
+        createdAt: ctx.now,
+        mimeType: document.mimeType,
+        name: document.name,
+        relativePath: document.relativePath,
+        size: document.size,
+        status: "pending",
+        storageKey: document.storageKey,
+        userId,
+    });
+
+    await ctx.scheduler.runAfter(0, internal.knowledge.ingest.ingestFile, { knowledgeFileId, userId });
+
+    return knowledgeFileId;
+};
+
 /**
  * Inserts the rows for documents already stored, and schedules each one's
  * ingestion. Refuses a collection that is not the caller's before inserting
@@ -81,20 +119,7 @@ export const insertStoredDocuments = internalMutation
         const ids = [];
 
         for (const document of args.documents) {
-            const knowledgeFileId = await ctx.db.insert("knowledgeFiles", {
-                collectionId: args.collectionId,
-                createdAt: ctx.now,
-                mimeType: document.mimeType,
-                name: document.name,
-                relativePath: document.relativePath,
-                size: document.size,
-                status: "pending",
-                storageKey: document.storageKey,
-                userId: args.userId,
-            });
-
-            await ctx.scheduler.runAfter(0, internal.knowledge.ingest.ingestFile, { knowledgeFileId, userId: args.userId });
-            ids.push(knowledgeFileId);
+            ids.push(await insertStoredDocument(ctx, { collectionId: args.collectionId, userId: args.userId }, document));
         }
 
         return ids;

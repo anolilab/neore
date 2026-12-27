@@ -15529,6 +15529,13 @@
           ],
           "unique": false
         },
+        "by_userId_storageKey": {
+          "fields": [
+            "userId",
+            "storageKey"
+          ],
+          "unique": false
+        },
         "by_vaultFileId": {
           "fields": [
             "vaultFileId"

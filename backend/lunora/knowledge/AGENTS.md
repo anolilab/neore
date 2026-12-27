@@ -12,6 +12,8 @@
   ingested and summarised in that organization's space (`file-space.ts`): its lists hold for the summary, the vectors need the embedding
   access, and an unreadable collection or policy fails the file for a retry. Any other file reads no organization; a chunk saved without a
   vector is read by keyword search as any other, and none is embedded again once a list is lifted.
+- **Uploaded objects** (`uploads.ts`) — a `purpose=knowledge` upload is already at its row's `storageKey`, so `finalizeKnowledgeUpload` copies
+  nothing and may be repeated. Never delete such a key without looking for its row (`discardUnclaimedUpload`, also the reap a day after the create).
 - **Keyword terms** — `hybrid.ts` splits with `lib/search-tokens.ts`, the mirror of Lunora's analyzer (it exports only
   a query's terms, each once) memory search uses too (Cyrillic `ё`/`й` kept, CJK runs as pairs). A CJK question is looked up as its first six pairs
   (`MAX_KEYWORD_TERMS`), so words later in a long CJK question reach only the vector leg.

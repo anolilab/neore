@@ -2363,6 +2363,7 @@ export const schema = defineSchema({
         .shardBy("userId")
         .index("by_userId_status", ["userId", "status"])
         .index("by_userId_collectionId", ["userId", "collectionId"])
+        .index("by_userId_storageKey", ["userId", "storageKey"])
         .index("by_vaultFileId", ["vaultFileId"]),
 
     // Procedures the assistant saved after a multi-step or corrected run (`skills/learned.ts`): the user's own, never shared.

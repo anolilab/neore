@@ -24,6 +24,14 @@
  * schedules when an upload is created ({@link STAGING_TTL_MS}) and, as a
  * backstop, by the shard housekeeping sweep (`file.ts#sweepStagedChatUploads`),
  * which also clears abandoned upload state.
+ *
+ * The `knowledge` purpose is the one exception: its upload is not staged. It is
+ * written straight to the key its `knowledgeFiles` row will name,
+ * `knowledge/<userId>/<uploadId>`, so its finalize
+ * (`knowledge/uploads.ts#finalizeKnowledgeUpload`) copies nothing. That key is
+ * outside {@link STAGING_PREFIX}: no staging finalize addresses it, and neither
+ * the per-key reap nor the sweep deletes it. One that no row names after
+ * {@link UNCLAIMED_KNOWLEDGE_UPLOAD_TTL_MS} is deleted by a job of its own.
  */
 
 /** Every staging object lives under this prefix, and nothing else does. */
@@ -37,6 +45,12 @@ export const UPLOAD_STATE_PREFIX = "upload-state/";
  * how long an upload's state may sit untouched before the purge drops it.
  */
 export const STAGING_TTL_MS = 60 * 60 * 1000;
+
+/** Where a `knowledge` upload is written, for good. The batch imports (`knowledge/documents.ts`) store under it too, named by a UUID. */
+export const KNOWLEDGE_UPLOAD_PREFIX = "knowledge/";
+
+/** How long a `knowledge` upload may wait for its finalize, from its create, before it is deleted. */
+export const UNCLAIMED_KNOWLEDGE_UPLOAD_TTL_MS = 24 * 60 * 60 * 1000;
 
 /** `@visulima/storage`'s generated ids: nanoid's 21 URL-safe characters. */
 const UPLOAD_ID = /^[\w-]{21}$/u;
@@ -71,25 +85,44 @@ export const uploadStatePrefixFor = (userId: string): string => {
 /**
  * What an upload is for. Chat is the default and what every object without a
  * stamp is. `reference-media` is a workflow's video and audio (`document-limits.ts`).
+ * `knowledge` is a knowledge-base document, written to its final key.
  */
-export type UploadPurpose = "chat" | "reference-media";
+export type UploadPurpose = "chat" | "knowledge" | "reference-media";
 
 /** The R2 custom-metadata key every staged object is stamped with. Absent means chat (objects from before the stamp). */
 export const PURPOSE_METADATA_KEY = "purpose";
 
-/** The key segment a purpose's objects live under. Chat has none: its keys are the historical `uploads/<userId>/<uploadId>`. */
-const PURPOSE_SEGMENT: Readonly<Record<Exclude<UploadPurpose, "chat">, string>> = { "reference-media": "reference-media" };
+/** The key segment a staged purpose's objects live under. Chat has none: its keys are the historical `uploads/<userId>/<uploadId>`. */
+const PURPOSE_SEGMENT: Readonly<Record<Exclude<UploadPurpose, "chat" | "knowledge">, string>> = { "reference-media": "reference-media" };
 
 /**
- * The staging key of `uploadId` for `userId` and `purpose` — always spelled
- * from a server-trusted identity and purpose. A purpose gets its own segment,
- * so a chat finalize cannot even name another purpose's object.
+ * The key `uploadId` is written to for `userId` and `purpose` — always spelled
+ * from a server-trusted identity and purpose. A purpose gets its own segment
+ * (or, for `knowledge`, its own prefix), so a chat finalize cannot even name
+ * another purpose's object.
  */
-export const stagingKeyFor = (userId: string, uploadId: string, purpose: UploadPurpose = "chat"): string =>
-    purpose === "chat" ? `${stagingPrefixFor(userId)}${uploadId}` : `${stagingPrefixFor(userId)}${PURPOSE_SEGMENT[purpose]}/${uploadId}`;
+export const stagingKeyFor = (userId: string, uploadId: string, purpose: UploadPurpose = "chat"): string => {
+    if (purpose === "knowledge") {
+        assertKeySafeUserId(userId);
 
-/** The purpose a staging key was minted for, read from its shape. Anything that is not a purpose's segment is chat. */
+        return `${KNOWLEDGE_UPLOAD_PREFIX}${userId}/${uploadId}`;
+    }
+
+    return purpose === "chat" ? `${stagingPrefixFor(userId)}${uploadId}` : `${stagingPrefixFor(userId)}${PURPOSE_SEGMENT[purpose]}/${uploadId}`;
+};
+
+/** Whether `uploadId` is shaped like one the upload route generates — nothing that could climb out of a prefix. */
+export const isUploadId = (uploadId: string): boolean => UPLOAD_ID.test(uploadId);
+
+/** The purpose a key was minted for, read from its shape. Anything that is not a purpose's shape is chat. */
 export const purposeOfStagingKey = (key: string): UploadPurpose => {
+    if (key.startsWith(KNOWLEDGE_UPLOAD_PREFIX)) {
+        const [userId, uploadId, ...more] = key.slice(KNOWLEDGE_UPLOAD_PREFIX.length).split("/");
+
+        // A batch import's object sits beside these, named by a UUID: it is no upload.
+        return userId && uploadId !== undefined && isUploadId(uploadId) && more.length === 0 ? "knowledge" : "chat";
+    }
+
     const rest = key.startsWith(STAGING_PREFIX) ? key.slice(STAGING_PREFIX.length).split("/") : [];
 
     return rest.length === 3 && rest[1] === PURPOSE_SEGMENT["reference-media"] ? "reference-media" : "chat";
@@ -98,6 +131,3 @@ export const purposeOfStagingKey = (key: string): UploadPurpose => {
 /** Whether an object's custom metadata stamps it with `purpose`. No stamp is chat, which is what objects written before the stamp are. */
 export const stagedPurposeIs = (customMetadata: Record<string, string> | undefined, purpose: UploadPurpose): boolean =>
     (customMetadata?.[PURPOSE_METADATA_KEY] ?? "chat") === purpose;
-
-/** Whether `uploadId` is shaped like one the upload route generates — nothing that could climb out of a prefix. */
-export const isUploadId = (uploadId: string): boolean => UPLOAD_ID.test(uploadId);
