@@ -491,7 +491,9 @@ describe("the organization of an erased account", () => {
             await look();
 
             expect(await organizations()).toStrictEqual([before]);
-            expect(JSON.parse((await saved())?.result ?? "null")).toStrictEqual(before);
+            const kept = await saved();
+
+            expect(JSON.parse(kept?.result ?? "null")).toStrictEqual(before);
             expect(jobsQueueMessages).toMatchObject([{ body: { args: { organizationId: ORG, step: "delete" }, functionPath: SELF } }]);
         });
 
