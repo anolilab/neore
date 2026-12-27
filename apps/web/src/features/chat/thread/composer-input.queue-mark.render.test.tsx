@@ -232,6 +232,15 @@ describe("which queued messages the tab-wide sender may send", () => {
         expect(isThisVisit(id ?? "")).toBe(true);
     });
 
+    it("does not mark one queued while a send is only starting: it may be a media run, which shows no stream yet", () => {
+        harness.isStreaming = true;
+
+        const id = queueFromComposer();
+
+        expect(id).toBeDefined();
+        expect(isThisVisit(id ?? "")).toBe(false);
+    });
+
     it("does not mark one queued behind a media run the composer started: it has no stream to end", () => {
         harness.mediaRun = true;
 

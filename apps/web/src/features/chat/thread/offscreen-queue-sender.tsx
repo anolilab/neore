@@ -55,6 +55,7 @@ import { createOffscreenSender } from "./offscreen-queue-send";
 import { readUnsentSettings } from "./offscreen-queue-unsent";
 
 const nothing = (): void => {};
+const NO_ENTRIES: ReadonlySet<string> = new Set();
 const noText = (): string => "";
 
 /** What the sender reads at the time it acts, not what an earlier render held. */
@@ -69,6 +70,8 @@ interface Live {
     pinnedGoalAllowed: boolean;
     queryClient: QueryClient;
     refetchSession: () => unknown;
+    /** The signed-in person: the sender acts for the owner of a chat alone. */
+    viewerId: string | undefined;
 }
 
 /**
@@ -112,6 +115,7 @@ const decideNow = (live: Live, threadId: string, thread: OffscreenThread | null 
         sending: isSendStarting(threadId),
         thread,
         unsentSettings: unsent.hasPendingSettings,
+        viewerId: live.viewerId,
     });
 };
 
@@ -205,13 +209,15 @@ const OffscreenQueueSender: FC = () => {
     const [sendEnded, setSendEnded] = useState(0);
     // A chat whose row still said its reply runs: asked again shortly.
     const [retry, setRetry] = useState(0);
-    // The chats a lasting hold keeps the sender from, with the message at their head that it was found for ("thread:head").
-    const [lasting, setLasting] = useState<ReadonlySet<string>>(new Set());
+    // The chats a lasting hold keeps the sender from, with the message at their head that it was found for ("thread:head"). They belong
+    // to the session they were found in: a sign-out or an account switch (`draftGeneration`) ends them.
+    const [lasting, setLasting] = useState<{ entries: ReadonlySet<string>; generation: number }>({ entries: new Set(), generation: draftGeneration() });
+    const lastingEntries = lasting.generation === draftGeneration() ? lasting.entries : NO_ENTRIES;
 
     // Chats off screen with a message to send, oldest first, as many as may be watched.
     const watched = candidateKey
         .split(" ")
-        .filter((entry) => entry !== "" && !lasting.has(entry) && (mounted[entry.slice(0, entry.lastIndexOf(":"))] ?? 0) === 0)
+        .filter((entry) => entry !== "" && !lastingEntries.has(entry) && (mounted[entry.slice(0, entry.lastIndexOf(":"))] ?? 0) === 0)
         .map((entry) => entry.slice(0, entry.lastIndexOf(":")))
         .slice(0, MAX_WATCHED_THREADS);
     const watchedKey = watched.join(" ");
@@ -228,9 +234,32 @@ const OffscreenQueueSender: FC = () => {
     const readRef = useRef({ streams, watched });
     const watchesRef = useRef(new Map<string, ReplyWatch>());
     const senderRef = useRef<ReturnType<typeof createOffscreenSender<ThreadRow>> | undefined>(undefined);
-    const retryTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+    // One timer and one deadline per chat: a long wait for one chat never replaces another's short one, and a wake that comes sooner
+    // (a goal disarmed, a pick dropped) does not ask a chat again before its own wait is over.
+    const retryTimersRef = useRef(new Map<string, ReturnType<typeof setTimeout>>());
+    const notBeforeRef = useRef(new Map<string, number>());
 
-    useEffect(() => () => clearTimeout(retryTimerRef.current), []);
+    const scheduleRetry = (threadId: string, delayMs: number): void => {
+        clearTimeout(retryTimersRef.current.get(threadId));
+        notBeforeRef.current.set(threadId, Date.now() + delayMs);
+
+        const timer = setTimeout(() => {
+            retryTimersRef.current.delete(threadId);
+            setRetry((count) => count + 1);
+        }, delayMs);
+
+        retryTimersRef.current.set(threadId, timer);
+    };
+
+    useEffect(() => {
+        const timers = retryTimersRef.current;
+
+        return () => {
+            for (const timer of timers.values()) {
+                clearTimeout(timer);
+            }
+        };
+    }, []);
 
     useEffect(() => {
         liveRef.current = {
@@ -244,6 +273,7 @@ const OffscreenQueueSender: FC = () => {
             pinnedGoalAllowed: !impersonating,
             queryClient,
             refetchSession,
+            viewerId: sessionData?.user?.id,
         };
         readRef.current = { streams, watched };
     });
@@ -297,12 +327,7 @@ const OffscreenQueueSender: FC = () => {
 
                 return await live().lunora.query(api.chat.functions.getThread, withUnlockProof(args), shardOptionsFor(args));
             },
-            retryLater: (_threadId, delayMs) => {
-                clearTimeout(retryTimerRef.current);
-                retryTimerRef.current = setTimeout(() => {
-                    setRetry((count) => count + 1);
-                }, delayMs);
-            },
+            retryLater: scheduleRetry,
             session: () => draftGeneration(),
             send: async (threadId, thread, head, overrides) =>
                 await runSendMessage(buildEnv(live(), threadId, thread), head.text, head.attachments, {
@@ -321,7 +346,11 @@ const OffscreenQueueSender: FC = () => {
         const head = usePromptQueueStore.getState().queues[threadId]?.items[0]?.id;
 
         if (held?.kind === "wait" && isLastingHold(held.reason) && head !== undefined) {
-            setLasting((previous) => new Set(previous).add(`${threadId}:${head}`));
+            setLasting((previous) => {
+                const generation = draftGeneration();
+
+                return { entries: new Set(previous.generation === generation ? previous.entries : []).add(`${threadId}:${head}`), generation };
+            });
         }
     };
 
@@ -337,6 +366,9 @@ const OffscreenQueueSender: FC = () => {
 
             watchesRef.current.delete(threadId);
             senderRef.current?.forget(threadId);
+            clearTimeout(retryTimersRef.current.get(threadId));
+            retryTimersRef.current.delete(threadId);
+            notBeforeRef.current.delete(threadId);
         }
 
         for (const [index, threadId] of ids.entries()) {
@@ -350,9 +382,10 @@ const OffscreenQueueSender: FC = () => {
             // asking again start over.
             if (newReply) {
                 senderRef.current?.forget(threadId);
+                notBeforeRef.current.delete(threadId);
             }
 
-            if (ended) {
+            if (ended && (notBeforeRef.current.get(threadId) ?? 0) <= Date.now()) {
                 void sendFor(threadId);
             }
         }

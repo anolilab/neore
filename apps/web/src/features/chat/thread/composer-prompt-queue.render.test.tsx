@@ -8,6 +8,7 @@ import type { QueuedChatPrompt } from "@/features/chat/core/stores/prompt-queue-
 import { clearPromptQueues, usePromptQueueStore } from "@/features/chat/core/stores/prompt-queue-store";
 import { useQueueEditStore } from "@/features/chat/core/stores/queue-edit-store";
 import { isQueueRunnerMounted } from "@/features/chat/core/stores/queue-runner-registry";
+import { forgetThisVisit, isThisVisit } from "@/features/chat/core/stores/this-visit-queue";
 import { EMPTY_PROMPT_QUEUE, restorePromptQueue, serializePromptQueue } from "@/features/chat/core/utils/prompt-queue";
 import { clearSendStarting, isSendStarting, markSendStarting } from "@/features/chat/core/utils/send-in-flight";
 
@@ -242,6 +243,7 @@ describe("composer prompt queue", () => {
         toast.showError.mockReset();
         usePromptQueueStore.setState({ offlineHolds: {}, queues: {} });
         useQueueEditStore.setState({ editing: {}, failedSave: {}, held: {} });
+        forgetThisVisit();
 
         // A test that failed midway can leave a send marked as starting in the thread.
         while (isSendStarting(chat.threadId)) {
@@ -391,6 +393,30 @@ describe("composer prompt queue", () => {
             view.rerender(<ComposerPromptQueue />);
 
             await waitFor(() => expect(chat.sendMessage).toHaveBeenCalledOnce());
+        });
+
+        it("takes the sender's permission back from a message left behind a run that starts: a run moved up its queue with its arrow", async () => {
+            chat.error = undefined;
+            chat.isStreaming = true;
+            chat.sendMessage.mockResolvedValue({ refused: false, started: true });
+            usePromptQueueStore.getState().enqueue(chat.threadId, { attachments: [], id: "text-behind", text: "a follow-up" }, { thisVisit: true });
+            usePromptQueueStore.getState().enqueue(chat.threadId, { attachments: [], id: "run-again", media, text: "a lighthouse" });
+
+            const view = render(<ComposerPromptQueue />);
+
+            expect(isThisVisit("text-behind")).toBe(true);
+
+            fireEvent.click(screen.getByLabelText("Move queued message 2 up"));
+
+            expect(usePromptQueueStore.getState().queues[chat.threadId]?.items.map((item) => item.id)).toEqual(["run-again", "text-behind"]);
+            expect(isThisVisit("text-behind")).toBe(true);
+
+            // The reply ends: the run, now first, starts. It has no stream, so what waits behind it must not be sent beside it.
+            chat.isStreaming = false;
+            view.rerender(<ComposerPromptQueue />);
+
+            await waitFor(() => expect(chat.sendMessage).toHaveBeenCalledOnce());
+            expect(isThisVisit("text-behind")).toBe(false);
         });
 
         it("puts a run that did not start back at the head with what it was configured with, pauses the queue behind it, and tells why", async () => {

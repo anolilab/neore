@@ -374,7 +374,10 @@ export const takeParkedModelState = (threadId: string): ParkedModelState | undef
     const state = parkedModels.get(threadId);
 
     parkedModels.delete(threadId);
-    announceParked();
+
+    if (state !== undefined) {
+        announceParked();
+    }
 
     return state;
 };
@@ -384,11 +387,18 @@ export const takeParkedModelState = (threadId: string): ParkedModelState | undef
  * still be reopened, and its unsent model choices come back with it.
  */
 export const pruneParkedModelStates = (keep: ReadonlyArray<string>): void => {
+    let pruned = false;
+
     for (const threadId of parkedModels.keys()) {
-        if (!keep.includes(threadId) && !drafts.has(threadId)) {
-            parkedModels.delete(threadId);
+        if (keep.includes(threadId) || drafts.has(threadId)) {
+            continue;
         }
+
+        parkedModels.delete(threadId);
+        pruned = true;
     }
 
-    announceParked();
+    if (pruned) {
+        announceParked();
+    }
 };

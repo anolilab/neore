@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 
 import { useModelStore } from "@/features/chat/core/stores/model-store";
-import { pruneParkedModelStates, saveParkedModelState, subscribeParkedModelStates } from "@/features/chat/split/composer-drafts";
+import { pruneParkedModelStates, saveParkedModelState, subscribeParkedModelStates, takeParkedModelState } from "@/features/chat/split/composer-drafts";
 
 import { readUnsentSettings } from "./offscreen-queue-unsent";
 
@@ -41,6 +41,19 @@ describe("a chat's unsent model pick and settings", () => {
         expect(readUnsentSettings("thread-1")).toStrictEqual({ hasPendingSettings: false, pickedModel: "parked/model" });
         expect(readUnsentSettings("thread-2")).toStrictEqual({ hasPendingSettings: true, pickedModel: undefined });
         expect(readUnsentSettings("thread-3")).toStrictEqual({ hasPendingSettings: false, pickedModel: undefined });
+    });
+
+    it("does not tell them of a take or a prune that changes nothing", () => {
+        let told = 0;
+        const unsubscribe = subscribeParkedModelStates(() => {
+            told += 1;
+        });
+
+        takeParkedModelState("thread-never-parked");
+        pruneParkedModelStates([]);
+        unsubscribe();
+
+        expect(told).toBe(0);
     });
 
     it("tells whoever waits on a held message when a chat's parked state is saved, taken or pruned", () => {

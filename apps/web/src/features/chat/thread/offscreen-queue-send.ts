@@ -39,12 +39,14 @@ export const createOffscreenSender = <TThread extends OffscreenThread>(dependenc
     const inFlight = new Set<string>();
     const retries = new Map<string, number>();
     const readFailures = new Map<string, number>();
+    const emptyReads = new Map<string, number>();
 
     return {
         /** A chat that is no longer watched: its retries start over. */
         forget: (threadId: string): void => {
             retries.delete(threadId);
             readFailures.delete(threadId);
+            emptyReads.delete(threadId);
         },
 
         /** Resolves with what held the send, when something did: the sender keeps the lasting holds apart. */
@@ -84,6 +86,22 @@ export const createOffscreenSender = <TThread extends OffscreenThread>(dependenc
                 // The account changed while the chat was read: nothing of the old session's queue is this one's to send.
                 if (dependencies.session() !== session) {
                     return undefined;
+                }
+
+                // No chat answered: also what `getThread` says for a moment while the sign-in token is renewed. Only a second empty answer
+                // in a row means the chat is gone, which is a lasting hold; the first is asked again shortly.
+                if (thread === null) {
+                    const empty = (emptyReads.get(threadId) ?? 0) + 1;
+
+                    emptyReads.set(threadId, empty);
+
+                    if (empty === 1) {
+                        dependencies.retryLater(threadId, READ_RETRY_MS);
+
+                        return { kind: "wait", reason: "thread-unknown" };
+                    }
+                } else {
+                    emptyReads.delete(threadId);
                 }
 
                 // The row says the reply still runs (it ends a moment after its stream does): asked again shortly, a few times, then left.

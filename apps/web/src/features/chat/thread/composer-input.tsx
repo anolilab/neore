@@ -2099,7 +2099,13 @@ const ComposerInput = ({
                             references: useChatUIStore.getState().attachedReferences,
                             text: draftText,
                         },
-                        { thisVisit: queuedBehindTextReply({ isMediaRunStoppable, queue: usePromptQueueStore.getState().queues[threadId]?.items ?? [] }) },
+                        {
+                            thisVisit: queuedBehindTextReply({
+                                hasTextStream: isSSEStreaming,
+                                isMediaRunStoppable,
+                                queue: usePromptQueueStore.getState().queues[threadId]?.items ?? [],
+                            }),
+                        },
                     );
                     clear();
                 }
@@ -2216,6 +2222,7 @@ const ComposerInput = ({
             followUpSteerDefault,
             handleSteer,
             isOffline,
+            isSSEStreaming,
             t,
             disabled,
             getComposerText,

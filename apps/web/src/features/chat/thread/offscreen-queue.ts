@@ -7,7 +7,8 @@
  * else waiting where it is: a queued message is never sent degraded, with another model, another mode or a missing file.
  */
 
-import { isCustomModelId, staticUnsupportedModels } from "@neore/ai/models";
+import { DEFAULT_CHAT_MODEL } from "@neore/ai/constants";
+import { isCustomModelId, resolveRetiredModelId, staticUnsupportedModels } from "@neore/ai/models";
 
 import type { QueuedOverrides, QueuedPrompt } from "@/features/chat/core/utils/prompt-queue";
 import { threadTakesQueuedPicks } from "@/features/chat/core/utils/queued-picks-eligibility";
@@ -34,6 +35,8 @@ export interface OffscreenThread {
     runner?: string;
     /** `error`: the last reply ended in one. The row goes back to `active` a second later, so this is seen only just after the end. */
     status?: string;
+    /** Whose chat it is. Only its owner's browser sends for it off screen: the failure mark below is the owner's alone to read. */
+    userId?: string;
 }
 
 interface OffscreenAttachment {
@@ -63,14 +66,23 @@ export const isSendableOffscreen = (head: OffscreenHead): boolean =>
     head.attachments.every((attachment) => attachment.status === "complete" && typeof attachment.fileId === "string" && attachment.fileId !== "");
 
 /**
- * Whether a message queued now may be sent by the tab-wide sender. What it waits behind must be a text stream: a media run has no
- * stream and the chat's row stays `active` while it generates, so a stream answer would count the run as ended and the message would
- * start beside it. That holds for a media run the composer has already started (`isMediaRunStoppable`), for one still queued ahead
- * of it (a gallery "Run again" is queued, not marked, and the composer may start it while the person leaves), and for any other
- * message ahead that the sender cannot send, which the composer starts in its own way.
+ * Whether a message queued now may be sent by the tab-wide sender. What it waits behind must be a text stream that is running
+ * (`hasTextStream`, the chat's active stream: not a send that is only starting, which may be a media run): a media run has no stream
+ * and the chat's row stays `active` while it generates, so a stream answer would count the run as ended and the message would start
+ * beside it. That holds for a media run the composer has already started (`isMediaRunStoppable`), for one still queued ahead of it
+ * (a gallery "Run again" is queued, not marked, and the composer may start it while the person leaves), and for any other message
+ * ahead that the sender cannot send, which the composer starts in its own way. A media run that starts later takes the mark back
+ * (`unmarkThisVisitIn`).
  */
-export const queuedBehindTextReply = ({ isMediaRunStoppable, queue }: { isMediaRunStoppable: boolean; queue: ReadonlyArray<OffscreenHead> }): boolean =>
-    !isMediaRunStoppable && queue.every((queued) => isSendableOffscreen(queued));
+export const queuedBehindTextReply = ({
+    hasTextStream,
+    isMediaRunStoppable,
+    queue,
+}: {
+    hasTextStream: boolean;
+    isMediaRunStoppable: boolean;
+    queue: ReadonlyArray<OffscreenHead>;
+}): boolean => hasTextStream && !isMediaRunStoppable && queue.every((queued) => isSendableOffscreen(queued));
 
 /** A queue the sender watches: a message of this visit at its head, not paused, nothing about it that needs a composer. */
 export const isOffscreenCandidate = (queue: { items: ReadonlyArray<OffscreenHead>; paused: boolean }, isThisVisit: (id: string) => boolean): boolean => {
@@ -106,6 +118,7 @@ export type OffscreenWait =
     | "goal-armed"
     | "mode"
     | "mode-saving"
+    | "not-owner"
     | "not-sendable"
     | "not-this-visit"
     | "offline"
@@ -118,7 +131,7 @@ export type OffscreenWait =
     | "thread-unknown"
     | "unsent-settings";
 
-const LASTING_HOLDS: ReadonlySet<OffscreenWait> = new Set(["custom-model", "mode", "picks", "runner", "thread-gone"]);
+const LASTING_HOLDS: ReadonlySet<OffscreenWait> = new Set(["custom-model", "mode", "not-owner", "picks", "runner", "thread-gone"]);
 
 /**
  * Holds that stay as they are while the head stays: what the chat is (a coding agent's, a custom endpoint), what the message names, the
@@ -155,6 +168,8 @@ export interface OffscreenInput {
     thread: OffscreenThread | null | undefined;
     /** The composer still holds this chat's unsent settings (in the model store, or parked by a split view): its next send carries them. */
     unsentSettings: boolean;
+    /** Who is signed in: the sender acts for the owner of a chat alone. */
+    viewerId: string | undefined;
 }
 
 /** What holds a send before the chat's own row is read: the person, the network and the queue's own state. */
@@ -197,6 +212,12 @@ const holdBeforeThread = (input: OffscreenInput): OffscreenWait | undefined => {
 const holdForThread = (head: OffscreenHead, thread: OffscreenThread, input: OffscreenInput): OffscreenWait | undefined => {
     const { composerMode, pickedModel } = input;
 
+    // A failed reply is read from a mark only the owner's read carries, and an open composer would pause where this would not: in a
+    // chat that is not the person's own the message waits until the chat is open.
+    if (input.viewerId === undefined || thread.userId !== input.viewerId) {
+        return "not-owner";
+    }
+
     // A coding agent on a computer runs its own queue, with its own holds (`host-composer.tsx`).
     if (thread.runner === "host") {
         return "runner";
@@ -213,7 +234,7 @@ const holdForThread = (head: OffscreenHead, thread: OffscreenThread, input: Offs
     }
 
     // A model picked in the composer and not yet saved on the chat: its next send carries the pick, and this one would not.
-    if (pickedModel !== undefined && pickedModel !== thread.model) {
+    if (pickedModel !== undefined && resolveRetiredModelId(pickedModel) !== resolveRetiredModelId(thread.model || DEFAULT_CHAT_MODEL)) {
         return "unsent-settings";
     }
 

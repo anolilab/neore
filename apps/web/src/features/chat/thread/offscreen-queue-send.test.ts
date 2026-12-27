@@ -170,6 +170,17 @@ describe("the tab-wide sender's look at a chat", () => {
         expect(vi.mocked(dependencies.retryLater).mock.calls.map(([, delay]) => delay)).toStrictEqual([READ_RETRY_MS, READ_RETRY_MS]);
     });
 
+    it("takes a first empty answer for a moment's trouble and a second for a chat that is gone", async () => {
+        const { dependencies, sender } = setup((row) => {
+            return { kind: "wait", reason: row === null ? "thread-gone" : "thread-unknown" };
+        }, null);
+
+        expect(await sender.attempt(THREAD)).toStrictEqual({ kind: "wait", reason: "thread-unknown" });
+        expect(dependencies.retryLater).toHaveBeenCalledWith(THREAD, READ_RETRY_MS);
+        expect(await sender.attempt(THREAD)).toStrictEqual({ kind: "wait", reason: "thread-gone" });
+        expect(dependencies.retryLater).toHaveBeenCalledTimes(1);
+    });
+
     it("sends nothing when the account changed while the chat was being read", async () => {
         const { dependencies, sender } = setup({ kind: "send", overrides: {} });
 

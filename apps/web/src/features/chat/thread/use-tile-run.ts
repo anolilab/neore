@@ -18,6 +18,7 @@ import useCurrentModel from "@/features/chat/core/hooks/use-current-model";
 import { selectAttachedReferences, useChatUIStore } from "@/features/chat/core/stores/chat-ui-store";
 import type { ImageGenerationSettings, VideoGenerationSettings } from "@/features/chat/core/stores/model-store";
 import { usePromptQueueStore } from "@/features/chat/core/stores/prompt-queue-store";
+import { unmarkThisVisitIn } from "@/features/chat/core/stores/this-visit-queue";
 import type { DraftOrigin } from "@/features/chat/core/utils/draft-origin";
 import { draftRefusal, sendRoute } from "@/features/chat/core/utils/send-guard";
 import { isSendStarting } from "@/features/chat/core/utils/send-in-flight";
@@ -155,6 +156,11 @@ export const useTileRun = ({
             usePromptQueueStore.getState().enqueue(threadId, { attachments: [], ...(draftFrom && { draftFrom }), media, text: prompt });
 
             return true;
+        }
+
+        // A media run has no stream for the tab-wide sender to see end: what is queued in the chat waits for the person from here.
+        if (threadId) {
+            unmarkThisVisitIn(threadId);
         }
 
         setRunStarting(true);
