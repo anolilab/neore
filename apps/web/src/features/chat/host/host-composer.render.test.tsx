@@ -206,6 +206,7 @@ vi.mock("@/lib/lunora/crpc", async () => {
 });
 
 const { default: HostComposer } = await import("./host-composer");
+const { steerRequestId } = await import("./steer-attempts");
 const { usePromptQueueStore } = await import("@/features/chat/core/stores/prompt-queue-store");
 
 const ALWAYS = /always/iu;
@@ -1119,6 +1120,46 @@ describe("the coding-agent composer", () => {
             await waitFor(() => expect((screen.getByLabelText("Message to the coding agent") as HTMLTextAreaElement).value).toBe("go left"));
             expect(vi.mocked(toast.error)).toHaveBeenCalledWith(RATE_LIMITED_TEXT);
             expect(vi.mocked(toast.error)).not.toHaveBeenCalledWith("Your computer did not take the message, so it is back in the box.");
+        });
+
+        it("keeps held words in the box when the ordinary send they fall back to is refused", async () => {
+            harness.sendResults = [
+                { error: "turn_not_running", ok: false },
+                { error: "offline", ok: false },
+            ];
+            mount(session());
+
+            const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
+
+            fireEvent.change(box, { target: { value: "go left\n\nmore" } });
+            // An earlier add of these words got no answer: they may be in the turn, which is over by now.
+            steerRequestId("thread-1", "go left");
+            fireEvent.click(await screen.findByRole("button", { name: "Send" }));
+            await waitFor(() => expect(sendCalls()).toHaveLength(2));
+
+            // Only the held words went, as a message of their own, and they are still there for the next try.
+            expect(sendCalls()[1]?.[1]).toMatchObject({ text: "go left" });
+            expect(sendCalls()[1]?.[1]).not.toHaveProperty("steer");
+            await waitFor(() => expect(box.value).toBe("go left\n\nmore"));
+        });
+
+        it("sends held words alone under their id even with a quote chip beside them", async () => {
+            harness.sendResults = [{ callId: "call-1", ok: true, steered: true }];
+            mount({ ...session(), ...STEERS, "chat.streaming.getActiveStreamForThread": { streamId: "stream-1" } });
+
+            const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
+
+            fireEvent.change(box, { target: { value: "go left" } });
+            act(() => {
+                requestComposerRestore({ append: true, files: [], quote: { messageId: "msg-1", text: "a quoted line" }, text: "" });
+            });
+            await screen.findByRole("list", { name: "Quotes in your message" });
+            steerRequestId("thread-1", "go left");
+            fireEvent.click(await screen.findByRole("button", { name: "Queue" }));
+            await waitFor(() => expect(sendCalls()).toHaveLength(1));
+
+            // The words, alone and as a steer: the chip is another message's.
+            expect(sendCalls()[0]?.[1]).toMatchObject({ steer: true, text: "go left" });
         });
 
         it("sends words that came back after a lost answer alone under their own id, never inside a new message with the draft beside them", async () => {

@@ -670,8 +670,10 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
      */
     const clearSentDraft = (draft: string | undefined, prefills: ReadonlyArray<string> = []): boolean => {
         const now = boxText.current;
+        // Words sent alone from the front of the box (held words, `heldWords`): what follows them as a paragraph of its own is what was typed after, and stays.
+        const isFront = draft !== undefined && now.startsWith(`${draft.trimEnd()}\n\n`);
 
-        if (draft === undefined || (now !== draft && prefills.length === 0)) {
+        if (draft === undefined || (now !== draft && prefills.length === 0 && !isFront)) {
             return false;
         }
 
@@ -1063,6 +1065,18 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
     }
 
     /**
+     * The words an earlier add may have put into the turn that this box still holds, which go out alone under their own id and never inside a new message: the box
+     * is those words (a quote chip beside them does not change that: the chip is another message's), or begins with them as a paragraph of its own.
+     */
+    const heldWords = (): string | undefined => {
+        if (hasSteerAttempt(threadId, composed)) {
+            return undefined;
+        }
+
+        return hasSteerAttempt(threadId, trimmed) ? trimmed : heldSteerPrefix(threadId, trimmed);
+    };
+
+    /**
      * Add to this turn: the words go into the turn that runs, and the agent takes them at its next step (never inside a tool). The box is cleared once the backend has
      * handed them to the computer, which says nothing of whether the agent applied them: they show in the reply when it does, and a Stop or the end of the turn
      * can still leave them out. A turn that is over by now is not an error: the text goes the ordinary way.
@@ -1075,7 +1089,7 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
         }
 
         // Words an earlier add may have put into the turn, put back beside a draft, go out alone under their own id: the draft is another message.
-        const held = hasSteerAttempt(threadId, composed) ? undefined : heldSteerPrefix(threadId, trimmed);
+        const held = heldWords();
         // What this press sends, taken before the wait: text typed while the request is out is not what was sent.
         const words = held ?? composed;
         const typed = held ?? text;
@@ -1140,12 +1154,9 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
                 return;
             }
 
-            // Only the held words go the ordinary way; the draft stays in the box for its own press.
-            const rest = boxText.current.startsWith(held) ? boxText.current.slice(held.length).trimStart() : boxText.current;
-
-            boxText.current = rest;
-            setText(rest);
-            submit(held);
+            // Only the held words go the ordinary way, as a direct send of them from the front of the box: they leave it once the send is taken, and stay while it is
+            // refused. The draft after them stays for its own press.
+            submit(held, held);
 
             return;
         }
@@ -1184,7 +1195,7 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
         }
 
         // Words an "Add to this turn" may have put into the turn are tried again under the same id, never sent again as another message.
-        if (hasSteerAttempt(threadId, composed) || heldSteerPrefix(threadId, trimmed) !== undefined) {
+        if (hasSteerAttempt(threadId, composed) || heldWords() !== undefined) {
             void steerNow();
 
             return;
