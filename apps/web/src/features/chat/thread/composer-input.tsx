@@ -550,7 +550,7 @@ const AttachmentPreviewInner: FC<{
                     progress={extractionState?.progress}
                 />
             )}
-            {/* One live region for a document's whole reading, mounted before anything is said in it: "Reading…", the percentage and "stopped" are updates to it, not new regions (a region that mounts with its text is often skipped). */}
+            {/* Mounted before anything is said in it: a live region that appears together with its text is often skipped. */}
             {readsDocument && (
                 <div role="status">
                     {isReading && <AttachmentReadingAnnouncement name={attachmentName} progress={extractionState?.progress} />}
