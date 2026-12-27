@@ -66,7 +66,7 @@ beforeAll(async () => {
             registry.set(`${module}:${name}`, value);
         }
     }
-}, 60_000);
+});
 
 const procedureAt = (module: keyof typeof MODULES, name: string): never => {
     const procedure = registry.get(`${module}:${name}`);
@@ -491,7 +491,7 @@ describe("plugin install action", () => {
         }
 
         expect(await harness.run(async (context: any) => await context.db.pluginInstalls.findFirst({ where: { pluginSlug: "grouped" } }))).toBeNull();
-    }, 30_000);
+    });
 
     it("refuses a preview of a plugin that holds an entry install would refuse", async () => {
         const blocked = buildBundleMarkdown({

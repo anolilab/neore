@@ -30,5 +30,5 @@ describe("ctx.db.patch", () => {
         const { stdout } = await promisify(execFile)(process.execPath, [SCAN]);
 
         expect(JSON.parse(stdout)).toStrictEqual([]);
-    }, 120_000);
+    });
 });

@@ -123,5 +123,5 @@ describe("global-table gets", () => {
     it("reads .global() rows by id through findFirst, never get", () => {
         expect(globalTables().has("user")).toBe(true);
         expect(findGlobalGets()).toEqual([]);
-    }, 300_000);
+    });
 });

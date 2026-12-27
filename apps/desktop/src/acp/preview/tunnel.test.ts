@@ -201,7 +201,7 @@ describe("what floods the tunnel", () => {
         expect(before).toBeLessThanOrEqual(INITIAL_CREDIT);
         // The rest is still the server's: it was never read into this process a second time.
         expect(flooding?.bufferedAmount).toBeGreaterThan(FLOOD_BYTES / 2);
-    }, 30_000);
+    });
 
     it("ends the connection when what arrives before a request has begun is more than may be sent unasked", async () => {
         stillServes.mockReturnValue(new Promise(() => {}));
@@ -335,7 +335,7 @@ describe("a request through the tunnel", () => {
                 relay.send("data", large, part);
                 sent += part.length;
             }
-        }, 1);
+        }, 0);
 
         await expect(relay.ended(large)).resolves.toMatchObject({ reset: RESET.tooLarge });
         clearInterval(pump);

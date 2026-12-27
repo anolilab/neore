@@ -605,7 +605,7 @@ describe("generate-sw.mjs", () => {
 
         expect(configLine).toBe("");
         expect(workboxFirstLine).not.toBe("");
-    }, 30_000);
+    });
 
     it("changes the revision with the client manifest", () => {
         const first = config(generate(ENTRY));
@@ -613,5 +613,5 @@ describe("generate-sw.mjs", () => {
 
         expect(second?.revision).not.toBe(first?.revision);
         expect(second?.entry).toBe("assets/index-Ef56Gh78.js");
-    }, 30_000);
+    });
 });

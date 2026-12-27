@@ -344,7 +344,7 @@ describe("a hostile page", () => {
         expect(pageComparableText(html, parsePageSelector("a.x")!)).toBeUndefined();
         expect(pageComparableText(html)).toBeTypeOf("string");
         expect(Date.now() - started).toBeLessThan(2000);
-    }, 20_000);
+    });
 
     it("reads a stray apostrophe in an unquoted value as part of the value, not as an open quote", () => {
         const html = "<p title=don't>x</p><div id=price>10</div>";
