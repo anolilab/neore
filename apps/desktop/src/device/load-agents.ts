@@ -238,6 +238,26 @@ const spentSince = (rows: ProcessUsage[], before: ProcessUsage[], table: Readonl
     return spent;
 };
 
+/**
+ * The session that used the most processor since the reading in `before`; nobody when one of them cannot be told, as it
+ * may be that one.
+ */
+const busiestSince = (
+    running: SessionTree[],
+    before: { table: Map<string, ProcessUsage>; trees: Map<string, ProcessUsage[]> },
+    living: ReadonlySet<string>,
+    percentOfSeconds: (seconds: number) => number,
+): HeaviestAgent | undefined => {
+    const spent = running.flatMap(({ rows, session }) => {
+        const earlier = before.trees.get(session.sessionId);
+
+        return earlier === undefined ? [] : [{ seconds: spentSince(rows, earlier, before.table, living), session }];
+    });
+    const known = spent.flatMap(({ seconds, session }) => (seconds === undefined ? [] : [{ amount: percentOfSeconds(seconds), session }]));
+
+    return known.length === spent.length ? heaviest(known, MIN_CPU_PERCENT) : undefined;
+};
+
 export const createAgentLoadSampler = (reader: ProcessReader | undefined, now: () => number = Date.now) => {
     /** The reading the next processor share is judged against, and what was answered then. */
     let baseline: { at: number; busiest?: HeaviestAgent; table: Map<string, ProcessUsage>; trees: Map<string, ProcessUsage[]> } | undefined;
@@ -258,7 +278,7 @@ export const createAgentLoadSampler = (reader: ProcessReader | undefined, now: (
         const age = baseline === undefined ? undefined : at - baseline.at;
 
         // Too soon after the last reading for a fair share: answer as then, if the same turn still runs.
-        if (source.cpu === "total" && age !== undefined && age >= 0 && age < LOAD_MIN_INTERVAL_MS) {
+        if (age !== undefined && source.cpu === "total" && age >= 0 && age < LOAD_MIN_INTERVAL_MS) {
             const last = baseline?.busiest;
             const isSameTurn = running.some(({ session }) => session.sessionId === last?.sessionId && session.turnId === last?.turnId);
 
@@ -279,20 +299,10 @@ export const createAgentLoadSampler = (reader: ProcessReader | undefined, now: (
         }
 
         const before = age !== undefined && age > 0 && age <= LOAD_STALE_MS ? baseline : undefined;
-        let busiest: HeaviestAgent | undefined;
-
-        if (before !== undefined && !isLost) {
-            const seconds = (at - before.at) / 1000;
-            const spent = running.flatMap(({ rows, session }) => {
-                const earlier = before.trees.get(session.sessionId);
-
-                return earlier === undefined ? [] : [{ seconds: spentSince(rows, earlier, before.table, living), session }];
-            });
-            const known = spent.flatMap(({ seconds: used, session }) => (used === undefined ? [] : [{ amount: percentOf(used / seconds), session }]));
-
-            // One session that cannot be told may be the one that used the most.
-            busiest = known.length === spent.length ? heaviest(known, MIN_CPU_PERCENT) : undefined;
-        }
+        const busiest =
+            before === undefined || isLost
+                ? undefined
+                : busiestSince(running, before, living, (seconds) => percentOf(seconds / ((at - before.at) / 1000)));
 
         baseline = {
             at,
