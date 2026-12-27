@@ -533,15 +533,26 @@ describe("the pairing is going (an unpair, or a pairing to another account)", ()
 
         let answered = false;
 
+        let answer!: () => void;
+        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- this package's `lib` has no `Promise.withResolvers`
+        const backend = new Promise<void>((resolve) => {
+            answer = resolve;
+        });
+
         rigged.revoke.mockImplementation(async () => {
-            await new Promise<void>((resolve) => {
-                setTimeout(resolve, 50);
-            });
+            await backend;
             answered = true;
 
             return true;
         });
-        await rigged.manager.endGatewaySessions();
+
+        const ending = rigged.manager.endGatewaySessions();
+
+        await vi.waitFor(() => expect(rigged.revoke).toHaveBeenCalled());
+        expect(answered).toBe(false);
+
+        answer();
+        await ending;
         expect(answered).toBe(true);
     });
 });

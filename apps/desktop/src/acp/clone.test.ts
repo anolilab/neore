@@ -502,13 +502,14 @@ describe("cancelling a clone", () => {
             await writeFile(path.join(args.at(-1) as string, "half"), "x");
 
             await new Promise<void>((_resolve, reject) => {
-                signal?.addEventListener("abort", () => reject(new Error(CANCELLED)));
-                setTimeout(() => {
-                    controller.abort();
-                }, 20);
-                setTimeout(() => {
+                if (signal === undefined) {
                     reject(new Error("the signal never reached git"));
-                }, 500);
+
+                    return;
+                }
+
+                signal.addEventListener("abort", () => reject(new Error(CANCELLED)));
+                controller.abort();
             });
         };
 
