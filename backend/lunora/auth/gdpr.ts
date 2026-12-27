@@ -324,11 +324,15 @@ export const collectTeamMembershipsForExport = internalQuery
         return { cursor: page.isDone ? null : (page.continueCursor ?? null), rows: page.page.map((row) => teamMembershipRow(row)) };
     });
 
-/** The address of the person's account, as invitations are matched on it; `undefined` for an account with none. */
+/**
+ * The address of the person's account, as invitations are matched on it; `undefined` for an account with none and for one whose address
+ * nobody confirmed (a server without mail does not require it): the invitations sent to an address are its owner's to read, and an
+ * unconfirmed one may be someone else's. Erasure matches on the address whether or not it was confirmed.
+ */
 const addressOfAccount = async (ctx: Pick<QueryCtx, "db">, userId: string): Promise<string | undefined> => {
     const user = await ctx.db.user.findFirst({ where: { _id: userId as Id<"user"> } });
 
-    return user?.email === undefined || user.email === "" ? undefined : invitationAddressOf(user.email);
+    return user?.emailVerified !== true || user.email === undefined || user.email === "" ? undefined : invitationAddressOf(user.email);
 };
 
 /** One page of the invitations to organizations that were sent to the person's address (the ones they sent name other people's), for the export's records. */
