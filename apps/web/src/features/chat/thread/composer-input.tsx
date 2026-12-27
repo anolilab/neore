@@ -141,7 +141,7 @@ import TeammateSteerPanel from "./teammate-steer-panel";
 import TurnStepAnnouncement from "./turn-step-announcement";
 import type { UploadWait } from "./upload-send-wait";
 import { settleUploadWait, startUploadWait } from "./upload-send-wait";
-import { useAttachmentExtraction, useFocusRetryAfterStop, useRetryExtraction, useStopExtraction } from "./use-attachment-extraction";
+import { isExtractionSettled, useAttachmentExtraction, useFocusAfterChipPress, useRetryExtraction, useStopExtraction } from "./use-attachment-extraction";
 import type { HeldPress } from "./use-composer-secret-guard";
 import { useComposerSecretGuard } from "./use-composer-secret-guard";
 import { secretChipsOf, useComposerSecretReview } from "./use-composer-secret-review";
@@ -349,8 +349,12 @@ const AttachmentPreviewInner: FC<{
     const hasReadFailed = extraction === "failed";
     const noticeId = useExtractionNoticeId();
     const { isPending: isRetrying, retry: retryReading } = useRetryExtraction(attachment.fileId);
-    const { isPending: isStopping, stop: stopReading } = useStopExtraction(attachment.fileId);
-    const { markStopPressed, retryButtonRef } = useFocusRetryAfterStop(hasReadFailed && extractionState?.reason === "cancelled", isStopping);
+    const { isError: stopFailed, isPending: isStopping, stop: stopReading } = useStopExtraction(attachment.fileId);
+    const { markPressed, removeButtonRef, retryButtonRef } = useFocusAfterChipPress({
+        isReadEnded: isExtractionSettled(extraction),
+        isRunning: isStopping || isRetrying,
+        stopFailed,
+    });
     // Named, so the translators see `{attachmentName}` rather than `{0}`.
     const attachmentName = attachment.name;
 
@@ -446,6 +450,7 @@ const AttachmentPreviewInner: FC<{
                                             e.stopPropagation();
                                             onRemove();
                                         }}
+                                        ref={removeButtonRef}
                                         type="button"
                                     >
                                         <XIcon aria-hidden="true" className="size-3.5" />
@@ -528,6 +533,7 @@ const AttachmentPreviewInner: FC<{
                                     aria-label={t`Remove`}
                                     className="absolute -top-1 -right-1 rounded-full bg-white p-0.5 shadow-sm hover:bg-gray-100 dark:bg-gray-800 dark:hover:bg-gray-700"
                                     onClick={onRemove}
+                                    ref={removeButtonRef}
                                     type="button"
                                 >
                                     <XIcon aria-hidden="true" className="size-3" />
@@ -544,7 +550,7 @@ const AttachmentPreviewInner: FC<{
                     isStopping={isStopping}
                     name={attachmentName}
                     onStop={() => {
-                        markStopPressed();
+                        markPressed("stop");
                         stopReading();
                     }}
                     progress={extractionState?.progress}
@@ -559,7 +565,10 @@ const AttachmentPreviewInner: FC<{
                             id={noticeId}
                             isRetrying={isRetrying}
                             name={attachmentName}
-                            onRetry={retryReading}
+                            onRetry={() => {
+                                markPressed("retry");
+                                retryReading();
+                            }}
                             reason={extractionState?.reason}
                             retryButtonRef={retryButtonRef}
                         />

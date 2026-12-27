@@ -34943,7 +34943,7 @@ msgstr "Czytanie, pisanie i weryfikacja"
 
 #: src/features/chat/thread/attachment-extraction-notice.tsx
 msgid "Reading — page {pagesDone} of {pagesTotal}"
-msgstr "Czytanie — strona {pagesDone} z {pagesTotal}"
+msgstr "Odczytywanie — strona {pagesDone} z {pagesTotal}"
 
 #: src/features/chat/thread/attachment-extraction-notice.tsx
 msgid "Reading \"{attachmentName}\": {percent} done"
@@ -34985,7 +34985,7 @@ msgstr "Odczyt tego dokumentu został zatrzymany."
 #: src/features/chat/thread/attachment-extraction-notice.tsx
 #: src/features/settings/components/personalization/memory-import-dialog.tsx
 msgid "Reading…"
-msgstr "Czytanie…"
+msgstr "Odczytywanie…"
 
 #: src/features/canvas/canvas-panel.tsx
 msgid "Ready"

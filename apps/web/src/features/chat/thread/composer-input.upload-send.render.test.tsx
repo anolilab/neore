@@ -3,7 +3,6 @@
  * A failed upload stops it with a message, and a file removed while waiting cancels it, so an unfinished attachment is
  * never sent.
  */
-/* eslint-disable testing-library/no-node-access -- focus placement (document.activeElement) and that a chip's one live region stays the same element are what the document-job tests assert */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -20,8 +19,11 @@ const harness = vi.hoisted(() => {
         sendMessage: vi.fn(async () => undefined),
         /** What the extraction poll answers for every attachment; `undefined` is a chip still unread. */
         extraction: undefined as { cancellable?: boolean; progress?: { pagesDone: number; pagesTotal: number }; reason?: string; status: string } | undefined,
+        isRetrying: false,
         isStopping: false,
         isStreaming: false,
+        retryReading: vi.fn(),
+        stopFailed: false,
         stopReading: vi.fn(),
         showError: vi.fn(),
         session: { data: { user: { id: "user-1" } } as { user: { id: string } } | null, isPending: false },
@@ -161,8 +163,11 @@ vi.mock("./use-attachment-extraction", async (importOriginal) => {
     return {
         ...(await importOriginal<typeof import("./use-attachment-extraction")>()),
         useAttachmentExtraction: () => harness.extraction,
+        useRetryExtraction: () => {
+            return { isPending: harness.isRetrying, retry: harness.retryReading };
+        },
         useStopExtraction: () => {
-            return { isPending: harness.isStopping, stop: harness.stopReading };
+            return { isError: harness.stopFailed, isPending: harness.isStopping, stop: harness.stopReading };
         },
     };
 });
@@ -295,6 +300,7 @@ describe("ComposerInput attachment whose text could not be read", () => {
 
 const PAGE_LINE = /page \d/;
 
+/* eslint-disable testing-library/no-node-access -- focus placement (document.activeElement) and that a chip's one live region stays the same element are what the document-job tests assert */
 describe("ComposerInput attachment being read by a document job", () => {
     const addDocument = (): string => {
         const { addAttachment, updateAttachment } = useChatUIStore.getState();
@@ -319,7 +325,9 @@ describe("ComposerInput attachment being read by a document job", () => {
 
     afterEach(() => {
         harness.extraction = undefined;
+        harness.isRetrying = false;
         harness.isStopping = false;
+        harness.stopFailed = false;
         useChatUIStore.getState().clearComposer();
         useChatUIStore.getState().setIsSubmitting(false);
         vi.clearAllMocks();
@@ -402,6 +410,102 @@ describe("ComposerInput attachment being read by a document job", () => {
         expect(document.activeElement).toBe(screen.getByRole("button", { name: "Try again to read plan.pdf" }));
     });
 
+    it("waits for the status when the stop is answered before the status has changed", async () => {
+        const user = userEvent.setup();
+
+        harness.extraction = { cancellable: true, progress: { pagesDone: 3, pagesTotal: 12 }, status: "processing" };
+
+        const id = addDocument();
+
+        renderComposer();
+
+        const stop = screen.getByRole("button", { name: "Stop reading plan.pdf" });
+
+        await user.click(stop);
+        harness.isStopping = true;
+        poke(id);
+
+        // The call is answered, and one stale poll still says processing: Stop is still there, and so is focus.
+        harness.isStopping = false;
+        poke(id);
+        expect(document.activeElement).toBe(stop);
+
+        // The next poll says stopped: Stop leaves, and focus follows to Try again.
+        harness.extraction = { reason: "cancelled", status: "failed" };
+        poke(id);
+        expect(document.activeElement).toBe(screen.getByRole("button", { name: "Try again to read plan.pdf" }));
+    });
+
+    it("falls back to Remove when the reading ends some other way than stopped", async () => {
+        const user = userEvent.setup();
+
+        harness.extraction = { cancellable: true, progress: { pagesDone: 11, pagesTotal: 12 }, status: "processing" };
+
+        const id = addDocument();
+        const { container } = renderComposer();
+
+        await user.click(screen.getByRole("button", { name: "Stop reading plan.pdf" }));
+
+        // The job finished just as Stop was pressed: nothing was stopped, and there is no Try again.
+        harness.isStopping = true;
+        harness.extraction = { status: "completed" };
+        poke(id);
+        harness.isStopping = false;
+        poke(id);
+
+        expect(screen.queryByRole("button", { name: "Try again to read plan.pdf" })).toBeNull();
+        expect(document.activeElement).toBe(within(chipOf(container)).getByRole("button", { name: "Remove" }));
+    });
+
+    it("falls back to Remove when Try again is pressed and its notice leaves", async () => {
+        const user = userEvent.setup();
+
+        harness.extraction = { reason: "timeout", status: "failed" };
+
+        const id = addDocument();
+        const { container } = renderComposer();
+
+        await user.click(screen.getByRole("button", { name: "Try again to read plan.pdf" }));
+        expect(harness.retryReading).toHaveBeenCalledOnce();
+
+        harness.isRetrying = true;
+        poke(id);
+
+        // The reading starts over: the notice and its button are gone.
+        harness.extraction = { status: "pending" };
+        harness.isRetrying = false;
+        poke(id);
+
+        expect(screen.queryByRole("button", { name: "Try again to read plan.pdf" })).toBeNull();
+        expect(document.activeElement).toBe(within(chipOf(container)).getByRole("button", { name: "Remove" }));
+    });
+
+    it("lets go of a stop that failed, so a later stop from elsewhere does not take focus", async () => {
+        const user = userEvent.setup();
+
+        harness.extraction = { cancellable: true, progress: { pagesDone: 3, pagesTotal: 12 }, status: "processing" };
+
+        const id = addDocument();
+
+        renderComposer();
+
+        const stop = screen.getByRole("button", { name: "Stop reading plan.pdf" });
+
+        await user.click(stop);
+        harness.isStopping = true;
+        poke(id);
+        harness.isStopping = false;
+        harness.stopFailed = true;
+        poke(id);
+        expect(document.activeElement).toBe(stop);
+
+        // The job is later stopped from another tab: this chip did not ask for it.
+        harness.extraction = { reason: "cancelled", status: "failed" };
+        poke(id);
+        expect(screen.queryByRole("button", { name: "Stop reading plan.pdf" })).toBeNull();
+        expect(document.activeElement).toBe(document.body);
+    });
+
     it("leaves focus where the person moved it while the stop ran", async () => {
         const user = userEvent.setup();
 
@@ -433,6 +537,7 @@ describe("ComposerInput attachment being read by a document job", () => {
         expect(document.activeElement).toBe(document.body);
     });
 });
+/* eslint-enable testing-library/no-node-access */
 
 describe("ComposerInput send during an upload", () => {
     beforeEach(() => {

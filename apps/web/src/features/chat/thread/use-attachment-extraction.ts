@@ -95,11 +95,11 @@ export const useRetryExtraction = (fileId: string | undefined): { isPending: boo
  * Stop a document job that is reading the file (`file.cancelChatFileExtraction`). The status query is read again afterwards, so the chip shows
  * the stopped wording at once instead of at the next poll. `false` means no job was running any more (it just finished): the read shows what is true.
  */
-export const useStopExtraction = (fileId: string | undefined): { isPending: boolean; stop: () => void } => {
+export const useStopExtraction = (fileId: string | undefined): { isError: boolean; isPending: boolean; stop: () => void } => {
     const crpc = useCRPC();
     const queryClient = useQueryClient();
     const { t } = useLingui();
-    const { isPending, mutate } = useMutation({
+    const { isError, isPending, mutate } = useMutation({
         ...crpc.file.cancelChatFileExtraction.mutationOptions(),
         onError: () => showError(t`Could not stop reading this document. Try again in a moment.`),
         onSettled: async () => {
@@ -109,38 +109,59 @@ export const useStopExtraction = (fileId: string | undefined): { isPending: bool
         },
     });
 
-    return { isPending, stop: () => fileId && mutate({ fileId: fileId as Id<"chatFiles"> }) };
+    return { isError, isPending, stop: () => fileId && mutate({ fileId: fileId as Id<"chatFiles"> }) };
 };
 
 /**
- * After a stop pressed on this chip has been answered, put keyboard focus on "Try again" when the reading ended as stopped: the Stop button
- * left with the reading, and focus would otherwise fall to the page. Only when it did fall (nothing else holds it), so a person who moved on
- * keeps their place. `markStopPressed` is called by the Stop press; the move waits for the call to settle (`isStopping` false), by which time
- * the status has been read again.
+ * Keep keyboard focus on the chip after one of its own controls leaves: Stop goes with the reading, and "Try again" with the notice, so
+ * focus would otherwise fall to the page. Once the pressed control's call has settled (and, for a Stop, the status says the reading has
+ * ended: the answer can come before the status does), focus goes to "Try again" if there is one, else to the chip's Remove button. Only
+ * when it did fall (nothing else holds it), so a person who moved on keeps their place. A stop that failed leaves its button, and focus, alone.
  */
-export const useFocusRetryAfterStop = (
-    hasStopped: boolean,
-    isStopping: boolean,
-): { markStopPressed: () => void; retryButtonRef: RefObject<HTMLButtonElement | null> } => {
-    const pressed = useRef(false);
+export const useFocusAfterChipPress = ({
+    isReadEnded,
+    isRunning,
+    stopFailed,
+}: {
+    isReadEnded: boolean;
+    isRunning: boolean;
+    stopFailed: boolean;
+}): {
+    markPressed: (control: "retry" | "stop") => void;
+    removeButtonRef: RefObject<HTMLButtonElement | null>;
+    retryButtonRef: RefObject<HTMLButtonElement | null>;
+} => {
+    const pressed = useRef<"retry" | "stop" | undefined>(undefined);
+    const removeButtonRef = useRef<HTMLButtonElement | null>(null);
     const retryButtonRef = useRef<HTMLButtonElement | null>(null);
 
     useEffect(() => {
-        if (!pressed.current || isStopping) {
+        if (!pressed.current || isRunning) {
             return;
         }
 
-        pressed.current = false;
-
-        if (hasStopped && (!document.activeElement || document.activeElement === document.body)) {
-            retryButtonRef.current?.focus();
+        if (pressed.current === "stop" && !stopFailed && !isReadEnded) {
+            return;
         }
-    }, [hasStopped, isStopping]);
+
+        const control = pressed.current;
+
+        pressed.current = undefined;
+
+        if (control === "stop" && stopFailed) {
+            return;
+        }
+
+        if (!document.activeElement || document.activeElement === document.body) {
+            (retryButtonRef.current ?? removeButtonRef.current)?.focus();
+        }
+    }, [isReadEnded, isRunning, stopFailed]);
 
     return {
-        markStopPressed: () => {
-            pressed.current = true;
+        markPressed: (control) => {
+            pressed.current = control;
         },
+        removeButtonRef,
         retryButtonRef,
     };
 };
