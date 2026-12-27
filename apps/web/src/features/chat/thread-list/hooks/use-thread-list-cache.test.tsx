@@ -1,5 +1,5 @@
 import { act, renderHook } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { clearThreadListCache, releaseThreadListWrites, writeThreadListCache } from "../lib/thread-list-cache";
 import { usePersistThreadList, useThreadListPlaceholder } from "./use-thread-list-cache";
@@ -45,6 +45,9 @@ describe("thread list cache hooks", () => {
         releaseThreadListWrites();
         localStorage.clear();
         auth.token = null;
+    });
+
+    afterEach(() => {
         vi.useRealTimers();
     });
 

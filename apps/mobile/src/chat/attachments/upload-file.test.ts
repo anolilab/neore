@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { UploadInput } from "./upload-file";
 import { CREATE_TIMEOUT_MS, uploadChatFile, uploadFailureOf } from "./upload-file";
@@ -21,6 +21,10 @@ const inputOf = (overrides: Partial<UploadInput> = {}) => {
         ...overrides,
     };
 };
+
+afterEach(() => {
+    vi.useRealTimers();
+});
 
 describe(uploadChatFile, () => {
     it("declares the file, sends its bytes from disk to the app's own backend, and finalizes it", async () => {
@@ -66,7 +70,6 @@ describe(uploadChatFile, () => {
 
         await vi.advanceTimersByTimeAsync(CREATE_TIMEOUT_MS);
         await failed;
-        vi.useRealTimers();
     });
 
     it("finalizes nothing that did not arrive", async () => {

@@ -13,8 +13,8 @@
  */
 
 import { Trans, useLingui } from "@lingui/react/macro";
-import type { DiffFile, DiffFileLine, DiffPair, PatchLine, PatchLineKind } from "@neore/client-runtime";
-import { classifyPatch, describeRange, pairPatchLines, parsePatchFiles, rangeOf, sameHunk, splitPatchFiles } from "@neore/client-runtime";
+import type { DiffFile, DiffFileLine, DiffPair, PatchLine, PatchLineKind, TextRange } from "@neore/client-runtime";
+import { changedWordsOfLines, classifyPatch, describeRange, pairPatchLines, parsePatchFiles, rangeOf, sameHunk, splitPatchFiles } from "@neore/client-runtime";
 import { Button } from "@neore/ui/components/button";
 import DiffBlocks from "@neore/ui/components/diff-blocks";
 import DiffLineContent from "@neore/ui/components/diff-line-content";
@@ -111,7 +111,9 @@ interface DiffFileViewProps {
 const DiffFileView = memo(({ commented, file, fileIndex, isSideBySide, messageId, selection, setSelection, threadId, tokens }: DiffFileViewProps) => {
     const { t } = useLingui();
     const mine = selection?.file === fileIndex ? selection : undefined;
-    const pairs = useMemo(() => (isSideBySide ? pairPatchLines(file.lines) : undefined), [file, isSideBySide]);
+    const allPairs = useMemo(() => pairPatchLines(file.lines), [file]);
+    const pairs = isSideBySide ? allPairs : undefined;
+    const changed = useMemo(() => changedWordsOfLines(file.lines, allPairs), [allPairs, file]);
     const order = useMemo(() => readingOrder(file, pairs), [file, pairs]);
     const [stop, setStop] = useState(() => order[0] ?? 0);
     const elements = useRef(new Map<number, HTMLDivElement>());
@@ -345,7 +347,7 @@ const DiffFileView = memo(({ commented, file, fileIndex, isSideBySide, messageId
                         )}
                     />
                 )}
-                <DiffLineContent text={line.text} tokens={tokens.get(line.id)} />
+                <DiffLineContent changed={changed.get(index)} text={line.text} tokens={tokens.get(line.id)} />
             </div>
         );
     };
@@ -447,11 +449,19 @@ const PlainPatch: FC<{ isPart: boolean; isSideBySide: boolean; patch: string }> 
     const keysId = useId();
     const lineTokens = useDiffHighlight(patch);
     const lines = useMemo(() => classifyPatch(patch), [patch]);
-    const files = useMemo(() => splitPatchFiles(lines), [lines]);
+    const files = useMemo(
+        () =>
+            splitPatchFiles(lines).map((file) => {
+                const pairs = pairPatchLines(file.lines);
+
+                return { ...file, changed: changedWordsOfLines(file.lines, pairs), pairs };
+            }),
+        [lines],
+    );
     const tokens = useMemo(() => new Map(lines.map((line, index) => [line.id, lineTokens[index]])), [lines, lineTokens]);
     const pressed = useRef<Element | null>(null);
 
-    const drawLine = ({ id, kind, text }: PatchLine, side?: SplitSide) => (
+    const drawLine = ({ id, kind, text }: PatchLine, changed: ReadonlyArray<TextRange> | undefined, side?: SplitSide) => (
         <span
             className={cn(
                 "px-1",
@@ -467,11 +477,11 @@ const PlainPatch: FC<{ isPart: boolean; isSideBySide: boolean; patch: string }> 
                 tabIndex: -1,
             })}
         >
-            <DiffLineContent text={text} tokens={tokens.get(id)} />
+            <DiffLineContent changed={changed} text={text} tokens={tokens.get(id)} />
             {"\n"}
         </span>
     );
-    const splitLines = (own: ReadonlyArray<PatchLine>) =>
+    const splitLines = ({ changed, lines: own, pairs }: (typeof files)[number]) =>
         splitRows({
             as: "span",
             copy: (index) => {
@@ -484,8 +494,8 @@ const PlainPatch: FC<{ isPart: boolean; isSideBySide: boolean; patch: string }> 
                     </span>
                 );
             },
-            pairs: pairPatchLines(own),
-            row: (index, side) => drawLine(own[index] as PatchLine, side),
+            pairs,
+            row: (index, side) => drawLine(own[index] as PatchLine, changed.get(index), side),
         });
 
     return (
@@ -535,7 +545,7 @@ const PlainPatch: FC<{ isPart: boolean; isSideBySide: boolean; patch: string }> 
                         tabIndex={-1}
                     >
                         <DiffBlocks as="span" className="grid" gutter={0.5} lines={file.lines} total={lines.length}>
-                            {isSideBySide ? splitLines(file.lines) : file.lines.map((line) => drawLine(line))}
+                            {isSideBySide ? splitLines(file) : file.lines.map((line, place) => drawLine(line, file.changed.get(place)))}
                         </DiffBlocks>
                     </span>
                 ))}

@@ -50,7 +50,6 @@
         "backend/lunora/chat/lib/clear-context-row.ts": 1,
         "backend/lunora/chat/lib/reply-gate.ts": 1,
         "backend/lunora/chat/open-approvals.ts": 1,
-        "backend/lunora/chat/pins/functions.ts": 11,
         "backend/lunora/chat/streaming/index.ts": 1,
         "backend/lunora/connectors/store.ts": 1,
         "backend/lunora/evals/functions.ts": 1,
@@ -871,16 +870,5 @@
         "evals/coding/head-to-head/Dockerfile.check": 2,
         "services/document-parser/Dockerfile": 2,
         "services/document-parser/Dockerfile.ocr": 2
-    },
-    "unrestored-stub": {
-        "apps/desktop/src/device/load.test.ts": 1,
-        "apps/mobile/src/chat/attachments/upload-file.test.ts": 1,
-        "apps/mobile/src/chat/files/pictures.test.ts": 1,
-        "apps/mobile/src/voice/dictation.test.ts": 1,
-        "apps/web/src/features/chat/thread-list/hooks/use-thread-list-cache.test.tsx": 1,
-        "apps/web/src/features/chat/thread/composer-new-chat-context.render.test.tsx": 1,
-        "apps/web/src/features/chat/thread/voice-note/voice-note-card.render.test.tsx": 2,
-        "backend/lunora/chat/lib/agent-run.stop.test.ts": 1,
-        "backend/lunora/chat/tools/forget.test.ts": 1
     }
 }

@@ -10,6 +10,7 @@ export * from "./agent-sign-in";
 export * from "./attachment-type";
 export * from "./auth-errors";
 export * from "./browser-control";
+export * from "./changed-words";
 export * from "./context-reset";
 export * from "./device-relay";
 export * from "./device-start";
