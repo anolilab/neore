@@ -18,6 +18,10 @@ export const RECORD_SECTIONS = [
     "signUpInvitations",
     "pageInvitesSent",
     "pageInvitesAccepted",
+    "chatImportJobs",
+    "memoryCleanups",
+    "messengerResets",
+    "skillInvocations",
 ] as const;
 
 export type RecordSection = (typeof RECORD_SECTIONS)[number];
