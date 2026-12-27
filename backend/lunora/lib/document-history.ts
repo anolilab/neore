@@ -19,7 +19,12 @@
  */
 import { v } from "lunorash/server";
 
+import { internal } from "../_generated/internal";
 import { internalMutation, internalQuery } from "../_generated/server";
+import { enqueueJob } from "./job-queue";
+import { logger } from "./logger";
+import { ROOT_SHARD_KEY } from "./shard-context";
+import { MAX_LENGTH } from "./validators";
 
 /**
  * Rows per batch. Exported because `crons.ts` compares `vacuumHistory`'s return
@@ -114,3 +119,54 @@ export const vacuumHistory = internalMutation
 
         return stale.length;
     });
+
+/** Entries one call deletes: its read and one delete each stay inside the Worker's 50 D1 statements. */
+const ORGANIZATION_ERASE_PAGE = 20;
+
+/**
+ * When the history of a deleted organization is looked at again, after it was empty: the other jobs of the deletion delete audited
+ * rows (policy, teams, repositories…), and every such delete writes an entry that names the organization.
+ */
+const LATER_LOOKS_MS = [15 * 60_000, 2 * 3_600_000];
+
+/**
+ * A deleted organization's history: the entry of the organization row itself holds its billing address and owner, and the entries of what
+ * it filed hold the old rows. Pages a call, rescheduled while a page was full, and looked at again twice later (`LATER_LOOKS_MS`). Safe to run twice.
+ */
+export const eraseHistoryOfOrganization = internalMutation
+    .input({ look: v.optional(v.number()), organizationId: v.string().max(MAX_LENGTH.id) })
+    .output(v.null())
+    .mutation(async ({ args: { look = 0, organizationId }, ctx }) => {
+        const { page } = await ctx.db.documentHistory.findMany({ consistency: "primary", limit: ORGANIZATION_ERASE_PAGE, where: { organizationId } });
+
+        for (const row of page) {
+            await ctx.db.delete("documentHistory", row._id);
+        }
+
+        if (page.length >= ORGANIZATION_ERASE_PAGE) {
+            await ctx.scheduler.runAfter(0, internal.lib.document_history.eraseHistoryOfOrganization, { look, organizationId });
+
+            return null;
+        }
+
+        const delayMs = LATER_LOOKS_MS[look];
+
+        if (delayMs !== undefined) {
+            await enqueueJob(
+                internal.lib.document_history.eraseHistoryOfOrganization,
+                { look: look + 1, organizationId },
+                { delayMs, shardKey: ROOT_SHARD_KEY },
+            );
+        }
+
+        return null;
+    });
+
+/** Queues {@link eraseHistoryOfOrganization} once the organization row is deleted, so the entry of that delete goes too. Never throws. */
+export const queueOrganizationHistoryErase = async (organizationId: string): Promise<void> => {
+    try {
+        await enqueueJob(internal.lib.document_history.eraseHistoryOfOrganization, { organizationId }, { shardKey: ROOT_SHARD_KEY });
+    } catch (error) {
+        logger.scope("document-history").error("Queueing the removal of a deleted organization's history failed", { error, organizationId });
+    }
+};

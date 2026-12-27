@@ -6,6 +6,7 @@ import { queueOrganizationHostTokenCheck } from "../acp/gateway-token-eligibilit
 import { queueOrganizationShareErase } from "../agent/org-share-jobs";
 import { queueOrganizationBillingCancel } from "../billing/gdpr";
 import { queueOrganizationProposalsErase } from "../content-proposals/jobs";
+import { queueOrganizationHistoryErase } from "../lib/document-history";
 import { queueOrganizationAuditErase } from "../organization-security/audit-gdpr";
 import { queueOrganizationSecurityErase } from "../organization-security/erase";
 import { queueNotePrune } from "../project-notes/sweep";
@@ -26,4 +27,5 @@ export const queueOrganizationErasure = async (organizationId: string): Promise<
     await queueOrganizationHostTokenCheck(organizationId);
     await queueNotePrune(organizationId);
     await queueOrganizationProposalsErase(organizationId);
+    await queueOrganizationHistoryErase(organizationId);
 };
