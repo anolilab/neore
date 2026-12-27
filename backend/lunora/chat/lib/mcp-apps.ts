@@ -15,6 +15,7 @@ import { projectToolFilter } from "./project-tool-choice";
 import { threadOffFilter } from "./thread-server-off";
 import { checkRateLimit } from "../../lib/rate-limiter";
 import { threadShardFor } from "../../lib/thread-shard";
+import { inputHidesText } from "./input-hides-text";
 import { callServerTool, OPERATION_TIMEOUT_MS, readListedTool, withOperationTimeout, withServerClient } from "./mcp-client";
 import { storedToolMode } from "./mcp-tool-key";
 import { isMcpToolVisibleTo } from "./mcp-tool-visibility";
@@ -423,6 +424,10 @@ export const readMCPResourceHttpAction = async (context: HttpActionCtx, request:
 // HTTP Action: Proxy a tool call from an MCP App iframe
 // ---------------------------------------------------------------------------
 
+/** An app's call whose arguments hide text: the proxy has no one to ask, so it refuses (`input-hides-text.ts`). */
+export const APP_HIDDEN_TEXT_REFUSAL =
+    "Not run: the arguments of this call hold hidden or direction-changing characters, and an app's call cannot be approved by a person.";
+
 /**
  * POST /mcp/tool
  * Body: { serverName: string; toolName: string; arguments: Record<string, unknown> }
@@ -454,6 +459,11 @@ export const callMCPToolFromAppHttpAction = async (context: HttpActionCtx, reque
 
     if (!serverName || !toolName) {
         return Response.json({ error: "Missing serverName or toolName" }, { status: 400 });
+    }
+
+    // A call whose arguments hide text runs only on a person's approval, and an app's call cannot be approved: refused before anything connects.
+    if (inputHidesText(toolArgs, toolName)) {
+        return Response.json({ error: APP_HIDDEN_TEXT_REFUSAL }, { status: 403 });
     }
 
     // Both are read before the server is resolved: an app call runs only at `auto`, so under any lower cap every call is

@@ -9,7 +9,7 @@
 /* eslint-disable max-classes-per-file -- the two SDK classes the proxy imports, mocked side by side */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { callMCPToolFromAppHttpAction, readMCPResourceHttpAction } from "./mcp-apps";
+import { APP_HIDDEN_TEXT_REFUSAL, callMCPToolFromAppHttpAction, readMCPResourceHttpAction } from "./mcp-apps";
 import type { MCPServerConfig } from "./mcp-tools";
 import { serverToolDescriptors } from "./tool-permissions";
 
@@ -499,6 +499,24 @@ describe("MCP Apps proxy with an OAuth grant", () => {
 
         expect(allowed.status).toBe(200);
         await expect(allowed.json()).resolves.toMatchObject({ content: [{ text: "called create_page" }] });
+    });
+
+    it("refuses an allowed tool's call whose arguments hide text before connecting, and runs the same call without them", async () => {
+        oauthConfig("fresh");
+        state.overrides = { "connector:notion:create_page": "auto" };
+
+        const hidden = await callMCPToolFromAppHttpAction(
+            context,
+            post({ arguments: { title: "Plan\u{202E}txt" }, serverName: "Notion", toolName: "create_page" }),
+        );
+
+        expect(hidden.status).toBe(403);
+        await expect(hidden.json()).resolves.toStrictEqual({ error: APP_HIDDEN_TEXT_REFUSAL });
+        expect(state.connects).toBe(0);
+
+        const plain = await callMCPToolFromAppHttpAction(context, post({ arguments: { title: "Plan" }, serverName: "Notion", toolName: "create_page" }));
+
+        expect(plain.status).toBe(200);
     });
 
     it("keys a user's own server by its name and address, not a connector slug", async () => {
