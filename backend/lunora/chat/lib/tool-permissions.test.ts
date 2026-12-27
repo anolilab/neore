@@ -135,7 +135,9 @@ describe("coding-agent delegation default", () => {
 
         expect(requiresApproval).toEqual(["delegateToCodingAgent"]);
         expect((result["delegateToCodingAgent"] as { needsApproval?: boolean }).needsApproval).toBe(true);
-        expect((result["webSearch"] as { needsApproval?: boolean }).needsApproval).toBeUndefined();
+        expect((result["webSearch"] as unknown as { needsApproval: (input: unknown, options: object) => unknown }).needsApproval({ query: "q" }, {})).toBe(
+            false,
+        );
     });
 });
 
@@ -328,7 +330,7 @@ describe("applyToolPermissions", () => {
     ]);
     const describeTool = (name: string) => mcpDescriptors.get(name);
 
-    it("removes off tools, flags ask tools and passes auto tools through untouched", () => {
+    it("removes off tools, flags ask tools and passes auto tools through unasked", () => {
         const tools = makeTools();
         const result = applyToolPermissions(tools, describeTool, { "builtin:webSearch": "off" });
 
@@ -336,7 +338,9 @@ describe("applyToolPermissions", () => {
         expect(result.removed).toStrictEqual(["webSearch"]);
         expect(result.requiresApproval).toStrictEqual(["mcp_My_Server__delete"]);
         expect((result.tools["mcp_My_Server__delete"] as { needsApproval?: unknown }).needsApproval).toBe(true);
-        expect(result.tools["datetime"]).toBe(tools["datetime"]);
+        // An auto tool keeps its own fields and asks nothing for a plain call (a call that hides text: `tool-permissions.hidden-text.test.ts`).
+        expect(result.tools["datetime"]).toMatchObject({ description: "datetime" });
+        expect((result.tools["datetime"] as unknown as { needsApproval: (input: unknown, options: object) => unknown }).needsApproval({}, {})).toBe(false);
     });
 
     it("does not mutate the shared tool objects", () => {
