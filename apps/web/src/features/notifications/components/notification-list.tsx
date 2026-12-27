@@ -105,6 +105,7 @@ const NotificationList: FC<NotificationListProps> = ({ emptyLabel, items, onOpen
                 const Icon = TYPE_ICONS[item.type] ?? BellIcon;
                 const OutcomeIcon = item.outcome === undefined ? undefined : OUTCOME_ICONS[item.outcome];
                 const time = formatRelativeTime(item.createdAt, i18n.locale);
+                const text = body(item);
                 const content = (
                     <>
                         <span className="relative mt-0.5 shrink-0">
@@ -122,7 +123,7 @@ const NotificationList: FC<NotificationListProps> = ({ emptyLabel, items, onOpen
                         <span className="min-w-0 flex-1">
                             <span className={cn("block text-sm", item.read ? "text-muted-foreground" : "text-foreground font-medium")}>{headline(item)}</span>
                             <span className="text-muted-foreground block truncate text-xs">{subject(item)}</span>
-                            {body(item) && <span className="text-muted-foreground mt-0.5 line-clamp-3 block text-xs whitespace-pre-line">{body(item)}</span>}
+                            {text && <span className="text-muted-foreground mt-0.5 line-clamp-3 block text-xs whitespace-pre-line">{text}</span>}
                             <span className="text-muted-foreground mt-0.5 block text-[11px]">
                                 <time dateTime={new Date(item.createdAt).toISOString()}>{time}</time>
                                 {!item.read && <span className="sr-only">{t`, unread`}</span>}
