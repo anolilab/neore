@@ -3,9 +3,9 @@
  * to be sent again, to the same session, a little after the reset time the agent gave. Off unless asked for, for that one reply.
  *
  * The job sends what "Run it again" sends, through the same function (`send.ts#sendToHostFor`), and only while nothing has moved on:
- * the reply is still the newest, its session is the chat's and open, no turn runs, and the account is not closed. It runs once;
- * what keeps it from sending is kept on the session and shown, never retried. A newer turn and a switch take the wish back
- * (`lib/limit-continue.ts`).
+ * the reply is still the newest, its session is the chat's and open (or one the app's stop ended, which the send reopens), no turn
+ * runs, and the account is not closed. It sends once. A refusal that passes by itself is tried again a few times; any other is kept
+ * on the session and shown. A newer turn and a switch take the wish back (`lib/limit-continue.ts`).
  */
 import type { Infer } from "lunorash/server";
 import { LunoraError, v } from "lunorash/server";
@@ -25,15 +25,31 @@ import { isWorkerThread } from "../sub-agents/worker-thread";
 import { isHostRunThread, ownHostThread } from "./lib/host-thread";
 import { cancelLimitContinue } from "./lib/limit-continue";
 import { sessionOfThread } from "./lib/sessions";
-import { continuableResetAt, newestTurnRow, promptOfTurn, rerunIdOf } from "./lib/stopped-turn";
+import { continuableResetAt, continueBlockOf, newestTurnRow, promptOfTurn, rerunIdOf } from "./lib/stopped-turn";
 import { sendToHostFor } from "./send";
 import type { vLimitContinueReason } from "./validators";
 
 /** How long after the reset the agent gave the prompt is sent, so a clock a little ahead of the provider's does not send it too early. */
 export const LIMIT_CONTINUE_MARGIN_MS = 60_000;
 
+/** The wait between tries, and how many: an account's chats all reset at once, and a computer holds only a few sends open. */
+export const LIMIT_CONTINUE_RETRY_MS = 20_000;
+export const LIMIT_CONTINUE_RETRIES = 15;
+
 type Marker = NonNullable<Doc<"acpSessions">["limitContinue"]>;
 type Reason = Infer<typeof vLimitContinueReason>;
+
+const scheduleContinue = async (ctx: MutationCtx, session: Doc<"acpSessions">, wish: Omit<Marker, "at" | "jobId">, delayMs: number): Promise<void> => {
+    const jobId = await runAfterOnShard(
+        ctx.scheduler,
+        delayMs,
+        internal.acp.usage_limit_continue.continueAfterReset,
+        { sessionId: session._id, token: wish.token },
+        session.userId,
+    );
+
+    await patchById(ctx.db, "acpSessions", session._id, { limitContinue: { ...wish, at: ctx.now + delayMs, jobId } });
+};
 
 /** Asks for the chat to continue when the limit its newest reply stopped on resets. A repeated press changes nothing. */
 export const continueAtReset = authMutation
@@ -77,27 +93,17 @@ export const continueAtReset = authMutation
         }
 
         await cancelLimitContinue(ctx, session);
-
-        const at = resetAt + LIMIT_CONTINUE_MARGIN_MS;
-        const token = crypto.randomUUID();
-        const jobId = await runAfterOnShard(
-            ctx.scheduler,
-            at - now,
-            internal.acp.usage_limit_continue.continueAfterReset,
-            { sessionId: session._id, token },
-            userId,
-        );
-
-        await ctx.db.patch("acpSessions", session._id, {
-            limitContinue: {
-                at,
-                jobId,
+        await scheduleContinue(
+            ctx,
+            session,
+            {
                 ...(place.kind === "organization" && { organizationId: place.organizationId }),
                 plan: getUserTier({ plan: ctx.user.plan ?? null }) === "premium" ? "premium" : "free",
                 replyId: reply._id as string,
-                token,
+                token: crypto.randomUUID(),
             },
-        });
+            resetAt + LIMIT_CONTINUE_MARGIN_MS - now,
+        );
         ctx.log.event("acp.continue_at_reset", { threadId: thread._id });
 
         return null;
@@ -120,8 +126,8 @@ export const cancelContinueAtReset = authMutation
         return null;
     });
 
-/** Judges what the send does not, then sends. The reason nothing was sent, or `undefined` once the prompt is on its way. */
-const sendStoppedPrompt = async (ctx: MutationCtx, session: Doc<"acpSessions">, marker: Marker): Promise<Reason | undefined> => {
+/** Judges what the send does not, then sends. `undefined` once the prompt is on its way, `"later"` for a refusal that passes, else why nothing was sent. */
+const sendStoppedPrompt = async (ctx: MutationCtx, session: Doc<"acpSessions">, marker: Marker): Promise<Reason | "later" | undefined> => {
     // Nobody signs in for this send: an account suspended or closed by a directory since gets none.
     if (await isAccountClosed(ctx, session.userId)) {
         return "not_allowed";
@@ -133,16 +139,17 @@ const sendStoppedPrompt = async (ctx: MutationCtx, session: Doc<"acpSessions">, 
         return "unavailable";
     }
 
-    // A send would bring an archived chat back.
-    if (thread.status === "archived") {
-        return "archived";
-    }
-
-    // The send opens a new session for some ended ones; a wish made of the old one does not.
     const current = await sessionOfThread(ctx, thread._id);
 
-    if (current?._id !== session._id || current.status === "ended") {
+    if (current?._id !== session._id) {
         return "session_ended";
+    }
+
+    // Judged here too: a send would bring an archived chat back, and would reopen more ended sessions than a wish may.
+    const block = await continueBlockOf(ctx, current, thread);
+
+    if (block !== undefined) {
+        return block;
     }
 
     const reply = await newestTurnRow(ctx, thread);
@@ -169,6 +176,12 @@ const sendStoppedPrompt = async (ctx: MutationCtx, session: Doc<"acpSessions">, 
     });
 
     switch (outcome) {
+        case "busy":
+        case "moving":
+        case "rate_limited":
+        case "session_starting": {
+            return "later";
+        }
         case "duplicate":
         case "sent": {
             return undefined;
@@ -191,7 +204,7 @@ const sendStoppedPrompt = async (ctx: MutationCtx, session: Doc<"acpSessions">, 
 
 /** The job of one opt-in. A second run, and the run of one that was taken back, find no marker with its token. */
 export const continueAfterReset = internalMutation
-    .input({ sessionId: v.id("acpSessions"), token: v.string().max(128) })
+    .input({ sessionId: v.id("acpSessions"), token: v.sensitive(v.string().max(128)) })
     .output(v.null())
     .mutation(async ({ args, ctx }) => {
         const session = await ctx.db.get("acpSessions", args.sessionId);
@@ -204,14 +217,21 @@ export const continueAfterReset = internalMutation
         // Taken off first: the turn the send starts takes back whatever wish it finds.
         await patchRow(ctx.db, "acpSessions", session, { limitContinue: undefined });
 
-        const reason = await sendStoppedPrompt(ctx, session, marker);
+        const result = await sendStoppedPrompt(ctx, session, marker);
 
-        if (reason !== undefined) {
-            // By id: the send may have written the row.
-            await patchById(ctx.db, "acpSessions", session._id, { limitContinue: { ...marker, reason } });
+        if (result !== undefined) {
+            // The send may have opened a new session for the chat: the wish, or why it failed, is read from the newest.
+            const holder = (await sessionOfThread(ctx, session.threadId)) ?? session;
+            const tries = (marker.tries ?? 0) + 1;
+
+            if (result === "later" && tries <= LIMIT_CONTINUE_RETRIES) {
+                await scheduleContinue(ctx, holder, { ...marker, tries }, LIMIT_CONTINUE_RETRY_MS);
+            } else {
+                await patchById(ctx.db, "acpSessions", holder._id, { limitContinue: { ...marker, reason: result === "later" ? "unavailable" : result } });
+            }
         }
 
-        ctx.log.event("acp.continue_after_reset", { sent: reason === undefined, ...(reason !== undefined && { reason }) });
+        ctx.log.event("acp.continue_after_reset", { outcome: result ?? "sent" });
 
         return null;
     });

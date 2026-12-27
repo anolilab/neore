@@ -45,11 +45,12 @@ vi.stubEnv("ENCRYPTION_KEY", btoa(String.fromCodePoint(...keyBytes)));
 const { registerModule } = await import("../../test/registered-api");
 const { default: schema } = await import("../schema");
 const { applyHostEvents } = await import("./ingest");
-const { hostFixtures } = await import("../../test/acp-host-fixtures");
+const { hostFixtures, SESSION_OPEN } = await import("../../test/acp-host-fixtures");
 const continuing = await import("./usage-limit-continue");
 const { usageLimitOfferHandler } = await import("./usage-limit-offer");
 const { writeSwitch } = await import("./switch");
 const { sessionOfThread } = await import("./lib/sessions");
+const { leafRowOf } = await import("../agent/agent-switch");
 
 registerModule(registry, "acp_calls", await import("./calls"));
 registerModule(registry, "acp_ingest", await import("./ingest"));
@@ -61,7 +62,15 @@ registerModule(registry, "lib_shard_housekeeping", await import("../lib/shard-ho
 
 type Row = Record<string, any>;
 
+const omitIds = ({ _creationTime, _id, ...row }: Row): Row => row;
+
 const HOUR = 60 * 60 * 1000;
+const NOT_FOUND = /Thread not found/u;
+const CAN_LOAD = {
+    groups: { sessions: { listNative: { degradation: "none", supported: true }, load: { degradation: "none", supported: true } } },
+    reportedAt: 1,
+    version: 1,
+};
 const IMPERSONATING = /impersonating/u;
 const CANNOT_CONTINUE = /cannot be set to continue/u;
 const RERUN_KEY = /:rerun-/u;
@@ -80,7 +89,7 @@ const acpSends = async (): Promise<Row[]> => (await rows("deviceCalls", { toolNa
 
 /** The computer's end of the newest turn it was sent: the agent's account is out of quota until `resetAt`. */
 const stopOnLimit = async (deviceId: string, threadId: string, resetAt: number | undefined) => {
-    const call = (await acpSends()).at(-1) as Row;
+    const call = (await acpSends()).findLast((send) => send.threadId === threadId) as Row;
     const { sessionId, text, turnId } = JSON.parse(call.input as string) as { sessionId: string; text: string; turnId: string };
 
     await run(
@@ -108,6 +117,18 @@ const stoppedThread = async (resetAt: number | null = Date.now() + HOUR) => {
     await stopOnLimit(device.deviceId, threadId, resetAt ?? undefined);
 
     return { device, threadId };
+};
+
+const patchSession = async (threadId: string, changes: Row) =>
+    await run(async (ctx) => await ctx.db.patch("acpSessions", (await sessionOfThread(ctx, threadId as never))?._id, changes));
+
+/** The computer took every send it was given, so it has room for the next. */
+const computerTookTheSends = async () => {
+    const sends = await acpSends();
+
+    for (const call of sends) {
+        await run(async (ctx) => await ctx.db.patch("deviceCalls", call._id, { status: "completed" }));
+    }
 };
 
 const optIn = async (threadId: string) => await asOwner().mutation(continuing.continueAtReset as never, { threadId } as never);
@@ -191,13 +212,77 @@ describe("continuing a chat when its usage limit resets", () => {
 
         await expect(optIn(untimed.threadId)).rejects.toThrow(CANNOT_CONTINUE);
         await expect(offer(untimed.threadId)).resolves.not.toHaveProperty("autoContinue");
+
+        const far = await stoppedThread(Date.now() + 36 * 24 * HOUR);
+
+        await expect(optIn(far.threadId)).rejects.toThrow(CANNOT_CONTINUE);
+        await expect(offer(far.threadId)).resolves.not.toHaveProperty("autoContinue");
+    });
+
+    it("is the owner's own, on a chat that takes their messages", async () => {
+        const { threadId } = await stoppedThread();
+        const stranger = harness.withIdentity({ userId: await fixtures.insertUser() } as never);
+
+        await expect(stranger.mutation(continuing.continueAtReset as never, { threadId } as never)).rejects.toThrow(NOT_FOUND);
+        await optIn(threadId);
+        await expect(stranger.mutation(continuing.cancelContinueAtReset as never, { threadId } as never)).rejects.toThrow(NOT_FOUND);
+        expect((await session(threadId)).limitContinue).toBeDefined();
+
+        const worker = await stoppedThread();
+
+        await run(
+            async (ctx) =>
+                await ctx.db.insert("subAgentRuns", {
+                    childThreadId: worker.threadId,
+                    createdAt: Date.now(),
+                    depth: 1,
+                    mode: "worker",
+                    parentThreadId: threadId,
+                    prompt: "p",
+                    status: "queued",
+                    title: "t",
+                    updatedAt: Date.now(),
+                    userId: ownerId,
+                }),
+        );
+
+        await expect(optIn(worker.threadId)).rejects.toThrow(NOT_FOUND);
+    });
+
+    it("holds the send to the organization of the request that asked, after its owner left it", async () => {
+        const { threadId } = await stoppedThread();
+        const memberId = await run(async (ctx) => {
+            await ctx.db.patch("session", signIn as never, { activeOrganizationId: "org-1" });
+
+            return await ctx.db.insert("member", { createdAt: 0, organizationId: "org-1", role: "member", userId: ownerId });
+        });
+
+        await optIn(threadId);
+
+        const waiting = await session(threadId);
+
+        expect(waiting.limitContinue.organizationId).toBe("org-1");
+
+        await run(async (ctx) => await ctx.db.delete("member", memberId));
+        await runJob(waiting as never);
+
+        expect(await acpSends()).toHaveLength(1);
+        expect((await session(threadId)).limitContinue).toMatchObject({ reason: "not_allowed" });
     });
 
     it.each<[string, (context: { deviceId: string; threadId: string }) => Promise<void>]>([
+        // Its start failed: a send by hand would open a new session, a wish does not.
+        ["session_ended", async ({ threadId }) => await patchSession(threadId, { openFailed: true, status: "ended" })],
         [
             "session_ended",
+            // Replaced: the chat runs in another session now.
             async ({ threadId }) =>
-                await run(async (ctx) => await ctx.db.patch("acpSessions", (await sessionOfThread(ctx, threadId as never))?._id, { status: "ended" })),
+                await run(async (ctx) => {
+                    const { limitContinue, ...row } = omitIds((await sessionOfThread(ctx, threadId as never)) as Row);
+
+                    expect(limitContinue).toBeDefined();
+                    await ctx.db.insert("acpSessions", { ...row, createdAt: Date.now() + 1, hostSessionId: "host-s2" } as never);
+                }),
         ],
         ["offline", async ({ deviceId }) => await run(async (ctx) => await ctx.db.patch("devices", deviceId as never, { lastSeenAt: 0 }))],
         ["archived", async ({ threadId }) => await run(async (ctx) => await ctx.db.patch("threads", threadId as never, { status: "archived" }))],
@@ -250,7 +335,169 @@ describe("continuing a chat when its usage limit resets", () => {
         await runJob(waiting as never);
 
         expect(await acpSends()).toHaveLength(1);
-        expect((await rows("acpSessions", { _id: waiting._id }))[0]?.limitContinue).toMatchObject({ reason });
+        // Kept on the chat's newest session, where the offer reads it.
+        expect((await session(threadId)).limitContinue).toMatchObject({ reason });
+    });
+
+    it("sends for every chat of one computer, putting off those it has no room for", async () => {
+        const device = await fixtures.pairedDevice(ownerId);
+        const threadIds: string[] = [];
+
+        for (let index = 0; index < 5; index += 1) {
+            const threadId = await fixtures.openSession(device, `host-s${String(index)}`);
+
+            await fixtures.sendText(threadId, `task ${String(index)}`);
+            await stopOnLimit(device.deviceId, threadId, Date.now() + HOUR);
+            await computerTookTheSends();
+            await optIn(threadId);
+            threadIds.push(threadId);
+        }
+
+        for (const threadId of threadIds) {
+            await runJob((await session(threadId)) as never);
+        }
+
+        const putOff = await Promise.all(threadIds.slice(3).map(async (threadId) => await session(threadId)));
+
+        expect(await acpSends()).toHaveLength(8);
+        expect(putOff.map((row) => row.limitContinue.tries)).toEqual([1, 1]);
+        await expect(offer(threadIds[4] as string)).resolves.toMatchObject({ autoContinue: { state: "waiting" } });
+
+        await computerTookTheSends();
+
+        for (const row of putOff) {
+            await runJob(row as never);
+        }
+
+        expect(await acpSends()).toHaveLength(10);
+
+        // And not for ever: one the computer never has room for gives up.
+        const last = threadIds[0] as string;
+
+        await stopOnLimit(device.deviceId, last, Date.now() + HOUR);
+        await computerTookTheSends();
+        await optIn(last);
+        await patchSession(last, { limitContinue: { ...(await session(last)).limitContinue, tries: continuing.LIMIT_CONTINUE_RETRIES } });
+
+        await run(async (ctx) => {
+            const call = (await ctx.db.deviceCalls.findFirst({ where: { toolName: "acp_send" } })) as Row;
+
+            for (let index = 0; index < 3; index += 1) {
+                await ctx.db.insert("deviceCalls", { ...omitIds(call), createdAt: Date.now(), status: "pending" } as never);
+            }
+        });
+        await runJob((await session(last)) as never);
+
+        expect((await session(last)).limitContinue).toMatchObject({ reason: "unavailable" });
+    });
+
+    it("reopens a session the app's stop ended, waiting until its agent has loaded", async () => {
+        const device = await fixtures.pairedDevice(ownerId);
+        const opened = await run(
+            async (ctx) =>
+                await ctx.runMutation(applyHostEvents, {
+                    deviceId: device.deviceId,
+                    events: [{ ...SESSION_OPEN, capabilities: CAN_LOAD, nativeSessionId: "native-1" }],
+                    sessionId: "host-s1",
+                }),
+        );
+        const threadId = opened.threadId as string;
+
+        await fixtures.sendText(threadId, "fix the build");
+        await stopOnLimit(device.deviceId, threadId, Date.now() + HOUR);
+        await optIn(threadId);
+        await patchSession(threadId, { status: "ended", stoppedBy: "app_stopped" });
+
+        await expect(offer(threadId)).resolves.toMatchObject({ autoContinue: { state: "waiting" } });
+
+        const ended = await session(threadId);
+
+        await runJob(ended as never);
+
+        const reopened = await session(threadId);
+
+        expect(reopened._id).not.toBe(ended._id);
+        expect(reopened.limitContinue).toMatchObject({ tries: 1 });
+        expect(await acpSends()).toHaveLength(1);
+
+        await run(
+            async (ctx) =>
+                await ctx.runMutation(applyHostEvents, {
+                    deviceId: device.deviceId,
+                    events: [{ ...SESSION_OPEN, reattach: { loaded: true } }],
+                    sessionId: reopened.hostSessionId,
+                }),
+        );
+        await runJob(reopened as never);
+
+        const sends = await acpSends();
+
+        expect(sends).toHaveLength(2);
+        expect((JSON.parse(sends[1]?.input as string) as Row).text).toContain("fix the build");
+    });
+
+    it("stops showing a wish as waiting once it cannot send", async () => {
+        const { threadId } = await stoppedThread();
+
+        await optIn(threadId);
+        await run(async (ctx) => await ctx.db.patch("threads", threadId as never, { status: "archived" }));
+        await expect(offer(threadId)).resolves.toMatchObject({
+            autoContinue: { reason: "archived", rerun: { text: "fix the build" }, state: "failed" },
+        });
+
+        await run(async (ctx) => await ctx.db.patch("threads", threadId as never, { status: "active" }));
+        await expect(offer(threadId)).resolves.toMatchObject({ autoContinue: { state: "waiting" } });
+
+        // Its job never ran.
+        await patchSession(threadId, { limitContinue: { ...(await session(threadId)).limitContinue, at: Date.now() - HOUR } });
+        await expect(offer(threadId)).resolves.toMatchObject({ autoContinue: { reason: "unavailable", state: "failed" } });
+
+        await patchSession(threadId, { status: "ended" });
+        await expect(offer(threadId)).resolves.toMatchObject({ autoContinue: { reason: "session_ended", state: "failed" } });
+        await expect(offer(threadId)).resolves.not.toHaveProperty("autoContinue.rerun");
+    });
+
+    it("keeps the wish when the computer refuses the start of a switch, and drops it when the switch goes through", async () => {
+        const { device, threadId } = await stoppedThread();
+
+        await optIn(threadId);
+
+        const left = await session(threadId);
+        const switchInPlace = async () =>
+            await run(async (ctx) => {
+                const thread = await ctx.db.threads.findFirst({ where: { _id: threadId } });
+                const offered = { agentKey: left.agentKey, agentLabel: left.agentLabel, folderId: left.folderId, folderLabel: left.folderLabel };
+                const agent = { ...offered, hostId: left.deviceId, kind: "host" as const };
+
+                // Caught in here, as a move's job does: its transaction goes on.
+                return await writeSwitch(ctx, {
+                    clientId: crypto.randomUUID(),
+                    current: { agent, session: (await sessionOfThread(ctx, threadId as never)) as never },
+                    handoff: "",
+                    leaf: await leafRowOf(ctx, thread as never),
+                    native: undefined,
+                    now: Date.now(),
+                    taintedBy: [],
+                    target: { device: (await ctx.db.get("devices", device.deviceId as never)) as never, kind: "host", offer: offered },
+                    thread: thread as never,
+                    to: agent,
+                    userId: ownerId,
+                })
+                    .then(() => true)
+                    .catch(() => false);
+            });
+        const lastSeenAt = (await rows("devices", { _id: device.deviceId }))[0]?.lastSeenAt;
+
+        await run(async (ctx) => await ctx.db.patch("devices", device.deviceId as never, { lastSeenAt: 0 }));
+        expect(await switchInPlace()).toBe(false);
+        expect((await session(threadId)).limitContinue).toMatchObject({ replyId: left.limitContinue.replyId });
+
+        await run(async (ctx) => await ctx.db.patch("devices", device.deviceId as never, { lastSeenAt }));
+        expect(await switchInPlace()).toBe(true);
+
+        expect((await session(threadId)).limitContinue).toBeUndefined();
+        expect((await rows("acpSessions", { _id: left._id }))[0]?.limitContinue).toBeUndefined();
+        await expect(offer(threadId)).resolves.toMatchObject({ autoContinue: { state: "available" }, kind: "switch" });
     });
 
     it("sends nothing once taken back, by the owner, a newer turn or a switch", async () => {

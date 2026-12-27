@@ -46645,22 +46645,6 @@ msgstr "Este chat não pôde ser movido e fica na pasta do projeto. O worktree c
 msgid "This chat did more work than is counted here."
 msgstr "Este chat fez mais trabalho do que o contado aqui."
 
-#: src/features/chat/thread/usage-limit-offer.tsx
-msgid "This chat did not continue by itself: the agent was already working."
-msgstr "Este chat não continuou sozinho: o agente já estava trabalhando."
-
-#: src/features/chat/thread/usage-limit-offer.tsx
-msgid "This chat did not continue by itself: the agent's session had ended."
-msgstr "Este chat não continuou sozinho: a sessão do agente tinha terminado."
-
-#: src/features/chat/thread/usage-limit-offer.tsx
-msgid "This chat did not continue by itself: the computer was not reachable."
-msgstr "Este chat não continuou sozinho: o computador não estava acessível."
-
-#: src/features/chat/thread/usage-limit-offer.tsx
-msgid "This chat did not continue by itself."
-msgstr "Este chat não continuou sozinho."
-
 #: src/features/chat/handoff/handoff-dialog.tsx
 msgid "This chat goes on with an agent on another computer of yours, in a git worktree of its own with the work you have in progress."
 msgstr "Este chat continua com um agente em outro computador seu, em um worktree git próprio com o trabalho que você tem em andamento."
@@ -46791,6 +46775,30 @@ msgstr "Este chat continuou com outro agente antes de os arquivos dele serem bus
 #: src/features/chat/thread/usage-limit-offer.tsx
 msgid "This chat will continue by itself at {continueTime}."
 msgstr "Este chat continuará sozinho em {continueTime}."
+
+#: src/features/chat/thread/usage-limit-offer.tsx
+msgid "This chat will not continue by itself: the agent was already working."
+msgstr "Este chat não continuará sozinho: o agente já estava trabalhando."
+
+#: src/features/chat/thread/usage-limit-offer.tsx
+msgid "This chat will not continue by itself: the agent's session has ended."
+msgstr "Este chat não continuará sozinho: a sessão do agente terminou."
+
+#: src/features/chat/thread/usage-limit-offer.tsx
+msgid "This chat will not continue by itself: the chat was archived."
+msgstr "Este chat não continuará sozinho: o chat foi arquivado."
+
+#: src/features/chat/thread/usage-limit-offer.tsx
+msgid "This chat will not continue by itself: the chat was locked."
+msgstr "Este chat não continuará sozinho: o chat foi bloqueado."
+
+#: src/features/chat/thread/usage-limit-offer.tsx
+msgid "This chat will not continue by itself: the computer was not reachable."
+msgstr "Este chat não continuará sozinho: o computador não estava acessível."
+
+#: src/features/chat/thread/usage-limit-offer.tsx
+msgid "This chat will not continue by itself."
+msgstr "Este chat não continuará sozinho."
 
 #: src/features/chat/host/host-worktree.tsx
 msgid "This chat works in its own worktree"

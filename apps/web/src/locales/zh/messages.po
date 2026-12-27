@@ -46645,22 +46645,6 @@ msgstr "此聊天无法移动，保留在项目文件夹中。已创建的工作
 msgid "This chat did more work than is counted here."
 msgstr "此聊天完成的工作多于此处统计的部分。"
 
-#: src/features/chat/thread/usage-limit-offer.tsx
-msgid "This chat did not continue by itself: the agent was already working."
-msgstr "此对话未自动继续：智能体已在工作中。"
-
-#: src/features/chat/thread/usage-limit-offer.tsx
-msgid "This chat did not continue by itself: the agent's session had ended."
-msgstr "此对话未自动继续：智能体的会话已结束。"
-
-#: src/features/chat/thread/usage-limit-offer.tsx
-msgid "This chat did not continue by itself: the computer was not reachable."
-msgstr "此对话未自动继续：无法连接到计算机。"
-
-#: src/features/chat/thread/usage-limit-offer.tsx
-msgid "This chat did not continue by itself."
-msgstr "此对话未自动继续。"
-
 #: src/features/chat/handoff/handoff-dialog.tsx
 msgid "This chat goes on with an agent on another computer of yours, in a git worktree of its own with the work you have in progress."
 msgstr "此聊天将由你另一台电脑上的代理继续，在其独立的 git 工作树中，并带上你正在进行的工作。"
@@ -46791,6 +46775,30 @@ msgstr "在获取文件之前，此聊天已由另一个代理继续。"
 #: src/features/chat/thread/usage-limit-offer.tsx
 msgid "This chat will continue by itself at {continueTime}."
 msgstr "此对话将于 {continueTime} 自动继续。"
+
+#: src/features/chat/thread/usage-limit-offer.tsx
+msgid "This chat will not continue by itself: the agent was already working."
+msgstr "此对话不会自动继续：智能体已在工作中。"
+
+#: src/features/chat/thread/usage-limit-offer.tsx
+msgid "This chat will not continue by itself: the agent's session has ended."
+msgstr "此对话不会自动继续：智能体的会话已结束。"
+
+#: src/features/chat/thread/usage-limit-offer.tsx
+msgid "This chat will not continue by itself: the chat was archived."
+msgstr "此对话不会自动继续：对话已归档。"
+
+#: src/features/chat/thread/usage-limit-offer.tsx
+msgid "This chat will not continue by itself: the chat was locked."
+msgstr "此对话不会自动继续：对话已锁定。"
+
+#: src/features/chat/thread/usage-limit-offer.tsx
+msgid "This chat will not continue by itself: the computer was not reachable."
+msgstr "此对话不会自动继续：无法连接到计算机。"
+
+#: src/features/chat/thread/usage-limit-offer.tsx
+msgid "This chat will not continue by itself."
+msgstr "此对话不会自动继续。"
 
 #: src/features/chat/host/host-worktree.tsx
 msgid "This chat works in its own worktree"

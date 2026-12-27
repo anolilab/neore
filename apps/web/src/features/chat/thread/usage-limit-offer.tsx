@@ -12,6 +12,7 @@ import { useLingui } from "@lingui/react/macro";
 import { enabledModelOf } from "@neore/ai/models";
 import { api } from "@neore/backend/api";
 import type { Id } from "@neore/backend/dataModel";
+import type { DraftFrom } from "@neore/backend/not-typed-text";
 import { isDeviceOnline, useUnlockProof } from "@neore/client-runtime";
 import { Button } from "@neore/ui/components/button";
 import { Dialog, DialogPopup, DialogTitle } from "@neore/ui/components/dialog";
@@ -19,7 +20,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { skipToken, useMutation, useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import type { FC } from "react";
-import { lazy, Suspense, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 
 import { useAuthSession } from "@/features/auth/hooks/use-auth-session";
 import { useChatActions, useChatThread } from "@/features/chat/core/context/chat-context";
@@ -43,23 +44,33 @@ const HandoffDialog = lazy(() => import("@/features/chat/handoff/handoff-dialog"
 
 type Target = { agentKey: string; folderId: string; hostId: Id<"devices">; kind: "host" } | { kind: "model"; model: string };
 
-/** Why the chat did not continue by itself at the reset: the backend keeps a fixed word, worded here. */
+/** The longest wait one timer takes: a reset further off is looked at again then. */
+const MAX_TIMER_MS = 2_147_483_647;
+
+/** Why the chat does not continue by itself: the backend keeps a fixed word, worded here. */
 const ContinueFailedNote: FC<{ reason: string }> = ({ reason }) => {
     const { t } = useLingui();
 
-    if (reason === "offline") {
-        return t`This chat did not continue by itself: the computer was not reachable.`;
+    switch (reason) {
+        case "archived": {
+            return t`This chat will not continue by itself: the chat was archived.`;
+        }
+        case "locked": {
+            return t`This chat will not continue by itself: the chat was locked.`;
+        }
+        case "offline": {
+            return t`This chat will not continue by itself: the computer was not reachable.`;
+        }
+        case "session_ended": {
+            return t`This chat will not continue by itself: the agent's session has ended.`;
+        }
+        case "turn_running": {
+            return t`This chat will not continue by itself: the agent was already working.`;
+        }
+        default: {
+            return t`This chat will not continue by itself.`;
+        }
     }
-
-    if (reason === "session_ended") {
-        return t`This chat did not continue by itself: the agent's session had ended.`;
-    }
-
-    if (reason === "turn_running") {
-        return t`This chat did not continue by itself: the agent was already working.`;
-    }
-
-    return t`This chat did not continue by itself.`;
 };
 
 const OwnUsageLimitOffer: FC = () => {
@@ -89,52 +100,67 @@ const OwnUsageLimitOffer: FC = () => {
     const [now, setNow] = useState(() => Date.now());
     // One click id per target, so a retry after a lost answer finds the switch it made instead of making a second.
     const clickIds = useRef(new Map<string, string>());
+    // A press takes its own button away: the focus follows to the one that takes its place.
+    const focusNext = useRef<"cancel" | "continue">(undefined);
+    const resetAt = offer?.kind === "switch" ? offer.resetAt : undefined;
+
+    // Continuing is offered only for a reset still ahead, so the card looks again when it passes.
+    useEffect(() => {
+        if (resetAt === undefined || resetAt <= now) {
+            return undefined;
+        }
+
+        const timer = setTimeout(() => setNow(Date.now()), Math.min(resetAt - Date.now(), MAX_TIMER_MS));
+
+        return () => clearTimeout(timer);
+    }, [now, resetAt]);
 
     if (!offer || !threadId) {
         return null;
     }
 
+    const runAgain = async ({ draftFrom, id, text }: { draftFrom?: DraftFrom; id: string; text: string }) => {
+        setSentId(id);
+
+        // `id` is the send's idempotency key, so two tabs send one turn. This one prompt alone: the queue is not touched.
+        if (thread?.runner === "host") {
+            // Loaded on the click: it brings the auth server functions, which every message row would otherwise import.
+            const { sendHostMessage } = await import("@/features/chat/host/host-send");
+            const result = await sendHostMessage({ draftFrom, requestId: id, text, threadId });
+
+            if (!result.ok) {
+                setSentId(undefined);
+                showError(sendErrors[result.error]);
+            }
+
+            return;
+        }
+
+        const outcome = await sendMessage(text, undefined, {
+            clientMessageId: id,
+            draftFrom,
+            // The model the switch named, whatever the composer holds by now.
+            model: thread?.activeAgent?.model,
+            standalone: true,
+        }).catch((error: unknown) => {
+            showError(error instanceof Error ? error : t`Could not send the message. Please try again.`);
+
+            return undefined;
+        });
+
+        // Nothing was sent: the button comes back.
+        if (!outcome?.started) {
+            setSentId(undefined);
+        }
+    };
+
     if (offer.kind === "rerun") {
         const starting = hostRerun && session?.status === "starting";
-        const runAgain = async () => {
-            setSentId(offer.id);
-
-            // `offer.id` is the send's idempotency key, so two tabs send one turn. This one prompt alone: the queue is not touched.
-            if (hostRerun) {
-                // Loaded on the click: it brings the auth server functions, which every message row would otherwise import.
-                const { sendHostMessage } = await import("@/features/chat/host/host-send");
-                const result = await sendHostMessage({ draftFrom: offer.draftFrom, requestId: offer.id, text: offer.text, threadId });
-
-                if (!result.ok) {
-                    setSentId(undefined);
-                    showError(sendErrors[result.error]);
-                }
-
-                return;
-            }
-
-            const outcome = await sendMessage(offer.text, undefined, {
-                clientMessageId: offer.id,
-                draftFrom: offer.draftFrom,
-                // The model the switch named, whatever the composer holds by now.
-                model: thread?.activeAgent?.model,
-                standalone: true,
-            }).catch((error: unknown) => {
-                showError(error instanceof Error ? error : t`Could not send the message. Please try again.`);
-
-                return undefined;
-            });
-
-            // Nothing was sent: the button comes back.
-            if (!outcome?.started) {
-                setSentId(undefined);
-            }
-        };
 
         return (
             <div className="bg-muted mb-2 flex flex-wrap items-center gap-2 rounded-lg border p-3 text-sm">
                 <p className="min-w-0 flex-1">{t`The stopped message has not been run on this agent.`}</p>
-                <Button className="min-h-11" disabled={starting || sentId === offer.id} onClick={runAgain} type="button" variant="outline">
+                <Button className="min-h-11" disabled={starting || sentId === offer.id} onClick={() => runAgain(offer)} type="button" variant="outline">
                     {t`Run it again`}
                 </Button>
             </div>
@@ -161,8 +187,28 @@ const OwnUsageLimitOffer: FC = () => {
     const agentName = offer.agentLabel;
     const { autoContinue } = offer;
     // Offered only for a reset still ahead; the backend judges it again.
-    const canContinue = autoContinue?.state === "available" && offer.resetAt !== undefined && offer.resetAt > now;
+    const canContinue = autoContinue?.state === "available" && resetAt !== undefined && resetAt > now;
     const continueTime = autoContinue?.state === "waiting" ? i18n.date(new Date(autoContinue.at), { dateStyle: "medium", timeStyle: "short" }) : "";
+    const isNoted = autoContinue?.state === "waiting" || autoContinue?.state === "failed";
+    const rerun = autoContinue?.state === "failed" ? autoContinue.rerun : undefined;
+    const focusIfNext = (node: HTMLButtonElement | null) => {
+        if (node && node.dataset.press === focusNext.current) {
+            focusNext.current = undefined;
+            node.focus();
+        }
+    };
+    const press = (mutation: typeof continuing, next: "cancel" | "continue") => {
+        focusNext.current = next;
+        mutation.mutate(
+            { threadId: threadId as Id<"threads"> },
+            {
+                onError: () => {
+                    focusNext.current = undefined;
+                    showError(t`That did not work. Please try again.`);
+                },
+            },
+        );
+    };
     const agents = (devices ?? [])
         .filter((device) => device.updateRequired !== true && isDeviceOnline(device.lastSeenAt, now))
         .flatMap((device) =>
@@ -220,36 +266,38 @@ const OwnUsageLimitOffer: FC = () => {
             {canContinue && (
                 <Button
                     className="min-h-11"
+                    data-press="continue"
                     disabled={continuing.isPending}
-                    onClick={() => {
-                        continuing.mutate({ threadId: threadId as Id<"threads"> }, { onError: () => showError(t`That did not work. Please try again.`) });
-                    }}
+                    onClick={() => press(continuing, "cancel")}
+                    ref={focusIfNext}
                     type="button"
                     variant="outline"
                 >
                     {t`Continue when the limit resets`}
                 </Button>
             )}
+            {/* Mounted before it says anything, so what it comes to say is announced. */}
+            <p className={isNoted ? "min-w-0 basis-full" : "sr-only"} role="status">
+                {autoContinue?.state === "waiting" && t`This chat will continue by itself at ${continueTime}.`}
+                {autoContinue?.state === "failed" && <ContinueFailedNote reason={autoContinue.reason} />}
+            </p>
             {autoContinue?.state === "waiting" && (
-                <div className="flex basis-full flex-wrap items-center gap-2">
-                    <p className="min-w-0 flex-1" role="status">{t`This chat will continue by itself at ${continueTime}.`}</p>
-                    <Button
-                        className="min-h-11"
-                        disabled={cancelling.isPending}
-                        onClick={() => {
-                            cancelling.mutate({ threadId: threadId as Id<"threads"> }, { onError: () => showError(t`That did not work. Please try again.`) });
-                        }}
-                        type="button"
-                        variant="ghost"
-                    >
-                        {t`Cancel`}
-                    </Button>
-                </div>
+                <Button
+                    className="min-h-11"
+                    data-press="cancel"
+                    disabled={cancelling.isPending}
+                    onClick={() => press(cancelling, "continue")}
+                    ref={focusIfNext}
+                    type="button"
+                    variant="ghost"
+                >
+                    {t`Cancel`}
+                </Button>
             )}
-            {autoContinue?.state === "failed" && (
-                <p className="basis-full" role="status">
-                    <ContinueFailedNote reason={autoContinue.reason} />
-                </p>
+            {rerun && (
+                <Button className="min-h-11" disabled={sentId === rerun.id} onClick={() => runAgain(rerun)} type="button" variant="outline">
+                    {t`Run it again`}
+                </Button>
             )}
             {handingOff !== undefined && (
                 <Suspense fallback={null}>

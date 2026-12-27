@@ -46645,22 +46645,6 @@ msgstr "このチャットを移動できませんでした。プロジェクト
 msgid "This chat did more work than is counted here."
 msgstr "このチャットは、ここで集計されている以上の作業を行いました。"
 
-#: src/features/chat/thread/usage-limit-offer.tsx
-msgid "This chat did not continue by itself: the agent was already working."
-msgstr "このチャットは自動では続行されませんでした。エージェントはすでに作業中でした。"
-
-#: src/features/chat/thread/usage-limit-offer.tsx
-msgid "This chat did not continue by itself: the agent's session had ended."
-msgstr "このチャットは自動では続行されませんでした。エージェントのセッションは終了していました。"
-
-#: src/features/chat/thread/usage-limit-offer.tsx
-msgid "This chat did not continue by itself: the computer was not reachable."
-msgstr "このチャットは自動では続行されませんでした。コンピューターに接続できませんでした。"
-
-#: src/features/chat/thread/usage-limit-offer.tsx
-msgid "This chat did not continue by itself."
-msgstr "このチャットは自動では続行されませんでした。"
-
 #: src/features/chat/handoff/handoff-dialog.tsx
 msgid "This chat goes on with an agent on another computer of yours, in a git worktree of its own with the work you have in progress."
 msgstr "このチャットは、別のコンピュータのエージェントで、作業中の内容を含む専用の git ワークツリーで続きます。"
@@ -46791,6 +46775,30 @@ msgstr "ファイルが取得される前に、このチャットは別のエー
 #: src/features/chat/thread/usage-limit-offer.tsx
 msgid "This chat will continue by itself at {continueTime}."
 msgstr "このチャットは {continueTime} に自動で続行します。"
+
+#: src/features/chat/thread/usage-limit-offer.tsx
+msgid "This chat will not continue by itself: the agent was already working."
+msgstr "このチャットは自動では続行されません。エージェントはすでに作業中でした。"
+
+#: src/features/chat/thread/usage-limit-offer.tsx
+msgid "This chat will not continue by itself: the agent's session has ended."
+msgstr "このチャットは自動では続行されません。エージェントのセッションは終了しています。"
+
+#: src/features/chat/thread/usage-limit-offer.tsx
+msgid "This chat will not continue by itself: the chat was archived."
+msgstr "このチャットは自動では続行されません。チャットがアーカイブされました。"
+
+#: src/features/chat/thread/usage-limit-offer.tsx
+msgid "This chat will not continue by itself: the chat was locked."
+msgstr "このチャットは自動では続行されません。チャットがロックされました。"
+
+#: src/features/chat/thread/usage-limit-offer.tsx
+msgid "This chat will not continue by itself: the computer was not reachable."
+msgstr "このチャットは自動では続行されません。コンピューターに接続できませんでした。"
+
+#: src/features/chat/thread/usage-limit-offer.tsx
+msgid "This chat will not continue by itself."
+msgstr "このチャットは自動では続行されません。"
 
 #: src/features/chat/host/host-worktree.tsx
 msgid "This chat works in its own worktree"

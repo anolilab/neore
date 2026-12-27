@@ -46645,22 +46645,6 @@ msgstr "Nie udało się przenieść tego czatu; zostaje w folderze projektu. Utw
 msgid "This chat did more work than is counted here."
 msgstr "Ten czat wykonał więcej pracy, niż tu policzono."
 
-#: src/features/chat/thread/usage-limit-offer.tsx
-msgid "This chat did not continue by itself: the agent was already working."
-msgstr "Ten czat nie został wznowiony samoczynnie: agent już pracował."
-
-#: src/features/chat/thread/usage-limit-offer.tsx
-msgid "This chat did not continue by itself: the agent's session had ended."
-msgstr "Ten czat nie został wznowiony samoczynnie: sesja agenta się zakończyła."
-
-#: src/features/chat/thread/usage-limit-offer.tsx
-msgid "This chat did not continue by itself: the computer was not reachable."
-msgstr "Ten czat nie został wznowiony samoczynnie: komputer był nieosiągalny."
-
-#: src/features/chat/thread/usage-limit-offer.tsx
-msgid "This chat did not continue by itself."
-msgstr "Ten czat nie został wznowiony samoczynnie."
-
 #: src/features/chat/handoff/handoff-dialog.tsx
 msgid "This chat goes on with an agent on another computer of yours, in a git worktree of its own with the work you have in progress."
 msgstr "Ten czat będzie kontynuowany z agentem na innym Twoim komputerze, we własnym worktree git z rozpoczętą przez Ciebie pracą."
@@ -46791,6 +46775,30 @@ msgstr "Ten czat był kontynuowany z innym agentem, zanim pobrano jego pliki."
 #: src/features/chat/thread/usage-limit-offer.tsx
 msgid "This chat will continue by itself at {continueTime}."
 msgstr "Ten czat zostanie wznowiony samoczynnie: {continueTime}."
+
+#: src/features/chat/thread/usage-limit-offer.tsx
+msgid "This chat will not continue by itself: the agent was already working."
+msgstr "Ten czat nie zostanie wznowiony samoczynnie: agent już pracował."
+
+#: src/features/chat/thread/usage-limit-offer.tsx
+msgid "This chat will not continue by itself: the agent's session has ended."
+msgstr "Ten czat nie zostanie wznowiony samoczynnie: sesja agenta się zakończyła."
+
+#: src/features/chat/thread/usage-limit-offer.tsx
+msgid "This chat will not continue by itself: the chat was archived."
+msgstr "Ten czat nie zostanie wznowiony samoczynnie: został zarchiwizowany."
+
+#: src/features/chat/thread/usage-limit-offer.tsx
+msgid "This chat will not continue by itself: the chat was locked."
+msgstr "Ten czat nie zostanie wznowiony samoczynnie: został zablokowany."
+
+#: src/features/chat/thread/usage-limit-offer.tsx
+msgid "This chat will not continue by itself: the computer was not reachable."
+msgstr "Ten czat nie zostanie wznowiony samoczynnie: komputer był nieosiągalny."
+
+#: src/features/chat/thread/usage-limit-offer.tsx
+msgid "This chat will not continue by itself."
+msgstr "Ten czat nie zostanie wznowiony samoczynnie."
 
 #: src/features/chat/host/host-worktree.tsx
 msgid "This chat works in its own worktree"

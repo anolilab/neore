@@ -10,7 +10,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const harness = vi.hoisted(() => {
     return {
+        /** What the offer reads after a press, as the live query pushes it. */
+        after: null as unknown,
         carries: false,
+        client: undefined as { invalidateQueries: (filter: { queryKey: string[] }) => Promise<void> } | undefined,
         continued: [] as unknown[],
         offer: null as unknown,
         owner: "me",
@@ -61,6 +64,8 @@ vi.mock("@/lib/lunora/crpc", () => {
                 return {
                     mutationFn: async (args: unknown) => {
                         harness.continued.push([name, args]);
+                        harness.offer = harness.after;
+                        void harness.client?.invalidateQueries({ queryKey: ["offer"] });
                     },
                 };
             },
@@ -164,12 +169,17 @@ const { usePromptQueueStore } = await import("@/features/chat/core/stores/prompt
 
 const DESK = /Claude Code in neore on Desk/u;
 
-const show = () =>
-    render(
-        <QueryClientProvider client={new QueryClient()}>
+const show = () => {
+    const client = new QueryClient();
+
+    harness.client = client;
+
+    return render(
+        <QueryClientProvider client={client}>
             <UsageLimitOffer />
         </QueryClientProvider>,
     );
+};
 
 class NoResizeObserver {
     public disconnect = vi.fn();
@@ -183,6 +193,7 @@ beforeEach(() => {
     // The menu positions itself with a `ResizeObserver` it constructs.
     vi.stubGlobal("ResizeObserver", NoResizeObserver);
     Object.assign(harness, {
+        after: null,
         carries: false,
         continued: [],
         offer: null,
@@ -202,7 +213,7 @@ const stopped = (extra: object) => {
 const CONTINUE = "Continue when the limit resets";
 
 describe("the offer after a usage limit", () => {
-    it("asks to continue only for a reset still ahead, and only on a click", async () => {
+    it("offers to continue only while the reset is ahead, and asks only on a click", async () => {
         harness.offer = stopped({ autoContinue: { state: "available" }, resetAt: Date.now() - 1000 });
 
         const { unmount } = show();
@@ -211,35 +222,56 @@ describe("the offer after a usage limit", () => {
         expect(screen.queryByRole("button", { name: CONTINUE })).toBeNull();
         unmount();
 
-        harness.offer = stopped({ autoContinue: { state: "available" }, resetAt: Date.now() + 60_000 });
+        harness.offer = stopped({ autoContinue: { state: "available" }, resetAt: Date.now() + 300 });
         show();
         await screen.findByRole("button", { name: CONTINUE });
         expect(harness.continued).toEqual([]);
-        await userEvent.click(screen.getByRole("button", { name: CONTINUE }));
 
-        expect(harness.continued).toEqual([["continue", { threadId: "t1" }]]);
+        // The reset passes with the card on screen.
+        await waitFor(() => expect(screen.queryByRole("button", { name: CONTINUE })).toBeNull());
     });
 
-    it("says when the chat will continue, and can take that back", async () => {
-        harness.offer = stopped({ autoContinue: { at: Date.now() + 60_000, state: "waiting" }, resetAt: Date.now() });
+    it("moves the focus to the control that takes the pressed one's place", async () => {
+        const resetAt = Date.now() + 60_000;
+        const available = stopped({ autoContinue: { state: "available" }, resetAt });
+        const user = userEvent.setup();
+
+        harness.offer = available;
+        harness.after = stopped({ autoContinue: { at: resetAt, state: "waiting" }, resetAt });
+        show();
+        await user.click(await screen.findByRole("button", { name: CONTINUE }));
+
+        const cancel = await screen.findByRole("button", { name: "Cancel" });
+
+        await waitFor(() => expect(document.activeElement).toBe(cancel));
+        expect(screen.getByRole("status").textContent).toBe("This chat will continue by itself at soon.");
+
+        harness.after = available;
+        await user.keyboard("{Enter}");
+
+        const again = await screen.findByRole("button", { name: CONTINUE });
+
+        await waitFor(() => expect(document.activeElement).toBe(again));
+        expect(harness.continued).toEqual([
+            ["continue", { threadId: "t1" }],
+            ["cancel", { threadId: "t1" }],
+        ]);
+    });
+
+    it("says why the chat does not continue, and runs the stopped prompt again on a click", async () => {
+        const rerun = { id: "rerun-p-m", text: "fix the build" };
+
+        harness.offer = stopped({ autoContinue: { reason: "offline", rerun, state: "failed" }, resetAt: Date.now() - 1000 });
         show();
 
         const status = await screen.findByRole("status");
 
-        expect(status.textContent).toBe("This chat will continue by itself at soon.");
-        await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
-
-        expect(harness.continued).toEqual([["cancel", { threadId: "t1" }]]);
-    });
-
-    it("says why the chat did not continue", async () => {
-        harness.offer = stopped({ autoContinue: { reason: "offline", state: "failed" }, resetAt: Date.now() - 1000 });
-        show();
-
-        const status = await screen.findByRole("status");
-
-        expect(status.textContent).toBe("This chat did not continue by itself: the computer was not reachable.");
+        expect(status.textContent).toBe("This chat will not continue by itself: the computer was not reachable.");
         expect(screen.queryByRole("button", { name: CONTINUE })).toBeNull();
+        expect(harness.hostSends).toEqual([]);
+        await userEvent.click(screen.getByRole("button", { name: "Run it again" }));
+
+        await waitFor(() => expect(harness.hostSends).toEqual([{ draftFrom: undefined, requestId: "rerun-p-m", text: "fix the build", threadId: "t1" }]));
     });
 
     it("switches only when an agent is picked, and leaves out the one that ran out", async () => {

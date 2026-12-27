@@ -748,9 +748,6 @@ const startOn = async (
 export const writeSwitch = async (ctx: MutationCtx, args: WriteArgs): Promise<SwitchResult> => {
     const { current, handoff, leaf, native, now, taintedBy, target, thread, to, userId } = args;
 
-    // The chat goes on with another agent: it is not continued by itself on the one it left, not even where that thread stays as it was.
-    await cancelLimitContinue(ctx, current.session);
-
     // Host to host: the thread and its runner stay; the session it ran in ends and the next one opens in it.
     if (target.kind === "host" && isHostRunThread(thread)) {
         // The agent reattaches to its own session (`native`); the portable handoff is stored all the same, for the load that fails.
@@ -785,6 +782,9 @@ export const writeSwitch = async (ctx: MutationCtx, args: WriteArgs): Promise<Sw
         if (current.session && current.session.status !== "ended") {
             await endSessionRow(ctx, current.session, now);
         }
+
+        // Only now, once the computer took the start: a refused one leaves the chat, and a wish to continue it, as they were.
+        await cancelLimitContinue(ctx, current.session);
 
         const last = await getMaxMessage(ctx, thread._id);
         const messageId = await insertAgentSwitchRow(ctx.db, {
@@ -878,6 +878,8 @@ export const writeSwitch = async (ctx: MutationCtx, args: WriteArgs): Promise<Sw
         });
     }
 
+    // The chat goes on elsewhere: it is not continued by itself in the thread it left, though that one stays as it was.
+    await cancelLimitContinue(ctx, current.session);
     await insertFirstDivider(ctx, { forkId, from: current.agent, handoff, to, userId });
     await insertThreadRelationship(ctx.db, { branchType: "continuation", createdAt: now, parentThreadId: thread._id, threadId: forkId, userId });
 

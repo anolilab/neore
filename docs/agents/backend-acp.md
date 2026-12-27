@@ -150,12 +150,12 @@ What lets a ticket be signed is `devices.filesFolders`, the ids the computer's s
 
 ## Continuing when a usage limit resets
 
-The one send nobody clicks at the moment it happens. The owner asks for it on the stopped reply (`continueAtReset`); the wish is `acpSessions.limitContinue` on the session that stopped: ids, times, the organization and plan of that request, a job id and a token, never the prompt. The job (`continueAfterReset`, a minute after the reset the agent gave) takes the marker off first, then sends the stopped prompt through `sendToHostFor` with the id a re-run uses, so every guard of a send holds and two runs send one turn.
+The one send nobody clicks at the moment it happens. The owner asks for it on the stopped reply (`continueAtReset`); the wish is `acpSessions.limitContinue` on the session that stopped: ids, times, the organization and plan of that request, a job id, a token and a count of tries, never the prompt. A reset further off than 35 days is not taken. The job (`continueAfterReset`, a minute after the reset the agent gave) takes the marker off first, then sends the stopped prompt through `sendToHostFor` with the id a re-run uses, so every guard of a send holds and two runs send one turn.
 
-- It judges what a send does not: the account is not suspended or closed by a directory (`isAccountClosed`, as other work nobody signs in for), the chat is not archived (a send would bring it back), the session is still the chat's newest and open (a send would reopen some ended ones), and the reply is still the newest row (`lib/stopped-turn.ts`).
-- What keeps it from sending is stored on the marker as a fixed word (`vLimitContinueReason`) and shown under the reply. Nothing is retried.
+- It judges what a send does not: the account is not suspended or closed by a directory (`isAccountClosed`, as other work nobody signs in for), the session is still the chat's newest, the reply is still the newest row, and nothing of `continueBlockOf` is in the way: an archived chat (a send would bring it back), a locked one (the job holds no passcode proof), or an ended session.
+- An ended session goes on only where the app's own stop ended it (`stoppedBy: "app_stopped"`, as after a restart for an update): the send reopens it, as a send by hand does. A send would also reopen a start that failed; a wish does not.
+- An account's chats all reset at once, and a computer holds only a few sends open. `busy`, `rate_limited`, `moving` and `session_starting` put the job off (`LIMIT_CONTINUE_RETRY_MS`, at most `LIMIT_CONTINUE_RETRIES` times); a session the send reopened takes the marker with it. Any other refusal is stored as a fixed word (`vLimitContinueReason`) and not tried again.
+- The offer reads the state from the chat and session as they are (`usage-limit-offer.ts`): a wish that can no longer send, or one far past its time with no job left, is shown as failed, with "Run it again" where a send by hand can still go through.
 - A computer that looks online but sleeps: the prompt and the call are written and the marker is gone. The call then ends through `onAcpCallEnded`, and the failed reply says why, as for any send.
-- A locked chat is not offered it, since the job holds no passcode proof; one locked afterwards keeps the reason `locked`.
-- `createHostStream` (every new host turn) and `writeSwitch` cancel the job. `/clear`, a delete and an ended session do not: the job then finds nothing to send into.
+- `createHostStream` (every new host turn) and `writeSwitch` (once the new session's start is taken: a refused switch leaves the wish) cancel the job. `/clear`, a delete and an ended session do not: the job then finds nothing to send into.
 - The phone draws no usage-limit offer, so it shows none of this.
-

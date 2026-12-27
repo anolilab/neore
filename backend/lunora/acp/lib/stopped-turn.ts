@@ -11,6 +11,7 @@ import { extractText } from "../../agent/shared";
 import { messageCarriesAppWrittenText } from "../../chat/lib/attached-text";
 import { draftFromOfMarks, notTypedMarksOfMessage } from "../../lib/not-typed-text";
 import { isThreadLocked } from "../../lib/thread-lock";
+import { reopenableSession } from "./sessions";
 import { readUsageLimit } from "./usage-limit";
 
 /** Rows of one turn read to find its prompt: the prompt is the first of them. */
@@ -18,6 +19,9 @@ const TURN_ROWS = 5;
 
 /** Dividers from an agent to itself looked through: a chat whose app stopped again before a message arrived has one for each time. */
 const MAX_SELF_SWITCHES = 10;
+
+/** The furthest reset a chat may be set to continue at: a plan's longest window is a month, and the time is the computer's word. */
+const MAX_CONTINUE_WAIT_MS = 35 * 24 * 60 * 60 * 1000;
 
 type Row = Doc<"messages">;
 
@@ -75,9 +79,31 @@ export const promptOfTurn = async (
 export const rerunIdOf = (promptId: string, afterId: string): string => `rerun-${promptId}-${afterId}`;
 
 /**
- * The reset time of the stop in `reply`, when its chat may be continued there by itself: the agent gave one, the session is open, there
- * is a prompt to send, and the chat is neither archived nor locked (the job holds no passcode proof). Whether the time is still ahead is
- * the caller's to judge.
+ * What of the chat and its session keeps the stopped prompt from going out by itself. An ended session goes on only where the app's own
+ * stop ended it and its computer can still take the start: the send opens a new one (`session-reopen.ts`).
+ */
+export const continueBlockOf = async (
+    ctx: QueryCtx,
+    session: Doc<"acpSessions">,
+    thread: Doc<"threads">,
+): Promise<"archived" | "locked" | "session_ended" | undefined> => {
+    if (thread.status === "archived") {
+        return "archived";
+    }
+
+    // The job holds no passcode proof.
+    if (isThreadLocked(thread)) {
+        return "locked";
+    }
+
+    const goesOn = session.status !== "ended" || (session.stoppedBy === "app_stopped" && (await reopenableSession(ctx, session)));
+
+    return goesOn ? undefined : "session_ended";
+};
+
+/**
+ * The reset time of the stop in `reply`, when its chat may be continued there by itself: the agent gave one that is not too far off, there
+ * is a prompt to send, and nothing of the chat or its session is in the way. Whether the time is still ahead is the caller's to judge.
  */
 export const continuableResetAt = async (
     ctx: QueryCtx,
@@ -85,7 +111,7 @@ export const continuableResetAt = async (
 ): Promise<number | undefined> => {
     const resetAt = readUsageLimit(reply.providerMetadata)?.resetAt;
 
-    if (resetAt === undefined || session.status === "ended" || thread.status === "archived" || isThreadLocked(thread)) {
+    if (resetAt === undefined || resetAt - ctx.now > MAX_CONTINUE_WAIT_MS || (await continueBlockOf(ctx, session, thread)) !== undefined) {
         return undefined;
     }
 

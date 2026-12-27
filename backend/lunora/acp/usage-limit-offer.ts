@@ -25,19 +25,25 @@ import { vDraftFrom } from "../lib/not-typed-text-validator";
 import { MAX_LENGTH } from "../lib/validators";
 import { isWorkerThread } from "../sub-agents/worker-thread";
 import { isHostRunThread } from "./lib/host-thread";
-import { sessionOfThread } from "./lib/sessions";
-import { continuableResetAt, newestTurnRow, promptOfTurn, rerunIdOf } from "./lib/stopped-turn";
+import { reopenableSession, sessionOfThread } from "./lib/sessions";
+import { continuableResetAt, continueBlockOf, newestTurnRow, promptOfTurn, rerunIdOf } from "./lib/stopped-turn";
 import { readUsageLimit } from "./lib/usage-limit";
 import { vLimitContinueReason } from "./validators";
 
 type Row = Doc<"messages">;
 
+/** A waiting wish this far past its time has no job left to run it. */
+const CONTINUE_STALE_MS = 15 * 60_000;
+
+/** A stopped prompt to be run again by the person, under the id that makes two presses one turn. */
+type Rerun = { draftFrom?: ReturnType<typeof draftFromOfMarks>; id: string; text: string };
+
 /** What the stopped chat says about continuing by itself at the reset: it can be asked for, it waits, or it sent nothing and why. */
-type AutoContinue = { at: number; state: "waiting" } | { reason: Infer<typeof vLimitContinueReason>; state: "failed" } | { state: "available" };
+type AutoContinue = { at: number; state: "waiting" } | { reason: Infer<typeof vLimitContinueReason>; rerun?: Rerun; state: "failed" } | { state: "available" };
 
 export type UsageLimitOffer =
     | { agentKey: string; agentLabel: string; autoContinue?: AutoContinue; deviceId: string; folderId: string; kind: "switch"; resetAt?: number }
-    | { draftFrom?: ReturnType<typeof draftFromOfMarks>; id: string; kind: "rerun"; text: string };
+    | (Rerun & { kind: "rerun" });
 
 const ownThread = async (ctx: QueryCtx, threadId: Id<"threads">, userId: string): Promise<Doc<"threads"> | null> => {
     const thread = await ctx.db.threads.findFirst({ where: { _id: threadId, userId } });
@@ -75,14 +81,38 @@ const rowSwitchedFrom = async (
     });
 };
 
-const autoContinueOf = async (ctx: QueryCtx, stop: { reply: Row; session: Doc<"acpSessions">; thread: Doc<"threads"> }): Promise<AutoContinue | undefined> => {
-    const marker = stop.session.limitContinue;
+const rerunOf = async (ctx: QueryCtx, stopped: Row, afterId: string): Promise<Rerun | undefined> => {
+    const prompt = await promptOfTurn(ctx, stopped);
 
-    if (marker?.replyId === (stop.reply._id as string)) {
-        return marker.reason === undefined ? { at: marker.at, state: "waiting" } : { reason: marker.reason, state: "failed" };
+    if (!prompt) {
+        return undefined;
     }
 
-    return (await continuableResetAt(ctx, stop)) === undefined ? undefined : { state: "available" };
+    const { draftFrom, id, text } = prompt;
+
+    return { id: rerunIdOf(id, afterId), text, ...(draftFrom !== undefined && { draftFrom }) };
+};
+
+/** Read from the chat and its session as they are now, so a wish that can no longer send is not shown as waiting. */
+const autoContinueOf = async (ctx: QueryCtx, stop: { reply: Row; session: Doc<"acpSessions">; thread: Doc<"threads"> }): Promise<AutoContinue | undefined> => {
+    const { reply, session, thread } = stop;
+    const marker = session.limitContinue;
+
+    if (marker?.replyId !== (reply._id as string)) {
+        return (await continuableResetAt(ctx, stop)) === undefined ? undefined : { state: "available" };
+    }
+
+    const reason =
+        marker.reason ?? (await continueBlockOf(ctx, session, thread)) ?? (ctx.now - marker.at > CONTINUE_STALE_MS ? ("unavailable" as const) : undefined);
+
+    if (reason === undefined) {
+        return { at: marker.at, state: "waiting" };
+    }
+
+    // Offered where a send by hand can still go through.
+    const rerun = session.status !== "ended" || (await reopenableSession(ctx, session)) ? await rerunOf(ctx, reply, reply._id) : undefined;
+
+    return { reason, state: "failed", ...(rerun && { rerun }) };
 };
 
 export const usageLimitOfferHandler = async (
@@ -133,17 +163,13 @@ export const usageLimitOfferHandler = async (
         return null;
     }
 
-    const prompt = await promptOfTurn(ctx, stopped);
-
-    if (!prompt) {
-        return null;
-    }
-
-    const { draftFrom, id, text } = prompt;
-
     // One id per stop and switch, so two tabs pressing it send one turn.
-    return { id: rerunIdOf(id, leaf._id), kind: "rerun", text, ...(draftFrom !== undefined && { draftFrom }) };
+    const rerun = await rerunOf(ctx, stopped, leaf._id);
+
+    return rerun ? { ...rerun, kind: "rerun" } : null;
 };
+
+const vRerunFields = { draftFrom: v.optional(vDraftFrom), id: v.string(), text: v.string() };
 
 const vOffer = v.union(
     v.null(),
@@ -154,7 +180,7 @@ const vOffer = v.union(
             v.union(
                 v.object({ state: v.literal("available") }),
                 v.object({ at: v.number(), state: v.literal("waiting") }),
-                v.object({ reason: vLimitContinueReason, state: v.literal("failed") }),
+                v.object({ reason: vLimitContinueReason, rerun: v.optional(v.object(vRerunFields)), state: v.literal("failed") }),
             ),
         ),
         deviceId: v.string(),
@@ -162,12 +188,7 @@ const vOffer = v.union(
         kind: v.literal("switch"),
         resetAt: v.optional(v.number()),
     }),
-    v.object({
-        draftFrom: v.optional(vDraftFrom),
-        id: v.string(),
-        kind: v.literal("rerun"),
-        text: v.string(),
-    }),
+    v.object({ ...vRerunFields, kind: v.literal("rerun") }),
 );
 
 /** The offer of a chat whose coding agent hit a usage limit, or null. */

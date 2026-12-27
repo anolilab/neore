@@ -4,6 +4,7 @@
  */
 import type { Doc } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
+import { logger } from "../../lib/logger";
 import { patchById } from "../../lib/patch";
 
 export const cancelLimitContinue = async (ctx: Pick<MutationCtx, "db" | "scheduler">, session: Doc<"acpSessions"> | null | undefined): Promise<void> => {
@@ -15,7 +16,12 @@ export const cancelLimitContinue = async (ctx: Pick<MutationCtx, "db" | "schedul
 
     // One with a reason has no job left. A job the cancel misses finds no marker and does nothing.
     if (marker.reason === undefined && marker.jobId !== undefined) {
-        await ctx.scheduler.cancel(marker.jobId).catch(() => undefined);
+        await ctx.scheduler.cancel(marker.jobId).catch((error: unknown) => {
+            logger.warn("acp: a continue-at-reset job was not cancelled", {
+                errorClass: error instanceof Error ? error.constructor.name : typeof error,
+                threadId: session.threadId,
+            });
+        });
     }
 
     // By id: the row is read again, so a stale copy never writes old fields back.
