@@ -18,7 +18,8 @@ interface FieldProps {
 /** A labelled text field: the label is the field's accessible name, and a problem is its hint. */
 export const Field = ({ hint, isInvalid = false, isMultiline = false, isReadOnly, label, maxLength, onChange, value }: FieldProps) => (
     <View style={{ gap: 6 }}>
-        <Text accessibilityRole="header" style={{ color: COLORS.ink, fontWeight: "600" }}>
+        {/* The input's own label is its name: reading this one too would say it twice. */}
+        <Text accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ color: COLORS.ink, fontWeight: "600" }}>
             {label}
         </Text>
         <TextInput

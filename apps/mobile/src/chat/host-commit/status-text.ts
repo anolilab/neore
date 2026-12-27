@@ -4,6 +4,7 @@ import { fill } from "@/chat/collections/text";
 
 import { commitPhraseText } from "./reasons";
 import { hostCommitText, refusalTextOf } from "./text";
+import type { HostCommit } from "./use-host-commit";
 
 export interface Status {
     text: string;
@@ -14,6 +15,13 @@ export interface Status {
 const RETRYABLE: ReadonlySet<HostCommitState["kind"]> = new Set(["failed", "refused", "unknown", "unreachable"]);
 
 export const canStartAgain = (state: HostCommitState): boolean => RETRYABLE.has(state.kind);
+
+/** What to say when a stop was not sent: the stop was refused (one may already be open), or the server could not be reached. */
+export const stopProblemText = (problem: "refused" | "unreachable", locale?: string): string => {
+    const text = hostCommitText(locale);
+
+    return problem === "refused" ? text.stopRefused : text.unreachable;
+};
 
 /** What to say about the commit as it stands: nothing while it has not been asked for. Only the computer's own answer says it was made or pushed. */
 export const statusOf = (state: HostCommitState, locale?: string): Status | undefined => {
@@ -74,4 +82,27 @@ export const noPullRequestOf = (commit: MadeCommit, locale?: string): string => 
     }
 
     return signInTextOf({ host: commit.connectHost, problem: "not_connected" }, locale);
+};
+
+/** What a screen reader is told when the commit or its pull request changes: the newest thing there is to say, or nothing. */
+export const spokenOf = ({ pullRequest, state, stopProblem }: Pick<HostCommit, "pullRequest" | "state" | "stopProblem">, locale?: string): string => {
+    const text = hostCommitText(locale);
+
+    if (pullRequest.kind === "error") {
+        return pullRequestErrorOf(pullRequest, locale);
+    }
+
+    if (pullRequest.kind === "opened") {
+        return text.opened;
+    }
+
+    if (pullRequest.kind === "opening") {
+        return text.opening;
+    }
+
+    if (stopProblem !== undefined && state.kind === "running") {
+        return stopProblemText(stopProblem, locale);
+    }
+
+    return statusOf(state, locale)?.text ?? "";
 };

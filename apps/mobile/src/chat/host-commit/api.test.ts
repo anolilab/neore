@@ -94,20 +94,22 @@ describe(sendCommit, () => {
 describe(stopCommit, () => {
     const call = { callId: "c1", threadId: "t1" };
 
-    it("is not a failure when the stop was queued, or the commit was already over", async () => {
+    it("is queued when the server queued the stop, and over when the commit was already over", async () => {
         const queued = answering({ sent: true });
         const over = answering({ reason: "done", sent: false });
 
-        expect(await stopCommit(queued, call)).toBe(false);
-        expect(await stopCommit(over, call)).toBe(false);
+        expect(await stopCommit(queued, call)).toBe("queued");
+        expect(await stopCommit(over, call)).toBe("over");
     });
 
-    it("is a failure when the stop was refused or could not be sent", async () => {
-        const refused = answering({ reason: "busy", sent: false });
+    it("is refused when the server did not queue it, and unreachable when no answer came", async () => {
+        const busy = answering({ reason: "busy", sent: false });
+        const unpaired = answering({ reason: "unpaired", sent: false });
         const lost = failing(new Error("offline"));
 
-        expect(await stopCommit(refused, call)).toBe(true);
-        expect(await stopCommit(lost, call)).toBe(true);
+        expect(await stopCommit(busy, call)).toBe("refused");
+        expect(await stopCommit(unpaired, call)).toBe("refused");
+        expect(await stopCommit(lost, call)).toBe("unreachable");
     });
 });
 

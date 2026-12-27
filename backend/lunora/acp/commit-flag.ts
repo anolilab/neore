@@ -1,7 +1,7 @@
 import { v } from "lunorash/server";
 
 import { authAction, rateLimit } from "../lib/crpc";
-import { readDirectCommitFlag } from "./lib/commit-flag";
+import { answerDirectCommitFlag } from "./lib/commit-flag";
 
 /**
  * Whether the direct "commit and open a pull request" rollout (`direct-commit-pr`) is on for the caller. The web reads the same flag through its own PostHog
@@ -13,6 +13,4 @@ export const getDirectCommitFlag = authAction
     .use(rateLimit("devices/flag"))
     .input({})
     .output(v.object({ enabled: v.boolean() }))
-    .action(async ({ ctx }): Promise<{ enabled: boolean }> => {
-        return { enabled: await readDirectCommitFlag(ctx.flags, ctx.user.userId) };
-    });
+    .action(answerDirectCommitFlag);

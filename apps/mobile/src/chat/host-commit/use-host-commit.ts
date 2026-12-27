@@ -27,8 +27,8 @@ export interface HostCommit {
     reset: () => void;
     start: (input: { message: string; paths: string[] }) => void;
     state: HostCommitState;
-    /** The stop could not be sent. */
-    stopFailed: boolean;
+    /** Why the stop was not sent, once it was asked for and not queued; none otherwise. */
+    stopProblem: "refused" | "unreachable" | undefined;
 }
 
 /**
@@ -45,7 +45,7 @@ export const useHostCommit = (client: () => CommitClient, threadId: string): Hos
     const [failedFor, setFailedFor] = useState<string>();
     const [timedOut, setTimedOut] = useState<string>();
     const [pullRequest, setPullRequest] = useState<PullRequestState>({ kind: "idle" });
-    const [stopFailed, setStopFailed] = useState(false);
+    const [stopProblem, setStopProblem] = useState<"refused" | "unreachable">();
     // Which commit the screen is on: an answer for an earlier one says nothing about this one.
     const generation = useRef(0);
     const isOpening = useRef(false);
@@ -124,7 +124,7 @@ export const useHostCommit = (client: () => CommitClient, threadId: string): Hos
         setRead(undefined);
         setFailedFor(undefined);
         setTimedOut(undefined);
-        setStopFailed(false);
+        setStopProblem(undefined);
         setPullRequest({ kind: "idle" });
     };
 
@@ -169,14 +169,14 @@ export const useHostCommit = (client: () => CommitClient, threadId: string): Hos
         const mine = generation.current;
 
         const run = async () => {
-            const failed = await stopCommit(client(), { callId, threadId });
+            const outcome = await stopCommit(client(), { callId, threadId });
 
             if (generation.current === mine) {
-                setStopFailed(failed);
+                setStopProblem(outcome === "refused" || outcome === "unreachable" ? outcome : undefined);
             }
         };
 
-        setStopFailed(false);
+        setStopProblem(undefined);
         settleQuietly(run());
     };
 
@@ -211,5 +211,5 @@ export const useHostCommit = (client: () => CommitClient, threadId: string): Hos
         unreachable,
     });
 
-    return { cancel, open, pullRequest, reset: forget, start, state, stopFailed };
+    return { cancel, open, pullRequest, reset: forget, start, state, stopProblem };
 };

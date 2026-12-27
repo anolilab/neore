@@ -1,7 +1,7 @@
 /**
  * The words of committing a computer chat's files and opening the pull request, in the phone's own languages (as `chat/host-run/text.ts`: the same locales, English
- * as the fallback, no message catalogue). The refusals of a send that the commit shares with it (a busy or offline computer, a locked chat, a move, an
- * outdated app, the rate limit) are `host-run/text.ts`'s own words. `{count}`, `{branch}`, `{sha}` and `{host}` are filled by `fill`. The word for a pull request is
+ * as the fallback, no message catalogue). The refusals that read the same for a send and a commit (an offline computer, a locked chat, an ended session, an
+ * outdated app, a turn that still runs) are `host-run/text.ts`'s own words; a busy computer, a move and the rate limit are worded for the commit here. `{count}`, `{branch}`, `{sha}` and `{host}` are filled by `fill`. The word for a pull request is
  * the phone's own for it (`pull-requests/text.ts`): the phone has no setting that names a host's merge request differently.
  */
 import type { CommitRefusal } from "@neore/client-runtime";
@@ -28,6 +28,7 @@ const en = {
     linkFailed: "The link could not be opened.",
     offline: "Unavailable offline. Reconnect to commit.",
     olderUnread: "Older messages were not read, so the files their turns changed are not listed.",
+    opened: "The pull request was opened.",
     openFailed: "The pull request could not be opened.",
     opening: "Opening the pull request…",
     openRequest: "Open the pull request",
@@ -37,8 +38,11 @@ const en = {
     readFailed: "Could not read the files this chat changed.",
     reading: "Reading the files this chat changed…",
     refusals: {
+        busy: "A commit of this chat is already open on your computer, or the computer is busy. Try again in a moment.",
         invalid: "The message or the file names are not ones the computer will take.",
+        moving: "This chat is moving to its worktree. You can commit in a moment.",
         out_of_scope: "That computer may only be used in some projects, and this chat is not in one of them. Change this in the computer's settings.",
+        rate_limited: "You are asking for commits too fast. Wait a moment.",
         unpaired: "That computer is no longer paired.",
     },
     signIn: {
@@ -47,6 +51,7 @@ const en = {
         unavailable: "{host} could not be reached to open the pull request. The branch is pushed.",
     },
     stop: "Stop",
+    stopRefused: "The computer was not asked to stop. A stop may already be on its way: wait for the computer's answer.",
     title: "Commit and open a pull request",
     titleLabel: "Title of the pull request",
     titleNeeded: "Enter a title for the pull request.",
@@ -77,6 +82,7 @@ const de: HostCommitText = {
     linkFailed: "Der Link konnte nicht geöffnet werden.",
     offline: "Offline nicht verfügbar. Verbinde dich wieder, um zu committen.",
     olderUnread: "Ältere Nachrichten wurden nicht gelesen, deshalb fehlen die Dateien, die ihre Durchgänge geändert haben.",
+    opened: "Der Pull Request wurde geöffnet.",
     openFailed: "Der Pull Request konnte nicht geöffnet werden.",
     opening: "Der Pull Request wird geöffnet …",
     openRequest: "Pull Request öffnen",
@@ -86,8 +92,11 @@ const de: HostCommitText = {
     readFailed: "Die in diesem Chat geänderten Dateien konnten nicht gelesen werden.",
     reading: "Die in diesem Chat geänderten Dateien werden gelesen …",
     refusals: {
+        busy: "Auf deinem Computer läuft schon ein Commit dieses Chats, oder der Computer ist beschäftigt. Versuche es gleich noch einmal.",
         invalid: "Die Nachricht oder die Dateinamen sind nicht welche, die der Computer annimmt.",
+        moving: "Dieser Chat zieht in seinen Worktree um. Du kannst gleich committen.",
         out_of_scope: "Dieser Computer darf nur in manchen Projekten benutzt werden, und dieser Chat gehört zu keinem davon. Ändere das in den Einstellungen des Computers.",
+        rate_limited: "Du fragst zu schnell nach Commits. Warte einen Moment.",
         unpaired: "Dieser Computer ist nicht mehr gekoppelt.",
     },
     signIn: {
@@ -96,6 +105,7 @@ const de: HostCommitText = {
         unavailable: "{host} war nicht erreichbar, um den Pull Request zu öffnen. Der Branch ist gepusht.",
     },
     stop: "Stoppen",
+    stopRefused: "Der Computer wurde nicht zum Stoppen aufgefordert. Vielleicht ist schon ein Stopp unterwegs: Warte auf die Antwort des Computers.",
     title: "Committen und einen Pull Request öffnen",
     titleLabel: "Titel des Pull Requests",
     titleNeeded: "Gib einen Titel für den Pull Request ein.",
@@ -124,6 +134,7 @@ const es: HostCommitText = {
     linkFailed: "No se pudo abrir el enlace.",
     offline: "No disponible sin conexión. Vuelve a conectarte para hacer commit.",
     olderUnread: "No se leyeron los mensajes más antiguos, así que no se listan los archivos que cambiaron sus turnos.",
+    opened: "Se abrió el pull request.",
     openFailed: "No se pudo abrir el pull request.",
     opening: "Abriendo el pull request…",
     openRequest: "Abrir el pull request",
@@ -133,8 +144,11 @@ const es: HostCommitText = {
     readFailed: "No se pudieron leer los archivos que cambió este chat.",
     reading: "Leyendo los archivos que cambió este chat…",
     refusals: {
+        busy: "Ya hay un commit de este chat abierto en tu ordenador, o el ordenador está ocupado. Inténtalo de nuevo en un momento.",
         invalid: "El mensaje o los nombres de archivo no son de los que el ordenador acepta.",
+        moving: "Este chat se está moviendo a su worktree. Podrás hacer commit en un momento.",
         out_of_scope: "Ese ordenador solo puede usarse en algunos proyectos, y este chat no está en ninguno de ellos. Cámbialo en los ajustes del ordenador.",
+        rate_limited: "Estás pidiendo commits demasiado rápido. Espera un momento.",
         unpaired: "Ese ordenador ya no está vinculado.",
     },
     signIn: {
@@ -143,6 +157,7 @@ const es: HostCommitText = {
         unavailable: "No se pudo contactar con {host} para abrir el pull request. La rama está subida.",
     },
     stop: "Detener",
+    stopRefused: "No se le pidió al ordenador que se detuviera. Puede que ya haya una parada en camino: espera la respuesta del ordenador.",
     title: "Hacer commit y abrir un pull request",
     titleLabel: "Título del pull request",
     titleNeeded: "Escribe un título para el pull request.",
@@ -171,6 +186,7 @@ const fr: HostCommitText = {
     linkFailed: "Le lien n’a pas pu être ouvert.",
     offline: "Indisponible hors ligne. Reconnectez-vous pour commiter.",
     olderUnread: "Les anciens messages n’ont pas été lus : les fichiers modifiés par leurs tours ne sont donc pas listés.",
+    opened: "La pull request a été ouverte.",
     openFailed: "La pull request n’a pas pu être ouverte.",
     opening: "Ouverture de la pull request…",
     openRequest: "Ouvrir la pull request",
@@ -180,8 +196,11 @@ const fr: HostCommitText = {
     readFailed: "Les fichiers modifiés dans cette discussion n’ont pas pu être lus.",
     reading: "Lecture des fichiers modifiés dans cette discussion…",
     refusals: {
+        busy: "Un commit de cette discussion est déjà en cours sur votre ordinateur, ou l’ordinateur est occupé. Réessayez dans un instant.",
         invalid: "Le message ou les noms de fichiers ne sont pas de ceux que l’ordinateur accepte.",
+        moving: "Cette discussion est en cours de déplacement vers son worktree. Vous pourrez commiter dans un instant.",
         out_of_scope: "Cet ordinateur ne peut être utilisé que dans certains projets, et cette discussion n’appartient à aucun d’eux. Modifiez cela dans les réglages de l’ordinateur.",
+        rate_limited: "Vous demandez des commits trop vite. Patientez un instant.",
         unpaired: "Cet ordinateur n’est plus associé.",
     },
     signIn: {
@@ -190,6 +209,7 @@ const fr: HostCommitText = {
         unavailable: "{host} n’a pas pu être joint pour ouvrir la pull request. La branche est poussée.",
     },
     stop: "Arrêter",
+    stopRefused: "L’ordinateur n’a pas été invité à s’arrêter. Un arrêt est peut-être déjà en route : attendez la réponse de l’ordinateur.",
     title: "Commiter et ouvrir une pull request",
     titleLabel: "Titre de la pull request",
     titleNeeded: "Saisissez un titre pour la pull request.",
@@ -218,6 +238,7 @@ const it: HostCommitText = {
     linkFailed: "Non è stato possibile aprire il link.",
     offline: "Non disponibile offline. Riconnettiti per fare il commit.",
     olderUnread: "I messaggi più vecchi non sono stati letti, quindi i file modificati dai loro turni non sono elencati.",
+    opened: "La pull request è stata aperta.",
     openFailed: "Non è stato possibile aprire la pull request.",
     opening: "Apertura della pull request…",
     openRequest: "Apri la pull request",
@@ -227,8 +248,11 @@ const it: HostCommitText = {
     readFailed: "Non è stato possibile leggere i file modificati in questa chat.",
     reading: "Lettura dei file modificati in questa chat…",
     refusals: {
+        busy: "Un commit di questa chat è già aperto sul computer, oppure il computer è occupato. Riprova tra un momento.",
         invalid: "Il messaggio o i nomi dei file non sono tra quelli che il computer accetta.",
+        moving: "Questa chat si sta spostando nel suo worktree. Potrai fare il commit tra un momento.",
         out_of_scope: "Quel computer può essere usato solo in alcuni progetti e questa chat non è in nessuno di essi. Modificalo nelle impostazioni del computer.",
+        rate_limited: "Stai chiedendo commit troppo in fretta. Attendi un momento.",
         unpaired: "Quel computer non è più associato.",
     },
     signIn: {
@@ -237,6 +261,7 @@ const it: HostCommitText = {
         unavailable: "Non è stato possibile raggiungere {host} per aprire la pull request. Il branch è stato inviato.",
     },
     stop: "Interrompi",
+    stopRefused: "Al computer non è stato chiesto di fermarsi. Forse un arresto è già in arrivo: attendi la risposta del computer.",
     title: "Esegui il commit e apri una pull request",
     titleLabel: "Titolo della pull request",
     titleNeeded: "Inserisci un titolo per la pull request.",
@@ -265,6 +290,7 @@ const ja: HostCommitText = {
     linkFailed: "リンクを開けませんでした。",
     offline: "オフラインでは使えません。コミットするには再接続してください。",
     olderUnread: "古いメッセージは読み込まれていないため、そのターンで変更されたファイルは一覧に含まれません。",
+    opened: "プルリクエストを開きました。",
     openFailed: "プルリクエストを開けませんでした。",
     opening: "プルリクエストを開いています…",
     openRequest: "プルリクエストを開く",
@@ -274,8 +300,11 @@ const ja: HostCommitText = {
     readFailed: "このチャットで変更されたファイルを読み込めませんでした。",
     reading: "このチャットで変更されたファイルを読み込んでいます…",
     refusals: {
+        busy: "このチャットのコミットがすでにコンピューターで進行中か、コンピューターが処理中です。しばらくしてからもう一度お試しください。",
         invalid: "メッセージまたはファイル名が、コンピューターの受け付けないものです。",
+        moving: "このチャットはワークツリーに移動中です。しばらくしてからコミットできます。",
         out_of_scope: "そのコンピューターは一部のプロジェクトでのみ使えます。このチャットはそのどれにも含まれていません。コンピューターの設定で変更してください。",
+        rate_limited: "コミットの依頼が速すぎます。少し待ってください。",
         unpaired: "そのコンピューターはペアリングされなくなりました。",
     },
     signIn: {
@@ -284,6 +313,7 @@ const ja: HostCommitText = {
         unavailable: "プルリクエストを開くための {host} に接続できませんでした。ブランチはプッシュ済みです。",
     },
     stop: "停止",
+    stopRefused: "コンピューターに停止を依頼できませんでした。停止がすでに送られている可能性があります。コンピューターの応答をお待ちください。",
     title: "コミットしてプルリクエストを開く",
     titleLabel: "プルリクエストのタイトル",
     titleNeeded: "プルリクエストのタイトルを入力してください。",
@@ -312,6 +342,7 @@ const pl: HostCommitText = {
     linkFailed: "Nie udało się otworzyć linku.",
     offline: "Niedostępne offline. Połącz się ponownie, aby zatwierdzić.",
     olderUnread: "Starsze wiadomości nie zostały odczytane, więc pliki zmienione w ich turach nie są wymienione.",
+    opened: "Pull request został otwarty.",
     openFailed: "Nie udało się otworzyć pull requestu.",
     opening: "Otwieranie pull requestu…",
     openRequest: "Otwórz pull request",
@@ -321,8 +352,11 @@ const pl: HostCommitText = {
     readFailed: "Nie udało się odczytać plików zmienionych w tym czacie.",
     reading: "Odczytywanie plików zmienionych w tym czacie…",
     refusals: {
+        busy: "Commit tego czatu jest już otwarty na komputerze albo komputer jest zajęty. Spróbuj ponownie za chwilę.",
         invalid: "Wiadomość lub nazwy plików nie należą do tych, które komputer przyjmuje.",
+        moving: "Ten czat przenosi się do swojego worktree. Za chwilę będzie można zatwierdzić zmiany.",
         out_of_scope: "Ten komputer może być używany tylko w niektórych projektach, a ten czat nie należy do żadnego z nich. Zmień to w ustawieniach komputera.",
+        rate_limited: "Zbyt szybko prosisz o commity. Poczekaj chwilę.",
         unpaired: "Ten komputer nie jest już sparowany.",
     },
     signIn: {
@@ -331,6 +365,7 @@ const pl: HostCommitText = {
         unavailable: "Nie udało się połączyć z {host}, aby otworzyć pull request. Gałąź została wypchnięta.",
     },
     stop: "Zatrzymaj",
+    stopRefused: "Nie poproszono komputera o zatrzymanie. Zatrzymanie może już być w drodze: poczekaj na odpowiedź komputera.",
     title: "Zatwierdź i otwórz pull request",
     titleLabel: "Tytuł pull requestu",
     titleNeeded: "Wpisz tytuł pull requestu.",
@@ -359,6 +394,7 @@ const pt: HostCommitText = {
     linkFailed: "Não foi possível abrir o link.",
     offline: "Indisponível offline. Reconecte para fazer o commit.",
     olderUnread: "As mensagens mais antigas não foram lidas, então os arquivos que seus turnos alteraram não estão listados.",
+    opened: "O pull request foi aberto.",
     openFailed: "Não foi possível abrir o pull request.",
     opening: "Abrindo o pull request…",
     openRequest: "Abrir o pull request",
@@ -368,8 +404,11 @@ const pt: HostCommitText = {
     readFailed: "Não foi possível ler os arquivos alterados neste chat.",
     reading: "Lendo os arquivos alterados neste chat…",
     refusals: {
+        busy: "Já há um commit deste chat aberto no computador, ou o computador está ocupado. Tente novamente daqui a pouco.",
         invalid: "A mensagem ou os nomes dos arquivos não são do tipo que o computador aceita.",
+        moving: "Este chat está sendo movido para o seu worktree. Você poderá fazer o commit daqui a pouco.",
         out_of_scope: "Esse computador só pode ser usado em alguns projetos, e este chat não está em nenhum deles. Altere isso nas configurações do computador.",
+        rate_limited: "Você está pedindo commits rápido demais. Aguarde um momento.",
         unpaired: "Esse computador não está mais pareado.",
     },
     signIn: {
@@ -378,6 +417,7 @@ const pt: HostCommitText = {
         unavailable: "Não foi possível alcançar {host} para abrir o pull request. A branch foi enviada.",
     },
     stop: "Parar",
+    stopRefused: "O computador não foi solicitado a parar. Talvez uma parada já esteja a caminho: aguarde a resposta do computador.",
     title: "Fazer commit e abrir um pull request",
     titleLabel: "Título do pull request",
     titleNeeded: "Digite um título para o pull request.",
@@ -406,6 +446,7 @@ const zh: HostCommitText = {
     linkFailed: "无法打开链接。",
     offline: "离线时不可用。请重新连接后再提交。",
     olderUnread: "较早的消息尚未读取，因此其回合所更改的文件不在列表中。",
+    opened: "拉取请求已打开。",
     openFailed: "无法打开拉取请求。",
     opening: "正在打开拉取请求…",
     openRequest: "打开拉取请求",
@@ -415,8 +456,11 @@ const zh: HostCommitText = {
     readFailed: "无法读取此聊天中更改的文件。",
     reading: "正在读取此聊天中更改的文件…",
     refusals: {
+        busy: "这台电脑上已有此聊天的提交在进行，或电脑正忙。请稍后重试。",
         invalid: "消息或文件名不是电脑接受的类型。",
+        moving: "此聊天正在移到它的工作树。请稍后再提交。",
         out_of_scope: "那台电脑只能用于部分项目，而此聊天不在其中。请在该电脑的设置中更改。",
+        rate_limited: "你请求提交的速度太快了。请稍等片刻。",
         unpaired: "那台电脑已不再配对。",
     },
     signIn: {
@@ -425,6 +469,7 @@ const zh: HostCommitText = {
         unavailable: "无法连接到 {host} 来打开拉取请求。分支已推送。",
     },
     stop: "停止",
+    stopRefused: "没有向电脑发出停止请求。可能已有一个停止请求在途中：请等待电脑的回应。",
     title: "提交并打开拉取请求",
     titleLabel: "拉取请求的标题",
     titleNeeded: "请输入拉取请求的标题。",
@@ -440,21 +485,21 @@ export const hostCommitText = (locale: string | undefined = new Intl.DateTimeFor
 
 export type CommitRefusalWords = Record<CommitRefusal, string>;
 
-/** What each refusal of the commit says: most are the words of a refused send in the same language, three are this action's own. */
+/** What each refusal of the commit says: those of a refused send that read the same for a commit, and the commit's own for the rest. */
 export const refusalTextOf = (locale: string | undefined = new Intl.DateTimeFormat().resolvedOptions().locale): CommitRefusalWords => {
     const own = hostCommitText(locale);
     const send = hostRunText(locale);
 
     return {
-        busy: send.busy,
+        busy: own.refusals.busy,
         ended: send.session_ended,
         invalid: own.refusals.invalid,
         locked: send.locked,
-        moving: send.moving,
+        moving: own.refusals.moving,
         offline: send.offline,
         out_of_scope: own.refusals.out_of_scope,
         outdated: send.outdated,
-        rate_limited: send.rate_limited,
+        rate_limited: own.refusals.rate_limited,
         running: send.turn_running,
         unpaired: own.refusals.unpaired,
     };

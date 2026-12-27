@@ -42,7 +42,6 @@ const Entry = ({ accountId, canWrite, client, isHostChat, threadId }: HostCommit
 
     const button = () => (
         <Pressable
-            accessibilityHint={text.entryHint}
             accessibilityLabel={text.entryHint}
             accessibilityRole="button"
             onPress={() => setIsOpen(true)}

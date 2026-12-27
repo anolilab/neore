@@ -209,7 +209,7 @@ describe(useHostCommit, () => {
         expect(current().state.kind).toBe("done");
     });
 
-    it("stops the commit with its call id, and says so only when the stop could not be sent", async () => {
+    it("stops the commit with its call id, and names why only when the stop was not queued", async () => {
         await kickOff();
         act(() => {
             current().cancel();
@@ -217,7 +217,7 @@ describe(useHostCommit, () => {
         await settle();
 
         expect(mutation).toHaveBeenLastCalledWith(expect.anything(), { callId: "c1", threadId: "t1" }, { onlineOnly: true });
-        expect(current().stopFailed).toBe(false);
+        expect(current().stopProblem).toBeUndefined();
 
         mutation.mockResolvedValue({ reason: "busy", sent: false });
         act(() => {
@@ -225,7 +225,15 @@ describe(useHostCommit, () => {
         });
         await settle();
 
-        expect(current().stopFailed).toBe(true);
+        expect(current().stopProblem).toBe("refused");
+
+        mutation.mockRejectedValue(new Error("offline"));
+        act(() => {
+            current().cancel();
+        });
+        await settle();
+
+        expect(current().stopProblem).toBe("unreachable");
 
         mutation.mockResolvedValue({ reason: "done", sent: false });
         act(() => {
@@ -233,7 +241,7 @@ describe(useHostCommit, () => {
         });
         await settle();
 
-        expect(current().stopFailed).toBe(false);
+        expect(current().stopProblem).toBeUndefined();
     });
 
     it("drops the answer of an earlier commit: a send that comes back after the person started again changes nothing", async () => {

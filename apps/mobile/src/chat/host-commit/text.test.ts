@@ -54,8 +54,12 @@ describe(hostCommitText, () => {
             expect(Object.values(refusals).every((words) => words !== ""), locale).toBe(true);
         }
 
-        expect(refusalTextOf("en").busy).toBe("Your computer is busy. Try again in a moment.");
+        expect(refusalTextOf("en").offline).toBe("Your computer is offline. Open Neore on it and try again.");
         expect(refusalTextOf("de").running).toBe("Der Agent arbeitet noch an der letzten Nachricht.");
+        // A commit is not a send: its busy, move and rate-limit words say so.
+        expect(refusalTextOf("en").busy).toContain("A commit of this chat is already open");
+        expect(refusalTextOf("en").moving).toContain("commit");
+        expect(refusalTextOf("en").rate_limited).toContain("commits");
         expect(refusalTextOf("en").unpaired).toBe("That computer is no longer paired.");
     });
 

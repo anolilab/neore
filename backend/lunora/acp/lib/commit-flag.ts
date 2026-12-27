@@ -11,3 +11,12 @@ export const readDirectCommitFlag = async (flags: Pick<LunoraFlags, "boolean">, 
         return false;
     }
 };
+
+/** What the action answers: the flag for the signed-in caller, from `ctx.flags`, the caller's id taken from the session and never from an argument. */
+export const answerDirectCommitFlag = async ({
+    ctx,
+}: {
+    ctx: { flags: Pick<LunoraFlags, "boolean">; user: { userId: string } };
+}): Promise<{ enabled: boolean }> => {
+    return { enabled: await readDirectCommitFlag(ctx.flags, ctx.user.userId) };
+};

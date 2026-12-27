@@ -30,7 +30,7 @@ const { default: flagsDefinition } = await import("../flags");
 const { default: schema } = await import("../schema");
 const { createPostHogFlagProvider } = await import("../lib/posthog-flag-provider");
 const { getDirectCommitFlag } = await import("./commit-flag");
-const { DIRECT_COMMIT_FLAG, readDirectCommitFlag } = await import("./lib/commit-flag");
+const { answerDirectCommitFlag, DIRECT_COMMIT_FLAG, readDirectCommitFlag } = await import("./lib/commit-flag");
 
 /** A PostHog that has the flag on for the people in `on` only, and records what it was asked. */
 const posthog = (on: ReadonlySet<string>, status = 200) => {
@@ -111,5 +111,31 @@ describe("getDirectCommitFlag", () => {
 
     it("answers the fixed shape for a signed-in caller (the harness has no `ctx.flags`, so this is the fail-closed path, not a flag read)", async () => {
         expect(await harness.withIdentity({ userId: "alice" } as never).action(getDirectCommitFlag as never, {} as never)).toStrictEqual({ enabled: false });
+    });
+});
+
+describe("answerDirectCommitFlag", () => {
+    it("asks the flag for the id of the signed-in caller, with that id as the targeting key, and answers only `enabled`", async () => {
+        const asked: { key: string; targetingKey: unknown }[] = [];
+        const flags = {
+            boolean: async (key: string, _fallback: boolean, context?: { targetingKey?: unknown }) => {
+                asked.push({ key, targetingKey: context?.targetingKey });
+
+                return true;
+            },
+        };
+
+        expect(await answerDirectCommitFlag({ ctx: { flags: flags as never, user: { userId: "alice" } } })).toStrictEqual({ enabled: true });
+        expect(asked).toStrictEqual([{ key: DIRECT_COMMIT_FLAG, targetingKey: "alice" }]);
+    });
+
+    it("answers false when the read throws", async () => {
+        const flags = {
+            boolean: async () => {
+                throw new Error("down");
+            },
+        };
+
+        expect(await answerDirectCommitFlag({ ctx: { flags: flags as never, user: { userId: "alice" } } })).toStrictEqual({ enabled: false });
     });
 });

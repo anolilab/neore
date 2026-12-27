@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { canStartAgain, noPullRequestOf, pullRequestErrorOf, signInTextOf, statusOf } from "./status-text";
+import { canStartAgain, noPullRequestOf, pullRequestErrorOf, signInTextOf, spokenOf, statusOf, stopProblemText } from "./status-text";
 
 describe(statusOf, () => {
     it("says nothing before a commit was asked for", () => {
@@ -85,5 +85,32 @@ describe(noPullRequestOf, () => {
 
         expect(noPullRequestOf({ ...commit, connectHost: "github.com" }, "en")).toBe("Connect github.com in Settings to open the pull request. The branch is pushed.");
         expect(noPullRequestOf(commit, "en")).toBe("This host's pull requests cannot be opened from here. The branch is pushed.");
+    });
+});
+
+describe(stopProblemText, () => {
+    it("tells a refused stop apart from a lost connection", () => {
+        expect(stopProblemText("unreachable", "en")).toBe("Could not reach the server. Try again.");
+        expect(stopProblemText("refused", "en")).toContain("A stop may already be on its way");
+    });
+});
+
+describe(spokenOf, () => {
+    const made = { commit: { branch: "feat/x", canOpenPullRequest: true, repository: "r", sha: "0123456789abcdef" }, kind: "done" } as const;
+
+    it("says nothing before a commit was asked for", () => {
+        expect(spokenOf({ pullRequest: { kind: "idle" }, state: { kind: "idle" }, stopProblem: undefined }, "en")).toBe("");
+    });
+
+    it("says the commit's state, and the pull request's once there is one, newest first", () => {
+        expect(spokenOf({ pullRequest: { kind: "idle" }, state: made, stopProblem: undefined }, "en")).toBe("Pushed feat/x as 01234567.");
+        expect(spokenOf({ pullRequest: { kind: "opening" }, state: made, stopProblem: undefined }, "en")).toBe("Opening the pull request…");
+        expect(spokenOf({ pullRequest: { kind: "opened", url: "https://x.test/1" }, state: made, stopProblem: undefined }, "en")).toBe("The pull request was opened.");
+        expect(spokenOf({ pullRequest: { kind: "error", message: "" }, state: made, stopProblem: undefined }, "en")).toBe("The pull request could not be opened.");
+    });
+
+    it("says a stop that was not sent only while the commit runs", () => {
+        expect(spokenOf({ pullRequest: { kind: "idle" }, state: { callId: "c1", kind: "running" }, stopProblem: "unreachable" }, "en")).toBe("Could not reach the server. Try again.");
+        expect(spokenOf({ pullRequest: { kind: "idle" }, state: made, stopProblem: "unreachable" }, "en")).toBe("Pushed feat/x as 01234567.");
     });
 });

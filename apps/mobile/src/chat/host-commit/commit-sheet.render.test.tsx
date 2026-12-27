@@ -17,13 +17,26 @@ import { EMPTY_DRAFT } from "./draft";
 import type { FilesState } from "./use-changed-files";
 import type { HostCommit } from "./use-host-commit";
 
-const { openLink } = vi.hoisted(() => {
-    return { openLink: vi.fn<(url: string) => Promise<"failed" | "opened">>() };
+const { announce, openLink, platform } = vi.hoisted(() => {
+    return { announce: vi.fn<(message: string) => void>(), openLink: vi.fn<(url: string) => Promise<"failed" | "opened">>(), platform: { os: "ios" } };
 });
 
 // eslint-disable-next-line no-restricted-syntax -- react-native cannot load in Node
 vi.mock(import("react-native"), () => ({
+    AccessibilityInfo: { announceForAccessibility: announce },
     Modal: ({ children }: { children: ReactNode }) => <div data-testid="modal">{children}</div>,
+    Platform: {
+        get OS() {
+            return platform.os;
+        },
+        select: (choices: { default: string; ios: string }) => {
+            if (platform.os === "ios") {
+                return choices.ios;
+            }
+
+            return choices.default;
+        },
+    },
     Pressable: ({
         accessibilityRole,
         accessibilityState,
@@ -42,7 +55,11 @@ vi.mock(import("react-native"), () => ({
         </button>
     ),
     ScrollView: ({ children }: { children: ReactNode }) => <div>{children}</div>,
-    Text: ({ accessibilityRole, children }: { accessibilityRole?: string; children?: ReactNode }) => <span data-role={accessibilityRole}>{children}</span>,
+    Text: ({ accessibilityRole, children, importantForAccessibility }: { accessibilityRole?: string; children?: ReactNode; importantForAccessibility?: string }) => (
+        <span data-important={importantForAccessibility} data-role={accessibilityRole}>
+            {children}
+        </span>
+    ),
     TextInput: ({
         accessibilityHint,
         accessibilityLabel,
@@ -74,6 +91,8 @@ vi.mock(import("react-native"), () => ({
 vi.mock(import("@/computers/sign-in/open-link"), () => ({ openSignInLink: openLink }) as never);
 
 const DONE: HostCommitState = { commit: { branch: "feat/x", canOpenPullRequest: true, repository: "https://github.com/a/b", sha: "0123456789abcdef" }, kind: "done" };
+const IDLE_PULL_REQUEST: PullRequestState = { kind: "idle" };
+const IDLE_STATE: HostCommitState = { kind: "idle" };
 const READY: FilesState = { kind: "ready", olderUnread: false, paths: ["src/a.ts", "src/b.ts"] };
 
 describe(CommitSheet, () => {
@@ -85,6 +104,7 @@ describe(CommitSheet, () => {
     const onClose = vi.fn<() => void>();
     const onReread = vi.fn<() => void>();
     const typedDraft = vi.fn<(draft: CommitDraft) => void>();
+    let renders = 0;
 
     const text = () => mounted.container.textContent ?? "";
     const button = (label: string): HTMLButtonElement => {
@@ -112,41 +132,44 @@ describe(CommitSheet, () => {
         });
     };
 
-    const render = (
-        { canWrite = true, draft = EMPTY_DRAFT, files = READY, pullRequest = { kind: "idle" }, state = { kind: "idle" }, stopFailed = false }: {
-            canWrite?: boolean;
-            draft?: CommitDraft;
-            files?: FilesState;
-            pullRequest?: PullRequestState;
-            state?: HostCommitState;
-            stopFailed?: boolean;
-        } = {},
-    ) => {
-        const Harness = () => {
-            const [typed, setTyped] = useState(draft);
+    interface Shown {
+        canWrite?: boolean;
+        draft?: CommitDraft;
+        files?: FilesState;
+        pullRequest?: PullRequestState;
+        state?: HostCommitState;
+        stopProblem?: "refused" | "unreachable";
+    }
 
-            return createElement(CommitSheet, {
-                canWrite,
-                commit: { cancel, open, pullRequest, reset, start, state, stopFailed },
-                draft: typed,
-                files,
-                onClose,
-                onDraft: (next: CommitDraft) => {
-                    typedDraft(next);
-                    setTyped(next);
-                },
-                onReread,
-            });
-        };
+    const Harness = ({ canWrite = true, draft = EMPTY_DRAFT, files = READY, pullRequest = IDLE_PULL_REQUEST, state = IDLE_STATE, stopProblem }: Shown) => {
+        const [typed, setTyped] = useState(draft);
 
+        return createElement(CommitSheet, {
+            canWrite,
+            commit: { cancel, open, pullRequest, reset, start, state, stopProblem },
+            draft: typed,
+            files,
+            onClose,
+            onDraft: (next: CommitDraft) => {
+                typedDraft(next);
+                setTyped(next);
+            },
+            onReread,
+        });
+    };
+
+    /** Each render starts a fresh sheet, unless `isKept`: then the sheet that is on screen is updated, as the screen does. */
+    const render = (shown: Shown = {}, isKept = false) => {
+        renders += 1;
         act(() => {
-            mounted.root.render(createElement(Harness));
+            mounted.root.render(createElement(Harness, { ...shown, key: isKept ? "kept" : `render-${String(renders)}` }));
         });
     };
 
     beforeEach(() => {
         Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
         vi.clearAllMocks();
+        platform.os = "ios";
         openLink.mockResolvedValue("opened");
         mounted.container = document.createElement("div");
         mounted.root = createRoot(mounted.container);
@@ -248,10 +271,15 @@ describe(CommitSheet, () => {
         expect(cancel).toHaveBeenCalledTimes(1);
     });
 
-    it("says when the stop could not be sent, and leaves Stop off while offline", () => {
-        render({ state: { callId: "c1", kind: "running" }, stopFailed: true });
+    it("says when the stop could not be sent, and not as a lost connection when the server refused it, and leaves Stop off while offline", () => {
+        render({ state: { callId: "c1", kind: "running" }, stopProblem: "unreachable" });
 
         expect(text()).toContain("Could not reach the server. Try again.");
+
+        render({ state: { callId: "c1", kind: "running" }, stopProblem: "refused" });
+
+        expect(text()).toContain("The computer was not asked to stop.");
+        expect(text()).not.toContain("Could not reach the server.");
 
         render({ canWrite: false, state: { callId: "c1", kind: "running" } });
 
@@ -388,6 +416,81 @@ describe(CommitSheet, () => {
         expect(field("Description of the pull request")).not.toBeNull();
         expect([...mounted.container.querySelectorAll("[data-role=header]")].map((node) => node.textContent)).toContain("Commit and open a pull request");
         expect(mounted.container.querySelector("[data-live=polite]")).not.toBeNull();
+    });
+
+    it("keeps a field's label out of what a screen reader reads, since the field carries it, and makes only the sheet's title a header", () => {
+        render();
+
+        const labels = [...mounted.container.querySelectorAll("span")].filter((node) => node.textContent === "Commit message");
+
+        expect(labels).toHaveLength(1);
+        expect(labels[0]?.dataset.important).toBe("no-hide-descendants");
+        expect(labels[0]?.dataset.role).toBeUndefined();
+        expect([...mounted.container.querySelectorAll("[data-role=header]")].map((node) => node.textContent)).toStrictEqual(["Commit and open a pull request"]);
+    });
+
+    describe("what VoiceOver hears, since iOS ignores live regions", () => {
+        it("announces each change of the commit's state once, and the pull request after it", () => {
+            render({ state: { callId: "c1", kind: "running" } }, true);
+
+            expect(announce).toHaveBeenLastCalledWith("Committing and pushing…");
+
+            render({ state: { callId: "c1", kind: "running" } }, true);
+
+            expect(announce).toHaveBeenCalledTimes(1);
+
+            render({ state: DONE }, true);
+
+            expect(announce).toHaveBeenLastCalledWith("Pushed feat/x as 01234567.");
+
+            render({ pullRequest: { kind: "opening" }, state: DONE }, true);
+
+            expect(announce).toHaveBeenLastCalledWith("Opening the pull request…");
+
+            render({ pullRequest: { kind: "opened", url: "https://github.com/a/b/pull/7" }, state: DONE }, true);
+
+            expect(announce).toHaveBeenLastCalledWith("The pull request was opened.");
+            expect(announce).toHaveBeenCalledTimes(4);
+        });
+
+        it("announces a failure with the computer's own phrase, a refusal, and a pull request that could not be opened", () => {
+            render({ state: { kind: "failed", reason: "Git is not installed on this computer." } });
+
+            expect(announce).toHaveBeenLastCalledWith("Git is not installed on this computer.");
+
+            render({ state: { kind: "refused", reason: "running" } });
+
+            expect(announce).toHaveBeenLastCalledWith("The agent is still working on the last message.");
+
+            render({ pullRequest: { kind: "error", message: "", rateLimited: true }, state: DONE });
+
+            expect(announce).toHaveBeenLastCalledWith("Too many pull requests were opened lately. The branch is pushed; try again in a while.");
+        });
+
+        it("announces a stop that was not sent", () => {
+            render({ state: { callId: "c1", kind: "running" }, stopProblem: "refused" });
+
+            expect(announce).toHaveBeenLastCalledWith("The computer was not asked to stop. A stop may already be on its way: wait for the computer's answer.");
+        });
+
+        it("announces files that could not be read, and says nothing while they are read or listed", () => {
+            render({ files: { kind: "reading" } });
+            render();
+
+            expect(announce).not.toHaveBeenCalled();
+
+            render({ files: { kind: "failed" } });
+
+            expect(announce).toHaveBeenLastCalledWith("Could not read the files this chat changed.");
+        });
+
+        it("says nothing aloud on Android, whose live regions read it already", () => {
+            platform.os = "android";
+            render({ state: DONE });
+
+            expect(announce).not.toHaveBeenCalled();
+            expect(mounted.container.querySelector("[data-live=polite]")).not.toBeNull();
+        });
     });
 
     it("closes", () => {
