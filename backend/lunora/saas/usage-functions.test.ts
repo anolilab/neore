@@ -44,7 +44,7 @@ vi.mock("../lib/rate-limiter", async (importOriginal) => {
     return { ...(await importOriginal<typeof import("../lib/rate-limiter")>()), rateLimitGuard: async () => undefined };
 });
 
-const { createMyNotificationRule, deleteMyNotificationRule, getMyUsage, listMyNotificationRules } = await import("./usage-functions");
+const { createMyNotificationRule, deleteMyNotificationRule, getMyUsage, getMyUsageByDay, listMyNotificationRules } = await import("./usage-functions");
 
 const CALLER = "user-caller";
 const STRANGER = "user-stranger";
@@ -83,6 +83,7 @@ beforeEach(() => {
 
     session.current = sessionOf();
     gateway.getUserUsageFromGateway.mockResolvedValue({
+        byDayModel: [],
         byModel: {},
         dailyBreakdown: [],
         period: "30d",
@@ -123,7 +124,7 @@ describe("getMyUsage", () => {
     it("returns what the gateway answered", async () => {
         const usage = {
             byModel: { m: { cost: 1, requests: 1, tokens: 2 } },
-            dailyBreakdown: [],
+            dailyBreakdown: [{ completionTokens: 1, costMicrodollars: 5, date: "2026-12-01", promptTokens: 1, requestCount: 1 }],
             period: "7d",
             totalCompletionTokens: 1,
             totalCostMicrodollars: 5,
@@ -131,9 +132,40 @@ describe("getMyUsage", () => {
             totalRequests: 1,
         };
 
-        gateway.getUserUsageFromGateway.mockResolvedValue(usage);
+        gateway.getUserUsageFromGateway.mockResolvedValue({ ...usage, byDayModel: [dayModel()] });
 
         await expect(call(getMyUsage, { days: 7 })).resolves.toEqual(usage);
+    });
+});
+
+const dayModel = (overrides: object = {}) => {
+    return { completionTokens: 1, costMicrodollars: 5, date: "2026-12-01", modelId: "m", promptTokens: 1, requestCount: 1, ...overrides };
+};
+
+describe("getMyUsageByDay", () => {
+    it("reads the caller's usage and ignores any user id in the arguments", async () => {
+        await call(getMyUsageByDay, { days: 7, userId: STRANGER });
+
+        expect(gateway.getUserUsageFromGateway).toHaveBeenCalledExactlyOnceWith(expect.anything(), CALLER, 7);
+    });
+
+    it.each([
+        [undefined, 30],
+        [0, 1],
+        [90, 90],
+        [91, 90],
+        [7.9, 7],
+    ])("clamps %s days to %d", async (days, expected) => {
+        await expect(call(getMyUsageByDay, { days })).resolves.toMatchObject({ days: expected });
+        expect(gateway.getUserUsageFromGateway.mock.calls[0]?.[2]).toBe(expected);
+    });
+
+    it("returns the rows per day and model that the gateway answered", async () => {
+        const rows = [dayModel(), dayModel({ costMicrodollars: 7, modelId: "n" })];
+
+        gateway.getUserUsageFromGateway.mockResolvedValue({ byDayModel: rows, byModel: {} });
+
+        await expect(call(getMyUsageByDay, { days: 7 })).resolves.toEqual({ days: 7, rows });
     });
 });
 

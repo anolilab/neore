@@ -26,6 +26,44 @@ export interface UsageSummary {
     totalRequests: number;
 }
 
+/** One person's usage on one UTC day with one model. */
+export interface DayModelUsage {
+    completionTokens: number;
+    costMicrodollars: number;
+    date: string;
+    modelId: string;
+    promptTokens: number;
+    requestCount: number;
+}
+
+/** What `GET /v1/usage` adds to the summary: the same window, per day and per model. */
+export interface UsageByDay {
+    /** Per day and model, oldest first. */
+    byDayModel: DayModelUsage[];
+    /** The same figures per day, over all models, oldest first. Days without calls are left out. */
+    dailyBreakdown: { completionTokens: number; costMicrodollars: number; date: string; promptTokens: number; requestCount: number }[];
+}
+
+/** Sums per-day-and-model rows into per-day rows. */
+export const sumByDay = (rows: DayModelUsage[]): UsageByDay["dailyBreakdown"] => {
+    const days = new Map<string, UsageByDay["dailyBreakdown"][number]>();
+
+    for (const row of rows) {
+        const day = days.get(row.date) ?? { completionTokens: 0, costMicrodollars: 0, date: row.date, promptTokens: 0, requestCount: 0 };
+
+        day.completionTokens += row.completionTokens;
+        day.costMicrodollars += row.costMicrodollars;
+        day.promptTokens += row.promptTokens;
+        day.requestCount += row.requestCount;
+        days.set(row.date, day);
+    }
+
+    return days
+        .values()
+        .toArray()
+        .toSorted((a, b) => a.date.localeCompare(b.date));
+};
+
 export class UsageAggregator {
     private db: D1Database;
 
@@ -85,6 +123,48 @@ export class UsageAggregator {
             totalPromptTokens,
             totalRequests,
         };
+    }
+
+    /**
+     * Usage per UTC day and model over the same window as `getUserUsage`, so the two add up to the
+     * same totals.
+     *
+     * Read from `usage_log` alone. It keeps every call of the last 90 days (`cleanupOldUsageLogs`),
+     * which is the longest window anyone can ask for, so no day in range is ever missing. `usage_daily`
+     * is not used: the 00:05 cron rolls up the day that has just begun, so a row holds that day's
+     * first minutes only. Adding it to `usage_log` would count a day twice, and standing in for it
+     * would leave most of the day out.
+     */
+    async getUserDailyUsage(userId: string, days: number = 30): Promise<DayModelUsage[]> {
+        const since = sqliteTime(Date.now() - days * 86_400_000);
+
+        const result = await this.db
+            .prepare(
+                `SELECT
+                    DATE(created_at) as day,
+                    model_id,
+                    COUNT(*) as request_count,
+                    SUM(prompt_tokens) as total_prompt,
+                    SUM(completion_tokens) as total_completion,
+                    SUM(cost_microdollars) as total_cost
+                 FROM usage_log
+                 WHERE user_id = ? AND created_at >= ?
+                 GROUP BY day, model_id
+                 ORDER BY day, model_id`,
+            )
+            .bind(userId, since)
+            .all();
+
+        return (result.results ?? []).map((row) => {
+            return {
+                completionTokens: row["total_completion"] as number,
+                costMicrodollars: row["total_cost"] as number,
+                date: row["day"] as string,
+                modelId: row["model_id"] as string,
+                promptTokens: row["total_prompt"] as number,
+                requestCount: row["request_count"] as number,
+            };
+        });
     }
 
     /**
