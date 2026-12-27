@@ -65,6 +65,7 @@ const { hostMcpHttpAction } = await import("./mcp-proxy");
 const { createHostStream } = await import("../chat/streaming/persistent/host");
 const { resetFloodGuard, resetOwnerCache } = await import("./http");
 const { NEORE_TOOLS_KEY } = await import("./lib/own-tools-key");
+const { WORDS_MARK_VERSION } = await import("../agent/others-words");
 
 const MODULES = {
     acp_connected_servers: connectedServers,
@@ -365,8 +366,9 @@ describe("which chats an agent reads", () => {
 
         expect(output(read)).toMatchObject({
             id: mine,
+            messages: [{ role: "user", text: "What is the deploy key called?" }],
             more: false,
-            prompts: [{ text: "What is the deploy key called?" }],
+            replies: false,
             title: "What is the deploy key called?",
         });
         expect(JSON.stringify(read)).not.toContain("DEPLOY_TOKEN");
@@ -401,7 +403,82 @@ describe("which chats an agent reads", () => {
 
         const read = output(await call(device, "read_chat", { chatId: mine }));
 
-        expect((read.prompts as Row[]).map((prompt) => prompt.text)).toEqual(["My question", "My next question"]);
+        expect((read.messages as Row[]).map((message) => message.text)).toEqual(["My question", "My next question"]);
+    });
+
+    describe("replies", () => {
+        const stamped = { wordsMarkVersion: WORDS_MARK_VERSION };
+
+        const texts = async (device: Paired, chatId: string): Promise<{ replies: unknown; texts: unknown[] }> => {
+            const read = output(await call(device, "read_chat", { chatId }));
+
+            return { replies: read.replies, texts: (read.messages as Row[]).map((message) => [message.role, message.text]) };
+        };
+
+        it("are read, in order, from a chat the owner started and nobody else's words ever reached, without reasoning, tools or files", async () => {
+            const { device } = await ready();
+            const mine = await opened({ ...stamped, title: "Mine" }, "What is the deploy key called?");
+
+            await say(mine, 0, "assistant", "It is DEPLOY_TOKEN.", state.owner, {
+                message: {
+                    content: [
+                        { text: "hidden thinking", type: "reasoning" },
+                        { text: "It is DEPLOY_TOKEN.", type: "text" },
+                        { input: {}, toolCallId: "c1", toolName: "webSearch", type: "tool-call" },
+                    ],
+                    role: "assistant",
+                },
+            });
+            await say(mine, 0, "assistant", "a tool's output", state.owner, { stepOrder: 2, tool: true });
+            await say(mine, 1, "user", "And where is it kept?");
+            await say(mine, 1, "assistant", "In the vault.");
+
+            expect(await texts(device, mine)).toEqual({
+                replies: true,
+                texts: [
+                    ["user", "What is the deploy key called?"],
+                    ["assistant", "It is DEPLOY_TOKEN."],
+                    ["user", "And where is it kept?"],
+                    ["assistant", "In the vault."],
+                ],
+            });
+        });
+
+        it("are never read from a chat created before the mark, or under an older mark version", async () => {
+            const { device } = await ready();
+
+            for (const fields of [{}, { wordsMarkVersion: WORDS_MARK_VERSION - 1 }]) {
+                const old = await opened({ ...fields, title: "Old" }, "My question");
+
+                await say(old, 0, "assistant", "SECRET_REPLY");
+
+                expect(await texts(device, old)).toEqual({ replies: false, texts: [["user", "My question"]] });
+            }
+        });
+
+        it("stop for good once someone else's words reached the chat, even after those words are gone", async () => {
+            const { device } = await ready();
+            const mine = await opened({ ...stamped, title: "Mine" }, "My question");
+
+            await say(mine, 0, "assistant", "SECRET_REPLY");
+
+            const theirs = await say(mine, 1, "user", "A teammate's words", state.other);
+
+            await run(async (ctx) => await ctx.db.delete("messages", theirs as never));
+
+            expect(await texts(device, mine)).toEqual({ replies: false, texts: [["user", "My question"]] });
+        });
+
+        it("stop for good once the chat was shared, also after the share ended", async () => {
+            const { device } = await ready();
+            const mine = await opened({ ...stamped, title: "Mine" }, "My question");
+
+            await say(mine, 0, "assistant", "SECRET_REPLY");
+            await run(async (ctx) => await ctx.db.patch("threads", mine as never, { isPublic: true, publicAccessToken: "t" }));
+            await run(async (ctx) => await ctx.db.patch("threads", mine as never, { isPublic: false, publicAccessToken: null }));
+
+            expect(await texts(device, mine)).toEqual({ replies: false, texts: [["user", "My question"]] });
+        });
     });
 
     it("names a chat by the owner's first prompt, never by a stored title someone else may have set", async () => {
