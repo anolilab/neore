@@ -26,6 +26,7 @@ import {
     vLastRestore,
     vHandoffReason,
     vHandoffState,
+    vLimitContinue,
     vMoveMarker,
     vPreviewShare,
     vStartFailure,
@@ -416,6 +417,9 @@ export const schema = defineSchema({
         importedTurns: v.optional(v.number()),
         importState: v.optional(v.union(v.literal("importing"), v.literal("done"))),
         lastEventAt: v.optional(v.number()),
+        // The owner asked for this chat to continue when its usage limit resets (`acp/usage-limit-continue.ts`). Removed by the job,
+        // a cancel, the next turn and a switch.
+        limitContinue: v.optional(vLimitContinue),
         // A move of the chat into a worktree of its own is under way, or ended without a switch (`acp/lib/move-marker.ts`). Written on the newest session in
         // the transaction that queues the `acp_move`; the switch itself ends this row, so the marker goes with it. Only the owner's chat has one.
         move: v.optional(vMoveMarker),

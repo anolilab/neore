@@ -8324,6 +8324,7 @@ msgstr "Kanada"
 #: src/features/chat/thread/generation-model-menu.tsx
 #: src/features/chat/thread/review-secrets-dialog.tsx
 #: src/features/chat/thread/sent-secret-card.tsx
+#: src/features/chat/thread/usage-limit-offer.tsx
 #: src/features/coding-agents/components/coding-agent-run-view.tsx
 #: src/features/coding-agents/components/setup-fix-dialog.tsx
 #: src/features/develop/components/comment-composer.tsx
@@ -11482,6 +11483,10 @@ msgstr "Kontynuuj w tym samym czacie"
 #: src/features/organization-security/components/access-refused-screen.tsx
 msgid "Continue to sign-in"
 msgstr "Przejdź do logowania"
+
+#: src/features/chat/thread/usage-limit-offer.tsx
+msgid "Continue when the limit resets"
+msgstr "Kontynuuj po zresetowaniu limitu"
 
 #: src/features/chat/host/host-composer.tsx
 msgid "Continue where you left off."
@@ -43625,6 +43630,7 @@ msgid "That did not work with this email address. If you already have an account
 msgstr "Nie udało się to z tym adresem e-mail. Jeśli masz już konto, zaloguj się lub zresetuj hasło."
 
 #: src/features/chat/guest-links/guest-link-panel.tsx
+#: src/features/chat/thread/usage-limit-offer.tsx
 msgid "That did not work. Please try again."
 msgstr "Nie udało się. Spróbuj ponownie."
 
@@ -46639,6 +46645,22 @@ msgstr "Nie udało się przenieść tego czatu; zostaje w folderze projektu. Utw
 msgid "This chat did more work than is counted here."
 msgstr "Ten czat wykonał więcej pracy, niż tu policzono."
 
+#: src/features/chat/thread/usage-limit-offer.tsx
+msgid "This chat did not continue by itself: the agent was already working."
+msgstr "Ten czat nie został wznowiony samoczynnie: agent już pracował."
+
+#: src/features/chat/thread/usage-limit-offer.tsx
+msgid "This chat did not continue by itself: the agent's session had ended."
+msgstr "Ten czat nie został wznowiony samoczynnie: sesja agenta się zakończyła."
+
+#: src/features/chat/thread/usage-limit-offer.tsx
+msgid "This chat did not continue by itself: the computer was not reachable."
+msgstr "Ten czat nie został wznowiony samoczynnie: komputer był nieosiągalny."
+
+#: src/features/chat/thread/usage-limit-offer.tsx
+msgid "This chat did not continue by itself."
+msgstr "Ten czat nie został wznowiony samoczynnie."
+
 #: src/features/chat/handoff/handoff-dialog.tsx
 msgid "This chat goes on with an agent on another computer of yours, in a git worktree of its own with the work you have in progress."
 msgstr "Ten czat będzie kontynuowany z agentem na innym Twoim komputerze, we własnym worktree git z rozpoczętą przez Ciebie pracą."
@@ -46765,6 +46787,10 @@ msgstr "Nie znaleziono tego czatu."
 #: src/features/chat/handoff/handoff-copy.ts
 msgid "This chat went on with another agent before its files were fetched."
 msgstr "Ten czat był kontynuowany z innym agentem, zanim pobrano jego pliki."
+
+#: src/features/chat/thread/usage-limit-offer.tsx
+msgid "This chat will continue by itself at {continueTime}."
+msgstr "Ten czat zostanie wznowiony samoczynnie: {continueTime}."
 
 #: src/features/chat/host/host-worktree.tsx
 msgid "This chat works in its own worktree"

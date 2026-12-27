@@ -3,7 +3,8 @@
 /**
  * What the thread offers after its coding agent stopped on its account's usage limit (`acp.usage_limit_offer`): a switch to
  * another offered agent or to a cloud model, and then running the stopped prompt again. Both are the person's own clicks:
- * the target bills a different account, so nothing here switches or sends by itself. A switch is the ordinary one
+ * the target bills a different account, so nothing here switches by itself. The one thing sent later is what the person asks
+ * for with "Continue when the limit resets": the same prompt, to the same agent, once (`acp.usage_limit_continue`). A switch is the ordinary one
  * (`chat.agent_switch.switchThreadAgent`), with its handoff. What is offered is read from the saved rows, so it survives a reload.
  */
 import { useLingui } from "@lingui/react/macro";
@@ -41,8 +42,27 @@ const HandoffDialog = lazy(() => import("@/features/chat/handoff/handoff-dialog"
 
 type Target = { agentKey: string; folderId: string; hostId: Id<"devices">; kind: "host" } | { kind: "model"; model: string };
 
-const OwnUsageLimitOffer: FC = () => {
+/** Why the chat did not continue by itself at the reset: the backend keeps a fixed word, worded here. */
+const ContinueFailedNote: FC<{ reason: string }> = ({ reason }) => {
     const { t } = useLingui();
+
+    if (reason === "offline") {
+        return t`This chat did not continue by itself: the computer was not reachable.`;
+    }
+
+    if (reason === "session_ended") {
+        return t`This chat did not continue by itself: the agent's session had ended.`;
+    }
+
+    if (reason === "turn_running") {
+        return t`This chat did not continue by itself: the agent was already working.`;
+    }
+
+    return t`This chat did not continue by itself.`;
+};
+
+const OwnUsageLimitOffer: FC = () => {
+    const { i18n, t } = useLingui();
     const { thread, threadId } = useChatThread();
     const crpc = useCRPC();
     const navigate = useNavigate();
@@ -53,6 +73,8 @@ const OwnUsageLimitOffer: FC = () => {
     );
     const { data: devices } = useQuery({ ...crpc.devices.functions.listDevices.queryOptions({}), enabled: offer?.kind === "switch" });
     const switching = useMutation(useLunoraActionOptions(api.chat.agent_switch.switchThreadAgent));
+    const continuing = useMutation(crpc.acp.usage_limit_continue.continueAtReset.mutationOptions());
+    const cancelling = useMutation(crpc.acp.usage_limit_continue.cancelContinueAtReset.mutationOptions());
     const models = useFeatureFlaggedModels();
     const hostRerun = offer?.kind === "rerun" && thread?.runner === "host";
     // Right after a switch the new agent is still starting, and a prompt sent then is refused.
@@ -136,6 +158,10 @@ const OwnUsageLimitOffer: FC = () => {
     };
 
     const agentName = offer.agentLabel;
+    const { autoContinue } = offer;
+    // Offered only for a reset still ahead; the backend judges it again.
+    const canContinue = autoContinue?.state === "available" && offer.resetAt !== undefined && offer.resetAt > now;
+    const continueTime = autoContinue?.state === "waiting" ? i18n.date(new Date(autoContinue.at), { dateStyle: "medium", timeStyle: "short" }) : "";
     const agents = (devices ?? [])
         .filter((device) => device.updateRequired !== true && isDeviceOnline(device.lastSeenAt, now))
         .flatMap((device) =>
@@ -190,6 +216,40 @@ const OwnUsageLimitOffer: FC = () => {
                     <DropdownMenuItem onClick={() => setPickingModel(true)}>{t`Choose a cloud model…`}</DropdownMenuItem>
                 </DropdownMenuContent>
             </DropdownMenu>
+            {canContinue && (
+                <Button
+                    className="min-h-11"
+                    disabled={continuing.isPending}
+                    onClick={() => {
+                        continuing.mutate({ threadId: threadId as Id<"threads"> }, { onError: () => showError(t`That did not work. Please try again.`) });
+                    }}
+                    type="button"
+                    variant="outline"
+                >
+                    {t`Continue when the limit resets`}
+                </Button>
+            )}
+            {autoContinue?.state === "waiting" && (
+                <div className="flex basis-full flex-wrap items-center gap-2">
+                    <p className="min-w-0 flex-1" role="status">{t`This chat will continue by itself at ${continueTime}.`}</p>
+                    <Button
+                        className="min-h-11"
+                        disabled={cancelling.isPending}
+                        onClick={() => {
+                            cancelling.mutate({ threadId: threadId as Id<"threads"> }, { onError: () => showError(t`That did not work. Please try again.`) });
+                        }}
+                        type="button"
+                        variant="ghost"
+                    >
+                        {t`Cancel`}
+                    </Button>
+                </div>
+            )}
+            {autoContinue?.state === "failed" && (
+                <p className="basis-full" role="status">
+                    <ContinueFailedNote reason={autoContinue.reason} />
+                </p>
+            )}
             {handingOff !== undefined && (
                 <Suspense fallback={null}>
                     <HandoffDialog

@@ -1,0 +1,93 @@
+/**
+ * The turn a coding agent's usage limit stopped, read off the saved rows: what the offer (`acp/usage-limit-offer.ts`) and the job
+ * that continues a chat at the reset (`acp/usage-limit-continue.ts`) both judge.
+ */
+import type { Doc, Id } from "../../_generated/dataModel";
+import type { QueryCtx } from "../../_generated/server";
+import { leafRowOf } from "../../agent/agent-switch";
+import { sameAgent } from "../../agent/agent-switch-logic";
+import { readAgentSwitch } from "../../agent/agent-switch-shape";
+import { extractText } from "../../agent/shared";
+import { messageCarriesAppWrittenText } from "../../chat/lib/attached-text";
+import { draftFromOfMarks, notTypedMarksOfMessage } from "../../lib/not-typed-text";
+import { isThreadLocked } from "../../lib/thread-lock";
+import { readUsageLimit } from "./usage-limit";
+
+/** Rows of one turn read to find its prompt: the prompt is the first of them. */
+const TURN_ROWS = 5;
+
+/** Dividers from an agent to itself looked through: a chat whose app stopped again before a message arrived has one for each time. */
+const MAX_SELF_SWITCHES = 10;
+
+type Row = Doc<"messages">;
+
+/** `leaf`, or the row before the dividers from an agent to itself that end the path; null when none is found. */
+const beforeSelfSwitches = async (ctx: QueryCtx, leaf: Row): Promise<Row | null> => {
+    let row: Row | null = leaf;
+
+    for (let looked = 0; row && looked < MAX_SELF_SWITCHES; looked += 1) {
+        const divider = readAgentSwitch(row);
+
+        if (!divider || !sameAgent(divider.from, divider.to)) {
+            return row;
+        }
+
+        const before: Id<"messages"> | null = ctx.db.normalizeId("messages", divider.startMessageId);
+
+        row = before && before !== row._id ? await ctx.db.messages.findFirst({ where: { _id: before, threadId: row.threadId } }) : null;
+    }
+
+    return null;
+};
+
+/** The chat's newest row, looked through the dividers nobody switched away with: where a stop or a switch is read. */
+export const newestTurnRow = async (ctx: QueryCtx, thread: Doc<"threads">): Promise<Row | null> => {
+    const newest = await leafRowOf(ctx, thread);
+
+    return newest ? await beforeSelfSwitches(ctx, newest) : null;
+};
+
+/** The prompt of the turn `stopped` belongs to, with what marks its text as not typed; null when the turn has none (the agent began it). */
+export const promptOfTurn = async (
+    ctx: QueryCtx,
+    stopped: Row,
+): Promise<{ draftFrom?: ReturnType<typeof draftFromOfMarks>; id: Id<"messages">; text: string } | null> => {
+    const { page } = await ctx.db.messages.findMany({
+        limit: TURN_ROWS,
+        orderBy: [{ stepOrder: "asc" }],
+        where: { order: stopped.order, threadId: stopped.threadId },
+    });
+    const prompt = page.find((row) => (row.message as { role?: string } | undefined)?.role === "user");
+    const text = prompt?.message ? extractText(prompt.message as Parameters<typeof extractText>[0]) : "";
+
+    if (!prompt || !text) {
+        return null;
+    }
+
+    const message = prompt.message as { content?: unknown; role?: unknown };
+    // A prompt the app wrote (a pull request's guide) is not typed text on its re-run either.
+    const draftFrom = draftFromOfMarks(notTypedMarksOfMessage(message)) ?? (messageCarriesAppWrittenText(message) ? ("assistantText" as const) : undefined);
+
+    return { id: prompt._id, text, ...(draftFrom !== undefined && { draftFrom }) };
+};
+
+/** One id per stopped prompt and row it is run again after, so two presses (or two runs of a job) send one turn. */
+export const rerunIdOf = (promptId: string, afterId: string): string => `rerun-${promptId}-${afterId}`;
+
+/**
+ * The reset time of the stop in `reply`, when its chat may be continued there by itself: the agent gave one, the session is open, there
+ * is a prompt to send, and the chat is neither archived nor locked (the job holds no passcode proof). Whether the time is still ahead is
+ * the caller's to judge.
+ */
+export const continuableResetAt = async (
+    ctx: QueryCtx,
+    { reply, session, thread }: { reply: Row; session: Doc<"acpSessions">; thread: Doc<"threads"> },
+): Promise<number | undefined> => {
+    const resetAt = readUsageLimit(reply.providerMetadata)?.resetAt;
+
+    if (resetAt === undefined || session.status === "ended" || thread.status === "archived" || isThreadLocked(thread)) {
+        return undefined;
+    }
+
+    return (await promptOfTurn(ctx, reply)) ? resetAt : undefined;
+};

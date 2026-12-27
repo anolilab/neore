@@ -11,6 +11,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const harness = vi.hoisted(() => {
     return {
         carries: false,
+        continued: [] as unknown[],
         offer: null as unknown,
         owner: "me",
         hostSends: [] as unknown[],
@@ -54,6 +55,18 @@ vi.mock("@/lib/lunora/crpc", () => {
         };
     };
 
+    const mutation = (name: string) => {
+        return {
+            mutationOptions: () => {
+                return {
+                    mutationFn: async (args: unknown) => {
+                        harness.continued.push([name, args]);
+                    },
+                };
+            },
+        };
+    };
+
     return {
         useCRPC: () => {
             return {
@@ -63,6 +76,7 @@ vi.mock("@/lib/lunora/crpc", () => {
                             return { deviceId: "d1", folderId: "f1", status: harness.sessionStatus };
                         }),
                     },
+                    usage_limit_continue: { cancelContinueAtReset: mutation("cancel"), continueAtReset: mutation("continue") },
                     usage_limit_offer: { getUsageLimitOffer: query("offer", () => harness.offer) },
                 },
                 devices: {
@@ -168,10 +182,66 @@ class NoResizeObserver {
 beforeEach(() => {
     // The menu positions itself with a `ResizeObserver` it constructs.
     vi.stubGlobal("ResizeObserver", NoResizeObserver);
-    Object.assign(harness, { carries: false, offer: null, owner: "me", hostSends: [], sessionStatus: "idle", runner: "host", sent: [], switched: [] });
+    Object.assign(harness, {
+        carries: false,
+        continued: [],
+        offer: null,
+        owner: "me",
+        hostSends: [],
+        sessionStatus: "idle",
+        runner: "host",
+        sent: [],
+        switched: [],
+    });
 });
 
+const stopped = (extra: object) => {
+    return { agentKey: "claude", agentLabel: "Claude Code", deviceId: "d1", folderId: "f1", kind: "switch", ...extra };
+};
+
+const CONTINUE = "Continue when the limit resets";
+
 describe("the offer after a usage limit", () => {
+    it("asks to continue only for a reset still ahead, and only on a click", async () => {
+        harness.offer = stopped({ autoContinue: { state: "available" }, resetAt: Date.now() - 1000 });
+
+        const { unmount } = show();
+
+        await screen.findByRole("button", { name: "Switch agent" });
+        expect(screen.queryByRole("button", { name: CONTINUE })).toBeNull();
+        unmount();
+
+        harness.offer = stopped({ autoContinue: { state: "available" }, resetAt: Date.now() + 60_000 });
+        show();
+        await screen.findByRole("button", { name: CONTINUE });
+        expect(harness.continued).toEqual([]);
+        await userEvent.click(screen.getByRole("button", { name: CONTINUE }));
+
+        expect(harness.continued).toEqual([["continue", { threadId: "t1" }]]);
+    });
+
+    it("says when the chat will continue, and can take that back", async () => {
+        harness.offer = stopped({ autoContinue: { at: Date.now() + 60_000, state: "waiting" }, resetAt: Date.now() });
+        show();
+
+        const status = await screen.findByRole("status");
+
+        expect(status.textContent).toBe("This chat will continue by itself at soon.");
+        await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+
+        expect(harness.continued).toEqual([["cancel", { threadId: "t1" }]]);
+    });
+
+    it("says why the chat did not continue", async () => {
+        harness.offer = stopped({ autoContinue: { reason: "offline", state: "failed" }, resetAt: Date.now() - 1000 });
+        show();
+
+        const status = await screen.findByRole("status");
+
+        expect(status.textContent).toBe("This chat did not continue by itself: the computer was not reachable.");
+        expect(screen.queryByRole("button", { name: CONTINUE })).toBeNull();
+    });
+
     it("switches only when an agent is picked, and leaves out the one that ran out", async () => {
         harness.offer = { agentKey: "claude", agentLabel: "Claude Code", deviceId: "d1", folderId: "f1", kind: "switch" };
         show();

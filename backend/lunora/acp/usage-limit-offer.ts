@@ -3,6 +3,7 @@
  * limit"). Read off the saved rows alone, so it is the same after a reload, on another device, and for a turn nobody typed:
  *
  * - `switch`: the newest reply is a usage-limit stop. The user may switch; nothing does it for them, since the target bills another account.
+ *   They may ask for the chat to continue on the same agent when its limit resets (`autoContinue`, `acp/usage-limit-continue.ts`).
  * - `rerun`: the user switched away from such a stop and has sent nothing since. The stopped turn's prompt, from its stored row,
  *   may be run again on the new agent. A switch across the runner made a new thread, whose source is its `continuation` parent.
  *
@@ -15,55 +16,35 @@ import { v } from "lunorash/server";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
 import { leafRowOf } from "../agent/agent-switch";
-import { sameAgent } from "../agent/agent-switch-logic";
 import { readAgentSwitch } from "../agent/agent-switch-shape";
-import { extractText } from "../agent/shared";
 import { requireThreadPermission, resolveThreadReadAccess } from "../agent/thread-read-access";
-import { messageCarriesAppWrittenText } from "../chat/lib/attached-text";
 import { authQuery } from "../lib/crpc";
-import { draftFromOfMarks, notTypedMarksOfMessage } from "../lib/not-typed-text";
+import type { draftFromOfMarks } from "../lib/not-typed-text";
 import { vDraftFrom } from "../lib/not-typed-text-validator";
 import { MAX_LENGTH } from "../lib/validators";
 import { isWorkerThread } from "../sub-agents/worker-thread";
 import { isHostRunThread } from "./lib/host-thread";
 import { sessionOfThread } from "./lib/sessions";
+import { continuableResetAt, newestTurnRow, promptOfTurn, rerunIdOf } from "./lib/stopped-turn";
 import { readUsageLimit } from "./lib/usage-limit";
-
-/** Rows of one turn read to find its prompt: the prompt is the first of them. */
-const TURN_ROWS = 5;
+import { vLimitContinueReason } from "./validators";
 
 type Row = Doc<"messages">;
 
+/** What the stopped chat says about continuing by itself at the reset: it can be asked for, it waits, or it sent nothing and why. */
+type AutoContinue =
+    | { at: number; state: "waiting" }
+    | { reason: NonNullable<NonNullable<Doc<"acpSessions">["limitContinue"]>["reason"]>; state: "failed" }
+    | { state: "available" };
+
 export type UsageLimitOffer =
-    | { agentKey: string; agentLabel: string; deviceId: string; folderId: string; kind: "switch"; resetAt?: number }
+    | { agentKey: string; agentLabel: string; autoContinue?: AutoContinue; deviceId: string; folderId: string; kind: "switch"; resetAt?: number }
     | { draftFrom?: ReturnType<typeof draftFromOfMarks>; id: string; kind: "rerun"; text: string };
 
 const ownThread = async (ctx: QueryCtx, threadId: Id<"threads">, userId: string): Promise<Doc<"threads"> | null> => {
     const thread = await ctx.db.threads.findFirst({ where: { _id: threadId, userId } });
 
     return thread && thread.deleted !== true ? thread : null;
-};
-
-/** Dividers from an agent to itself looked through: a chat whose app stopped again before a message arrived has one for each time. */
-const MAX_SELF_SWITCHES = 10;
-
-/** `leaf`, or the row before the dividers from an agent to itself that end the path; null when none is found. */
-const beforeSelfSwitches = async (ctx: QueryCtx, leaf: Row): Promise<Row | null> => {
-    let row: Row | null = leaf;
-
-    for (let looked = 0; row && looked < MAX_SELF_SWITCHES; looked += 1) {
-        const divider = readAgentSwitch(row);
-
-        if (!divider || !sameAgent(divider.from, divider.to)) {
-            return row;
-        }
-
-        const before: Id<"messages"> | null = ctx.db.normalizeId("messages", divider.startMessageId);
-
-        row = before && before !== row._id ? await ctx.db.messages.findFirst({ where: { _id: before, threadId: row.threadId } }) : null;
-    }
-
-    return null;
 };
 
 /** The stopped reply a divider switched away from: the row before it, or, for a new thread's first row, its source chat's newest. */
@@ -96,6 +77,16 @@ const rowSwitchedFrom = async (
     });
 };
 
+const autoContinueOf = async (ctx: QueryCtx, at: { reply: Row; session: Doc<"acpSessions">; thread: Doc<"threads"> }): Promise<AutoContinue | undefined> => {
+    const marker = at.session.limitContinue;
+
+    if (marker?.replyId === (at.reply._id as string)) {
+        return marker.reason === undefined ? { at: marker.at, state: "waiting" } : { reason: marker.reason, state: "failed" };
+    }
+
+    return (await continuableResetAt(ctx, at)) === undefined ? undefined : { state: "available" };
+};
+
 export const usageLimitOfferHandler = async (
     ctx: QueryCtx,
     args: { threadId: Id<"threads">; unlockProof?: string; userId: string },
@@ -109,8 +100,7 @@ export const usageLimitOfferHandler = async (
     // Holds a locked chat to its unlock proof before any of its text is read.
     await requireThreadPermission(ctx, thread._id, args.userId, "write", args.unlockProof);
 
-    const newest = await leafRowOf(ctx, thread);
-    const leaf = newest && (await beforeSelfSwitches(ctx, newest));
+    const leaf = await newestTurnRow(ctx, thread);
 
     if (!leaf) {
         return null;
@@ -122,16 +112,21 @@ export const usageLimitOfferHandler = async (
         const limit = isHostRunThread(thread) ? readUsageLimit(leaf.providerMetadata) : undefined;
         const session = limit ? await sessionOfThread(ctx, thread._id) : null;
 
-        return limit && session
-            ? {
-                  agentKey: session.agentKey,
-                  agentLabel: session.agentLabel,
-                  deviceId: session.deviceId as string,
-                  folderId: session.folderId,
-                  kind: "switch",
-                  ...limit,
-              }
-            : null;
+        if (!limit || !session) {
+            return null;
+        }
+
+        const autoContinue = await autoContinueOf(ctx, { reply: leaf, session, thread });
+
+        return {
+            agentKey: session.agentKey,
+            agentLabel: session.agentLabel,
+            deviceId: session.deviceId as string,
+            folderId: session.folderId,
+            kind: "switch",
+            ...limit,
+            ...(autoContinue && { autoContinue }),
+        };
     }
 
     const stopped = await rowSwitchedFrom(ctx, leaf, divider.startMessageId, args);
@@ -140,24 +135,16 @@ export const usageLimitOfferHandler = async (
         return null;
     }
 
-    const { page } = await ctx.db.messages.findMany({
-        limit: TURN_ROWS,
-        orderBy: [{ stepOrder: "asc" }],
-        where: { order: stopped.order, threadId: stopped.threadId },
-    });
-    const prompt = page.find((row) => (row.message as { role?: string } | undefined)?.role === "user");
-    const text = prompt?.message ? extractText(prompt.message as Parameters<typeof extractText>[0]) : "";
+    const prompt = await promptOfTurn(ctx, stopped);
 
-    if (!prompt || !text) {
+    if (!prompt) {
         return null;
     }
 
-    const message = prompt.message as { content?: unknown; role?: unknown };
-    // A prompt the app wrote (a pull request's guide) is not typed text on its re-run either.
-    const draftFrom = draftFromOfMarks(notTypedMarksOfMessage(message)) ?? (messageCarriesAppWrittenText(message) ? ("assistantText" as const) : undefined);
+    const { draftFrom, id, text } = prompt;
 
     // One id per stop and switch, so two tabs pressing it send one turn.
-    return { id: `rerun-${prompt._id}-${leaf._id}`, kind: "rerun", text, ...(draftFrom !== undefined && { draftFrom }) };
+    return { id: rerunIdOf(id, leaf._id), kind: "rerun", text, ...(draftFrom !== undefined && { draftFrom }) };
 };
 
 const vOffer = v.union(
@@ -165,6 +152,13 @@ const vOffer = v.union(
     v.object({
         agentKey: v.string(),
         agentLabel: v.string(),
+        autoContinue: v.optional(
+            v.union(
+                v.object({ state: v.literal("available") }),
+                v.object({ at: v.number(), state: v.literal("waiting") }),
+                v.object({ reason: vLimitContinueReason, state: v.literal("failed") }),
+            ),
+        ),
         deviceId: v.string(),
         folderId: v.string(),
         kind: v.literal("switch"),

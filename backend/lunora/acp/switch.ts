@@ -73,6 +73,7 @@ import { HOST_HANDOFF_MAX_BYTES, pendingHandoffOf } from "./lib/pending-handoff"
 import { isLastPromptUnreceived } from "./lib/unreceived-prompt";
 import { savedSessionFor } from "./lib/reattach";
 import { STOPPED_NOTICES } from "./lib/stopped-notice";
+import { cancelLimitContinue } from "./lib/limit-continue";
 import { endSessionRow, sessionOfThread } from "./lib/sessions";
 import type { AcpCallResult } from "../devices/lib/acp-call";
 import { offerOf, startFailureMessage, webSessionId } from "./lib/start";
@@ -746,6 +747,9 @@ const startOn = async (
 /** Writes a switch whose checks were all made: the session row and its signed start, the divider, and the thread's agent. Exported for the callers that make their own checks. */
 export const writeSwitch = async (ctx: MutationCtx, args: WriteArgs): Promise<SwitchResult> => {
     const { current, handoff, leaf, native, now, taintedBy, target, thread, to, userId } = args;
+
+    // The chat goes on with another agent: it is not continued by itself on the one it left, not even where that thread stays as it was.
+    await cancelLimitContinue(ctx, current.session);
 
     // Host to host: the thread and its runner stay; the session it ran in ends and the next one opens in it.
     if (target.kind === "host" && isHostRunThread(thread)) {
