@@ -125,8 +125,11 @@ export const FilesViewedKeptInNeore: Story = {
 };
 
 /** The line's own element, which starts with its sign: its code is split into coloured pieces, and its row has the same text. */
-const isAddedLine = (_text: string, element: Element | null): boolean =>
-    element?.textContent === "+    const hit = cache.get(key);" && element.firstChild?.nodeType === Node.TEXT_NODE;
+const isLine =
+    (line: string) =>
+    (_text: string, element: Element | null): boolean =>
+        element?.textContent === line && element.firstChild?.nodeType === Node.TEXT_NODE;
+const isAddedLine = isLine("+    const hit = cache.get(key);");
 
 export const FilesDiffOpen: Story = {
     args: { levels: LEVELS, url: at("files") },
@@ -272,6 +275,51 @@ export const FilesDiffWrapped: Story = {
 
         // The menu fades in.
         await waitFor(() => expect(hide).toBeVisible(), PAGE_WAIT);
+    },
+};
+
+/**
+ * The old file beside the new one, in line however the lines wrap, with a comment under its row. A selection takes one side. A phone has no
+ * room for two and shows one column.
+ */
+export const FilesSideBySide: Story = {
+    args: { levels: LEVELS, url: at("files") },
+    beforeEach: () => {
+        useDiffViewStore.setState({ sideBySide: true });
+
+        return () => {
+            useDiffViewStore.setState({ sideBySide: false });
+        };
+    },
+    play: async ({ canvas }) => {
+        await userEvent.click(await canvas.findByRole("button", FILE_ROW, PAGE_WAIT));
+
+        const added = await canvas.findByText(isLine("+export const titleFor = (owner: string, id: string) => {"), undefined, PAGE_WAIT);
+        const diff = added.closest("[data-copy-rows]") as HTMLElement;
+        const removed = within(diff).getByText(isLine("-export const titleFor = (id: string) => {"));
+        const isWide = globalThis.matchMedia("(min-width: 768px)").matches;
+
+        if (isWide) {
+            await expect(removed.getBoundingClientRect().top).toBe(added.getBoundingClientRect().top);
+            await expect(diff.scrollWidth).toBe(diff.clientWidth);
+
+            getSelection()?.selectAllChildren(diff);
+            await expect(getSelection()?.toString()).toContain("+export const titleFor");
+            await expect(getSelection()?.toString()).not.toContain("return fetchTitle(id)");
+
+            await userEvent.pointer({ keys: "[MouseLeft]", target: removed });
+            getSelection()?.selectAllChildren(diff);
+            await expect(getSelection()?.toString()).toContain("return fetchTitle(id)");
+            await expect(getSelection()?.toString()).not.toContain("+export const titleFor");
+            getSelection()?.removeAllRanges();
+
+            await userEvent.click(within(diff).getByRole("button", { name: "Comment on line 18" }));
+            await expect(await canvas.findByRole("group", { name: "New file, line 18" })).toBeVisible();
+        } else {
+            await expect(removed.getBoundingClientRect().top).toBeLessThan(added.getBoundingClientRect().top);
+        }
+
+        await showTabs(canvas);
     },
 };
 

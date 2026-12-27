@@ -1,8 +1,8 @@
 /** Moving through a review by key: by change, by file, to what is not viewed yet, and marking files viewed on the way. */
 
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { useDiffViewStore } from "../lib/diff-view-store";
 import FilesTab from "./files-tab";
@@ -427,6 +427,48 @@ describe("the review keys in the files of a change", () => {
 
             await user.keyboard("p");
             expect(focused()).toBe(row("src/a.ts"));
+        });
+    });
+
+    describe("side by side", () => {
+        const width = vi.spyOn(HTMLElement.prototype, "clientWidth", "get");
+
+        beforeEach(() => {
+            useDiffViewStore.setState({ sideBySide: true });
+        });
+
+        afterEach(() => {
+            width.mockReturnValue(0);
+            useDiffViewStore.setState({ sideBySide: false });
+        });
+
+        it("goes by change and by file as in one column, and a comment box says which side it is on and keeps its text", async () => {
+            const user = userEvent.setup();
+
+            width.mockReturnValue(800);
+            render(tab());
+            act(() => row("src/a.ts").focus());
+            await user.keyboard("jj");
+            expect(focused()).toBe(change(SECOND));
+
+            await user.click(screen.getByRole("button", { name: "Comment on line 11" }));
+            await user.keyboard("kept");
+            expect(within(screen.getByRole("group", { name: "New file, line 11" })).getByRole<HTMLTextAreaElement>("textbox").value).toBe("kept");
+
+            act(() => useDiffViewStore.setState({ sideBySide: false }));
+            expect(screen.getByRole<HTMLTextAreaElement>("textbox").value).toBe("kept");
+            expect(screen.queryByRole("group", { name: "New file, line 11" })).toBeNull();
+        });
+
+        it("shows one column where the list is narrow, and keeps the choice", async () => {
+            const user = userEvent.setup();
+
+            width.mockReturnValue(400);
+            render(tab());
+            await user.click(row("src/a.ts"));
+
+            expect(screen.getAllByText("one", { exact: false })).toHaveLength(1);
+            expect(useDiffViewStore.getState().sideBySide).toBe(true);
         });
     });
 });
