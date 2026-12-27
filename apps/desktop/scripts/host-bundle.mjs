@@ -78,9 +78,12 @@ const forbiddenDependencies = (treeOutput) =>
 
 const cargo = (args) => execFileSync("cargo", args, { encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] });
 
-/** What the host's dependency tree for `triple` links that a keyless host must not, for the given features. */
+/**
+ * What the host's dependency tree for `triple` links that a keyless host must not, for the given features. `--locked`: without it
+ * cargo rewrites a stale `Cargo.lock` here, and the `build --locked` after it would pass over a lock nobody committed.
+ */
 const linkedForbidden = (triple, features) =>
-    forbiddenDependencies(cargo(["tree", "--manifest-path", manifestPath, ...features, "--target", triple, "-e", "normal", "--prefix", "none"]));
+    forbiddenDependencies(cargo(["tree", "--locked", "--manifest-path", manifestPath, ...features, "--target", triple, "-e", "normal", "--prefix", "none"]));
 
 const KEYLESS = ["--no-default-features", "--features", "agent"];
 
