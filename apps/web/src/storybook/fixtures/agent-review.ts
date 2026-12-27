@@ -138,6 +138,28 @@ export const HANDLES_REFUNDS = agentReply(
 );
 
 /** A reply whose lines are wider than the dialog. */
+/** Lines changed in a word or two, beside each other, and one replaced by a line that shares nothing with it. */
+export const CHANGED_WORDS = agentReply(
+    "Amounts are rounded once and in the currency of the customer.",
+    1,
+    filePatch(INVOICE, [
+        hunk(21, [
+            " export const totalOf = (invoice: Invoice): string => {",
+            "-    const amount = Math.round(invoice.net * 100) / 100;",
+            "-    if (isSmall && amount !== undefined) {",
+            '-    return format(amount, "EUR"); // 👍🏽 agreed',
+            "+    const cents = Math.round(invoice.gross * 100) / 100;",
+            "+    const label = invoice.customer.name;",
+            "+    return format(cents, invoice.currency, { label }); // 👍🏿 agreed",
+            " };",
+        ]),
+        hunk(61, [
+            '-    throw new Error("The currency of this invoice is not one that billing supports, so the total was not worked out. Ask finance before you send it again.");',
+            '+    throw new BillingError("The currency of this invoice is not one that billing supports yet, so no total was worked out. Ask finance before you send it again.");',
+        ]),
+    ]),
+);
+
 export const LONG_LINES = agentReply(
     "The error now names the invoice, the customer and the currency.",
     1,

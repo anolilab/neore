@@ -1,7 +1,7 @@
 "use client";
 
-import type { DiffLineKind } from "@neore/client-runtime";
-import { diffLineTarget, numberDiffLines, pairDiffLines } from "@neore/client-runtime";
+import type { DiffLineKind, TextRange } from "@neore/client-runtime";
+import { changedWordsOfLines, diffLineTarget, numberDiffLines, pairDiffLines } from "@neore/client-runtime";
 import DiffBlocks from "@neore/ui/components/diff-blocks";
 import DiffLineContent from "@neore/ui/components/diff-line-content";
 import useDiffHighlight from "@neore/ui/hooks/use-diff-highlight";
@@ -26,6 +26,7 @@ const LINE_STYLE: Record<DiffLineKind, string> = {
 };
 
 interface Row {
+    changed: ReadonlyArray<TextRange> | undefined;
     kind: DiffLineKind;
     target: ReturnType<typeof diffLineTarget>;
     text: string;
@@ -95,7 +96,7 @@ const DiffRow = memo(
                     target={row.target}
                 />
                 <span className="min-w-0 flex-1 pl-1 whitespace-pre group-data-wrap/diff:wrap-anywhere group-data-wrap/diff:whitespace-pre-wrap">
-                    {row.text === "" ? " " : <DiffLineContent text={row.text} tokens={row.tokens} />}
+                    {row.text === "" ? " " : <DiffLineContent changed={row.changed} text={row.text} tokens={row.tokens} />}
                 </span>
             </span>
         );
@@ -155,14 +156,16 @@ const DiffView = ({
     const coarse = useCoarsePointer();
     const wrapLines = useDiffViewStore((state) => state.wrapLines);
     const tokens = useDiffHighlight(patch, path);
+    const lines = useMemo(() => numberDiffLines(patch), [patch]);
+    const pairs = useMemo(() => pairDiffLines(lines), [lines]);
+    const changed = useMemo(() => changedWordsOfLines(lines, pairs), [lines, pairs]);
     const rows = useMemo(
         () =>
-            numberDiffLines(patch).map((line, index) => {
-                return { kind: line.kind, target: diffLineTarget(line), text: line.text, tokens: tokens[index] };
+            lines.map((line, index) => {
+                return { changed: changed.get(index), kind: line.kind, target: diffLineTarget(line), text: line.text, tokens: tokens[index] };
             }),
-        [patch, tokens],
+        [changed, lines, tokens],
     );
-    const pairs = useMemo(() => (isSideBySide ? pairDiffLines(numberDiffLines(patch)) : []), [isSideBySide, patch]);
     const { setStop, stop } = useRowStop(rows.length, (index) => fileLink !== undefined && (rows[index]?.target ?? null) !== null);
 
     const drawRow = (index: number, side?: SplitSide) => {

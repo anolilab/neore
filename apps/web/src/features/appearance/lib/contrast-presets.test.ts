@@ -95,6 +95,34 @@ describe("code on a selected line of a diff, in high contrast", () => {
     });
 });
 
+describe("code on the changed words of a diff line", () => {
+    // Solid colours, so what is under them (a selected line, a panel, high contrast) does not matter.
+    const css = readRelative("../../../../../../packages/ui/src/global.css");
+    const valuesOf = (kind: string): string[] => [...css.matchAll(new RegExp(`--diff-word-${kind}: (#[0-9a-f]{6});`, "gu"))].map(([, value]) => value!);
+    const [addLight, addDark] = valuesOf("add");
+    const [removeLight, removeDark] = valuesOf("remove");
+    const light = [addLight!, removeLight!];
+    const dark = [addDark!, removeDark!];
+
+    it.each(CODE_THEME_NAMES)("keeps every colour of %s at 4.5:1", (name) => {
+        const { foreground, tokens: colours, type } = resolveCodeTheme(name, "dark");
+        const words = type === "dark" ? dark : light;
+
+        for (const colour of [foreground, ...Object.values(colours)]) {
+            expect(Math.min(...words.map((word) => contrastRatio(readableOnDiff(colour, type), word)))).toBeGreaterThanOrEqual(4.5);
+        }
+    });
+
+    it("keeps the text of a line without colours at 7:1 in high contrast", () => {
+        for (const [selector, words] of [
+            [':root[data-contrast="high"]', light],
+            [':root.dark[data-contrast="high"]', dark],
+        ] as const) {
+            expect(Math.min(...words.map((word) => contrastRatio(tokens(selector)["--foreground"]!, word)))).toBeGreaterThanOrEqual(AAA_TEXT);
+        }
+    });
+});
+
 describe.each(["blue", "violet", "green", "orange", "rose", "teal"])("high contrast primary button (%s)", (accent) => {
     it("reaches 7:1 in light mode", () => {
         const values = tokens(`:root[data-contrast="high"][data-accent="${accent}"]`);

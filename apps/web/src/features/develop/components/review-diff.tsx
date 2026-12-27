@@ -4,8 +4,17 @@ import { useLingui } from "@lingui/react/macro";
 import type { HostCapabilityReportInput } from "@neore/backend/source-control/capabilities";
 import { isHostCapabilityAvailable } from "@neore/backend/source-control/capabilities";
 import type { DiffSide, ReviewThread as Thread } from "@neore/backend/source-control/types";
-import type { DiffLineKind, NumberedDiffLine } from "@neore/client-runtime";
-import { diffLineTarget, groupByLine, lineKey, numberDiffLines, pairDiffLines, threadLineKey, unplacedThreads } from "@neore/client-runtime";
+import type { DiffLineKind, NumberedDiffLine, TextRange } from "@neore/client-runtime";
+import {
+    changedWordsOfLines,
+    diffLineTarget,
+    groupByLine,
+    lineKey,
+    numberDiffLines,
+    pairDiffLines,
+    threadLineKey,
+    unplacedThreads,
+} from "@neore/client-runtime";
 import DiffBlocks from "@neore/ui/components/diff-blocks";
 import DiffLineContent from "@neore/ui/components/diff-line-content";
 import useDiffHighlight from "@neore/ui/hooks/use-diff-highlight";
@@ -167,6 +176,8 @@ interface DiffLineRowProps {
     alwaysRevealed: boolean;
     canComment: boolean;
     capabilities: HostCapabilityReportInput;
+    /** The words that changed in the line. */
+    changed: ReadonlyArray<TextRange> | undefined;
     /** The head commit the patch was requested for: a new comment on this line is saved against it. */
     commitId: string;
     /** Whether the new comment being written is on this line. */
@@ -242,6 +253,7 @@ const DiffLineRow = memo(
         store,
         tabStop,
         threads,
+        changed,
         tokens,
     }: DiffLineRowProps) => {
         const { t } = useLingui();
@@ -295,7 +307,7 @@ const DiffLineRow = memo(
                         target={target}
                     />
                     <span className="block min-w-0 flex-1 px-1 whitespace-pre group-data-wrap/diff:wrap-anywhere group-data-wrap/diff:whitespace-pre-wrap">
-                        {line.text === "" ? " " : <DiffLineContent text={line.text} tokens={tokens} />}
+                        {line.text === "" ? " " : <DiffLineContent changed={changed} text={line.text} tokens={tokens} />}
                     </span>
                 </div>
                 {key !== null && target !== null && (threads !== undefined || drafts !== undefined || composing) && (
@@ -419,7 +431,8 @@ const ReviewDiff = ({
         [patchBase, patchBaseSha, patchSha, path, store],
     );
     const lines = useMemo(() => numberDiffLines(patch), [patch]);
-    const pairs = useMemo(() => (isSideBySide ? pairDiffLines(lines) : []), [isSideBySide, lines]);
+    const pairs = useMemo(() => pairDiffLines(lines), [lines]);
+    const changed = useMemo(() => changedWordsOfLines(lines, pairs), [lines, pairs]);
     const tokens = useDiffHighlight(patch, path);
     const fileLink = useDiffFileLink(
         path,
@@ -537,6 +550,7 @@ const ReviewDiff = ({
                 alwaysRevealed={coarse}
                 canComment={canComment}
                 capabilities={capabilities}
+                changed={changed.get(index)}
                 commitId={patchSha}
                 composing={key !== null && composingKey === key && strandedComposer === undefined}
                 copiedUrl={url !== undefined && url === copiedUrl ? copiedUrl : undefined}

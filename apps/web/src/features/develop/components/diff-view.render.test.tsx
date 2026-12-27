@@ -52,6 +52,10 @@ beforeEach(() => {
     });
 });
 
+const TOTAL = /^[12]$/u;
+/** A changed word: its text, or the piece of code in it that has a colour. */
+const MARKED = ".diff-word, .diff-word *";
+
 describe("DiffView copy link", () => {
     beforeEach(() => {
         // The copy result is set two animation frames after the write; this test is not about frames, so they pass at once.
@@ -101,6 +105,25 @@ describe("DiffView copy link", () => {
         expect(writeText).toHaveBeenLastCalledWith(`${PULL}/files#${anchor}R2`);
         expect(screen.getAllByRole("status")).toHaveLength(1);
         expect(screen.getByRole("status").textContent).toBe("Link copied");
+    });
+
+    it.each([false, true])("marks the words that changed in a line (side by side: %s)", (isSideBySide) => {
+        render(
+            <DiffView
+                baseBranch="main"
+                baseSha="s"
+                headSha={SHA}
+                isSideBySide={isSideBySide}
+                patch={"@@ -1,2 +1,2 @@\n-const total = 1;\n-gone\n+const total = 2;\n+entirely different\n"}
+                patchBase="main"
+                patchBaseSha="s"
+                patchSha={SHA}
+                path="src/a.ts"
+                pullUrl={PULL}
+            />,
+        );
+
+        expect(screen.getAllByText(TOTAL, { selector: MARKED }).map((mark) => mark.textContent)).toEqual(["1", "2"]);
     });
 
     it("offers no copy action when the pull request address has no known shape", async () => {
