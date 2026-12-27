@@ -2,6 +2,7 @@ import type { MessageDescriptor } from "@lingui/core";
 import { msg } from "@lingui/core/macro";
 import { Trans, useLingui } from "@lingui/react/macro";
 import { Badge } from "@neore/ui/components/badge";
+import { Meter } from "@neore/ui/components/meter";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@neore/ui/components/select";
 import { Skeleton } from "@neore/ui/components/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@neore/ui/components/table";
@@ -202,9 +203,7 @@ const GatewayAnalyticsPage = () => {
                                 {formatNumber(tier.count, i18n.locale)} ({pct.toFixed(0)}%)
                             </span>
                         </div>
-                        <div className="bg-surface-well h-2 w-full overflow-hidden rounded-full">
-                            <div className="h-full rounded-full bg-current opacity-60 transition-[width]" style={{ width: `${pct}%` }} />
-                        </div>
+                        <Meter aria-label={tier.tier} indicatorClassName="bg-current" value={pct} />
                     </div>
                 );
             })}

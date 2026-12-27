@@ -254,6 +254,8 @@ the README, where nobody can press anything: [`docs/brand`](docs/brand/README.md
 
 - **Icons:** Phosphor, outlined, from `@phosphor-icons/react`. The filled one means "on": the page you are on, a favourite, a pin. An icon is
   hidden from screen readers unless it has a name (`IconDefaults`). 16px beside text, 18px on the rail.
+- **Bar:** a limit, a share or progress: 8px high, solid where it ends and running out into dots towards its start (`Progress`, `Meter`,
+  `fill-dots`). Ink, and a state colour only when something runs out. The usage box on the rail stays green while there is plenty.
 - **Primary button:** ink on paper, or paper on ink. One per view. On hover the fill lightens and the label keeps its contrast.
 - **Secondary button:** no fill, with a hairline edge. On brand pages (size `xl`) the edge is at least 3:1.
 - **Link:** the text colour with an underline. Without the underline nobody can see it is a link.

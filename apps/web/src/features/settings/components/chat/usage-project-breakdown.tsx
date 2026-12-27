@@ -1,5 +1,6 @@
 import { useLingui } from "@lingui/react/macro";
 import { api } from "@neore/backend/api";
+import { Meter } from "@neore/ui/components/meter";
 import { Skeleton } from "@neore/ui/components/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@neore/ui/components/table";
 import { ToggleGroup, ToggleGroupItem } from "@neore/ui/components/toggle-group";
@@ -246,16 +247,7 @@ const UsageProjectBreakdown: FC<UsageProjectBreakdownProps> = ({ backfilling, da
                                         </TableCell>
                                         <TableCell className="text-right tabular-nums">{formatUsd(row.costMicrodollars, locale)}</TableCell>
                                         <TableCell>
-                                            <div
-                                                aria-label={t`${project}: ${spendShare} of spend`}
-                                                aria-valuemax={100}
-                                                aria-valuemin={0}
-                                                aria-valuenow={percent}
-                                                className="bg-muted h-2 overflow-hidden rounded-full"
-                                                role="meter"
-                                            >
-                                                <div className="bg-chart-1 h-full" style={{ width: `${String(share * 100)}%` }} />
-                                            </div>
+                                            <Meter aria-label={t`${project}: ${spendShare} of spend`} value={percent} />
                                         </TableCell>
                                     </TableRow>
                                 );
