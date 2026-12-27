@@ -22,7 +22,6 @@
  */
 import { v } from "lunorash/server";
 
-import type { Doc } from "../../_generated/dataModel";
 import { internal } from "../../_generated/internal";
 import type { MutationCtx } from "../../_generated/server";
 import { internalMutation } from "../../_generated/server";
@@ -119,6 +118,13 @@ const SAVED_SCOPE = "organization-erase-row";
 
 const SAVED_TTL_MS = 7 * 24 * 3_600_000;
 
+/** The row goes back under the id it had: the typed `insert` takes no explicit id (see `run-webhooks/table-writes.ts`). Its JSON was written by this job from a row it read. */
+const putBack = async (ctx: Pick<MutationCtx, "db">, row: Record<string, unknown>): Promise<void> => {
+    const db = ctx.db as unknown as { insert: (table: string, document: Record<string, unknown>, options: { allowExplicitId: boolean }) => Promise<string> };
+
+    await db.insert("organization", row, { allowExplicitId: true });
+};
+
 const decide = async (ctx: MutationCtx, look: Look): Promise<void> => {
     const { attempt, organizationId } = look;
     const row = await ctx.db.organization.findFirst({ consistency: "primary", where: { _id: ctx.db.asId("organization", organizationId) } });
@@ -129,8 +135,7 @@ const decide = async (ctx: MutationCtx, look: Look): Promise<void> => {
         const saved = await claimRow(ctx, SAVED_SCOPE, organizationId);
 
         if (saved?.result && ((await hasMember(ctx, look)) || (await hasLiveSubscription(ctx, organizationId)))) {
-            // Written by this job from a row it read, so it has that row's shape.
-            await ctx.db.insert("organization", { ...(JSON.parse(saved.result) as Doc<"organization">) }, { allowExplicitId: true });
+            await putBack(ctx, JSON.parse(saved.result));
             await releaseClaim(ctx, SAVED_SCOPE, organizationId);
             keep(organizationId, "joined_meanwhile");
 
@@ -196,7 +201,7 @@ const decide = async (ctx: MutationCtx, look: Look): Promise<void> => {
     await ctx.db.delete("organization", row._id);
 
     if ((await hasMember(ctx, look)) || (await hasLiveSubscription(ctx, organizationId))) {
-        await ctx.db.insert("organization", { ...restorable }, { allowExplicitId: true });
+        await putBack(ctx, { ...restorable });
         await releaseClaim(ctx, SAVED_SCOPE, organizationId);
         keep(organizationId, "joined_meanwhile");
 
