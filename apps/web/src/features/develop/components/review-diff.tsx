@@ -303,6 +303,9 @@ const DiffLineRow = memo(
         const key = target === null ? null : lineKey(target.side, target.line);
         const copyLabel = useLineCopyLabel(target);
         const hunkRow = useHunkRow(line);
+        // Side by side the cards stand across both sides, so the line's own side is said; a card on several lines says its place itself.
+        const isPlaceSaid =
+            side !== undefined && [...(threads ?? []), ...(drafts ?? []), ...(composing ? [composing] : [])].some((card) => card.startLine === null);
         // Without a comment button the row has no tab stop of its own: it is the button that copies the line's link (named for it and the line it
         // holds, since a button's content is not read apart from its name), and one row of the diff is the stop.
         const rowActs = !canComment && fileLink !== undefined && target !== null && copyLabel !== undefined;
@@ -362,8 +365,8 @@ const DiffLineRow = memo(
                 )}
                 {key !== null && target !== null && (threads !== undefined || drafts !== undefined || composing !== undefined) && (
                     // As wide as the panel, not as the longest line, and in view when the lines are scrolled.
-                    <div className="sticky left-0 w-[100cqw]" data-diff-cards="" {...(side !== undefined && { "aria-labelledby": placeId, role: "group" })}>
-                        {side !== undefined && (
+                    <div className="sticky left-0 w-[100cqw]" data-diff-cards="" {...(isPlaceSaid && { "aria-labelledby": placeId, role: "group" })}>
+                        {isPlaceSaid && (
                             <p className="text-muted-foreground px-4 pt-2 font-sans" id={placeId}>
                                 {placeOf(target)}
                             </p>
@@ -376,9 +379,9 @@ const DiffLineRow = memo(
                         ))}
                         {composing !== undefined && (
                             <div className="surface-raised text-foreground sticky left-0 mx-3 my-2 max-w-3xl rounded-xl p-3 font-sans text-sm whitespace-normal">
+                                <CommentLines line={composing.line} side={composing.side} startLine={composing.startLine} />
                                 {canRange && (
-                                    <div className="mb-2 space-y-1">
-                                        <CommentLines line={composing.line} side={composing.side} startLine={composing.startLine} />
+                                    <div className="mb-2 space-y-1 not-first:mt-1">
                                         <Button aria-pressed={isPicking} onClick={onPick} size="sm" variant="outline">
                                             {composing.startLine === null ? t`Comment on several lines` : t`Change the lines`}
                                         </Button>
