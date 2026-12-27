@@ -46,6 +46,7 @@ const devices = await import("../devices/functions");
 const { signDevicePayload } = await import("../devices/lib/signing");
 const { applyHostEvents } = await import("./ingest");
 const calls = await import("./calls");
+const { START_GRACE_MS, WORKTREE_SETUP_MS } = await import("./lib/constants");
 const commit = await import("./commit");
 const remote = await import("./remote");
 const { openHostSession } = await import("./lib/start-session");
@@ -466,6 +467,48 @@ describe("what the computer reports when the session opens", () => {
         const [after] = await sessionsOf(threadId);
 
         expect(after).toMatchObject({ worktreeBranch: "neore/0a1b2c3d", worktreeState: "active" });
+    });
+});
+
+describe("how long a start has to open", () => {
+    const answered = async (device: Device, callId: string) => {
+        await as(ownerId).mutation(devices.claimDeviceCall as never, { callId, deviceId: device.deviceId } as never);
+
+        const payload = JSON.stringify({ callId, deviceId: device.deviceId, kind: "result", output: "accepted", status: "completed", v: 1 });
+
+        await as(ownerId).mutation(
+            devices.completeDeviceCall as never,
+            { callId, deviceId: device.deviceId, payload, signature: await signDevicePayload(device.secret, "result", payload) } as never,
+        );
+    };
+
+    it.each([
+        ["in the shared folder", false, START_GRACE_MS],
+        ["in a worktree, whose setup script may run first", true, START_GRACE_MS + WORKTREE_SETUP_MS],
+    ])("is counted from the computer's answer for one %s", async (_name, worktree, grace) => {
+        const device = await pairedDevice();
+        const started = (await startFor(device, { worktree })) as { threadId: string };
+        const [session] = await sessionsOf(started.threadId);
+
+        const [call] = await startCalls();
+
+        await answered(device, call?._id as string);
+
+        const due = harness.scheduler
+            .list()
+            .filter((job: Row) => (job.args as Row).hostSessionId === session?.hostSessionId)
+            .map((job: Row) => (job.scheduledFor as number) - (job.enqueuedAt as number));
+
+        expect(due).toEqual([grace]);
+    });
+
+    it("covers the computer's own limit for the setup script, and the start after it", () => {
+        const source = (file: string) => readFileSync(join(import.meta.dirname, "../../../apps/desktop/src/acp/setup", file), "utf8");
+        const minutes = (text: string, name: string) => Number(new RegExp(String.raw`export const ${name} = (\d+) \* 60_000;`, "u").exec(text)?.[1]) * 60_000;
+
+        expect(WORKTREE_SETUP_MS).toBe(minutes(source("run.ts"), "SETUP_TIMEOUT_MS"));
+        // A message sent meanwhile waits on the computer no longer than the backend waits for the session.
+        expect(minutes(source("worktree-setup.ts"), "SETUP_OPEN_WAIT_MS")).toBeLessThanOrEqual(START_GRACE_MS + WORKTREE_SETUP_MS);
     });
 });
 

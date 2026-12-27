@@ -275,7 +275,7 @@ describe("ensureVerified", () => {
         const store = createModelStore({ directory });
 
         await expect(store.ensureVerified(spec)).rejects.toMatchObject({ code: "checksum" });
-        await expect(stat(path.join(directory, spec.file))).rejects.toThrow();
+        await expect(stat(path.join(directory, spec.file))).rejects.toMatchObject({ code: "ENOENT" });
     });
 
     it("deletes a model of the wrong size", async () => {

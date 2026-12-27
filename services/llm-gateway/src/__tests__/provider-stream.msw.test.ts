@@ -123,6 +123,6 @@ describe("provider stream — real Chat Completions adapter over msw", () => {
 
         server.use(http.post(COMPLETIONS, () => HttpResponse.json(refusal, refusalInit)));
 
-        await expect(openStream()).rejects.toThrow();
+        await expect(openStream()).rejects.toThrow("rate limited");
     });
 });

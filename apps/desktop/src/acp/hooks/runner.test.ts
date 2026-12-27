@@ -202,7 +202,7 @@ describe("approval", () => {
         await runner.start();
 
         expect(await stateOf()).toBe("invalid");
-        await expect(runner.approve("anything")).rejects.toThrow();
+        await expect(runner.approve("anything")).rejects.toThrow("the hooks file changed since it was shown; review it again");
     });
 });
 

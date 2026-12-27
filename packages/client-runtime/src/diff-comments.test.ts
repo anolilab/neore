@@ -54,6 +54,34 @@ describe("parsePatchFiles", () => {
         ]);
     });
 
+    it("ends a file where git's lines for the next one start, and keeps the note about its last newline", () => {
+        const patch = [
+            "diff --git a/a.ts b/a.ts",
+            "index 111..222 100644",
+            "--- a/a.ts",
+            "+++ b/a.ts",
+            "@@ -1 +1 @@",
+            "-old",
+            "\\ No newline at end of file",
+            "+new",
+            "\\ No newline at end of file",
+            "diff --git a/logo.png b/logo.png",
+            "index 333..444 100644",
+            "Binary files a/logo.png and b/logo.png differ",
+            "diff --git a/b.ts b/b.ts",
+            "new file mode 100644",
+            "--- /dev/null",
+            "+++ b/b.ts",
+            "@@ -0,0 +1 @@",
+            "+diff --git is a command",
+        ].join("\n");
+
+        expect(parsePatchFiles(patch).map(({ lines, path }) => [path, lines.map((line) => line.text)])).toEqual([
+            ["a.ts", ["@@ -1 +1 @@", "-old", "\\ No newline at end of file", "+new", "\\ No newline at end of file"]],
+            ["b.ts", ["@@ -0,0 +1 @@", "+diff --git is a command"]],
+        ]);
+    });
+
     it("leaves file headers and hunk headers out of what can be commented on", () => {
         const [first] = files;
 

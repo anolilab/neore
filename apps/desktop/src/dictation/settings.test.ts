@@ -162,7 +162,7 @@ describe("the settings file", () => {
         const store = createSettingsStore(file, KNOWN);
 
         expect(store.get()).toStrictEqual(DEFAULT_SETTINGS);
-        await expect(readFile(file)).rejects.toThrow();
+        await expect(readFile(file)).rejects.toMatchObject({ code: "ENOENT" });
     });
 
     it("stores a change and reads it back in a new store, leaving no temp file", async () => {

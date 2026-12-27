@@ -3,7 +3,7 @@ import type { DiffLineKind } from "@neore/client-runtime";
 import { diffLineTarget } from "@neore/client-runtime";
 import type { ReactElement } from "react";
 import { useState } from "react";
-import { FlatList, Platform, Pressable, Text, View } from "react-native";
+import { FlatList, Pressable, Text, View } from "react-native";
 
 import { fill } from "@/chat/collections/text";
 import { COLORS } from "@/lib/colors";
@@ -13,14 +13,12 @@ import { DraftCard, ThreadCard } from "./comments";
 import type { DiffRow } from "./review-rules";
 import { fileDiff, stepLine } from "./review-rules";
 import { reviewText } from "./review-text";
-import { BUTTON, QUIET_BUTTON, SMALL } from "./styles";
+import { BUTTON, CODE_FONT, QUIET_BUTTON, SMALL } from "./styles";
 import type { Conversations } from "./use-conversations";
 import type { HostWrites } from "./use-host-writes";
 import type { ReviewState } from "./use-review";
 
 const LINE_COLOR: Record<DiffLineKind, string | undefined> = { add: "#dcfce7", context: undefined, hunk: COLORS.line, meta: COLORS.line, remove: "#fee2e2" };
-
-const CODE_FONT = Platform.select({ default: "monospace", ios: "Menlo" });
 
 const lineWords = ({ line }: DiffRow): string => {
     const text = reviewText();

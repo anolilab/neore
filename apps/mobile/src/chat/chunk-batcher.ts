@@ -2,10 +2,12 @@ import type { SavedHostSteer } from "@neore/backend/acp/host-steers";
 import type { SavedHostQuestion } from "@neore/backend/agent/ui-messages";
 
 import type { MessageRow } from "../offline/types";
+import type { AgentChanges } from "./agent-changes/agent-patches";
 
 /**
  * A row on the chat screen.
  * - `finished` marks a local row whose send completed, which no server read has confirmed yet.
+ * - `hostChanges` is what a turn on the person's own computer changed: never saved to the offline copy, and absent for anyone but its person.
  * - `hostQuestions` is what a coding agent asked during that reply: shown read-only, never saved to the offline copy.
  * - `hostSteers` is where the person added words to that reply's turn: drawn as dividers in its text, never saved to the offline copy.
  * - `stopNote` says why a coding agent's words are not the whole answer: ours, so shown apart from them, and not saved either.
@@ -14,6 +16,7 @@ import type { MessageRow } from "../offline/types";
  */
 export type ShownRow = MessageRow & {
     finished?: boolean;
+    hostChanges?: AgentChanges;
     hostQuestions?: SavedHostQuestion[];
     hostSteers?: SavedHostSteer[];
     isClear?: true;

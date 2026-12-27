@@ -508,7 +508,7 @@ describe("pairing identity", () => {
             return true;
         });
 
-        await expect(machines.shareFolder("srv-1", "/data/proj")).rejects.toThrow();
+        await expect(machines.shareFolder("srv-1", "/data/proj")).rejects.toThrow("device: unknown machine");
         expect(deps.confirm).toHaveBeenCalled();
         expect(deps.setRoots).not.toHaveBeenCalled();
     });

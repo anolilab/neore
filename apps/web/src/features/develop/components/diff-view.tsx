@@ -15,7 +15,7 @@ import { useHunkRow } from "../lib/use-hunk-row";
 import { useDiffFileLink } from "../lib/use-path-anchor";
 import { CopyLinkStatus, DiffLineLink, useCoarsePointer, useCopyLink, useLineCopyLabel, useRowReveal, useRowStop } from "./copy-link-button";
 import type { SplitSide } from "./split-rows";
-import { splitRows, takeCopySide } from "./split-rows";
+import { SplitCopy, splitRows, takeCopySide } from "./split-rows";
 
 const LINE_STYLE: Record<DiffLineKind, string> = {
     add: "bg-emerald-500/10",
@@ -202,7 +202,12 @@ const DiffView = ({
                 <code className="block w-max min-w-full group-data-wrap/diff:w-auto">
                     <DiffBlocks as="span" className="block" gutter={3.25} lines={rows} total={rows.length}>
                         {isSideBySide
-                            ? splitRows({ as: "span", gutter: "w-9 any-pointer-coarse:w-14", lines: rows, pairs, row: drawRow, tokens })
+                            ? splitRows({
+                                  as: "span",
+                                  copy: (index) => <SplitCopy as="span" gutter="w-9 any-pointer-coarse:w-14" text={rows[index]?.text} tokens={tokens[index]} />,
+                                  pairs,
+                                  row: drawRow,
+                              })
                             : rows.map((_, index) => drawRow(index))}
                     </DiffBlocks>
                 </code>

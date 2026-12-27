@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import type { DiffComment } from "./diff-comments";
+import type { DiffComment, DiffLineRange } from "./diff-comments";
 import { composeDiffComments, parsePatchFiles, rangeOf } from "./diff-comments";
 import { draftFromSent, parseDiffComments } from "./parse-diff-comments";
 
@@ -81,6 +81,17 @@ describe("parseDiffComments", () => {
 
         expect(kept).toMatchObject({ messageId: "reply-2", range: { lineIds: [] } });
         expect(kept?.range?.quoted).toEqual(comments[0]?.range?.quoted);
+    });
+
+    it("marks the last lines of a file again when git's lines for the next one follow, and keeps a quote that ran on into those as it was sent", () => {
+        const next = ["diff --git a/b.ts b/b.ts", "index 111..222 100644"];
+        const patch = [PATCH, ...next, "--- a/b.ts", "+++ b/b.ts", "@@ -1 +1 @@", "-x", "+y"].join("\n");
+        const last = comment({ range: rangeOf(lines.slice(3)) });
+        const runOn = comment({ id: "2", range: { ...(last.range as DiffLineRange), quoted: [...(last.range?.quoted ?? []), ...next], to: 6 } });
+        const drafts = draftFromSent(parseDiffComments(sent([last, runOn]))?.comments ?? [], [{ id: "reply-1", patch, paths: ["src/a.ts"] }]);
+
+        expect(drafts[0]).toEqual(withoutIds(last));
+        expect(drafts[1]).toEqual(withoutIds({ ...runOn, range: { ...(runOn.range as DiffLineRange), lineIds: [] } }));
     });
 
     it("puts each comment on the reply it was made on", () => {
