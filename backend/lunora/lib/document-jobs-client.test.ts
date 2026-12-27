@@ -13,26 +13,52 @@ const answer = (status: number, body: unknown = STATUS): Response => Response.js
 
 describe("what the Worker takes", () => {
     it("agrees with the Worker's own check, so a file it would refuse is never submitted", () => {
+        const user = "u".repeat(32);
+        const knowledgeKey = `knowledge/${user}/${"i".repeat(21)}`;
+        const knowledgeFileId = `knowledge:${user}:${"f".repeat(32)}`;
+        const pdf = { fileId: "f", key: KEY, mime: "application/pdf" };
+        const knowledge = { ...pdf, fileId: knowledgeFileId, key: knowledgeKey };
         const accepted = [
-            { key: KEY, mime: "application/pdf" },
-            { key: `agent-files/${"b".repeat(64)}`, mime: "text/plain" },
+            pdf,
+            { ...pdf, key: `agent-files/${"b".repeat(64)}`, mime: "text/plain" },
+            knowledge,
+            { ...pdf, fileId: "knowledge:user-1:file-1", key: "knowledge/user-1/upload_1" },
         ];
         const refused = [
-            { key: `uploads/user/abc`, mime: "application/pdf" },
-            { key: `extracted/f/j/manifest.json`, mime: "application/pdf" },
-            { key: `agent-files/${"a".repeat(63)}`, mime: "application/pdf" },
-            { key: KEY, mime: "text/plain; charset=utf-8" },
-            { key: KEY, mime: "pdf" },
-            { key: KEY, mime: `a/${"b".repeat(300)}` },
+            { ...pdf, key: `uploads/user/abc` },
+            { ...pdf, key: `extracted/f/j/manifest.json` },
+            { ...pdf, key: `agent-files/${"a".repeat(63)}` },
+            { ...pdf, mime: "text/plain; charset=utf-8" },
+            { ...pdf, mime: "pdf" },
+            { ...pdf, mime: `a/${"b".repeat(300)}` },
+            { ...pdf, fileId: "a/b" },
+            { ...pdf, fileId: ".." },
+            // A knowledge id with a chat key, and a knowledge key with a chat id or another user's.
+            { ...pdf, fileId: knowledgeFileId },
+            { ...pdf, fileId: "knowledge:" },
+            { ...knowledge, fileId: "f" },
+            { ...knowledge, fileId: `knowledge:${"v".repeat(32)}:${"f".repeat(32)}` },
+            { ...knowledge, fileId: `knowledge:${user}` },
+            { ...knowledge, fileId: `${knowledgeFileId}:extra` },
+            { ...knowledge, key: `knowledge/${user}` },
+            { ...knowledge, key: `knowledge/${user}/../x` },
+            { ...knowledge, key: `knowledge/${user}/${"i".repeat(65)}` },
+            { ...knowledge, fileId: `knowledge:${"u".repeat(65)}:f`, key: `knowledge/${"u".repeat(65)}/i` },
+            // Both parts fit their own 64, but the whole file id is over its 128.
+            { ...knowledge, fileId: `knowledge:${"u".repeat(64)}:${"f".repeat(64)}`, key: `knowledge/${"u".repeat(64)}/i` },
         ];
 
-        for (const { key, mime } of [...accepted, ...refused]) {
-            const worker = parseJobSpec({ fileId: "f", format: "plain", jobId: "j", key, mime, ocr: false });
+        for (const [cases, expected] of [
+            [accepted, true],
+            [refused, false],
+        ] as const) {
+            for (const file of cases) {
+                const worker = parseJobSpec({ ...SPEC, ...file });
 
-            expect(isSubmittableDocument(key, mime), `${key} ${mime}`).toBe(worker.ok);
+                expect(worker.ok, `Worker: ${JSON.stringify(file)}`).toBe(expected);
+                expect(isSubmittableDocument(file), `backend: ${JSON.stringify(file)}`).toBe(expected);
+            }
         }
-
-        expect(accepted.every(({ key, mime }) => isSubmittableDocument(key, mime))).toBe(true);
     });
 
     it("makes job ids the Worker accepts, each its own", () => {

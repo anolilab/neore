@@ -218,6 +218,51 @@ describe("routes", () => {
         }
     });
 
+    it("takes a knowledge file's key with a file id of the same user", async () => {
+        const { env } = makeEnv();
+        const user = "u".repeat(32);
+
+        for (const [key, fileId] of [
+            [`knowledge/${user}/${"i".repeat(21)}`, `knowledge:${user}:${"f".repeat(32)}`],
+            ["knowledge/user-1/upload_1", "knowledge:user-1:file-1"],
+        ]) {
+            expect((await call(env, "/jobs", post({ ...spec, fileId, key }))).status, key).toBe(202);
+        }
+    });
+
+    it("refuses a key and a file id that do not belong together", async () => {
+        const { env, getByName } = makeEnv();
+        const key = "knowledge/user-1/upload-1";
+        const fileId = "knowledge:user-1:file-1";
+
+        for (const bad of [
+            { fileId: "knowledge:user-2:file-1", key },
+            { fileId: "knowledge:user-10:file-1", key },
+            { fileId: "file-1", key },
+            { fileId: "knowledge:user-1", key },
+            { fileId: "knowledge:user-1:file-1:extra", key },
+            { fileId: "xknowledge:user-1:file-1", key },
+            { fileId: `knowledge:user-1:${"f".repeat(65)}`, key },
+            { fileId, key: spec.key },
+            { fileId: "knowledge:", key: spec.key },
+            { fileId, key: "knowledge/user-1/../x" },
+            { fileId, key: "knowledge/user-1" },
+            { fileId, key: "knowledge/user-1/" },
+            { fileId, key: "knowledge//upload-1" },
+            { fileId, key: "knowledge/user-1/upload-1/more" },
+            { fileId, key: `knowledge/user-1/${"i".repeat(65)}` },
+            { fileId: `knowledge:${"u".repeat(65)}:file-1`, key: `knowledge/${"u".repeat(65)}/upload-1` },
+            // Both parts fit their own 64, but the whole file id is over its 128.
+            { fileId: `knowledge:${"u".repeat(64)}:${"f".repeat(64)}`, key: `knowledge/${"u".repeat(64)}/upload-1` },
+        ]) {
+            const response = await call(env, "/jobs", post({ ...spec, ...bad }));
+
+            expect(response.status, JSON.stringify(bad)).toBe(400);
+        }
+
+        expect(getByName).not.toHaveBeenCalled();
+    });
+
     it("answers the status of a job, and 404 for one that was never made", async () => {
         const { env, objects } = makeEnv();
 
