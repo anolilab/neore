@@ -28,6 +28,8 @@ const frameFor = async (agent: MemoryAgent, method: string, nth = 1): Promise<Re
 
 interface Opening {
     firstParty?: boolean;
+    /** A value the session masks in the reply as it streams (`process.scrub`, `secretLength`). */
+    mask?: string;
     folderIsRemote?: boolean;
     heldForMove?: () => boolean;
     meta?: Record<string, unknown>;
@@ -39,6 +41,8 @@ const open = async (opening: Opening = OFFERING) => {
     const agent = memoryAgent();
     const opened: HostSessionInfo[] = [];
     const steered: unknown[][] = [];
+    /** What the observer was told of the reply, in order: its text as it went out, and where the agent took the person's words. */
+    const told: string[] = [];
     const observer = {
         permissionRequested: () => {},
         permissionResolved: () => {},
@@ -47,10 +51,13 @@ const open = async (opening: Opening = OFFERING) => {
             opened.push(info);
         },
         sessionState: () => {},
-        steerApplied: (...told: unknown[]) => {
-            steered.push(told);
+        steerApplied: (...args: unknown[]) => {
+            steered.push(args);
+            told.push("|steer|");
         },
-        text: () => {},
+        text: (_id: string, _turn: string, delta: string) => {
+            told.push(delta);
+        },
         thought: () => {},
         tool: () => {},
         turnEnded: () => {},
@@ -65,7 +72,7 @@ const open = async (opening: Opening = OFFERING) => {
         hostInfo: { agentKey: "neore", agentLabel: "Neore", folderId: "f1", folderLabel: "work" },
         observer,
         onChange: () => {},
-        process: agent.process,
+        process: opening.mask === undefined ? agent.process : { ...agent.process, scrub: (value: string) => value.replaceAll(opening.mask as string, "***"), secretLength: opening.mask.length },
         ...opening.firstParty === true && { firstParty: true },
         ...opening.folderIsRemote === true && { folderIsRemote: true },
         ...opening.heldForMove !== undefined && { heldForMove: opening.heldForMove },
@@ -80,7 +87,7 @@ const open = async (opening: Opening = OFFERING) => {
     agent.say({ id: created.id, result: { sessionId: "sess_1" } });
     await started;
 
-    return { agent, opened, session, steered };
+    return { agent, opened, session, steered, told };
 };
 
 /** A session with a turn running: its prompt has gone to the agent. */
@@ -453,6 +460,37 @@ describe("words the backend names a turn for", () => {
         expect(steered).toHaveLength(1);
         expect(steered[0]?.slice(1)).toEqual(["turn-1", "call-1", "go left"]);
         expect(session.snapshot().turns[0]?.text ?? "").not.toContain("go left");
+    });
+
+    it("are placed where the agent took them even while the end of the reply is held back to mask a value", async () => {
+        const SECRET = "TOKEN-123456";
+        const { agent, session, steered, told } = await open({ ...OFFERING, mask: SECRET });
+
+        session.send("go right", "turn-1");
+        await frameFor(agent, "session/prompt");
+
+        const say = (text: string) => agent.say({ method: "session/update", params: { sessionId: "sess_1", update: { content: { text, type: "text" }, sessionUpdate: "agent_message_chunk" } } });
+
+        // The agent is in the middle of writing a value when the words are taken: its start is held back, and so is the text before it.
+        say(`on it, with ${SECRET.slice(0, 6)}`);
+
+        const steering = session.steer("go left", {}, { expectTurnId: "turn-1", handBack: true, report: { callId: "call-1" } });
+        const request = await frameFor(agent, "neore/steer");
+
+        agent.say({ id: request.id, result: { applied: true, steerId: "steer-1" } });
+        await expect(steering).resolves.toEqual({ status: "applied" });
+
+        say(`${SECRET.slice(6)} and then the rest`);
+        agent.say({ id: (await frameFor(agent, "session/prompt")).id, result: { stopReason: "end_turn" } });
+        await expect.poll(() => session.snapshot().status).toBe("idle");
+
+        // The words stand after the value the agent was writing, never inside it, and the text on both sides is whole and masked.
+        const at = told.indexOf("|steer|");
+
+        expect(steered).toHaveLength(1);
+        expect(told.slice(0, at).join("")).toBe("on it, with ***");
+        expect(told.slice(at + 1).join("")).toBe(" and then the rest");
+        expect(told.join("")).not.toContain("TOKEN");
     });
 
     it("are not told as an event when their call did not ask for it: an older backend gets the quote it knows", async () => {
