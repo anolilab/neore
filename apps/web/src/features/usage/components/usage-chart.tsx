@@ -193,7 +193,7 @@ const UsageChart: FC<UsageChartProps> = ({ makerName, metric, series }) => {
                             >
                                 <div className="mb-1 flex justify-between gap-3 font-medium">
                                     <span>{formatDay(series.days[active] ?? "", locale)}</span>
-                                    <span className="font-mono tabular-nums">{formatValue(series.totals[active] ?? 0, metric, locale)}</span>
+                                    <span className="font-mono whitespace-nowrap tabular-nums">{formatValue(series.totals[active] ?? 0, metric, locale)}</span>
                                 </div>
                                 {makers
                                     .toReversed()
@@ -207,7 +207,7 @@ const UsageChart: FC<UsageChartProps> = ({ makerName, metric, series }) => {
                                                     <i className="inline-block size-2 rounded-xs" style={{ background: `var(${band.token})` }} />
                                                     {band.name}
                                                 </span>
-                                                <span className="font-mono tabular-nums">
+                                                <span className="font-mono whitespace-nowrap tabular-nums">
                                                     {formatValue(value, metric, locale)} · {formatPercent(value / (series.totals[active] || 1), locale)}
                                                 </span>
                                             </div>
