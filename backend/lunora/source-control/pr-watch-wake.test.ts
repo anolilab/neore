@@ -2150,13 +2150,64 @@ describe("a watch in a chat on a computer", () => {
         expect(row.watchWakeFailure).toBeUndefined();
     });
 
-    it("waits as any wake does for a pause of everything, a chat shared since, another watch's lease and an unsettled occurrence: no notice, the reasons stay", async () => {
+    describe("waits as any wake does, with no notice and the reasons kept", () => {
         const host = { runner: "host" };
-        const paused = await seed({}, host);
-        const shared = await seed({}, host);
-        const leased = await seed({}, host);
-        const unsettled = await seed(
-            {
+
+        /** One claim on a link set up by `setup` alone: nothing of another case is in the database. */
+        const claimed = async (setup: (ids: { linkId: string; threadId: string }) => Promise<void>, extra: Record<string, unknown> = {}) => {
+            const ids = await seed(extra, host);
+
+            await setup(ids);
+
+            expect(await start(ids.linkId)).toBe(false);
+            expect(await notices()).toHaveLength(0);
+
+            const row = await rowOf(ids.linkId);
+
+            expect(row.watchPending).toEqual(["checks"]);
+            expect(row.watch.wakes).toBeUndefined();
+
+            return row;
+        };
+
+        it("for a pause of everything", async () => {
+            await claimed(async () => {
+                await harness.run(async (ctx: any) => {
+                    await ctx.db.insert("aiUserPreferences", { pausedAllAt: Date.now(), userId: OWNER });
+                });
+            });
+        });
+
+        it("for a chat shared since the watch started", async () => {
+            const row = await claimed(async ({ threadId }) => {
+                await harness.run(async (ctx: any) => {
+                    await ctx.db.patch("threads", threadId, { isPublic: true });
+                });
+            });
+
+            expect(row.watchWakeFailure).toMatchObject({ kind: "shared" });
+        });
+
+        it("while another watch's turn holds a lease in the chat", async () => {
+            await claimed(async ({ threadId }) => {
+                await harness.run(async (ctx: any) => {
+                    await ctx.db.insert("pullRequestThreads", {
+                        createdAt: 0,
+                        kind: "linked",
+                        number: 8,
+                        repository: "octo/hello",
+                        threadId,
+                        title: "pull 8",
+                        url: "https://github.com/octo/hello/pull/8",
+                        userId: OWNER,
+                        watchWakeLeaseUntil: Date.now() + 60_000,
+                    });
+                });
+            });
+        });
+
+        it("for an earlier occurrence of this watch that started and never ended: settled as a failed attempt", async () => {
+            const row = await claimed(async () => undefined, {
                 watchWakeCompleted: {
                     claim: 1,
                     done: false,
@@ -2166,39 +2217,11 @@ describe("a watch in a chat on a computer", () => {
                     startedAt: STARTED_AT,
                     state: "running",
                 },
-            },
-            host,
-        );
-
-        await harness.run(async (ctx: any) => {
-            await ctx.db.insert("aiUserPreferences", { pausedAllAt: Date.now(), userId: OWNER });
-            await ctx.db.patch("threads", shared.threadId, { isPublic: true });
-
-            const link = await ctx.db.get("pullRequestThreads", leased.linkId);
-
-            await ctx.db.insert("pullRequestThreads", {
-                createdAt: 0,
-                kind: "linked",
-                number: 8,
-                repository: "octo/hello",
-                threadId: link.threadId,
-                title: "pull 8",
-                url: "https://github.com/octo/hello/pull/8",
-                userId: OWNER,
-                watchWakeLeaseUntil: Date.now() + 60_000,
             });
+
+            expect(row.watchWakeFailure).toMatchObject({ attempts: 1, kind: "retryable" });
+            expect(row.watchWakeCompleted).toMatchObject({ done: true });
         });
-
-        for (const refused of [paused, shared, leased, unsettled]) {
-            expect(await start(refused.linkId)).toBe(false);
-
-            const row = await rowOf(refused.linkId);
-
-            expect(row.watchPending).toEqual(["checks"]);
-            expect(row.watch.wakes).toBeUndefined();
-        }
-
-        expect(await notices()).toHaveLength(0);
     });
 
     it("tells a guest like anyone, and nobody whose account is closed or gone: no notice, no wake counted, the reasons stay", async () => {

@@ -4,7 +4,7 @@
  */
 import { createRequire } from "node:module";
 
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { JsonRpcConnection } from "./jsonrpc";
 import { initialize, METHOD } from "./protocol";
@@ -34,9 +34,7 @@ describe("the protocol of a form question", () => {
         });
         const handshake = initialize(connection, "1.0.0", 2000, offers);
 
-        await new Promise((resolve) => {
-            setTimeout(resolve, 20);
-        });
+        await vi.waitFor(() => expect(agent.written).toHaveLength(1));
 
         const [frame] = agent.written;
 

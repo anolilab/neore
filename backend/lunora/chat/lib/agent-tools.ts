@@ -80,7 +80,7 @@ import { UPDATE_PROJECT_TOOL_NAME } from "../../projects/agent-update-input";
 import { CREATE_AGENT_TOOL_NAME } from "../../skills/agent-creation-input";
 import { getToolsForModelAndMode, LEAN_CORE_TOOLS, listBuiltInTools, PULL_REQUEST_TOOLS } from "./tool-builder";
 import { readRunCeiling, readRunPermissionSpace } from "./run-permission-cap";
-import type { ToolDescriptor, ToolPermissionOverrides } from "./tool-permissions";
+import type { LastStep, ToolDescriptor, ToolPermissionOverrides } from "./tool-permissions";
 import type { RunOrigin } from "./tool-run-config";
 import { applyToolPermissions, toolPermissionKey } from "./tool-permissions";
 
@@ -222,6 +222,8 @@ export interface BuildAgentToolsResult {
     connectorSignInCalls?: ConnectorSignInCalls;
     /** The server tools not offered until `findTools` finds them (`tool-discovery.ts`); pass to `offerLoadedToolsEachStep`. */
     deferred?: DeferredTool[];
+    /** The run's last step as its tools read it (`applyToolPermissions`): a run that pauses marks it (`withoutAskToolsOnLastStep`). */
+    lastStep?: LastStep;
     /** MUST be closed by the caller (`closeMCPClients`) once the run finishes. */
     mcpClients: MCPClient[];
     /** Runtime name -> real server and tool, for every MCP tool in `tools`. Stamped onto saved tool calls for display. */
@@ -860,6 +862,7 @@ export const buildAgentTools = async (ctx: ActionCtx, options: BuildAgentToolsOp
             : undefined;
 
     const {
+        lastStep,
         removed,
         requiresApproval,
         tools: permissionedTools,
@@ -978,6 +981,7 @@ export const buildAgentTools = async (ctx: ActionCtx, options: BuildAgentToolsOp
         autoApprovals: quickCheck?.approvals ?? {},
         connectorSignInCalls,
         deferred,
+        lastStep,
         mcpClients: mcpResult.clients,
         mcpLabels,
         mcpServerNames: selectedServers.map((s) => s.name),

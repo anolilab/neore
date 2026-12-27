@@ -38,7 +38,7 @@ import {
     reapSubAgentRun,
     watchSubAgentRunBeat,
 } from "./functions";
-import { SUB_AGENT_APPROVAL_EXPIRED_MESSAGE, SUB_AGENT_NAME, SUB_AGENT_STALE_MS } from "./logic";
+import { DELETED_QUEUE_CANCEL_MAX, SUB_AGENT_APPROVAL_EXPIRED_MESSAGE, SUB_AGENT_NAME, SUB_AGENT_STALE_MS } from "./logic";
 
 const OWNER = "user-owner";
 const STRANGER = "user-stranger";
@@ -68,6 +68,11 @@ const { sessionFrom } = vi.hoisted(() => {
             return userId ? { activeOrganization: null, email: `${userId}@example.com`, id: userId, isAdmin: false, name: userId, userId } : null;
         },
     };
+});
+
+// Each cancelled run is a dozen statements: a deletion past the limit need not make thousands of them.
+vi.mock("./logic", async (importOriginal) => {
+    return { ...(await importOriginal<typeof import("./logic")>()), DELETED_QUEUE_CANCEL_MAX: 30 };
 });
 
 vi.mock("../lib/crpc-auth-helpers", async (importOriginal) => {
@@ -2305,12 +2310,12 @@ describe("deleting a thread", () => {
         expect(queued).toHaveLength(205);
     });
 
-    it("cancels a deleted worker's queue past one call's 200, in a continuation", async () => {
+    it("cancels a deleted worker's queue past what one call cancels, in a continuation", async () => {
         const worker = await run(async (context) => {
             const now = Date.now();
             const thread = await context.db.insert("threads", { status: "active", title: "Worker", userId: OWNER });
 
-            for (let index = 0; index < 205; index += 1) {
+            for (let index = 0; index < DELETED_QUEUE_CANCEL_MAX + 5; index += 1) {
                 await context.db.insert("subAgentRuns", {
                     childThreadId: thread,
                     createdAt: now + index,

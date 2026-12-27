@@ -39,26 +39,6 @@ msgstr ", unread"
 msgid "Checks are failing on its latest commit."
 msgstr "Checks are failing on its latest commit."
 
-#: src/features/develop/components/files-tab.tsx
-msgid "Configuration"
-msgstr "Configuration"
-
-#: src/features/develop/components/files-tab.tsx
-msgid "Dependencies"
-msgstr "Dependencies"
-
-#: src/features/develop/components/files-tab.tsx
-msgid "Docs"
-msgstr "Docs"
-
-#: src/features/develop/components/files-tab.tsx
-msgid "Generated"
-msgstr "Generated"
-
-#: src/features/develop/components/diff-toolbar.tsx
-msgid "Group files by kind"
-msgstr "Group files by kind"
-
 #: src/features/notifications/lib/notification-labels.ts
 msgid "It has to be rebased on its base branch before it can merge."
 msgstr "It has to be rebased on its base branch before it can merge."
@@ -79,19 +59,6 @@ msgstr "Its base branch moved."
 msgid "Its checks passed on its latest commit."
 msgstr "Its checks passed on its latest commit."
 
-#: src/features/develop/components/review-diff.tsx
-msgid "New file, line {number}"
-msgstr "New file, line {number}"
-
-#: src/features/develop/components/review-diff.tsx
-msgid "Old file, line {number}"
-msgstr "Old file, line {number}"
-
-#: src/features/chat/thread/side-by-side-toggle.tsx
-#: src/features/develop/components/diff-toolbar.tsx
-msgid "Side by side, where there is room"
-msgstr "Side by side, where there is room"
-
 #: src/features/notifications/lib/notification-labels.ts
 msgid "Someone else reviewed it."
 msgstr "Someone else reviewed it."
@@ -100,17 +67,9 @@ msgstr "Someone else reviewed it."
 msgid "Someone else wrote or edited a comment on it."
 msgstr "Someone else wrote or edited a comment on it."
 
-#: src/features/develop/components/files-tab.tsx
-msgid "Tests"
-msgstr "Tests"
-
 #: src/features/notifications/lib/notification-labels.ts
 msgid "The rest of its checks finished after the failure."
 msgstr "The rest of its checks finished after the failure."
-
-#: src/features/develop/components/files-tab.tsx
-msgid "Viewed {done} of {total}"
-msgstr "Viewed {done} of {total}"
 
 #: src/features/notifications/lib/notification-labels.ts
 msgid "Who approves it or asks for changes is different now."
@@ -10900,6 +10859,10 @@ msgstr "Condense older messages for the model"
 msgid "Conditional branching"
 msgstr "Conditional branching"
 
+#: src/features/develop/components/files-tab.tsx
+msgid "Configuration"
+msgstr "Configuration"
+
 #: src/features/settings/components/account/account-settings.tsx
 msgid "Configure chat behavior and preferences."
 msgstr "Configure chat behavior and preferences."
@@ -11301,6 +11264,14 @@ msgstr "Connection successful"
 #: src/features/settings/components/chat/native-providers-settings.tsx
 msgid "Connection test failed"
 msgstr "Connection test failed"
+
+#: src/features/chat/thread/composer-voice-input.tsx
+msgid "Connection to the transcription service failed"
+msgstr "Connection to the transcription service failed"
+
+#: src/features/chat/thread/composer-voice-input.tsx
+msgid "Connection to the transcription service was lost"
+msgstr "Connection to the transcription service was lost"
 
 #: src/features/devices/lib/device-diagnostics.ts
 msgid "Connection: {name}"
@@ -14541,6 +14512,10 @@ msgstr "Denying…"
 msgid "Depart:"
 msgstr "Depart:"
 
+#: src/features/develop/components/files-tab.tsx
+msgid "Dependencies"
+msgstr "Dependencies"
+
 #: src/features/tasks/components/task-form-dialog.tsx
 msgid "Depends on"
 msgstr "Depends on"
@@ -15156,6 +15131,10 @@ msgstr "Do not type passwords or keys here. Set them on your computer instead."
 #: ../../packages/ui/src/components/data-grid/data-grid-paste-dialog.tsx
 msgid "Do you want to add more rows?"
 msgstr "Do you want to add more rows?"
+
+#: src/features/develop/components/files-tab.tsx
+msgid "Docs"
+msgstr "Docs"
 
 #: ../../packages/chat-ui/src/chat/document-artifact.tsx
 #: ../../packages/chat-ui/src/chat/message-content.tsx
@@ -20332,6 +20311,10 @@ msgstr "Generate voice"
 msgid "Generate Workflow with AI"
 msgstr "Generate Workflow with AI"
 
+#: src/features/develop/components/files-tab.tsx
+msgid "Generated"
+msgstr "Generated"
+
 #: src/features/chat/thread/media-gallery-view.tsx
 msgid "Generated image"
 msgstr "Generated image"
@@ -21107,6 +21090,10 @@ msgstr "Group chats — several agents in one chat"
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "Group chats in Neore: several agents with their own roles answer in one chat. Run a review panel, a debate, or a round-robin, with a cap on speakers per turn."
 msgstr "Group chats in Neore: several agents with their own roles answer in one chat. Run a review panel, a debate, or a round-robin, with a cap on speakers per turn."
+
+#: src/features/develop/components/diff-toolbar.tsx
+msgid "Group files by kind"
+msgstr "Group files by kind"
 
 #: src/features/knowledge/components/collection-dialog.tsx
 msgid "Group knowledge files into a library you can attach to a chat or a project as a whole."
@@ -28462,6 +28449,10 @@ msgstr "New Export"
 msgid "New file"
 msgstr "New file"
 
+#: src/features/develop/components/review-diff.tsx
+msgid "New file, line {number}"
+msgstr "New file, line {number}"
+
 #: src/components/model-picker/model-picker.tsx
 msgid "New first"
 msgstr "New first"
@@ -30497,6 +30488,10 @@ msgstr "Okay, we won't ask again. You can turn it on any time in settings."
 #: src/features/settings/lib/settings-keywords.ts
 msgid "old chats"
 msgstr "old chats"
+
+#: src/features/develop/components/review-diff.tsx
+msgid "Old file, line {number}"
+msgstr "Old file, line {number}"
 
 #: src/lib/model-descriptions.ts
 msgid "Old generation cinematic model with higher consistency"
@@ -39843,6 +39838,11 @@ msgstr "shrink"
 msgid "side by side"
 msgstr "side by side"
 
+#: src/features/chat/thread/side-by-side-toggle.tsx
+#: src/features/develop/components/diff-toolbar.tsx
+msgid "Side by side, where there is room"
+msgstr "Side by side, where there is room"
+
 #: src/features/chat/thread-list/thread-options-menu.tsx
 msgid "Side chat"
 msgstr "Side chat"
@@ -41142,14 +41142,15 @@ msgstr "speech"
 
 #. placeholder {0}: errorText(error)
 #. placeholder {0}: event.error
+#. placeholder {0}: reason ? t(reason) : message
 #: src/features/chat/thread/composer-voice-input.tsx
 #: src/features/chat/voice-mode/voice-mode-controller.tsx
 msgid "Speech recognition error: {0}"
 msgstr "Speech recognition error: {0}"
 
 #: src/features/chat/thread/composer-voice-input.tsx
-msgid "Speech recognition error: {message}"
-msgstr "Speech recognition error: {message}"
+#~ msgid "Speech recognition error: {message}"
+#~ msgstr "Speech recognition error: {message}"
 
 #: src/features/chat/thread/composer-voice-input.tsx
 #: src/features/chat/voice-mode/voice-mode-controller.tsx
@@ -43376,6 +43377,10 @@ msgstr "testing"
 msgid "Testing"
 msgstr "Testing"
 
+#: src/features/develop/components/files-tab.tsx
+msgid "Tests"
+msgstr "Tests"
+
 #: ../../packages/chat-ui/src/model-picker/utils.ts
 msgid "text"
 msgstr "text"
@@ -45480,6 +45485,10 @@ msgstr "The preview could not be opened. Try again in a moment."
 msgid "The preview stops after {0} records and {1} problem lines. The rest of the file is not shown."
 msgstr "The preview stops after {0} records and {1} problem lines. The rest of the file is not shown."
 
+#: src/lib/errors/index.ts
+msgid "The previous prompt is too long. Please keep it under {limit} characters."
+msgstr "The previous prompt is too long. Please keep it under {limit} characters."
+
 #. placeholder {0}: formatDateTime(trigger.webhookPreviousSecretExpiresAt, i18n.locale)
 #: src/features/settings/components/chat/trigger-settings.tsx
 msgid "The previous secret is still accepted until {0}."
@@ -45512,6 +45521,10 @@ msgstr "The prompt becomes the case input and this answer the expected answer. E
 #: src/features/chat/thread/composer-prompt-search.tsx
 msgid "The prompt could not be checked. Try again."
 msgstr "The prompt could not be checked. Try again."
+
+#: src/lib/errors/index.ts
+msgid "The prompt is too long. Please keep it under {limit} characters."
+msgstr "The prompt is too long. Please keep it under {limit} characters."
 
 #: src/features/settings/components/chat/native-providers-settings.tsx
 msgid "The provider bills you directly for these requests. Where we know the model's price, the usual platform fee for your own keys is charged in credits."
@@ -45915,6 +45928,10 @@ msgstr "The suggestion could not be loaded."
 msgid "The suggestions could not be loaded."
 msgstr "The suggestions could not be loaded."
 
+#: src/lib/errors/index.ts
+msgid "The system prompt is too long. Please keep it under {limit} characters."
+msgstr "The system prompt is too long. Please keep it under {limit} characters."
+
 #: src/features/chat/tags/manage-thread-tags-dialog.tsx
 msgid "The tag \"{pendingDeleteName}\" will be removed from every chat that has it. The chats themselves are not deleted."
 msgstr "The tag \"{pendingDeleteName}\" will be removed from every chat that has it. The chats themselves are not deleted."
@@ -45995,6 +46012,10 @@ msgstr "The trigger stops running and its execution history is removed. This can
 #: src/features/workflow/components/nodes/video-trim-dialog.tsx
 msgid "The trimmed video is larger than {0} MB. Choose a shorter range."
 msgstr "The trimmed video is larger than {0} MB. Choose a shorter range."
+
+#: src/features/chat/host/host-composer.tsx
+msgid "The turn could not take your message, so it runs next as a message."
+msgstr "The turn could not take your message, so it runs next as a message."
 
 #: src/features/chat/lock/thread-lock-dialog.tsx
 msgid "The two passcodes do not match."
@@ -50936,6 +50957,10 @@ msgstr "Viewed"
 msgid "Viewed (changed since)"
 msgstr "Viewed (changed since)"
 
+#: src/features/develop/components/files-tab.tsx
+msgid "Viewed {done} of {total}"
+msgstr "Viewed {done} of {total}"
+
 #. placeholder {0}: listed.length
 #: src/features/develop/components/files-tab.tsx
 msgid "Viewed {viewedCount} of {0} files"
@@ -52664,6 +52689,10 @@ msgstr "You"
 msgid "You (another tab)"
 msgstr "You (another tab)"
 
+#: src/features/chat/thread/host-steer-divider.tsx
+msgid "You added to the turn"
+msgstr "You added to the turn"
+
 #: src/features/settings/components/chat/trigger-settings.tsx
 msgid "You are a helpful assistant that summarizes emails..."
 msgstr "You are a helpful assistant that summarizes emails..."
@@ -53532,6 +53561,7 @@ msgid "Your message changed while the uploads ran, so it was not sent. Press sen
 msgstr "Your message changed while the uploads ran, so it was not sent. Press send to send it."
 
 #: src/features/chat/core/context/chat-context.tsx
+#: src/features/chat/core/hooks/use-banned-word-validation.ts
 #: src/features/chat/core/hooks/use-comparison-refusal-message.ts
 msgid "Your message contains inappropriate content that cannot be sent."
 msgstr "Your message contains inappropriate content that cannot be sent."
@@ -53543,6 +53573,14 @@ msgstr "Your message is too long to add to someone else's reply. It will be sent
 #: src/features/chat/guest-links/guest-page.tsx
 msgid "Your message waits for the owner of this conversation. Nothing happens until they send it."
 msgstr "Your message waits for the owner of this conversation. Nothing happens until they send it."
+
+#: src/features/chat/host/host-composer.tsx
+msgid "Your message was added to the turn."
+msgstr "Your message was added to the turn."
+
+#: src/features/chat/host/host-composer.tsx
+msgid "Your message was not added to the turn."
+msgstr "Your message was not added to the turn."
 
 #: src/features/chat/thread/message-author.tsx
 msgid "Your message:"

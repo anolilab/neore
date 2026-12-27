@@ -31,6 +31,7 @@ import type { ToolSet } from "ai";
 import type { MaxThreadMode } from "../../auth/lib/organization-policy";
 import { ASK_USER_TOOL_NAME } from "../tools/ask-user-constants";
 import type { LowRiskCheck } from "./low-risk-approval";
+import { inputHidesText } from "./input-hides-text";
 import { lowRiskIneligibleReason } from "./low-risk-approval";
 import { mcpPermissionOwner, storedToolMode } from "./mcp-tool-key";
 import { isSendOrPayKey, isSendOrPayTool } from "./send-pay-tools";
@@ -530,6 +531,65 @@ const withLapse = (own: OwnApproval, expiresAt: number, afterLapse: AfterLapse):
     } as unknown as OwnApproval;
 };
 
+/** What a call whose arguments hide text answers, in a run where nobody can approve it. Model-facing, and saved as the call's result. */
+export const HIDDEN_TEXT_REFUSAL =
+    "Not run: the arguments of this call hold hidden or direction-changing characters, so a person must approve it, and nobody can approve a call in this run.";
+
+/**
+ * One run's last step, shared by its tools and the step hook of a run that pauses for its owner (`withoutAskToolsOnLastStep`):
+ * from that step a request has no step left to be answered in, so a call that would ask is refused instead.
+ */
+export interface LastStep {
+    reached: boolean;
+}
+
+type Callable = (this: unknown, ...args: unknown[]) => unknown;
+
+/**
+ * A tool that would run unasked (an `auto` mode, a `full` thread, a timed allow, an inherited consent), held to the
+ * hidden-character rule (`input-hides-text.ts`): a call whose arguments hide text asks the person, and where nobody can answer
+ * (`refuses`), it asks nothing and is refused when it runs, with a reason the model and the run's rows keep. Every other call is
+ * answered by `answer`, as before. A call approved by a person runs `execute` with no `needsApproval` (`approveToolCallFor`),
+ * so `refuses` is false wherever an approval can be given.
+ */
+const heldToHiddenText = (name: string, tool: ToolSet[string], answer: OwnApproval, refuses: () => boolean): ToolSet[string] => {
+    const own = tool.needsApproval;
+    const { execute } = tool as { execute?: Callable };
+
+    function needsApprovalUnlessHidden(this: unknown, input: unknown, options: NeedsApprovalOptions): boolean | Promise<boolean> {
+        if (!inputHidesText(input, name)) {
+            return typeof answer === "function" ? ((answer as Callable).call(this, input, options) as boolean | Promise<boolean>) : answer === true;
+        }
+
+        if (refuses()) {
+            return false;
+        }
+
+        // A tool that reads its target before it asks keeps that read for the approved call, as `askAfterLook` does.
+        return (tool as { looksBeforeAsk?: boolean }).looksBeforeAsk === true && typeof own === "function" ? lookThenAsk.call(this, input, options) : true;
+    }
+
+    async function lookThenAsk(this: unknown, input: unknown, options: NeedsApprovalOptions): Promise<boolean> {
+        try {
+            await (own as Callable).call(this, input, { ...options, asking: true });
+        } catch {
+            // The read failed: the call still asks, and its record stays empty.
+        }
+
+        return true;
+    }
+
+    function runUnlessHidden(this: unknown, ...args: unknown[]): unknown {
+        if (refuses() && inputHidesText(args[0], name)) {
+            throw new Error(HIDDEN_TEXT_REFUSAL);
+        }
+
+        return execute!.apply(this, args);
+    }
+
+    return { ...tool, needsApproval: needsApprovalUnlessHidden, ...(execute && { execute: runUnlessHidden }) } as ToolSet[string];
+};
+
 /**
  * Apply permissions to a tool set.
  *
@@ -547,12 +607,15 @@ export const applyToolPermissions = (
     describe: (runtimeName: string) => ToolDescriptor | undefined,
     overrides: ToolPermissionOverrides | null | undefined,
     options: ToolPermissionOptions = {},
-): { removed: string[]; requiresApproval: string[]; tools: ToolSet; unattendedSendOrPay: string[] } => {
+): { lastStep: LastStep; removed: string[]; requiresApproval: string[]; tools: ToolSet; unattendedSendOrPay: string[] } => {
     const result: ToolSet = {};
     const removed: string[] = [];
     const requiresApproval: string[] = [];
     // Headless only: tools that send or pay, removed because nobody is there to approve them (not because they are off).
     const unattendedSendOrPay: string[] = [];
+    const lastStep: LastStep = { reached: false };
+    // Nobody can approve a call: a headless run that does not pause, or the last step of one that does.
+    const refusesHidden = (): boolean => options.headless === true && (options.headlessCanAsk !== true || lastStep.reached);
 
     for (const [name, tool] of Object.entries(tools)) {
         const descriptor = describe(name) ?? { key: toolPermissionKey("builtin", name), source: "builtin" as const };
@@ -593,15 +656,12 @@ export const applyToolPermissions = (
         }
 
         // Tools are built once per run and a run can outlast the grant, so the lapse is checked at every call.
-        if (timedUntil !== undefined) {
-            const afterLapse: AfterLapse = check ? needsApprovalUnless(check, descriptor) : () => true;
+        const afterLapse: AfterLapse = check ? needsApprovalUnless(check, descriptor) : () => true;
+        const answer = timedUntil === undefined ? tool.needsApproval : withLapse(tool.needsApproval, timedUntil, afterLapse);
 
-            result[name] = { ...tool, needsApproval: withLapse(tool.needsApproval, timedUntil, afterLapse) } as ToolSet[string];
-            continue;
-        }
-
-        result[name] = tool;
+        // A device tool is approved on the computer itself, which judges its own arguments.
+        result[name] = descriptor.source === "device" ? tool : heldToHiddenText(name, tool, answer, refusesHidden);
     }
 
-    return { removed, requiresApproval, tools: result, unattendedSendOrPay };
+    return { lastStep, removed, requiresApproval, tools: result, unattendedSendOrPay };
 };

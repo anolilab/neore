@@ -37,6 +37,7 @@ import { answerFilesMessage, filesTheModelReads, loadAskUserFiles, modelReads, w
 import { loadModelFilterRules, organizationModelListApplies } from "./model-filter-rules";
 import { OrganizationModelPolicyError, threadPolicySpace } from "./policy-space";
 import { BUILTIN_TOOLS_NEEDING_A_PERSON, PROCEDURE_READ_TOOL } from "./person-tools";
+import type { LastStep } from "./tool-permissions";
 import { backupCanServe, backupCapabilities, backupFilterRejection, eligibleBackupModels, supportsBackupFallback } from "./backup-model";
 import { allowsPaidModel, byokPaysFor, paidModelRefusal } from "./paid-model";
 import { compressContextMessages, getFallbackContextWindow, getMaxSteps } from "./auto-continue";
@@ -342,18 +343,21 @@ export const setDispatchOrigin = (ctx: object, origin: DispatchOrigin): void => 
  * to answer it, so it could never be answered. Those are the tools its permissions set to `ask` (`requiresApproval`, from
  * `buildAgentTools`) and the built-ins that always need a person. Picked by permission, never by `needsApproval`: every
  * `createTool` tool carries a `needsApproval` function, most of which never ask. Every other tool stays, and the earlier
- * steps keep them all.
+ * steps keep them all. `lastStep` (the tools' own, `applyToolPermissions`) is marked there, so a call that would still ask (its
+ * arguments hide text) is refused instead.
  */
 export const withoutAskToolsOnLastStep = (
     args: Record<string, unknown>,
     toolNames: ReadonlyArray<string>,
     requiresApproval: ReadonlyArray<string> | undefined,
     maxSteps: number,
+    lastStep?: LastStep,
 ): void => {
     const asking = new Set([...(requiresApproval ?? []), ...BUILTIN_TOOLS_NEEDING_A_PERSON]);
     const plain = toolNames.filter((name) => !asking.has(name));
+    const narrows = plain.length !== toolNames.length;
 
-    if (plain.length === toolNames.length) {
+    if (!narrows && lastStep === undefined) {
         return;
     }
 
@@ -361,8 +365,13 @@ export const withoutAskToolsOnLastStep = (
 
     args.prepareStep = async (step: { stepNumber: number }) => {
         const adjusted = (await inner?.(step)) as Record<string, unknown> | undefined;
+        const isLast = step.stepNumber >= maxSteps - 1;
 
-        return step.stepNumber >= maxSteps - 1 ? { ...adjusted, activeTools: plain } : adjusted;
+        if (lastStep) {
+            lastStep.reached = isLast;
+        }
+
+        return isLast && narrows ? { ...adjusted, activeTools: plain } : adjusted;
     };
 };
 
@@ -2395,7 +2404,7 @@ export const resumeApprovedRun = async (
         }
 
         if (childStepsLeft !== undefined) {
-            withoutAskToolsOnLastStep(streamTextArgs, Object.keys(toolResult.tools), toolResult.requiresApproval, maxSteps);
+            withoutAskToolsOnLastStep(streamTextArgs, Object.keys(toolResult.tools), toolResult.requiresApproval, maxSteps, toolResult.lastStep);
         }
 
         if (answeredOnly !== undefined) {

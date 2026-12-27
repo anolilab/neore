@@ -627,3 +627,6 @@ export const buildResultMessage = (input: {
  * Markdown images.
  */
 export const resultContent = (text: string, hostRun: boolean) => (hostRun ? [{ providerMetadata: HOST_TEXT_MARK, text, type: "text" as const }] : text);
+
+/** Queued runs of a deleted worker thread cancelled per call; past them a continuation goes on. */
+export const DELETED_QUEUE_CANCEL_MAX = 200;

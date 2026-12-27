@@ -288,13 +288,25 @@ describe("holdSecrets", () => {
         expect(text.match(/hunter22/gu)).toHaveLength(1);
     });
 
-    it("reads thousands of copies of a decided value in reasonable time", () => {
+    it("takes no more than its share of time for more copies of a decided value", () => {
         const long = "hunter22XYZ";
-        const start = performance.now();
+        // Processor time: the wall clock also counts what a busy machine gives to others.
+        const costOf = (copies: number): number => {
+            const text = `${labelled("hunter22")}\n${`${long} `.repeat(copies)}`;
+            const start = process.cpuUsage();
 
-        hold(`${labelled("hunter22")}\n${`${long} `.repeat(80_000)}`, { settled: [long] });
+            hold(text, { settled: [long] });
 
-        expect(performance.now() - start).toBeLessThan(1500);
+            const { system, user } = process.cpuUsage(start);
+
+            return system + user;
+        };
+        const least = (copies: number): number => Math.min(...Array.from({ length: 3 }, () => costOf(copies)));
+
+        least(500);
+
+        // Eight times the text: about 8 when it is read once, 64 when each copy is held against every other.
+        expect(least(16_000) / least(2000)).toBeLessThan(24);
     });
 
     it("reads a value that ends in thousands of brackets in reasonable time", () => {
