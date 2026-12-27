@@ -1,8 +1,11 @@
 /**
  * Neore's own tools for a coding agent on a paired computer (`acp/own-tools.ts`, through `POST /hosts/mcp`): off until the person turns them on,
- * reads only, and only what the agent's owner may read from that chat. The harness is one database for every shard, so each refusal of another
+ * reads only what the agent's owner may read from that chat, and the one tool that changes something (a pull request watch) asks every time. The harness is one database for every shard, so each refusal of another
  * account's data is proved by an explicit owner comparison, never by shard isolation.
  */
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
 import type { Id } from "../_generated/dataModel";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -78,6 +81,7 @@ const MODULES = {
     connectors_store: await import("../connectors/store"),
     projects_tool_choice: await import("../projects/tool-choice"),
     source_control_pr_agent: await import("../source-control/pr-agent"),
+    source_control_pr_watch: await import("../source-control/pr-watch"),
 };
 
 let nonces = 0;
@@ -176,8 +180,22 @@ describe("the switch", () => {
 
         const listed = await post(device, { request: "tools", server: "neore" });
 
-        expect(listed.json.tools.map((tool: Row) => tool.name)).toEqual(["list_chats", "read_chat", "read_pull_request", "read_failing_checks"]);
-        expect(listed.json.tools.every((tool: Row) => (tool.annotations as Row).readOnlyHint === true)).toBe(true);
+        expect(listed.json.tools.map((tool: Row) => tool.name)).toEqual([
+            "list_chats",
+            "read_chat",
+            "read_pull_request",
+            "read_failing_checks",
+            "watch_pull_request",
+        ]);
+
+        // Every tool but the watch is a read; the watch says it changes something, and that it deletes nothing and reaches no outside server.
+        for (const tool of listed.json.tools as Row[]) {
+            expect(tool.annotations).toEqual(
+                tool.name === "watch_pull_request"
+                    ? { destructiveHint: false, openWorldHint: false, readOnlyHint: false }
+                    : { openWorldHint: false, readOnlyHint: true },
+            );
+        }
 
         await turnOn(false);
 
@@ -213,7 +231,7 @@ describe("the switch", () => {
         const unsaved = await post(device, { request: "tools", server: "neore" }, "typed-here");
 
         for (const answer of [listed, unsaved]) {
-            expect(answer.json.tools.map((tool: Row) => tool.name)).toEqual(["read_pull_request", "read_failing_checks"]);
+            expect(answer.json.tools.map((tool: Row) => tool.name)).toEqual(["read_pull_request", "read_failing_checks", "watch_pull_request"]);
         }
 
         await expect(call(device, "read_chat", { chatId: "x" })).resolves.toEqual({ json: { outcome: "refused" }, status: 200 });
@@ -233,7 +251,7 @@ describe("the switch", () => {
 
         const listed = await post(device, { request: "tools", server: "neore" });
 
-        expect(listed.json.tools.map((tool: Row) => tool.name)).toEqual(["list_chats", "read_chat"]);
+        expect(listed.json.tools.map((tool: Row) => tool.name)).toEqual(["list_chats", "read_chat", "watch_pull_request"]);
 
         for (const name of ["read_pull_request", "read_failing_checks"]) {
             await expect(call(device, name, { number: 7, repository: "acme/site" })).resolves.toEqual({ json: { outcome: "refused" }, status: 200 });
@@ -548,6 +566,219 @@ describe("pull requests", () => {
 
         expect(refused.json.result).toMatchObject({ structuredContent: { status: "not_linked" } });
         expect(provider.hostOpened).toBe(0);
+    });
+});
+
+describe("watching a pull request", () => {
+    const wanted = { number: 7, repository: "acme/site" };
+
+    const link = async (threadId: string, userId = state.owner) =>
+        await run(
+            async (ctx) =>
+                await ctx.db.insert("pullRequestThreads", {
+                    createdAt: 1,
+                    kind: "linked",
+                    number: 7,
+                    repository: "acme/site",
+                    threadId: threadId as Id<"threads">,
+                    userId,
+                }),
+        );
+
+    const watching = async (): Promise<Row[]> =>
+        await run(async (ctx) => {
+            const rows: Row[] = await ctx.db.query("pullRequestThreads").collect();
+
+            return rows.filter((row) => row.watchActive === true);
+        });
+
+    it("is listed only while the switch is on", async () => {
+        const device = await pair(state.owner);
+
+        await seedSession(device, "s1", { organization: "none" });
+        await expect(post(device, { request: "tools", server: "neore" })).resolves.toMatchObject({ status: 403 });
+
+        await turnOn();
+
+        const listed = await post(device, { request: "tools", server: "neore" });
+
+        expect(listed.json.tools.map((tool: Row) => tool.name)).toContain("watch_pull_request");
+
+        await turnOn(false);
+
+        await expect(call(device, "watch_pull_request", wanted)).resolves.toEqual({ json: { error: "server_not_allowed" }, status: 403 });
+    });
+
+    it("asks every time: by default, with a stored Always, and in full mode, and starts nothing until the fingerprint comes back", async () => {
+        const { device, threadId } = await ready();
+
+        await link(threadId);
+
+        const asked = await call(device, "watch_pull_request", wanted);
+
+        expect(asked.json).toMatchObject({ outcome: "ask", server: "Neore", title: "Watch pull request" });
+
+        await run(async (ctx) => {
+            await ctx.db.insert("aiUserPreferences", { toolPermissions: { "builtin:watchPullRequest": "auto" }, userId: state.owner });
+            await ctx.db.patch("threads", threadId, { permissionMode: "full" });
+        });
+
+        for (const approved of [undefined, "made-up"]) {
+            const again = await call(device, "watch_pull_request", wanted, approved === undefined ? {} : { approved });
+
+            expect(again.json).toMatchObject({ fingerprint: asked.json.fingerprint, outcome: "ask" });
+        }
+
+        expect(await watching()).toHaveLength(0);
+    });
+
+    it("starts the watch for a pull request linked to the chat, once the person was asked", async () => {
+        const { device, threadId } = await ready();
+        const linked = await link(threadId);
+        const asked = await call(device, "watch_pull_request", wanted);
+        const started = await call(device, "watch_pull_request", wanted, { approved: asked.json.fingerprint });
+
+        expect(started.json.result).toMatchObject({ structuredContent: { status: "ok" } });
+        expect(started.json.result.isError).toBeUndefined();
+
+        const row = await run(async (ctx) => await ctx.db.get("pullRequestThreads", linked));
+
+        expect(row).toMatchObject({ threadId, userId: state.owner, watchActive: true });
+        expect(row.watch.stoppedAt).toBeUndefined();
+
+        // A second ask is answered as the cloud tool answers it, and there is no tool to stop it.
+        const again = await call(device, "watch_pull_request", wanted, { approved: asked.json.fingerprint });
+
+        expect(again.json.result).toMatchObject({ isError: true, structuredContent: { status: "already" } });
+
+        const listed = await post(device, { request: "tools", server: "neore" });
+
+        expect(listed.json.tools.map((tool: Row) => tool.name).filter((name: string) => name.includes("watch"))).toEqual(["watch_pull_request"]);
+    });
+
+    it("refuses a pull request that is not linked to the chat, and another account's link to it", async () => {
+        const { device, threadId } = await ready();
+        const asked = await call(device, "watch_pull_request", wanted);
+        const approved = { approved: asked.json.fingerprint };
+
+        const unlinked = await call(device, "watch_pull_request", wanted, approved);
+
+        expect(unlinked.json.result).toMatchObject({ isError: true, structuredContent: { status: "not_linked" } });
+
+        await link(threadId, state.other);
+
+        const strangers = await call(device, "watch_pull_request", wanted, approved);
+
+        expect(strangers.json.result).toMatchObject({ isError: true, structuredContent: { status: "not_linked" } });
+        expect(await watching()).toHaveLength(0);
+        expect(provider.hostOpened).toBe(0);
+    });
+
+    it("is left out and refused when the person set it to Off", async () => {
+        const { device, threadId } = await ready();
+
+        await link(threadId);
+        await run(async (ctx) => await ctx.db.insert("aiUserPreferences", { toolPermissions: { "builtin:watchPullRequest": "off" }, userId: state.owner }));
+
+        const listed = await post(device, { request: "tools", server: "neore" });
+
+        expect(listed.json.tools.map((tool: Row) => tool.name)).toEqual(["list_chats", "read_chat", "read_pull_request", "read_failing_checks"]);
+        await expect(call(device, "watch_pull_request", wanted, { approved: "anything" })).resolves.toEqual({ json: { outcome: "refused" }, status: 200 });
+        expect(await watching()).toHaveLength(0);
+    });
+
+    it("is refused for a chat that was locked since", async () => {
+        const { device, threadId } = await ready();
+
+        await link(threadId);
+        await run(async (ctx) => await ctx.db.patch("threads", threadId, { lockedAt: 1 }));
+
+        await expect(call(device, "watch_pull_request", wanted)).resolves.toMatchObject({ json: { error: "locked" }, status: 403 });
+        expect(await watching()).toHaveLength(0);
+    });
+
+    it("names the pull request in the question: a call without both repository and number is refused before anyone is asked", async () => {
+        const { device, threadId } = await ready();
+
+        await link(threadId);
+
+        for (const input of [{}, { number: 7 }, { repository: "acme/site" }]) {
+            const refused = await call(device, "watch_pull_request", input);
+
+            expect(refused.json.result).toMatchObject({ isError: true, structuredContent: { status: "bad_input" } });
+            expect(refused.json.outcome).not.toBe("ask");
+        }
+
+        const listed = await post(device, { request: "tools", server: "neore" });
+        const tool = (listed.json.tools as Row[]).find((entry) => entry.name === "watch_pull_request");
+
+        expect(tool?.inputSchema).toMatchObject({ required: ["repository", "number"] });
+        expect(await watching()).toHaveLength(0);
+    });
+
+    it("binds an approval to the pull request it was asked about: the fingerprint for one never runs another", async () => {
+        const { device, threadId } = await ready();
+        const second = { number: 8, repository: "acme/site" };
+
+        await link(threadId);
+        await run(
+            async (ctx) =>
+                await ctx.db.insert("pullRequestThreads", {
+                    createdAt: 2,
+                    kind: "linked",
+                    number: 8,
+                    repository: "acme/site",
+                    threadId: threadId as Id<"threads">,
+                    userId: state.owner,
+                }),
+        );
+
+        const askedSeven = await call(device, "watch_pull_request", wanted);
+        const askedEight = await call(device, "watch_pull_request", second);
+
+        expect(askedEight.json.fingerprint).not.toBe(askedSeven.json.fingerprint);
+
+        const crossed = await call(device, "watch_pull_request", second, { approved: askedSeven.json.fingerprint });
+
+        expect(crossed.json).toMatchObject({ fingerprint: askedEight.json.fingerprint, outcome: "ask" });
+        expect(await watching()).toHaveLength(0);
+
+        const started = await call(device, "watch_pull_request", second, { approved: askedEight.json.fingerprint });
+
+        expect(started.json.result).toMatchObject({ structuredContent: { status: "ok" } });
+        expect(await watching()).toHaveLength(1);
+    });
+
+    it("refuses arguments of the wrong shape and keys it does not know", async () => {
+        const { device } = await ready();
+        const asked = await call(device, "watch_pull_request", wanted);
+
+        for (const input of [{ number: "7" }, { number: 0 }, { repository: 7 }, { extra: true }, { number: 7, repository: "x" }]) {
+            const refused = await call(device, "watch_pull_request", input, { approved: asked.json.fingerprint });
+
+            expect(refused.json.result).toMatchObject({ isError: true });
+        }
+    });
+});
+
+describe("what can change something", () => {
+    it("keeps the pull request reads away from the watch: their dependencies have no way to start one", async () => {
+        const { agentReadDependenciesFor } = await import("../source-control/pr-agent-host");
+        const reads = agentReadDependenciesFor({ runMutation: vi.fn(), runQuery: vi.fn() } as never, state.owner, "thread");
+
+        expect("setWatch" in reads).toBe(false);
+    });
+
+    it("reaches the dependencies that can start a watch from the one function that starts it, and from nowhere else in the file", async () => {
+        const source = readFileSync(join(import.meta.dirname, "own-tools.ts"), "utf8");
+        const uses = [...source.matchAll(/\bagentDependenciesFor\(/gu)];
+        const start = source.indexOf("const watchPullRequest = async");
+        const end = source.indexOf("\n};\n", start);
+
+        expect(start).toBeGreaterThan(-1);
+        expect(uses).toHaveLength(1);
+        expect(uses[0]?.index).toBeGreaterThan(start);
+        expect(uses[0]?.index).toBeLessThan(end);
     });
 });
 

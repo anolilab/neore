@@ -30,7 +30,7 @@ import type { ComponentType, FC, ReactNode } from "react";
 
 import { linkOptions } from "../lib/link-target";
 import type { NotificationType } from "../lib/notification-labels";
-import useNotificationHeadline, { useNotificationSubject } from "../lib/notification-labels";
+import useNotificationHeadline, { useNotificationBody, useNotificationSubject } from "../lib/notification-labels";
 import { formatRelativeTime } from "../lib/relative-time";
 
 export interface NotificationItem {
@@ -55,6 +55,7 @@ const TYPE_ICONS: Record<NotificationType, ComponentType<{ className?: string }>
     data_export: FileArrowDownIcon,
     device_paired: DevicesIcon,
     eval: FlaskIcon,
+    pull_request_watch: GitPullRequestIcon,
     review_request: GitPullRequestIcon,
     secret_request: KeyIcon,
     sub_agent: FlowArrowIcon,
@@ -87,6 +88,7 @@ const NotificationList: FC<NotificationListProps> = ({ emptyLabel, items, onOpen
     const { i18n, t } = useLingui();
     const headline = useNotificationHeadline();
     const subject = useNotificationSubject();
+    const body = useNotificationBody();
 
     if (items.length === 0) {
         return (
@@ -103,6 +105,7 @@ const NotificationList: FC<NotificationListProps> = ({ emptyLabel, items, onOpen
                 const Icon = TYPE_ICONS[item.type] ?? BellIcon;
                 const OutcomeIcon = item.outcome === undefined ? undefined : OUTCOME_ICONS[item.outcome];
                 const time = formatRelativeTime(item.createdAt, i18n.locale);
+                const text = body(item);
                 const content = (
                     <>
                         <span className="relative mt-0.5 shrink-0">
@@ -120,7 +123,7 @@ const NotificationList: FC<NotificationListProps> = ({ emptyLabel, items, onOpen
                         <span className="min-w-0 flex-1">
                             <span className={cn("block text-sm", item.read ? "text-muted-foreground" : "text-foreground font-medium")}>{headline(item)}</span>
                             <span className="text-muted-foreground block truncate text-xs">{subject(item)}</span>
-                            {item.body && <span className="text-muted-foreground mt-0.5 line-clamp-3 block text-xs whitespace-pre-line">{item.body}</span>}
+                            {text && <span className="text-muted-foreground mt-0.5 line-clamp-3 block text-xs whitespace-pre-line">{text}</span>}
                             <span className="text-muted-foreground mt-0.5 block text-[11px]">
                                 <time dateTime={new Date(item.createdAt).toISOString()}>{time}</time>
                                 {!item.read && <span className="sr-only">{t`, unread`}</span>}
