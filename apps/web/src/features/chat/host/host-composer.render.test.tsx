@@ -1123,6 +1123,8 @@ describe("the coding-agent composer", () => {
         });
 
         it("keeps held words in the box when the ordinary send they fall back to is refused", async () => {
+            const user = userEvent.setup();
+
             harness.sendResults = [
                 { error: "turn_not_running", ok: false },
                 { error: "offline", ok: false },
@@ -1131,10 +1133,11 @@ describe("the coding-agent composer", () => {
 
             const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
 
-            fireEvent.change(box, { target: { value: "go left\n\nmore" } });
+            await user.click(box);
+            await user.paste("go left\n\nmore");
             // An earlier add of these words got no answer: they may be in the turn, which is over by now.
             steerRequestId("thread-1", "go left");
-            fireEvent.click(await screen.findByRole("button", { name: "Send" }));
+            await user.click(await screen.findByRole("button", { name: "Send" }));
             await waitFor(() => expect(sendCalls()).toHaveLength(2));
 
             // Only the held words went, as a message of their own, and they are still there for the next try.
@@ -1144,18 +1147,20 @@ describe("the coding-agent composer", () => {
         });
 
         it("sends held words alone under their id even with a quote chip beside them", async () => {
+            const user = userEvent.setup();
+
             harness.sendResults = [{ callId: "call-1", ok: true, steered: true }];
             mount({ ...session(), ...STEERS, "chat.streaming.getActiveStreamForThread": { streamId: "stream-1" } });
 
             const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
 
-            fireEvent.change(box, { target: { value: "go left" } });
+            await user.type(box, "go left");
             act(() => {
                 requestComposerRestore({ append: true, files: [], quote: { messageId: "msg-1", text: "a quoted line" }, text: "" });
             });
             await screen.findByRole("list", { name: "Quotes in your message" });
             steerRequestId("thread-1", "go left");
-            fireEvent.click(await screen.findByRole("button", { name: "Queue" }));
+            await user.click(await screen.findByRole("button", { name: "Queue" }));
             await waitFor(() => expect(sendCalls()).toHaveLength(1));
 
             // The words, alone and as a steer: the chip is another message's.
