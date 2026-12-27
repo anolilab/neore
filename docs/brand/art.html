@@ -88,6 +88,32 @@
                 font-size: 72px;
             }
 
+            /* The app: photos of 1100 by 752 px, the second one of the list alone */
+            .chats {
+                --scale: calc(838 / 1100);
+            }
+
+            .chats img {
+                top: 0;
+                left: 0;
+                width: calc(1100px * var(--scale));
+            }
+
+            .chats .list {
+                top: calc(45px * var(--scale));
+                left: calc(80px * var(--scale));
+                width: calc(265px * var(--scale));
+            }
+
+            /* The list side alone */
+            .narrow .chats {
+                --scale: calc(480 / 336);
+            }
+
+            .narrow .chats img {
+                margin-top: calc(-45px * var(--scale));
+            }
+
             /* Models */
             .models ol {
                 inset: 0;
@@ -338,49 +364,54 @@
     <body>
         <section class="scene hero" data-scene="hero">
             <div class="pane ink"></div>
-            <canvas></canvas>
-            <h1 class="display" style="color: #f4f4f2">Go to bed.<br />It’s done.</h1>
+            <canvas data-layer="beam"></canvas>
+            <h1 class="display" data-layer="words" style="color: #f4f4f2">Go to bed.<br />It’s done.</h1>
+        </section>
+
+        <section class="scene chats ink" data-scene="chats">
+            <img data-layer="app" src="screens/chats.webp" alt="" />
+            <img data-layer="list" class="list" src="screens/chats-before.webp" alt="" />
         </section>
 
         <section class="scene models ink" data-scene="models">
-            <canvas></canvas>
-            <ol></ol>
+            <canvas data-layer="bands"></canvas>
+            <ol data-layer="names"></ol>
         </section>
 
         <section class="scene approval ink" data-scene="approval">
-            <canvas></canvas>
-            <div class="window paper">
+            <canvas data-layer="light"></canvas>
+            <div class="window paper" data-layer="window">
                 <header>Neore — this computer</header>
                 <div class="body">
                     <h2>Allow “shell_run”?</h2>
                     <p>Requested by the agent in “Tidy my notes”.</p>
                     <pre>ls ~/notes/*.md</pre>
-                    <div class="actions"><span>Deny</span><span>Always allow this tool</span><span class="primary">Allow once</span></div>
+                    <div class="actions"><span>Deny</span><span>Always allow this tool</span><span class="primary" data-layer="button">Allow once</span></div>
                 </div>
             </div>
         </section>
 
         <section class="scene day" data-scene="day">
-            <canvas></canvas>
-            <div class="time">8:00</div>
-            <div class="when">Every day<span>0 8 * * *</span></div>
+            <div class="time" data-layer="time">8:00</div>
+            <div class="time" data-layer="before">7:59</div>
+            <div class="when" data-layer="when">Every day<span>0 8 * * *</span></div>
         </section>
 
         <section class="scene answer paper" data-scene="answer">
-            <canvas></canvas>
-            <h2 class="display">Answer<br />from your<br />phone.</h2>
-            <div class="phone">
+            <canvas data-layer="still"></canvas>
+            <h2 class="display" data-layer="still">Answer<br />from your<br />phone.</h2>
+            <div class="phone" data-layer="still">
                 <div class="clock">8:12</div>
-                <div class="alert">
+                <div class="alert" data-layer="alert">
                     <span class="icon"><svg class="mark"></svg></span>
                     <strong>searchDocs</strong>
                     <small>Neore</small>
                 </div>
-                <div class="answers"><span>Approve</span><span>Deny</span></div>
+                <div class="answers" data-layer="alert"><span>Approve</span><span>Deny</span></div>
             </div>
         </section>
 
-        <section class="scene" data-scene="beam"><canvas></canvas></section>
+        <section class="scene" data-scene="beam"><canvas data-layer="beam"></canvas></section>
 
         <script src="spectrum.js"></script>
         <script>
@@ -394,12 +425,57 @@
 
             const query = new URLSearchParams(location.search);
             const name = query.get("scene") ?? "hero";
+            const layer = query.get("layer");
             const narrow = name.endsWith("-narrow");
 
             const down = (x, height) => [
                 [x, -2],
                 [x, height + 2],
             ];
+
+            /*
+             * A picture that moves is an SVG: its parts are photos (`layers`), and `move` puts them together and says how they move.
+             * `%name%` is where render.sh puts the photo of a layer. A picture always rests on its finished state, because a browser
+             * starts the clock when the page loads, not when the picture comes into view. Nothing moves for someone who asked for that.
+             */
+            const INK = "#0e0f11";
+            /** The gate's and the bands' curve, from DESIGN.md. */
+            const CURVE = "cubic-bezier(.77,0,.175,1)";
+            /** One round of a picture further down: it moves once, then rests for most of the time. */
+            const ROUND = 12;
+
+            const photo = (layer, [width, height], more = "") => `<image ${more}width="${width}" height="${height}" href="data:image/webp;base64,%${layer}%"/>`;
+            const calm = (css) => `<style>@media (prefers-reduced-motion:no-preference){${css}}</style>`;
+            const round = (value) => Math.round(value * 100) / 100;
+            /** Leans an upright shape to the slope of the mark. */
+            const SKEW = round((-Math.atan(LEAN) * 180) / Math.PI);
+
+            /** Keyframes of one round, with the times in seconds: `[from, to, css]` holds `css` between the two, and `rest` is the finished state. */
+            const turn = (id, rest, steps, ease = CURVE) => {
+                const at = (seconds) => `${round((seconds / ROUND) * 100)}%`;
+                const frames = steps.map(([from, to, css]) => `${at(from)},${at(to)}{${css}}`).join("");
+
+                return `@keyframes ${id}{0%,${at(steps[0][0] - 0.42)}{${rest}}${frames}100%{${rest}}}.${id}{animation:${id} ${ROUND}s ${ease} infinite}`;
+            };
+
+            /** Light runs once down the slats of a beam that is already there, faint. `lines` are the paths `paintBeam` draws. */
+            const lit = (lines, size, { delay, seconds, ease, more = "" }) => {
+                const paths = lines
+                    .map((points, i) => {
+                        const d = points.map(([x, y], n) => `${n ? "L" : "M"}${round(x)} ${round(y)}`).join("");
+
+                        return `<path class="l" pathLength="1" stroke-width="${BEAM[i].w + 1.5}" style="animation-delay:${round(delay + 0.04 * (6 - i))}s" d="${d}"/>`;
+                    })
+                    .join("");
+
+                return {
+                    body: `<defs>${photo("beam", size, 'id="b" ')}<mask id="m" maskUnits="userSpaceOnUse" x="0" y="0" width="${size[0]}" height="${size[1]}"><g fill="none" stroke="#fff" stroke-dasharray="1.01 2">${paths}</g></mask></defs><use href="#b" opacity=".22"/><use href="#b" mask="url(#m)"/>${more}`,
+                    css: `@keyframes l{from{stroke-dashoffset:1.01}}.l{animation:l ${seconds}s ${ease} both}`,
+                };
+            };
+
+            const svg = ([width, height], { body, css }) =>
+                `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">${calm(css)}${body}</svg>`;
 
             /** The beam falls straight. A wider piece keeps the text beside it further away. */
             const run = (height, width = Math.ceil(BEAM_WIDTH)) => ({
@@ -417,32 +493,279 @@
                 [x + towards * 26 * LEAN, y],
             ];
 
-            const hero = (width, height, { whole }) => ({
+            const hero = (width, height, { whole }) => {
+                // In from the right, across the top, round the corner and out at the foot.
+                const top = narrow ? 30 : 28;
+                const left = narrow ? 26 : 0;
+                const path = whole
+                    ? [
+                          [width + 2, top],
+                          [left, top],
+                      ]
+                    : [
+                          [width + 2, top],
+                          [left + 96, top],
+                          [left, top + 96 / LEAN],
+                          [left, height + 2],
+                      ];
+                const lines = BEAM.map(({ at }) => parallel(path, at));
+
+                return {
+                    draw: (canvas) => {
+                        scene.classList.toggle("whole", whole);
+                        paintBeam(canvas, lines, whole ? { ink: (x) => smooth(left - 6, left + 90, x) } : {});
+                    },
+                    layers: ["beam", "words"],
+                    // The light comes in, and once it is round the corner the work is done.
+                    move: (size) => {
+                        const second = scene.querySelector(".display");
+                        const middle = second.offsetTop + second.offsetHeight / 2;
+                        const { body, css } = lit(lines, size, { delay: 0.2, ease: "cubic-bezier(.77,0,.6,.75)", seconds: 0.9 });
+                        const half = (id, y, h) => `<clipPath id="${id}"><rect y="${y}" width="${width}" height="${h}"/></clipPath>`;
+
+                        return {
+                            body: `<rect width="${width}" height="${height - (whole ? 0 : 40)}" fill="${INK}"/>${body}<defs>${photo("words", size, 'id="w" ')}${half("a", 0, middle)}${half("z", middle, height - middle)}</defs><use href="#w" clip-path="url(#a)"/><g class="d"><use href="#w" clip-path="url(#z)"/></g>`,
+                            css: `${css}@keyframes d{from{opacity:0}}.d{animation:d .5s ease .95s both}`,
+                        };
+                    },
+                    size: [width, height],
+                };
+            };
+
+            /** A piece of the beam that the hero's light goes on through. */
+            const lightOn = (piece, lines, timing) => ({ ...piece, layers: ["beam"], move: (size) => lit(lines, size, timing) });
+
+            /** One wide slat, cut into twelve equal rows: the length of a bar must not read as a ranking. */
+            const models = (width, height, edge, band) => {
+                const inset = 24;
+                const row = (height - 2 * inset) / MAKERS.length;
+
+                return {
+                    draw: (canvas) => {
+                        canvas.style.inset = `${inset}px 0`;
+                        canvas.style.height = `${height - 2 * inset}px`;
+                        scene.querySelector("ol").append(
+                            ...MAKERS.map((maker, i) => {
+                                const item = document.createElement("li");
+
+                                item.textContent = maker;
+                                item.style.right = `${width - edge + LEAN * (i + 0.5) * row + 14}px`;
+                                item.style.top = `${inset + i * row}px`;
+
+                                return item;
+                            }),
+                        );
+                        paint(canvas, [{ len: height * 1.42, top: -height * 0.26, w: band, x: edge }]);
+                        cutRows(canvas, { count: MAKERS.length, gap: 5 });
+                    },
+                    layers: ["bands", "names"],
+                    // One maker is picked, then another, and a third.
+                    move: (size) => {
+                        const picks = new Map([
+                            [1, 7],
+                            [5, 8.3],
+                            [2, 9.6],
+                        ]);
+                        const quiet = "opacity:.28";
+                        const rows = MAKERS.map((_, i) => {
+                            const y = round(inset + i * row);
+
+                            return `<clipPath id="c${i}"><rect y="${y}" width="${width}" height="${round(row)}"/></clipPath>`;
+                        });
+                        const groups = MAKERS.map(
+                            (_, i) => `<g class="${picks.has(i) ? `p${i}` : "q"}"><g clip-path="url(#c${i})"><use href="#b"/><use href="#n"/></g></g>`,
+                        );
+                        const css = [...picks].map(([i, at]) =>
+                            turn(`p${i}`, "opacity:1;transform:none", [
+                                ...(at > 7 ? [[7, at - 0.4, `${quiet};transform:none`]] : []),
+                                [at, at + 0.9, "opacity:1;transform:translateX(-18px)"],
+                                ...(at < 9.6 ? [[at + 1.3, 10.5, `${quiet};transform:none`]] : []),
+                            ]),
+                        );
+
+                        return {
+                            body: `<rect width="${width}" height="${height}" fill="${INK}"/><defs>${photo("bands", size, 'id="b" ')}${photo("names", size, 'id="n" ')}${rows.join("")}</defs>${groups.join("")}`,
+                            css: `${turn("q", "opacity:1", [[7, 10.5, quiet]])}${css.join("")}`,
+                        };
+                    },
+                    size: [width, height],
+                };
+            };
+
+            /** Light arrives wide on the left and stays shut to hairlines on the right: nothing passes until it is allowed. */
+            const closing = ({ count, from, gap, len, lenEnd, rise, span, top }) =>
+                opening({ count, curve: 1.2, gap, len, lenEnd, power: 2.1, rise, start: 0, top, width: span }).map((slat) => ({
+                    ...slat,
+                    x: from + span - slat.x - slat.w,
+                }));
+
+            const approval = (size, slats) => ({
                 draw: (canvas) => {
-                    scene.classList.toggle("whole", whole);
+                    paint(canvas, closing(layer === "light" ? { ...slats, gap: 0 } : slats));
 
-                    // In from the right, across the top, round the corner and out at the foot.
-                    const top = narrow ? 30 : 28;
-                    const left = narrow ? 26 : 0;
-                    const path = whole
-                        ? [
-                              [width + 2, top],
-                              [left, top],
-                          ]
-                        : [
-                              [width + 2, top],
-                              [left + 96, top],
-                              [left, top + 96 / LEAN],
-                              [left, height + 2],
-                          ];
+                    if (layer === "light") {
+                        // On its ground: grain that ends in nothing takes three times the space.
+                        const context = canvas.getContext("2d");
 
-                    paintBeam(
-                        canvas,
-                        BEAM.map(({ at }) => parallel(path, at)),
-                        whole ? { ink: (x) => smooth(left - 6, left + 90, x) } : {},
-                    );
+                        context.globalCompositeOperation = "destination-over";
+                        context.fillStyle = INK;
+                        context.fillRect(0, 0, canvas.width, canvas.height);
+                    }
                 },
-                size: [width, height],
+                layers: ["light", "window", "button"],
+                // The person allows it once, the light passes, and it is shut again for the next one.
+                move: ([width, height]) => {
+                    const box = scene.querySelector(".primary").getBoundingClientRect();
+                    const [x, y] = [box.x + box.width / 2, box.y + box.height / 2].map(round);
+                    const pointer = "M0 0V17.2L4.3 13.2L7.2 19.8L10.2 18.5L7.4 12.1H13.2Z";
+                    const shut = closing(slats);
+                    // The light lies open underneath, and what is dark between two slats is a shutter over it.
+                    const shutters = closing({ ...slats, gap: 0 }).map(
+                        (slat, i) =>
+                            `<g transform="translate(${round(slat.x)}) skewX(${SKEW})"><rect class="o" width="${round(slat.w - shut[i].w)}" height="${height}" style="animation-delay:${round((slats.count - 1 - i) * 0.03)}s"/></g>`,
+                    );
+
+                    return {
+                        body: `${photo("light", size)}<g fill="${INK}">${shutters.join("")}</g>${photo("window", size)}<g transform="translate(${x} ${y})"><g class="k">${photo("button", size, `x="${-x}" y="${-y}" `)}</g><g class="h" opacity="0"><path transform="translate(14 4) scale(1.25)" d="${pointer}" fill="${INK}" stroke="#fff" stroke-width="1.4" stroke-linejoin="round"/></g></g>`,
+                        css: [
+                            turn("h", "opacity:0;transform:translate(70px,90px)", [
+                                [7.4, 8.6, "opacity:1;transform:none"],
+                                [9.2, 11, "opacity:0;transform:none"],
+                            ]),
+                            turn(
+                                "k",
+                                "transform:none",
+                                [
+                                    [7.95, 8.05, "transform:scale(.96)"],
+                                    [8.2, 11, "transform:none"],
+                                ],
+                                "ease-out",
+                            ),
+                            turn("o", "transform:none", [
+                                [8, 8.05, "transform:none"],
+                                [8.7, 10.2, "transform:scaleX(0)"],
+                                [10.9, 11, "transform:none"],
+                            ]),
+                        ].join(""),
+                    };
+                },
+                size,
+            });
+
+            /** A chat that waits for you moves to the top of the list. */
+            const chats = (size) => ({
+                draw: () => {},
+                layers: ["app", "list"],
+                move: () => ({
+                    body: `${photo("app", size)}<g class="w" opacity="0">${photo("list", size)}</g>`,
+                    css: turn(
+                        "w",
+                        "opacity:0",
+                        [
+                            [7.2, 8.8, "opacity:1"],
+                            [9.2, 11, "opacity:0"],
+                        ],
+                        "ease",
+                    ),
+                }),
+                size,
+            });
+
+            /** Twenty-four hours in ink. The hour the schedule names is open. */
+            const day = (width, height, { hair, open, pad }) => {
+                const at = 8;
+                const floor = height - 52;
+                const line = 2.5;
+                const pitch = (width - pad - LEAN * hair - 20 - open) / 23;
+                const wide = open - pitch * 0.9;
+                const left = (hour) => pad + pitch * hour + (hour > at ? open - pitch : 0);
+                const slat = (x, w) => `M${round(x)} ${floor}h${round(w)}l${round(LEAN * hair)} ${-hair}h${round(-w)}Z`;
+                const hours = (from, to) => Array.from({ length: to - from }, (_, i) => slat(left(from + i), line)).join("");
+
+                return {
+                    draw: () => {
+                        for (const hour of Array(24).keys()) {
+                            if ([0, at, 16, 23].includes(hour) || (!narrow && hour % 4 === 0)) {
+                                const label = document.createElement("span");
+
+                                label.className = "hour";
+                                label.dataset.layer = hour < at ? "early" : hour === at ? "now" : "late";
+                                label.textContent = `${String(hour).padStart(2, "0")}:00`;
+                                label.style.left = `${left(hour) + (hour === at ? wide : line) / 2}px`;
+                                scene.append(label);
+                            }
+                        }
+                    },
+                    layers: ["when", "early", "now", "late", "time", "before"],
+                    // A minute to eight, and then it is eight.
+                    move: (size) => {
+                        const shut = (x) => `transform:translateX(${round(x)}px)`;
+                        const gone = [7, 8.6];
+
+                        return {
+                            body: `<rect width="${width}" height="${height}" fill="#f79a2e"/>${photo("when", size)}${photo("early", size)}<path fill="${INK}" d="${hours(0, at)}"/><g transform="translate(${round(left(at))} ${floor}) skewX(${SKEW})"><rect class="s" y="${-hair}" width="${round(wide)}" height="${hair}" fill="${INK}"/></g><g class="e">${photo("now", size)}</g><g class="r"><path fill="${INK}" d="${hours(at + 1, 24)}"/>${photo("late", size)}</g><g class="t">${photo("time", size)}</g><g class="b" opacity="0">${photo("before", size)}</g>`,
+                            css: [
+                                turn("s", "transform:none", [
+                                    [...gone, `transform:scaleX(${round((line / wide) * 1000) / 1000})`],
+                                    [9.02, 11, "transform:none"],
+                                ]),
+                                turn("e", "transform:none", [
+                                    [...gone, shut((line - wide) / 2)],
+                                    [9.02, 11, "transform:none"],
+                                ]),
+                                turn("r", "transform:none", [
+                                    [...gone, shut(pitch - open)],
+                                    [9.02, 11, "transform:none"],
+                                ]),
+                                turn(
+                                    "t",
+                                    "opacity:1",
+                                    [
+                                        [6.6, 8.55, "opacity:0"],
+                                        [8.6, 11, "opacity:1"],
+                                    ],
+                                    "linear",
+                                ),
+                                turn(
+                                    "b",
+                                    "opacity:0",
+                                    [
+                                        [6.6, 8.55, "opacity:1"],
+                                        [8.6, 11, "opacity:0"],
+                                    ],
+                                    "linear",
+                                ),
+                            ].join(""),
+                        };
+                    },
+                    size: [width, height],
+                };
+            };
+
+            /** The alert comes in on the phone. */
+            const answer = (size, slat) => ({
+                draw: (canvas) => paint(canvas, [slat]),
+                layers: ["still", "alert"],
+                move: ([width, height]) => ({
+                    body: `<rect width="${width}" height="${height}" fill="#fff"/>${photo("still", size)}<g class="n">${photo("alert", size)}</g>`,
+                    css: turn(
+                        "n",
+                        "opacity:1;transform:none",
+                        [
+                            [7.4, 7.9, "opacity:0;transform:none"],
+                            [7.95, 8.6, "opacity:0;transform:translateY(-22px)"],
+                            [9.05, 11, "opacity:1;transform:none"],
+                        ],
+                        "cubic-bezier(.23,1,.32,1)",
+                    ),
+                }),
+                size,
+            });
+
+            const SPLIT = BEAM.map(({ at }, i) => {
+                const y = 90 + LINE * (6 - i);
+
+                return [[at, -2], ...corner(at, y, 1), [240, y]];
             });
 
             const PICTURES = {
@@ -451,21 +774,17 @@
                 "hero-narrow": hero(480, 356, { whole: true }),
 
                 // Beside the title: the beam falls on the left edge.
-                start: run(248, 200),
+                start: lightOn(
+                    run(248, 200),
+                    BEAM.map(({ at }) => down(at, 248)),
+                    { delay: 1.05, ease: "linear", seconds: 0.18 },
+                ),
                 // Seven lines of text: every slat leaves the beam on the left and points at its own line...
-                split: {
-                    draw: (canvas) =>
-                        paintBeam(
-                            canvas,
-                            BEAM.map(({ at }, i) => {
-                                const y = 90 + LINE * (6 - i);
-
-                                return [[at, -2], ...corner(at, y, 1), [240, y]];
-                            }),
-                            { cut: { side: 1, x: 188 } },
-                        ),
-                    size: [200, 386],
-                },
+                split: lightOn({ draw: (canvas) => paintBeam(canvas, SPLIT, { cut: { side: 1, x: 188 } }), size: [200, 386] }, SPLIT, {
+                    delay: 1.2,
+                    ease: "cubic-bezier(.23,1,.32,1)",
+                    seconds: 0.7,
+                }),
                 // ...and carries on behind it, down the right edge.
                 join: {
                     draw: (canvas) =>
@@ -508,111 +827,50 @@
                     size: [676, 346],
                 },
 
-                models: { draw: (canvas) => models(canvas, 838, 468, 484, 330), size: [838, 468] },
-                "models-narrow": { draw: (canvas) => models(canvas, 480, 400, 352, 108), size: [480, 400] },
-                approval: {
-                    draw: (canvas) => paint(canvas, closing({ count: 14, from: -10, len: 250, lenEnd: 440, rise: 130, span: 1130, top: 158 })),
-                    size: [838, 448],
-                },
-                "approval-narrow": {
-                    draw: (canvas) => paint(canvas, closing({ count: 11, from: -30, len: 300, lenEnd: 440, rise: 100, span: 800, top: 128 })),
-                    size: [480, 470],
-                },
-                day: { draw: (canvas) => day(canvas, 838, 380, { hair: 92, open: 116, pad: 48 }), size: [838, 380] },
-                "day-narrow": { draw: (canvas) => day(canvas, 480, 470, { hair: 80, open: 84, pad: 42 }), size: [480, 470] },
-                answer: {
-                    draw: (canvas) => paint(canvas, [{ len: 470, top: -14, w: 330, x: 716 }]),
-                    size: [838, 440],
-                },
-                "answer-narrow": {
-                    draw: (canvas) => paint(canvas, [{ len: 480, top: 206, w: 260, x: 500 }]),
-                    size: [480, 664],
-                },
-            };
-
-            /** One wide slat, cut into twelve equal rows: the length of a bar must not read as a ranking. */
-            const models = (canvas, width, height, edge, band) => {
-                const inset = 24;
-                const row = (height - 2 * inset) / MAKERS.length;
-                const list = scene.querySelector("ol");
-
-                canvas.style.inset = `${inset}px 0`;
-                canvas.style.height = `${height - 2 * inset}px`;
-                list.append(
-                    ...MAKERS.map((maker, i) => {
-                        const item = document.createElement("li");
-
-                        item.textContent = maker;
-                        item.style.right = `${width - edge + LEAN * (i + 0.5) * row + 14}px`;
-                        item.style.top = `${inset + i * row}px`;
-
-                        return item;
-                    }),
-                );
-                paint(canvas, [{ len: height * 1.42, top: -height * 0.26, w: band, x: edge }]);
-                cutRows(canvas, { count: MAKERS.length, gap: 5 });
-            };
-
-            /** Light arrives wide on the left and stays shut to hairlines on the right: nothing passes until it is allowed. */
-            const closing = ({ count, from, len, lenEnd, rise, span, top }) =>
-                opening({ count, curve: 1.2, len, lenEnd, power: 2.1, rise, start: 0, top, width: span }).map((slat) => ({
-                    ...slat,
-                    x: from + span - slat.x - slat.w,
-                }));
-
-            /** Twenty-four hours in ink. The hour the schedule names is open. */
-            const day = (canvas, width, height, { hair, open, pad }) => {
-                const scale = devicePixelRatio;
-                const at = 8;
-                const floor = height - 52;
-                const pitch = (width - pad - LEAN * hair - 20 - open) / 23;
-
-                canvas.width = width * scale;
-                canvas.height = height * scale;
-
-                const context = canvas.getContext("2d");
-
-                context.scale(scale, scale);
-                context.fillStyle = "#0e0f11";
-
-                for (let hour = 0; hour < 24; hour += 1) {
-                    const x = pad + pitch * hour + (hour > at ? open - pitch : 0);
-                    const w = hour === at ? open - pitch * 0.9 : 2.5;
-
-                    context.beginPath();
-                    context.moveTo(x, floor);
-                    context.lineTo(x + w, floor);
-                    context.lineTo(x + w + LEAN * hair, floor - hair);
-                    context.lineTo(x + LEAN * hair, floor - hair);
-                    context.fill();
-
-                    if ([0, at, 16, 23].includes(hour) || (!narrow && hour % 4 === 0)) {
-                        const label = document.createElement("span");
-
-                        label.className = "hour";
-                        label.textContent = `${String(hour).padStart(2, "0")}:00`;
-                        label.style.left = `${x + w / 2}px`;
-                        scene.append(label);
-                    }
-                }
+                chats: chats([838, 573]),
+                "chats-narrow": chats([480, 674]),
+                models: models(838, 468, 484, 330),
+                "models-narrow": models(480, 400, 352, 108),
+                approval: approval([838, 448], { count: 14, from: -10, len: 250, lenEnd: 440, rise: 130, span: 1130, top: 158 }),
+                "approval-narrow": approval([480, 470], { count: 11, from: -30, len: 300, lenEnd: 440, rise: 100, span: 800, top: 128 }),
+                day: day(838, 380, { hair: 92, open: 116, pad: 48 }),
+                "day-narrow": day(480, 470, { hair: 80, open: 84, pad: 42 }),
+                answer: answer([838, 440], { len: 470, top: -14, w: 330, x: 716 }),
+                "answer-narrow": answer([480, 664], { len: 480, top: 206, w: 260, x: 500 }),
             };
 
             const scene = document.querySelector(`[data-scene="${name.split("-")[0]}"]`) ?? document.querySelector('[data-scene="beam"]');
 
             if (query.has("list")) {
-                // For render.sh: every picture and its size, one per line.
+                // For render.sh: every picture, its size and its layers, one per line.
                 document.body.innerText = Object.entries(PICTURES)
-                    .map(([key, { size }]) => `@ ${key} ${size.join(",")}`)
+                    .map(([key, { layers = [], size }]) => `@ ${key} ${size.join(",")} ${layers.join(",")}@`)
                     .join("\n");
             } else {
-                const { draw, size } = PICTURES[name];
+                const { draw, move, size } = PICTURES[name];
 
                 drawMarks();
                 document.body.classList.toggle("narrow", narrow);
                 scene.style.display = "block";
                 scene.style.width = `${size[0]}px`;
                 scene.style.height = `${size[1]}px`;
-                document.fonts.ready.then(() => draw(scene.querySelector("canvas")));
+                document.fonts.ready.then(() => {
+                    draw(scene.querySelector("canvas"));
+
+                    // One layer: only its own parts are drawn, on nothing.
+                    if (layer !== null) {
+                        for (const part of [scene, ...scene.querySelectorAll("*")]) {
+                            const own = part.closest("[data-layer]")?.dataset.layer.split(" ") ?? [];
+
+                            part.style.visibility = own.includes(layer) ? "visible" : "hidden";
+                        }
+                    }
+
+                    // For render.sh: the picture as an SVG, with a place for each layer.
+                    if (query.has("svg")) {
+                        document.body.textContent = `@${btoa(svg(size, move(size)))}@`;
+                    }
+                });
             }
         </script>
     </body>

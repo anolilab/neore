@@ -57,8 +57,8 @@ you come first.
 <br clear="all">
 
 <picture>
-  <source media="(max-width: 543px)" srcset="docs/images/readme/chats-narrow.webp">
-  <img align="top" width="100%" src="docs/images/readme/chats.webp" alt="The Neore app. The list on the left starts with a chat that needs approval. The open chat plans a product launch.">
+  <source media="(max-width: 543px)" srcset="docs/images/readme/chats-narrow.svg">
+  <img align="top" width="100%" src="docs/images/readme/chats.svg" alt="The Neore app. The list on the left starts with a chat that needs approval. The open chat plans a product launch.">
 </picture>
 
 <picture>
@@ -74,8 +74,8 @@ your own keys.
 <br clear="all">
 
 <picture>
-  <source media="(max-width: 543px)" srcset="docs/images/readme/models-narrow.webp">
-  <img align="top" width="100%" src="docs/images/readme/models.webp" alt="Twelve model makers, each on its own band of colour: OpenAI, Anthropic, Google, Qwen, DeepSeek, Mistral, Z.ai, Moonshot, MiniMax, xAI, Meta and Cohere.">
+  <source media="(max-width: 543px)" srcset="docs/images/readme/models-narrow.svg">
+  <img align="top" width="100%" src="docs/images/readme/models.svg" alt="Twelve model makers, each on its own band of colour: OpenAI, Anthropic, Google, Qwen, DeepSeek, Mistral, Z.ai, Moonshot, MiniMax, xAI, Meta and Cohere.">
 </picture>
 
 <picture>
@@ -92,8 +92,8 @@ can answer for you.
 <br clear="all">
 
 <picture>
-  <source media="(max-width: 543px)" srcset="docs/images/readme/approval-narrow.webp">
-  <img align="top" width="100%" src="docs/images/readme/approval.webp" alt="The approval window on your computer. It asks: Allow shell_run? It shows the command, with the buttons Deny, Always allow this tool, and Allow once.">
+  <source media="(max-width: 543px)" srcset="docs/images/readme/approval-narrow.svg">
+  <img align="top" width="100%" src="docs/images/readme/approval.svg" alt="The approval window on your computer. It asks: Allow shell_run? It shows the command, with the buttons Deny, Always allow this tool, and Allow once.">
 </picture>
 
 <picture>
@@ -109,8 +109,8 @@ from a webhook, when a web page changes, or when a chat gets a reply.
 <br clear="all">
 
 <picture>
-  <source media="(max-width: 543px)" srcset="docs/images/readme/day-narrow.webp">
-  <img align="top" width="100%" src="docs/images/readme/day.webp" alt="8:00, every day. The 24 hours of a day are thin lines, and the one at 8:00 is wide open.">
+  <source media="(max-width: 543px)" srcset="docs/images/readme/day-narrow.svg">
+  <img align="top" width="100%" src="docs/images/readme/day.svg" alt="8:00, every day. The 24 hours of a day are thin lines, and the one at 8:00 is wide open.">
 </picture>
 
 <picture>
@@ -126,8 +126,8 @@ offers only Deny, because you should read the command first.
 <br clear="all">
 
 <picture>
-  <source media="(max-width: 543px)" srcset="docs/images/readme/answer-narrow.webp">
-  <img align="top" width="100%" src="docs/images/readme/answer.webp" alt="A phone with an alert from Neore for the tool searchDocs, and the buttons Approve and Deny.">
+  <source media="(max-width: 543px)" srcset="docs/images/readme/answer-narrow.svg">
+  <img align="top" width="100%" src="docs/images/readme/answer.svg" alt="A phone with an alert from Neore for the tool searchDocs, and the buttons Approve and Deny.">
 </picture>
 
 <picture>
