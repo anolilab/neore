@@ -1,6 +1,7 @@
 "use client";
 
 import { Dialog as CommandDialogPrimitive } from "@base-ui/react/dialog";
+import { MagnifyingGlassIcon } from "@phosphor-icons/react";
 import {
     Autocomplete,
     AutocompleteCollection,
@@ -13,7 +14,6 @@ import {
     AutocompleteSeparator,
 } from "@ui/components/autocomplete";
 import cn from "@ui/utils/cn";
-import { SearchIcon } from "lucide-react";
 import * as React from "react";
 
 const CommandInputContext = React.createContext<{
@@ -87,7 +87,7 @@ const CommandInput = ({ className, placeholder = undefined, ...props }: React.Co
                 placeholder={placeholder}
                 ref={inputRef}
                 size="lg"
-                startAddon={<SearchIcon />}
+                startAddon={<MagnifyingGlassIcon />}
                 {...props}
             />
         </div>

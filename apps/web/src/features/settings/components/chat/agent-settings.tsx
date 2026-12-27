@@ -4,8 +4,8 @@ import { Trans, useLingui } from "@lingui/react/macro";
 import { Button } from "@neore/ui/components/button";
 import { RadioGroup, RadioGroupItem } from "@neore/ui/components/radio-group";
 import { Switch } from "@neore/ui/components/switch";
+import { InfoIcon } from "@phosphor-icons/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Info } from "lucide-react";
 import type { FC } from "react";
 import { toast } from "sonner";
 
@@ -108,7 +108,7 @@ const AgentSettings: FC = () => {
     return (
         <div className="space-y-8">
             <p className="text-muted-foreground flex items-start gap-1.5 px-1 text-xs leading-normal">
-                <Info aria-hidden="true" className="mt-0.5 size-3 shrink-0" />
+                <InfoIcon aria-hidden="true" className="mt-0.5 size-3 shrink-0" />
                 <span>
                     <Trans>
                         The agent loop is always enabled for systematic task execution. These settings control additional specialized modules that enhance the

@@ -9,7 +9,7 @@ import { Input } from "@neore/ui/components/input";
 import { Label } from "@neore/ui/components/label";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogPanel, DialogTitle } from "@neore/ui/components/responsive-dialog";
 import { Textarea } from "@neore/ui/components/textarea";
-import { Loader2, Sparkles, Wand2 } from "lucide-react";
+import { CircleNotchIcon, MagicWandIcon, SparkleIcon } from "@phosphor-icons/react";
 import { useId, useState } from "react";
 
 import isImeKey from "@/lib/is-ime-key";
@@ -198,7 +198,7 @@ const SkillBuilderBody = ({ onClose, onSaved, onUseMarketplaceSkill }: Omit<Skil
         <DialogContent className="max-w-3xl">
             <DialogHeader>
                 <DialogTitle className="flex items-center gap-2">
-                    <Wand2 aria-hidden="true" className="size-5" />
+                    <MagicWandIcon aria-hidden="true" className="size-5" />
                     {t`Agent builder`}
                 </DialogTitle>
                 <DialogDescription>
@@ -279,7 +279,7 @@ const SkillBuilderBody = ({ onClose, onSaved, onUseMarketplaceSkill }: Omit<Skil
 
                             <section aria-labelledby={`${id}-refine`} className="space-y-3">
                                 <h3 className="flex items-center gap-2 text-sm font-medium" id={`${id}-refine`}>
-                                    <Sparkles aria-hidden="true" className="size-4" />
+                                    <SparkleIcon aria-hidden="true" className="size-4" />
                                     {t`Refine`}
                                 </h3>
                                 <div className="flex gap-2">
@@ -334,7 +334,7 @@ const SkillBuilderBody = ({ onClose, onSaved, onUseMarketplaceSkill }: Omit<Skil
                         shortcut="mod-enter"
                         type="button"
                     >
-                        {busy === "thinking" && <Loader2 aria-hidden="true" className="mr-2 size-4 animate-spin" />}
+                        {busy === "thinking" && <CircleNotchIcon aria-hidden="true" className="mr-2 size-4 animate-spin" />}
                         {t`Continue`}
                     </DialogAction>
                 )}
@@ -350,14 +350,14 @@ const SkillBuilderBody = ({ onClose, onSaved, onUseMarketplaceSkill }: Omit<Skil
                             shortcut="mod-enter"
                             type="button"
                         >
-                            {busy === "thinking" && <Loader2 aria-hidden="true" className="mr-2 size-4 animate-spin" />}
+                            {busy === "thinking" && <CircleNotchIcon aria-hidden="true" className="mr-2 size-4 animate-spin" />}
                             {t`Build draft`}
                         </DialogAction>
                     </>
                 )}
                 {step.kind === "review" && (
                     <DialogAction aria-busy={busy === "saving"} disabled={!!busy} onClick={save} shortcut="mod-enter" type="button">
-                        {busy === "saving" && <Loader2 aria-hidden="true" className="mr-2 size-4 animate-spin" />}
+                        {busy === "saving" && <CircleNotchIcon aria-hidden="true" className="mr-2 size-4 animate-spin" />}
                         {t`Save skill`}
                     </DialogAction>
                 )}

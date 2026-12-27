@@ -1,10 +1,10 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import { resolveWorkflowModel } from "@neore/ai/models";
+import { ArrowsOutSimpleIcon } from "@phosphor-icons/react";
 import { Label } from "@ui/components/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@ui/components/select";
 import { Switch } from "@ui/components/switch";
 import type { Node, NodeProps } from "@xyflow/react";
-import { Maximize2 } from "lucide-react";
 import { memo } from "react";
 
 import useFeatureFlaggedModels from "@/hooks/use-feature-flagged-models";
@@ -81,7 +81,13 @@ const UpscaleNodeComponent = (props: NodeProps<Node<UpscaleNodeData>>) => {
     };
 
     return (
-        <BaseNode {...props} color={config.color} icon={<Maximize2 className="size-4" />} inputs={config.handles.inputs} outputs={config.handles.outputs}>
+        <BaseNode
+            {...props}
+            color={config.color}
+            icon={<ArrowsOutSimpleIcon className="size-4" />}
+            inputs={config.handles.inputs}
+            outputs={config.handles.outputs}
+        >
             <div className="space-y-3">
                 <div className="space-y-1.5">
                     <ModelSelect

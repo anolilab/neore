@@ -28,7 +28,7 @@ import {
 } from "@neore/ui/components/media-preview-dialog";
 import { Textarea } from "@neore/ui/components/textarea";
 import cn from "@neore/ui/utils/cn";
-import { ImageIcon, Sparkles, VideoIcon, X } from "lucide-react";
+import { ImageIcon, SparkleIcon, VideoCameraIcon, XIcon } from "@phosphor-icons/react";
 import type { FC } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
@@ -481,7 +481,7 @@ const MediaGalleryView: FC<MediaGalleryViewProps> = ({ className, composerActive
     }
 
     const pendingCells = Array.from({ length: isImage ? (pendingRequested ?? countAtRunStart.count) : 1 }, (_, index) => index);
-    const Icon = isImage ? ImageIcon : VideoIcon;
+    const Icon = isImage ? ImageIcon : VideoCameraIcon;
     const title = isImage ? t`Image Generation` : t`Video Generation`;
     const emptyTitle = isImage ? t`No images yet` : t`No videos yet`;
     const emptyDescription = isImage
@@ -506,7 +506,7 @@ const MediaGalleryView: FC<MediaGalleryViewProps> = ({ className, composerActive
                         </span>
                     </div>
                     <Button onClick={handleClearSelection} size="sm" variant="ghost">
-                        <X className="mr-1 size-3.5" />
+                        <XIcon className="mr-1 size-3.5" />
                         {t`Clear`}
                     </Button>
                 </div>
@@ -674,7 +674,7 @@ const MediaGalleryView: FC<MediaGalleryViewProps> = ({ className, composerActive
                         }}
                         variant="outline"
                     >
-                        <Sparkles className="mr-2 size-4" />
+                        <SparkleIcon className="mr-2 size-4" />
                         {t`Use Original Prompt`}
                     </Button>
                     {composerActive && (

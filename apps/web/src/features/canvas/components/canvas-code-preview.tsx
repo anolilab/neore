@@ -8,7 +8,7 @@
 import { useLingui } from "@lingui/react/macro";
 import { Button } from "@neore/ui/components/button";
 import cn from "@neore/ui/utils/cn";
-import { CircleStopIcon, ExternalLinkIcon, PlayIcon, RotateCwIcon } from "lucide-react";
+import { ArrowClockwiseIcon, ArrowSquareOutIcon, PlayIcon, StopCircleIcon } from "@phosphor-icons/react";
 import type { ChangeEvent, FC } from "react";
 import { memo, useCallback, useEffect, useRef, useState } from "react";
 
@@ -493,15 +493,15 @@ const CanvasCodePreview: FC<CanvasCodePreviewProps> = memo(({ content, isStreami
                     {!stopped && (
                         <>
                             <TooltipIconButton onClick={() => stop("person")} tooltip={t`Stop preview`} variant={isSlow ? "destructive" : "ghost"}>
-                                <CircleStopIcon aria-hidden="true" className="size-4" />
+                                <StopCircleIcon aria-hidden="true" className="size-4" />
                             </TooltipIconButton>
                             <TooltipIconButton onClick={handleReload} tooltip={t`Reload preview`}>
-                                <RotateCwIcon aria-hidden="true" className="size-4" />
+                                <ArrowClockwiseIcon aria-hidden="true" className="size-4" />
                             </TooltipIconButton>
                         </>
                     )}
                     <TooltipIconButton onClick={handleOpenInNewTab} tooltip={t`Open preview in new tab`}>
-                        <ExternalLinkIcon aria-hidden="true" className="size-4" />
+                        <ArrowSquareOutIcon aria-hidden="true" className="size-4" />
                     </TooltipIconButton>
                 </div>
             </div>

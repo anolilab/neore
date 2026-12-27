@@ -10,9 +10,9 @@ import { Input } from "@neore/ui/components/input";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@neore/ui/components/responsive-dropdown-menu";
 import useIsHydrated from "@neore/ui/hooks/use-hydrated";
 import cn from "@neore/ui/utils/cn";
+import { CircleNotchIcon, CloudArrowUpIcon, TrashIcon } from "@phosphor-icons/react";
 import { useSearch } from "@tanstack/react-router";
 import type { BetterFetchOption } from "better-auth/react";
-import { Loader2, Trash2Icon, UploadCloudIcon } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import * as z from "zod";
 
@@ -452,13 +452,13 @@ const SignUpForm = ({
 
                                             <DropdownMenuContent align="start">
                                                 <DropdownMenuItem disabled={uploadingAvatar} onClick={openFileDialog}>
-                                                    <UploadCloudIcon />
+                                                    <CloudArrowUpIcon />
                                                     {t`Upload Avatar`}
                                                 </DropdownMenuItem>
 
                                                 {avatarImage && (
                                                     <DropdownMenuItem disabled={uploadingAvatar} onClick={handleDeleteAvatar} variant="destructive">
-                                                        <Trash2Icon />
+                                                        <TrashIcon />
                                                         {t`Delete Avatar`}
                                                     </DropdownMenuItem>
                                                 )}
@@ -466,7 +466,7 @@ const SignUpForm = ({
                                         </DropdownMenu>
 
                                         <Button disabled={uploadingAvatar} onClick={openFileDialog} type="button" variant="outline">
-                                            {uploadingAvatar && <Loader2 className="animate-spin" />}
+                                            {uploadingAvatar && <CircleNotchIcon className="animate-spin" />}
 
                                             {t`Upload`}
                                         </Button>
@@ -683,7 +683,7 @@ const SignUpForm = ({
                             disabled={!canSubmit || isSubmittingState}
                             type="submit"
                         >
-                            {isSubmittingState ? <Loader2 className="animate-spin" /> : t`Sign up`}
+                            {isSubmittingState ? <CircleNotchIcon className="animate-spin" /> : t`Sign up`}
                         </Button>
                     )}
                 </form.Subscribe>

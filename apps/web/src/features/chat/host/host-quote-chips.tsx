@@ -2,7 +2,7 @@
 
 import { useLingui } from "@lingui/react/macro";
 import cn from "@neore/ui/utils/cn";
-import { X } from "lucide-react";
+import { XIcon } from "@phosphor-icons/react";
 import type { FC } from "react";
 import { useId, useState } from "react";
 
@@ -133,7 +133,7 @@ const HostQuoteChips: FC<{ onEditPrompt: (quote: HostQuote) => void; onRemove: (
                             onClick={() => onRemove(quote.id)}
                             type="button"
                         >
-                            <X aria-hidden="true" className="size-3.5" />
+                            <XIcon aria-hidden="true" className="size-3.5" />
                         </button>
                     </li>
                 );

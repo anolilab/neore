@@ -1,6 +1,6 @@
 import { useLingui } from "@lingui/react/macro";
 import { Avatar, AvatarFallback, AvatarGroup, AvatarGroupCount, AvatarImage } from "@neore/ui/components/avatar";
-import { Users } from "lucide-react";
+import { UsersIcon } from "@phosphor-icons/react";
 
 import type { ThreadParticipants } from "./types";
 
@@ -73,7 +73,7 @@ const ThreadParticipantsMark = ({ label, participants }: ThreadParticipantsMarkP
 
     return (
         <span aria-label={label} className="text-muted-foreground flex shrink-0 items-center gap-1" role="img">
-            <Users aria-hidden="true" className="size-3" />
+            <UsersIcon aria-hidden="true" className="size-3" />
             <AvatarGroup aria-hidden="true" className="-space-x-1.5">
                 {faces.map((person) => (
                     <Avatar className="size-4 after:hidden" key={person.userId}>

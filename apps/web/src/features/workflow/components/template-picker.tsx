@@ -1,13 +1,25 @@
 import type { MessageDescriptor } from "@lingui/core";
 import { msg } from "@lingui/core/macro";
 import { Trans, useLingui } from "@lingui/react/macro";
+import {
+    ArrowsOutSimpleIcon,
+    BrainIcon,
+    ColumnsIcon,
+    EraserIcon,
+    FileTextIcon,
+    ImageIcon,
+    LayoutIcon,
+    MagicWandIcon,
+    PaletteIcon,
+    UserIcon,
+    VideoCameraIcon,
+} from "@phosphor-icons/react";
 import { Badge } from "@ui/components/badge";
 import { Button } from "@ui/components/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@ui/components/responsive-dialog";
 import { ScrollArea } from "@ui/components/scroll-area";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@ui/components/tabs";
 import { useReactFlow } from "@xyflow/react";
-import { Brain, Columns, Eraser, FileText, Image, LayoutTemplate, Maximize2, Palette, User, Video, Wand2 } from "lucide-react";
 import { useState } from "react";
 
 import { useWorkflowStore } from "../stores/workflow-store";
@@ -15,23 +27,23 @@ import type { WorkflowTemplate } from "../templates";
 import { getTemplatesByCategory, resolveTemplateContent } from "../templates";
 
 const CATEGORY_LABELS: Record<WorkflowTemplate["category"], { icon: React.ReactNode; label: MessageDescriptor }> = {
-    audio: { icon: <Brain className="size-4" />, label: msg`Audio` },
-    automation: { icon: <Brain className="size-4" />, label: msg`Automation` },
-    image: { icon: <Image className="size-4" />, label: msg`Image` },
-    text: { icon: <FileText className="size-4" />, label: msg`Text` },
-    video: { icon: <Video className="size-4" />, label: msg`Video` },
+    audio: { icon: <BrainIcon className="size-4" />, label: msg`Audio` },
+    automation: { icon: <BrainIcon className="size-4" />, label: msg`Automation` },
+    image: { icon: <ImageIcon className="size-4" />, label: msg`Image` },
+    text: { icon: <FileTextIcon className="size-4" />, label: msg`Text` },
+    video: { icon: <VideoCameraIcon className="size-4" />, label: msg`Video` },
 };
 
 const ICON_MAP: Record<string, React.ReactNode> = {
-    Brain: <Brain className="size-5" />,
-    Columns: <Columns className="size-5" />,
-    Eraser: <Eraser className="size-5" />,
-    Image: <Image className="size-5" />,
-    Maximize2: <Maximize2 className="size-5" />,
-    Palette: <Palette className="size-5" />,
-    User: <User className="size-5" />,
-    Video: <Video className="size-5" />,
-    Wand2: <Wand2 className="size-5" />,
+    Brain: <BrainIcon className="size-5" />,
+    Columns: <ColumnsIcon className="size-5" />,
+    Eraser: <EraserIcon className="size-5" />,
+    Image: <ImageIcon className="size-5" />,
+    Maximize2: <ArrowsOutSimpleIcon className="size-5" />,
+    Palette: <PaletteIcon className="size-5" />,
+    User: <UserIcon className="size-5" />,
+    Video: <VideoCameraIcon className="size-5" />,
+    Wand2: <MagicWandIcon className="size-5" />,
 };
 
 interface TemplateCardProps {
@@ -41,7 +53,7 @@ interface TemplateCardProps {
 
 const TemplateCard = ({ onSelect, template }: TemplateCardProps) => {
     const { i18n } = useLingui();
-    const icon = ICON_MAP[template.icon] ?? <Image className="size-5" />;
+    const icon = ICON_MAP[template.icon] ?? <ImageIcon className="size-5" />;
 
     return (
         <button
@@ -97,7 +109,7 @@ const TemplatePicker = ({ onTemplateSelect }: TemplatePickerProps) => {
             <DialogTrigger
                 render={
                     <Button className="gap-2" size="sm" variant="outline">
-                        <LayoutTemplate className="size-4" />
+                        <LayoutIcon className="size-4" />
                         <Trans>Templates</Trans>
                     </Button>
                 }

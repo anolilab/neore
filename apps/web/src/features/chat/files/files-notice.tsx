@@ -1,5 +1,5 @@
 import cn from "@neore/ui/utils/cn";
-import { FolderLock } from "lucide-react";
+import { FolderLockIcon } from "@phosphor-icons/react";
 import type { FC } from "react";
 
 import type { FilesBlock, ViewReason } from "./files-model";
@@ -16,7 +16,7 @@ export const FilesCard: FC<NoticeProps> = ({ className, detail, title }) => (
         className={cn("surface-well text-muted-foreground flex flex-col items-start gap-1 rounded-[10px] p-3 text-xs/relaxed", className)}
         data-slot="files-card"
     >
-        <FolderLock aria-hidden="true" className="size-4 shrink-0" />
+        <FolderLockIcon aria-hidden="true" className="size-4 shrink-0" />
         <p className="text-foreground text-sm font-medium">{title}</p>
         <p>{detail}</p>
     </div>

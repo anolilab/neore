@@ -1,11 +1,11 @@
 "use client";
 
 import { useLingui } from "@lingui/react/macro";
+import { FileTextIcon, GlobeIcon, ImageIcon, MusicNotesIcon, PaperclipIcon, VideoCameraIcon, XIcon } from "@phosphor-icons/react";
 import { Button } from "@ui/components/button";
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "@ui/components/hover-card";
 import cn from "@ui/utils/cn";
 import type { FileUIPart, SourceDocumentUIPart } from "ai";
-import { FileTextIcon, GlobeIcon, ImageIcon, Music2Icon, PaperclipIcon, VideoIcon, XIcon } from "lucide-react";
 import type { ComponentProps, HTMLAttributes, ReactNode } from "react";
 import { useMemo } from "react";
 
@@ -121,12 +121,12 @@ export const AttachmentPreview = ({ className, fallbackIcon, ...props }: Attachm
         }
 
         const iconMap: Record<AttachmentMediaCategory, typeof ImageIcon> = {
-            audio: Music2Icon,
+            audio: MusicNotesIcon,
             document: FileTextIcon,
             image: ImageIcon,
             source: GlobeIcon,
             unknown: PaperclipIcon,
-            video: VideoIcon,
+            video: VideoCameraIcon,
         };
 
         const Icon = iconMap[mediaCategory];

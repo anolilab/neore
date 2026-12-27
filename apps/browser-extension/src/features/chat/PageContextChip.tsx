@@ -1,4 +1,4 @@
-import { FileTextIcon, TextQuoteIcon, XIcon } from "lucide-react";
+import { FileTextIcon, QuotesIcon, XIcon } from "@phosphor-icons/react";
 import type { ReactNode } from "react";
 
 import type { PageContext } from "@/page-context/build";
@@ -83,7 +83,7 @@ export function PageContextChip({ context, onRemove }: PageContextChipProps) {
 
     return (
         <PageCard
-            icon={context.text ? <FileTextIcon className="size-4" /> : <TextQuoteIcon className="size-4" />}
+            icon={context.text ? <FileTextIcon className="size-4" /> : <QuotesIcon className="size-4" />}
             onRemove={onRemove}
             prefix={`${kind} attached: `}
             removeLabel={`Remove attached ${kind.toLowerCase()}`}

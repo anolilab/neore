@@ -1,6 +1,6 @@
 import { useLingui } from "@lingui/react/macro";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@neore/ui/components/tooltip";
-import { AlertTriangle, Loader2 } from "lucide-react";
+import { CircleNotchIcon, WarningIcon } from "@phosphor-icons/react";
 import type { FC } from "react";
 
 import type { ServerStatusInfo } from "./types";
@@ -39,7 +39,7 @@ export const StatusIndicator: FC<{ info: ServerStatusInfo }> = ({ info }) => {
         case "connecting": {
             return (
                 <span className="inline-flex items-center gap-1.5">
-                    <Loader2 className="size-3 animate-spin text-amber-500" />
+                    <CircleNotchIcon className="size-3 animate-spin text-amber-500" />
                     <span className="text-[10px] text-amber-500">{t`Checking...`}</span>
                 </span>
             );
@@ -52,7 +52,7 @@ export const StatusIndicator: FC<{ info: ServerStatusInfo }> = ({ info }) => {
                         <TooltipTrigger
                             render={
                                 <span className="inline-flex items-center gap-1.5">
-                                    <AlertTriangle className="size-3 text-red-500" />
+                                    <WarningIcon className="size-3 text-red-500" />
                                     <span className="text-[10px] text-red-500">{t`Error`}</span>
                                 </span>
                             }

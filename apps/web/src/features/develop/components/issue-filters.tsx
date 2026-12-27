@@ -7,7 +7,7 @@ import { isIssuePerson, ISSUE_LABEL_MAX_CHARS, ISSUE_ME, ISSUE_NOBODY, ISSUE_STA
 import { Button } from "@neore/ui/components/button";
 import { Input } from "@neore/ui/components/input";
 import cn from "@neore/ui/utils/cn";
-import { BookMarked, ListFilter } from "lucide-react";
+import { BookBookmarkIcon, FunnelSimpleIcon } from "@phosphor-icons/react";
 import type { KeyboardEvent } from "react";
 import { useEffect, useId, useState } from "react";
 
@@ -149,7 +149,7 @@ const IssueFilters = ({
                 onOpen={() => setRepositoriesWanted(true)}
                 options={repositories}
                 placeholder={example}
-                startAddon={<BookMarked />}
+                startAddon={<BookBookmarkIcon />}
                 value={repository}
             />
             {repository !== undefined && (
@@ -168,7 +168,7 @@ const IssueFilters = ({
                             onClick={() => setMoreOpen(!moreOpen)}
                             variant="outline"
                         >
-                            <ListFilter aria-hidden />
+                            <FunnelSimpleIcon aria-hidden />
                             {narrowing > 0 && narrowing}
                         </Button>
                     </div>

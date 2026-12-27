@@ -1,22 +1,22 @@
 import { useLingui } from "@lingui/react/macro";
+import { CaretDownIcon, CaretLeftIcon, CaretRightIcon } from "@phosphor-icons/react";
 import { Button, buttonVariants } from "@ui/components/button";
 import cn from "@ui/utils/cn";
 import { formatDate } from "@ui/utils/locale-format";
-import { ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
 import * as React from "react";
 import type { CustomComponents, DayButton } from "react-day-picker";
 import { DateLib, DayPicker, getDefaultClassNames } from "react-day-picker";
 
 const CalendarChevron: CustomComponents["Chevron"] = ({ className: chevronClassName, orientation, ...chevronProps }) => {
     if (orientation === "left") {
-        return <ChevronLeftIcon className={cn("size-4", chevronClassName)} {...chevronProps} />;
+        return <CaretLeftIcon className={cn("size-4", chevronClassName)} {...chevronProps} />;
     }
 
     if (orientation === "right") {
-        return <ChevronRightIcon className={cn("size-4", chevronClassName)} {...chevronProps} />;
+        return <CaretRightIcon className={cn("size-4", chevronClassName)} {...chevronProps} />;
     }
 
-    return <ChevronDownIcon className={cn("size-4", chevronClassName)} {...chevronProps} />;
+    return <CaretDownIcon className={cn("size-4", chevronClassName)} {...chevronProps} />;
 };
 
 const CalendarRoot: CustomComponents["Root"] = ({ className: rootClassName, rootRef, ...rootProps }) => (

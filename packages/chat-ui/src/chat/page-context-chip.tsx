@@ -1,6 +1,6 @@
 import { useLingui } from "@lingui/react/macro";
 import type { PageContextMarker } from "@neore/ai/gateway";
-import { ChevronDown, ChevronRight, Globe, TextQuote } from "lucide-react";
+import { CaretDownIcon, CaretRightIcon, GlobeIcon, QuotesIcon } from "@phosphor-icons/react";
 import { useId, useState } from "react";
 
 import cn from "../utils/cn";
@@ -50,10 +50,10 @@ const PageContextChip = ({ className, info, text }: PageContextChipProps) => {
     return (
         <div className={cn("w-full max-w-sm surface-flat rounded-xl text-left text-xs", className)}>
             <div className="flex items-center gap-2 px-2.5 py-2">
-                <Globe aria-hidden="true" className="text-muted-foreground size-4 shrink-0" />
+                <GlobeIcon aria-hidden="true" className="text-muted-foreground size-4 shrink-0" />
                 <div className="min-w-0 flex-1">
                     <p className="text-muted-foreground flex items-center gap-1 text-[11px] font-medium">
-                        {info.kind === "selection" && <TextQuote aria-hidden="true" className="size-3" />}
+                        {info.kind === "selection" && <QuotesIcon aria-hidden="true" className="size-3" />}
                         {label}
                     </p>
                     <p className="text-foreground truncate font-medium" title={info.title}>
@@ -75,7 +75,7 @@ const PageContextChip = ({ className, info, text }: PageContextChipProps) => {
                     onClick={() => setIsOpen((open) => !open)}
                     type="button"
                 >
-                    {isOpen ? <ChevronDown aria-hidden="true" className="size-3.5" /> : <ChevronRight aria-hidden="true" className="size-3.5" />}
+                    {isOpen ? <CaretDownIcon aria-hidden="true" className="size-3.5" /> : <CaretRightIcon aria-hidden="true" className="size-3.5" />}
                 </button>
             </div>
             <div aria-hidden={!isOpen} className={isOpen ? "block" : "hidden"} id={panelId}>

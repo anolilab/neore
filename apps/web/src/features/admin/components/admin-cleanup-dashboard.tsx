@@ -12,8 +12,8 @@ import { Skeleton } from "@neore/ui/components/skeleton";
 import { Switch } from "@neore/ui/components/switch";
 import useIsHydrated from "@neore/ui/hooks/use-hydrated";
 import { formatDateTime } from "@neore/ui/utils/locale-format";
+import { ArrowsClockwiseIcon, CheckCircleIcon, ClockIcon, MagnifyingGlassIcon, PlayIcon, TrashIcon, WarningIcon } from "@phosphor-icons/react";
 import { useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, CheckCircle, Clock, Play, RefreshCw, Search, Trash2 } from "lucide-react";
 import { useState } from "react";
 
 import SettingsCard from "@/components/settings/settings-card";
@@ -207,12 +207,12 @@ const CleanupExecutePanel = () => {
 
     const idleExecuteLabel = dryRun ? (
         <>
-            <Play className="mr-2 size-4" />
+            <PlayIcon className="mr-2 size-4" />
             {t`Run dry run`}
         </>
     ) : (
         <>
-            <Trash2 className="mr-2 size-4" />
+            <TrashIcon className="mr-2 size-4" />
             {t`Execute cleanup`}
         </>
     );
@@ -233,7 +233,7 @@ const CleanupExecutePanel = () => {
                     title={t`Eligible anonymous users`}
                 >
                     <Button disabled={previewPending} onClick={() => refetch()} size="sm" variant="outline">
-                        <RefreshCw className="mr-1 size-4" />
+                        <ArrowsClockwiseIcon className="mr-1 size-4" />
                         {t`Refresh`}
                     </Button>
                 </SettingsRow>
@@ -241,7 +241,7 @@ const CleanupExecutePanel = () => {
                 {/* Last result */}
                 {lastResult && (
                     <div className="border-border/50 flex items-start gap-3 border-t py-3">
-                        <CheckCircle aria-hidden="true" className="text-success mt-0.5 size-4 shrink-0" />
+                        <CheckCircleIcon aria-hidden="true" className="text-success mt-0.5 size-4 shrink-0" />
                         <div className="text-sm">
                             <p className="font-medium">{lastResult.deletedCount > 0 ? t`Cleanup complete` : t`Dry run complete`}</p>
                             <p className="text-muted-foreground text-xs">
@@ -269,7 +269,7 @@ const CleanupExecutePanel = () => {
                     >
                         {executeCleanup.isPending ? (
                             <>
-                                <RefreshCw className="mr-2 size-4 animate-spin" />
+                                <ArrowsClockwiseIcon className="mr-2 size-4 animate-spin" />
                                 {t`Running...`}
                             </>
                         ) : (
@@ -284,7 +284,7 @@ const CleanupExecutePanel = () => {
                 <DialogContent>
                     <DialogHeader>
                         <DialogTitle className="flex items-center gap-2">
-                            <AlertTriangle className="text-destructive size-5" />
+                            <WarningIcon className="text-destructive size-5" />
                             {t`Confirm cleanup`}
                         </DialogTitle>
                         <DialogDescription>
@@ -336,9 +336,9 @@ const CleanupLogsPanel = () => {
                             <div className="flex items-start gap-3 py-3" key={log._id}>
                                 <div className="surface-well flex size-8 shrink-0 items-center justify-center rounded-lg">
                                     {log.mode === "dry_run" ? (
-                                        <Search aria-hidden="true" className="text-info size-4" />
+                                        <MagnifyingGlassIcon aria-hidden="true" className="text-info size-4" />
                                     ) : (
-                                        <Trash2 aria-hidden="true" className="text-destructive size-4" />
+                                        <TrashIcon aria-hidden="true" className="text-destructive size-4" />
                                     )}
                                 </div>
 
@@ -348,7 +348,7 @@ const CleanupLogsPanel = () => {
                                             {log.mode === "dry_run" ? t`Dry run` : t`Execute`}
                                         </Badge>
                                         <span className="text-muted-foreground flex items-center gap-1 font-mono text-xs">
-                                            <Clock aria-hidden="true" className="size-3" />
+                                            <ClockIcon aria-hidden="true" className="size-3" />
                                             {date}
                                         </span>
                                     </div>

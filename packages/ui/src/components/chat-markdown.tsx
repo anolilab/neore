@@ -1,11 +1,11 @@
 "use client";
 
 import { useLingui } from "@lingui/react/macro";
+import { ArrowsOutSimpleIcon } from "@phosphor-icons/react";
 import { Button } from "@ui/components/button";
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "@ui/components/dialog";
 import useStreamdownAppearance from "@ui/hooks/use-streamdown-appearance";
 import cn from "@ui/utils/cn";
-import { Maximize2Icon } from "lucide-react";
 import type { ComponentProps, FC } from "react";
 import { use, useMemo, useState } from "react";
 import type { ExtraProps } from "streamdown";
@@ -108,7 +108,7 @@ export const ChatTable: FC<TableProps> = ({ children, className, node: _node, ..
                     <DialogTrigger
                         render={
                             <Button aria-label={t`Enlarge table`} size="icon-sm" type="button" variant="ghost">
-                                <Maximize2Icon aria-hidden="true" className="size-3.5" />
+                                <ArrowsOutSimpleIcon aria-hidden="true" className="size-3.5" />
                             </Button>
                         }
                     />

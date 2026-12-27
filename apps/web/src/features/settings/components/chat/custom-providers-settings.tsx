@@ -12,8 +12,21 @@ import { Label } from "@neore/ui/components/label";
 import { RadioGroup, RadioGroupItem } from "@neore/ui/components/radio-group";
 import { Switch } from "@neore/ui/components/switch";
 import { Textarea } from "@neore/ui/components/textarea";
+import {
+    ArrowsClockwiseIcon,
+    CheckCircleIcon,
+    CircleNotchIcon,
+    HardDriveIcon,
+    HardDrivesIcon,
+    PencilSimpleIcon,
+    PlugChargingIcon,
+    PlusIcon,
+    SlidersHorizontalIcon,
+    TrashIcon,
+    WarningIcon,
+    XIcon,
+} from "@phosphor-icons/react";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { AlertTriangle, CheckCircle2, HardDrive, Loader2, Pencil, PlugZap, Plus, RefreshCw, Server, SlidersHorizontal, Trash2, X } from "lucide-react";
 import type { FC } from "react";
 import { useCallback, useId, useMemo, useState } from "react";
 import { toast } from "sonner";
@@ -413,7 +426,7 @@ const CustomProvidersSettings: FC = () => {
                 actionLabel={
                     form ? undefined : (
                         <>
-                            <Plus aria-hidden="true" className="mr-1 size-4" />
+                            <PlusIcon aria-hidden="true" className="mr-1 size-4" />
                             {t`Add Endpoint`}
                         </>
                     )
@@ -443,7 +456,7 @@ const CustomProvidersSettings: FC = () => {
                                 <div className="flex items-start justify-between gap-4">
                                     <div className="min-w-0 flex-1">
                                         <div className="flex flex-wrap items-center gap-2">
-                                            <Server aria-hidden="true" className="text-muted-foreground size-4" />
+                                            <HardDrivesIcon aria-hidden="true" className="text-muted-foreground size-4" />
                                             <span className="text-sm font-medium">{provider.name}</span>
                                             <Badge className="text-xs" variant="secondary">
                                                 <Plural one="# model" other="# models" value={provider.models.length} />
@@ -455,7 +468,7 @@ const CustomProvidersSettings: FC = () => {
                                             )}
                                             {provider.type === "local-browser" && (
                                                 <Badge className="text-xs" variant="outline">
-                                                    <HardDrive aria-hidden="true" className="mr-1 size-3" />
+                                                    <HardDriveIcon aria-hidden="true" className="mr-1 size-3" />
                                                     {t`This computer`}
                                                 </Badge>
                                             )}
@@ -477,7 +490,7 @@ const CustomProvidersSettings: FC = () => {
                                                 size="sm"
                                                 variant="ghost"
                                             >
-                                                <SlidersHorizontal aria-hidden="true" className="size-4" />
+                                                <SlidersHorizontalIcon aria-hidden="true" className="size-4" />
                                             </Button>
                                         )}
                                         <Switch
@@ -494,10 +507,10 @@ const CustomProvidersSettings: FC = () => {
                                             size="sm"
                                             variant="ghost"
                                         >
-                                            <Pencil aria-hidden="true" className="size-4" />
+                                            <PencilSimpleIcon aria-hidden="true" className="size-4" />
                                         </Button>
                                         <Button aria-label={t`Remove ${provider.name}`} onClick={() => setDeleting(provider)} size="sm" variant="ghost">
-                                            <Trash2 aria-hidden="true" className="text-destructive size-4" />
+                                            <TrashIcon aria-hidden="true" className="text-destructive size-4" />
                                         </Button>
                                     </div>
                                 </div>
@@ -530,7 +543,7 @@ const CustomProvidersSettings: FC = () => {
                                 {form.id ? t`Edit Endpoint` : t`Add Endpoint`}
                             </Heading>
                             <Button aria-label={t`Close`} onClick={closeForm} size="sm" type="button" variant="ghost">
-                                <X aria-hidden="true" className="size-4" />
+                                <XIcon aria-hidden="true" className="size-4" />
                             </Button>
                         </div>
 
@@ -656,9 +669,9 @@ const CustomProvidersSettings: FC = () => {
                                 </Label>
                                 <Button disabled={isTesting} onClick={() => runProbe(true)} size="sm" type="button" variant="outline">
                                     {isTesting ? (
-                                        <Loader2 aria-hidden="true" className="mr-1 size-4 animate-spin" />
+                                        <CircleNotchIcon aria-hidden="true" className="mr-1 size-4 animate-spin" />
                                     ) : (
-                                        <RefreshCw aria-hidden="true" className="mr-1 size-4" />
+                                        <ArrowsClockwiseIcon aria-hidden="true" className="mr-1 size-4" />
                                     )}
                                     {t`Fetch models`}
                                 </Button>
@@ -727,13 +740,13 @@ const CustomProvidersSettings: FC = () => {
                         <div aria-live="polite" role="status">
                             {probeState.status === "ok" && (
                                 <p className="flex items-center gap-2 text-xs text-green-700 dark:text-green-400">
-                                    <CheckCircle2 aria-hidden="true" className="size-3.5" />
+                                    <CheckCircleIcon aria-hidden="true" className="size-3.5" />
                                     {t`Connected — ${probeState.modelCount} models listed (${probeState.latencyMs}ms)`}
                                 </p>
                             )}
                             {probeState.status === "error" && (
                                 <p className="text-destructive flex items-center gap-2 text-xs">
-                                    <AlertTriangle aria-hidden="true" className="size-3.5" />
+                                    <WarningIcon aria-hidden="true" className="size-3.5" />
                                     {probeState.error}
                                 </p>
                             )}
@@ -741,7 +754,7 @@ const CustomProvidersSettings: FC = () => {
 
                         <div className="flex flex-wrap items-center justify-end gap-2">
                             <Button disabled={isTesting} onClick={() => runProbe(false)} size="sm" type="button" variant="outline">
-                                <PlugZap aria-hidden="true" className="mr-1 size-4" />
+                                <PlugChargingIcon aria-hidden="true" className="mr-1 size-4" />
                                 {t`Test connection`}
                             </Button>
                             <Button onClick={closeForm} size="sm" type="button" variant="ghost">

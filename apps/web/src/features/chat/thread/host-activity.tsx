@@ -8,7 +8,7 @@
 
 import { useLingui } from "@lingui/react/macro";
 import { formatNumber } from "@neore/ui/utils/locale-format";
-import { CheckCircle2, Circle, Loader2, Server } from "lucide-react";
+import { CheckCircleIcon, CircleIcon, CircleNotchIcon, HardDrivesIcon } from "@phosphor-icons/react";
 import type { FC } from "react";
 import { memo, useLayoutEffect, useRef, useState } from "react";
 
@@ -43,14 +43,14 @@ export interface HostActivityBody {
 
 const StatusIcon: FC<{ status: HostPlanStatus }> = ({ status }) => {
     if (status === "completed") {
-        return <CheckCircle2 aria-hidden="true" className="size-4 shrink-0 text-emerald-600 dark:text-emerald-400" />;
+        return <CheckCircleIcon aria-hidden="true" className="size-4 shrink-0 text-emerald-600 dark:text-emerald-400" />;
     }
 
     if (status === "in_progress") {
-        return <Loader2 aria-hidden="true" className="size-4 shrink-0 animate-spin text-blue-600 motion-reduce:animate-none dark:text-blue-400" />;
+        return <CircleNotchIcon aria-hidden="true" className="size-4 shrink-0 animate-spin text-blue-600 motion-reduce:animate-none dark:text-blue-400" />;
     }
 
-    return <Circle aria-hidden="true" className="text-muted-foreground size-4 shrink-0" />;
+    return <CircleIcon aria-hidden="true" className="text-muted-foreground size-4 shrink-0" />;
 };
 
 /** The plan as a Markdown task list, which is what a quote of it says: a task in progress is not done yet. */
@@ -306,7 +306,7 @@ const LinkedServerWait: FC<{ isWaiting: boolean }> = ({ isWaiting }) => {
         <p className="text-muted-foreground mb-2 flex items-center gap-2 text-sm empty:hidden" role="status">
             {isWaiting && (
                 <>
-                    <Server aria-hidden="true" className="size-4 shrink-0" />
+                    <HardDrivesIcon aria-hidden="true" className="size-4 shrink-0" />
                     {t`Waiting for the linked server on your computer. It is busy or not running. Stop ends the wait.`}
                 </>
             )}

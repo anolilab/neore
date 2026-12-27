@@ -2,7 +2,7 @@
 
 import { formatFileSize } from "@neore/ui/components/file-renderers/file-type-utilities";
 import cn from "@neore/ui/utils/cn";
-import { File, FileArchive, FileAudio, FileImage, FileText, FileVideo } from "lucide-react";
+import { FileArchiveIcon, FileAudioIcon, FileIcon, FileImageIcon, FileTextIcon, FileVideoIcon } from "@phosphor-icons/react";
 
 import ItemActions from "./item-actions";
 
@@ -26,26 +26,26 @@ type Properties = {
 const VaultItem = ({ data, small }: Properties) => {
     const getFileIcon = (fileType: string) => {
         if (fileType.startsWith("image/")) {
-            return <FileImage className="h-6 w-6" />;
+            return <FileImageIcon className="h-6 w-6" />;
         }
 
         if (fileType.startsWith("video/")) {
-            return <FileVideo className="h-6 w-6" />;
+            return <FileVideoIcon className="h-6 w-6" />;
         }
 
         if (fileType.startsWith("audio/")) {
-            return <FileAudio className="h-6 w-6" />;
+            return <FileAudioIcon className="h-6 w-6" />;
         }
 
         if (fileType === "application/pdf") {
-            return <FileText className="h-6 w-6" />;
+            return <FileTextIcon className="h-6 w-6" />;
         }
 
         if (fileType.includes("zip") || fileType.includes("rar")) {
-            return <FileArchive className="h-6 w-6" />;
+            return <FileArchiveIcon className="h-6 w-6" />;
         }
 
-        return <File className="h-6 w-6" />;
+        return <FileIcon className="h-6 w-6" />;
     };
 
     return (

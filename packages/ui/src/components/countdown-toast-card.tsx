@@ -1,7 +1,7 @@
 import { plural } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
+import { InfoIcon, XIcon } from "@phosphor-icons/react";
 import cn from "@ui/utils/cn";
-import { InfoIcon, XIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 

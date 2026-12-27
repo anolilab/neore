@@ -2,12 +2,12 @@ import type { MessageDescriptor } from "@lingui/core";
 import { msg } from "@lingui/core/macro";
 import { Trans, useLingui } from "@lingui/react/macro";
 import { resolveWorkflowModel } from "@neore/ai/models";
+import { TargetIcon } from "@phosphor-icons/react";
 import { Input } from "@ui/components/input";
 import { Label } from "@ui/components/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@ui/components/select";
 import { Slider } from "@ui/components/slider";
 import type { Node, NodeProps } from "@xyflow/react";
-import { Target } from "lucide-react";
 import { memo } from "react";
 
 import useFeatureFlaggedModels from "@/hooks/use-feature-flagged-models";
@@ -100,7 +100,7 @@ const ControlNetNodeComponent = (props: NodeProps<Node<ControlNetNodeData>>) => 
     };
 
     return (
-        <BaseNode {...props} color={config.color} icon={<Target className="size-4" />} inputs={config.handles.inputs} outputs={config.handles.outputs}>
+        <BaseNode {...props} color={config.color} icon={<TargetIcon className="size-4" />} inputs={config.handles.inputs} outputs={config.handles.outputs}>
             <div className="space-y-3">
                 {/* Control Type */}
                 <div className="space-y-1.5">

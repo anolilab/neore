@@ -7,9 +7,9 @@ import { HeadingLevelProvider } from "@neore/ui/components/heading";
 import { ScrollArea } from "@neore/ui/components/scroll-area";
 import MOBILE_BREAKPOINT_QUERY from "@neore/ui/utils/breakpoints";
 import cn from "@neore/ui/utils/cn";
+import { ArrowLeftIcon, GearSixIcon, LockIcon } from "@phosphor-icons/react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
-import { ArrowLeft, Lock, Settings } from "lucide-react";
 import type { FC, ReactNode } from "react";
 import { createElement, lazy, Suspense, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 
@@ -177,7 +177,7 @@ const AnonymousUpgradeGate: FC<{ label: string }> = ({ label }) => {
     return (
         <div className="flex h-64 flex-col items-center justify-center gap-4 p-6 text-center">
             <div className="bg-muted flex size-12 items-center justify-center rounded-full">
-                <Lock className="text-muted-foreground size-5" />
+                <LockIcon className="text-muted-foreground size-5" />
             </div>
             <div>
                 <p className="font-medium">
@@ -672,7 +672,7 @@ export const SettingsModal: FC = () => {
                     {/* The dialog's name. On a phone the list is a screen of its own, so it shows there; from md the content header says it. */}
                     <DialogHeader className="px-4 pt-4 pb-1 md:sr-only">
                         <DialogTitle className="flex h-6 items-center gap-2">
-                            <Settings aria-hidden="true" className="size-4" />
+                            <GearSixIcon aria-hidden="true" className="size-4" />
                             {t`Settings`}
                         </DialogTitle>
                         <DialogDescription className="sr-only">{t`Configure your application settings`}</DialogDescription>
@@ -743,7 +743,7 @@ export const SettingsModal: FC = () => {
                                                     <Icon aria-hidden="true" className="size-4" />
                                                     <span className="flex-1 text-left">{item.label}</span>
                                                     {/* The lock marks it; the label stays readable, since it still opens the tab's sign-in prompt. */}
-                                                    {isLocked && <Lock aria-hidden="true" className="h-3 w-3 shrink-0" />}
+                                                    {isLocked && <LockIcon aria-hidden="true" className="h-3 w-3 shrink-0" />}
                                                 </button>
                                             );
                                         })}
@@ -768,7 +768,7 @@ export const SettingsModal: FC = () => {
                             size="icon"
                             variant="ghost"
                         >
-                            <ArrowLeft aria-hidden="true" />
+                            <ArrowLeftIcon aria-hidden="true" />
                         </Button>
                         <p aria-hidden="true" className="text-muted-foreground hidden shrink-0 text-sm md:block">
                             {t`Settings`}

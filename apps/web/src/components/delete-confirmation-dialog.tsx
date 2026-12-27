@@ -11,7 +11,7 @@ import {
     AlertDialogHeader,
     AlertDialogTitle,
 } from "@neore/ui/components/responsive-alert-dialog";
-import { Loader2 } from "lucide-react";
+import { CircleNotchIcon } from "@phosphor-icons/react";
 import type { FC } from "react";
 
 interface DeleteConfirmationDialogProperties {
@@ -65,7 +65,7 @@ const DeleteConfirmationDialog: FC<DeleteConfirmationDialogProperties> = ({
                     >
                         {isDeleting ? (
                             <div className="flex items-center gap-2">
-                                <Loader2 className="size-4 animate-spin" />
+                                <CircleNotchIcon className="size-4 animate-spin" />
                                 {t`Deleting...`}
                             </div>
                         ) : (

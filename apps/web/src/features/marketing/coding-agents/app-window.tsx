@@ -2,7 +2,7 @@ import { Plural, useLingui } from "@lingui/react/macro";
 import { Badge } from "@neore/ui/components/badge";
 import { Button } from "@neore/ui/components/button";
 import cn from "@neore/ui/utils/cn";
-import { GitPullRequest, SquareTerminal } from "lucide-react";
+import { GitPullRequestIcon, TerminalWindowIcon } from "@phosphor-icons/react";
 import type { FC, ReactNode } from "react";
 
 import { ToolApprovalView } from "@/features/chat/thread/tool-approval-view";
@@ -86,7 +86,7 @@ const AppWindow: FC = () => {
                     <Asked>{t`The invoice total is a cent off when an item has a discount. Find out why and fix it.`}</Asked>
                     <div className="border-border rounded-lg border p-3">
                         <p className="flex items-center gap-2">
-                            <SquareTerminal className="text-muted-foreground size-4 shrink-0" />
+                            <TerminalWindowIcon className="text-muted-foreground size-4 shrink-0" />
                             <span className="min-w-0 flex-1 truncate font-medium">{t`${agentLabel} on ${repo}`}</span>
                             <Badge>{t`Done`}</Badge>
                         </p>
@@ -103,7 +103,7 @@ const AppWindow: FC = () => {
                             ))}
                         </div>
                         <Button className="mt-3" size="sm" tabIndex={-1}>
-                            <GitPullRequest />
+                            <GitPullRequestIcon />
                             {t`Create PR`}
                         </Button>
                     </div>

@@ -8,10 +8,10 @@ import PasswordInput from "@neore/ui/components/form/password-input";
 import { Input } from "@neore/ui/components/input";
 import useIsHydrated from "@neore/ui/hooks/use-hydrated";
 import cn from "@neore/ui/utils/cn";
+import { CircleNotchIcon } from "@phosphor-icons/react";
 import { useStore } from "@tanstack/react-form";
 import { Link } from "@tanstack/react-router";
 import type { BetterFetchOption } from "better-auth/react";
-import { Loader2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import * as z from "zod";
 
@@ -416,7 +416,7 @@ const SignInForm = ({ className, classNames, isSubmitting, passwordValidation, r
                             disabled={!canSubmit || isSubmitting || isResending}
                             type="submit"
                         >
-                            {isSubmittingState || isSubmitting ? <Loader2 className="animate-spin" /> : t`Sign in`}
+                            {isSubmittingState || isSubmitting ? <CircleNotchIcon className="animate-spin" /> : t`Sign in`}
                         </Button>
                     )}
                 </form.Subscribe>
@@ -430,7 +430,7 @@ const SignInForm = ({ className, classNames, isSubmitting, passwordValidation, r
                         type="button"
                         variant="outline"
                     >
-                        {isResending ? <Loader2 aria-hidden="true" className="animate-spin" /> : null}
+                        {isResending ? <CircleNotchIcon aria-hidden="true" className="animate-spin" /> : null}
                         {t`Send a new verification link`}
                     </Button>
                 ) : null}

@@ -6,7 +6,7 @@ import { Button } from "@neore/ui/components/button";
 import type { IconName } from "@neore/ui/components/icon-picker";
 import { Icon } from "@neore/ui/components/icon-picker";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogPanel, DialogTitle } from "@neore/ui/components/responsive-dialog";
-import { X } from "lucide-react";
+import { XIcon } from "@phosphor-icons/react";
 import type { FC } from "react";
 import { toast } from "sonner";
 
@@ -54,7 +54,7 @@ const MoveToProjectDialog: FC<MoveToProjectDialogProps> = ({ currentProjectId, o
                                 onClick={() => handleMoveToProject(undefined)}
                                 type="button"
                             >
-                                <X className="size-4 shrink-0" />
+                                <XIcon className="size-4 shrink-0" />
                                 <span className="text-sm">{t`Remove from project`}</span>
                             </button>
                         )}

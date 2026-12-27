@@ -7,8 +7,8 @@ import { Input } from "@neore/ui/components/input";
 import { Label } from "@neore/ui/components/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@neore/ui/components/select";
 import { Textarea } from "@neore/ui/components/textarea";
+import { PlusIcon, TrashIcon } from "@phosphor-icons/react";
 import { useQuery } from "@tanstack/react-query";
-import { Plus, Trash2 } from "lucide-react";
 import type { Dispatch, SetStateAction } from "react";
 import { useId } from "react";
 
@@ -206,7 +206,7 @@ const CaseFields = ({ rag, setValues, showErrors, values }: CaseFieldsProps) => 
                                         type="button"
                                         variant="ghost"
                                     >
-                                        <Trash2 aria-hidden />
+                                        <TrashIcon aria-hidden />
                                     </Button>
                                     <p className="text-muted-foreground w-full text-xs" id={`${rowId}-hint`}>
                                         {checkLabels[check.kind].hint}
@@ -223,7 +223,7 @@ const CaseFields = ({ rag, setValues, showErrors, values }: CaseFieldsProps) => 
                     type="button"
                     variant="outline"
                 >
-                    <Plus aria-hidden />
+                    <PlusIcon aria-hidden />
                     {t`Add check`}
                 </Button>
             </fieldset>

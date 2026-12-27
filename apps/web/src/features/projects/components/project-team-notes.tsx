@@ -14,8 +14,8 @@ import {
     AlertDialogTitle,
 } from "@neore/ui/components/alert-dialog";
 import { Button } from "@neore/ui/components/button";
+import { PlusIcon } from "@phosphor-icons/react";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { Plus } from "lucide-react";
 import type { FC } from "react";
 import { useEffect, useId, useRef, useState } from "react";
 
@@ -477,7 +477,7 @@ const ProjectTeamNotes: FC<{
 
         return (
             <Button disabled={isBusy} id={buttonId} onClick={() => open(emptyDraft(kind, mode), buttonId)} size="sm" type="button" variant="outline">
-                <Plus aria-hidden="true" className="size-4" />
+                <PlusIcon aria-hidden="true" className="size-4" />
                 {label}
             </Button>
         );

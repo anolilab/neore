@@ -9,7 +9,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { ScrollArea } from "@neore/ui/components/scroll-area";
 import { Skeleton } from "@neore/ui/components/skeleton";
 import { formatDateTime } from "@neore/ui/utils/locale-format";
-import { Globe, Loader2, Monitor, Smartphone, Trash2 } from "lucide-react";
+import { CircleNotchIcon, DeviceMobileIcon, GlobeIcon, MonitorIcon, TrashIcon } from "@phosphor-icons/react";
 
 import { showError, showSuccess } from "@/lib/toast";
 
@@ -81,9 +81,9 @@ const UserSessionsDialog = ({ onOpenChange, open, userId, userName }: UserSessio
                                         <div className="flex items-start justify-between">
                                             <div className="flex items-center gap-3">
                                                 {device === "mobile" ? (
-                                                    <Smartphone className="text-muted-foreground size-5" />
+                                                    <DeviceMobileIcon className="text-muted-foreground size-5" />
                                                 ) : (
-                                                    <Monitor className="text-muted-foreground size-5" />
+                                                    <MonitorIcon className="text-muted-foreground size-5" />
                                                 )}
                                                 <div>
                                                     <div className="flex items-center gap-2">
@@ -93,7 +93,7 @@ const UserSessionsDialog = ({ onOpenChange, open, userId, userName }: UserSessio
                                                     <div className="text-muted-foreground flex items-center gap-2 text-xs">
                                                         {session.ipAddress && (
                                                             <span className="flex items-center gap-1">
-                                                                <Globe className="size-3" />
+                                                                <GlobeIcon className="size-3" />
                                                                 {session.ipAddress}
                                                             </span>
                                                         )}
@@ -161,8 +161,8 @@ const UserSessionsDialog = ({ onOpenChange, open, userId, userName }: UserSessio
                     </Button>
                     {activeSessions.length > 0 && (
                         <DialogAction disabled={revokeAll.isPending} onClick={handleRevokeAll} variant="destructive">
-                            {revokeAll.isPending && <Loader2 className="mr-2 size-4 animate-spin" />}
-                            <Trash2 className="mr-2 size-4" />
+                            {revokeAll.isPending && <CircleNotchIcon className="mr-2 size-4 animate-spin" />}
+                            <TrashIcon className="mr-2 size-4" />
                             {t`Revoke All Sessions`}
                         </DialogAction>
                     )}

@@ -5,8 +5,8 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import { Button } from "@neore/ui/components/button";
 import cn from "@neore/ui/utils/cn";
+import { PlayIcon } from "@phosphor-icons/react";
 import { useMutation } from "@tanstack/react-query";
-import { Play } from "lucide-react";
 import type { FC } from "react";
 
 import { usePauseState } from "@/features/chat/core/hooks/use-pause-state";
@@ -58,7 +58,7 @@ export const PausedBanner: FC<{ botId?: string | null; className?: string; threa
                     type="button"
                     variant="outline"
                 >
-                    <Play aria-hidden="true" className="size-3" />
+                    <PlayIcon aria-hidden="true" className="size-3" />
                     <Trans>Resume</Trans>
                 </Button>
             )}

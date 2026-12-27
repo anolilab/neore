@@ -11,13 +11,13 @@
 import { Plural, Trans, useLingui } from "@lingui/react/macro";
 import type { Id } from "@neore/backend/dataModel";
 import { formatDateTime } from "@neore/ui/utils/locale-format";
+import { CaretDownIcon, CaretRightIcon, CircleNotchIcon, ClockCounterClockwiseIcon, WarningCircleIcon, XIcon } from "@phosphor-icons/react";
 import { skipToken, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { Badge } from "@ui/components/badge";
 import { Button } from "@ui/components/button";
 import { ScrollArea } from "@ui/components/scroll-area";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@ui/components/tooltip";
-import { AlertCircle, ChevronDown, ChevronRight, History, Loader2, X } from "lucide-react";
 import { useState } from "react";
 
 import { useCRPC, useLunoraAuth } from "@/lib/lunora/crpc";
@@ -89,9 +89,9 @@ const ExecutionRow = ({ execution, projectId }: { execution: ExecutionRecord; pr
                 type="button"
             >
                 {expanded ? (
-                    <ChevronDown aria-hidden="true" className="text-muted-foreground size-3.5 shrink-0" />
+                    <CaretDownIcon aria-hidden="true" className="text-muted-foreground size-3.5 shrink-0" />
                 ) : (
-                    <ChevronRight aria-hidden="true" className="text-muted-foreground size-3.5 shrink-0" />
+                    <CaretRightIcon aria-hidden="true" className="text-muted-foreground size-3.5 shrink-0" />
                 )}
                 <span className={`shrink-0 ${config.color}`}>{config.icon}</span>
                 <span className="min-w-0 flex-1 truncate text-xs">{formatExecutionTime(execution.startedAt ?? execution._creationTime, i18n.locale)}</span>
@@ -131,7 +131,7 @@ const ExecutionRow = ({ execution, projectId }: { execution: ExecutionRecord; pr
                                         <span className="text-muted-foreground">{formatDuration(ne.startedAt, ne.completedAt)}</span>
                                         {ne.error && (
                                             <Tooltip>
-                                                <TooltipTrigger render={<AlertCircle aria-hidden="true" className="size-3 shrink-0 text-red-500" />} />
+                                                <TooltipTrigger render={<WarningCircleIcon aria-hidden="true" className="size-3 shrink-0 text-red-500" />} />
                                                 <TooltipContent>
                                                     <p className="max-w-[200px] text-xs">{ne.error}</p>
                                                 </TooltipContent>
@@ -144,7 +144,7 @@ const ExecutionRow = ({ execution, projectId }: { execution: ExecutionRecord; pr
                     )}
                     {!nodeExecutions && expanded && (
                         <div className="text-muted-foreground flex items-center gap-1.5 py-2 text-[11px]" role="status">
-                            <Loader2 aria-hidden="true" className="size-3 animate-spin" />
+                            <CircleNotchIcon aria-hidden="true" className="size-3 animate-spin" />
                             <Trans>Loading node details...</Trans>
                         </div>
                     )}
@@ -185,7 +185,7 @@ const ExecutionHistoryPanel = ({ onClose }: ExecutionHistoryPanelProps) => {
         >
             {/* Header */}
             <div className="border-border/50 flex items-center gap-2 border-b px-3 py-2.5">
-                <History aria-hidden="true" className="text-muted-foreground size-4" />
+                <ClockCounterClockwiseIcon aria-hidden="true" className="text-muted-foreground size-4" />
                 <h2 className="flex-1 text-sm font-medium">
                     <Trans>Run History</Trans>
                 </h2>
@@ -193,7 +193,7 @@ const ExecutionHistoryPanel = ({ onClose }: ExecutionHistoryPanelProps) => {
                     <Plural one="# run" other="# runs" value={executions.length} />
                 </span>
                 <Button aria-label={t`Close execution history`} className="size-6" onClick={onClose} size="icon" variant="ghost">
-                    <X className="size-3.5" />
+                    <XIcon className="size-3.5" />
                 </Button>
             </div>
 
@@ -201,14 +201,14 @@ const ExecutionHistoryPanel = ({ onClose }: ExecutionHistoryPanelProps) => {
             <ScrollArea className="flex-1">
                 {isLoading && (
                     <div className="text-muted-foreground flex items-center justify-center gap-2 py-8 text-sm" role="status">
-                        <Loader2 aria-hidden="true" className="size-4 animate-spin" />
+                        <CircleNotchIcon aria-hidden="true" className="size-4 animate-spin" />
                         <Trans>Loading...</Trans>
                     </div>
                 )}
                 {!isLoading && executions.length === 0 && (
                     <div className="text-muted-foreground flex flex-col items-center gap-2 px-6 py-10 text-center text-sm">
                         <div aria-hidden="true" className="surface-well mb-1 flex size-10 items-center justify-center rounded-xl">
-                            <History className="size-5" />
+                            <ClockCounterClockwiseIcon className="size-5" />
                         </div>
                         <p>
                             <Trans>No executions yet</Trans>

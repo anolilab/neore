@@ -7,26 +7,27 @@ import { Avatar, AvatarFallback, AvatarImage } from "@neore/ui/components/avatar
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "@neore/ui/components/hover-card";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@neore/ui/components/tooltip";
 import cn from "@neore/ui/utils/cn";
-import { Link, useLocation } from "@tanstack/react-router";
+import type { Icon } from "@phosphor-icons/react";
 import {
-    Cog,
-    File,
-    FileText,
-    FlaskConical,
-    GitPullRequest,
-    HelpCircle,
-    House,
-    Keyboard,
-    ListChecks,
-    MessageSquare,
-    NotebookText,
-    ShieldCheck,
-    Sparkles,
-    UserRound,
-    Workflow,
-    Zap,
-} from "lucide-react";
-import type { ComponentType, FC, ReactNode } from "react";
+    ChatCircleIcon,
+    FileIcon,
+    FileTextIcon,
+    FlaskIcon,
+    FlowArrowIcon,
+    GearIcon,
+    GitPullRequestIcon,
+    HouseIcon,
+    KeyboardIcon,
+    LightningIcon,
+    ListChecksIcon,
+    NotebookIcon,
+    QuestionIcon,
+    ShieldCheckIcon,
+    SparkleIcon,
+    UserIcon,
+} from "@phosphor-icons/react";
+import { Link, useLocation } from "@tanstack/react-router";
+import type { FC, ReactNode } from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import Neore from "@/assets/logo/neore.svg?react";
@@ -55,7 +56,7 @@ import { useFeatureFlagReader } from "@/lib/analytics/posthog-client";
 type NavLinkDef = {
     /** PostHog feature flag that must be enabled to show this link. */
     featureFlag?: string;
-    icon: ComponentType<{ className?: string; strokeWidth?: number }>;
+    icon: Icon;
     matcher: (pathname: string) => boolean;
     /** Hide this link for anonymous / guest users. */
     requiresAuth?: boolean;
@@ -68,54 +69,54 @@ type NavLinkDef = {
 
 export const NAV_LINK_DEFS: NavLinkDef[] = [
     {
-        icon: House,
+        icon: HouseIcon,
         shortLabelKey: msg`Home`,
         matcher: (p) => p === "/dashboard" || p === "/dashboard/",
         requiresAuth: true,
         to: "/dashboard",
     },
     {
-        icon: MessageSquare,
+        icon: ChatCircleIcon,
         shortLabelKey: msg`Chat`,
         matcher: (p) => p.startsWith("/chat"),
         to: "/chat",
         useChatLink: true,
     },
     {
-        icon: FileText,
+        icon: FileTextIcon,
         shortLabelKey: msg`Prompts`,
         matcher: (p) => p.startsWith("/prompts"),
         to: "/prompts",
     },
     {
-        icon: Zap,
+        icon: LightningIcon,
         shortLabelKey: msg`Skills`,
         matcher: (p) => p.startsWith("/skills"),
         to: "/skills",
     },
     {
-        icon: ListChecks,
+        icon: ListChecksIcon,
         shortLabelKey: msg`Tasks`,
         matcher: (p) => p.startsWith("/tasks"),
         requiresAuth: true,
         to: "/tasks",
     },
     {
-        icon: FlaskConical,
+        icon: FlaskIcon,
         shortLabelKey: msg`Evals`,
         matcher: (p) => p.startsWith("/evals"),
         requiresAuth: true,
         to: "/evals",
     },
     {
-        icon: GitPullRequest,
+        icon: GitPullRequestIcon,
         shortLabelKey: msg`Develop`,
         matcher: (p) => p.startsWith("/develop"),
         requiresAuth: true,
         to: "/develop",
     },
     {
-        icon: NotebookText,
+        icon: NotebookIcon,
         shortLabelKey: msg`Pages`,
         matcher: (p) => p.startsWith("/pages"),
         requiresAuth: true,
@@ -123,13 +124,13 @@ export const NAV_LINK_DEFS: NavLinkDef[] = [
     },
     {
         featureFlag: "workflow",
-        icon: Workflow,
+        icon: FlowArrowIcon,
         shortLabelKey: msg`Workflows`,
         matcher: (p) => p.startsWith("/workflow"),
         to: "/workflow",
     },
     {
-        icon: File,
+        icon: FileIcon,
         shortLabelKey: msg`Vault`,
         matcher: (p) => p.startsWith("/vault"),
         requiresAuth: true,
@@ -343,7 +344,7 @@ const SidebarShortcut: FC<SidebarShortcutProps> = ({ top, userDropdown = false }
                                             className={cn(RAIL_ITEM, RAIL_NAV_ITEM, isActive ? RAIL_ITEM_CURRENT : RAIL_ITEM_IDLE)}
                                             to={to}
                                         >
-                                            <Icon aria-hidden="true" className={RAIL_ICON} strokeWidth={1.5} />
+                                            <Icon aria-hidden="true" className={RAIL_ICON} weight={isActive ? "fill" : "regular"} />
                                             <span className={RAIL_NAV_NAME}>{name}</span>
                                         </Link>
                                     }
@@ -367,7 +368,7 @@ const SidebarShortcut: FC<SidebarShortcutProps> = ({ top, userDropdown = false }
                             className={cn(RAIL_ITEM, RAIL_CONTROL, isAdminActive ? RAIL_ITEM_CURRENT : RAIL_ITEM_IDLE)}
                             to="/admin"
                         >
-                            <ShieldCheck className={RAIL_ICON} strokeWidth={1.5} />
+                            <ShieldCheckIcon className={RAIL_ICON} />
                         </Link>
                     )}
                     {!isAnonymous && <NotificationBell className={RAIL_CONTROL} />}
@@ -381,14 +382,14 @@ const SidebarShortcut: FC<SidebarShortcutProps> = ({ top, userDropdown = false }
                         onMouseEnter={preloadSettingsTabs}
                         type="button"
                     >
-                        <Cog className={RAIL_ICON} strokeWidth={1.5} />
+                        <GearIcon className={RAIL_ICON} />
                     </button>
                     <HoverCard>
                         <HoverCardTrigger
                             className={cn(RAIL_ITEM, RAIL_CONTROL, RAIL_ITEM_IDLE)}
                             render={<button aria-label={t`Help`} ref={helpTriggerRef} type="button" />}
                         >
-                            <HelpCircle className={RAIL_ICON} strokeWidth={1.5} />
+                            <QuestionIcon className={RAIL_ICON} />
                             {unreadCount > 0 && <span className="bg-destructive absolute top-1 right-1 flex size-2 rounded-full" />}
                         </HoverCardTrigger>
                         <HoverCardContent align="end" side="right" sideOffset={8}>
@@ -398,7 +399,7 @@ const SidebarShortcut: FC<SidebarShortcutProps> = ({ top, userDropdown = false }
                                 onClick={openChangelogPanel}
                                 type="button"
                             >
-                                <Sparkles className="size-3.5 shrink-0 opacity-70" strokeWidth={1.5} />
+                                <SparkleIcon className="size-3.5 shrink-0 opacity-70" />
                                 <span className="flex-1 text-left">{t`What's New`}</span>
                                 {unreadCount > 0 && (
                                     <span className="bg-destructive text-destructive-foreground flex size-4 items-center justify-center rounded-full text-[10px] font-semibold tabular-nums">
@@ -416,7 +417,7 @@ const SidebarShortcut: FC<SidebarShortcutProps> = ({ top, userDropdown = false }
                                 }}
                                 type="button"
                             >
-                                <Keyboard className="size-3.5 shrink-0 opacity-70" strokeWidth={1.5} />
+                                <KeyboardIcon className="size-3.5 shrink-0 opacity-70" />
                                 <span className="flex-1 text-left">{t`Keyboard shortcuts`}</span>
                                 <kbd className="surface-edge rounded px-1.5 py-px font-mono text-[10px] font-medium">?</kbd>
                             </button>
@@ -427,7 +428,7 @@ const SidebarShortcut: FC<SidebarShortcutProps> = ({ top, userDropdown = false }
                         <NavUser
                             trigger={
                                 <button aria-label={t`Open user menu`} className={cn(RAIL_ITEM, RAIL_CONTROL, RAIL_ITEM_IDLE)} type="button">
-                                    <UserRound className={RAIL_ICON} strokeWidth={1.5} />
+                                    <UserIcon className={RAIL_ICON} />
                                 </button>
                             }
                         />

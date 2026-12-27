@@ -12,8 +12,8 @@ import type { Id } from "@neore/backend/dataModel";
 import { isTakenOverByOwnView } from "@neore/client-runtime";
 import { Button } from "@neore/ui/components/button";
 import { Input } from "@neore/ui/components/input";
+import { CircleNotchIcon, GlobeIcon } from "@phosphor-icons/react";
 import { hashKey, skipToken, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Globe, Loader2 } from "lucide-react";
 import type { ChangeEvent, FC, FormEvent } from "react";
 import { useEffect, useEffectEvent, useId, useRef, useState } from "react";
 
@@ -1028,7 +1028,7 @@ const BrowserCard: FC<CardProps> = ({ browserId, canControl, control, currentUrl
             ref={section}
         >
             <div className="flex flex-wrap items-center gap-2">
-                <Globe aria-hidden="true" className="text-muted-foreground size-4 shrink-0" />
+                <GlobeIcon aria-hidden="true" className="text-muted-foreground size-4 shrink-0" />
                 <div className="min-w-0 flex-1">
                     <h3 className="text-xs font-medium text-gray-700 dark:text-gray-300" id={headingId}>{t`Browser`}</h3>
                     <p className="text-muted-foreground truncate text-xs">{openedUrl ?? currentUrl ?? t`The agent is using a browser`}</p>
@@ -1052,7 +1052,7 @@ const BrowserCard: FC<CardProps> = ({ browserId, canControl, control, currentUrl
                 </Button>
                 {youControl && (
                     <Button className={TOUCH_TARGET} disabled={handingBack || renewingControl} onClick={handBackNow} size="sm" type="button">
-                        {handingBack && <Loader2 aria-hidden="true" className="size-3 animate-spin motion-reduce:animate-none" />}
+                        {handingBack && <CircleNotchIcon aria-hidden="true" className="size-3 animate-spin motion-reduce:animate-none" />}
                         {t`Hand back`}
                     </Button>
                 )}
@@ -1080,7 +1080,7 @@ const BrowserCard: FC<CardProps> = ({ browserId, canControl, control, currentUrl
             <div hidden={!expanded} id={viewId}>
                 {(view.kind === "opening" || (view.kind === "open" && framed === undefined)) && (
                     <p className="text-muted-foreground mt-2 flex items-center gap-2 text-xs" role="status">
-                        <Loader2 aria-hidden="true" className="size-3 animate-spin motion-reduce:animate-none" />
+                        <CircleNotchIcon aria-hidden="true" className="size-3 animate-spin motion-reduce:animate-none" />
                         {t`Opening the live view…`}
                     </p>
                 )}
@@ -1129,7 +1129,7 @@ const BrowserCard: FC<CardProps> = ({ browserId, canControl, control, currentUrl
                             value={address}
                         />
                         <Button className={TOUCH_TARGET} disabled={navigating || handingBack} size="sm" type="submit" variant="outline">
-                            {navigating && <Loader2 aria-hidden="true" className="size-3 animate-spin motion-reduce:animate-none" />}
+                            {navigating && <CircleNotchIcon aria-hidden="true" className="size-3 animate-spin motion-reduce:animate-none" />}
                             {t`Go`}
                         </Button>
                     </form>
@@ -1257,7 +1257,7 @@ const BrowserLiveView: FC<{ threadId: Id<"threads"> | undefined }> = ({ threadId
         return (
             <section aria-labelledby={headingId} className="mb-2 rounded-lg border border-gray-200 bg-gray-50 p-2 dark:border-gray-700 dark:bg-gray-900/50">
                 <div className="flex items-center gap-2">
-                    <Globe aria-hidden="true" className="text-muted-foreground size-4 shrink-0" />
+                    <GlobeIcon aria-hidden="true" className="text-muted-foreground size-4 shrink-0" />
                     <div className="min-w-0 flex-1">
                         <h3 className="text-xs font-medium text-gray-700 dark:text-gray-300" id={headingId}>{t`Browser`}</h3>
                         <p className="text-destructive text-xs" role="alert">

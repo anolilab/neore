@@ -17,8 +17,8 @@ import {
 import { Badge } from "@neore/ui/components/badge";
 import { Button } from "@neore/ui/components/button";
 import { formatFileSize } from "@neore/ui/components/file-renderers/file-type-utilities";
+import { BookOpenIcon, CircleNotchIcon, FileTextIcon, GlobeIcon, TrashIcon, UploadSimpleIcon } from "@phosphor-icons/react";
 import { skipToken, useMutation, useQuery } from "@tanstack/react-query";
-import { BookOpenIcon, FileTextIcon, GlobeIcon, Loader2Icon, Trash2Icon, UploadIcon } from "lucide-react";
 import type { FC } from "react";
 import { lazy, Suspense, useCallback, useMemo, useState } from "react";
 import { useDropzone } from "react-dropzone";
@@ -300,12 +300,12 @@ const KnowledgeBaseSettings: FC = () => {
                         <input {...getInputProps()} />
                         {isUploading ? (
                             <p className="text-muted-foreground flex items-center justify-center gap-2 text-sm">
-                                <Loader2Icon aria-hidden="true" className="size-4 animate-spin" />
+                                <CircleNotchIcon aria-hidden="true" className="size-4 animate-spin" />
                                 {t`Uploading...`}
                             </p>
                         ) : (
                             <p className="text-muted-foreground flex items-center justify-center gap-2 text-sm">
-                                <UploadIcon aria-hidden="true" className="size-4 shrink-0" />
+                                <UploadSimpleIcon aria-hidden="true" className="size-4 shrink-0" />
                                 {isDragActive ? t`Drop files here...` : t`Drag & drop files here, or click to browse`}
                             </p>
                         )}
@@ -370,9 +370,9 @@ const KnowledgeBaseSettings: FC = () => {
                                             variant="ghost"
                                         >
                                             {isBusy ? (
-                                                <Loader2Icon aria-hidden="true" className="h-3 w-3 animate-spin" />
+                                                <CircleNotchIcon aria-hidden="true" className="h-3 w-3 animate-spin" />
                                             ) : (
-                                                <Trash2Icon aria-hidden="true" className="h-3 w-3" />
+                                                <TrashIcon aria-hidden="true" className="h-3 w-3" />
                                             )}
                                         </Button>
                                     </>
@@ -396,9 +396,9 @@ const KnowledgeBaseSettings: FC = () => {
                         {/* Base UI composes via `render`, not Radix's `asChild`. */}
                         <AlertDialogTrigger render={<Button disabled={isBusy} size="sm" variant="destructive" />}>
                             {isRemovingAll ? (
-                                <Loader2Icon aria-hidden="true" className="mr-2 h-4 w-4 animate-spin" />
+                                <CircleNotchIcon aria-hidden="true" className="mr-2 h-4 w-4 animate-spin" />
                             ) : (
-                                <Trash2Icon aria-hidden="true" className="mr-2 h-4 w-4" />
+                                <TrashIcon aria-hidden="true" className="mr-2 h-4 w-4" />
                             )}
                             {scope === "all" ? t`Remove All Files` : t`Remove These Files`}
                         </AlertDialogTrigger>

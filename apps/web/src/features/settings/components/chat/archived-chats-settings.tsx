@@ -10,9 +10,9 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@neor
 import { Input } from "@neore/ui/components/input";
 import { Label } from "@neore/ui/components/label";
 import { Skeleton } from "@neore/ui/components/skeleton";
+import { TrayArrowUpIcon } from "@phosphor-icons/react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { ArchiveRestore } from "lucide-react";
 import type { FC } from "react";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -76,7 +76,7 @@ const ArchivedChatRow: FC<ArchivedChatRowProps> = ({ isBusy, locale, onOpen, onU
                     size="sm"
                     variant="outline"
                 >
-                    <ArchiveRestore aria-hidden="true" className="mr-2 size-4" />
+                    <TrayArrowUpIcon aria-hidden="true" className="mr-2 size-4" />
                     {t`Unarchive`}
                 </Button>
             )}

@@ -1,9 +1,9 @@
 import { Trans, useLingui } from "@lingui/react/macro";
+import { ImageIcon } from "@phosphor-icons/react";
 import { Input } from "@ui/components/input";
 import { Label } from "@ui/components/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@ui/components/select";
 import type { Node, NodeProps } from "@xyflow/react";
-import { Image as ImageIcon } from "lucide-react";
 import { memo } from "react";
 
 import { useWorkflowStore } from "../../stores/workflow-store";

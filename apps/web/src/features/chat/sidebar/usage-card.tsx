@@ -3,9 +3,9 @@
 import { useLingui } from "@lingui/react/macro";
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "@neore/ui/components/hover-card";
 import { Progress, ProgressIndicator, ProgressLabel, ProgressTrack, ProgressValue } from "@neore/ui/components/progress";
+import { FileTextIcon, ImageIcon, MicrophoneIcon, VideoCameraIcon } from "@phosphor-icons/react";
 import { skipToken, useQuery } from "@tanstack/react-query";
 import { clsx } from "clsx";
-import { FileText, Image, Mic, Video } from "lucide-react";
 import type { FC, ReactNode } from "react";
 import { useState } from "react";
 
@@ -130,10 +130,10 @@ const UsageCard: FC<{ className?: string }> = ({ className }) => {
             </HoverCardTrigger>
             <HoverCardContent align="end" className="dark w-56 space-y-3 border border-white/10 bg-zinc-900 p-3" side="right" sideOffset={12}>
                 <p className="text-xs font-medium text-white/70">{t`Daily Usage`}</p>
-                <ContentLimitBar capacity={text.capacity} icon={<FileText className="size-3" />} label={t`Text`} remaining={text.remaining} />
-                <ContentLimitBar capacity={image.capacity} icon={<Image className="size-3" />} label={t`Image`} remaining={image.remaining} />
-                <ContentLimitBar capacity={video.capacity} icon={<Video className="size-3" />} label={t`Video`} remaining={video.remaining} />
-                <ContentLimitBar capacity={audio.capacity} icon={<Mic className="size-3" />} label={t`Audio`} remaining={audio.remaining} />
+                <ContentLimitBar capacity={text.capacity} icon={<FileTextIcon className="size-3" />} label={t`Text`} remaining={text.remaining} />
+                <ContentLimitBar capacity={image.capacity} icon={<ImageIcon className="size-3" />} label={t`Image`} remaining={image.remaining} />
+                <ContentLimitBar capacity={video.capacity} icon={<VideoCameraIcon className="size-3" />} label={t`Video`} remaining={video.remaining} />
+                <ContentLimitBar capacity={audio.capacity} icon={<MicrophoneIcon className="size-3" />} label={t`Audio`} remaining={audio.remaining} />
             </HoverCardContent>
         </HoverCard>
     );

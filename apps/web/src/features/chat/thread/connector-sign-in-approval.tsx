@@ -14,8 +14,8 @@
 import { useLingui } from "@lingui/react/macro";
 import { connectorStateKey } from "@neore/backend/agent/connector-state-shape";
 import type { Id } from "@neore/backend/dataModel";
+import { CheckIcon, KeyIcon, XIcon } from "@phosphor-icons/react";
 import { skipToken, useMutation, useQuery } from "@tanstack/react-query";
-import { Check, KeyRound, X } from "lucide-react";
 import type { FC, ReactNode } from "react";
 import { useId, useState } from "react";
 
@@ -99,7 +99,7 @@ const ConnectorSignInApproval: FC<ConnectorSignInApprovalProps> = ({ approvalId,
     return (
         <RequestCard isAnswered={answered} isOpen={!closed} labelledBy={headingId}>
             <div className="flex items-start gap-2">
-                <KeyRound aria-hidden="true" className="text-attention mt-0.5 size-4 shrink-0" />
+                <KeyIcon aria-hidden="true" className="text-attention mt-0.5 size-4 shrink-0" />
                 <div className="min-w-0 flex-1">
                     <p className="text-sm font-medium" id={headingId}>
                         {t`${name} needs you to sign in again`}
@@ -115,19 +115,19 @@ const ConnectorSignInApproval: FC<ConnectorSignInApprovalProps> = ({ approvalId,
                 <div className="mt-3 flex flex-wrap gap-2">
                     {signedIn ? (
                         <RequestButton answer="primary" disabled={isPending} onClick={() => respond("continue")} size="sm">
-                            <Check aria-hidden="true" />
+                            <CheckIcon aria-hidden="true" />
                             {t`Continue`}
                             <span className="sr-only">, {name}</span>
                         </RequestButton>
                     ) : (
                         <RequestButton answer="primary" disabled={isPending || startingKey !== undefined} onClick={() => signIn(request)} size="sm">
-                            <KeyRound aria-hidden="true" />
+                            <KeyIcon aria-hidden="true" />
                             {starting ? t`Opening…` : t`Sign in`}
                             <span className="sr-only">, {name}</span>
                         </RequestButton>
                     )}
                     <RequestButton answer="refuse" disabled={isPending || starting} onClick={() => respond("without")} size="sm" variant="outline">
-                        <X aria-hidden="true" />
+                        <XIcon aria-hidden="true" />
                         {t`Continue without it`}
                         <span className="sr-only">, {name}</span>
                     </RequestButton>

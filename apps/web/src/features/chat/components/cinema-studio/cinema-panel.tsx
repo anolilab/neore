@@ -5,7 +5,7 @@ import { Trans, useLingui } from "@lingui/react/macro";
 import { APERTURE_OPTIONS, CAMERA_OPTIONS, FOCAL_LENGTH_OPTIONS, LENS_OPTIONS } from "@neore/ai/constants/cinema";
 import type { Aperture, CameraType, CinemaSettings, FocalLength, LensType } from "@neore/ai/types/cinema";
 import cn from "@neore/ui/utils/cn";
-import { RotateCcw } from "lucide-react";
+import { ArrowCounterClockwiseIcon } from "@phosphor-icons/react";
 import { AnimatePresence, motion } from "motion/react";
 import type { FC } from "react";
 
@@ -84,7 +84,7 @@ const CinemaPanel: FC<CinemaPanelProps> = ({ onChange, value }) => {
                                         whileHover={{ scale: 1.03 }}
                                         whileTap={{ scale: 0.97 }}
                                     >
-                                        <RotateCcw className="h-2.5 w-2.5" strokeWidth={2.5} />
+                                        <ArrowCounterClockwiseIcon className="h-2.5 w-2.5" />
                                         <Trans>Reset</Trans>
                                     </motion.button>
                                 )}

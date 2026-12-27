@@ -1,10 +1,10 @@
 import type { MessageDescriptor } from "@lingui/core";
 import { msg } from "@lingui/core/macro";
 import { Trans, useLingui } from "@lingui/react/macro";
+import { MicrophoneIcon } from "@phosphor-icons/react";
 import { Label } from "@ui/components/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@ui/components/select";
 import type { Node, NodeProps } from "@xyflow/react";
-import { Mic } from "lucide-react";
 import { memo } from "react";
 
 import { useWorkflowStore } from "../../stores/workflow-store";
@@ -44,7 +44,7 @@ const TranscriptionNodeComponent = (props: NodeProps<Node<TranscriptionNodeData>
     };
 
     return (
-        <BaseNode {...props} color={config.color} icon={<Mic className="size-4" />} inputs={config.handles.inputs} outputs={config.handles.outputs}>
+        <BaseNode {...props} color={config.color} icon={<MicrophoneIcon className="size-4" />} inputs={config.handles.inputs} outputs={config.handles.outputs}>
             <div className="space-y-3">
                 <div className="space-y-1.5">
                     <Label className="text-muted-foreground text-xs" htmlFor={`${id}-language`}>

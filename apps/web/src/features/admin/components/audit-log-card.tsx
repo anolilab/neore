@@ -7,7 +7,7 @@ import { Badge } from "@neore/ui/components/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@neore/ui/components/select";
 import { Skeleton } from "@neore/ui/components/skeleton";
 import { formatDateTime } from "@neore/ui/utils/locale-format";
-import { Ban, Key, Shield, ShieldOff, Unlock, User, UserCheck, UserX } from "lucide-react";
+import { KeyIcon, LockOpenIcon, ProhibitIcon, ShieldIcon, ShieldSlashIcon, UserCheckIcon, UserIcon, UserMinusIcon } from "@phosphor-icons/react";
 import { useState } from "react";
 
 import type { AuditLogAction } from "../hooks/use-admin";
@@ -36,14 +36,14 @@ const ACTION_LABELS: Record<AuditAction, MessageDescriptor> = {
 };
 
 const ACTION_ICONS: Record<AuditAction, React.ReactNode> = {
-    "admin.grant": <Shield aria-hidden="true" className="text-success size-4" />,
-    "admin.revoke": <ShieldOff aria-hidden="true" className="text-attention size-4" />,
-    "user.ban": <Ban aria-hidden="true" className="text-destructive size-4" />,
-    "user.impersonate.start": <UserCheck aria-hidden="true" className="text-info size-4" />,
-    "user.impersonate.stop": <UserX aria-hidden="true" className="text-info size-4" />,
-    "user.role.update": <User aria-hidden="true" className="text-muted-foreground size-4" />,
-    "user.sessions.revoke": <Key aria-hidden="true" className="text-attention size-4" />,
-    "user.unban": <Unlock aria-hidden="true" className="text-success size-4" />,
+    "admin.grant": <ShieldIcon aria-hidden="true" className="text-success size-4" />,
+    "admin.revoke": <ShieldSlashIcon aria-hidden="true" className="text-attention size-4" />,
+    "user.ban": <ProhibitIcon aria-hidden="true" className="text-destructive size-4" />,
+    "user.impersonate.start": <UserCheckIcon aria-hidden="true" className="text-info size-4" />,
+    "user.impersonate.stop": <UserMinusIcon aria-hidden="true" className="text-info size-4" />,
+    "user.role.update": <UserIcon aria-hidden="true" className="text-muted-foreground size-4" />,
+    "user.sessions.revoke": <KeyIcon aria-hidden="true" className="text-attention size-4" />,
+    "user.unban": <LockOpenIcon aria-hidden="true" className="text-success size-4" />,
 };
 
 const ACTION_VARIANTS: Record<AuditAction, "default" | "secondary" | "destructive" | "outline"> = {

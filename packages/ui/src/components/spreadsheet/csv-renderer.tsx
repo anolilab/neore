@@ -1,11 +1,11 @@
 import { Plural, useLingui } from "@lingui/react/macro";
+import { FunnelIcon, MagnifyingGlassIcon, TableIcon } from "@phosphor-icons/react";
 import { Button } from "@ui/components/button";
 import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuSeparator, DropdownMenuTrigger } from "@ui/components/dropdown-menu";
 import { Input } from "@ui/components/input";
 import { ToggleGroup, ToggleGroupItem } from "@ui/components/toggle-group";
 import { MAX_FETCHED_TEXT_BYTES } from "@ui/hooks/use-fetched-text";
 import cn from "@ui/utils/cn";
-import { FileSpreadsheetIcon, FilterIcon, SearchIcon } from "lucide-react";
 import { useMemo, useState } from "react";
 
 import type { DelimitedLimits } from "../file-renderers/delimited-columns";
@@ -65,7 +65,7 @@ const CsvRenderer = ({ className, content, delimiter, isGrowing, labels, limits 
             <div className={cn("flex size-full items-center justify-center", className)}>
                 <div className="space-y-4 text-center">
                     <div className="bg-muted mx-auto flex size-16 items-center justify-center rounded-full">
-                        <FileSpreadsheetIcon aria-hidden className="text-muted-foreground size-8" />
+                        <TableIcon aria-hidden className="text-muted-foreground size-8" />
                     </div>
                     <div>
                         <h3 className="text-foreground text-lg font-medium">{labels?.noDataTitle ?? t`No Data`}</h3>
@@ -90,7 +90,7 @@ const CsvRenderer = ({ className, content, delimiter, isGrowing, labels, limits 
                 {view === "table" && (
                     <>
                         <div className="relative w-40">
-                            <SearchIcon aria-hidden className="text-muted-foreground absolute start-2 top-1/2 size-3.5 -translate-y-1/2" />
+                            <MagnifyingGlassIcon aria-hidden className="text-muted-foreground absolute start-2 top-1/2 size-3.5 -translate-y-1/2" />
                             <Input
                                 aria-label={labels?.searchPlaceholder ?? t`Search data...`}
                                 className="ps-4 sm:text-xs"
@@ -102,7 +102,7 @@ const CsvRenderer = ({ className, content, delimiter, isGrowing, labels, limits 
                         </div>
                         <DropdownMenu>
                             <DropdownMenuTrigger render={<Button size="sm" variant="ghost" />}>
-                                <FilterIcon aria-hidden className="size-3.5" />
+                                <FunnelIcon aria-hidden className="size-3.5" />
                                 {labels?.columns ?? t`Columns`}
                             </DropdownMenuTrigger>
                             <DropdownMenuContent align="end" className="max-h-80 w-48">

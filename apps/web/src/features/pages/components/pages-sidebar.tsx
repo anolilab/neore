@@ -6,9 +6,9 @@ import ConfirmDialog from "@neore/ui/components/confirm-dialog";
 import { Input } from "@neore/ui/components/input";
 import { ScrollArea } from "@neore/ui/components/scroll-area";
 import cn from "@neore/ui/utils/cn";
+import { FileTextIcon, MagnifyingGlassIcon, PlusIcon, StarIcon, UsersIcon } from "@phosphor-icons/react";
 import { skipToken, useMutation, useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useParams } from "@tanstack/react-router";
-import { FileText, Plus, Search, Star, Users } from "lucide-react";
 import type { Dispatch, FC, SetStateAction } from "react";
 import { useEffect, useId, useMemo, useState } from "react";
 
@@ -156,12 +156,12 @@ const PagesSidebar: FC<{ className?: string; view: PagesTreeView }> = ({ classNa
                     size="icon-sm"
                     variant="ghost"
                 >
-                    <Plus aria-hidden="true" />
+                    <PlusIcon aria-hidden="true" />
                 </Button>
             </div>
             <div className="relative px-3 pb-2" role="search">
                 <label className="sr-only" htmlFor={searchId}>{t`Search pages`}</label>
-                <Search aria-hidden="true" className="text-muted-foreground pointer-events-none absolute top-2 left-5 size-3.5" />
+                <MagnifyingGlassIcon aria-hidden="true" className="text-muted-foreground pointer-events-none absolute top-2 left-5 size-3.5" />
                 <Input
                     className="h-7 pl-7 text-xs"
                     id={searchId}
@@ -198,7 +198,7 @@ const PagesSidebar: FC<{ className?: string; view: PagesTreeView }> = ({ classNa
                             {favorites.length > 0 && (
                                 <nav aria-label={t`Favorite pages`}>
                                     <h3 className="text-muted-foreground flex items-center gap-1 px-2 pb-1 font-mono text-xs">
-                                        <Star aria-hidden="true" className="size-3" />
+                                        <StarIcon aria-hidden="true" className="size-3" />
                                         {t`Favorites`}
                                     </h3>
                                     <ul>
@@ -211,7 +211,7 @@ const PagesSidebar: FC<{ className?: string; view: PagesTreeView }> = ({ classNa
                                                     to="/pages/$pageId"
                                                 >
                                                     <span aria-hidden="true" className="w-3.5 text-center text-sm leading-none">
-                                                        {page.icon ?? <FileText className="text-muted-foreground size-3.5" />}
+                                                        {page.icon ?? <FileTextIcon className="text-muted-foreground size-3.5" />}
                                                     </span>
                                                     <span className="truncate">{page.title || t`Untitled`}</span>
                                                 </Link>
@@ -259,7 +259,7 @@ const PagesSidebar: FC<{ className?: string; view: PagesTreeView }> = ({ classNa
                             {(tree?.shared.length ?? 0) > 0 && (
                                 <nav aria-label={t`Pages shared with you`}>
                                     <h3 className="text-muted-foreground flex items-center gap-1 px-2 pb-1 font-mono text-xs">
-                                        <Users aria-hidden="true" className="size-3" />
+                                        <UsersIcon aria-hidden="true" className="size-3" />
                                         {t`Shared with me`}
                                     </h3>
                                     <ul>
@@ -272,7 +272,7 @@ const PagesSidebar: FC<{ className?: string; view: PagesTreeView }> = ({ classNa
                                                     to="/pages/$pageId"
                                                 >
                                                     <span aria-hidden="true" className="w-3.5 text-center text-sm leading-none">
-                                                        {page.icon ?? <FileText className="text-muted-foreground size-3.5" />}
+                                                        {page.icon ?? <FileTextIcon className="text-muted-foreground size-3.5" />}
                                                     </span>
                                                     <span className="truncate">{page.title || t`Untitled`}</span>
                                                 </Link>

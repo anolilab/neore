@@ -9,7 +9,7 @@
 import { useLingui } from "@lingui/react/macro";
 import { Tabs, TabsList, TabsTrigger } from "@neore/ui/components/tabs";
 import cn from "@neore/ui/utils/cn";
-import { BookOpen, CheckCircle2, FileText, Lightbulb, Search, Video } from "lucide-react";
+import { BookOpenIcon, CheckCircleIcon, FileTextIcon, LightbulbIcon, MagnifyingGlassIcon, VideoCameraIcon } from "@phosphor-icons/react";
 import type { FC } from "react";
 import { useEffect, useRef, useState } from "react";
 import { useOutsideClick } from "rooks";
@@ -112,7 +112,7 @@ const ThreadWelcomeSuggestions: FC<ThreadWelcomeSuggestionsProps> = ({ className
 
     const categories = {
         "fact-check": {
-            icon: CheckCircle2,
+            icon: CheckCircleIcon,
             label: t`Fact Check`,
             suggestions: [
                 t`Is it true that drinking 8 glasses of water daily is necessary?`,
@@ -123,7 +123,7 @@ const ThreadWelcomeSuggestions: FC<ThreadWelcomeSuggestionsProps> = ({ className
             ],
         },
         ideas: {
-            icon: Lightbulb,
+            icon: LightbulbIcon,
             label: t`Ideas`,
             suggestions: [
                 t`Brainstorm creative marketing strategies for a new product`,
@@ -134,7 +134,7 @@ const ThreadWelcomeSuggestions: FC<ThreadWelcomeSuggestionsProps> = ({ className
             ],
         },
         research: {
-            icon: BookOpen,
+            icon: BookOpenIcon,
             label: t`Research`,
             suggestions: [
                 t`What are the latest developments in quantum computing?`,
@@ -145,7 +145,7 @@ const ThreadWelcomeSuggestions: FC<ThreadWelcomeSuggestionsProps> = ({ className
             ],
         },
         search: {
-            icon: Search,
+            icon: MagnifyingGlassIcon,
             label: t`Search`,
             suggestions: [
                 t`Find the best restaurants near me for Italian cuisine`,
@@ -156,7 +156,7 @@ const ThreadWelcomeSuggestions: FC<ThreadWelcomeSuggestionsProps> = ({ className
             ],
         },
         videos: {
-            icon: Video,
+            icon: VideoCameraIcon,
             label: t`Videos`,
             suggestions: [
                 t`Create a script for a 5-minute educational video about photosynthesis`,
@@ -167,7 +167,7 @@ const ThreadWelcomeSuggestions: FC<ThreadWelcomeSuggestionsProps> = ({ className
             ],
         },
         writing: {
-            icon: FileText,
+            icon: FileTextIcon,
             label: t`Writing`,
             suggestions: [
                 t`Help me write a professional email to my manager`,

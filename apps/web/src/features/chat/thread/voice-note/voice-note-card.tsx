@@ -5,7 +5,7 @@ import { MAX_VOICE_TRANSCRIPT_CHARS } from "@neore/backend/document-limits";
 import { Button } from "@neore/ui/components/button";
 import { Textarea } from "@neore/ui/components/textarea";
 import cn from "@neore/ui/utils/cn";
-import { VoicemailIcon, XIcon } from "lucide-react";
+import { VoicemailIcon, XIcon } from "@phosphor-icons/react";
 import type { FC } from "react";
 import { lazy, Suspense, useEffect, useId, useState } from "react";
 

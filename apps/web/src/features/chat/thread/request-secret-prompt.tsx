@@ -30,8 +30,8 @@ import {
 import type { ToolPart } from "@neore/chat-ui/types";
 import { Button } from "@neore/ui/components/button";
 import { Input } from "@neore/ui/components/input";
+import { EyeIcon, EyeSlashIcon, KeyIcon, XIcon } from "@phosphor-icons/react";
 import { skipToken, useMutation, useQuery } from "@tanstack/react-query";
-import { Eye, EyeOff, KeyRound, X } from "lucide-react";
 import type { FC, FormEvent } from "react";
 import { useId, useRef, useState } from "react";
 
@@ -347,7 +347,7 @@ const RequestSecretPrompt: FC<{ part: ToolPart }> = ({ part }) => {
     return (
         <RequestCard isAnswered={submitted !== null} isOpen={isOwner && part.state === "approval-requested" && !closed} labelledBy={headingId} ref={groupRef}>
             <div className="flex items-start gap-2">
-                <KeyRound aria-hidden="true" className="text-primary-text mt-0.5 size-4 shrink-0" />
+                <KeyIcon aria-hidden="true" className="text-primary-text mt-0.5 size-4 shrink-0" />
                 <div className="min-w-0 flex-1">
                     <p className="text-sm font-medium" id={headingId}>
                         {label || t`The assistant needs a secret`}
@@ -434,7 +434,7 @@ const RequestSecretPrompt: FC<{ part: ToolPart }> = ({ part }) => {
                                         type="button"
                                         variant="ghost"
                                     >
-                                        {shown ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />}
+                                        {shown ? <EyeSlashIcon aria-hidden="true" /> : <EyeIcon aria-hidden="true" />}
                                     </Button>
                                 </div>
                                 {tooLong[index] && (
@@ -482,11 +482,11 @@ const RequestSecretPrompt: FC<{ part: ToolPart }> = ({ part }) => {
                     )}
                     <div className="flex flex-wrap gap-2">
                         <RequestButton answer="primary" disabled={!valid || !destinationReady} size="sm" type="submit">
-                            <KeyRound aria-hidden="true" />
+                            <KeyIcon aria-hidden="true" />
                             {t`Save`}
                         </RequestButton>
                         <Button onClick={() => send("decline")} size="sm" type="button" variant="ghost">
-                            <X aria-hidden="true" />
+                            <XIcon aria-hidden="true" />
                             {t`Decline`}
                         </Button>
                     </div>

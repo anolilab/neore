@@ -6,8 +6,8 @@ import { Button } from "@neore/ui/components/button";
 import ConfirmDialog from "@neore/ui/components/confirm-dialog";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@neore/ui/components/empty";
 import cn from "@neore/ui/utils/cn";
+import { FlaskIcon, PlusIcon } from "@phosphor-icons/react";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { FlaskConical, Plus } from "lucide-react";
 import { useId, useState } from "react";
 import { toast } from "sonner";
 
@@ -84,7 +84,7 @@ const EvalsPage = () => {
                     </p>
                 </div>
                 <Button onClick={() => setDatasetDialog({ editing: null, open: true })}>
-                    <Plus aria-hidden />
+                    <PlusIcon aria-hidden />
                     {t`New dataset`}
                 </Button>
             </header>
@@ -99,7 +99,7 @@ const EvalsPage = () => {
                 <Empty className="surface-raised py-16">
                     <EmptyHeader>
                         <EmptyMedia variant="icon">
-                            <FlaskConical aria-hidden />
+                            <FlaskIcon aria-hidden />
                         </EmptyMedia>
                         <EmptyTitle>{t`No datasets yet`}</EmptyTitle>
                         <EmptyDescription>

@@ -4,9 +4,9 @@ import { useLingui } from "@lingui/react/macro";
 import { Badge } from "@neore/ui/components/badge";
 import { Button } from "@neore/ui/components/button";
 import { Textarea } from "@neore/ui/components/textarea";
+import { ArrowUpIcon, ChatCircleIcon, FlowArrowIcon, ListChecksIcon, RobotIcon, ShieldWarningIcon, SparkleIcon } from "@phosphor-icons/react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { ArrowUp, Bot, ListChecks, MessageSquare, ShieldQuestion, Sparkles, Workflow } from "lucide-react";
 import type { FC, FormEvent, ReactNode } from "react";
 import { useId, useState } from "react";
 
@@ -98,7 +98,7 @@ const HomeComposer: FC = () => {
                 value={prompt}
             />
             <Button aria-label={t`Start chat`} className="absolute right-3 bottom-3" disabled={!prompt.trim()} size="icon-sm" type="submit">
-                <ArrowUp aria-hidden="true" className="size-4" />
+                <ArrowUpIcon aria-hidden="true" className="size-4" />
             </Button>
         </form>
     );
@@ -165,7 +165,7 @@ const HomePage: FC = () => {
 
             {overview && (
                 <div className="grid gap-4 md:grid-cols-2">
-                    <Section count={needsYouCount} icon={<ShieldQuestion aria-hidden="true" className="size-4" />} title={t`Needs you`}>
+                    <Section count={needsYouCount} icon={<ShieldWarningIcon aria-hidden="true" className="size-4" />} title={t`Needs you`}>
                         {needsYouCount === 0 ? (
                             <Empty>{t`Nothing is waiting on you.`}</Empty>
                         ) : (
@@ -184,14 +184,14 @@ const HomePage: FC = () => {
                         )}
                     </Section>
 
-                    <Section count={runningCount} icon={<Bot aria-hidden="true" className="size-4" />} title={t`Running`}>
+                    <Section count={runningCount} icon={<RobotIcon aria-hidden="true" className="size-4" />} title={t`Running`}>
                         {runningCount === 0 ? (
                             <Empty>{t`Nothing is running right now.`}</Empty>
                         ) : (
                             <ul className="divide-border/50 divide-y">
                                 {overview.runningTasks.map((task) => (
                                     <Row key={task._id} meta={task.status === "queued" ? t`Queued` : t`Running`} to="/tasks">
-                                        <ListChecks aria-hidden="true" className="mr-2 inline size-3.5" />
+                                        <ListChecksIcon aria-hidden="true" className="mr-2 inline size-3.5" />
                                         {task.title}
                                     </Row>
                                 ))}
@@ -201,7 +201,7 @@ const HomePage: FC = () => {
                                         meta={run.status === "queued" ? t`Queued` : t`Running`}
                                         to={run.threadId ? `/chat/${run.threadId}` : "/tasks"}
                                     >
-                                        <Bot aria-hidden="true" className="mr-2 inline size-3.5" />
+                                        <RobotIcon aria-hidden="true" className="mr-2 inline size-3.5" />
                                         {`${run.repo} · ${run.prompt}`}
                                     </Row>
                                 ))}
@@ -212,7 +212,7 @@ const HomePage: FC = () => {
                                         // A waiting run is answered in its own thread; a running one is followed from its parent's.
                                         to={`/chat/${run.status === "awaiting" && run.childThreadId ? run.childThreadId : run.parentThreadId}`}
                                     >
-                                        <Workflow aria-hidden="true" className="mr-2 inline size-3.5" />
+                                        <FlowArrowIcon aria-hidden="true" className="mr-2 inline size-3.5" />
                                         {run.task}
                                     </Row>
                                 ))}
@@ -226,7 +226,7 @@ const HomePage: FC = () => {
                                 <span className="text-muted-foreground text-xs tabular-nums">{t`${overview.unreadCount} unread`}</span>
                             ) : undefined
                         }
-                        icon={<Sparkles aria-hidden="true" className="size-4" />}
+                        icon={<SparkleIcon aria-hidden="true" className="size-4" />}
                         title={t`Notifications`}
                     >
                         <NotificationList
@@ -246,7 +246,7 @@ const HomePage: FC = () => {
                                 {t`All chats`}
                             </Link>
                         }
-                        icon={<MessageSquare aria-hidden="true" className="size-4" />}
+                        icon={<ChatCircleIcon aria-hidden="true" className="size-4" />}
                         title={t`Recent chats`}
                     >
                         {overview.recentThreads.length === 0 ? (

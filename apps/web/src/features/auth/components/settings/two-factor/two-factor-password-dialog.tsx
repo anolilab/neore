@@ -8,7 +8,7 @@ import { useAppForm } from "@neore/ui/components/form";
 import PasswordInput from "@neore/ui/components/form/password-input";
 import { Input } from "@neore/ui/components/input";
 import cn from "@neore/ui/utils/cn";
-import { Loader2 } from "lucide-react";
+import { CircleNotchIcon } from "@phosphor-icons/react";
 import type { ComponentProps } from "react";
 import { useRef, useState } from "react";
 import * as z from "zod";
@@ -215,7 +215,7 @@ const TwoFactorPasswordDialog = ({ classNames, hasPassword = true, isTwoFactorEn
                                             disabled={!canSubmit || isSubmitting}
                                             type="submit"
                                         >
-                                            {isSubmitting && <Loader2 className="animate-spin" />}
+                                            {isSubmitting && <CircleNotchIcon className="animate-spin" />}
                                             {isTwoFactorEnabled ? t`Disable Two-Factor` : t`Enable Two-Factor`}
                                         </DialogAction>
                                     )}

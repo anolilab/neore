@@ -1,6 +1,6 @@
 import type { GatewayModel } from "@neore/ai/models";
+import { FileTextIcon, XIcon } from "@phosphor-icons/react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { FileText, X } from "lucide-react";
 import { expect, fn, userEvent } from "storybook/test";
 
 import type { ChatMessage } from "../types/message";
@@ -142,13 +142,13 @@ const START_HEADER = (
 const PAGE_CARD = (
     <div className="p-2 pb-0">
         <div className="border-border flex items-center gap-2.5 rounded-xl border px-3 py-2">
-            <FileText aria-hidden="true" className="text-muted-foreground size-4 shrink-0" />
+            <FileTextIcon aria-hidden="true" className="text-muted-foreground size-4 shrink-0" />
             <div className="min-w-0 flex-1">
                 <p className="truncate text-xs font-semibold">Retry policies in distributed systems</p>
                 <p className="text-muted-foreground truncate text-xs">example.com · whole page</p>
             </div>
             <button aria-label="Remove page" className="text-muted-foreground flex size-8 items-center justify-center rounded-full" type="button">
-                <X aria-hidden="true" className="size-4" />
+                <XIcon aria-hidden="true" className="size-4" />
             </button>
         </div>
     </div>

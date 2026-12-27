@@ -13,8 +13,8 @@ import { DialogAction } from "@neore/ui/components/dialog-action";
 import { Label } from "@neore/ui/components/label";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogPanel, DialogTitle } from "@neore/ui/components/responsive-dialog";
 import { Textarea } from "@neore/ui/components/textarea";
+import { CircleNotchIcon, WrenchIcon } from "@phosphor-icons/react";
 import { useMutation } from "@tanstack/react-query";
-import { Loader2, Wrench } from "lucide-react";
 import type { FC, RefObject } from "react";
 import { useId, useState } from "react";
 
@@ -81,7 +81,7 @@ const SetupFixButton: FC<SetupFixButtonProps> = ({ available, finalFocusRef, pro
         <>
             {(available || open) && (
                 <Button onClick={openDialog} size="sm" variant="outline">
-                    <Wrench aria-hidden="true" />
+                    <WrenchIcon aria-hidden="true" />
                     {t`Fix setup`}
                 </Button>
             )}
@@ -119,7 +119,7 @@ const SetupFixButton: FC<SetupFixButtonProps> = ({ available, finalFocusRef, pro
                             {t`Cancel`}
                         </Button>
                         <DialogAction disabled={start.isPending || trimmed.length === 0} onClick={submit} shortcut="mod-enter">
-                            {start.isPending && <Loader2 aria-hidden="true" className="animate-spin motion-reduce:animate-none" />}
+                            {start.isPending && <CircleNotchIcon aria-hidden="true" className="animate-spin motion-reduce:animate-none" />}
                             {t`Start fix`}
                         </DialogAction>
                     </DialogFooter>

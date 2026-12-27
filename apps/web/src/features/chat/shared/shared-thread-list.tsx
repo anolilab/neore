@@ -8,10 +8,10 @@ import { Button } from "@neore/ui/components/button";
 import { Skeleton } from "@neore/ui/components/skeleton";
 import cn from "@neore/ui/utils/cn";
 import formatTimeAgo from "@neore/ui/utils/relative-time";
+import { BuildingsIcon, EnvelopeIcon } from "@phosphor-icons/react";
 import type { QueryClient } from "@tanstack/react-query";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useRouter } from "@tanstack/react-router";
-import { Building2, Mail } from "lucide-react";
 import type { FC, MouseEvent } from "react";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -114,7 +114,7 @@ const LiveRow: FC<Omit<SharedThreadItemProps, "isGone" | "onFocused" | "shouldFo
     const title = row.title || t`Shared chat`;
     const canEdit = row.permission !== "read";
     const source = row.via === "organization" ? t`Shared with your organization` : t`Shared with you`;
-    const SourceIcon = row.via === "organization" ? Building2 : Mail;
+    const SourceIcon = row.via === "organization" ? BuildingsIcon : EnvelopeIcon;
     const reference = useRef<HTMLLIElement>(null);
     const { threadId } = row;
 

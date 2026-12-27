@@ -23,20 +23,20 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { Separator } from "@neore/ui/components/separator";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@neore/ui/components/tooltip";
 import cn from "@neore/ui/utils/cn";
-import { clsx } from "clsx";
 import {
+    ArrowElbowDownRightIcon,
     ArrowUpIcon,
-    CornerDownRightIcon,
-    KeyRoundIcon,
+    CircleNotchIcon,
+    KeyIcon,
     ListPlusIcon,
-    Loader2Icon,
     MonitorIcon,
-    PencilIcon,
+    PencilSimpleIcon,
     PlusIcon,
-    Square,
-    UploadIcon,
+    SquareIcon,
+    UploadSimpleIcon,
     VoicemailIcon,
-} from "lucide-react";
+} from "@phosphor-icons/react";
+import { clsx } from "clsx";
 import type { ReactNode } from "react";
 import { lazy, Suspense, useId, useImperativeHandle, useRef } from "react";
 
@@ -290,7 +290,7 @@ const ComposerInputArea = ({
                         onClick={onCancel}
                         type="button"
                     >
-                        <Square className="size-4 animate-pulse" />
+                        <SquareIcon className="size-4 animate-pulse" />
                     </button>
                 }
             />
@@ -317,12 +317,12 @@ const ComposerInputArea = ({
                     />
                     <DropdownMenuContent side="top">
                         <DropdownMenuItem onClick={onAddAttachment}>
-                            <UploadIcon />
+                            <UploadSimpleIcon />
                             {t`Upload file`}
                         </DropdownMenuItem>
                         {onDraw && (
                             <DropdownMenuItem onClick={onDraw}>
-                                <PencilIcon />
+                                <PencilSimpleIcon />
                                 {t`Draw image`}
                             </DropdownMenuItem>
                         )}
@@ -340,7 +340,7 @@ const ComposerInputArea = ({
                         )}
                         {onAttachSecret && (
                             <DropdownMenuItem onClick={onAttachSecret}>
-                                <KeyRoundIcon aria-hidden="true" />
+                                <KeyIcon aria-hidden="true" />
                                 {t`Attach a secret`}
                             </DropdownMenuItem>
                         )}
@@ -415,7 +415,7 @@ const ComposerInputArea = ({
                                 onClick={onSteer}
                                 type="button"
                             >
-                                <CornerDownRightIcon aria-hidden="true" className="size-4" />
+                                <ArrowElbowDownRightIcon aria-hidden="true" className="size-4" />
                             </button>
                         }
                     />
@@ -439,7 +439,7 @@ const ComposerInputArea = ({
                                 type="button"
                             >
                                 {isUploading ? (
-                                    <Loader2Icon aria-hidden="true" className="size-4 animate-spin" />
+                                    <CircleNotchIcon aria-hidden="true" className="size-4 animate-spin" />
                                 ) : (
                                     <ListPlusIcon aria-hidden="true" className="size-4" />
                                 )}
@@ -472,7 +472,7 @@ const ComposerInputArea = ({
                                 onClick={onSubmit}
                                 type="button"
                             >
-                                {isSendWaiting ? <Loader2Icon className="size-4 animate-spin" /> : <ArrowUpIcon aria-hidden="true" className="size-4.5" />}
+                                {isSendWaiting ? <CircleNotchIcon className="size-4 animate-spin" /> : <ArrowUpIcon aria-hidden="true" className="size-4.5" />}
                             </button>
                         }
                     />

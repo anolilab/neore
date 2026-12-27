@@ -7,8 +7,8 @@ import type { ImageSize } from "@neore/ai/models";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@neore/ui/components/select";
 import { Separator } from "@neore/ui/components/separator";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@neore/ui/components/tooltip";
+import { HashIcon, ImagesIcon, LightningIcon, MagicWandIcon, ProhibitIcon, ShuffleIcon } from "@phosphor-icons/react";
 import { clsx } from "clsx";
-import { Ban, Hash, Images, Shuffle, Wand2, Zap } from "lucide-react";
 import type { FC, ReactNode } from "react";
 import { useMemo } from "react";
 
@@ -171,7 +171,7 @@ const ComposerImageSettings: FC<ComposerImageSettingsProps> = ({
                                             value={settings.quality || "standard"}
                                         >
                                             <SelectTrigger aria-label={t`Quality`} className={triggerClass}>
-                                                <Zap className="text-muted-foreground size-3 shrink-0" />
+                                                <LightningIcon className="text-muted-foreground size-3 shrink-0" />
                                                 <SelectValue />
                                             </SelectTrigger>
                                             <SelectContent>
@@ -202,7 +202,7 @@ const ComposerImageSettings: FC<ComposerImageSettingsProps> = ({
                                             value={settings.style || ""}
                                         >
                                             <SelectTrigger aria-label={t`Style`} className={triggerClass}>
-                                                <Wand2 className="text-muted-foreground size-3 shrink-0" />
+                                                <MagicWandIcon className="text-muted-foreground size-3 shrink-0" />
                                                 <SelectValue placeholder={t`Auto`} />
                                             </SelectTrigger>
                                             <SelectContent>
@@ -236,7 +236,7 @@ const ComposerImageSettings: FC<ComposerImageSettingsProps> = ({
                                         value={String(settings.numImages ?? 1)}
                                     >
                                         <SelectTrigger aria-label={t`Number of images`} className={triggerClass}>
-                                            <Images className="text-muted-foreground size-3 shrink-0 @max-[26rem]/strip:hidden" />
+                                            <ImagesIcon className="text-muted-foreground size-3 shrink-0 @max-[26rem]/strip:hidden" />
                                             {part === "main" ? <Plural one="# image" other="# images" value={settings.numImages ?? 1} /> : <SelectValue />}
                                         </SelectTrigger>
                                         <SelectContent>
@@ -261,7 +261,7 @@ const ComposerImageSettings: FC<ComposerImageSettingsProps> = ({
                     {/* ── Group 3: seed ── */}
                     <Setting inMenu={part === "more"} label={t`Seed`}>
                         <div className="border-border/50 flex h-7 items-center rounded-md border">
-                            <Hash className="text-muted-foreground mx-1.5 size-3 shrink-0" />
+                            <HashIcon className="text-muted-foreground mx-1.5 size-3 shrink-0" />
                             <input
                                 className="focus-visible:ring-ring/50 w-14 [appearance:textfield] bg-transparent text-xs focus:outline-none focus-visible:ring-1 [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
                                 disabled={disabled}
@@ -285,7 +285,7 @@ const ComposerImageSettings: FC<ComposerImageSettingsProps> = ({
                                             onClick={() => onSettingsChange({ seed: Math.floor(Math.random() * 2_147_483_647) })}
                                             type="button"
                                         >
-                                            <Shuffle className="size-3" />
+                                            <ShuffleIcon className="size-3" />
                                         </button>
                                     }
                                 />
@@ -303,7 +303,7 @@ const ComposerImageSettings: FC<ComposerImageSettingsProps> = ({
                                     <TooltipTrigger
                                         render={
                                             <div className="border-border/50 inline-flex h-7 items-center rounded-md border">
-                                                <Ban className="text-muted-foreground mx-1.5 size-3 shrink-0" />
+                                                <ProhibitIcon className="text-muted-foreground mx-1.5 size-3 shrink-0" />
                                                 <input
                                                     className="focus-visible:ring-ring/50 w-28 bg-transparent text-xs focus:outline-none focus-visible:ring-1"
                                                     disabled={disabled}

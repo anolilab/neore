@@ -1,7 +1,7 @@
 import { useLingui } from "@lingui/react/macro";
 import { Button } from "@neore/ui/components/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@neore/ui/components/responsive-dropdown-menu";
-import { FolderPlus } from "lucide-react";
+import { FolderPlusIcon } from "@phosphor-icons/react";
 import type { FC } from "react";
 
 import { showError } from "@/lib/toast";
@@ -63,7 +63,7 @@ const SelectionCollectionItems: FC<CollectionMenuItemsProps> = ({ onFiled, selec
                     open({ addThreadIds: [...selectedThreadIds], kind: "create" });
                 }}
             >
-                <FolderPlus aria-hidden="true" />
+                <FolderPlusIcon aria-hidden="true" />
                 {t`New collection…`}
             </DropdownMenuItem>
         </>
@@ -84,7 +84,7 @@ const SelectionCollectionMenu: FC<SelectionCollectionMenuProps> = ({ disabled, o
             <DropdownMenuTrigger
                 render={
                     <Button className="h-6 px-2 text-xs" disabled={disabled} size="sm" variant="ghost">
-                        <FolderPlus aria-hidden="true" className="mr-1 h-3 w-3" />
+                        <FolderPlusIcon aria-hidden="true" className="mr-1 h-3 w-3" />
                         {t`Add to collection`}
                     </Button>
                 }

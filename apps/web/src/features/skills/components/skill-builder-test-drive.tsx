@@ -7,7 +7,7 @@ import type { Id } from "@neore/backend/dataModel";
 import { Button } from "@neore/ui/components/button";
 import { Input } from "@neore/ui/components/input";
 import { Label } from "@neore/ui/components/label";
-import { ExternalLink, FlaskConical, Loader2 } from "lucide-react";
+import { ArrowSquareOutIcon, CircleNotchIcon, FlaskIcon } from "@phosphor-icons/react";
 import { useId, useState } from "react";
 
 import { useCRPCClient } from "@/lib/lunora/crpc";
@@ -86,7 +86,7 @@ const SkillBuilderTestDrive = ({ acceptance, draft }: SkillBuilderTestDriveProps
         <section aria-labelledby={`${id}-heading`} className="space-y-3">
             <div className="space-y-1">
                 <h3 className="flex items-center gap-2 text-sm font-medium" id={`${id}-heading`}>
-                    <FlaskConical aria-hidden="true" className="size-4" />
+                    <FlaskIcon aria-hidden="true" className="size-4" />
                     {t`Test drive`}
                 </h3>
                 <p className="text-muted-foreground text-xs">
@@ -122,16 +122,16 @@ const SkillBuilderTestDrive = ({ acceptance, draft }: SkillBuilderTestDriveProps
                             {" "}
                             <a className="inline-flex items-center gap-1 underline" href={`/chat/${status.threadId}`} rel="noopener noreferrer" target="_blank">
                                 {t`Open it again`}
-                                <ExternalLink aria-hidden="true" className="size-3" />
+                                <ArrowSquareOutIcon aria-hidden="true" className="size-3" />
                             </a>
                         </>
                     )}
                 </p>
                 <Button aria-busy={isStarting} disabled={isStarting || !draft.instructions.trim()} onClick={start} size="sm" type="button" variant="secondary">
                     {isStarting ? (
-                        <Loader2 aria-hidden="true" className="mr-2 size-4 animate-spin" />
+                        <CircleNotchIcon aria-hidden="true" className="mr-2 size-4 animate-spin" />
                     ) : (
-                        <FlaskConical aria-hidden="true" className="mr-2 size-4" />
+                        <FlaskIcon aria-hidden="true" className="mr-2 size-4" />
                     )}
                     {t`Start test drive`}
                 </Button>

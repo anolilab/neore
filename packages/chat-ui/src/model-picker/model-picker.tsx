@@ -15,7 +15,18 @@ import {
     CommandList,
     CommandPanel,
 } from "@neore/ui/components/command";
-import { CheckIcon, CheckSquare2, Image, Layers2, Lock, Mic, Square, Star, Type, Video } from "lucide-react";
+import {
+    CheckIcon,
+    CheckSquareIcon,
+    ImageIcon,
+    LockIcon,
+    MicrophoneIcon,
+    SquareIcon,
+    StackIcon,
+    StarIcon,
+    TextTIcon,
+    VideoCameraIcon,
+} from "@phosphor-icons/react";
 import type { ReactNode } from "react";
 import React, { memo, useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 
@@ -38,7 +49,7 @@ export type ModelModeFilter = "image" | "speech-to-text" | "text" | "text-to-spe
 const MAX_PARALLEL = 6;
 
 /** Static element — hoisted so it is not re-created (or memoized) per render. */
-const ALL_PROVIDERS_ICON = <Layers2 aria-hidden="true" className="size-3.5" />;
+const ALL_PROVIDERS_ICON = <StackIcon aria-hidden="true" className="size-3.5" />;
 
 export interface ModelPickerProps {
     defaultModeFilter?: ModelModeFilter;
@@ -244,7 +255,7 @@ const ModelItemFavoriteToggle = memo<{
             tabIndex={-1}
             type="button"
         >
-            <Star aria-hidden="true" className={cn("size-3.5", isFavorite && "fill-current")} />
+            <StarIcon aria-hidden="true" className="size-3.5" weight={isFavorite ? "fill" : "regular"} />
         </button>
     );
 });
@@ -297,12 +308,12 @@ const ModelRow = memo<{
             unavailableClassName = "cursor-not-allowed opacity-40";
         }
 
-        let parallelCheckbox = <Square className={cn("size-4", isDisabled ? "text-muted-foreground/20" : "text-muted-foreground/30")} />;
+        let parallelCheckbox = <SquareIcon className={cn("size-4", isDisabled ? "text-muted-foreground/20" : "text-muted-foreground/30")} />;
 
         if (isTypeMismatch) {
-            parallelCheckbox = <Lock className="text-muted-foreground/30 size-4" />;
+            parallelCheckbox = <LockIcon className="text-muted-foreground/30 size-4" />;
         } else if (isParallelSelected) {
-            parallelCheckbox = <CheckSquare2 className="text-primary-text size-4" />;
+            parallelCheckbox = <CheckSquareIcon className="text-primary-text size-4" />;
         }
 
         return (
@@ -329,7 +340,7 @@ const ModelRow = memo<{
                     {/* Anonymous lock */}
                     {isLockedForAnonymous ? (
                         <span aria-hidden="true" className="mr-2 flex shrink-0 items-center justify-center">
-                            <Lock className="text-muted-foreground/30 size-4" />
+                            <LockIcon className="text-muted-foreground/30 size-4" />
                         </span>
                     ) : null}
 
@@ -649,7 +660,7 @@ export const ModelPicker: React.FC<ModelPickerProps> = ({
                 {/* Anonymous banner */}
                 {isAnonymous ? (
                     <div className="bg-attention/10 flex items-center gap-2.5 border-b px-3 py-2.5" role="status">
-                        <Lock aria-hidden="true" className="text-attention size-3.5 shrink-0" />
+                        <LockIcon aria-hidden="true" className="text-attention size-3.5 shrink-0" />
                         <p className="text-attention text-[12px] leading-snug">{t`Guest accounts use free models only. Sign up to unlock all models.`}</p>
                     </div>
                 ) : null}
@@ -672,7 +683,11 @@ export const ModelPicker: React.FC<ModelPickerProps> = ({
                                 role="tab"
                                 type="button"
                             >
-                                <Star aria-hidden="true" className={cn("size-3", activeTab === "starred" ? "fill-attention text-attention" : "opacity-50")} />
+                                <StarIcon
+                                    aria-hidden="true"
+                                    className={cn("size-3", activeTab === "starred" ? "text-attention" : "opacity-50")}
+                                    weight={activeTab === "starred" ? "fill" : "regular"}
+                                />
                                 {t`Starred`}
                             </button>
                         ) : null}
@@ -688,7 +703,7 @@ export const ModelPicker: React.FC<ModelPickerProps> = ({
                             role="tab"
                             type="button"
                         >
-                            <Layers2 aria-hidden="true" className={cn("size-3", activeTab === "all" ? "opacity-80" : "opacity-40")} />
+                            <StackIcon aria-hidden="true" className={cn("size-3", activeTab === "all" ? "opacity-80" : "opacity-40")} />
                             {t`All models`}
                         </button>
                     </div>
@@ -754,7 +769,7 @@ export const ModelPicker: React.FC<ModelPickerProps> = ({
                             onClick={() => setModeFilter("text")}
                             type="button"
                         >
-                            <Type aria-hidden="true" className="size-3" />
+                            <TextTIcon aria-hidden="true" className="size-3" />
                             {t`Text`}
                         </button>
                         <button
@@ -766,7 +781,7 @@ export const ModelPicker: React.FC<ModelPickerProps> = ({
                             onClick={() => setModeFilter("image")}
                             type="button"
                         >
-                            <Image aria-hidden="true" className="size-3" />
+                            <ImageIcon aria-hidden="true" className="size-3" />
                             {t`Image`}
                         </button>
                         <button
@@ -778,7 +793,7 @@ export const ModelPicker: React.FC<ModelPickerProps> = ({
                             onClick={() => setModeFilter("video")}
                             type="button"
                         >
-                            <Video aria-hidden="true" className="size-3" />
+                            <VideoCameraIcon aria-hidden="true" className="size-3" />
                             {t`Video`}
                         </button>
                         <button
@@ -792,7 +807,7 @@ export const ModelPicker: React.FC<ModelPickerProps> = ({
                             onClick={() => setModeFilter("speech-to-text")}
                             type="button"
                         >
-                            <Mic aria-hidden="true" className="size-3" />
+                            <MicrophoneIcon aria-hidden="true" className="size-3" />
                             {t`Audio`}
                         </button>
                     </div>
@@ -827,7 +842,7 @@ export const ModelPicker: React.FC<ModelPickerProps> = ({
                             {isStarredEmpty ? (
                                 <div className="flex flex-1 flex-col items-center justify-center gap-3 px-6 py-10 text-center">
                                     <div className="border-border/30 flex size-10 items-center justify-center rounded-xl border">
-                                        <Star aria-hidden="true" className="text-muted-foreground/30 size-4" />
+                                        <StarIcon aria-hidden="true" className="text-muted-foreground/30 size-4" />
                                     </div>
                                     <div>
                                         <p className="text-foreground/80 text-sm font-medium">{t`No starred models`}</p>
@@ -875,7 +890,7 @@ export const ModelPicker: React.FC<ModelPickerProps> = ({
                             </span>
                             {anchorMode ? (
                                 <span className="text-muted-foreground flex items-center gap-1 text-[10px]">
-                                    <Lock aria-hidden="true" className="size-2.5" />
+                                    <LockIcon aria-hidden="true" className="size-2.5" />
                                     {t`Locked to ${anchorModeName} models`}
                                 </span>
                             ) : null}

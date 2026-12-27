@@ -18,7 +18,7 @@ import {
 } from "@neore/ui/components/responsive-dropdown-menu";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@neore/ui/components/tooltip";
 import cn from "@neore/ui/utils/cn";
-import { Keyboard, ListChecks, ListFilter, Settings2, Tag, Users, X } from "lucide-react";
+import { FunnelSimpleIcon, KeyboardIcon, ListChecksIcon, SlidersHorizontalIcon, TagIcon, UsersIcon, XIcon } from "@phosphor-icons/react";
 import type { FC, RefObject } from "react";
 import { useShallow } from "zustand/react/shallow";
 
@@ -95,7 +95,7 @@ const ThreadListFilterMenu: FC<ThreadListFilterMenuProperties> = ({ buttonClassN
                                     size="sm"
                                     variant="ghost"
                                 >
-                                    <ListFilter aria-hidden="true" className="size-4" />
+                                    <FunnelSimpleIcon aria-hidden="true" className="size-4" />
                                     {isFiltered && <span aria-hidden="true" className="bg-primary absolute top-1 right-1 size-1.5 rounded-full" />}
                                 </Button>
                             }
@@ -139,7 +139,7 @@ const ThreadListFilterMenu: FC<ThreadListFilterMenuProperties> = ({ buttonClassN
                         <DropdownMenuSub>
                             {/* Named by its visible text (WCAG 2.5.3); the count of chosen tags follows it. */}
                             <DropdownMenuSubTrigger>
-                                <Tag aria-hidden="true" />
+                                <TagIcon aria-hidden="true" />
                                 {t`Tags`}
                                 {activeTagIds.length > 0 && <span className="text-muted-foreground ms-auto tabular-nums">{activeTagIds.length}</span>}
                             </DropdownMenuSubTrigger>
@@ -169,7 +169,7 @@ const ThreadListFilterMenu: FC<ThreadListFilterMenuProperties> = ({ buttonClassN
                                             setSelectedTagIds([]);
                                         }}
                                     >
-                                        <X aria-hidden="true" />
+                                        <XIcon aria-hidden="true" />
                                         {t`Clear tag filter`}
                                     </DropdownMenuItem>
                                 )}
@@ -178,7 +178,7 @@ const ThreadListFilterMenu: FC<ThreadListFilterMenuProperties> = ({ buttonClassN
                                         setShowManageTagsDialog(true);
                                     }}
                                 >
-                                    <Settings2 aria-hidden="true" />
+                                    <SlidersHorizontalIcon aria-hidden="true" />
                                     {t`Manage tags…`}
                                 </DropdownMenuItem>
                             </DropdownMenuSubContent>
@@ -187,17 +187,17 @@ const ThreadListFilterMenu: FC<ThreadListFilterMenuProperties> = ({ buttonClassN
                 )}
                 <DropdownMenuSeparator />
                 <DropdownMenuItem onClick={onNewGroupChat}>
-                    <Users aria-hidden="true" />
+                    <UsersIcon aria-hidden="true" />
                     {t`New group chat`}
                 </DropdownMenuItem>
                 {!isSharedView && (
                     <DropdownMenuItem onClick={enterSelectionMode}>
-                        <ListChecks aria-hidden="true" />
+                        <ListChecksIcon aria-hidden="true" />
                         {t`Select multiple chats`}
                     </DropdownMenuItem>
                 )}
                 <DropdownMenuItem onClick={toggleShowKeyboardHelp}>
-                    <Keyboard aria-hidden="true" />
+                    <KeyboardIcon aria-hidden="true" />
                     {t`Keyboard shortcuts`}
                     <DropdownMenuShortcut>?</DropdownMenuShortcut>
                 </DropdownMenuItem>

@@ -21,9 +21,9 @@ import { ImageOpenContext } from "@neore/chat-ui/chat/image-open-context";
 import { ProviderIcon } from "@neore/ui/components/ai-elements/provider-icon";
 import { Button } from "@neore/ui/components/button";
 import cn from "@neore/ui/utils/cn";
+import { ArrowUpRightIcon, SparkleIcon } from "@phosphor-icons/react";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { ArrowUpRight, Sparkles } from "lucide-react";
 import type { FC } from "react";
 import { use, useMemo } from "react";
 
@@ -63,7 +63,7 @@ const ColumnEmptyState: FC = () => {
     return (
         <div className="flex flex-1 flex-col items-center justify-center gap-3 px-6 py-12">
             <div className="bg-muted flex size-14 items-center justify-center rounded-xl">
-                <Sparkles className="text-muted-foreground size-7" />
+                <SparkleIcon className="text-muted-foreground size-7" />
             </div>
             <div className="text-center">
                 <p className="text-sm font-medium">{t`No response yet`}</p>
@@ -149,7 +149,7 @@ const ModelColumn: FC<{
                 {providerId ? (
                     <ProviderIcon className="size-4 shrink-0" provider={modelDefinition?.provider || providerId} providerIcon={providerId} />
                 ) : (
-                    <Sparkles className="size-4 shrink-0" />
+                    <SparkleIcon className="size-4 shrink-0" />
                 )}
                 <span className="truncate text-sm font-medium">{modelName}</span>
 
@@ -160,7 +160,7 @@ const ModelColumn: FC<{
                     title={t`Open ${modelName} in full chat`}
                     variant="ghost"
                 >
-                    <ArrowUpRight className="size-3.5" />
+                    <ArrowUpRightIcon className="size-3.5" />
                 </Button>
             </div>
 

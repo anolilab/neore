@@ -5,8 +5,8 @@ import { Button } from "@neore/ui/components/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@neore/ui/components/dialog";
 import { DialogAction } from "@neore/ui/components/dialog-action";
 import cn from "@neore/ui/utils/cn";
+import { CircleNotchIcon } from "@phosphor-icons/react";
 import { useMutation } from "@tanstack/react-query";
-import { Loader2 } from "lucide-react";
 import type { ComponentProps } from "react";
 import { useState } from "react";
 
@@ -84,7 +84,7 @@ const LeaveTeamDialog = ({ className: _className, classNames, onOpenChange, refe
                         type="button"
                         variant="destructive"
                     >
-                        {isSubmitting && <Loader2 className="animate-spin" />}
+                        {isSubmitting && <CircleNotchIcon className="animate-spin" />}
                         {t`Leave Team`}
                     </DialogAction>
                 </DialogFooter>

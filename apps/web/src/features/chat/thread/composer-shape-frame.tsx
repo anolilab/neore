@@ -1,4 +1,4 @@
-import { PlusIcon } from "lucide-react";
+import { PlusIcon } from "@phosphor-icons/react";
 import type { FC } from "react";
 
 /** The longest side of the shape, in rem: it leaves a margin inside the frame on a phone too. */

@@ -24,24 +24,23 @@
 "use client";
 
 import { useLingui } from "@lingui/react/macro";
-import type { Canvas, CanvasEvents, FabricObject, TOptions } from "fabric";
-import { ActiveSelection, Circle, IText, Line, PencilBrush, Rect } from "fabric";
 import {
     ArrowLeftIcon,
     ArrowRightIcon,
+    ArrowUUpLeftIcon,
+    ArrowUUpRightIcon,
     CircleIcon,
+    CursorIcon,
     MinusIcon,
-    MousePointerIcon,
-    PanelLeftIcon,
-    PanelRightIcon,
-    PencilIcon,
+    PencilSimpleIcon,
     PlusIcon,
-    Redo2Icon,
+    SidebarSimpleIcon,
     SquareIcon,
-    Trash2Icon,
-    TypeIcon,
-    Undo2Icon,
-} from "lucide-react";
+    TextTIcon,
+    TrashIcon,
+} from "@phosphor-icons/react";
+import type { Canvas, CanvasEvents, FabricObject, TOptions } from "fabric";
+import { ActiveSelection, Circle, IText, Line, PencilBrush, Rect } from "fabric";
 import type { FC, ReactNode } from "react";
 import { memo, useCallback, useEffect, useRef, useState } from "react";
 
@@ -656,20 +655,20 @@ const FabricCanvasEditor: FC<FabricCanvasEditorProps> = memo(
                         {/* Panel toggles */}
                         <div className="mr-1 flex items-center gap-0.5 border-r pr-2">
                             <ToolButton active={showPalette} label={t`Toggle element palette`} onClick={() => setShowPalette((v) => !v)}>
-                                <PanelLeftIcon className="size-4" />
+                                <SidebarSimpleIcon className="size-4" />
                             </ToolButton>
                             <ToolButton active={showProperties} label={t`Toggle property panel`} onClick={() => setShowProperties((v) => !v)}>
-                                <PanelRightIcon className="size-4" />
+                                <SidebarSimpleIcon className="size-4" mirrored />
                             </ToolButton>
                         </div>
 
                         {/* Tool selection */}
                         <div className="mr-1 flex items-center gap-0.5 border-r pr-2">
                             <ToolButton active={activeTool === "select"} label={t`Select`} onClick={() => handleSelectTool("select")}>
-                                <MousePointerIcon className="size-4" />
+                                <CursorIcon className="size-4" />
                             </ToolButton>
                             <ToolButton label={t`Add Text`} onClick={() => handleAddShape("text")}>
-                                <TypeIcon className="size-4" />
+                                <TextTIcon className="size-4" />
                             </ToolButton>
                             <ToolButton label={t`Add Rectangle`} onClick={() => handleAddShape("rect")}>
                                 <SquareIcon className="size-4" />
@@ -678,17 +677,17 @@ const FabricCanvasEditor: FC<FabricCanvasEditorProps> = memo(
                                 <CircleIcon className="size-4" />
                             </ToolButton>
                             <ToolButton active={activeTool === "pencil"} label={t`Freehand Draw`} onClick={() => handleSelectTool("pencil")}>
-                                <PencilIcon className="size-4" />
+                                <PencilSimpleIcon className="size-4" />
                             </ToolButton>
                         </div>
 
                         {/* Undo / Redo */}
                         <div className="mr-1 flex items-center gap-0.5 border-r pr-2">
                             <ToolButton disabled={!canUndo} label={t`Undo`} onClick={handleUndo}>
-                                <Undo2Icon className="size-4" />
+                                <ArrowUUpLeftIcon className="size-4" />
                             </ToolButton>
                             <ToolButton disabled={!canRedo} label={t`Redo`} onClick={handleRedo}>
-                                <Redo2Icon className="size-4" />
+                                <ArrowUUpRightIcon className="size-4" />
                             </ToolButton>
                         </div>
 
@@ -705,7 +704,7 @@ const FabricCanvasEditor: FC<FabricCanvasEditorProps> = memo(
                         {/* Delete */}
                         <div className="mr-1 flex items-center gap-0.5 border-r pr-2">
                             <ToolButton label={t`Delete Selected`} onClick={handleDeleteSelected}>
-                                <Trash2Icon className="size-4" />
+                                <TrashIcon className="size-4" />
                             </ToolButton>
                         </div>
 

@@ -4,7 +4,18 @@ import { Checkbox } from "@neore/ui/components/checkbox";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@neore/ui/components/responsive-dropdown-menu";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@neore/ui/components/tooltip";
 import cn from "@neore/ui/utils/cn";
-import { ChevronDown, ChevronRight, CircleAlert, Folder, GripVertical, Hammer, Loader2, MoreVertical, Pin, TriangleAlert } from "lucide-react";
+import {
+    CaretDownIcon,
+    CaretRightIcon,
+    CircleNotchIcon,
+    DotsSixVerticalIcon,
+    DotsThreeVerticalIcon,
+    FolderIcon,
+    HammerIcon,
+    PushPinIcon,
+    WarningCircleIcon,
+    WarningIcon,
+} from "@phosphor-icons/react";
 import type { FC } from "react";
 
 import CollectionHeaderMenu from "@/features/chat/collections/collection-header-menu";
@@ -60,7 +71,7 @@ const GroupHeader: FC<GroupHeaderProperties> = ({
             case "failed": {
                 return (
                     <span className="text-destructive shrink-0">
-                        <TriangleAlert aria-hidden className="size-3.5" />
+                        <WarningIcon aria-hidden className="size-3.5" />
                         <span className="sr-only">{t`Failed`}</span>
                     </span>
                 );
@@ -68,7 +79,7 @@ const GroupHeader: FC<GroupHeaderProperties> = ({
             case "needsYou": {
                 return (
                     <span className="text-attention flex shrink-0 items-center gap-1 tabular-nums">
-                        <CircleAlert aria-hidden className="size-3.5" />
+                        <WarningCircleIcon aria-hidden className="size-3.5" />
                         <span aria-hidden="true">{waiting}</span>
                         <span className="sr-only">{t`Needs you, ${waiting} waiting`}</span>
                     </span>
@@ -85,7 +96,7 @@ const GroupHeader: FC<GroupHeaderProperties> = ({
             case "working": {
                 return (
                     <span className="shrink-0">
-                        <Hammer aria-hidden className="size-3.5" />
+                        <HammerIcon aria-hidden className="size-3.5" />
                         <span className="sr-only">{t`Working`}</span>
                     </span>
                 );
@@ -107,7 +118,7 @@ const GroupHeader: FC<GroupHeaderProperties> = ({
             // An 18 px tile holds the project's icon, in the project's colour.
             return (
                 <span aria-hidden="true" className="bg-surface-well flex size-[18px] shrink-0 items-center justify-center rounded-[5px]">
-                    {group.projectIcon ? <ProjectIcon color={group.projectColor || "#6b7280"} name={group.projectIcon} /> : <Folder className="size-3" />}
+                    {group.projectIcon ? <ProjectIcon color={group.projectColor || "#6b7280"} name={group.projectIcon} /> : <FolderIcon className="size-3" />}
                 </span>
             );
         }
@@ -143,11 +154,11 @@ const GroupHeader: FC<GroupHeaderProperties> = ({
                     role="presentation"
                     style={{ cursor: "grab", touchAction: "none" }}
                 >
-                    <GripVertical className="text-muted-foreground h-3 w-3 cursor-grab active:cursor-grabbing" />
+                    <DotsSixVerticalIcon className="text-muted-foreground h-3 w-3 cursor-grab active:cursor-grabbing" />
                 </div>
             )}
             {/* Loading indicator for reordering */}
-            {isReordering && <Loader2 className="text-muted-foreground h-3 w-3 animate-spin" />}
+            {isReordering && <CircleNotchIcon className="text-muted-foreground h-3 w-3 animate-spin" />}
             <button
                 aria-expanded={!isCollapsed}
                 className="focus-visible:ring-ring flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 rounded-sm text-left focus-visible:ring-2 focus-visible:outline-none"
@@ -159,12 +170,12 @@ const GroupHeader: FC<GroupHeaderProperties> = ({
                 {isPinned && isProjectGroup && (
                     <TooltipProvider>
                         <Tooltip>
-                            <TooltipTrigger render={<Pin className="size-3 shrink-0 fill-current" />} />
+                            <TooltipTrigger render={<PushPinIcon className="size-3 shrink-0" weight="fill" />} />
                             <TooltipContent>{t`Pinned project`}</TooltipContent>
                         </Tooltip>
                     </TooltipProvider>
                 )}
-                {collection?.pinnedAt !== undefined && <Pin aria-hidden className="size-3 shrink-0 fill-current" />}
+                {collection?.pinnedAt !== undefined && <PushPinIcon aria-hidden className="size-3 shrink-0" weight="fill" />}
                 {statusMark !== null && (
                     <>
                         {/* The hidden comma and the space keep the spoken name "Release, Needs you, 1 waiting, 3". On screen the mark sits at
@@ -184,7 +195,7 @@ const GroupHeader: FC<GroupHeaderProperties> = ({
                         <span aria-hidden="true">·</span> {t`all archived`}
                     </span>
                 )}
-                {isCollapsed ? <ChevronRight aria-hidden className="size-3 shrink-0" /> : <ChevronDown aria-hidden className="size-3 shrink-0" />}
+                {isCollapsed ? <CaretRightIcon aria-hidden className="size-3 shrink-0" /> : <CaretDownIcon aria-hidden className="size-3 shrink-0" />}
             </button>
             {collection && (
                 <CollectionHeaderMenu
@@ -208,7 +219,7 @@ const GroupHeader: FC<GroupHeaderProperties> = ({
                                                     className="text-muted-foreground hover:text-foreground h-6 w-6 shrink-0 p-0"
                                                     variant="ghost"
                                                 >
-                                                    <MoreVertical aria-hidden="true" className="size-3" />
+                                                    <DotsThreeVerticalIcon aria-hidden="true" className="size-3" />
                                                 </Button>
                                             }
                                         />

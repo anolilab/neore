@@ -9,7 +9,7 @@ import type { MessageDescriptor } from "@lingui/core";
 import { msg } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
 import cn from "@neore/ui/utils/cn";
-import { AppWindowIcon, GlobeIcon, MegaphoneIcon, MonitorIcon, PrinterIcon } from "lucide-react";
+import { AppWindowIcon, GlobeIcon, MegaphoneIcon, MonitorIcon, PrinterIcon } from "@phosphor-icons/react";
 import type { FC } from "react";
 import { useState } from "react";
 

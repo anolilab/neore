@@ -1,10 +1,10 @@
 import type { MessageDescriptor } from "@lingui/core";
 import { msg } from "@lingui/core/macro";
 import { Trans, useLingui } from "@lingui/react/macro";
+import { MonitorIcon } from "@phosphor-icons/react";
 import { Label } from "@ui/components/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@ui/components/select";
 import type { Node, NodeProps } from "@xyflow/react";
-import { Monitor } from "lucide-react";
 import { memo, useId } from "react";
 
 import { useWorkflowStore } from "../../stores/workflow-store";
@@ -78,7 +78,7 @@ const OutputNodeComponent = (props: NodeProps<Node<OutputNodeData>>) => {
         <BaseNode
             {...props}
             color={config.color}
-            icon={<Monitor className="size-4" />}
+            icon={<MonitorIcon className="size-4" />}
             inputs={config.handles.inputs}
             outputs={0} // Output node has no outputs
         >

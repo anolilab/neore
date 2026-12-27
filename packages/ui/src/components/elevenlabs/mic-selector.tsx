@@ -1,7 +1,7 @@
 "use client";
 
 import { useLingui } from "@lingui/react/macro";
-import { Check, ChevronsUpDown, Mic, MicOff } from "lucide-react";
+import { CaretUpDownIcon, CheckIcon, MicrophoneIcon, MicrophoneSlashIcon } from "@phosphor-icons/react";
 import { useEffect, useState } from "react";
 
 import { Button } from "../../components/button";
@@ -99,7 +99,7 @@ export const MicSelector = ({ className, disabled, muted, onMutedChange, onValue
                 onSelect={(e) => e.preventDefault()}
             >
                 <span className="truncate">{device.label}</span>
-                {selectedDevice === device.deviceId && <Check className="h-4 w-4 flex-shrink-0" />}
+                {selectedDevice === device.deviceId && <CheckIcon className="h-4 w-4 flex-shrink-0" />}
             </DropdownMenuItem>
         ))
     );
@@ -114,9 +114,9 @@ export const MicSelector = ({ className, disabled, muted, onMutedChange, onValue
                         size="sm"
                         variant="ghost"
                     >
-                        {isMuted ? <MicOff className="h-4 w-4 flex-shrink-0" /> : <Mic className="h-4 w-4 flex-shrink-0" />}
+                        {isMuted ? <MicrophoneSlashIcon className="h-4 w-4 flex-shrink-0" /> : <MicrophoneIcon className="h-4 w-4 flex-shrink-0" />}
                         <span className="flex-1 truncate text-left">{currentDevice.label}</span>
-                        <ChevronsUpDown className="h-3 w-3 flex-shrink-0" />
+                        <CaretUpDownIcon className="h-3 w-3 flex-shrink-0" />
                     </Button>
                 }
             />
@@ -135,7 +135,7 @@ export const MicSelector = ({ className, disabled, muted, onMutedChange, onValue
                                 size="sm"
                                 variant="ghost"
                             >
-                                {isMuted ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
+                                {isMuted ? <MicrophoneSlashIcon className="h-4 w-4" /> : <MicrophoneIcon className="h-4 w-4" />}
                                 <span className="text-sm">{isMuted ? t`Unmute` : t`Mute`}</span>
                             </Button>
                             <div className="bg-accent ml-auto w-16 overflow-hidden rounded-md p-1.5">

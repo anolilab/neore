@@ -1,10 +1,10 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import { MAX_SCHEMA_FIELDS, parseValueSchema } from "@neore/backend/workflow/value-schema";
+import { PlusIcon, XIcon } from "@phosphor-icons/react";
 import { Button } from "@ui/components/button";
 import { Checkbox } from "@ui/components/checkbox";
 import { Input } from "@ui/components/input";
 import { Textarea } from "@ui/components/textarea";
-import { Plus, X } from "lucide-react";
 import { useState } from "react";
 
 import type { FieldKind, SchemaField } from "../../utils/schema-fields";
@@ -109,7 +109,7 @@ const FieldRow = ({ field, onChange, onRemove }: { field: SchemaField; onChange:
                     value={field.kind}
                 />
                 <Button aria-label={t`Remove field`} className="nodrag size-8 shrink-0" onClick={onRemove} size="icon" variant="ghost">
-                    <X aria-hidden="true" className="size-3.5" />
+                    <XIcon aria-hidden="true" className="size-3.5" />
                 </Button>
             </div>
             {field.kind === "choice" && (
@@ -207,7 +207,7 @@ const SchemaEditor = ({ onChange, schema }: SchemaEditorProps) => {
                 size="sm"
                 variant="outline"
             >
-                <Plus aria-hidden="true" className="size-3.5" />
+                <PlusIcon aria-hidden="true" className="size-3.5" />
                 <Trans>Add field</Trans>
             </Button>
         </div>

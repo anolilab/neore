@@ -1,12 +1,12 @@
 "use client";
 
 import { useLingui } from "@lingui/react/macro";
+import { CaretDownIcon, CaretUpIcon, XIcon } from "@phosphor-icons/react";
 import { Button } from "@ui/components/button";
 import { Input } from "@ui/components/input";
 import { useAsRef } from "@ui/hooks/use-as-ref";
 import useDebouncedCallback from "@ui/hooks/use-debounced-callback";
 import type { SearchState } from "@ui/types/data-grid";
-import { ChevronDown, ChevronUp, X } from "lucide-react";
 import * as React from "react";
 
 type DataGridSearchProps = SearchState;
@@ -194,7 +194,7 @@ function DataGridSearchImpl({
                         size="icon"
                         variant="ghost"
                     >
-                        <ChevronUp />
+                        <CaretUpIcon />
                     </Button>
                     <Button
                         aria-label={t`Next match`}
@@ -205,10 +205,10 @@ function DataGridSearchImpl({
                         size="icon"
                         variant="ghost"
                     >
-                        <ChevronDown />
+                        <CaretDownIcon />
                     </Button>
                     <Button aria-label={t`Close search`} className="size-7" onClick={onClose} size="icon" variant="ghost">
-                        <X />
+                        <XIcon />
                     </Button>
                 </div>
             </div>

@@ -1,9 +1,19 @@
 "use client";
 
 import { useLingui } from "@lingui/react/macro";
+import {
+    DownloadSimpleIcon,
+    FileArchiveIcon,
+    FileAudioIcon,
+    FileCodeIcon,
+    FileIcon,
+    FileImageIcon,
+    FileTextIcon,
+    FileVideoIcon,
+    TableIcon,
+} from "@phosphor-icons/react";
 import cn from "@ui/utils/cn";
 import { saveOnClick } from "@ui/utils/save-from-url";
-import { Download, File, FileArchive, FileAudio, FileCode, FileImage, FileSpreadsheet, FileText, FileVideo } from "lucide-react";
 import type { FC } from "react";
 import { memo, useMemo } from "react";
 
@@ -20,15 +30,15 @@ export interface GenericFileCardProps {
 }
 
 const ICON_MAP: Record<string, FC<{ className?: string }>> = {
-    "application/gzip": FileArchive,
-    "application/json": FileCode,
-    "application/pdf": FileText,
-    "application/vnd.openxmlformats-officedocument.wordprocessingml.document": FileText,
-    "application/xml": FileCode,
-    "application/zip": FileArchive,
-    "text/csv": FileSpreadsheet,
-    "text/html": FileCode,
-    "text/plain": FileText,
+    "application/gzip": FileArchiveIcon,
+    "application/json": FileCodeIcon,
+    "application/pdf": FileTextIcon,
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document": FileTextIcon,
+    "application/xml": FileCodeIcon,
+    "application/zip": FileArchiveIcon,
+    "text/csv": TableIcon,
+    "text/html": FileCodeIcon,
+    "text/plain": FileTextIcon,
 };
 
 const getIconForFile = (mediaType?: string, filename?: string): FC<{ className?: string }> => {
@@ -41,48 +51,48 @@ const getIconForFile = (mediaType?: string, filename?: string): FC<{ className?:
         }
 
         if (mediaType.startsWith("image/")) {
-            return FileImage;
+            return FileImageIcon;
         }
 
         if (mediaType.startsWith("video/")) {
-            return FileVideo;
+            return FileVideoIcon;
         }
 
         if (mediaType.startsWith("audio/")) {
-            return FileAudio;
+            return FileAudioIcon;
         }
 
         if (mediaType.startsWith("text/")) {
-            return FileText;
+            return FileTextIcon;
         }
     }
 
     const extension = filename?.split(".").pop()?.toLowerCase() ?? "";
     const extensionMap: Record<string, FC<{ className?: string }>> = {
-        csv: FileSpreadsheet,
-        doc: FileText,
-        docx: FileText,
-        gz: FileArchive,
-        html: FileCode,
-        js: FileCode,
-        json: FileCode,
-        md: FileText,
-        mp3: FileAudio,
-        mp4: FileVideo,
-        pdf: FileText,
-        py: FileCode,
-        rar: FileArchive,
-        ts: FileCode,
-        tsx: FileCode,
-        txt: FileText,
-        wav: FileAudio,
-        webm: FileVideo,
-        xlsx: FileSpreadsheet,
-        xml: FileCode,
-        zip: FileArchive,
+        csv: TableIcon,
+        doc: FileTextIcon,
+        docx: FileTextIcon,
+        gz: FileArchiveIcon,
+        html: FileCodeIcon,
+        js: FileCodeIcon,
+        json: FileCodeIcon,
+        md: FileTextIcon,
+        mp3: FileAudioIcon,
+        mp4: FileVideoIcon,
+        pdf: FileTextIcon,
+        py: FileCodeIcon,
+        rar: FileArchiveIcon,
+        ts: FileCodeIcon,
+        tsx: FileCodeIcon,
+        txt: FileTextIcon,
+        wav: FileAudioIcon,
+        webm: FileVideoIcon,
+        xlsx: TableIcon,
+        xml: FileCodeIcon,
+        zip: FileArchiveIcon,
     };
 
-    return (Object.hasOwn(extensionMap, extension) ? extensionMap[extension] : undefined) ?? File;
+    return (Object.hasOwn(extensionMap, extension) ? extensionMap[extension] : undefined) ?? FileIcon;
 };
 
 const GenericFileCard: FC<GenericFileCardProps> = memo(({ className, description, filename, fileSize, mediaType, url }) => {
@@ -122,7 +132,7 @@ const GenericFileCard: FC<GenericFileCardProps> = memo(({ className, description
                     )}
                 </div>
             </div>
-            <Download aria-hidden="true" className="text-muted-foreground size-4 shrink-0 opacity-0 transition-opacity group-hover:opacity-100" />
+            <DownloadSimpleIcon aria-hidden="true" className="text-muted-foreground size-4 shrink-0 opacity-0 transition-opacity group-hover:opacity-100" />
         </a>
     );
 });

@@ -2,12 +2,12 @@
 
 import { Trans } from "@lingui/react/macro";
 import { Button } from "@neore/ui/components/button";
-import { FileX } from "lucide-react";
+import { FileXIcon } from "@phosphor-icons/react";
 
 export const NoResults = () => (
     <div className="flex min-h-80 w-full flex-col items-center justify-center">
         <div className="flex flex-col items-center">
-            <FileX className="text-muted-foreground mb-4 h-12 w-12" />
+            <FileXIcon className="text-muted-foreground mb-4 h-12 w-12" />
             <div className="mb-6 space-y-2 text-center">
                 <h2 className="text-lg font-medium">
                     <Trans>No results</Trans>

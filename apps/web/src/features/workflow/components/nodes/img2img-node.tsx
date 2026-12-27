@@ -1,10 +1,10 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import { resolveWorkflowModel } from "@neore/ai/models";
+import { MagicWandIcon } from "@phosphor-icons/react";
 import { Label } from "@ui/components/label";
 import { Slider } from "@ui/components/slider";
 import { Textarea } from "@ui/components/textarea";
 import type { Node, NodeProps } from "@xyflow/react";
-import { Wand2 } from "lucide-react";
 import { memo } from "react";
 
 import useFeatureFlaggedModels from "@/hooks/use-feature-flagged-models";
@@ -48,7 +48,7 @@ const Img2ImgNodeComponent = (props: NodeProps<Node<Img2ImgNodeData>>) => {
     };
 
     return (
-        <BaseNode {...props} color={config.color} icon={<Wand2 className="size-4" />} inputs={config.handles.inputs} outputs={config.handles.outputs}>
+        <BaseNode {...props} color={config.color} icon={<MagicWandIcon className="size-4" />} inputs={config.handles.inputs} outputs={config.handles.outputs}>
             <div className="space-y-3">
                 <div className="space-y-1.5">
                     <ModelSelect

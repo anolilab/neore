@@ -4,7 +4,7 @@ import { useLingui } from "@lingui/react/macro";
 import { Button } from "@neore/ui/components/button";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@neore/ui/components/tooltip";
 import cn from "@neore/ui/utils/cn";
-import { FolderPlus } from "lucide-react";
+import { FolderPlusIcon } from "@phosphor-icons/react";
 import type { FC } from "react";
 import { useRef, useState } from "react";
 
@@ -46,7 +46,7 @@ const ThreadListTools: FC<ThreadListToolsProperties> = ({ placement }) => {
                 <TooltipTrigger
                     render={
                         <Button aria-label={t`Add project`} className={buttonClass} onClick={openAddProjectDialog} size="sm" variant="ghost">
-                            <FolderPlus aria-hidden="true" className="size-4" />
+                            <FolderPlusIcon aria-hidden="true" className="size-4" />
                         </Button>
                     }
                 />

@@ -10,7 +10,7 @@ import {
     DropdownMenuTrigger,
 } from "@neore/ui/components/dropdown-menu";
 import cn from "@neore/ui/utils/cn";
-import { ChevronDown, Sparkles } from "lucide-react";
+import { CaretDownIcon, SparkleIcon } from "@phosphor-icons/react";
 import type { FC } from "react";
 import { useShallow } from "zustand/react/shallow";
 
@@ -104,7 +104,7 @@ const ComposerPromptImprovementButton: FC<ComposerPromptImprovementButtonProps> 
                     type="button"
                     variant="ghost"
                 >
-                    <Sparkles className={cn("h-4 w-4", isImproving && "animate-pulse")} />
+                    <SparkleIcon className={cn("h-4 w-4", isImproving && "animate-pulse")} />
                 </TooltipIconButton>
                 {styleOverride === undefined && (
                     <DropdownMenu>
@@ -114,7 +114,7 @@ const ComposerPromptImprovementButton: FC<ComposerPromptImprovementButtonProps> 
                             disabled={isImproving}
                             type="button"
                         >
-                            <ChevronDown aria-hidden="true" className="h-3 w-3" />
+                            <CaretDownIcon aria-hidden="true" className="h-3 w-3" />
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end" className="w-72">
                             <DropdownMenuLabel>{t`Optimization style`}</DropdownMenuLabel>

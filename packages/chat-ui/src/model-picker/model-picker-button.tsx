@@ -6,7 +6,7 @@ import { ProviderIcon } from "@neore/ui/components/ai-elements/provider-icon";
 import { Button } from "@neore/ui/components/button";
 import { Drawer, DrawerContent, DrawerHeader, DrawerTitle, DrawerTrigger } from "@neore/ui/components/drawer";
 import { Popover, PopoverContent, PopoverTrigger } from "@neore/ui/components/popover";
-import { ChevronsUpDown } from "lucide-react";
+import { CaretUpDownIcon } from "@phosphor-icons/react";
 import type { FC } from "react";
 import { useCallback, useMemo, useState } from "react";
 
@@ -138,7 +138,7 @@ const ModelPickerButton: FC<ModelPickerButtonProps> = ({
                     <Plural one="# model" other="# models" value={comparisonCount} />
                 </span>
             </div>
-            <ChevronsUpDown aria-hidden="true" className="ml-1 h-3.5 w-3.5 shrink-0 opacity-40" />
+            <CaretUpDownIcon aria-hidden="true" className="ml-1 h-3.5 w-3.5 shrink-0 opacity-40" />
         </Button>
     ) : (
         <Button
@@ -160,7 +160,7 @@ const ModelPickerButton: FC<ModelPickerButtonProps> = ({
                 ) : null}
                 <span className="truncate">{triggerLabel}</span>
             </div>
-            <ChevronsUpDown aria-hidden="true" className="ml-2 h-4 w-4 shrink-0 opacity-50" />
+            <CaretUpDownIcon aria-hidden="true" className="ml-2 h-4 w-4 shrink-0 opacity-50" />
         </Button>
     );
 

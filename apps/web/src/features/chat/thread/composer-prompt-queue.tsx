@@ -43,18 +43,18 @@ import { MAX_PROMPT_CHARS } from "@neore/ai/constants";
 import type { Id } from "@neore/backend/dataModel";
 import { Button } from "@neore/ui/components/button";
 import cn from "@neore/ui/utils/cn";
-import { skipToken, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-    ChevronDownIcon,
-    ChevronUpIcon,
-    CornerDownRightIcon,
-    GripVerticalIcon,
-    ListOrderedIcon,
+    ArrowElbowDownRightIcon,
+    CaretDownIcon,
+    CaretUpIcon,
+    DotsSixVerticalIcon,
+    ListNumbersIcon,
     PaperclipIcon,
-    PencilIcon,
-    SendIcon,
+    PaperPlaneTiltIcon,
+    PencilSimpleIcon,
     XIcon,
-} from "lucide-react";
+} from "@phosphor-icons/react";
+import { skipToken, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useReducedMotion } from "motion/react";
 import type { FC, ReactNode } from "react";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
@@ -782,12 +782,12 @@ const QueueChip: FC<{
             {/* The only drag surface: `touch-none` keeps a touch drag from scrolling the page, and the buttons stay free for taps. */}
             {!fixed && !editing && (
                 <span aria-hidden="true" className="text-muted-foreground flex cursor-grab touch-none items-center" ref={setActivatorNodeRef} {...listeners}>
-                    <GripVerticalIcon className="size-3" />
+                    <DotsSixVerticalIcon className="size-3" />
                 </span>
             )}
             {prompt.steer && (
                 <span className="text-muted-foreground flex items-center">
-                    <CornerDownRightIcon aria-hidden="true" className="size-3" />
+                    <ArrowElbowDownRightIcon aria-hidden="true" className="size-3" />
                     {prompt.steer.teammate ? <TeammateWaitLabel wait={ownerWait} /> : <span className="sr-only">{t`Steering:`}</span>}
                 </span>
             )}
@@ -888,7 +888,7 @@ const QueueChip: FC<{
                         onClick={startEdit}
                         type="button"
                     >
-                        <PencilIcon aria-hidden="true" className="size-3" />
+                        <PencilSimpleIcon aria-hidden="true" className="size-3" />
                     </button>
                     <button
                         aria-label={t`Move queued message ${position} up`}
@@ -898,7 +898,7 @@ const QueueChip: FC<{
                         onClick={() => onMove(prompt.id, -1)}
                         type="button"
                     >
-                        <ChevronUpIcon aria-hidden="true" className="size-3" />
+                        <CaretUpIcon aria-hidden="true" className="size-3" />
                     </button>
                     <button
                         aria-label={t`Move queued message ${position} down`}
@@ -908,7 +908,7 @@ const QueueChip: FC<{
                         onClick={() => onMove(prompt.id, 1)}
                         type="button"
                     >
-                        <ChevronDownIcon aria-hidden="true" className="size-3" />
+                        <CaretDownIcon aria-hidden="true" className="size-3" />
                     </button>
                     <button
                         aria-label={t`Remove queued message ${position}`}
@@ -1457,7 +1457,7 @@ const ComposerPromptQueue: FC = () => {
     return (
         <div className="mx-2 mt-2 flex flex-wrap items-center gap-1.5">
             <span aria-live="polite" className="text-muted-foreground flex items-center gap-1 text-xs" role="status">
-                <ListOrderedIcon aria-hidden="true" className="size-3.5" />
+                <ListNumbersIcon aria-hidden="true" className="size-3.5" />
                 {statusText}
             </span>
             <span aria-live="polite" className="sr-only" role="status">
@@ -1499,7 +1499,7 @@ const ComposerPromptQueue: FC = () => {
                     type="button"
                     variant="outline"
                 >
-                    <SendIcon aria-hidden="true" className="size-3" />
+                    <PaperPlaneTiltIcon aria-hidden="true" className="size-3" />
                     {t`Send next`}
                 </Button>
             )}

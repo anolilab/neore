@@ -1,9 +1,9 @@
 import { api } from "@neore/backend/api";
 import { SidebarGroup, SidebarGroupLabel, SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "@neore/ui/components/sidebar";
 import cn from "@neore/ui/utils/cn";
+import type { Icon } from "@phosphor-icons/react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link, useRouter } from "@tanstack/react-router";
-import type { LucideIcon } from "lucide-react";
 import { useCallback } from "react";
 
 import SettingsLink from "@/components/settings/settings-link";
@@ -32,7 +32,7 @@ const colorModeClasses = {
 };
 
 /** A page link, or a settings tab that opens in the settings modal over the current page. */
-export type NavItem = { icon: LucideIcon; name: string } & ({ settingsTab: SettingsTab; url?: never } | { settingsTab?: never; url: string });
+export type NavItem = { icon: Icon; name: string } & ({ settingsTab: SettingsTab; url?: never } | { settingsTab?: never; url: string });
 
 export type ColorMode = "light" | "dark";
 

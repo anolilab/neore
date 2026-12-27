@@ -1,11 +1,11 @@
+import { TextBIcon } from "@phosphor-icons/react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { BoldIcon } from "lucide-react";
 import { expect, fn, userEvent } from "storybook/test";
 
 import { Toggle } from "./toggle";
 
 const meta = {
-    args: { "aria-label": "Bold", children: <BoldIcon aria-hidden="true" />, onPressedChange: fn() },
+    args: { "aria-label": "Bold", children: <TextBIcon aria-hidden="true" />, onPressedChange: fn() },
     argTypes: {
         size: { control: "inline-radio", options: ["sm", "default", "lg"] },
         variant: { control: "inline-radio", options: ["default", "outline"] },

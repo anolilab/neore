@@ -6,7 +6,7 @@ import { Button } from "@neore/ui/components/button";
 import { Switch } from "@neore/ui/components/switch";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@neore/ui/components/tooltip";
 import cn from "@neore/ui/utils/cn";
-import { KeyRound, Loader2, LogOut, Pencil, PlugZap, Trash2 } from "lucide-react";
+import { CircleNotchIcon, KeyIcon, PencilSimpleIcon, PlugChargingIcon, SignOutIcon, TrashIcon } from "@phosphor-icons/react";
 import type { FC } from "react";
 
 import { getServerFaviconUrl, getServerInitials } from "@/features/chat/core/utils/mcp";
@@ -139,9 +139,9 @@ export const MCPServerList: FC<MCPServerListProps> = ({
                                         variant="outline"
                                     >
                                         {signingIn === server.name ? (
-                                            <Loader2 aria-hidden="true" className="mr-1 size-3.5 animate-spin" />
+                                            <CircleNotchIcon aria-hidden="true" className="mr-1 size-3.5 animate-spin" />
                                         ) : (
-                                            <KeyRound aria-hidden="true" className="mr-1 size-3.5" />
+                                            <KeyIcon aria-hidden="true" className="mr-1 size-3.5" />
                                         )}
                                         {t`Sign in`}
                                         <span className="sr-only">{t`to ${server.name}`}</span>
@@ -155,7 +155,7 @@ export const MCPServerList: FC<MCPServerListProps> = ({
                                         size="sm"
                                         variant="ghost"
                                     >
-                                        <LogOut aria-hidden="true" className="size-3.5" />
+                                        <SignOutIcon aria-hidden="true" className="size-3.5" />
                                     </Button>
                                 )}
                                 <TooltipProvider>
@@ -171,9 +171,9 @@ export const MCPServerList: FC<MCPServerListProps> = ({
                                                     variant="ghost"
                                                 >
                                                     {isTesting ? (
-                                                        <Loader2 aria-hidden="true" className="size-3.5 animate-spin" />
+                                                        <CircleNotchIcon aria-hidden="true" className="size-3.5 animate-spin" />
                                                     ) : (
-                                                        <PlugZap aria-hidden="true" className="size-3.5" />
+                                                        <PlugChargingIcon aria-hidden="true" className="size-3.5" />
                                                     )}
                                                 </Button>
                                             }
@@ -193,7 +193,7 @@ export const MCPServerList: FC<MCPServerListProps> = ({
                                     size="sm"
                                     variant="ghost"
                                 >
-                                    <Trash2 aria-hidden="true" className="size-4" />
+                                    <TrashIcon aria-hidden="true" className="size-4" />
                                 </Button>
                             </div>
                         </div>
@@ -209,7 +209,7 @@ export const MCPServerList: FC<MCPServerListProps> = ({
                                     size="xs"
                                     variant="ghost"
                                 >
-                                    <Pencil aria-hidden="true" />
+                                    <PencilSimpleIcon aria-hidden="true" />
                                     {t`Edit`}
                                 </Button>
                                 <Button
@@ -221,7 +221,7 @@ export const MCPServerList: FC<MCPServerListProps> = ({
                                     size="xs"
                                     variant="ghost"
                                 >
-                                    <Trash2 aria-hidden="true" />
+                                    <TrashIcon aria-hidden="true" />
                                     {t`Remove`}
                                 </Button>
                             </div>

@@ -1,12 +1,12 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import { resolveWorkflowModel } from "@neore/ai/models";
+import { PaletteIcon } from "@phosphor-icons/react";
 import { Input } from "@ui/components/input";
 import { Label } from "@ui/components/label";
 import { Slider } from "@ui/components/slider";
 import { Switch } from "@ui/components/switch";
 import { Textarea } from "@ui/components/textarea";
 import type { Node, NodeProps } from "@xyflow/react";
-import { Palette } from "lucide-react";
 import { memo } from "react";
 
 import useFeatureFlaggedModels from "@/hooks/use-feature-flagged-models";
@@ -76,7 +76,7 @@ const StyleRefNodeComponent = (props: NodeProps<Node<StyleRefNodeData>>) => {
     const [minStrength, maxStrength] = currentModel.strengthRange;
 
     return (
-        <BaseNode {...props} color={config.color} icon={<Palette className="size-4" />} inputs={config.handles.inputs} outputs={config.handles.outputs}>
+        <BaseNode {...props} color={config.color} icon={<PaletteIcon className="size-4" />} inputs={config.handles.inputs} outputs={config.handles.outputs}>
             <div className="space-y-3">
                 <div className="space-y-1.5">
                     <ModelSelect

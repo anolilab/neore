@@ -3,6 +3,18 @@
 import type { I18n } from "@lingui/core";
 import { msg, plural } from "@lingui/core/macro";
 import { Plural, useLingui } from "@lingui/react/macro";
+import {
+    FileArchiveIcon,
+    FileAudioIcon,
+    FileIcon,
+    FileImageIcon,
+    FileTextIcon,
+    FileVideoIcon,
+    PresentationIcon,
+    TableIcon,
+    UploadSimpleIcon,
+    XIcon,
+} from "@phosphor-icons/react";
 import type { RowData } from "@tanstack/react-table";
 import { Badge } from "@ui/components/badge";
 import { Button } from "@ui/components/button";
@@ -14,44 +26,43 @@ import { useBadgeOverflow } from "@ui/hooks/use-badge-overflow";
 import { getCellKey, getLineCount, overlapAnchor } from "@ui/lib/data-grid";
 import type { DataGridCellProps, FileCellData } from "@ui/types/data-grid";
 import cn from "@ui/utils/cn";
-import { File, FileArchive, FileAudio, FileImage, FileSpreadsheet, FileText, FileVideo, Presentation, Upload, X } from "lucide-react";
 import * as React from "react";
 import { toast } from "sonner";
 
 const getFileIcon = (type: string): React.ComponentType<React.SVGProps<SVGSVGElement>> => {
     if (type.startsWith("image/")) {
-        return FileImage;
+        return FileImageIcon;
     }
 
     if (type.startsWith("video/")) {
-        return FileVideo;
+        return FileVideoIcon;
     }
 
     if (type.startsWith("audio/")) {
-        return FileAudio;
+        return FileAudioIcon;
     }
 
     if (type.includes("pdf")) {
-        return FileText;
+        return FileTextIcon;
     }
 
     if (type.includes("zip") || type.includes("rar")) {
-        return FileArchive;
+        return FileArchiveIcon;
     }
 
     if (type.includes("word") || type.includes("document") || type.includes("doc")) {
-        return FileText;
+        return FileTextIcon;
     }
 
     if (type.includes("sheet") || type.includes("excel") || type.includes("xls")) {
-        return FileSpreadsheet;
+        return TableIcon;
     }
 
     if (type.includes("presentation") || type.includes("powerpoint") || type.includes("ppt")) {
-        return Presentation;
+        return PresentationIcon;
     }
 
-    return File;
+    return FileIcon;
 };
 
 const getDropzoneHint = (i18n: I18n, maxFileSize: number | undefined, maxFiles: number | undefined): string => {
@@ -609,11 +620,11 @@ export const FileCell = <TData extends RowData>({
                         );
                     }
 
-                    const FileIcon = getFileIcon(file.type);
+                    const TypeIcon = getFileIcon(file.type);
 
                     return (
                         <Badge className="gap-1 px-1.5 py-px" key={file.id} variant="secondary">
-                            {FileIcon && <FileIcon className="size-3 shrink-0" />}
+                            {TypeIcon && <TypeIcon className="size-3 shrink-0" />}
                             <span className="max-w-[100px] truncate">{file.name}</span>
                         </Badge>
                     );
@@ -681,7 +692,7 @@ export const FileCell = <TData extends RowData>({
                                 role="button"
                                 tabIndex={isDragging || isPending ? -1 : 0}
                             >
-                                <Upload className="text-muted-foreground size-8" />
+                                <UploadSimpleIcon className="text-muted-foreground size-8" />
                                 <div className="text-center text-sm">
                                     <p className="font-medium">{isDragging ? t`Drop files here` : t`Drag files here`}</p>
                                     <p className="text-muted-foreground text-xs">{t`or click to browse`}</p>
@@ -719,7 +730,7 @@ export const FileCell = <TData extends RowData>({
                                     </div>
                                     <div className="max-h-[200px] space-y-1 overflow-y-auto">
                                         {files.map((file) => {
-                                            const FileIcon = getFileIcon(file.type);
+                                            const TypeIcon = getFileIcon(file.type);
                                             const isFileUploading = uploadingFiles.has(file.id);
                                             const isFileDeleting = deletingFiles.has(file.id);
                                             const isFilePending = isFileUploading || isFileDeleting;
@@ -731,7 +742,7 @@ export const FileCell = <TData extends RowData>({
                                                     data-pending={isFilePending ? "" : undefined}
                                                     key={file.id}
                                                 >
-                                                    {FileIcon && <FileIcon className="text-muted-foreground size-4 shrink-0" />}
+                                                    {TypeIcon && <TypeIcon className="text-muted-foreground size-4 shrink-0" />}
                                                     <div className="flex-1 overflow-hidden">
                                                         <p className="truncate text-sm">{file.name}</p>
                                                         <p className="text-muted-foreground text-xs">
@@ -747,7 +758,7 @@ export const FileCell = <TData extends RowData>({
                                                         type="button"
                                                         variant="ghost"
                                                     >
-                                                        <X className="size-3" />
+                                                        <XIcon className="size-3" />
                                                     </Button>
                                                 </div>
                                             );
@@ -761,7 +772,7 @@ export const FileCell = <TData extends RowData>({
             ) : null}
             {isDraggingOver ? (
                 <div className="text-primary-text flex items-center justify-center gap-2 text-sm">
-                    <Upload className="size-4" />
+                    <UploadSimpleIcon className="size-4" />
                     <span>{t`Drop files here`}</span>
                 </div>
             ) : (

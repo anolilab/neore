@@ -7,7 +7,7 @@ import {
     DropdownMenuRadioItem,
     DropdownMenuTrigger,
 } from "@neore/ui/components/responsive-dropdown-menu";
-import { ChevronDown, Moon, Zap } from "lucide-react";
+import { CaretDownIcon, LightningIcon, MoonIcon } from "@phosphor-icons/react";
 import type { FC } from "react";
 import { useState } from "react";
 
@@ -31,7 +31,7 @@ const WhenControl: FC<{ onChange: (when: When) => void; value: When }> = ({ onCh
         now: t`Now`,
         weekdays: t`On weekdays at ${weekdays}`,
     };
-    const Icon = value === "now" ? Zap : Moon;
+    const Icon = value === "now" ? LightningIcon : MoonIcon;
 
     return (
         <DropdownMenu onOpenChange={setOpen} open={open}>
@@ -40,7 +40,7 @@ const WhenControl: FC<{ onChange: (when: When) => void; value: When }> = ({ onCh
                     <Button aria-label={t`When: ${labels[value]}`} className="surface-well gap-1.5 font-medium" size="sm" variant="ghost">
                         <Icon aria-hidden="true" className="size-3.5" />
                         {labels[value]}
-                        <ChevronDown aria-hidden="true" className="size-3.5 opacity-60" />
+                        <CaretDownIcon aria-hidden="true" className="size-3.5 opacity-60" />
                     </Button>
                 }
             />

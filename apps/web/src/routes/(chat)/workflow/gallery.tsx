@@ -2,12 +2,22 @@ import type { MessageDescriptor } from "@lingui/core";
 import { msg } from "@lingui/core/macro";
 import { Trans, useLingui } from "@lingui/react/macro";
 import { ScrollArea } from "@neore/ui/components/scroll-area";
+import {
+    ArrowLeftIcon,
+    FlowArrowIcon,
+    ImageIcon,
+    MagnifyingGlassIcon,
+    MicrophoneIcon,
+    MonitorIcon,
+    SparkleIcon,
+    TextTIcon,
+    VideoCameraIcon,
+} from "@phosphor-icons/react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { Button } from "@ui/components/button";
 import { Input } from "@ui/components/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@ui/components/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@ui/components/tabs";
-import { ArrowLeft, Image, Mic, Monitor, Search, Sparkles, Type, Video, Workflow } from "lucide-react";
 import { useState } from "react";
 
 import RouteErrorBoundary from "@/components/error-boundaries/route-error-boundary";
@@ -16,12 +26,12 @@ import type { GalleryCategory, GallerySortOption, GalleryWorkflow } from "@/feat
 import { useFeaturedWorkflows, useGalleryWorkflows } from "@/features/workflow/hooks/use-gallery";
 
 const CATEGORY_TABS = [
-    { value: "all", label: msg`All`, icon: Workflow },
-    { value: "image", label: msg`Image`, icon: Image },
-    { value: "text", label: msg`Text`, icon: Type },
-    { value: "video", label: msg`Video`, icon: Video },
-    { value: "audio", label: msg`Audio`, icon: Mic },
-    { value: "automation", label: msg`Automation`, icon: Monitor },
+    { value: "all", label: msg`All`, icon: FlowArrowIcon },
+    { value: "image", label: msg`Image`, icon: ImageIcon },
+    { value: "text", label: msg`Text`, icon: TextTIcon },
+    { value: "video", label: msg`Video`, icon: VideoCameraIcon },
+    { value: "audio", label: msg`Audio`, icon: MicrophoneIcon },
+    { value: "automation", label: msg`Automation`, icon: MonitorIcon },
 ] as const satisfies ReadonlyArray<{ icon: unknown; label: MessageDescriptor; value: string }>;
 
 const SORT_OPTIONS = [
@@ -68,7 +78,7 @@ const GalleryPage = () => {
         filteredWorkflows.length === 0 ? (
             <div className="surface-raised flex flex-col items-center justify-center rounded-xl px-6 py-16 text-center">
                 <div aria-hidden="true" className="surface-well text-muted-foreground mb-4 flex size-12 items-center justify-center rounded-xl">
-                    <Workflow className="size-6" />
+                    <FlowArrowIcon className="size-6" />
                 </div>
                 <h2 className="mb-1 text-[15px] font-semibold">
                     <Trans>No workflows found</Trans>
@@ -92,7 +102,7 @@ const GalleryPage = () => {
                     {/* Header */}
                     <div className="mb-6 flex items-center gap-3">
                         <Button aria-label={t`Back to workflows`} onClick={() => navigate({ to: "/workflow" })} size="icon" variant="ghost">
-                            <ArrowLeft className="size-4" />
+                            <ArrowLeftIcon className="size-4" />
                         </Button>
                         <div className="flex-1">
                             <h1 className="text-xl font-semibold tracking-tight">
@@ -108,7 +118,7 @@ const GalleryPage = () => {
                     {featured.length > 0 && (
                         <div className="mb-8">
                             <div className="mb-4 flex items-center gap-2">
-                                <Sparkles aria-hidden="true" className="text-warning size-4" />
+                                <SparkleIcon aria-hidden="true" className="text-warning size-4" />
                                 <h2 className="text-[15px] font-semibold">
                                     <Trans>Featured</Trans>
                                 </h2>
@@ -124,7 +134,7 @@ const GalleryPage = () => {
                     {/* Search and Filter Bar */}
                     <div className="mb-6 flex items-center gap-3">
                         <div className="relative max-w-sm flex-1">
-                            <Search className="text-muted-foreground absolute top-1/2 left-3 size-4 -translate-y-1/2" />
+                            <MagnifyingGlassIcon className="text-muted-foreground absolute top-1/2 left-3 size-4 -translate-y-1/2" />
                             <Input className="pl-9" onChange={(e) => setSearchQuery(e.target.value)} placeholder={t`Search workflows...`} value={searchQuery} />
                         </div>
                         <Select

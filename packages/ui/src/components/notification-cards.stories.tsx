@@ -1,5 +1,5 @@
+import { ArrowRightIcon, CaretRightIcon, ReceiptIcon, XIcon } from "@phosphor-icons/react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { ArrowRightIcon, ChevronRightIcon, ReceiptIcon, XIcon } from "lucide-react";
 import { expect } from "storybook/test";
 
 import { Badge } from "./badge";
@@ -59,7 +59,7 @@ const DeployCard = () => (
         <div className="flex flex-col gap-2 p-4">
             <div className="flex items-center justify-between gap-2">
                 <CardTitle className="text-sm">Production deploy finished for api-gateway v2.4.1</CardTitle>
-                <ChevronRightIcon aria-hidden="true" className="text-muted-foreground size-4 shrink-0 rtl:rotate-180" />
+                <CaretRightIcon aria-hidden="true" className="text-muted-foreground size-4 shrink-0 rtl:rotate-180" />
             </div>
             <CardDescription className="text-xs">
                 All 12 services passed their health checks. The rollout took 3 minutes 42 seconds, with no errors reported.

@@ -1,4 +1,4 @@
-import { AlertCircleIcon, XIcon } from "lucide-react";
+import { WarningCircleIcon, XIcon } from "@phosphor-icons/react";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { QuestionCard } from "@/agent-browser/QuestionCard";
@@ -180,7 +180,7 @@ export default function App() {
         <div className="bg-surface-main text-foreground flex h-screen flex-col">
             {notice && (
                 <div className="border-attention/30 bg-attention/10 text-attention flex items-start gap-2 border-b px-3 py-2 text-xs" role="alert">
-                    <AlertCircleIcon aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
+                    <WarningCircleIcon aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
                     <p className="flex-1">{notice}</p>
                     <button
                         aria-label="Dismiss"

@@ -5,8 +5,8 @@ import { Button } from "@neore/ui/components/button";
 import { Separator } from "@neore/ui/components/separator";
 import useIsHydrated from "@neore/ui/hooks/use-hydrated";
 import cn from "@neore/ui/utils/cn";
+import { ArrowLeftIcon } from "@phosphor-icons/react";
 import { Link } from "@tanstack/react-router";
-import { ArrowLeftIcon } from "lucide-react";
 import type { FC, ReactNode } from "react";
 import { useEffect, useState } from "react";
 

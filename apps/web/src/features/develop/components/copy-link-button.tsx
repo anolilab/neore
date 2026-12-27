@@ -4,7 +4,7 @@ import { useLingui } from "@lingui/react/macro";
 import type { DiffSide } from "@neore/backend/source-control/types";
 import type { DiffTarget } from "@neore/client-runtime";
 import { Button } from "@neore/ui/components/button";
-import { Check, Link as LinkIcon } from "lucide-react";
+import { CheckIcon, LinkIcon } from "@phosphor-icons/react";
 import type { FocusEvent, KeyboardEvent, MouseEvent, RefObject } from "react";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
@@ -380,7 +380,7 @@ const CopyLinkButton = ({ label, onFocusLost, url }: { label: string; onFocusLos
                 type="button"
                 variant="ghost"
             >
-                {copiedUrl === url ? <Check aria-hidden className="size-3.5" /> : <LinkIcon aria-hidden className="size-3.5" />}
+                {copiedUrl === url ? <CheckIcon aria-hidden className="size-3.5" /> : <LinkIcon aria-hidden className="size-3.5" />}
             </Button>
             <CopyLinkStatus outcome={outcome} />
         </>
@@ -585,7 +585,7 @@ const LineCopyButton = ({
             type="button"
             variant="ghost"
         >
-            {copied ? <Check aria-hidden className="size-3.5" /> : <LinkIcon aria-hidden className="size-3.5" />}
+            {copied ? <CheckIcon aria-hidden className="size-3.5" /> : <LinkIcon aria-hidden className="size-3.5" />}
         </Button>
     );
 };

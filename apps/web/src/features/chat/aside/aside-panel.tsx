@@ -8,8 +8,8 @@ import { Button } from "@neore/ui/components/button";
 import { chatMarkdownComponents } from "@neore/ui/components/chat-markdown-components";
 import { Textarea } from "@neore/ui/components/textarea";
 import useStreamdownPlugins from "@neore/ui/hooks/use-streamdown-plugins";
+import { ChatCircleDotsIcon, CheckIcon, CircleNotchIcon, XIcon } from "@phosphor-icons/react";
 import { useMutation } from "@tanstack/react-query";
-import { CheckIcon, Loader2Icon, MessageSquarePlusIcon, XIcon } from "lucide-react";
 import type { FC, FormEvent, KeyboardEvent } from "react";
 import { useId, useState } from "react";
 import { Streamdown } from "streamdown";
@@ -136,7 +136,7 @@ const AsideItem: FC<AsideItemProps> = ({ entry, isRunning, onAdd, onDismiss }) =
             </div>
             {entry.status === "pending" && (
                 <p className="text-muted-foreground flex items-center gap-1.5 text-xs">
-                    <Loader2Icon aria-hidden="true" className="size-3.5 animate-spin" />
+                    <CircleNotchIcon aria-hidden="true" className="size-3.5 animate-spin" />
                     {t`Thinking…`}
                 </p>
             )}
@@ -168,7 +168,7 @@ const AsideItem: FC<AsideItemProps> = ({ entry, isRunning, onAdd, onDismiss }) =
                                 type="button"
                                 variant="outline"
                             >
-                                <MessageSquarePlusIcon aria-hidden="true" className="size-3.5" />
+                                <ChatCircleDotsIcon aria-hidden="true" className="size-3.5" />
                                 {entry.adding === true ? t`Adding…` : t`Add to chat`}
                             </Button>
                             {isRunning && <span className="text-muted-foreground text-xs">{t`Available when the reply finishes`}</span>}

@@ -1,5 +1,5 @@
+import { FileIcon } from "@phosphor-icons/react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { FileIcon } from "lucide-react";
 import { expect, userEvent, waitFor } from "storybook/test";
 
 import { Task, TaskContent, TaskItem, TaskItemFile, TaskTrigger } from "./task";

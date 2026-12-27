@@ -3,6 +3,7 @@
 import type { MessageDescriptor } from "@lingui/core";
 import { msg } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
+import { CaretDownIcon, CaretUpIcon, EyeSlashIcon, PushPinIcon, PushPinSlashIcon, XIcon } from "@phosphor-icons/react";
 import type { ColumnSort, Header, RowData, SortDirection, SortingState, Table } from "@tanstack/react-table";
 import {
     DropdownMenu,
@@ -16,7 +17,6 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@ui/components/tooltip"
 import { getColumnVariant } from "@ui/lib/data-grid";
 import type { DataGridFeatures } from "@ui/lib/data-grid-features";
 import cn from "@ui/utils/cn";
-import { ChevronDownIcon, ChevronUpIcon, EyeOffIcon, PinIcon, PinOffIcon, XIcon } from "lucide-react";
 import * as React from "react";
 
 /** Display names of the cell variants; `getColumnVariant`'s English `label` stays the data-layer name. */
@@ -138,7 +138,7 @@ const DataGridColumnHeader = <TData extends RowData, TValue>({
                         )}
                         <span className="truncate">{label}</span>
                     </div>
-                    <ChevronDownIcon aria-hidden="true" className="text-muted-foreground shrink-0" />
+                    <CaretDownIcon aria-hidden="true" className="text-muted-foreground shrink-0" />
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="start" className="w-60" sideOffset={0}>
                     {column.getCanSort() && (
@@ -148,7 +148,7 @@ const DataGridColumnHeader = <TData extends RowData, TValue>({
                                 className="[&_svg]:text-muted-foreground relative ltr:pr-8 ltr:pl-2 rtl:pr-2 rtl:pl-8 [&>span:first-child]:ltr:right-2 [&>span:first-child]:ltr:left-auto [&>span:first-child]:rtl:right-auto [&>span:first-child]:rtl:left-2"
                                 onClick={() => onSortingChange("asc")}
                             >
-                                <ChevronUpIcon />
+                                <CaretUpIcon />
                                 {t`Sort asc`}
                             </DropdownMenuCheckboxItem>
                             <DropdownMenuCheckboxItem
@@ -156,7 +156,7 @@ const DataGridColumnHeader = <TData extends RowData, TValue>({
                                 className="[&_svg]:text-muted-foreground relative ltr:pr-8 ltr:pl-2 rtl:pr-2 rtl:pl-8 [&>span:first-child]:ltr:right-2 [&>span:first-child]:ltr:left-auto [&>span:first-child]:rtl:right-auto [&>span:first-child]:rtl:left-2"
                                 onClick={() => onSortingChange("desc")}
                             >
-                                <ChevronDownIcon />
+                                <CaretDownIcon />
                                 {t`Sort desc`}
                             </DropdownMenuCheckboxItem>
                             {column.getIsSorted() && (
@@ -173,23 +173,23 @@ const DataGridColumnHeader = <TData extends RowData, TValue>({
 
                             {isPinnedLeft ? (
                                 <DropdownMenuItem className="[&_svg]:text-muted-foreground" onClick={onUnpin}>
-                                    <PinOffIcon />
+                                    <PushPinSlashIcon />
                                     {t`Unpin from left`}
                                 </DropdownMenuItem>
                             ) : (
                                 <DropdownMenuItem className="[&_svg]:text-muted-foreground" onClick={onLeftPin}>
-                                    <PinIcon />
+                                    <PushPinIcon />
                                     {t`Pin to left`}
                                 </DropdownMenuItem>
                             )}
                             {isPinnedRight ? (
                                 <DropdownMenuItem className="[&_svg]:text-muted-foreground" onClick={onUnpin}>
-                                    <PinOffIcon />
+                                    <PushPinSlashIcon />
                                     {t`Unpin from right`}
                                 </DropdownMenuItem>
                             ) : (
                                 <DropdownMenuItem className="[&_svg]:text-muted-foreground" onClick={onRightPin}>
-                                    <PinIcon />
+                                    <PushPinIcon />
                                     {t`Pin to right`}
                                 </DropdownMenuItem>
                             )}
@@ -199,7 +199,7 @@ const DataGridColumnHeader = <TData extends RowData, TValue>({
                         <>
                             <DropdownMenuSeparator />
                             <DropdownMenuItem className="[&_svg]:text-muted-foreground" onClick={() => column.toggleVisibility(false)}>
-                                <EyeOffIcon />
+                                <EyeSlashIcon />
                                 {t`Hide column`}
                             </DropdownMenuItem>
                         </>

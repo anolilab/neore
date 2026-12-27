@@ -3,7 +3,7 @@
 import type { MessageDescriptor } from "@lingui/core";
 import { msg } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
-import { FileTextIcon, ImageIcon, PaletteIcon } from "lucide-react";
+import { FileTextIcon, ImageIcon, PaletteIcon } from "@phosphor-icons/react";
 import type { FC } from "react";
 
 import { useChatUIStore } from "@/features/chat/core/stores/chat-ui-store";

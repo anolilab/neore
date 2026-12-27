@@ -1,7 +1,7 @@
 import { Radio as RadioPrimitive } from "@base-ui/react/radio";
 import { RadioGroup as RadioGroupPrimitive } from "@base-ui/react/radio-group";
+import { CircleIcon } from "@phosphor-icons/react";
 import cn from "@ui/utils/cn";
-import { CircleIcon } from "lucide-react";
 
 export interface RadioGroupProps extends Omit<RadioGroupPrimitive.Props, "onValueChange"> {
     /**
@@ -38,7 +38,7 @@ const RadioGroupItem = ({ className, ...props }: RadioPrimitive.Root.Props) => (
             className="group-aria-invalid/radio-group-item:text-destructive text-primary-foreground flex size-4 items-center justify-center"
             data-slot="radio-group-indicator"
         >
-            <CircleIcon className="absolute top-1/2 left-1/2 size-2 -translate-x-1/2 -translate-y-1/2 fill-current" />
+            <CircleIcon className="absolute top-1/2 left-1/2 size-2 -translate-x-1/2 -translate-y-1/2" weight="fill" />
         </RadioPrimitive.Indicator>
     </RadioPrimitive.Root>
 );

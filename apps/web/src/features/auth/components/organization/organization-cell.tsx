@@ -5,9 +5,9 @@ import { Button } from "@neore/ui/components/button";
 import { Card } from "@neore/ui/components/card";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@neore/ui/components/responsive-dropdown-menu";
 import cn from "@neore/ui/utils/cn";
+import { CircleNotchIcon, DotsThreeIcon, GearSixIcon, SignOutIcon } from "@phosphor-icons/react";
 import { useQueryClient } from "@tanstack/react-query";
 import type { Organization } from "better-auth/plugins/organization";
-import { EllipsisIcon, Loader2, LogOutIcon, SettingsIcon } from "lucide-react";
 import { useCallback, useState } from "react";
 
 import type { SettingsCardClassNames } from "@/components/settings/settings-card";
@@ -83,14 +83,14 @@ const OrganizationCell = ({ className, classNames, organization }: OrganizationC
                                 type="button"
                                 variant="outline"
                             >
-                                {isManagingOrganization ? <Loader2 className="animate-spin" /> : <EllipsisIcon className={classNames?.icon} />}
+                                {isManagingOrganization ? <CircleNotchIcon className="animate-spin" /> : <DotsThreeIcon className={classNames?.icon} />}
                             </Button>
                         }
                     />
 
                     <DropdownMenuContent>
                         <DropdownMenuItem disabled={isManagingOrganization} onClick={handleManageOrganization}>
-                            <SettingsIcon className={classNames?.icon} />
+                            <GearSixIcon className={classNames?.icon} />
 
                             {t`Manage Organization`}
                         </DropdownMenuItem>
@@ -101,7 +101,7 @@ const OrganizationCell = ({ className, classNames, organization }: OrganizationC
                             }}
                             variant="destructive"
                         >
-                            <LogOutIcon className={classNames?.icon} />
+                            <SignOutIcon className={classNames?.icon} />
 
                             {t`Leave Organization`}
                         </DropdownMenuItem>

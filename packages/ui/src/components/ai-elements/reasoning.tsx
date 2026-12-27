@@ -1,12 +1,12 @@
 "use client";
 
 import { Plural, useLingui } from "@lingui/react/macro";
+import { BrainIcon, CaretDownIcon, CaretUpIcon, CheckIcon, CopyIcon } from "@phosphor-icons/react";
 import { useControllableState } from "@radix-ui/react-use-controllable-state";
 import { Button } from "@ui/components/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@ui/components/collapsible";
 import useStreamdownPlugins from "@ui/hooks/use-streamdown-plugins";
 import cn from "@ui/utils/cn";
-import { BrainIcon, CheckIcon, ChevronDownIcon, ChevronUpIcon, CopyIcon } from "lucide-react";
 import type { ComponentProps, ReactNode } from "react";
 import { memo, useEffect, useId, useMemo, useRef, useState } from "react";
 import { Streamdown } from "streamdown";
@@ -143,7 +143,7 @@ export const ReasoningTrigger = memo(({ children, className, getThinkingMessage 
                     <span aria-live="polite" role="status">
                         {getThinkingMessage(isStreaming, duration)}
                     </span>
-                    <ChevronDownIcon aria-hidden="true" className={cn("size-4 transition-transform", isOpen ? "rotate-180" : "rotate-0")} />
+                    <CaretDownIcon aria-hidden="true" className={cn("size-4 transition-transform", isOpen ? "rotate-180" : "rotate-0")} />
                 </>
             )}
         </CollapsibleTrigger>
@@ -197,7 +197,7 @@ export const ReasoningContent = memo(({ children, className, components, ...prop
                         {t`Copy reasoning`}
                     </Button>
                     <Button onClick={handleCollapse} size="sm" type="button" variant="ghost">
-                        <ChevronUpIcon aria-hidden="true" />
+                        <CaretUpIcon aria-hidden="true" />
                         {t`Collapse`}
                     </Button>
                     <span className="sr-only" role="status">

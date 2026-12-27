@@ -4,8 +4,8 @@ import { useLingui } from "@lingui/react/macro";
 import { Button } from "@neore/ui/components/button";
 import { Textarea } from "@neore/ui/components/textarea";
 import cn from "@neore/ui/utils/cn";
+import { ArrowCounterClockwiseIcon, ChatCircleIcon, CheckIcon, TrashIcon } from "@phosphor-icons/react";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { Check, MessageSquare, RotateCcw, Trash2 } from "lucide-react";
 import type { FC } from "react";
 import { useId, useState } from "react";
 
@@ -150,7 +150,7 @@ const PageCommentsPanel: FC<PageCommentsPanelProps> = ({ canComment, canModerate
                 {threads !== undefined && visible.length === 0 && !draft && (
                     <p className="text-muted-foreground flex flex-col items-center gap-3 py-8 text-center text-xs">
                         <span aria-hidden="true" className="surface-well flex size-10 items-center justify-center rounded-xl">
-                            <MessageSquare className="size-5" />
+                            <ChatCircleIcon className="size-5" />
                         </span>
                         {emptyMessage}
                     </p>
@@ -193,7 +193,7 @@ const PageCommentsPanel: FC<PageCommentsPanelProps> = ({ canComment, canModerate
                                                 size="icon-xs"
                                                 variant="ghost"
                                             >
-                                                <Trash2 aria-hidden="true" />
+                                                <TrashIcon aria-hidden="true" />
                                             </Button>
                                         )}
                                     </header>
@@ -222,7 +222,7 @@ const PageCommentsPanel: FC<PageCommentsPanelProps> = ({ canComment, canModerate
                                         size="sm"
                                         variant="outline"
                                     >
-                                        {thread.status === "open" ? <Check aria-hidden="true" /> : <RotateCcw aria-hidden="true" />}
+                                        {thread.status === "open" ? <CheckIcon aria-hidden="true" /> : <ArrowCounterClockwiseIcon aria-hidden="true" />}
                                         {thread.status === "open" ? t`Resolve` : t`Reopen`}
                                     </Button>
                                 </div>
