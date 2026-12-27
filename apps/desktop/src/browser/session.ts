@@ -20,13 +20,13 @@ import { siteAccess } from "./site-access.js";
 export const browserUserAgent = (raw: string): string => raw.replaceAll(/ (?:Electron|Neore|@neore\/desktop)\/\S+/gu, "");
 
 /**
- * Google's sign-in takes Chromium's string without Chrome's brands for an embedded browser and refuses it after the email step
- * ("This browser or app may not be secure"); Electron's own string gets its plain sign-in instead.
+ * Google's sign-in refuses the cleaned string after the email step ("This browser or app may not be secure"); the session's own
+ * string (the app's name and version, and `Electron/`) gets its plain sign-in instead. Chrome's `sec-ch-ua` hints did not change that.
  */
 const GOOGLE_SIGN_IN = "accounts.google.com";
 
 /** The request's headers with the session's own user agent when it goes to Google's sign-in; undefined leaves them as they are. */
-export const signInHeaders = (address: string, headers: Record<string, string>, own: string): Record<string, string> | undefined => {
+const signInHeaders = (address: string, headers: Record<string, string>, own: string): Record<string, string> | undefined => {
     const url = URL.parse(address);
 
     if (url?.protocol !== "https:" || url.hostname !== GOOGLE_SIGN_IN) {

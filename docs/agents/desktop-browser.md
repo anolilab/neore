@@ -15,8 +15,10 @@ Code: `apps/desktop/src/browser/`. The rules are in its `AGENTS.md`; this is the
     Chromium does. Whether a ticked box passes was not measured.
   - A cleaned `app.userAgentFallback` takes `Electron/` from the site window and its service worker, even with the default session
     set to Electron's string first, and the offline shell finds the app by that. So the fallback stays as Electron sets it.
-  - Google's sign-in, with the cleaned string, ends after the email step at "This browser or app may not be secure". Electron's own string
-    for `accounts.google.com` alone gets its plain sign-in, which goes on. Chrome's `sec-ch-ua` hints, which Electron sends on no request,
+  - Google's sign-in, with the cleaned string, ends after the email step at "This browser or app may not be secure". The session's own string
+    (the app's name and version, and `Electron/`) for `accounts.google.com` alone gets its plain sign-in, which goes on. Every request to
+    that host gets it, the "Continue with Google" button of other sites too: that button looked the same with either string (two sites),
+    and the sign-in it opens was not tried. Chrome's `sec-ch-ua` hints, which Electron sends on no request,
     changed nothing there and are not added.
 - **No search engine.** Text that is not a web address is refused and sent nowhere.
 - **Popups are real windows to the page** (`createWindow` with the contents Electron hands over), because sign-in windows report back

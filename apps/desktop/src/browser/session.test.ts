@@ -22,8 +22,9 @@ vi.mock("electron", () => {
             return existing;
         }
 
+        let userAgent = "Mozilla/5.0 Chrome/150.0 Electron/45.8.2 Safari/537.36";
         const ses: Record<string, unknown> = {
-            getUserAgent: () => "Mozilla/5.0 Chrome/150.0 Electron/45.8.2 Safari/537.36",
+            getUserAgent: () => userAgent,
             on: (event: string, listener: unknown) => {
                 ses[event] = listener;
             },
@@ -38,7 +39,10 @@ vi.mock("electron", () => {
                 ses.request = handler;
             },
             setSpellCheckerEnabled: vi.fn(),
-            setUserAgent: vi.fn(),
+            // Kept, so a test sees what the session says after the panel changed it.
+            setUserAgent: vi.fn((value: string) => {
+                userAgent = value;
+            }),
             webRequest: {
                 onBeforeRequest: (filter: unknown) => {
                     ses.filter = filter;
