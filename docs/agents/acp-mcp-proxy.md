@@ -62,8 +62,11 @@ server nor a connected app can produce), answered by the backend alone: no outsi
   owner's and nobody else's text is in it (`isDeviceEligibleThread`), not a sub-agent's or worker's (the lead's model wrote its brief), not
   locked, temporary or being deleted, in the same space as the agent's chat (a personal one is unset or `""`), and in the computer's project
   scope; anything else reads as missing. A read returns only the owner's own turns: a chat shared once keeps the turns others began, and a
-  reply is judged by the prompt before it, since a continuation after an approval is saved under the owner; a reply whose prompt lies
-  before the rows read is left out. Titles and messages are masked with the person's sensitive terms, as for a model, before they are cut.
+  reply is judged by the prompt before it, since a continuation after an approval is saved under the owner; a prompt marked as guest
+  text (`isGuestTextPart`: a copied chat's, a guest's note, a teammate's steer) is someone else's though saved under the owner, and a
+  chat whose first row is one (a copy, titled from the other person's chat) is not readable; a reply whose prompt lies before the rows
+  read is left out. Titles and messages are masked with the person's sensitive terms, as for a model, before they are cut: the reads cut
+  `MAX_SENSITIVE_TERM_LENGTH` later and say so, and the action masks, then drops that margin (`finishCut`).
   `read_chat` returns assistant replies too, under List Chats' Ask and Off, unlike `searchPastChats` (typed words only, off with memory).
   The PR reads get `agentReadDependenciesFor`, which has no `setWatch`.
 - **Every tool is a `call`**, so the nonce and the refusal of a turn an admin began apply; a session the backend does not know yet calls

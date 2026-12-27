@@ -25,7 +25,7 @@ import { MAX_LENGTH } from "../lib/validators";
 import { agentReadDependenciesFor, readFailingChecksForAgent, readPullRequestForAgent } from "../source-control/pr-agent-host";
 import type { WantedPullRequest } from "../source-control/pr-agent-host";
 import { NEORE_TOOLS_SERVER_ID, NEORE_TOOLS_SERVER_NAME } from "./lib/own-tools-key";
-import { CHAT_TITLE_MAX_CHARS, clip, MAX_LISTED_CHATS, MAX_READ_MESSAGES, MESSAGE_MAX_CHARS } from "./own-tools-reads";
+import { CHAT_TITLE_MAX_CHARS, finishCut, MAX_LISTED_CHATS, MAX_READ_MESSAGES, MESSAGE_MAX_CHARS } from "./own-tools-reads";
 
 type ShardContext = Parameters<typeof agentReadDependenciesFor>[0];
 
@@ -203,7 +203,7 @@ const readAccess = async (ctx: ShardContext, userId: string, threadId: string | 
 };
 
 /** The person's terms masked first, then the text cut to its limit: the reads hand over a little more for this. */
-const masked = (mask: SensitiveTermMask | undefined, text: string, max: number): string => clip(mask ? mask.mask(text) : text, max);
+const masked = (mask: SensitiveTermMask | undefined, text: string, cut: boolean, max: number): string => finishCut(mask ? mask.mask(text) : text, cut, max);
 
 const listChats = async (ctx: ShardContext, scope: CallScope, input: Record<string, unknown>): Promise<OwnAnswer> => {
     const cursor = optionalText(input.cursor, 1, MAX_LENGTH.cursor);
@@ -213,7 +213,7 @@ const listChats = async (ctx: ShardContext, scope: CallScope, input: Record<stri
         return badInput("cursor must be an earlier nextCursor and limit a whole number from 1 to 50.");
     }
 
-    let listed: { chats: { title: string }[]; nextCursor: string | null };
+    let listed: { chats: { id: string; runsOnComputer: boolean; title: string; titleCut: boolean; updatedAt: number | null }[]; nextCursor: string | null };
 
     try {
         listed = await ctx.runQuery(internal.acp.own_tools_reads.listChatsForAgent, {
@@ -236,8 +236,8 @@ const listChats = async (ctx: ShardContext, scope: CallScope, input: Record<stri
 
     return ran({
         ...listed,
-        chats: listed.chats.map((chat) => {
-            return { ...chat, title: masked(mask, chat.title, CHAT_TITLE_MAX_CHARS) };
+        chats: listed.chats.map(({ titleCut, ...chat }) => {
+            return { ...chat, title: masked(mask, chat.title, titleCut, CHAT_TITLE_MAX_CHARS) };
         }),
     });
 };
@@ -264,12 +264,14 @@ const readChat = async (ctx: ShardContext, scope: CallScope, input: Record<strin
 
     const mask = await scope.mask();
 
+    const { titleCut, ...rest } = chat;
+
     return ran({
-        ...chat,
-        messages: chat.messages.map((message) => {
-            return { ...message, text: masked(mask, message.text, MESSAGE_MAX_CHARS) };
+        ...rest,
+        messages: chat.messages.map(({ cut, ...message }) => {
+            return { ...message, text: masked(mask, message.text, cut, MESSAGE_MAX_CHARS) };
         }),
-        title: masked(mask, chat.title, CHAT_TITLE_MAX_CHARS),
+        title: masked(mask, chat.title, titleCut, CHAT_TITLE_MAX_CHARS),
     });
 };
 

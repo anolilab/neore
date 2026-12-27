@@ -316,6 +316,41 @@ describe("which chats an agent reads", () => {
         expect(read).toMatchObject({ messages: [], more: true });
     });
 
+    it("leaves out the turn a prompt marked as someone else's words began, though it is saved under the owner", async () => {
+        const { device } = await ready();
+        const { guestTextPart } = await import("../chat/lib/attached-text");
+        const mine = await chat({ title: "Mine" });
+        const guest = (text: string) => {
+            return { message: { content: [guestTextPart(text, true)], role: "user" } };
+        };
+
+        await say(mine, 0, "user", "My question");
+        await say(mine, 1, "assistant", "My answer");
+        await say(mine, 2, "user", "A guest's note", state.owner, guest("A guest's note"));
+        await say(mine, 3, "assistant", "A reply to the guest's note");
+        await say(mine, 4, "user", "My next question");
+        await say(mine, 5, "assistant", "My next answer");
+
+        const read = output(await call(device, "read_chat", { chatId: mine }));
+
+        expect((read.messages as Row[]).map((message) => message.text)).toEqual(["My question", "My answer", "My next question", "My next answer"]);
+    });
+
+    it("never lists or reads a chat that opens with someone else's words, such as a copy of their shared chat", async () => {
+        const { device } = await ready();
+        const { guestTextPart } = await import("../chat/lib/attached-text");
+        const copy = await chat({ title: "Their plan" });
+
+        await say(copy, 1, "user", "Their prompt", state.owner, { message: { content: [guestTextPart("Their prompt", true)], role: "user" } });
+        await say(copy, 1, "assistant", "The reply they got");
+
+        const read = await call(device, "read_chat", { chatId: copy });
+
+        expect(await listedIds(device)).not.toContain(copy);
+        expect(read.json.result).toMatchObject({ isError: true, structuredContent: { status: "not_found" } });
+        expect(JSON.stringify(read)).not.toContain("Their");
+    });
+
     it("never lists or reads a sub-agent's or a worker's chat", async () => {
         const { device } = await ready();
 
@@ -354,19 +389,26 @@ describe("which chats an agent reads", () => {
         // A term across the point where text is cut is masked whole, never left with its start showing.
         const long = await chat({ title: `${"t".repeat(195)} Bluebird` });
 
+        // A long term masked early in the text pulls a term cut in half at the end back inside the limit: that half is never shown.
+        const longTerm = `${"Quokka".repeat(16)}Zeta`;
+        const sliding = await chat({ title: "Sliding" });
+
         await say(mine, 0, "user", "Ship Bluebird on Friday");
         await say(long, 0, "user", `${"x".repeat(3995)} Bluebird`);
+        await say(sliding, 0, "user", `${longTerm} ${"x".repeat(3948)} ${longTerm} ${"y".repeat(300)}`);
         const { setSensitiveTerms } = await import("../chat/sensitive-terms-store");
 
-        await as(state.owner).mutation(setSensitiveTerms as never, { terms: ["Bluebird"] } as never);
+        await as(state.owner).mutation(setSensitiveTerms as never, { terms: ["Bluebird", longTerm] } as never);
 
         const answers = JSON.stringify([
             await call(device, "list_chats"),
             await call(device, "read_chat", { chatId: mine }),
             await call(device, "read_chat", { chatId: long }),
+            await call(device, "read_chat", { chatId: sliding }),
         ]);
 
         expect(answers).not.toContain("Blue");
+        expect(answers).not.toContain("QuokkaQuokka");
         expect(answers).toContain("Ship ");
     });
 
