@@ -324,6 +324,71 @@ describe("discoverOAuth", () => {
     });
 });
 
+describe("what a server may answer with, in size", () => {
+    const LIMIT = 256 * 1024;
+    /** A document that is valid JSON and past the limit: half of it would read as a whole one. */
+    const padded =
+        (body: Record<string, unknown>): (() => Response) =>
+        () =>
+            Response.json({ ...body, padding: "a".repeat(LIMIT + 1) }, { headers: { "content-type": "application/json" } });
+    const endless = (): Response =>
+        new Response(new ReadableStream<Uint8Array>({ pull: (controller) => controller.enqueue(new Uint8Array(64 * 1024).fill(32)) }), {
+            headers: { "content-type": "application/json" },
+        });
+
+    it("reads no resource metadata past the limit, and takes the server's own origin as the authorization server", async () => {
+        const fetch = fakeFetch({
+            "GET https://mcp.example.com/.well-known/oauth-protected-resource/mcp": padded({
+                authorization_servers: ["https://other.example.com"],
+                resource: "https://mcp.example.com/mcp",
+            }),
+        });
+        const discovery = await discoverOAuth("https://mcp.example.com/mcp", fetch);
+
+        expect(discovery.authorizationServer.issuer).toBe("https://mcp.example.com");
+    });
+
+    it("reads no authorization server metadata past the limit, and uses the fallback endpoints", async () => {
+        const fetch = fakeFetch({
+            "GET https://mcp.example.com/.well-known/oauth-authorization-server": padded({
+                authorization_endpoint: "https://mcp.example.com/elsewhere/authorize",
+                code_challenge_methods_supported: ["S256"],
+                issuer: "https://mcp.example.com",
+                token_endpoint: "https://mcp.example.com/elsewhere/token",
+            }),
+        });
+        const discovery = await discoverOAuth("https://mcp.example.com/mcp", fetch);
+
+        expect(discovery.authorizationServer.tokenEndpoint).toBe("https://mcp.example.com/token");
+    });
+
+    it("stops reading a metadata answer that never ends", async () => {
+        const fetch = fakeFetch({ "GET https://mcp.example.com/.well-known/oauth-authorization-server": endless });
+        const discovery = await discoverOAuth("https://mcp.example.com/mcp", fetch);
+
+        expect(discovery.authorizationServer.tokenEndpoint).toBe("https://mcp.example.com/token");
+    });
+
+    it("takes no client from a registration answer past the limit, or without end", async () => {
+        const authorizationServer = {
+            authorizationEndpoint: "https://mcp.example.com/authorize",
+            issuer: "https://mcp.example.com",
+            registrationEndpoint: "https://mcp.example.com/register",
+            tokenEndpoint: "https://mcp.example.com/token",
+        };
+        const options = { clientName: "Neore", redirectUri: "https://app.example.com/cb" };
+
+        await expect(
+            registerClient(authorizationServer, options, fakeFetch({ "POST https://mcp.example.com/register": padded({ client_id: "dyn-1" }) })),
+        ).rejects.toMatchObject({
+            code: "registration_failed",
+        });
+        await expect(registerClient(authorizationServer, options, fakeFetch({ "POST https://mcp.example.com/register": endless }))).rejects.toMatchObject({
+            code: "registration_failed",
+        });
+    });
+});
+
 describe("assertSafeOAuthUrl", () => {
     it("allows public https", () => {
         expect(assertSafeOAuthUrl("https://mcp.notion.com/token", "x")).toBe("https://mcp.notion.com/token");

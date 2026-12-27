@@ -4,7 +4,9 @@
  * never closes one (25 s for 1 MiB of `<script>`).
  */
 
-import { codeAt, endOfTag, isSpace } from "./html-tag";
+import { codeAt, endOfComment, endOfElement, endOfTag, isSpace, titleText, type UnclosedQuotes } from "./html-tag";
+
+const noNote = (): void => {};
 
 /** Their content is neither text nor markup. One that is never closed runs to the end of the page, as in a browser. */
 const RAW_ELEMENTS: ReadonlySet<string> = new Set(["script", "style"]);
@@ -72,25 +74,6 @@ export const parseAttributes = (source: string): Map<string, string> => {
     return attributes;
 };
 
-/** Where the next end tag of an element starts, or -1. Asked for ever later places, each stretch of the page is searched once. */
-const endTagFinder = (html: string): ((name: string, from: number) => number) => {
-    const found = new Map<string, number>();
-
-    return (name, from) => {
-        let position = found.get(name);
-
-        if (position === undefined || (position !== -1 && position < from)) {
-            const pattern = new RegExp(String.raw`</${name}(?=[\s/>])`, "gi");
-
-            pattern.lastIndex = from;
-            position = pattern.exec(html)?.index ?? -1;
-            found.set(name, position);
-        }
-
-        return position;
-    };
-};
-
 interface HtmlPage {
     description?: string;
     /** The visible text on one line, from `<body>` on when the page has one. */
@@ -103,7 +86,10 @@ interface HtmlPage {
  * or style the page ends in. One of `without` that is never closed loses only its tag: what follows can be the page itself.
  */
 export const readHtmlPage = (html: string, without: ReadonlyArray<string> = []): HtmlPage => {
-    const endTagOf = endTagFinder(html);
+    // A quote with no closing quote in one tag must not end the read: once the page has shown one, every later tag ends at its first `>`.
+    const unclosedQuotes: UnclosedQuotes = { hasUnclosedQuote: false, note: noNote };
+    // An element whose end tag the page does not have is looked for once.
+    const neverClosed = new Set<string>();
     const meta = new Map<string, string>();
     let parts: string[] = [];
     let hasBody = false;
@@ -121,7 +107,7 @@ export const readHtmlPage = (html: string, without: ReadonlyArray<string> = []):
         parts.push(html.slice(index, open));
 
         if (html.startsWith("<!--", open)) {
-            const end = html.indexOf("-->", open + 2);
+            const end = endOfComment(html, open, noNote);
 
             if (end === -1) {
                 break;
@@ -149,7 +135,7 @@ export const readHtmlPage = (html: string, without: ReadonlyArray<string> = []):
             nameEnd += 1;
         }
 
-        const close = endOfTag(html, nameEnd);
+        const close = endOfTag(html, nameEnd, unclosedQuotes);
 
         if (close === -1) {
             break;
@@ -164,24 +150,30 @@ export const readHtmlPage = (html: string, without: ReadonlyArray<string> = []):
 
         const name = html.slice(nameStart, nameEnd).toLowerCase();
 
-        if (RAW_ELEMENTS.has(name) || without.includes(name)) {
-            const end = endTagOf(name, index);
+        if ((RAW_ELEMENTS.has(name) || without.includes(name)) && !neverClosed.has(name)) {
+            const end = endOfElement(html, name, index, noNote);
 
-            if (end !== -1) {
+            if (end) {
                 // Its end tag is read next, as any other.
-                index = end;
+                index = end.start;
                 continue;
             }
 
             if (RAW_ELEMENTS.has(name)) {
                 break;
             }
+
+            neverClosed.add(name);
         }
 
-        if (name === "title" && title === undefined) {
-            const end = endTagOf(name, index);
+        if (name === "title" && title === undefined && !neverClosed.has(name)) {
+            const end = endOfElement(html, name, index, noNote);
 
-            title = end === -1 ? undefined : html.slice(index, end).trim();
+            if (end) {
+                title = titleText(html.slice(index, end.start));
+            } else {
+                neverClosed.add(name);
+            }
         } else if (name === "meta") {
             const attributes = parseAttributes(html.slice(nameEnd, close));
             const key = (attributes.get("property") ?? attributes.get("name"))?.toLowerCase();

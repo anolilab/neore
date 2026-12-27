@@ -12,7 +12,7 @@
  */
 import { LunoraError } from "lunorash/server";
 
-import { endOfTag, type UnclosedQuotes } from "../lib/html-tag";
+import { decodeEntities, endOfComment, endOfElement, endOfTag, titleText, type UnclosedQuotes } from "../lib/html-tag";
 
 /** Largest body read from a URL. Pages are far smaller; a PDF link may not be. */
 export const MAX_URL_BYTES = 10 * 1024 * 1024;
@@ -98,18 +98,11 @@ const CELL_ENDS: ReadonlySet<string> = new Set(["td", "th"]);
 const HEADING_NAME_RE = /^h([1-6])$/u;
 const WORD_CHAR_RE = /\w/u;
 const TAG_START_RE = /[a-z/!?]/iu;
-const SPACES_THEN_CLOSE_RE = /\s*>/uy;
 const ONLY_SPACES_RE = /^\s*$/u;
 const BREAK_REST_RE = /^\s*\/?$/u;
 const TITLE_OPEN_RE = /<title\b/i;
-const TITLE_CLOSE_RE = /<\/title>/giu;
-const NUMERIC_ENTITY_RE = /&#(\d+);/g;
-const HEX_ENTITY_RE = /&#x([\da-f]+);/gi;
-const NAMED_ENTITY_RE = /&(amp|lt|gt|quot|apos|nbsp|#39);/g;
 const INLINE_SPACE_RE = /[ \t\f\v\u{A0}]+/gu;
 const MANY_NEWLINES_RE = /\n{3,}/g;
-
-const NAMED_ENTITIES: Record<string, string> = { "#39": "'", amp: "&", apos: "'", gt: ">", lt: "<", nbsp: " ", quot: '"' };
 
 /** How much of a page a reader looked at, in characters. The tests read it to hold the work to a multiple of the page; production passes none. */
 export interface ReadStats {
@@ -124,43 +117,6 @@ const counter =
             stats.read += characters;
         }
     };
-
-const MAX_CODE_POINT = 0x10_ff_ff;
-
-/** The character a numeric entity names; one past the last code point is no character, and `String.fromCodePoint` throws on it. */
-const fromCode = (entity: string, code: number): string => (code <= MAX_CODE_POINT ? String.fromCodePoint(code) : entity);
-
-const decodeEntities = (text: string): string =>
-    text
-        .replaceAll(NUMERIC_ENTITY_RE, (entity, code: string) => fromCode(entity, Number(code)))
-        .replaceAll(HEX_ENTITY_RE, (entity, code: string) => fromCode(entity, Number.parseInt(code, 16)))
-        .replaceAll(NAMED_ENTITY_RE, (_, name: string) => NAMED_ENTITIES[name] ?? "");
-
-/**
- * The index just past the end tag of `name` that closes an element opened before `from`, or -1 when the page has none. An end tag is
- * `</name`, any spaces, `>`; the name is matched without regard to case.
- */
-const endOfElement = (html: string, name: string, from: number, note: (characters: number) => void): number => {
-    let close = html.indexOf("</", from);
-
-    while (close !== -1) {
-        const nameEnd = close + 2 + name.length;
-
-        SPACES_THEN_CLOSE_RE.lastIndex = nameEnd;
-
-        if (html.slice(close + 2, nameEnd).toLowerCase() === name && SPACES_THEN_CLOSE_RE.test(html)) {
-            note(SPACES_THEN_CLOSE_RE.lastIndex - from);
-
-            return SPACES_THEN_CLOSE_RE.lastIndex;
-        }
-
-        close = html.indexOf("</", close + 2);
-    }
-
-    note(html.length - from);
-
-    return -1;
-};
 
 /**
  * HTML → readable text with its paragraph structure, for when no parser is
@@ -197,9 +153,7 @@ export const htmlToText = (html: string, stats?: ReadStats): string => {
         }
 
         if (hasCommentEnd && html.startsWith("<!--", open)) {
-            const end = html.indexOf("-->", open + 4);
-
-            note((end === -1 ? html.length : end) - open);
+            const end = endOfComment(html, open, note);
 
             if (end !== -1) {
                 replace(open, end + 3, "");
@@ -234,8 +188,8 @@ export const htmlToText = (html: string, stats?: ReadStats): string => {
         if (!closing && DROPPED_ELEMENTS.has(name) && !neverClosed.has(name)) {
             const end = endOfElement(html, name, close + 1, note);
 
-            if (end !== -1) {
-                replace(open, end, "");
+            if (end) {
+                replace(open, end.end, "");
                 continue;
             }
 
@@ -272,16 +226,14 @@ export const htmlTitle = (html: string, stats?: ReadStats): string | undefined =
     const note = counter(stats);
     const open = TITLE_OPEN_RE.exec(html);
     const tagEnd = open ? endOfTag(html, open.index + open[0].length, { hasUnclosedQuote: false, note }) : -1;
+    const close = tagEnd === -1 ? undefined : endOfElement(html, "title", tagEnd + 1, note);
 
-    TITLE_CLOSE_RE.lastIndex = tagEnd + 1;
+    if (tagEnd === -1) {
+        // No `<title` to find means the whole page was looked at for one.
+        note(html.length);
+    }
 
-    const close = tagEnd === -1 ? null : TITLE_CLOSE_RE.exec(html);
-
-    note(close ? close.index : html.length);
-
-    const title = close ? html.slice(tagEnd + 1, close.index) : undefined;
-
-    return title ? decodeEntities(title).replaceAll(INLINE_SPACE_RE, " ").trim() || undefined : undefined;
+    return close ? titleText(html.slice(tagEnd + 1, close.start)) : undefined;
 };
 
 // ─── Documents ───────────────────────────────────────────────────────────────

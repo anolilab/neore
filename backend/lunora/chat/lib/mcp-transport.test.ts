@@ -95,8 +95,13 @@ describe("mcpTransport", () => {
         await expect(response.text()).rejects.toThrow("too large");
     });
 
-    it("lets an event stream run past the limit of one event", async () => {
-        const event = new TextEncoder().encode(`data: ${"a".repeat(1024 * 1024)}\r\n\r\n`);
+    it.each([
+        ["a line feed", "\n\n"],
+        ["a carriage return and a line feed", "\r\n\r\n"],
+        ["a carriage return alone", "\r\r"],
+        ["a carriage return, then a line feed", "\r\n\n"],
+    ])("lets an event stream run past the limit of one event, each ending with %s", async (_case, end) => {
+        const event = new TextEncoder().encode(`data: ${"a".repeat(1024 * 1024)}${end}`);
         const count = MAX_ANSWER_BYTES / (1024 * 1024) + 2;
         let sent = 0;
         const body = new ReadableStream<Uint8Array>({

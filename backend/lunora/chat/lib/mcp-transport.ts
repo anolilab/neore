@@ -19,6 +19,7 @@ const limited = (response: Response): Response => {
     const isEventStream = response.headers.get("content-type")?.includes("text/event-stream") === true;
     let size = 0;
     let lineLength = 0;
+    let wasCarriageReturn = false;
 
     const counted = response.body.pipeThrough(
         new TransformStream<Uint8Array, Uint8Array>({
@@ -27,8 +28,14 @@ const limited = (response: Response): Response => {
 
                 if (isEventStream) {
                     for (let index = 0; index < chunk.byteLength; index += 1) {
-                        if (chunk[index] !== LINE_FEED) {
-                            lineLength += chunk[index] === CARRIAGE_RETURN ? 0 : 1;
+                        const byte = chunk[index];
+                        // A line ends at a line feed, a carriage return or both together; the line feed after a carriage return ends nothing more.
+                        const isLineEnd = byte === CARRIAGE_RETURN || (byte === LINE_FEED && !wasCarriageReturn);
+
+                        wasCarriageReturn = byte === CARRIAGE_RETURN;
+
+                        if (!isLineEnd) {
+                            lineLength += byte === LINE_FEED ? 0 : 1;
                             continue;
                         }
 

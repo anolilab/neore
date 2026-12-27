@@ -56,6 +56,30 @@ describe(readHtmlPage, () => {
         expect(readHtmlPage(`<title>News</title><body><p>The start.</p>${cut}`)).toStrictEqual({ text: "The start.", title: "News" });
     });
 
+    it.each([
+        ["a double quote", '<a href="x>link</a>'],
+        ["a single quote", "<img alt='Bob>"],
+        ["a quote in the last tag before the title", '<p class="a>'],
+    ])("goes on past %s that is never closed", (_case, tag) => {
+        const page = readHtmlPage(`<body><p>Intro</p>${tag}<p>Rest of the page</p><title>After</title>`);
+
+        expect(page.text).toContain("Intro");
+        expect(page.text).toContain("Rest of the page");
+        expect(page.title).toBe("After");
+    });
+
+    it("ends a tag at its first `>` once a quote has no end, and reads the elements after it", () => {
+        const page = readHtmlPage("<body><a href=\"x>one</a><a href='y>two</a><script>var a = 1</script><p>three</p>");
+
+        expect(page.text).toBe("one two three");
+    });
+
+    it("decodes the entities of the title, closes an element on an end tag with attributes, and reads a title once", () => {
+        const page = readHtmlPage("<title>Fish &amp; &#67;hips\n  &lt;1&gt;</title><title>Second</title><body><script>a</script x>b<p>c</p>");
+
+        expect(page).toStrictEqual({ text: "b c", title: "Fish & Chips <1>" });
+    });
+
     it("leaves out the elements named, and loses only the tag of one that is never closed", () => {
         expect(readHtmlPage("<nav>Menu</nav><p>One</p><footer>Imprint</footer>", ["nav", "footer"]).text).toBe("One");
         expect(readHtmlPage("<nav><p>One</p>", ["nav"]).text).toBe("One");
