@@ -622,13 +622,7 @@
         "services/llm-gateway/AGENTS.md": 1
     },
     "loose-timestamp-bound": {
-        "backend/lunora/acp/ingest.test.ts": 1,
-        "backend/lunora/acp/send-context.test.ts": 1,
-        "backend/lunora/projects/functions.rule-files.test.ts": 2,
-        "backend/lunora/source-control/pr-watch-poll.test.ts": 6,
-        "backend/lunora/source-control/pr-watch-wake.test.ts": 2,
-        "backend/lunora/source-control/review-drafts.test.ts": 1,
-        "backend/lunora/sub-agents/host-workers.test.ts": 1
+        "backend/lunora/acp/ingest.test.ts": 1
     },
     "real-delay-in-test": {
         "apps/desktop/src/acp/changes.test.ts": 1,
