@@ -138,7 +138,7 @@ describe.skipIf(scopes === undefined)("an agent in a real systemd scope", () => 
 
     /** Starts `plan` and waits until the agent itself runs, which says so. */
     const started = async (plan: SpawnPlan, scoped: boolean): Promise<{ agent: AgentProcess; said: string }> => {
-        const agent = createSpawner(unixGroup, undefined, () => (scoped ? (scopes as () => AgentScope) : undefined))(plan, "agent");
+        const agent = createSpawner(unixGroup, undefined, () => (scoped ? scopes : undefined))(plan, "agent");
 
         agents.push(agent);
 

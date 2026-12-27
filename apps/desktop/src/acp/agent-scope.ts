@@ -1,7 +1,7 @@
 /**
  * On Linux each coding agent runs in a systemd scope of its own, so that running out of memory ends that agent alone. In the app's own
  * cgroup one agent's memory use can take everything with it: `systemd-oomd` kills a whole cgroup under memory pressure, and the raised
- * out-of-memory score (`process.ts`) steers the kernel's killer only. Measurements and reasoning: `docs/agents/desktop-processes.md`.
+ * out-of-memory score (`process.ts`) steers the kernel's killer only. Measurements and reasoning: `docs/agents/desktop-agent-memory.md`.
  *
  * `systemd-run --scope` registers the scope and then execs the command in its own place, so the pid, the process group, the pipes and
  * the lifeline stay as they were. Where no scope can be had (not Linux, no systemd user manager, one too old for these options, a
