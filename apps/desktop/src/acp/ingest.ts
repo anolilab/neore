@@ -26,11 +26,12 @@
  * - **A session's end** is owed to the backend until it answered, over a restart too (`owed-sessions.ts`, in the same file).
  */
 import { createHash } from "node:crypto";
-import { mkdir, readFile } from "node:fs/promises";
+import { mkdir } from "node:fs/promises";
 import path from "node:path";
 
 import { writeFileAtomic } from "../atomic-file";
 import { guarded } from "../guarded";
+import { readState as readStateText } from "../state-file";
 import type { CheckpointEvent } from "./checkpoints/types";
 import type { ChildEvent } from "./children";
 import type { AgentUsage, ForkHold, ForkHoldReserved, ForkRenewal, HostEvent, HostSessionInfo, PermissionOutcomeKind, PermissionRequestEvent, PostResult, QuestionRefusedEvent, QuestionRequestEvent, QuestionResolvedEvent, SessionEnd, SessionObserver, SessionStatePatch, ToolReport, TurnSummary } from "./host-events";
@@ -278,6 +279,9 @@ export class HostPoster implements SessionObserver {
 
     /** What the last run left running, until `recover` has ended it. */
     private unrecovered: RunningTurn[] = [];
+
+    /** The state file is there and could not be read: what it holds is not known, so nothing is written over it until a read works. */
+    private stateUnreadable = false;
 
     /** Serialises writes of the state file; a write never overtakes the one before it. */
     private writing: Promise<void> = Promise.resolve();
@@ -1508,8 +1512,20 @@ export class HostPoster implements SessionObserver {
     // ─── The turns that are running, on disk ────────────────────────────────
 
     private async readState(): Promise<{ sessions: OwedSession[]; turns: RunningTurn[] }> {
+        let text: string | undefined;
+
         try {
-            const parsed: unknown = JSON.parse(await readFile(this.options.stateFile, "utf8"));
+            text = await readStateText(this.options.stateFile);
+            this.stateUnreadable = false;
+        } catch (error) {
+            this.stateUnreadable = true;
+            this.options.log?.(`[acp-host] the running-turns file could not be read (${(error as NodeJS.ErrnoException).code ?? "unknown"}); it is left as it is until it can be`);
+
+            return { sessions: [], turns: [] };
+        }
+
+        try {
+            const parsed: unknown = JSON.parse(text ?? "{}");
             const turns = isRecord(parsed) && Array.isArray(parsed.turns) ? parsed.turns : [];
 
             return {
@@ -1526,6 +1542,23 @@ export class HostPoster implements SessionObserver {
     }
 
     private async writeState(): Promise<void> {
+        if (this.stateUnreadable) {
+            // Read again: what an earlier run left in it is kept (it is ended at the next start), and the file is not written until it can be read.
+            const found = await this.readState();
+
+            if (this.stateUnreadable) {
+                return;
+            }
+
+            this.owed.adopt([...found.sessions, ...found.turns.map(({ sessionId }) => {
+                    return { end: "app_stopped" as const, sessionId };
+                }),
+            ]);
+            const known = new Set(this.unrecovered.map(({ turnId }) => turnId));
+
+            this.unrecovered = [...this.unrecovered, ...found.turns.filter(({ turnId }) => !known.has(turnId))];
+        }
+
         const turns: RunningTurn[] = [];
 
         for (const channel of this.channels.values()) {

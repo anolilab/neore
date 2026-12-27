@@ -524,6 +524,11 @@ impl DeviceState {
             return Err("invalid pairing".into());
         }
 
+        // Nothing could be saved after a yes, so the person is not asked.
+        if self.settings_unread {
+            return Err(SETTINGS_UNREAD.into());
+        }
+
         if self
             .prompts
             .current()
@@ -4814,6 +4819,24 @@ mod tests {
 
         assert!(view.settings_unread);
         assert_eq!(view.storage_note.as_deref(), Some(SETTINGS_UNREAD));
+
+        // A pairing is refused before the confirmation is shown, not after it was approved.
+        let asked = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let seen = Arc::clone(&asked);
+        let state = DeviceState::new(
+            &dir,
+            Box::new(move |event| {
+                if matches!(event, Event::Prompt { .. }) {
+                    seen.store(true, Ordering::SeqCst);
+                }
+            }),
+        );
+        let refused = state
+            .pair("dev-unread", &"ab".repeat(32), "me")
+            .unwrap_err();
+
+        assert!(refused.contains("could not be read"), "{refused}");
+        assert!(!asked.load(Ordering::SeqCst));
     }
 
     /// Consent for account guidance is the paired account's: unpairing takes it back, so the next account is asked.

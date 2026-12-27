@@ -1,4 +1,4 @@
-import { chmod, mkdir, readdir, realpath, rm, stat } from "node:fs/promises";
+import { chmod, mkdir, readdir, readFile, realpath, rm, stat } from "node:fs/promises";
 import path from "node:path";
 
 import { ReplacedNotSyncedError, writeFileAtomic } from "../../atomic-file";
@@ -147,16 +147,10 @@ export class CheckpointStore {
 
     /** The index for a step that deletes what it does not name: `undefined` when there is none, and it throws when there is one that cannot be read. */
     public async readIndexStrictly(): Promise<StoreIndex | undefined> {
-        let text: string;
+        const text = await readState(this.indexPath);
 
-        try {
-            text = await readFile(this.indexPath, "utf8");
-        } catch (error) {
-            if ((error as NodeJS.ErrnoException).code === "ENOENT") {
-                return undefined;
-            }
-
-            throw error;
+        if (text === undefined) {
+            return undefined;
         }
 
         const parsed = JSON.parse(text) as Partial<StoreIndex>;
@@ -205,11 +199,23 @@ export class CheckpointStore {
         return names.flatMap((name) => JOURNAL_FILE.exec(name)?.[1] ?? []);
     }
 
+    /** `undefined` when there is none or it is damaged. It throws when the journal is there and cannot be read: that is not "none", see {@link readJournalOrUnreadable}. */
     public async readJournal(restoreId: string): Promise<Journal | undefined> {
+        const text = await readState(this.journalPath(restoreId));
+
         try {
-            return JSON.parse((await readState(this.journalPath(restoreId))) ?? "") as Journal;
+            return JSON.parse(text ?? "") as Journal;
         } catch {
             return undefined;
+        }
+    }
+
+    /** As {@link readJournal}, with `"unreadable"` for a journal that is there and cannot be read: what it says is not known, so it counts as a restore still applying. */
+    public async readJournalOrUnreadable(restoreId: string): Promise<Journal | "unreadable" | undefined> {
+        try {
+            return await this.readJournal(restoreId);
+        } catch {
+            return "unreadable";
         }
     }
 

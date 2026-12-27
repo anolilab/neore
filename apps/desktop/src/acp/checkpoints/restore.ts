@@ -438,9 +438,9 @@ export const supersededIds = async (store: CheckpointStore): Promise<Set<string>
     const ids = await store.journals();
 
     for (const id of ids) {
-        const journal = await store.readJournal(id);
+        const journal = await store.readJournalOrUnreadable(id);
 
-        if (journal?.undoOf !== undefined) {
+        if (journal !== "unreadable" && journal?.undoOf !== undefined) {
             taken.add(journal.undoOf);
         }
     }
@@ -458,10 +458,25 @@ export const interruptedJournals = async (store: CheckpointStore): Promise<Journ
     const ids = await store.journals();
 
     for (const id of ids) {
-        const journal = await store.readJournal(id);
+        const journal = await store.readJournalOrUnreadable(id);
 
-        if (journal?.state === "applying" && !taken.has(journal.id)) {
+        if (journal !== "unreadable" && journal?.state === "applying" && !taken.has(journal.id)) {
             found.push(journal);
+        }
+    }
+
+    return found;
+};
+
+/** The ids of journals that are there and cannot be read: any of them may be a restore that did not finish, so none may be taken for "no restore is open". */
+export const unreadableJournals = async (store: CheckpointStore): Promise<string[]> => {
+    const found: string[] = [];
+
+    const ids = await store.journals();
+
+    for (const id of ids) {
+        if ((await store.readJournalOrUnreadable(id)) === "unreadable") {
+            found.push(id);
         }
     }
 

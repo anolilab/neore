@@ -62,6 +62,15 @@ const readStateSync = (file: string): string | undefined => {
     return undefined;
 };
 
+const UNREADABLE = "STATE_UNREADABLE";
+
+/** The error {@link StateFile.write} throws for a file that could not be read at the start. Its message is fit to show the person. */
+export const stateUnreadable = (file: string): Error =>
+    Object.assign(new Error(`${path.basename(file)} could not be read when Neore started, so nothing is saved over it. Quit Neore and start it again.`), { code: UNREADABLE });
+
+/** Whether an error is {@link stateUnreadable}'s. */
+export const isStateUnreadable = (error: unknown): error is Error => codeOf(error) === UNREADABLE;
+
 /** A state file that is read once, as the app starts, and replaced whole at each change. */
 export class StateFile {
     /** The file is there and could not be read: what it says is not known, and {@link write} refuses. */
@@ -81,7 +90,7 @@ export class StateFile {
 
     public write(text: string): void {
         if (this.isUnreadable) {
-            throw new Error(`${path.basename(this.file)} could not be read when Neore started, so nothing is saved over it. Quit Neore and start it again.`);
+            throw stateUnreadable(this.file);
         }
 
         mkdirSync(path.dirname(this.file), { mode: 0o700, recursive: true });

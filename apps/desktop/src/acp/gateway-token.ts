@@ -479,19 +479,35 @@ export class GatewayTokens {
 
     /** Reads what the run before left owed and sends it: no session of this run holds those, so every one is ended. */
     private async load(): Promise<void> {
+        await this.readOwed();
+
+        for (const sessionId of this.ended) {
+            this.send(sessionId);
+        }
+    }
+
+    /** Takes in what the file owes, and answers which sessions that added. A file that cannot be read is kept as it is, and read again at the next write. */
+    private async readOwed(): Promise<string[]> {
         const { stateFile } = this.options;
+        const added: string[] = [];
 
         if (stateFile === undefined) {
-            return;
+            return added;
         }
 
         let text: string | undefined;
 
         try {
             text = await readState(stateFile);
+            this.isUnreadable = false;
         } catch {
+            if (!this.isUnreadable) {
+                this.options.log?.("[neore-desktop] the revokes owed for gateway tokens could not be read; nothing is saved over them until they can be");
+            }
+
             this.isUnreadable = true;
-            this.options.log?.("[neore-desktop] the revokes owed for gateway tokens could not be read; nothing is saved over them in this run");
+
+            return added;
         }
 
         try {
@@ -506,25 +522,37 @@ export class GatewayTokens {
 
                 this.owed.set(sessionId, askedAt);
                 this.ended.add(sessionId);
+                added.push(sessionId);
             }
         } catch {
             // Not ours: nothing is owed.
         }
 
-        for (const sessionId of this.ended) {
-            this.send(sessionId);
-        }
+        return added;
     }
 
     /** Rewrites the file after the writes already queued, so an older state never lands over a newer one. Never rejects. */
     private async persist(): Promise<void> {
         const { stateFile } = this.options;
 
-        if (stateFile === undefined || this.isUnreadable) {
+        if (stateFile === undefined) {
             return;
         }
 
         const write = async (): Promise<void> => {
+            if (this.isUnreadable) {
+                // What this run owes is merged with what the file still says, once it can be read; until then it stays as it is.
+                const added = await this.readOwed();
+
+                if (this.isUnreadable) {
+                    return;
+                }
+
+                for (const sessionId of added) {
+                    this.send(sessionId);
+                }
+            }
+
             try {
                 await mkdir(path.dirname(stateFile), { recursive: true });
                 await writeFileAtomic(stateFile, JSON.stringify({ sessions: Object.fromEntries(this.owed) }), { mode: 0o600 });

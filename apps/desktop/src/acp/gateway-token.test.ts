@@ -2,7 +2,7 @@
  * The gateway token of a web-started session (`gateway-token.ts`): the two signed requests (what is signed and sent, a fresh `mintId` every attempt, what
  * each outcome means) and the state that owes a revoke until the backend has answered it, across a quit.
  */
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -380,6 +380,25 @@ describe("the revokes owed", () => {
         second.tokens.kick();
         await vi.waitFor(() => expect(owedInFile()).toEqual([]));
         expect(second.revoke).toHaveBeenCalledTimes(2);
+    });
+
+    // A folder in the file's place is there and cannot be read, for every user.
+    it("leaves a file it cannot read alone, and sends what it owed once it can be read", async () => {
+        mkdirSync(file);
+
+        const { revoke, tokens } = rig();
+
+        await tokens.ready();
+        await startOn(tokens);
+        expect(statSync(file).isDirectory()).toBe(true);
+
+        // The next write finds the file readable, takes in what an earlier run left in it, and sends the revoke for it.
+        rmSync(file, { recursive: true });
+        writeFileSync(file, JSON.stringify({ sessions: { "s-left": 1_700_000_000_000 - 60_000 } }));
+        await startOn(tokens, "s2");
+
+        await vi.waitFor(() => expect(revoke).toHaveBeenCalledWith("s-left"));
+        expect(owedInFile()).toContain("s2");
     });
 
     it("asks the backend to let go soon after a mint whose answer was lost, and keeps the revoke owed for the session's end", async () => {

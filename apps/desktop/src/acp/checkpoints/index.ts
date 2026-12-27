@@ -21,7 +21,7 @@ import { GitError } from "./git";
 import type { PruneLimits } from "./prune";
 import { orUndefined } from "./quiet";
 import type { ApplyResult, Environment, Plan } from "./restore";
-import { applyPlan, finishJournalOps, interruptedJournals, makePlan, supersededIds, undoJournal } from "./restore";
+import { applyPlan, finishJournalOps, interruptedJournals, makePlan, supersededIds, undoJournal, unreadableJournals } from "./restore";
 import { CheckpointStore, pin, removeFolderStores, removeStore, removeUnapprovedStores, rootOfStore, storeNames, unpin } from "./store";
 import { listTree } from "./tree";
 import type { CheckpointEvent, CheckpointRecord, CheckpointRoot, Journal, NotRecordedReason, RestorePhrase, StateRecord } from "./types";
@@ -588,8 +588,9 @@ export class Checkpoints {
         }
 
         const unfinished = await interruptedJournals(store);
+        const unreadable = await unreadableJournals(store);
 
-        if (unfinished.length > 0) {
+        if (unfinished.length > 0 || unreadable.length > 0) {
             return { phrase: "interrupted" };
         }
 
@@ -623,7 +624,7 @@ export class Checkpoints {
 
     private async journalOf(root: CheckpointRoot, restoreId: string, states: ReadonlyArray<Journal["state"]>): Promise<{ journal: Journal; store: CheckpointStore } | undefined> {
         const store = await orUndefined(async () => await this.open(root, { create: false }));
-        const journal = store === undefined ? undefined : await store.readJournal(restoreId);
+        const journal = store === undefined ? undefined : await orUndefined(async () => await store.readJournal(restoreId));
 
         if (store === undefined || journal === undefined || !states.includes(journal.state)) {
             return undefined;

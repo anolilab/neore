@@ -13,7 +13,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fs;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
-use std::sync::{LazyLock, Mutex};
+use std::sync::{Arc, LazyLock, Mutex};
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
@@ -344,29 +344,42 @@ pub fn save(path: &Path, settings: &Settings) -> Result<(), String> {
 
 /// Writes the settings over the ones they replace. The engine passes the settings it holds in memory, so a save
 /// does not reread the file. `lost` is told, from another thread, of a save that was let through and then did not reach the file
-/// ([`Wait::Behind`]).
+/// ([`Wait::Behind`]); by then the secrets it had changed are back as they were.
 pub fn save_over(
     path: &Path,
     previous: &Settings,
     settings: &Settings,
     lost: impl FnOnce(String) + Send + 'static,
 ) -> Result<(), String> {
+    save_over_with(path, previous, settings, lost, REAL_FILES).map(|_| ())
+}
+
+/// [`save_over`] on the given file operations. The thread that finishes a held save, if there is one, is returned.
+fn save_over_with(
+    path: &Path,
+    previous: &Settings,
+    settings: &Settings,
+    lost: impl FnOnce(String) + Send + 'static,
+    files: Files,
+) -> Result<Option<std::thread::JoinHandle<()>>, String> {
     let mut stored = settings.clone();
     let before = device_ids(previous);
 
     // Re-pairing the same device overwrites its keychain entry; keep the old one to restore on failure.
-    let overwritten: Vec<(String, String)> = stored
-        .pairing
-        .iter()
-        .map(|pairing| pairing.device_id.as_str())
-        .chain(stored.hosts.iter().map(|host| host.device_id.as_str()))
-        .filter(|device_id| before.contains(device_id))
-        .filter_map(|device_id| {
-            keychain_get(device_id)
-                .ok()
-                .map(|secret| (device_id.to_owned(), secret))
-        })
-        .collect();
+    let overwritten: Arc<Vec<(String, String)>> = Arc::new(
+        stored
+            .pairing
+            .iter()
+            .map(|pairing| pairing.device_id.as_str())
+            .chain(stored.hosts.iter().map(|host| host.device_id.as_str()))
+            .filter(|device_id| before.contains(device_id))
+            .filter_map(|device_id| {
+                keychain_get(device_id)
+                    .ok()
+                    .map(|secret| (device_id.to_owned(), secret))
+            })
+            .collect(),
+    );
 
     for (device_id, secret) in secrets_mut(&mut stored) {
         if !secret.is_empty() {
@@ -379,27 +392,41 @@ pub fn save_over(
         }
     }
 
-    let saved = serde_json::to_string_pretty(&stored)
-        .map_err(|error| error.to_string())
-        .and_then(|text| write_owner_only(path, &text, Wait::Behind(Box::new(lost))));
-
-    if let Err(error) = saved {
-        for (device_id, secret) in overwritten {
-            let _ = keychain_set(&device_id, &secret);
-        }
-
-        return Err(error);
-    }
-
-    // A replaced or removed pairing, or a removed server, takes its keychain entry with it, once the new settings
-    // are on disk.
+    // A replaced or removed pairing, or a removed server, takes its keychain entry with it, but only once the new
+    // settings are on disk: while a held save waits, the file still names the old device, and a save that is never
+    // replaced must leave its secret where it was.
     let after = device_ids(settings);
+    let removed: Vec<String> = before
+        .into_iter()
+        .filter(|id| !after.contains(id))
+        .map(str::to_owned)
+        .collect();
+    let restore = {
+        let overwritten = Arc::clone(&overwritten);
 
-    for device_id in before.into_iter().filter(|id| !after.contains(id)) {
-        keychain_delete(device_id);
-    }
+        move || {
+            for (device_id, secret) in overwritten.iter() {
+                let _ = keychain_set(device_id, secret);
+            }
+        }
+    };
+    let on_lost = restore.clone();
+    let wait = Wait::Behind {
+        landed: Box::new(move || {
+            for device_id in &removed {
+                keychain_delete(device_id);
+            }
+        }),
+        lost: Box::new(move |error| {
+            on_lost();
+            lost(error);
+        }),
+    };
 
-    Ok(())
+    serde_json::to_string_pretty(&stored)
+        .map_err(|error| error.to_string())
+        .and_then(|text| write_owner_only(path, &text, wait, files))
+        .inspect_err(|_| restore())
 }
 
 /// The envelope nonces seen so far, as `nonce → expiresAt`. A damaged file reads as none; one that cannot be read is an error.
@@ -424,7 +451,7 @@ pub fn load_nonces_strict(path: &Path) -> Result<HashMap<String, u64>, String> {
 pub fn save_nonces(path: &Path, nonces: &HashMap<String, u64>) -> Result<(), String> {
     let text = serde_json::to_string(nonces).map_err(|error| error.to_string())?;
 
-    write_owner_only(path, &text, Wait::Here)
+    write_owner_only(path, &text, Wait::Here, REAL_FILES).map(|_| ())
 }
 
 /// Puts the folder entry of `path` on disk, so a rename that replaced it survives a power loss. Unix only: elsewhere a
@@ -445,9 +472,27 @@ enum Wait {
     /// It waits on this thread, and is on disk when it returns.
     Here,
     /// It returns, and the file is replaced from another thread: the settings are saved on the app's main thread, which must not stand still.
-    /// The function is told when it was never replaced.
-    Behind(Box<dyn FnOnce(String) + Send>),
+    /// `landed` runs once the new file is in place (at once, when nothing held it) and `lost` when it never was, with why. A save that a
+    /// newer one overtook runs neither: the newer one is the one that counts.
+    Behind {
+        landed: Box<dyn FnOnce() + Send>,
+        lost: Box<dyn FnOnce(String) + Send>,
+    },
 }
+
+/// The file operations a save makes, so a held file can be tested on every system.
+#[derive(Clone, Copy)]
+struct Files {
+    rename: fn(&Path, &Path) -> io::Result<()>,
+    held: fn(&io::Error) -> bool,
+    pause: Duration,
+}
+
+const REAL_FILES: Files = Files {
+    rename: |from, to| fs::rename(from, to),
+    held: is_held,
+    pause: RENAME_PAUSE,
+};
 
 const RENAME_PAUSE: Duration = Duration::from_millis(50);
 /// Two seconds of them.
@@ -483,13 +528,14 @@ fn rename_trying(
     }
 }
 
-fn write_owner_only(path: &Path, text: &str, wait: Wait) -> Result<(), String> {
+fn write_owner_only(
+    path: &Path,
+    text: &str,
+    wait: Wait,
+    files: Files,
+) -> Result<Option<std::thread::JoinHandle<()>>, String> {
     let mut saves = SAVES.lock().unwrap();
-    let save = saves.entry(path.to_owned()).or_default();
 
-    *save += 1;
-
-    let number = *save;
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent).map_err(|error| error.to_string())?;
     }
@@ -524,9 +570,23 @@ fn write_owner_only(path: &Path, text: &str, wait: Wait) -> Result<(), String> {
         .map_err(|error| error.to_string())?;
     drop(file);
 
-    match fs::rename(&temporary, path) {
-        Err(error) if is_held(&error) => {}
-        done => return done.map_err(|error| error.to_string()),
+    // The number counts only a save whose file is written: one that failed before this leaves a waiting save alone.
+    let save = saves.entry(path.to_owned()).or_default();
+
+    *save += 1;
+
+    let number = *save;
+
+    match (files.rename)(&temporary, path) {
+        Err(error) if (files.held)(&error) => {}
+        Err(error) => return Err(error.to_string()),
+        Ok(()) => {
+            if let Wait::Behind { landed, .. } = wait {
+                landed();
+            }
+
+            return Ok(None);
+        }
     }
 
     drop(saves);
@@ -537,26 +597,23 @@ fn write_owner_only(path: &Path, text: &str, wait: Wait) -> Result<(), String> {
             || {
                 let saves = SAVES.lock().unwrap();
 
-                (saves.get(&path) == Some(&number)).then(|| fs::rename(&temporary, &path))
+                (saves.get(&path) == Some(&number)).then(|| (files.rename)(&temporary, &path))
             },
-            is_held,
-            RENAME_PAUSE,
+            files.held,
+            files.pause,
         )
-        .map_err(|error| error.to_string())
     };
 
     match wait {
-        Wait::Here => finish().map(|_| ()),
-        Wait::Behind(lost) => {
-            std::thread::spawn(move || {
-                if let Err(error) = finish() {
-                    eprintln!("[device-core] a settings file could not be replaced: {error}");
-                    lost(error);
-                }
-            });
-
-            Ok(())
-        }
+        Wait::Here => finish().map(|_| None).map_err(|error| error.to_string()),
+        Wait::Behind { landed, lost } => Ok(Some(std::thread::spawn(move || match finish() {
+            Ok(true) => landed(),
+            Ok(false) => {}
+            Err(error) => {
+                eprintln!("[device-core] a settings file could not be replaced: {error}");
+                lost(error.to_string());
+            }
+        }))),
     }
 }
 
@@ -855,6 +912,110 @@ mod tests {
         save_over(&path, &paired, &Settings::default(), |_| {}).unwrap();
 
         assert!(!holds("hu-desktop") && !holds("hu-a"));
+    }
+
+    /// A file held for `HELD_FOR` tries: the first rename and the next ones are refused, then it is let go.
+    static HELD_FOR: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
+    fn busy_then_free(from: &Path, to: &Path) -> io::Result<()> {
+        use std::sync::atomic::Ordering;
+
+        if HELD_FOR.load(Ordering::SeqCst) > 0 {
+            HELD_FOR.fetch_sub(1, Ordering::SeqCst);
+
+            return Err(io::Error::from(io::ErrorKind::ResourceBusy));
+        }
+
+        // The secret of the removed server is read at the moment the file lands: it must still be there.
+        SECRET_AT_LANDING.store(
+            test_keychain::holds("hl-a"),
+            std::sync::atomic::Ordering::SeqCst,
+        );
+
+        fs::rename(from, to)
+    }
+
+    static SECRET_AT_LANDING: std::sync::atomic::AtomicBool =
+        std::sync::atomic::AtomicBool::new(false);
+
+    fn always_busy(_: &Path, _: &Path) -> io::Result<()> {
+        Err(io::Error::from(io::ErrorKind::ResourceBusy))
+    }
+
+    fn files(rename: fn(&Path, &Path) -> io::Result<()>) -> Files {
+        Files {
+            rename,
+            held: |error| error.kind() == io::ErrorKind::ResourceBusy,
+            pause: Duration::ZERO,
+        }
+    }
+
+    #[test]
+    fn a_removed_device_keeps_its_secret_until_the_held_file_is_replaced() {
+        test_keychain::install();
+        let (_dir, path) = temp_file("held-then-landed");
+        let paired = with_hosts("hl-desktop", "d", vec![host("hl-a", "secret-a")]);
+
+        save(&path, &paired).unwrap();
+
+        let loaded = load(&path);
+        // The only entry that matters here is the one of the removed server: `hl-desktop` stays.
+        let without_a = Settings {
+            hosts: Vec::new(),
+            ..loaded.clone()
+        };
+
+        // The rename is held for the first try on the saving thread and again on the waiting one.
+        HELD_FOR.store(2, std::sync::atomic::Ordering::SeqCst);
+
+        let waiting = save_over_with(&path, &loaded, &without_a, |_| {}, files(busy_then_free))
+            .unwrap()
+            .expect("a held save finishes on another thread");
+
+        waiting.join().unwrap();
+
+        assert!(SECRET_AT_LANDING.load(std::sync::atomic::Ordering::SeqCst));
+        assert_eq!(load(&path), without_a);
+        assert!(!holds("hl-a"));
+        assert!(holds("hl-desktop"));
+    }
+
+    #[test]
+    fn a_save_that_is_never_replaced_keeps_the_secrets_it_would_have_removed_or_changed() {
+        test_keychain::install();
+        let (_dir, path) = temp_file("held-then-lost");
+        let before = with_hosts(
+            "hx-desktop",
+            "d",
+            vec![host("hx-a", "old-a"), host("hx-b", "old-b")],
+        );
+
+        save(&path, &before).unwrap();
+
+        let loaded = load(&path);
+        // `hx-a` is removed, `hx-b` is paired again with a new secret.
+        let after = Settings {
+            hosts: vec![host("hx-b", "new-b")],
+            ..loaded.clone()
+        };
+        let (told, hear) = std::sync::mpsc::channel();
+        let waiting = save_over_with(
+            &path,
+            &loaded,
+            &after,
+            move |error| told.send(error).unwrap(),
+            files(always_busy),
+        )
+        .unwrap()
+        .expect("a held save finishes on another thread");
+
+        waiting.join().unwrap();
+
+        assert!(!hear.recv().unwrap().is_empty());
+        // The file still names both servers, so both keep their secret: the old one for `hx-b`, too.
+        assert_eq!(load(&path), loaded);
+        assert_eq!(keychain_get("hx-a").unwrap(), "old-a");
+        assert_eq!(keychain_get("hx-b").unwrap(), "old-b");
     }
 
     #[test]

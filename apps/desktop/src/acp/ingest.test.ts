@@ -3,7 +3,7 @@
  * at 250 ms, a retry that carries the same batch, a 409 that is answered by resending, the keepalive, and a turn
  * a restart cut off ending as `interrupted` at the position the backend names.
  */
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -1729,6 +1729,36 @@ describe("a restart", () => {
         expect(backend.chunks.get("t-old")?.at(-1)).toEqual({ kind: "turn_end", reason: "interrupted" });
         // The held message's own turn is not ended: it has a channel, and runs when its session opens.
         expect(backend.chunks.get("t-held")?.some((event) => event.kind === "turn_end")).toBe(false);
+    });
+
+    // A folder in the file's place is there and cannot be read, for every user.
+    it("leaves a running-turns file that cannot be read alone, and keeps what it holds once it can be read", async () => {
+        const file = path.join(scratch, "acp-host-turns.json");
+
+        await mkdir(file);
+
+        const host = poster();
+
+        expect(await host.readLeftovers()).toEqual([]);
+        host.turnHeld("s2", "t-held", "go", "thread-2");
+        await host.persisted();
+
+        const left = await stat(file);
+
+        expect(left.isDirectory()).toBe(true);
+
+        await rm(file, { recursive: true });
+        await writeFile(file, JSON.stringify({ turns: [{ sessionId: "old", threadId: "thread-9", turnId: "t-old" }] }));
+        host.turnHeld("s3", "t-more", "go", "thread-3");
+        await host.persisted();
+
+        expect(await runningTurns()).toMatchObject({
+            turns: expect.arrayContaining([
+                expect.objectContaining({ turnId: "t-old" }),
+                expect.objectContaining({ turnId: "t-held" }),
+                expect.objectContaining({ turnId: "t-more" }),
+            ]),
+        });
     });
 
     it("records a running turn on disk once its thread is known", async () => {

@@ -9,9 +9,7 @@
  * The method is unstable in ACP (`@agentclientprotocol/sdk` 2.15.0, `QuotaStatusUpdateNotification`). `claude-agent-acp`
  * 0.119.2 and `codex-acp` 2.17.0 push the whole snapshot whenever it changes, through any open session.
  */
-import { readFileSync } from "node:fs";
-
-import { writeFileAtomicSync } from "../atomic-file";
+import { StateFile } from "../state-file";
 import { isRecord } from "./child-updates";
 
 export interface QuotaMeter {
@@ -137,7 +135,10 @@ const isListed = (id: string, servers: ReadonlySet<string>): boolean => {
 export class AgentQuotas {
     private readonly byAgent: Map<string, AgentQuota>;
 
+    private readonly file: StateFile;
+
     public constructor(private readonly options: { file: string; log: (message: string) => void; now?: () => number }) {
+        this.file = new StateFile(options.file);
         this.byAgent = new Map(this.read());
     }
 
@@ -184,18 +185,18 @@ export class AgentQuotas {
 
     private read(): [string, AgentQuota][] {
         try {
-            const stored: unknown = JSON.parse(readFileSync(this.options.file, "utf8"));
+            const stored: unknown = JSON.parse(this.file.text ?? "[]");
 
             return Array.isArray(stored) ? stored.filter((entry) => isStored(entry)) : [];
         } catch {
-            // No file yet, or a torn one: the agents report again at their next turn.
+            // A torn one: the agents report again at their next turn. A file that cannot be read is left as it is (`StateFile`).
             return [];
         }
     }
 
     private write(): void {
         try {
-            writeFileAtomicSync(this.options.file, JSON.stringify([...this.byAgent]), { mode: 0o600 });
+            this.file.write(JSON.stringify([...this.byAgent]));
         } catch (error) {
             // Kept in memory: only a restart loses it.
             this.options.log(`agent quotas: not saved (${error instanceof Error ? error.name : "unknown"})`);
