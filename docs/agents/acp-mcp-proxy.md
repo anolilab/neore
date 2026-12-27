@@ -57,13 +57,14 @@ server nor a connected app can produce), answered by the backend alone: no outsi
 - **Read-only.** The person's chats (`list_chats`, `read_chat`) and the pull requests LINKED to the agent's chat (`read_pull_request`,
   `read_failing_checks`, the cloud tools' code in `source-control/pr-agent-host.ts`). Every tool that would change something waits for the
   owner's decisions in the private plan for agents on a computer: do not add one here without them.
-- **Which chats** (`acp/own-tools-reads.ts`): for the VERIFIED device's owner only, from the session's chat; the owner's own and nobody
-  else's text in it (`isDeviceEligibleThread`), not locked, temporary or being deleted, the same space as the agent's chat, and in the
-  computer's project scope. Anything else reads as missing. The list is read with `listThreadsByUserIdInternal`: the public list query
-  answers an empty page to a caller with no identity, which a device post is.
+- **Which chats** (`acp/own-tools-reads.ts`): for the VERIFIED device's owner only, from the session's chat, which must be the owner's
+  alone and not a sub-agent's or worker's (its report reaches a lead chat that may be shared later). A chat is readable when it is the
+  owner's and nobody else's text is in it (`isDeviceEligibleThread`), not locked, temporary or being deleted, in the same space as the
+  agent's chat, and in the computer's project scope; anything else reads as missing. A read returns only the owner's own rows: a chat
+  shared once keeps what others wrote then. Titles and messages are masked with the person's sensitive terms, as for a model.
 - **Every tool is a `call`**, so the nonce and the refusal of a turn an admin began apply; a session the backend does not know yet calls
-  nothing. The person's Ask and Off for the matching cloud tool (`builtin:readPullRequest`, `builtin:readFailingChecks`, and the sidebar's
-  `builtin:listChats`; `builtin:readChat` has no setting of its own yet) and the organization's cap hold; `full` lifts nothing.
+  nothing. The person's Ask and Off for the matching cloud tool (`builtin:readPullRequest`, `builtin:readFailingChecks`, and the
+  sidebar's `builtin:listChats` for both chat tools) and the organization's cap hold; `full` lifts nothing.
 
 ## Threat model
 

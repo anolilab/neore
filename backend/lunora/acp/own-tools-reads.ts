@@ -3,12 +3,14 @@
  * VERIFIED device's owner, from the chat the agent's session belongs to, and a chat is readable only when all of these hold:
  *
  * - it is the owner's and nobody else's text can be in it (`isDeviceEligibleThread`: not shared with a person or an organization,
- *   not public, not a group chat, not a messenger conversation);
+ *   not public, not a group chat, not a messenger conversation). A chat shared once still holds the rows others wrote then: a read
+ *   returns only the owner's own rows;
  * - it is not locked, temporary, or being deleted;
  * - it is in the same space as the agent's chat (the same organization, or both personal);
  * - the computer's project scope admits it, as it would a device tool in that chat.
  *
- * A chat that fails any of them reads exactly as one that does not exist.
+ * A chat that fails any of them reads exactly as one that does not exist. The agent's own chat must be the owner's alone and not a
+ * sub-agent's or worker's: such a chat reports to a lead chat, which may be shared after the worker started.
  */
 import { v } from "lunorash/server";
 
@@ -17,6 +19,7 @@ import type { QueryCtx } from "../_generated/server";
 import { internalQuery } from "../_generated/server";
 import { readActivePathBounded } from "../agent/active-path";
 import { loadEligibleThread } from "../devices/internal";
+import { isChildRunThread } from "../chat/lib/typed-chat-kind";
 import { isDeviceInScope, resolveThreadProject } from "../devices/lib/scope";
 import { isThreadLocked } from "../lib/thread-lock";
 import { MAX_LENGTH } from "../lib/validators";
@@ -54,7 +57,7 @@ const agentScopeOf = async (ctx: Reader, userId: string, deviceId: string, agent
         ctx.db.devices.findFirst({ where: { _id: machineId, userId } }),
     ]);
 
-    return agentThread && device && !isThreadLocked(agentThread) ? { agentThread, device } : null;
+    return agentThread && device && !isThreadLocked(agentThread) && !isChildRunThread(agentThread) ? { agentThread, device } : null;
 };
 
 /** The chat when the rules at the top of this file let the agent read it, else `null`. */
@@ -91,31 +94,45 @@ const vListedChat = v.object({
     updatedAt: v.union(v.number(), v.null()),
 });
 
-/** Which of `chatIds` (one page of the owner's list) the agent may see, in the order given. Empty when the agent's chat or the computer is not the owner's. */
-export const readableChatsOf = internalQuery
-    .input({ ...vScopeArgs, chatIds: v.array(v.string().max(MAX_LENGTH.id)).max(MAX_LISTED_CHATS) })
-    .output(v.array(vListedChat))
+/**
+ * One page of the owner's chats in the agent's space, newest first by when each was started, less those the agent may not read. A page
+ * can come back shorter than `limit`; `nextCursor` goes on from where it ended. Empty when the agent's chat or the computer is not the owner's.
+ */
+export const listChatsForAgent = internalQuery
+    .input({ ...vScopeArgs, cursor: v.union(v.string().max(MAX_LENGTH.cursor), v.null()), limit: v.number().int().min(1).max(MAX_LISTED_CHATS) })
+    .output(v.object({ chats: v.array(vListedChat), nextCursor: v.union(v.string(), v.null()) }))
     .query(async ({ args, ctx }) => {
         const scope = await agentScopeOf(ctx, args.userId, args.deviceId, args.agentThreadId);
 
         if (scope === null) {
-            return [];
+            return { chats: [], nextCursor: null };
         }
 
-        const chats = await Promise.all(args.chatIds.map(async (chatId) => await readableChat(ctx, args.userId, scope, chatId)));
+        // The agent's space as `readableChat` judges it: an organization's chats, or the personal ones (an unset column).
+        const organizationId = scope.agentThread.organizationId || null;
+        const page = await ctx.db.threads.findMany({
+            cursor: args.cursor,
+            limit: args.limit,
+            orderBy: [{ organizationId: "desc" }, { _creationTime: "desc" }],
+            where: { organizationId: organizationId === null ? { isNull: true } : organizationId, userId: args.userId },
+        });
+        const chats = await Promise.all(page.page.map(async (row) => await readableChat(ctx, args.userId, scope, row._id as string)));
 
-        return chats.flatMap((thread) =>
-            thread === null
-                ? []
-                : [
-                      {
-                          id: thread._id as string,
-                          runsOnComputer: thread.runner === "host",
-                          title: clip(thread.title?.trim() || "Untitled", CHAT_TITLE_MAX_CHARS),
-                          updatedAt: thread.updatedAt ?? null,
-                      },
-                  ],
-        );
+        return {
+            chats: chats.flatMap((thread) =>
+                thread === null
+                    ? []
+                    : [
+                          {
+                              id: thread._id as string,
+                              runsOnComputer: thread.runner === "host",
+                              title: clip(thread.title?.trim() || "Untitled", CHAT_TITLE_MAX_CHARS),
+                              updatedAt: thread.updatedAt ?? null,
+                          },
+                      ],
+            ),
+            nextCursor: page.isDone ? null : (page.continueCursor ?? null),
+        };
     });
 
 const vReadMessage = v.object({ at: v.number(), role: v.union(v.literal("assistant"), v.literal("user")), text: v.string() });
@@ -142,8 +159,11 @@ export const readChatForAgent = internalQuery
             const role = (row.message as { role?: string } | undefined)?.role;
             const text = row.text?.trim();
 
-            // Only saved rows: a reply still being written or one that failed is not what was said.
-            if ((role !== "user" && role !== "assistant") || !text || row.status !== "success") {
+            // Only saved rows, and only the owner's: a reply still being written or one that failed is not what was said, and a row
+            // someone else wrote while the chat was shared (or one masked with another's terms) is theirs.
+            const othersRow = (row.userId !== undefined && row.userId !== args.userId) || (row.maskOwner !== undefined && row.maskOwner !== args.userId);
+
+            if ((role !== "user" && role !== "assistant") || !text || row.status !== "success" || othersRow) {
                 continue;
             }
 

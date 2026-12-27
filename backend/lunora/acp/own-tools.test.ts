@@ -73,6 +73,7 @@ const MODULES = {
     auth_functions: await import("../auth/functions"),
     auth_organization_policy: await import("../auth/organization-policy"),
     bots_functions: await import("../bots/functions"),
+    chat_sensitive_terms_store: await import("../chat/sensitive-terms-store"),
     chat_tool_permissions: await import("../chat/tool-permissions"),
     connectors_store: await import("../connectors/store"),
     projects_tool_choice: await import("../projects/tool-choice"),
@@ -107,7 +108,7 @@ const turnOn = async (allowed = true, userId = state.owner) =>
 const chat = async (fields: Row): Promise<string> =>
     await run(async (ctx) => await ctx.db.insert("threads", { status: "active", title: "A chat", updatedAt: 1, userId: state.owner, ...fields }));
 
-const say = async (threadId: string, order: number, role: "assistant" | "user", text: string, userId = state.owner) =>
+const say = async (threadId: string, order: number, role: "assistant" | "user", text: string, userId = state.owner, extra: Row = {}) =>
     await run(
         async (ctx) =>
             await ctx.db.insert("messages", {
@@ -119,6 +120,7 @@ const say = async (threadId: string, order: number, role: "assistant" | "user", 
                 threadId,
                 tool: false,
                 userId,
+                ...extra,
             }),
     );
 
@@ -189,15 +191,40 @@ describe("the switch", () => {
         await expect(post(device, { request: "servers" })).resolves.toMatchObject({ json: { servers: [{ id: "neore" }, { id: "server:Tracker" }] } });
     });
 
-    it("leaves out and refuses a tool the person set to Off", async () => {
+    it("leaves out and refuses both chat tools when the person set List Chats to Off, also for a session not saved yet", async () => {
         const { device } = await ready();
 
-        await run(async (ctx) => await ctx.db.insert("aiUserPreferences", { toolPermissions: { "builtin:readChat": "off" }, userId: state.owner }));
+        await run(async (ctx) => await ctx.db.insert("aiUserPreferences", { toolPermissions: { "builtin:listChats": "off" }, userId: state.owner }));
 
         const listed = await post(device, { request: "tools", server: "neore" });
+        const unsaved = await post(device, { request: "tools", server: "neore" }, "typed-here");
 
-        expect(listed.json.tools.map((tool: Row) => tool.name)).not.toContain("read_chat");
+        for (const answer of [listed, unsaved]) {
+            expect(answer.json.tools.map((tool: Row) => tool.name)).toEqual(["read_pull_request", "read_failing_checks"]);
+        }
+
         await expect(call(device, "read_chat", { chatId: "x" })).resolves.toEqual({ json: { outcome: "refused" }, status: 200 });
+        await expect(call(device, "list_chats")).resolves.toEqual({ json: { outcome: "refused" }, status: 200 });
+    });
+
+    it("asks when the person set a tool to Ask, and runs it only with the fingerprint they were asked with, whatever the chat's mode", async () => {
+        const { device, threadId } = await ready();
+
+        await run(async (ctx) => {
+            await ctx.db.insert("aiUserPreferences", { toolPermissions: { "builtin:readPullRequest": "ask" }, userId: state.owner });
+            await ctx.db.patch("threads", threadId, { permissionMode: "full" });
+        });
+
+        const asked = await call(device, "read_pull_request", { number: 7, repository: "acme/site" });
+
+        expect(asked.json).toMatchObject({ outcome: "ask", server: "Neore", title: "Read pull request" });
+        await expect(call(device, "read_pull_request", { number: 7, repository: "acme/site" }, { approved: "made-up" })).resolves.toMatchObject({
+            json: { outcome: "ask" },
+        });
+
+        const approved = await call(device, "read_pull_request", { number: 7, repository: "acme/site" }, { approved: asked.json.fingerprint });
+
+        expect(approved.json.result).toMatchObject({ structuredContent: { status: "not_linked" } });
     });
 });
 
@@ -253,6 +280,60 @@ describe("which chats an agent reads", () => {
             expect(refused.json.result).toMatchObject({ isError: true, structuredContent: { status: "not_found" } });
             expect(JSON.stringify(refused)).not.toContain("words");
         }
+    });
+
+    it("returns only the owner's rows of a chat that was shared once", async () => {
+        const { device } = await ready();
+        const once = await chat({ title: "Once shared" });
+
+        await say(once, 0, "user", "My question");
+        await say(once, 1, "user", "A teammate's words", state.other);
+        await say(once, 2, "assistant", "A reply stored with the teammate's terms", state.owner, { maskOwner: state.other });
+        await say(once, 3, "assistant", "My answer");
+
+        const read = output(await call(device, "read_chat", { chatId: once }));
+
+        expect((read.messages as Row[]).map((message) => message.text)).toEqual(["My question", "My answer"]);
+    });
+
+    it("reads nothing from a worker's chat or from an agent's chat that is shared", async () => {
+        const { device, threadId } = await ready();
+        const mine = await chat({ title: "Mine" });
+
+        await say(mine, 0, "user", "private words");
+
+        for (const patch of [{ tags: ["worker"] }, { orgSharedWith: state.orgId, tags: [] }]) {
+            await run(async (ctx) => await ctx.db.patch("threads", threadId, patch));
+
+            const listed = await call(device, "list_chats");
+            const read = await call(device, "read_chat", { chatId: mine });
+
+            expect(JSON.stringify([listed, read])).not.toContain("private words");
+            expect(JSON.stringify(listed)).not.toContain(mine);
+        }
+    });
+
+    it("masks the person's sensitive terms in titles and messages", async () => {
+        const { device } = await ready();
+        const mine = await chat({ title: "Project Bluebird plan" });
+
+        await say(mine, 0, "user", "Ship Bluebird on Friday");
+        const { setSensitiveTerms } = await import("../chat/sensitive-terms-store");
+
+        await as(state.owner).mutation(setSensitiveTerms as never, { terms: ["Bluebird"] } as never);
+
+        const answers = JSON.stringify([await call(device, "list_chats"), await call(device, "read_chat", { chatId: mine })]);
+
+        expect(answers).not.toContain("Bluebird");
+        expect(answers).toContain("Ship ");
+    });
+
+    it("refuses a cursor that no earlier call gave", async () => {
+        const { device } = await ready();
+
+        const refused = await call(device, "list_chats", { cursor: "not-a-cursor" });
+
+        expect(refused.json.result).toMatchObject({ isError: true, structuredContent: { status: "bad_input" } });
     });
 
     it("keeps to the computer's projects", async () => {
@@ -363,6 +444,18 @@ describe("who may ask", () => {
         await call(device, "list_chats", {}, { nonce: "same" });
 
         await expect(call(device, "list_chats", {}, { nonce: "same" })).resolves.toEqual({ json: { error: "replayed" }, status: 403 });
+    });
+
+    it("stops for an ended session", async () => {
+        const { device } = await ready();
+
+        await run(async (ctx) => {
+            const session = await ctx.db.acpSessions.findFirst({ where: { hostSessionId: "s1" } });
+
+            await ctx.db.patch("acpSessions", session._id, { status: "ended" });
+        });
+
+        await expect(call(device, "list_chats")).resolves.toMatchObject({ json: { error: "ended" }, status: 403 });
     });
 
     it("stops for a locked chat", async () => {
