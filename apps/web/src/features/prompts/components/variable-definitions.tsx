@@ -8,7 +8,7 @@ import { Input } from "@neore/ui/components/input";
 import { Label } from "@neore/ui/components/label";
 import { Switch } from "@neore/ui/components/switch";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@neore/ui/components/tooltip";
-import { Braces, HelpCircle, Trash2 } from "lucide-react";
+import { BracketsCurlyIcon, QuestionIcon, TrashIcon } from "@phosphor-icons/react";
 import { useCallback } from "react";
 
 import { useAuthSession } from "@/features/auth/hooks/use-auth-session";
@@ -50,7 +50,7 @@ const VariableDefinitions = ({ onChange, variables }: VariableDefinitionsProps) 
     if (variables.length === 0) {
         return (
             <div className="text-muted-foreground flex items-center gap-2 rounded-lg border border-dashed p-4 text-sm">
-                <Braces className="size-4" />
+                <BracketsCurlyIcon className="size-4" />
                 <span>{t`No variables detected. Use ${VARIABLE_PLACEHOLDER} syntax to add dynamic content.`}</span>
             </div>
         );
@@ -65,12 +65,12 @@ const VariableDefinitions = ({ onChange, variables }: VariableDefinitionsProps) 
             )}
             <div className="flex items-center justify-between">
                 <Label className="flex items-center gap-2">
-                    <Braces className="size-4" />
+                    <BracketsCurlyIcon className="size-4" />
                     {t`Variables`}
                     <Badge variant="secondary">{variables.length}</Badge>
                 </Label>
                 <Tooltip>
-                    <TooltipTrigger render={<HelpCircle className="text-muted-foreground size-4" />} />
+                    <TooltipTrigger render={<QuestionIcon className="text-muted-foreground size-4" />} />
                     <TooltipContent className="max-w-xs">
                         {t`Define default values and descriptions for variables used in your prompt. These help others understand what values to provide.`}
                     </TooltipContent>
@@ -100,7 +100,7 @@ const VariableDefinitions = ({ onChange, variables }: VariableDefinitionsProps) 
                                     type="button"
                                     variant="ghost"
                                 >
-                                    <Trash2 aria-hidden="true" className="size-4" />
+                                    <TrashIcon aria-hidden="true" className="size-4" />
                                 </Button>
                             </div>
                         </div>

@@ -9,9 +9,9 @@ import { Checkbox } from "@neore/ui/components/checkbox";
 import ConfirmDialog from "@neore/ui/components/confirm-dialog";
 import { Input } from "@neore/ui/components/input";
 import { Label } from "@neore/ui/components/label";
+import { KeyIcon, PencilSimpleIcon, TrashIcon } from "@phosphor-icons/react";
 import type { FetchQueryOptions, Mutation, QueryClient } from "@tanstack/react-query";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { KeyRound, Pencil, Trash2 } from "lucide-react";
 import type { FormEvent } from "react";
 import { useEffect, useId, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -501,7 +501,7 @@ const SiteLoginsForm = ({ userId }: { userId: string }) => {
 
                         return (
                             <li className="flex items-center gap-3 px-4 py-3" key={login.id}>
-                                <KeyRound aria-hidden="true" className="text-muted-foreground size-4 shrink-0" />
+                                <KeyIcon aria-hidden="true" className="text-muted-foreground size-4 shrink-0" />
                                 <div className="min-w-0 flex-1">
                                     <p className="truncate text-sm font-medium">{login.label ? `${login.label} · ${login.site}` : login.site}</p>
                                     <p className="text-muted-foreground truncate text-xs">
@@ -519,7 +519,7 @@ const SiteLoginsForm = ({ userId }: { userId: string }) => {
                                             size="icon"
                                             variant="ghost"
                                         >
-                                            <Pencil aria-hidden="true" className="size-4" />
+                                            <PencilSimpleIcon aria-hidden="true" className="size-4" />
                                         </Button>
                                         <Button
                                             aria-label={t`Delete login for ${login.site}`}
@@ -527,7 +527,7 @@ const SiteLoginsForm = ({ userId }: { userId: string }) => {
                                             size="icon"
                                             variant="ghost"
                                         >
-                                            <Trash2 aria-hidden="true" className="size-4" />
+                                            <TrashIcon aria-hidden="true" className="size-4" />
                                         </Button>
                                     </>
                                 )}

@@ -22,7 +22,7 @@ import type { MessageDescriptor } from "@lingui/core";
 import { msg } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
 import SpreadsheetThumbnail from "@neore/ui/components/spreadsheet/spreadsheet-thumbnail";
-import { CodeIcon, ExternalLinkIcon, FileTextIcon, ImageIcon, PaletteIcon, TableIcon } from "lucide-react";
+import { ArrowSquareOutIcon, CodeIcon, FileTextIcon, ImageIcon, PaletteIcon, TableIcon } from "@phosphor-icons/react";
 import type { FC } from "react";
 import { memo, useCallback } from "react";
 
@@ -105,7 +105,7 @@ const DocumentArtifact: FC<DocumentArtifactProps> = memo(
                             {version}
                         </div>
                     </div>
-                    <ExternalLinkIcon
+                    <ArrowSquareOutIcon
                         aria-hidden="true"
                         className="text-muted-foreground size-4 shrink-0 opacity-0 transition-opacity group-hover:opacity-100"
                     />

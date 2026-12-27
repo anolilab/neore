@@ -2,10 +2,10 @@
 
 import { Combobox as ComboboxPrimitive } from "@base-ui/react/combobox";
 import { useLingui } from "@lingui/react/macro";
+import { CaretUpDownIcon, XIcon } from "@phosphor-icons/react";
 import { Input } from "@ui/components/input";
 import { ScrollArea } from "@ui/components/scroll-area";
 import cn from "@ui/utils/cn";
-import { ChevronsUpDownIcon, XIcon } from "lucide-react";
 import * as React from "react";
 
 const ComboboxContext = React.createContext<{
@@ -101,7 +101,7 @@ const ComboboxInput = ({
                         sizeValue === "sm" ? "end-0" : "end-0.5",
                     )}
                 >
-                    <ChevronsUpDownIcon />
+                    <CaretUpDownIcon />
                 </ComboboxTrigger>
             )}
             {showClear && (

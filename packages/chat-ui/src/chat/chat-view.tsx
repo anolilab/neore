@@ -1,6 +1,6 @@
 import { useLingui } from "@lingui/react/macro";
 import type { GatewayModel } from "@neore/ai/models";
-import { ArrowLeft, SquarePen } from "lucide-react";
+import { ArrowLeftIcon, NotePencilIcon } from "@phosphor-icons/react";
 import type { FC, ReactNode } from "react";
 import { useMemo } from "react";
 
@@ -127,7 +127,7 @@ const ChatView = ({
                             onClick={onBack}
                             type="button"
                         >
-                            <ArrowLeft aria-hidden="true" className="size-4" />
+                            <ArrowLeftIcon aria-hidden="true" className="size-4" />
                         </button>
                     )}
 
@@ -148,7 +148,7 @@ const ChatView = ({
                             onClick={onNewChat}
                             type="button"
                         >
-                            <SquarePen aria-hidden="true" className="size-4" />
+                            <NotePencilIcon aria-hidden="true" className="size-4" />
                         </button>
                     )}
                 </header>

@@ -20,25 +20,25 @@ import { Button } from "@neore/ui/components/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@neore/ui/components/dropdown-menu";
 import cn from "@neore/ui/utils/cn";
 import { formatNumber } from "@neore/ui/utils/locale-format";
-import { useMutation } from "@tanstack/react-query";
 import {
+    ArrowsClockwiseIcon,
+    CaretDownIcon,
     CheckIcon,
-    ChevronDownIcon,
     CopyIcon,
-    DownloadIcon,
+    DownloadSimpleIcon,
     FileTextIcon,
-    Gauge,
-    GitBranch,
-    HardDrive,
-    Hash,
+    GaugeIcon,
+    GitBranchIcon,
+    HardDriveIcon,
+    HashIcon,
     ImageIcon,
-    MicIcon,
-    PencilIcon,
-    PinIcon,
-    RefreshCwIcon,
-    Timer,
-    VideoIcon,
-} from "lucide-react";
+    MicrophoneIcon,
+    PencilSimpleIcon,
+    PushPinIcon,
+    TimerIcon,
+    VideoCameraIcon,
+} from "@phosphor-icons/react";
+import { useMutation } from "@tanstack/react-query";
 import type { FC, ReactNode } from "react";
 import { memo, useCallback, useState } from "react";
 import { toast } from "sonner";
@@ -119,25 +119,25 @@ const MessageStatsBar: FC<{ cost: UIMessage["cost"]; isLinked: boolean; isLocal:
         <div className="text-muted-foreground flex items-center gap-3 text-xs">
             {tokPerSec !== null && (
                 <span className="flex items-center gap-1">
-                    <Gauge aria-hidden="true" className="size-3 shrink-0" />
+                    <GaugeIcon aria-hidden="true" className="size-3 shrink-0" />
                     {formatTokPerSec(tokPerSec)}
                 </span>
             )}
             {completionTokens > 0 && (
                 <span className="flex items-center gap-1">
-                    <Hash aria-hidden="true" className="size-3 shrink-0" />
+                    <HashIcon aria-hidden="true" className="size-3 shrink-0" />
                     {formatNumber(completionTokens, i18n.locale)} tok
                 </span>
             )}
             {ttftMs !== undefined && (
                 <span className="flex items-center gap-1">
-                    <Timer aria-hidden="true" className="size-3 shrink-0" />
+                    <TimerIcon aria-hidden="true" className="size-3 shrink-0" />
                     {formatDuration(ttftMs)}
                 </span>
             )}
             {isLocal && (
                 <span className="flex items-center gap-1">
-                    <HardDrive aria-hidden="true" className="size-3 shrink-0" />
+                    <HardDriveIcon aria-hidden="true" className="size-3 shrink-0" />
                     {isLinked ? t`Local, linked server` : t`Local`}
                 </span>
             )}
@@ -371,7 +371,7 @@ const DefaultActionBar: FC<ActionBarProps> = memo(({ isCopied, isHovered, isStre
                         <DropdownMenuTrigger
                             render={
                                 <Button aria-label={t`More copy options`} size="icon-sm" type="button" variant="ghost">
-                                    <ChevronDownIcon aria-hidden="true" className="size-3.5" />
+                                    <CaretDownIcon aria-hidden="true" className="size-3.5" />
                                 </Button>
                             }
                         />
@@ -381,7 +381,7 @@ const DefaultActionBar: FC<ActionBarProps> = memo(({ isCopied, isHovered, isStre
                                 {t`Copy as plain text`}
                             </DropdownMenuItem>
                             <DropdownMenuItem onClick={() => saveBlob(new Blob([messageText], { type: "text/markdown" }), "message.md")}>
-                                <DownloadIcon aria-hidden="true" className="size-4" />
+                                <DownloadSimpleIcon aria-hidden="true" className="size-4" />
                                 {t`Download as Markdown`}
                             </DropdownMenuItem>
                         </DropdownMenuContent>
@@ -390,19 +390,19 @@ const DefaultActionBar: FC<ActionBarProps> = memo(({ isCopied, isHovered, isStre
 
                 {(isAssistant || isUser) && isTextModel && canPin && (
                     <MessageAction onClick={handlePin} tooltip={t`Pin message`}>
-                        <PinIcon className="size-4" />
+                        <PushPinIcon className="size-4" />
                     </MessageAction>
                 )}
 
                 {isAssistant && onReload && (
                     <MessageAction onClick={onReload} tooltip={t`Regenerate`}>
-                        <RefreshCwIcon className="size-4" />
+                        <ArrowsClockwiseIcon className="size-4" />
                     </MessageAction>
                 )}
 
                 {onEdit && (isUser || isValidThreadId(threadId)) && (
                     <MessageAction onClick={onEdit} tooltip={t`Edit`}>
-                        <PencilIcon className="size-4" />
+                        <PencilSimpleIcon className="size-4" />
                     </MessageAction>
                 )}
 
@@ -416,7 +416,7 @@ const DefaultActionBar: FC<ActionBarProps> = memo(({ isCopied, isHovered, isStre
 
                 {isAssistant && isValidThreadId(threadId) && (
                     <MessageAction onClick={handleForkBranch} tooltip={t`Fork conversation`}>
-                        <GitBranch className="size-4" />
+                        <GitBranchIcon className="size-4" />
                     </MessageAction>
                 )}
 
@@ -440,7 +440,7 @@ const DefaultActionBar: FC<ActionBarProps> = memo(({ isCopied, isHovered, isStre
 
                 {isAssistant && hasCopyableContent && videoModel && (
                     <GenerationModelMenu
-                        icon={<VideoIcon className="size-4" />}
+                        icon={<VideoCameraIcon className="size-4" />}
                         messageText={messageText}
                         mode="video"
                         threadId={threadId}
@@ -450,7 +450,7 @@ const DefaultActionBar: FC<ActionBarProps> = memo(({ isCopied, isHovered, isStre
 
                 {isAssistant && hasCopyableContent && voiceModel && (
                     <GenerationModelMenu
-                        icon={<MicIcon className="size-4" />}
+                        icon={<MicrophoneIcon className="size-4" />}
                         messageText={messageText}
                         mode="speech-to-text"
                         threadId={threadId}
@@ -566,7 +566,7 @@ const MessageItem: FC<MessageItemProps> = memo(
                 {/* A failed last local reply can be asked again: the same prompt, saved as a sibling reply. A gateway failure keeps its own Retry. */}
                 {message.role === "assistant" && message.status === "failed" && isLast && message.localReply === true && (
                     <Button className="mb-2 min-h-11 gap-1.5" onClick={handleReload} size="default" variant="outline">
-                        <RefreshCwIcon aria-hidden="true" className="size-4" />
+                        <ArrowsClockwiseIcon aria-hidden="true" className="size-4" />
                         <Trans>Continue</Trans>
                     </Button>
                 )}

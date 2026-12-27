@@ -1,9 +1,9 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import type { Id } from "@neore/backend/dataModel";
 import { Button } from "@neore/ui/components/button";
+import { WarningIcon } from "@phosphor-icons/react";
 import { useMutation } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { TriangleAlert } from "lucide-react";
 import type { FC, MouseEvent } from "react";
 import { useEffect, useId, useState } from "react";
 
@@ -132,7 +132,7 @@ const DeviceLoadWarnings: FC<{ device: { _id: string; lastSeenAt?: number; load?
 
                 return (
                     <div className="flex items-center gap-2 text-sm" key={warning}>
-                        <TriangleAlert aria-hidden="true" className="size-4 shrink-0" />
+                        <WarningIcon aria-hidden="true" className="size-4 shrink-0" />
                         <p className="min-w-0 flex-1" id={id}>
                             {text[warning]}
                             {warning !== "lowDisk" && agent !== undefined && (

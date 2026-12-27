@@ -1,5 +1,5 @@
+import { FileTextIcon } from "@phosphor-icons/react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { FileTextIcon } from "lucide-react";
 
 import { Button } from "./button";
 import { Item, ItemActions, ItemContent, ItemDescription, ItemFooter, ItemGroup, ItemHeader, ItemMedia, ItemTitle } from "./item";

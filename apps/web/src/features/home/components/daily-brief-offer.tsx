@@ -2,8 +2,8 @@
 
 import { useLingui } from "@lingui/react/macro";
 import { Button } from "@neore/ui/components/button";
+import { SunHorizonIcon } from "@phosphor-icons/react";
 import { useMutation } from "@tanstack/react-query";
-import { Sunrise } from "lucide-react";
 import type { FC } from "react";
 import { useEffect, useId, useRef } from "react";
 
@@ -92,7 +92,7 @@ const DailyBriefOffer: FC<{ offered: boolean }> = ({ offered }) => {
     return (
         <section aria-labelledby={headingId} className="surface-raised flex flex-col gap-3 rounded-xl p-4">
             <h2 className="flex items-center gap-2 text-[15px] font-semibold" id={headingId}>
-                <Sunrise aria-hidden="true" className="size-4" />
+                <SunHorizonIcon aria-hidden="true" className="size-4" />
                 {t`Daily Brief`}
             </h2>
             <div role="status">

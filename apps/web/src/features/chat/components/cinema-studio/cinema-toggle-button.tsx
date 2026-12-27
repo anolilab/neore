@@ -6,7 +6,7 @@ import { CAMERA_OPTIONS, LENS_OPTIONS } from "@neore/ai/constants/cinema";
 import type { CinemaSettings } from "@neore/ai/types/cinema";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@neore/ui/components/tooltip";
 import cn from "@neore/ui/utils/cn";
-import { ChevronDown } from "lucide-react";
+import { CaretDownIcon } from "@phosphor-icons/react";
 import { motion } from "motion/react";
 import type { FC } from "react";
 import { use } from "react";
@@ -154,12 +154,11 @@ const CinemaToggleButton: FC<CinemaToggleButtonProps> = ({ compact, disabled, va
                         {hasSettings && <span className="bg-primary h-1.5 w-1.5 shrink-0 rounded-full" />}
 
                         {/* Chevron */}
-                        <ChevronDown
+                        <CaretDownIcon
                             className={cn(
                                 "text-muted-foreground h-3 w-3 shrink-0 transition-all duration-300",
                                 cinemaPanelOpen && "text-foreground rotate-180",
                             )}
-                            strokeWidth={2}
                         />
                     </motion.button>
                 }

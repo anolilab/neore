@@ -3,7 +3,7 @@
 import { useLingui } from "@lingui/react/macro";
 import { Badge } from "@neore/ui/components/badge";
 import cn from "@neore/ui/utils/cn";
-import { UserX } from "lucide-react";
+import { UserMinusIcon } from "@phosphor-icons/react";
 
 import useIsAnonymous from "../../hooks/use-is-anonymous";
 
@@ -30,7 +30,7 @@ const AnonymousUserIndicator = ({ className, classNames, showIcon = true, size =
 
     return (
         <Badge className={cn(size === "sm" ? "px-1 py-0.5 text-xs" : "text-xs", className, classNames?.base)} variant={variant}>
-            {showIcon && <UserX className={cn(size === "sm" ? "mr-0.5 h-2.5 w-2.5" : "mr-1 h-3 w-3", classNames?.icon)} />}
+            {showIcon && <UserMinusIcon className={cn(size === "sm" ? "mr-0.5 h-2.5 w-2.5" : "mr-1 h-3 w-3", classNames?.icon)} />}
             <span className={classNames?.text}>{t`Guest`}</span>
         </Badge>
     );

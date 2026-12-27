@@ -6,8 +6,8 @@ import { Badge } from "@neore/ui/components/badge";
 import { Button } from "@neore/ui/components/button";
 import { Input } from "@neore/ui/components/input";
 import { Label } from "@neore/ui/components/label";
+import { GitBranchIcon, PlusIcon, TrashIcon } from "@phosphor-icons/react";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { GitBranch, Plus, Trash2 } from "lucide-react";
 import type { FC, KeyboardEvent } from "react";
 import { useEffect, useId, useRef, useState } from "react";
 
@@ -328,7 +328,7 @@ const ProjectRepositories: FC<{ projectId: string }> = ({ projectId }) => {
                                 ) : (
                                     repo.defaultBranch && (
                                         <span className="text-muted-foreground flex items-center gap-1 text-xs">
-                                            <GitBranch aria-hidden="true" className="size-3" />
+                                            <GitBranchIcon aria-hidden="true" className="size-3" />
                                             <span className="sr-only">{t`Default branch:`}</span>
                                             {repo.defaultBranch}
                                         </span>
@@ -360,7 +360,7 @@ const ProjectRepositories: FC<{ projectId: string }> = ({ projectId }) => {
                                         type="button"
                                         variant="ghost"
                                     >
-                                        <Trash2 aria-hidden="true" className="size-4" />
+                                        <TrashIcon aria-hidden="true" className="size-4" />
                                     </Button>
                                 )}
                             </li>
@@ -416,7 +416,7 @@ const ProjectRepositories: FC<{ projectId: string }> = ({ projectId }) => {
                         type="button"
                         variant="outline"
                     >
-                        <Plus aria-hidden="true" className="mr-1.5 size-3.5" />
+                        <PlusIcon aria-hidden="true" className="mr-1.5 size-3.5" />
                         {t`Add`}
                     </Button>
                 </div>

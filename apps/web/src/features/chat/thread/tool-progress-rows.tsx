@@ -12,7 +12,7 @@ import { useLingui } from "@lingui/react/macro";
 import type { ToolProgressEntry, ToolProgressState } from "@neore/chat-ui/utils/tool-progress";
 import { progressFraction } from "@neore/chat-ui/utils/tool-progress";
 import { Progress, ProgressIndicator, ProgressTrack } from "@neore/ui/components/progress";
-import { Loader2 } from "lucide-react";
+import { CircleNotchIcon } from "@phosphor-icons/react";
 import type { FC } from "react";
 import { memo, useEffect, useRef, useState } from "react";
 
@@ -64,7 +64,7 @@ const ToolCallPhaseRow: FC<{ entry: ToolProgressEntry }> = memo(({ entry }) => {
     return (
         <div className="surface-raised mb-4 rounded-xl p-3" data-phase={phase} data-testid="tool-call-phase-row">
             <div className="flex items-center gap-2 text-sm font-medium text-gray-800 dark:text-gray-200">
-                <Loader2 aria-hidden="true" className="size-4 shrink-0 animate-spin motion-reduce:animate-none" />
+                <CircleNotchIcon aria-hidden="true" className="size-4 shrink-0 animate-spin motion-reduce:animate-none" />
                 <span className="font-mono">{toolName}</span>
                 {serverName !== "" && <span className={SERVER_BADGE_CLASS}>{serverName}</span>}
                 <span className="text-muted-foreground ms-auto shrink-0 text-xs font-normal tabular-nums">{detail}</span>
@@ -88,7 +88,7 @@ const ToolProgressRow: FC<{ entry: ToolProgressEntry }> = memo(({ entry }) => {
     return (
         <div className="surface-raised mb-4 rounded-xl" data-testid="tool-progress-row">
             <div className="flex items-center gap-2 p-3 pb-2 text-sm font-medium text-gray-800 dark:text-gray-200">
-                <Loader2 aria-hidden="true" className="size-4 shrink-0 animate-spin motion-reduce:animate-none" />
+                <CircleNotchIcon aria-hidden="true" className="size-4 shrink-0 animate-spin motion-reduce:animate-none" />
                 <span className="font-mono">{toolName}</span>
                 {serverName !== "" && <span className={SERVER_BADGE_CLASS}>{serverName}</span>}
             </div>

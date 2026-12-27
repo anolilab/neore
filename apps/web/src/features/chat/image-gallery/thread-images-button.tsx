@@ -8,7 +8,7 @@
 import { useLingui } from "@lingui/react/macro";
 import { Button } from "@neore/ui/components/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@neore/ui/components/tooltip";
-import { ImagesIcon } from "lucide-react";
+import { ImagesIcon } from "@phosphor-icons/react";
 import type { FC } from "react";
 
 import { useOverflowReturnTarget } from "@/features/layout/components/mobile-header-actions";

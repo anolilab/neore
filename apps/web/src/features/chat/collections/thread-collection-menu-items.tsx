@@ -1,6 +1,6 @@
 import { useLingui } from "@lingui/react/macro";
 import { DropdownMenuItem, DropdownMenuSeparator } from "@neore/ui/components/responsive-dropdown-menu";
-import { FolderMinus, FolderPlus } from "lucide-react";
+import { FolderMinusIcon, FolderPlusIcon } from "@phosphor-icons/react";
 import type { FC } from "react";
 
 import { showError } from "@/lib/toast";
@@ -40,14 +40,14 @@ const ThreadCollectionMenuItems: FC<ThreadCollectionMenuItemsProps> = ({ collect
                     </DropdownMenuItem>
                 ))}
             <DropdownMenuItem onClick={() => open({ addThreadIds: [threadId], kind: "create" })}>
-                <FolderPlus aria-hidden="true" />
+                <FolderPlusIcon aria-hidden="true" />
                 {t`New collection…`}
             </DropdownMenuItem>
             {collectionId !== undefined && (
                 <>
                     <DropdownMenuSeparator />
                     <DropdownMenuItem onClick={() => file(null)}>
-                        <FolderMinus aria-hidden="true" />
+                        <FolderMinusIcon aria-hidden="true" />
                         {t`Remove from collection`}
                     </DropdownMenuItem>
                 </>

@@ -6,8 +6,8 @@ import { getVisibleUserText } from "@neore/chat-ui/utils/page-context";
 import { Button } from "@neore/ui/components/button";
 import { chatMarkdownComponents } from "@neore/ui/components/chat-markdown-components";
 import useStreamdownPlugins from "@neore/ui/hooks/use-streamdown-plugins";
+import { ArrowCounterClockwiseIcon, CaretDownIcon, CaretRightIcon, CircleNotchIcon, TranslateIcon, XIcon } from "@phosphor-icons/react";
 import { useQuery } from "@tanstack/react-query";
-import { ChevronDownIcon, ChevronRightIcon, LanguagesIcon, Loader2Icon, RotateCcwIcon, XIcon } from "lucide-react";
 import type { FC, ReactNode } from "react";
 import { useId, useMemo } from "react";
 import { Streamdown } from "streamdown";
@@ -92,7 +92,7 @@ const TranslationPanel: FC<{ entry: TranslationEntry; messageId: string; text: s
             <div className="flex items-center gap-2" role="alert">
                 <span className="text-destructive text-xs">{errorTexts[translationErrorKind(error)]}</span>
                 <Button className="h-6 gap-1 px-2 text-xs" onClick={handleRetry} size="sm" type="button" variant="ghost">
-                    <RotateCcwIcon aria-hidden="true" className="size-3" />
+                    <ArrowCounterClockwiseIcon aria-hidden="true" className="size-3" />
                     {t`Retry`}
                 </Button>
             </div>
@@ -115,12 +115,8 @@ const TranslationPanel: FC<{ entry: TranslationEntry; messageId: string; text: s
                     onClick={() => toggleCollapsed(messageId)}
                     type="button"
                 >
-                    {entry.collapsed ? (
-                        <ChevronRightIcon aria-hidden="true" className="size-3.5" />
-                    ) : (
-                        <ChevronDownIcon aria-hidden="true" className="size-3.5" />
-                    )}
-                    <LanguagesIcon aria-hidden="true" className="size-3.5" />
+                    {entry.collapsed ? <CaretRightIcon aria-hidden="true" className="size-3.5" /> : <CaretDownIcon aria-hidden="true" className="size-3.5" />}
+                    <TranslateIcon aria-hidden="true" className="size-3.5" />
                     {t`Translation`}
                 </button>
                 <label className="sr-only" htmlFor={selectId}>{t`Target language`}</label>
@@ -136,7 +132,7 @@ const TranslationPanel: FC<{ entry: TranslationEntry; messageId: string; text: s
                         </option>
                     ))}
                 </select>
-                {isFetching && <Loader2Icon aria-hidden="true" className="text-muted-foreground size-3.5 animate-spin" />}
+                {isFetching && <CircleNotchIcon aria-hidden="true" className="text-muted-foreground size-3.5 animate-spin" />}
                 <div className="grow" />
                 <Button aria-label={t`Close translation`} className="size-6" onClick={() => close(messageId)} size="icon-sm" type="button" variant="ghost">
                     <XIcon aria-hidden="true" className="size-3.5" />

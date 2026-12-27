@@ -2,8 +2,8 @@ import { useLingui } from "@lingui/react/macro";
 import type { Id } from "@neore/backend/dataModel";
 import cn from "@neore/ui/utils/cn";
 import { getPlatformModifierForEvents } from "@neore/ui/utils/keyboard-shortcuts";
+import { LockIcon } from "@phosphor-icons/react";
 import { skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Lock } from "lucide-react";
 import type { FC } from "react";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 
@@ -264,7 +264,7 @@ const RecentChatSwitcher: FC = () => {
                                 data-chosen={index === switcher.index ? "" : undefined}
                                 key={chat.threadId}
                             >
-                                {chat.isLocked && <Lock className="size-3.5 shrink-0" />}
+                                {chat.isLocked && <LockIcon className="size-3.5 shrink-0" />}
                                 <span className="truncate">{nameOf(chat)}</span>
                             </div>
                         ))}

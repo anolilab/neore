@@ -21,7 +21,7 @@ import { useLingui } from "@lingui/react/macro";
 import type { AppRendererProps } from "@mcp-ui/client";
 import { AppRenderer } from "@mcp-ui/client";
 import ConfirmDialog from "@neore/ui/components/confirm-dialog";
-import { AlertCircle } from "lucide-react";
+import { WarningCircleIcon } from "@phosphor-icons/react";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import type { ToolPart } from "../types/message";
@@ -189,7 +189,7 @@ const McpAppView = memo<McpAppViewProps>(({ framePath, frameSource, lunoraSiteUr
     if (isError) {
         return (
             <div className="bg-destructive/10 text-destructive flex items-center gap-2 rounded-md p-3 text-sm">
-                <AlertCircle aria-hidden="true" className="size-4 shrink-0" />
+                <WarningCircleIcon aria-hidden="true" className="size-4 shrink-0" />
                 <span>{part.errorText ?? t`Tool call failed`}</span>
             </div>
         );
@@ -198,7 +198,7 @@ const McpAppView = memo<McpAppViewProps>(({ framePath, frameSource, lunoraSiteUr
     if (isClosed || hasFailed) {
         return (
             <div className="surface-hairline mt-2 flex items-center gap-2 rounded-xl p-3 text-sm" role="status">
-                <AlertCircle aria-hidden="true" className="size-4 shrink-0" />
+                <WarningCircleIcon aria-hidden="true" className="size-4 shrink-0" />
                 <span>{isClosed ? t`This app tried to load another page, so it was closed.` : t`This app could not be loaded.`}</span>
             </div>
         );

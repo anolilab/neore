@@ -6,7 +6,7 @@ import { DialogAction } from "@neore/ui/components/dialog-action";
 import { Input } from "@neore/ui/components/input";
 import { Label } from "@neore/ui/components/label";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogPanel, DialogTitle } from "@neore/ui/components/responsive-dialog";
-import { GitBranch } from "lucide-react";
+import { GitBranchIcon } from "@phosphor-icons/react";
 import type { FC } from "react";
 import { useState } from "react";
 
@@ -68,7 +68,7 @@ const ForkBranchDialog: FC<ForkBranchDialogProps> = ({ onCancel, onCreate, open 
             <DialogContent className="max-w-md">
                 <DialogHeader>
                     <DialogTitle className="flex items-center gap-2">
-                        <GitBranch className="size-5" />
+                        <GitBranchIcon className="size-5" />
                         {t`Fork Conversation`}
                     </DialogTitle>
                     <DialogDescription>{t`Create a new branch from this message. Give it a name to help you identify it later.`}</DialogDescription>

@@ -14,6 +14,7 @@ import { authMutation, authQuery, rateLimit } from "../lib/crpc";
 import { checkRateLimit } from "../lib/rate-limiter";
 import { MAX_LENGTH } from "../lib/validators";
 import { MAX_CODING_AGENT_SERVERS } from "./lib/connected-servers";
+import { NEORE_TOOLS_KEY } from "./lib/own-tools-key";
 import { judgeOpenSession } from "./lib/open-session";
 import { hostOrganizationRefusalCode } from "./lib/organization-cap";
 
@@ -48,7 +49,7 @@ export const setCodingAgentServer = authMutation
         }
 
         // Never echo the key back: it holds a server's address.
-        if (!isServerChoiceKey(serverKey)) {
+        if (!isServerChoiceKey(serverKey) && serverKey !== NEORE_TOOLS_KEY) {
             throw new LunoraError("BAD_REQUEST", "Unknown server");
         }
 
@@ -71,7 +72,9 @@ export const setCodingAgentServer = authMutation
                       limit: connected.length,
                       where: { _id: { in: connected.map((row) => row.connectorDefinitionId) } },
                   });
+        // Neore's own tools (`own-tools.ts`) are always the person's to allow.
         const known = new Set([
+            NEORE_TOOLS_KEY,
             ...(preferences?.mcpServers ?? []).map((server) => serverKeyOf({ url: server.url })),
             ...definitions.map((definition) => serverKeyOf({ connectorSlug: definition.slug })),
         ]);

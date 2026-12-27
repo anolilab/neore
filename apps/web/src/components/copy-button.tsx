@@ -1,7 +1,7 @@
 import { useLingui } from "@lingui/react/macro";
 import { Button } from "@neore/ui/components/button";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@neore/ui/components/tooltip";
-import { Check, Copy } from "lucide-react";
+import { CheckIcon, CopyIcon } from "@phosphor-icons/react";
 import type { FC } from "react";
 import { useEffect, useState } from "react";
 
@@ -41,7 +41,7 @@ const CopyButton: FC<{
                 <TooltipTrigger
                     render={
                         <Button className="h-8 w-8" onClick={handleCopy} size="icon" variant="link">
-                            {isCopied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
+                            {isCopied ? <CheckIcon className="h-4 w-4" /> : <CopyIcon className="h-4 w-4" />}
                             <span className="sr-only">{t`Copy to clipboard`}</span>
                         </Button>
                     }

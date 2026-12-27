@@ -5,7 +5,7 @@ import type { Id } from "@neore/backend/dataModel";
 import { Button } from "@neore/ui/components/button";
 import { Input } from "@neore/ui/components/input";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogPanel, DialogTitle } from "@neore/ui/components/responsive-dialog";
-import { ArrowDown, ArrowUp, Loader2, Plus, TrashIcon } from "lucide-react";
+import { ArrowDownIcon, ArrowUpIcon, CircleNotchIcon, PlusIcon, TrashIcon } from "@phosphor-icons/react";
 import type { FC, FormEvent } from "react";
 import { useId, useState } from "react";
 
@@ -112,7 +112,7 @@ const TagRow: FC<TagRowProperties> = ({ index, mutations, onRequestDelete, tag, 
                     size="icon-sm"
                     variant="ghost"
                 >
-                    <ArrowUp aria-hidden="true" className="h-3.5 w-3.5" />
+                    <ArrowUpIcon aria-hidden="true" className="h-3.5 w-3.5" />
                 </Button>
                 <Button
                     aria-label={t`Move ${tag.name} down`}
@@ -123,7 +123,7 @@ const TagRow: FC<TagRowProperties> = ({ index, mutations, onRequestDelete, tag, 
                     size="icon-sm"
                     variant="ghost"
                 >
-                    <ArrowDown aria-hidden="true" className="h-3.5 w-3.5" />
+                    <ArrowDownIcon aria-hidden="true" className="h-3.5 w-3.5" />
                 </Button>
                 <Button
                     aria-label={t`Delete tag ${tag.name}`}
@@ -230,9 +230,9 @@ const ManageThreadTagsDialog: FC<ManageThreadTagsDialogProperties> = ({ onOpenCh
                                 />
                                 <Button disabled={!newName.trim() || mutations.createTag.isPending} size="sm" type="submit">
                                     {mutations.createTag.isPending ? (
-                                        <Loader2 aria-hidden="true" className="h-3.5 w-3.5 animate-spin" />
+                                        <CircleNotchIcon aria-hidden="true" className="h-3.5 w-3.5 animate-spin" />
                                     ) : (
-                                        <Plus aria-hidden="true" className="h-3.5 w-3.5" />
+                                        <PlusIcon aria-hidden="true" className="h-3.5 w-3.5" />
                                     )}
                                     {t`Add`}
                                 </Button>

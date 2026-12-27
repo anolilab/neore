@@ -1,4 +1,5 @@
-import { chmodSync, readFileSync } from "node:fs";
+import { randomUUID } from "node:crypto";
+import { chmodSync, existsSync, readFileSync } from "node:fs";
 import { mkdtemp, readdir, rm, stat, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -6,7 +7,7 @@ import { fileURLToPath } from "node:url";
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { parseTranscript, RecognizerError, startRecognizer, sweepPromptFiles } from "./recognizer.js";
+import { parseTranscript, RecognizerError, startRecognizer, sweepLeftoverFiles } from "./recognizer.js";
 
 const FAKE = fileURLToPath(new URL("../../e2e/fixtures/fake-whisper-cli.mjs", import.meta.url));
 const helper = { args: [FAKE], command: process.execPath };
@@ -269,6 +270,16 @@ describe("startRecognizer", () => {
             expect(await readdir(directory)).not.toContain(name);
         });
 
+        it("removes the argument file at once when a quit kills the helper", async () => {
+            const { recognizer, seen } = await spawned({ words: ["Neore"] });
+            const file = path.join(directory, seen.find((argument) => argument.startsWith("@"))?.slice(1) ?? "");
+
+            expect(existsSync(file)).toBe(true);
+            recognizer.kill({ removeNow: true });
+            expect(existsSync(file)).toBe(false);
+            await recognizer.exited();
+        });
+
         it("removes the file when the helper is killed or cannot be started", async () => {
             const killed = await spawned({ words: ["Neore"] });
 
@@ -348,7 +359,7 @@ describe("startRecognizer", () => {
             }
 
             // Left for the next start to sweep, which removes it.
-            sweepPromptFiles(directory);
+            sweepLeftoverFiles(directory);
             expect((await readdir(directory)).filter((name) => name.startsWith("prompt-"))).toStrictEqual([]);
         });
 
@@ -428,15 +439,17 @@ describe("startRecognizer", () => {
             expect(started).toBe(false);
         });
 
-        it("sweeps argument files an earlier run left behind and nothing else", async () => {
+        it("sweeps argument files and an unfinished settings write that an earlier run left behind, and nothing else", async () => {
             const stale = `prompt-${"a".repeat(32)}.args`;
 
             await writeFile(path.join(directory, stale), "-m\n");
             await writeFile(path.join(directory, "prompt-notes.args"), "keep");
             await writeFile(path.join(directory, "settings.json"), "{}");
-            sweepPromptFiles(directory);
-            sweepPromptFiles(path.join(directory, "missing-folder"));
-            expect((await readdir(directory)).filter((name) => name !== "model.bin").toSorted((a, b) => a.localeCompare(b))).toStrictEqual(["prompt-notes.args", "settings.json"]);
+            await writeFile(path.join(directory, `settings.json.${randomUUID()}.tmp`), "{\"words\":[\"Neore\"]}");
+            await writeFile(path.join(directory, "settings.json.notes.tmp"), "keep");
+            sweepLeftoverFiles(directory);
+            sweepLeftoverFiles(path.join(directory, "missing-folder"));
+            expect((await readdir(directory)).filter((name) => name !== "model.bin").toSorted((a, b) => a.localeCompare(b))).toStrictEqual(["prompt-notes.args", "settings.json", "settings.json.notes.tmp"]);
         });
     });
 });

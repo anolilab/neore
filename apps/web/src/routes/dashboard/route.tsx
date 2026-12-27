@@ -4,28 +4,27 @@ import { Authenticated } from "@lunora/react";
 import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from "@neore/ui/components/breadcrumb";
 import { ScrollArea } from "@neore/ui/components/scroll-area";
 import { SidebarInset } from "@neore/ui/components/sidebar";
-import { createFileRoute, Outlet, redirect, useLocation } from "@tanstack/react-router";
 import {
-    Bot,
-    Brain,
-    Building,
-    ClipboardList,
-    Filter,
-    Home,
-    Key,
-    Keyboard,
-    Laptop,
-    LayoutDashboard,
-    Lock,
-    MessageCircle,
-    Settings,
-    Shield,
-    Sparkles,
-    User,
-    UserCog,
-    Users,
-    UsersRound,
-} from "lucide-react";
+    BrainIcon,
+    BuildingIcon,
+    ChatCircleIcon,
+    ClipboardTextIcon,
+    FunnelIcon,
+    GearSixIcon,
+    HouseIcon,
+    KeyboardIcon,
+    KeyIcon,
+    LaptopIcon,
+    LayoutIcon,
+    LockIcon,
+    RobotIcon,
+    ShieldIcon,
+    SparkleIcon,
+    UserGearIcon,
+    UserIcon,
+    UsersIcon,
+} from "@phosphor-icons/react";
+import { createFileRoute, Outlet, redirect, useLocation } from "@tanstack/react-router";
 import { Fragment } from "react";
 
 import { useIsAdmin } from "@/features/admin/hooks/use-admin";
@@ -52,17 +51,17 @@ const getNavigationItems = (
         admin: isAdmin
             ? [
                   {
-                      icon: LayoutDashboard,
+                      icon: LayoutIcon,
                       name: translate(DASHBOARD_PAGE_NAMES.adminDashboard),
                       url: "/admin",
                   },
                   {
-                      icon: Users,
+                      icon: UsersIcon,
                       name: translate(DASHBOARD_PAGE_NAMES.users),
                       url: "/admin/users",
                   },
                   {
-                      icon: ClipboardList,
+                      icon: ClipboardTextIcon,
                       name: translate(DASHBOARD_PAGE_NAMES.auditLog),
                       url: "/admin/audit-log",
                   },
@@ -70,98 +69,98 @@ const getNavigationItems = (
             : [],
         app: [
             {
-                icon: Home,
+                icon: HouseIcon,
                 name: translate(DASHBOARD_PAGE_NAMES.home),
                 url: "/dashboard",
             },
             {
-                icon: Settings,
+                icon: GearSixIcon,
                 name: translate(DASHBOARD_PAGE_NAMES.customization),
                 settingsTab: "app-customization" as const,
             },
             {
-                icon: UserCog,
+                icon: UserGearIcon,
                 name: translate(DASHBOARD_PAGE_NAMES.personalization),
                 settingsTab: "chat-personalization" as const,
             },
             {
-                icon: Keyboard,
+                icon: KeyboardIcon,
                 name: translate(DASHBOARD_PAGE_NAMES.keyboardShortcuts),
                 settingsTab: "app-keyboard" as const,
             },
         ],
         auth: [
             {
-                icon: User,
+                icon: UserIcon,
                 name: translate(DASHBOARD_PAGE_NAMES.account),
                 settingsTab: "auth-account" as const,
             },
             {
-                icon: Shield,
+                icon: ShieldIcon,
                 name: translate(DASHBOARD_PAGE_NAMES.security),
                 settingsTab: "auth-security" as const,
             },
             apiKey && {
-                icon: Key,
+                icon: KeyIcon,
                 name: translate(DASHBOARD_PAGE_NAMES.apiKeys),
                 settingsTab: "auth-api-keys" as const,
             },
             organization && {
-                icon: Building,
+                icon: BuildingIcon,
                 name: translate(DASHBOARD_PAGE_NAMES.organizations),
                 settingsTab: "auth-organizations" as const,
             },
             activeOrganization && {
-                icon: Building,
+                icon: BuildingIcon,
                 name: translate(DASHBOARD_PAGE_NAMES.organization),
                 settingsTab: "auth-organization" as const,
             },
             activeOrganization && {
-                icon: Users,
+                icon: UsersIcon,
                 name: translate(DASHBOARD_PAGE_NAMES.members),
                 settingsTab: "auth-members" as const,
             },
             activeOrganization && {
-                icon: UsersRound,
+                icon: UsersIcon,
                 name: translate(DASHBOARD_PAGE_NAMES.teams),
                 settingsTab: "auth-teams" as const,
             },
         ].filter(Boolean) as NavItem[],
         chat: [
             {
-                icon: Brain,
+                icon: BrainIcon,
                 name: translate(DASHBOARD_PAGE_NAMES.models),
                 settingsTab: "chat-models" as const,
             },
             {
-                icon: Filter,
+                icon: FunnelIcon,
                 name: translate(DASHBOARD_PAGE_NAMES.modelRestrictions),
                 settingsTab: "chat-model-filters" as const,
             },
             {
-                icon: Bot,
+                icon: RobotIcon,
                 name: translate(DASHBOARD_PAGE_NAMES.agent),
                 settingsTab: "chat-agent" as const,
             },
             {
-                icon: Sparkles,
+                icon: SparkleIcon,
                 name: translate(DASHBOARD_PAGE_NAMES.bots),
                 settingsTab: "chat-bots" as const,
             },
             {
-                icon: MessageCircle,
+                icon: ChatCircleIcon,
                 name: translate(DASHBOARD_PAGE_NAMES.messenger),
                 settingsTab: "connectors-messenger" as const,
             },
             {
-                icon: Laptop,
+                icon: LaptopIcon,
                 name: translate(DASHBOARD_PAGE_NAMES.devices),
                 settingsTab: "chat-devices" as const,
             },
         ],
         privacy: [
             {
-                icon: Lock,
+                icon: LockIcon,
                 name: translate(DASHBOARD_PAGE_NAMES.privacyAndData),
                 settingsTab: "privacy" as const,
             },

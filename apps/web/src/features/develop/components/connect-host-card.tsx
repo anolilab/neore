@@ -4,7 +4,7 @@ import { useLingui } from "@lingui/react/macro";
 import { buttonVariants } from "@neore/ui/components/button";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@neore/ui/components/empty";
 import cn from "@neore/ui/utils/cn";
-import { GitPullRequest } from "lucide-react";
+import { GitPullRequestIcon } from "@phosphor-icons/react";
 
 import SettingsLink from "@/components/settings/settings-link";
 
@@ -16,7 +16,7 @@ const ConnectHostCard = ({ description, label }: { description?: string; label: 
         <Empty>
             <EmptyHeader>
                 <EmptyMedia variant="icon">
-                    <GitPullRequest aria-hidden />
+                    <GitPullRequestIcon aria-hidden />
                 </EmptyMedia>
                 <EmptyTitle>{t`Connect ${label}`}</EmptyTitle>
                 <EmptyDescription>

@@ -1,8 +1,8 @@
 import { useRender } from "@base-ui/react/use-render";
 import { useLingui } from "@lingui/react/macro";
+import { SidebarSimpleIcon } from "@phosphor-icons/react";
 import type { VariantProps } from "class-variance-authority";
 import { cva } from "class-variance-authority";
-import { PanelLeftIcon } from "lucide-react";
 import type { ComponentProps, CSSProperties, ReactElement, ReactNode } from "react";
 import { createContext, use, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useMediaMatch } from "rooks";
@@ -395,7 +395,7 @@ const SidebarTrigger = <T extends string>({
             variant="ghost"
             {...properties}
         >
-            {icon ?? <PanelLeftIcon />}
+            {icon ?? <SidebarSimpleIcon />}
             <span className="sr-only">{t`Toggle Sidebar`}</span>
         </Button>
     );

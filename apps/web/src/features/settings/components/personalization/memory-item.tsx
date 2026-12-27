@@ -5,9 +5,9 @@ import { Button } from "@neore/ui/components/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@neore/ui/components/select";
 import { Textarea } from "@neore/ui/components/textarea";
 import cn from "@neore/ui/utils/cn";
+import { ArrowSquareOutIcon, CaretDownIcon, CheckIcon, PencilSimpleIcon, PushPinIcon, PushPinSlashIcon, TrashIcon, XIcon } from "@phosphor-icons/react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { CheckIcon, ChevronDownIcon, ExternalLinkIcon, PencilIcon, PinIcon, PinOffIcon, Trash2Icon, XIcon } from "lucide-react";
 import type { FC } from "react";
 import { useId, useState } from "react";
 
@@ -167,7 +167,7 @@ const MemorySource: FC<{ describedBy: string; memoryId: string }> = ({ described
                     {...(source.messageId !== undefined && { hash: messageHash(source.messageId, source.messageOrder, source.messageStepOrder) })}
                 >
                     {source.messageId === undefined ? t`Open chat` : t`Open message`}
-                    <ExternalLinkIcon aria-hidden="true" className="size-2.5" />
+                    <ArrowSquareOutIcon aria-hidden="true" className="size-2.5" />
                 </Link>
             )}
         </>
@@ -300,7 +300,7 @@ const MemoryItem: FC<MemoryItemProps> = ({ busy, memory, onDelete, onSave, onTog
                         type="button"
                     >
                         {t`Why?`}
-                        <ChevronDownIcon aria-hidden="true" className={cn("size-2.5 transition-transform", showSource && "rotate-180")} />
+                        <CaretDownIcon aria-hidden="true" className={cn("size-2.5 transition-transform", showSource && "rotate-180")} />
                     </button>
                 )}
                 <div className="ml-auto flex items-center gap-0.5">
@@ -312,15 +312,15 @@ const MemoryItem: FC<MemoryItemProps> = ({ busy, memory, onDelete, onSave, onTog
                         size="icon-xs"
                         variant="ghost"
                     >
-                        {memory.pinned ? <PinOffIcon aria-hidden="true" className="size-3" /> : <PinIcon aria-hidden="true" className="size-3" />}
+                        {memory.pinned ? <PushPinSlashIcon aria-hidden="true" className="size-3" /> : <PushPinIcon aria-hidden="true" className="size-3" />}
                     </Button>
                     {!isEditing && (
                         <Button aria-label={t`Edit memory`} disabled={busy} onClick={startEditing} size="icon-xs" variant="ghost">
-                            <PencilIcon aria-hidden="true" className="size-3" />
+                            <PencilSimpleIcon aria-hidden="true" className="size-3" />
                         </Button>
                     )}
                     <Button aria-label={t`Delete memory`} disabled={busy} onClick={() => onDelete(memory._id)} size="icon-xs" variant="ghost">
-                        <Trash2Icon aria-hidden="true" className="size-3" />
+                        <TrashIcon aria-hidden="true" className="size-3" />
                     </Button>
                 </div>
             </div>

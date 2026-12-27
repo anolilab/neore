@@ -2,9 +2,9 @@
 
 import { plural } from "@lingui/core/macro";
 import { Plural, useLingui } from "@lingui/react/macro";
+import { CaretDownIcon, GlobeIcon } from "@phosphor-icons/react";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@ui/components/collapsible";
 import cn from "@ui/utils/cn";
-import { ChevronDownIcon, GlobeIcon } from "lucide-react";
 import type { ComponentProps } from "react";
 import { memo, useState } from "react";
 
@@ -39,7 +39,7 @@ export const SourcesTrigger = ({ children, className, count, sourceUrls, ...prop
                     <p className="font-medium">
                         <Plural one="Used # source" other="Used # sources" value={count} />
                     </p>
-                    <ChevronDownIcon aria-hidden="true" className="h-4 w-4" />
+                    <CaretDownIcon aria-hidden="true" className="h-4 w-4" />
                 </>
             )}
         </CollapsibleTrigger>

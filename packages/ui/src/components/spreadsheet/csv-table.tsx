@@ -1,10 +1,10 @@
 import { useLingui } from "@lingui/react/macro";
+import { ArrowsDownUpIcon, CaretDownIcon, CaretUpIcon } from "@phosphor-icons/react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { Button } from "@ui/components/button";
 import { Popover, PopoverContent, PopoverTitle } from "@ui/components/popover";
 import cn from "@ui/utils/cn";
 import { formatNumber } from "@ui/utils/locale-format";
-import { ArrowUpDownIcon, ChevronDownIcon, ChevronUpIcon } from "lucide-react";
 import { memo, useRef, useState } from "react";
 
 import { widthOf } from "./column-shape";
@@ -60,10 +60,10 @@ const ARIA_SORT = { asc: "ascending", desc: "descending", none: "none" } as cons
 
 const SortIcon = ({ direction }: { direction: SortConfig["direction"] | undefined }) => {
     if (direction === undefined) {
-        return <ArrowUpDownIcon aria-hidden className="text-muted-foreground size-3" />;
+        return <ArrowsDownUpIcon aria-hidden className="text-muted-foreground size-3" />;
     }
 
-    const Icon = direction === "asc" ? ChevronUpIcon : ChevronDownIcon;
+    const Icon = direction === "asc" ? CaretUpIcon : CaretDownIcon;
 
     return <Icon aria-hidden className="text-primary-text size-3" />;
 };

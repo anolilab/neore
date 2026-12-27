@@ -19,9 +19,9 @@
 import { useLingui } from "@lingui/react/macro";
 import { Command, CommandEmpty, CommandGroup, CommandGroupLabel, CommandInput, CommandItem, CommandList, CommandSeparator } from "@neore/ui/components/command";
 import { formatFileSize } from "@neore/ui/components/file-renderers/file-type-utilities";
+import { ChatCircleIcon, FileIcon, FileImageIcon, FileTextIcon, UploadSimpleIcon } from "@phosphor-icons/react";
 import { keepPreviousData, skipToken, useQuery } from "@tanstack/react-query";
 import { clsx } from "clsx";
-import { FileIcon, FileImage, FileText, MessageSquareIcon, UploadIcon } from "lucide-react";
 import type { FC } from "react";
 import { createElement, Fragment, useCallback, useEffect, useEffectEvent, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
@@ -93,11 +93,11 @@ const SEARCHED_CHAT_ROWS = 50;
 
 const getFileTypeIcon = (fileType: string) => {
     if (fileType.startsWith("image/")) {
-        return FileImage;
+        return FileImageIcon;
     }
 
     if (fileType === "application/pdf" || fileType.includes("text/")) {
-        return FileText;
+        return FileTextIcon;
     }
 
     return FileIcon;
@@ -119,7 +119,7 @@ const FileRow: FC<{ file: VaultFileRef }> = ({ file }) => {
 
 const ChatRow: FC<{ chat: ChatReference }> = ({ chat }) => (
     <div className="flex min-w-0 flex-1 items-center gap-2">
-        <MessageSquareIcon aria-hidden="true" className="text-muted-foreground size-4 shrink-0" />
+        <ChatCircleIcon aria-hidden="true" className="text-muted-foreground size-4 shrink-0" />
         <span className="block truncate text-sm font-medium">{chat.title}</span>
     </div>
 );
@@ -437,7 +437,7 @@ const FileMentionPopup: FC<FileMentionPopupProps> = ({
                                 value="__upload_new__"
                             >
                                 <div className="flex min-w-0 flex-1 items-center gap-2">
-                                    <UploadIcon className="text-muted-foreground size-4 shrink-0" />
+                                    <UploadSimpleIcon className="text-muted-foreground size-4 shrink-0" />
                                     <span className="font-medium">{t`Upload new file`}</span>
                                 </div>
                             </CommandItem>

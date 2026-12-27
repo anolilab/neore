@@ -1,9 +1,7 @@
-import type { LunoraClient, ReturnOf } from "@lunora/client";
-import { api } from "@neore/backend/api";
-import type { Id } from "@neore/backend/dataModel";
+import type { LunoraClient } from "@lunora/client";
 import { isSnoozed } from "@neore/client-runtime";
 import { Stack } from "expo-router";
-import { useEffect, useEffectEvent, useState } from "react";
+import { useEffect, useState } from "react";
 import { Alert, Pressable, Text } from "react-native";
 
 import type { ThreadAction } from "@/chat/thread-actions";
@@ -14,8 +12,7 @@ import { settleQuietly } from "@/offline/quietly";
 import type { ThreadSheet } from "./thread-action-sheet";
 import { ThreadActionSheet } from "./thread-action-sheet";
 import { threadChanges } from "./thread-changes";
-
-type Thread = NonNullable<ReturnOf<typeof api.chat.functions.getThread>>;
+import { useLiveThread } from "./use-live-thread";
 
 export type HeaderClient = Pick<LunoraClient, "action" | "mutation" | "query" | "subscribe">;
 
@@ -37,45 +34,16 @@ interface ChatHeaderProps {
  * no title for it, and the phone cannot unlock it.
  */
 export const ChatHeader = ({ accountId, canWrite, client, onGone, onPutAway, threadId }: ChatHeaderProps) => {
-    const [live, setLive] = useState<{ thread: Thread | undefined; threadId: string }>();
+    const { answeredAt, thread } = useLiveThread(client, threadId, onGone);
     const [sheet, setSheet] = useState<ThreadSheet>();
     const [isActing, setIsActing] = useState(false);
     // When the chat last answered, or its menu was opened: a snooze that has ended by then is over.
-    const [now, setNow] = useState(() => Date.now());
+    const [menuOpenedAt, setMenuOpenedAt] = useState(() => Date.now());
+    const now = Math.max(answeredAt, menuOpenedAt);
 
-    const tellGone = useEffectEvent((goneId: string) => onGone(goneId));
+    // Another chat has no menu open.
+    useEffect(() => () => setSheet(undefined), [threadId]);
 
-    useEffect(() => {
-        if (threadId === undefined) {
-            return undefined;
-        }
-
-        const stop = client().subscribe(
-            api.chat.functions.getThread,
-            { threadId: threadId as Id<"threads"> },
-            // A reload gap passes no value: the last answer stands until the next.
-            (thread: Thread | null | undefined) => {
-                if (thread === undefined) {
-                    return;
-                }
-
-                setNow(Date.now());
-                setLive({ thread: thread ?? undefined, threadId });
-
-                if (thread === null || (thread.deletingAt !== undefined && thread.deletingAt !== null)) {
-                    tellGone(threadId);
-                }
-            },
-            { onError: () => setLive(undefined) },
-        );
-
-        return () => {
-            stop();
-            setSheet(undefined);
-        };
-    }, [client, threadId]);
-
-    const thread = live !== undefined && live.threadId === threadId && !live.thread?.lockedAt ? live.thread : undefined;
     const text = threadText();
     const title = thread?.title || "Chat";
     const isOwner = thread !== undefined && accountId !== undefined && thread.userId === accountId;
@@ -114,7 +82,7 @@ export const ChatHeader = ({ accountId, canWrite, client, onGone, onPutAway, thr
             accessibilityState={isOwner ? { disabled: isDisabled } : undefined}
             disabled={!isOwner || isDisabled}
             onPress={() => {
-                setNow(Date.now());
+                setMenuOpenedAt(Date.now());
                 setSheet("menu");
             }}
             style={{ justifyContent: "center", maxWidth: 240, minHeight: 44 }}

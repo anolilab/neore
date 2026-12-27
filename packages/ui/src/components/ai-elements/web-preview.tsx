@@ -1,13 +1,13 @@
 "use client";
 
 import { useLingui } from "@lingui/react/macro";
+import { CaretDownIcon } from "@phosphor-icons/react";
 import { Button } from "@ui/components/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@ui/components/collapsible";
 import { Input } from "@ui/components/input";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@ui/components/tooltip";
 import cn from "@ui/utils/cn";
 import { formatTime } from "@ui/utils/locale-format";
-import { ChevronDownIcon } from "lucide-react";
 import type { ComponentProps, ReactNode } from "react";
 import { createContext, use, useCallback, useMemo, useState } from "react";
 
@@ -188,7 +188,7 @@ export const WebPreviewConsole = ({ children, className, logs = EMPTY_LOGS, ...p
                 render={
                     <Button className="hover:bg-muted/50 flex w-full items-center justify-between p-4 text-left font-medium" variant="ghost">
                         {t`Console`}
-                        <ChevronDownIcon aria-hidden="true" className={cn("h-4 w-4 transition-transform duration-200", consoleOpen && "rotate-180")} />
+                        <CaretDownIcon aria-hidden="true" className={cn("h-4 w-4 transition-transform duration-200", consoleOpen && "rotate-180")} />
                     </Button>
                 }
             />

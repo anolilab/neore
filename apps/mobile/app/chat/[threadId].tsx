@@ -56,6 +56,7 @@ import { filesOf, isFilePart } from "@/chat/files/chat-files";
 import { forgetChatFiles, openThreadFile } from "@/chat/files/file-tools";
 import { voicePlayer } from "@/chat/files/phone-voice-player";
 import { followSavedStart, forgetGoneChats } from "@/chat/gone-chats";
+import { HostCommitEntry } from "@/chat/host-commit/host-commit-entry";
 import { HostPermissionList } from "@/chat/host-permissions/host-permissions-list";
 import { hostPermissionText } from "@/chat/host-permissions/text";
 import { HostQuestionList } from "@/chat/host-questions/host-questions-list";
@@ -1537,6 +1538,7 @@ const Chat = () => {
                 onPutAway={leavePutAway}
                 threadId={readableThreadId}
             />
+            <HostCommitEntry accountId={accountId} canWrite={!manageControl.disabled} client={getClient} isHostChat={host.shown !== undefined} threadId={readableThreadId} />
             <OfflineBanner syncedAt={syncedAt} />
             {/* Keyed by the account too: another account's sign-in starts the link afresh, with none of the last one's answers. */}
             {threadId === undefined ? null : <BrowserLink key={`${accountId ?? "none"}:${threadId}`} threadId={threadId} />}

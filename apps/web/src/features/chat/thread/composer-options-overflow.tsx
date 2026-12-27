@@ -3,7 +3,7 @@
 import { useLingui } from "@lingui/react/macro";
 import { Popover, PopoverContent, PopoverTrigger } from "@neore/ui/components/popover";
 import cn from "@neore/ui/utils/cn";
-import { SlidersHorizontal } from "lucide-react";
+import { SlidersHorizontalIcon } from "@phosphor-icons/react";
 import type { FC, ReactNode } from "react";
 import { useMemo, useRef } from "react";
 
@@ -103,7 +103,7 @@ const ComposerOptionsOverflow: FC<ComposerOptionsOverflowProps> = ({
                 ref={triggerRef}
                 type="button"
             >
-                <SlidersHorizontal aria-hidden="true" className={cn("size-3.5 max-sm:size-4", isCritical && "text-destructive")} />
+                <SlidersHorizontalIcon aria-hidden="true" className={cn("size-3.5 max-sm:size-4", isCritical && "text-destructive")} />
                 <span className="@max-[40rem]/strip:sr-only">{title}</span>
                 {/* In forced-colors mode the dot is drawn in the system text colour, so the mark stays visible when the amber and red are replaced. */}
                 {notes.length > 0 && (

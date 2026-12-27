@@ -1,5 +1,13 @@
 import { useLingui } from "@lingui/react/macro";
-import { Crop, Download, RotateCcw, RotateCw, X, ZoomIn, ZoomOut } from "lucide-react";
+import {
+    ArrowClockwiseIcon,
+    ArrowCounterClockwiseIcon,
+    CropIcon,
+    DownloadSimpleIcon,
+    MagnifyingGlassMinusIcon,
+    MagnifyingGlassPlusIcon,
+    XIcon,
+} from "@phosphor-icons/react";
 import React, { useCallback, useRef, useState } from "react";
 
 import { Button } from "./button";
@@ -262,7 +270,7 @@ const ImageEditor: React.FC<ImageEditorProperties> = ({ isOpen, onClose, onSave,
                     <DialogTitle className="flex items-center justify-between">
                         <span>{t`Edit Image`}</span>
                         <Button aria-label={t`Close`} onClick={onClose} size="sm" variant="ghost">
-                            <X aria-hidden="true" className="h-4 w-4" />
+                            <XIcon aria-hidden="true" className="h-4 w-4" />
                         </Button>
                     </DialogTitle>
                 </DialogHeader>
@@ -288,23 +296,23 @@ const ImageEditor: React.FC<ImageEditorProperties> = ({ isOpen, onClose, onSave,
                         {/* Toolbar */}
                         <div className="flex flex-wrap items-center gap-2">
                             <Button className="flex items-center gap-2" onClick={rotateLeft} size="sm" variant="outline">
-                                <RotateCcw className="h-4 w-4" />
+                                <ArrowCounterClockwiseIcon className="h-4 w-4" />
                                 {t`Rotate Left`}
                             </Button>
                             <Button className="flex items-center gap-2" onClick={rotateRight} size="sm" variant="outline">
-                                <RotateCw className="h-4 w-4" />
+                                <ArrowClockwiseIcon className="h-4 w-4" />
                                 {t`Rotate Right`}
                             </Button>
                             <Button className="flex items-center gap-2" onClick={zoomOut} size="sm" variant="outline">
-                                <ZoomOut className="h-4 w-4" />
+                                <MagnifyingGlassMinusIcon className="h-4 w-4" />
                                 {t`Zoom Out`}
                             </Button>
                             <Button className="flex items-center gap-2" onClick={zoomIn} size="sm" variant="outline">
-                                <ZoomIn className="h-4 w-4" />
+                                <MagnifyingGlassPlusIcon className="h-4 w-4" />
                                 {t`Zoom In`}
                             </Button>
                             <Button className="flex items-center gap-2" onClick={toggleCrop} size="sm" variant={isCropping ? "default" : "outline"}>
-                                <Crop className="h-4 w-4" />
+                                <CropIcon className="h-4 w-4" />
                                 {t`Crop`}
                             </Button>
                             <Button onClick={resetTransform} size="sm" variant="outline">
@@ -350,12 +358,12 @@ const ImageEditor: React.FC<ImageEditorProperties> = ({ isOpen, onClose, onSave,
                         <div className="flex items-center justify-end gap-2">
                             {isCropping && cropArea && (
                                 <Button className="flex items-center gap-2" onClick={applyCrop}>
-                                    <Crop className="h-4 w-4" />
+                                    <CropIcon className="h-4 w-4" />
                                     {t`Apply Crop`}
                                 </Button>
                             )}
                             <Button className="flex items-center gap-2" onClick={saveImage}>
-                                <Download className="h-4 w-4" />
+                                <DownloadSimpleIcon className="h-4 w-4" />
                                 {t`Save Image`}
                             </Button>
                         </div>

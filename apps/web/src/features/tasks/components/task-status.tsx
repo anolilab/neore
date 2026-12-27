@@ -3,7 +3,7 @@
 import { useLingui } from "@lingui/react/macro";
 import { Badge } from "@neore/ui/components/badge";
 import cn from "@neore/ui/utils/cn";
-import { AlertCircle, CheckCircle2, Circle, CircleDashed, Eye, Loader2, Lock } from "lucide-react";
+import { CheckCircleIcon, CircleDashedIcon, CircleIcon, CircleNotchIcon, EyeIcon, LockIcon, WarningCircleIcon } from "@phosphor-icons/react";
 import type { ComponentType } from "react";
 
 import type { TaskStatus } from "../lib/task-board";
@@ -23,13 +23,13 @@ export const useTaskStatusLabels = (): Record<TaskStatus, string> => {
 };
 
 const STATUS_STYLE: Record<TaskStatus, { className: string; icon: ComponentType<{ "aria-hidden"?: boolean; className?: string }> }> = {
-    blocked: { className: "text-muted-foreground", icon: Lock },
-    done: { className: "text-success-foreground", icon: CheckCircle2 },
-    failed: { className: "text-destructive", icon: AlertCircle },
-    needs_review: { className: "text-warning-foreground", icon: Eye },
-    queued: { className: "text-info-foreground", icon: CircleDashed },
-    running: { className: "text-info-foreground", icon: Loader2 },
-    todo: { className: "text-muted-foreground", icon: Circle },
+    blocked: { className: "text-muted-foreground", icon: LockIcon },
+    done: { className: "text-success-foreground", icon: CheckCircleIcon },
+    failed: { className: "text-destructive", icon: WarningCircleIcon },
+    needs_review: { className: "text-warning-foreground", icon: EyeIcon },
+    queued: { className: "text-info-foreground", icon: CircleDashedIcon },
+    running: { className: "text-info-foreground", icon: CircleNotchIcon },
+    todo: { className: "text-muted-foreground", icon: CircleIcon },
 };
 
 export const TaskStatusIcon = ({ className, status }: { className?: string; status: TaskStatus }) => {

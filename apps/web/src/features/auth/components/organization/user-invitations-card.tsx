@@ -5,8 +5,8 @@ import { Button } from "@neore/ui/components/button";
 import { Card, CardContent } from "@neore/ui/components/card";
 import useIsHydrated from "@neore/ui/hooks/use-hydrated";
 import cn from "@neore/ui/utils/cn";
+import { CheckIcon, CircleNotchIcon, XIcon } from "@phosphor-icons/react";
 import { useQuery } from "@tanstack/react-query";
-import { CheckIcon, Loader2, XIcon } from "lucide-react";
 import { useState } from "react";
 
 import type { SettingsCardProperties } from "@/components/settings/settings-card";
@@ -116,12 +116,12 @@ const UserInvitationCell = ({ className, invitation, refetchInvitations }: UserI
 
             <div className="flex gap-2">
                 <Button disabled={isAccepting || isRejecting || isExpired} onClick={handleAccept} size="sm" variant="default">
-                    {isAccepting ? <Loader2 className="size-4 animate-spin" /> : <CheckIcon className="size-4" />}
+                    {isAccepting ? <CircleNotchIcon className="size-4 animate-spin" /> : <CheckIcon className="size-4" />}
                     {t`Accept`}
                 </Button>
 
                 <Button disabled={isAccepting || isRejecting} onClick={handleReject} size="sm" variant="outline">
-                    {isRejecting ? <Loader2 className="size-4 animate-spin" /> : <XIcon className="size-4" />}
+                    {isRejecting ? <CircleNotchIcon className="size-4 animate-spin" /> : <XIcon className="size-4" />}
                     {t`Reject`}
                 </Button>
             </div>

@@ -24,7 +24,18 @@ import useStreamdownAppearance from "@neore/ui/hooks/use-streamdown-appearance";
 import useStreamdownPlugins, { hostRehypePlugins, streamdownRehypePlugins } from "@neore/ui/hooks/use-streamdown-plugins";
 import { MarkdownBlockCacheContext } from "@neore/ui/utils/markdown-block-cache";
 import { safeImageDownloadUrl, saveOnClick } from "@neore/ui/utils/save-from-url";
-import { AlertCircle, ChevronDown, ChevronRight, Download, FileIcon, Globe, Loader2, Play, Presentation, Terminal } from "lucide-react";
+import {
+    CaretDownIcon,
+    CaretRightIcon,
+    CircleNotchIcon,
+    DownloadSimpleIcon,
+    FileIcon,
+    GlobeIcon,
+    PlayIcon,
+    PresentationIcon,
+    TerminalIcon,
+    WarningCircleIcon,
+} from "@phosphor-icons/react";
 import type { ComponentType, FC, ReactNode } from "react";
 import { lazy, memo, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { Streamdown } from "streamdown";
@@ -246,11 +257,11 @@ const makeDefaultToolCall = (
                     onClick={() => setIsExpanded(!isExpanded)}
                     type="button"
                 >
-                    {isExpanded ? <ChevronDown aria-hidden="true" className="size-4" /> : <ChevronRight aria-hidden="true" className="size-4" />}
+                    {isExpanded ? <CaretDownIcon aria-hidden="true" className="size-4" /> : <CaretRightIcon aria-hidden="true" className="size-4" />}
                     <span className="font-mono">{displayName}</span>
                     {serverChip && <span className="surface-well text-muted-foreground rounded-full px-1.5 py-0.5 font-mono text-[10px]">{serverChip}</span>}
                     {isLoading && <span className="ml-2 animate-pulse text-xs opacity-80 dark:opacity-100">{t`Running...`}</span>}
-                    {isError && <AlertCircle aria-hidden="true" className="text-destructive ml-2 size-4" />}
+                    {isError && <WarningCircleIcon aria-hidden="true" className="text-destructive ml-2 size-4" />}
                 </button>
 
                 {/* MCP App interactive view — shown directly below the header when available */}
@@ -346,12 +357,12 @@ const PresentationGenerating: FC<{ title?: string }> = memo(({ title }) => {
     return (
         <div className="surface-flat my-2 flex w-full max-w-sm items-center gap-3 rounded-xl p-3">
             <div className="surface-well flex size-10 shrink-0 items-center justify-center rounded-lg">
-                <Presentation className="text-muted-foreground size-5" />
+                <PresentationIcon className="text-muted-foreground size-5" />
             </div>
             <div className="min-w-0 flex-1">
                 <div className="truncate text-sm font-medium">{title || t`Generating presentation...`}</div>
                 <div className="text-muted-foreground flex items-center gap-1.5 text-xs">
-                    <Loader2 aria-hidden="true" className="size-3 animate-spin" />
+                    <CircleNotchIcon aria-hidden="true" className="size-3 animate-spin" />
                     {t`Creating slides...`}
                 </div>
             </div>
@@ -373,7 +384,7 @@ const FileLoadingFallback: FC<{ name?: string }> = memo(({ name }) => {
             <div className="min-w-0 flex-1">
                 <div className="truncate text-sm font-medium">{name || t`Loading file…`}</div>
                 <div className="text-muted-foreground flex items-center gap-1.5 text-xs">
-                    <Loader2 aria-hidden="true" className="size-3 animate-spin" />
+                    <CircleNotchIcon aria-hidden="true" className="size-3 animate-spin" />
                     {t`Loading…`}
                 </div>
             </div>
@@ -443,12 +454,12 @@ const NsfwBlockedPlaceholder: FC<{ nsfwStatus: string }> = memo(({ nsfwStatus })
         <div className="bg-muted mb-4 flex flex-col items-center justify-center gap-2 rounded-lg border border-dashed p-8">
             {nsfwStatus === "checking" ? (
                 <>
-                    <Loader2 className="text-muted-foreground size-8 animate-spin" />
+                    <CircleNotchIcon className="text-muted-foreground size-8 animate-spin" />
                     <p className="text-muted-foreground text-sm font-medium">{t`Checking image safety...`}</p>
                 </>
             ) : (
                 <>
-                    <AlertCircle className="text-attention size-8" />
+                    <WarningCircleIcon className="text-attention size-8" />
                     <p className="text-sm font-medium">{t`This image has been flagged for review`}</p>
                     <p className="text-muted-foreground text-xs">{t`It will be visible once approved by a moderator`}</p>
                 </>
@@ -496,7 +507,7 @@ export const DefaultImage: FC<ImageRendererProps> = memo(({ part }) => {
                         target="_blank"
                         title={t`Download image`}
                     >
-                        <Download aria-hidden="true" className="size-4" />
+                        <DownloadSimpleIcon aria-hidden="true" className="size-4" />
                     </a>
                 )}
                 {renderFileAction?.({ className: IMAGE_CONTROL_CLASS, filename: part.filename, url: part.image })}
@@ -622,8 +633,8 @@ const CodeExecutionResultView: FC<{ messageId: string; part: ToolPart }> = memo(
                     onClick={() => setIsCodeExpanded(!isCodeExpanded)}
                     type="button"
                 >
-                    {isCodeExpanded ? <ChevronDown className="size-3" /> : <ChevronRight className="size-3" />}
-                    <Play className="size-3" />
+                    {isCodeExpanded ? <CaretDownIcon className="size-3" /> : <CaretRightIcon className="size-3" />}
+                    <PlayIcon className="size-3" />
                     <span>Python</span>
                 </button>
             )}
@@ -642,7 +653,7 @@ const CodeExecutionResultView: FC<{ messageId: string; part: ToolPart }> = memo(
                     {output.stdout && (
                         <div className="border-border border-b p-3">
                             <div className="mb-1 flex items-center gap-1.5">
-                                <Terminal className="text-muted-foreground size-3" />
+                                <TerminalIcon className="text-muted-foreground size-3" />
                                 <span className="text-muted-foreground text-[10px] font-semibold uppercase">{t`Output`}</span>
                             </div>
                             <pre className="text-foreground overflow-x-auto font-mono text-xs whitespace-pre-wrap">{output.stdout}</pre>
@@ -706,7 +717,7 @@ const CodeExecutionResultView: FC<{ messageId: string; part: ToolPart }> = memo(
                     {/* Execution error */}
                     {(output.error || isError) && (
                         <div className="text-destructive flex items-start gap-2 p-3">
-                            <AlertCircle className="mt-0.5 size-3.5 shrink-0" />
+                            <WarningCircleIcon className="mt-0.5 size-3.5 shrink-0" />
                             <pre className="overflow-x-auto font-mono text-xs whitespace-pre-wrap">{output.error || part.errorText || t`Execution failed`}</pre>
                         </div>
                     )}
@@ -716,7 +727,7 @@ const CodeExecutionResultView: FC<{ messageId: string; part: ToolPart }> = memo(
             {/* Error without output */}
             {!output && isError && (
                 <div className="text-destructive flex items-start gap-2 p-3">
-                    <AlertCircle className="mt-0.5 size-3.5 shrink-0" />
+                    <WarningCircleIcon className="mt-0.5 size-3.5 shrink-0" />
                     <pre className="overflow-x-auto font-mono text-xs whitespace-pre-wrap">{part.errorText || t`Code execution failed`}</pre>
                 </div>
             )}
@@ -788,7 +799,7 @@ const BrowserToolResultView: FC<{ messageId: string; part: ToolPart }> = memo(({
             <div className="not-prose border-border mb-4 overflow-hidden rounded-lg border">
                 {/* Header */}
                 <div className="border-border bg-muted flex items-center gap-2 border-b px-3 py-2">
-                    <Globe aria-hidden="true" className="text-muted-foreground size-3.5" />
+                    <GlobeIcon aria-hidden="true" className="text-muted-foreground size-3.5" />
                     <span className="text-muted-foreground min-w-0 flex-1 truncate text-xs font-medium">{output.title || output.url || t`Screenshot`}</span>
                     {output.url && (
                         <a className="text-muted-foreground text-[10px] hover:underline" href={output.url} rel="noopener noreferrer" target="_blank">
@@ -820,7 +831,7 @@ const BrowserToolResultView: FC<{ messageId: string; part: ToolPart }> = memo(({
         return (
             <div className="not-prose border-border mb-4 overflow-hidden rounded-lg border">
                 <div className="bg-muted flex items-center gap-2 px-3 py-2">
-                    <Globe aria-hidden="true" className="text-success-foreground size-3.5" />
+                    <GlobeIcon aria-hidden="true" className="text-success-foreground size-3.5" />
                     <span className="text-muted-foreground text-xs font-medium">{doneLabel ?? input?.action ?? t`Browser`}</span>
                     {output.title && <span className="text-muted-foreground min-w-0 truncate text-xs">—{output.title}</span>}
                 </div>
@@ -840,7 +851,7 @@ const BrowserToolResultView: FC<{ messageId: string; part: ToolPart }> = memo(({
     if (isError || output?.error) {
         return (
             <div className="not-prose border-destructive/30 bg-destructive/10 mb-4 flex items-start gap-2 rounded-lg border px-4 py-3">
-                <AlertCircle className="text-destructive mt-0.5 size-4 shrink-0" />
+                <WarningCircleIcon className="text-destructive mt-0.5 size-4 shrink-0" />
                 <div className="min-w-0 flex-1">
                     <span className="text-destructive text-sm font-medium">{t`Browser error`}</span>
                     <pre className="text-destructive mt-1 overflow-x-auto font-mono text-xs whitespace-pre-wrap">
@@ -1218,7 +1229,7 @@ const MessageContent: FC<MessageContentProps> = memo(({ citationLabel, className
                             renderedParts.push(
                                 <div className="surface-flat my-2 flex w-full max-w-sm items-center gap-3 rounded-xl p-3" key={key}>
                                     <div className="surface-well flex size-10 shrink-0 items-center justify-center rounded-lg">
-                                        <Presentation className="text-muted-foreground size-5" />
+                                        <PresentationIcon className="text-muted-foreground size-5" />
                                     </div>
                                     <div className="min-w-0 flex-1">
                                         <div className="truncate text-sm font-medium">
@@ -1311,7 +1322,7 @@ const MessageContent: FC<MessageContentProps> = memo(({ citationLabel, className
                 className="border-destructive/30 bg-destructive/10 text-destructive mb-2 flex items-start gap-2 rounded-lg border px-4 py-3 text-sm"
                 key="error"
             >
-                <AlertCircle className="mt-0.5 size-4 shrink-0" />
+                <WarningCircleIcon className="mt-0.5 size-4 shrink-0" />
                 <span>{errorMessage}</span>
             </div>,
         );

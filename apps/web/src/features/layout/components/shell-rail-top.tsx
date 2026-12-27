@@ -5,7 +5,7 @@ import { Button } from "@neore/ui/components/button";
 import { useSidebar } from "@neore/ui/components/sidebar";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@neore/ui/components/tooltip";
 import cn from "@neore/ui/utils/cn";
-import { PanelLeft } from "lucide-react";
+import { SidebarSimpleIcon } from "@phosphor-icons/react";
 import type { FC } from "react";
 import { useEffect, useRef } from "react";
 
@@ -50,7 +50,7 @@ const ShellRailTop: FC = () => {
                                 size="sm"
                                 variant="ghost"
                             >
-                                <PanelLeft aria-hidden="true" className={RAIL_ICON} strokeWidth={1.5} />
+                                <SidebarSimpleIcon aria-hidden="true" className={RAIL_ICON} />
                             </Button>
                         }
                     />

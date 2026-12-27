@@ -1,5 +1,5 @@
 import { useLingui } from "@lingui/react/macro";
-import { AlertCircle, Eye, EyeOff, Loader2 } from "lucide-react";
+import { CircleNotchIcon, EyeIcon, EyeSlashIcon, WarningCircleIcon } from "@phosphor-icons/react";
 import type { FormEvent } from "react";
 import { useState } from "react";
 
@@ -49,7 +49,7 @@ const LoginForm = ({ error, isLoading = false, onSignIn, onSignInWithGoogle }: L
                     className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2.5 text-sm text-red-700 dark:border-red-800 dark:bg-red-950/50 dark:text-red-300"
                     role="alert"
                 >
-                    <AlertCircle aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+                    <WarningCircleIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
                     <span>{error}</span>
                 </div>
             )}
@@ -109,7 +109,7 @@ const LoginForm = ({ error, isLoading = false, onSignIn, onSignInWithGoogle }: L
                             tabIndex={-1}
                             type="button"
                         >
-                            {showPassword ? <EyeOff aria-hidden="true" className="size-4" /> : <Eye aria-hidden="true" className="size-4" />}
+                            {showPassword ? <EyeSlashIcon aria-hidden="true" className="size-4" /> : <EyeIcon aria-hidden="true" className="size-4" />}
                         </button>
                     </div>
                 </div>
@@ -125,7 +125,7 @@ const LoginForm = ({ error, isLoading = false, onSignIn, onSignInWithGoogle }: L
                     disabled={isDisabled || !email.trim() || !password}
                     type="submit"
                 >
-                    {isDisabled && <Loader2 aria-hidden="true" className="size-4 animate-spin" />}
+                    {isDisabled && <CircleNotchIcon aria-hidden="true" className="size-4 animate-spin" />}
                     {t`Sign In`}
                 </button>
             </form>

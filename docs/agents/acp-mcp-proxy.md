@@ -47,6 +47,32 @@ Neore's own agent is the same binary as the bridge, so it speaks to the desktop 
 - **An allow ends with its server**: removing the server or disconnecting the app takes it back (`lib/coding-agent-server-rows.ts`). While the catalogue
   cannot be read, a disconnect leaves it, and the next change of any switch drops it.
 
+## Neore's own tools
+
+`acp/own-tools.ts` is one more server in the same list (id `neore`, key `NEORE_TOOLS_KEY` in `codingAgentServers`, which neither a saved
+server nor a connected app can produce), answered by the backend alone: no outside server, no token.
+
+- **Off until the person turns it on** (web: Settings → Chat → Devices, `CodingAgentSwitch` with `neoreTools`). `setCodingAgentServer` always
+  knows the key, so another server's switch never drops it.
+- **Read-only.** The person's chats (`list_chats`, `read_chat`) and the pull requests LINKED to the agent's chat (`read_pull_request`,
+  `read_failing_checks`, the cloud tools' code in `source-control/pr-agent-host.ts`). Every tool that would change something waits for the
+  owner's decisions in the private plan for agents on a computer: do not add one here without them.
+- **Which chats** (`acp/own-tools-reads.ts`): for the VERIFIED device's owner only, from the session's chat, which must be the owner's
+  alone and not a sub-agent's or worker's (its report reaches a lead chat that may be shared later). It reads on POSITIVE evidence only, as `searchPastChats` does:
+  another person's words reach the owner's rows in too many ways (a chat shared once, guest notes, steers, copies, trigger quotes, an
+  admin's text, forwarded quotes) and a reply can repeat any of them. A chat is readable when it is the owner's and nobody else's text
+  can be in it now (`isDeviceEligibleThread`), one a person types into (`isTypedChatKind`: no helper-agent, task, trigger, eval, pull
+  request, messenger or untagged chat such as a copy, import, branch or side chat), not run on a computer (a prompt saved there may
+  come from a repository's hook or an imported transcript, stored like a typed one), its first row is a prompt the owner typed, not locked, trashed, temporary or being deleted, in the agent's space (personal: unset or `""`), and in the computer's
+  project scope; anything else reads as missing. `read_chat` returns only `quotableTypedText` of the owner's own successful user rows,
+  never a reply, and names a chat by the start of that first prompt, never by its stored title (a grantee may have renamed it, a
+  model may have written it from someone else's words); whether replies may be added is an owner decision in the private plan. Titles and prompts are masked with the person's
+  sensitive terms before they are cut: the reads cut `MAX_SENSITIVE_TERM_LENGTH` later and say so, and the action masks, then drops that
+  margin (`finishCut`). The PR reads get `agentReadDependenciesFor`, which has no `setWatch`.
+- **Every tool is a `call`**, so the nonce and the refusal of a turn an admin began apply; a session the backend does not know yet calls
+  nothing. The person's Ask and Off for the matching cloud tool (`builtin:readPullRequest`, `builtin:readFailingChecks`, and the
+  sidebar's `builtin:listChats` for both chat tools) and the organization's cap hold; `full` lifts nothing.
+
 ## Threat model
 
 | Who | What they could try | What stops it |
@@ -61,6 +87,8 @@ Neore's own agent is the same binary as the bridge, so it speaks to the desktop 
 | The MCP server | Attack the agent with its tool descriptions or results | Same exposure as in a chat, and the person chose the server. Descriptions are cut in Neore's own agent; other agents have their own rules |
 | The MCP server | Change a tool after it was approved | The fingerprint |
 | An admin acting as the person | Allow a server or a call, or have an agent read | Refused: the switch, the answer to a question, and every call of a turn they began |
+| The agent, steered by text in a repository | Read the person's other chats with Neore's own tools and send them out | Off until the person turns it on, with the risk stated beside the switch; only what they typed, never a reply or a stored title, of their own unshared, unlocked cloud chats of the same space and project scope |
+| The agent | Read another account's chat or pull request through Neore's own tools | Every read is for the verified device's owner, compared explicitly; a pull request must be linked to the agent's own chat by that owner |
 | Another account on the computer | Take the port of the local server when it is let go | It is kept for as long as the app runs |
 
 **Left open on purpose.** A read-only tool runs unasked, and "read-only" is its server's own word, as in a chat. Its input can carry text from the

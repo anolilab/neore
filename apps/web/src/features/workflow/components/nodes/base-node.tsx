@@ -1,9 +1,9 @@
 import { Trans, useLingui } from "@lingui/react/macro";
+import { CheckCircleIcon, CircleNotchIcon, CopyIcon, DotsSixVerticalIcon, TrashIcon } from "@phosphor-icons/react";
 import { Node, NodeAction, NodeContent, NodeDescription, NodeFooter, NodeHeader, NodeTitle } from "@ui/components/ai-elements/node";
 import cn from "@ui/utils/cn";
 import type { Node as ReactFlowNode, NodeProps as ReactFlowNodeProps } from "@xyflow/react";
 import { Handle, Position } from "@xyflow/react";
-import { CheckCircle2, Copy, GripVertical, Loader2, Trash2 } from "lucide-react";
 import type { ReactNode } from "react";
 import { useState } from "react";
 
@@ -223,7 +223,7 @@ const BaseNode = ({ children, color, data, footer, icon, id, inputs = 1, nodeTyp
                             <NodeTitle className="text-sm font-medium">{nodeData.label}</NodeTitle>
                             {nodeData.description && <NodeDescription className="text-xs">{nodeData.description}</NodeDescription>}
                         </div>
-                        <GripVertical className="text-muted-foreground size-4" />
+                        <DotsSixVerticalIcon className="text-muted-foreground size-4" />
                     </div>
                     <NodeAction className="flex gap-1">
                         <button
@@ -233,7 +233,7 @@ const BaseNode = ({ children, color, data, footer, icon, id, inputs = 1, nodeTyp
                             title={t`Duplicate node`}
                             type="button"
                         >
-                            <Copy className="size-3.5" />
+                            <CopyIcon className="size-3.5" />
                         </button>
                         <button
                             aria-label={isLocked ? t`Node is locked` : t`Delete node`}
@@ -243,7 +243,7 @@ const BaseNode = ({ children, color, data, footer, icon, id, inputs = 1, nodeTyp
                             title={isLocked ? t`Node is locked` : t`Delete node`}
                             type="button"
                         >
-                            <Trash2 className="size-3.5" />
+                            <TrashIcon className="size-3.5" />
                         </button>
                     </NodeAction>
                 </NodeHeader>
@@ -261,7 +261,7 @@ const BaseNode = ({ children, color, data, footer, icon, id, inputs = 1, nodeTyp
                         {/* Execution status indicator */}
                         {nodeStatus === "running" && (
                             <div className="flex items-center gap-1.5 text-xs text-blue-500">
-                                <Loader2 aria-hidden="true" className="size-3 animate-spin" />
+                                <CircleNotchIcon aria-hidden="true" className="size-3 animate-spin" />
                                 <span>
                                     <Trans>Running...</Trans>
                                 </span>
@@ -277,7 +277,7 @@ const BaseNode = ({ children, color, data, footer, icon, id, inputs = 1, nodeTyp
                                     }}
                                     type="button"
                                 >
-                                    <CheckCircle2 aria-hidden="true" className="size-3 shrink-0" />
+                                    <CheckCircleIcon aria-hidden="true" className="size-3 shrink-0" />
                                     <span className="flex-1 text-left">{showOutput ? <Trans>Hide output</Trans> : <Trans>Show output</Trans>}</span>
                                 </button>
                                 {showOutput && <NodeOutputPreview output={nodeOutput} />}

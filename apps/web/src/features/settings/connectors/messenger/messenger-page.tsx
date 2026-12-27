@@ -7,7 +7,7 @@ import Slack from "@neore/ui/icons/slack";
 import Telegram from "@neore/ui/icons/telegram";
 import WeChat from "@neore/ui/icons/wechat";
 import WhatsApp from "@neore/ui/icons/whatsapp";
-import { Send, Users } from "lucide-react";
+import { PaperPlaneTiltIcon, UsersIcon } from "@phosphor-icons/react";
 import type { FC } from "react";
 
 import SettingsCard from "@/components/settings/settings-card";
@@ -67,14 +67,14 @@ const MessengerPage: FC = () => {
         },
         {
             description: t`Chat with the AI from a Feishu or Lark custom app bot, in direct messages or groups.`,
-            icon: Send,
+            icon: PaperPlaneTiltIcon,
             iconColor: "bg-[#3370FF]",
             id: "feishu",
             name: "Feishu / Lark",
         },
         {
             description: t`Talk to the AI from Microsoft Teams through an Azure Bot. Each Teams conversation maps to a chat.`,
-            icon: Users,
+            icon: UsersIcon,
             iconColor: "bg-[#5059C9]",
             id: "teams",
             name: "Microsoft Teams",

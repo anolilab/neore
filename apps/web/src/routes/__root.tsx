@@ -15,6 +15,7 @@ import { installBearer, seedHydratedAuthToken } from "@neore/client-runtime";
 import { IconSpriteSheet } from "@neore/ui/components/ai-elements/provider-icon";
 import { CSPProvider } from "@neore/ui/components/csp-provider";
 import { DirectionProvider } from "@neore/ui/components/direction";
+import IconDefaults from "@neore/ui/components/icon-defaults";
 import ScreenSizeDebug from "@neore/ui/components/screen-size-debug";
 import { Toaster } from "@neore/ui/components/sonner";
 import { QueryClientProvider, useQueryClient } from "@tanstack/react-query";
@@ -453,94 +454,98 @@ const RootComponent = () => {
                 </a>
                 <CSPProvider nonce={context.nonce}>
                     <DirectionProvider direction={direction}>
-                        <QueryClientProvider client={context.queryClient}>
-                            <CRPCProvider client={context.lunoraClient} queryClient={context.queryClient}>
-                                <AuthRecovery serverAuthStatus={context.authStatus}>
-                                    <AuthQueryProvider>
-                                        <AuthUIProviderTanstack
-                                            apiKey={API_KEY_CONFIG}
-                                            authClient={authClient}
-                                            captcha={CAPTCHA_CONFIG}
-                                            navigate={handleNavigate}
-                                            onSessionChange={handleSessionChange}
-                                            onSessionSwitch={closeSidePanel}
-                                            persistClient={false}
-                                            replace={handleReplace}
-                                            twoFactor={TWO_FACTOR_METHODS}
-                                        >
-                                            <PostHogIdentitySync />
-                                            <ThemeProvider attribute="class" defaultTheme="system" enableSystem nonce={context.nonce}>
-                                                <ConsentProvider options={{ consentCategories: CONSENT_CATEGORIES, mode: CONSENT_MODE, nonce: context.nonce }}>
-                                                    <PostHogConsentSync />
-                                                    <MeasurementConsentRecord />
-                                                    <PostHogBearerPageGuard />
-                                                    <Suspense fallback={null}>
-                                                        <ImpersonationBannerGate />
-                                                    </Suspense>
-                                                    {/* Sends the answers given from the chat sidebar once their few seconds are over, on any page. */}
-                                                    <Suspense fallback={null}>
-                                                        <PendingAnswerSenderHost />
-                                                    </Suspense>
-                                                    <ConnectionProvider>
-                                                        {/* Sends what was queued behind a running reply in this visit once it ends, on any page. */}
+                        <IconDefaults>
+                            <QueryClientProvider client={context.queryClient}>
+                                <CRPCProvider client={context.lunoraClient} queryClient={context.queryClient}>
+                                    <AuthRecovery serverAuthStatus={context.authStatus}>
+                                        <AuthQueryProvider>
+                                            <AuthUIProviderTanstack
+                                                apiKey={API_KEY_CONFIG}
+                                                authClient={authClient}
+                                                captcha={CAPTCHA_CONFIG}
+                                                navigate={handleNavigate}
+                                                onSessionChange={handleSessionChange}
+                                                onSessionSwitch={closeSidePanel}
+                                                persistClient={false}
+                                                replace={handleReplace}
+                                                twoFactor={TWO_FACTOR_METHODS}
+                                            >
+                                                <PostHogIdentitySync />
+                                                <ThemeProvider attribute="class" defaultTheme="system" enableSystem nonce={context.nonce}>
+                                                    <ConsentProvider
+                                                        options={{ consentCategories: CONSENT_CATEGORIES, mode: CONSENT_MODE, nonce: context.nonce }}
+                                                    >
+                                                        <PostHogConsentSync />
+                                                        <MeasurementConsentRecord />
+                                                        <PostHogBearerPageGuard />
                                                         <Suspense fallback={null}>
-                                                            <OffscreenQueueSenderHost />
+                                                            <ImpersonationBannerGate />
                                                         </Suspense>
+                                                        {/* Sends the answers given from the chat sidebar once their few seconds are over, on any page. */}
+                                                        <Suspense fallback={null}>
+                                                            <PendingAnswerSenderHost />
+                                                        </Suspense>
+                                                        <ConnectionProvider>
+                                                            {/* Sends what was queued behind a running reply in this visit once it ends, on any page. */}
+                                                            <Suspense fallback={null}>
+                                                                <OffscreenQueueSenderHost />
+                                                            </Suspense>
+                                                            {isNative && (
+                                                                <Suspense fallback={null}>
+                                                                    <OfflineScreen />
+                                                                </Suspense>
+                                                            )}
+                                                            {/* Above every layout and its auth gates: the app stays on screen while offline. */}
+                                                            <OfflineBanner />
+                                                            <ScreenSizeDebug />
+                                                            {/* One screen in place of every page while the person's organization refuses this sign-in. */}
+                                                            <AccessGate>
+                                                                <Outlet />
+                                                            </AccessGate>
+                                                        </ConnectionProvider>
+                                                        <Suspense fallback={null}>
+                                                            <SettingsModal />
+                                                        </Suspense>
+                                                        {/* Sending while signed out or as a guest under invite-only opens this (`openLoginPrompt`). */}
+                                                        <LoginPromptHost />
+                                                        <Suspense fallback={null}>
+                                                            <SwUpdatePrompt />
+                                                        </Suspense>
+                                                        <Suspense fallback={null}>
+                                                            <TravelZonePrompt />
+                                                        </Suspense>
+                                                        <Suspense fallback={null}>
+                                                            <AppLanguageSync />
+                                                        </Suspense>
+                                                        <Toaster />
                                                         {isNative && (
                                                             <Suspense fallback={null}>
-                                                                <OfflineScreen />
+                                                                <NativeBridge />
                                                             </Suspense>
                                                         )}
-                                                        {/* Above every layout and its auth gates: the app stays on screen while offline. */}
-                                                        <OfflineBanner />
-                                                        <ScreenSizeDebug />
-                                                        {/* One screen in place of every page while the person's organization refuses this sign-in. */}
-                                                        <AccessGate>
-                                                            <Outlet />
-                                                        </AccessGate>
-                                                    </ConnectionProvider>
-                                                    <Suspense fallback={null}>
-                                                        <SettingsModal />
-                                                    </Suspense>
-                                                    {/* Sending while signed out or as a guest under invite-only opens this (`openLoginPrompt`). */}
-                                                    <LoginPromptHost />
-                                                    <Suspense fallback={null}>
-                                                        <SwUpdatePrompt />
-                                                    </Suspense>
-                                                    <Suspense fallback={null}>
-                                                        <TravelZonePrompt />
-                                                    </Suspense>
-                                                    <Suspense fallback={null}>
-                                                        <AppLanguageSync />
-                                                    </Suspense>
-                                                    <Toaster />
-                                                    {isNative && (
+                                                        <AppearanceSync />
+                                                        <RequestNounSync />
                                                         <Suspense fallback={null}>
-                                                            <NativeBridge />
+                                                            <PushSubscriptionSync />
                                                         </Suspense>
-                                                    )}
-                                                    <AppearanceSync />
-                                                    <RequestNounSync />
-                                                    <Suspense fallback={null}>
-                                                        <PushSubscriptionSync />
-                                                    </Suspense>
-                                                    <Suspense fallback={null}>
-                                                        <ChangelogCard />
-                                                    </Suspense>
-                                                    <Suspense fallback={null}>
-                                                        <ChangelogPanel />
-                                                    </Suspense>
-                                                    <ConsentBanner />
-                                                    <ConsentDialog />
-                                                    <Scripts />
-                                                    <IconSpriteSheet />
-                                                </ConsentProvider>
-                                            </ThemeProvider>
-                                        </AuthUIProviderTanstack>
-                                    </AuthQueryProvider>
-                                </AuthRecovery>
-                            </CRPCProvider>
-                        </QueryClientProvider>
+                                                        <Suspense fallback={null}>
+                                                            <ChangelogCard />
+                                                        </Suspense>
+                                                        <Suspense fallback={null}>
+                                                            <ChangelogPanel />
+                                                        </Suspense>
+                                                        <ConsentBanner />
+                                                        <ConsentDialog />
+                                                        <Scripts />
+                                                        <IconSpriteSheet />
+                                                    </ConsentProvider>
+                                                </ThemeProvider>
+                                            </AuthUIProviderTanstack>
+                                        </AuthQueryProvider>
+                                    </AuthRecovery>
+                                </CRPCProvider>
+                            </QueryClientProvider>
+                        </IconDefaults>
                     </DirectionProvider>
                 </CSPProvider>
             </body>

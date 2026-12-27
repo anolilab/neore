@@ -1,8 +1,8 @@
 import { mergeProps } from "@base-ui/react/merge-props";
 import { useRender } from "@base-ui/react/use-render";
 import { useLingui } from "@lingui/react/macro";
+import { CaretRightIcon, DotsThreeIcon } from "@phosphor-icons/react";
 import cn from "@ui/utils/cn";
-import { ChevronRightIcon, MoreHorizontalIcon } from "lucide-react";
 import * as React from "react";
 
 const Breadcrumb = ({ className, ...props }: React.ComponentProps<"nav">) => (
@@ -49,7 +49,7 @@ const BreadcrumbPage = ({ className, ...props }: React.ComponentProps<"span">) =
 
 const BreadcrumbSeparator = ({ children, className, ...props }: React.ComponentProps<"li">) => (
     <li aria-hidden="true" className={cn("[&>svg]:size-3.5", className)} data-slot="breadcrumb-separator" role="presentation" {...props}>
-        {children ?? <ChevronRightIcon />}
+        {children ?? <CaretRightIcon />}
     </li>
 );
 
@@ -64,7 +64,7 @@ const BreadcrumbEllipsis = ({ className, ...props }: React.ComponentProps<"span"
             role="presentation"
             {...props}
         >
-            <MoreHorizontalIcon />
+            <DotsThreeIcon />
             <span className="sr-only">{t`More`}</span>
         </span>
     );

@@ -1,13 +1,13 @@
 "use client";
 
 import { useLingui } from "@lingui/react/macro";
+import { CaretLeftIcon, CaretRightIcon } from "@phosphor-icons/react";
 import { Button } from "@ui/components/button";
 import { ButtonGroup, ButtonGroupText } from "@ui/components/button-group";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@ui/components/tooltip";
 import useStreamdownPlugins from "@ui/hooks/use-streamdown-plugins";
 import cn from "@ui/utils/cn";
 import type { UIMessage } from "ai";
-import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
 import type { ComponentProps, HTMLAttributes, ReactElement } from "react";
 import { createContext, memo, use, useCallback, useEffect, useMemo, useState } from "react";
 import { Streamdown } from "streamdown";
@@ -206,7 +206,7 @@ export const MessageBranchPrevious = ({ children, ...props }: MessageBranchPrevi
 
     return (
         <Button aria-label={t`Previous branch`} disabled={totalBranches <= 1} onClick={goToPrevious} size="icon-sm" type="button" variant="ghost" {...props}>
-            {children ?? <ChevronLeftIcon size={14} />}
+            {children ?? <CaretLeftIcon size={14} />}
         </Button>
     );
 };
@@ -219,7 +219,7 @@ export const MessageBranchNext = ({ children, ...props }: MessageBranchNextProps
 
     return (
         <Button aria-label={t`Next branch`} disabled={totalBranches <= 1} onClick={goToNext} size="icon-sm" type="button" variant="ghost" {...props}>
-            {children ?? <ChevronRightIcon size={14} />}
+            {children ?? <CaretRightIcon size={14} />}
         </Button>
     );
 };

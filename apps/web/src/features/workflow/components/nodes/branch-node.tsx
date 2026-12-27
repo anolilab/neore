@@ -1,9 +1,9 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import type { BranchPredicate } from "@neore/backend/workflow/predicates";
 import { branchRuleOf, INPUT_REFERENCE } from "@neore/backend/workflow/predicates";
+import { GitBranchIcon } from "@phosphor-icons/react";
 import { Label } from "@ui/components/label";
 import type { Node, NodeProps } from "@xyflow/react";
-import { GitBranch } from "lucide-react";
 import { memo } from "react";
 
 import useUpstreamSteps from "../../hooks/use-upstream-steps";
@@ -40,7 +40,13 @@ const BranchNodeComponent = (props: NodeProps<Node<BranchNodeData>>) => {
     };
 
     return (
-        <BaseNode {...props} color={config.color} icon={<GitBranch className="size-4" />} inputs={config.handles.inputs} outputs={data.branches?.length ?? 2}>
+        <BaseNode
+            {...props}
+            color={config.color}
+            icon={<GitBranchIcon className="size-4" />}
+            inputs={config.handles.inputs}
+            outputs={data.branches?.length ?? 2}
+        >
             <div className="space-y-3">
                 <fieldset className="space-y-1.5">
                     <legend className="text-muted-foreground text-xs">

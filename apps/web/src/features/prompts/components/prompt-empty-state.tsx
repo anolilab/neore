@@ -3,7 +3,7 @@
 import { useLingui } from "@lingui/react/macro";
 import { Alert, AlertDescription } from "@neore/ui/components/alert";
 import { Button } from "@neore/ui/components/button";
-import { FileText, Plus } from "lucide-react";
+import { FileTextIcon, PlusIcon } from "@phosphor-icons/react";
 
 interface PromptEmptyStateProps {
     isLoggedIn?: boolean;
@@ -22,7 +22,7 @@ const PromptEmptyState = ({ isLoggedIn, onCreatePrompt, promptCount }: PromptEmp
     return (
         <div className="surface-raised flex min-h-80 flex-col items-center justify-center gap-4 rounded-xl p-8 text-center">
             <div className="surface-well flex size-12 items-center justify-center rounded-xl">
-                <FileText aria-hidden="true" className="text-muted-foreground size-6" />
+                <FileTextIcon aria-hidden="true" className="text-muted-foreground size-6" />
             </div>
             <div className="space-y-2">
                 <h2 className="text-[15px] font-semibold">{t`No prompts yet`}</h2>
@@ -45,7 +45,7 @@ const PromptEmptyState = ({ isLoggedIn, onCreatePrompt, promptCount }: PromptEmp
                 </Alert>
             )}
             <Button disabled={!isLoggedIn || (promptCount ? !promptCount.canCreate : false)} onClick={onCreatePrompt}>
-                <Plus className="mr-2 size-4" />
+                <PlusIcon className="mr-2 size-4" />
                 {t`Create Prompt`}
             </Button>
         </div>

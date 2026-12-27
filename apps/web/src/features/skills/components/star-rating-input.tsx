@@ -3,7 +3,7 @@
 import { plural } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
 import cn from "@neore/ui/utils/cn";
-import { Star } from "lucide-react";
+import { StarIcon } from "@phosphor-icons/react";
 import { useId, useState } from "react";
 
 interface StarRatingInputProps {
@@ -52,7 +52,11 @@ const StarRatingInput = ({ disabled, legend, onChange, value }: StarRatingInputP
                                 htmlFor={id}
                                 onMouseEnter={() => setHovered(star)}
                             >
-                                <Star aria-hidden="true" className={cn("size-5", star <= shown ? "fill-warning text-warning" : "text-muted-foreground")} />
+                                <StarIcon
+                                    aria-hidden="true"
+                                    className={cn("size-5", star <= shown ? "text-warning" : "text-muted-foreground")}
+                                    weight={star <= shown ? "fill" : "regular"}
+                                />
                                 <span className="sr-only">{t`${plural(star, { one: "# star", other: "# stars" })}`}</span>
                             </label>
                         </span>

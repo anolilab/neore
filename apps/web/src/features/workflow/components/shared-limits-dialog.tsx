@@ -1,10 +1,10 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import { MAX_POOL_LIMIT, MAX_POOL_NAME_LENGTH, MAX_POOLS } from "@neore/backend/workflow/limits";
+import { TrashIcon } from "@phosphor-icons/react";
 import { useMutation } from "@tanstack/react-query";
 import { Button } from "@ui/components/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@ui/components/dialog";
 import { Input } from "@ui/components/input";
-import { Trash2 } from "lucide-react";
 import type { FormEvent } from "react";
 import { useState } from "react";
 
@@ -91,7 +91,7 @@ const SharedLimitsDialog = ({ onClose, pools }: { onClose: () => void; pools: Re
                                 size="icon"
                                 variant="ghost"
                             >
-                                <Trash2 aria-hidden="true" className="size-4" />
+                                <TrashIcon aria-hidden="true" className="size-4" />
                             </Button>
                         </li>
                     ))}

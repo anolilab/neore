@@ -3,7 +3,7 @@ import { Button } from "@neore/ui/components/button";
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@neore/ui/components/resizable";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@neore/ui/components/tabs";
 import cn from "@neore/ui/utils/cn";
-import { Columns2Icon, XIcon } from "lucide-react";
+import { ColumnsIcon, XIcon } from "@phosphor-icons/react";
 import type { FC, MouseEvent } from "react";
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 
@@ -176,7 +176,7 @@ const PaneView: FC<PaneViewProps> = ({ canClose, canSplit, devicesFailed, hosts,
                                 title={t`Split right`}
                                 variant="ghost"
                             >
-                                <Columns2Icon aria-hidden="true" />
+                                <ColumnsIcon aria-hidden="true" />
                             </Button>
                         )}
                         {canClose && (

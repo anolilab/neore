@@ -4,7 +4,7 @@ import { plural } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
 import { Input } from "@neore/ui/components/input";
 import cn from "@neore/ui/utils/cn";
-import { Lock, Search } from "lucide-react";
+import { LockIcon, MagnifyingGlassIcon } from "@phosphor-icons/react";
 import type { FC, KeyboardEvent, Ref } from "react";
 import { useId, useMemo, useState } from "react";
 
@@ -138,7 +138,7 @@ export const SettingsSearchField: FC<
     return (
         <div className="px-3 pt-3 pb-4">
             <div className="relative">
-                <Search aria-hidden className="text-muted-foreground pointer-events-none absolute top-1/2 left-3 z-10 size-4 -translate-y-1/2" />
+                <MagnifyingGlassIcon aria-hidden className="text-muted-foreground pointer-events-none absolute top-1/2 left-3 z-10 size-4 -translate-y-1/2" />
                 <Input
                     aria-activedescendant={isExpanded ? activeOptionId : undefined}
                     aria-autocomplete="list"
@@ -221,7 +221,7 @@ export const SettingsSearchResults: FC<
                                 </span>
                                 {isLocked && (
                                     <>
-                                        <Lock aria-hidden className="size-3 shrink-0 opacity-50" />
+                                        <LockIcon aria-hidden className="size-3 shrink-0 opacity-50" />
                                         <span className="sr-only">{t`Requires an account`}</span>
                                     </>
                                 )}

@@ -21,33 +21,33 @@ import { Kbd, KbdGroup } from "@neore/ui/components/kbd";
 import { Toggle } from "@neore/ui/components/toggle";
 import useIsHydrated from "@neore/ui/hooks/use-hydrated";
 import { formatShortcutForDisplay } from "@neore/ui/utils/keyboard-shortcuts";
+import {
+    ArchiveIcon,
+    ArrowDownIcon,
+    ArrowElbowDownLeftIcon,
+    ArrowElbowDownRightIcon,
+    ArrowUpIcon,
+    ChatCircleIcon,
+    ClipboardIcon,
+    FileIcon,
+    FileTextIcon,
+    FolderIcon,
+    GearSixIcon,
+    GitBranchIcon,
+    GitPullRequestIcon,
+    HourglassIcon,
+    KeyboardIcon,
+    LinkIcon,
+    PushPinIcon,
+    PushPinSlashIcon,
+    RadioButtonIcon,
+    SparkleIcon,
+    TrashIcon,
+    TrayArrowUpIcon,
+} from "@phosphor-icons/react";
 import type { Query } from "@tanstack/react-query";
 import { skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useRouter } from "@tanstack/react-router";
-import {
-    Archive,
-    ArchiveRestore,
-    ArrowDownIcon,
-    ArrowUpIcon,
-    CircleDot,
-    ClipboardCopy,
-    CornerDownLeftIcon,
-    CornerDownRightIcon,
-    File,
-    FileText,
-    Folder,
-    GitBranch,
-    GitPullRequest,
-    Hourglass,
-    Keyboard,
-    LinkIcon,
-    MessageSquare,
-    Pin,
-    PinOff,
-    Settings,
-    Sparkles,
-    Trash2,
-} from "lucide-react";
 import type { FC } from "react";
 import React, { useEffect, useRef, useState } from "react";
 import { useHotkeys } from "react-hotkeys-hook";
@@ -702,7 +702,12 @@ const GlobalCommandPaletteContent: FC<GlobalCommandPaletteContentProps> = ({ isM
 
             return {
                 detail: issue === undefined ? t`PR ${repository}#${number}` : t`Issue ${issue}`,
-                icon: issue === undefined ? <GitPullRequest aria-hidden="true" className="size-4" /> : <CircleDot aria-hidden="true" className="size-4" />,
+                icon:
+                    issue === undefined ? (
+                        <GitPullRequestIcon aria-hidden="true" className="size-4" />
+                    ) : (
+                        <RadioButtonIcon aria-hidden="true" className="size-4" />
+                    ),
                 isCurrent: currentThreadId === hit.threadId,
                 isLinkedHit: true,
                 // The loaded row's title first, as the other rows show it (a rename still saving), else the lookup's.
@@ -727,31 +732,31 @@ const GlobalCommandPaletteContent: FC<GlobalCommandPaletteContentProps> = ({ isM
 
         const navigationItems: Item[] = [
             {
-                icon: <MessageSquare className="size-4" />,
+                icon: <ChatCircleIcon className="size-4" />,
                 label: t`Go to Chat`,
                 onClick: handleNavigateToChat,
                 value: "nav-chat",
             },
             {
-                icon: <FileText className="size-4" />,
+                icon: <FileTextIcon className="size-4" />,
                 label: t`Go to Prompts`,
                 onClick: handleNavigateToPrompts,
                 value: "nav-prompts",
             },
             {
-                icon: <File className="size-4" />,
+                icon: <FileIcon className="size-4" />,
                 label: t`Go to Vault`,
                 onClick: handleNavigateToVault,
                 value: "nav-vault",
             },
             {
-                icon: <Settings className="size-4" />,
+                icon: <GearSixIcon className="size-4" />,
                 label: t`Go to Settings`,
                 onClick: handleNavigateToSettings,
                 value: "nav-settings",
             },
             {
-                icon: <Keyboard className="size-4" />,
+                icon: <KeyboardIcon className="size-4" />,
                 label: t`Keyboard shortcuts`,
                 onClick: handleOpenKeyboardShortcuts,
                 // No "?" hint here: in the palette's search field the key types itself, so it would advertise a key that does not work.
@@ -768,14 +773,14 @@ const GlobalCommandPaletteContent: FC<GlobalCommandPaletteContentProps> = ({ isM
 
         const threadActions: Item[] = [
             {
-                icon: <MessageSquare className="size-4" />,
+                icon: <ChatCircleIcon className="size-4" />,
                 label: t`New chat`,
                 onClick: handleNavigateToChat,
                 shortcut: keyboardShortcuts.newChat || "ctrl+n",
                 value: "action-new-thread",
             },
             {
-                icon: <Hourglass className="size-4" />,
+                icon: <HourglassIcon className="size-4" />,
                 label: t`New temporary chat`,
                 onClick: handleNewTemporaryThread,
                 shortcut: keyboardShortcuts.newTemporaryChat || "ctrl+shift+n",
@@ -786,13 +791,13 @@ const GlobalCommandPaletteContent: FC<GlobalCommandPaletteContentProps> = ({ isM
         if (hasCurrentThread && typeof deleteBranch === "function") {
             threadActions.push(
                 {
-                    icon: <GitBranch className="size-4" />,
+                    icon: <GitBranchIcon className="size-4" />,
                     label: t`Create branch`,
                     onClick: handleCreateBranchAction,
                     value: "action-create-branch",
                 },
                 {
-                    icon: currentThread?.isPinned ? <PinOff className="size-4" /> : <Pin className="size-4" />,
+                    icon: currentThread?.isPinned ? <PushPinSlashIcon className="size-4" /> : <PushPinIcon className="size-4" />,
                     label: currentThread?.isPinned ? t`Unpin chat` : t`Pin chat`,
                     onClick: handlePinUnpinThread,
                     value: "action-pin-unpin-thread",
@@ -804,7 +809,7 @@ const GlobalCommandPaletteContent: FC<GlobalCommandPaletteContentProps> = ({ isM
                     value: "action-copy-chat-link",
                 },
                 {
-                    icon: <ClipboardCopy className="size-4" />,
+                    icon: <ClipboardIcon className="size-4" />,
                     label: t`Copy as Markdown`,
                     onClick: handleCopyMarkdown,
                     value: "action-copy-markdown",
@@ -814,13 +819,13 @@ const GlobalCommandPaletteContent: FC<GlobalCommandPaletteContentProps> = ({ isM
             if (!isImpersonating) {
                 threadActions.push(
                     {
-                        icon: <Archive className="size-4" />,
+                        icon: <ArchiveIcon className="size-4" />,
                         label: currentThread?.status === "archived" ? t`Unarchive chat` : t`Archive chat`,
                         onClick: handleArchiveCurrentThread,
                         value: "action-archive-thread",
                     },
                     {
-                        icon: <Trash2 className="size-4" />,
+                        icon: <TrashIcon className="size-4" />,
                         label: t`Delete chat`,
                         onClick: handleDeleteCurrentThread,
                         value: "action-delete-thread",
@@ -845,7 +850,7 @@ const GlobalCommandPaletteContent: FC<GlobalCommandPaletteContentProps> = ({ isM
             groups.push({
                 items: projects.map((project) => {
                     return {
-                        icon: <Folder aria-hidden="true" className="size-4" />,
+                        icon: <FolderIcon aria-hidden="true" className="size-4" />,
                         label: project.title,
                         onClick: () => {
                             setProjectFilter({ id: project._id, title: project.title });
@@ -869,7 +874,7 @@ const GlobalCommandPaletteContent: FC<GlobalCommandPaletteContentProps> = ({ isM
                 groups.push({
                     items: activeThreads.map((thread) => {
                         return {
-                            icon: <MessageSquare className="size-4" />,
+                            icon: <ChatCircleIcon className="size-4" />,
                             isCurrent: currentThreadId === thread.id,
                             label: thread.title,
                             onClick: () => handleSwitchThread(thread.id),
@@ -886,7 +891,7 @@ const GlobalCommandPaletteContent: FC<GlobalCommandPaletteContentProps> = ({ isM
                 groups.push({
                     items: archivedThreads.map((thread) => {
                         return {
-                            icon: <Archive className="size-4" />,
+                            icon: <ArchiveIcon className="size-4" />,
                             isCurrent: currentThreadId === thread.id,
                             label: thread.title,
                             onClick: () => handleSwitchThread(thread.id),
@@ -907,7 +912,7 @@ const GlobalCommandPaletteContent: FC<GlobalCommandPaletteContentProps> = ({ isM
                 items: messageHits.map((hit) => {
                     return {
                         detail: hit.threadTitle || t`Untitled chat`,
-                        icon: <CornerDownRightIcon aria-hidden="true" className="size-4" />,
+                        icon: <ArrowElbowDownRightIcon aria-hidden="true" className="size-4" />,
                         isMessageHit: true,
                         // A prompt that quotes lines of a file: the snippet is a cut of those lines, so the row is kept out of capture.
                         isMasked: carriesFileQuote(hit.message.text),
@@ -931,7 +936,7 @@ const GlobalCommandPaletteContent: FC<GlobalCommandPaletteContentProps> = ({ isM
             groups.push({
                 items: meaningRows.map((hit) => {
                     return {
-                        icon: <Sparkles aria-hidden="true" className="size-4" />,
+                        icon: <SparkleIcon aria-hidden="true" className="size-4" />,
                         isMeaningHit: true,
                         label: hit.title ?? t`Untitled chat`,
                         onClick: () => handleSwitchThread(hit.threadId),
@@ -1155,9 +1160,9 @@ const GlobalCommandPaletteContent: FC<GlobalCommandPaletteContentProps> = ({ isM
                                                                     type="button"
                                                                 >
                                                                     {item.status === "archived" ? (
-                                                                        <ArchiveRestore className="size-3" />
+                                                                        <TrayArrowUpIcon className="size-3" />
                                                                     ) : (
-                                                                        <Archive className="size-3" />
+                                                                        <ArchiveIcon className="size-3" />
                                                                     )}
                                                                 </button>
                                                                 {item.threadId !== "default" && (
@@ -1179,7 +1184,7 @@ const GlobalCommandPaletteContent: FC<GlobalCommandPaletteContentProps> = ({ isM
                                                                         }}
                                                                         type="button"
                                                                     >
-                                                                        <Trash2 className="size-3" />
+                                                                        <TrashIcon className="size-3" />
                                                                     </button>
                                                                 )}
                                                             </div>
@@ -1208,7 +1213,7 @@ const GlobalCommandPaletteContent: FC<GlobalCommandPaletteContentProps> = ({ isM
                                 </div>
                                 <div className="flex items-center gap-2">
                                     <Kbd>
-                                        <CornerDownLeftIcon />
+                                        <ArrowElbowDownLeftIcon />
                                     </Kbd>
                                     <span>{t`Open`}</span>
                                 </div>

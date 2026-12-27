@@ -9,7 +9,7 @@
 
 import { useLingui } from "@lingui/react/macro";
 import { MessageAction } from "@neore/ui/components/ai-elements/message";
-import { HistoryIcon } from "lucide-react";
+import { ClockCounterClockwiseIcon } from "@phosphor-icons/react";
 import type { FC } from "react";
 import { useState } from "react";
 
@@ -34,7 +34,7 @@ const RestoreFilesAction: FC<{ messageId: string }> = ({ messageId }) => {
         <>
             {offered && (
                 <MessageAction label={t`Restore files to before this turn`} onClick={() => setOpen(true)} tooltip={t`Restore files to before this turn`}>
-                    <HistoryIcon aria-hidden="true" className="size-4" />
+                    <ClockCounterClockwiseIcon aria-hidden="true" className="size-4" />
                 </MessageAction>
             )}
             <RestoreFilesDialog messageId={messageId} onOpenChange={setOpen} open={open} threadId={threadId} />

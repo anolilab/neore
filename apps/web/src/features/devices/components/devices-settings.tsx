@@ -21,6 +21,7 @@ import { useAuth } from "@/features/auth/lib/auth-ui-provider";
 import { startRefusalText } from "@/features/chat/host/start-refusal";
 import { useModalState } from "@/features/layout/hooks/use-ui-state";
 import SetupChecklist from "@/features/onboarding/components/setup-checklist";
+import { CodingAgentSwitch } from "@/features/settings/components/chat/coding-agent-switch";
 import { useCRPC } from "@/lib/lunora/crpc";
 import type { NativeDevicePlatform, NativeDeviceStatus, NativeHostReconnect, NativeHostSpec } from "@/lib/native/bridge";
 import {
@@ -744,6 +745,7 @@ const DevicesSettings: FC = () => {
                         title={t`This computer is paired as “${pairedHere.name}”.`}
                     />
                 )}
+                <CodingAgentSwitch server={{ neoreTools: true }} />
                 {devices && devices.length > 0 ? (
                     <ul aria-label={t`Paired devices`} className="border-border/50 border-t">
                         {devices.map((device) => (

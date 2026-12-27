@@ -16,11 +16,11 @@
  */
 
 import { useLingui } from "@lingui/react/macro";
+import { BookOpenIcon, CaretLeftIcon, CaretRightIcon, DownloadSimpleIcon } from "@phosphor-icons/react";
 import { isFetchableUrl, useFetchableOrigins } from "@ui/hooks/use-fetchable-origins";
 import cn from "@ui/utils/cn";
 import { assertOfficeZipWithinLimits, OFFICE_ZIP_MAX_ENTRIES, OFFICE_ZIP_MAX_UNCOMPRESSED_BYTES } from "@ui/utils/office-zip-limits";
 import { saveOnClick } from "@ui/utils/save-from-url";
-import { BookOpen, ChevronLeft, ChevronRight, Download } from "lucide-react";
 import type { FC } from "react";
 import { memo, useEffect, useRef, useState } from "react";
 
@@ -304,7 +304,7 @@ const EpubPreview: FC<EpubPreviewProps> = memo(({ className, filename, maxBytes 
         <div className={cn("my-2 w-full max-w-2xl overflow-hidden rounded-lg border", className)}>
             <div className="bg-muted/50 flex items-center justify-between border-b px-3 py-1.5">
                 <div className="flex items-center gap-2">
-                    <BookOpen aria-hidden="true" className="text-muted-foreground size-4" />
+                    <BookOpenIcon aria-hidden="true" className="text-muted-foreground size-4" />
                     <span className="max-w-[200px] truncate text-xs font-medium">{filename || t`Document`}</span>
                 </div>
                 <a
@@ -316,7 +316,7 @@ const EpubPreview: FC<EpubPreviewProps> = memo(({ className, filename, maxBytes 
                     rel="noopener noreferrer"
                     target="_blank"
                 >
-                    <Download aria-hidden="true" className="size-3.5" />
+                    <DownloadSimpleIcon aria-hidden="true" className="size-3.5" />
                 </a>
             </div>
 
@@ -340,7 +340,7 @@ const EpubPreview: FC<EpubPreviewProps> = memo(({ className, filename, maxBytes 
                             onClick={() => go(index - 1)}
                             type="button"
                         >
-                            <ChevronLeft aria-hidden="true" className="size-4" />
+                            <CaretLeftIcon aria-hidden="true" className="size-4" />
                         </button>
                         <span aria-live="polite" className="min-w-0 truncate text-xs tabular-nums" role="status">
                             {chapter?.title === undefined ? label : `${label} · ${chapter.title}`}
@@ -352,7 +352,7 @@ const EpubPreview: FC<EpubPreviewProps> = memo(({ className, filename, maxBytes 
                             onClick={() => go(index + 1)}
                             type="button"
                         >
-                            <ChevronRight aria-hidden="true" className="size-4" />
+                            <CaretRightIcon aria-hidden="true" className="size-4" />
                         </button>
                     </div>
                     {/* The notices sit with the controls, above the frame: below a frame of this height they would be cut off. */}

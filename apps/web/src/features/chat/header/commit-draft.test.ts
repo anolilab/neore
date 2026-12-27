@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { buildDraftPrompt, changedPathsOf, COMMIT_PATHS_MAX, commitMessageFits, lastDraftOf, parseDraft } from "./commit-draft";
+import { buildDraftPrompt, lastDraftOf, parseDraft } from "./commit-draft";
 
 // The unit-test transform does not compile Lingui macros: a message keeps its text as its id.
 vi.mock("@lingui/core/macro", () => {
@@ -21,66 +21,6 @@ const LONG_COMMIT = JSON.stringify({ body: "", commit: "c".repeat(4097), title: 
 const assistant = (text: string) => {
     return { parts: [{ text, type: "text" }], role: "assistant" };
 };
-
-describe(changedPathsOf, () => {
-    it("lists the files of the assistant turns once each, in order, and leaves the person's messages out", () => {
-        expect(
-            changedPathsOf([
-                { hostChanges: { files: [{ path: "a.ts" }, { path: "b.ts" }] }, role: "assistant" },
-                { hostChanges: { files: [{ path: "nope.ts" }] }, role: "user" },
-                { hostChanges: { files: [{ path: "b.ts" }, { path: "c.ts" }] }, role: "assistant" },
-                { role: "assistant" },
-            ]),
-        ).toStrictEqual(["a.ts", "b.ts", "c.ts"]);
-    });
-
-    it("leaves out a path the computer would refuse, so one odd name does not block the commit", () => {
-        const bad = ["../x", "/abs", "-flag", "a//b", "./a", "dir/.git/config", "a:b", String.raw`a\b`, "tab\there", "next\u{85}line", "x".repeat(513), ""];
-
-        expect(
-            changedPathsOf([
-                {
-                    hostChanges: {
-                        files: [...bad, "ok/file.ts"].map((path) => {
-                            return { path };
-                        }),
-                    },
-                    role: "assistant",
-                },
-            ]),
-        ).toStrictEqual(["ok/file.ts"]);
-    });
-
-    it("keeps the paths within what the signed call can carry, so a long list is cut rather than refused", () => {
-        const files = Array.from({ length: COMMIT_PATHS_MAX }, (_, index) => {
-            return { path: `${"d".repeat(300)}/f${String(index)}.ts` };
-        });
-
-        const paths = changedPathsOf([{ hostChanges: { files }, role: "assistant" }]);
-
-        // Ten 305-byte names, then 306-byte ones, each with its quotes and comma, into 20,000 bytes of json: 64 names.
-        expect(paths).toHaveLength(64);
-        expect(JSON.stringify(paths).length).toBeLessThanOrEqual(20_000);
-    });
-
-    it("names at most the number of files one commit may carry", () => {
-        const files = Array.from({ length: COMMIT_PATHS_MAX + 20 }, (_, index) => {
-            return { path: `f${String(index)}.ts` };
-        });
-
-        expect(changedPathsOf([{ hostChanges: { files }, role: "assistant" }])).toHaveLength(COMMIT_PATHS_MAX);
-    });
-});
-
-describe(commitMessageFits, () => {
-    it("counts the bytes the computer counts, not UTF-16 units", () => {
-        expect(commitMessageFits("a".repeat(4096))).toBe(true);
-        expect(commitMessageFits("a".repeat(4097))).toBe(false);
-        // 1400 characters of three bytes each are 4200 bytes.
-        expect(commitMessageFits("€".repeat(1400))).toBe(false);
-        expect(commitMessageFits("€".repeat(1365))).toBe(true);
-    });
-});
 
 describe(parseDraft, () => {
     it("reads a description that holds a code fence of its own", () => {

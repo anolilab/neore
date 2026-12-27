@@ -7,8 +7,8 @@ import { Button } from "@neore/ui/components/button";
 import ConfirmDialog from "@neore/ui/components/confirm-dialog";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@neore/ui/components/empty";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@neore/ui/components/tabs";
+import { KanbanIcon, ListChecksIcon, ListIcon, PlusIcon, TargetIcon } from "@phosphor-icons/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Columns3, List, ListChecks, Plus, Target } from "lucide-react";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 
@@ -242,11 +242,11 @@ const TasksPage = () => {
                 </div>
                 <div className="flex gap-2">
                     <Button onClick={() => setGoalDialog({ goal: null, open: true })} variant="outline">
-                        <Target aria-hidden />
+                        <TargetIcon aria-hidden />
                         {t`New goal`}
                     </Button>
                     <Button onClick={() => setTaskDialog({ open: true, task: null })}>
-                        <Plus aria-hidden />
+                        <PlusIcon aria-hidden />
                         {t`New task`}
                     </Button>
                 </div>
@@ -298,7 +298,7 @@ const TasksPage = () => {
                 <Empty className="surface-raised py-16">
                     <EmptyHeader>
                         <EmptyMedia variant="icon">
-                            <ListChecks aria-hidden />
+                            <ListChecksIcon aria-hidden />
                         </EmptyMedia>
                         <EmptyTitle>{t`No tasks yet`}</EmptyTitle>
                         <EmptyDescription>{t`Create a task, give it success criteria, and run it. You can chain tasks with dependencies and repeat them on a schedule.`}</EmptyDescription>
@@ -315,11 +315,11 @@ const TasksPage = () => {
                         <Tabs onValueChange={(value) => setView(value === "list" ? "list" : "board")} value={view}>
                             <TabsList aria-label={t`Task views`}>
                                 <TabsTrigger value="board">
-                                    <Columns3 aria-hidden />
+                                    <KanbanIcon aria-hidden />
                                     {t`Board`}
                                 </TabsTrigger>
                                 <TabsTrigger value="list">
-                                    <List aria-hidden />
+                                    <ListIcon aria-hidden />
                                     {t`List`}
                                 </TabsTrigger>
                             </TabsList>

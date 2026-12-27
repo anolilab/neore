@@ -2,7 +2,7 @@
 
 import { useLingui } from "@lingui/react/macro";
 import { MessageAction } from "@neore/ui/components/ai-elements/message";
-import { SquareIcon, Volume2Icon } from "lucide-react";
+import { SpeakerHighIcon, SquareIcon } from "@phosphor-icons/react";
 import type { FC } from "react";
 import { useCallback, useEffect, useSyncExternalStore } from "react";
 
@@ -51,7 +51,7 @@ const ReadAloudAction: FC<ReadAloudActionProps> = ({ lang, messageId, text }) =>
 
     return (
         <MessageAction onClick={handleClick} tooltip={isSpeaking ? t`Stop reading` : t`Read aloud`}>
-            {isSpeaking ? <SquareIcon aria-hidden="true" className="size-4" /> : <Volume2Icon aria-hidden="true" className="size-4" />}
+            {isSpeaking ? <SquareIcon aria-hidden="true" className="size-4" /> : <SpeakerHighIcon aria-hidden="true" className="size-4" />}
         </MessageAction>
     );
 };

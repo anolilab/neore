@@ -8,8 +8,8 @@ import { DialogAction } from "@neore/ui/components/dialog-action";
 import { Label } from "@neore/ui/components/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@neore/ui/components/select";
 import { Switch } from "@neore/ui/components/switch";
+import { CircleNotchIcon, XIcon } from "@phosphor-icons/react";
 import { skipToken, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Loader2, X } from "lucide-react";
 import { useCallback, useState } from "react";
 
 import { useAuth } from "@/features/auth/lib/auth-ui-provider";
@@ -123,7 +123,7 @@ const TeamSettingsDialog = ({ onOpenChange, open, teamId, teamName }: TeamSettin
 
                     {isPending ? (
                         <div className="flex items-center justify-center py-8">
-                            <Loader2 className="h-6 w-6 animate-spin" />
+                            <CircleNotchIcon className="h-6 w-6 animate-spin" />
                         </div>
                     ) : (
                         <div className="space-y-4 py-4">
@@ -181,7 +181,7 @@ const TeamSettingsDialog = ({ onOpenChange, open, teamId, teamName }: TeamSettin
                                                     onClick={() => handleRemoveModel(model)}
                                                     type="button"
                                                 >
-                                                    <X className="h-3 w-3" />
+                                                    <XIcon className="h-3 w-3" />
                                                 </button>
                                             </Badge>
                                         ))}
@@ -212,7 +212,7 @@ const TeamSettingsDialog = ({ onOpenChange, open, teamId, teamName }: TeamSettin
                         <DialogAction disabled={isSubmitting || isPending} onClick={handleSubmit}>
                             {isSubmitting ? (
                                 <>
-                                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                                    <CircleNotchIcon className="mr-2 h-4 w-4 animate-spin" />
                                     {t`Saving...`}
                                 </>
                             ) : (

@@ -4,22 +4,22 @@
  */
 
 import { useLingui } from "@lingui/react/macro";
+import type { Icon } from "@phosphor-icons/react";
+import {
+    ArrowsMergeIcon,
+    ArrowsSplitIcon,
+    ColumnsIcon,
+    ColumnsPlusLeftIcon,
+    ColumnsPlusRightIcon,
+    RowsIcon,
+    RowsPlusBottomIcon,
+    RowsPlusTopIcon,
+    TrashIcon,
+} from "@phosphor-icons/react";
 import type { Editor } from "@tiptap/core";
 import { isActive } from "@tiptap/core";
 import { useEditorState } from "@tiptap/react";
 import { BubbleMenu } from "@tiptap/react/menus";
-import type { LucideIcon } from "lucide-react";
-import {
-    BetweenHorizontalEnd,
-    BetweenHorizontalStart,
-    BetweenVerticalEnd,
-    BetweenVerticalStart,
-    Columns2,
-    Rows2,
-    TableCellsMerge,
-    TableCellsSplit,
-    Trash2,
-} from "lucide-react";
 
 import { Button } from "../components/button";
 
@@ -90,14 +90,14 @@ export default function TiptapTableBubble({ editor }: { editor: Editor }) {
     );
 }
 
-const COMMANDS: { command: TableCommand; Icon: LucideIcon; separatorBefore?: boolean }[] = [
-    { command: "addColumnBefore", Icon: BetweenHorizontalEnd },
-    { command: "addColumnAfter", Icon: BetweenHorizontalStart },
-    { command: "deleteColumn", Icon: Columns2 },
-    { command: "addRowBefore", Icon: BetweenVerticalEnd, separatorBefore: true },
-    { command: "addRowAfter", Icon: BetweenVerticalStart },
-    { command: "deleteRow", Icon: Rows2 },
-    { command: "mergeCells", Icon: TableCellsMerge, separatorBefore: true },
-    { command: "splitCell", Icon: TableCellsSplit },
-    { command: "deleteTable", Icon: Trash2, separatorBefore: true },
+const COMMANDS: { command: TableCommand; Icon: Icon; separatorBefore?: boolean }[] = [
+    { command: "addColumnBefore", Icon: RowsPlusBottomIcon },
+    { command: "addColumnAfter", Icon: RowsPlusTopIcon },
+    { command: "deleteColumn", Icon: ColumnsIcon },
+    { command: "addRowBefore", Icon: ColumnsPlusRightIcon, separatorBefore: true },
+    { command: "addRowAfter", Icon: ColumnsPlusLeftIcon },
+    { command: "deleteRow", Icon: RowsIcon },
+    { command: "mergeCells", Icon: ArrowsMergeIcon, separatorBefore: true },
+    { command: "splitCell", Icon: ArrowsSplitIcon },
+    { command: "deleteTable", Icon: TrashIcon, separatorBefore: true },
 ];

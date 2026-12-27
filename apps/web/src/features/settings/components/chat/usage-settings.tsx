@@ -13,8 +13,21 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Skeleton } from "@neore/ui/components/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@neore/ui/components/table";
 import { formatDateTime, formatNumber } from "@neore/ui/utils/locale-format";
+import {
+    BellIcon,
+    BellSlashIcon,
+    BrainIcon,
+    CaretDownIcon,
+    CaretRightIcon,
+    CircleNotchIcon,
+    CurrencyDollarIcon,
+    LightningIcon,
+    PulseIcon,
+    TrashIcon,
+    TrendUpIcon,
+    WarningCircleIcon,
+} from "@phosphor-icons/react";
 import { useQuery } from "@tanstack/react-query";
-import { Activity, AlertCircle, Bell, BellOff, Brain, ChevronDown, ChevronRight, DollarSign, Loader2, Trash2, TrendingUp, Zap } from "lucide-react";
 import type { FC } from "react";
 import { useId, useState } from "react";
 import { toast } from "sonner";
@@ -292,27 +305,27 @@ const UsageSettings: FC = () => {
                     {/* Overview stats */}
                     <div className="divide-border/50 grid grid-cols-2 gap-y-px md:grid-cols-5 md:divide-x">
                         <OverviewCard
-                            icon={<TrendingUp aria-hidden="true" className="size-4" />}
+                            icon={<TrendUpIcon aria-hidden="true" className="size-4" />}
                             label={t`Requests`}
                             value={usagePending ? null : totalRequests}
                         />
                         <OverviewCard
-                            icon={<DollarSign aria-hidden="true" className="size-4" />}
+                            icon={<CurrencyDollarIcon aria-hidden="true" className="size-4" />}
                             label={t`Total Cost`}
                             value={usagePending ? null : formatCost(usage?.totalCostMicrodollars ?? 0)}
                         />
                         <OverviewCard
-                            icon={<Activity aria-hidden="true" className="size-4" />}
+                            icon={<PulseIcon aria-hidden="true" className="size-4" />}
                             label={t`Prompt Tokens`}
                             value={usagePending ? null : formatTokens(usage?.totalPromptTokens ?? 0)}
                         />
                         <OverviewCard
-                            icon={<Zap aria-hidden="true" className="size-4" />}
+                            icon={<LightningIcon aria-hidden="true" className="size-4" />}
                             label={t`Completion Tokens`}
                             value={usagePending ? null : formatTokens(usage?.totalCompletionTokens ?? 0)}
                         />
                         <OverviewCard
-                            icon={<Brain aria-hidden="true" className="size-4" />}
+                            icon={<BrainIcon aria-hidden="true" className="size-4" />}
                             label={t`Thinking Tokens`}
                             value={activityPending && !daysFailed ? null : thinkingLabel}
                         />
@@ -382,9 +395,9 @@ const UsageSettings: FC = () => {
                             variant="ghost"
                         >
                             {showDailyBreakdown ? (
-                                <ChevronDown aria-hidden="true" className="size-4" />
+                                <CaretDownIcon aria-hidden="true" className="size-4" />
                             ) : (
-                                <ChevronRight aria-hidden="true" className="size-4" />
+                                <CaretRightIcon aria-hidden="true" className="size-4" />
                             )}
                         </Button>
                     </div>
@@ -585,7 +598,7 @@ const UsageSettings: FC = () => {
                                     }}
                                     size="sm"
                                 >
-                                    {creatingRule && <Loader2 aria-hidden="true" className="mr-1.5 size-3.5 animate-spin" />}
+                                    {creatingRule && <CircleNotchIcon aria-hidden="true" className="mr-1.5 size-3.5 animate-spin" />}
                                     {t`Save Alert`}
                                 </Button>
                                 <Button
@@ -640,7 +653,7 @@ const UsageSettings: FC = () => {
                                 return (
                                     <div className="border-border/50 flex items-start justify-between gap-4 py-3 not-first:border-t" key={rule.id}>
                                         <div className="flex items-start gap-3">
-                                            <Bell aria-hidden="true" className="text-muted-foreground mt-0.5 size-4 shrink-0" />
+                                            <BellIcon aria-hidden="true" className="text-muted-foreground mt-0.5 size-4 shrink-0" />
                                             <div>
                                                 <div className="flex flex-wrap items-center gap-2">
                                                     <span className="text-sm font-medium">{rule.name}</span>
@@ -652,7 +665,7 @@ const UsageSettings: FC = () => {
                                                 </p>
                                                 {lastTriggeredAt && (
                                                     <p className="text-muted-foreground mt-0.5 text-xs">
-                                                        <AlertCircle aria-hidden="true" className="mr-1 inline size-3" />
+                                                        <WarningCircleIcon aria-hidden="true" className="mr-1 inline size-3" />
                                                         <Trans>Last triggered: {lastTriggeredAt}</Trans>
                                                     </p>
                                                 )}
@@ -670,9 +683,9 @@ const UsageSettings: FC = () => {
                                             variant="ghost"
                                         >
                                             {deletingRuleId === rule.id ? (
-                                                <Loader2 aria-hidden="true" className="size-4 animate-spin" />
+                                                <CircleNotchIcon aria-hidden="true" className="size-4 animate-spin" />
                                             ) : (
-                                                <Trash2 aria-hidden="true" className="size-4" />
+                                                <TrashIcon aria-hidden="true" className="size-4" />
                                             )}
                                         </Button>
                                     </div>
@@ -682,7 +695,7 @@ const UsageSettings: FC = () => {
                     )}
                     {!rulesPending && !rules?.length && (
                         <div className="py-6 text-center">
-                            <BellOff aria-hidden="true" className="text-muted-foreground mx-auto mb-3 size-8" />
+                            <BellSlashIcon aria-hidden="true" className="text-muted-foreground mx-auto mb-3 size-8" />
                             <p className="text-muted-foreground text-sm">{t`No budget alerts configured.`}</p>
                             <p className="text-muted-foreground mt-1 text-xs">{t`Add an alert above to be notified when your usage crosses a threshold.`}</p>
                         </div>

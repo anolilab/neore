@@ -5,7 +5,7 @@ import type { Id } from "@neore/backend/dataModel";
 import { Button } from "@neore/ui/components/button";
 import { Progress, ProgressIndicator, ProgressLabel, ProgressTrack, ProgressValue } from "@neore/ui/components/progress";
 import cn from "@neore/ui/utils/cn";
-import { Pencil, Trash2 } from "lucide-react";
+import { PencilSimpleIcon, TrashIcon } from "@phosphor-icons/react";
 
 import type { BoardGoal } from "../lib/task-board";
 
@@ -46,10 +46,10 @@ const GoalList = ({ goals, onDelete, onEdit, onSelect, selectedGoalId }: GoalLis
                             </div>
                             <div className="flex shrink-0 items-center gap-1">
                                 <Button aria-label={t`Edit goal ${title}`} onClick={() => onEdit(goal)} size="icon-sm" title={t`Edit`} variant="ghost">
-                                    <Pencil aria-hidden />
+                                    <PencilSimpleIcon aria-hidden />
                                 </Button>
                                 <Button aria-label={t`Delete goal ${title}`} onClick={() => onDelete(goal)} size="icon-sm" title={t`Delete`} variant="ghost">
-                                    <Trash2 aria-hidden />
+                                    <TrashIcon aria-hidden />
                                 </Button>
                             </div>
                         </div>

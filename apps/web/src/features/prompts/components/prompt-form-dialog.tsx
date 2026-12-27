@@ -10,8 +10,8 @@ import { Input } from "@neore/ui/components/input";
 import { Label } from "@neore/ui/components/label";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogPanel, DialogTitle } from "@neore/ui/components/responsive-dialog";
 import { Textarea } from "@neore/ui/components/textarea";
+import { CaretDownIcon } from "@phosphor-icons/react";
 import { useQuery } from "@tanstack/react-query";
-import { ChevronDown } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { findModelById } from "@/components/model-picker/utilities";
@@ -441,7 +441,7 @@ const PromptFormDialogBody = ({ editingPrompt, onClose, onSubmit }: PromptFormDi
                                                     <span>
                                                         {t`Configure Variables`} ({syncedVariables.length})
                                                     </span>
-                                                    <ChevronDown className={`size-4 transition-transform ${variablesOpen ? "rotate-180" : ""}`} />
+                                                    <CaretDownIcon className={`size-4 transition-transform ${variablesOpen ? "rotate-180" : ""}`} />
                                                 </Button>
                                             }
                                         />

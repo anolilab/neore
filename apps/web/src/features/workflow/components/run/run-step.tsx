@@ -1,9 +1,9 @@
 import { Plural, Trans, useLingui } from "@lingui/react/macro";
 import type { StepQuestion } from "@neore/backend/workflow/wait-shape";
+import { CaretDownIcon, CaretRightIcon } from "@phosphor-icons/react";
 import { Link } from "@tanstack/react-router";
 import { Button } from "@ui/components/button";
 import { Textarea } from "@ui/components/textarea";
-import { ChevronDown, ChevronRight } from "lucide-react";
 import { useId, useState } from "react";
 
 import { formatDuration, statusViewOf } from "../../utils/run-status";
@@ -126,9 +126,9 @@ const RunStep = ({
                 type="button"
             >
                 {isOpen ? (
-                    <ChevronDown aria-hidden="true" className="text-muted-foreground size-4 shrink-0" />
+                    <CaretDownIcon aria-hidden="true" className="text-muted-foreground size-4 shrink-0" />
                 ) : (
-                    <ChevronRight aria-hidden="true" className="text-muted-foreground size-4 shrink-0" />
+                    <CaretRightIcon aria-hidden="true" className="text-muted-foreground size-4 shrink-0" />
                 )}
                 <span className={`shrink-0 ${view.color}`}>{view.icon}</span>
                 <span className="min-w-0 flex-1 truncate text-sm font-medium">{label}</span>

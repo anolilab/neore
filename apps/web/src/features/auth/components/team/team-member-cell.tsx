@@ -7,8 +7,8 @@ import { Button } from "@neore/ui/components/button";
 import { Card } from "@neore/ui/components/card";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@neore/ui/components/responsive-dropdown-menu";
 import cn from "@neore/ui/utils/cn";
+import { CaretDownIcon, CircleNotchIcon, ShieldIcon, UserIcon, XIcon } from "@phosphor-icons/react";
 import { useMutation } from "@tanstack/react-query";
-import { ChevronDown, Loader2, Shield, User, XIcon } from "lucide-react";
 import { useState } from "react";
 
 import type { SettingsCardClassNames } from "@/components/settings/settings-card";
@@ -137,19 +137,19 @@ const TeamMemberCell = ({ canManageRoles, className, classNames, isOwner, member
             {canManageRoles ? (
                 <DropdownMenu>
                     <DropdownMenuTrigger render={<Button className="gap-1" disabled={isUpdatingRole} size="sm" variant="outline" />}>
-                        {isUpdatingRole && <Loader2 className="size-3 animate-spin" />}
-                        {!isUpdatingRole && (currentRole === "admin" ? <Shield className="size-3" /> : <User className="size-3" />)}
+                        {isUpdatingRole && <CircleNotchIcon className="size-3 animate-spin" />}
+                        {!isUpdatingRole && (currentRole === "admin" ? <ShieldIcon className="size-3" /> : <UserIcon className="size-3" />)}
                         {currentRole === "admin" ? t`Admin` : t`Member`}
-                        <ChevronDown className="size-3" />
+                        <CaretDownIcon className="size-3" />
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end">
                         <DropdownMenuItem className={cn(currentRole === "admin" && "bg-accent")} onClick={() => handleRoleChange("admin")}>
-                            <Shield className="mr-2 size-4" />
+                            <ShieldIcon className="mr-2 size-4" />
                             {t`Admin`}
                             <span className="text-muted-foreground ml-2 text-xs">{t`Can manage team settings and members`}</span>
                         </DropdownMenuItem>
                         <DropdownMenuItem className={cn(currentRole === "member" && "bg-accent")} onClick={() => handleRoleChange("member")}>
-                            <User className="mr-2 size-4" />
+                            <UserIcon className="mr-2 size-4" />
                             {t`Member`}
                             <span className="text-muted-foreground ml-2 text-xs">{t`Can use team resources`}</span>
                         </DropdownMenuItem>
@@ -159,12 +159,12 @@ const TeamMemberCell = ({ canManageRoles, className, classNames, isOwner, member
                 <Badge variant={currentRole === "admin" ? "default" : "secondary"}>
                     {currentRole === "admin" ? (
                         <>
-                            <Shield className="mr-1 size-3" />
+                            <ShieldIcon className="mr-1 size-3" />
                             {t`Admin`}
                         </>
                     ) : (
                         <>
-                            <User className="mr-1 size-3" />
+                            <UserIcon className="mr-1 size-3" />
                             {t`Member`}
                         </>
                     )}
@@ -179,7 +179,7 @@ const TeamMemberCell = ({ canManageRoles, className, classNames, isOwner, member
                     size="icon"
                     variant="ghost"
                 >
-                    {isRemoving ? <Loader2 className="size-4 animate-spin" /> : <XIcon className="size-4" />}
+                    {isRemoving ? <CircleNotchIcon className="size-4 animate-spin" /> : <XIcon className="size-4" />}
                 </Button>
             )}
         </Card>

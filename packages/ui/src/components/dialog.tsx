@@ -2,12 +2,12 @@
 
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
 import { useLingui } from "@lingui/react/macro";
+import { XIcon } from "@phosphor-icons/react";
 import { Button } from "@ui/components/button";
 import { ScrollArea } from "@ui/components/scroll-area";
 import { useComposedRefs } from "@ui/lib/compose-refs";
 import cn from "@ui/utils/cn";
 import dialogInitialFocus from "@ui/utils/dialog-initial-focus";
-import { XIcon } from "lucide-react";
 import * as React from "react";
 
 export interface DialogProps extends Omit<DialogPrimitive.Root.Props, "onOpenChange"> {

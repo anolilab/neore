@@ -5,7 +5,17 @@ import { useFileAction } from "@neore/chat-ui/chat/file-action-context";
 import type { SandboxOutputFile, SandboxOutputs, SkippedSandboxFile } from "@neore/chat-ui/types";
 import { formatFileSize, isDocx, isEpub, isPdf } from "@neore/ui/components/file-renderers/file-type-utilities";
 import { saveOnClick } from "@neore/ui/utils/save-from-url";
-import { DownloadIcon, EyeIcon, FileArchiveIcon, FileAudioIcon, FileIcon, FileImageIcon, FileSpreadsheetIcon, FileTextIcon, FileVideoIcon } from "lucide-react";
+import {
+    DownloadSimpleIcon,
+    EyeIcon,
+    FileArchiveIcon,
+    FileAudioIcon,
+    FileIcon,
+    FileImageIcon,
+    FileTextIcon,
+    FileVideoIcon,
+    TableIcon,
+} from "@phosphor-icons/react";
 import type { FC, ReactNode } from "react";
 import { Component, lazy, Suspense, useEffect, useState } from "react";
 
@@ -58,7 +68,7 @@ const fileIcon = (mediaType: string): ReactNode => {
     }
 
     if (isSpreadsheet(mediaType)) {
-        return <FileSpreadsheetIcon aria-hidden className={ICON_CLASS} />;
+        return <TableIcon aria-hidden className={ICON_CLASS} />;
     }
 
     if (mediaType === "application/zip") {
@@ -254,7 +264,7 @@ const SandboxFileChip: FC<{ file: SandboxOutputFile }> = ({ file }) => {
                     target="_blank"
                 >
                     {body}
-                    <DownloadIcon aria-hidden className="text-muted-foreground size-3.5 shrink-0" />
+                    <DownloadSimpleIcon aria-hidden className="text-muted-foreground size-3.5 shrink-0" />
                     <span className="sr-only">{t`Download`}</span>
                 </a>
                 {renderFileAction?.({ filename: file.name, url: file.url })}

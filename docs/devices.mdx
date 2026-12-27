@@ -172,6 +172,34 @@ It counts only the files the agent's own tools reported writing, so "No change
 recorded since" does not rule out a change made another way. It does not say
 whether a comment was dealt with.
 
+### Commit what an agent changed and open a pull request
+
+In a chat that runs on your computer, you can commit the files the agent changed and open
+the pull request without leaving Neore. On the web and in the desktop app, it is the icon
+button in the chat's header, named **Commit and open a pull request directly**, which opens
+a dialog. On the phone, it is the **Commit** button in the chat's header, which opens a
+sheet. It is being rolled out, so you may not see it yet.
+
+1. The dialog or sheet lists the files the chat's turns changed, and nothing else is staged. A phone
+   reads the chat's last 500 messages; if the chat is longer, it says the older ones
+   were not read.
+2. Write the commit message. On the web you can also ask the agent, or your own local model,
+   to write the text.
+3. Press **Commit and push**. Your computer makes the commit and pushes the branch. It
+   says the branch was pushed only when the computer says so. **Stop** asks the computer to
+   stop; a commit already made or a push already sent is not undone.
+4. Enter a title and a description, then press **Open the pull request**. It is opened with
+   your own sign-in on the Git host, and a link to it is shown. If that sign-in is missing
+   or has expired, it names the host to connect again in Settings; the branch stays
+   pushed. The title and description go to the host, never to your computer.
+
+The button shows on the web while the rollout is on for your account and the chat runs on a
+computer. The phone shows it only to the chat's owner, and not in a locked chat; on the web,
+the server refuses anyone else. The agent must have finished its turn, and the
+computer must be online and up to date; if not, the dialog or sheet says why. The phone
+keeps what you typed and the file list on the screen only, and drops them when you leave
+the chat.
+
 ### Requests of an agent that was resumed
 
 A coding agent can go on with a session it had saved, for example when you switch
@@ -205,6 +233,16 @@ Your sign-in stays with Neore: the agent asks, Neore makes the call, and the age
 - A tool its server marks as read-only runs without a question. Everything else asks you first, in the desktop app and on your other devices, with the whole call shown. You can set a tool to **Ask** or **Off** under **Settings → Chat → Tool permissions**
 - A server you turned off for a chat, or left out of a project, is left out for coding agents too
 - Agents on an SSH server and in a cloud sandbox do not get your servers
+
+### Let an agent read your chats and pull requests
+
+A coding agent on your own computer can also read what you typed in your Neore chats and the pull requests of its chat. This is off until you switch on **Let coding agents read my chats and pull requests** under **Settings → Chat → Devices**, then start a new chat with the agent.
+
+- It reads your own chats in the same space as its chat (the same organization, or your personal chats), within the projects the computer may use. It never sees a chat shared with others, a group chat, a public, locked or trashed chat, a chat a helper agent, a task or an automation works in, a pull request's chat, a chat that runs on a computer, a copy of someone else's chat, or another person's chat
+- It reads only the pull requests linked to its own chat, with your source-control account, and their failing checks
+- It reads what you typed, never the replies, and names each chat by the start of your first message, never by its title. Anything you did not type yourself is left out: a teammate's or a guest's words, quotes you forwarded, a message put back from someone else. Your sensitive terms stay hidden
+- It cannot change anything. The tools are read-only and follow the **Ask** or **Off** you set for **List Chats**, **Read Pull Request** and **Read Failing Checks**
+- What an agent reads, it can send anywhere it can reach from your computer. Switch it on only for agents you trust
 
 ### Sign in with your Claude or ChatGPT plan
 

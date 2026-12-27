@@ -5,7 +5,7 @@ import { Heading } from "@neore/ui/components/heading";
 import { Input } from "@neore/ui/components/input";
 import { Label } from "@neore/ui/components/label";
 import { Switch } from "@neore/ui/components/switch";
-import { AlertTriangle, CheckCircle2, KeyRound, Loader2, PlugZap, Plus, Trash2, X } from "lucide-react";
+import { CheckCircleIcon, CircleNotchIcon, KeyIcon, PlugChargingIcon, PlusIcon, TrashIcon, WarningIcon, XIcon } from "@phosphor-icons/react";
 import type { Dispatch, FC, SetStateAction } from "react";
 import { useCallback, useId } from "react";
 
@@ -68,7 +68,7 @@ const TestResult: FC<{ info: ServerStatusInfo | undefined }> = ({ info }) => {
     if (info?.status === "connected") {
         return (
             <div className="flex items-start gap-2 rounded-lg border border-green-200 bg-green-50 px-3 py-2 text-xs text-green-800 dark:border-green-800 dark:bg-green-950/50 dark:text-green-300">
-                <CheckCircle2 aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
+                <CheckCircleIcon aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
                 <div>
                     <p className="font-medium">
                         {t`Connection successful`} &mdash; <Plural one="# tool found" other="# tools found" value={info.tools.length} />
@@ -94,7 +94,7 @@ const TestResult: FC<{ info: ServerStatusInfo | undefined }> = ({ info }) => {
     if (info?.status === "error") {
         return (
             <div className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-800 dark:border-red-800 dark:bg-red-950/50 dark:text-red-300">
-                <AlertTriangle aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
+                <WarningIcon aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
                 <p>{info.error || t`Connection failed`}</p>
             </div>
         );
@@ -165,14 +165,14 @@ export const MCPServerForm: FC<MCPServerFormProps> = ({ formData, isEditing, isT
                     {isEditing ? t`Edit MCP Server` : t`Add MCP Server`}
                 </Heading>
                 <Button aria-label={t`Close`} onClick={onCancel} size="sm" variant="ghost">
-                    <X aria-hidden="true" className="size-4" />
+                    <XIcon aria-hidden="true" className="size-4" />
                 </Button>
             </div>
 
             {formData.setup && (
                 <fieldset className="space-y-3 rounded-lg border border-dashed p-3">
                     <legend className="flex items-center gap-1.5 px-1 text-xs font-medium">
-                        <KeyRound aria-hidden="true" className="size-3.5" />
+                        <KeyIcon aria-hidden="true" className="size-3.5" />
                         {t`Server configuration`}
                     </legend>
                     <p className="text-muted-foreground text-xs">{t`This server's registry entry asks for the values below. They fill in the URL and headers.`}</p>
@@ -276,7 +276,7 @@ export const MCPServerForm: FC<MCPServerFormProps> = ({ formData, isEditing, isT
                 <div className="flex items-center justify-between">
                     <Label className="text-xs">{t`Headers (Optional)`}</Label>
                     <Button className="h-7 text-xs" onClick={handleAddHeader} size="sm" variant="ghost">
-                        <Plus aria-hidden="true" className="mr-1 size-3" />
+                        <PlusIcon aria-hidden="true" className="mr-1 size-3" />
                         {t`Add Header`}
                     </Button>
                 </div>
@@ -298,7 +298,7 @@ export const MCPServerForm: FC<MCPServerFormProps> = ({ formData, isEditing, isT
                             value={header.value}
                         />
                         <Button aria-label={t`Remove header`} className="shrink-0" onClick={() => handleRemoveHeader(index)} size="sm" variant="ghost">
-                            <Trash2 aria-hidden="true" className="size-4" />
+                            <TrashIcon aria-hidden="true" className="size-4" />
                         </Button>
                     </div>
                 ))}
@@ -324,9 +324,9 @@ export const MCPServerForm: FC<MCPServerFormProps> = ({ formData, isEditing, isT
             <div className="flex justify-end gap-2">
                 <Button disabled={isTesting} onClick={onTest} size="sm" variant="outline">
                     {isTesting ? (
-                        <Loader2 aria-hidden="true" className="mr-2 size-3.5 animate-spin" />
+                        <CircleNotchIcon aria-hidden="true" className="mr-2 size-3.5 animate-spin" />
                     ) : (
-                        <PlugZap aria-hidden="true" className="mr-2 size-3.5" />
+                        <PlugChargingIcon aria-hidden="true" className="mr-2 size-3.5" />
                     )}
                     {t`Test Connection`}
                 </Button>

@@ -3,7 +3,7 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import cn from "@neore/ui/utils/cn";
 import { formatFixed, formatNumber } from "@neore/ui/utils/locale-format";
-import { ArrowDown, ArrowUp, BarChart3, Minus } from "lucide-react";
+import { ArrowDownIcon, ArrowUpIcon, ChartBarIcon, MinusIcon } from "@phosphor-icons/react";
 import type { FC } from "react";
 
 export interface StockData {
@@ -131,9 +131,13 @@ const StockWidget: FC<StockWidgetProps> = ({ output }) => {
                                 getTrendBadgeClass(isNeutral, isPositive),
                             )}
                         >
-                            {isNeutral && <Minus aria-hidden="true" className="size-2.5" />}
+                            {isNeutral && <MinusIcon aria-hidden="true" className="size-2.5" />}
                             {!isNeutral &&
-                                (isPositive ? <ArrowUp aria-hidden="true" className="size-2.5" /> : <ArrowDown aria-hidden="true" className="size-2.5" />)}
+                                (isPositive ? (
+                                    <ArrowUpIcon aria-hidden="true" className="size-2.5" />
+                                ) : (
+                                    <ArrowDownIcon aria-hidden="true" className="size-2.5" />
+                                ))}
                             {formatFixed(Math.abs(quote.changePercent), i18n.locale, 2)}%
                         </span>
                     </div>
@@ -199,7 +203,7 @@ const StockWidget: FC<StockWidgetProps> = ({ output }) => {
             {quote.week52High != null && quote.week52Low != null && (
                 <div className="border-t px-4 py-2.5">
                     <div className="mb-1 flex items-center gap-1">
-                        <BarChart3 aria-hidden="true" className="text-muted-foreground size-3" />
+                        <ChartBarIcon aria-hidden="true" className="text-muted-foreground size-3" />
                         <span className="text-muted-foreground text-[10px] font-medium tracking-wide uppercase">
                             <Trans>52-week range</Trans>
                         </span>

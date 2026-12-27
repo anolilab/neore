@@ -6,7 +6,7 @@ import { lunoraTest } from "@lunora/testing";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import schema from "../schema";
-import { convertTemporaryToPermanent, createTemporaryThread, threadForViewer } from "./threads";
+import { convertTemporaryToPermanent, createTemporaryThread, publicThread, threadForViewer } from "./threads";
 
 let harness: ReturnType<typeof lunoraTest>;
 let threadId: string;
@@ -74,6 +74,22 @@ describe("threadForViewer", () => {
 
         expect(threadForViewer(row, "owner")).toMatchObject({ capOrganizationId: "org-a" });
         expect(threadForViewer(row, "grantee")).not.toHaveProperty("capOrganizationId");
+    });
+
+    it("shows whether the last run failed to its owner only, and to no other read of the row", async () => {
+        await harness.run(async (ctx: any) => await ctx.db.patch("threads", threadId, { lastRunFailedAt: 1_700_000_000_000, status: "active" }));
+        const row = (await thread()) as never;
+
+        expect(threadForViewer(row, "owner")).toMatchObject({ lastRunFailedAt: 1_700_000_000_000 });
+        expect(threadForViewer(row, "grantee")).not.toHaveProperty("lastRunFailedAt");
+        expect(threadForViewer(row, undefined)).not.toHaveProperty("lastRunFailedAt");
+        expect(publicThread(row)).not.toHaveProperty("lastRunFailedAt");
+    });
+
+    it("shows nothing for an owner whose last run did not fail", async () => {
+        const row = (await thread()) as never;
+
+        expect(threadForViewer(row, "owner")).not.toHaveProperty("lastRunFailedAt");
     });
 
     it("hides the plugin install a group chat came from from everyone but its owner", async () => {

@@ -24,9 +24,9 @@
 
 "use client";
 
+import { ArrowCounterClockwiseIcon, ArrowUUpLeftIcon, ArrowUUpRightIcon, DownloadSimpleIcon, FloppyDiskIcon } from "@phosphor-icons/react";
 import { DEFAULT_PHOTON_EDITOR_MESSAGES } from "@ui/components/image-editor/photon-editor-messages";
 import cn from "@ui/utils/cn";
-import { DownloadIcon, RedoIcon, RotateCcwIcon, SaveIcon, UndoIcon } from "lucide-react";
 import type { FC } from "react";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 
@@ -579,7 +579,7 @@ const PhotonImageEditorImpl: FC<PhotonImageEditorProps> = ({ messages: messagesO
                         size="sm"
                         variant="ghost"
                     >
-                        <UndoIcon aria-hidden="true" className="size-4" />
+                        <ArrowUUpLeftIcon aria-hidden="true" className="size-4" />
                     </Button>
                     <Button
                         aria-label={messages.redo}
@@ -590,7 +590,7 @@ const PhotonImageEditorImpl: FC<PhotonImageEditorProps> = ({ messages: messagesO
                         size="sm"
                         variant="ghost"
                     >
-                        <RedoIcon aria-hidden="true" className="size-4" />
+                        <ArrowUUpRightIcon aria-hidden="true" className="size-4" />
                     </Button>
                     <Button
                         aria-label={messages.reset}
@@ -601,7 +601,7 @@ const PhotonImageEditorImpl: FC<PhotonImageEditorProps> = ({ messages: messagesO
                         size="sm"
                         variant="ghost"
                     >
-                        <RotateCcwIcon aria-hidden="true" className="size-4" />
+                        <ArrowCounterClockwiseIcon aria-hidden="true" className="size-4" />
                     </Button>
                 </div>
                 <div aria-live="polite" className="text-muted-foreground text-xs" role="status">
@@ -612,7 +612,7 @@ const PhotonImageEditorImpl: FC<PhotonImageEditorProps> = ({ messages: messagesO
                 </div>
                 <div className="flex items-center gap-1">
                     <Button aria-label={messages.downloadPng} onClick={handleDownload} size="sm" variant="ghost">
-                        <DownloadIcon aria-hidden="true" className="size-4" />
+                        <DownloadSimpleIcon aria-hidden="true" className="size-4" />
                     </Button>
                     <Button
                         aria-label={messages.saveAriaLabel}
@@ -622,7 +622,7 @@ const PhotonImageEditorImpl: FC<PhotonImageEditorProps> = ({ messages: messagesO
                         }}
                         size="sm"
                     >
-                        <SaveIcon aria-hidden="true" className="mr-1.5 size-4" />
+                        <FloppyDiskIcon aria-hidden="true" className="mr-1.5 size-4" />
                         {saving ? messages.saving : messages.saveVersion}
                     </Button>
                 </div>

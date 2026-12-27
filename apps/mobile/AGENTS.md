@@ -22,26 +22,11 @@
   whether it asks: a request that gets through is what ends the offline state. The last ten searches live in the offline cache
   (`changeRecentSearches`, `cache_meta`), so they are the account's alone and go first on sign-out; the rules are shared with the
   web (`recent-searches.ts` in client-runtime). A search is kept when it is submitted, run again, or a chat is opened from it.
-- **Sending a message** (`src/chat/start-send.ts`, `chat-api.ts`, `unsent-send.ts`):
-    - One `clientMessageId` per composed message, sent on `/v1/chat` and reused on every retry: the server saves it once.
-    - 409 `CHAT_START_IN_PROGRESS`: the first try is still saving. Wait and resend (past the server's 2-minute lease); not a failure. 409 `session_starting` (a computer's agent is still opening, perhaps because of this send; nothing was taken): the same, told in the row above the box, whose Cancel ends the tries (`tries` in the chat screen, apart from the send's own abort, so a try the server took first goes on) and gives the prompt back.
-    - A try with no answer (timeout, dropped connection, 5xx) is resent a bounded number of times under the same id.
-    - 200 with `duplicate: true`: the first send's ids. Open that chat like any start.
-    - 422 `CLIENT_MESSAGE_ID_REUSED`: show it, never retry, drop the id.
-    - A message has ONE record from before its first request until the server has it or its person drops it (`returned-prompts.ts`: `sending`, `resending`,
-      `settled`; only that store changes it). `unsent-keeper.ts` copies the records to the phone for 30 days; a secret is never written, nothing saved is
-      sent by the app, and what the phone does not hold says so ([reference](../../docs/agents/mobile.md#messages-that-did-not-go-out)).
-    - A send that fails leaves an item above the message box, per chat, never merged into the composer. Resend reuses the item's id (`clientMessageIdFor`) and
-      `model`: the server binds the id to both. Sending its exact text from the box is a resend too, but only when exactly one item holds that text. The
-      reason is on the item only. An unsaved chat has its own key until the server gives it a thread id; its items then follow it there (`move`).
-    - A chat the server refuses (locked, deleted, in the trash) forgets its items, also one the server saved a new chat's lost message into (`followSavedStart`,
-      after every list read), and a send settling after the refusal gives none back.
-    - A send stopped before its first try sends nothing; sign-out ends the mint epoch before its first await (`runSignOut`).
-    - Sign-out stops every send still retrying (`sendSessions`), clears the returned prompts, and sends stay closed until
-      the next sign-in (a send begun mid-teardown is stopped at once). A stopped send moves no route, leaves its retry
-      delay at once (`abortableSleep`), and changes nothing on the screen if its start answers anyway (`afterStart`).
-    - A start with `streaming: false` (no `streamToken`) follows no stream: the chat's saved reply is read instead.
-    - Match codes lower-cased: the gateway passes `/chat/start`'s SCREAMING_CASE, the public API uses snake_case. No returned prompt is polled for or resent by the app on its own: it waits for its person, and its resend is idempotent.
+- **Sending a message** (`src/chat/start-send.ts`, `chat-api.ts`, `unsent-send.ts`; [reference](../../docs/agents/mobile.md#sending-a-message)):
+    - One `clientMessageId` per composed message, sent on `/v1/chat` and reused on every retry: the server saves it once. A try with no answer is resent a bounded number of times under the same id; 409 `CHAT_START_IN_PROGRESS` and `session_starting` are waits, not failures; 422 `CLIENT_MESSAGE_ID_REUSED` is shown, never retried; a 200 with `duplicate: true` opens the first send's chat, and a start with `streaming: false` follows no stream (the saved reply is read).
+    - A message has ONE record from before its first request until the server has it or its person drops it (`returned-prompts.ts`; only that store changes it). A send that fails leaves an item above the message box, never merged into the composer; Resend reuses the item's id and `model`. `unsent-keeper.ts` keeps the records on the phone for 30 days and never writes a secret; nothing saved is sent by the app on its own.
+    - A chat the server refuses forgets its items. Sign-out stops every send still retrying (`sendSessions`), clears the returned prompts, and keeps sends closed until the next sign-in.
+    - Match codes lower-cased: the gateway passes `/chat/start`'s SCREAMING_CASE, the public API uses snake_case.
 - **Receiving a share** (`src/share-in/`, `app/+native-intent.ts`, [reference](../../docs/agents/mobile.md#receiving-a-share)) — a share opens a NEW chat with its
   text and files at the message box; nothing is sent. The native payload is taken once and waits in memory for its account; a sign-out drops it. The route
   names it by id, never by content, and the draft carries `draftFrom: "shellLink"` until it is sent or emptied. expo-sharing is patched and built from source
@@ -66,17 +51,15 @@
   `clientMessageId` as request id, in the same send path as a cloud start (retries, returned prompts, sign-out). No relay is followed: `HostTurnView` reads
   `getStreamBody` once a second while the turn is live, the same for a turn sent elsewhere or before the app was closed, and says "Working" only from
   `hostState: running`. The turn's end (`lastEndStreamId`) reads the saved reply. One message at a time; an ended session takes none unless `canReopen`, and one that moves (`move`) waits. **Words added to the turn that runs** (`host-run/add-to-turn.ts`; [reference](../../docs/agents/mobile.md#words-added-to-a-running-turn)): "Add to this turn" by `createSteerWords`' rules (the web's), after the same secrets review as Send. Words that may be in the turn go out again alone on either button; the words of an add that is out are never saved as the chat's draft; words the computer never took wait in the store and are put back by the person, never merged by themselves.
+- **Commit and pull request from the phone** (`src/chat/host-commit/`, [reference](../../docs/agents/mobile.md#commit-and-pull-request-from-the-phone)) — a header action of a chat that runs on a computer, shown only while `getDirectCommitFlag` says the web's flag `direct-commit-pr` is on for the account (the phone's PostHog cannot read flags), to the chat's owner, never for a locked chat. The rules are the web's (`host-commit.ts` in client-runtime). The commit is one `onlineOnly: true` call; only the computer's answer says it was made or pushed, and an answer for an earlier commit is dropped. Message, title, description and file list live in the screen's state: never saved, never logged.
 - **Starting an agent on a computer** (`src/computers/`) — only a pair of agent and folder approved on that computer (`acpOffers`), on an online one, and only in
   a project it is limited to (`startTargets` in client-runtime, shared with the web). The list is read every 15 s, since "online" is the age of a heartbeat.
   One start at a time, kept outside the screen (`agent-starts.ts`); one whose answer was lost is asked for again under the same `clientId`, which finds the
   first agent's chat, and keeps that id through a refusal of a later try.
 - **Signing a coding agent in** (`src/computers/sign-in/`, [reference](../../docs/agents/mobile.md#signing-a-coding-agent-in)) — the web's rows, own desktops only, shown when the build says `EXPO_PUBLIC_AGENT_SIGN_IN_RELAY=true` OR the server says the flag `agent-sign-in-relay` is on for the account (`useSignInRelay` over `getRelayFlags`, the answer the web reads too; any failed read is off); the link and the agent's words are read, never saved, shown whole, opened in the system browser; writes are `onlineOnly: true`.
-- **A coding agent's permission requests** (`src/chat/host-permissions/`) — followed (`getHostPendingPermissions`) only while the chat's live reply is a
-  computer's turn (`useStopReply().isHost`, which the server never reports for a locked chat). The card shows the request whole and offers Allow once
-  and Decline, never an "always"; decline only when it was cut, came after outside content, is of a resumed session, is an `execute` call that names no
-  command, or asks to leave plan mode with no plan (`planMissing`). Every text of the agent's (its tool, target, command, folder, plan and the name of its allow option) is shown with its hidden characters written out in place (`UnseenText`, `@neore/ai/utils/unseen-text`; past `MAX_UNSEEN_PIECES` the rest is one text with the marks written as codes), with one warning line that the Allow button carries as its hint. A plan is shown whole as plain text (`planPieces`), and only a card that shows it sends
-  `planShown`, without which the server refuses the allow. One answer per request: the buttons stay off until the request leaves the list, or 75 s pass with the computer not having taken it. A lost
-  connection under an answer is told as unconfirmed, never as not sent. No `channel` is sent (that is the alert's), and typed text never answers a request.
+- **A coding agent's permission requests** (`src/chat/host-permissions/`, [reference](../../docs/agents/mobile.md#a-coding-agents-permission-requests)) — followed (`getHostPendingPermissions`) only while the chat's live reply is a
+  computer's turn (`useStopReply().isHost`). The card shows the request whole and offers Allow once and Decline, never an "always", and Decline only when the request was cut, came after outside content, is of a resumed session, is an `execute` call that names no command, or asks to leave plan mode with no plan; every text of the agent's is shown with its hidden characters written out (`UnseenText`), and a plan is shown whole
+  (`planShown`, without which the server refuses the allow). One answer per request: the buttons stay off until the request leaves the list, or 75 s pass. A lost connection under an answer is told as unconfirmed, never as not sent. No `channel` is sent (that is the alert's), and typed text never answers a request.
 - **Travel** (`src/time-zone/`) — the chat list offers to switch the account to the phone's time zone, by the rules shared
   with the web app (`travelAction` in client-runtime). It never switches unasked unless `userSettings.autoUpdateTimezone` is on
   and THIS phone moved. What was asked is kept in the secure store for one account and goes with a sign-out.

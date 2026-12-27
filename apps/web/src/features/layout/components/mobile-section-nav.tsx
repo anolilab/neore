@@ -3,8 +3,8 @@
 import { useLingui } from "@lingui/react/macro";
 import { useSidebar } from "@neore/ui/components/sidebar";
 import cn from "@neore/ui/utils/cn";
+import { CaretDownIcon, GearIcon, QuestionIcon, SquaresFourIcon } from "@phosphor-icons/react";
 import { Link, useLocation } from "@tanstack/react-router";
-import { ChevronDown, Cog, HelpCircle, LayoutGrid } from "lucide-react";
 import type { FC } from "react";
 import { useId, useState } from "react";
 
@@ -45,10 +45,10 @@ const MobileSectionNav: FC = () => {
                 }}
                 type="button"
             >
-                <LayoutGrid aria-hidden="true" className="size-5 shrink-0" strokeWidth={1.5} />
+                <SquaresFourIcon aria-hidden="true" className="size-5 shrink-0" />
                 <span>{t`Sections`}</span>
                 <span className="text-muted-foreground ms-auto truncate">{current ? t(current.shortLabelKey) : ""}</span>
-                <ChevronDown aria-hidden="true" className={cn("text-muted-foreground size-4 shrink-0", isOpen && "rotate-180")} />
+                <CaretDownIcon aria-hidden="true" className={cn("text-muted-foreground size-4 shrink-0", isOpen && "rotate-180")} />
             </button>
             {isOpen && (
                 <ul className="flex flex-col gap-0.5" id={listId}>
@@ -63,7 +63,7 @@ const MobileSectionNav: FC = () => {
                                     onClick={closeSheet}
                                     to={to}
                                 >
-                                    <Icon aria-hidden="true" className="size-5 shrink-0" strokeWidth={1.5} />
+                                    <Icon aria-hidden="true" className="size-5 shrink-0" weight={isActive ? "fill" : "regular"} />
                                     <span>{t(shortLabelKey)}</span>
                                 </Link>
                             </li>
@@ -78,7 +78,7 @@ const MobileSectionNav: FC = () => {
                             }}
                             type="button"
                         >
-                            <Cog aria-hidden="true" className="size-5 shrink-0" strokeWidth={1.5} />
+                            <GearIcon aria-hidden="true" className="size-5 shrink-0" />
                             <span>{t`Settings`}</span>
                         </button>
                     </li>
@@ -91,7 +91,7 @@ const MobileSectionNav: FC = () => {
                             }}
                             type="button"
                         >
-                            <HelpCircle aria-hidden="true" className="size-5 shrink-0" strokeWidth={1.5} />
+                            <QuestionIcon aria-hidden="true" className="size-5 shrink-0" />
                             <span>{t`Help`}</span>
                             {unreadCount > 0 && <span aria-hidden="true" className="bg-destructive ml-auto size-2 rounded-full" />}
                         </button>

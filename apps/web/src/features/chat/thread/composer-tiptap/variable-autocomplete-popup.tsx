@@ -9,8 +9,8 @@
 
 import { useLingui } from "@lingui/react/macro";
 import { Command, CommandEmpty, CommandGroup, CommandGroupLabel, CommandInput, CommandItem, CommandList, CommandSeparator } from "@neore/ui/components/command";
+import { BracketsCurlyIcon, ChatCircleIcon, UserIcon } from "@phosphor-icons/react";
 import { clsx } from "clsx";
-import { Braces, MessageSquare, User } from "lucide-react";
 import type { FC } from "react";
 import { useCallback, useEffect, useEffectEvent, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
@@ -42,9 +42,9 @@ interface VariableAutocompletePopupProps {
 
 const MENU_WIDTH = 320;
 
-const CATEGORY_ICONS: Record<string, typeof Braces> = {
-    conversation: MessageSquare,
-    user: User,
+const CATEGORY_ICONS: Record<string, typeof BracketsCurlyIcon> = {
+    conversation: ChatCircleIcon,
+    user: UserIcon,
 };
 
 // ============================================================================
@@ -180,7 +180,7 @@ const VariableAutocompletePopup: FC<VariableAutocompletePopupProps> = ({
 
         return [
             {
-                icon: CATEGORY_ICONS[key] ?? Braces,
+                icon: CATEGORY_ICONS[key] ?? BracketsCurlyIcon,
                 key,
                 label: Object.hasOwn(COMMON_VARIABLE_CATEGORIES, key) ? i18n._(COMMON_VARIABLE_CATEGORIES[key as CommonVariableCategoryKey].description) : key,
                 variables: categoryItems,
@@ -233,7 +233,7 @@ const VariableAutocompletePopup: FC<VariableAutocompletePopupProps> = ({
                         {items.length === 0 && (
                             <CommandEmpty>
                                 <div className="flex flex-col items-center gap-2 py-6">
-                                    <Braces className="text-muted-foreground size-8" />
+                                    <BracketsCurlyIcon className="text-muted-foreground size-8" />
                                     <p className="text-muted-foreground text-sm">{t`No variables found`}</p>
                                 </div>
                             </CommandEmpty>

@@ -2,8 +2,8 @@
 
 import { useLingui } from "@lingui/react/macro";
 import type { Id } from "@neore/backend/dataModel";
+import { FolderSimpleIcon } from "@phosphor-icons/react";
 import { skipToken, useQuery } from "@tanstack/react-query";
-import { FolderKanban } from "lucide-react";
 import type { FC } from "react";
 import { lazy, Suspense, useId } from "react";
 
@@ -74,7 +74,7 @@ const ThreadProjectChip: FC<{ projectId: Id<"projects"> }> = ({ projectId }) => 
     return (
         <div aria-label={t`Context`} className="flex flex-wrap items-center gap-1.5" role="group">
             <ComposerChip>
-                <FolderKanban aria-hidden="true" className="size-3 shrink-0" />
+                <FolderSimpleIcon aria-hidden="true" className="size-3 shrink-0" />
                 <span className="sr-only">{t`Project`}</span>
                 <span className="truncate">{project.title}</span>
             </ComposerChip>

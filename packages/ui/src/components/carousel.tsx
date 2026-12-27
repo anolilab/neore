@@ -1,11 +1,11 @@
 import { useLingui } from "@lingui/react/macro";
+import { CaretLeftIcon, CaretRightIcon } from "@phosphor-icons/react";
 import { Button } from "@ui/components/button";
 import type { CarouselApi, CarouselProps } from "@ui/components/carousel-context";
 import { CarouselContext } from "@ui/components/carousel-context";
 import { useCarousel } from "@ui/components/use-carousel";
 import cn from "@ui/utils/cn";
 import useEmblaCarousel from "embla-carousel-react";
-import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
 import * as React from "react";
 
 const Carousel = ({ children, className, opts, orientation = "horizontal", plugins, setApi, ...props }: CarouselProps & React.ComponentProps<"div">) => {
@@ -143,7 +143,7 @@ const CarouselPrevious = ({ className, size = "icon-sm", variant = "outline", ..
             variant={variant}
             {...props}
         >
-            <ChevronLeftIcon aria-hidden="true" />
+            <CaretLeftIcon aria-hidden="true" />
             <span className="sr-only">{t`Previous slide`}</span>
         </Button>
     );
@@ -167,7 +167,7 @@ const CarouselNext = ({ className, size = "icon-sm", variant = "outline", ...pro
             variant={variant}
             {...props}
         >
-            <ChevronRightIcon aria-hidden="true" />
+            <CaretRightIcon aria-hidden="true" />
             <span className="sr-only">{t`Next slide`}</span>
         </Button>
     );

@@ -1,5 +1,6 @@
 import { Menu as MenuPrimitive } from "@base-ui/react/menu";
 import { Menubar as MenubarPrimitive } from "@base-ui/react/menubar";
+import { CheckIcon } from "@phosphor-icons/react";
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -16,7 +17,6 @@ import {
     DropdownMenuTrigger,
 } from "@ui/components/dropdown-menu";
 import cn from "@ui/utils/cn";
-import { CheckIcon } from "lucide-react";
 import * as React from "react";
 
 const Menubar = ({ className, ...props }: MenubarPrimitive.Props) => (

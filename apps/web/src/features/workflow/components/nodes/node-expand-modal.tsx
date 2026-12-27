@@ -3,8 +3,8 @@ import type { I18n, MessageDescriptor } from "@lingui/core";
 import { msg } from "@lingui/core/macro";
 import { Trans, useLingui } from "@lingui/react/macro";
 import type { GatewayModel } from "@neore/ai/models";
+import { CodeIcon, DownloadSimpleIcon, FileTextIcon, ImageIcon, VideoCameraIcon, WarningCircleIcon, XIcon } from "@phosphor-icons/react";
 import cn from "@ui/utils/cn";
-import { AlertCircle, Code2, Download, FileText, ImageIcon, Video, X } from "lucide-react";
 
 import useFeatureFlaggedModels from "@/hooks/use-feature-flagged-models";
 
@@ -179,7 +179,7 @@ const ContentDisplay = ({ content }: { content: ContentInfo }) => {
                 <div className="overflow-hidden rounded-xl border border-white/10 bg-white/5">
                     {content.language && (
                         <div className="flex items-center gap-2 border-b border-white/10 px-4 py-2 text-xs text-white/40">
-                            <Code2 className="size-3" />
+                            <CodeIcon className="size-3" />
                             {content.language}
                         </div>
                     )}
@@ -194,7 +194,7 @@ const ContentDisplay = ({ content }: { content: ContentInfo }) => {
     // Empty state
     return (
         <div className="flex flex-col items-center gap-3 text-white/30">
-            <AlertCircle className="size-12 opacity-40" />
+            <WarningCircleIcon className="size-12 opacity-40" />
             <p className="text-sm">
                 <Trans>No content to display</Trans>
             </p>
@@ -213,14 +213,14 @@ const contentIcon = (content: ContentInfo) => {
     }
 
     if (content.kind === "video") {
-        return <Video className="size-4" />;
+        return <VideoCameraIcon className="size-4" />;
     }
 
     if (content.kind === "code") {
-        return <Code2 className="size-4" />;
+        return <CodeIcon className="size-4" />;
     }
 
-    return <FileText className="size-4" />;
+    return <FileTextIcon className="size-4" />;
 };
 
 // ─── Download helper ──────────────────────────────────────────────────────────
@@ -303,7 +303,7 @@ const NodeExpandModal = ({ data, nodeId, nodeType, onClose, open }: NodeExpandMo
                             title={t`Download`}
                             type="button"
                         >
-                            <Download className="size-4" />
+                            <DownloadSimpleIcon className="size-4" />
                         </button>
                     )}
 
@@ -312,7 +312,7 @@ const NodeExpandModal = ({ data, nodeId, nodeType, onClose, open }: NodeExpandMo
                         aria-label={t`Close`}
                         className="absolute top-4 right-4 z-10 flex size-9 items-center justify-center rounded-xl bg-white/10 text-white/70 transition-colors hover:bg-white/20 hover:text-white"
                     >
-                        <X className="size-4" />
+                        <XIcon className="size-4" />
                     </DialogPrimitive.Close>
 
                     {/* Content area */}

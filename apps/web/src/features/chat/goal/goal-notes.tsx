@@ -4,8 +4,8 @@ import { useLingui } from "@lingui/react/macro";
 import type { Id } from "@neore/backend/dataModel";
 import { Button } from "@neore/ui/components/button";
 import cn from "@neore/ui/utils/cn";
+import { CheckCircleIcon, CircleDashedIcon, TargetIcon, WarningOctagonIcon } from "@phosphor-icons/react";
 import { useMutation } from "@tanstack/react-query";
-import { CheckCircle2, CircleDashed, OctagonX, Target } from "lucide-react";
 import type { FC } from "react";
 
 import { useStopErrorToast } from "@/features/chat/core/utils/owner-run-refusal";
@@ -74,7 +74,7 @@ export const GoalBanner: FC<{ goal: ThreadGoalView; maxWidth?: string; threadId:
             data-goal-status={goal.status}
             style={{ maxWidth: maxWidth ?? "65ch" }}
         >
-            <Target aria-hidden="true" className="text-primary-text mt-0.5 size-4 shrink-0" />
+            <TargetIcon aria-hidden="true" className="text-primary-text mt-0.5 size-4 shrink-0" />
             <div className="min-w-0 flex-1">
                 <p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">{t`Goal`}</p>
                 <p className="text-sm break-words">{goal.text}</p>
@@ -102,12 +102,12 @@ export const GoalVerdictNote: FC<{ goal: ThreadGoalView; maxWidth?: string; verd
     const stopLabel = useStopLabel();
     const isLast = verdict.round === goal.round;
     const ended = isLast && goal.status !== "active";
-    let Icon = CircleDashed;
+    let Icon = CircleDashedIcon;
 
     if (verdict.met) {
-        Icon = CheckCircle2;
+        Icon = CheckCircleIcon;
     } else if (ended) {
-        Icon = OctagonX;
+        Icon = WarningOctagonIcon;
     }
 
     return (
@@ -137,7 +137,7 @@ export const GoalReviewNote: FC<{ maxWidth?: string; reason: string }> = ({ maxW
             role="status"
             style={{ maxWidth: maxWidth ?? "65ch" }}
         >
-            <CircleDashed aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
+            <CircleDashedIcon aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
             <p className="min-w-0 break-words">{t`Review: ${reason}`}</p>
         </div>
     );

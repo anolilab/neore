@@ -13,9 +13,9 @@ import { DialogAction } from "@neore/ui/components/dialog-action";
 import { Input } from "@neore/ui/components/input";
 import { RadioGroup, RadioGroupItem } from "@neore/ui/components/radio-group";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@neore/ui/components/tooltip";
+import { UsersIcon } from "@phosphor-icons/react";
 import { skipToken, useMutation, useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { UsersIcon } from "lucide-react";
 import type { FC, FormEvent, RefObject } from "react";
 import { useId, useState } from "react";
 

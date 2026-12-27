@@ -5,7 +5,7 @@ import { api } from "@neore/backend/api";
 import { Button } from "@neore/ui/components/button";
 import { Label } from "@neore/ui/components/label";
 import { Textarea } from "@neore/ui/components/textarea";
-import { Loader2, Sparkles } from "lucide-react";
+import { CircleNotchIcon, SparkleIcon } from "@phosphor-icons/react";
 import { useId, useState } from "react";
 
 import isImeKey from "@/lib/is-ime-key";
@@ -70,7 +70,7 @@ const SkillGeneratePanel = ({ onDraft }: SkillGeneratePanelProps) => {
         <section aria-labelledby={`${id}-heading`} className="space-y-3">
             <div className="space-y-1">
                 <h3 className="flex items-center gap-2 text-sm font-medium" id={`${id}-heading`}>
-                    <Sparkles aria-hidden="true" className="size-4" />
+                    <SparkleIcon aria-hidden="true" className="size-4" />
                     {t`Generate from a description`}
                 </h3>
                 <p className="text-muted-foreground text-xs" id={`${id}-hint`}>
@@ -105,9 +105,9 @@ const SkillGeneratePanel = ({ onDraft }: SkillGeneratePanelProps) => {
                 </p>
                 <Button aria-busy={isGenerating} disabled={isTooShort || isGenerating} onClick={handleGenerate} size="sm" type="button" variant="secondary">
                     {isGenerating ? (
-                        <Loader2 aria-hidden="true" className="mr-2 size-4 animate-spin" />
+                        <CircleNotchIcon aria-hidden="true" className="mr-2 size-4 animate-spin" />
                     ) : (
-                        <Sparkles aria-hidden="true" className="mr-2 size-4" />
+                        <SparkleIcon aria-hidden="true" className="mr-2 size-4" />
                     )}
                     {t`Generate`}
                 </Button>

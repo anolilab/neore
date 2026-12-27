@@ -1,4 +1,5 @@
 // eslint-disable-next-line simple-import-sort/imports -- the stylesheet stays LAST so it cascades after any CSS the component imports pull in
+import IconDefaults from "@neore/ui/components/icon-defaults";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 
@@ -20,7 +21,9 @@ createRoot(document.querySelector("#root")!).render(
     <StrictMode>
         <ExtensionI18nProvider>
             <LunoraWithAuthProvider>
-                <App />
+                <IconDefaults>
+                    <App />
+                </IconDefaults>
             </LunoraWithAuthProvider>
         </ExtensionI18nProvider>
     </StrictMode>,

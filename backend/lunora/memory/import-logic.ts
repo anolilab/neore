@@ -27,6 +27,9 @@ export const IMPORT_MEMORY_OFF_MESSAGE = "Turn on memory before bringing in memo
 /** Why a memory import is refused, or stops, while the account is being deleted. */
 export const IMPORT_ACCOUNT_DELETING_MESSAGE = "The account is being deleted, so nothing more is imported.";
 
+/** Why a queued memory import stops when its account is suspended or closed by an organization's directory. */
+export const IMPORT_ACCOUNT_CLOSED_MESSAGE = "The account is closed, so nothing more is imported. Memories already imported are kept.";
+
 /** Longest paste accepted. */
 export const IMPORT_MAX_INPUT_CHARS = 20_000;
 

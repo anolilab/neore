@@ -9,7 +9,7 @@ import { Button } from "@neore/ui/components/button";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@neore/ui/components/empty";
 import { Skeleton } from "@neore/ui/components/skeleton";
 import cn from "@neore/ui/utils/cn";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeftIcon } from "@phosphor-icons/react";
 import { useCallback, useEffect, useMemo, useRef } from "react";
 
 import type { IssuesSearch } from "../lib/issues-search";
@@ -195,7 +195,7 @@ const Issues = ({
                                 >
                                     {/* On a wide screen the list is still there; this gives it the whole width back. */}
                                     <Button onClick={close} size="sm" variant="outline">
-                                        <ArrowLeft aria-hidden />
+                                        <ArrowLeftIcon aria-hidden />
                                         {t`Back to the list`}
                                     </Button>
                                     <IssueView

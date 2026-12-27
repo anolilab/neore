@@ -3,7 +3,7 @@
 import { useLingui } from "@lingui/react/macro";
 import type { DelegationLeft, LimitRow, LimitsOutput } from "@neore/backend/chat/limits-output";
 import { formatDateTime, formatNumber } from "@neore/ui/utils/locale-format";
-import { Gauge } from "lucide-react";
+import { GaugeIcon } from "@phosphor-icons/react";
 import type { FC } from "react";
 
 interface LimitsWidgetProps {
@@ -71,7 +71,7 @@ const LimitsWidget: FC<LimitsWidgetProps> = ({ output }) => {
     return (
         <section aria-label={t`Limits`} className="surface-flat my-2 w-full max-w-sm rounded-xl p-4">
             <div className="mb-3 flex items-center gap-2">
-                <Gauge aria-hidden="true" className="text-muted-foreground size-4" />
+                <GaugeIcon aria-hidden="true" className="text-muted-foreground size-4" />
                 <h3 className="text-sm font-semibold">{t`Limits`}</h3>
             </div>
             <dl className="space-y-2">
