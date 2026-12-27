@@ -718,6 +718,7 @@ const ReviewDiff = ({
             role="presentation"
         >
             {canRange && (
+                // repo-rule-disable-next-line live-region-mounted-with-its-message -- it is there with the diff, before any line is refused
                 <p className="sr-only" role="status">
                     {refusal}
                 </p>

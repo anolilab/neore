@@ -268,11 +268,13 @@ describe("a comment on several lines", () => {
         expect(marked()).toEqual(["+new twelve"]);
     });
 
-    it("is not offered where the host does not take one", () => {
+    it("is not offered where the host does not take one", async () => {
+        const user = userEvent.setup();
+
         render(diff({ capabilities: { groups: { review: { lineComments: NATIVE } } } as never }));
         drag("+new eleven", ["+new twelve"]);
         letGo();
-        fireEvent.click(buttonOf("+new eleven"));
+        await user.click(buttonOf("+new eleven"));
 
         expect(screen.getByRole("textbox", { name: "Comment on line 11" })).toBeTruthy();
         expect(screen.queryByRole("button", { name: "Comment on several lines" })).toBeNull();
