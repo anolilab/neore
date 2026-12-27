@@ -6,13 +6,10 @@
  */
 import { stripHiddenText } from "@neore/ai/utils";
 import { getVisibleUserText } from "@neore/chat-ui/utils/page-context";
+import type { SentComment } from "@neore/client-runtime";
+import { classifyPatch, parseDiffComments, REVIEW_MESSAGE_START } from "@neore/client-runtime";
 
-import { REVIEW_MESSAGE_START } from "@/features/chat/host/diff-comments";
-import type { SentComment } from "@/features/chat/host/parse-diff-comments";
-import { parseDiffComments } from "@/features/chat/host/parse-diff-comments";
 import type { UIMessage } from "@/lib/agent";
-
-import { classifyPatch } from "./host-changes-lines";
 
 type HostChangesData = NonNullable<UIMessage["hostChanges"]>;
 

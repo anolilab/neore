@@ -1,13 +1,12 @@
+import { composeDiffComments, parseDiffComments } from "@neore/client-runtime";
 import { describe, expect, it, vi } from "vitest";
 
-import { composeDiffComments } from "@/features/chat/host/diff-comments";
-import { parseDiffComments } from "@/features/chat/host/parse-diff-comments";
 import type { UIMessage } from "@/lib/agent";
 
 import type { TurnState } from "./changes-since-review";
 import { changesSinceReview } from "./changes-since-review";
 
-vi.mock("@/features/chat/host/parse-diff-comments", { spy: true });
+vi.mock("@neore/client-runtime", { spy: true });
 
 type ThreadMessage = Parameters<typeof changesSinceReview>[0][number];
 
