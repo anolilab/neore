@@ -1,11 +1,11 @@
 // @vitest-environment jsdom
 
 import { MAX_PROMPT_CHARS } from "@neore/ai/constants";
+import { composeDiffComments } from "@neore/client-runtime";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { composeDiffComments } from "@/features/chat/host/diff-comments";
 import { useDiffCommentStore } from "@/features/chat/host/diff-comments-store";
 
 import EditComposer from "./edit-composer";

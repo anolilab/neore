@@ -16,7 +16,7 @@ import {
 } from "ai";
 import type { Infer } from "lunorash/server";
 
-import type { HostChanges } from "../acp/lib/changes";
+import type { ShownHostChanges } from "../acp/lib/changes";
 import { readHostChanges, withoutHostChanges } from "../acp/lib/changes";
 import type { SavedHostQuestion } from "../acp/lib/question-read";
 import { readHostQuestions } from "../acp/lib/question-read";
@@ -74,7 +74,7 @@ export type UIMessage<METADATA = unknown, DATA_PARTS extends UIDataTypes = UIDat
     cost?: MessageCost;
     error?: string;
     /** A host-run turn's changed files and, when kept, its patch (`acp/lib/changes.ts`); older builds ignore it. */
-    hostChanges?: HostChanges;
+    hostChanges?: ShownHostChanges;
     /** The form questions a host turn's agent asked and how each ended (`acp/lib/question-record.ts`); read-only on a saved reply. */
     hostQuestions?: SavedHostQuestion[];
     key: string;
@@ -217,6 +217,11 @@ type ExtraFields<METADATA = unknown> = {
     streaming?: boolean;
 };
 
+interface UIMessageOptions {
+    /** Leaves out the patch of a coding agent's reply and names the row that holds it. */
+    withoutPatches?: boolean;
+}
+
 /**
  * Converts a list of MessageDocs to UIMessages.
  * This is somewhat lossy, as many fields are not supported by UIMessages, e.g.
@@ -226,6 +231,7 @@ type ExtraFields<METADATA = unknown> = {
  */
 export const toUIMessages = <METADATA = unknown, DATA_PARTS extends UIDataTypes = UIDataTypes, TOOLS extends UITools = UITools>(
     messages: (ExtraFields<METADATA> & MessageDoc)[],
+    options: UIMessageOptions = {},
 ): UIMessage<METADATA, DATA_PARTS, TOOLS>[] => {
     // Group assistant and tool messages together
     const assistantGroups = groupAssistantMessages(sorted(messages));
@@ -239,7 +245,7 @@ export const toUIMessages = <METADATA = unknown, DATA_PARTS extends UIDataTypes 
             uiMessages.push(createUserUIMessage(group.message));
         } else {
             // Assistant/tool group
-            uiMessages.push(createAssistantUIMessage(group.messages));
+            uiMessages.push(createAssistantUIMessage(group.messages, options));
         }
     }
 
@@ -480,11 +486,15 @@ const memoryUsageOf = (group: ReadonlyArray<MessageDoc>): { memoryUsage?: { coun
 };
 
 /** The group's row that recorded what a host turn changed (the reply, saved once at the end of the turn). */
-const hostChangesOf = (group: ReadonlyArray<MessageDoc>): { hostChanges?: HostChanges } => {
+const hostChangesOf = (group: ReadonlyArray<MessageDoc>, { withoutPatches }: UIMessageOptions): { hostChanges?: ShownHostChanges } => {
     for (const row of group) {
         const hostChanges = readHostChanges(row.providerMetadata);
 
         if (hostChanges) {
+            if (withoutPatches && typeof hostChanges.patch === "string") {
+                return { hostChanges: { files: hostChanges.files, patchRowId: row._id } };
+            }
+
             return { hostChanges };
         }
     }
@@ -556,6 +566,7 @@ const localUsageOf = (row: MessageDoc): StepUsage | undefined => {
 
 const createAssistantUIMessage = <METADATA = unknown, DATA_PARTS extends UIDataTypes = UIDataTypes, TOOLS extends UITools = UITools>(
     groupUnordered: (ExtraFields<METADATA> & MessageDoc)[],
+    options: UIMessageOptions,
 ): UIMessage<METADATA, DATA_PARTS, TOOLS> => {
     const group = sorted(groupUnordered);
     const firstMessage = group[0];
@@ -575,7 +586,7 @@ const createAssistantUIMessage = <METADATA = unknown, DATA_PARTS extends UIDataT
         ...(firstMessage.speakerSkillId && { speakerSkillId: firstMessage.speakerSkillId }),
         ...(firstMessage.replyId && { replyId: firstMessage.replyId }),
         ...memoryUsageOf(group),
-        ...hostChangesOf(group),
+        ...hostChangesOf(group, options),
         ...hostQuestionsOf(group),
         ...usageLimitOf(group),
         ...connectorStatesOf(group),

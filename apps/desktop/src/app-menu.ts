@@ -13,6 +13,8 @@ export interface AppMenuOptions {
     appName: string;
     /** Reload and the developer tools are for a dev run only: in a release they would reload away a streaming reply. */
     isPackaged: boolean;
+    /** Whether `neore://` links open this app, and what changes it. Only an AppImage has the choice: elsewhere an installer made it. */
+    links?: { isEnabled: boolean; isOurs: boolean; toggle: () => void };
     /** Shows or hides the browser panel. Omitted while it is switched off, and then not in the menu. */
     onBrowserPanel?: () => void;
     onCommand: (command: MenuCommand) => void;
@@ -23,7 +25,7 @@ export interface AppMenuOptions {
 
 const separator: MenuItemConstructorOptions = { type: "separator" };
 
-export const buildAppMenuTemplate = ({ appName, isPackaged, onBrowserPanel, onCommand, onOpenDocumentation, platform }: AppMenuOptions): MenuItemConstructorOptions[] => {
+export const buildAppMenuTemplate = ({ appName, isPackaged, links, onBrowserPanel, onCommand, onOpenDocumentation, platform }: AppMenuOptions): MenuItemConstructorOptions[] => {
     const isMac = platform === "darwin";
     const settings: MenuItemConstructorOptions = { accelerator: "CmdOrCtrl+,", click: () => onCommand("settings"), label: "Settings…" };
     const template: MenuItemConstructorOptions[] = [];
@@ -57,7 +59,17 @@ export const buildAppMenuTemplate = ({ appName, isPackaged, onBrowserPanel, onCo
                 { accelerator: "CmdOrCtrl+N", click: () => onCommand("new-chat"), label: "New Chat", registerAccelerator: false },
                 separator,
                 // Elsewhere there is no app menu, so Settings and Quit live here.
-                ...isMac ? [{ role: "close" } as const] : [settings, separator, { role: "close" } as const, { role: "quit" } as const],
+                ...isMac
+                    ? [{ role: "close" } as const]
+                    : [
+                          settings,
+                          ...links === undefined
+                              ? []
+                              : [{ checked: links.isOurs, click: links.toggle, enabled: links.isEnabled, label: "Open Sign-in Links in This App", type: "checkbox" } as const],
+                          separator,
+                          { role: "close" } as const,
+                          { role: "quit" } as const,
+                      ],
             ],
         },
         {
