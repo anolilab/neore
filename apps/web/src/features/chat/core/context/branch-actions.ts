@@ -10,6 +10,7 @@ import { trackEvent } from "@/lib/analytics";
 
 import { fetchWithDeadline } from "../lib/fetch-with-deadline";
 import { useModelStore } from "../stores/model-store";
+import { clearSendStarting, markSendStarting } from "../utils/send-in-flight";
 import type { ChangedSettings, ChatActionBase } from "./chat-action-shared";
 import { afterLastContextReset, localModelError, unhiding, withoutMessage } from "./chat-action-shared";
 import type { ThreadData, ThreadRow } from "./chat-context-types";
@@ -153,6 +154,9 @@ const reloadMessageOnce = async (env: ReloadMessageEnv, messageId: string) => {
 
     // Set optimistic regenerating state to show "Thinking..." immediately
     setIsRegenerating(true);
+    // The request is a send of the chat that has begun and whose reply is not known yet (a media reply has no stream to show it): what
+    // waits for the chat's sends to settle (the queue, the tab-wide sender of queued messages) waits for it.
+    markSendStarting(threadId);
 
     try {
         // Only send settings that have changed from cached values
@@ -226,6 +230,8 @@ const reloadMessageOnce = async (env: ReloadMessageEnv, messageId: string) => {
         }
 
         handleError(error_);
+    } finally {
+        clearSendStarting(threadId);
     }
 
     return true;

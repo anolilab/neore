@@ -54013,3 +54013,11 @@ msgstr "苏黎世"
 #: src/features/evals/components/run-comparison.tsx
 msgid "Δ points"
 msgstr "Δ 分数"
+
+#: src/features/chat/core/context/chat-context.tsx
+msgid "This message was already sent once and has changed since. Check the chat for it, then send it again as a new message."
+msgstr "这条消息已发送过一次，之后又有改动。请先查看聊天记录，再作为新消息重新发送。"
+
+#: src/features/chat/core/context/chat-context.tsx
+msgid "This message is still being sent. Wait a moment, then try again."
+msgstr "这条消息仍在发送中。请稍等片刻再试。"

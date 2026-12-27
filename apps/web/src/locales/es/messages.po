@@ -54013,3 +54013,11 @@ msgstr "Zúrich"
 #: src/features/evals/components/run-comparison.tsx
 msgid "Δ points"
 msgstr "Δ puntos"
+
+#: src/features/chat/core/context/chat-context.tsx
+msgid "This message was already sent once and has changed since. Check the chat for it, then send it again as a new message."
+msgstr "Este mensaje ya se envió una vez y ha cambiado desde entonces. Revisa el chat y vuelve a enviarlo como mensaje nuevo."
+
+#: src/features/chat/core/context/chat-context.tsx
+msgid "This message is still being sent. Wait a moment, then try again."
+msgstr "Este mensaje todavía se está enviando. Espera un momento e inténtalo de nuevo."

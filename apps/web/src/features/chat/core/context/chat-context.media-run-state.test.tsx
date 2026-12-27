@@ -12,9 +12,12 @@ import { setupServer } from "msw/node";
 import { useEffect } from "react";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
+import type { PendingAttachment } from "../stores/chat-ui-store";
 import { useModelStore } from "../stores/model-store";
+import { forgetThisVisit, isThisVisit, markThisVisit } from "../stores/this-visit-queue";
 import { MEDIA_PLACEHOLDER_WAIT_MS } from "./chat-action-shared";
 import { ChatProvider, useChatActions, useChatIsStreaming } from "./chat-context";
+import type { SendMessageOptions } from "./send-message";
 
 const calls = vi.hoisted(() => [] as { args: unknown; path: string }[]);
 
@@ -131,7 +134,7 @@ afterAll(() => {
     server.close();
 });
 
-const holder: { cancel?: () => Promise<void>; send?: (text: string) => Promise<unknown> } = {};
+const holder: { cancel?: () => Promise<void>; send?: (text: string, attachments?: PendingAttachment[], options?: SendMessageOptions) => Promise<unknown> } = {};
 
 const Probe = () => {
     const { cancelStream, sendMessage } = useChatActions();
@@ -223,6 +226,54 @@ beforeEach(() => {
 afterEach(() => {
     server.resetHandlers();
     vi.useRealTimers();
+});
+
+describe("a media run takes the tab-wide sender's permission back from what is queued in its chat", () => {
+    beforeEach(() => {
+        forgetThisVisit();
+        markThisVisit("thread-1", "text-behind");
+        markThisVisit("thread-2", "another-chats");
+    });
+
+    it("when the composer sends one in a media mode", async () => {
+        await sendMediaRun();
+
+        expect(isThisVisit("text-behind")).toBe(false);
+        expect(isThisVisit("another-chats")).toBe(true);
+    });
+
+    it("when a gallery tile's run is sent", async () => {
+        server.use(
+            http.post("https://gateway.test/v1/chat", () =>
+                HttpResponse.json({
+                    contentType: "image",
+                    messageId: "m1",
+                    streamingConfig: { contentType: "image", model: "image-model" },
+                    threadId: "thread-1",
+                }),
+            ),
+            http.post("https://gateway.test/v1/chat/media", () => HttpResponse.json({ success: true })),
+        );
+        render(tree());
+        await act(async () => {
+            useModelStore.setState({ threadModes: new Map([["thread-1", "text"]]) });
+        });
+        await act(async () => {
+            await holder.send?.("a red kite", undefined, {
+                media: { imageSettings: { aspectRatio: "1:1" }, mode: "image", references: [], videoSettings: undefined },
+            });
+        });
+
+        expect(isThisVisit("text-behind")).toBe(false);
+        expect(isThisVisit("another-chats")).toBe(true);
+    });
+
+    it("leaves them alone for a text send", async () => {
+        render(tree());
+        await sendTextTurn();
+
+        expect(isThisVisit("text-behind")).toBe(true);
+    });
 });
 
 describe("a media run's pending state follows its placeholder row", () => {
