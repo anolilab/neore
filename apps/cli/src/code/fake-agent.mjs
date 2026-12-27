@@ -239,7 +239,8 @@ const turns = {
 
         process.on("SIGTERM", () => {
             process.kill(-command.pid, "SIGKILL");
-            process.exit(0);
+            // Once it has gone: an ended process is still there for a moment.
+            command.once("exit", () => process.exit(0));
         });
         chunk(`runs ${command.pid}.`);
     },

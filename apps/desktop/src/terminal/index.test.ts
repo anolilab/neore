@@ -33,6 +33,17 @@ vi.mock("./hang-up", () => {
     return { hangUp: vi.fn() };
 });
 
+// The version of the system, which a test that stands on another platform names itself.
+const system = vi.hoisted(() => {
+    return { release: undefined as string | undefined };
+});
+
+vi.mock("node:os", async (importOriginal) => {
+    const os = await importOriginal<typeof import("node:os")>();
+
+    return { ...os, release: () => system.release ?? os.release() };
+});
+
 const fake = vi.hoisted(() => {
     return {
         appListeners: new Map<string, (event?: unknown, payload?: unknown) => void>(),
@@ -327,9 +338,18 @@ describe("pages opened from a terminal", () => {
 });
 
 describe("a terminal on a server, on a Windows desktop", () => {
-    it("is not offered: nothing is asked of the server and no window opens", async () => {
+    afterEach(() => {
+        system.release = undefined;
+    });
+
+    it.each([
+        ["10.0.26100", "A terminal on a server is not available on Windows yet."],
+        // Too old for any terminal: said first, since nothing else would help.
+        ["10.0.17763", "The terminal needs Windows 10 version 1903 or later."],
+    ])("is not offered on %s: nothing is asked of the server and no window opens", async (release, reason) => {
         const platform = vi.spyOn(process, "platform", "get").mockReturnValue("win32");
 
+        system.release = release;
         fake.handlers.clear();
 
         const windows = registerTerminalIpc({ startHost });
@@ -338,7 +358,7 @@ describe("a terminal on a server, on a Windows desktop", () => {
         platform.mockRestore();
 
         expect(windows.sshAvailability.available).toBe(false);
-        await expect(windows.openSsh({ args, attach: args, closeForwards, deviceId: "host-1", forward, label: "deploy@build.example.com" })).rejects.toThrow("The terminal needs Windows 10 version 1903 or later.");
+        await expect(windows.openSsh({ args, attach: args, closeForwards, deviceId: "host-1", forward, label: "deploy@build.example.com" })).rejects.toThrow(reason);
         expect(args).not.toHaveBeenCalled();
         expect(fake.windows).toHaveLength(0);
     });

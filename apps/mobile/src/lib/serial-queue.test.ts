@@ -7,16 +7,20 @@ describe("createSerialQueue", () => {
         const enqueue = createSerialQueue();
         const order: string[] = [];
 
+        const gate = Promise.withResolvers<void>();
         const slow = enqueue(async () => {
-            await new Promise((resolve) => {
-                setTimeout(resolve, 10);
-            });
+            await gate.promise;
             order.push("first");
         });
         const fast = enqueue(async () => {
             order.push("second");
         });
 
+        // The second task has had its chance to run while the first waits.
+        await Promise.resolve();
+        expect(order).toEqual([]);
+
+        gate.resolve();
         await Promise.all([slow, fast]);
 
         expect(order).toEqual(["first", "second"]);

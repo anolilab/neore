@@ -36,47 +36,6 @@ msgstr "-- NORMAL --"
 msgid ", unread"
 msgstr ", ungelesen"
 
-#: src/features/develop/components/files-tab.tsx
-msgid "Configuration"
-msgstr "Konfiguration"
-
-#: src/features/develop/components/files-tab.tsx
-msgid "Dependencies"
-msgstr "Abhängigkeiten"
-
-#: src/features/develop/components/files-tab.tsx
-msgid "Docs"
-msgstr "Dokumentation"
-
-#: src/features/develop/components/files-tab.tsx
-msgid "Generated"
-msgstr "Generiert"
-
-#: src/features/develop/components/diff-toolbar.tsx
-msgid "Group files by kind"
-msgstr "Dateien nach Art gruppieren"
-
-#: src/features/develop/components/review-diff.tsx
-msgid "New file, line {number}"
-msgstr "Neue Datei, Zeile {number}"
-
-#: src/features/develop/components/review-diff.tsx
-msgid "Old file, line {number}"
-msgstr "Alte Datei, Zeile {number}"
-
-#: src/features/chat/thread/side-by-side-toggle.tsx
-#: src/features/develop/components/diff-toolbar.tsx
-msgid "Side by side, where there is room"
-msgstr "Nebeneinander, wo Platz ist"
-
-#: src/features/develop/components/files-tab.tsx
-msgid "Tests"
-msgstr "Tests"
-
-#: src/features/develop/components/files-tab.tsx
-msgid "Viewed {done} of {total}"
-msgstr "{done} von {total} angesehen"
-
 #: src/features/sub-agents/components/sub-agent-approvals.tsx
 msgid "… ({omitted, plural, one {# more character not shown} other {# more characters not shown}}; approving runs the whole call)"
 msgstr "… ({omitted, plural, one {# weiteres Zeichen nicht angezeigt} other {# weitere Zeichen nicht angezeigt}}; eine Genehmigung führt den ganzen Aufruf aus)"
@@ -10857,6 +10816,10 @@ msgstr "Ältere Nachrichten für das Modell komprimieren"
 msgid "Conditional branching"
 msgstr "Bedingte Verzweigung"
 
+#: src/features/develop/components/files-tab.tsx
+msgid "Configuration"
+msgstr "Konfiguration"
+
 #: src/features/settings/components/account/account-settings.tsx
 msgid "Configure chat behavior and preferences."
 msgstr "Chat-Verhalten und Einstellungen konfigurieren."
@@ -11258,6 +11221,14 @@ msgstr "Verbindung erfolgreich"
 #: src/features/settings/components/chat/native-providers-settings.tsx
 msgid "Connection test failed"
 msgstr "Verbindungstest fehlgeschlagen"
+
+#: src/features/chat/thread/composer-voice-input.tsx
+msgid "Connection to the transcription service failed"
+msgstr ""
+
+#: src/features/chat/thread/composer-voice-input.tsx
+msgid "Connection to the transcription service was lost"
+msgstr ""
 
 #: src/features/devices/lib/device-diagnostics.ts
 msgid "Connection: {name}"
@@ -14498,6 +14469,10 @@ msgstr "Wird abgelehnt…"
 msgid "Depart:"
 msgstr "Abflug:"
 
+#: src/features/develop/components/files-tab.tsx
+msgid "Dependencies"
+msgstr "Abhängigkeiten"
+
 #: src/features/tasks/components/task-form-dialog.tsx
 msgid "Depends on"
 msgstr "Abhängig von"
@@ -15113,6 +15088,10 @@ msgstr "Geben Sie hier keine Passwörter oder Schlüssel ein. Legen Sie sie stat
 #: ../../packages/ui/src/components/data-grid/data-grid-paste-dialog.tsx
 msgid "Do you want to add more rows?"
 msgstr "Möchtest du weitere Zeilen hinzufügen?"
+
+#: src/features/develop/components/files-tab.tsx
+msgid "Docs"
+msgstr "Dokumentation"
 
 #: ../../packages/chat-ui/src/chat/document-artifact.tsx
 #: ../../packages/chat-ui/src/chat/message-content.tsx
@@ -20289,6 +20268,10 @@ msgstr "Stimme generieren"
 msgid "Generate Workflow with AI"
 msgstr "Workflow mit KI generieren"
 
+#: src/features/develop/components/files-tab.tsx
+msgid "Generated"
+msgstr "Generiert"
+
 #: src/features/chat/thread/media-gallery-view.tsx
 msgid "Generated image"
 msgstr "Generiertes Bild"
@@ -21064,6 +21047,10 @@ msgstr "Gruppenchats – mehrere Agenten in einem Chat"
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "Group chats in Neore: several agents with their own roles answer in one chat. Run a review panel, a debate, or a round-robin, with a cap on speakers per turn."
 msgstr "Gruppenchats in Neore: Mehrere Agenten mit eigenen Rollen antworten in einem Chat. Führe ein Review-Panel, eine Debatte oder ein Round-Robin aus, mit einer Obergrenze für Sprecher pro Zug."
+
+#: src/features/develop/components/diff-toolbar.tsx
+msgid "Group files by kind"
+msgstr "Dateien nach Art gruppieren"
 
 #: src/features/knowledge/components/collection-dialog.tsx
 msgid "Group knowledge files into a library you can attach to a chat or a project as a whole."
@@ -28419,6 +28406,10 @@ msgstr "Neuer Export"
 msgid "New file"
 msgstr "Neue Datei"
 
+#: src/features/develop/components/review-diff.tsx
+msgid "New file, line {number}"
+msgstr "Neue Datei, Zeile {number}"
+
 #: src/components/model-picker/model-picker.tsx
 msgid "New first"
 msgstr "Neueste zuerst"
@@ -30454,6 +30445,10 @@ msgstr "Okay, wir fragen nicht mehr. Du kannst ihn jederzeit in den Einstellunge
 #: src/features/settings/lib/settings-keywords.ts
 msgid "old chats"
 msgstr "alte Chats"
+
+#: src/features/develop/components/review-diff.tsx
+msgid "Old file, line {number}"
+msgstr "Alte Datei, Zeile {number}"
 
 #: src/lib/model-descriptions.ts
 msgid "Old generation cinematic model with higher consistency"
@@ -39800,6 +39795,11 @@ msgstr "verkleinern"
 msgid "side by side"
 msgstr "nebeneinander"
 
+#: src/features/chat/thread/side-by-side-toggle.tsx
+#: src/features/develop/components/diff-toolbar.tsx
+msgid "Side by side, where there is room"
+msgstr "Nebeneinander, wo Platz ist"
+
 #: src/features/chat/thread-list/thread-options-menu.tsx
 msgid "Side chat"
 msgstr "Nebenchat"
@@ -41099,14 +41099,15 @@ msgstr "Sprache"
 
 #. placeholder {0}: errorText(error)
 #. placeholder {0}: event.error
+#. placeholder {0}: reason ? t(reason) : message
 #: src/features/chat/thread/composer-voice-input.tsx
 #: src/features/chat/voice-mode/voice-mode-controller.tsx
 msgid "Speech recognition error: {0}"
 msgstr "Fehler bei der Spracherkennung: {0}"
 
 #: src/features/chat/thread/composer-voice-input.tsx
-msgid "Speech recognition error: {message}"
-msgstr "Fehler bei der Spracherkennung: {message}"
+#~ msgid "Speech recognition error: {message}"
+#~ msgstr "Fehler bei der Spracherkennung: {message}"
 
 #: src/features/chat/thread/composer-voice-input.tsx
 #: src/features/chat/voice-mode/voice-mode-controller.tsx
@@ -43333,6 +43334,10 @@ msgstr "Testen"
 msgid "Testing"
 msgstr "Tests"
 
+#: src/features/develop/components/files-tab.tsx
+msgid "Tests"
+msgstr "Tests"
+
 #: ../../packages/chat-ui/src/model-picker/utils.ts
 msgid "text"
 msgstr "Text"
@@ -45437,6 +45442,10 @@ msgstr "Die Vorschau konnte nicht geöffnet werden. Versuche es gleich noch einm
 msgid "The preview stops after {0} records and {1} problem lines. The rest of the file is not shown."
 msgstr "Die Vorschau endet nach {0} Datensätzen und {1} Problemzeilen. Der Rest der Datei wird nicht angezeigt."
 
+#: src/lib/errors/index.ts
+msgid "The previous prompt is too long. Please keep it under {limit} characters."
+msgstr ""
+
 #. placeholder {0}: formatDateTime(trigger.webhookPreviousSecretExpiresAt, i18n.locale)
 #: src/features/settings/components/chat/trigger-settings.tsx
 msgid "The previous secret is still accepted until {0}."
@@ -45469,6 +45478,10 @@ msgstr "Der Prompt wird zur Eingabe des Testfalls und diese Antwort zur erwartet
 #: src/features/chat/thread/composer-prompt-search.tsx
 msgid "The prompt could not be checked. Try again."
 msgstr "Der Prompt konnte nicht geprüft werden. Versuche es erneut."
+
+#: src/lib/errors/index.ts
+msgid "The prompt is too long. Please keep it under {limit} characters."
+msgstr ""
 
 #: src/features/settings/components/chat/native-providers-settings.tsx
 msgid "The provider bills you directly for these requests. Where we know the model's price, the usual platform fee for your own keys is charged in credits."
@@ -45872,6 +45885,10 @@ msgstr "Der Vorschlag konnte nicht geladen werden."
 msgid "The suggestions could not be loaded."
 msgstr "Die Vorschläge konnten nicht geladen werden."
 
+#: src/lib/errors/index.ts
+msgid "The system prompt is too long. Please keep it under {limit} characters."
+msgstr ""
+
 #: src/features/chat/tags/manage-thread-tags-dialog.tsx
 msgid "The tag \"{pendingDeleteName}\" will be removed from every chat that has it. The chats themselves are not deleted."
 msgstr "Der Tag „{pendingDeleteName}“ wird aus allen Chats entfernt, die ihn tragen. Die Chats selbst werden nicht gelöscht."
@@ -45952,6 +45969,10 @@ msgstr "Der Trigger wird angehalten und sein Ausführungsverlauf entfernt. Dies 
 #: src/features/workflow/components/nodes/video-trim-dialog.tsx
 msgid "The trimmed video is larger than {0} MB. Choose a shorter range."
 msgstr "Das gekürzte Video ist größer als {0} MB. Wähle einen kürzeren Bereich."
+
+#: src/features/chat/host/host-composer.tsx
+msgid "The turn could not take your message, so it runs next as a message."
+msgstr ""
 
 #: src/features/chat/lock/thread-lock-dialog.tsx
 msgid "The two passcodes do not match."
@@ -50893,6 +50914,10 @@ msgstr "Angesehen"
 msgid "Viewed (changed since)"
 msgstr "Angesehen (seitdem geändert)"
 
+#: src/features/develop/components/files-tab.tsx
+msgid "Viewed {done} of {total}"
+msgstr "{done} von {total} angesehen"
+
 #. placeholder {0}: listed.length
 #: src/features/develop/components/files-tab.tsx
 msgid "Viewed {viewedCount} of {0} files"
@@ -52621,6 +52646,10 @@ msgstr "Du"
 msgid "You (another tab)"
 msgstr "Du (anderer Tab)"
 
+#: src/features/chat/thread/host-steer-divider.tsx
+msgid "You added to the turn"
+msgstr ""
+
 #: src/features/settings/components/chat/trigger-settings.tsx
 msgid "You are a helpful assistant that summarizes emails..."
 msgstr "Du bist ein hilfreicher Assistent, der E-Mails zusammenfasst..."
@@ -53489,6 +53518,7 @@ msgid "Your message changed while the uploads ran, so it was not sent. Press sen
 msgstr "Deine Nachricht hat sich während der Uploads geändert, daher wurde sie nicht gesendet. Drücke auf Senden, um sie zu senden."
 
 #: src/features/chat/core/context/chat-context.tsx
+#: src/features/chat/core/hooks/use-banned-word-validation.ts
 #: src/features/chat/core/hooks/use-comparison-refusal-message.ts
 msgid "Your message contains inappropriate content that cannot be sent."
 msgstr "Deine Nachricht enthält unangemessene Inhalte und kann nicht gesendet werden."
@@ -53500,6 +53530,14 @@ msgstr "Deine Nachricht ist zu lang, um sie der Antwort einer anderen Person hin
 #: src/features/chat/guest-links/guest-page.tsx
 msgid "Your message waits for the owner of this conversation. Nothing happens until they send it."
 msgstr "Deine Nachricht wartet auf den Inhaber dieser Unterhaltung. Bis er sie sendet, passiert nichts."
+
+#: src/features/chat/host/host-composer.tsx
+msgid "Your message was added to the turn."
+msgstr ""
+
+#: src/features/chat/host/host-composer.tsx
+msgid "Your message was not added to the turn."
+msgstr ""
 
 #: src/features/chat/thread/message-author.tsx
 msgid "Your message:"

@@ -219,3 +219,25 @@ export const AUDIT_TABLES: Record<string, Attribution> = {
     // `identifier` is an address, or a token beside it in `value`.
     verification: { omit: ["identifier", "value"] },
 };
+
+/**
+ * What becomes of a table's history entries that name an organization once the organization is deleted: `goes` with it, or `stays` with the
+ * person the row belongs to (their export and the version panel read it). Every table in {@link AUDIT_TABLES} that names an organization is
+ * decided here; `document-history.test.ts` fails on one that is not, so a table added later is decided by a person.
+ */
+export const ORGANIZATION_HISTORY: Readonly<Record<string, "goes" | "stays">> = {
+    files: "stays",
+    invitation: "goes",
+    member: "goes",
+    memberCredits: "goes",
+    organization: "goes",
+    organizationPolicies: "goes",
+    prompts: "stays",
+    team: "goes",
+    teamSettings: "goes",
+};
+
+/** The tables whose entries a deleted organization takes with it. */
+export const HISTORY_GONE_WITH_ORGANIZATION: ReadonlyArray<string> = Object.entries(ORGANIZATION_HISTORY)
+    .filter(([, fate]) => fate === "goes")
+    .map(([table]) => table);
