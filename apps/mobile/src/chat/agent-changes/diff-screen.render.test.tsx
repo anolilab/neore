@@ -54,17 +54,18 @@ const labels = (): (string | null)[] => [...mounted.container.querySelectorAll("
 /** The screen over a store whose fetch the test decides, with a diff open. */
 const show = async (fetchPatch: () => Promise<string | undefined>, changes: AgentChanges = LOADED_LATER, props: Partial<ComponentProps<typeof AgentDiff>> = {}) => {
     const patches = createAgentPatches(fetchPatch);
+    const onRead = vi.fn<() => void>();
     const onRefused = vi.fn<(threadId: string) => void>();
     const render = async (next: Partial<ComponentProps<typeof AgentDiff>> = {}) => {
         await act(async () => {
-            mounted.root.render(<AgentDiff isOffline={false} onRefused={onRefused} patches={patches} refreshTick={0} {...props} {...next} />);
+            mounted.root.render(<AgentDiff isOffline={false} onRead={onRead} onRefused={onRefused} patches={patches} refreshTick={0} {...props} {...next} />);
         });
     };
 
     patches.open({ changes, path: "a.ts", threadId: "t1" });
     await render();
 
-    return { onRefused, patches, render };
+    return { onRead, onRefused, patches, render };
 };
 
 const failing = (code: string) => async (): Promise<string | undefined> => {
@@ -101,6 +102,23 @@ describe(AgentDiff, () => {
         expect(fetchPatch).toHaveBeenCalledOnce();
     });
 
+    it("reads the patch once, not again when the store changes for another reason", async () => {
+        const split = vi.spyOn(String.prototype, "split");
+        const reads = () => split.mock.contexts.filter((subject) => String(subject) === PATCH).length;
+
+        try {
+            const { patches } = await show(async () => PATCH);
+            const onOpening = reads();
+
+            await act(async () => await patches.load("t1", "r2"));
+
+            expect(onOpening).toBeGreaterThan(0);
+            expect(reads()).toBe(onOpening);
+        } finally {
+            split.mockRestore();
+        }
+    });
+
     it.each([
         ["too large to keep", { files: FILES, patch: { tooLarge: true as const } }, text.tooLarge],
         ["never kept", { files: FILES }, text.none],
@@ -126,17 +144,19 @@ describe(AgentDiff, () => {
         ["is not known to the server yet", "FUNCTION_NOT_FOUND", text.unsupported],
     ])("shows the diff on a retry after the read %s", async (_name, code, said) => {
         const fetchPatch = vi.fn<() => Promise<string | undefined>>(failing(code));
-        const { onRefused } = await show(fetchPatch);
+        const { onRead, onRefused } = await show(fetchPatch);
 
         expect(mounted.container.textContent).toContain(said);
         // The files and their counts stay readable.
         expect(mounted.container.textContent).toContain("a.ts");
         expect(onRefused).not.toHaveBeenCalled();
+        expect(onRead).not.toHaveBeenCalled();
 
         fetchPatch.mockResolvedValue(PATCH);
         await act(async () => button(text.retry)?.click());
 
         expect(mounted.container.textContent).toContain("+new words");
+        expect(onRead).toHaveBeenCalledOnce();
     });
 
     it("says that the phone is offline, and loads by itself once it is back", async () => {
@@ -148,6 +168,17 @@ describe(AgentDiff, () => {
         fetchPatch.mockResolvedValue(PATCH);
         await render({ isOffline: false, refreshTick: 1 });
 
+        expect(mounted.container.textContent).toContain("+new words");
+    });
+
+    it("asks again for the patch on screen when a refusal of another one took it away", async () => {
+        const fetchPatch = vi.fn<() => Promise<string | undefined>>(async () => PATCH);
+        const { patches } = await show(fetchPatch);
+
+        fetchPatch.mockImplementationOnce(failing("NOT_FOUND"));
+        await act(async () => await patches.load("t1", "r2"));
+
+        expect(fetchPatch).toHaveBeenCalledTimes(3);
         expect(mounted.container.textContent).toContain("+new words");
     });
 
