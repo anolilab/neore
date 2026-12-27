@@ -15,6 +15,7 @@ import ChatSiteHeader, { LockedChatSiteHeader } from "@/features/chat/header/cha
 import { LockedChatGate } from "@/features/chat/lock/locked-chat-gate";
 import { useThreadShard } from "@/features/chat/sharing/use-thread-shard";
 import ThreadSidebar, { LockedThreadSidebar } from "@/features/chat/sidebar/thread-sidebar";
+import { noteChatOpened } from "@/features/chat/thread/composer-autofocus";
 import Thread from "@/features/chat/thread/thread";
 import { useThreadPaneState } from "@/features/chat/thread/use-thread-pane-state";
 import { useUIStateStore } from "@/features/layout/stores/ui-state-store";
@@ -394,6 +395,7 @@ const ChatSplitView: FC<ChatSplitViewProps> = ({ initialMessage, initialThread, 
             const after = focusedThreadIdOf(useSplitLayoutStore.getState().layout);
 
             if (after !== undefined && after !== pendingRoute.target(routeRef.current)) {
+                noteChatOpened();
                 pendingRoute.request(after, () =>
                     navigate({
                         params: { threadId: after },
