@@ -11,9 +11,9 @@
  * backend, so the two D1 steps run their handlers against an in-memory facade.
  */
 import { lunoraTest } from "@lunora/testing";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { jobsQueueMessages } from "../../../test/stubs/cloudflare-workers";
+import { env, jobsQueueMessages } from "../../../test/stubs/cloudflare-workers";
 import { schemaWithShardedTables, withTableFacades } from "../../lib/test-schema";
 import { deleteUserProjects } from "./deletion-steps";
 import {
@@ -501,13 +501,70 @@ describe("residual account-deletion steps on D1", () => {
         jobsQueueMessages.length = 0;
         await drainHandler(deleteUserIdentity, context, { userEmail: "a@example.com", userId: A });
 
-        const queued = new Map(jobsQueueMessages.map(({ body }) => [JSON.stringify(body.args), body.functionPath]));
+        const queued = new Map(
+            jobsQueueMessages
+                .filter(({ body }) => !body.functionPath.startsWith("gdpr_steps_organization_of_erased_member:"))
+                .map(({ body }) => [JSON.stringify(body.args), body.functionPath]),
+        );
 
         expect(queued.get(JSON.stringify({ erase: false, referenceId: "oPaid" }))).toBe("billing_gdpr:cancelBilling");
         expect(queued.get(JSON.stringify({ erase: false, referenceId: "oGone" }))).toBe("billing_gdpr:cancelBilling");
         expect(queued.get(JSON.stringify({ erase: false, referenceId: "oLast" }))).toBe("billing_gdpr:cancelBilling");
         expect(queued.get(JSON.stringify({ organizationId: "oShared" }))).toBe("billing_seats:syncTeamSeats");
         expect(queued.has(JSON.stringify({ referenceId: "oShared" }))).toBe(false);
+    });
+
+    it("queues a look at each organization A was a member of, and at none A only paid for", async () => {
+        const { context } = d1Facade({
+            member: [
+                { organizationId: "oLast", userId: A },
+                { organizationId: "oShared", userId: A },
+                { organizationId: "oShared", userId: B },
+                { organizationId: "oOther", userId: B },
+            ],
+            organization: [
+                { _id: "oLast", name: "Last" },
+                { _id: "oShared", name: "Shared" },
+                { _id: "oOther", name: "Other" },
+                { _id: "oGone", creemPurchaserId: A, name: "Gone" },
+            ],
+            user: [
+                { _id: A, email: "a@example.com" },
+                { _id: B, email: "b@example.com" },
+            ],
+        });
+
+        jobsQueueMessages.length = 0;
+        await drainHandler(deleteUserIdentity, context, { userEmail: "a@example.com", userId: A });
+
+        const looked = jobsQueueMessages
+            .filter(({ body }) => body.functionPath === "gdpr_steps_organization_of_erased_member:eraseOrganizationOfErasedMember")
+            .map(({ body }) => [body.args?.["organizationId"], body.args?.["erasedUserId"]])
+            .toSorted((a, b) => String(a[0]).localeCompare(String(b[0])));
+
+        expect(looked).toStrictEqual([
+            ["oLast", A],
+            ["oShared", A],
+        ]);
+    });
+
+    it("fails the step, with A's member rows still there, when the queue refuses the look at an organization", async () => {
+        const { context, remaining } = d1Facade({
+            member: [
+                { organizationId: "oLast", userId: A },
+                { organizationId: "oShared", userId: B },
+            ],
+            organization: [{ _id: "oLast", name: "Last" }],
+            user: [{ _id: A, email: "a@example.com" }],
+        });
+        const send = vi.spyOn(env.QUEUE_JOBS as { send: (body: unknown) => Promise<void> }, "send").mockRejectedValueOnce(new Error("queue down"));
+
+        await expect(drainHandler(deleteUserIdentity, context, { userEmail: "a@example.com", userId: A })).rejects.toThrow("queue down");
+
+        expect(remaining("member", "userId", A)).toBe(1);
+        expect(remaining("user", "_id", A)).toBe(1);
+
+        send.mockRestore();
     });
 
     it("purges A's document history past one batch and keeps B's", async () => {

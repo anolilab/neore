@@ -93,7 +93,7 @@ const listOf = (values: Iterable<string>): string => `(${[...values].map((value)
 
 /** What a person typed, as words that all have to be there; a quoted phrase stays one. */
 const wordsOf = (text: string): string[] =>
-    [...text.slice(0, ISSUE_TEXT_MAX_CHARS).matchAll(/"([^"]*)"|[^\s"]+/gu)]
+    [...cutText(text, ISSUE_TEXT_MAX_CHARS).matchAll(/"([^"]*)"|[^\s"]+/gu)]
         .map((match) => (match[1] ?? match[0]).trim())
         .filter((word) => word !== "")
         .slice(0, MAX_SEARCH_WORDS);

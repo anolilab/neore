@@ -77,6 +77,7 @@ import {
 } from "./lib/state";
 import { capUtf8, clockSkewData, clockSkewMessage, isFreshTimestamp, parseSignedPayload, utf8Length, verifyDevicePayload } from "./lib/signing";
 import { vDeviceCallView, vDevicePlatform, vDeviceView, vDeviceCallStatusView } from "./validators";
+import { cutText } from "../lib/cut-text";
 
 const vDeviceName = v.string().check((value) => value.trim().length > 0 && value.length <= 80, { message: "Name must be 1-80 characters" });
 
@@ -1210,7 +1211,7 @@ export const listDeviceCalls = authQuery
                 deviceId: call.deviceId as string,
                 deviceName: call.deviceName,
                 // A send's guidance is the person's own text and is never previewed, to an admin acting as them or to anyone else.
-                input: (inputWithoutContext(call) ?? "").slice(0, OUTPUT_PREVIEW_CHARS),
+                input: cutText(inputWithoutContext(call) ?? "", OUTPUT_PREVIEW_CHARS),
                 status: call.status,
                 taintedBy: call.taintedBy,
                 toolName: call.toolName,
@@ -1220,7 +1221,7 @@ export const listDeviceCalls = authQuery
                 ...(call.decision !== undefined && { decision: call.decision }),
                 ...(call.error !== undefined && { error: call.error }),
                 ...(call.exitCode !== undefined && { exitCode: call.exitCode }),
-                ...(output !== undefined && { output: output.slice(0, OUTPUT_PREVIEW_CHARS) }),
+                ...(output !== undefined && { output: cutText(output, OUTPUT_PREVIEW_CHARS) }),
                 ...(call.truncated !== undefined && { truncated: call.truncated }),
             };
         });

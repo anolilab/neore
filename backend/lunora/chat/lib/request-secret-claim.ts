@@ -32,6 +32,7 @@ import {
 import { invalidSecretUse, secretValueMax, storeRequestedSecret } from "./secret-requests";
 import type { ClaimResult } from "./tool-approval-claim";
 import { claimToolApproval, findPendingRequestOnLatestTurn } from "./tool-approval-claim";
+import { cutText } from "../../lib/cut-text";
 
 /** `value` answers the first field; `more` the others, in the order the request listed them. */
 export type SecretReply = { kind: "decline" } | { kind: "save"; more?: ReadonlyArray<{ expectedUrl: string; value: string }>; value: string };
@@ -90,7 +91,7 @@ const askedFields = (input: StoredRequest): AskedField[] | undefined => {
 
         return use === undefined || invalidSecretUse(use) !== undefined
             ? undefined
-            : [{ format: asFormat(input.format), label: typeof input.label === "string" ? input.label.slice(0, SECRET_LABEL_MAX) : "Secret", use }];
+            : [{ format: asFormat(input.format), label: typeof input.label === "string" ? cutText(input.label, SECRET_LABEL_MAX) : "Secret", use }];
     }
 
     if (!Array.isArray(input.fields) || input.fields.length === 0 || input.fields.length > SECRET_FIELDS_MAX || input.use !== undefined) {
@@ -117,7 +118,7 @@ const askedFields = (input: StoredRequest): AskedField[] | undefined => {
         names.add(field.name);
         fields.push({
             format: asFormat(field.format),
-            label: typeof field.label === "string" ? field.label.slice(0, SECRET_LABEL_MAX) : field.name,
+            label: typeof field.label === "string" ? cutText(field.label, SECRET_LABEL_MAX) : field.name,
             name: field.name,
             use,
         });

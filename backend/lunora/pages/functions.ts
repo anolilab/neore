@@ -42,6 +42,7 @@ import {
     wouldCreateCycle,
 } from "./logic";
 import { assertJsonWithinLimit, MAX_LENGTH, vJsonValue } from "../lib/validators";
+import { cutText } from "../lib/cut-text";
 
 const MAX_SEARCH_RESULTS = 20;
 const SEARCH_QUERY_MAX = 200;
@@ -284,7 +285,7 @@ export const writeContent = async (
             contentRevision: changed ? revision : page.contentRevision,
             lastEditedBy: input.authorId,
             revision,
-            searchText: extractPlainText(doc).slice(0, SEARCH_TEXT_MAX),
+            searchText: cutText(extractPlainText(doc), SEARCH_TEXT_MAX),
             title,
             updatedAt: now,
         }),
@@ -893,9 +894,9 @@ export const createPageFromDocument = authMutation
             createdAt: now,
             order: orderBetween(siblingOrders(owned, undefined).at(-1), undefined),
             revision: 0,
-            searchText: (contentJson ? extractPlainText(contentJson) : (document.content ?? "")).slice(0, SEARCH_TEXT_MAX),
+            searchText: cutText(contentJson ? extractPlainText(contentJson) : (document.content ?? ""), SEARCH_TEXT_MAX),
             sourceDocumentId: document._id,
-            title: requireTitle(document.title).slice(0, PAGE_TITLE_MAX),
+            title: cutText(requireTitle(document.title), PAGE_TITLE_MAX),
             updatedAt: now,
             userId,
         });
