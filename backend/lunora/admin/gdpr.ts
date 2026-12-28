@@ -57,8 +57,8 @@ export const collectAuditLogForExport = internalQuery
 
         return {
             cursor: page.isDone ? null : (page.continueCursor ?? null),
-            rows: page.page.map((row) => {
-                return row.adminId === userId
+            rows: page.page.map((row) =>
+                row.adminId === userId
                     ? {
                           action: row.action,
                           id: row._id,
@@ -66,7 +66,7 @@ export const collectAuditLogForExport = internalQuery
                           role: "actor",
                           timestamp: row.timestamp,
                       }
-                    : { action: row.action, id: row._id, role: "target", timestamp: row.timestamp };
-            }),
+                    : { action: row.action, id: row._id, role: "target", timestamp: row.timestamp },
+            ),
         };
     });
