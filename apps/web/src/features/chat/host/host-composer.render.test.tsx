@@ -4537,7 +4537,7 @@ describe("the options the agent offers", () => {
 
         expectShown(await screen.findByText("The agent answered late: Model is now Deep."));
         expect(screen.queryByText("The agent did not change Model: the agent did not answer")).toBeNull();
-    }, 30_000);
+    });
 
     it("says the option has not caught up when the agent confirmed a value it still does not show, and then frees the control", async () => {
         const client = mountWith({ agentState: { configOptions: [MODEL] } }, { callId: "call-1", sent: true });

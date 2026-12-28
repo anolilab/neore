@@ -14,3 +14,12 @@ export const requireCapability = (driver: HostDriver, key: HostCapabilityKey): v
         throw new LunoraError("BAD_REQUEST", "This host does not offer that");
     }
 };
+
+/** An optional member of the driver, once its capability said it is there. */
+export const offered = <T>(member: T | undefined): T => {
+    if (member === undefined) {
+        throw new LunoraError("BAD_REQUEST", "This host does not offer that");
+    }
+
+    return member;
+};

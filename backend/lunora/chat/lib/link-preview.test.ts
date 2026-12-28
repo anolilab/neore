@@ -136,7 +136,7 @@ describe(parseHtmlMeta, () => {
         fastestRun(1);
 
         expect(fastestRun(4) / fastestRun(1)).toBeLessThan(8);
-    }, 30_000);
+    });
 
     it("decodes the entities of the page's own title once", () => {
         const meta = parseHtmlMeta("<title>Escaping &amp;amp; in HTML &#x2014; &lt;b&gt;</title>", "https://example.com/");

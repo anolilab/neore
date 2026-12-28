@@ -84,7 +84,7 @@ beforeAll(async () => {
     registerModule(registry, "agent_messages", await import("../agent/messages"));
     registerModule(registry, "agent_thread_title", await import("../agent/thread-title"));
     registerModule(registry, "agent_thread_lock", await import("../agent/thread-lock"));
-}, 30_000);
+});
 
 beforeEach(async () => {
     harness = lunoraTest(schema as never);
@@ -652,7 +652,7 @@ describe("regenerating the title of a cloud thread", () => {
             success: true,
         });
         // 520 rows written one by one: the explicit timeout is the repo's pattern for such a test, so a loaded runner does not fail it.
-    }, 30_000);
+    });
 
     it("retitles a chat whose stored title is longer than the title limit", async () => {
         const cloud = await cloudThread({ title: "x".repeat(MAX_LENGTH.long + 1) });
@@ -677,7 +677,7 @@ describe("regenerating the title of a cloud thread", () => {
         await expect(harness.withIdentity({ userId: OWNER }).action(regenerateThreadTitle as never, { threadId: cloud } as never)).resolves.toEqual({
             success: true,
         });
-    }, 60_000);
+    });
 
     it("records a title call's tokens and model whether or not the title was written", () => {
         expect(titleUsageEvent("model-a", { inputTokens: 5, outputTokens: 2 })).toStrictEqual({ inputTokens: 5, model: "model-a", outputTokens: 2 });

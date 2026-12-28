@@ -1411,7 +1411,7 @@ describe("copying messages that carry many large files", () => {
             expect(count * FILES_PER_MESSAGE).toBeLessThanOrEqual(Math.max(FORK_COPY_MAX_FILE_REFS, FILES_PER_MESSAGE));
         }
         // Seeding and copying tens of MB of file text is slow on a loaded runner.
-    }, 60_000);
+    });
 
     it("copies a message that alone carries more files than the cap", async () => {
         const source: string = await harness.run(async (ctx: any) => await ctx.db.insert("threads", { status: "active", title: "Source", userId: OWNER }));
@@ -1436,7 +1436,7 @@ describe("copying messages that carry many large files", () => {
         );
 
         expect(copied).toBe(1);
-    }, 20_000); // Copies files past the cap in several transactions; over the 5 s default on a loaded CI runner.
+    });
 });
 
 describe("forking a chat longer than the fork-end page ceiling", () => {
@@ -1695,14 +1695,13 @@ describe("a fork-end page of rows near the 2 MB row maximum", () => {
 
             expect(top.result).toStrictEqual({ endId: path[0], index: 0 });
         },
-        120_000,
     );
 
     it("answers a single-query fork end that cannot fit the budget with the typed error", async () => {
         await seedBigPath(true);
 
         await expect(harness.run(async (ctx: any) => await ctx.runQuery(resolveForkEnd, { threadId }))).rejects.toThrow(TOO_LONG);
-    }, 60_000);
+    });
 
     it("still answers a single-query fork end for a branched chat just under the read budget: the leaf is counted once", async () => {
         // 9 rows of about 1.8 MB: 16.2 MB of the 16.8 MB (16 MiB) budget, so counting the leaf twice (once to find it, once in the walk)
@@ -1713,7 +1712,7 @@ describe("a fork-end page of rows near the 2 MB row maximum", () => {
             endId: path.at(-1),
             index: path.length - 1,
         });
-    }, 60_000);
+    });
 
     describe("rows whose explicit parent is a LATER row", () => {
         /**
@@ -1765,13 +1764,13 @@ describe("a fork-end page of rows near the 2 MB row maximum", () => {
             } finally {
                 reads.restore();
             }
-        }, 60_000);
+        });
 
         it("answers a single-query fork end that only the forward-parent reads push past the budget with the typed error", async () => {
             await seedForwardParents(6);
 
             await expect(harness.run(async (ctx: any) => await ctx.runQuery(resolveForkEnd, { threadId }))).rejects.toThrow(TOO_LONG);
-        }, 60_000);
+        });
 
         it("reads the same rows as before when the parents are valid: a parent is charged once", async () => {
             // 9 rows of about 1.8 MB are 16.2 MB of the budget; a parent charged twice (once to follow it, once as the next row) would pass it.
@@ -1794,7 +1793,7 @@ describe("a fork-end page of rows near the 2 MB row maximum", () => {
 
             expect(walked.rows.map((row: { _id: string }) => row._id)).toStrictEqual(path.toReversed());
             expect(walked.next).toBeNull();
-        }, 60_000);
+        });
     });
 
     /** `settledMessageIdByPaging` with one transaction per page, as `pagedFork` runs `forkEndByPaging`. */
@@ -1877,7 +1876,6 @@ describe("a fork-end page of rows near the 2 MB row maximum", () => {
                 expect(bytes).toBeLessThanOrEqual(FORK_READ_BYTES + 5 * ROW_MAX_BYTES);
             }
         },
-        120_000,
     );
 
     it.each([
@@ -1901,7 +1899,6 @@ describe("a fork-end page of rows near the 2 MB row maximum", () => {
 
             expect(answered.result).toBe(path.at(-1));
         },
-        120_000,
     );
 
     describe("the descent to the leaf, from a stored leaf that is deleted or stale", () => {
@@ -1983,7 +1980,6 @@ describe("a fork-end page of rows near the 2 MB row maximum", () => {
 
                 expect(deep.result).toStrictEqual({ endId: path[3], index: 3 });
             },
-            120_000,
         );
 
         it.each(cases)(
@@ -2000,7 +1996,6 @@ describe("a fork-end page of rows near the 2 MB row maximum", () => {
                 expect(whole.descents).toBeGreaterThan(0);
                 withinBudget(whole.perQuery, whole.reads);
             },
-            120_000,
         );
 
         /** `cloneThread`'s loop over `forkPathSlice`, one transaction per page, `maxLeafSteps` the ceiling of every page. */
@@ -2029,23 +2024,19 @@ describe("a fork-end page of rows near the 2 MB row maximum", () => {
             }
         };
 
-        it.each(cases)(
-            "finds the leaf a copy starts from, every read within the budget (%s)",
-            async (_name, breakStoredLeaf, leafAt) => {
-                const path = await seedBigPath(true);
+        it.each(cases)("finds the leaf a copy starts from, every read within the budget (%s)", async (_name, breakStoredLeaf, leafAt) => {
+            const path = await seedBigPath(true);
 
-                await addLargeSiblings(path);
-                await breakStoredLeaf(path);
+            await addLargeSiblings(path);
+            await breakStoredLeaf(path);
 
-                const { descents, ids: sliced, perQuery, reads } = await pagedSlice();
+            const { descents, ids: sliced, perQuery, reads } = await pagedSlice();
 
-                // Newest first: the path from the leaf up, every row once and none of the siblings.
-                expect(sliced).toStrictEqual(path.slice(0, path.length + leafAt + 1).toReversed());
-                expect(descents).toBeGreaterThan(0);
-                withinBudget(perQuery, reads);
-            },
-            120_000,
-        );
+            // Newest first: the path from the leaf up, every row once and none of the siblings.
+            expect(sliced).toStrictEqual(path.slice(0, path.length + leafAt + 1).toReversed());
+            expect(descents).toBeGreaterThan(0);
+            withinBudget(perQuery, reads);
+        });
 
         it("counts the step ceiling across the reads of one descent, not within each", async () => {
             const path = await seedBigPath(true);
@@ -2063,7 +2054,7 @@ describe("a fork-end page of rows near the 2 MB row maximum", () => {
             expect(descents).toBeGreaterThan(1);
             expect(sliced).toStrictEqual(path.slice(0, -2).toReversed());
             expect(sliced).toHaveLength(22);
-        }, 120_000);
+        });
 
         it("takes the typed error, not a read past the budget, where one transaction must find the leaf", async () => {
             const path = await seedBigPath(true);
@@ -2075,7 +2066,7 @@ describe("a fork-end page of rows near the 2 MB row maximum", () => {
                 TOO_LONG,
             );
             await expect(harness.run(async (ctx: any) => await ctx.runQuery(lastSettledMessageId, { threadId }))).resolves.toBeNull();
-        }, 120_000);
+        });
     });
 
     it("answers as the one-query scan does where that scan fits one transaction", async () => {

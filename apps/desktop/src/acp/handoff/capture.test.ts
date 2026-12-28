@@ -527,7 +527,7 @@ describe("what a push would publish beside the snapshot", () => {
         await expect(
             runHandoff(world.requestOf("plan"), { ...world.handoff, freeBytes: async () => 100 * 1024 * 1024 }, Date.now() + 600_000),
         ).rejects.toThrow("no_room");
-    }, 30_000);
+    });
 
     it("tells the remote no commit of another branch", async () => {
         const world = makeHandoffWorld();

@@ -22,6 +22,8 @@ export const RECORD_SECTIONS = [
     "memoryCleanups",
     "messengerResets",
     "skillInvocations",
+    "auditLog",
+    "projectNotesAccess",
 ] as const;
 
 export type RecordSection = (typeof RECORD_SECTIONS)[number];

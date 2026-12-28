@@ -627,7 +627,7 @@ describe("a start that failed more than once", () => {
         await switchToCodex(device, threadId);
 
         expect(JSON.parse(((await startCalls()).at(-1) as Row).input as string).nativeSessionId).toBe("native-codex");
-    }, 30_000);
+    });
 });
 
 describe("the reopen's own refusals", () => {
