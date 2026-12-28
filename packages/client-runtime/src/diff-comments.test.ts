@@ -140,8 +140,8 @@ describe("sameHunk", () => {
 
     it("holds for lines under one hunk header and fails across two", () => {
         const [file] = parsePatchFiles(TWO_HUNKS);
-        const selectable
-            = file?.lines
+        const selectable =
+            file?.lines
                 .map((line, index) => {
                     return { index, line };
                 })

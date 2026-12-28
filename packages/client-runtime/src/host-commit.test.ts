@@ -103,7 +103,15 @@ describe(pullRequestStateOf, () => {
 });
 
 describe(commitStateOf, () => {
-    const base: CommitStateInput = { callId: undefined, isSending: false, refused: undefined, status: undefined, statusFailed: false, timedOut: undefined, unreachable: false };
+    const base: CommitStateInput = {
+        callId: undefined,
+        isSending: false,
+        refused: undefined,
+        status: undefined,
+        statusFailed: false,
+        timedOut: undefined,
+        unreachable: false,
+    };
     const done = { branch: "feat/x", repository: "https://github.com/a/b", sha: "0123456789abcdef", state: "done" as const };
 
     it("is idle until a commit was asked for", () => {

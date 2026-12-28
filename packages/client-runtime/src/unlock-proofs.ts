@@ -29,7 +29,7 @@ const changeListeners = new Set<() => void>();
 const activity = { listening: false };
 
 /** Called whenever a proof is stored or forgotten. Returns the unsubscribe (for `useUnlockProof`). */
-export const subscribeUnlockProofs = (listener: () => void): () => void => {
+export const subscribeUnlockProofs = (listener: () => void): (() => void) => {
     changeListeners.add(listener);
 
     return () => {
@@ -42,7 +42,7 @@ export const subscribeUnlockProofs = (listener: () => void): () => void => {
  * expiry or idle timeout, by an explicit forget, or by an account switch. What the
  * chat read with that proof is dropped then (`live-queries.ts`). Returns the unsubscribe.
  */
-export const onUnlockExpired = (listener: (threadId: string, proof: string) => void): () => void => {
+export const onUnlockExpired = (listener: (threadId: string, proof: string) => void): (() => void) => {
     relockListeners.add(listener);
 
     return () => {
@@ -172,7 +172,7 @@ export const currentUnlockProof = (threadId: string, now: number = Date.now()): 
 export const useUnlockProof = (threadId: string | undefined): string | undefined =>
     useSyncExternalStore(
         subscribeUnlockProofs,
-        () => threadId === undefined ? undefined : currentUnlockProof(threadId),
+        () => (threadId === undefined ? undefined : currentUnlockProof(threadId)),
         () => undefined,
     );
 

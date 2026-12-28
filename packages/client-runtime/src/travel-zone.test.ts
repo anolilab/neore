@@ -50,7 +50,7 @@ describe(parseTravelMemory, () => {
 
         expect(parseTravelMemory(JSON.stringify(memory))).toStrictEqual({ dismissed: [NEW_YORK, LONDON], lastZone: BERLIN });
 
-        for (const bad of [null, "", "not json", "null", "{\"dismissed\":\"x\",\"lastZone\":3}"]) {
+        for (const bad of [null, "", "not json", "null", '{"dismissed":"x","lastZone":3}']) {
             expect(parseTravelMemory(bad)).toStrictEqual({ dismissed: [] });
         }
     });

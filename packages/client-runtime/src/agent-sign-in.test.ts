@@ -102,7 +102,11 @@ describe(signInAgentRow, () => {
         const attempt: SignInAttemptView = { link: "https://login.example.com/device", message: "Your words 1234", state: "waiting" };
         const row = signInAgentRow(agent(), attempt);
 
-        expect(row.pending).toEqual({ link: { host: "login.example.com", href: "https://login.example.com/device" }, message: "Your words 1234", state: "waiting" });
+        expect(row.pending).toEqual({
+            link: { host: "login.example.com", href: "https://login.example.com/device" },
+            message: "Your words 1234",
+            state: "waiting",
+        });
         expect(row.showCheck).toBe(false);
         expect(row.signInMethods).toEqual([]);
         expect(row.showSignOut).toBe(false);

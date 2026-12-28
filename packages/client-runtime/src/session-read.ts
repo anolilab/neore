@@ -121,7 +121,7 @@ export const BROWSER_SESSION_READ_POLICY: SessionReadRetryPolicy = { attempts: 6
  */
 export const SERVER_SESSION_READ_POLICY: SessionReadRetryPolicy = { attempts: 1, baseDelayMs: 0, maxDelayMs: 0 };
 
-const defaultPolicy = (): SessionReadRetryPolicy => globalThis.window === undefined ? SERVER_SESSION_READ_POLICY : BROWSER_SESSION_READ_POLICY;
+const defaultPolicy = (): SessionReadRetryPolicy => (globalThis.window === undefined ? SERVER_SESSION_READ_POLICY : BROWSER_SESSION_READ_POLICY);
 
 const defaultSleep = async (ms: number): Promise<void> => {
     await new Promise<void>((resolve) => {
@@ -447,36 +447,36 @@ export interface SessionReadFetchOptions extends Partial<ReadWithRetryOptions> {
  * Wrap `fetch` so a session READ retries through a 429/5xx/network failure.
  * Every other request passes straight through, untouched.
  */
-export const createSessionReadFetch
-    = (baseFetch: FetchLike, { onExhausted, policy, shared, sleep }: SessionReadFetchOptions): FetchLike =>
-        async (input, init) => {
-            if (!isSessionReadRequest(input, init)) {
-                return await baseFetch(input, init);
+export const createSessionReadFetch =
+    (baseFetch: FetchLike, { onExhausted, policy, shared, sleep }: SessionReadFetchOptions): FetchLike =>
+    async (input, init) => {
+        if (!isSessionReadRequest(input, init)) {
+            return await baseFetch(input, init);
+        }
+
+        const signal = init?.signal ?? (input instanceof Request ? input.signal : undefined);
+
+        // Re-sending the same input is safe: a GET carries no body to consume.
+        const read = async () => await baseFetch(input, init);
+
+        try {
+            if (shared && !hasQuery(input)) {
+                return await shared.read(signal);
             }
 
-            const signal = init?.signal ?? (input instanceof Request ? input.signal : undefined);
-
-            // Re-sending the same input is safe: a GET carries no body to consume.
-            const read = async () => await baseFetch(input, init);
-
-            try {
-                if (shared && !hasQuery(input)) {
-                    return await shared.read(signal);
-                }
-
-                return await readWithRetry(read, {
-                    policy: policy ?? defaultPolicy(),
-                    signal,
-                    sleep,
-                });
-            } catch (error) {
-                if (onExhausted === "throw" || !(error instanceof SessionReadFailedError)) {
-                    throw error;
-                }
-
-                return Response.json({ code: "SESSION_READ_FAILED", message: error.message }, { status: 503, statusText: "Session read failed" });
+            return await readWithRetry(read, {
+                policy: policy ?? defaultPolicy(),
+                signal,
+                sleep,
+            });
+        } catch (error) {
+            if (onExhausted === "throw" || !(error instanceof SessionReadFailedError)) {
+                throw error;
             }
-        };
+
+            return Response.json({ code: "SESSION_READ_FAILED", message: error.message }, { status: 503, statusText: "Session read failed" });
+        }
+    };
 
 /** The slice of better-auth's session atom (`authClient.$store.atoms.session`) the recovery needs. */
 export interface SessionAtomLike {
@@ -558,7 +558,7 @@ export const rereadFailedSessionRead = async (atom: SessionAtomLike, signal?: Ab
 export const keepRetryingFailedSessionReads = (
     atom: SessionAtomLike,
     { baseDelayMs = 15_000, clearTimer = clearTimeout, maxDelayMs = 120_000, setTimer = setTimeout }: SessionAtomRecoveryOptions = {},
-): () => void => {
+): (() => void) => {
     let failures = 0;
     let timer: ReturnType<typeof setTimeout> | undefined;
 

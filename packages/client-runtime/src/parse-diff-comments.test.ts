@@ -87,7 +87,7 @@ describe("parseDiffComments", () => {
         const next = ["diff --git a/b.ts b/b.ts", "index 111..222 100644"];
         const patch = [PATCH, ...next, "--- a/b.ts", "+++ b/b.ts", "@@ -1 +1 @@", "-x", "+y"].join("\n");
         const last = comment({ range: rangeOf(lines.slice(3)) });
-        const runOn = comment({ id: "2", range: { ...(last.range as DiffLineRange), quoted: [...last.range?.quoted ?? [], ...next], to: 6 } });
+        const runOn = comment({ id: "2", range: { ...(last.range as DiffLineRange), quoted: [...(last.range?.quoted ?? []), ...next], to: 6 } });
         const drafts = draftFromSent(parseDiffComments(sent([last, runOn]))?.comments ?? [], [{ id: "reply-1", patch, paths: ["src/a.ts"] }]);
 
         expect(drafts[0]).toEqual(withoutIds(last));

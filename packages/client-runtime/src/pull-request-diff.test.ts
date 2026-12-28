@@ -92,7 +92,7 @@ describe("pairDiffLines", () => {
         ["an empty patch", [""], [{ full: 0 }]],
     ])("%s", (_name, patch, rows) => {
         expect(pairDiffLines(numberDiffLines(patch.join("\n")))).toEqual(
-            rows.map((row) => Array.isArray(row) ? { new: row[1] as number | null, old: row[0] as number | null } : row),
+            rows.map((row) => (Array.isArray(row) ? { new: row[1] as number | null, old: row[0] as number | null } : row)),
         );
     });
 });

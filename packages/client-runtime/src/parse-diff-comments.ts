@@ -57,7 +57,7 @@ const commentOf = (heading: string, body: ReadonlyArray<string>): SentComment | 
     }
 
     const quote = body.slice(1, end);
-    const hunk = HUNK.test(quote[0] ?? "") ? quote[0] ?? "" : "";
+    const hunk = HUNK.test(quote[0] ?? "") ? (quote[0] ?? "") : "";
 
     return {
         path: place.path,

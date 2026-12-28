@@ -1,11 +1,23 @@
 import { describe, expect, it, vi } from "vitest";
 
-const action = vi.fn(async (_reference: unknown, args: unknown) => { return { echoed: args }; });
+const action = vi.fn(async (_reference: unknown, args: unknown) => {
+    return { echoed: args };
+});
 
 // eslint-disable-next-line no-restricted-syntax -- the hook under test only needs `useMemo` to run its factory, and `react` has no renderer here
-vi.mock("react", () => { return { useMemo: (factory: () => unknown) => factory() }; });
+vi.mock("react", () => {
+    return { useMemo: (factory: () => unknown) => factory() };
+});
 // eslint-disable-next-line no-restricted-syntax -- the hook under test only needs `useLunora().action`; the real client needs a running backend
-vi.mock("@lunora/react", () => { return { lunoraQueryOptions: vi.fn(), useAuthState: vi.fn(), useLunora: () => { return { action }; } }; });
+vi.mock("@lunora/react", () => {
+    return {
+        lunoraQueryOptions: vi.fn(),
+        useAuthState: vi.fn(),
+        useLunora: () => {
+            return { action };
+        },
+    };
+});
 
 const { useLunoraActionOptions } = await import("./lunora-helpers");
 

@@ -142,26 +142,27 @@ export const withoutParagraph = (box: string, words: string): string | undefined
 const isHeldIn = (box: string, words: string): boolean => withoutParagraph(box, words) !== undefined;
 
 /** `box` with what was sent taken off its front, when it is still there: what was typed after it stays. Otherwise the box as it is. */
-export const withoutSentPrefix = (box: string, sent: string): string => box.startsWith(sent) ? box.slice(sent.length).trimStart() : box;
+export const withoutSentPrefix = (box: string, sent: string): string => (box.startsWith(sent) ? box.slice(sent.length).trimStart() : box);
 
 /** `box` with `words` taken out: where they stand as a paragraph of their own, else off its front. What is around them stays. */
 export const withoutAddedWords = (box: string, words: string): string => withoutParagraph(box, words) ?? withoutSentPrefix(box.trimStart(), words);
 
 /** `words` as a paragraph after `current` (or alone, when there is none). */
-export const appendParagraph = (current: string | undefined, words: string): string => current === undefined || current === "" ? words : `${current}${BREAK}${words}`;
+export const appendParagraph = (current: string | undefined, words: string): string =>
+    current === undefined || current === "" ? words : `${current}${BREAK}${words}`;
 
 /** `words` as a paragraph ahead of what is in the box, which it leaves as it is; alone when the box is empty. */
-export const prependParagraph = (words: string, box: string): string => box.trim() === "" ? words : `${words}${BREAK}${box}`;
+export const prependParagraph = (words: string, box: string): string => (box.trim() === "" ? words : `${words}${BREAK}${box}`);
 
 const LEADING_BREAK = /^\n\n/u;
 
 const joined = (list: ReadonlyArray<Restored>): string => list.map((entry) => entry.words).join("\n\n");
 
 /** How an add ended, for the caller to put right on its own screen. */
-export type AddedToTurn
-    = | { callId?: string; kind: "added"; steerId: string }
-        | { error: HostSendError; kind: "refused"; mayBeTaken: boolean; steerId: string }
-        | { kind: "turn_over"; steerId: string };
+export type AddedToTurn =
+    | { callId?: string; kind: "added"; steerId: string }
+    | { error: HostSendError; kind: "refused"; mayBeTaken: boolean; steerId: string }
+    | { kind: "turn_over"; steerId: string };
 
 const NONE: ReadonlyArray<Steer> = [];
 
@@ -254,7 +255,7 @@ export const createSteerWords = (newId: () => string) => {
 
     /** The backend made the call: its outcome is read until the computer is known to have taken it. */
     const track = (threadId: string, id: string, callId: string): void => {
-        setSteers(threadId, (current) => current.map((steer) => steer.id === id ? { ...steer, callId, state: "waiting", trackedAt: Date.now() } : steer));
+        setSteers(threadId, (current) => current.map((steer) => (steer.id === id ? { ...steer, callId, state: "waiting", trackedAt: Date.now() } : steer)));
     };
 
     /** The words are the agent's, or no longer the person's to get back: forgotten. */
@@ -264,7 +265,7 @@ export const createSteerWords = (newId: () => string) => {
 
     /** The words did not go in: they wait to go back to the box of their thread, with why. */
     const giveBack = (threadId: string, id: string, reason = "failed", mayBeTaken = false): void => {
-        setSteers(threadId, (current) => current.map((steer) => steer.id === id ? { ...steer, mayBeTaken, reason, state: "returned" } : steer));
+        setSteers(threadId, (current) => current.map((steer) => (steer.id === id ? { ...steer, mayBeTaken, reason, state: "returned" } : steer)));
     };
 
     /**
@@ -319,7 +320,9 @@ export const createSteerWords = (newId: () => string) => {
         const tried = hasAttempt(threadId, words);
         const steerId = begin(threadId, words);
         // A send that throws says nothing of whether the backend took the words: it reads as a lost answer, so the words keep their id and the steer is not left `sending`.
-        const result = await send({ requestId: requestId(threadId, words), steer: true, text: words, threadId }).catch((): HostSendResult => { return { error: "unreachable", ok: false }; });
+        const result = await send({ requestId: requestId(threadId, words), steer: true, text: words, threadId }).catch((): HostSendResult => {
+            return { error: "unreachable", ok: false };
+        });
 
         if (result.ok) {
             settle(threadId, words);
@@ -369,7 +372,7 @@ export const createSteerWords = (newId: () => string) => {
         requestId,
         settle,
         steersOf: (threadId: string): ReadonlyArray<Steer> => steers[threadId] ?? NONE,
-        subscribe: (listener: () => void): () => void => {
+        subscribe: (listener: () => void): (() => void) => {
             listeners.add(listener);
 
             return () => listeners.delete(listener);

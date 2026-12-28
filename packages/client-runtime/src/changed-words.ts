@@ -21,7 +21,8 @@ export const MIN_SHARED = 0.5;
  * A word, a run of blanks, or one symbol. A letter keeps its accents, and an emoji all it is made of (skin tone, joined figures, a flag's
  * two letters, or the tags of a region's), so nothing a person sees as one character is cut.
  */
-const PIECE = /[\p{L}\p{N}_$][\p{L}\p{N}\p{M}_$\u{200C}\u{200D}]*|\s+|\p{Regional_Indicator}{2}|.(?:[\p{M}\p{Emoji_Modifier}\u{E0020}-\u{E007F}]|\u{200D}.)*/gsu;
+const PIECE =
+    /[\p{L}\p{N}_$][\p{L}\p{N}\p{M}_$\u{200C}\u{200D}]*|\s+|\p{Regional_Indicator}{2}|.(?:[\p{M}\p{Emoji_Modifier}\u{E0020}-\u{E007F}]|\u{200D}.)*/gsu;
 
 const WORD_ASCII = /[\w$]/u;
 

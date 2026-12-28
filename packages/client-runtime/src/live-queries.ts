@@ -98,9 +98,9 @@ const isLunoraKey = (queryKey: QueryKey): queryKey is readonly ["lunora", string
  * which is the encoded string on current `@lunora/react` and the object before.
  */
 const argsOf = (query: Query): Record<string, unknown> => {
-    const fromMeta
-        = query.options.meta?.[LIVE_ARGS_META_KEY]
-            ?? query.observers.find((observer) => observer.options.meta?.[LIVE_ARGS_META_KEY])?.options.meta?.[LIVE_ARGS_META_KEY];
+    const fromMeta =
+        query.options.meta?.[LIVE_ARGS_META_KEY] ??
+        query.observers.find((observer) => observer.options.meta?.[LIVE_ARGS_META_KEY])?.options.meta?.[LIVE_ARGS_META_KEY];
 
     if (fromMeta !== undefined) {
         return fromMeta as Record<string, unknown>;
@@ -575,7 +575,7 @@ export const connectLiveQueries = (
     queryClient: QueryClient,
     mintWsTicket: WsTicketMinter,
     { dev = false }: { dev?: boolean } = {},
-): () => void => {
+): (() => void) => {
     if (typeof window === "undefined" || managers.has(client)) {
         return () => {};
     }

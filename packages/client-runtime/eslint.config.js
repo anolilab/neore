@@ -86,6 +86,7 @@ export default createConfig(
             "@stylistic/multiline-ternary": "off",
             "@stylistic/no-extra-parens": "off",
             "@stylistic/operator-linebreak": "off",
+            "@stylistic/quotes": "off",
             "no-confusing-arrow": "off",
         },
     },

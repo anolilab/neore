@@ -24,8 +24,11 @@ export const startTargets = (
     }
 
     const projects = device.scopeProjects ?? [];
-
     const chosen = projects.find((project) => project._id === projectId);
 
-    return chosen ? [{ id: chosen._id, title: undefined }] : projects.map((project) => { return { id: project._id, title: project.title }; });
+    return chosen
+        ? [{ id: chosen._id, title: undefined }]
+        : projects.map((project) => {
+              return { id: project._id, title: project.title };
+          });
 };

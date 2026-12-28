@@ -141,7 +141,9 @@ describe(readWithRetry, () => {
             controller.abort();
         });
 
-        await expect(readWithRetry(async () => await fetchImpl(SESSION_URL), { policy: POLICY, signal: controller.signal, sleep })).rejects.toMatchObject({ name: "AbortError" });
+        await expect(readWithRetry(async () => await fetchImpl(SESSION_URL), { policy: POLICY, signal: controller.signal, sleep })).rejects.toMatchObject({
+            name: "AbortError",
+        });
         expect(fetchImpl).toHaveBeenCalledOnce();
     });
 });

@@ -5,11 +5,11 @@ import type { DiffLineKind, DiffPair } from "./pull-request-diff";
  * One row, from top to bottom. A number is always a line's position in the patch, never the row's own place in the list: a row that stands
  * for no line of the patch has none, and moves no other.
  */
-export type DiffRow
+export type DiffRow =
     /** A line across the whole width. */
-    = | { at: number; kind: "hunk" | "line" }
+    | { at: number; kind: "hunk" | "line" }
     /** Side by side: a line on each side, or beside nothing. An unchanged line is on both. */
-        | { kind: "pair"; new: number | null; old: number | null };
+    | { kind: "pair"; new: number | null; old: number | null };
 
 /** The rows of a patch: a line each, or side by side when its pairs are given. */
 export const diffRows = (lines: ReadonlyArray<{ kind: DiffLineKind | "header" }>, pairs?: ReadonlyArray<DiffPair>): DiffRow[] => {

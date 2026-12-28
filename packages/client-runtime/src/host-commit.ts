@@ -26,12 +26,12 @@ const FORBIDDEN_IN_PATH = /[\p{Cc}\p{Cs}\\:]/u;
 
 /** Whether the computer takes a path (`device-core/src/acp_commit.rs#paths`): one it refuses would fail the whole commit. */
 const isCommitPath = (path: string): boolean =>
-    path !== ""
-    && encoder.encode(path).length <= COMMIT_PATH_BYTES_MAX
-    && !path.startsWith("/")
-    && !path.startsWith("-")
-    && !FORBIDDEN_IN_PATH.test(path)
-    && path.split("/").every((part) => part !== "" && part !== "." && part !== ".." && part.toLowerCase() !== ".git");
+    path !== "" &&
+    encoder.encode(path).length <= COMMIT_PATH_BYTES_MAX &&
+    !path.startsWith("/") &&
+    !path.startsWith("-") &&
+    !FORBIDDEN_IN_PATH.test(path) &&
+    path.split("/").every((part) => part !== "" && part !== "." && part !== ".." && part.toLowerCase() !== ".git");
 
 /** The part of a chat message the files are read from. */
 export interface ChangedPathsMessage {
@@ -65,18 +65,18 @@ export const changedPathsOf = (messages: ReadonlyArray<ChangedPathsMessage>): st
 };
 
 /** Why the backend did not send the commit (`acp.commit.commitAndPush`). */
-export type CommitRefusal
-    = | "busy"
-        | "ended"
-        | "invalid"
-        | "locked"
-        | "moving"
-        | "offline"
-        | "out_of_scope"
-        | "outdated"
-        | "rate_limited"
-        | "running"
-        | "unpaired";
+export type CommitRefusal =
+    | "busy"
+    | "ended"
+    | "invalid"
+    | "locked"
+    | "moving"
+    | "offline"
+    | "out_of_scope"
+    | "outdated"
+    | "rate_limited"
+    | "running"
+    | "unpaired";
 
 /** How often a running commit is asked about, and how long a page waits: the computer ends it before its call expires (five minutes). */
 export const COMMIT_POLL_MS = 2000;
@@ -91,17 +91,17 @@ export interface MadeCommit {
     sha: string;
 }
 
-export type HostCommitState
-    = | { kind: "idle" }
-        | { kind: "sending" }
-        | { kind: "refused"; reason?: CommitRefusal }
-        | { kind: "unreachable" }
-        | { callId: string; kind: "running" }
-        | { commit: MadeCommit; kind: "done" }
+export type HostCommitState =
+    | { kind: "idle" }
+    | { kind: "sending" }
+    | { kind: "refused"; reason?: CommitRefusal }
+    | { kind: "unreachable" }
+    | { callId: string; kind: "running" }
+    | { commit: MadeCommit; kind: "done" }
     /** The computer's own phrase, as the backend reports it. */
-        | { kind: "failed"; reason?: string }
+    | { kind: "failed"; reason?: string }
     /** The computer never answered, or the backend no longer knows the call. */
-        | { kind: "unknown" };
+    | { kind: "unknown" };
 
 /** Why the backend has no sign-in to open the pull request with, and on which host. */
 export interface SignInProblem {
@@ -109,12 +109,12 @@ export interface SignInProblem {
     problem: "expired" | "not_connected" | "unavailable";
 }
 
-export type PullRequestState
-    = | { kind: "idle" }
-        | { kind: "opening" }
-        | { kind: "opened"; url: string }
+export type PullRequestState =
+    | { kind: "idle" }
+    | { kind: "opening" }
+    | { kind: "opened"; url: string }
     /** `message` is the backend's own words, or none; `signIn` what is wrong with the sign-in on a host; `rateLimited` the hourly limit. */
-        | { kind: "error"; message: string; rateLimited?: boolean; signIn?: SignInProblem };
+    | { kind: "error"; message: string; rateLimited?: boolean; signIn?: SignInProblem };
 
 /** What `acp.commit.getHostCommit` answers. */
 export interface HostCommitStatus {
@@ -138,7 +138,7 @@ export const pullRequestStateOf = (result: OpenedPullRequest): PullRequestState 
 
     const { error, host, problem } = result;
 
-    return { kind: "error", message: error, ...host !== undefined && problem !== undefined && { signIn: { host, problem } } };
+    return { kind: "error", message: error, ...(host !== undefined && problem !== undefined && { signIn: { host, problem } }) };
 };
 
 /** What a mutation error says: a refusal the backend raised, which a retry will not change, or `undefined` for a failure with no answer. */
@@ -193,7 +193,7 @@ export const commitStateOf = ({ callId, isSending, refused, status, statusFailed
     }
 
     if (refused !== undefined) {
-        return { kind: "refused", ...refused.reason !== undefined && { reason: refused.reason } };
+        return { kind: "refused", ...(refused.reason !== undefined && { reason: refused.reason }) };
     }
 
     if (callId === undefined) {
@@ -205,7 +205,7 @@ export const commitStateOf = ({ callId, isSending, refused, status, statusFailed
             commit: {
                 branch: status.branch,
                 canOpenPullRequest: status.canOpenPullRequest === true,
-                ...status.connectHost !== undefined && { connectHost: status.connectHost },
+                ...(status.connectHost !== undefined && { connectHost: status.connectHost }),
                 repository: status.repository,
                 sha: status.sha,
             },
@@ -214,7 +214,7 @@ export const commitStateOf = ({ callId, isSending, refused, status, statusFailed
     }
 
     if (status?.state === "failed") {
-        return { kind: "failed", ...status.reason !== undefined && { reason: status.reason } };
+        return { kind: "failed", ...(status.reason !== undefined && { reason: status.reason }) };
     }
 
     if (status?.state === "unknown" || statusFailed || timedOut === callId) {

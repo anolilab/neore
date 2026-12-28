@@ -18,7 +18,7 @@ export interface LinePlace {
 export const lineKey = (side: DiffSide, line: number): string => `${side}:${line}`;
 
 /** Where a thread sits in its file's diff; `null` for one that no longer points at a line of it. */
-export const threadLineKey = (thread: LinePlace): string | null => thread.line === null ? null : lineKey(thread.side, thread.line);
+export const threadLineKey = (thread: LinePlace): string | null => (thread.line === null ? null : lineKey(thread.side, thread.line));
 
 /** `items` by the line they belong to; an item with no line is left out. */
 export const groupByLine = <T>(items: ReadonlyArray<T>, keyOf: (item: T) => string | null): Map<string, T[]> => {
@@ -28,7 +28,7 @@ export const groupByLine = <T>(items: ReadonlyArray<T>, keyOf: (item: T) => stri
         const key = keyOf(item);
 
         if (key !== null) {
-            groups.set(key, [...groups.get(key) ?? [], item]);
+            groups.set(key, [...(groups.get(key) ?? []), item]);
         }
     }
 
@@ -53,7 +53,7 @@ export interface CommentRange {
 /** Why two lines cannot be the ends of one comment: they are in two blocks of the diff, or in no file together. */
 export type RangeRefusal = "hunk" | "side";
 
-const numberOn = (line: NumberedDiffLine, side: DiffSide): number | null => side === "old" ? line.oldLine : line.newLine;
+const numberOn = (line: NumberedDiffLine, side: DiffSide): number | null => (side === "old" ? line.oldLine : line.newLine);
 
 /**
  * The comment from one line to another of the same hunk. The lower line decides the side, so the comment stands under a line of its own side;

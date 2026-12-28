@@ -95,5 +95,5 @@ export const useRestoredOwnText = <MESSAGE>(messages: MESSAGE[], restore: Restor
         void restoreInBatches(restore, fresh).then(settle);
     }, [wanted, restore, retryRound]);
 
-    return useMemo(() => restored.size === 0 ? messages : applyRestored(messages, restored), [messages, restored]);
+    return useMemo(() => (restored.size === 0 ? messages : applyRestored(messages, restored)), [messages, restored]);
 };

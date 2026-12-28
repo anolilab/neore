@@ -38,14 +38,14 @@ export interface IdleThreadState {
  * or from an answer that was cut short, has none, and an absent flag is not evidence that nothing is scheduled.
  */
 export const isIdleThread = (thread: IdleThreadState, now: number): boolean =>
-    thread.status === "active"
-    && thread.lastReplyAt !== undefined
-    && (thread.lastUserMessageAt === undefined || thread.lastReplyAt >= thread.lastUserMessageAt)
-    && thread.awaitingInput === undefined
-    && (thread.inputNeededUntil ?? 0) <= now
-    && thread.scheduled === false
+    thread.status === "active" &&
+    thread.lastReplyAt !== undefined &&
+    (thread.lastUserMessageAt === undefined || thread.lastReplyAt >= thread.lastUserMessageAt) &&
+    thread.awaitingInput === undefined &&
+    (thread.inputNeededUntil ?? 0) <= now &&
+    thread.scheduled === false &&
     // eslint-disable-next-line sonarjs/no-inverted-boolean-check, unicorn/no-negated-comparison -- a `snoozedUntil` that is NaN reads as not snoozed, which `<=` would not
-    && (thread.snoozedUntil === undefined || !(thread.snoozedUntil > now));
+    (thread.snoozedUntil === undefined || !(thread.snoozedUntil > now));
 
 /** A chat as the settle rule reads it. */
 export interface SettleThreadState extends IdleThreadState {

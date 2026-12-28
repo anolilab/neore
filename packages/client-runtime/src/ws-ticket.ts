@@ -23,30 +23,30 @@ export type WsTicketMinter = (bearer: string) => Promise<string | undefined>;
  * failure THROWS, which `LunoraClient` turns into its reconnect backoff rather
  * than a silently anonymous socket.
  */
-export const createWsTicketMinter
-    = (origin: string, fetchImpl: typeof fetch = async (input, init) => await globalThis.fetch(input, init)): WsTicketMinter =>
-        async (bearer) => {
-            const response = await fetchImpl(new URL(WS_TICKET_PATH, origin), {
-                headers: { Authorization: `Bearer ${bearer}` },
-                method: "POST",
-                signal: AbortSignal.timeout(WS_TICKET_TIMEOUT_MS),
-            });
+export const createWsTicketMinter =
+    (origin: string, fetchImpl: typeof fetch = async (input, init) => await globalThis.fetch(input, init)): WsTicketMinter =>
+    async (bearer) => {
+        const response = await fetchImpl(new URL(WS_TICKET_PATH, origin), {
+            headers: { Authorization: `Bearer ${bearer}` },
+            method: "POST",
+            signal: AbortSignal.timeout(WS_TICKET_TIMEOUT_MS),
+        });
 
-            if (!response.ok) {
-                await response.body?.cancel();
+        if (!response.ok) {
+            await response.body?.cancel();
 
-                if (response.status === 401) {
-                    return undefined;
-                }
-
-                throw new Error(`ws-ticket: ${String(response.status)} ${response.statusText}`);
+            if (response.status === 401) {
+                return undefined;
             }
 
-            const { ticket } = (await response.json()) as { ticket?: unknown };
+            throw new Error(`ws-ticket: ${String(response.status)} ${response.statusText}`);
+        }
 
-            if (typeof ticket !== "string" || ticket === "") {
-                throw new Error("ws-ticket: response carried no ticket");
-            }
+        const { ticket } = (await response.json()) as { ticket?: unknown };
 
-            return ticket;
-        };
+        if (typeof ticket !== "string" || ticket === "") {
+            throw new Error("ws-ticket: response carried no ticket");
+        }
+
+        return ticket;
+    };

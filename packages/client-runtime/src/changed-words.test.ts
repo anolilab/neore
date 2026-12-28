@@ -23,8 +23,14 @@ describe("changedWords", () => {
     it.each([
         ["one word", "const total = round(sum);", "const total = floor(sum);", "const total = [round](sum);", "const total = [floor](sum);"],
         ["a whole word for one letter", "return item;", "return items;", "return [item];", "return [items];"],
-        ["what only one of them has", "end(\"s1\");", "end(\"s1\", \"closed\");", "end(\"s1\");", "end(\"s1\"[, \"closed\"]);"],
-        ["a phrase as one change", "please say the old words here again", "please say some new things here again", "please say [the old words] here again", "please say [some new things] here again"],
+        ["what only one of them has", 'end("s1");', 'end("s1", "closed");', 'end("s1");', 'end("s1"[, "closed"]);'],
+        [
+            "a phrase as one change",
+            "please say the old words here again",
+            "please say some new things here again",
+            "please say [the old words] here again",
+            "please say [some new things] here again",
+        ],
         ["two places", "call(first, same, second);", "call(third, same, fourth);", "call([first], same, [second]);", "call([third], same, [fourth]);"],
         ["a word more, without the blank before it", "it was worked out", "it was not worked out", "it was worked out", "it was [not] worked out"],
         ["the depth of a line", "  return value;", "      return value;", "[  ]return value;", "[      ]return value;"],
@@ -44,7 +50,13 @@ describe("changedWords", () => {
         ["a skin tone", "👍🏽 yes ok", "👍🏿 yes ok", "[👍🏽] yes ok", "[👍🏿] yes ok"],
         ["joined figures", "the family 👨‍👩‍👧 went home", "the family 👨‍👩‍👦 went home", "the family [👨‍👩‍👧] went home", "the family [👨‍👩‍👦] went home"],
         ["a flag", "made in 🇩🇪 with love", "made in 🇫🇷 with love", "made in [🇩🇪] with love", "made in [🇫🇷] with love"],
-        ["a region's flag", "made in 🏴󠁧󠁢󠁥󠁮󠁧󠁿 with love and care and more", "made in 🏴󠁧󠁢󠁳󠁣󠁴󠁿 with love and care and more", "made in [🏴󠁧󠁢󠁥󠁮󠁧󠁿] with love and care and more", "made in [🏴󠁧󠁢󠁳󠁣󠁴󠁿] with love and care and more"],
+        [
+            "a region's flag",
+            "made in 🏴󠁧󠁢󠁥󠁮󠁧󠁿 with love and care and more",
+            "made in 🏴󠁧󠁢󠁳󠁣󠁴󠁿 with love and care and more",
+            "made in [🏴󠁧󠁢󠁥󠁮󠁧󠁿] with love and care and more",
+            "made in [🏴󠁧󠁢󠁳󠁣󠁴󠁿] with love and care and more",
+        ],
         ["a word that is not Latin", "значение равно 日本語 тут", "значение равно 中文 тут", "значение равно [日本語] тут", "значение равно [中文] тут"],
     ])("never cuts %s", (_name, before, after, left, right) => {
         expect(marked(before, after)).toEqual([left, right]);
@@ -92,10 +104,16 @@ describe("changedWordsOfLines", () => {
     it("stops at a number of marks: the rest of a huge diff is drawn as it was", () => {
         const count = 5000;
         const lines = [
-            ...Array.from({ length: count }, () => { return { text: "-let total = 1;" }; }),
-            ...Array.from({ length: count }, () => { return { text: "+let total = 2;" }; }),
+            ...Array.from({ length: count }, () => {
+                return { text: "-let total = 1;" };
+            }),
+            ...Array.from({ length: count }, () => {
+                return { text: "+let total = 2;" };
+            }),
         ];
-        const pairs = Array.from({ length: count }, (_, index) => { return { new: index + count, old: index }; });
+        const pairs = Array.from({ length: count }, (_, index) => {
+            return { new: index + count, old: index };
+        });
 
         expect(changedWordsOfLines(lines, pairs).size).toBe(4000);
     });

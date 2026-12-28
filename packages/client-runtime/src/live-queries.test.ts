@@ -145,7 +145,7 @@ describe(LiveQueryManager, () => {
     it("subscribes with the call args, not the key's encoded args string", () => {
         // `@lunora/react` keys args as their wire-encoded string; `crpc` puts the
         // object in meta. Subscribing with the string lost every required arg.
-        const encoded = ["lunora", "chat_functions:getThread", "{\"threadId\":\"t1\"}", null] as const;
+        const encoded = ["lunora", "chat_functions:getThread", '{"threadId":"t1"}', null] as const;
         const observer = new QueryObserver(queryClient, {
             meta: { [LIVE_ARGS_META_KEY]: { threadId: "t1" } },
             queryFn: async () => "rpc",
@@ -159,7 +159,7 @@ describe(LiveQueryManager, () => {
     });
 
     it("decodes a string args slot when no meta carries the args", () => {
-        const unobserve = observe(["lunora", "x:y", "{\"a\":1}", null] as unknown as ReturnType<typeof key>);
+        const unobserve = observe(["lunora", "x:y", '{"a":1}', null] as unknown as ReturnType<typeof key>);
 
         expect(fake.subscriptions[0]).toMatchObject({ args: { a: 1 } });
 
@@ -549,7 +549,12 @@ describe(LiveQueryManager, () => {
         const server = new QueryClient();
 
         // Hydrated from the server render, before any component observes it.
-        await server.prefetchQuery({ queryFn: async () => { return { title: "server-rendered" }; }, queryKey: threadKey });
+        await server.prefetchQuery({
+            queryFn: async () => {
+                return { title: "server-rendered" };
+            },
+            queryKey: threadKey,
+        });
         hydrate(queryClient, dehydrate(server));
         vi.stubGlobal("window", globalThis);
         seedHydratedAuthToken(fake.client, jwt("alice"));
@@ -584,7 +589,12 @@ describe(LiveQueryManager, () => {
         const threadKey = key("chat_functions:getThread", { threadId: "t1" });
         const server = new QueryClient();
 
-        await server.prefetchQuery({ queryFn: async () => { return { title: "alice's" }; }, queryKey: threadKey });
+        await server.prefetchQuery({
+            queryFn: async () => {
+                return { title: "alice's" };
+            },
+            queryKey: threadKey,
+        });
         hydrate(queryClient, dehydrate(server));
         vi.stubGlobal("window", globalThis);
         // The server rendered for alice, but bob's token lands first: a different account.
@@ -652,7 +662,12 @@ describe(LiveQueryManager, () => {
         const threadKey = key("chat_functions:getThread", { threadId: "t1" });
         const server = new QueryClient();
 
-        await server.prefetchQuery({ queryFn: async () => { return { title: "alice's" }; }, queryKey: threadKey });
+        await server.prefetchQuery({
+            queryFn: async () => {
+                return { title: "alice's" };
+            },
+            queryKey: threadKey,
+        });
         hydrate(queryClient, dehydrate(server));
         vi.stubGlobal("window", globalThis);
         seedHydratedAuthToken(fake.client, jwt("alice"));

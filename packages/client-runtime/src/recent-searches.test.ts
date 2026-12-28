@@ -40,7 +40,7 @@ describe("recent searches", () => {
             threads("budget"),
         ]);
         expect(parseRecentSearches("{not json")).toStrictEqual([]);
-        expect(parseRecentSearches("{\"query\":\"budget\"}")).toStrictEqual([]);
+        expect(parseRecentSearches('{"query":"budget"}')).toStrictEqual([]);
         expect(parseRecentSearches(null)).toStrictEqual([]);
     });
 });
