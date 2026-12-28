@@ -114,6 +114,12 @@ export const ORGANIZATION_SECURITY_FEATURES = read("ORGANIZATION_SECURITY_FEATUR
  */
 export const TEAM_PLAN_LIMITS = read("TEAM_PLAN_LIMITS") === "true" || read("TEAM_PLAN_LIMITS") === "1";
 
+/**
+ * `"true"` or `"1"` lets the sweep of a deleted organization's teams delete (`auth/organization-teams-sweep.ts`); anything else, including unset, only
+ * counts. A function, read when a page runs and not when the isolate starts, so turning it off stops a pass at its next page (`docs/agents/orphan-sweeps.md`).
+ */
+export const orphanTeamsSweepDeletes = (): boolean => read("ORPHAN_TEAMS_SWEEP_DELETE") === "true" || read("ORPHAN_TEAMS_SWEEP_DELETE") === "1";
+
 export const JWKS = read("JWKS");
 
 export const E2B_API_KEY = read("E2B_API_KEY");
