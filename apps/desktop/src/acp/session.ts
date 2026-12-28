@@ -1803,7 +1803,7 @@ export class AgentSession {
     }
 
     private run(prompt: string, turnId?: string, onTurn?: (turnId: string | undefined) => void, handoff?: string, context?: string): void {
-        const turn = new Turn(prompt, this.options.process.scrub, turnId, handoff);
+        const turn = new Turn(prompt, this.options.process.scrub, turnId, handoff, false, this.options.process.secretLength);
 
         this.ownTurnsInARow = 0;
         this.begin(turn);
@@ -1887,7 +1887,7 @@ export class AgentSession {
             return undefined;
         }
 
-        const turn = new Turn("", this.options.process.scrub, undefined, undefined, true);
+        const turn = new Turn("", this.options.process.scrub, undefined, undefined, true, this.options.process.secretLength);
         const { link } = this.options;
 
         this.spokeLast = false;
@@ -2564,9 +2564,10 @@ export class AgentSession {
         this.sent.set(turn, spans);
 
         // The cap rewrote the text once, already masked and cut (`Turn.append`): what was handed out is counted in it from its start.
-        if (turn.truncated && !span.capped) {
+        if (turn.isCapped(field) && !span.capped) {
             span.capped = true;
-            span.sent += span.base;
+            // The cut keeps the last `secretLength - 1` units back, so it can end before what was handed out: never count past the text.
+            span.sent = Math.min(span.sent + span.base, raw.length);
             span.base = 0;
             span.from = 0;
         }
