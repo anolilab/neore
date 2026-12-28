@@ -1,7 +1,7 @@
 /* eslint-disable testing-library/no-node-access -- focus placement (document.activeElement) is what the focus tests assert */
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -498,7 +498,10 @@ describe("LearnedProceduresSettings", () => {
         // The draft is fixed while the save runs: text typed now would be lost when a successful save closes the dialog.
         expect((within(dialog).getByLabelText("Title") as HTMLInputElement).disabled).toBe(true);
 
-        fireEvent.keyDown(within(dialog).getByLabelText("Title"), { key: "Escape" });
+        act(() => {
+            within(dialog).getByLabelText("Title").focus();
+        });
+        await user.keyboard("{Escape}");
         release();
         await waitFor(() => expect(toast.error).toHaveBeenCalledWith("That procedure changed meanwhile"));
 
@@ -506,7 +509,10 @@ describe("LearnedProceduresSettings", () => {
         expect((within(dialog).getByLabelText("Title") as HTMLInputElement).value).toBe("Renamed");
 
         // Once the save has answered, Escape closes it again.
-        fireEvent.keyDown(within(dialog).getByLabelText("Title"), { key: "Escape" });
+        act(() => {
+            within(dialog).getByLabelText("Title").focus();
+        });
+        await user.keyboard("{Escape}");
         await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     });
 

@@ -1085,7 +1085,10 @@ describe("composer prompt queue", () => {
         await user.click(screen.getByLabelText("Edit queued message 1"));
         await user.clear(screen.getByLabelText("Edit queued message 1"));
         await user.type(screen.getByLabelText("Edit queued message 1"), "dropped");
-        fireEvent.keyDown(screen.getByLabelText("Edit queued message 1"), { key: "Escape" });
+        act(() => {
+            screen.getByLabelText("Edit queued message 1").focus();
+        });
+        await user.keyboard("{Escape}");
 
         expect(texts()).toEqual(["one", "two, edited", "three"]);
 
@@ -1366,7 +1369,10 @@ describe("composer prompt queue", () => {
         render(<ComposerPromptQueue />);
 
         await user.click(screen.getByLabelText("Edit queued message 1"));
-        fireEvent.keyDown(screen.getByLabelText("Edit queued message 1"), { key: "Escape" });
+        act(() => {
+            screen.getByLabelText("Edit queued message 1").focus();
+        });
+        await user.keyboard("{Escape}");
 
         // Focus placement (document.activeElement) is what this test asserts.
         // eslint-disable-next-line testing-library/no-node-access
@@ -1397,7 +1403,10 @@ describe("composer prompt queue", () => {
         expect((screen.getByRole("button", { name: "Save" }) as HTMLButtonElement).disabled).toBe(true);
 
         // The keyboard save is refused the same way: the editor stays open, and the queued text is kept.
-        fireEvent.keyDown(screen.getByLabelText("Edit queued message 1"), { ctrlKey: true, key: "Enter" });
+        act(() => {
+            screen.getByLabelText("Edit queued message 1").focus();
+        });
+        await user.keyboard("{Control>}{Enter}{/Control}");
 
         expect(screen.getByLabelText("Edit queued message 1")).toBeTruthy();
         expect(usePromptQueueStore.getState().queues[chat.threadId]?.items.map((item) => item.text)).toEqual(["kept"]);

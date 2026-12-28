@@ -202,7 +202,9 @@ describe("SearchBar recent searches", () => {
 
         expect(field().getAttribute("aria-expanded")).toBe("false");
 
-        fireEvent.focus(field());
+        act(() => {
+            field().focus();
+        });
 
         const list = screen.getByRole("listbox", { name: "Recent searches" });
 
@@ -218,7 +220,9 @@ describe("SearchBar recent searches", () => {
 
     it("runs the picked search again, in what it looked in", () => {
         render(<Shell />);
-        fireEvent.focus(field());
+        act(() => {
+            field().focus();
+        });
         press("ArrowDown");
         press("ArrowDown");
 
@@ -232,7 +236,9 @@ describe("SearchBar recent searches", () => {
 
     it("wraps at both ends and opens again on an arrow after Escape closed it", () => {
         render(<Shell />);
-        fireEvent.focus(field());
+        act(() => {
+            field().focus();
+        });
         press("Escape");
 
         expect(screen.queryByRole("listbox")).toBeNull();
@@ -248,7 +254,9 @@ describe("SearchBar recent searches", () => {
 
     it("removes the selected one with Delete, says so, and selects the next", () => {
         render(<Shell />);
-        fireEvent.focus(field());
+        act(() => {
+            field().focus();
+        });
         press("ArrowDown");
         press("Delete");
 
@@ -256,8 +264,12 @@ describe("SearchBar recent searches", () => {
         expect(activeText()).toBe("invoiceMessages");
         expect(screen.getByRole("status").textContent).toBe('Removed "budget"');
         // Without a selection the key has nothing to act on.
-        fireEvent.blur(field());
-        fireEvent.focus(field());
+        act(() => {
+            field().blur();
+        });
+        act(() => {
+            field().focus();
+        });
         press("Delete");
 
         expect(offered()).toHaveLength(2);
@@ -310,7 +322,9 @@ describe("SearchBar recent searches", () => {
         const user = userEvent.setup();
 
         render(<Shell />);
-        fireEvent.focus(field());
+        act(() => {
+            field().focus();
+        });
         await user.clear(field());
         await user.type(field(), "roadmap");
 
@@ -333,7 +347,9 @@ describe("SearchBar recent searches", () => {
 
         useThreadListUIStore.getState().setSearchType("messages");
         render(<Shell isShared />);
-        fireEvent.focus(field());
+        act(() => {
+            field().focus();
+        });
 
         expect(offered()).toStrictEqual(["budget", "launch"]);
 
@@ -352,7 +368,9 @@ describe("SearchBar recent searches", () => {
         const user = userEvent.setup();
 
         render(<Shell size="sheet" />);
-        fireEvent.focus(field());
+        act(() => {
+            field().focus();
+        });
 
         expect(screen.queryByRole("listbox")).toBeNull();
 
@@ -374,7 +392,9 @@ describe("SearchBar recent searches", () => {
     it("shows an account only its own searches, and an admin acting as it none", () => {
         account.userId = "bob";
         render(<Shell />);
-        fireEvent.focus(field());
+        act(() => {
+            field().focus();
+        });
 
         expect(screen.queryByRole("listbox")).toBeNull();
 
@@ -382,7 +402,9 @@ describe("SearchBar recent searches", () => {
         account.userId = "alice";
         account.impersonating = true;
         render(<Shell />);
-        fireEvent.focus(field());
+        act(() => {
+            field().focus();
+        });
 
         expect(screen.queryByRole("listbox")).toBeNull();
     });

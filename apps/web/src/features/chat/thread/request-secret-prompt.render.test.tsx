@@ -2,7 +2,7 @@
 
 import type { ToolPart } from "@neore/chat-ui/types";
 import { QueryClient, QueryClientProvider, skipToken } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -413,7 +413,9 @@ describe("the secret request card", () => {
         await user.type(field, "nope-123");
         // The problem is named once the person leaves the field, not on every keystroke.
         expect(screen.queryByText("This does not look right: it must start with sk-.")).toBeNull();
-        fireEvent.blur(field);
+        act(() => {
+            field.blur();
+        });
         expect(screen.getByText("This does not look right: it must start with sk-.").getAttribute("role")).toBe("alert");
         expect((screen.getByRole("button", { name: SAVE }) as HTMLButtonElement).disabled).toBe(true);
         fireEvent.submit(field);

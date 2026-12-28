@@ -5,6 +5,7 @@
  * are the real ones; the other popups are stood in for.
  */
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { createRef } from "react";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -160,6 +161,8 @@ describe("composer emoji shortcodes", () => {
     });
 
     it("moves the highlight with the arrow keys and inserts the highlighted emoji on Enter", async () => {
+        const user = userEvent.setup();
+
         const { ref } = renderEditor();
 
         await typeText(ref, ":dog");
@@ -167,18 +170,26 @@ describe("composer emoji shortcodes", () => {
         const options = await optionsOf();
         const expected = searchEmojiShortcodes(await loadEmojiIndex(), "dog");
 
-        fireEvent.keyDown(editableWhileOpen(), { key: "ArrowDown" });
+        act(() => {
+            editableWhileOpen().focus();
+        });
+        await user.keyboard("{ArrowDown}");
 
         expect(options[1]!.getAttribute("aria-selected")).toBe("true");
         expect(editableWhileOpen().getAttribute("aria-activedescendant")).toBe(options[1]!.id);
 
-        fireEvent.keyDown(editableWhileOpen(), { key: "Enter" });
+        act(() => {
+            editableWhileOpen().focus();
+        });
+        await user.keyboard("{Enter}");
 
         expect(ref.current?.getEditor()?.getText()).toBe(expected[1]!.emoji);
         expect(screen.queryByRole("listbox", { name: "Emoji suggestions" })).toBeNull();
     });
 
     it("inserts the highlighted emoji on Tab too, keeping the text around it", async () => {
+        const user = userEvent.setup();
+
         const { ref } = renderEditor();
 
         await typeText(ref, "hi :dog");
@@ -186,18 +197,26 @@ describe("composer emoji shortcodes", () => {
 
         const expected = searchEmojiShortcodes(await loadEmojiIndex(), "dog");
 
-        fireEvent.keyDown(editableWhileOpen(), { key: "Tab" });
+        act(() => {
+            editableWhileOpen().focus();
+        });
+        await user.keyboard("{Tab}");
 
         expect(ref.current?.getEditor()?.getText()).toBe(`hi ${expected[0]!.emoji}`);
     });
 
     it("closes on Escape and leaves the text as typed, until the shortcode ends", async () => {
+        const user = userEvent.setup();
+
         const { ref } = renderEditor();
 
         await typeText(ref, ":dog");
         await optionsOf();
 
-        fireEvent.keyDown(editableWhileOpen(), { key: "Escape" });
+        act(() => {
+            editableWhileOpen().focus();
+        });
+        await user.keyboard("{Escape}");
 
         expect(screen.queryByRole("listbox", { name: "Emoji suggestions" })).toBeNull();
         expect(ref.current?.getEditor()?.getText()).toBe(":dog");
@@ -242,7 +261,9 @@ describe("composer emoji shortcodes", () => {
         await typeText(ref, ":dog");
         await optionsOf();
 
-        fireEvent.blur(ref.current!.getEditor()!.view.dom);
+        act(() => {
+            ref.current!.getEditor()!.view.dom.blur();
+        });
 
         expect(screen.queryByRole("listbox", { name: "Emoji suggestions" })).toBeNull();
         // Not prevented: the other field receives its own Enter.
@@ -286,11 +307,16 @@ describe("composer emoji shortcodes", () => {
     });
 
     it("opens for a different shortcode typed over a dismissed one in the same place", async () => {
+        const user = userEvent.setup();
+
         const { ref } = renderEditor();
 
         await typeText(ref, ":dog");
         await optionsOf();
-        fireEvent.keyDown(editableWhileOpen(), { key: "Escape" });
+        act(() => {
+            editableWhileOpen().focus();
+        });
+        await user.keyboard("{Escape}");
 
         // One edit swaps the shortcode in place, so no moment without a match sits between the two.
         const expected = searchEmojiShortcodes(await loadEmojiIndex(), "cat");
@@ -319,11 +345,16 @@ describe("composer emoji shortcodes", () => {
     });
 
     it("stays closed after Backspace within the shortcode that Escape closed", async () => {
+        const user = userEvent.setup();
+
         const { ref } = renderEditor();
 
         await typeText(ref, ":dog");
         await optionsOf();
-        fireEvent.keyDown(editableWhileOpen(), { key: "Escape" });
+        act(() => {
+            editableWhileOpen().focus();
+        });
+        await user.keyboard("{Escape}");
 
         // Removes the "g" at the end of ":dog", leaving ":do", the same shortcode, shorter.
         act(() => {
@@ -335,6 +366,8 @@ describe("composer emoji shortcodes", () => {
     });
 
     it("opens after a long draft and replaces the shortcode where its colon is", async () => {
+        const user = userEvent.setup();
+
         const { ref } = renderEditor();
         const draft = "word ".repeat(40);
 
@@ -345,17 +378,25 @@ describe("composer emoji shortcodes", () => {
 
         expect(options[0]!.textContent).toContain(`:${expected[0]!.shortcode}:`);
 
-        fireEvent.keyDown(editableWhileOpen(), { key: "Enter" });
+        act(() => {
+            editableWhileOpen().focus();
+        });
+        await user.keyboard("{Enter}");
 
         expect(ref.current?.getEditor()?.getText()).toBe(`${draft}${expected[0]!.emoji}`);
     });
 
     it("stays closed when Backspace shortens the dismissed shortcode and typing restores it", async () => {
+        const user = userEvent.setup();
+
         const { ref } = renderEditor();
 
         await typeText(ref, ":dog");
         await optionsOf();
-        fireEvent.keyDown(editableWhileOpen(), { key: "Escape" });
+        act(() => {
+            editableWhileOpen().focus();
+        });
+        await user.keyboard("{Escape}");
 
         // Removes "og", leaving ":d": too short to open the list, but still the shortcode that was closed.
         act(() => {
@@ -392,11 +433,16 @@ describe("composer emoji shortcodes", () => {
     });
 
     it("stays closed while the dismissed shortcode is edited to another spelling of itself", async () => {
+        const user = userEvent.setup();
+
         const { ref } = renderEditor();
 
         await typeText(ref, ":dog");
         await optionsOf();
-        fireEvent.keyDown(editableWhileOpen(), { key: "Escape" });
+        act(() => {
+            editableWhileOpen().focus();
+        });
+        await user.keyboard("{Escape}");
 
         // Removes "og", then types "a": ":d", then ":da". Neither is a prefix of ":dog" as it was closed, but each is the same token.
         act(() => {
@@ -409,11 +455,16 @@ describe("composer emoji shortcodes", () => {
     });
 
     it("opens for a new shortcode typed after a bare colon that followed a dismissed one", async () => {
+        const user = userEvent.setup();
+
         const { ref } = renderEditor();
 
         await typeText(ref, ":dog");
         await optionsOf();
-        fireEvent.keyDown(editableWhileOpen(), { key: "Escape" });
+        act(() => {
+            editableWhileOpen().focus();
+        });
+        await user.keyboard("{Escape}");
 
         // Removes "dog", leaving a bare ":", then types "cat": a new shortcode, not the closed one.
         act(() => {
@@ -429,6 +480,8 @@ describe("composer emoji shortcodes", () => {
     });
 
     it("does not open in Vim normal mode, where Enter and Escape are the Vim keys", async () => {
+        const user = userEvent.setup();
+
         settings.data = { composerVimMode: true };
 
         try {
@@ -437,7 +490,10 @@ describe("composer emoji shortcodes", () => {
             await waitFor(() => {
                 expect(ref.current?.getEditor()).toBeTruthy();
             });
-            fireEvent.keyDown(ref.current!.getEditor()!.view.dom, { key: "Escape" });
+            act(() => {
+                ref.current!.getEditor()!.view.dom.focus();
+            });
+            await user.keyboard("{Escape}");
 
             expect(screen.getByText("-- NORMAL --")).toBeTruthy();
 
