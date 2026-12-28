@@ -147,9 +147,8 @@ describe("a pass over one shard", () => {
             "orphans",
             "skipped",
         ]);
-        const counted = await marker("count");
-
-        expect(counted?.result).toBe("done");
+        // A counting pass writes no marker: the next round walks every kind again, so the counts of one day can be set against the next.
+        expect(await marker("count")).toBeNull();
     });
 
     it("deletes with the switch on: what hangs on an absent parent goes, what hangs on a present one stays, and the marker comes after a pass that found nothing", async () => {
@@ -277,7 +276,7 @@ describe("a pass over one shard", () => {
         vi.stubEnv("ORPHAN_ROWS_SWEEP_DELETE", "true");
         await seedLink("thread-gone");
         await run(async (ctx) => {
-            await ctx.db.insert("accountMoves", { createdAt: 1, kind: "merging", userId: SHARD });
+            await ctx.db.insert("accountMoves", { createdAt: now - 60_000, kind: "merging", userId: SHARD });
         });
 
         const sent = await passOnShard("delete");
@@ -288,10 +287,33 @@ describe("a pass over one shard", () => {
         expect(await marker("delete")).toBeNull();
     });
 
+    describe("which markers keep a shard busy", () => {
+        const markerOf = async (kind: "erasing" | "importing" | "merging", ageMs: number): Promise<void> => {
+            await run(async (ctx) => {
+                await ctx.db.insert("accountMoves", { createdAt: Date.now() - ageMs, kind, userId: SHARD });
+            });
+        };
+
+        it.each([
+            ["a merge given up long ago", "merging", 3 * 3_600_000, false],
+            ["an import given up long ago", "importing", 3 * 3_600_000, false],
+            ["a merge in progress", "merging", 60_000, true],
+            ["an import in progress", "importing", 60_000, true],
+            ["an erasure, whatever its age", "erasing", 30 * 24 * 3_600_000, true],
+        ] as const)("%s", async (_name, kind, ageMs, busy) => {
+            await seedLink("thread-gone");
+            await markerOf(kind, ageMs);
+
+            const sent = await passOnShard("count", { at: Date.now() });
+
+            expect(sent?.["counts"]["shardBusy"] !== undefined).toBe(busy);
+        });
+    });
+
     describe("a marker of an erasure or a merge written while a deleting pass runs", () => {
         const mark = async (): Promise<void> => {
             await run(async (ctx) => {
-                await ctx.db.insert("accountMoves", { createdAt: 1, kind: "importing", userId: SHARD });
+                await ctx.db.insert("accountMoves", { createdAt: now - 60_000, kind: "importing", userId: SHARD });
             });
         };
 
@@ -325,9 +347,17 @@ describe("a pass over one shard", () => {
         });
     });
 
-    it("walks only the periodic kinds once the shard has its marker", async () => {
+    it("walks every kind in every counting round, and only the periodic kinds once a deleting shard has its marker", async () => {
         await seedLink("thread-gone");
-        await passOnShard("count");
+
+        const firstCount = await passOnShard("count");
+        const secondCount = await passOnShard("count");
+
+        expect(Object.keys(secondCount?.["counts"] ?? {})).toStrictEqual(Object.keys(firstCount?.["counts"] ?? {}));
+        expect(Object.keys(secondCount?.["counts"] ?? {})).toContain("knowledgeCollectionLinks");
+
+        vi.stubEnv("ORPHAN_ROWS_SWEEP_DELETE", "true");
+        await passOnShard("delete");
         jobsQueueMessages.length = 0;
         await run(async (ctx) => {
             await ctx.db.insert("workflowPresence", {
@@ -340,7 +370,7 @@ describe("a pass over one shard", () => {
             });
         });
 
-        const sent = await passOnShard("count");
+        const sent = await passOnShard("delete");
 
         expect(Object.keys(sent?.["counts"] ?? {})).toStrictEqual(["workflowVersions", "workflowPresence"]);
         expect(sent?.["counts"]["workflowPresence"]).toMatchObject({ orphans: 1 });
@@ -364,6 +394,80 @@ describe("the walk over the census", () => {
         return scheduled;
     };
 
+    const reportFor = async (shard: string, round: number, stage: "count" | "delete" = "count"): Promise<void> => {
+        await run(async (ctx) => {
+            await reportHandler(ctx, {
+                counts: { knowledgeCollectionLinks: { examined: 1, orphans: 0, skipped: 0 } },
+                done: true,
+                passes: 1,
+                round,
+                shard,
+                stage,
+            });
+        });
+    };
+
+    it("sends a shard once although its activity moves it while the round runs, and the round closes with every shard reported", async () => {
+        await seedCensus(25);
+
+        const sent = [...(await dispatchOnce())];
+
+        // A person of the first shard does something: `noteShardActivity` moves its row to the end of the order of `lastActiveAt`.
+        await run(async (ctx) => {
+            const { page } = await ctx.db.shardActivity.findMany({ where: { shardKey: "user-0" } });
+
+            await ctx.db.patch("shardActivity", page[0]._id, { lastActiveAt: Date.now() + 1000 });
+        });
+
+        for (let index = 0; index < 4; index += 1) {
+            sent.push(...(await dispatchOnce()));
+        }
+
+        const keys = sent.map((entry) => entry.shard ?? "");
+
+        expect(keys).toHaveLength(25);
+        expect(new Set(keys).size).toBe(25);
+
+        for (const key of keys) {
+            await reportFor(key, 0);
+        }
+
+        await dispatchOnce();
+
+        expect(info).toHaveBeenCalledWith(
+            "An orphan backfill round finished",
+            expect.objectContaining({ notDone: 0, reported: 25, shards: 25, stage: "count" }),
+        );
+    });
+
+    it("starts a counting round a day after the last for the first three rounds, and a week after that", async () => {
+        await seedCensus(1);
+
+        const hour = 3_600_000;
+        let at = now;
+
+        // Round 0 starts now; each of the first three closes and the next starts a day and an hour later.
+        expect(await dispatchOnce(at)).toHaveLength(1);
+
+        for (let round = 0; round < 3; round += 1) {
+            await reportFor("user-0", round);
+            await dispatchOnce(at);
+
+            expect(await dispatchOnce(at + 12 * hour)).toHaveLength(0);
+
+            at += 25 * hour;
+
+            expect(await dispatchOnce(at)).toHaveLength(1);
+        }
+
+        // Round 3 is the fourth: a week.
+        await reportFor("user-0", 3);
+        await dispatchOnce(at);
+
+        expect(await dispatchOnce(at + 25 * hour)).toHaveLength(0);
+        expect(await dispatchOnce(at + 8 * DAY_MS)).toHaveLength(1);
+    });
+
     it("sends a bounded number of shards a run, the dormant ones too, each once", async () => {
         await seedCensus(25);
 
@@ -377,7 +481,7 @@ describe("the walk over the census", () => {
         expect(first[0]?.args).toStrictEqual({ round: 0, stage: "count" });
     });
 
-    it("logs the totals of a round once every shard has reported, and waits a week before it starts the periodic one", async () => {
+    it("logs the totals of a round once every shard has reported, and waits a day before the next counting round", async () => {
         await seedCensus(2);
         await dispatchOnce();
 
@@ -413,8 +517,8 @@ describe("the walk over the census", () => {
             expect.objectContaining({ examined: 10, orphans: 4, table: "knowledgeCollectionLinks" }),
         );
         expect(info).toHaveBeenCalledWith("An orphan backfill round finished", expect.objectContaining({ notDone: 0, reported: 2, shards: 2, stage: "count" }));
-        expect(await dispatchOnce(now + DAY_MS)).toHaveLength(0);
-        expect(await dispatchOnce(now + 8 * DAY_MS)).toHaveLength(2);
+        expect(await dispatchOnce(now + 12 * 3_600_000)).toHaveLength(0);
+        expect(await dispatchOnce(now + 25 * 3_600_000)).toHaveLength(2);
     });
 
     it("keeps a stage of its own: with the switch on, a deleting round starts although the counting one is done", async () => {

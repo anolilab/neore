@@ -73,12 +73,24 @@ Not here: `skillInvocations`, because its `threadId` can name another person's c
 nothing; it goes with the account. `workflowVersions` and `workflowPresence` of a collaborator are written on their shard, and the project's
 delete cannot reach it from a mutation, so they stay periodic: a shard with its marker still walks those two kinds in every later round.
 
-- A shard with an erasure or a merge in flight is skipped whole (`shardBusy` in the counts): a copied row can keep its old creation time and arrive
-  before its parent.
+- A shard with an erasure, or a merge or an import that is still young enough to be alive (`MERGE_MARKER_MAX_AGE_MS`, the rule of
+  `lib/account-moves.ts`), is skipped whole (`shardBusy` in the counts): a copied row can keep its old creation time and arrive before its
+  parent. A move that was given up does not make a shard busy for ever. It is asked at the start of a pass, before every cascade, and before a marker.
 - A cascade deletes every row of the absent parent, young ones included: the day's wait is decided on the rows that name the parent, and a parent
   that is still absent a day after one of its rows was written does not come back.
+- **The walk.** The census is paged by `_id`, which never moves (`lastActiveAt` does, and a person who is active during a round would be
+  sent again and again), so every shard is sent once per round and `reported` can reach `dispatched`.
+- **Page sizes** are per kind and no larger than the cascade's own page for the same rows: 20 task runs, coding-agent runs, acp sessions and
+  hand-offs, 5 workflow runs and 5 versions, 25 browser and sandbox sessions, 50 presence rows and knowledge links. A coding-agent run holds a log and
+  a diff of up to 256 KB and a workflow run a graph and a result of up to 512 KB, so the largest page is about 20 coding-agent runs or 5 workflow
+  runs, a few megabytes each way and well under the 32 MiB a transaction may read: the sizes the modules gave their cascades. All of it is read only
+  to count, so a page is one mutation of the shard, never more than one at a time.
+- **Rounds.** A counting round has no marker, so every one walks every kind and the counts of one day can be set against the next: the first
+  three rounds start a day after the last ended, the rest a week after. A deleting round that skipped or left something starts again after a day;
+  a clean one waits a week and then walks only the periodic kinds.
 - **Reading the totals.** The root logs one `An orphan sweep counted a table` line per kind when every shard has reported, and `An orphan
-  backfill round finished` with `shards`, `reported` and `notDone` (shards whose pass skipped a row, stopped, or left something). The same line
-  in a deleting round tells how many orphans the shards had in their first pass. `notDone` above 0 starts another round after a day.
-- **Finished** when a round logs `notDone: 0` in the deleting stage; the next rounds, weekly, walk only the periodic kinds. A shard that is done
-  has its `orphan-backfill-marker` claim; one that skipped a row has none, because it was never complete.
+  backfill round finished` with `shards`, `reported` and `notDone` (shards whose pass skipped a row, stopped, was busy or left something).
+- **A large backlog takes several rounds.** A deleting page runs the cascade of at most two parents, and a shard's deleting pass repeats at most
+  ten times, so `notDone` above 0 is normal until the backlog is gone, round after round.
+- **Finished** when a deleting round logs `notDone: 0`; the next rounds, weekly, walk only the periodic kinds. A shard that is done has its
+  `orphan-backfill-marker` claim (the deleting stage only); one that skipped a row has none, because it was never complete.

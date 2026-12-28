@@ -34,6 +34,7 @@ import { deleteKnowledgeLinksOfThread } from "../knowledge/gdpr";
 import { deleteSandboxSessionsOfThread } from "../sandbox/gdpr";
 import { deleteRowsOfTask } from "../tasks/gdpr";
 import { eraseWorkflowRowsOfProject } from "../workflow/gdpr";
+import { MERGE_MARKER_MAX_AGE_MS } from "./account-moves";
 import { claimOnce, claimRow, putClaimResult } from "./claim-once";
 import { enqueueJob } from "./job-queue";
 import { logger } from "./logger";
@@ -52,18 +53,20 @@ const vStage = v.union(v.literal("count"), v.literal("delete"));
 /** Shards one dispatcher run sends. */
 export const SHARDS_PER_RUN = 10;
 
-/** Rows one page of a pass reads. */
-const PAGE_ROWS = 50;
-
 /** Parents whose cascade one deleting page runs: each cascade is a page of its own already. */
 const PARENTS_PER_PAGE = 2;
 
 /** Passes a deleting shard makes at most before it reports that it is not done. */
 const MAX_PASSES = 10;
 
-/** Roughly how long a round that skipped or left something waits before it starts again, and how long a clean one waits before the periodic kinds. */
-const RETRY_ROUND_MS = 24 * 3_600_000;
-const PERIODIC_ROUND_MS = 7 * 24 * 3_600_000;
+/**
+ * How long a round waits before the next. A counting round has no marker, so each one walks every kind and the counts of one day can be set
+ * against the next: daily for the first rounds, weekly after (which still shows a leak that starts later). A deleting round that skipped or left
+ * something starts again a day later; a clean one waits a week, and walks only the periodic kinds.
+ */
+const DAY_ROUND_MS = 24 * 3_600_000;
+const WEEK_ROUND_MS = 7 * 24 * 3_600_000;
+const DAILY_COUNTING_ROUNDS = 3;
 
 /** A round whose shards have not all reported after this is logged as waiting, and goes on. */
 const REPORT_WAIT_MS = 24 * 3_600_000;
@@ -83,6 +86,8 @@ interface Row {
 interface Kind {
     /** The name the counts carry. */
     name: string;
+    /** Rows one page reads: no more than the cascade's own page for the same rows, which its module sized for what a transaction may read. */
+    pageRows: number;
     /** The parent of a row of the table, or `undefined` for a row this kind does not take. */
     parentOf: (row: Record<string, unknown>) => string | undefined;
     /** Walked again in every later round, whatever the shard's marker says. */
@@ -132,6 +137,7 @@ const removeAcpOfThread = async (ctx: MutationCtx, threadId: string): Promise<bo
 const KINDS: ReadonlyArray<Kind> = [
     {
         name: "taskRuns",
+        pageRows: 20,
         parentOf: (row) => idText(row["taskId"]),
         present: presentOnShard("tasks"),
         remove: async (ctx, parent) => await deleteRowsOfTask(ctx, parent as Id<"tasks">),
@@ -139,6 +145,7 @@ const KINDS: ReadonlyArray<Kind> = [
     },
     {
         name: "codingAgentRunsOfTasks",
+        pageRows: 20,
         parentOf: (row) => idText(row["taskId"]),
         present: presentOnShard("tasks"),
         remove: async (ctx, parent) => await deleteCodingAgentRunsOfTask(ctx, parent as Id<"tasks">),
@@ -146,6 +153,7 @@ const KINDS: ReadonlyArray<Kind> = [
     },
     {
         name: "codingAgentRunsOfChats",
+        pageRows: 20,
         parentOf: (row) => (idText(row["taskId"]) === undefined ? idText(row["threadId"]) : undefined),
         present: presentOnShard("threads"),
         remove: async (ctx, parent) => await deleteCodingAgentRunsOfThread(ctx, parent as Id<"threads">),
@@ -154,6 +162,7 @@ const KINDS: ReadonlyArray<Kind> = [
     ...(["workflowExecutions", "workflowVersions", "workflowPresence"] as const).map((table): Kind => {
         return {
             name: table,
+            pageRows: table === "workflowPresence" ? 50 : 5,
             ...(table !== "workflowExecutions" && { periodic: true }),
             parentOf: (row) => idText(row["projectId"]),
             present: presentProjects,
@@ -163,6 +172,7 @@ const KINDS: ReadonlyArray<Kind> = [
     }),
     {
         name: "acpSessions",
+        pageRows: 20,
         parentOf: (row) => idText(row["threadId"]),
         present: presentOnShard("threads"),
         remove: removeAcpOfThread,
@@ -170,6 +180,7 @@ const KINDS: ReadonlyArray<Kind> = [
     },
     {
         name: "acpHandoffWork",
+        pageRows: 20,
         parentOf: (row) => idText(row["threadId"]),
         present: presentOnShard("threads"),
         remove: removeAcpOfThread,
@@ -177,6 +188,7 @@ const KINDS: ReadonlyArray<Kind> = [
     },
     {
         name: "browserSessions",
+        pageRows: 25,
         parentOf: (row) => idText(row["threadId"]),
         present: presentOnShard("threads"),
         remove: async (ctx, parent) => await deleteBrowserSessionsOfThread(ctx, parent as Id<"threads">),
@@ -184,6 +196,7 @@ const KINDS: ReadonlyArray<Kind> = [
     },
     {
         name: "sandboxSessions",
+        pageRows: 25,
         parentOf: (row) => idText(row["threadId"]),
         present: presentOnShard("threads"),
         remove: async (ctx, parent) => await deleteSandboxSessionsOfThread(ctx, parent as Id<"threads">),
@@ -191,6 +204,7 @@ const KINDS: ReadonlyArray<Kind> = [
     },
     {
         name: "knowledgeCollectionLinks",
+        pageRows: 50,
         parentOf: (row) => idText(row["threadId"]),
         present: presentOnShard("threads"),
         remove: async (ctx, parent) => await deleteKnowledgeLinksOfThread(ctx, parent as Id<"threads">),
@@ -212,7 +226,7 @@ type RawPager = {
 };
 
 const readOrphanPage = async (ctx: MutationCtx, kind: Kind, cursor: string | null): Promise<{ cursor: string | null; rows: Row[] }> => {
-    const page = await (ctx.db as unknown as RawPager).query(kind.table).paginate({ cursor, numItems: PAGE_ROWS });
+    const page = await (ctx.db as unknown as RawPager).query(kind.table).paginate({ cursor, numItems: kind.pageRows });
     const rows = page.page.flatMap((row) => {
         const parent = kind.parentOf(row);
 
@@ -350,7 +364,7 @@ export const sweepOrphansOfShard = internalMutation
         const state: PassState = {
             ...(args.first !== undefined && { first: args.first }),
             kind: args.kind ?? 0,
-            onlyPeriodic: args.onlyPeriodic ?? (await claimRow(ctx, MARKER_SCOPE, args.stage)) !== null,
+            onlyPeriodic: args.onlyPeriodic ?? (args.stage === "delete" && (await claimRow(ctx, MARKER_SCOPE, args.stage)) !== null),
             pass: args.pass ?? 0,
             round: args.round,
             stage: args.stage,
@@ -377,7 +391,12 @@ export const sweepOrphansOfShard = internalMutation
 
         // A shard with an erasure or a merge in flight is left whole: a copied row can keep its old creation time and arrive before its parent.
         // Asked at the start of a pass, and again before every cascade of a deleting one: a marker can be written while the pass runs.
-        const isBusy = async (): Promise<boolean> => (await ctx.db.accountMoves.findFirst({ consistency: "primary", where: { userId: shard } })) !== null;
+        const isBusy = async (): Promise<boolean> => {
+            const { page: moves } = await ctx.db.accountMoves.findMany({ consistency: "primary", where: { userId: shard } });
+
+            // The rule of `lib/account-moves.ts`: an erasure always fences; a merge or an import only while it is young enough to be alive, so one that was given up does not leave the shard busy for ever.
+            return moves.some((move) => move.kind === "erasing" || move.createdAt > ctx.now - MERGE_MARKER_MAX_AGE_MS);
+        };
         const stopBusy = async (): Promise<null> => {
             const busy = { ...emptyCounts(), skipped: 1 };
 
@@ -406,7 +425,7 @@ export const sweepOrphansOfShard = internalMutation
                     return await stopBusy();
                 }
 
-                if (done && !state.onlyPeriodic) {
+                if (done && state.stage === "delete" && !state.onlyPeriodic) {
                     await putClaimResult(ctx, MARKER_SCOPE, state.stage, { claimedAt: ctx.now, result: "done", ttlMs: TEN_YEARS_MS });
                 }
 
@@ -434,7 +453,7 @@ export const sweepOrphansOfShard = internalMutation
     });
 
 interface RoundState {
-    after?: { id: string; lastActiveAt: number };
+    after?: string;
     censusDone: boolean;
     dispatched: number;
     dispatchedAt: number;
@@ -497,6 +516,14 @@ export const reportShardPass = internalMutation
         return null;
     });
 
+const nextRoundDelay = (stage: Stage, state: RoundState): number => {
+    if (state.notDone > 0) {
+        return DAY_ROUND_MS;
+    }
+
+    return stage === "count" && state.round < DAILY_COUNTING_ROUNDS ? DAY_ROUND_MS : WEEK_ROUND_MS;
+};
+
 /** A round whose shards have all reported: the totals of each table as the one line the owner reads, and when the next round starts. */
 const closeRound = async (ctx: MutationCtx, stage: Stage, state: RoundState): Promise<RoundState> => {
     for (const [name, counts] of Object.entries(state.tables)) {
@@ -511,7 +538,7 @@ const closeRound = async (ctx: MutationCtx, stage: Stage, state: RoundState): Pr
         stage,
     });
 
-    return { ...state, doneAt: ctx.now, nextRoundAt: ctx.now + (state.notDone === 0 ? PERIODIC_ROUND_MS : RETRY_ROUND_MS) };
+    return { ...state, doneAt: ctx.now, nextRoundAt: ctx.now + nextRoundDelay(stage, state) };
 };
 
 /**
@@ -549,13 +576,12 @@ export const dispatchOrphanBackfill = internalMutation
             return null;
         }
 
+        // By `_id`, which never moves: `lastActiveAt` does, and a person who is active during the round would be sent again and again.
         const { after } = state;
         const { page } = await ctx.db.shardActivity.findMany({
             limit: SHARDS_PER_RUN,
-            orderBy: [{ lastActiveAt: "asc" }, { _id: "asc" }],
-            where: after
-                ? { OR: [{ lastActiveAt: { gt: after.lastActiveAt } }, { _id: { gt: after.id as Id<"shardActivity"> }, lastActiveAt: after.lastActiveAt }] }
-                : {},
+            orderBy: [{ _id: "asc" }],
+            where: after === undefined ? {} : { _id: { gt: after as Id<"shardActivity"> } },
         });
 
         for (const row of page) {
@@ -566,7 +592,7 @@ export const dispatchOrphanBackfill = internalMutation
 
         await writeRound(ctx, stage, {
             ...state,
-            ...(last !== undefined && { after: { id: last._id as string, lastActiveAt: last.lastActiveAt } }),
+            ...(last !== undefined && { after: last._id as string }),
             censusDone: page.length < SHARDS_PER_RUN,
             dispatched: state.dispatched + page.length,
             dispatchedAt: ctx.now,
