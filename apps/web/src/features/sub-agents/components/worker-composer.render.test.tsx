@@ -140,12 +140,15 @@ describe("the worker composer", () => {
     });
 
     it("keeps a fix prompt that arrived while a send ran, cleaned of hidden characters, and drops only the sent text", async () => {
+        const user = userEvent.setup();
+
         render(<WorkerComposer archived={false} busy={false} followUp="queue" workerId="w3" />);
 
         const box = screen.getByLabelText("Message the worker") as HTMLTextAreaElement;
 
-        fireEvent.change(box, { target: { value: "run the tests" } });
-        fireEvent.click(screen.getByRole("button", { name: "Send" }));
+        await user.clear(box);
+        await user.type(box, "run the tests");
+        await user.click(screen.getByRole("button", { name: "Send" }));
         act(() => {
             prefillComposer("w3", "Fix checks\u{202E} on octo/hello#7");
         });
@@ -184,13 +187,17 @@ describe("the worker composer", () => {
     });
 
     it("keeps a fix prompt that arrived after the draft was edited during its send, and drops the edit", async () => {
+        const user = userEvent.setup();
+
         render(<WorkerComposer archived={false} busy={false} followUp="queue" workerId="w5" />);
 
         const box = screen.getByLabelText("Message the worker") as HTMLTextAreaElement;
 
-        fireEvent.change(box, { target: { value: "run the tests" } });
-        fireEvent.click(screen.getByRole("button", { name: "Send" }));
-        fireEvent.change(box, { target: { value: "run the test" } });
+        await user.clear(box);
+        await user.type(box, "run the tests");
+        await user.click(screen.getByRole("button", { name: "Send" }));
+        await user.clear(box);
+        await user.type(box, "run the test");
         act(() => {
             prefillComposer("w5", "Fix checks on octo/hello#7");
         });
@@ -200,18 +207,21 @@ describe("the worker composer", () => {
     });
 
     it("shows a named fix prompt as a chip, keeps one added during a send, and keeps its text when the composer goes", async () => {
+        const user = userEvent.setup();
+
         const view = render(<WorkerComposer archived={false} busy={false} followUp="queue" workerId="w6" />);
         const box = screen.getByLabelText("Message the worker") as HTMLTextAreaElement;
 
         act(() => {
             prefillComposer("w6", "Fix the failing checks.", "2 failing checks");
         });
-        fireEvent.change(box, { target: { value: "start with lint" } });
+        await user.clear(box);
+        await user.type(box, "start with lint");
 
         expect(screen.getByText("2 failing checks")).toBeTruthy();
         expect(box.value).toBe("start with lint");
 
-        fireEvent.click(screen.getByRole("button", { name: "Send" }));
+        await user.click(screen.getByRole("button", { name: "Send" }));
         expect(sent.inputs.at(-1)).toMatchObject({ message: "Fix the failing checks.\n\nstart with lint" });
 
         await act(async () => {
@@ -256,6 +266,8 @@ describe("the worker composer", () => {
         });
 
         it("comes back with the reason when it was refused, and is the same message when it is sent again", async () => {
+            const user = userEvent.setup();
+
             showError.mockClear();
             sendAndLeave();
             open();
@@ -265,7 +277,7 @@ describe("the worker composer", () => {
             expect(showError).toHaveBeenCalledTimes(1);
             expect(showError).toHaveBeenCalledWith(new Error("The worker could not be reached."));
 
-            fireEvent.click(screen.getByRole("button", { name: "Send" }));
+            await user.click(screen.getByRole("button", { name: "Send" }));
 
             const [first, again] = sent.inputs.slice(-2);
 

@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
 import ComposerInputArea from "./composer-input-area";
@@ -42,13 +43,15 @@ describe("send button while attachments upload", () => {
         expect(screen.getByRole("button", { name: "Send message" })).toBeTruthy();
     });
 
-    it("stays enabled during an upload, and says it will send when the uploads finish", () => {
+    it("stays enabled during an upload, and says it will send when the uploads finish", async () => {
+        const user = userEvent.setup();
+
         const { onSubmit } = renderArea({ isUploading: true });
         const send = screen.getByRole("button", { name: "Send message" }) as HTMLButtonElement;
 
         expect(send.disabled).toBe(false);
 
-        fireEvent.click(send);
+        await user.click(send);
 
         expect(onSubmit).toHaveBeenCalledTimes(1);
     });

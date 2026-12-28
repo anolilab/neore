@@ -4,7 +4,8 @@
  */
 
 import type { DevelopHost } from "@neore/backend/source-control/develop-hosts";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { HostInfo } from "./host-info";
@@ -113,11 +114,13 @@ beforeEach(() => {
 });
 
 describe("WatchedRepositories", () => {
-    it("opens a request from the cached list", () => {
+    it("opens a request from the cached list", async () => {
+        const user = userEvent.setup();
+
         const onSelect = vi.fn();
 
         render(<WatchedRepositories address={null} hosts={hostsWith(true)} onSelect={onSelect} />);
-        fireEvent.click(screen.getByText("Fix it"));
+        await user.click(screen.getByText("Fix it"));
 
         expect(onSelect).toHaveBeenCalledWith("octo/hello", 7);
     });
@@ -131,35 +134,44 @@ describe("WatchedRepositories", () => {
         expect(screen.queryByText("You are not watching any repository.")).toBeNull();
     });
 
-    it("watches the typed repository and stops one by name", () => {
+    it("watches the typed repository and stops one by name", async () => {
+        const user = userEvent.setup();
+
         render(<WatchedRepositories address={null} hosts={hostsWith(true)} onSelect={vi.fn()} />);
-        fireEvent.change(screen.getByLabelText("Repository to watch"), { target: { value: "octo/new" } });
-        fireEvent.click(screen.getByText("Watch"));
-        fireEvent.click(screen.getByLabelText("Stop watching octo/hello"));
+        await user.clear(screen.getByLabelText("Repository to watch"));
+        await user.type(screen.getByLabelText("Repository to watch"), "octo/new");
+        await user.click(screen.getByText("Watch"));
+        await user.click(screen.getByLabelText("Stop watching octo/hello"));
 
         expect(calls.watch).toHaveBeenCalledWith({ repository: "octo/new" }, expect.anything());
         expect(calls.unwatch).toHaveBeenCalledWith({ repository: "octo/hello" }, undefined);
     });
 
-    it("says why a repository was refused", () => {
+    it("says why a repository was refused", async () => {
+        const user = userEvent.setup();
+
         state.results.watch = { status: "limit" };
 
         render(<WatchedRepositories address={null} hosts={hostsWith(true)} onSelect={vi.fn()} />);
-        fireEvent.change(screen.getByLabelText("Repository to watch"), { target: { value: "octo/new" } });
-        fireEvent.click(screen.getByText("Watch"));
+        await user.clear(screen.getByLabelText("Repository to watch"));
+        await user.type(screen.getByLabelText("Repository to watch"), "octo/new");
+        await user.click(screen.getByText("Watch"));
 
         expect(screen.getByText("You are watching as many repositories as is allowed.")).toBeTruthy();
     });
 
-    it("ties the refusal to the field, so a screen reader hears it there", () => {
+    it("ties the refusal to the field, so a screen reader hears it there", async () => {
+        const user = userEvent.setup();
+
         state.results.watch = { status: "invalid" };
 
         render(<WatchedRepositories address={null} hosts={hostsWith(true)} onSelect={vi.fn()} />);
 
         const field = screen.getByLabelText("Repository to watch");
 
-        fireEvent.change(field, { target: { value: "not a repo" } });
-        fireEvent.click(screen.getByText("Watch"));
+        await user.clear(field);
+        await user.type(field, "not a repo");
+        await user.click(screen.getByText("Watch"));
 
         const message = screen.getByRole("alert");
 
@@ -168,14 +180,16 @@ describe("WatchedRepositories", () => {
         expect(message.textContent).toBe("That is not a repository address.");
     });
 
-    it("shows the secret in the row that issued it, once it arrives", () => {
+    it("shows the secret in the row that issued it, once it arrives", async () => {
+        const user = userEvent.setup();
+
         state.results.enableWebhook = { id: "w1", secret: "s3cret", status: "ok" };
 
         render(<WatchedRepositories address={null} hosts={hostsWith(true)} onSelect={vi.fn()} />);
 
         expect(screen.queryByText("s3cret")).toBeNull();
 
-        fireEvent.click(screen.getByText("Set up a webhook"));
+        await user.click(screen.getByText("Set up a webhook"));
 
         expect(screen.getByText("s3cret")).toBeTruthy();
         expect(screen.getByText(WEBHOOK_URL)).toBeTruthy();
