@@ -5,7 +5,7 @@
  * re-validates everything here; this only keeps the form honest.
  */
 import type { ReturnOf } from "@lunora/react";
-import { cutText } from "@neore/ai/utils";
+import { cutText } from "@neore/ai/utils/cut-text";
 import type { ApiTypes } from "@neore/backend/api";
 import type { Id } from "@neore/backend/dataModel";
 

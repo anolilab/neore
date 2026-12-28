@@ -16,7 +16,7 @@
  * `error` event `cancel()` fires.
  */
 
-import { cutText } from "@neore/ai/utils";
+import { cutText } from "@neore/ai/utils/cut-text";
 
 import { splitForSpeech, toSpeakableText } from "@/features/chat/thread/read-aloud-text";
 

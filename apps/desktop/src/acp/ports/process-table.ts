@@ -66,7 +66,7 @@ const ssOwnerPids = (line: string): number[] => {
 const baseName = (command: string): string => {
     const slash = command.lastIndexOf("/");
 
-    return cutText((slash === -1 ? command : command.slice(slash + 1)), MAX_NAME_CHARS);
+    return cutText(slash === -1 ? command : command.slice(slash + 1), MAX_NAME_CHARS);
 };
 
 /** One `ps` line: pid, ppid, state, the start time (five words), then the command. Anything else is not a process. */

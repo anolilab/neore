@@ -1,5 +1,5 @@
 import { useLingui } from "@lingui/react/macro";
-import { cutText } from "@neore/ai/utils";
+import { cutText } from "@neore/ai/utils/cut-text";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
 

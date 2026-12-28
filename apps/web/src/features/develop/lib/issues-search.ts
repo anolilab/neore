@@ -1,4 +1,4 @@
-import { cutText } from "@neore/ai/utils";
+import { cutText } from "@neore/ai/utils/cut-text";
 import type { IssueStateFilter } from "@neore/backend/source-control/issue-types";
 import {
     isIssuePerson,

@@ -1,6 +1,6 @@
 /** What the composer keeps of a voice note, and what a send needs of it. The recording is an attachment like any other; its words travel on it. */
 
-import { cutText } from "@neore/ai/utils";
+import { cutText } from "@neore/ai/utils/cut-text";
 import { MAX_VOICE_TRANSCRIPT_CHARS } from "@neore/backend/document-limits";
 import { VOICE_NOTE_SAMPLE_RATE } from "@neore/client-runtime";
 

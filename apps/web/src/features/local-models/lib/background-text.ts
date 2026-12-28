@@ -2,7 +2,7 @@
  * The small texts a local model writes for the person: what it is asked, and what is kept of its answer. A small model wraps a title in
  * quotes, a heading or a sentence of its own, and often forgets the fence around json.
  */
-import { cutText } from "@neore/ai/utils";
+import { cutText } from "@neore/ai/utils/cut-text";
 
 import type { CommitDraft } from "@/features/chat/header/commit-draft";
 import { parseDraft } from "@/features/chat/header/commit-draft";

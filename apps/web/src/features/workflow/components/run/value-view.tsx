@@ -1,5 +1,5 @@
 import { Trans, useLingui } from "@lingui/react/macro";
-import { cutText } from "@neore/ai/utils";
+import { cutText } from "@neore/ai/utils/cut-text";
 import { CheckIcon, CopyIcon } from "@phosphor-icons/react";
 import { Button } from "@ui/components/button";
 import { useState } from "react";
