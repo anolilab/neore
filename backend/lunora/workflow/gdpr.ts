@@ -133,7 +133,7 @@ export type WorkflowErasePage = "done" | "more" | "waiting";
  *
  * A run that is still going is stopped first, one a page (`engine.ts#stopRunOfDeletedWorkflow` reads the whole run), and its rows are taken
  * from the next page on. A run with a step a worker still runs keeps every row and its place until that step ends: it finishes, or the sweep
- * fails it at its deadline. Only the runs on this shard: a run another member started in a shared project lives on that member's shard.
+ * fails it at its deadline. Every run of the project is on this shard: only the owner can start one (`launch.ts#getGraphForRun` refuses everybody else, and `engine.ts#startRun` is reached only through it). A collaborator's versions and presence rows are on theirs (`lib/orphan-backfill.ts` takes those).
  */
 export const eraseWorkflowRowsOfProject = async (ctx: MutationCtx, projectId: Id<"projects">): Promise<WorkflowErasePage> => {
     const executions = await ctx.db
