@@ -1,6 +1,7 @@
 import { lunoraTest } from "@lunora/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { measureDb } from "../../test/db-cost";
 import { claimDueCronJobs, PERIODIC_JOBS, runCronTick } from "../crons";
 import { LUNORA_CRON_TRIGGERS, LUNORA_CRONS } from "../_generated/crons";
 import schema from "../schema";
@@ -139,6 +140,33 @@ describe("claimDueCronJobs", () => {
         expect(await claim(at("2026-09-24T03:30:05Z"))).toContain("vacuumDocumentHistory");
         // 05:00: the daily dormant-shard rate-limit dispatch.
         expect(await claim(at("2026-09-24T05:00:05Z"))).toContain("dispatchDormantRateLimitSweeps");
+    });
+
+    it("reads every job's slot in one statement", async () => {
+        const now = at("2026-09-23T11:00:20Z");
+
+        await claim(now);
+        const { cost } = await measureDb(async () => await claim(now + 20_000));
+
+        expect(cost.statements).toBe(1);
+        expect(cost.rowsRead).toBe(PERIODIC_JOBS.length);
+    });
+
+    it("ignores a slot row for a job no longer scheduled and leaves it in place", async () => {
+        await harness.run(
+            async (ctx: any) =>
+                await ctx.db.insert("cronRuns", {
+                    lastRunAt: at("2026-09-23T10:00:00Z"),
+                    lastSlot: at("2026-09-23T10:00:00Z"),
+                    name: "removedJob",
+                }),
+        );
+
+        expect(await claim(at("2026-09-23T11:00:20Z"))).not.toContain("removedJob");
+
+        const kept = await harness.run(async (ctx: any) => await ctx.db.cronRuns.findFirst({ where: { name: "removedJob" } }));
+
+        expect(kept?.lastSlot).toBe(at("2026-09-23T10:00:00Z"));
     });
 });
 
