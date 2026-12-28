@@ -48,6 +48,39 @@ export const vUsageLimit = v.object({
     resetAt: v.optional(v.number().check((at) => Number.isSafeInteger(at) && at > 0, { message: "A time in epoch milliseconds" })),
 });
 
+/** Why a chat did not continue by itself when its usage limit reset (`acp/usage-limit-continue.ts`). A fixed word each client words itself. */
+export const vLimitContinueReason = v.union(
+    v.literal("archived"),
+    v.literal("locked"),
+    v.literal("newer_message"),
+    v.literal("not_allowed"),
+    v.literal("offline"),
+    v.literal("paused"),
+    v.literal("session_ended"),
+    v.literal("turn_running"),
+    v.literal("unavailable"),
+);
+
+/**
+ * The owner's wish that a chat stopped on its usage limit continues by itself at the reset, on the session that stopped
+ * (`acpSessions.limitContinue`). For one stopped reply only. Without a `reason` it waits for its job; with one, it sent nothing.
+ * Ids and times only: the prompt is read from its row when the job runs.
+ */
+export const vLimitContinue = v.object({
+    // When the job runs.
+    at: v.number(),
+    jobId: v.optional(v.string().max(256)),
+    // The organization that caps the chat, as the owner's request resolved it: the job has no caller to ask.
+    organizationId: v.optional(v.string().max(128)),
+    plan: v.union(v.literal("free"), v.literal("premium")),
+    reason: v.optional(vLimitContinueReason),
+    replyId: v.string().max(128),
+    // What the job is matched on, so the job of an opt-in that was taken back does nothing.
+    token: v.string().max(128),
+    // How often the job put off a send that could not go yet. Unset before the first time.
+    tries: v.optional(v.number()),
+});
+
 /**
  * An id the agent chose, as the computer checks it: at most 128 UTF-8 bytes. A character count would admit an id the computer
  * refuses, after the change is already sent.

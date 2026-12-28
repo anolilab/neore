@@ -1154,8 +1154,12 @@ msgid "{agentName} is signed out on {computerName}. Open Neore on that computer 
 msgstr "{agentName} ha effettuato la disconnessione su {computerName}. Apri Neore su quel computer e accedi da Dispositivi."
 
 #: src/features/chat/thread/usage-limit-offer.tsx
-msgid "{agentName} reached its usage limit. You can continue with another agent or a cloud model; that account is billed."
-msgstr "{agentName} ha raggiunto il limite di utilizzo. Puoi continuare con un altro agente o un modello cloud; viene addebitato quell'account."
+msgid "{agentName} reached its usage limit. If you switch to another agent or a cloud model, that account is billed."
+msgstr "{agentName} ha raggiunto il limite di utilizzo. Se passi a un altro agente o a un modello cloud, viene addebitato quell'account."
+
+#: src/features/chat/thread/usage-limit-offer.tsx
+#~ msgid "{agentName} reached its usage limit. You can continue with another agent or a cloud model; that account is billed."
+#~ msgstr "{agentName} ha raggiunto il limite di utilizzo. Puoi continuare con un altro agente o un modello cloud; viene addebitato quell'account."
 
 #: src/features/chat/host/host-composer.tsx
 msgid "{agentName} was not started: this project has agent settings that can run programs (hooks, MCP servers or plugins), and it is not trusted yet. Open Neore on the computer it runs on and trust the project under Coding agents, then send your message again."
@@ -8385,6 +8389,7 @@ msgstr "Canada"
 #: src/features/chat/thread/generation-model-menu.tsx
 #: src/features/chat/thread/review-secrets-dialog.tsx
 #: src/features/chat/thread/sent-secret-card.tsx
+#: src/features/chat/thread/usage-limit-offer.tsx
 #: src/features/coding-agents/components/coding-agent-run-view.tsx
 #: src/features/coding-agents/components/setup-fix-dialog.tsx
 #: src/features/develop/components/comment-composer.tsx
@@ -11553,6 +11558,10 @@ msgstr "Continua nella stessa chat"
 #: src/features/organization-security/components/access-refused-screen.tsx
 msgid "Continue to sign-in"
 msgstr "Continua all’accesso"
+
+#: src/features/chat/thread/usage-limit-offer.tsx
+msgid "Continue when the limit resets"
+msgstr "Continua quando il limite si azzera"
 
 #: src/features/chat/host/host-composer.tsx
 msgid "Continue where you left off."
@@ -43724,6 +43733,7 @@ msgid "That did not work with this email address. If you already have an account
 msgstr "Non ha funzionato con questo indirizzo email. Se hai già un account, accedi o reimposta la password."
 
 #: src/features/chat/guest-links/guest-link-panel.tsx
+#: src/features/chat/thread/usage-limit-offer.tsx
 msgid "That did not work. Please try again."
 msgstr "Non ha funzionato. Riprova."
 
@@ -46884,6 +46894,46 @@ msgstr "Questa chat non è stata trovata."
 #: src/features/chat/handoff/handoff-copy.ts
 msgid "This chat went on with another agent before its files were fetched."
 msgstr "Questa chat è proseguita con un altro agente prima che i suoi file venissero recuperati."
+
+#: src/features/chat/thread/usage-limit-offer.tsx
+msgid "This chat will continue by itself at {continueTime}."
+msgstr "Questa chat proseguirà da sola il {continueTime}."
+
+#: src/features/chat/thread/usage-limit-offer.tsx
+msgid "This chat will not continue by itself while it is archived."
+msgstr "Questa chat non proseguirà da sola finché è archiviata."
+
+#: src/features/chat/thread/usage-limit-offer.tsx
+msgid "This chat will not continue by itself while it is locked."
+msgstr "Questa chat non proseguirà da sola finché è bloccata."
+
+#: src/features/chat/thread/usage-limit-offer.tsx
+msgid "This chat will not continue by itself: it was paused."
+msgstr "Questa chat non proseguirà da sola: era in pausa."
+
+#: src/features/chat/thread/usage-limit-offer.tsx
+msgid "This chat will not continue by itself: the agent was already working."
+msgstr "Questa chat non proseguirà da sola: l’agente stava già lavorando."
+
+#: src/features/chat/thread/usage-limit-offer.tsx
+msgid "This chat will not continue by itself: the agent's session has ended."
+msgstr "Questa chat non proseguirà da sola: la sessione dell’agente è terminata."
+
+#: src/features/chat/thread/usage-limit-offer.tsx
+msgid "This chat will not continue by itself: the chat was archived."
+msgstr "Questa chat non proseguirà da sola: è stata archiviata."
+
+#: src/features/chat/thread/usage-limit-offer.tsx
+msgid "This chat will not continue by itself: the chat was locked."
+msgstr "Questa chat non proseguirà da sola: è stata bloccata."
+
+#: src/features/chat/thread/usage-limit-offer.tsx
+msgid "This chat will not continue by itself: the computer was not reachable."
+msgstr "Questa chat non proseguirà da sola: il computer non era raggiungibile."
+
+#: src/features/chat/thread/usage-limit-offer.tsx
+msgid "This chat will not continue by itself."
+msgstr "Questa chat non proseguirà da sola."
 
 #: src/features/chat/host/host-worktree.tsx
 msgid "This chat works in its own worktree"

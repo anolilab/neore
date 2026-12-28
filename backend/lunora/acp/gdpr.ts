@@ -25,6 +25,7 @@ import {
     vCheckpointStateRecord,
     vGatewayTokenState,
     vHandoffReason,
+    vLimitContinueReason,
     vHandoffState,
     vHostEvent,
     vLastRestore,
@@ -134,6 +135,8 @@ const vExportSession = v.object({
     importedTurns: v.optional(v.number()),
     importState: v.optional(v.union(v.literal("importing"), v.literal("done"))),
     lastEventAt: v.optional(v.number()),
+    // The wish to continue the chat by itself when its usage limit resets: when, and why it did not send.
+    limitContinue: v.optional(v.object({ at: v.number(), reason: v.optional(vLimitContinueReason) })),
     // A move of the chat into a worktree of its own: where it stands or how it ended, with the closed reason, the branch the computer made and the number of
     // files copied (never a path, a token or the plan's list). The note it left in the conversation is exported with the messages.
     move: v.optional(
@@ -313,6 +316,7 @@ export const collectAcpSessionsForExport = internalQuery
                     importedTurns,
                     importState,
                     lastEventAt,
+                    limitContinue,
                     move,
                     nativeSessionId,
                     openFailed,
@@ -347,6 +351,9 @@ export const collectAcpSessionsForExport = internalQuery
                         ...(importState !== undefined && { importState }),
                         ...(handoffs.length > 0 && { handoffs }),
                         ...(lastEventAt !== undefined && { lastEventAt }),
+                        ...(limitContinue !== undefined && {
+                            limitContinue: { at: limitContinue.at, ...(limitContinue.reason !== undefined && { reason: limitContinue.reason }) },
+                        }),
                         ...(move !== undefined && {
                             move: {
                                 state: move.state,

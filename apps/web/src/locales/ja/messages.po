@@ -1154,8 +1154,12 @@ msgid "{agentName} is signed out on {computerName}. Open Neore on that computer 
 msgstr "{agentName} は {computerName} でサインアウトしています。そのコンピューターで Neore を開き、「デバイス」からサインインしてください。"
 
 #: src/features/chat/thread/usage-limit-offer.tsx
-msgid "{agentName} reached its usage limit. You can continue with another agent or a cloud model; that account is billed."
-msgstr "{agentName} は使用量の上限に達しました。別のエージェントまたはクラウドモデルで続行できます。料金はそのアカウントに請求されます。"
+msgid "{agentName} reached its usage limit. If you switch to another agent or a cloud model, that account is billed."
+msgstr "{agentName} は使用量の上限に達しました。別のエージェントまたはクラウドモデルに切り替えると、料金はそのアカウントに請求されます。"
+
+#: src/features/chat/thread/usage-limit-offer.tsx
+#~ msgid "{agentName} reached its usage limit. You can continue with another agent or a cloud model; that account is billed."
+#~ msgstr "{agentName} は使用量の上限に達しました。別のエージェントまたはクラウドモデルで続行できます。料金はそのアカウントに請求されます。"
 
 #: src/features/chat/host/host-composer.tsx
 msgid "{agentName} was not started: this project has agent settings that can run programs (hooks, MCP servers or plugins), and it is not trusted yet. Open Neore on the computer it runs on and trust the project under Coding agents, then send your message again."
@@ -8385,6 +8389,7 @@ msgstr "カナダ"
 #: src/features/chat/thread/generation-model-menu.tsx
 #: src/features/chat/thread/review-secrets-dialog.tsx
 #: src/features/chat/thread/sent-secret-card.tsx
+#: src/features/chat/thread/usage-limit-offer.tsx
 #: src/features/coding-agents/components/coding-agent-run-view.tsx
 #: src/features/coding-agents/components/setup-fix-dialog.tsx
 #: src/features/develop/components/comment-composer.tsx
@@ -11553,6 +11558,10 @@ msgstr "同じチャットで続ける"
 #: src/features/organization-security/components/access-refused-screen.tsx
 msgid "Continue to sign-in"
 msgstr "サインインに進む"
+
+#: src/features/chat/thread/usage-limit-offer.tsx
+msgid "Continue when the limit resets"
+msgstr "上限がリセットされたら続行"
 
 #: src/features/chat/host/host-composer.tsx
 msgid "Continue where you left off."
@@ -43724,6 +43733,7 @@ msgid "That did not work with this email address. If you already have an account
 msgstr "このメールアドレスでは完了できませんでした。すでにアカウントをお持ちの場合は、サインインするかパスワードをリセットしてください。"
 
 #: src/features/chat/guest-links/guest-link-panel.tsx
+#: src/features/chat/thread/usage-limit-offer.tsx
 msgid "That did not work. Please try again."
 msgstr "うまくいきませんでした。もう一度お試しください。"
 
@@ -46884,6 +46894,46 @@ msgstr "このチャットが見つかりません。"
 #: src/features/chat/handoff/handoff-copy.ts
 msgid "This chat went on with another agent before its files were fetched."
 msgstr "ファイルが取得される前に、このチャットは別のエージェントで続きました。"
+
+#: src/features/chat/thread/usage-limit-offer.tsx
+msgid "This chat will continue by itself at {continueTime}."
+msgstr "このチャットは {continueTime} に自動で続行します。"
+
+#: src/features/chat/thread/usage-limit-offer.tsx
+msgid "This chat will not continue by itself while it is archived."
+msgstr "アーカイブされている間、このチャットは自動では続行されません。"
+
+#: src/features/chat/thread/usage-limit-offer.tsx
+msgid "This chat will not continue by itself while it is locked."
+msgstr "ロックされている間、このチャットは自動では続行されません。"
+
+#: src/features/chat/thread/usage-limit-offer.tsx
+msgid "This chat will not continue by itself: it was paused."
+msgstr "このチャットは自動では続行されません。一時停止されていました。"
+
+#: src/features/chat/thread/usage-limit-offer.tsx
+msgid "This chat will not continue by itself: the agent was already working."
+msgstr "このチャットは自動では続行されません。エージェントはすでに作業中でした。"
+
+#: src/features/chat/thread/usage-limit-offer.tsx
+msgid "This chat will not continue by itself: the agent's session has ended."
+msgstr "このチャットは自動では続行されません。エージェントのセッションは終了しています。"
+
+#: src/features/chat/thread/usage-limit-offer.tsx
+msgid "This chat will not continue by itself: the chat was archived."
+msgstr "このチャットは自動では続行されません。チャットがアーカイブされました。"
+
+#: src/features/chat/thread/usage-limit-offer.tsx
+msgid "This chat will not continue by itself: the chat was locked."
+msgstr "このチャットは自動では続行されません。チャットがロックされました。"
+
+#: src/features/chat/thread/usage-limit-offer.tsx
+msgid "This chat will not continue by itself: the computer was not reachable."
+msgstr "このチャットは自動では続行されません。コンピューターに接続できませんでした。"
+
+#: src/features/chat/thread/usage-limit-offer.tsx
+msgid "This chat will not continue by itself."
+msgstr "このチャットは自動では続行されません。"
 
 #: src/features/chat/host/host-worktree.tsx
 msgid "This chat works in its own worktree"
