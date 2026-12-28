@@ -10,7 +10,7 @@ import { DEBOUNCE_MS } from "./hooks/runner";
 import type { SessionObserver } from "./ingest";
 import { AcpManager } from "./manager";
 import { spawnAgent } from "./process";
-import { Scratch } from "./testing/harness";
+import { CANCEL_ANSWERED_MS, Scratch } from "./testing/harness";
 import { FakeFs } from "./testing/hook-fs";
 
 const REVIEW_PROMPT = /^\[Hook "Review"\] Review the file\./u;
@@ -61,7 +61,7 @@ beforeEach(() => {
     fs.write("src/a.ts");
     manager = new AcpManager({
         appVersion: "9.9.9",
-        cancelGraceMs: 400,
+        cancelGraceMs: CANCEL_ANSWERED_MS,
         hooks: { approvals: new HookApprovals(path.join(stateFolder, "approvals.json")), fs },
         hostInfo: () => { return { folderId: "folder-1", folderLabel: "project" }; },
         observer: observed,
