@@ -670,13 +670,10 @@
         "apps/web/src/features/tasks/components/task-card.tsx": 2
     },
     "test-accepts-any-rejection": {
-        "apps/desktop/src/device/index.test.ts": 5,
-        "services/browser-renderer/src/login.browser.test.ts": 1
+        "apps/desktop/src/device/index.test.ts": 5
     },
     "test-timeout-override": {
-        "apps/desktop/src/acp/manager.test.ts": 1,
-        "backend/lunora/auth.plugins.test.ts": 1,
-        "backend/lunora/gdpr/steps/residual-deletion-steps.test.ts": 1
+        "apps/desktop/src/acp/manager.test.ts": 1
     },
     "unmasked-token-argument": {
         "backend/lunora/acp/checkpoints.ts": 1,
