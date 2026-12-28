@@ -352,6 +352,12 @@ export const PERIODIC_JOBS: ReadonlyArray<CronJob & PeriodicJob> = [
         ref: internal.agent.org_share_jobs.sweepOrphanedOrganizationShares,
         schedule: { hourUTC: 4, kind: "daily", minuteUTC: 20 },
     },
+    // The teams of an organization that is gone, and the settings of a team that is gone: counts, and deletes only while its switch is on (`auth/organization-teams-sweep.ts`).
+    {
+        name: "sweepOrphanedOrganizationTeams",
+        ref: internal.auth.organization_teams_sweep.sweepOrphanedOrganizationTeams,
+        schedule: { hourUTC: 4, kind: "daily", minuteUTC: 40 },
+    },
     // Team notes of a project that is gone, of a member who left, and replacements half written (`project-notes/sweep.ts`).
     {
         name: "sweepProjectNotes",
