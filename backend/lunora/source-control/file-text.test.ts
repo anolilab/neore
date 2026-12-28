@@ -132,7 +132,7 @@ describe("getPullRequestFileText", () => {
     });
 
     it("asks nothing without a sign-in", async () => {
-        await expect(call(holding("blob-1"), { isSignedIn: false })).rejects.toThrow();
+        await expect(call(holding("blob-1"), { isSignedIn: false })).rejects.toThrow(/sign|auth/iu);
         expect(readToken).not.toHaveBeenCalled();
     });
 });
