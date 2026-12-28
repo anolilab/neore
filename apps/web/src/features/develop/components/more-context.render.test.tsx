@@ -344,7 +344,12 @@ describe("the lines around a change", () => {
         rerender(diff({ headSha: next, patchSha: next }));
         expect(shown()).toEqual([]);
 
+        // Back at the first head nothing is held of it: it is read again.
         rerender(diff());
+        expect(shown()).toEqual([]);
+        await user.click(gap(BETWEEN).getByRole("button", { name: "20 lines down" }));
+        await waitFor(() => expect(getText).toHaveBeenCalledTimes(2));
+
         session.userId = "user-b";
         rerender(diff({ filesPage: 4 }));
         expect(shown()).toEqual([]);

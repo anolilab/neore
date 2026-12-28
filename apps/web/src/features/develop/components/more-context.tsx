@@ -105,6 +105,12 @@ export const useMoreContext = ({
         latest.current = key;
     }, [key]);
 
+    // The text of another head, or read for another account, is let go at once and not only left out of sight.
+    if (held !== null && held.key !== key) {
+        setHeld(null);
+        setOpen(null);
+    }
+
     const file = held?.key === key && held.lines === lines ? held.file : undefined;
     const problem = failed?.key === key ? failed : null;
     const byGap = open?.key === key ? open.byGap : NO_LINES;
