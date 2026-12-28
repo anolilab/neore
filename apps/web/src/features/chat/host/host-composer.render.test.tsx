@@ -2866,7 +2866,6 @@ describe("the coding-agent composer", () => {
 
         await user.type(box, "during startup");
         // A keystroke reaches a focused field: focus the box first, as the person's Enter would find it.
-        box.focus();
         act(() => {
             box.focus();
         });

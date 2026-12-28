@@ -258,7 +258,6 @@ describe("the Files tab", () => {
         fireEvent.click(secret);
         expect(useChatUIStore.getState().previewFile).toBeNull();
 
-        folder.focus();
         act(() => {
             folder.focus();
         });

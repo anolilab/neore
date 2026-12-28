@@ -110,7 +110,6 @@ describe("full-screen presentation viewer focus management", () => {
         const dialog = screen.getByRole("dialog");
         const trigger = screen.getByRole("button", { name: "Export presentation" });
 
-        trigger.focus();
         act(() => {
             trigger.focus();
         });
@@ -118,7 +117,6 @@ describe("full-screen presentation viewer focus management", () => {
         expect(dialog.textContent).toContain("Slide 1 of 2");
 
         // Focus on the viewer itself keeps arrow-key navigation.
-        dialog.focus();
         act(() => {
             dialog.focus();
         });
@@ -136,9 +134,6 @@ describe("full-screen presentation viewer focus management", () => {
         fireEvent.click(opener);
         expect(screen.getByRole("dialog")).toBeTruthy();
 
-        act(() => {
-            document.activeElement ?? document.body.focus();
-        });
         await user.keyboard("{Escape}");
 
         expect(screen.queryByRole("dialog")).toBeNull();
