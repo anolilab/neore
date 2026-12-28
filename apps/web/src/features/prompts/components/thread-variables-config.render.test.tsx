@@ -4,7 +4,8 @@
  * row's refresh after the keep leaves unsaved edits in place.
  */
 // eslint-disable-next-line testing-library/no-manual-cleanup -- vitest runs without globals, so nothing else cleans up between tests
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import ThreadVariablesConfig from "./thread-variables-config";
@@ -117,6 +118,8 @@ afterEach(() => {
 
 describe("ThreadVariablesConfig's admin marks", () => {
     it("marks only the value an admin wrote, keeps it with the stored value, and leaves unsaved edits after the refresh", async () => {
+        const user = userEvent.setup();
+
         const values = [
             { name: "site", value: "bank" },
             { name: "who", value: "Ann" },
@@ -131,15 +134,18 @@ describe("ThreadVariablesConfig's admin marks", () => {
         const keep = () => screen.getByRole("button", { name: "Keep as mine: site" }) as HTMLButtonElement;
 
         // An unsaved edit of the marked value: the stored value is no longer on screen, so the keep waits.
-        fireEvent.change(site!, { target: { value: "bank2" } });
+        await user.clear(site!);
+        await user.type(site!, "bank2");
         expect(keep().disabled).toBe(true);
         expect(screen.getByText("Save or undo your change first.")).toBeTruthy();
 
         // Undone, it keeps the value shown, which is the stored one; another field's edit does not hold it.
-        fireEvent.change(site!, { target: { value: "bank" } });
-        fireEvent.change(who!, { target: { value: "Bob" } });
+        await user.clear(site!);
+        await user.type(site!, "bank");
+        await user.clear(who!);
+        await user.type(who!, "Bob");
         expect(keep().disabled).toBe(false);
-        fireEvent.click(keep());
+        await user.click(keep());
 
         await waitFor(() => {
             expect(harness.keep).toHaveBeenCalledWith({ name: "site", scope: "thread", threadId: "t1", value: "bank" });
@@ -154,7 +160,9 @@ describe("ThreadVariablesConfig's admin marks", () => {
         expect((screen.getAllByPlaceholderText("Enter value...") as HTMLInputElement[]).map((input) => input.value)).toEqual(["bank", "Bob"]);
     });
 
-    it("holds the keep while a save of the panel is in flight", () => {
+    it("holds the keep while a save of the panel is in flight", async () => {
+        const user = userEvent.setup();
+
         harness.row = {
             threadId: "t1",
             userId: "u1",
@@ -166,8 +174,9 @@ describe("ThreadVariablesConfig's admin marks", () => {
         };
         render(<ThreadVariablesConfig threadId="t1" />);
 
-        fireEvent.change(screen.getAllByPlaceholderText("Enter value...")[1]!, { target: { value: "Bob" } });
-        fireEvent.click(screen.getByRole("button", { name: "Save Variables" }));
+        await user.clear(screen.getAllByPlaceholderText("Enter value...")[1]!);
+        await user.type(screen.getAllByPlaceholderText("Enter value...")[1]!, "Bob");
+        await user.click(screen.getByRole("button", { name: "Save Variables" }));
 
         expect((screen.getByRole("button", { name: "Keep as mine: site" }) as HTMLButtonElement).disabled).toBe(true);
         expect(harness.keep).not.toHaveBeenCalled();

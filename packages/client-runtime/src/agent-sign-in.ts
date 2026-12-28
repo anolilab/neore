@@ -48,7 +48,8 @@ export const AGENT_SIGN_IN_END_REASONS = [
 export type AgentSignInEndReason = (typeof AGENT_SIGN_IN_END_REASONS)[number];
 
 /** A reason word this version knows; any other (or none) reads as a plain failure, so the caller falls back to its own "failed" sentence. */
-export const agentSignInEndReason = (reason: string | undefined): AgentSignInEndReason | undefined => AGENT_SIGN_IN_END_REASONS.find((known) => known === reason);
+export const agentSignInEndReason = (reason: string | undefined): AgentSignInEndReason | undefined =>
+    AGENT_SIGN_IN_END_REASONS.find((known) => known === reason);
 
 /** Whether the computer takes a sign-in from another device, and what is missing when it does not; nothing until the computer has answered. */
 export type SignInUnavailableReason = "no_methods" | "no_switch" | "update";
@@ -115,10 +116,10 @@ export interface SignInAgentRow {
     hint: SignInRowHint | undefined;
     /** The sign-in the page shows: its link (only a plain https address) and the agent's words, only while the attempt waits. */
     pending: { link: { host: string; href: string } | undefined; message: string | undefined; state: "starting" | "waiting" } | undefined;
-    /** Methods whose sign-in a button starts here. */
-    signInMethods: SignInMethodView[];
     showCheck: boolean;
     showSignOut: boolean;
+    /** Methods whose sign-in a button starts here. */
+    signInMethods: SignInMethodView[];
 }
 
 /**
@@ -162,12 +163,15 @@ export const signInAgentRow = (
         finishOnComputer: !running && agent.state === "signed_out" && (remoteMethods.length === 0 || hasOtherMethods),
         hint,
         pending,
-        signInMethods,
         showCheck: !running,
         showSignOut: !running && !inChat && agent.state === "signed_in" && agent.canSignOut,
+        signInMethods,
     };
 };
 
 /** Whether another agent's sign-in is running on the computer: the computer runs one at a time, so a start here would be refused. */
-export const signInRunningElsewhere = (attempts: ReadonlyArray<{ agentKey: string; deadline: number; state: string }>, agentKey: string, now: number): boolean =>
-    attempts.some((other) => other.agentKey !== agentKey && (other.state === "starting" || other.state === "waiting") && other.deadline > now);
+export const signInRunningElsewhere = (
+    attempts: ReadonlyArray<{ agentKey: string; deadline: number; state: string }>,
+    agentKey: string,
+    now: number,
+): boolean => attempts.some((other) => other.agentKey !== agentKey && (other.state === "starting" || other.state === "waiting") && other.deadline > now);

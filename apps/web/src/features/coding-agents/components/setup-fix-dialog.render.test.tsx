@@ -4,6 +4,7 @@
  */
 
 import { fireEvent, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -75,45 +76,54 @@ describe("SetupFixButton", () => {
         mutate.mockClear();
     });
 
-    it("opens the prepared task for editing without starting anything", () => {
+    it("opens the prepared task for editing without starting anything", async () => {
+        const user = userEvent.setup();
+
         render(<SetupFixButton available finalFocusRef={{ current: null }} prompt={PROMPT} runId={"run-1" as never} step="repo-setup" />);
 
         expect(screen.queryByRole("dialog")).toBeNull();
 
-        fireEvent.click(screen.getByRole("button", { name: "Fix setup" }));
+        await user.click(screen.getByRole("button", { name: "Fix setup" }));
 
         expect(screen.getByRole("textbox", { name: "Task for the coding agent" })).toHaveProperty("value", PROMPT);
         expect(mutate).not.toHaveBeenCalled();
     });
 
-    it("starts the fix with the edited task on Start fix", () => {
+    it("starts the fix with the edited task on Start fix", async () => {
+        const user = userEvent.setup();
+
         render(<SetupFixButton available finalFocusRef={{ current: null }} prompt={PROMPT} runId={"run-1" as never} step="repo-setup" />);
 
-        fireEvent.click(screen.getByRole("button", { name: "Fix setup" }));
-        fireEvent.change(screen.getByRole("textbox", { name: "Task for the coding agent" }), { target: { value: "Fix the setup script" } });
-        fireEvent.click(screen.getByRole("button", { name: "Start fix" }));
+        await user.click(screen.getByRole("button", { name: "Fix setup" }));
+        await user.clear(screen.getByRole("textbox", { name: "Task for the coding agent" }));
+        await user.type(screen.getByRole("textbox", { name: "Task for the coding agent" }), "Fix the setup script");
+        await user.click(screen.getByRole("button", { name: "Start fix" }));
 
         expect(mutate).toHaveBeenCalledWith({ prompt: "Fix the setup script", runId: "run-1" }, expect.any(Object));
     });
 
-    it("cannot start an empty task", () => {
+    it("cannot start an empty task", async () => {
+        const user = userEvent.setup();
+
         render(<SetupFixButton available finalFocusRef={{ current: null }} prompt={PROMPT} runId={"run-1" as never} step="repo-setup" />);
 
-        fireEvent.click(screen.getByRole("button", { name: "Fix setup" }));
+        await user.click(screen.getByRole("button", { name: "Fix setup" }));
         fireEvent.change(screen.getByRole("textbox", { name: "Task for the coding agent" }), { target: { value: " ".repeat(3) } });
 
         expect(screen.getByRole("button", { name: "Start fix" })).toHaveProperty("disabled", true);
     });
 
-    it("says why an empty task cannot start, and links the reason to the field", () => {
+    it("says why an empty task cannot start, and links the reason to the field", async () => {
+        const user = userEvent.setup();
+
         render(<SetupFixButton available finalFocusRef={{ current: null }} prompt={PROMPT} runId={"run-1" as never} step="repo-setup" />);
 
-        fireEvent.click(screen.getByRole("button", { name: "Fix setup" }));
+        await user.click(screen.getByRole("button", { name: "Fix setup" }));
         const field = screen.getByRole("textbox", { name: "Task for the coding agent" });
 
         expect(field.getAttribute("aria-describedby")).toBeNull();
 
-        fireEvent.change(field, { target: { value: "" } });
+        await user.clear(field);
 
         const reason = screen.getByText("Write the task for the agent before you start the fix.");
 

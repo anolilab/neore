@@ -2,6 +2,7 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { LearnedProcedure } from "./learned-procedures-model";
@@ -291,10 +292,12 @@ describe("LearnedProceduresSettings", () => {
     });
 
     it("reads the steps in a read-only view dialog", async () => {
+        const user = userEvent.setup();
+
         harness.active = [procedure("a")];
         renderCard();
 
-        fireEvent.click(within(await rowOf("Procedure a")).getByRole("button", { name: "View steps" }));
+        await user.click(within(await rowOf("Procedure a")).getByRole("button", { name: "View steps" }));
 
         const dialog = await screen.findByRole("dialog", { name: "Procedure a" });
 
@@ -303,10 +306,12 @@ describe("LearnedProceduresSettings", () => {
     });
 
     it("saves an edit through the mutation and says it locks the row", async () => {
+        const user = userEvent.setup();
+
         harness.active = [procedure("a")];
         renderCard();
 
-        fireEvent.click(within(await rowOf("Procedure a")).getByRole("button", { name: "Edit" }));
+        await user.click(within(await rowOf("Procedure a")).getByRole("button", { name: "Edit" }));
 
         const dialog = await screen.findByRole("dialog");
 
@@ -316,8 +321,9 @@ describe("LearnedProceduresSettings", () => {
 
         expect((save as HTMLButtonElement).disabled).toBe(true);
 
-        fireEvent.change(within(dialog).getByLabelText("Title"), { target: { value: "Renamed" } });
-        fireEvent.click(save);
+        await user.clear(within(dialog).getByLabelText("Title"));
+        await user.type(within(dialog).getByLabelText("Title"), "Renamed");
+        await user.click(save);
 
         await waitFor(() =>
             expect(harness.calls).toEqual([{ args: { id: "a", steps: "Steps of a", title: "Renamed", whenToUse: "When a applies" }, name: "update" }]),
@@ -327,10 +333,12 @@ describe("LearnedProceduresSettings", () => {
     });
 
     it("closes the edit dialog only once the list shows the save, so a quick re-edit starts from the saved text", async () => {
+        const user = userEvent.setup();
+
         harness.active = [procedure("a")];
         renderCard();
 
-        fireEvent.click(within(await rowOf("Procedure a")).getByRole("button", { name: "Edit" }));
+        await user.click(within(await rowOf("Procedure a")).getByRole("button", { name: "Edit" }));
 
         const dialog = await screen.findByRole("dialog");
         let release: () => void = () => {};
@@ -340,8 +348,9 @@ describe("LearnedProceduresSettings", () => {
         harness.readGate = new Promise<void>((resolve) => {
             release = resolve;
         });
-        fireEvent.change(within(dialog).getByLabelText("Title"), { target: { value: "Renamed" } });
-        fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+        await user.clear(within(dialog).getByLabelText("Title"));
+        await user.type(within(dialog).getByLabelText("Title"), "Renamed");
+        await user.click(within(dialog).getByRole("button", { name: "Save" }));
         await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Procedure saved and locked"));
 
         // Saved, but the list has not been read again: the row still holds the old title, so the dialog stays.
@@ -350,12 +359,14 @@ describe("LearnedProceduresSettings", () => {
         release();
         await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 
-        fireEvent.click(within(await rowOf("Renamed")).getByRole("button", { name: "Edit" }));
+        await user.click(within(await rowOf("Renamed")).getByRole("button", { name: "Edit" }));
 
         expect((within(await screen.findByRole("dialog")).getByLabelText("Title") as HTMLInputElement).value).toBe("Renamed");
     });
 
     it("holds the row actions while the list's last read failed, beside the error and its retry", async () => {
+        const user = userEvent.setup();
+
         harness.active = [procedure("a"), procedure("b")];
         harness.removesRows = true;
         renderCard();
@@ -363,7 +374,7 @@ describe("LearnedProceduresSettings", () => {
         const row = await rowOf("Procedure b");
 
         harness.readFails = true;
-        fireEvent.click(within(await rowOf("Procedure a")).getByRole("button", { name: "Archive" }));
+        await user.click(within(await rowOf("Procedure a")).getByRole("button", { name: "Archive" }));
         await screen.findByText("Learned procedures could not be loaded.");
 
         // The rows shown are from before the change: none of them can be edited, archived or deleted until a read succeeds.
@@ -374,7 +385,7 @@ describe("LearnedProceduresSettings", () => {
         }
 
         harness.readFails = false;
-        fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+        await user.click(screen.getByRole("button", { name: "Try again" }));
         await waitFor(() => expect(screen.queryByText("Procedure a")).toBeNull());
 
         const edit = within(await rowOf("Procedure b")).getByRole("button", { name: "Edit" });
@@ -383,30 +394,34 @@ describe("LearnedProceduresSettings", () => {
     });
 
     it("archives a row, and deletes only after a confirmation", async () => {
+        const user = userEvent.setup();
+
         harness.active = [procedure("a")];
         renderCard();
 
         const row = await rowOf("Procedure a");
 
-        fireEvent.click(within(row).getByRole("button", { name: "Archive" }));
+        await user.click(within(row).getByRole("button", { name: "Archive" }));
         await waitFor(() => expect(harness.calls).toEqual([{ args: { id: "a" }, name: "archive" }]));
 
-        fireEvent.click(within(row).getByRole("button", { name: "Delete" }));
+        await user.click(within(row).getByRole("button", { name: "Delete" }));
 
         const confirm = await screen.findByRole("alertdialog");
 
         expect(harness.calls).toHaveLength(1);
 
-        fireEvent.click(within(confirm).getByRole("button", { name: "Delete" }));
+        await user.click(within(confirm).getByRole("button", { name: "Delete" }));
         await waitFor(() => expect(harness.calls[1]).toEqual({ args: { id: "a" }, name: "delete" }));
     });
 
     it("lets a keyboard scroll the archived list, as it can the active one", async () => {
+        const user = userEvent.setup();
+
         harness.active = [procedure("a")];
         harness.archived = [procedure("old", { status: "archived" })];
         renderCard();
 
-        fireEvent.click(await screen.findByRole("button", { name: "Archived procedures" }));
+        await user.click(await screen.findByRole("button", { name: "Archived procedures" }));
         await screen.findByText("Procedure old");
 
         expect(screen.getByRole("region", { name: "Learned procedures" }).tabIndex).toBe(0);
@@ -414,12 +429,14 @@ describe("LearnedProceduresSettings", () => {
     });
 
     it("lists archived rows once opened and shows the cap message when bringing one back is refused", async () => {
+        const user = userEvent.setup();
+
         harness.archived = [procedure("old", { status: "archived" })];
         harness.failWith = new Error("Too many active procedures here: archive one before you bring this one back");
         renderCard();
 
-        fireEvent.click(await screen.findByRole("button", { name: "Archived procedures" }));
-        fireEvent.click(within(await rowOf("Procedure old")).getByRole("button", { name: "Bring back" }));
+        await user.click(await screen.findByRole("button", { name: "Archived procedures" }));
+        await user.click(within(await rowOf("Procedure old")).getByRole("button", { name: "Bring back" }));
 
         await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Too many active procedures here: archive one before you bring this one back"));
     });
@@ -456,6 +473,8 @@ describe("LearnedProceduresSettings", () => {
     });
 
     it("keeps the edit dialog open while a save runs, and keeps the draft when the save is refused", async () => {
+        const user = userEvent.setup();
+
         harness.active = [procedure("a")];
         harness.failWith = new Error("That procedure changed meanwhile");
         let release: () => void = () => {};
@@ -467,12 +486,13 @@ describe("LearnedProceduresSettings", () => {
         });
         renderCard();
 
-        fireEvent.click(within(await rowOf("Procedure a")).getByRole("button", { name: "Edit" }));
+        await user.click(within(await rowOf("Procedure a")).getByRole("button", { name: "Edit" }));
 
         const dialog = await screen.findByRole("dialog");
 
-        fireEvent.change(within(dialog).getByLabelText("Title"), { target: { value: "Renamed" } });
-        fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+        await user.clear(within(dialog).getByLabelText("Title"));
+        await user.type(within(dialog).getByLabelText("Title"), "Renamed");
+        await user.click(within(dialog).getByRole("button", { name: "Save" }));
         await waitFor(() => expect(harness.calls).toHaveLength(1));
 
         // The draft is fixed while the save runs: text typed now would be lost when a successful save closes the dialog.
@@ -528,30 +548,35 @@ describe("LearnedProceduresSettings", () => {
     });
 
     it("turns capture on with exactly the value the switch shows, and shows the server's message when that is refused", async () => {
+        const user = userEvent.setup();
+
         harness.settings = { learnedSkillsEnabled: false, memoryEnabled: true };
         harness.refuseEnable = new Error("Learned procedures cannot be turned on from an impersonated or grant session");
         renderCard();
 
-        fireEvent.click(screen.getByRole("switch", { name: "Save learned procedures" }));
+        await user.click(screen.getByRole("switch", { name: "Save learned procedures" }));
 
         await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Learned procedures cannot be turned on from an impersonated or grant session"));
         expect(harness.updates).toEqual([{ learnedSkillsEnabled: true }]);
     });
 
     it("says an edit does not lock the row while an admin acts as the owner", async () => {
+        const user = userEvent.setup();
+
         harness.active = [procedure("a")];
         harness.impersonation = "impersonating";
         renderCard();
 
-        fireEvent.click(within(await rowOf("Procedure a")).getByRole("button", { name: "Edit" }));
+        await user.click(within(await rowOf("Procedure a")).getByRole("button", { name: "Edit" }));
 
         const dialog = await screen.findByRole("dialog");
 
         expect(within(dialog).getByText(NOT_LOCKED)).toBeTruthy();
         expect(within(dialog).queryByText(SAVING_LOCKS)).toBeNull();
 
-        fireEvent.change(within(dialog).getByLabelText("Title"), { target: { value: "Renamed" } });
-        fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+        await user.clear(within(dialog).getByLabelText("Title"));
+        await user.type(within(dialog).getByLabelText("Title"), "Renamed");
+        await user.click(within(dialog).getByRole("button", { name: "Save" }));
 
         await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Procedure saved"));
     });
@@ -595,36 +620,42 @@ describe("LearnedProceduresSettings", () => {
         });
 
         it("moves to the Archive button of the next row, else the previous one, else the list's heading", async () => {
+            const user = userEvent.setup();
+
             harness.active = [procedure("a"), procedure("b"), procedure("c")];
             renderCard();
 
-            fireEvent.click(archiveButton(await rowOf("Procedure b")));
+            await user.click(archiveButton(await rowOf("Procedure b")));
             await waitFor(() => expect(screen.queryByText("Procedure b")).toBeNull());
 
             expect(document.activeElement).toBe(archiveButton(await rowOf("Procedure c")));
 
-            fireEvent.click(archiveButton(await rowOf("Procedure c")));
+            await user.click(archiveButton(await rowOf("Procedure c")));
             await waitFor(() => expect(screen.queryByText("Procedure c")).toBeNull());
 
             expect(document.activeElement).toBe(archiveButton(await rowOf("Procedure a")));
 
-            fireEvent.click(archiveButton(await rowOf("Procedure a")));
+            await user.click(archiveButton(await rowOf("Procedure a")));
             await waitFor(() => expect(screen.queryByText("Procedure a")).toBeNull());
 
             expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Saved procedures" }));
         });
 
         it("moves on to the first row of the next group when the last row of a group leaves", async () => {
+            const user = userEvent.setup();
+
             harness.active = [procedure("own"), procedure("helper", { botId: "bot-1" as never })];
             renderCard();
 
-            fireEvent.click(archiveButton(await rowOf("Procedure own")));
+            await user.click(archiveButton(await rowOf("Procedure own")));
             await waitFor(() => expect(screen.queryByText("Procedure own")).toBeNull());
 
             expect(document.activeElement).toBe(archiveButton(await rowOf("Procedure helper")));
         });
 
         it("keeps the rows busy until the list is read again after a change, so a second one cannot start before the first row leaves", async () => {
+            const user = userEvent.setup();
+
             harness.active = [procedure("a"), procedure("b"), procedure("c")];
             renderCard();
 
@@ -636,7 +667,7 @@ describe("LearnedProceduresSettings", () => {
             harness.readGate = new Promise<void>((resolve) => {
                 release = resolve;
             });
-            fireEvent.click(archiveButton(await rowOf("Procedure a")));
+            await user.click(archiveButton(await rowOf("Procedure a")));
             await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Procedure archived"));
 
             // Archived, but the list has not been read again: row a is still shown, and nothing else can be archived yet.
@@ -651,51 +682,59 @@ describe("LearnedProceduresSettings", () => {
         });
 
         it("drops the focus move when the read after the change fails, so a later read that removes the row does not pull focus", async () => {
+            const user = userEvent.setup();
+
             harness.active = [procedure("a"), procedure("b")];
             renderCard();
 
             await screen.findByText("Procedure a");
             harness.readFails = true;
-            fireEvent.click(archiveButton(await rowOf("Procedure a")));
+            await user.click(archiveButton(await rowOf("Procedure a")));
             await screen.findByText("Learned procedures could not be loaded.");
 
             harness.readFails = false;
-            fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+            await user.click(screen.getByRole("button", { name: "Try again" }));
             await waitFor(() => expect(screen.queryByText("Procedure a")).toBeNull());
 
             expect(document.activeElement).toBe(document.body);
         });
 
         it("moves to the next row's Delete button after a confirmed delete", async () => {
+            const user = userEvent.setup();
+
             harness.active = [procedure("a"), procedure("b")];
             renderCard();
 
-            fireEvent.click(within(await rowOf("Procedure a")).getByRole("button", { name: "Delete" }));
-            fireEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Delete" }));
+            await user.click(within(await rowOf("Procedure a")).getByRole("button", { name: "Delete" }));
+            await user.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Delete" }));
             await waitFor(() => expect(screen.queryByText("Procedure a")).toBeNull());
 
             expect(document.activeElement).toBe(within(await rowOf("Procedure b")).getByRole("button", { name: "Delete" }));
         });
 
         it("moves to the next archived row's Bring back button, then to the Archived toggle", async () => {
+            const user = userEvent.setup();
+
             harness.archived = [procedure("x", { status: "archived" }), procedure("y", { status: "archived" })];
             renderCard();
 
             const toggle = await screen.findByRole("button", { name: "Archived procedures" });
 
-            fireEvent.click(toggle);
-            fireEvent.click(within(await rowOf("Procedure x")).getByRole("button", { name: "Bring back" }));
+            await user.click(toggle);
+            await user.click(within(await rowOf("Procedure x")).getByRole("button", { name: "Bring back" }));
             await waitFor(() => expect(screen.queryByText("Procedure x")).toBeNull());
 
             expect(document.activeElement).toBe(within(await rowOf("Procedure y")).getByRole("button", { name: "Bring back" }));
 
-            fireEvent.click(within(await rowOf("Procedure y")).getByRole("button", { name: "Bring back" }));
+            await user.click(within(await rowOf("Procedure y")).getByRole("button", { name: "Bring back" }));
             await waitFor(() => expect(screen.queryByText("Procedure y")).toBeNull());
 
             expect(document.activeElement).toBe(toggle);
         });
 
         it("leaves focus where the person moved it while the change was still running", async () => {
+            const user = userEvent.setup();
+
             harness.active = [procedure("a"), procedure("b")];
             let release: () => void = () => {};
 
@@ -706,7 +745,7 @@ describe("LearnedProceduresSettings", () => {
             });
             renderCard();
 
-            fireEvent.click(archiveButton(await rowOf("Procedure a")));
+            await user.click(archiveButton(await rowOf("Procedure a")));
 
             const elsewhere = screen.getByRole("switch", { name: "Save learned procedures" });
 
@@ -718,6 +757,8 @@ describe("LearnedProceduresSettings", () => {
         });
 
         it("does not move focus later for a row whose change was refused, when something else removes that row", async () => {
+            const user = userEvent.setup();
+
             harness.active = [procedure("a"), procedure("b")];
             harness.failWith = new Error("The archive is full of procedures you edited: delete one before you archive another");
             const { client } = renderCard();
@@ -725,7 +766,7 @@ describe("LearnedProceduresSettings", () => {
             const button = archiveButton(await rowOf("Procedure a"));
 
             button.focus();
-            fireEvent.click(button);
+            await user.click(button);
             await waitFor(() => expect(toast.error).toHaveBeenCalled());
 
             expect(document.activeElement).toBe(button);

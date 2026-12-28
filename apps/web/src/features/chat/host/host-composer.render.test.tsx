@@ -379,12 +379,14 @@ describe("the coding-agent composer", () => {
     });
 
     it("sends the message under one request id and clears the box", async () => {
+        const user = userEvent.setup();
+
         mount(session());
 
         const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
 
-        fireEvent.change(box, { target: { value: "  fix the bug  " } });
-        fireEvent.click(screen.getByRole("button", { name: "Send" }));
+        await user.type(box, "  fix the bug  ");
+        await user.click(screen.getByRole("button", { name: "Send" }));
 
         await waitFor(() => expect(harness.calls).toHaveLength(1));
         expect(harness.calls[0]).toEqual(["send", { requestId: expect.any(String), text: "fix the bug", threadId: "thread-1" }]);
@@ -392,12 +394,14 @@ describe("the coding-agent composer", () => {
     });
 
     it("clears the box after a send whose text had a hidden character, so the message is not sent again", async () => {
+        const user = userEvent.setup();
+
         mount(session());
 
         const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
 
-        fireEvent.change(box, { target: { value: "fix​the bug" } });
-        fireEvent.click(screen.getByRole("button", { name: "Send" }));
+        await user.type(box, "fix​the bug");
+        await user.click(screen.getByRole("button", { name: "Send" }));
 
         await waitFor(() => expect(harness.calls).toHaveLength(1));
         expect(harness.calls[0]).toEqual(["send", { requestId: expect.any(String), text: "fixthe bug", threadId: "thread-1" }]);
@@ -405,6 +409,8 @@ describe("the coding-agent composer", () => {
     });
 
     it("reuses the request id for a retry of the same text and takes a new one for different text", async () => {
+        const user = userEvent.setup();
+
         harness.sendResults = [
             { error: "unreachable", ok: false },
             { error: "unreachable", ok: false },
@@ -414,7 +420,7 @@ describe("the coding-agent composer", () => {
         const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
         const send = () => fireEvent.click(screen.getByRole("button", { name: "Send" }));
 
-        fireEvent.change(box, { target: { value: "first" } });
+        await user.type(box, "first");
         send();
         await waitFor(() => expect(harness.calls).toHaveLength(1));
         // The answer was lost: the same text goes again under the same id.
@@ -422,7 +428,8 @@ describe("the coding-agent composer", () => {
         send();
         await waitFor(() => expect(harness.calls).toHaveLength(2));
         // An edit is another message.
-        fireEvent.change(box, { target: { value: "second" } });
+        await user.clear(box);
+        await user.type(box, "second");
         await waitFor(() => expect((screen.getByRole("button", { name: NAME_0 }) as HTMLButtonElement).disabled).toBe(false));
         send();
         await waitFor(() => expect(harness.calls).toHaveLength(3));
@@ -434,6 +441,8 @@ describe("the coding-agent composer", () => {
     });
 
     it("counts the length the server will send, so a draft ending in a joiner that is removed is not refused", async () => {
+        const user = userEvent.setup();
+
         mount(session());
 
         const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
@@ -445,7 +454,7 @@ describe("the coding-agent composer", () => {
         const send = screen.getByRole("button", { name: NAME_0 }) as HTMLButtonElement;
 
         expect(send.disabled).toBe(false);
-        fireEvent.click(send);
+        await user.click(send);
         await waitFor(() => expect(harness.calls).toHaveLength(1));
         expect((harness.calls[0]?.[1] as { text: string }).text).toBe(`${"a".repeat(29_998)}\u{1F600}`);
         // The sent text clears from the box, joiner and all.
@@ -453,6 +462,8 @@ describe("the coding-agent composer", () => {
     });
 
     it("keeps the refusal of a paste made while a send is in flight, and keeps Send off for the draft", async () => {
+        const user = userEvent.setup();
+
         let open: () => void = () => undefined;
 
         harness.gate = new Promise<void>((resolve) => {
@@ -465,8 +476,8 @@ describe("the coding-agent composer", () => {
 
         const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
 
-        fireEvent.change(box, { target: { value: "a valid draft" } });
-        fireEvent.click(screen.getByRole("button", { name: "Send" }));
+        await user.type(box, "a valid draft");
+        await user.click(screen.getByRole("button", { name: "Send" }));
         await waitFor(() => expect(harness.calls).toHaveLength(1));
 
         // A paste is refused while the first send is still pending.
@@ -481,6 +492,8 @@ describe("the coding-agent composer", () => {
     });
 
     it("keeps a joiner typed while a send is pending, and does not clear the draft it did not send", async () => {
+        const user = userEvent.setup();
+
         let open: () => void = () => undefined;
 
         harness.gate = new Promise<void>((resolve) => {
@@ -492,12 +505,13 @@ describe("the coding-agent composer", () => {
 
         const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
 
-        fireEvent.change(box, { target: { value: "x\u{1F600}" } });
-        fireEvent.click(screen.getByRole("button", { name: "Send" }));
+        await user.type(box, "x😀");
+        await user.click(screen.getByRole("button", { name: "Send" }));
         await waitFor(() => expect(harness.calls).toHaveLength(1));
 
         // The person keeps going while the send is pending: a joiner continues the emoji sequence.
-        fireEvent.change(box, { target: { value: "x\u{1F600}\u{200D}" } });
+        await user.clear(box);
+        await user.type(box, "x😀‍");
         open();
         harness.gate = undefined;
 
@@ -507,11 +521,13 @@ describe("the coding-agent composer", () => {
     });
 
     it("does not send the draft a refused paste would have left, and shows the refusal", async () => {
+        const user = userEvent.setup();
+
         mount(session());
 
         const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
 
-        fireEvent.change(box, { target: { value: "a valid draft" } });
+        await user.type(box, "a valid draft");
         // A paste over the raw-input limit is refused: the field keeps its draft and says so.
         fireEvent.change(box, { target: { value: "x".repeat(120_001) } });
 
@@ -526,13 +542,15 @@ describe("the coding-agent composer", () => {
     });
 
     it("removes hidden characters typed into the draft, keeps the caret where it was, and says so", async () => {
+        const user = userEvent.setup();
+
         mount(session());
 
         const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
 
         // A bidi override typed between "a" and "b", with the caret at the end: the field keeps "ab", and the caret
         // stays at the end of the text, one unit left of where the removed character was counted.
-        fireEvent.change(box, { target: { value: "a\u{202E}b" } });
+        await user.type(box, "a‮b");
 
         expect(box.value).toBe("ab");
         await waitFor(() => expect(box.selectionStart).toBe(2));
@@ -540,11 +558,13 @@ describe("the coding-agent composer", () => {
     });
 
     it("takes a fix prompt for its thread after the draft, cleaned and unsent, and leaves another thread's", async () => {
+        const user = userEvent.setup();
+
         mount(session());
 
         const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
 
-        fireEvent.change(box, { target: { value: "my notes" } });
+        await user.type(box, "my notes");
         act(() => {
             prefillComposer("thread-2", "not this one");
             prefillComposer("thread-1", "Fix checks on octo/hello#7\u{202E}");
@@ -555,11 +575,13 @@ describe("the coding-agent composer", () => {
     });
 
     it("shows a named fix prompt as a chip beside the box, and sends its text ahead of what is typed", async () => {
+        const user = userEvent.setup();
+
         mount(session());
 
         const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
 
-        fireEvent.change(box, { target: { value: "start with lint" } });
+        await user.type(box, "start with lint");
         act(() => {
             prefillComposer("thread-1", "Fix the failing checks.", "2 failing checks · octo/hello#7");
         });
@@ -571,10 +593,10 @@ describe("the coding-agent composer", () => {
         expect(box.value).toBe("start with lint");
 
         // Its name opens it, so what is sent can be read.
-        fireEvent.click(within(chips).getByRole("button", { expanded: false, name: "2 failing checks · octo/hello#7" }));
+        await user.click(within(chips).getByRole("button", { expanded: false, name: "2 failing checks · octo/hello#7" }));
         expect(within(chips).getByText("Fix the failing checks.")).toBeTruthy();
 
-        fireEvent.click(screen.getByRole("button", { name: "Send" }));
+        await user.click(screen.getByRole("button", { name: "Send" }));
 
         await waitFor(() => expect(sendCalls()).toHaveLength(1));
         expect((sendCalls()[0]?.[1] as { text: string }).text).toBe("Fix the failing checks.\n\nstart with lint");
@@ -582,9 +604,11 @@ describe("the coding-agent composer", () => {
     });
 
     it("keeps what is in the box, its chips as text, while another chat is open", async () => {
+        const user = userEvent.setup();
+
         const { unmount: unmountFirst } = mount(session());
 
-        fireEvent.change(await screen.findByLabelText("Message to the coding agent"), { target: { value: "start with lint" } });
+        await user.type(await screen.findByLabelText("Message to the coding agent"), "start with lint");
         act(() => {
             prefillComposer("thread-1", "Fix the failing checks.", "2 failing checks");
         });
@@ -636,11 +660,13 @@ describe("the coding-agent composer", () => {
         it.each(["rate_limited", "session_starting"])(
             "comes back into the box that is open again by then, with the reason (%s), and stays when the chat is left once more",
             async (error) => {
+                const user = userEvent.setup();
+
                 const refuse = await sendAndLeave(error);
                 const { unmount } = mount(session());
 
                 expect(await boxValue()).toBe("");
-                fireEvent.change(await box(), { target: { value: "and the docs" } });
+                await user.type(await box(), "and the docs");
                 vi.mocked(toast.error).mockClear();
                 refuse();
 
@@ -667,6 +693,8 @@ describe("the coding-agent composer", () => {
         });
 
         it("goes out again under the same id when the computer may have it already, and under a new one once it is changed", async () => {
+            const user = userEvent.setup();
+
             const loseAnswer = await sendAndLeave("unreachable");
 
             loseAnswer();
@@ -677,11 +705,12 @@ describe("the coding-agent composer", () => {
                 { error: "rate_limited", ok: false },
                 { error: "rate_limited", ok: false },
             ];
-            fireEvent.click(screen.getByRole("button", { name: "Send" }));
+            await user.click(screen.getByRole("button", { name: "Send" }));
             await waitFor(() => expect(sendCalls()).toHaveLength(2));
             await waitFor(() => expect(screen.getByRole("button", { name: "Send" }).hasAttribute("disabled")).toBe(false));
-            fireEvent.change(await box(), { target: { value: "ship it now" } });
-            fireEvent.click(screen.getByRole("button", { name: "Send" }));
+            await user.clear(await box());
+            await user.type(await box(), "ship it now");
+            await user.click(screen.getByRole("button", { name: "Send" }));
             await waitFor(() => expect(sendCalls()).toHaveLength(3));
 
             const [first, again, changed] = requestIds();
@@ -706,17 +735,19 @@ describe("the coding-agent composer", () => {
     });
 
     it("puts a named fix prompt into the box to read and change, and takes it out with its own button", async () => {
+        const user = userEvent.setup();
+
         mount(session());
 
         const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
 
-        fireEvent.change(box, { target: { value: "start with lint" } });
+        await user.type(box, "start with lint");
         act(() => {
             prefillComposer("thread-1", "Fix the failing checks.", "2 failing checks");
             prefillComposer("thread-1", "Resolve the conflicts.", "Merge conflicts");
         });
-        fireEvent.click(await screen.findByRole("button", { name: "Remove Merge conflicts" }));
-        fireEvent.click(screen.getByRole("button", { name: "Edit as text: 2 failing checks" }));
+        await user.click(await screen.findByRole("button", { name: "Remove Merge conflicts" }));
+        await user.click(screen.getByRole("button", { name: "Edit as text: 2 failing checks" }));
 
         await waitFor(() => expect(box.value).toBe("Fix the failing checks.\n\nstart with lint"));
         expect(screen.queryByRole("list", { name: "Added to your message" })).toBeNull();
@@ -726,6 +757,8 @@ describe("the coding-agent composer", () => {
         { during: undefined, name: "the sent message goes and the prompt stays" },
         { during: "rewritten while it went out", name: "an edited sent message goes too" },
     ])("takes a fix prompt clicked while a send is pending: $name", async ({ during }) => {
+        const user = userEvent.setup();
+
         let open: () => void = () => undefined;
 
         harness.gate = new Promise<void>((resolve) => {
@@ -737,8 +770,8 @@ describe("the coding-agent composer", () => {
 
         const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
 
-        fireEvent.change(box, { target: { value: "first message" } });
-        fireEvent.click(screen.getByRole("button", { name: "Send" }));
+        await user.type(box, "first message");
+        await user.click(screen.getByRole("button", { name: "Send" }));
         await waitFor(() => expect(harness.calls).toHaveLength(1));
 
         if (during !== undefined) {
@@ -784,21 +817,25 @@ describe("the coding-agent composer", () => {
     });
 
     it("offers Stop instead of Send while a turn runs, and stops that thread", async () => {
+        const user = userEvent.setup();
+
         mount({ ...session(), "chat.streaming.getActiveStreamForThread": { streamId: "stream-1" } });
 
-        fireEvent.click(await screen.findByRole("button", { name: "Stop" }));
+        await user.click(await screen.findByRole("button", { name: "Stop" }));
 
         await waitFor(() => expect(harness.calls).toContainEqual(["acp.remote.cancelHostTurn", { threadId: "thread-1" }]));
         expect(screen.queryByRole("button", { name: "Send" })).toBeNull();
     });
 
     it("queues a message typed while a turn runs, and sends nothing until the turn ends", async () => {
+        const user = userEvent.setup();
+
         mount({ ...session(), "chat.streaming.getActiveStreamForThread": { streamId: "stream-1" } });
 
         const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
 
-        fireEvent.change(box, { target: { value: "then run the tests" } });
-        fireEvent.click(screen.getByRole("button", { name: "Queue" }));
+        await user.type(box, "then run the tests");
+        await user.click(screen.getByRole("button", { name: "Queue" }));
 
         expect(await screen.findByText("then run the tests")).toBeTruthy();
         expect(box.value).toBe("");
@@ -1423,12 +1460,14 @@ describe("the coding-agent composer", () => {
     });
 
     it("interrupts the reply with Interrupt and send, and keeps the text queued first", async () => {
+        const user = userEvent.setup();
+
         mount({ ...session(), "chat.streaming.getActiveStreamForThread": { streamId: "stream-1" } });
 
         const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
 
-        fireEvent.change(box, { target: { value: "use the other fixture" } });
-        fireEvent.click(screen.getByRole("button", { name: "Interrupt and send" }));
+        await user.type(box, "use the other fixture");
+        await user.click(screen.getByRole("button", { name: "Interrupt and send" }));
 
         await waitFor(() => expect(harness.calls).toContainEqual(["acp.remote.cancelHostTurn", { streamId: "stream-1", threadId: "thread-1" }]));
         expect(await screen.findByText("use the other fixture")).toBeTruthy();
@@ -1452,14 +1491,16 @@ describe("the coding-agent composer", () => {
     });
 
     it("pauses the queue on Stop, so the messages behind a stopped reply do not start on their own", async () => {
+        const user = userEvent.setup();
+
         mount({ ...session(), "chat.streaming.getActiveStreamForThread": { streamId: "stream-1" } });
 
         const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
 
-        fireEvent.change(box, { target: { value: "after the stop" } });
-        fireEvent.click(screen.getByRole("button", { name: "Queue" }));
+        await user.type(box, "after the stop");
+        await user.click(screen.getByRole("button", { name: "Queue" }));
         await screen.findByText("after the stop");
-        fireEvent.click(screen.getByRole("button", { name: "Stop" }));
+        await user.click(screen.getByRole("button", { name: "Stop" }));
 
         await waitFor(() => expect(harness.calls).toContainEqual(["acp.remote.cancelHostTurn", { threadId: "thread-1" }]));
         await endTurn();
@@ -1469,12 +1510,14 @@ describe("the coding-agent composer", () => {
     });
 
     it("sends a queued message once the turn ends, and takes it off the queue", async () => {
+        const user = userEvent.setup();
+
         mount({ ...session(), "chat.streaming.getActiveStreamForThread": { streamId: "stream-1" } });
 
         const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
 
-        fireEvent.change(box, { target: { value: "then run the tests" } });
-        fireEvent.click(screen.getByRole("button", { name: "Queue" }));
+        await user.type(box, "then run the tests");
+        await user.click(screen.getByRole("button", { name: "Queue" }));
         await screen.findByText("then run the tests");
         await endTurn();
 
@@ -1484,18 +1527,20 @@ describe("the coding-agent composer", () => {
     });
 
     it("retries a refused queued message under the same request id, so a retry starts no second turn", async () => {
+        const user = userEvent.setup();
+
         harness.sendResults = [{ error: "unreachable", ok: false }];
         mount({ ...session(), "chat.streaming.getActiveStreamForThread": { streamId: "stream-1" } });
 
         const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
 
-        fireEvent.change(box, { target: { value: "then run the tests" } });
-        fireEvent.click(screen.getByRole("button", { name: "Queue" }));
+        await user.type(box, "then run the tests");
+        await user.click(screen.getByRole("button", { name: "Queue" }));
         await screen.findByText("then run the tests");
         await endTurn();
 
         expect(await screen.findByRole("button", { name: "Send next" })).toBeTruthy();
-        fireEvent.click(screen.getByRole("button", { name: "Send next" }));
+        await user.click(screen.getByRole("button", { name: "Send next" }));
 
         await waitFor(() => expect(sendCalls()).toHaveLength(2));
         const [first, second] = sendCalls().map(([, input]) => (input as { requestId: string }).requestId);
@@ -1563,13 +1608,15 @@ describe("the coding-agent composer", () => {
     });
 
     it("keeps a queued message unpaused and untried when its send is refused because a move began", async () => {
+        const user = userEvent.setup();
+
         harness.sendResults = [{ error: "moving", ok: false }];
         mount({ ...session(), "chat.streaming.getActiveStreamForThread": { streamId: "stream-1" } });
 
         const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
 
-        fireEvent.change(box, { target: { value: "after the move" } });
-        fireEvent.click(screen.getByRole("button", { name: "Queue" }));
+        await user.type(box, "after the move");
+        await user.click(screen.getByRole("button", { name: "Queue" }));
         await screen.findByText("after the move");
         await endTurn();
 
@@ -1585,6 +1632,8 @@ describe("the coding-agent composer", () => {
     });
 
     it("sends a paused queue's first message alone on Send now, and keeps the rest paused", async () => {
+        const user = userEvent.setup();
+
         usePromptQueueStore.getState().enqueue("thread-1", { attachments: [], text: "first" });
         usePromptQueueStore.getState().enqueue("thread-1", { attachments: [], text: "second" });
         usePromptQueueStore.getState().setPaused("thread-1", true);
@@ -1593,7 +1642,7 @@ describe("the coding-agent composer", () => {
         const sendNow = await screen.findByRole("button", { name: "Send queued message 1 now" });
 
         await waitFor(() => expect((sendNow as HTMLButtonElement).disabled).toBe(false));
-        fireEvent.click(sendNow);
+        await user.click(sendNow);
 
         await waitFor(() => expect(sendCalls()).toHaveLength(1));
         expect(sendCalls()[0]).toEqual(["send", { requestId: expect.any(String), text: "first", threadId: "thread-1" }]);
@@ -1607,6 +1656,8 @@ describe("the coding-agent composer", () => {
     });
 
     it("offers no Send now that would stop a turn a queued message's lost send may have started", async () => {
+        const user = userEvent.setup();
+
         harness.sendResults = [{ error: "unreachable", ok: false }];
         mount({ ...session(), "chat.streaming.getActiveStreamForThread": { streamId: "stream-1" } });
 
@@ -1614,7 +1665,7 @@ describe("the coding-agent composer", () => {
 
         for (const text of ["lost answer", "behind it"]) {
             fireEvent.change(box, { target: { value: text } });
-            fireEvent.click(screen.getByRole("button", { name: "Queue" }));
+            await user.click(screen.getByRole("button", { name: "Queue" }));
             await screen.findByText(text);
         }
 
@@ -1633,26 +1684,31 @@ describe("the coding-agent composer", () => {
     });
 
     it("offers no Send now while a direct send whose answer was lost may be the turn running", async () => {
+        const user = userEvent.setup();
+
         harness.sendResults = [{ error: "unreachable", ok: false }];
         mount(session());
 
         const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
 
-        fireEvent.change(box, { target: { value: "lost direct" } });
-        fireEvent.click(screen.getByRole("button", { name: "Send" }));
+        await user.type(box, "lost direct");
+        await user.click(screen.getByRole("button", { name: "Send" }));
         await waitFor(() => expect(sendCalls()).toHaveLength(1));
 
         // Its turn may be the one that shows up now: stopping it for a message queued behind would lose the first text.
         harness.data = { ...harness.data, "chat.streaming.getActiveStreamForThread": { streamId: "stream-9" } };
         await harness.client?.invalidateQueries();
-        fireEvent.change(box, { target: { value: "another" } });
-        fireEvent.click(await screen.findByRole("button", { name: "Queue" }));
+        await user.clear(box);
+        await user.type(box, "another");
+        await user.click(await screen.findByRole("button", { name: "Queue" }));
         await screen.findByText("another");
 
         expect(((await screen.findByRole("button", { name: "Send queued message 1 now" })) as HTMLButtonElement).disabled).toBe(true);
     });
 
     it("keeps a lost send's mark through a refusal answered before the backend looks for repeats", async () => {
+        const user = userEvent.setup();
+
         harness.sendResults = [
             { error: "unreachable", ok: false },
             { error: "not_authenticated", ok: false },
@@ -1661,12 +1717,12 @@ describe("the coding-agent composer", () => {
 
         const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
 
-        fireEvent.change(box, { target: { value: "lost answer" } });
-        fireEvent.click(screen.getByRole("button", { name: "Queue" }));
+        await user.type(box, "lost answer");
+        await user.click(screen.getByRole("button", { name: "Queue" }));
         await screen.findByText("lost answer");
         await endTurn();
         await waitFor(() => expect(sendCalls()).toHaveLength(1));
-        fireEvent.click(await screen.findByRole("button", { name: "Send next" }));
+        await user.click(await screen.findByRole("button", { name: "Send next" }));
         await waitFor(() => expect(sendCalls()).toHaveLength(2));
 
         // A sign-in refusal says nothing of the first try, whose turn may be this one.
@@ -1677,13 +1733,15 @@ describe("the coding-agent composer", () => {
     });
 
     it("offers Send now for a queued message the backend refused outright, since its send started nothing", async () => {
+        const user = userEvent.setup();
+
         harness.sendResults = [{ error: "busy", ok: false }];
         mount({ ...session(), "chat.streaming.getActiveStreamForThread": { streamId: "stream-1" } });
 
         const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
 
-        fireEvent.change(box, { target: { value: "refused" } });
-        fireEvent.click(screen.getByRole("button", { name: "Queue" }));
+        await user.type(box, "refused");
+        await user.click(screen.getByRole("button", { name: "Queue" }));
         await screen.findByText("refused");
         await endTurn();
         await waitFor(() => expect(sendCalls()).toHaveLength(1));
@@ -1697,18 +1755,22 @@ describe("the coding-agent composer", () => {
     });
 
     it("keeps the interrupting text queued and paused when the reply did not stop", async () => {
+        const user = userEvent.setup();
+
         mount({ ...session(), "acp.remote.cancelHostTurn:result": { cancelled: false }, "chat.streaming.getActiveStreamForThread": { streamId: "stream-1" } });
 
         const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
 
-        fireEvent.change(box, { target: { value: "use the other fixture" } });
-        fireEvent.click(screen.getByRole("button", { name: "Interrupt and send" }));
+        await user.type(box, "use the other fixture");
+        await user.click(screen.getByRole("button", { name: "Interrupt and send" }));
 
         expect(await screen.findByRole("button", { name: "Send next" })).toBeTruthy();
         expect(sendCalls()).toHaveLength(0);
     });
 
     it("releases the interrupting text when no turn was live, since the reply ended on its own", async () => {
+        const user = userEvent.setup();
+
         mount({
             ...session(),
             "acp.remote.cancelHostTurn:result": { cancelled: false, reason: "no_turn" },
@@ -1717,8 +1779,8 @@ describe("the coding-agent composer", () => {
 
         const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
 
-        fireEvent.change(box, { target: { value: "after the ending" } });
-        fireEvent.click(screen.getByRole("button", { name: "Interrupt and send" }));
+        await user.type(box, "after the ending");
+        await user.click(screen.getByRole("button", { name: "Interrupt and send" }));
 
         await waitFor(() => expect(harness.calls).toContainEqual(["acp.remote.cancelHostTurn", { streamId: "stream-1", threadId: "thread-1" }]));
         // The stop found no turn live, so the text goes at once, even while the stream read still names the ended turn.
@@ -1728,6 +1790,8 @@ describe("the coding-agent composer", () => {
     });
 
     it("releases the queue behind an interrupt when the failure that paused it came from an earlier turn", async () => {
+        const user = userEvent.setup();
+
         mount({
             ...session({ lastEndReason: "failed", lastEndStreamId: "stream-0", lastEndedReason: "failed" }),
             "acp.remote.cancelHostTurn:result": { cancelled: false, reason: "no_turn" },
@@ -1737,8 +1801,8 @@ describe("the coding-agent composer", () => {
         const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
 
         usePromptQueueStore.getState().enqueue("thread-1", { attachments: [], text: "behind the interrupt" });
-        fireEvent.change(box, { target: { value: "interrupting" } });
-        fireEvent.click(screen.getByRole("button", { name: "Interrupt and send" }));
+        await user.type(box, "interrupting");
+        await user.click(screen.getByRole("button", { name: "Interrupt and send" }));
 
         await waitFor(() => expect(harness.calls.some(([name]) => name === "acp.remote.cancelHostTurn")).toBe(true));
 
@@ -1748,6 +1812,8 @@ describe("the coding-agent composer", () => {
     });
 
     it("keeps the queue paused when the turn fails while its interrupt is in flight and the stop then reads no turn", async () => {
+        const user = userEvent.setup();
+
         let open: () => void = () => undefined;
 
         harness.cancelGate = new Promise<void>((resolve) => {
@@ -1764,8 +1830,8 @@ describe("the coding-agent composer", () => {
         const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
 
         usePromptQueueStore.getState().enqueue("thread-1", { attachments: [], text: "behind the interrupt" });
-        fireEvent.change(box, { target: { value: "interrupting" } });
-        fireEvent.click(screen.getByRole("button", { name: "Interrupt and send" }));
+        await user.type(box, "interrupting");
+        await user.click(screen.getByRole("button", { name: "Interrupt and send" }));
         await waitFor(() => expect(harness.calls.some(([name]) => name === "acp.remote.cancelHostTurn")).toBe(true));
 
         // The turn fails while the stop is still in flight, and only then does the stop answer that no turn was live.
@@ -1797,6 +1863,8 @@ describe("the coding-agent composer", () => {
     });
 
     it("keeps the interrupting text queued and paused when the stop was refused", async () => {
+        const user = userEvent.setup();
+
         mount({
             ...session(),
             "acp.remote.cancelHostTurn:error": new Error("refused"),
@@ -1805,14 +1873,16 @@ describe("the coding-agent composer", () => {
 
         const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
 
-        fireEvent.change(box, { target: { value: "use the other fixture" } });
-        fireEvent.click(screen.getByRole("button", { name: "Interrupt and send" }));
+        await user.type(box, "use the other fixture");
+        await user.click(screen.getByRole("button", { name: "Interrupt and send" }));
 
         expect(await screen.findByRole("button", { name: "Send next" })).toBeTruthy();
         expect(sendCalls()).toHaveLength(0);
     });
 
     it("keeps the reason a refused interrupt left behind beside the paused queue, after its toast", async () => {
+        const user = userEvent.setup();
+
         mount({
             ...session(),
             "acp.remote.cancelHostTurn:error": new Error("refused"),
@@ -1821,13 +1891,15 @@ describe("the coding-agent composer", () => {
 
         const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
 
-        fireEvent.change(box, { target: { value: "use the other fixture" } });
-        fireEvent.click(screen.getByRole("button", { name: "Interrupt and send" }));
+        await user.type(box, "use the other fixture");
+        await user.click(screen.getByRole("button", { name: "Interrupt and send" }));
 
         expect(await screen.findByText("Could not stop the reply. Your message is queued; send it next when you are ready.")).toBeTruthy();
     });
 
     it("does not show a failed stop for an interrupting message the person removed while the stop was in flight", async () => {
+        const user = userEvent.setup();
+
         const { promise, release } = gate();
 
         harness.cancelGate = promise;
@@ -1839,8 +1911,8 @@ describe("the coding-agent composer", () => {
 
         const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
 
-        fireEvent.change(box, { target: { value: "interrupting" } });
-        fireEvent.click(screen.getByRole("button", { name: "Interrupt and send" }));
+        await user.type(box, "interrupting");
+        await user.click(screen.getByRole("button", { name: "Interrupt and send" }));
         await waitFor(() => expect(harness.calls.some(([name]) => name === "acp.remote.cancelHostTurn")).toBe(true));
 
         // The person removes the interrupting message, and queues another, while the stop is still in flight.
@@ -1858,6 +1930,8 @@ describe("the coding-agent composer", () => {
     });
 
     it("keeps an interrupting message that was edited while its stop was in flight paused when the stop fails", async () => {
+        const user = userEvent.setup();
+
         const { promise, release } = gate();
 
         harness.cancelGate = promise;
@@ -1869,14 +1943,15 @@ describe("the coding-agent composer", () => {
 
         const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
 
-        fireEvent.change(box, { target: { value: "interrupting" } });
-        fireEvent.click(screen.getByRole("button", { name: "Interrupt and send" }));
+        await user.type(box, "interrupting");
+        await user.click(screen.getByRole("button", { name: "Interrupt and send" }));
         await waitFor(() => expect(harness.calls.some(([name]) => name === "acp.remote.cancelHostTurn")).toBe(true));
 
         // The person edits the interrupting message while the stop is in flight: the edit gives it a new id.
-        fireEvent.click(await screen.findByRole("button", { name: EDIT_BUTTON }));
-        fireEvent.change(screen.getByLabelText("Edit queued message"), { target: { value: "interrupting, edited" } });
-        fireEvent.click(screen.getByRole("button", { name: "Save" }));
+        await user.click(await screen.findByRole("button", { name: EDIT_BUTTON }));
+        await user.clear(screen.getByLabelText("Edit queued message"));
+        await user.type(screen.getByLabelText("Edit queued message"), "interrupting, edited");
+        await user.click(screen.getByRole("button", { name: "Save" }));
         expect(usePromptQueueStore.getState().queues["thread-1"]?.items.map((item) => item.text)).toEqual(["interrupting, edited"]);
         release();
         await new Promise((resolve) => {
@@ -1894,6 +1969,8 @@ describe("the coding-agent composer", () => {
     });
 
     it("queues a second interrupt behind the first while the first still waits for the reply to end", async () => {
+        const user = userEvent.setup();
+
         mount({
             ...session(),
             "auth.functions.getUserSettings": { hostFollowUpSteer: true },
@@ -1902,15 +1979,15 @@ describe("the coding-agent composer", () => {
 
         const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
 
-        fireEvent.change(box, { target: { value: "first" } });
-        fireEvent.click(screen.getByRole("button", { name: "Interrupt and send" }));
+        await user.type(box, "first");
+        await user.click(screen.getByRole("button", { name: "Interrupt and send" }));
         await waitFor(() => expect(harness.calls.some(([name]) => name === "acp.remote.cancelHostTurn")).toBe(true));
 
         // The stop has answered, but the reply's end has not been seen, so the first message still waits and the next message
         // is not an interrupt: it queues.
-        fireEvent.change(box, { target: { value: "second" } });
+        await user.type(box, "second");
         expect(await screen.findByRole("button", { name: "Queue" })).toBeTruthy();
-        fireEvent.click(screen.getByRole("button", { name: "Queue" }));
+        await user.click(screen.getByRole("button", { name: "Queue" }));
 
         expect(usePromptQueueStore.getState().queues["thread-1"]?.items.map((item) => item.text)).toEqual(["first", "second"]);
         expect(sendCalls()).toHaveLength(0);
@@ -1928,11 +2005,13 @@ describe("the coding-agent composer", () => {
     });
 
     it("does not send the draft on the repeat of the key that ran send-and-next, but does on a fresh Enter", async () => {
+        const user = userEvent.setup();
+
         mount(session());
 
         const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
 
-        fireEvent.change(box, { target: { value: "saved draft" } });
+        await user.type(box, "saved draft");
         holdSendAndNextKey(new KeyboardEvent("keydown", { code: "Enter", ctrlKey: true, key: "Enter" }));
 
         try {
@@ -1949,15 +2028,17 @@ describe("the coding-agent composer", () => {
     });
 
     it("queues a message typed right after a send, before the stream shows the turn running", async () => {
+        const user = userEvent.setup();
+
         mount(session());
 
         const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
 
-        fireEvent.change(box, { target: { value: "first" } });
-        fireEvent.click(screen.getByRole("button", { name: "Send" }));
+        await user.type(box, "first");
+        await user.click(screen.getByRole("button", { name: "Send" }));
         await waitFor(() => expect(box.value).toBe(""));
 
-        fireEvent.change(box, { target: { value: "second" } });
+        await user.type(box, "second");
         fireEvent.keyDown(box, { key: "Enter" });
 
         expect(await screen.findByText("second")).toBeTruthy();
@@ -1972,13 +2053,15 @@ describe("the coding-agent composer", () => {
     });
 
     it("keeps the text and sends nothing while the chat moves to its worktree, and says so", async () => {
+        const user = userEvent.setup();
+
         mount(session({ move: { state: "copying" } }));
 
         expect(await screen.findByText("This chat is moving to its worktree. You can send in a moment.")).toBeTruthy();
 
         const box = screen.getByLabelText("Message to the coding agent") as HTMLTextAreaElement;
 
-        fireEvent.change(box, { target: { value: "hello" } });
+        await user.type(box, "hello");
         fireEvent.keyDown(box, { key: "Enter" });
 
         expect(box.value).toBe("hello");
@@ -1987,12 +2070,14 @@ describe("the coding-agent composer", () => {
     });
 
     it("keeps the text of a direct send that a move refused, and holds the box until the move shows", async () => {
+        const user = userEvent.setup();
+
         harness.sendResults = [{ error: "moving", ok: false }];
         mount(session());
 
         const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
 
-        fireEvent.change(box, { target: { value: "typed as the move began" } });
+        await user.type(box, "typed as the move began");
         fireEvent.keyDown(box, { key: "Enter" });
 
         await waitFor(() => expect(sendCalls()).toHaveLength(1));
@@ -2013,12 +2098,14 @@ describe("the coding-agent composer", () => {
     });
 
     it("holds a queued message while the chat moves, and sends it once the move is over", async () => {
+        const user = userEvent.setup();
+
         mount({ ...session(), "chat.streaming.getActiveStreamForThread": { streamId: "stream-1" } });
 
         const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
 
-        fireEvent.change(box, { target: { value: "after the move" } });
-        fireEvent.click(screen.getByRole("button", { name: "Queue" }));
+        await user.type(box, "after the move");
+        await user.click(screen.getByRole("button", { name: "Queue" }));
         await screen.findByText("after the move");
 
         harness.data = {
@@ -2107,6 +2194,8 @@ describe("the coding-agent composer", () => {
     });
 
     it("takes a message in a fork that ended before its agent opened, so the send can open a new session", async () => {
+        const user = userEvent.setup();
+
         mount(session({ canResumeFork: true, status: "ended" }));
 
         const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
@@ -2114,14 +2203,16 @@ describe("the coding-agent composer", () => {
         expect(box.disabled).toBe(false);
         expect(screen.queryByText("This session has ended. Start a new one from the desktop app.")).toBeNull();
 
-        fireEvent.change(box, { target: { value: "hello" } });
-        fireEvent.click(screen.getByRole("button", { name: "Send" }));
+        await user.type(box, "hello");
+        await user.click(screen.getByRole("button", { name: "Send" }));
 
         await waitFor(() => expect(harness.calls).toHaveLength(1));
         expect(harness.calls[0]).toEqual(["send", { requestId: expect.any(String), text: "hello", threadId: "thread-1" }]);
     });
 
     it("takes a message in a chat whose session never opened, says the agent starts again, and sends it", async () => {
+        const user = userEvent.setup();
+
         mount(session({ canReopen: true, status: "ended" }));
 
         const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
@@ -2130,8 +2221,8 @@ describe("the coding-agent composer", () => {
         expect(await screen.findByText("The agent did not start. Your next message starts it again.")).toBeTruthy();
         expect(screen.queryByText("This session has ended. Start a new one from the desktop app.")).toBeNull();
 
-        fireEvent.change(box, { target: { value: "hello" } });
-        fireEvent.click(screen.getByRole("button", { name: "Send" }));
+        await user.type(box, "hello");
+        await user.click(screen.getByRole("button", { name: "Send" }));
 
         await waitFor(() => expect(harness.calls).toHaveLength(1));
     });
@@ -2360,9 +2451,11 @@ describe("the coding-agent composer", () => {
     });
 
     it("offers Continue after a restart or a timeout, and sends it as a message", async () => {
+        const user = userEvent.setup();
+
         mount(session({ lastEndReason: "interrupted" }));
 
-        fireEvent.click(await screen.findByRole("button", { name: "Continue" }));
+        await user.click(await screen.findByRole("button", { name: "Continue" }));
 
         await waitFor(() =>
             expect(harness.calls[0]).toEqual(["send", { requestId: expect.any(String), text: "Continue where you left off.", threadId: "thread-1" }]),
@@ -2370,15 +2463,18 @@ describe("the coding-agent composer", () => {
     });
 
     it("edits a queued message in place, keeping its place in the queue", async () => {
+        const user = userEvent.setup();
+
         usePromptQueueStore.getState().enqueue("thread-1", { attachments: [], text: "first draft" });
         usePromptQueueStore.getState().enqueue("thread-1", { attachments: [], text: "second" });
         mount({ ...session(), "chat.streaming.getActiveStreamForThread": { streamId: "stream-1" } });
 
         const editButtons = await screen.findAllByRole("button", { name: EDIT_BUTTON });
 
-        fireEvent.click(editButtons[0] as HTMLElement);
-        fireEvent.change(screen.getByLabelText("Edit queued message"), { target: { value: "rewritten" } });
-        fireEvent.click(screen.getByRole("button", { name: "Save" }));
+        await user.click(editButtons[0] as HTMLElement);
+        await user.clear(screen.getByLabelText("Edit queued message"));
+        await user.type(screen.getByLabelText("Edit queued message"), "rewritten");
+        await user.click(screen.getByRole("button", { name: "Save" }));
 
         expect(await screen.findByText("rewritten")).toBeTruthy();
         expect(screen.queryByText("first draft")).toBeNull();
@@ -2395,6 +2491,8 @@ describe("the coding-agent composer", () => {
     });
 
     it("sends a queued message next on Send now, by stopping the reply, and sends it once", async () => {
+        const user = userEvent.setup();
+
         mount({ ...session(), "chat.streaming.getActiveStreamForThread": { streamId: "stream-1" } });
 
         // Queued in this composer: a message queued before it mounted may have been sent already, so it never stops a turn.
@@ -2402,7 +2500,7 @@ describe("the coding-agent composer", () => {
 
         for (const text of ["first", "urgent"]) {
             fireEvent.change(box, { target: { value: text } });
-            fireEvent.click(screen.getByRole("button", { name: "Queue" }));
+            await user.click(screen.getByRole("button", { name: "Queue" }));
             await screen.findByText(text);
         }
 
@@ -2410,7 +2508,7 @@ describe("the coding-agent composer", () => {
 
         // Off until the reads have answered, as every queue action is.
         await waitFor(() => expect((sendNow as HTMLButtonElement).disabled).toBe(false));
-        fireEvent.click(sendNow);
+        await user.click(sendNow);
 
         await waitFor(() => expect(harness.calls).toContainEqual(["acp.remote.cancelHostTurn", { streamId: "stream-1", threadId: "thread-1" }]));
         // It waits for the stopped turn's end, at the head.
@@ -2430,6 +2528,8 @@ describe("the coding-agent composer", () => {
     });
 
     it("interrupts the turn on Enter when the person chose to send during a turn", async () => {
+        const user = userEvent.setup();
+
         mount({
             ...session(),
             "auth.functions.getUserSettings": { hostFollowUpSteer: true },
@@ -2438,7 +2538,7 @@ describe("the coding-agent composer", () => {
 
         const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
 
-        fireEvent.change(box, { target: { value: "use the other fixture" } });
+        await user.type(box, "use the other fixture");
         await waitFor(() => expect(box.value).toBe("use the other fixture"));
         fireEvent.keyDown(box, { key: "Enter" });
 
@@ -2447,12 +2547,14 @@ describe("the coding-agent composer", () => {
     });
 
     it("sends a queued message after a turn that finished, even though the turn before it failed", async () => {
+        const user = userEvent.setup();
+
         mount({ ...session({ lastEndReason: "failed" }), "chat.streaming.getActiveStreamForThread": { streamId: "stream-1" } });
 
         const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
 
-        fireEvent.change(box, { target: { value: "after the finish" } });
-        fireEvent.click(screen.getByRole("button", { name: "Queue" }));
+        await user.type(box, "after the finish");
+        await user.click(screen.getByRole("button", { name: "Queue" }));
         await screen.findByText("after the finish");
         await endTurn("finished");
 
@@ -2461,12 +2563,14 @@ describe("the coding-agent composer", () => {
     });
 
     it("pauses the queue when the turn ends in failure, so the message waits for the person", async () => {
+        const user = userEvent.setup();
+
         mount({ ...session(), "chat.streaming.getActiveStreamForThread": { streamId: "stream-1" } });
 
         const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
 
-        fireEvent.change(box, { target: { value: "waits for the person" } });
-        fireEvent.click(screen.getByRole("button", { name: "Queue" }));
+        await user.type(box, "waits for the person");
+        await user.click(screen.getByRole("button", { name: "Queue" }));
         await screen.findByText("waits for the person");
         await endTurn("failed");
 
@@ -2500,23 +2604,27 @@ describe("the coding-agent composer", () => {
     });
 
     it("does not send a queued message while its editor is open, and sends it once the edit is cancelled", async () => {
+        const user = userEvent.setup();
+
         usePromptQueueStore.getState().enqueue("thread-1", { attachments: [], text: "being edited" });
         mount({ ...session(), "chat.streaming.getActiveStreamForThread": { streamId: "stream-1" } });
 
         const editButtons = await screen.findAllByRole("button", { name: EDIT_BUTTON });
 
-        fireEvent.click(editButtons[0] as HTMLElement);
+        await user.click(editButtons[0] as HTMLElement);
         await endTurn();
 
         expect(await screen.findByLabelText("Edit queued message")).toBeTruthy();
         expect(sendCalls()).toHaveLength(0);
 
-        fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+        await user.click(screen.getByRole("button", { name: "Cancel" }));
 
         await waitFor(() => expect(sendCalls()).toHaveLength(1));
     });
 
     it("interrupts the turn from the primary button when the setting is on, as Enter does", async () => {
+        const user = userEvent.setup();
+
         mount({
             ...session(),
             "auth.functions.getUserSettings": { hostFollowUpSteer: true },
@@ -2525,28 +2633,30 @@ describe("the coding-agent composer", () => {
 
         const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
 
-        fireEvent.change(box, { target: { value: "primary steer" } });
+        await user.type(box, "primary steer");
         await waitFor(() => expect(box.value).toBe("primary steer"));
-        fireEvent.click(await screen.findByRole("button", { name: "Interrupt and send" }));
+        await user.click(await screen.findByRole("button", { name: "Interrupt and send" }));
 
         await waitFor(() => expect(harness.calls).toContainEqual(["acp.remote.cancelHostTurn", { streamId: "stream-1", threadId: "thread-1" }]));
         expect(sendCalls()).toHaveLength(0);
     });
 
     it("sends a queued retry of a lost direct send under the same request id, so the backend starts no second turn", async () => {
+        const user = userEvent.setup();
+
         harness.sendResults = [{ error: "unreachable", ok: false }];
         mount(session());
 
         const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
 
-        fireEvent.change(box, { target: { value: "lost draft" } });
-        fireEvent.click(screen.getByRole("button", { name: "Send" }));
+        await user.type(box, "lost draft");
+        await user.click(screen.getByRole("button", { name: "Send" }));
         await waitFor(() => expect(sendCalls()).toHaveLength(1));
 
         // The turn is now running; the draft is still in the box, so Queue is a retry of the same message.
         harness.data = { ...harness.data, "chat.streaming.getActiveStreamForThread": { streamId: "stream-1" } };
         await harness.client?.invalidateQueries();
-        fireEvent.click(await screen.findByRole("button", { name: "Queue" }));
+        await user.click(await screen.findByRole("button", { name: "Queue" }));
         await screen.findByText("lost draft");
         await endTurn();
 
@@ -2557,12 +2667,14 @@ describe("the coding-agent composer", () => {
     });
 
     it("moves focus into the editor when an edit opens", async () => {
+        const user = userEvent.setup();
+
         usePromptQueueStore.getState().enqueue("thread-1", { attachments: [], text: "focus me" });
         mount({ ...session(), "chat.streaming.getActiveStreamForThread": { streamId: "stream-1" } });
 
         const editButtons = await screen.findAllByRole("button", { name: EDIT_BUTTON });
 
-        fireEvent.click(editButtons[0] as HTMLElement);
+        await user.click(editButtons[0] as HTMLElement);
 
         // No Testing Library query exposes the focused element, so the focus is read from the document.
         // eslint-disable-next-line testing-library/no-node-access
@@ -2686,6 +2798,8 @@ describe("the coding-agent composer", () => {
     });
 
     it("clears the refusal reason once the refused head is edited to a new text", async () => {
+        const user = userEvent.setup();
+
         harness.sendResults = [{ error: "unreachable", ok: false }];
         usePromptQueueStore.getState().enqueue("thread-1", { attachments: [], text: "old text" });
         mount(session());
@@ -2693,9 +2807,10 @@ describe("the coding-agent composer", () => {
         expect(await screen.findByRole("alert")).toBeTruthy();
         const editButtons = await screen.findAllByRole("button", { name: EDIT_BUTTON });
 
-        fireEvent.click(editButtons[0] as HTMLElement);
-        fireEvent.change(screen.getByLabelText("Edit queued message"), { target: { value: "new text" } });
-        fireEvent.click(screen.getByRole("button", { name: "Save" }));
+        await user.click(editButtons[0] as HTMLElement);
+        await user.clear(screen.getByLabelText("Edit queued message"));
+        await user.type(screen.getByLabelText("Edit queued message"), "new text");
+        await user.click(screen.getByRole("button", { name: "Save" }));
 
         await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
     });
@@ -2710,23 +2825,27 @@ describe("the coding-agent composer", () => {
     });
 
     it("keeps the refusal reason when a later message is removed, since the head is still refused", async () => {
+        const user = userEvent.setup();
+
         harness.sendResults = [{ error: "unreachable", ok: false }];
         usePromptQueueStore.getState().enqueue("thread-1", { attachments: [], text: "refused head" });
         usePromptQueueStore.getState().enqueue("thread-1", { attachments: [], text: "later one" });
         mount(session());
 
         expect(await screen.findByRole("alert")).toBeTruthy();
-        fireEvent.click(screen.getByRole("button", { name: "Remove queued message 2" }));
+        await user.click(screen.getByRole("button", { name: "Remove queued message 2" }));
 
         expect(screen.getByRole("alert").textContent).toBe("Could not reach the server. Try again.");
     });
 
     it("queues a message sent while the session is starting, rather than sending it into the startup", async () => {
+        const user = userEvent.setup();
+
         mount(session({ status: "starting" }));
 
         const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
 
-        fireEvent.change(box, { target: { value: "during startup" } });
+        await user.type(box, "during startup");
         // A keystroke reaches a focused field: focus the box first, as the person's Enter would find it.
         box.focus();
         fireEvent.keyDown(box, { key: "Enter" });
@@ -2736,15 +2855,17 @@ describe("the coding-agent composer", () => {
     });
 
     it("keeps a queue that was paused before an interrupt paused after the interrupt stops the reply", async () => {
+        const user = userEvent.setup();
+
         usePromptQueueStore.getState().enqueue("thread-1", { attachments: [], text: "held behind" });
         mount({ ...session(), "chat.streaming.getActiveStreamForThread": { streamId: "stream-1" } });
 
         // Stop pauses the queue; the interrupting message then goes first, and the held one waits behind it.
-        fireEvent.click(await screen.findByRole("button", { name: "Stop" }));
+        await user.click(await screen.findByRole("button", { name: "Stop" }));
         const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
 
-        fireEvent.change(box, { target: { value: "interrupting" } });
-        fireEvent.click(screen.getByRole("button", { name: "Interrupt and send" }));
+        await user.type(box, "interrupting");
+        await user.click(screen.getByRole("button", { name: "Interrupt and send" }));
         await waitFor(() => expect(harness.calls).toContainEqual(["acp.remote.cancelHostTurn", { streamId: "stream-1", threadId: "thread-1" }]));
         await endTurn();
 
@@ -2755,19 +2876,21 @@ describe("the coding-agent composer", () => {
     });
 
     it("sends an interrupting text under a new id, so a stopped lost-answer send cannot turn its resend into a duplicate", async () => {
+        const user = userEvent.setup();
+
         harness.sendResults = [{ error: "unreachable", ok: false }];
         mount(session());
 
         const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
 
-        fireEvent.change(box, { target: { value: "already sent" } });
-        fireEvent.click(screen.getByRole("button", { name: "Send" }));
+        await user.type(box, "already sent");
+        await user.click(screen.getByRole("button", { name: "Send" }));
         await waitFor(() => expect(sendCalls()).toHaveLength(1));
 
         // The turn is running and the draft is still in the box, so Interrupt and send sends the same text again.
         harness.data = { ...harness.data, "chat.streaming.getActiveStreamForThread": { streamId: "stream-1" } };
         await harness.client?.invalidateQueries();
-        fireEvent.click(await screen.findByRole("button", { name: "Interrupt and send" }));
+        await user.click(await screen.findByRole("button", { name: "Interrupt and send" }));
 
         await endTurn();
         await waitFor(() => expect(sendCalls()).toHaveLength(2));
@@ -2851,6 +2974,8 @@ describe("the coding-agent composer", () => {
     });
 
     it("keeps an interrupting message held, with the reason, when the stop ended the stream but did not reach the computer", async () => {
+        const user = userEvent.setup();
+
         harness.data = {
             ...session(),
             "acp.remote.cancelHostTurn:result": { cancelled: true, delivered: false },
@@ -2860,8 +2985,8 @@ describe("the coding-agent composer", () => {
 
         const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
 
-        fireEvent.change(box, { target: { value: "interrupting" } });
-        fireEvent.click(screen.getByRole("button", { name: "Interrupt and send" }));
+        await user.type(box, "interrupting");
+        await user.click(screen.getByRole("button", { name: "Interrupt and send" }));
 
         expect(
             await screen.findByText(
@@ -2873,6 +2998,8 @@ describe("the coding-agent composer", () => {
     });
 
     it("interrupts the live host turn the session reports, even beside another live stream", async () => {
+        const user = userEvent.setup();
+
         mount({
             ...session({ liveStreamId: "host-stream-2" }),
             "chat.streaming.getActiveStreamForThread": { streamId: "stream-1" },
@@ -2880,24 +3007,26 @@ describe("the coding-agent composer", () => {
 
         const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
 
-        fireEvent.change(box, { target: { value: "steer the host turn" } });
-        fireEvent.click(screen.getByRole("button", { name: "Interrupt and send" }));
+        await user.type(box, "steer the host turn");
+        await user.click(screen.getByRole("button", { name: "Interrupt and send" }));
 
         await waitFor(() => expect(harness.calls).toContainEqual(["acp.remote.cancelHostTurn", { streamId: "host-stream-2", threadId: "thread-1" }]));
     });
 
     it("pauses the queue for a turn that started and failed between observations, without waiting out the send hold", async () => {
+        const user = userEvent.setup();
+
         mount(session({ lastEndReason: "finished", lastEndStreamId: "stream-0" }));
 
         const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
 
         // The first message is sent: its hold stays until the composer sees its turn start or end.
-        fireEvent.change(box, { target: { value: "first" } });
-        fireEvent.click(screen.getByRole("button", { name: "Send" }));
+        await user.type(box, "first");
+        await user.click(screen.getByRole("button", { name: "Send" }));
         await waitFor(() => expect(sendCalls()).toHaveLength(1));
 
-        fireEvent.change(box, { target: { value: "second" } });
-        fireEvent.click(screen.getByRole("button", { name: "Queue" }));
+        await user.type(box, "second");
+        await user.click(screen.getByRole("button", { name: "Queue" }));
 
         // The turn started and failed without the composer ever seeing it running: only the end stream changed.
         harness.data = {
@@ -2913,7 +3042,7 @@ describe("the coding-agent composer", () => {
         };
         await harness.client?.invalidateQueries();
 
-        fireEvent.click(await screen.findByRole("button", { name: "Send next" }, { timeout: 1000 }));
+        await user.click(await screen.findByRole("button", { name: "Send next" }, { timeout: 1000 }));
 
         // The hold ended with the observed end, so Send next goes out at once rather than after the five-second hold.
         await waitFor(() => expect(sendCalls()).toHaveLength(2), { timeout: 1000 });
@@ -3071,6 +3200,8 @@ describe("the coding-agent composer", () => {
     });
 
     it("says why the queue waits when a read of the chat fails, and sends once a retry reads it", async () => {
+        const user = userEvent.setup();
+
         harness.fail = ["acp.functions.getHostSession"];
         mount(session());
 
@@ -3081,19 +3212,22 @@ describe("the coding-agent composer", () => {
         expect(sendCalls()).toHaveLength(0);
 
         harness.fail = [];
-        fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+        await user.click(screen.getByRole("button", { name: "Retry" }));
 
         await waitFor(() => expect(sendCalls()).toHaveLength(1));
         expect(sendCalls()[0]).toEqual(["send", { requestId: expect.any(String), text: "queued while unread", threadId: "thread-1" }]);
     });
 
     it("keeps a queued message when its edit is only hidden characters", async () => {
+        const user = userEvent.setup();
+
         mount({ ...session(), "chat.streaming.getActiveStreamForThread": { streamId: "stream-1" } });
 
         await screen.findByLabelText("Message to the coding agent");
         usePromptQueueStore.getState().enqueue("thread-1", { attachments: [], text: "keep me" });
-        fireEvent.click(await screen.findByRole("button", { name: EDIT_BUTTON }));
-        fireEvent.change(screen.getByLabelText("Edit queued message"), { target: { value: "​" } });
+        await user.click(await screen.findByRole("button", { name: EDIT_BUTTON }));
+        await user.clear(screen.getByLabelText("Edit queued message"));
+        await user.type(screen.getByLabelText("Edit queued message"), "​");
 
         // Save is disabled for text that is only hidden characters, which is what the person sees; the queue keeps its text.
         expect((screen.getByRole("button", { name: "Save" }) as HTMLButtonElement).disabled).toBe(true);
@@ -3104,6 +3238,8 @@ describe("the coding-agent composer", () => {
     });
 
     it("sends the next queued message at once when the turn ended while the send's answer was in flight", async () => {
+        const user = userEvent.setup();
+
         const { promise, release } = gate();
 
         harness.sendGate = promise;
@@ -3111,8 +3247,8 @@ describe("the coding-agent composer", () => {
 
         const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
 
-        fireEvent.change(box, { target: { value: "first" } });
-        fireEvent.click(screen.getByRole("button", { name: "Send" }));
+        await user.type(box, "first");
+        await user.click(screen.getByRole("button", { name: "Send" }));
         await waitFor(() => expect(sendCalls()).toHaveLength(1));
 
         // The turn starts and ends while the answer is still in flight, and a message is queued behind it.
@@ -3158,6 +3294,8 @@ describe("the coding-agent composer", () => {
     });
 
     it("does not pause the messages behind an interrupt when its own stop ends the turn together with the new stream id", async () => {
+        const user = userEvent.setup();
+
         mount({
             ...session(),
             "auth.functions.getUserSettings": { hostFollowUpSteer: true },
@@ -3166,12 +3304,12 @@ describe("the coding-agent composer", () => {
 
         const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
 
-        fireEvent.change(box, { target: { value: "interrupting" } });
-        fireEvent.click(screen.getByRole("button", { name: "Interrupt and send" }));
+        await user.type(box, "interrupting");
+        await user.click(screen.getByRole("button", { name: "Interrupt and send" }));
         await waitFor(() => expect(harness.calls.some(([name]) => name === "acp.remote.cancelHostTurn")).toBe(true));
 
-        fireEvent.change(box, { target: { value: "behind" } });
-        fireEvent.click(screen.getByRole("button", { name: "Queue" }));
+        await user.type(box, "behind");
+        await user.click(screen.getByRole("button", { name: "Queue" }));
 
         // The stream clears and the session reports this composer's own stop, with its new end stream, in one update.
         harness.data = {
@@ -3199,6 +3337,8 @@ describe("the coding-agent composer", () => {
     });
 
     it("does not send the interrupting text when the turn's end arrives before the stop's answer, and holds it when the stop did not reach the computer", async () => {
+        const user = userEvent.setup();
+
         const answer = gate();
 
         harness.cancelGate = answer.promise;
@@ -3210,8 +3350,8 @@ describe("the coding-agent composer", () => {
 
         const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
 
-        fireEvent.change(box, { target: { value: "interrupting" } });
-        fireEvent.click(screen.getByRole("button", { name: "Interrupt and send" }));
+        await user.type(box, "interrupting");
+        await user.click(screen.getByRole("button", { name: "Interrupt and send" }));
         await waitFor(() => expect(harness.calls.some(([name]) => name === "acp.remote.cancelHostTurn")).toBe(true));
 
         // The stopped stream's end is pushed before the stop's own answer.
@@ -3229,13 +3369,15 @@ describe("the coding-agent composer", () => {
     });
 
     it("pauses the queue for a later turn stopped from elsewhere, after its own interrupt's text went out", async () => {
+        const user = userEvent.setup();
+
         mount({ ...session(), "chat.streaming.getActiveStreamForThread": { streamId: "stream-1" } });
 
         const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
 
         usePromptQueueStore.getState().enqueue("thread-1", { attachments: [], text: "behind" });
-        fireEvent.change(box, { target: { value: "interrupting" } });
-        fireEvent.click(screen.getByRole("button", { name: "Interrupt and send" }));
+        await user.type(box, "interrupting");
+        await user.click(screen.getByRole("button", { name: "Interrupt and send" }));
         await waitFor(() => expect(harness.calls.some(([name]) => name === "acp.remote.cancelHostTurn")).toBe(true));
 
         // The interrupting text's turn starts and is stopped from another tab before this composer sees it run: the next read
@@ -3287,16 +3429,18 @@ describe("the coding-agent composer", () => {
     });
 
     it("holds an interrupting message that a Stop follows, even after the interrupt's stop succeeded", async () => {
+        const user = userEvent.setup();
+
         mount({ ...session(), "chat.streaming.getActiveStreamForThread": { streamId: "stream-1" } });
 
         const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
 
-        fireEvent.change(box, { target: { value: "interrupting" } });
-        fireEvent.click(screen.getByRole("button", { name: "Interrupt and send" }));
+        await user.type(box, "interrupting");
+        await user.click(screen.getByRole("button", { name: "Interrupt and send" }));
         await waitFor(() => expect(harness.calls).toContainEqual(["acp.remote.cancelHostTurn", { streamId: "stream-1", threadId: "thread-1" }]));
 
         // Stop is pressed before the interrupting message goes out: it stays held.
-        fireEvent.click(screen.getByRole("button", { name: "Stop" }));
+        await user.click(screen.getByRole("button", { name: "Stop" }));
         await endTurn();
 
         await screen.findByRole("button", { name: "Send next" });
@@ -3304,13 +3448,15 @@ describe("the coding-agent composer", () => {
     });
 
     it("keeps a failed draft's send id through a queued message that drains successfully, so the draft's retry is the same message", async () => {
+        const user = userEvent.setup();
+
         harness.sendResults = [{ error: "unreachable", ok: false }, { ok: true }];
         mount(session());
 
         const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
 
-        fireEvent.change(box, { target: { value: "draft" } });
-        fireEvent.click(screen.getByRole("button", { name: "Send" }));
+        await user.type(box, "draft");
+        await user.click(screen.getByRole("button", { name: "Send" }));
         await waitFor(() => expect(sendCalls()).toHaveLength(1));
         const failedId = (sendCalls()[0]?.[1] as { requestId: string }).requestId;
 
@@ -3319,12 +3465,14 @@ describe("the coding-agent composer", () => {
         await waitFor(() => expect(sendCalls()).toHaveLength(2));
 
         // The draft is retried now: it is queued under the id of the send that failed.
-        fireEvent.click(screen.getByRole("button", { name: SEND_OR_QUEUE }));
+        await user.click(screen.getByRole("button", { name: SEND_OR_QUEUE }));
 
         expect(usePromptQueueStore.getState().queues["thread-1"]?.items.find((item) => item.text === "draft")?.id).toBe(failedId);
     });
 
     it("says what Send waits for while the interrupt setting is still loading during a turn", async () => {
+        const user = userEvent.setup();
+
         const { promise, release } = gate();
 
         harness.gate = promise;
@@ -3333,7 +3481,7 @@ describe("the coding-agent composer", () => {
 
         const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
 
-        fireEvent.change(box, { target: { value: "after this" } });
+        await user.type(box, "after this");
 
         expect(await screen.findByText("Checking whether a message sent now interrupts the reply or waits behind it.")).toBeTruthy();
         release();
@@ -3372,13 +3520,15 @@ describe("the coding-agent composer", () => {
     });
 
     it("keeps a paste refusal when Continue succeeds, since the draft it refused is still in the box", async () => {
+        const user = userEvent.setup();
+
         mount(session({ lastEndReason: "interrupted" }));
 
         const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
 
-        fireEvent.change(box, { target: { value: "a valid draft" } });
+        await user.type(box, "a valid draft");
         fireEvent.change(box, { target: { value: "x".repeat(120_001) } });
-        fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+        await user.click(screen.getByRole("button", { name: "Continue" }));
 
         await waitFor(() => expect(harness.calls).toHaveLength(1));
         await waitFor(() => expect(screen.getAllByRole("status").map((element) => element.id)).toContain("host-composer-limit"));
@@ -3387,12 +3537,14 @@ describe("the coding-agent composer", () => {
     });
 
     it("keeps an unsent draft that matches the Continue prompt when Continue succeeds", async () => {
+        const user = userEvent.setup();
+
         mount(session({ lastEndReason: "interrupted" }));
 
         const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
 
-        fireEvent.change(box, { target: { value: "Continue where you left off." } });
-        fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+        await user.type(box, "Continue where you left off.");
+        await user.click(screen.getByRole("button", { name: "Continue" }));
 
         await waitFor(() => expect(harness.calls).toHaveLength(1));
         // One turn of the event loop lets the mocked send finish before the box is read.
@@ -3521,12 +3673,14 @@ describe("a permission request from the agent", () => {
     });
 
     it("declines with a decline that names no option when the agent offered no way to say no", async () => {
+        const user = userEvent.setup();
+
         mount({
             ...withRequest(),
             "acp.remote.getHostPendingPermissions": [{ options: [OPTIONS[0]], requestId: "r1", tainted: true, tool: "Run tests" }],
         });
 
-        fireEvent.click(await screen.findByRole("button", { name: "Decline" }));
+        await user.click(await screen.findByRole("button", { name: "Decline" }));
 
         await waitFor(() =>
             expect(harness.calls).toContainEqual(["acp.remote.answerHostPermission", { decline: true, requestId: "r1", threadId: "thread-1" }]),
@@ -3534,6 +3688,8 @@ describe("a permission request from the agent", () => {
     });
 
     it("shows a terminal command with its folder, and offers allow once and decline for it", async () => {
+        const user = userEvent.setup();
+
         mount({
             ...withRequest(),
             "acp.remote.getHostPendingPermissions": [
@@ -3553,7 +3709,7 @@ describe("a permission request from the agent", () => {
         expect(await screen.findByText("Run a command in a terminal")).toBeTruthy();
         expect(screen.getByText("npm test")).toBeTruthy();
         expect(screen.getByText("In neore")).toBeTruthy();
-        fireEvent.click(screen.getByRole("button", { name: "Allow once" }));
+        await user.click(screen.getByRole("button", { name: "Allow once" }));
 
         await waitFor(() =>
             expect(harness.calls).toContainEqual(["acp.remote.answerHostPermission", { optionId: "allow", requestId: "r1", threadId: "thread-1" }]),
@@ -3572,9 +3728,11 @@ describe("a permission request from the agent", () => {
     });
 
     it("answers with the agent's own option id for that request", async () => {
+        const user = userEvent.setup();
+
         mount(withRequest());
 
-        fireEvent.click(await screen.findByRole("button", { name: "Allow once" }));
+        await user.click(await screen.findByRole("button", { name: "Allow once" }));
 
         await waitFor(() =>
             expect(harness.calls).toContainEqual(["acp.remote.answerHostPermission", { optionId: "r1-allow", requestId: "r1", threadId: "thread-1" }]),
@@ -3582,9 +3740,11 @@ describe("a permission request from the agent", () => {
     });
 
     it("declines with the agent's reject option", async () => {
+        const user = userEvent.setup();
+
         mount(withRequest());
 
-        fireEvent.click(await screen.findByRole("button", { name: "Decline" }));
+        await user.click(await screen.findByRole("button", { name: "Decline" }));
 
         await waitFor(() =>
             expect(harness.calls).toContainEqual(["acp.remote.answerHostPermission", { optionId: "r1-reject", requestId: "r1", threadId: "thread-1" }]),
@@ -3741,24 +3901,28 @@ describe("the agent's slash commands", () => {
     });
 
     it("inserts a command picked with the mouse or a tap, which keeps the textarea focused", async () => {
+        const user = userEvent.setup();
+
         mount(withCommands());
 
         const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
 
         typeInto(box, "/re");
-        fireEvent.click(screen.getAllByRole("option")[1]!);
+        await user.click(screen.getAllByRole("option")[1]!);
 
         await waitFor(() => expect(box.value).toBe("/resume "));
         expect(harness.calls).toEqual([]);
     });
 
     it("inserts a command on a click alone, as assistive technology sends it, with no mouse-down before it", async () => {
+        const user = userEvent.setup();
+
         mount(withCommands());
 
         const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
 
         typeInto(box, "/re");
-        fireEvent.click(screen.getAllByRole("option")[1]!);
+        await user.click(screen.getAllByRole("option")[1]!);
 
         await waitFor(() => expect(box.value).toBe("/resume "));
         expect(harness.calls).toEqual([]);
@@ -3819,6 +3983,8 @@ describe("the agent's slash commands", () => {
     });
 
     it("follows the end of a forward selection, where the caret sits, not its start", async () => {
+        const user = userEvent.setup();
+
         mount(withCommands());
 
         const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
@@ -3829,7 +3995,7 @@ describe("the agent's slash commands", () => {
         fireEvent.keyUp(box);
 
         expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual([expect.stringContaining("/resume")]);
-        fireEvent.click(screen.getAllByRole("option")[0]!);
+        await user.click(screen.getAllByRole("option")[0]!);
 
         await waitFor(() => expect(box.value).toBe("/re and /resume "));
     });
@@ -3846,6 +4012,8 @@ describe("the agent's slash commands", () => {
     });
 
     it("refuses a pick that would make the draft too long to send, and keeps the draft", async () => {
+        const user = userEvent.setup();
+
         mount(withCommands());
 
         const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
@@ -3853,7 +4021,7 @@ describe("the agent's slash commands", () => {
         const draft = `${"x".repeat(30_000 - 4)} /re`; // 30,000 is the send limit the mock above sets.
 
         typeInto(box, draft);
-        fireEvent.click(screen.getAllByRole("option")[1]!);
+        await user.click(screen.getAllByRole("option")[1]!);
 
         expect(box.value).toBe(draft);
         expect(harness.calls).toEqual([]);
@@ -3883,6 +4051,8 @@ describe("the agent's slash commands", () => {
     });
 
     it("places the caret after a command that is already typed, when picking it changes no text", async () => {
+        const user = userEvent.setup();
+
         mount(withCommands());
 
         const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
@@ -3890,7 +4060,7 @@ describe("the agent's slash commands", () => {
         typeInto(box, "/review and");
         box.setSelectionRange(3, 3);
         fireEvent.keyUp(box);
-        fireEvent.click(screen.getAllByRole("option")[0]!);
+        await user.click(screen.getAllByRole("option")[0]!);
 
         await waitFor(() => expect(box.selectionStart).toBe(8));
         expect(box.value).toBe("/review and");
@@ -4008,6 +4178,8 @@ describe("/fork in the coding-agent composer", () => {
     });
 
     it("forks only once the confirmation is accepted, then takes the command from the draft", async () => {
+        const user = userEvent.setup();
+
         mount({ ...forkable(), forkResult: { started: true, threadId: "fork-1" } });
 
         const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
@@ -4015,7 +4187,7 @@ describe("/fork in the coding-agent composer", () => {
         submitTyped(box, "/fork");
         await screen.findByText(FORK_DIALOG);
 
-        fireEvent.click(screen.getAllByRole("button", { name: "Fork here" }).at(-1)!);
+        await user.click(screen.getAllByRole("button", { name: "Fork here" }).at(-1)!);
 
         await waitFor(() => expect(box.value).toBe(""));
         expect(harness.calls.filter(([name]) => name === "fork")).toEqual([["fork", expect.objectContaining({ threadId: "thread-1" })]]);
@@ -4023,6 +4195,8 @@ describe("/fork in the coding-agent composer", () => {
     });
 
     it("keeps the draft when the server refuses the fork", async () => {
+        const user = userEvent.setup();
+
         mount({
             ...forkable(),
             forkError: Object.assign(new Error("This chat is still replying. Fork it once the reply has finished."), { code: "CONFLICT" }),
@@ -4032,7 +4206,7 @@ describe("/fork in the coding-agent composer", () => {
 
         submitTyped(box, "/fork");
         await screen.findByText(FORK_DIALOG);
-        fireEvent.click(screen.getAllByRole("button", { name: "Fork here" }).at(-1)!);
+        await user.click(screen.getAllByRole("button", { name: "Fork here" }).at(-1)!);
 
         await waitFor(() => expect(vi.mocked(toast.error)).toHaveBeenCalledWith("This chat is still replying. Fork it once the reply has finished."));
         expect(box.value).toBe("/fork");
@@ -4069,13 +4243,15 @@ describe("/fork in the coding-agent composer", () => {
     });
 
     it("is not queued or used to stop the reply by the Interrupt and send button: it says to wait, and the draft stays", async () => {
+        const user = userEvent.setup();
+
         mount({ ...forkable(), "chat.streaming.getActiveStreamForThread": { streamId: "stream-1" } });
 
         const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
 
         typeInto(box, "/fork");
         fireEvent.keyDown(box, { key: "Escape" });
-        fireEvent.click(await screen.findByRole("button", { name: "Interrupt and send" }));
+        await user.click(await screen.findByRole("button", { name: "Interrupt and send" }));
 
         await waitFor(() => expect(toast.info).toHaveBeenCalledWith("Wait for the reply to finish, then try again."));
         expect(box.value).toBe("/fork");
@@ -4747,14 +4923,16 @@ describe("quotes in the coding-agent composer", () => {
     });
 
     it("sends the quote as `>` lines ahead of the typed text, and clears the chip and the box once it is sent", async () => {
+        const user = userEvent.setup();
+
         mount(session());
 
         const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
 
         quote("The first line\nthe second line");
         await screen.findByRole("list", QUOTES);
-        fireEvent.change(box, { target: { value: "why is this slow?" } });
-        fireEvent.click(screen.getByRole("button", { name: "Send" }));
+        await user.type(box, "why is this slow?");
+        await user.click(screen.getByRole("button", { name: "Send" }));
 
         await waitFor(() => expect(harness.calls).toHaveLength(1));
         expect(harness.calls[0]).toEqual([
@@ -4766,6 +4944,8 @@ describe("quotes in the coding-agent composer", () => {
     });
 
     it("does not send a quote twice when text is typed while its send is in flight", async () => {
+        const user = userEvent.setup();
+
         const hold = gate();
 
         harness.sendGate = hold.promise;
@@ -4775,16 +4955,16 @@ describe("quotes in the coding-agent composer", () => {
 
         quote("Sent once");
         await screen.findByRole("list", QUOTES);
-        fireEvent.click(screen.getByRole("button", { name: "Send" }));
+        await user.click(screen.getByRole("button", { name: "Send" }));
         await waitFor(() => expect(harness.calls).toHaveLength(1));
-        fireEvent.change(box, { target: { value: "typed meanwhile" } });
+        await user.type(box, "typed meanwhile");
         hold.release();
 
         await waitFor(() => expect(screen.queryByRole("list", QUOTES)).toBeNull());
         expect(box.value).toBe("typed meanwhile");
 
         await waitFor(() => expect((screen.getByRole("button", { name: NAME_0 }) as HTMLButtonElement).disabled).toBe(false));
-        fireEvent.click(screen.getByRole("button", { name: NAME_0 }));
+        await user.click(screen.getByRole("button", { name: NAME_0 }));
 
         // Queued or sent, the second message holds the typed text and no quote.
         await waitFor(() => {
@@ -4796,6 +4976,8 @@ describe("quotes in the coding-agent composer", () => {
     });
 
     it("sends a quote with nothing typed", async () => {
+        const user = userEvent.setup();
+
         mount(session());
         await screen.findByLabelText("Message to the coding agent");
 
@@ -4805,7 +4987,7 @@ describe("quotes in the coding-agent composer", () => {
         const send = screen.getByRole("button", { name: "Send" }) as HTMLButtonElement;
 
         expect(send.disabled).toBe(false);
-        fireEvent.click(send);
+        await user.click(send);
 
         await waitFor(() => expect(harness.calls).toHaveLength(1));
         expect((harness.calls[0]?.[1] as { text: string }).text).toBe("> Explain this");
@@ -4813,6 +4995,8 @@ describe("quotes in the coding-agent composer", () => {
     });
 
     it("keeps the chip and the text when the send is refused, and sends the same prompt again under the same id", async () => {
+        const user = userEvent.setup();
+
         harness.sendResults = [{ error: "unreachable", ok: false }];
         mount(session());
 
@@ -4820,15 +5004,15 @@ describe("quotes in the coding-agent composer", () => {
 
         quote("Kept");
         await screen.findByRole("list", QUOTES);
-        fireEvent.change(box, { target: { value: "ask" } });
-        fireEvent.click(screen.getByRole("button", { name: "Send" }));
+        await user.type(box, "ask");
+        await user.click(screen.getByRole("button", { name: "Send" }));
         await waitFor(() => expect(harness.calls).toHaveLength(1));
         await waitFor(() => expect((screen.getByRole("button", { name: NAME_0 }) as HTMLButtonElement).disabled).toBe(false));
 
         expect(screen.getByRole("list", QUOTES)).toBeTruthy();
         expect(box.value).toBe("ask");
 
-        fireEvent.click(screen.getByRole("button", { name: NAME_0 }));
+        await user.click(screen.getByRole("button", { name: NAME_0 }));
         await waitFor(() => expect(harness.calls).toHaveLength(2));
 
         const [first, second] = harness.calls.map(([, input]) => input as { requestId: string; text: string });
@@ -4838,12 +5022,14 @@ describe("quotes in the coding-agent composer", () => {
     });
 
     it("takes a chip out, and returns focus to the box", async () => {
+        const user = userEvent.setup();
+
         mount(session());
 
         const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
 
         quote("Drop me");
-        fireEvent.click(await screen.findByRole("button", { name: "Remove quote" }));
+        await user.click(await screen.findByRole("button", { name: "Remove quote" }));
 
         await waitFor(() => expect(screen.queryByRole("list", QUOTES)).toBeNull());
         // eslint-disable-next-line testing-library/no-node-access -- focus placement is what this asserts
@@ -4863,6 +5049,8 @@ describe("quotes in the coding-agent composer", () => {
     });
 
     it("jumps to the message a quote came from, and offers no jump for one without a message", async () => {
+        const user = userEvent.setup();
+
         const jumps: string[] = [];
         const unsubscribe = scrollToMessageChannel.consume(({ messageId }) => {
             jumps.push(messageId);
@@ -4873,7 +5061,7 @@ describe("quotes in the coding-agent composer", () => {
             await screen.findByLabelText("Message to the coding agent");
 
             quote("From a reply", "msg-7");
-            fireEvent.click(await screen.findByRole("button", { name: "Go to reply" }));
+            await user.click(await screen.findByRole("button", { name: "Go to reply" }));
 
             expect(jumps).toEqual(["msg-7"]);
         } finally {
@@ -4908,14 +5096,16 @@ describe("quotes in the coding-agent composer", () => {
     });
 
     it("queues the quote with the text while a turn runs, and clears the chip", async () => {
+        const user = userEvent.setup();
+
         mount({ ...session(), "chat.streaming.getActiveStreamForThread": { streamId: "stream-1" } });
 
         const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
 
         quote("Queued quote");
         await screen.findByRole("list", QUOTES);
-        fireEvent.change(box, { target: { value: "then this" } });
-        fireEvent.click(screen.getByRole("button", { name: "Queue" }));
+        await user.type(box, "then this");
+        await user.click(screen.getByRole("button", { name: "Queue" }));
 
         await waitFor(() => expect(screen.queryByRole("list", QUOTES)).toBeNull());
         expect(usePromptQueueStore.getState().queues["thread-1"]?.items.map((item) => item.text)).toEqual(["> Queued quote\n\nthen this"]);
@@ -5023,6 +5213,8 @@ describe("quotes of a file's lines in the coding-agent composer", () => {
     };
 
     it("shows the lines as a chip that names the file and the lines, and sends them behind a line that says where they are from", async () => {
+        const user = userEvent.setup();
+
         mount(session());
 
         const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
@@ -5034,8 +5226,8 @@ describe("quotes of a file's lines in the coding-agent composer", () => {
         expect(within(chips).getByText("src/a.ts:2-3")).toBeTruthy();
         expect(box.value).toBe("");
 
-        fireEvent.change(box, { target: { value: "why two?" } });
-        fireEvent.click(screen.getByRole("button", { name: "Send" }));
+        await user.type(box, "why two?");
+        await user.click(screen.getByRole("button", { name: "Send" }));
 
         await waitFor(() => expect(harness.calls).toHaveLength(1));
         expect((harness.calls[0]?.[1] as { text: string }).text).toBe(
@@ -5055,6 +5247,8 @@ describe("quotes of a file's lines in the coding-agent composer", () => {
     });
 
     it("opens the file in the viewer from the chip's Show file, and offers no jump to a reply", async () => {
+        const user = userEvent.setup();
+
         const { useChatUIStore } = await import("@/features/chat/core/stores/chat-ui-store");
 
         useChatUIStore.getState().closeCanvas();
@@ -5063,24 +5257,26 @@ describe("quotes of a file's lines in the coding-agent composer", () => {
         quoteFile();
 
         expect(screen.queryByRole("button", { name: "Go to reply" })).toBeNull();
-        fireEvent.click(await screen.findByRole("button", { name: "Show file" }));
+        await user.click(await screen.findByRole("button", { name: "Show file" }));
 
         expect(useChatUIStore.getState().previewFile).toMatchObject({ rel: "src/a.ts", threadId: "thread-1" });
         useChatUIStore.getState().closeCanvas();
     });
 
     it("keeps a queued prompt that quotes lines of a file out of analytics capture, and leaves a plain queued one as it was", async () => {
+        const user = userEvent.setup();
+
         mount({ ...session(), "chat.streaming.getActiveStreamForThread": { streamId: "stream-1" } });
 
         const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
 
         quoteFile();
         await screen.findByRole("list", QUOTES);
-        fireEvent.change(box, { target: { value: "why two?" } });
-        fireEvent.click(screen.getByRole("button", { name: "Queue" }));
+        await user.type(box, "why two?");
+        await user.click(screen.getByRole("button", { name: "Queue" }));
         await waitFor(() => expect(screen.queryByRole("list", QUOTES)).toBeNull());
-        fireEvent.change(box, { target: { value: "a plain follow-up" } });
-        fireEvent.click(screen.getByRole("button", { name: "Queue" }));
+        await user.type(box, "a plain follow-up");
+        await user.click(screen.getByRole("button", { name: "Queue" }));
 
         const rows = await waitFor(() => {
             const queued = within(screen.getByRole("region", { name: "Queued messages" })).getAllByRole("listitem");
@@ -5095,6 +5291,8 @@ describe("quotes of a file's lines in the coding-agent composer", () => {
     });
 
     it("keeps a selection taken from a prompt that quoted a file known as such once queued: its row is masked and nothing is stored", async () => {
+        const user = userEvent.setup();
+
         mount({ ...session(), "chat.streaming.getActiveStreamForThread": { streamId: "stream-1" } });
 
         const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
@@ -5103,8 +5301,8 @@ describe("quotes of a file's lines in the coding-agent composer", () => {
             requestComposerRestore({ append: true, files: [], quote: { fileText: true, messageId: "m1", text: "const hiddenTotal = 1;" }, text: "" });
         });
         await screen.findByRole("list", QUOTES);
-        fireEvent.change(box, { target: { value: "why one?" } });
-        fireEvent.click(screen.getByRole("button", { name: "Queue" }));
+        await user.type(box, "why one?");
+        await user.click(screen.getByRole("button", { name: "Queue" }));
 
         const [row] = await waitFor(() => {
             const queued = within(screen.getByRole("region", { name: "Queued messages" })).getAllByRole("listitem");
@@ -5120,6 +5318,8 @@ describe("quotes of a file's lines in the coding-agent composer", () => {
     });
 
     it("sends a selection taken from a prompt that quoted a file under the line that says what the lines are", async () => {
+        const user = userEvent.setup();
+
         mount(session());
 
         const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
@@ -5128,8 +5328,8 @@ describe("quotes of a file's lines in the coding-agent composer", () => {
             requestComposerRestore({ append: true, files: [], quote: { fileText: true, messageId: "m1", text: "const hiddenTotal = 1;" }, text: "" });
         });
         await screen.findByRole("list", QUOTES);
-        fireEvent.change(box, { target: { value: "why one?" } });
-        fireEvent.click(screen.getByRole("button", { name: "Send" }));
+        await user.type(box, "why one?");
+        await user.click(screen.getByRole("button", { name: "Send" }));
 
         await waitFor(() => expect(harness.calls).toHaveLength(1));
         expect((harness.calls[0]?.[1] as { text: string }).text).toBe("> (from lines of a file quoted earlier):\n> const hiddenTotal = 1;\n\nwhy one?");
@@ -5181,6 +5381,8 @@ describe("quotes of a file's lines in the coding-agent composer", () => {
     });
 
     it("hands the button that opened the file to the viewer, so closing it returns focus there", async () => {
+        const user = userEvent.setup();
+
         const { useChatUIStore } = await import("@/features/chat/core/stores/chat-ui-store");
 
         useChatUIStore.getState().closeCanvas();
@@ -5190,7 +5392,7 @@ describe("quotes of a file's lines in the coding-agent composer", () => {
 
         const showFile = await screen.findByRole("button", { name: "Show file" });
 
-        fireEvent.click(showFile);
+        await user.click(showFile);
 
         const opened = useChatUIStore.getState().previewFile;
 
@@ -5293,11 +5495,13 @@ describe("quotes of a file's lines in the coding-agent composer", () => {
     });
 
     it("asks for no taint and no draft mark: the send is the text and the thread, as any other", async () => {
+        const user = userEvent.setup();
+
         mount(session());
         await screen.findByLabelText("Message to the coding agent");
         quoteFile();
         await screen.findByRole("list", QUOTES);
-        fireEvent.click(screen.getByRole("button", { name: "Send" }));
+        await user.click(screen.getByRole("button", { name: "Send" }));
 
         await waitFor(() => expect(harness.calls).toHaveLength(1));
         expect(Object.keys(harness.calls[0]?.[1] as object).toSorted((a, b) => a.localeCompare(b))).toEqual(["requestId", "text", "threadId"]);

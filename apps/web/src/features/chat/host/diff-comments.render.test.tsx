@@ -173,8 +173,10 @@ describe("commenting on a turn's diff", () => {
     });
 
     it("comments on the focused line, not on a selection the focus has left", async () => {
+        const user = userEvent.setup();
+
         mount(PATCH);
-        fireEvent.click(screen.getByRole("button", { name: "Open diff" }));
+        await user.click(screen.getByRole("button", { name: "Open diff" }));
 
         const first = await screen.findByRole("option", { name: NEW_LINE });
 
@@ -187,8 +189,10 @@ describe("commenting on a turn's diff", () => {
     });
 
     it("only selects lines of one file, and never a header or hunk line", async () => {
+        const user = userEvent.setup();
+
         mount(PATCH);
-        fireEvent.click(screen.getByRole("button", { name: "Open diff" }));
+        await user.click(screen.getByRole("button", { name: "Open diff" }));
 
         const options = await screen.findAllByRole("option");
 
@@ -196,19 +200,21 @@ describe("commenting on a turn's diff", () => {
     });
 
     it("sends the comments as one message through the host send, and clears the draft only once it is accepted", async () => {
+        const user = userEvent.setup();
+
         mount(PATCH);
         await commentOnTwoLines("Why two lines?");
         harness.sendResults = [{ error: "offline", ok: false }];
 
         const draft = within(screen.getByRole("region", { name: "Comments for the agent" }));
 
-        fireEvent.click(draft.getByRole("button", { name: "Send to agent" }));
+        await user.click(draft.getByRole("button", { name: "Send to agent" }));
         await waitFor(() => expect(harness.calls).toHaveLength(1));
         // Refused: the comments are all still there.
         await waitFor(() => expect((draft.getByRole("button", { name: "Send to agent" }) as HTMLButtonElement).disabled).toBe(false));
         expect(useDiffCommentStore.getState().drafts["thread-1"]).toHaveLength(1);
 
-        fireEvent.click(draft.getByRole("button", { name: "Send to agent" }));
+        await user.click(draft.getByRole("button", { name: "Send to agent" }));
         await waitFor(() => expect(harness.calls).toHaveLength(2));
         await waitFor(() => expect(useDiffCommentStore.getState().drafts["thread-1"]).toBeUndefined());
 
@@ -291,57 +297,65 @@ describe("commenting on a turn's diff", () => {
     });
 
     it("keeps a comment added while the send was in flight", async () => {
+        const user = userEvent.setup();
+
         mount(PATCH);
         await commentOnTwoLines("first");
 
         const { add } = useDiffCommentStore.getState();
         const draft = within(screen.getByRole("region", { name: "Comments for the agent" }));
 
-        fireEvent.click(draft.getByRole("button", { name: "Send to agent" }));
+        await user.click(draft.getByRole("button", { name: "Send to agent" }));
         act(() => add("thread-1", { messageId: "m1", path: "b.md", text: "late" }));
         await waitFor(() => expect(useDiffCommentStore.getState().drafts["thread-1"]?.map((comment) => comment.text)).toEqual(["late"]));
     });
 
     it("lets a comment be removed, and the draft be discarded", async () => {
+        const user = userEvent.setup();
+
         mount(PATCH);
         await commentOnTwoLines("one");
 
         const draft = within(screen.getByRole("region", { name: "Comments for the agent" }));
 
-        fireEvent.click(draft.getByRole("button", { name: "Remove the comment on src/a.ts:4-5" }));
+        await user.click(draft.getByRole("button", { name: "Remove the comment on src/a.ts:4-5" }));
         expect(useDiffCommentStore.getState().drafts["thread-1"]).toBeUndefined();
     });
 
     it("offers only file-level comments when the diff was too large to keep", async () => {
+        const user = userEvent.setup();
+
         mount({ tooLarge: true });
 
         expect(screen.queryByRole("button", { name: "Open diff" })).toBeNull();
         expect(screen.queryByRole("listbox")).toBeNull();
 
-        fireEvent.click(screen.getByRole("button", { name: "Comment on src/a.ts" }));
-        fireEvent.change(await screen.findByLabelText("Comment on the whole file src/a.ts"), { target: { value: "Split it" } });
-        fireEvent.click(screen.getByRole("button", { name: "Add comment" }));
+        await user.click(screen.getByRole("button", { name: "Comment on src/a.ts" }));
+        await user.type(await screen.findByLabelText("Comment on the whole file src/a.ts"), "Split it");
+        await user.click(screen.getByRole("button", { name: "Add comment" }));
 
         expect(useDiffCommentStore.getState().drafts["thread-1"]).toEqual([{ id: expect.any(String), messageId: "m1", path: "src/a.ts", text: "Split it" }]);
 
-        fireEvent.click(screen.getByRole("button", { name: "Send to agent" }));
+        await user.click(screen.getByRole("button", { name: "Send to agent" }));
         await waitFor(() => expect(harness.calls).toHaveLength(1));
         expect((harness.calls[0]?.[1] as { text: string }).text).toContain("Comment 1 on src/a.ts (the whole file):\nSplit it");
     });
 
     it("returns focus to the button that opened a file comment when the box closes", async () => {
+        const user = userEvent.setup();
+
         mount({ tooLarge: true });
 
         const opener = screen.getByRole("button", { name: "Comment on src/a.ts" });
 
-        fireEvent.click(opener);
-        fireEvent.click(await screen.findByRole("button", { name: "Cancel" }));
+        await user.click(opener);
+        await user.click(await screen.findByRole("button", { name: "Cancel" }));
         // eslint-disable-next-line testing-library/no-node-access -- focus placement is what this asserts
         expect(document.activeElement).toBe(opener);
 
-        fireEvent.click(opener);
-        fireEvent.change(await screen.findByLabelText("Comment on the whole file src/a.ts"), { target: { value: "Split it" } });
-        fireEvent.click(screen.getByRole("button", { name: "Add comment" }));
+        await user.click(opener);
+        await user.type(await screen.findByLabelText("Comment on the whole file src/a.ts"), "Split it");
+        await user.click(screen.getByRole("button", { name: "Add comment" }));
         // eslint-disable-next-line testing-library/no-node-access -- focus placement is what this asserts
         expect(document.activeElement).toBe(opener);
     });
@@ -377,6 +391,8 @@ describe("commenting on a turn's diff", () => {
     });
 
     it("keeps the comment box open, says the draft is full and will not add a 31st comment", async () => {
+        const user = userEvent.setup();
+
         mount({ tooLarge: true });
 
         const { add } = useDiffCommentStore.getState();
@@ -387,18 +403,18 @@ describe("commenting on a turn's diff", () => {
             }
         });
 
-        fireEvent.click(screen.getByRole("button", { name: "Comment on src/a.ts" }));
+        await user.click(screen.getByRole("button", { name: "Comment on src/a.ts" }));
 
         const box = await screen.findByLabelText("Comment on the whole file src/a.ts");
 
-        fireEvent.change(box, { target: { value: "the last one" } });
+        await user.type(box, "the last one");
         expect(screen.queryByRole("alert")?.textContent ?? "").not.toContain("full");
-        fireEvent.click(screen.getByRole("button", { name: "Add comment" }));
+        await user.click(screen.getByRole("button", { name: "Add comment" }));
         expect(useDiffCommentStore.getState().drafts["thread-1"]).toHaveLength(MAX_DRAFT_COMMENTS);
 
         // The draft is full now: a 31st comment is neither stored nor lost from the box, which stays with its text.
-        fireEvent.click(screen.getByRole("button", { name: "Comment on src/a.ts" }));
-        fireEvent.change(await screen.findByLabelText("Comment on the whole file src/a.ts"), { target: { value: "one too many" } });
+        await user.click(screen.getByRole("button", { name: "Comment on src/a.ts" }));
+        await user.type(await screen.findByLabelText("Comment on the whole file src/a.ts"), "one too many");
 
         const alert = screen.getAllByRole("alert").find((node) => node.textContent?.includes("full"));
 
@@ -504,8 +520,10 @@ describe("commenting on a turn's diff", () => {
         });
 
         it("starts a new selection when shift-click lands in another hunk, and moves focus freely without shift", async () => {
+            const user = userEvent.setup();
+
             await open();
-            fireEvent.click(screen.getByRole("option", { name: TWO }));
+            await user.click(screen.getByRole("option", { name: TWO }));
             fireEvent.click(screen.getByRole("option", { name: TWENTY }), { shiftKey: true });
 
             expect(selected(TWO)).toBe(false);
@@ -533,15 +551,17 @@ describe("commenting on a turn's diff", () => {
         });
 
         it("words a removed line in the person's language in the box label and the draft, not in English", async () => {
+            const user = userEvent.setup();
+
             harness.translations = { removed: "entfernt" };
             await open();
-            fireEvent.click(screen.getByRole("option", { name: GONE }));
+            await user.click(screen.getByRole("option", { name: GONE }));
             fireEvent.keyDown(screen.getByRole("option", { name: GONE }), { key: "Enter" });
 
             const box = await screen.findByLabelText("Comment on src/a.ts, lines 20 (entfernt)");
 
-            fireEvent.change(box, { target: { value: "why" } });
-            fireEvent.click(screen.getByRole("button", { name: "Add comment" }));
+            await user.type(box, "why");
+            await user.click(screen.getByRole("button", { name: "Add comment" }));
 
             expect(await screen.findByRole("button", { name: "Remove the comment on src/a.ts:20 (entfernt)" })).toBeTruthy();
             expect(screen.queryByText(REMOVED_WORD)).toBeNull();
@@ -549,20 +569,22 @@ describe("commenting on a turn's diff", () => {
     });
 
     it("sends comments recreated after a failed send under a new request id, so they are not mistaken for its retry", async () => {
+        const user = userEvent.setup();
+
         mount({ tooLarge: true });
 
         const { add, clear } = useDiffCommentStore.getState();
 
         act(() => add("thread-1", { messageId: "m1", path: "b.md", text: "same words" }));
         harness.sendResults = [{ error: "unreachable", ok: false }];
-        fireEvent.click(screen.getByRole("button", { name: "Send to agent" }));
+        await user.click(screen.getByRole("button", { name: "Send to agent" }));
         await waitFor(() => expect(harness.calls).toHaveLength(1));
         await waitFor(() => expect((screen.getByRole("button", { name: "Send to agent" }) as HTMLButtonElement).disabled).toBe(false));
 
         // The person discards the comments and writes the same ones again: a new message.
         act(() => clear("thread-1"));
         act(() => add("thread-1", { messageId: "m1", path: "b.md", text: "same words" }));
-        fireEvent.click(screen.getByRole("button", { name: "Send to agent" }));
+        await user.click(screen.getByRole("button", { name: "Send to agent" }));
         await waitFor(() => expect(harness.calls).toHaveLength(2));
 
         const [first, second] = harness.calls.map(([, input]) => input as { requestId: string; text: string });

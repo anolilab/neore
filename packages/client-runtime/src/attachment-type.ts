@@ -33,8 +33,8 @@ const EXTENSION_TYPES: ReadonlyArray<readonly [extension: string, type: string]>
 ];
 
 const BINARY_DOCUMENT_TYPES = new Set([
-    "application/msword",
     "application/epub+zip",
+    "application/msword",
     "application/pdf",
     "application/rtf",
     "application/vnd.ms-excel",

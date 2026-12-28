@@ -6,6 +6,7 @@
  */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { HostCommitState, PullRequestState } from "./use-host-commit";
@@ -127,12 +128,18 @@ const setState = (state: HostCommitState, pullRequest: PullRequestState = IDLE) 
 };
 
 const openDialog = () => {
-    render(
-        <QueryClientProvider client={new QueryClient()}>
+    const client = new QueryClient();
+    const tree = () => (
+        <QueryClientProvider client={client}>
             <DirectCommit threadId="thread-1" />
-        </QueryClientProvider>,
+        </QueryClientProvider>
     );
+    const view = render(tree());
+
     fireEvent.click(screen.getByRole("button", { name: "Commit and open a pull request directly" }));
+
+    // Draws the dialog again after `setState`, with what the person typed still in it.
+    return { redraw: () => view.rerender(tree()) };
 };
 
 beforeEach(() => {
@@ -166,15 +173,17 @@ describe("the direct commit control", () => {
         expect(screen.queryByRole("button", { name: "Commit and open a pull request directly" })).toBeNull();
     });
 
-    it("keeps the commit made when the dialog is closed and opened again", () => {
+    it("keeps the commit made when the dialog is closed and opened again", async () => {
+        const user = userEvent.setup();
+
         setState({
             commit: { branch: "feature", canOpenPullRequest: true, repository: "https://github.com/a/b.git", sha: "0123456789abcdef0123456789abcdef01234567" },
             kind: "done",
         });
         openDialog();
         // The dialog has its own corner close beside the footer's: the footer's is the last.
-        fireEvent.click(screen.getAllByRole("button", { name: "Close" }).at(-1) as HTMLElement);
-        fireEvent.click(screen.getByRole("button", { name: "Commit and open a pull request directly" }));
+        await user.click(screen.getAllByRole("button", { name: "Close" }).at(-1) as HTMLElement);
+        await user.click(screen.getByRole("button", { name: "Commit and open a pull request directly" }));
 
         expect(screen.getByText("Pushed feature as 01234567.")).toBeTruthy();
     });
@@ -188,7 +197,9 @@ describe("the direct commit control", () => {
 });
 
 describe("the direct commit dialog", () => {
-    it("lists the files this chat changed, and commits and pushes only those with the message the person wrote", () => {
+    it("lists the files this chat changed, and commits and pushes only those with the message the person wrote", async () => {
+        const user = userEvent.setup();
+
         openDialog();
 
         expect(screen.getByText("Files changed in this chat: 2")).toBeTruthy();
@@ -198,24 +209,30 @@ describe("the direct commit dialog", () => {
 
         expect(commitButton.disabled).toBe(true);
 
-        fireEvent.change(screen.getByLabelText("Commit message"), { target: { value: "fix: a thing" } });
-        fireEvent.click(screen.getByRole("button", { name: "Commit and push" }));
+        await user.clear(screen.getByLabelText("Commit message"));
+        await user.type(screen.getByLabelText("Commit message"), "fix: a thing");
+        await user.click(screen.getByRole("button", { name: "Commit and push" }));
 
         expect(hook.start).toHaveBeenCalledExactlyOnceWith({ message: "fix: a thing", paths: ["src/a.ts", "README.md"] });
     });
 
-    it("offers no commit when the chat changed no file", () => {
+    it("offers no commit when the chat changed no file", async () => {
+        const user = userEvent.setup();
+
         messages.current = [];
         openDialog();
-        fireEvent.change(screen.getByLabelText("Commit message"), { target: { value: "fix: a thing" } });
+        await user.clear(screen.getByLabelText("Commit message"));
+        await user.type(screen.getByLabelText("Commit message"), "fix: a thing");
 
         expect(screen.getByText("No file was changed in this chat.")).toBeTruthy();
         expect((screen.getByRole("button", { name: "Commit and push" }) as HTMLButtonElement).disabled).toBe(true);
     });
 
-    it("asks the agent for the text through the composer, unsent, and closes to let it be sent", () => {
+    it("asks the agent for the text through the composer, unsent, and closes to let it be sent", async () => {
+        const user = userEvent.setup();
+
         openDialog();
-        fireEvent.click(screen.getByRole("button", { name: "Ask the agent to write the text" }));
+        await user.click(screen.getByRole("button", { name: "Ask the agent to write the text" }));
 
         expect(prefill).toHaveBeenCalledOnce();
         expect(prefill.mock.calls[0]?.[0]).toBe("thread-1");
@@ -223,13 +240,15 @@ describe("the direct commit dialog", () => {
         expect(screen.queryByLabelText("Commit message")).toBeNull();
     });
 
-    it("fills the three fields from the agent's reply only when asked, and not before", () => {
+    it("fills the three fields from the agent's reply only when asked, and not before", async () => {
+        const user = userEvent.setup();
+
         messages.current = [...CHANGED, DRAFT_REPLY];
         openDialog();
 
         expect((screen.getByLabelText("Commit message") as HTMLTextAreaElement).value).toBe("");
 
-        fireEvent.click(screen.getByRole("button", { name: "Use the agent's text" }));
+        await user.click(screen.getByRole("button", { name: "Use the agent's text" }));
 
         expect((screen.getByLabelText("Commit message") as HTMLTextAreaElement).value).toBe("fix: a thing");
         expect((screen.getByLabelText("Title of the pull request") as HTMLInputElement).value).toBe("Fix a thing");
@@ -256,9 +275,11 @@ describe("the direct commit dialog", () => {
         });
 
         it("fills the fields from the chat's changes", async () => {
+            const user = userEvent.setup();
+
             small.ask.mockResolvedValue(DRAFT);
             openDialog();
-            fireEvent.click(screen.getByRole("button", WRITE));
+            await user.click(screen.getByRole("button", WRITE));
 
             await waitFor(() => expect(screen.getByLabelText<HTMLTextAreaElement>("Commit message").value).toBe("fix: a thing"));
             expect(screen.getByLabelText<HTMLInputElement>("Title of the pull request").value).toBe("Fix a thing");
@@ -268,16 +289,21 @@ describe("the direct commit dialog", () => {
         });
 
         it("leaves the fields as they are when the answer is no commit text, and says so", async () => {
+            const user = userEvent.setup();
+
             small.ask.mockResolvedValue("I fixed it.");
             openDialog();
-            fireEvent.change(screen.getByLabelText("Commit message"), { target: { value: "mine" } });
-            fireEvent.click(screen.getByRole("button", WRITE));
+            await user.clear(screen.getByLabelText("Commit message"));
+            await user.type(screen.getByLabelText("Commit message"), "mine");
+            await user.click(screen.getByRole("button", WRITE));
 
             await screen.findByText(UNUSABLE);
             expect(screen.getByLabelText<HTMLTextAreaElement>("Commit message").value).toBe("mine");
         });
 
         it("keeps what the person typed while the model wrote, and stops the model when the dialog is closed", async () => {
+            const user = userEvent.setup();
+
             let answer = (_text: string): void => undefined;
 
             // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- as below
@@ -287,9 +313,10 @@ describe("the direct commit dialog", () => {
 
             small.ask.mockReturnValue(written);
             openDialog();
-            fireEvent.click(screen.getByRole("button", WRITE));
+            await user.click(screen.getByRole("button", WRITE));
             await waitFor(() => expect(small.ask).toHaveBeenCalledTimes(1));
-            fireEvent.change(screen.getByLabelText("Commit message"), { target: { value: "mine" } });
+            await user.clear(screen.getByLabelText("Commit message"));
+            await user.type(screen.getByLabelText("Commit message"), "mine");
             answer(DRAFT);
 
             await waitFor(() => expect(screen.getByLabelText<HTMLInputElement>("Title of the pull request").value).toBe("Fix a thing"));
@@ -298,11 +325,13 @@ describe("the direct commit dialog", () => {
             const { signal } = small.ask.mock.calls[0]?.[1] as { signal: AbortSignal };
 
             expect(signal.aborted).toBe(false);
-            fireEvent.click(screen.getAllByRole("button", { name: "Close" }).at(-1) as HTMLElement);
+            await user.click(screen.getAllByRole("button", { name: "Close" }).at(-1) as HTMLElement);
             await waitFor(() => expect(signal.aborted).toBe(true));
         });
 
         it("does not change the message of a commit that was started while the model wrote", async () => {
+            const user = userEvent.setup();
+
             let answer = (_text: string): void => undefined;
 
             // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- the web project's TypeScript lib is older than it
@@ -312,12 +341,14 @@ describe("the direct commit dialog", () => {
 
             small.ask.mockReturnValue(written);
             openDialog();
-            fireEvent.change(screen.getByLabelText("Commit message"), { target: { value: "mine" } });
-            fireEvent.click(screen.getByRole("button", WRITE));
+            await user.clear(screen.getByLabelText("Commit message"));
+            await user.type(screen.getByLabelText("Commit message"), "mine");
+            await user.click(screen.getByRole("button", WRITE));
             await waitFor(() => expect(small.ask).toHaveBeenCalledTimes(1));
 
             setState({ callId: "c1", kind: "running" });
-            fireEvent.change(screen.getByLabelText("Description of the pull request"), { target: { value: "x" } });
+            await user.clear(screen.getByLabelText("Description of the pull request"));
+            await user.type(screen.getByLabelText("Description of the pull request"), "x");
             answer(DRAFT);
 
             await waitFor(() => expect(screen.getByLabelText<HTMLInputElement>("Title of the pull request").value).toBe("Fix a thing"));
@@ -331,11 +362,13 @@ describe("the direct commit dialog", () => {
         expect((screen.getByRole("button", { name: "Use the agent's text" }) as HTMLButtonElement).disabled).toBe(true);
     });
 
-    it("shows progress with a way to stop while the computer works, and the refusal with a way to try again", () => {
+    it("shows progress with a way to stop while the computer works, and the refusal with a way to try again", async () => {
+        const user = userEvent.setup();
+
         setState({ callId: "c1", kind: "running" });
         openDialog();
         expect(screen.getByText("Committing and pushing…")).toBeTruthy();
-        fireEvent.click(screen.getByRole("button", { name: "Stop" }));
+        await user.click(screen.getByRole("button", { name: "Stop" }));
         expect(hook.cancel).toHaveBeenCalledOnce();
     });
 
@@ -349,32 +382,38 @@ describe("the direct commit dialog", () => {
         ],
         [{ kind: "unreachable" } as HostCommitState, "Could not reach the server. Try again."],
         [{ kind: "unknown" } as HostCommitState, "The computer did not answer. Check the repository there before trying again."],
-    ])("says why it did not happen: %j", (state, text) => {
+    ])("says why it did not happen: %j", async (state, text) => {
+        const user = userEvent.setup();
+
         setState(state);
         openDialog();
 
         expect(screen.getByText(text)).toBeTruthy();
-        fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+        await user.click(screen.getByRole("button", { name: "Try again" }));
         expect(hook.reset).toHaveBeenCalledOnce();
     });
 
-    it("shows the branch and commit once pushed, and opens the pull request with the person's title and text", () => {
+    it("shows the branch and commit once pushed, and opens the pull request with the person's title and text", async () => {
+        const user = userEvent.setup();
+
         setState({
             commit: { branch: "feature", canOpenPullRequest: true, repository: "https://github.com/a/b.git", sha: "0123456789abcdef0123456789abcdef01234567" },
             kind: "done",
         });
         messages.current = [...CHANGED, DRAFT_REPLY];
         openDialog();
-        fireEvent.click(screen.getByRole("button", { name: "Use the agent's text" }));
+        await user.click(screen.getByRole("button", { name: "Use the agent's text" }));
 
         expect(screen.getByText("Pushed feature as 01234567.")).toBeTruthy();
 
-        fireEvent.click(screen.getByRole("button", { name: "Open the pull request" }));
+        await user.click(screen.getByRole("button", { name: "Open the pull request" }));
 
         expect(hook.open).toHaveBeenCalledExactlyOnceWith({ body: "What and why.", title: "Fix a thing" });
     });
 
-    it("keeps an over-long commit message editable, says why it cannot be sent, and sends nothing until it is shortened", () => {
+    it("keeps an over-long commit message editable, says why it cannot be sent, and sends nothing until it is shortened", async () => {
+        const user = userEvent.setup();
+
         openDialog();
 
         const field = screen.getByLabelText("Commit message") as HTMLTextAreaElement;
@@ -386,13 +425,16 @@ describe("the direct commit dialog", () => {
         expect(screen.getByRole("alert").textContent).toContain("Shorten it.");
         expect((screen.getByRole("button", { name: "Commit and push" }) as HTMLButtonElement).disabled).toBe(true);
 
-        fireEvent.change(field, { target: { value: "fix: a" } });
+        await user.clear(field);
+        await user.type(field, "fix: a");
 
         expect(screen.queryByRole("alert")).toBeNull();
         expect((screen.getByRole("button", { name: "Commit and push" }) as HTMLButtonElement).disabled).toBe(false);
     });
 
-    it("says the pull request needs a title when the commit is made and the title is blank", () => {
+    it("says the pull request needs a title when the commit is made and the title is blank", async () => {
+        const user = userEvent.setup();
+
         setState({
             commit: { branch: "feature", canOpenPullRequest: true, repository: "https://github.com/a/b.git", sha: "0123456789abcdef0123456789abcdef01234567" },
             kind: "done",
@@ -403,24 +445,29 @@ describe("the direct commit dialog", () => {
         expect(screen.getByLabelText("Title of the pull request").getAttribute("aria-describedby")).toBe(screen.getByRole("alert").getAttribute("id"));
         expect(screen.getByLabelText("Title of the pull request").getAttribute("aria-invalid")).toBe("true");
 
-        fireEvent.change(screen.getByLabelText("Title of the pull request"), { target: { value: "Fix a thing" } });
+        await user.clear(screen.getByLabelText("Title of the pull request"));
+        await user.type(screen.getByLabelText("Title of the pull request"), "Fix a thing");
 
         expect(screen.queryByRole("alert")).toBeNull();
     });
 
-    it("moves focus to Close when Try again is pressed, so it is not lost when the button goes away", () => {
+    it("moves focus to Close when Try again is pressed, so it is not lost when the button goes away", async () => {
+        const user = userEvent.setup();
+
         setState({ kind: "unreachable" });
         openDialog();
-        fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+        await user.click(screen.getByRole("button", { name: "Try again" }));
 
         // eslint-disable-next-line testing-library/no-node-access -- focus is a document property, not a node of the dialog
         expect(screen.getAllByRole("button", { name: "Close" })).toContain(document.activeElement);
     });
 
-    it("moves focus to Close when Stop is pressed, so it is not lost when the Stop button goes away", () => {
+    it("moves focus to Close when Stop is pressed, so it is not lost when the Stop button goes away", async () => {
+        const user = userEvent.setup();
+
         setState({ callId: "c1", kind: "running" });
         openDialog();
-        fireEvent.click(screen.getByRole("button", { name: "Stop" }));
+        await user.click(screen.getByRole("button", { name: "Stop" }));
 
         const closes = screen.getAllByRole("button", { name: "Close" });
 
@@ -428,15 +475,21 @@ describe("the direct commit dialog", () => {
         expect(closes).toContain(document.activeElement);
     });
 
-    it("fills only the pull request's fields from the agent's text once the commit is made, and not at all while it runs", () => {
+    it("fills only the pull request's fields from the agent's text once the commit is made, and not at all while it runs", async () => {
+        const user = userEvent.setup();
+
+        messages.current = [...CHANGED, DRAFT_REPLY];
+
+        const dialog = openDialog();
+
+        // The commit message can be typed until the commit is made; then its field is disabled.
+        await user.type(screen.getByLabelText("Commit message"), "my own message");
         setState({
             commit: { branch: "feature", canOpenPullRequest: true, repository: "https://github.com/a/b.git", sha: "0123456789abcdef0123456789abcdef01234567" },
             kind: "done",
         });
-        messages.current = [...CHANGED, DRAFT_REPLY];
-        openDialog();
-        fireEvent.change(screen.getByLabelText("Commit message"), { target: { value: "my own message" } });
-        fireEvent.click(screen.getByRole("button", { name: "Use the agent's text" }));
+        dialog.redraw();
+        await user.click(screen.getByRole("button", { name: "Use the agent's text" }));
 
         expect((screen.getByLabelText("Commit message") as HTMLTextAreaElement).value).toBe("my own message");
         expect((screen.getByLabelText("Title of the pull request") as HTMLInputElement).value).toBe("Fix a thing");
@@ -505,36 +558,46 @@ describe("the direct commit dialog", () => {
         expect(screen.getByText("Too many pull requests were opened lately. The branch is pushed; try again in a while.")).toBeTruthy();
     });
 
-    it("lets the person start another commit once one is made", () => {
+    it("lets the person start another commit once one is made", async () => {
+        const user = userEvent.setup();
+
         setState({
             commit: { branch: "feature", canOpenPullRequest: true, repository: "https://github.com/a/b.git", sha: "0123456789abcdef0123456789abcdef01234567" },
             kind: "done",
         });
         openDialog();
-        fireEvent.click(screen.getByRole("button", { name: "Commit more changes" }));
+        await user.click(screen.getByRole("button", { name: "Commit more changes" }));
 
         expect(hook.reset).toHaveBeenCalledOnce();
     });
 
-    it("starts the next commit with an empty commit message, and keeps the pull request's text", () => {
+    it("starts the next commit with an empty commit message, and keeps the pull request's text", async () => {
+        const user = userEvent.setup();
+
+        messages.current = [...CHANGED, DRAFT_REPLY];
+
+        const dialog = openDialog();
+
+        await user.type(screen.getByLabelText("Commit message"), "fix: a thing");
         setState({
             commit: { branch: "feature", canOpenPullRequest: true, repository: "https://github.com/a/b.git", sha: "0123456789abcdef0123456789abcdef01234567" },
             kind: "done",
         });
-        messages.current = [...CHANGED, DRAFT_REPLY];
-        openDialog();
-        fireEvent.change(screen.getByLabelText("Commit message"), { target: { value: "fix: a thing" } });
-        fireEvent.click(screen.getByRole("button", { name: "Use the agent's text" }));
-        fireEvent.click(screen.getByRole("button", { name: "Commit more changes" }));
+        dialog.redraw();
+        await user.click(screen.getByRole("button", { name: "Use the agent's text" }));
+        await user.click(screen.getByRole("button", { name: "Commit more changes" }));
 
         expect((screen.getByLabelText("Commit message") as HTMLTextAreaElement).value).toBe("");
         expect((screen.getByLabelText("Title of the pull request") as HTMLInputElement).value).toBe("Fix a thing");
     });
 
-    it("moves focus to Close when Commit and push is pressed, so it is not lost when the button is disabled", () => {
+    it("moves focus to Close when Commit and push is pressed, so it is not lost when the button is disabled", async () => {
+        const user = userEvent.setup();
+
         openDialog();
-        fireEvent.change(screen.getByLabelText("Commit message"), { target: { value: "fix: a thing" } });
-        fireEvent.click(screen.getByRole("button", { name: "Commit and push" }));
+        await user.clear(screen.getByLabelText("Commit message"));
+        await user.type(screen.getByLabelText("Commit message"), "fix: a thing");
+        await user.click(screen.getByRole("button", { name: "Commit and push" }));
 
         // eslint-disable-next-line testing-library/no-node-access -- focus is a document property, not a node of the dialog
         expect(screen.getAllByRole("button", { name: "Close" })).toContain(document.activeElement);

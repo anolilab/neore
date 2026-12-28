@@ -2,7 +2,7 @@
 
 /** The dock: "New chat", the filter menu and "Add project" keep the names the old header buttons had; the search field is not here. */
 // eslint-disable-next-line testing-library/no-manual-cleanup -- vitest runs without globals, so nothing else cleans up between tests
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -151,14 +151,16 @@ describe("ThreadListDock", () => {
         expect(screen.queryByRole("group", { name: "Chat sections (shift-click to show several)" })).toBeNull();
     });
 
-    it("opens the add project dialog and goes to a new thread", () => {
+    it("opens the add project dialog and goes to a new thread", async () => {
+        const user = userEvent.setup();
+
         render(<ThreadListDock />);
 
-        fireEvent.click(screen.getByRole("button", { name: "Add project" }));
+        await user.click(screen.getByRole("button", { name: "Add project" }));
 
         expect(useThreadListUIStore.getState().showProjectFormDialog).toBe(true);
 
-        fireEvent.click(screen.getByRole("button", { name: "New chat" }));
+        await user.click(screen.getByRole("button", { name: "New chat" }));
 
         expect(navigate).toHaveBeenCalledWith({ search: {}, to: "/chat" });
     });

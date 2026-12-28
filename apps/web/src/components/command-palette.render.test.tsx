@@ -13,6 +13,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useCommandDialogStore } from "./command-dialog-store";
 import GlobalCommandPalette from "./command-palette";
 
+// Testing Library waits a tick after each user-event call, on a timer that is faked here, and only knows how to move jest's clock: this tells it how to move vitest's. `delay: null` skips user-event's own wait; neither moves the clock, which these tests read exactly.
+const person = () => {
+    vi.stubGlobal("jest", { advanceTimersByTime: (ms: number) => vi.advanceTimersByTime(ms) });
+
+    return userEvent.setup({ delay: null });
+};
+
 const harness = vi.hoisted(() => {
     return {
         confirmBeforeDelete: true,
@@ -339,10 +346,12 @@ describe("command palette message search", () => {
     });
 
     it("skips the query under two characters", async () => {
+        const user = person();
+
         renderPalette();
         const input = await openPalette();
 
-        fireEvent.change(input, { target: { value: "a" } });
+        await user.type(input, "a");
         await new Promise<void>((resolve) => {
             setTimeout(resolve, 400);
         });
@@ -352,10 +361,12 @@ describe("command palette message search", () => {
     });
 
     it("waits for the debounce, then lists message hits below the thread titles", async () => {
+        const user = person();
+
         renderPalette();
         const input = await openPalette();
 
-        fireEvent.change(input, { target: { value: "alpha" } });
+        await user.type(input, "alpha");
 
         // Typing has not paused yet.
         expect(messageQueries()).toHaveLength(0);
@@ -376,17 +387,20 @@ describe("command palette message search", () => {
     });
 
     it("keeps the hit of a prompt that quotes lines of a file out of analytics capture, and leaves an ordinary hit as it was", async () => {
+        const user = person();
+
         renderPalette();
 
         const input = await openPalette();
 
-        fireEvent.change(input, { target: { value: "alpha" } });
+        await user.type(input, "alpha");
 
         const ordinary = await screen.findByRole("option", { name: (name) => RESULT_TEXT.test(name) }, { timeout: 3000 });
 
         expect(ordinary.className).not.toContain("ph-no-capture");
 
-        fireEvent.change(input, { target: { value: "delta" } });
+        await user.clear(input);
+        await user.type(input, "delta");
 
         const quoted = await screen.findByRole("option", { name: (name) => name.includes("const delta = 1;") }, { timeout: 3000 });
 
@@ -394,11 +408,13 @@ describe("command palette message search", () => {
     });
 
     it("opens the hit's thread at the message", async () => {
+        const user = person();
+
         renderPalette();
         const input = await openPalette();
 
-        fireEvent.change(input, { target: { value: "alpha" } });
-        fireEvent.click(await screen.findByText(RESULT_TEXT, undefined, { timeout: 3000 }));
+        await user.type(input, "alpha");
+        await user.click(await screen.findByText(RESULT_TEXT, undefined, { timeout: 3000 }));
 
         await waitFor(() => expect(harness.navigate).toHaveBeenCalledTimes(1));
         expect(harness.navigate).toHaveBeenCalledWith({ hash: "message-message-9", params: { threadId: "thread-2" }, search: {}, to: "/chat/$threadId" });
@@ -406,13 +422,16 @@ describe("command palette message search", () => {
     });
 
     it("shows no message hits while the debounce is pending", async () => {
+        const user = person();
+
         renderPalette();
         const input = await openPalette();
 
-        fireEvent.change(input, { target: { value: "alpha" } });
+        await user.type(input, "alpha");
         await screen.findByText(RESULT_TEXT, undefined, { timeout: 3000 });
 
-        fireEvent.change(input, { target: { value: "alphab" } });
+        await user.clear(input);
+        await user.type(input, "alphab");
 
         // The input has moved on; the earlier query's hits must not stay selectable.
         expect(screen.queryByText(RESULT_TEXT)).toBeNull();
@@ -420,13 +439,16 @@ describe("command palette message search", () => {
     });
 
     it("replaces the previous query's hits with the current query's", async () => {
+        const user = person();
+
         renderPalette();
         const input = await openPalette();
 
-        fireEvent.change(input, { target: { value: "alpha" } });
+        await user.type(input, "alpha");
         await screen.findByText(RESULT_TEXT, undefined, { timeout: 3000 });
 
-        fireEvent.change(input, { target: { value: "beta" } });
+        await user.clear(input);
+        await user.type(input, "beta");
 
         expect(screen.queryByText(RESULT_TEXT)).toBeNull();
         expect(await screen.findByText(BETA_TEXT, undefined, { timeout: 3000 })).toBeTruthy();
@@ -434,10 +456,12 @@ describe("command palette message search", () => {
     });
 
     it("keeps a busy thread from filling every slot", async () => {
+        const user = person();
+
         renderPalette();
         const input = await openPalette();
 
-        fireEvent.change(input, { target: { value: "gamma" } });
+        await user.type(input, "gamma");
 
         expect(await screen.findByText("gamma quiet match", undefined, { timeout: 3000 })).toBeTruthy();
         expect(screen.getByText("gamma busy match 0")).toBeTruthy();
@@ -447,10 +471,12 @@ describe("command palette message search", () => {
     });
 
     it("opens a highlighted message hit with Enter", async () => {
+        const user = person();
+
         renderPalette();
         const input = await openPalette();
 
-        fireEvent.change(input, { target: { value: "alpha" } });
+        await user.type(input, "alpha");
         await screen.findByText(RESULT_TEXT, undefined, { timeout: 3000 });
 
         fireEvent.keyDown(input, { key: "ArrowDown" });
@@ -482,52 +508,60 @@ describe("command palette thread delete confirmation", () => {
     });
 
     it("asks before deleting a thread from its row, and deletes it only once confirmed", async () => {
+        const user = person();
+
         renderPalette();
         await openPalette();
 
-        fireEvent.click(await screen.findByRole("button", { name: "Delete chat" }));
+        await user.click(await screen.findByRole("button", { name: "Delete chat" }));
 
         expect(harness.deleteBranch).not.toHaveBeenCalled();
         // The same destructive dialog the sidebar row opens; nothing deletes until its delete button is pressed.
         expect(await screen.findByText("Delete chat?")).toBeTruthy();
 
-        fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+        await user.click(screen.getByRole("button", { name: "Delete" }));
 
         expect(harness.deleteBranch).toHaveBeenCalledWith("thread-1");
     });
 
     it("deletes a thread from its row at once, with no confirmation, when the setting is saved as off", async () => {
+        const user = person();
+
         harness.confirmBeforeDelete = false;
         renderPalette();
         await openPalette();
 
-        fireEvent.click(await screen.findByRole("button", { name: "Delete chat" }));
+        await user.click(await screen.findByRole("button", { name: "Delete chat" }));
 
         expect(harness.deleteBranch).toHaveBeenCalledWith("thread-1");
     });
 
     it("asks before deleting the open thread from the palette's thread actions, and deletes it only once confirmed", async () => {
+        const user = person();
+
         harness.currentThreadId = "thread-1";
         renderPalette();
         await openPalette();
 
-        fireEvent.click(await screen.findByRole("option", { name: "Delete chat" }));
+        await user.click(await screen.findByRole("option", { name: "Delete chat" }));
 
         expect(harness.deleteBranch).not.toHaveBeenCalled();
         expect(await screen.findByText("Delete chat?")).toBeTruthy();
 
-        fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+        await user.click(screen.getByRole("button", { name: "Delete" }));
 
         expect(harness.deleteBranch).toHaveBeenCalledWith("thread-1");
     });
 
     it("deletes the open thread from the palette's thread actions at once when the setting is saved as off", async () => {
+        const user = person();
+
         harness.confirmBeforeDelete = false;
         harness.currentThreadId = "thread-1";
         renderPalette();
         await openPalette();
 
-        fireEvent.click(await screen.findByRole("option", { name: "Delete chat" }));
+        await user.click(await screen.findByRole("option", { name: "Delete chat" }));
 
         expect(harness.deleteBranch).toHaveBeenCalledWith("thread-1");
     });
@@ -550,13 +584,15 @@ describe("command palette thread delete confirmation", () => {
     });
 
     it("returns to the palette when the delete prompt is cancelled, so keyboard focus is not lost", async () => {
+        const user = person();
+
         renderPalette();
         await openPalette();
 
-        fireEvent.click(await screen.findByRole("button", { name: "Delete chat" }));
+        await user.click(await screen.findByRole("button", { name: "Delete chat" }));
         expect(await screen.findByText("Delete chat?")).toBeTruthy();
 
-        fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+        await user.click(screen.getByRole("button", { name: "Cancel" }));
 
         await waitFor(() => expect(useCommandDialogStore.getState().isOpen).toBe(true));
         expect(await screen.findByRole("combobox")).toBeTruthy();
@@ -564,30 +600,34 @@ describe("command palette thread delete confirmation", () => {
     });
 
     it("returns to the palette after a cancel that follows a confirmed delete", async () => {
+        const user = person();
+
         renderPalette();
         await openPalette();
 
-        fireEvent.click(await screen.findByRole("button", { name: "Delete chat" }));
-        fireEvent.click(await screen.findByRole("button", { name: "Delete" }));
+        await user.click(await screen.findByRole("button", { name: "Delete chat" }));
+        await user.click(await screen.findByRole("button", { name: "Delete" }));
 
         await waitFor(() => expect(harness.deleteBranch).toHaveBeenCalledTimes(1));
         expect(useCommandDialogStore.getState().isOpen).toBe(false);
 
         await openPalette();
-        fireEvent.click(await screen.findByRole("button", { name: "Delete chat" }));
+        await user.click(await screen.findByRole("button", { name: "Delete chat" }));
         expect(await screen.findByText("Delete chat?")).toBeTruthy();
 
-        fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+        await user.click(screen.getByRole("button", { name: "Cancel" }));
 
         expect(await screen.findByRole("combobox")).toBeTruthy();
     });
 
     it("reopens the palette when its archive confirmation is backed out of, instead of leaving it closed", async () => {
+        const user = person();
+
         harness.updateThread.mockClear();
         renderPalette();
         await openPalette();
 
-        fireEvent.click(await screen.findByRole("button", { name: "Archive chat" }));
+        await user.click(await screen.findByRole("button", { name: "Archive chat" }));
 
         expect(harness.updateThread.mock.calls[0]?.[0]).toBe("thread-1");
         expect(useCommandDialogStore.getState().isOpen).toBe(false);
@@ -602,12 +642,14 @@ describe("command palette thread delete confirmation", () => {
     });
 
     it("brings the palette back with its search text when its archive confirmation is backed out of", async () => {
+        const user = person();
+
         harness.updateThread.mockClear();
         renderPalette();
         const input = await openPalette();
 
-        fireEvent.change(input, { target: { value: "alpha" } });
-        fireEvent.click(await screen.findByRole("button", { name: "Archive chat" }));
+        await user.type(input, "alpha");
+        await user.click(await screen.findByRole("button", { name: "Archive chat" }));
 
         expect(useCommandDialogStore.getState().isOpen).toBe(false);
 
@@ -622,12 +664,14 @@ describe("command palette thread delete confirmation", () => {
     });
 
     it("drops a pending delete of the open chat once another chat is open, so a confirm cannot delete the chat it left", async () => {
+        const user = person();
+
         harness.currentThreadId = "thread-1";
         const view = renderPalette();
 
         await openPalette();
 
-        fireEvent.click(await screen.findByRole("option", { name: "Delete chat" }));
+        await user.click(await screen.findByRole("option", { name: "Delete chat" }));
         expect(await screen.findByText("Delete chat?")).toBeTruthy();
 
         harness.currentThreadId = "thread-2";
@@ -657,7 +701,9 @@ describe("command palette state tags", () => {
         vi.useRealTimers();
     });
 
-    it("drops a thread from #snoozed once a snooze longer than one timer allows has ended, with the palette left open", () => {
+    it("drops a thread from #snoozed once a snooze longer than one timer allows has ended, with the palette left open", async () => {
+        const user = person();
+
         vi.useFakeTimers({ now: NOW, toFake: ["Date", "setTimeout", "clearTimeout"] });
         // Thirty days: past the longest delay one timer takes, so the palette needs a second timer to see the snooze end.
         harness.threads = [{ _id: "thread-s", snoozedUntil: NOW + 30 * DAY_MS, status: "active", title: "Later plan" }];
@@ -667,7 +713,7 @@ describe("command palette state tags", () => {
             useCommandDialogStore.getState().openCommandPalette();
         });
 
-        fireEvent.change(screen.getByRole("combobox"), { target: { value: "#snoozed" } });
+        await user.type(screen.getByRole("combobox"), "#snoozed");
 
         expect(screen.getByText("Later plan")).toBeTruthy();
 
@@ -682,18 +728,21 @@ describe("command palette state tags", () => {
     });
 
     it("says a state tag covered only the loaded threads when the list has more, and says nothing when it has all", async () => {
+        const user = person();
+
         harness.threads = [{ _id: "thread-w", status: "running", title: "Busy plan" }];
         harness.hasMore = true;
         const { unmount } = renderPalette();
         const input = await openPalette();
 
-        fireEvent.change(input, { target: { value: "#working" } });
+        await user.type(input, "#working");
 
         expect(screen.getByText("Busy plan")).toBeTruthy();
         expect(screen.getByText(LOADED_ONLY)).toBeTruthy();
 
         // Without a tag, nothing is filtered by state, so there is nothing to qualify.
-        fireEvent.change(input, { target: { value: "Busy" } });
+        await user.clear(input);
+        await user.type(input, "Busy");
         expect(screen.queryByText(LOADED_ONLY)).toBeNull();
 
         unmount();
@@ -702,7 +751,7 @@ describe("command palette state tags", () => {
         });
         harness.hasMore = false;
         renderPalette();
-        fireEvent.change(await openPalette(), { target: { value: "#working" } });
+        await user.type(await openPalette(), "#working");
 
         expect(screen.queryByText(LOADED_ONLY)).toBeNull();
     });
@@ -735,11 +784,13 @@ describe("command palette filters and meaning search", () => {
     });
 
     it("runs no message search under a filter, whose rows it could not show", async () => {
+        const user = person();
+
         renderPalette();
         const input = await openPalette();
 
-        fireEvent.click(screen.getByRole("button", { name: "Chats" }));
-        fireEvent.change(input, { target: { value: "alpha" } });
+        await user.click(screen.getByRole("button", { name: "Chats" }));
+        await user.type(input, "alpha");
         await waitPastDebounce();
 
         expect(messageQueries()).toHaveLength(0);
@@ -756,6 +807,8 @@ describe("command palette filters and meaning search", () => {
     });
 
     it("says an archived list covers only the loaded threads, and a project list only the first page", async () => {
+        const user = person();
+
         harness.hasMore = true;
         harness.projectsHasMore = true;
         harness.projects = [{ _id: "p-billing", title: "Billing" }];
@@ -764,60 +817,68 @@ describe("command palette filters and meaning search", () => {
 
         expect(screen.queryByText(LOADED_ONLY)).toBeNull();
 
-        fireEvent.click(screen.getByRole("button", { name: "Archived" }));
+        await user.click(screen.getByRole("button", { name: "Archived" }));
         expect(screen.getByText(LOADED_ONLY)).toBeTruthy();
 
-        fireEvent.click(screen.getByRole("button", { name: "Projects" }));
+        await user.click(screen.getByRole("button", { name: "Projects" }));
         expect(screen.getByText(FIRST_PROJECTS_ONLY)).toBeTruthy();
     });
 
     it("says a failed project list failed instead of finding no projects", async () => {
+        const user = person();
+
         harness.threads = [];
         harness.projectsFail = true;
         renderPalette();
         await openPalette();
 
-        fireEvent.click(screen.getByRole("button", { name: "Projects" }));
+        await user.click(screen.getByRole("button", { name: "Projects" }));
 
         expect(screen.getByRole("alert").textContent).toMatch(PROJECTS_FAILED);
         expect(screen.queryByText("No results found.")).toBeNull();
     });
 
     it("picking a project found by its name clears the text, so the project's threads show", async () => {
+        const user = person();
+
         harness.threads = [{ _id: "thread-1a", projectId: "p-billing", status: "active", title: "Refund flow" }];
         harness.projects = [{ _id: "p-billing", title: "Billing" }];
         renderPalette();
         const input = await openPalette();
 
-        fireEvent.click(screen.getByRole("button", { name: "Projects" }));
-        fireEvent.change(input, { target: { value: "Bill" } });
-        fireEvent.click(screen.getByText("Billing"));
+        await user.click(screen.getByRole("button", { name: "Projects" }));
+        await user.type(input, "Bill");
+        await user.click(screen.getByText("Billing"));
 
         expect((input as HTMLInputElement).value).toBe("");
         expect(screen.getByText("Refund flow")).toBeTruthy();
     });
 
     it("turning on the projects filter clears a chosen project, so the list is not left empty", async () => {
+        const user = person();
+
         harness.threads = [{ _id: "thread-1a", projectId: "p-billing", status: "active", title: "Refund flow" }];
         harness.projects = [{ _id: "p-billing", title: "Billing" }];
         renderPalette();
         await openPalette();
 
-        fireEvent.click(screen.getByRole("button", { name: "Projects" }));
-        fireEvent.click(screen.getByText("Billing"));
-        fireEvent.click(screen.getByRole("button", { name: "Projects" }));
+        await user.click(screen.getByRole("button", { name: "Projects" }));
+        await user.click(screen.getByText("Billing"));
+        await user.click(screen.getByRole("button", { name: "Projects" }));
 
         expect(screen.queryByRole("button", { name: "Project: Billing" })).toBeNull();
         expect(screen.getByText("Billing")).toBeTruthy();
     });
 
     it("finds 'PDF totals off by one' for 'the invoice bug' through the meaning search", async () => {
+        const user = person();
+
         harness.threads = [];
         harness.meaning = [{ archived: false, score: 0.82, threadId: "thread-pdf", title: "PDF totals off by one" }];
         renderPalette();
         const input = await openPalette();
 
-        fireEvent.change(input, { target: { value: "the invoice bug" } });
+        await user.type(input, "the invoice bug");
 
         expect(await screen.findByText("PDF totals off by one", undefined, { timeout: 3000 })).toBeTruthy();
         expect(screen.getByText("Related chats")).toBeTruthy();
@@ -825,12 +886,14 @@ describe("command palette filters and meaning search", () => {
     });
 
     it("says a refused meaning search failed instead of finding nothing", async () => {
+        const user = person();
+
         harness.threads = [];
         harness.meaningFails = true;
         renderPalette();
         const input = await openPalette();
 
-        fireEvent.change(input, { target: { value: "the invoice bug" } });
+        await user.type(input, "the invoice bug");
 
         const alert = await screen.findByRole("alert", undefined, { timeout: 3000 });
 
@@ -839,12 +902,14 @@ describe("command palette filters and meaning search", () => {
     });
 
     it("says the account's model rules refuse the meaning search instead of finding nothing or a passing failure", async () => {
+        const user = person();
+
         harness.threads = [];
         harness.meaningRefused = true;
         renderPalette();
         const input = await openPalette();
 
-        fireEvent.change(input, { target: { value: "the invoice bug" } });
+        await user.type(input, "the invoice bug");
 
         const alert = await screen.findByRole("alert", undefined, { timeout: 3000 });
 
@@ -855,11 +920,13 @@ describe("command palette filters and meaning search", () => {
     });
 
     it("keeps the meaning hits when a message is sent to a thread while the palette is open", async () => {
+        const user = person();
+
         const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 
         harness.meaning = [{ archived: false, score: 0.82, threadId: "thread-pdf", title: "PDF totals off by one" }];
         renderPalette(queryClient);
-        fireEvent.change(await openPalette(), { target: { value: "the invoice bug" } });
+        await user.type(await openPalette(), "the invoice bug");
         await waitPastDebounce();
         expect(harness.meaningArgs).toHaveLength(1);
 
@@ -875,11 +942,13 @@ describe("command palette filters and meaning search", () => {
     });
 
     it("asks the meaning search again once a listed thread is renamed while the palette is open", async () => {
+        const user = person();
+
         const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 
         harness.meaning = [{ archived: false, score: 0.82, threadId: "thread-pdf", title: "PDF totals off by one" }];
         renderPalette(queryClient);
-        fireEvent.change(await openPalette(), { target: { value: "the invoice bug" } });
+        await user.type(await openPalette(), "the invoice bug");
         await waitPastDebounce();
         expect(harness.meaningArgs).toHaveLength(1);
 
@@ -896,14 +965,16 @@ describe("command palette filters and meaning search", () => {
     });
 
     it("asks the archived-only meaning search again once an active thread is archived, which its hits could not list", async () => {
+        const user = person();
+
         const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 
         harness.meaning = [{ archived: true, score: 0.82, threadId: "thread-pdf", title: "PDF totals off by one" }];
         renderPalette(queryClient);
         const input = await openPalette();
 
-        fireEvent.click(screen.getByRole("button", { name: "Archived" }));
-        fireEvent.change(input, { target: { value: "the invoice bug" } });
+        await user.click(screen.getByRole("button", { name: "Archived" }));
+        await user.type(input, "the invoice bug");
         await waitPastDebounce();
         expect(harness.meaningArgs).toStrictEqual([{ archivedOnly: true, query: "the invoice bug" }]);
 
@@ -921,11 +992,13 @@ describe("command palette filters and meaning search", () => {
     });
 
     it("keeps an unfiltered meaning search's hits when a thread it does not list is archived", async () => {
+        const user = person();
+
         const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 
         harness.meaning = [{ archived: false, score: 0.82, threadId: "thread-pdf", title: "PDF totals off by one" }];
         renderPalette(queryClient);
-        fireEvent.change(await openPalette(), { target: { value: "the invoice bug" } });
+        await user.type(await openPalette(), "the invoice bug");
         await waitPastDebounce();
         expect(harness.meaningArgs).toHaveLength(1);
 
@@ -941,6 +1014,8 @@ describe("command palette filters and meaning search", () => {
     });
 
     it("lists meaning hits after the exact title matches, and does not repeat a thread the title already matched", async () => {
+        const user = person();
+
         harness.threads = [{ _id: "thread-x", status: "active", title: "Invoice export" }];
         harness.meaning = [
             { archived: false, score: 0.9, threadId: "thread-x", title: "Invoice export" },
@@ -949,7 +1024,7 @@ describe("command palette filters and meaning search", () => {
         renderPalette();
         const input = await openPalette();
 
-        fireEvent.change(input, { target: { value: "invoice" } });
+        await user.type(input, "invoice");
 
         const meaningHit = await screen.findByText("PDF totals off by one", undefined, { timeout: 3000 });
 
@@ -958,6 +1033,8 @@ describe("command palette filters and meaning search", () => {
     });
 
     it("picking a project keeps the Archived filter on, so the project's archived threads show", async () => {
+        const user = person();
+
         harness.threads = [
             { _id: "thread-1a", projectId: "p-billing", status: "active", title: "Refund flow" },
             { _id: "thread-1b", projectId: "p-billing", status: "archived", title: "Old refund run" },
@@ -966,9 +1043,9 @@ describe("command palette filters and meaning search", () => {
         renderPalette();
         await openPalette();
 
-        fireEvent.click(screen.getByRole("button", { name: "Archived" }));
-        fireEvent.click(screen.getByRole("button", { name: "Projects" }));
-        fireEvent.click(screen.getByText("Billing"));
+        await user.click(screen.getByRole("button", { name: "Archived" }));
+        await user.click(screen.getByRole("button", { name: "Projects" }));
+        await user.click(screen.getByText("Billing"));
 
         expect(screen.getByText("Old refund run")).toBeTruthy();
         expect(screen.queryByText("Refund flow")).toBeNull();
@@ -977,43 +1054,51 @@ describe("command palette filters and meaning search", () => {
     });
 
     it("asks the meaning search for archived threads only under the Archived filter", async () => {
+        const user = person();
+
         renderPalette();
         const input = await openPalette();
 
-        fireEvent.click(screen.getByRole("button", { name: "Archived" }));
-        fireEvent.change(input, { target: { value: "the invoice bug" } });
+        await user.click(screen.getByRole("button", { name: "Archived" }));
+        await user.type(input, "the invoice bug");
         await waitPastDebounce();
 
         expect(harness.meaningArgs).toContainEqual({ archivedOnly: true, query: "the invoice bug" });
     });
 
     it("says archived meaning hits come from the closest matches overall, and only under the Archived filter", async () => {
+        const user = person();
+
         harness.threads = [];
         harness.meaning = [{ archived: true, score: 0.82, threadId: "thread-pdf", title: "PDF totals off by one" }];
         renderPalette();
         const input = await openPalette();
 
-        fireEvent.change(input, { target: { value: "the invoice bug" } });
+        await user.type(input, "the invoice bug");
         await waitPastDebounce();
 
         expect(screen.queryByText(ARCHIVED_MEANING_NOTE)).toBeNull();
 
-        fireEvent.click(screen.getByRole("button", { name: "Archived" }));
+        await user.click(screen.getByRole("button", { name: "Archived" }));
 
         expect(await screen.findByText(ARCHIVED_MEANING_NOTE, undefined, { timeout: 3000 })).toBeTruthy();
     });
 
     it("does not embed a query again when the text is edited back to it, and drops the hits when the palette closes", async () => {
+        const user = person();
+
         const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 
         renderPalette(queryClient);
         const input = await openPalette();
 
-        fireEvent.change(input, { target: { value: "the invoice bug" } });
+        await user.type(input, "the invoice bug");
         await waitPastDebounce();
-        fireEvent.change(input, { target: { value: "the invoice bugs" } });
+        await user.clear(input);
+        await user.type(input, "the invoice bugs");
         await waitPastDebounce();
-        fireEvent.change(input, { target: { value: "the invoice bug" } });
+        await user.clear(input);
+        await user.type(input, "the invoice bug");
         await waitPastDebounce();
 
         expect(harness.meaningArgs).toEqual([
@@ -1036,6 +1121,8 @@ describe("command palette filters and meaning search", () => {
     });
 
     it("the projects filter lists project rows only, and choosing one narrows the threads to that project", async () => {
+        const user = person();
+
         harness.threads = [
             { _id: "thread-1a", projectId: "p-billing", status: "active", title: "Refund flow" },
             { _id: "thread-2a", projectId: "p-other", status: "active", title: "Other chat" },
@@ -1044,13 +1131,13 @@ describe("command palette filters and meaning search", () => {
         renderPalette();
         await openPalette();
 
-        fireEvent.click(screen.getByRole("button", { name: "Projects" }));
+        await user.click(screen.getByRole("button", { name: "Projects" }));
 
         expect(screen.getByText("Billing")).toBeTruthy();
         expect(screen.queryByText("Refund flow")).toBeNull();
         expect(screen.queryByText("Go to Chat")).toBeNull();
 
-        fireEvent.click(screen.getByText("Billing"));
+        await user.click(screen.getByText("Billing"));
 
         expect(screen.getByText("Refund flow")).toBeTruthy();
         expect(screen.queryByText("Other chat")).toBeNull();
@@ -1058,6 +1145,8 @@ describe("command palette filters and meaning search", () => {
     });
 
     it("says locked chats may be missing under a chosen project, whose stubs carry no project", async () => {
+        const user = person();
+
         harness.threads = [
             { _id: "thread-1a", projectId: "p-billing", status: "active", title: "Refund flow" },
             { _id: "thread-locked", lockedAt: 1, status: "active" },
@@ -1068,21 +1157,23 @@ describe("command palette filters and meaning search", () => {
 
         expect(screen.queryByText(LOCKED_MAY_BE_MISSING)).toBeNull();
 
-        fireEvent.click(screen.getByRole("button", { name: "Projects" }));
-        fireEvent.click(screen.getByText("Billing"));
+        await user.click(screen.getByRole("button", { name: "Projects" }));
+        await user.click(screen.getByText("Billing"));
 
         expect(screen.getByText("Refund flow")).toBeTruthy();
         expect(screen.getByText(LOCKED_MAY_BE_MISSING)).toBeTruthy();
     });
 
     it("says nothing about locked chats under a project when none are loaded", async () => {
+        const user = person();
+
         harness.threads = [{ _id: "thread-1a", projectId: "p-billing", status: "active", title: "Refund flow" }];
         harness.projects = [{ _id: "p-billing", title: "Billing" }];
         renderPalette();
         await openPalette();
 
-        fireEvent.click(screen.getByRole("button", { name: "Projects" }));
-        fireEvent.click(screen.getByText("Billing"));
+        await user.click(screen.getByRole("button", { name: "Projects" }));
+        await user.click(screen.getByText("Billing"));
 
         expect(screen.getByText("Refund flow")).toBeTruthy();
         expect(screen.queryByText(LOCKED_MAY_BE_MISSING)).toBeNull();
@@ -1107,11 +1198,13 @@ describe("command palette pull request references", () => {
     const lookups = () => harness.linkedArgs.filter((args) => args !== skipToken);
 
     it("lists the thread linked to the pull request first, and says it is a pull request", async () => {
+        const user = person();
+
         harness.linked = [{ archived: false, number: 4127, repository: "octo/hello", threadId: "thread-linked", title: "Parser rewrite" }];
         renderPalette();
         const input = await openPalette();
 
-        fireEvent.change(input, { target: { value: "#4127" } });
+        await user.type(input, "#4127");
 
         const row = await screen.findByText("Parser rewrite", undefined, { timeout: 3000 });
 
@@ -1120,12 +1213,14 @@ describe("command palette pull request references", () => {
         // Above the other groups, the message hits for the same text included.
         expect(isBefore(row, await screen.findByText(RESULT_TEXT, undefined, { timeout: 3000 }))).toBe(true);
 
-        fireEvent.click(row);
+        await user.click(row);
 
         expect(harness.switchToBranch).toHaveBeenCalledWith("thread-linked");
     });
 
     it("lists a linked thread whose title also matches only once, in the linked group", async () => {
+        const user = person();
+
         const { threads } = harness;
 
         harness.threads = [{ _id: "thread-linked", status: "active", title: "Fix 4127" }];
@@ -1133,7 +1228,7 @@ describe("command palette pull request references", () => {
         renderPalette();
         const input = await openPalette();
 
-        fireEvent.change(input, { target: { value: "4127" } });
+        await user.type(input, "4127");
 
         await screen.findByText("PR octo/hello#4127", undefined, { timeout: 3000 });
 
@@ -1142,11 +1237,13 @@ describe("command palette pull request references", () => {
     });
 
     it("says which issue an issue match is linked to", async () => {
+        const user = person();
+
         harness.linked = [{ archived: false, issue: "ENG-12", threadId: "thread-linked", title: "Parser rewrite" }];
         renderPalette();
         const input = await openPalette();
 
-        fireEvent.change(input, { target: { value: "ENG-12" } });
+        await user.type(input, "ENG-12");
 
         await screen.findByText("Issue ENG-12", undefined, { timeout: 3000 });
 
@@ -1154,10 +1251,12 @@ describe("command palette pull request references", () => {
     });
 
     it("does not look up a query without a digit", async () => {
+        const user = person();
+
         renderPalette();
         const input = await openPalette();
 
-        fireEvent.change(input, { target: { value: "alpha" } });
+        await user.type(input, "alpha");
         await screen.findByText(RESULT_TEXT, undefined, { timeout: 3000 });
 
         expect(lookups()).toHaveLength(0);

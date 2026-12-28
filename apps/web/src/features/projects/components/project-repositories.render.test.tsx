@@ -106,13 +106,15 @@ const renderSection = () =>
 
 describe("ProjectRepositories", () => {
     it("clears a listed repository's default branch from the keyboard", async () => {
+        const user = userEvent.setup();
+
         backend.update.mockResolvedValue(null);
         renderSection();
 
         const branch = await screen.findByRole("textbox", { name: "Default branch of acme/web" });
 
         branch.focus();
-        fireEvent.change(branch, { target: { value: "" } });
+        await user.clear(branch);
         fireEvent.keyDown(branch, { key: "Enter" });
 
         await vi.waitFor(() => expect(backend.update).toHaveBeenCalledWith({ defaultBranch: "", repoId: "r1", revision: 0 }, expect.anything()));
@@ -144,12 +146,15 @@ describe("ProjectRepositories", () => {
     });
 
     it("shows a refused branch on its own row, not on the Add form", async () => {
+        const user = userEvent.setup();
+
         backend.update.mockRejectedValue(Object.assign(new Error("bad"), { data: { field: "defaultBranch", reason: "invalidBranch" } }));
         renderSection();
 
         const branch = await screen.findByRole("textbox", { name: "Default branch of acme/web" });
 
-        fireEvent.change(branch, { target: { value: "x..y" } });
+        await user.clear(branch);
+        await user.type(branch, "x..y");
         fireEvent.blur(branch);
 
         const alert = await screen.findByRole("alert");
@@ -161,15 +166,19 @@ describe("ProjectRepositories", () => {
     });
 
     it("shows a refusal in the person's language, on the field it names", async () => {
+        const user = userEvent.setup();
+
         backend.add.mockRejectedValue(
             Object.assign(new Error('"x..y" is not a valid branch name'), { data: { field: "defaultBranch", reason: "invalidBranch" } }),
         );
 
         renderSection();
 
-        fireEvent.change(await screen.findByRole("textbox", { name: "Repository" }), { target: { value: "acme/web" } });
-        fireEvent.change(screen.getByRole("textbox", { name: "Default branch" }), { target: { value: "x..y" } });
-        fireEvent.click(screen.getByRole("button", { name: "Add" }));
+        await user.clear(await screen.findByRole("textbox", { name: "Repository" }));
+        await user.type(await screen.findByRole("textbox", { name: "Repository" }), "acme/web");
+        await user.clear(screen.getByRole("textbox", { name: "Default branch" }));
+        await user.type(screen.getByRole("textbox", { name: "Default branch" }), "x..y");
+        await user.click(screen.getByRole("button", { name: "Add" }));
 
         const alert = await screen.findByRole("alert");
         const branch = screen.getByRole("textbox", { name: "Default branch" });
@@ -181,13 +190,16 @@ describe("ProjectRepositories", () => {
     });
 
     it("reads the list again once an added repository lands", async () => {
+        const user = userEvent.setup();
+
         backend.add.mockResolvedValue("r2");
         backend.listReads = 0;
         renderSection();
 
-        fireEvent.change(await screen.findByRole("textbox", { name: "Repository" }), { target: { value: "acme/api" } });
+        await user.clear(await screen.findByRole("textbox", { name: "Repository" }));
+        await user.type(await screen.findByRole("textbox", { name: "Repository" }), "acme/api");
         await vi.waitFor(() => expect(backend.listReads).toBe(1));
-        fireEvent.click(screen.getByRole("button", { name: "Add" }));
+        await user.click(screen.getByRole("button", { name: "Add" }));
 
         await vi.waitFor(() => expect(backend.listReads).toBe(2));
     });

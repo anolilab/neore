@@ -94,7 +94,11 @@ export const stepCommentRange = (lines: ReadonlyArray<NumberedDiffLine>, anchor:
     const from = lines[anchor];
     let refusal: RangeRefusal = "hunk";
 
-    for (let index = head + step; from !== undefined; index += step) {
+    if (from === undefined) {
+        return refusal;
+    }
+
+    for (let index = head + step; ; index += step) {
         const to = lines[index];
 
         if (to === undefined || to.kind === "hunk") {

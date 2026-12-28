@@ -7,8 +7,16 @@
 import IconDefaults from "@neore/ui/components/icon-defaults";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+// Testing Library waits a tick after each user-event call, on a timer that is faked here, and only knows how to move jest's clock: this tells it how to move vitest's. `delay: null` skips user-event's own wait; neither moves the clock, which these tests read exactly.
+const person = () => {
+    vi.stubGlobal("jest", { advanceTimersByTime: (ms: number) => vi.advanceTimersByTime(ms) });
+
+    return userEvent.setup({ delay: null });
+};
 
 const NOW = Date.UTC(2026, 11, 5, 12, 0, 0);
 const HOUR = 60 * 60 * 1000;
@@ -289,11 +297,13 @@ describe("SharedThreadList", () => {
     });
 
     it("routes the chat to its owner's shard and opens it once the backend admits the caller", async () => {
+        const user = person();
+
         backend.invites.mockResolvedValue(done([invite("one", { title: "One" })]));
         backend.organization.mockResolvedValue(done([]));
         await mountList();
 
-        fireEvent.click(screen.getByRole("link", { name: ONE_LINK }));
+        await user.click(screen.getByRole("link", { name: ONE_LINK }));
         await settle();
 
         expect(backend.access).toHaveBeenCalledWith({ threadId: "one" });
@@ -378,6 +388,8 @@ describe("SharedThreadList", () => {
     });
 
     it("announces each refusal afresh, even when two chats share a title", async () => {
+        const user = person();
+
         backend.invites.mockResolvedValue(done([invite("one", { title: "One" }), invite("again", { title: "One" })]));
         backend.organization.mockResolvedValue(done([]));
         backend.access.mockRejectedValue(Object.assign(new Error("Access denied"), { code: "FORBIDDEN" }));
@@ -385,12 +397,12 @@ describe("SharedThreadList", () => {
 
         const [first, second] = screen.getAllByRole("link", { name: ONE_LINK });
 
-        fireEvent.click(first as HTMLElement);
+        await user.click(first as HTMLElement);
         await settle(100);
 
         expect(screen.getByRole("status").textContent).toBe("One: no longer shared with you.");
 
-        fireEvent.click(second as HTMLElement);
+        await user.click(second as HTMLElement);
         await settle();
 
         // Emptied while the second refusal is on its way to the region: that is what makes it a change.
@@ -402,12 +414,14 @@ describe("SharedThreadList", () => {
     });
 
     it("keeps the row on another failure and says the chat could not be opened", async () => {
+        const user = person();
+
         backend.invites.mockResolvedValue(done([invite("one", { title: "One" })]));
         backend.organization.mockResolvedValue(done([]));
         backend.access.mockRejectedValue(new Error("network"));
         await mountList();
 
-        fireEvent.click(screen.getByRole("link", { name: ONE_LINK }));
+        await user.click(screen.getByRole("link", { name: ONE_LINK }));
         await settle();
 
         expect(calls.toastError).toHaveBeenCalledWith("Could not open the chat. Try again.");
@@ -423,18 +437,22 @@ describe("SharedThreadList", () => {
     });
 
     it("offers a retry when a list fails", async () => {
+        const user = person();
+
         backend.invites.mockRejectedValueOnce(new Error("down")).mockResolvedValueOnce(done([invite("one", { title: "One" })]));
         backend.organization.mockResolvedValue(done([]));
         await mountList();
 
         expect(screen.getByRole("alert").textContent).toBe("Could not load the shared chats.Try again");
 
-        fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+        await user.click(screen.getByRole("button", { name: "Try again" }));
         await settle();
 
         expect(rowTexts()).toStrictEqual(["OneOwner of oneCan edit"]);
     });
     it("lets only the newest open attempt navigate, whichever probe answers first", async () => {
+        const user = person();
+
         backend.invites.mockResolvedValue(done([invite("one", { title: "One" }), invite("two", { title: "Two" })]));
         backend.organization.mockResolvedValue(done([]));
         const first = deferred<unknown>();
@@ -443,8 +461,8 @@ describe("SharedThreadList", () => {
         backend.access.mockImplementation(async ({ threadId }: { threadId: string }) => await (threadId === "one" ? first : second).promise);
         await mountList();
 
-        fireEvent.click(screen.getByRole("link", { name: ONE_LINK }));
-        fireEvent.click(screen.getByRole("link", { name: TWO_LINK }));
+        await user.click(screen.getByRole("link", { name: ONE_LINK }));
+        await user.click(screen.getByRole("link", { name: TWO_LINK }));
         await settle();
         second.resolve({});
         await settle();
@@ -455,6 +473,8 @@ describe("SharedThreadList", () => {
     });
 
     it("ignores an older probe's refusal while a newer attempt is the one that counts", async () => {
+        const user = person();
+
         backend.invites.mockResolvedValue(done([invite("one", { title: "One" }), invite("two", { title: "Two" })]));
         backend.organization.mockResolvedValue(done([]));
         const first = deferred<unknown>();
@@ -468,8 +488,8 @@ describe("SharedThreadList", () => {
         });
         await mountList();
 
-        fireEvent.click(screen.getByRole("link", { name: ONE_LINK }));
-        fireEvent.click(screen.getByRole("link", { name: TWO_LINK }));
+        await user.click(screen.getByRole("link", { name: ONE_LINK }));
+        await user.click(screen.getByRole("link", { name: TWO_LINK }));
         await settle();
         first.reject(Object.assign(new Error("Access denied"), { code: "FORBIDDEN" }));
         await settle();
@@ -480,12 +500,14 @@ describe("SharedThreadList", () => {
     });
 
     it("forgets every refusal when the account changes, so a re-shared chat opens for the next account", async () => {
+        const user = person();
+
         backend.invites.mockResolvedValue(done([invite("one", { title: "One" })]));
         backend.organization.mockResolvedValue(done([]));
         backend.access.mockRejectedValueOnce(Object.assign(new Error("Access denied"), { code: "FORBIDDEN" }));
         const { rerender } = await mountList();
 
-        fireEvent.click(screen.getByRole("link", { name: ONE_LINK }));
+        await user.click(screen.getByRole("link", { name: ONE_LINK }));
         await settle();
 
         expect(rowTexts()).toStrictEqual(["OneNo longer shared"]);
@@ -499,12 +521,14 @@ describe("SharedThreadList", () => {
     });
 
     it("forgets every refusal when the active organization changes", async () => {
+        const user = person();
+
         backend.invites.mockResolvedValue(done([]));
         backend.organization.mockResolvedValue(done([shared("one", { title: "One" })]));
         backend.access.mockRejectedValueOnce(Object.assign(new Error("Access denied"), { code: "FORBIDDEN" }));
         const { rerender } = await mountList();
 
-        fireEvent.click(screen.getByRole("link", { name: ONE_LINK }));
+        await user.click(screen.getByRole("link", { name: ONE_LINK }));
         await settle();
 
         expect(rowTexts()).toStrictEqual(["OneNo longer shared"]);
@@ -714,6 +738,8 @@ describe("SharedThreadList", () => {
         });
     });
     it("runs the next account's own access check for the same chat, never joining the first account's pending one", async () => {
+        const user = person();
+
         backend.invites.mockResolvedValue(done([invite("one", { title: "One" })]));
         backend.organization.mockResolvedValue(done([]));
         const first = deferred<unknown>();
@@ -723,13 +749,13 @@ describe("SharedThreadList", () => {
             .mockRejectedValue(Object.assign(new Error("Access denied"), { code: "FORBIDDEN" }));
         const { rerender } = await mountList();
 
-        fireEvent.click(screen.getByRole("link", { name: ONE_LINK }));
+        await user.click(screen.getByRole("link", { name: ONE_LINK }));
         await settle();
 
         session.userId = "someone-else";
         rerender(listTree());
         await settle();
-        fireEvent.click(screen.getByRole("link", { name: ONE_LINK }));
+        await user.click(screen.getByRole("link", { name: ONE_LINK }));
         await settle();
 
         // The second account's check ran on its own and was refused for it.
@@ -745,6 +771,8 @@ describe("SharedThreadList", () => {
     });
 
     it("drops a probe started in an organization once the person has been to another and back", async () => {
+        const user = person();
+
         backend.invites.mockResolvedValue(done([invite("one", { title: "One" })]));
         backend.organization.mockResolvedValue(done([]));
         const access = deferred<unknown>();
@@ -752,7 +780,7 @@ describe("SharedThreadList", () => {
         backend.access.mockImplementation(async () => await access.promise);
         const { rerender } = await mountList();
 
-        fireEvent.click(screen.getByRole("link", { name: ONE_LINK }));
+        await user.click(screen.getByRole("link", { name: ONE_LINK }));
         await settle();
         session.organizationId = "org-2";
         rerender(listTree());
@@ -828,6 +856,8 @@ describe("SharedThreadList", () => {
         });
 
         it("keeps a newer click's busy state when an older probe answers", async () => {
+            const user = person();
+
             const first = deferred<unknown>();
             const second = deferred<unknown>();
 
@@ -836,8 +866,8 @@ describe("SharedThreadList", () => {
             backend.access.mockImplementation(async ({ threadId }: { threadId: string }) => await (threadId === "one" ? first : second).promise);
             await mountList();
 
-            fireEvent.click(screen.getByRole("link", { name: ONE_LINK }));
-            fireEvent.click(screen.getByRole("link", { name: TWO_LINK }));
+            await user.click(screen.getByRole("link", { name: ONE_LINK }));
+            await user.click(screen.getByRole("link", { name: TWO_LINK }));
             await settle();
             first.resolve({});
             await settle();
@@ -857,12 +887,14 @@ describe("SharedThreadList", () => {
     });
 
     it("still says a refusal when the list is gone before the announcement's gap is over", async () => {
+        const user = person();
+
         backend.invites.mockResolvedValue(done([invite("one", { title: "One" })]));
         backend.organization.mockResolvedValue(done([]));
         backend.access.mockRejectedValue(Object.assign(new Error("Access denied"), { code: "FORBIDDEN" }));
         const { rerender } = await mountList();
 
-        fireEvent.click(screen.getByRole("link", { name: ONE_LINK }));
+        await user.click(screen.getByRole("link", { name: ONE_LINK }));
         await settle();
 
         // The view falls back to Mine: the list leaves, the status region stays.
@@ -874,12 +906,14 @@ describe("SharedThreadList", () => {
     });
 
     it("says nothing for a refusal whose announcement was waiting when the account changed", async () => {
+        const user = person();
+
         backend.invites.mockResolvedValue(done([invite("one", { title: "One" })]));
         backend.organization.mockResolvedValue(done([]));
         backend.access.mockRejectedValue(Object.assign(new Error("Access denied"), { code: "FORBIDDEN" }));
         const { rerender } = await mountList();
 
-        fireEvent.click(screen.getByRole("link", { name: ONE_LINK }));
+        await user.click(screen.getByRole("link", { name: ONE_LINK }));
         await settle();
         session.userId = "someone-else";
         rerender(listTree());
@@ -889,6 +923,8 @@ describe("SharedThreadList", () => {
     });
 
     it("moves no focus for a refusal that arrives while a search hides the row, and none when the row comes back", async () => {
+        const user = person();
+
         backend.invites.mockResolvedValue(done([invite("one", { title: "One" })]));
         backend.organization.mockResolvedValue(done([]));
         const access = deferred<unknown>();
@@ -896,7 +932,7 @@ describe("SharedThreadList", () => {
         backend.access.mockImplementation(async () => await access.promise);
         await mountList();
 
-        fireEvent.click(screen.getByRole("link", { name: ONE_LINK }));
+        await user.click(screen.getByRole("link", { name: ONE_LINK }));
         await settle();
         screen.getByRole("button", { name: "Outside" }).focus();
         act(() => {

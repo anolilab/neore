@@ -96,6 +96,7 @@ describe(readWithRetry, () => {
 
     it("stops at the first network failure when the browser is offline, so the first paint does not wait out the backoff", async () => {
         const { fetchImpl } = scripted(new TypeError("fetch failed"), signedIn);
+
         vi.stubGlobal("navigator", { onLine: false });
 
         await expect(readWithRetry(async () => await fetchImpl(SESSION_URL), { policy: POLICY, sleep: noSleep })).rejects.toBeInstanceOf(
@@ -140,7 +141,9 @@ describe(readWithRetry, () => {
             controller.abort();
         });
 
-        await expect(readWithRetry(async () => await fetchImpl(SESSION_URL), { policy: POLICY, signal: controller.signal, sleep })).rejects.toMatchObject({ name: "AbortError" });
+        await expect(readWithRetry(async () => await fetchImpl(SESSION_URL), { policy: POLICY, signal: controller.signal, sleep })).rejects.toMatchObject({
+            name: "AbortError",
+        });
         expect(fetchImpl).toHaveBeenCalledOnce();
     });
 });

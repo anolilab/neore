@@ -8,7 +8,8 @@
 
 import { chatMarkdownComponents, hostMarkdownComponents } from "@neore/ui/components/chat-markdown-components";
 import { DEFAULT_STREAMDOWN_APPEARANCE, setStreamdownAppearance } from "@neore/ui/hooks/use-streamdown-appearance";
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { Streamdown } from "streamdown";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -51,13 +52,15 @@ describe("chat code blocks", () => {
     });
 
     it("offers an expand toggle for a block taller than 24 lines", async () => {
+        const user = userEvent.setup();
+
         await renderChat(fence(30));
 
         const toggle = screen.getByRole("button", { name: "Show all 30 lines" });
 
         expect(toggle.getAttribute("aria-expanded")).toBe("false");
 
-        fireEvent.click(toggle);
+        await user.click(toggle);
         await settle();
 
         expect(screen.getByRole("button", { name: "Show less" }).getAttribute("aria-expanded")).toBe("true");
@@ -81,6 +84,8 @@ describe("chat code blocks", () => {
 
 describe("chat tables", () => {
     it("opens the table in a dialog that keeps the cells", async () => {
+        const user = userEvent.setup();
+
         await renderChat("| Name | Qty |\n| --- | --- |\n| apple | 2 |");
 
         expect(screen.getByRole("table")).toBeDefined();
@@ -88,7 +93,7 @@ describe("chat tables", () => {
         expect(screen.getByTitle("Copy table")).toBeDefined();
         expect(screen.getByTitle("Download table")).toBeDefined();
 
-        fireEvent.click(screen.getByRole("button", { name: "Enlarge table" }));
+        await user.click(screen.getByRole("button", { name: "Enlarge table" }));
         await settle();
 
         expect(screen.getByRole("dialog").textContent).toContain("apple");

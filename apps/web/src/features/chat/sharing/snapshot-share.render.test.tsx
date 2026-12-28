@@ -6,6 +6,7 @@
  */
 import { QueryClient, QueryClientProvider, skipToken } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => {
@@ -87,7 +88,7 @@ const draftOf = (overrides: Record<string, unknown> = {}) => {
     return { canUseOrganization: true, digest: "digest-1", messages: [{ parts: [{ text: "hello", type: "text" }], role: "user" }], ...overrides };
 };
 
-const setup = (client = new QueryClient({ defaultOptions: { mutations: { retry: false }, queries: { retry: false } } })) =>
+const renderShare = (client = new QueryClient({ defaultOptions: { mutations: { retry: false }, queries: { retry: false } } })) =>
     render(
         <QueryClientProvider client={client}>
             <SnapshotShare threadId="thread-1" />
@@ -111,17 +112,19 @@ beforeEach(() => {
 
 describe("SnapshotShare", () => {
     it("holds Create, and never widens to everyone, when the organization stops being offered after it was chosen", async () => {
+        const user = userEvent.setup();
+
         // The organization is offered without tool details and not with them: choosing it, then changing the review, withdraws it.
         mocks.preview.mockImplementation(async (args: { includeToolDetails: boolean }) => draftOf({ canUseOrganization: !args.includeToolDetails }));
         mocks.create.mockResolvedValue({ expiresAt: 1, id: "s1", token: "tok" });
-        setup();
+        renderShare();
         await review();
 
-        fireEvent.click(screen.getAllByRole("radio")[1] as HTMLElement);
+        await user.click(screen.getAllByRole("radio")[1] as HTMLElement);
         await waitFor(() => {
             expect(screen.getAllByRole("radio")[1]?.getAttribute("aria-checked")).toBe("true");
         });
-        fireEvent.click(screen.getByRole("checkbox", { name: "Include tool details" }));
+        await user.click(screen.getByRole("checkbox", { name: "Include tool details" }));
 
         await waitFor(() => {
             expect(screen.getByText("This chat is not in an organization you belong to.")).toBeTruthy();
@@ -130,15 +133,15 @@ describe("SnapshotShare", () => {
         const createButton = screen.getByRole("button", { name: "Create link" });
 
         expect((createButton as HTMLButtonElement).disabled).toBe(true);
-        fireEvent.click(createButton);
+        await user.click(createButton);
         expect(mocks.create).not.toHaveBeenCalled();
 
         // Choosing everyone is the person's own act, and then it goes.
-        fireEvent.click(screen.getAllByRole("radio")[0] as HTMLElement);
+        await user.click(screen.getAllByRole("radio")[0] as HTMLElement);
         await waitFor(() => {
             expect((screen.getByRole("button", { name: "Create link" }) as HTMLButtonElement).disabled).toBe(false);
         });
-        fireEvent.click(screen.getByRole("button", { name: "Create link" }));
+        await user.click(screen.getByRole("button", { name: "Create link" }));
 
         await waitFor(() => {
             expect(mocks.create).toHaveBeenCalled();
@@ -147,12 +150,14 @@ describe("SnapshotShare", () => {
     });
 
     it("reads the chat again after a refused create, so the next one carries the new digest", async () => {
+        const user = userEvent.setup();
+
         mocks.preview.mockResolvedValueOnce(draftOf({ digest: "stale" })).mockResolvedValue(draftOf({ digest: "fresh" }));
         mocks.create.mockRejectedValueOnce({ code: "CONFLICT" }).mockResolvedValue({ expiresAt: 1, id: "s1", token: "tok" });
-        setup();
+        renderShare();
         await review();
 
-        fireEvent.click(screen.getByRole("button", { name: "Create link" }));
+        await user.click(screen.getByRole("button", { name: "Create link" }));
         await waitFor(() => {
             expect(mocks.toast.error).toHaveBeenCalledWith("This chat changed since you reviewed it. Review it again.");
         });
@@ -163,7 +168,7 @@ describe("SnapshotShare", () => {
             expect((screen.getByRole("button", { name: "Create link" }) as HTMLButtonElement).disabled).toBe(false);
         });
 
-        fireEvent.click(screen.getByRole("button", { name: "Create link" }));
+        await user.click(screen.getByRole("button", { name: "Create link" }));
         await waitFor(() => {
             expect(mocks.create).toHaveBeenCalledTimes(2);
         });
@@ -171,12 +176,14 @@ describe("SnapshotShare", () => {
     });
 
     it("says a create that lost a race for a place can be tried again, and not that the chat changed or that the links are full", async () => {
+        const user = userEvent.setup();
+
         mocks.preview.mockResolvedValue(draftOf({ digest: "d1" }));
         mocks.create.mockRejectedValueOnce({ code: "CONFLICT", data: { code: "SNAPSHOT_BUSY" } });
-        setup();
+        renderShare();
         await review();
 
-        fireEvent.click(screen.getByRole("button", { name: "Create link" }));
+        await user.click(screen.getByRole("button", { name: "Create link" }));
         await waitFor(() => {
             expect(mocks.toast.error).toHaveBeenCalledWith("Another snapshot link was being made at the same time. Try again.");
         });
@@ -185,6 +192,8 @@ describe("SnapshotShare", () => {
     });
 
     it("holds Create while the replacement review loads after a refused create, so the refused digest is never sent again", async () => {
+        const user = userEvent.setup();
+
         let release: (draft: ReturnType<typeof draftOf>) => void = () => {};
         // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- the TypeScript lib of this project predates Promise.withResolvers
         const replacement = new Promise<ReturnType<typeof draftOf>>((resolve) => {
@@ -193,10 +202,10 @@ describe("SnapshotShare", () => {
 
         mocks.preview.mockResolvedValueOnce(draftOf({ digest: "stale" })).mockImplementationOnce(async () => await replacement);
         mocks.create.mockRejectedValueOnce({ code: "CONFLICT" }).mockResolvedValue({ expiresAt: 1, id: "s1", token: "tok" });
-        setup();
+        renderShare();
         await review();
 
-        fireEvent.click(screen.getByRole("button", { name: "Create link" }));
+        await user.click(screen.getByRole("button", { name: "Create link" }));
         await waitFor(() => {
             expect(mocks.preview).toHaveBeenCalledTimes(2);
         });
@@ -208,14 +217,14 @@ describe("SnapshotShare", () => {
         const held = screen.getByRole("button", { name: "Create link" }) as HTMLButtonElement;
 
         expect(held.disabled).toBe(true);
-        fireEvent.click(held);
+        await user.click(held);
         expect(mocks.create).toHaveBeenCalledTimes(1);
 
         release(draftOf({ digest: "fresh" }));
         await waitFor(() => {
             expect((screen.getByRole("button", { name: "Create link" }) as HTMLButtonElement).disabled).toBe(false);
         });
-        fireEvent.click(screen.getByRole("button", { name: "Create link" }));
+        await user.click(screen.getByRole("button", { name: "Create link" }));
         await waitFor(() => {
             expect(mocks.create).toHaveBeenCalledTimes(2);
         });
@@ -223,36 +232,40 @@ describe("SnapshotShare", () => {
     });
 
     it("keeps Create held when the replacement review fails to load after a refused create", async () => {
+        const user = userEvent.setup();
+
         mocks.preview.mockResolvedValueOnce(draftOf({ digest: "stale" })).mockRejectedValueOnce(new Error("offline"));
         mocks.create.mockRejectedValueOnce({ code: "CONFLICT" });
-        setup();
+        renderShare();
         await review();
 
-        fireEvent.click(screen.getByRole("button", { name: "Create link" }));
+        await user.click(screen.getByRole("button", { name: "Create link" }));
         await screen.findByText("The preview could not be loaded. Try again.");
 
         // A failed refetch keeps the refused review in the cache: it must not be creatable from.
         const held = screen.getByRole("button", { name: "Create link" }) as HTMLButtonElement;
 
         expect(held.disabled).toBe(true);
-        fireEvent.click(held);
+        await user.click(held);
         expect(mocks.create).toHaveBeenCalledTimes(1);
     });
 
     it("says so when the browser refuses a manual copy, as it does for the automatic one", async () => {
+        const user = userEvent.setup();
+
         const writeText = vi.fn().mockRejectedValue(new Error("denied"));
 
         Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
         mocks.create.mockResolvedValue({ expiresAt: 1, id: "s1", token: "tok" });
-        setup();
+        renderShare();
         await review();
 
-        fireEvent.click(screen.getByRole("button", { name: "Create link" }));
+        await user.click(screen.getByRole("button", { name: "Create link" }));
         await waitFor(() => {
             expect(mocks.toast.info).toHaveBeenCalledTimes(1);
         });
 
-        fireEvent.click(screen.getByRole("button", { name: "Copy" }));
+        await user.click(screen.getByRole("button", { name: "Copy" }));
         await waitFor(() => {
             expect(mocks.toast.info).toHaveBeenCalledTimes(2);
         });
@@ -267,18 +280,20 @@ describe("SnapshotShare", () => {
         const createLink = async (client?: QueryClient) => {
             Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: vi.fn().mockResolvedValue(undefined) } });
             mocks.create.mockResolvedValue({ expiresAt: 1, id: "s1", token: "tok" });
-            setup(client);
+            renderShare(client);
             await review();
             fireEvent.click(screen.getByRole("button", { name: "Create link" }));
             await screen.findByDisplayValue(CREATED_LINK_RE);
         };
 
         it("stops offering to copy the link once that snapshot is revoked", async () => {
+            const user = userEvent.setup();
+
             mocks.list.mockResolvedValue([row("s1", "First")]);
             await createLink();
             expect(screen.getByRole("button", { name: "Copy" })).toBeTruthy();
 
-            fireEvent.click(await screen.findByRole("button", { name: "Revoke the snapshot link of First" }));
+            await user.click(await screen.findByRole("button", { name: "Revoke the snapshot link of First" }));
 
             await waitFor(() => {
                 expect(mocks.toast.success).toHaveBeenCalledWith("Snapshot link revoked");
@@ -288,10 +303,12 @@ describe("SnapshotShare", () => {
         });
 
         it("keeps offering to copy the link when another snapshot is revoked", async () => {
+            const user = userEvent.setup();
+
             mocks.list.mockResolvedValue([row("s1", "First"), row("s2", "Second")]);
             await createLink();
 
-            fireEvent.click(await screen.findByRole("button", { name: "Revoke the snapshot link of Second" }));
+            await user.click(await screen.findByRole("button", { name: "Revoke the snapshot link of Second" }));
 
             await waitFor(() => {
                 expect(mocks.toast.success).toHaveBeenCalledWith("Snapshot link revoked");
@@ -348,16 +365,18 @@ describe("SnapshotShare", () => {
     });
 
     it("says the links could not be loaded, with a retry, rather than showing no links", async () => {
+        const user = userEvent.setup();
+
         mocks.list.mockRejectedValueOnce(new Error("network down"));
         mocks.list.mockResolvedValue([
             { audience: "anyone", createdAt: 1, expiresAt: 2, id: "s1", includesToolDetails: false, messageCount: 1, threadId: "t", title: "My chat" },
         ]);
-        setup();
+        renderShare();
 
         await screen.findByText("Your snapshot links could not be loaded.");
         expect(screen.queryByText("Your snapshot links")).toBeNull();
 
-        fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+        await user.click(screen.getByRole("button", { name: "Try again" }));
 
         await screen.findByText("My chat");
         expect(screen.queryByText("Your snapshot links could not be loaded.")).toBeNull();
@@ -376,7 +395,7 @@ describe("SnapshotShare", () => {
             title: "Made elsewhere",
         };
 
-        const view = setup(client);
+        const view = renderShare(client);
 
         await waitFor(() => {
             expect(client.getQueryState(["list"])?.status).toBe("success");
@@ -386,7 +405,7 @@ describe("SnapshotShare", () => {
 
         // Another tab made a link while this panel was closed: the cached (never stale) list is the old one.
         mocks.list.mockResolvedValue([link]);
-        setup(client);
+        renderShare(client);
 
         await screen.findByText("Made elsewhere");
         expect(mocks.list).toHaveBeenCalledTimes(2);
@@ -398,7 +417,7 @@ describe("SnapshotShare", () => {
             { id: "org-b", name: "Beta" },
         ];
         mocks.preview.mockResolvedValue(draftOf({ organizationId: "org-a" }));
-        setup();
+        renderShare();
         await review();
 
         expect(screen.getByText("Only people signed in to Alpha")).toBeTruthy();
@@ -406,22 +425,26 @@ describe("SnapshotShare", () => {
     });
 
     it("says the preview could not be loaded, not that the chat cannot be shared, when the call fails without an answer", async () => {
+        const user = userEvent.setup();
+
         mocks.preview.mockRejectedValueOnce(new Error("network down"));
-        setup();
-        fireEvent.click(screen.getByRole("button", { name: "Share a snapshot link" }));
+        renderShare();
+        await user.click(screen.getByRole("button", { name: "Share a snapshot link" }));
 
         await screen.findByText("The preview could not be loaded. Try again.");
         expect(screen.queryByText("This chat cannot be shared as a snapshot.")).toBeNull();
 
-        fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+        await user.click(screen.getByRole("button", { name: "Try again" }));
 
         await screen.findByRole("button", { name: "Create link" });
     });
 
     it("keeps saying the chat cannot be shared when the backend refused the preview", async () => {
+        const user = userEvent.setup();
+
         mocks.preview.mockRejectedValue(Object.assign(new Error("refused"), { data: { code: "SNAPSHOT_NOT_SHAREABLE" } }));
-        setup();
-        fireEvent.click(screen.getByRole("button", { name: "Share a snapshot link" }));
+        renderShare();
+        await user.click(screen.getByRole("button", { name: "Share a snapshot link" }));
 
         await screen.findByText("This chat cannot be shared as a snapshot.");
         expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();

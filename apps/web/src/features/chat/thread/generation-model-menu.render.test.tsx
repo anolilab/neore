@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 
 /** Generate image/video sends the reply's text as the prompt, marked: the person did not type it. */
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
 const sendMessage = vi.hoisted(() =>
@@ -60,10 +61,12 @@ const { default: GenerationModelMenu } = await import("./generation-model-menu")
 
 describe("GenerationModelMenu", () => {
     it("sends the reply's text marked as not typed", async () => {
+        const user = userEvent.setup();
+
         render(<GenerationModelMenu icon={null} messageText="A lighthouse at dusk" mode="image" threadId="thread-1" tooltip="Generate image" />);
 
-        fireEvent.click(screen.getByRole("button", { name: "Generate image" }));
-        fireEvent.click(await screen.findByRole("button", { name: "Generate" }));
+        await user.click(screen.getByRole("button", { name: "Generate image" }));
+        await user.click(await screen.findByRole("button", { name: "Generate" }));
 
         await waitFor(() => {
             expect(sendMessage).toHaveBeenCalledWith("A lighthouse at dusk", undefined, { draftFrom: "assistantText" });

@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 
 /** The color mode picker: System, Light and Dark as radio tiles on the same theme state as the header toggle. */
-import { fireEvent, render, screen } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@lingui/react/macro", () => {
@@ -38,13 +39,15 @@ describe("ColorModePicker", () => {
         expect(screen.getByRole("radio", { name: "Dark" }).getAttribute("aria-checked")).toBe("true");
     });
 
-    it("sets the theme to the clicked tile", () => {
+    it("sets the theme to the clicked tile", async () => {
+        const user = userEvent.setup();
+
         render(<ColorModePicker />);
 
-        fireEvent.click(screen.getByRole("radio", { name: "Light" }));
+        await user.click(screen.getByRole("radio", { name: "Light" }));
         expect(theme.setTheme).toHaveBeenCalledWith("light");
 
-        fireEvent.click(screen.getByRole("radio", { name: "System" }));
+        await user.click(screen.getByRole("radio", { name: "System" }));
         expect(theme.setTheme).toHaveBeenCalledWith("system");
     });
 
