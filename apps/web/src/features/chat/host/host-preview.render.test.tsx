@@ -168,6 +168,7 @@ describe("a shared preview in its chat", () => {
 
         // The first ticket is on its way while the frame is hidden; a real click leaves it time to arrive first.
         state.ask.mockReturnValueOnce(
+            // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- the web package's TS lib has no Promise.withResolvers
             new Promise((resolve) => {
                 answer = resolve;
             }),
