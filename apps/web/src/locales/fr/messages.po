@@ -12885,6 +12885,10 @@ msgstr "Impossible d’écarter le message. Arrêtez la réponse pour qu'il n'y 
 msgid "Could not stop the reply. Please try again."
 msgstr "Impossible d’arrêter la réponse. Veuillez réessayer."
 
+#: src/features/devices/components/device-load-warnings.tsx
+msgid "Could not stop the reply. Try again in a moment."
+msgstr "Impossible d’arrêter la réponse. Réessayez dans un instant."
+
 #: src/features/chat/host/host-composer.tsx
 msgid "Could not stop the reply. Your message is queued; send it next when you are ready."
 msgstr "Impossible d'arrêter la réponse. Votre message est en file d'attente ; envoyez-le ensuite quand vous êtes prêt."
@@ -43866,6 +43870,10 @@ msgstr "Les dépôts de ce projet n'ont pas pu être lus : la tâche s'ouvre don
 msgid "That prompt is no longer available. Pick another."
 msgstr "Ce prompt n'est plus disponible. Choisissez-en un autre."
 
+#: src/features/devices/components/device-load-warnings.tsx
+msgid "That reply had already ended, so nothing was stopped."
+msgstr "La réponse était déjà terminée, rien n’a donc été arrêté."
+
 #: src/features/develop/components/watched-repositories.tsx
 msgid "That repository is on a server you have not connected. Connect it in the settings first."
 msgstr "Ce dépôt se trouve sur un serveur que vous n'avez pas connecté. Connectez-le d'abord dans les paramètres."
@@ -45771,6 +45779,7 @@ msgid "The reply is still running. Try again when it finishes."
 msgstr "La réponse est encore en cours. Réessayez quand elle sera terminée."
 
 #: src/features/chat/host/host-composer.tsx
+#: src/features/devices/components/device-load-warnings.tsx
 msgid "The reply stopped, but the stop did not reach the computer, so the agent may still be running. Send next once it has stopped."
 msgstr "La réponse s'est arrêtée, mais l'arrêt n'a pas atteint l'ordinateur : l'agent peut encore tourner. Utilisez « Envoyer ensuite » une fois qu'il s'est arrêté."
 

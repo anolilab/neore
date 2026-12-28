@@ -1518,6 +1518,85 @@ describe("load warnings", () => {
         }
     });
 
+    const insertReply = async (threadId: string, hostTurnId: string) =>
+        (await harness.run(
+            async (ctx: any) =>
+                await ctx.db.insert("persistentStreams", {
+                    expiresAt: Date.now() + 60_000,
+                    hostTurnId,
+                    messageId: "m",
+                    producer: "host",
+                    status: "streaming",
+                    threadId,
+                    userId: ownerId,
+                }),
+        )) as string;
+    const namedAgent = async () => {
+        const devices = (await as(ownerId).query(functions.listDevices as never, {} as never)) as {
+            load?: { lowMemoryAgent?: { streamId?: string } };
+        }[];
+
+        return devices[0]?.load?.lowMemoryAgent;
+    };
+
+    it("offers to stop the turn the computer measured, never another", async () => {
+        const { deviceId, secret } = await pairedDevice(ownerId);
+        const threadId = await insertThread(ownerId, { runner: "host" });
+
+        await insertSession(ownerId, deviceId, "web-1", threadId);
+
+        const report = async (turn?: string) => await beat(deviceId, await signLoad(deviceId, secret, { lowMemory: true, memoryAgent: { ...heaviest, turn } }));
+
+        // The report can land before the reply's own start does.
+        await report("aaaa1111");
+        await expect(namedAgent()).resolves.not.toHaveProperty("streamId");
+
+        const streamId = await insertReply(threadId, "aaaa1111-0000-4000-8000-000000000000");
+
+        await expect(namedAgent()).resolves.toMatchObject({ streamId });
+        // That reply ended and the next began. The computer repeats its answer for the first: nothing to stop.
+        await harness.run(async (ctx: any) => await ctx.db.patch("persistentStreams", streamId, { status: "done" }));
+
+        const later = await insertReply(threadId, "bbbb2222-0000-4000-8000-000000000000");
+
+        await report("aaaa1111");
+        await expect(namedAgent()).resolves.not.toHaveProperty("streamId");
+        await report("bbbb2222");
+        await expect(namedAgent()).resolves.toMatchObject({ streamId: later });
+        // An idle session, and a desktop from before it named the turn, offer no Stop.
+        await report();
+        await expect(namedAgent()).resolves.not.toHaveProperty("streamId");
+    });
+
+    it("no longer names a session the chat has left", async () => {
+        const { deviceId, secret } = await pairedDevice(ownerId);
+        const other = await pairedDevice(ownerId);
+        const threadId = await insertThread(ownerId, { runner: "host" });
+        const report = async () => await beat(deviceId, await signLoad(deviceId, secret, { lowMemory: true, memoryAgent: { ...heaviest, turn: "aaaa1111" } }));
+
+        await insertSession(ownerId, deviceId, "web-1", threadId);
+        await report();
+        // The chat moved to another computer: its reply there has a turn of its own.
+        await insertSession(ownerId, other.deviceId, "web-2", threadId);
+        await insertReply(threadId, "cccc3333-0000-4000-8000-000000000000");
+
+        await expect(namedAgent()).resolves.not.toHaveProperty("streamId");
+        await report();
+        await expect(namedAgent()).resolves.toBeUndefined();
+    });
+
+    it("leaves a share of the processor too small to matter unnamed, whatever an older desktop sends", async () => {
+        const { deviceId, secret } = await pairedDevice(ownerId);
+
+        await insertSession(ownerId, deviceId, "web-1", await insertThread(ownerId, { runner: "host" }));
+
+        const report = async (percent: number) =>
+            await beat(deviceId, await signLoad(deviceId, secret, { cpuAgent: { ...heaviest, mib: undefined, percent }, highCpu: true }));
+
+        await expect(report(9)).resolves.not.toHaveProperty("highCpuAgent");
+        await expect(report(10)).resolves.toMatchObject({ highCpuAgent: { amount: 10 } });
+    });
+
     it("shows the named agent to the device's owner alone", async () => {
         const { deviceId, secret } = await pairedDevice(ownerId);
 

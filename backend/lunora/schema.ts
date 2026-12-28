@@ -1537,6 +1537,8 @@ export const schema = defineSchema({
         // The coding agent session that used the most when the latest load report raised its memory or processor warning
         // (`devices/lib/load-agents.ts`): replaced or cleared with `loadWarnings`. Display only.
         loadAgents: v.optional(v.object({ highCpu: v.optional(vLoadAgent), lowMemory: v.optional(vLoadAgent) })),
+        // The start of the id of the turn each of those sessions ran when it was measured: the one a Stop may end.
+        loadAgentTurns: v.optional(v.object({ highCpu: v.optional(v.string().max(8)), lowMemory: v.optional(v.string().max(8)) })),
         // Low memory, low disk, busy processor: booleans from the computer's signed load report on its latest heartbeat
         // (`devices/lib/load.ts`), cleared by a beat that raises none. Display only; no agent reads them.
         loadReportedAt: v.optional(v.number()),

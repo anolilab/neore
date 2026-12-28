@@ -12885,6 +12885,10 @@ msgstr "Nie udało się zatrzymać wiadomości. Zatrzymaj odpowiedź, aby do nie
 msgid "Could not stop the reply. Please try again."
 msgstr "Nie udało się zatrzymać odpowiedzi. Spróbuj ponownie."
 
+#: src/features/devices/components/device-load-warnings.tsx
+msgid "Could not stop the reply. Try again in a moment."
+msgstr "Nie udało się zatrzymać odpowiedzi. Spróbuj ponownie za chwilę."
+
 #: src/features/chat/host/host-composer.tsx
 msgid "Could not stop the reply. Your message is queued; send it next when you are ready."
 msgstr "Nie udało się zatrzymać odpowiedzi. Wiadomość czeka w kolejce; wyślij ją następną, gdy będziesz gotowy."
@@ -43866,6 +43870,10 @@ msgstr "Nie udało się odczytać repozytoriów tego projektu, więc zadanie otw
 msgid "That prompt is no longer available. Pick another."
 msgstr "Ten prompt nie jest już dostępny. Wybierz inny."
 
+#: src/features/devices/components/device-load-warnings.tsx
+msgid "That reply had already ended, so nothing was stopped."
+msgstr "Ta odpowiedź już się zakończyła, więc nic nie zatrzymano."
+
 #: src/features/develop/components/watched-repositories.tsx
 msgid "That repository is on a server you have not connected. Connect it in the settings first."
 msgstr "To repozytorium jest na serwerze, którego nie połączono. Najpierw połącz go w ustawieniach."
@@ -45771,6 +45779,7 @@ msgid "The reply is still running. Try again when it finishes."
 msgstr "Odpowiedź nadal trwa. Spróbuj ponownie, gdy się zakończy."
 
 #: src/features/chat/host/host-composer.tsx
+#: src/features/devices/components/device-load-warnings.tsx
 msgid "The reply stopped, but the stop did not reach the computer, so the agent may still be running. Send next once it has stopped."
 msgstr "Odpowiedź została zatrzymana, ale zatrzymanie nie dotarło do komputera, więc agent może nadal działać. Wybierz „Wyślij następną”, gdy się zatrzyma."
 
