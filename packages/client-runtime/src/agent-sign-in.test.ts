@@ -120,7 +120,7 @@ describe(signInAgentRow, () => {
     });
 
     it("carries no link or words of an attempt that is only starting", () => {
-        const row = signInAgentRow(agent(), { link: "http://login.example.com", message: "words", state: "starting" });
+        const row = signInAgentRow(agent(), { link: "https://login.example.com", message: "words", state: "starting" });
 
         expect(row.pending).toEqual({ link: undefined, message: undefined, state: "starting" });
     });
