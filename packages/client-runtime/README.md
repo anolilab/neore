@@ -19,30 +19,30 @@ Used by `apps/web` (`crpc`, the router, chat hooks) and `apps/mobile`
 
 Everything is re-exported from the package root, `@neore/client-runtime`:
 
-| Module               | What it does                                                                                                                                                    |
-| -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `live-queries`       | `connectLiveQueries`, `LiveQueryManager`: a WebSocket subscription per active query, pushed into the TanStack cache; `LINGER_MS`, `MAX_CONCURRENT_SEEDS`        |
-| `live-query-entry`   | `Entry`: one subscription's state, tracked per query hash                                                                                                       |
-| `ws-ticket`          | `createWsTicketMinter`: POSTs the bearer to `/_lunora/ws-ticket` and returns the single-use ticket the socket authenticates with                                |
-| `shard-routing`      | A shared thread or page lives on its owner's shard: `registerThreadShard`, `notePageShard`, `shardKeyForArgs`, `shardOptionsFor`, `resetShardRegistry`          |
-| `token-refresh`      | `tokenRefreshDelayMs`: when to renew the RPC bearer                                                                                                             |
-| `browser-control`    | How a view of the thread's cloud browser reads the lease: `leaseHolder`, `isTakenOverByOwnView`, `controlRefusalText`, `CONTROL_KEEP_INTERVAL_MS`, `CONTROL_LEASE_MS` |
-| `hydrate-auth-token` | `seedHydratedAuthToken`: hands the browser client the token fetched during SSR                                                                                  |
-| `session-read`       | Retry policy for the session read: `readWithRetry`, `BROWSER_SESSION_READ_POLICY`, `SessionReadFailedError`, `isSessionReadRequest`, `isSessionChangingRequest` |
-| `sign-in-lock`       | Tracks in-flight credential requests so a guest is not minted over an account being signed in                                                                   |
-| `unlock-proofs`      | In-memory passcode proofs of locked chats: `rememberUnlockProof`, `currentUnlockProof`, `withUnlockProof`, `useUnlockProof`                                     |
-| `lunora-helpers`     | `runLunoraAction`, `useAction`, `useLunoraAuth`, `createLunoraQueryOptions`, `createLunoraActionQueryOptions`                                                   |
-| `query-client`       | `createQueryClient`, `hydrationConfig`: deterministic client errors are never retried, auth errors get two attempts                                             |
-| `auth-errors`        | `isAuthError`                                                                                                                                                   |
-| `patch-lines` | `classifyPatch`, `splitPatchFiles`: the lines of a coding agent's patch, sorted into what they are, and by file |
-| `changed-words` | `changedWords`, `changedWordsOfLines`: the words that differ between a removed line and the added one beside it |
-| `diff-comments` | `parsePatchFiles`, `rangeOf`, `sameHunk`, `describeRange`, `composeDiffComments` and its limits: comments on an agent's diff, and the one message that carries them |
-| `host-commit` | `changedPathsOf`, `commitMessageFits`, `refusalOf`, `commitStateOf`, `pullRequestStateOf` and the bounds: committing a computer chat's files and opening the pull request, by the same rules on the web and the phone |
-| `parse-diff-comments` | `parseDiffComments`, `draftFromSent`: the way back from that message to its comments |
-| `pull-request-diff` | `numberDiffLines`, `parseDiffLines`, `diffLineTarget`: a patch as numbered lines, and which line and side a comment on one goes to |
-| `pull-request-review` | `lineKey`, `threadLineKey`, `groupByLine`, `unplacedThreads`, `VERDICT_CAPABILITIES`, `isApprovalFromEarlier`, `countViewed`: placing review comments on a diff |
-| `pull-request-writes` | `methodToUse`, `isPreHostRefusal`, `isValidationRefusal`: which merge method to offer, and which thrown errors prove nothing reached the Git host |
-| `ids`                | `LUNORA_ID_SOURCE`, `isLunoraId`: Lunora row ids are lowercase UUIDs                                                                                            |
+| Module                | What it does                                                                                                                                                                                                          |
+| --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `live-queries`        | `connectLiveQueries`, `LiveQueryManager`: a WebSocket subscription per active query, pushed into the TanStack cache; `LINGER_MS`, `MAX_CONCURRENT_SEEDS`                                                              |
+| `live-query-entry`    | `Entry`: one subscription's state, tracked per query hash                                                                                                                                                             |
+| `ws-ticket`           | `createWsTicketMinter`: POSTs the bearer to `/_lunora/ws-ticket` and returns the single-use ticket the socket authenticates with                                                                                      |
+| `shard-routing`       | A shared thread or page lives on its owner's shard: `registerThreadShard`, `notePageShard`, `shardKeyForArgs`, `shardOptionsFor`, `resetShardRegistry`                                                                |
+| `token-refresh`       | `tokenRefreshDelayMs`: when to renew the RPC bearer                                                                                                                                                                   |
+| `browser-control`     | How a view of the thread's cloud browser reads the lease: `leaseHolder`, `isTakenOverByOwnView`, `controlRefusalText`, `CONTROL_KEEP_INTERVAL_MS`, `CONTROL_LEASE_MS`                                                 |
+| `hydrate-auth-token`  | `seedHydratedAuthToken`: hands the browser client the token fetched during SSR                                                                                                                                        |
+| `session-read`        | Retry policy for the session read: `readWithRetry`, `BROWSER_SESSION_READ_POLICY`, `SessionReadFailedError`, `isSessionReadRequest`, `isSessionChangingRequest`                                                       |
+| `sign-in-lock`        | Tracks in-flight credential requests so a guest is not minted over an account being signed in                                                                                                                         |
+| `unlock-proofs`       | In-memory passcode proofs of locked chats: `rememberUnlockProof`, `currentUnlockProof`, `withUnlockProof`, `useUnlockProof`                                                                                           |
+| `lunora-helpers`      | `runLunoraAction`, `useAction`, `useLunoraAuth`, `createLunoraQueryOptions`, `createLunoraActionQueryOptions`                                                                                                         |
+| `query-client`        | `createQueryClient`, `hydrationConfig`: deterministic client errors are never retried, auth errors get two attempts                                                                                                   |
+| `auth-errors`         | `isAuthError`                                                                                                                                                                                                         |
+| `patch-lines`         | `classifyPatch`, `splitPatchFiles`: the lines of a coding agent's patch, sorted into what they are, and by file                                                                                                       |
+| `changed-words`       | `changedWords`, `changedWordsOfLines`: the words that differ between a removed line and the added one beside it                                                                                                       |
+| `diff-comments`       | `parsePatchFiles`, `rangeOf`, `sameHunk`, `describeRange`, `composeDiffComments` and its limits: comments on an agent's diff, and the one message that carries them                                                   |
+| `host-commit`         | `changedPathsOf`, `commitMessageFits`, `refusalOf`, `commitStateOf`, `pullRequestStateOf` and the bounds: committing a computer chat's files and opening the pull request, by the same rules on the web and the phone |
+| `parse-diff-comments` | `parseDiffComments`, `draftFromSent`: the way back from that message to its comments                                                                                                                                  |
+| `pull-request-diff`   | `numberDiffLines`, `parseDiffLines`, `diffLineTarget`: a patch as numbered lines, and which line and side a comment on one goes to                                                                                    |
+| `pull-request-review` | `lineKey`, `threadLineKey`, `groupByLine`, `unplacedThreads`, `VERDICT_CAPABILITIES`, `isApprovalFromEarlier`, `countViewed`: placing review comments on a diff                                                       |
+| `pull-request-writes` | `methodToUse`, `isPreHostRefusal`, `isValidationRefusal`: which merge method to offer, and which thrown errors prove nothing reached the Git host                                                                     |
+| `ids`                 | `LUNORA_ID_SOURCE`, `isLunoraId`: Lunora row ids are lowercase UUIDs                                                                                                                                                  |
 
 ```ts
 // apps/web/src/router.tsx
