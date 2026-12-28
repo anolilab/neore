@@ -258,15 +258,17 @@ beforeEach(() => {
     Element.prototype.scrollIntoView = scrollIntoView;
 });
 
-const selectAt = (index: number): HTMLSelectElement => {
+const comboAt = (index: number): HTMLElement => {
     const select = screen.getAllByRole("combobox")[index] as HTMLElement | undefined;
 
     if (!select) {
         throw new Error(`No select at ${index}`);
     }
 
-    return select as unknown as HTMLSelectElement;
+    return select;
 };
+
+const selectAt = (index: number): HTMLSelectElement => comboAt(index) as unknown as HTMLSelectElement;
 
 const openFirstItem = () => {
     fireEvent.click(screen.getByRole("button", { name: "Open msg:r1:0" }));
@@ -410,8 +412,8 @@ describe("MediaGalleryView", () => {
 
         openFirstItem();
 
-        await user.selectOptions(selectAt(0), "16:9");
-        await user.selectOptions(selectAt(1), "hd");
+        await user.selectOptions(comboAt(0), "16:9");
+        await user.selectOptions(comboAt(1), "hd");
 
         expect(useModelStore.getState().imageSettings).toMatchObject({ aspectRatio: "1:1", quality: "standard" });
 
@@ -426,7 +428,7 @@ describe("MediaGalleryView", () => {
         render(<MediaGalleryView />);
 
         openFirstItem();
-        await user.selectOptions(selectAt(0), "16:9");
+        await user.selectOptions(comboAt(0), "16:9");
         await user.click(screen.getByRole("button", { name: "Cancel" }));
         openFirstItem();
 
@@ -732,7 +734,7 @@ describe("MediaGalleryView", () => {
 
             render(<MediaGalleryView />);
             openFirstItem();
-            await user.selectOptions(selectAt(0), "16:9");
+            await user.selectOptions(comboAt(0), "16:9");
             await user.click(runAgain());
 
             await waitFor(() => {
@@ -754,7 +756,7 @@ describe("MediaGalleryView", () => {
             openFirstItem();
             await user.clear(screen.getByRole("textbox"));
             await user.type(screen.getByRole("textbox"), "A lighthouse at dawn");
-            await user.selectOptions(selectAt(0), "16:9");
+            await user.selectOptions(comboAt(0), "16:9");
             await user.click(editAndRun());
 
             await waitFor(() => {
@@ -1190,7 +1192,7 @@ describe("MediaGalleryView", () => {
             harness.messages = withRecord(recorded);
             render(<MediaGalleryView />);
             openFirstItem();
-            await user.selectOptions(selectAt(0), "1:1");
+            await user.selectOptions(comboAt(0), "1:1");
             await user.click(screen.getByRole("button", { name: "Use in composer" }));
 
             expect(useModelStore.getState().imageSettings.aspectRatio).toBe("1:1");
@@ -1243,7 +1245,7 @@ describe("MediaGalleryView", () => {
         harness.models = [imageModel, { ...imageModel, aspectRatios: ["1:1", "3:4"], id: "other-model" }];
         render(<MediaGalleryView />);
         openFirstItem();
-        await user.selectOptions(selectAt(0), "16:9");
+        await user.selectOptions(comboAt(0), "16:9");
         act(() => {
             useModelStore.setState({ selectedModel: "other-model" });
         });
