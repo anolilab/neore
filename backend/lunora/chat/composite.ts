@@ -115,17 +115,21 @@ export const getThreadWithData = liteAuthQuery
 
         // All data fetches in parallel — zero runQuery overhead
         const [listedMessages, cachedRows] = await Promise.all([
-            listMessagesByThreadIdHandler(context, {
-                order: "desc" as const,
-                paginationOpts: {
-                    cursor: messageOpts?.cursor ?? null,
-                    numItems: Math.max(1, Math.min(messageOpts?.numItems ?? 10, 10)),
+            listMessagesByThreadIdHandler(
+                context,
+                {
+                    order: "desc" as const,
+                    paginationOpts: {
+                        cursor: messageOpts?.cursor ?? null,
+                        numItems: Math.max(1, Math.min(messageOpts?.numItems ?? 10, 10)),
+                    },
+                    statuses: ["success", "pending", "failed"],
+                    threadId: threadId as Id<"threads">,
+                    unlockProof,
                 },
-                statuses: ["success", "pending", "failed"],
-                threadId: threadId as Id<"threads">,
-                // Admitted above: a locked chat's page is empty without the proof this read was given.
-                unlockProof,
-            }),
+                // `resolveThreadReadAccess` above already verified this thread's lock state and proof in this transaction.
+                { lockVerified: true },
+            ),
             // Inline getCachedFollowupSuggestions: the thread's stored replies, newest picked below (one row per reply).
             organization ? none : context.db.followupSuggestions.findMany({ limit: FOLLOWUP_CACHE_ROWS, where: { threadId } }),
         ]);
