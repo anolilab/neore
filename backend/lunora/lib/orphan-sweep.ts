@@ -49,6 +49,20 @@ export const withOrphan = (counts: OrphanCounts, createdAt: number): OrphanCount
     };
 };
 
+/** `counts` of two pages of one table, added. */
+export const addCounts = (first: OrphanCounts, second: OrphanCounts): OrphanCounts => {
+    const newest = [first.newest, second.newest].filter((time) => time !== undefined);
+    const oldest = [first.oldest, second.oldest].filter((time) => time !== undefined);
+
+    return {
+        examined: first.examined + second.examined,
+        ...(newest.length > 0 && { newest: Math.max(...newest) }),
+        ...(oldest.length > 0 && { oldest: Math.min(...oldest) }),
+        orphans: first.orphans + second.orphans,
+        skipped: first.skipped + second.skipped,
+    };
+};
+
 interface Log {
     info: (message: string, data: Record<string, unknown>) => void;
     warn: (message: string, data: Record<string, unknown>) => void;

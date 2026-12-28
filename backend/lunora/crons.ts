@@ -352,6 +352,8 @@ export const PERIODIC_JOBS: ReadonlyArray<CronJob & PeriodicJob> = [
         ref: internal.agent.org_share_jobs.sweepOrphanedOrganizationShares,
         schedule: { hourUTC: 4, kind: "daily", minuteUTC: 20 },
     },
+    // The next shards of the census go to the backfill of rows that outlived their parent: counts, and deletes only while its switch is on (`lib/orphan-backfill.ts`).
+    { name: "dispatchOrphanBackfill", ref: internal.lib.orphan_backfill.dispatchOrphanBackfill, schedule: { everyMinutes: 10, kind: "interval" } },
     // The teams of an organization that is gone, and the settings of a team that is gone: counts, and deletes only while its switch is on (`auth/organization-teams-sweep.ts`).
     {
         name: "sweepOrphanedOrganizationTeams",

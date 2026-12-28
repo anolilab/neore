@@ -250,6 +250,8 @@ const PLAIN_ENV_KEYS = new Set([
     "OIDC_CLIENT_ID",
     "OIDC_ISSUER",
     "ORGANIZATION_SECURITY_FEATURES",
+    // A switch: the backfill of rows that outlived their parent on a shard counts until it is `true` or `1` (`docs/agents/orphan-sweeps.md`).
+    "ORPHAN_ROWS_SWEEP_DELETE",
     // A switch: the sweep of a deleted organization's teams counts until it is `true` or `1` (`docs/agents/orphan-sweeps.md`).
     "ORPHAN_TEAMS_SWEEP_DELETE",
     // Plugin feature gate: user ids and a switch, not credentials.
