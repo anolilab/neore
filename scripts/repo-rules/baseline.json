@@ -319,7 +319,7 @@
         "apps/web/src/features/chat/host/diff-comments.render.test.tsx": 19,
         "apps/web/src/features/chat/host/host-composer.render.test.tsx": 55,
         "apps/web/src/features/chat/host/host-questions.render.test.tsx": 4,
-        "apps/web/src/features/chat/image-gallery/thread-image-gallery.render.test.tsx": 10,
+        "apps/web/src/features/chat/image-gallery/thread-image-gallery.render.test.tsx": 3,
         "apps/web/src/features/chat/lock/locked-chat-gate.test.tsx": 2,
         "apps/web/src/features/chat/pins/document-pin-button.render.test.tsx": 3,
         "apps/web/src/features/chat/prompt-improvement/components/prompt-improvement-panel.render.test.tsx": 3,
