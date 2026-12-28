@@ -18,7 +18,7 @@ import type { MutationCtx } from "../_generated/server";
 import { internalMutation } from "../_generated/server";
 import { orphanTeamsSweepDeletes } from "../env";
 import type { OrphanCounts } from "../lib/orphan-sweep";
-import { absentFrom, emptyCounts, logCounts, oldEnough, vOrphanCounts, withOrphan } from "../lib/orphan-sweep";
+import { absentFrom, emptyCounts, logCounts, oldEnough, parentState, vOrphanCounts, withOrphan } from "../lib/orphan-sweep";
 import { logger } from "../lib/logger";
 import { MAX_LENGTH } from "../lib/validators";
 import { eraseTeamRows } from "./organization-teams-erase";
@@ -30,9 +30,6 @@ const COUNT_PAGE = 25;
 
 /** Teams and settings a deleting run reads. A team goes a run: its members are up to 20 audited deletes, two statements each. */
 const DELETE_PAGE = 5;
-
-/** The settings a deleting run takes off a page. */
-const SETTINGS_PER_RUN = 10;
 
 type SweptTable = "team" | "teamSettings";
 
@@ -58,12 +55,22 @@ const readFailed = (what: string) => (error: unknown) => {
     sweepLogger.error(`Reading ${what} during the teams sweep failed; the rows of the page are kept`, { error });
 };
 
-/** Whether `organizationId` is absent from the primary, asked again by itself: `false` when it is there or could not be read. */
-const organizationStillAbsent = async (db: MutationCtx["db"], organizationId: string): Promise<boolean> =>
-    ((await absentFrom([organizationId], async (ids) => await presentOrganizations(db, ids), readFailed("an organization"))) ?? new Set()).has(organizationId);
+/** A row's parents asked about again, by themselves: `orphan` when either is absent, `unreadable` when one could not be read and none is absent. */
+const askAgain = async (db: MutationCtx["db"], row: { organizationId: string; teamId?: string }): Promise<"keep" | "orphan" | "unreadable"> => {
+    const organization = await parentState(row.organizationId, async (ids) => await presentOrganizations(db, ids), readFailed("an organization"));
 
-const teamStillAbsent = async (db: MutationCtx["db"], teamId: string): Promise<boolean> =>
-    ((await absentFrom([teamId], async (ids) => await presentTeams(db, ids), readFailed("a team"))) ?? new Set()).has(teamId);
+    if (organization === "absent") {
+        return "orphan";
+    }
+
+    const team = row.teamId === undefined ? "present" : await parentState(row.teamId, async (ids) => await presentTeams(db, ids), readFailed("a team"));
+
+    if (team === "absent") {
+        return "orphan";
+    }
+
+    return organization === "unreadable" || team === "unreadable" ? "unreadable" : "keep";
+};
 
 export const sweepOrphanedOrganizationTeams = internalMutation
     .input({
@@ -116,8 +123,6 @@ export const sweepOrphanedOrganizationTeams = internalMutation
         if (absentOrganizations === undefined || absentTeams === undefined) {
             counts = { ...counts, skipped: counts.skipped + rows.length };
         } else {
-            let settingsLeft = SETTINGS_PER_RUN;
-
             for (const row of rows) {
                 const orphan = absentOrganizations.has(row.organizationId) || (row.teamId !== undefined && absentTeams.has(row.teamId));
 
@@ -131,11 +136,16 @@ export const sweepOrphanedOrganizationTeams = internalMutation
                     continue;
                 }
 
-                // Asked again by itself, right before: a page that came back short must not cost a live organization its team.
-                const stillOrphan =
-                    (await organizationStillAbsent(ctx.db, row.organizationId)) || (row.teamId !== undefined && (await teamStillAbsent(ctx.db, row.teamId)));
+                // Asked again by themselves, right before: a page that came back short must not cost a live organization its team.
+                const asked = await askAgain(ctx.db, row);
 
-                if (!stillOrphan) {
+                if (asked === "unreadable") {
+                    counts = { ...counts, skipped: counts.skipped + 1 };
+
+                    continue;
+                }
+
+                if (asked === "keep") {
                     continue;
                 }
 
@@ -152,11 +162,6 @@ export const sweepOrphanedOrganizationTeams = internalMutation
 
                 counts = withOrphan(counts, row._creationTime);
                 await ctx.db.delete("teamSettings", ctx.db.asId("teamSettings", row._id));
-                settingsLeft -= 1;
-
-                if (settingsLeft <= 0) {
-                    break;
-                }
             }
         }
 

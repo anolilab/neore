@@ -29,16 +29,21 @@ content):
 | `examined` | Rows read in the pass. |
 | `orphans` | Rows whose parent was absent and that are more than a day old; while the switch is on, the ones that were deleted. |
 | `oldestOrphanAgeMs`, `newestOrphanAgeMs` | Age of the oldest and of the newest orphan, from the row's creation time; `null` when there is none. |
-| `skipped` | Rows kept because the parent could not be read. A pass with `skipped` above 0 is not complete. |
+| `skipped` | Rows kept because a parent could not be read, at the page or when it was asked again before a delete. A pass with `skipped` above 0 is not complete: never read `orphans: 0` without `skipped: 0`. |
 
-**The newest age is the number to read first.** The sweeps exist for what the earlier code left. An orphan that is only days old was made by
-the code that runs now, so a fix does not work, or the sweep's idea of the parent is wrong. The sweep logs that line as a **warning**
-(`An orphan sweep found an orphan younger than a week`) whenever the newest orphan is younger than seven days. An installation that started
-after the fixes has `orphans: 0` everywhere; anything above 0 there is a leak to find, not a backlog to delete.
+**The age is the age of the row, not of the moment it became an orphan.** A team made a year ago whose organization is deleted tomorrow by
+code that forgets the team is an "old" orphan by this measure, and no warning comes. So read the counts in this order:
+
+1. **The count from day to day, first.** With the switch off a backlog stays the same or shrinks (a deleted parent adds nothing, and
+   a parent that is found again takes its rows off the count). A count that **grows** is a leak, whatever the ages say: a fix does not work, or the
+   sweep's idea of the parent is wrong. Compare the lines of at least three days before switching on.
+2. **The newest age, second.** The sweep logs a **warning** (`An orphan sweep found an orphan younger than a week`) whenever the newest orphan is
+   younger than seven days: it was made by the code that runs now. A backlog of older leftovers does not warn, so the warning proves a leak when it
+   comes and proves nothing when it is missing. On an installation that started after the fixes every count is `orphans: 0`.
 
 ## Switching on
 
-1. Read the counts (the logs of the worker, search for `orphan sweep`). With `orphans` above 0 and no warning, the numbers are old leftovers.
+1. Read the counts (the logs of the worker, search for `orphan sweep`) for at least three days: the same or a smaller number every day, and no warning.
 2. Set the switch of that sweep to `true` (a deploy variable; see `alchemy.run.ts`) and deploy. The next scheduled run deletes, pages as small
    as the table's own erasure (`auth/organization-teams-erase.ts`: a team a run, its members first).
 3. Set it back to off, or remove it, to stop: a running pass stops at its next page.

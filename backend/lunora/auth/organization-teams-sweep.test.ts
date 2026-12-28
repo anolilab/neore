@@ -202,6 +202,36 @@ describe("the sweep of orphaned teams", () => {
             expect(error).toHaveBeenCalled();
         });
 
+        it("is not an absent one either when only the second read fails: the team stays, and the pass says skipped, not orphans", async () => {
+            vi.stubEnv("ORPHAN_TEAMS_SWEEP_DELETE", "true");
+
+            const teamId = await seedTeam(GONE);
+            const failsSecondRead = (ctx: Context): Context => {
+                let reads = 0;
+                const organization = {
+                    findFirst: async (options: object) => await ctx.db.organization.findFirst(options),
+                    findMany: async (options: object) => {
+                        reads += 1;
+
+                        if (reads === 2) {
+                            throw new Error("the database timed out");
+                        }
+
+                        return await ctx.db.organization.findMany(options);
+                    },
+                };
+
+                return { ...ctx, db: Object.create(ctx.db, { organization: { value: organization } }) };
+            };
+
+            await sweepAll({ wrap: failsSecondRead });
+
+            const { page } = await run(async (ctx) => await ctx.db.team.findMany({ where: { _id: teamId } }));
+
+            expect(page).toHaveLength(1);
+            expect(counted("team")).toMatchObject({ orphans: 0, skipped: 1 });
+        });
+
         it("is read again before a team goes: an organization that appears between the page and the delete keeps its team", async () => {
             vi.stubEnv("ORPHAN_TEAMS_SWEEP_DELETE", "true");
 

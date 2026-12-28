@@ -98,3 +98,23 @@ export const absentFrom = async (
         return undefined;
     }
 };
+
+export type ParentState = "absent" | "present" | "unreadable";
+
+/**
+ * Asks about one parent again, right before a delete: absent, present, or unreadable. An unreadable answer is neither of the others: the
+ * caller keeps the row and counts it as skipped, so a pass that could not look never reads as a pass that found nothing.
+ */
+export const parentState = async (
+    id: string,
+    findPresent: (ids: ReadonlyArray<string>) => Promise<ReadonlySet<string>>,
+    onError: (error: unknown) => void,
+): Promise<ParentState> => {
+    const absent = await absentFrom([id], findPresent, onError);
+
+    if (absent === undefined) {
+        return "unreadable";
+    }
+
+    return absent.has(id) ? "absent" : "present";
+};
