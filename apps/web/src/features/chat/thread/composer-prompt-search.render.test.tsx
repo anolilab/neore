@@ -4,11 +4,21 @@
  */
 import { QueryClient, QueryClientProvider, skipToken } from "@tanstack/react-query";
 import { act, fireEvent, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const { calls, prompts, searchList } = vi.hoisted(() => {
+// Testing Library waits a tick after each user-event call, on a timer that is faked here, and only knows how to move jest's clock: this tells it how to move vitest's. `delay: null` skips user-event's own wait; neither moves the clock, which these tests read exactly.
+const person = () => {
+    vi.stubGlobal("jest", { advanceTimersByTime: (ms: number) => vi.advanceTimersByTime(ms) });
+
+    return userEvent.setup({ delay: null });
+};
+
+const { calls, check, prompts, searchList } = vi.hoisted(() => {
     return {
+        // Holds the answer of the pick's check, as the time it takes to ask the server does.
+        check: { gate: null as Promise<void> | null },
         calls: [] as { args: unknown }[],
         // How many prompts the search lists, as the server's cap of 50 does.
         searchList: { limit: Infinity },
@@ -74,6 +84,8 @@ vi.mock("@/lib/lunora/crpc", () => {
         queryOptions: (args: { messageId: string }) => {
             return {
                 queryFn: async () => {
+                    await check.gate;
+
                     const found: { draftFrom?: string; text: string } | undefined = prompts.find((prompt) => prompt.messageId === args.messageId);
 
                     return found === undefined ? null : { ...(found.draftFrom !== undefined && { draftFrom: found.draftFrom }), text: found.text };
@@ -113,6 +125,18 @@ const settle = async (ms = 250) => {
     });
 };
 
+/** Keeps the pick's check from answering until the returned function is called. */
+const holdCheck = () => {
+    let release: () => void = () => {};
+
+    // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- the web package's TS lib has no Promise.withResolvers
+    check.gate = new Promise<void>((resolve) => {
+        release = resolve;
+    });
+
+    return release;
+};
+
 const searchedTexts = () => calls.filter((call) => call.args !== skipToken).map((call) => (call.args as { searchQuery: string }).searchQuery);
 
 describe("ComposerPromptSearch", () => {
@@ -121,13 +145,16 @@ describe("ComposerPromptSearch", () => {
     });
 
     afterEach(() => {
+        check.gate = null;
         vi.useRealTimers();
     });
 
     it("lists the matching prompts from two threads, newest first", async () => {
+        const user = person();
+
         render(<ComposerPromptSearch onClose={vi.fn()} onPick={vi.fn()} />, { wrapper });
 
-        fireEvent.change(screen.getByRole("combobox"), { target: { value: "deploy" } });
+        await user.type(screen.getByRole("combobox"), "deploy");
 
         await settle();
 
@@ -143,13 +170,15 @@ describe("ComposerPromptSearch", () => {
     });
 
     it("moves the highlight with the arrow keys and Enter hands the picked prompt back, unsent", async () => {
+        const user = person();
+
         const onPick = vi.fn();
 
         render(<ComposerPromptSearch onClose={vi.fn()} onPick={onPick} />, { wrapper });
 
         const input = screen.getByRole("combobox");
 
-        fireEvent.change(input, { target: { value: "deploy" } });
+        await user.type(input, "deploy");
 
         await settle();
 
@@ -171,6 +200,8 @@ describe("ComposerPromptSearch", () => {
     });
 
     it("scrolls each newly highlighted row into view", async () => {
+        const user = person();
+
         const scrollIntoView = vi.fn();
 
         Element.prototype.scrollIntoView = scrollIntoView;
@@ -180,7 +211,7 @@ describe("ComposerPromptSearch", () => {
 
             const input = screen.getByRole("combobox");
 
-            fireEvent.change(input, { target: { value: "deploy" } });
+            await user.type(input, "deploy");
 
             await settle();
 
@@ -202,11 +233,13 @@ describe("ComposerPromptSearch", () => {
     });
 
     it("waits out the debounce before it searches what was typed", async () => {
+        const user = person();
+
         calls.length = 0;
 
         render(<ComposerPromptSearch onClose={vi.fn()} onPick={vi.fn()} />, { wrapper });
 
-        fireEvent.change(screen.getByRole("combobox"), { target: { value: "deploy" } });
+        await user.type(screen.getByRole("combobox"), "deploy");
 
         // The production debounce is 200 ms: just short of it, nothing has been searched for the new text yet.
         await act(async () => {
@@ -223,9 +256,11 @@ describe("ComposerPromptSearch", () => {
     });
 
     it("says the search failed, not that nothing matched", async () => {
+        const user = person();
+
         render(<ComposerPromptSearch onClose={vi.fn()} onPick={vi.fn()} />, { wrapper });
 
-        fireEvent.change(screen.getByRole("combobox"), { target: { value: "boom" } });
+        await user.type(screen.getByRole("combobox"), "boom");
 
         await settle();
 
@@ -235,9 +270,11 @@ describe("ComposerPromptSearch", () => {
     });
 
     it("says the search is still being prepared, not that nothing matched, while the index is built", async () => {
+        const user = person();
+
         render(<ComposerPromptSearch onClose={vi.fn()} onPick={vi.fn()} />, { wrapper });
 
-        fireEvent.change(screen.getByRole("combobox"), { target: { value: "warming" } });
+        await user.type(screen.getByRole("combobox"), "warming");
 
         await settle();
 
@@ -246,9 +283,11 @@ describe("ComposerPromptSearch", () => {
     });
 
     it("says when only the best matches were searched", async () => {
+        const user = person();
+
         render(<ComposerPromptSearch onClose={vi.fn()} onPick={vi.fn()} />, { wrapper });
 
-        fireEvent.change(screen.getByRole("combobox"), { target: { value: "many" } });
+        await user.type(screen.getByRole("combobox"), "many");
 
         await settle();
 
@@ -256,6 +295,8 @@ describe("ComposerPromptSearch", () => {
     });
 
     it("keeps the keys it answers from also reaching a global shortcut", async () => {
+        const user = person();
+
         const reached: string[] = [];
         const listener = (event: KeyboardEvent) => {
             reached.push(event.key);
@@ -270,12 +311,14 @@ describe("ComposerPromptSearch", () => {
 
             const input = screen.getByRole("combobox");
 
-            fireEvent.change(input, { target: { value: "deploy" } });
+            await user.type(input, "deploy");
 
             await settle();
 
             expect(screen.getAllByRole("option")).toHaveLength(2);
 
+            // The letters typed are not keys the search answers: they reach the document, as they do anywhere.
+            reached.length = 0;
             fireEvent.keyDown(input, { key: "ArrowDown" });
             fireEvent.keyDown(input, { key: "Enter" });
 
@@ -290,6 +333,8 @@ describe("ComposerPromptSearch", () => {
     });
 
     it("closes on Escape, and Escape does not reach a global shortcut", async () => {
+        const user = person();
+
         const onClose = vi.fn();
         const reached: string[] = [];
         const listener = (event: KeyboardEvent) => {
@@ -303,12 +348,14 @@ describe("ComposerPromptSearch", () => {
 
             const input = screen.getByRole("combobox");
 
-            fireEvent.change(input, { target: { value: "deploy" } });
+            await user.type(input, "deploy");
 
             await settle();
 
             expect(screen.getAllByRole("option")).toHaveLength(2);
 
+            // The letters typed are not keys the search answers: they reach the document, as they do anywhere.
+            reached.length = 0;
             fireEvent.keyDown(input, { key: "Escape" });
 
             expect(onClose).toHaveBeenCalledTimes(1);
@@ -319,17 +366,19 @@ describe("ComposerPromptSearch", () => {
     });
 
     it("picks a row on click", async () => {
+        const user = person();
+
         const onPick = vi.fn();
 
         render(<ComposerPromptSearch onClose={vi.fn()} onPick={onPick} />, { wrapper });
 
-        fireEvent.change(screen.getByRole("combobox"), { target: { value: "deploy" } });
+        await user.type(screen.getByRole("combobox"), "deploy");
 
         await settle();
 
         expect(screen.getAllByRole("option")).toHaveLength(2);
 
-        fireEvent.click(screen.getAllByRole("option")[0]!);
+        await user.click(screen.getAllByRole("option")[0]!);
 
         await settle();
 
@@ -337,11 +386,13 @@ describe("ComposerPromptSearch", () => {
     });
 
     it("refuses a prompt that the re-check no longer finds, and says so", async () => {
+        const user = person();
+
         const onPick = vi.fn();
 
         render(<ComposerPromptSearch onClose={vi.fn()} onPick={onPick} />, { wrapper });
 
-        fireEvent.change(screen.getByRole("combobox"), { target: { value: "deploy" } });
+        await user.type(screen.getByRole("combobox"), "deploy");
 
         await settle();
 
@@ -352,7 +403,7 @@ describe("ComposerPromptSearch", () => {
         const [removed] = prompts.splice(index, 1);
 
         try {
-            fireEvent.click(screen.getAllByRole("option")[0]!);
+            await user.click(screen.getAllByRole("option")[0]!);
 
             await settle();
 
@@ -366,11 +417,13 @@ describe("ComposerPromptSearch", () => {
     });
 
     it("puts a prompt in the draft that newer matches pushed out of the search's list since it was drawn", async () => {
+        const user = person();
+
         const onPick = vi.fn();
 
         render(<ComposerPromptSearch onClose={vi.fn()} onPick={onPick} />, { wrapper });
 
-        fireEvent.change(screen.getByRole("combobox"), { target: { value: "deploy" } });
+        await user.type(screen.getByRole("combobox"), "deploy");
 
         await settle();
 
@@ -378,7 +431,7 @@ describe("ComposerPromptSearch", () => {
         searchList.limit = 1;
 
         try {
-            fireEvent.click(screen.getAllByRole("option")[1]!);
+            await user.click(screen.getAllByRole("option")[1]!);
 
             await settle();
 
@@ -390,11 +443,13 @@ describe("ComposerPromptSearch", () => {
     });
 
     it("puts the prompt as it reads now in the draft, not the list's copy of a prompt edited since the search", async () => {
+        const user = person();
+
         const onPick = vi.fn();
 
         render(<ComposerPromptSearch onClose={vi.fn()} onPick={onPick} />, { wrapper });
 
-        fireEvent.change(screen.getByRole("combobox"), { target: { value: "deploy" } });
+        await user.type(screen.getByRole("combobox"), "deploy");
 
         await settle();
 
@@ -407,7 +462,7 @@ describe("ComposerPromptSearch", () => {
         Object.assign(edited, { draftFrom: "suggestion", text: "deploy to production on Friday" });
 
         try {
-            fireEvent.click(screen.getAllByRole("option")[0]!);
+            await user.click(screen.getAllByRole("option")[0]!);
 
             await settle();
 
@@ -419,9 +474,11 @@ describe("ComposerPromptSearch", () => {
     });
 
     it("hands focus back to the search after a refused click, so the arrow keys still move through the list", async () => {
+        const user = person();
+
         render(<ComposerPromptSearch onClose={vi.fn()} onPick={vi.fn()} />, { wrapper });
 
-        fireEvent.change(screen.getByRole("combobox"), { target: { value: "deploy" } });
+        await user.type(screen.getByRole("combobox"), "deploy");
 
         await settle();
 
@@ -435,7 +492,7 @@ describe("ComposerPromptSearch", () => {
             const clicked = screen.getAllByRole("option")[0]!;
 
             clicked.focus();
-            fireEvent.click(clicked);
+            await user.click(clicked);
 
             await settle();
 
@@ -453,13 +510,15 @@ describe("ComposerPromptSearch", () => {
     });
 
     it("does nothing on Enter while nothing matches", async () => {
+        const user = person();
+
         const onPick = vi.fn();
 
         render(<ComposerPromptSearch onClose={vi.fn()} onPick={onPick} />, { wrapper });
 
         const input = screen.getByRole("combobox");
 
-        fireEvent.change(input, { target: { value: "zzz" } });
+        await user.type(input, "zzz");
 
         await settle();
 
@@ -471,11 +530,13 @@ describe("ComposerPromptSearch", () => {
     });
 
     it("keeps the list announced as open while nothing matches, with no active option", async () => {
+        const user = person();
+
         render(<ComposerPromptSearch onClose={vi.fn()} onPick={vi.fn()} />, { wrapper });
 
         const input = screen.getByRole("combobox");
 
-        fireEvent.change(input, { target: { value: "zzz" } });
+        await user.type(input, "zzz");
 
         await settle();
 
@@ -487,30 +548,35 @@ describe("ComposerPromptSearch", () => {
     });
 
     it("picks nothing from the previous search while a changed query waits out the debounce", async () => {
+        const user = person();
+
         const onPick = vi.fn();
 
         render(<ComposerPromptSearch onClose={vi.fn()} onPick={onPick} />, { wrapper });
 
         const input = screen.getByRole("combobox");
 
-        fireEvent.change(input, { target: { value: "deploy" } });
+        await user.type(input, "deploy");
         await settle();
 
-        fireEvent.change(input, { target: { value: "summarise" } });
+        await user.clear(input);
+        await user.type(input, "summarise");
         // The list still shows the "deploy" rows: neither Enter nor a click may put one in the draft.
         fireEvent.keyDown(input, { key: "Enter" });
-        fireEvent.click(screen.getAllByRole("option")[0]!);
+        await user.click(screen.getAllByRole("option")[0]!);
         await settle(0);
 
         expect(onPick).not.toHaveBeenCalled();
     });
 
     it("steps to the next match on Ctrl+R and keeps it from the browser's reload", async () => {
+        const user = person();
+
         render(<ComposerPromptSearch onClose={vi.fn()} onPick={vi.fn()} />, { wrapper });
 
         const input = screen.getByRole("combobox");
 
-        fireEvent.change(input, { target: { value: "deploy" } });
+        await user.type(input, "deploy");
         await settle();
 
         const reload = fireEvent.keyDown(input, { code: "KeyR", ctrlKey: true, key: "r" });
@@ -527,32 +593,43 @@ describe("ComposerPromptSearch", () => {
     });
 
     it("drops a pick whose check finishes after the search closed", async () => {
+        const user = person();
+
         const onPick = vi.fn();
         const { unmount } = render(<ComposerPromptSearch onClose={vi.fn()} onPick={onPick} />, { wrapper });
 
-        fireEvent.change(screen.getByRole("combobox"), { target: { value: "deploy" } });
+        await user.type(screen.getByRole("combobox"), "deploy");
         await settle();
 
-        fireEvent.click(screen.getAllByRole("option")[0]!);
+        const release = holdCheck();
+
+        await user.click(screen.getAllByRole("option")[0]!);
         unmount();
+        release();
         await settle(0);
 
         expect(onPick).not.toHaveBeenCalled();
     });
 
     it("drops a pick, and its notice, when the search changes while the check runs", async () => {
+        const user = person();
+
         const onPick = vi.fn();
 
         render(<ComposerPromptSearch onClose={vi.fn()} onPick={onPick} />, { wrapper });
 
         const input = screen.getByRole("combobox");
 
-        fireEvent.change(input, { target: { value: "deploy" } });
+        await user.type(input, "deploy");
         await settle();
 
         // Typed again before the check answered: the "deploy" row must not reach the draft.
-        fireEvent.click(screen.getAllByRole("option")[0]!);
-        fireEvent.change(input, { target: { value: "deplo" } });
+        const release = holdCheck();
+
+        await user.click(screen.getAllByRole("option")[0]!);
+        await user.clear(input);
+        await user.type(input, "deplo");
+        release();
         await settle();
 
         expect(onPick).not.toHaveBeenCalled();
@@ -562,8 +639,9 @@ describe("ComposerPromptSearch", () => {
         const [removed] = prompts.splice(index, 1);
 
         try {
-            fireEvent.click(screen.getAllByRole("option")[0]!);
-            fireEvent.change(input, { target: { value: "deploy" } });
+            await user.click(screen.getAllByRole("option")[0]!);
+            await user.clear(input);
+            await user.type(input, "deploy");
             await settle();
 
             expect(screen.queryByText("That prompt is no longer available. Pick another.")).toBeNull();
@@ -574,35 +652,45 @@ describe("ComposerPromptSearch", () => {
     });
 
     it("drops a pick when the search was edited and typed back to the same words while the check ran", async () => {
+        const user = person();
+
         const onPick = vi.fn();
 
         render(<ComposerPromptSearch onClose={vi.fn()} onPick={onPick} />, { wrapper });
 
         const input = screen.getByRole("combobox");
 
-        fireEvent.change(input, { target: { value: "deploy" } });
+        await user.type(input, "deploy");
         await settle();
 
         // The edit reset the highlight the pick was made from, so the same words again do not bring the old pick back.
-        fireEvent.click(screen.getAllByRole("option")[1]!);
-        fireEvent.change(input, { target: { value: "deplo" } });
-        fireEvent.change(input, { target: { value: "deploy" } });
+        const release = holdCheck();
+
+        await user.click(screen.getAllByRole("option")[1]!);
+        await user.clear(input);
+        await user.type(input, "deplo");
+        await user.clear(input);
+        await user.type(input, "deploy");
+        release();
         await settle();
 
         expect(onPick).not.toHaveBeenCalled();
     });
 
     it("counts one match in the singular and says in the status that the list may be incomplete", async () => {
+        const user = person();
+
         render(<ComposerPromptSearch onClose={vi.fn()} onPick={vi.fn()} />, { wrapper });
 
         const input = screen.getByRole("combobox");
 
-        fireEvent.change(input, { target: { value: "summarise" } });
+        await user.type(input, "summarise");
         await settle();
 
         expect(screen.getByRole("status").textContent).toContain("1 prompt found");
 
-        fireEvent.change(input, { target: { value: "many" } });
+        await user.clear(input);
+        await user.type(input, "many");
         await settle();
 
         expect(screen.getByRole("status").textContent).toContain("Only the best matches are searched");

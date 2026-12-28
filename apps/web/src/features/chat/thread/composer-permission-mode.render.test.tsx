@@ -2,7 +2,8 @@
 
 import { COMPARISON_COLUMN_MODE_CODE, MODE_ABOVE_CEILING_CODE, THREAD_PERMISSION_MODES } from "@neore/backend/chat/permission-mode";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { usePromptQueueStore } from "@/features/chat/core/stores/prompt-queue-store";
@@ -217,6 +218,8 @@ describe("permission mode control", () => {
     });
 
     it("reports a save in flight, so the composer can wait before it sends", async () => {
+        const user = userEvent.setup();
+
         state.save.mockImplementationOnce(() => new Promise<null>(() => {}));
         const SavingProbe = () => {
             const saving = usePermissionModeSaving("t1");
@@ -232,8 +235,8 @@ describe("permission mode control", () => {
         );
 
         expect(await screen.findByText("idle")).toBeTruthy();
-        fireEvent.click(await screen.findByRole("button", { name: "Permission mode: Full access" }));
-        fireEvent.click(screen.getByRole("menuitemradio", { name: SUPERVISED_PATTERN }));
+        await user.click(await screen.findByRole("button", { name: "Permission mode: Full access" }));
+        await user.click(await screen.findByRole("menuitemradio", { name: SUPERVISED_PATTERN }));
 
         expect(await screen.findByText("saving")).toBeTruthy();
     });
@@ -289,11 +292,13 @@ describe("permission mode control", () => {
     });
 
     it("cannot be changed again while a save is in flight", async () => {
+        const user = userEvent.setup();
+
         state.save.mockImplementationOnce(() => new Promise<null>(() => {}));
         renderControl();
 
-        fireEvent.click(await screen.findByRole("button", { name: "Permission mode: Full access" }));
-        fireEvent.click(screen.getByRole("menuitemradio", { name: SUPERVISED_PATTERN }));
+        await user.click(await screen.findByRole("button", { name: "Permission mode: Full access" }));
+        await user.click(await screen.findByRole("menuitemradio", { name: SUPERVISED_PATTERN }));
 
         const button = (await screen.findByRole("button", { name: "Permission mode: Supervised" })) as HTMLButtonElement;
 
@@ -301,28 +306,32 @@ describe("permission mode control", () => {
     });
 
     it("does not pause an empty queue when the save fails", async () => {
+        const user = userEvent.setup();
+
         state.save.mockImplementationOnce(async () => {
             throw new Error("save refused");
         });
         usePromptQueueStore.getState().hydrate("t1");
 
         renderControl();
-        fireEvent.click(await screen.findByRole("button", { name: "Permission mode: Full access" }));
-        fireEvent.click(screen.getByRole("menuitemradio", { name: SUPERVISED_PATTERN }));
+        await user.click(await screen.findByRole("button", { name: "Permission mode: Full access" }));
+        await user.click(await screen.findByRole("menuitemradio", { name: SUPERVISED_PATTERN }));
 
         await waitFor(() => expect(showError).toHaveBeenCalled());
         expect(usePromptQueueStore.getState().queues.t1?.paused).not.toBe(true);
     });
 
     it("offers the three modes with a description and writes the chosen one", async () => {
+        const user = userEvent.setup();
+
         renderControl();
-        fireEvent.click(await screen.findByRole("button", { name: "Permission mode: Full access" }));
+        await user.click(await screen.findByRole("button", { name: "Permission mode: Full access" }));
 
         expect(await screen.findByText("Anything that is not a plain lookup asks first")).toBeTruthy();
         // The menu offers the backend's modes: the count follows the shared list, not a copy of it.
         expect(screen.getAllByRole("menuitemradio")).toHaveLength(THREAD_PERMISSION_MODES.length);
 
-        fireEvent.click(screen.getByRole("menuitemradio", { name: SUPERVISED_PATTERN }));
+        await user.click(await screen.findByRole("menuitemradio", { name: SUPERVISED_PATTERN }));
 
         await waitFor(() => expect(state.save).toHaveBeenCalledTimes(1));
         expect(state.save.mock.calls[0]?.[0]).toStrictEqual({ mode: "supervised", threadId: "t1" });
@@ -337,6 +346,8 @@ describe("permission mode control", () => {
     });
 
     it("holds the queued prompts when the save fails, so they do not go out under the stored mode", async () => {
+        const user = userEvent.setup();
+
         state.save.mockImplementationOnce(async () => {
             throw new Error("save refused");
         });
@@ -344,14 +355,16 @@ describe("permission mode control", () => {
         usePromptQueueStore.getState().enqueue("t1", { attachments: [], text: "queued" });
 
         renderControl();
-        fireEvent.click(await screen.findByRole("button", { name: "Permission mode: Full access" }));
-        fireEvent.click(screen.getByRole("menuitemradio", { name: SUPERVISED_PATTERN }));
+        await user.click(await screen.findByRole("button", { name: "Permission mode: Full access" }));
+        await user.click(await screen.findByRole("menuitemradio", { name: SUPERVISED_PATTERN }));
 
         await waitFor(() => expect(showError).toHaveBeenCalled());
         expect(usePromptQueueStore.getState().queues.t1?.paused).toBe(true);
     });
 
     it("does not hold the queued prompts for a mode refused on a comparison column, which saved nothing", async () => {
+        const user = userEvent.setup();
+
         vi.mocked(showError).mockClear();
         state.save.mockImplementationOnce(async () => {
             throw Object.assign(new Error("A comparison column takes its comparison's mode: change the mode on the comparison"), {
@@ -362,14 +375,16 @@ describe("permission mode control", () => {
         usePromptQueueStore.getState().enqueue("t1", { attachments: [], text: "queued" });
 
         renderControl();
-        fireEvent.click(await screen.findByRole("button", { name: "Permission mode: Full access" }));
-        fireEvent.click(screen.getByRole("menuitemradio", { name: SUPERVISED_PATTERN }));
+        await user.click(await screen.findByRole("button", { name: "Permission mode: Full access" }));
+        await user.click(await screen.findByRole("menuitemradio", { name: SUPERVISED_PATTERN }));
 
         await waitFor(() => expect(showError).toHaveBeenCalled());
         expect(usePromptQueueStore.getState().queues.t1?.paused).toBe(false);
     });
 
     it("shows an organization's refusal of a mode above its ceiling, and does not hold the queued prompts for it", async () => {
+        const user = userEvent.setup();
+
         vi.mocked(showError).mockClear();
         const refusal = Object.assign(new Error("Your organization allows chats at most in supervised permission mode, so a broader mode cannot be set."), {
             data: { code: MODE_ABOVE_CEILING_CODE },
@@ -382,14 +397,16 @@ describe("permission mode control", () => {
         usePromptQueueStore.getState().enqueue("t1", { attachments: [], text: "queued" });
 
         renderControl();
-        fireEvent.click(await screen.findByRole("button", { name: "Permission mode: Full access" }));
-        fireEvent.click(screen.getByRole("menuitemradio", { name: SUPERVISED_PATTERN }));
+        await user.click(await screen.findByRole("button", { name: "Permission mode: Full access" }));
+        await user.click(await screen.findByRole("menuitemradio", { name: SUPERVISED_PATTERN }));
 
         await waitFor(() => expect(showError).toHaveBeenCalledWith(refusal));
         expect(usePromptQueueStore.getState().queues.t1?.paused).toBe(false);
     });
 
     it("keeps a selection still saving when the viewer goes to another chat and comes back", async () => {
+        const user = userEvent.setup();
+
         state.thread = { _id: "A", permissionMode: "auto" };
         state.save.mockImplementationOnce(() => new Promise<null>(() => {}));
         const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -401,8 +418,8 @@ describe("permission mode control", () => {
         );
         const view = render(control());
 
-        fireEvent.click(await screen.findByRole("button", { name: "Permission mode: Auto" }));
-        fireEvent.click(screen.getByRole("menuitemradio", { name: SUPERVISED_PATTERN }));
+        await user.click(await screen.findByRole("button", { name: "Permission mode: Auto" }));
+        await user.click(await screen.findByRole("menuitemradio", { name: SUPERVISED_PATTERN }));
         expect(await screen.findByRole("button", { name: "Permission mode: Supervised" })).toBeTruthy();
 
         state.thread = { _id: "B", permissionMode: "full" };
@@ -415,6 +432,8 @@ describe("permission mode control", () => {
     });
 
     it("does not show a selection still saving for one chat in another chat that stores a different mode", async () => {
+        const user = userEvent.setup();
+
         state.thread = { _id: "t1", permissionMode: "auto" };
         state.save.mockImplementationOnce(() => new Promise<null>(() => {}));
         const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -424,8 +443,8 @@ describe("permission mode control", () => {
             </QueryClientProvider>,
         );
 
-        fireEvent.click(await screen.findByRole("button", { name: "Permission mode: Auto" }));
-        fireEvent.click(screen.getByRole("menuitemradio", { name: SUPERVISED_PATTERN }));
+        await user.click(await screen.findByRole("button", { name: "Permission mode: Auto" }));
+        await user.click(await screen.findByRole("menuitemradio", { name: SUPERVISED_PATTERN }));
         expect(await screen.findByRole("button", { name: "Permission mode: Supervised" })).toBeTruthy();
 
         // The viewer opens a Full access chat before the save settles.

@@ -4,7 +4,8 @@
  * failure is shown on the row.
  */
 import { focusManager, onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { RetiredMemoryData } from "./retired-memories";
@@ -125,11 +126,13 @@ afterEach(() => {
 
 describe("RetiredMemories", () => {
     it("reads nothing until opened, then shows each memory with its reason, date and replacement", async () => {
+        const user = userEvent.setup();
+
         renderList();
 
         expect(harness.listRequests).toBe(0);
 
-        fireEvent.click(screen.getByRole("button", { name: RETIRED_HEADING }));
+        await user.click(screen.getByRole("button", { name: RETIRED_HEADING }));
 
         expect(await screen.findByText("Likes tea")).toBeTruthy();
         expect(screen.getByText("Replaced by a newer version · Nov 20, 2026")).toBeTruthy();
@@ -140,8 +143,10 @@ describe("RetiredMemories", () => {
     });
 
     it("lets a keyboard scroll the list: the region is named by the section and takes focus", async () => {
+        const user = userEvent.setup();
+
         renderList();
-        fireEvent.click(screen.getByRole("button", { name: RETIRED_HEADING }));
+        await user.click(screen.getByRole("button", { name: RETIRED_HEADING }));
 
         const region = await screen.findByRole("region", { name: RETIRED_HEADING });
 
@@ -152,6 +157,8 @@ describe("RetiredMemories", () => {
     });
 
     it("gives the section toggle, Bring back and Show more a 44 px hit area on a touch screen", async () => {
+        const user = userEvent.setup();
+
         harness.pages = {
             c1: { continueCursor: null, isDone: true, page: [COLD] },
             first: { continueCursor: "c1", isDone: false, page: [TEA] },
@@ -160,7 +167,7 @@ describe("RetiredMemories", () => {
 
         const toggle = screen.getByRole("button", { name: RETIRED_HEADING });
 
-        fireEvent.click(toggle);
+        await user.click(toggle);
 
         const buttons = [toggle, await screen.findByRole("button", TEA_BUTTON), await screen.findByRole("button", { name: "Show more" })];
 
@@ -171,10 +178,12 @@ describe("RetiredMemories", () => {
     });
 
     it("gives the retry button of a page that failed to load a 44 px hit area on a touch screen", async () => {
+        const user = userEvent.setup();
+
         harness.pages = {};
         renderList();
 
-        fireEvent.click(screen.getByRole("button", { name: RETIRED_HEADING }));
+        await user.click(screen.getByRole("button", { name: RETIRED_HEADING }));
 
         const retry = await screen.findByRole("button", { name: "Try again" });
 
@@ -183,25 +192,29 @@ describe("RetiredMemories", () => {
     });
 
     it("describes each Bring back button by its own memory's text", async () => {
+        const user = userEvent.setup();
+
         renderList();
-        fireEvent.click(screen.getByRole("button", { name: RETIRED_HEADING }));
+        await user.click(screen.getByRole("button", { name: RETIRED_HEADING }));
 
         expect(await screen.findByRole("button", TEA_BUTTON)).toBeTruthy();
         expect(screen.getByRole("button", { description: "Has a cold", name: "Bring back" })).toBeTruthy();
     });
 
     it("brings one back: the list is read again, focus moves to the section's toggle, and the current list is read again", async () => {
+        const user = userEvent.setup();
+
         const onBroughtBack = vi.fn();
 
         renderList(onBroughtBack);
-        fireEvent.click(screen.getByRole("button", { name: RETIRED_HEADING }));
+        await user.click(screen.getByRole("button", { name: RETIRED_HEADING }));
 
         const first = await screen.findByRole("button", TEA_BUTTON);
 
         harness.pages = { first: { continueCursor: null, isDone: true, page: [COLD] } };
         // A click focuses the button it lands on.
         first.focus();
-        fireEvent.click(first);
+        await user.click(first);
 
         await waitFor(() => {
             expect(screen.queryByText("Likes tea")).toBeNull();
@@ -218,11 +231,13 @@ describe("RetiredMemories", () => {
     });
 
     it("announces every bring-back, the second as well as the first", async () => {
+        const user = userEvent.setup();
+
         renderList();
-        fireEvent.click(screen.getByRole("button", { name: RETIRED_HEADING }));
+        await user.click(screen.getByRole("button", { name: RETIRED_HEADING }));
 
         harness.pages = { first: { continueCursor: null, isDone: true, page: [COLD] } };
-        fireEvent.click(await screen.findByRole("button", TEA_BUTTON));
+        await user.click(await screen.findByRole("button", TEA_BUTTON));
 
         const status = await screen.findByText("Memory brought back.");
         const heard: string[] = [];
@@ -232,7 +247,7 @@ describe("RetiredMemories", () => {
 
         observer.observe(status, { characterData: true, childList: true, subtree: true });
         harness.pages = { first: { continueCursor: null, isDone: true, page: [] } };
-        fireEvent.click(await screen.findByRole("button", { name: "Bring back" }));
+        await user.click(await screen.findByRole("button", { name: "Bring back" }));
 
         await waitFor(() => {
             expect(heard.at(-1)).toBe("Memory brought back.");
@@ -245,6 +260,8 @@ describe("RetiredMemories", () => {
     });
 
     it("leaves focus where the person moved it while a bring-back ran", async () => {
+        const user = userEvent.setup();
+
         let resolveBringBack = (_value: null): void => undefined;
 
         harness.bringBack.mockImplementation(
@@ -263,12 +280,12 @@ describe("RetiredMemories", () => {
                 {listAt(client, 0)}
             </>,
         );
-        fireEvent.click(screen.getByRole("button", { name: RETIRED_HEADING }));
+        await user.click(screen.getByRole("button", { name: RETIRED_HEADING }));
 
         const bringBack = await screen.findByRole("button", TEA_BUTTON);
 
         bringBack.focus();
-        fireEvent.click(bringBack);
+        await user.click(bringBack);
 
         await waitFor(() => {
             expect(harness.bringBack).toHaveBeenCalled();
@@ -290,8 +307,10 @@ describe("RetiredMemories", () => {
     });
 
     it("shows a memory brought back and retired again since, as the server lists it", async () => {
+        const user = userEvent.setup();
+
         renderList();
-        fireEvent.click(screen.getByRole("button", { name: RETIRED_HEADING }));
+        await user.click(screen.getByRole("button", { name: RETIRED_HEADING }));
 
         // Retired again since: the same memory, never confirmed after it came back, on a later day.
         harness.pages = {
@@ -301,25 +320,27 @@ describe("RetiredMemories", () => {
                 page: [{ ...TEA, retiredAt: Date.UTC(2026, 10, 27, 12), retiredReason: "unconfirmed" }],
             },
         };
-        fireEvent.click(await screen.findByRole("button", TEA_BUTTON));
+        await user.click(await screen.findByRole("button", TEA_BUTTON));
 
         expect(await screen.findByText("Not confirmed in 60 days · Nov 27, 2026")).toBeTruthy();
         expect(screen.getByText("Likes tea")).toBeTruthy();
     });
 
     it("starts paging over from the first page after a bring-back, so no row is skipped or repeated", async () => {
+        const user = userEvent.setup();
+
         harness.pages = {
             c1: { continueCursor: null, isDone: true, page: [COLD] },
             first: { continueCursor: "c1", isDone: false, page: [TEA] },
         };
         renderList();
-        fireEvent.click(screen.getByRole("button", { name: RETIRED_HEADING }));
-        fireEvent.click(await screen.findByRole("button", { name: "Show more" }));
+        await user.click(screen.getByRole("button", { name: RETIRED_HEADING }));
+        await user.click(await screen.findByRole("button", { name: "Show more" }));
         await screen.findByText("Has a cold");
 
         // The row moved up a page once Tea left the list.
         harness.pages = { first: { continueCursor: null, isDone: true, page: [COLD] } };
-        fireEvent.click(screen.getByRole("button", TEA_BUTTON));
+        await user.click(screen.getByRole("button", TEA_BUTTON));
 
         await waitFor(() => {
             expect(screen.queryByText("Likes tea")).toBeNull();
@@ -330,6 +351,8 @@ describe("RetiredMemories", () => {
     });
 
     it("reads the open list again after a change elsewhere on the page", async () => {
+        const user = userEvent.setup();
+
         const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
         const view = render(
             <QueryClientProvider client={client}>
@@ -337,7 +360,7 @@ describe("RetiredMemories", () => {
             </QueryClientProvider>,
         );
 
-        fireEvent.click(screen.getByRole("button", { name: RETIRED_HEADING }));
+        await user.click(screen.getByRole("button", { name: RETIRED_HEADING }));
         await screen.findByText("Likes tea");
         harness.pages = { first: { continueCursor: null, isDone: true, page: [] } };
         view.rerender(
@@ -351,6 +374,8 @@ describe("RetiredMemories", () => {
     });
 
     it('keeps focus on "Show more" while the next page loads, and moves it to the last page\'s first row once the button goes', async () => {
+        const user = userEvent.setup();
+
         const LATER: RetiredMemoryData = { ...COLD, _id: "m3", memory: "Owns a bike" };
         let release = (): void => undefined;
         // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- the app's TypeScript lib has no Promise.withResolvers yet
@@ -365,12 +390,12 @@ describe("RetiredMemories", () => {
         };
         harness.held = { cursor: "c1", release, wait };
         renderList();
-        fireEvent.click(screen.getByRole("button", { name: RETIRED_HEADING }));
+        await user.click(screen.getByRole("button", { name: RETIRED_HEADING }));
 
         const more = await screen.findByRole("button", { name: "Show more" });
 
         more.focus();
-        fireEvent.click(more);
+        await user.click(more);
 
         // Loading: the same button is still there, busy, and keeps focus.
         expect(await screen.findByRole("button", { name: "Loading retired memories…" })).toBe(more);
@@ -384,7 +409,7 @@ describe("RetiredMemories", () => {
         // eslint-disable-next-line testing-library/no-node-access -- where keyboard focus stays is what this asserts
         expect(document.activeElement).toBe(screen.getByRole("button", { name: "Show more" }));
 
-        fireEvent.click(screen.getByRole("button", { name: "Show more" }));
+        await user.click(screen.getByRole("button", { name: "Show more" }));
         await screen.findByText("Owns a bike");
 
         await waitFor(() => {
@@ -398,6 +423,8 @@ describe("RetiredMemories", () => {
     });
 
     it("leaves focus where the person moved it while the last page loaded", async () => {
+        const user = userEvent.setup();
+
         let release = (): void => undefined;
         // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- the app's TypeScript lib has no Promise.withResolvers yet
         const wait = new Promise<void>((resolve) => {
@@ -410,12 +437,12 @@ describe("RetiredMemories", () => {
         };
         harness.held = { cursor: "c1", release, wait };
         renderList();
-        fireEvent.click(screen.getByRole("button", { name: RETIRED_HEADING }));
+        await user.click(screen.getByRole("button", { name: RETIRED_HEADING }));
 
         const more = await screen.findByRole("button", { name: "Show more" });
 
         more.focus();
-        fireEvent.click(more);
+        await user.click(more);
         await screen.findByRole("button", { name: "Loading retired memories…" });
 
         // The person moves on to the section toggle while the page loads.
@@ -430,6 +457,8 @@ describe("RetiredMemories", () => {
     });
 
     it("reads a later page again after the list starts over, so a memory deleted meanwhile is gone", async () => {
+        const user = userEvent.setup();
+
         // The app's query client keeps an answer fresh for 30 seconds; this one does too.
         const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 30_000 } } });
         const view = (readCount: number) => listAt(client, readCount);
@@ -441,8 +470,8 @@ describe("RetiredMemories", () => {
 
         const { rerender } = render(view(0));
 
-        fireEvent.click(screen.getByRole("button", { name: RETIRED_HEADING }));
-        fireEvent.click(await screen.findByRole("button", { name: "Show more" }));
+        await user.click(screen.getByRole("button", { name: RETIRED_HEADING }));
+        await user.click(await screen.findByRole("button", { name: "Show more" }));
         await screen.findByText("Has a cold");
 
         // The memory behind "Has a cold" is deleted, with its older versions: the page shows the list from the start.
@@ -450,7 +479,7 @@ describe("RetiredMemories", () => {
 
         harness.pages = { ...harness.pages, c1: { continueCursor: null, isDone: true, page: [BIKE] } };
         rerender(view(1));
-        fireEvent.click(await screen.findByRole("button", { name: "Show more" }));
+        await user.click(await screen.findByRole("button", { name: "Show more" }));
 
         // The second page is read again: what it holds now shows, and the deleted memory does not.
         expect(await screen.findByText("Owns a bike")).toBeTruthy();
@@ -458,6 +487,8 @@ describe("RetiredMemories", () => {
     });
 
     it("does not page from a cached first page while it is read again after the list started over", async () => {
+        const user = userEvent.setup();
+
         const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 30_000 } } });
         const view = (readCount: number) => listAt(client, readCount);
 
@@ -468,7 +499,7 @@ describe("RetiredMemories", () => {
 
         const { rerender } = render(view(0));
 
-        fireEvent.click(screen.getByRole("button", { name: RETIRED_HEADING }));
+        await user.click(screen.getByRole("button", { name: RETIRED_HEADING }));
         await screen.findByRole("button", { name: "Show more" });
 
         // A change elsewhere: the list starts over, and the first page is read again while its old copy shows. The new
@@ -488,9 +519,9 @@ describe("RetiredMemories", () => {
 
         const waiting = await screen.findByRole("button", { name: "Loading retired memories…" });
 
-        fireEvent.click(waiting);
+        await user.click(waiting);
         release();
-        fireEvent.click(await screen.findByRole("button", { name: "Show more" }));
+        await user.click(await screen.findByRole("button", { name: "Show more" }));
         await screen.findByText("Has a cold");
 
         expect(harness.requested).not.toContain("c1");
@@ -498,26 +529,30 @@ describe("RetiredMemories", () => {
     });
 
     it('reads each page once: "Show more" fetches the next page, and the page shows that answer', async () => {
+        const user = userEvent.setup();
+
         harness.pages = {
             c1: { continueCursor: null, isDone: true, page: [COLD] },
             first: { continueCursor: "c1", isDone: false, page: [TEA] },
         };
         renderList();
-        fireEvent.click(screen.getByRole("button", { name: RETIRED_HEADING }));
-        fireEvent.click(await screen.findByRole("button", { name: "Show more" }));
+        await user.click(screen.getByRole("button", { name: RETIRED_HEADING }));
+        await user.click(await screen.findByRole("button", { name: "Show more" }));
         await screen.findByText("Has a cold");
 
         expect(harness.listRequests).toBe(2);
     });
 
     it("reads no loaded page again on its own when the window regains focus or the connection comes back", async () => {
+        const user = userEvent.setup();
+
         harness.pages = {
             c1: { continueCursor: null, isDone: true, page: [COLD] },
             first: { continueCursor: "c1", isDone: false, page: [TEA] },
         };
         renderList();
-        fireEvent.click(screen.getByRole("button", { name: RETIRED_HEADING }));
-        fireEvent.click(await screen.findByRole("button", { name: "Show more" }));
+        await user.click(screen.getByRole("button", { name: RETIRED_HEADING }));
+        await user.click(await screen.findByRole("button", { name: "Show more" }));
         await screen.findByText("Has a cold");
 
         // A page read again alone would move its boundary under the next page's cursor.
@@ -536,6 +571,8 @@ describe("RetiredMemories", () => {
     });
 
     it("moves focus to the last row when the last page holds only secret-only rows", async () => {
+        const user = userEvent.setup();
+
         const SECRET: RetiredMemoryData = { ...COLD, _id: "m4", canBringBack: false, memory: "" };
 
         harness.pages = {
@@ -543,12 +580,12 @@ describe("RetiredMemories", () => {
             first: { continueCursor: "c1", isDone: false, page: [TEA] },
         };
         renderList();
-        fireEvent.click(screen.getByRole("button", { name: RETIRED_HEADING }));
+        await user.click(screen.getByRole("button", { name: RETIRED_HEADING }));
 
         const more = await screen.findByRole("button", { name: "Show more" });
 
         more.focus();
-        fireEvent.click(more);
+        await user.click(more);
 
         await screen.findByText("Contains only a secret, can't be restored");
 
@@ -559,6 +596,8 @@ describe("RetiredMemories", () => {
     });
 
     it("shows a secret-only memory without its text or a button, and says why", async () => {
+        const user = userEvent.setup();
+
         harness.pages = {
             first: {
                 continueCursor: null,
@@ -567,22 +606,24 @@ describe("RetiredMemories", () => {
             },
         };
         renderList();
-        fireEvent.click(screen.getByRole("button", { name: RETIRED_HEADING }));
+        await user.click(screen.getByRole("button", { name: RETIRED_HEADING }));
 
         expect(await screen.findByText("Contains only a secret, can't be restored")).toBeTruthy();
         expect(screen.queryByRole("button", { name: "Bring back" })).toBeNull();
     });
 
     it("keeps the row and says so when bringing it back fails", async () => {
+        const user = userEvent.setup();
+
         harness.bringBack.mockRejectedValue(new Error("rate limited"));
         const onBroughtBack = vi.fn();
 
         renderList(onBroughtBack);
-        fireEvent.click(screen.getByRole("button", { name: RETIRED_HEADING }));
+        await user.click(screen.getByRole("button", { name: RETIRED_HEADING }));
 
         const first = await screen.findByRole("button", TEA_BUTTON);
 
-        fireEvent.click(first);
+        await user.click(first);
 
         const alert = await screen.findByRole("alert");
 

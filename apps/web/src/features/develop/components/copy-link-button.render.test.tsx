@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 
 import { act, fireEvent, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { CopyLinkStatus, useCopyLink } from "./copy-link-button";
@@ -139,6 +140,8 @@ afterEach(() => {
 
 describe("useCopyLink", () => {
     it("starts a second copy's write inside its own click when the first is still pending and the browser cannot take a promised text", async () => {
+        const user = userEvent.setup();
+
         const first = deferred();
         const writeText = vi
             .fn<(text: string) => Promise<void>>()
@@ -151,8 +154,8 @@ describe("useCopyLink", () => {
         Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
         render(<Harness />);
 
-        fireEvent.click(screen.getByRole("button", { name: "a" }));
-        fireEvent.click(screen.getByRole("button", { name: "b" }));
+        await user.click(screen.getByRole("button", { name: "a" }));
+        await user.click(screen.getByRole("button", { name: "b" }));
 
         // Both writes were asked for inside their own clicks, while each click's permission was active: the second does not wait for the first.
         expect(writeText.mock.calls.map(([text]) => text)).toEqual(["line-a", "line-b"]);
@@ -170,6 +173,8 @@ describe("useCopyLink", () => {
     });
 
     it("leaves the newest link on the clipboard when, without a promised text, the older write lands after the newer one", async () => {
+        const user = userEvent.setup();
+
         const first = deferred();
         let clipboard = "";
         const writeText = vi
@@ -186,8 +191,8 @@ describe("useCopyLink", () => {
         Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
         render(<Harness />);
 
-        fireEvent.click(screen.getByRole("button", { name: "a" }));
-        fireEvent.click(screen.getByRole("button", { name: "b" }));
+        await user.click(screen.getByRole("button", { name: "a" }));
+        await user.click(screen.getByRole("button", { name: "b" }));
         await act(async () => {
             await Promise.resolve();
         });
@@ -209,6 +214,8 @@ describe("useCopyLink", () => {
     });
 
     it("ends with the newest link when a third copy lands while the correction of an out-of-order write is still under way", async () => {
+        const user = userEvent.setup();
+
         const first = deferred();
         const correction = deferred();
         let clipboard = "";
@@ -234,8 +241,8 @@ describe("useCopyLink", () => {
         Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
         render(<Harness />);
 
-        fireEvent.click(screen.getByRole("button", { name: "a" }));
-        fireEvent.click(screen.getByRole("button", { name: "b" }));
+        await user.click(screen.getByRole("button", { name: "a" }));
+        await user.click(screen.getByRole("button", { name: "b" }));
         await act(async () => {
             await Promise.resolve();
         });
@@ -250,7 +257,7 @@ describe("useCopyLink", () => {
         });
 
         // A third copy is asked for and lands while the correction is pending.
-        fireEvent.click(screen.getByRole("button", { name: "c" }));
+        await user.click(screen.getByRole("button", { name: "c" }));
         await act(async () => {
             for (let tick = 0; tick < 10; tick += 1) {
                 await Promise.resolve();
@@ -270,12 +277,14 @@ describe("useCopyLink", () => {
     });
 
     it("writes an idle copy synchronously inside the click, while its permission is active", async () => {
+        const user = userEvent.setup();
+
         const writeText = vi.fn<(text: string) => Promise<void>>().mockResolvedValue(undefined);
 
         Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
         render(<Harness />);
 
-        fireEvent.click(screen.getByRole("button", { name: "a" }));
+        await user.click(screen.getByRole("button", { name: "a" }));
 
         // No await before this assertion: the write has already been asked for.
         expect(writeText).toHaveBeenCalledTimes(1);
@@ -288,6 +297,8 @@ describe("useCopyLink", () => {
     });
 
     it("reports only the latest of overlapping copies, from whichever control asked for it", async () => {
+        const user = userEvent.setup();
+
         const first = deferred();
         const writeText = vi
             .fn<(text: string) => Promise<void>>()
@@ -306,7 +317,7 @@ describe("useCopyLink", () => {
         );
 
         for (const name of ["one", "two", "three"]) {
-            fireEvent.click(screen.getByRole("button", { name }));
+            await user.click(screen.getByRole("button", { name }));
         }
 
         // Each write started inside its own click.
@@ -327,6 +338,8 @@ describe("useCopyLink", () => {
     });
 
     it("reports a failed write to the latest copy, not to an older one it replaced", async () => {
+        const user = userEvent.setup();
+
         const writeText = vi
             .fn<(text: string) => Promise<void>>()
             .mockRejectedValueOnce(new Error("denied"))
@@ -343,7 +356,7 @@ describe("useCopyLink", () => {
         );
 
         for (const name of ["one", "two", "three"]) {
-            fireEvent.click(screen.getByRole("button", { name }));
+            await user.click(screen.getByRole("button", { name }));
         }
 
         await act(async () => {
@@ -359,6 +372,8 @@ describe("useCopyLink", () => {
     });
 
     it("does not show or announce an older copy when another control asked for a copy while its result waited for its frames", async () => {
+        const user = userEvent.setup();
+
         const second = deferred();
         const writeText = vi.fn<(text: string) => Promise<void>>().mockResolvedValueOnce(undefined).mockReturnValueOnce(second.promise);
 
@@ -370,7 +385,7 @@ describe("useCopyLink", () => {
             </>,
         );
 
-        fireEvent.click(screen.getByRole("button", { name: "one" }));
+        await user.click(screen.getByRole("button", { name: "one" }));
         await act(async () => {
             for (let tick = 0; tick < 10; tick += 1) {
                 await Promise.resolve();
@@ -378,7 +393,7 @@ describe("useCopyLink", () => {
         });
 
         // The write of "one" has settled and its result waits for the frames; another control's copy is asked for, and is still writing.
-        fireEvent.click(screen.getByRole("button", { name: "two" }));
+        await user.click(screen.getByRole("button", { name: "two" }));
         await passFrames();
 
         expect(screen.getByLabelText("one").textContent).toBe("none");
@@ -394,6 +409,8 @@ describe("useCopyLink", () => {
     });
 
     it("starts the second copy's write inside its own click while the first is still pending, and still leaves the newest link on the clipboard", async () => {
+        const user = userEvent.setup();
+
         const first = deferred();
         let clipboard = "";
         const writeText = vi.fn<(text: string) => Promise<void>>().mockImplementationOnce(async (text) => {
@@ -410,8 +427,8 @@ describe("useCopyLink", () => {
         Object.defineProperty(navigator, "clipboard", { configurable: true, value: { write, writeText } });
         render(<Harness />);
 
-        fireEvent.click(screen.getByRole("button", { name: "a" }));
-        fireEvent.click(screen.getByRole("button", { name: "b" }));
+        await user.click(screen.getByRole("button", { name: "a" }));
+        await user.click(screen.getByRole("button", { name: "b" }));
 
         // The second write was asked for inside the second click, not after the first settled, so WebKit still counts it as user-initiated.
         expect(write).toHaveBeenCalledTimes(1);
@@ -472,16 +489,18 @@ describe("useCopyLink", () => {
     };
 
     it("drops every copy of a view that was waiting for the clipboard when the view goes, not only its last one", async () => {
+        const user = userEvent.setup();
+
         const first = deferred();
         const { state, write } = promisedClipboard(first);
         const { unmount: leaveOther } = render(<Control name="other" />);
 
-        fireEvent.click(screen.getByRole("button", { name: "other" }));
+        await user.click(screen.getByRole("button", { name: "other" }));
 
         const view = render(<Harness />);
 
-        fireEvent.click(screen.getByRole("button", { name: "a" }));
-        fireEvent.click(screen.getByRole("button", { name: "b" }));
+        await user.click(screen.getByRole("button", { name: "a" }));
+        await user.click(screen.getByRole("button", { name: "b" }));
         expect(write).toHaveBeenCalledTimes(2);
         view.unmount();
 
@@ -494,6 +513,8 @@ describe("useCopyLink", () => {
     });
 
     it("never gives an older copy the link of a newer view that closed: a write carries only its own link, or none when its view is gone", async () => {
+        const user = userEvent.setup();
+
         const first = deferred();
         const gate = deferred();
         const written: string[] = [];
@@ -512,14 +533,14 @@ describe("useCopyLink", () => {
         vi.stubGlobal("ClipboardItem", FakeClipboardItem);
         Object.defineProperty(navigator, "clipboard", { configurable: true, value: { write, writeText } });
         render(<Control name="other" />);
-        fireEvent.click(screen.getByRole("button", { name: "other" }));
+        await user.click(screen.getByRole("button", { name: "other" }));
 
         render(<Control name="older" />);
-        fireEvent.click(screen.getByRole("button", { name: "older" }));
+        await user.click(screen.getByRole("button", { name: "older" }));
 
         const { unmount: closeNewer } = render(<Control name="newer" />);
 
-        fireEvent.click(screen.getByRole("button", { name: "newer" }));
+        await user.click(screen.getByRole("button", { name: "newer" }));
         first.resolve();
         await settleAll();
         // The older write has its text and waits on the browser; the newer view goes now.
@@ -531,16 +552,18 @@ describe("useCopyLink", () => {
     });
 
     it("keeps a later copy behind the write before it when a deferred write fails early, so the older write cannot land after the newer one", async () => {
+        const user = userEvent.setup();
+
         const first = deferred();
         const { state, write, writeText } = promisedClipboard(first, true);
 
         render(<Harness />);
-        fireEvent.click(screen.getByRole("button", { name: "a" }));
-        fireEvent.click(screen.getByRole("button", { name: "b" }));
+        await user.click(screen.getByRole("button", { name: "a" }));
+        await user.click(screen.getByRole("button", { name: "b" }));
         await act(async () => {
             await Promise.resolve();
         });
-        fireEvent.click(screen.getByRole("button", { name: "c" }));
+        await user.click(screen.getByRole("button", { name: "c" }));
 
         // The failed second write did not free the clipboard: the third waits behind the first, in its own click, and nothing is written plainly.
         expect(write).toHaveBeenCalledTimes(2);
@@ -576,13 +599,15 @@ describe("useCopyLink", () => {
     });
 
     it("cancels a result still waiting for its frames when a newer copy starts", async () => {
+        const user = userEvent.setup();
+
         const second = deferred();
         const writeText = vi.fn<(text: string) => Promise<void>>().mockResolvedValueOnce(undefined).mockReturnValueOnce(second.promise);
 
         Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
         render(<Harness />);
 
-        fireEvent.click(screen.getByRole("button", { name: "a" }));
+        await user.click(screen.getByRole("button", { name: "a" }));
         await act(async () => {
             await Promise.resolve();
         });
@@ -590,7 +615,7 @@ describe("useCopyLink", () => {
         // The write of "a" has settled and its result waits for the frames; "b" starts, and its write is still pending.
         expect(screen.getByRole("status").textContent).toBe("none");
 
-        fireEvent.click(screen.getByRole("button", { name: "b" }));
+        await user.click(screen.getByRole("button", { name: "b" }));
         await passFrames();
 
         // The frames of "a" have passed, and it did not set its result: its wait was cancelled when "b" started.
@@ -629,6 +654,8 @@ describe("CopyLinkStatus", () => {
         { message: "Link copied", write: () => Promise.resolve() },
         { message: "Could not copy the link", write: () => Promise.reject(new Error("denied")) },
     ])("draws the live region empty before it sets the same result again: $message", async ({ message, write }) => {
+        const user = userEvent.setup();
+
         const writeText = vi.fn<(text: string) => Promise<void>>().mockImplementation(write);
 
         Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
@@ -641,7 +668,7 @@ describe("CopyLinkStatus", () => {
         expect(status.textContent).toBe(message);
 
         // The second copy settles in the same frame as its click, with no frame between the clear and the result.
-        fireEvent.click(screen.getByRole("button", { name: "copy" }));
+        await user.click(screen.getByRole("button", { name: "copy" }));
         await act(async () => {
             await Promise.resolve();
         });
