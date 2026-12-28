@@ -58,6 +58,37 @@ const toSummary = (skill: Doc<"skills">, stats: Doc<"skillStats"> | null) => {
     };
 };
 
+/** Reads every displayed skill's stats in one query; an empty list reads nothing. */
+const loadSkillStats = async (ctx: QueryContext, skillIds: Id<"skills">[]): Promise<Map<string, Doc<"skillStats">>> => {
+    const bySkillId = new Map<string, Doc<"skillStats">>();
+
+    if (skillIds.length === 0) {
+        return bySkillId;
+    }
+
+    const { page } = await ctx.db.skillStats.findMany({ where: { skillId: { in: skillIds } } });
+
+    for (const stats of page) {
+        const skillId = stats.skillId as string;
+
+        // `findFirst` returned one row per skill; keep the first when duplicate stats rows exist.
+        if (!bySkillId.has(skillId)) {
+            bySkillId.set(skillId, stats);
+        }
+    }
+
+    return bySkillId;
+};
+
+const toSummaries = async (ctx: QueryContext, skills: Doc<"skills">[]) => {
+    const stats = await loadSkillStats(
+        ctx,
+        skills.map((skill) => skill._id),
+    );
+
+    return skills.map((skill) => toSummary(skill, stats.get(skill._id as string) ?? null));
+};
+
 // ============================================================================
 // Public Marketplace Queries
 // ============================================================================
@@ -81,13 +112,9 @@ export const browseSkills = authQuery
 
         const skills = filtered.slice(0, limit + 1);
 
-        const skillsWithStats = await Promise.all(
-            skills.slice(0, limit).map(async (skill) => toSummary(skill, await ctx.db.skillStats.findFirst({ where: { skillId: skill._id } }))),
-        );
-
         return {
             hasMore: skills.length > limit,
-            skills: skillsWithStats,
+            skills: await toSummaries(ctx, skills.slice(0, limit)),
         };
     });
 
@@ -132,9 +159,7 @@ export const searchMarketplaceSkills = async (ctx: QueryContext, rawQuery: strin
         return true;
     });
 
-    return await Promise.all(
-        merged.slice(0, limit).map(async (skill) => toSummary(skill, await ctx.db.skillStats.findFirst({ where: { skillId: skill._id } }))),
-    );
+    return await toSummaries(ctx, merged.slice(0, limit));
 };
 
 /**
