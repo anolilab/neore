@@ -532,13 +532,19 @@ describe("the coding-agent composer", () => {
         fireEvent.change(box, { target: { value: "x".repeat(120_001) } });
 
         expect((screen.getByRole("button", { name: NAME_0 }) as HTMLButtonElement).disabled).toBe(true);
-        fireEvent.keyDown(box, { key: "Enter" });
-        expect(harness.calls).toHaveLength(0);
         // The field keeps its draft, is marked invalid, and says why as its accessible description.
         expect(box.value).toBe("a valid draft");
         expect(box.getAttribute("aria-invalid")).toBe("true");
         expect(box.getAttribute("aria-describedby")).toBe("host-composer-limit");
         expect(screen.getAllByRole("status").map((element) => element.id)).toContain("host-composer-limit");
+
+        act(() => {
+            box.focus();
+        });
+        await user.keyboard("{Enter}");
+        expect(harness.calls).toHaveLength(0);
+        // An Enter that sends nothing is a newline in the box, as in any text field; it is a new edit, so the refusal is gone with it.
+        expect(box.value).toBe("a valid draft\n");
     });
 
     it("removes hidden characters typed into the draft, keeps the caret where it was, and says so", async () => {
@@ -2039,7 +2045,10 @@ describe("the coding-agent composer", () => {
         await waitFor(() => expect(box.value).toBe(""));
 
         await user.type(box, "second");
-        fireEvent.keyDown(box, { key: "Enter" });
+        act(() => {
+            box.focus();
+        });
+        await user.keyboard("{Enter}");
 
         expect(await screen.findByText("second")).toBeTruthy();
         expect(sendCalls()).toHaveLength(1);
@@ -2062,9 +2071,13 @@ describe("the coding-agent composer", () => {
         const box = screen.getByLabelText("Message to the coding agent") as HTMLTextAreaElement;
 
         await user.type(box, "hello");
-        fireEvent.keyDown(box, { key: "Enter" });
+        act(() => {
+            box.focus();
+        });
+        await user.keyboard("{Enter}");
 
-        expect(box.value).toBe("hello");
+        // An Enter that sends nothing is a newline in the box, as in any text field.
+        expect(box.value).toBe("hello\n");
         expect((screen.getByRole("button", { name: "Send" }) as HTMLButtonElement).disabled).toBe(true);
         expect(sendCalls()).toHaveLength(0);
     });
@@ -2078,7 +2091,10 @@ describe("the coding-agent composer", () => {
         const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
 
         await user.type(box, "typed as the move began");
-        fireEvent.keyDown(box, { key: "Enter" });
+        act(() => {
+            box.focus();
+        });
+        await user.keyboard("{Enter}");
 
         await waitFor(() => expect(sendCalls()).toHaveLength(1));
         await screen.findByText("This chat is moving to its worktree. You can send in a moment.");
@@ -2540,7 +2556,10 @@ describe("the coding-agent composer", () => {
 
         await user.type(box, "use the other fixture");
         await waitFor(() => expect(box.value).toBe("use the other fixture"));
-        fireEvent.keyDown(box, { key: "Enter" });
+        act(() => {
+            box.focus();
+        });
+        await user.keyboard("{Enter}");
 
         await waitFor(() => expect(harness.calls).toContainEqual(["acp.remote.cancelHostTurn", { streamId: "stream-1", threadId: "thread-1" }]));
         expect(sendCalls()).toHaveLength(0);
@@ -2848,7 +2867,10 @@ describe("the coding-agent composer", () => {
         await user.type(box, "during startup");
         // A keystroke reaches a focused field: focus the box first, as the person's Enter would find it.
         box.focus();
-        fireEvent.keyDown(box, { key: "Enter" });
+        act(() => {
+            box.focus();
+        });
+        await user.keyboard("{Enter}");
 
         expect(await screen.findByText("during startup")).toBeTruthy();
         expect(sendCalls()).toHaveLength(0);
@@ -3790,7 +3812,9 @@ describe("what the agent reports about itself", () => {
         try {
             const meter = await screen.findByRole("button", { name: METER_NAME });
 
-            fireEvent.focus(meter);
+            act(() => {
+                meter.focus();
+            });
 
             expect(await screen.findByText("Cost reported by the agent: 0.5 not money!")).toBeTruthy();
         } finally {
@@ -3844,6 +3868,8 @@ describe("the agent's slash commands", () => {
     });
 
     it("opens on a $ with the agent's own commands, inserts the pick as a slash command, and leaves a price alone", async () => {
+        const user = userEvent.setup();
+
         mount(withCommands());
 
         const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
@@ -3853,21 +3879,32 @@ describe("the agent's slash commands", () => {
 
         typeInto(box, "$rev");
         expect(screen.getAllByRole("option")).toHaveLength(1);
-        fireEvent.keyDown(box, { key: "Enter" });
+        act(() => {
+            box.focus();
+        });
+        await user.keyboard("{Enter}");
 
         await waitFor(() => expect(box.value).toBe("/review "));
         expect(harness.calls).toEqual([]);
     });
 
     it("moves with the arrows and inserts the chosen command with Enter, which does not send", async () => {
+        const user = userEvent.setup();
+
         mount(withCommands());
 
         const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
 
         typeInto(box, "/re");
-        fireEvent.keyDown(box, { key: "ArrowDown" });
+        act(() => {
+            box.focus();
+        });
+        await user.keyboard("{ArrowDown}");
         expect(box.getAttribute("aria-activedescendant")).toBe(screen.getAllByRole("option")[1]?.id);
-        fireEvent.keyDown(box, { key: "Enter" });
+        act(() => {
+            box.focus();
+        });
+        await user.keyboard("{Enter}");
 
         await waitFor(() => expect(box.value).toBe("/resume "));
         expect(screen.queryByRole("listbox")).toBeNull();
@@ -3890,12 +3927,17 @@ describe("the agent's slash commands", () => {
     });
 
     it("picks with Tab too, after text and a space", async () => {
+        const user = userEvent.setup();
+
         mount(withCommands());
 
         const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
 
         typeInto(box, "please /com");
-        fireEvent.keyDown(box, { key: "Tab" });
+        act(() => {
+            box.focus();
+        });
+        await user.keyboard("{Tab}");
 
         await waitFor(() => expect(box.value).toBe("please /compact "));
     });
@@ -3929,17 +3971,24 @@ describe("the agent's slash commands", () => {
     });
 
     it("does not pick a command for Alt+Enter, which keeps its usual meaning", async () => {
+        const user = userEvent.setup();
+
         mount(withCommands());
 
         const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
 
         typeInto(box, "/re");
-        fireEvent.keyDown(box, { altKey: true, key: "Enter" });
+        act(() => {
+            box.focus();
+        });
+        await user.keyboard("{Alt>}{Enter}{/Alt}");
 
         expect(box.value).not.toBe("/resume ");
     });
 
     it("brings the active command into view as the arrows move it", async () => {
+        const user = userEvent.setup();
+
         const scroll = vi.fn();
 
         Object.defineProperty(Element.prototype, "scrollIntoView", { configurable: true, value: scroll, writable: true });
@@ -3948,31 +3997,44 @@ describe("the agent's slash commands", () => {
         const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
 
         typeInto(box, "/re");
-        fireEvent.keyDown(box, { key: "ArrowDown" });
+        act(() => {
+            box.focus();
+        });
+        await user.keyboard("{ArrowDown}");
 
         expect(scroll.mock.contexts.at(-1)).toBe(screen.getAllByRole("option")[1]);
     });
 
     it("sends with Ctrl+Enter while the menu is open, rather than picking the active command", async () => {
+        const user = userEvent.setup();
+
         mount(withCommands());
 
         const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
 
         typeInto(box, "/re");
-        fireEvent.keyDown(box, { ctrlKey: true, key: "Enter" });
+        act(() => {
+            box.focus();
+        });
+        await user.keyboard("{Control>}{Enter}{/Control}");
 
         await waitFor(() => expect(harness.calls).toHaveLength(1));
         expect(harness.calls[0]).toEqual(["send", { requestId: expect.any(String), text: "/re", threadId: "thread-1" }]);
     });
 
     it("dismisses the menu for one slash query only: a second query in the same draft opens it again", async () => {
+        const user = userEvent.setup();
+
         mount(withCommands());
 
         const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
 
         typeInto(box, "/re then /");
         expect(await screen.findByRole("listbox")).toBeTruthy();
-        fireEvent.keyDown(box, { key: "Escape" });
+        act(() => {
+            box.focus();
+        });
+        await user.keyboard("{Escape}");
         expect(screen.queryByRole("listbox")).toBeNull();
 
         // The caret moves to the first query, which is not the one dismissed.
@@ -4028,13 +4090,18 @@ describe("the agent's slash commands", () => {
     });
 
     it("starts at the first command of a new query when the caret moves into another slash, rather than keeping the highlight", async () => {
+        const user = userEvent.setup();
+
         mount(withCommands());
 
         const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
 
         // The highlight is on the second command of the whole list (review), then the caret moves into the `/re` before it.
         typeInto(box, "/re and /");
-        fireEvent.keyDown(box, { key: "ArrowDown" });
+        act(() => {
+            box.focus();
+        });
+        await user.keyboard("{ArrowDown}");
         expect(box.getAttribute("aria-activedescendant")).toBe(screen.getAllByRole("option")[1]?.id);
 
         box.setSelectionRange(3, 3);
@@ -4045,7 +4112,10 @@ describe("the agent's slash commands", () => {
             expect.stringContaining("/review"),
             expect.stringContaining("/resume"),
         ]);
-        fireEvent.keyDown(box, { key: "Enter" });
+        act(() => {
+            box.focus();
+        });
+        await user.keyboard("{Enter}");
 
         await waitFor(() => expect(box.value).toBe("/review and /"));
     });
@@ -4083,13 +4153,18 @@ describe("the agent's slash commands", () => {
     });
 
     it("closes on Escape and reopens when the text changes", async () => {
+        const user = userEvent.setup();
+
         mount(withCommands());
 
         const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
 
         typeInto(box, "/");
         await screen.findByRole("listbox");
-        fireEvent.keyDown(box, { key: "Escape" });
+        act(() => {
+            box.focus();
+        });
+        await user.keyboard("{Escape}");
         expect(screen.queryByRole("listbox")).toBeNull();
 
         typeInto(box, "/c");
@@ -4097,13 +4172,18 @@ describe("the agent's slash commands", () => {
     });
 
     it("shows no menu when the agent advertised no commands, and Enter still sends", async () => {
+        const user = userEvent.setup();
+
         mount(session());
 
         const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
 
         typeInto(box, "/compact");
         expect(screen.queryByRole("listbox")).toBeNull();
-        fireEvent.keyDown(box, { key: "Enter" });
+        act(() => {
+            box.focus();
+        });
+        await user.keyboard("{Enter}");
 
         await waitFor(() => expect(harness.calls).toHaveLength(1));
         expect(harness.calls[0]).toEqual(["send", expect.objectContaining({ text: "/compact" })]);
@@ -4152,12 +4232,17 @@ describe("/fork in the coding-agent composer", () => {
     });
 
     it("opens the fork confirmation when picked from the menu, keeping the draft, and sends nothing", async () => {
+        const user = userEvent.setup();
+
         mount(forkable());
 
         const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
 
         typeInto(box, "/fo");
-        fireEvent.keyDown(box, { key: "Enter" });
+        act(() => {
+            box.focus();
+        });
+        await user.keyboard("{Enter}");
 
         expect(await screen.findByText(FORK_DIALOG)).toBeTruthy();
         expect(box.value).toBe("/fork ");
@@ -4250,7 +4335,10 @@ describe("/fork in the coding-agent composer", () => {
         const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
 
         typeInto(box, "/fork");
-        fireEvent.keyDown(box, { key: "Escape" });
+        act(() => {
+            box.focus();
+        });
+        await user.keyboard("{Escape}");
         await user.click(await screen.findByRole("button", { name: "Interrupt and send" }));
 
         await waitFor(() => expect(toast.info).toHaveBeenCalledWith("Wait for the reply to finish, then try again."));

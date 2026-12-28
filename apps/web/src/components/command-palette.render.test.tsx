@@ -10,15 +10,10 @@ import userEvent from "@testing-library/user-event";
 import { createElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { exactClockUser } from "@/lib/exact-clock-user-test-kit";
+
 import { useCommandDialogStore } from "./command-dialog-store";
 import GlobalCommandPalette from "./command-palette";
-
-// Testing Library waits a tick after each user-event call, on a timer that is faked here, and only knows how to move jest's clock: this tells it how to move vitest's. `delay: null` skips user-event's own wait; neither moves the clock, which these tests read exactly.
-const person = () => {
-    vi.stubGlobal("jest", { advanceTimersByTime: (ms: number) => vi.advanceTimersByTime(ms) });
-
-    return userEvent.setup({ delay: null });
-};
 
 const harness = vi.hoisted(() => {
     return {
@@ -346,7 +341,7 @@ describe("command palette message search", () => {
     });
 
     it("skips the query under two characters", async () => {
-        const user = person();
+        const user = exactClockUser();
 
         renderPalette();
         const input = await openPalette();
@@ -361,7 +356,7 @@ describe("command palette message search", () => {
     });
 
     it("waits for the debounce, then lists message hits below the thread titles", async () => {
-        const user = person();
+        const user = exactClockUser();
 
         renderPalette();
         const input = await openPalette();
@@ -387,7 +382,7 @@ describe("command palette message search", () => {
     });
 
     it("keeps the hit of a prompt that quotes lines of a file out of analytics capture, and leaves an ordinary hit as it was", async () => {
-        const user = person();
+        const user = exactClockUser();
 
         renderPalette();
 
@@ -408,7 +403,7 @@ describe("command palette message search", () => {
     });
 
     it("opens the hit's thread at the message", async () => {
-        const user = person();
+        const user = exactClockUser();
 
         renderPalette();
         const input = await openPalette();
@@ -422,7 +417,7 @@ describe("command palette message search", () => {
     });
 
     it("shows no message hits while the debounce is pending", async () => {
-        const user = person();
+        const user = exactClockUser();
 
         renderPalette();
         const input = await openPalette();
@@ -439,7 +434,7 @@ describe("command palette message search", () => {
     });
 
     it("replaces the previous query's hits with the current query's", async () => {
-        const user = person();
+        const user = exactClockUser();
 
         renderPalette();
         const input = await openPalette();
@@ -456,7 +451,7 @@ describe("command palette message search", () => {
     });
 
     it("keeps a busy thread from filling every slot", async () => {
-        const user = person();
+        const user = exactClockUser();
 
         renderPalette();
         const input = await openPalette();
@@ -471,7 +466,7 @@ describe("command palette message search", () => {
     });
 
     it("opens a highlighted message hit with Enter", async () => {
-        const user = person();
+        const user = exactClockUser();
 
         renderPalette();
         const input = await openPalette();
@@ -479,9 +474,15 @@ describe("command palette message search", () => {
         await user.type(input, "alpha");
         await screen.findByText(RESULT_TEXT, undefined, { timeout: 3000 });
 
-        fireEvent.keyDown(input, { key: "ArrowDown" });
+        act(() => {
+            input.focus();
+        });
+        await user.keyboard("{ArrowDown}");
         expect(screen.getByRole("option", { name: RESULT_TEXT }).dataset.highlighted).toBeDefined();
-        fireEvent.keyDown(input, { key: "Enter" });
+        act(() => {
+            input.focus();
+        });
+        await user.keyboard("{Enter}");
 
         await waitFor(() => expect(harness.navigate).toHaveBeenCalledTimes(1));
         expect(harness.navigate).toHaveBeenCalledWith({ hash: "message-message-9", params: { threadId: "thread-2" }, search: {}, to: "/chat/$threadId" });
@@ -508,7 +509,7 @@ describe("command palette thread delete confirmation", () => {
     });
 
     it("asks before deleting a thread from its row, and deletes it only once confirmed", async () => {
-        const user = person();
+        const user = exactClockUser();
 
         renderPalette();
         await openPalette();
@@ -525,7 +526,7 @@ describe("command palette thread delete confirmation", () => {
     });
 
     it("deletes a thread from its row at once, with no confirmation, when the setting is saved as off", async () => {
-        const user = person();
+        const user = exactClockUser();
 
         harness.confirmBeforeDelete = false;
         renderPalette();
@@ -537,7 +538,7 @@ describe("command palette thread delete confirmation", () => {
     });
 
     it("asks before deleting the open thread from the palette's thread actions, and deletes it only once confirmed", async () => {
-        const user = person();
+        const user = exactClockUser();
 
         harness.currentThreadId = "thread-1";
         renderPalette();
@@ -554,7 +555,7 @@ describe("command palette thread delete confirmation", () => {
     });
 
     it("deletes the open thread from the palette's thread actions at once when the setting is saved as off", async () => {
-        const user = person();
+        const user = exactClockUser();
 
         harness.confirmBeforeDelete = false;
         harness.currentThreadId = "thread-1";
@@ -584,7 +585,7 @@ describe("command palette thread delete confirmation", () => {
     });
 
     it("returns to the palette when the delete prompt is cancelled, so keyboard focus is not lost", async () => {
-        const user = person();
+        const user = exactClockUser();
 
         renderPalette();
         await openPalette();
@@ -600,7 +601,7 @@ describe("command palette thread delete confirmation", () => {
     });
 
     it("returns to the palette after a cancel that follows a confirmed delete", async () => {
-        const user = person();
+        const user = exactClockUser();
 
         renderPalette();
         await openPalette();
@@ -621,7 +622,7 @@ describe("command palette thread delete confirmation", () => {
     });
 
     it("reopens the palette when its archive confirmation is backed out of, instead of leaving it closed", async () => {
-        const user = person();
+        const user = exactClockUser();
 
         harness.updateThread.mockClear();
         renderPalette();
@@ -642,7 +643,7 @@ describe("command palette thread delete confirmation", () => {
     });
 
     it("brings the palette back with its search text when its archive confirmation is backed out of", async () => {
-        const user = person();
+        const user = exactClockUser();
 
         harness.updateThread.mockClear();
         renderPalette();
@@ -664,7 +665,7 @@ describe("command palette thread delete confirmation", () => {
     });
 
     it("drops a pending delete of the open chat once another chat is open, so a confirm cannot delete the chat it left", async () => {
-        const user = person();
+        const user = exactClockUser();
 
         harness.currentThreadId = "thread-1";
         const view = renderPalette();
@@ -702,7 +703,7 @@ describe("command palette state tags", () => {
     });
 
     it("drops a thread from #snoozed once a snooze longer than one timer allows has ended, with the palette left open", async () => {
-        const user = person();
+        const user = exactClockUser();
 
         vi.useFakeTimers({ now: NOW, toFake: ["Date", "setTimeout", "clearTimeout"] });
         // Thirty days: past the longest delay one timer takes, so the palette needs a second timer to see the snooze end.
@@ -728,7 +729,7 @@ describe("command palette state tags", () => {
     });
 
     it("says a state tag covered only the loaded threads when the list has more, and says nothing when it has all", async () => {
-        const user = person();
+        const user = exactClockUser();
 
         harness.threads = [{ _id: "thread-w", status: "running", title: "Busy plan" }];
         harness.hasMore = true;
@@ -784,7 +785,7 @@ describe("command palette filters and meaning search", () => {
     });
 
     it("runs no message search under a filter, whose rows it could not show", async () => {
-        const user = person();
+        const user = exactClockUser();
 
         renderPalette();
         const input = await openPalette();
@@ -807,7 +808,7 @@ describe("command palette filters and meaning search", () => {
     });
 
     it("says an archived list covers only the loaded threads, and a project list only the first page", async () => {
-        const user = person();
+        const user = exactClockUser();
 
         harness.hasMore = true;
         harness.projectsHasMore = true;
@@ -825,7 +826,7 @@ describe("command palette filters and meaning search", () => {
     });
 
     it("says a failed project list failed instead of finding no projects", async () => {
-        const user = person();
+        const user = exactClockUser();
 
         harness.threads = [];
         harness.projectsFail = true;
@@ -839,7 +840,7 @@ describe("command palette filters and meaning search", () => {
     });
 
     it("picking a project found by its name clears the text, so the project's threads show", async () => {
-        const user = person();
+        const user = exactClockUser();
 
         harness.threads = [{ _id: "thread-1a", projectId: "p-billing", status: "active", title: "Refund flow" }];
         harness.projects = [{ _id: "p-billing", title: "Billing" }];
@@ -855,7 +856,7 @@ describe("command palette filters and meaning search", () => {
     });
 
     it("turning on the projects filter clears a chosen project, so the list is not left empty", async () => {
-        const user = person();
+        const user = exactClockUser();
 
         harness.threads = [{ _id: "thread-1a", projectId: "p-billing", status: "active", title: "Refund flow" }];
         harness.projects = [{ _id: "p-billing", title: "Billing" }];
@@ -871,7 +872,7 @@ describe("command palette filters and meaning search", () => {
     });
 
     it("finds 'PDF totals off by one' for 'the invoice bug' through the meaning search", async () => {
-        const user = person();
+        const user = exactClockUser();
 
         harness.threads = [];
         harness.meaning = [{ archived: false, score: 0.82, threadId: "thread-pdf", title: "PDF totals off by one" }];
@@ -886,7 +887,7 @@ describe("command palette filters and meaning search", () => {
     });
 
     it("says a refused meaning search failed instead of finding nothing", async () => {
-        const user = person();
+        const user = exactClockUser();
 
         harness.threads = [];
         harness.meaningFails = true;
@@ -902,7 +903,7 @@ describe("command palette filters and meaning search", () => {
     });
 
     it("says the account's model rules refuse the meaning search instead of finding nothing or a passing failure", async () => {
-        const user = person();
+        const user = exactClockUser();
 
         harness.threads = [];
         harness.meaningRefused = true;
@@ -920,7 +921,7 @@ describe("command palette filters and meaning search", () => {
     });
 
     it("keeps the meaning hits when a message is sent to a thread while the palette is open", async () => {
-        const user = person();
+        const user = exactClockUser();
 
         const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 
@@ -942,7 +943,7 @@ describe("command palette filters and meaning search", () => {
     });
 
     it("asks the meaning search again once a listed thread is renamed while the palette is open", async () => {
-        const user = person();
+        const user = exactClockUser();
 
         const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 
@@ -965,7 +966,7 @@ describe("command palette filters and meaning search", () => {
     });
 
     it("asks the archived-only meaning search again once an active thread is archived, which its hits could not list", async () => {
-        const user = person();
+        const user = exactClockUser();
 
         const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 
@@ -992,7 +993,7 @@ describe("command palette filters and meaning search", () => {
     });
 
     it("keeps an unfiltered meaning search's hits when a thread it does not list is archived", async () => {
-        const user = person();
+        const user = exactClockUser();
 
         const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 
@@ -1014,7 +1015,7 @@ describe("command palette filters and meaning search", () => {
     });
 
     it("lists meaning hits after the exact title matches, and does not repeat a thread the title already matched", async () => {
-        const user = person();
+        const user = exactClockUser();
 
         harness.threads = [{ _id: "thread-x", status: "active", title: "Invoice export" }];
         harness.meaning = [
@@ -1033,7 +1034,7 @@ describe("command palette filters and meaning search", () => {
     });
 
     it("picking a project keeps the Archived filter on, so the project's archived threads show", async () => {
-        const user = person();
+        const user = exactClockUser();
 
         harness.threads = [
             { _id: "thread-1a", projectId: "p-billing", status: "active", title: "Refund flow" },
@@ -1054,7 +1055,7 @@ describe("command palette filters and meaning search", () => {
     });
 
     it("asks the meaning search for archived threads only under the Archived filter", async () => {
-        const user = person();
+        const user = exactClockUser();
 
         renderPalette();
         const input = await openPalette();
@@ -1067,7 +1068,7 @@ describe("command palette filters and meaning search", () => {
     });
 
     it("says archived meaning hits come from the closest matches overall, and only under the Archived filter", async () => {
-        const user = person();
+        const user = exactClockUser();
 
         harness.threads = [];
         harness.meaning = [{ archived: true, score: 0.82, threadId: "thread-pdf", title: "PDF totals off by one" }];
@@ -1085,7 +1086,7 @@ describe("command palette filters and meaning search", () => {
     });
 
     it("does not embed a query again when the text is edited back to it, and drops the hits when the palette closes", async () => {
-        const user = person();
+        const user = exactClockUser();
 
         const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 
@@ -1121,7 +1122,7 @@ describe("command palette filters and meaning search", () => {
     });
 
     it("the projects filter lists project rows only, and choosing one narrows the threads to that project", async () => {
-        const user = person();
+        const user = exactClockUser();
 
         harness.threads = [
             { _id: "thread-1a", projectId: "p-billing", status: "active", title: "Refund flow" },
@@ -1145,7 +1146,7 @@ describe("command palette filters and meaning search", () => {
     });
 
     it("says locked chats may be missing under a chosen project, whose stubs carry no project", async () => {
-        const user = person();
+        const user = exactClockUser();
 
         harness.threads = [
             { _id: "thread-1a", projectId: "p-billing", status: "active", title: "Refund flow" },
@@ -1165,7 +1166,7 @@ describe("command palette filters and meaning search", () => {
     });
 
     it("says nothing about locked chats under a project when none are loaded", async () => {
-        const user = person();
+        const user = exactClockUser();
 
         harness.threads = [{ _id: "thread-1a", projectId: "p-billing", status: "active", title: "Refund flow" }];
         harness.projects = [{ _id: "p-billing", title: "Billing" }];
@@ -1198,7 +1199,7 @@ describe("command palette pull request references", () => {
     const lookups = () => harness.linkedArgs.filter((args) => args !== skipToken);
 
     it("lists the thread linked to the pull request first, and says it is a pull request", async () => {
-        const user = person();
+        const user = exactClockUser();
 
         harness.linked = [{ archived: false, number: 4127, repository: "octo/hello", threadId: "thread-linked", title: "Parser rewrite" }];
         renderPalette();
@@ -1219,7 +1220,7 @@ describe("command palette pull request references", () => {
     });
 
     it("lists a linked thread whose title also matches only once, in the linked group", async () => {
-        const user = person();
+        const user = exactClockUser();
 
         const { threads } = harness;
 
@@ -1237,7 +1238,7 @@ describe("command palette pull request references", () => {
     });
 
     it("says which issue an issue match is linked to", async () => {
-        const user = person();
+        const user = exactClockUser();
 
         harness.linked = [{ archived: false, issue: "ENG-12", threadId: "thread-linked", title: "Parser rewrite" }];
         renderPalette();
@@ -1251,7 +1252,7 @@ describe("command palette pull request references", () => {
     });
 
     it("does not look up a query without a digit", async () => {
-        const user = person();
+        const user = exactClockUser();
 
         renderPalette();
         const input = await openPalette();

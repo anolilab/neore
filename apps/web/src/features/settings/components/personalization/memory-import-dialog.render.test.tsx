@@ -3,7 +3,7 @@
  * preview lists the facts and the save sends only the ones left checked, with the chosen app.
  */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -159,7 +159,10 @@ describe("memory import dialog", () => {
         await user.type(await screen.findByLabelText("3. Paste its answer"), "The user is a nurse");
         await user.click(screen.getByRole("button", { name: "Preview" }));
         await screen.findByRole("checkbox");
-        fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+        act(() => {
+            screen.getByRole("dialog").focus();
+        });
+        await user.keyboard("{Escape}");
         await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
         await user.click(screen.getByRole("button", { name: "Bring in what another AI knows about you" }));
 
@@ -187,7 +190,10 @@ describe("memory import dialog", () => {
         await user.type(await screen.findByLabelText("3. Paste its answer"), "The user is a nurse");
         await user.click(screen.getByRole("button", { name: "Preview" }));
         await waitFor(() => expect(calls.preview).toHaveBeenCalledOnce());
-        fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+        act(() => {
+            screen.getByRole("dialog").focus();
+        });
+        await user.keyboard("{Escape}");
         await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
         closed = true;
         await calls.preview.mock.results[0]?.value;
@@ -219,7 +225,10 @@ describe("memory import dialog", () => {
         await user.click(screen.getByRole("button", { name: "Preview" }));
         await user.click(await screen.findByRole("button", { name: "Save 1 memory" }));
         await waitFor(() => expect(calls.save).toHaveBeenCalledOnce());
-        fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+        act(() => {
+            screen.getByRole("dialog").focus();
+        });
+        await user.keyboard("{Escape}");
 
         await expect(waitFor(() => expect(screen.queryByRole("dialog")).toBeNull(), { timeout: 300 })).rejects.toThrow("to be null");
 
@@ -248,7 +257,10 @@ describe("memory import dialog", () => {
         await user.type(await screen.findByLabelText("3. Paste its answer"), "The user is a nurse");
         await user.click(screen.getByRole("button", { name: "Preview" }));
         await waitFor(() => expect(calls.preview).toHaveBeenCalledOnce());
-        fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+        act(() => {
+            screen.getByRole("dialog").focus();
+        });
+        await user.keyboard("{Escape}");
         await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
         closed = true;
         await calls.preview.mock.results[0]?.value.catch(() => undefined);
@@ -279,7 +291,10 @@ describe("memory import dialog", () => {
         await user.type(await screen.findByLabelText("3. Paste its answer"), "The user is a nurse");
         await user.click(screen.getByRole("button", { name: "Preview" }));
         await waitFor(() => expect(screen.getByLabelText("3. Paste its answer").hasAttribute("readonly")).toBe(true));
-        fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+        act(() => {
+            screen.getByRole("dialog").focus();
+        });
+        await user.keyboard("{Escape}");
         await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
         await user.click(screen.getByRole("button", { name: "Bring in what another AI knows about you" }));
 

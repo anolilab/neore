@@ -416,6 +416,8 @@ describe("DiffView with a pointer that can hover", () => {
     });
 
     it("lets a keyboard user reach a line, see its copy control, and copy its link with Enter or a click, with no button mounted on the other lines", async () => {
+        const user = userEvent.setup();
+
         const writeText = vi.fn(async () => {});
 
         Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
@@ -444,11 +446,17 @@ describe("DiffView with a pointer that can hover", () => {
         expect(await within(row).findByTitle("Copy link to the new file, line 7")).toBeTruthy();
         expect(lineButtons()).toHaveLength(1);
 
-        fireEvent.keyDown(row, { key: "ArrowDown" });
+        act(() => {
+            row.focus();
+        });
+        await user.keyboard("{ArrowDown}");
 
         expect(document.activeElement?.getAttribute("aria-label")).toContain("line 8");
 
-        fireEvent.keyDown(row, { key: "Enter" });
+        act(() => {
+            row.focus();
+        });
+        await user.keyboard("{Enter}");
         await act(async () => {
             await Promise.resolve();
         });

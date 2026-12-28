@@ -247,7 +247,9 @@ describe("SubAgentRolesSettings", () => {
 
         await user.clear(review);
         await user.type(review, "Rank by severity.");
-        fireEvent.blur(review);
+        act(() => {
+            review.blur();
+        });
 
         await waitFor(() => {
             expect(state.setSubAgentRole).toHaveBeenCalledTimes(2);
@@ -265,12 +267,16 @@ describe("SubAgentRolesSettings", () => {
 
         const [first] = await screen.findAllByLabelText("Extra instructions");
 
-        fireEvent.blur(first!);
+        act(() => {
+            first!.blur();
+        });
         expect(state.setSubAgentRole).not.toHaveBeenCalled();
 
         await user.clear(first!);
         await user.type(first!, "Name the trade-offs.");
-        fireEvent.blur(first!);
+        act(() => {
+            first!.blur();
+        });
 
         await waitFor(() => {
             expect(state.setSubAgentRole).toHaveBeenCalled();
@@ -336,7 +342,9 @@ describe("SubAgentRolesSettings", () => {
 
         const field = await screen.findByDisplayValue("New text.");
 
-        fireEvent.blur(field);
+        act(() => {
+            field.blur();
+        });
         expect(state.setSubAgentRole).not.toHaveBeenCalled();
     });
 
@@ -441,10 +449,14 @@ describe("SubAgentRolesSettings", () => {
 
         await user.clear(architecture!);
         await user.type(architecture!, "First.");
-        fireEvent.blur(architecture!);
+        act(() => {
+            architecture!.blur();
+        });
         await user.clear(implementation!);
         await user.type(implementation!, "Second.");
-        fireEvent.blur(implementation!);
+        act(() => {
+            implementation!.blur();
+        });
 
         await waitFor(() => {
             expect(state.setSubAgentRole).toHaveBeenCalledTimes(1);

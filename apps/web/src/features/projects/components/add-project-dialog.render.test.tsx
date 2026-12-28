@@ -610,7 +610,7 @@ describe("AddProjectDialog pairing and browsing guards", () => {
         await user.click(screen.getByRole("button", { name: "Add project" }));
         await waitFor(() => expect(createProject).toHaveBeenCalled());
 
-        fireEvent.keyDown(document, { key: "Escape" });
+        await user.keyboard("{Escape}");
         await settle();
         expect(onClose).not.toHaveBeenCalled();
 

@@ -181,9 +181,18 @@ describe("commenting on a turn's diff", () => {
         const first = await screen.findByRole("option", { name: NEW_LINE });
 
         act(() => first.focus());
-        fireEvent.keyDown(first, { key: " " });
-        fireEvent.keyDown(first, { key: "ArrowDown" });
-        fireEvent.keyDown(screen.getByRole("option", { name: ANOTHER_LINE }), { key: "Enter" });
+        act(() => {
+            first.focus();
+        });
+        await user.keyboard(" ");
+        act(() => {
+            first.focus();
+        });
+        await user.keyboard("{ArrowDown}");
+        act(() => {
+            screen.getByRole("option", { name: ANOTHER_LINE }).focus();
+        });
+        await user.keyboard("{Enter}");
 
         expect(await screen.findByLabelText("Comment on src/a.ts, lines 5")).toBeDefined();
     });
@@ -420,7 +429,10 @@ describe("commenting on a turn's diff", () => {
 
         expect(alert?.textContent).toContain("full");
         expect((screen.getByRole("button", { name: "Add comment" }) as HTMLButtonElement).disabled).toBe(true);
-        fireEvent.keyDown(screen.getByLabelText("Comment on the whole file src/a.ts"), { ctrlKey: true, key: "Enter" });
+        act(() => {
+            screen.getByLabelText("Comment on the whole file src/a.ts").focus();
+        });
+        await user.keyboard("{Control>}{Enter}{/Control}");
         expect(useDiffCommentStore.getState().drafts["thread-1"]).toHaveLength(MAX_DRAFT_COMMENTS);
         expect((screen.getByLabelText("Comment on the whole file src/a.ts") as HTMLTextAreaElement).value).toBe("one too many");
     });
@@ -504,18 +516,29 @@ describe("commenting on a turn's diff", () => {
         const selected = (name: RegExp) => screen.getByRole("option", { name }).getAttribute("aria-selected") === "true";
 
         it("does not extend a selection from one hunk into the next with the keyboard", async () => {
+            const user = userEvent.setup();
+
             await open();
 
             const two = screen.getByRole("option", { name: TWO });
 
             act(() => two.focus());
-            fireEvent.keyDown(two, { key: " " });
-            fireEvent.keyDown(two, { key: "ArrowDown", shiftKey: true });
+            act(() => {
+                two.focus();
+            });
+            await user.keyboard(" ");
+            act(() => {
+                two.focus();
+            });
+            await user.keyboard("{Shift>}{ArrowDown}{/Shift}");
 
             expect(selected(TWO)).toBe(true);
             expect(selected(GONE)).toBe(false);
 
-            fireEvent.keyDown(two, { key: "Enter" });
+            act(() => {
+                two.focus();
+            });
+            await user.keyboard("{Enter}");
             expect(await screen.findByLabelText("Comment on src/a.ts, lines 2")).toBeTruthy();
         });
 
@@ -533,19 +556,30 @@ describe("commenting on a turn's diff", () => {
             const two = screen.getByRole("option", { name: TWO });
 
             act(() => two.focus());
-            fireEvent.keyDown(two, { key: "ArrowDown" });
+            act(() => {
+                two.focus();
+            });
+            await user.keyboard("{ArrowDown}");
             // eslint-disable-next-line testing-library/no-node-access -- focus is a property of the document, not of a queried node
             expect(document.activeElement).toBe(screen.getByRole("option", { name: GONE }));
         });
 
         it("still extends a selection within one hunk", async () => {
+            const user = userEvent.setup();
+
             await open();
 
             const first = screen.getByRole("option", { name: ONE });
 
             act(() => first.focus());
-            fireEvent.keyDown(first, { key: " " });
-            fireEvent.keyDown(first, { key: "ArrowDown", shiftKey: true });
+            act(() => {
+                first.focus();
+            });
+            await user.keyboard(" ");
+            act(() => {
+                first.focus();
+            });
+            await user.keyboard("{Shift>}{ArrowDown}{/Shift}");
 
             expect(selected(TWO)).toBe(true);
         });
@@ -556,7 +590,10 @@ describe("commenting on a turn's diff", () => {
             harness.translations = { removed: "entfernt" };
             await open();
             await user.click(screen.getByRole("option", { name: GONE }));
-            fireEvent.keyDown(screen.getByRole("option", { name: GONE }), { key: "Enter" });
+            act(() => {
+                screen.getByRole("option", { name: GONE }).focus();
+            });
+            await user.keyboard("{Enter}");
 
             const box = await screen.findByLabelText("Comment on src/a.ts, lines 20 (entfernt)");
 

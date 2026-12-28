@@ -866,6 +866,8 @@ describe("new chat context row", () => {
     });
 
     it("keeps a recently seen computer selectable and drops a lapsed one as the menu's clock moves, and stops the timer on close", async () => {
+        const user = userEvent.setup();
+
         vi.useFakeTimers({ now: NOW, toFake: ["Date", "setInterval", "clearInterval"] });
         // Seen 10 s ago: still online 30 s later. Seen 60 s ago: online now (the window is 75 s), offline 30 s later.
         state.devices = [
@@ -901,7 +903,10 @@ describe("new chat context row", () => {
         expect(screen.queryByRole("menuitem", { name: "Start Codex in lapsing" })).toBeNull();
 
         // Closed: the interval is cleared.
-        fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
+        act(() => {
+            screen.getByRole("menu").focus();
+        });
+        await user.keyboard("{Escape}");
         await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
         expect(clearSpy).toHaveBeenCalledWith(timer);
         setSpy.mockRestore();
@@ -1023,12 +1028,19 @@ describe("new chat context row", () => {
     });
 
     it("reads the list under a key of its own for each opening", async () => {
+        const user = userEvent.setup();
+
         render(<ComposerContext busy={false} textMode />);
         await openMenu();
 
         const first = JSON.stringify(state.lastQuery?.queryKey);
 
-        fireEvent.keyDown(await screen.findByRole("menu"), { key: "Escape" });
+        const focusTarget = await screen.findByRole("menu");
+
+        act(() => {
+            focusTarget.focus();
+        });
+        await user.keyboard("{Escape}");
         await openMenu();
 
         expect(JSON.stringify(state.lastQuery?.queryKey)).not.toBe(first);
@@ -1293,7 +1305,10 @@ describe("new chat context row", () => {
         await screen.findByRole("menu");
         expect(state.reads.size).toBe(1);
 
-        fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
+        act(() => {
+            screen.getByRole("menu").focus();
+        });
+        await user.keyboard("{Escape}");
         await user.click(triggers[1] as HTMLElement);
         await screen.findByRole("menu");
 
@@ -1306,6 +1321,8 @@ describe("new chat context row", () => {
     });
 
     it("describes a disabled agent item by the reason item, which arrow keys reach and announce", async () => {
+        const user = userEvent.setup();
+
         state.devices = [{ ...mac, updateRequired: true }];
         render(<ComposerContext busy={false} textMode />);
         await openMenu();
@@ -1321,8 +1338,12 @@ describe("new chat context row", () => {
         const menu = screen.getByRole("menu");
 
         /* eslint-disable testing-library/no-node-access -- focus placement is what this asserts */
+        act(() => {
+            menu.focus();
+        });
+
         for (let step = 0; step < 4 && document.activeElement !== reason; step += 1) {
-            fireEvent.keyDown(menu, { key: "ArrowDown" });
+            await user.keyboard("{ArrowDown}");
         }
 
         expect(document.activeElement).toBe(reason);

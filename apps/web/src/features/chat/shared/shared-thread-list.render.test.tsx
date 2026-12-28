@@ -7,16 +7,10 @@
 import IconDefaults from "@neore/ui/components/icon-defaults";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-// Testing Library waits a tick after each user-event call, on a timer that is faked here, and only knows how to move jest's clock: this tells it how to move vitest's. `delay: null` skips user-event's own wait; neither moves the clock, which these tests read exactly.
-const person = () => {
-    vi.stubGlobal("jest", { advanceTimersByTime: (ms: number) => vi.advanceTimersByTime(ms) });
-
-    return userEvent.setup({ delay: null });
-};
+import { exactClockUser } from "@/lib/exact-clock-user-test-kit";
 
 const NOW = Date.UTC(2026, 11, 5, 12, 0, 0);
 const HOUR = 60 * 60 * 1000;
@@ -297,7 +291,7 @@ describe("SharedThreadList", () => {
     });
 
     it("routes the chat to its owner's shard and opens it once the backend admits the caller", async () => {
-        const user = person();
+        const user = exactClockUser();
 
         backend.invites.mockResolvedValue(done([invite("one", { title: "One" })]));
         backend.organization.mockResolvedValue(done([]));
@@ -388,7 +382,7 @@ describe("SharedThreadList", () => {
     });
 
     it("announces each refusal afresh, even when two chats share a title", async () => {
-        const user = person();
+        const user = exactClockUser();
 
         backend.invites.mockResolvedValue(done([invite("one", { title: "One" }), invite("again", { title: "One" })]));
         backend.organization.mockResolvedValue(done([]));
@@ -414,7 +408,7 @@ describe("SharedThreadList", () => {
     });
 
     it("keeps the row on another failure and says the chat could not be opened", async () => {
-        const user = person();
+        const user = exactClockUser();
 
         backend.invites.mockResolvedValue(done([invite("one", { title: "One" })]));
         backend.organization.mockResolvedValue(done([]));
@@ -437,7 +431,7 @@ describe("SharedThreadList", () => {
     });
 
     it("offers a retry when a list fails", async () => {
-        const user = person();
+        const user = exactClockUser();
 
         backend.invites.mockRejectedValueOnce(new Error("down")).mockResolvedValueOnce(done([invite("one", { title: "One" })]));
         backend.organization.mockResolvedValue(done([]));
@@ -451,7 +445,7 @@ describe("SharedThreadList", () => {
         expect(rowTexts()).toStrictEqual(["OneOwner of oneCan edit"]);
     });
     it("lets only the newest open attempt navigate, whichever probe answers first", async () => {
-        const user = person();
+        const user = exactClockUser();
 
         backend.invites.mockResolvedValue(done([invite("one", { title: "One" }), invite("two", { title: "Two" })]));
         backend.organization.mockResolvedValue(done([]));
@@ -473,7 +467,7 @@ describe("SharedThreadList", () => {
     });
 
     it("ignores an older probe's refusal while a newer attempt is the one that counts", async () => {
-        const user = person();
+        const user = exactClockUser();
 
         backend.invites.mockResolvedValue(done([invite("one", { title: "One" }), invite("two", { title: "Two" })]));
         backend.organization.mockResolvedValue(done([]));
@@ -500,7 +494,7 @@ describe("SharedThreadList", () => {
     });
 
     it("forgets every refusal when the account changes, so a re-shared chat opens for the next account", async () => {
-        const user = person();
+        const user = exactClockUser();
 
         backend.invites.mockResolvedValue(done([invite("one", { title: "One" })]));
         backend.organization.mockResolvedValue(done([]));
@@ -521,7 +515,7 @@ describe("SharedThreadList", () => {
     });
 
     it("forgets every refusal when the active organization changes", async () => {
-        const user = person();
+        const user = exactClockUser();
 
         backend.invites.mockResolvedValue(done([]));
         backend.organization.mockResolvedValue(done([shared("one", { title: "One" })]));
@@ -738,7 +732,7 @@ describe("SharedThreadList", () => {
         });
     });
     it("runs the next account's own access check for the same chat, never joining the first account's pending one", async () => {
-        const user = person();
+        const user = exactClockUser();
 
         backend.invites.mockResolvedValue(done([invite("one", { title: "One" })]));
         backend.organization.mockResolvedValue(done([]));
@@ -771,7 +765,7 @@ describe("SharedThreadList", () => {
     });
 
     it("drops a probe started in an organization once the person has been to another and back", async () => {
-        const user = person();
+        const user = exactClockUser();
 
         backend.invites.mockResolvedValue(done([invite("one", { title: "One" })]));
         backend.organization.mockResolvedValue(done([]));
@@ -856,7 +850,7 @@ describe("SharedThreadList", () => {
         });
 
         it("keeps a newer click's busy state when an older probe answers", async () => {
-            const user = person();
+            const user = exactClockUser();
 
             const first = deferred<unknown>();
             const second = deferred<unknown>();
@@ -887,7 +881,7 @@ describe("SharedThreadList", () => {
     });
 
     it("still says a refusal when the list is gone before the announcement's gap is over", async () => {
-        const user = person();
+        const user = exactClockUser();
 
         backend.invites.mockResolvedValue(done([invite("one", { title: "One" })]));
         backend.organization.mockResolvedValue(done([]));
@@ -906,7 +900,7 @@ describe("SharedThreadList", () => {
     });
 
     it("says nothing for a refusal whose announcement was waiting when the account changed", async () => {
-        const user = person();
+        const user = exactClockUser();
 
         backend.invites.mockResolvedValue(done([invite("one", { title: "One" })]));
         backend.organization.mockResolvedValue(done([]));
@@ -923,7 +917,7 @@ describe("SharedThreadList", () => {
     });
 
     it("moves no focus for a refusal that arrives while a search hides the row, and none when the row comes back", async () => {
-        const user = person();
+        const user = exactClockUser();
 
         backend.invites.mockResolvedValue(done([invite("one", { title: "One" })]));
         backend.organization.mockResolvedValue(done([]));

@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
@@ -115,7 +115,10 @@ describe("ProjectRepositories", () => {
 
         branch.focus();
         await user.clear(branch);
-        fireEvent.keyDown(branch, { key: "Enter" });
+        act(() => {
+            branch.focus();
+        });
+        await user.keyboard("{Enter}");
 
         await vi.waitFor(() => expect(backend.update).toHaveBeenCalledWith({ defaultBranch: "", repoId: "r1", revision: 0 }, expect.anything()));
         expect(backend.update).toHaveBeenCalledOnce();
@@ -155,7 +158,9 @@ describe("ProjectRepositories", () => {
 
         await user.clear(branch);
         await user.type(branch, "x..y");
-        fireEvent.blur(branch);
+        act(() => {
+            branch.blur();
+        });
 
         const alert = await screen.findByRole("alert");
 

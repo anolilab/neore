@@ -5,7 +5,7 @@
  * queued writes belongs to `updateLatest` and is covered in `use-user-settings.test.tsx`.
  */
 
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -175,11 +175,15 @@ describe("PersonalizationSettings thread title instructions", () => {
         render(<PersonalizationSettings />);
 
         await user.type(field(), "Short titles");
-        fireEvent.blur(field());
+        act(() => {
+            field().blur();
+        });
 
         expect(harness.store.pendingSaves).toHaveLength(1);
 
-        fireEvent.focus(field());
+        act(() => {
+            field().focus();
+        });
         await user.clear(field());
         await user.type(field(), "Short titles, no emoji");
 
@@ -197,7 +201,9 @@ describe("PersonalizationSettings thread title instructions", () => {
         expect(field().value).toBe("Short titles, no emoji");
 
         // The later blur still saves the newer text.
-        fireEvent.blur(field());
+        act(() => {
+            field().blur();
+        });
 
         expect(harness.store.pendingSaves.map((save) => save.value)).toEqual(["Short titles", "Short titles, no emoji"]);
     });
@@ -208,11 +214,17 @@ describe("PersonalizationSettings thread title instructions", () => {
         render(<PersonalizationSettings />);
 
         await user.type(field(), "Short titles");
-        fireEvent.blur(field());
-        fireEvent.focus(field());
+        act(() => {
+            field().blur();
+        });
+        act(() => {
+            field().focus();
+        });
         // Back to the stored value (none) while the first save has not reached the cache.
         await user.clear(field());
-        fireEvent.blur(field());
+        act(() => {
+            field().blur();
+        });
 
         expect(harness.store.pendingSaves.map((save) => save.value)).toEqual(["Short titles", ""]);
     });
@@ -223,9 +235,15 @@ describe("PersonalizationSettings thread title instructions", () => {
         render(<PersonalizationSettings />);
 
         await user.type(field(), "Short titles");
-        fireEvent.blur(field());
-        fireEvent.focus(field());
-        fireEvent.blur(field());
+        act(() => {
+            field().blur();
+        });
+        act(() => {
+            field().focus();
+        });
+        act(() => {
+            field().blur();
+        });
 
         expect(harness.store.pendingSaves).toHaveLength(1);
     });
@@ -236,7 +254,9 @@ describe("PersonalizationSettings thread title instructions", () => {
         const view = render(<PersonalizationSettings />);
 
         await user.type(field(), "  Start with a verb  ");
-        fireEvent.blur(field());
+        act(() => {
+            field().blur();
+        });
         await act(async () => {
             harness.store.pendingSaves[0]?.land();
             harness.store.pendingSaves[0]?.resolve();
@@ -291,12 +311,16 @@ describe("PersonalizationSettings thread title instructions", () => {
 
         expect(field().value).toBe("");
 
-        fireEvent.blur(field());
+        act(() => {
+            field().blur();
+        });
 
         expect(harness.store.pendingSaves).toHaveLength(0);
 
         await user.type(field(), "Short titles");
-        fireEvent.blur(field());
+        act(() => {
+            field().blur();
+        });
 
         expect(harness.store.pendingSaves.map((save) => save.value)).toEqual(["Short titles"]);
     });

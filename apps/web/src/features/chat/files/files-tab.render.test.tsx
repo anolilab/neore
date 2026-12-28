@@ -247,6 +247,8 @@ describe("the Files tab", () => {
     });
 
     it("lists the folder, keeps a credential file greyed and unopened, and walks the tree by keyboard", async () => {
+        const user = userEvent.setup();
+
         mount(<FilesTab threadId="t1" />);
 
         const folder = await screen.findByRole("treeitem", { name: new RegExp(`dir-${SENTINEL}`) });
@@ -257,19 +259,31 @@ describe("the Files tab", () => {
         expect(useChatUIStore.getState().previewFile).toBeNull();
 
         folder.focus();
-        fireEvent.keyDown(folder, { key: "ArrowRight" });
+        act(() => {
+            folder.focus();
+        });
+        await user.keyboard("{ArrowRight}");
         expect(await screen.findByRole("treeitem", { name: new RegExp(`inner-${SENTINEL}`) })).toBeTruthy();
         expect(folder.getAttribute("aria-expanded")).toBe("true");
 
-        fireEvent.keyDown(folder, { key: "ArrowLeft" });
+        act(() => {
+            folder.focus();
+        });
+        await user.keyboard("{ArrowLeft}");
         await waitFor(() => expect(screen.queryByRole("treeitem", { name: new RegExp(`inner-${SENTINEL}`) })).toBeNull());
 
-        fireEvent.keyDown(folder, { key: "f" });
+        act(() => {
+            folder.focus();
+        });
+        await user.keyboard("f");
         const file = screen.getByRole("treeitem", { name: new RegExp(`file-${SENTINEL}`) });
 
         await waitFor(() => expect(file.matches(":focus")).toBe(true));
 
-        fireEvent.keyDown(file, { key: "Enter" });
+        act(() => {
+            file.focus();
+        });
+        await user.keyboard("{Enter}");
         expect(useChatUIStore.getState().previewFile).toMatchObject({ rel: `file-${SENTINEL}.txt`, threadId: "t1" });
     });
 

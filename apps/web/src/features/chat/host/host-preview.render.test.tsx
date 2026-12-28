@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 
 import { act, render, screen } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { exactClockUser } from "@/lib/exact-clock-user-test-kit";
 
 import HostPreview from "./host-preview";
 
@@ -80,11 +81,8 @@ vi.mock("./host-preview-entry", () => {
     };
 });
 
-// `delay: null` skips the wait user-event puts between its steps: it waits on a timer that is faked here, and a clock that must stay exact is not to be moved by it.
-const person = () => userEvent.setup({ delay: null });
-
 const click = async (name: string) => {
-    await person().click(screen.getByRole("button", { name }));
+    await exactClockUser().click(screen.getByRole("button", { name }));
     // The answer to the request for a ticket, and what the card makes of it.
     await act(async () => {
         await vi.advanceTimersByTimeAsync(0);
@@ -95,8 +93,6 @@ const frame = () => screen.queryByTitle<HTMLIFrameElement>(FRAME_TITLE);
 
 beforeEach(() => {
     vi.useFakeTimers({ now: NOW });
-    // Testing Library waits a tick after a user-event call with a timer that is faked here, and only knows how to move jest's clock on: tell it how to move this one, which keeps the clock exact (`shouldAdvanceTime` would not).
-    vi.stubGlobal("jest", { advanceTimersByTime: (ms: number) => vi.advanceTimersByTime(ms) });
     Object.assign(state, {
         capabilities: undefined,
         entered: [],
@@ -110,7 +106,6 @@ beforeEach(() => {
 
 afterEach(() => {
     vi.useRealTimers();
-    vi.unstubAllGlobals();
 });
 
 describe("a shared preview in its chat", () => {
@@ -174,7 +169,7 @@ describe("a shared preview in its chat", () => {
             }),
         );
         shown();
-        await person().click(screen.getByRole("button", { name: "Show here" }));
+        await exactClockUser().click(screen.getByRole("button", { name: "Show here" }));
         await click("Hide");
         answer({ action: "https://good.example/", open: true, ticket: "ticket-1" });
         await act(async () => {

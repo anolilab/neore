@@ -189,7 +189,9 @@ describe("ReviewDiff: line controls", () => {
         expect(screen.getAllByRole("status")).toHaveLength(1);
 
         // Keyboard entry: focus on a line's comment control reveals that line's copy control beside it.
-        fireEvent.focus(screen.getByRole("button", { name: "Comment on line 2" }));
+        act(() => {
+            screen.getByRole("button", { name: "Comment on line 2" }).focus();
+        });
 
         expect(await screen.findByTitle("Copy link to the new file, line 2")).toBeTruthy();
         expect(screen.getAllByRole("button", { name: COPY_LINK })).toHaveLength(1);
@@ -258,7 +260,10 @@ describe("ReviewDiff: a line without a comment button", () => {
             // eslint-disable-next-line testing-library/no-node-access -- counts the <button> elements, not the rows that act as buttons
             expect(document.querySelectorAll("button")).toHaveLength(1);
 
-            fireEvent.keyDown(row, { key: "Enter" });
+            act(() => {
+                row.focus();
+            });
+            await user.keyboard("{Enter}");
             await act(async () => {
                 await Promise.resolve();
             });
