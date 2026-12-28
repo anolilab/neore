@@ -50,6 +50,7 @@ vi.mock("./open-host", () => {
 });
 
 const HEAD = "a".repeat(40);
+const NOT_SIGNED_IN = /sign|auth/iu;
 const SECRET_TEXT = "const secret = 1;\n";
 
 let harness: ReturnType<typeof lunoraTest>;
@@ -132,7 +133,7 @@ describe("getPullRequestFileText", () => {
     });
 
     it("asks nothing without a sign-in", async () => {
-        await expect(call(holding("blob-1"), { isSignedIn: false })).rejects.toThrow(/sign|auth/iu);
+        await expect(call(holding("blob-1"), { isSignedIn: false })).rejects.toThrow(NOT_SIGNED_IN);
         expect(readToken).not.toHaveBeenCalled();
     });
 });
