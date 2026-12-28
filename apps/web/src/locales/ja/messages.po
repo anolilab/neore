@@ -466,6 +466,11 @@ msgstr "{0, plural, other {# 件のメッセージ}}"
 msgid "{0, plural, one {# model} other {# models}}"
 msgstr "{0, plural, other {# 個のモデル}}"
 
+#. placeholder {0}: said.count
+#: src/features/develop/components/more-context.tsx
+msgid "{0, plural, one {# more line is shown} other {# more lines are shown}}"
+msgstr "{0, plural, other {さらに # 行を表示しました}}"
+
 #. placeholder {0}: preview.cut
 #: src/features/settings/components/personalization/memory-import-dialog.tsx
 msgid "{0, plural, one {# more line was past the limit.} other {# more lines were past the limit.}}"
@@ -1192,6 +1197,10 @@ msgstr "このチャットに {attachedCount} 件のソースが添付されて�
 msgid "{authorizationServerHost} does not register apps automatically. Register one there yourself, then enter its client ID here."
 msgstr "{authorizationServerHost} はアプリを自動登録しません。そこでご自身でアプリを登録し、そのクライアント ID をここに入力してください。"
 
+#: src/features/develop/components/more-context.tsx
+msgid "{BIG_STEP} of {hidden} lines"
+msgstr "{hidden} 行のうち {BIG_STEP} 行"
+
 #: src/features/admin/components/user-sessions-dialog.tsx
 msgid "{browser} on {os}"
 msgstr "{os} 上の {browser}"
@@ -1565,6 +1574,10 @@ msgstr "前のプロンプトから {gap} 後"
 msgid "{handoff} credits"
 msgstr "{handoff} クレジット"
 
+#: src/features/develop/components/more-context.tsx
+msgid "{hidden, plural, one {Show # more line} other {Show # more lines}}"
+msgstr "{hidden, plural, other {さらに # 行を表示}}"
+
 #: src/features/chat/thread-list/thread-participants.tsx
 msgid "{hidden} more"
 msgstr "ほか{hidden}人"
@@ -1597,6 +1610,10 @@ msgstr "{requestNoun}を開くには、{host} を再接続する必要があり�
 msgid "{hostLabel} added these to its merge queue. They are not merged yet: the queue merges them once its checks pass."
 msgstr "{hostLabel}がこれらをマージキューに追加しました。まだマージされていません。チェックが通るとキューがマージします。"
 
+#: src/features/develop/components/more-context.tsx
+msgid "{hostLabel} could not be asked for more lines. Try again in a moment."
+msgstr "{hostLabel} から続きの行を取得できませんでした。しばらくしてからもう一度お試しください。"
+
 #: src/features/develop/components/guide-tab.tsx
 msgid "{hostLabel} could not be reached. Try again in a moment."
 msgstr "{hostLabel} に接続できませんでした。しばらくしてからもう一度お試しください。"
@@ -1610,6 +1627,10 @@ msgstr "{hostLabel}はこれらをマージできませんでした: {0}"
 msgid "{hostLabel} could not merge these."
 msgstr "{hostLabel}はこれらをマージできませんでした。"
 
+#: src/features/develop/components/more-context.tsx
+msgid "{hostLabel} did not find this file, or does not show it to your account."
+msgstr "{hostLabel} でこのファイルが見つからないか、あなたのアカウントには表示されません。"
+
 #. placeholder {0}: answer.refusal
 #: src/features/develop/components/pull-request-labels-action.tsx
 msgid "{hostLabel} did not take these: {names}. It says: {0}"
@@ -1618,6 +1639,10 @@ msgstr "{hostLabel} は次のものを受け付けませんでした: {names}。
 #: src/features/develop/components/pull-request-labels-action.tsx
 msgid "{hostLabel} did not take these: {names}. What you see now is what it has."
 msgstr "{hostLabel} は次のものを受け付けませんでした: {names}。いま表示されているのが実際の状態です。"
+
+#: src/features/develop/components/more-context.tsx
+msgid "{hostLabel} does not let your account read this file."
+msgstr "{hostLabel} はあなたのアカウントにこのファイルの読み取りを許可していません。"
 
 #: src/features/develop/components/stack-merge.tsx
 msgid "{hostLabel} does not list this {requestNoun} in its stack, so it cannot be merged from here."
@@ -1639,9 +1664,17 @@ msgstr "{hostLabel} にはまとめてレビューする機能がないため、
 msgid "{hostLabel} has rules this {requestNoun} does not meet yet. You can still try: {hostLabel} will say what is missing."
 msgstr "この{requestNoun}はまだ {hostLabel} のルールを満たしていません。それでも試すことはできます。足りないものは {hostLabel} が表示します。"
 
+#: src/features/develop/components/more-context.tsx
+msgid "{hostLabel} is limiting requests for this account. Try again in a few minutes."
+msgstr "{hostLabel} がこのアカウントのリクエストを制限しています。数分後にもう一度お試しください。"
+
 #: src/features/develop/components/stack-merge.tsx
 msgid "{hostLabel} is merging these in the background. They are not merged yet."
 msgstr "{hostLabel}がバックグラウンドでこれらをマージしています。まだマージされていません。"
+
+#: src/features/develop/components/more-context.tsx
+msgid "{hostLabel} is not connected, so no more lines can be read."
+msgstr "{hostLabel} が接続されていないため、続きの行を読み込めません。"
 
 #: src/features/develop/components/guide-tab.tsx
 msgid "{hostLabel} is not connected."
@@ -1664,6 +1697,10 @@ msgstr "{hostLabel} が一覧に表示するのは最初の {0} 件だけです�
 #: src/features/develop/components/stack-merge.tsx
 msgid "{hostLabel} no longer has the result of this merge. Check the {requestNoun} on {hostLabel}."
 msgstr "{hostLabel}にはこのマージの結果がもうありません。{hostLabel}で{requestNoun}を確認してください。"
+
+#: src/features/develop/components/more-context.tsx
+msgid "{hostLabel} no longer lists this file as changed."
+msgstr "{hostLabel} ではこのファイルは変更されたファイルの一覧にもうありません。"
 
 #: src/features/develop/components/pull-request-edit-action.tsx
 msgid "{hostLabel} now shortens this description, so your description cannot be saved here. The title can still be saved."
@@ -2362,6 +2399,14 @@ msgstr "{star, plural, other {星 # つ}}"
 #: src/features/chat/voice-mode/voice-mode-button.tsx
 msgid "{stateLabel} Stop hands-free voice mode"
 msgstr "{stateLabel} ハンズフリー音声モードを停止"
+
+#: src/features/develop/components/more-context.tsx
+msgid "{STEP} lines down"
+msgstr "下へ {STEP} 行"
+
+#: src/features/develop/components/more-context.tsx
+msgid "{STEP} lines up"
+msgstr "上へ {STEP} 行"
 
 #: src/features/chat/header/thread-cost-breakdown.tsx
 msgid "{subAgents, plural, one {Includes the work of # sub-agent.} other {Includes the work of # sub-agents.}}"
@@ -3065,8 +3110,8 @@ msgid "A command on your computer needs you"
 msgstr "パソコンで実行中のコマンドがあなたの操作を待っています"
 
 #: src/features/develop/components/comment-range.tsx
-msgid "A comment covers lines of one block of the diff: the lines between two blocks are not shown here."
-msgstr "コメントの対象は差分の 1 つのブロック内の行です。2 つのブロックの間の行はここに表示されていません。"
+msgid "A comment covers lines of one block of the diff, and cannot reach over what lies between two."
+msgstr "コメントの対象は差分の 1 つのブロック内の行です。ブロックの間にある部分をまたぐことはできません。"
 
 #: src/features/develop/components/comment-range.tsx
 msgid "These lines cannot share a comment: a removed line can only be followed by removed lines, an added line only by added or unchanged ones."
@@ -5072,6 +5117,10 @@ msgstr "すべて"
 #: src/features/settings/components/personalization/memory-settings.tsx
 msgid "All ({0})"
 msgstr "すべて（{0}）"
+
+#: src/features/develop/components/more-context.tsx
+msgid "All {hidden} lines"
+msgstr "{hidden} 行すべて"
 
 #: src/features/settings/components/chat/models-settings.tsx
 msgid "All {provider} models enabled"
@@ -24761,6 +24810,10 @@ msgstr "Linear multistep"
 msgid "lines {text}"
 msgstr "{text} 行目"
 
+#: src/features/develop/components/more-context.tsx
+msgid "Lines from {from} on are not shown"
+msgstr "{from} 行目以降は表示されていません"
+
 #. placeholder {0}: file.path
 #: src/features/chat/thread/host-diff-viewer.tsx
 msgid "Lines of {0}"
@@ -25156,6 +25209,10 @@ msgstr "画像を読み込んでいます"
 #: src/features/settings/components/personalization/learned-procedures-settings.tsx
 msgid "Loading learned procedures…"
 msgstr "学習した手順を読み込み中…"
+
+#: src/features/develop/components/more-context.tsx
+msgid "Loading lines…"
+msgstr "行を読み込み中…"
 
 #: src/features/settings/components/personalization/memory-settings.tsx
 msgid "Loading memories…"
@@ -29353,6 +29410,10 @@ msgstr "モデルが見つかりません。"
 #: src/features/local-models/components/ollama-model-manager.tsx
 msgid "No models installed yet."
 msgstr "インストール済みのモデルはまだありません。"
+
+#: src/features/develop/components/more-context.tsx
+msgid "No more lines can be shown: the file is not UTF-8 text."
+msgstr "これ以上の行は表示できません。ファイルが UTF-8 テキストではありません。"
 
 #: src/features/admin/components/admin-dashboard-stats.tsx
 #: src/features/admin/components/feedback-admin-page.tsx
@@ -40869,6 +40930,10 @@ msgstr "一部のコメントは未読み込み"
 msgid "Some images from this run could not be saved."
 msgstr "この実行の一部の画像を保存できませんでした。"
 
+#: src/features/develop/components/more-context.tsx
+msgid "Some lines between {from} and {to} are not shown"
+msgstr "{from} 行目から {to} 行目の間に表示されていない行があります"
+
 #: src/features/chat/thread/composer.tsx
 msgid "some settings are changed"
 msgstr "一部の設定が変更されています"
@@ -44744,6 +44809,10 @@ msgstr "拡張機能は {0} としてチャットを読み取り・送信でき�
 msgid "The fields a run is started with"
 msgstr "実行を開始するときのフィールド"
 
+#: src/features/develop/components/more-context.tsx
+msgid "The file {hostLabel} has does not match this diff, so no more of it is shown."
+msgstr "{hostLabel} にあるファイルがこの差分と一致しないため、続きは表示されません。"
+
 #: src/features/projects/components/rule-file-proposal-review-dialog.tsx
 msgid "The file changed since this was suggested, so it can no longer be applied."
 msgstr "提案の後にファイルが変更されたため、適用できません。"
@@ -44755,6 +44824,10 @@ msgstr "提案の後にファイルが変更されました。新しい提案を
 #: src/features/auth/components/organization/organization-policy-document-dialog.tsx
 msgid "The file could not be read."
 msgstr "ファイルを読み取れませんでした。"
+
+#: src/features/develop/components/more-context.tsx
+msgid "The file ends here."
+msgstr "ファイルはここで終わりです。"
 
 #. placeholder {0}: MAX_BUNDLE_BYTES / 1024
 #: src/features/skills/components/bundle-import-dialog.tsx
@@ -44780,6 +44853,10 @@ msgstr "ファイルは添付されたままで、メッセージと一緒に送
 #: src/features/auth/components/organization/organization-policy-document-dialog.tsx
 msgid "The file is too large for a policy."
 msgstr "ファイルがポリシーとしては大きすぎます。"
+
+#: src/features/develop/components/more-context.tsx
+msgid "The file is too large to show more of it here."
+msgstr "ファイルが大きすぎるため、ここではこれ以上表示できません。"
 
 #: src/features/evals/components/import-cases-dialog.tsx
 msgid "The file was not imported:"
@@ -46225,6 +46302,10 @@ msgstr "この一覧に表示しきれない項目があります。残りを見
 msgid "There is no finished reply to fork from yet."
 msgstr "フォーク元になる完了した返信がまだありません。"
 
+#: src/features/develop/components/more-context.tsx
+msgid "There is no more to show: this is not a file with text."
+msgstr "これ以上表示するものはありません。テキストのファイルではありません。"
+
 #: src/features/auth/lib/error-messages.ts
 msgid "There is no OpenID configuration at this issuer address."
 msgstr "この発行者のアドレスには OpenID の設定がありません。"
@@ -46570,6 +46651,10 @@ msgstr "この提案はもう承認できません。"
 #: src/features/chat/aside/aside-panel.tsx
 msgid "This cannot be added to this chat."
 msgstr "これをこのチャットに追加することはできません。"
+
+#: src/features/develop/components/more-context.tsx
+msgid "This change has been updated since, so no more lines of this version can be shown."
+msgstr "この変更はその後更新されたため、このバージョンの続きの行は表示できません。"
 
 #: src/features/develop/components/guide-tab.tsx
 msgid "This change is too large to write a guide for."
@@ -48180,6 +48265,10 @@ msgstr "要レビュー"
 #: src/features/devices/components/agent-sign-in.tsx
 msgid "To sign in to the coding agents on {0} from here, turn on \"Let my other devices sign in coding agents on this computer\" in the Neore app on that computer."
 msgstr "ここから {0} のコーディングエージェントにサインインするには、そのコンピューターの Neore アプリで「ほかのデバイスからこのコンピューターのコーディングエージェントにサインインできるようにする」をオンにしてください。"
+
+#: src/features/develop/components/more-context.tsx
+msgid "To the end of the file"
+msgstr "ファイルの末尾まで"
 
 #: src/features/marketing/landing-chat/memory-answer.tsx
 msgid "today"
@@ -53169,6 +53258,10 @@ msgstr "お使いの {hostLabel} アカウントには、この接続で参照�
 #: src/features/develop/components/issues-page.tsx
 msgid "Your {hostLabel} account has no repository with issues that this connection can see. A public one works too: type it above as owner/name."
 msgstr "この接続から見える、Issue のあるリポジトリが {hostLabel} アカウントにありません。公開リポジトリも使えます。上に owner/name の形式で入力してください。"
+
+#: src/features/develop/components/more-context.tsx
+msgid "Your {hostLabel} sign-in has expired, so no more lines can be read."
+msgstr "{hostLabel} へのサインインの有効期限が切れたため、続きの行を読み込めません。"
 
 #: src/features/develop/components/guide-tab.tsx
 msgid "Your {hostLabel} sign-in has expired. Connect it again."

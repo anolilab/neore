@@ -466,6 +466,11 @@ msgstr "{0, plural, one {# Nachricht} other {# Nachrichten}}"
 msgid "{0, plural, one {# model} other {# models}}"
 msgstr "{0, plural, one {# Modell} other {# Modelle}}"
 
+#. placeholder {0}: said.count
+#: src/features/develop/components/more-context.tsx
+msgid "{0, plural, one {# more line is shown} other {# more lines are shown}}"
+msgstr "{0, plural, one {# weitere Zeile wird angezeigt} other {# weitere Zeilen werden angezeigt}}"
+
 #. placeholder {0}: preview.cut
 #: src/features/settings/components/personalization/memory-import-dialog.tsx
 msgid "{0, plural, one {# more line was past the limit.} other {# more lines were past the limit.}}"
@@ -1192,6 +1197,10 @@ msgstr "{attachedCount} Quelle(n) an diesen Chat angehängt"
 msgid "{authorizationServerHost} does not register apps automatically. Register one there yourself, then enter its client ID here."
 msgstr "{authorizationServerHost} registriert Apps nicht automatisch. Registriere dort selbst eine App und gib hier deren Client-ID ein."
 
+#: src/features/develop/components/more-context.tsx
+msgid "{BIG_STEP} of {hidden} lines"
+msgstr "{BIG_STEP} von {hidden} Zeilen"
+
 #: src/features/admin/components/user-sessions-dialog.tsx
 msgid "{browser} on {os}"
 msgstr "{browser} auf {os}"
@@ -1565,6 +1574,10 @@ msgstr "{gap} nach dem vorherigen Prompt"
 msgid "{handoff} credits"
 msgstr "{handoff} Credits"
 
+#: src/features/develop/components/more-context.tsx
+msgid "{hidden, plural, one {Show # more line} other {Show # more lines}}"
+msgstr "{hidden, plural, one {# weitere Zeile anzeigen} other {# weitere Zeilen anzeigen}}"
+
 #: src/features/chat/thread-list/thread-participants.tsx
 msgid "{hidden} more"
 msgstr "{hidden} weitere"
@@ -1597,6 +1610,10 @@ msgstr "{host} muss erneut verbunden werden, um den {requestNoun} zu öffnen. De
 msgid "{hostLabel} added these to its merge queue. They are not merged yet: the queue merges them once its checks pass."
 msgstr "{hostLabel} hat diese in seine Merge-Warteschlange gestellt. Sie sind noch nicht gemergt: Die Warteschlange mergt sie, sobald ihre Checks bestanden sind."
 
+#: src/features/develop/components/more-context.tsx
+msgid "{hostLabel} could not be asked for more lines. Try again in a moment."
+msgstr "{hostLabel} konnte nicht nach weiteren Zeilen gefragt werden. Versuche es gleich noch einmal."
+
 #: src/features/develop/components/guide-tab.tsx
 msgid "{hostLabel} could not be reached. Try again in a moment."
 msgstr "{hostLabel} war nicht erreichbar. Versuche es gleich noch einmal."
@@ -1610,6 +1627,10 @@ msgstr "{hostLabel} konnte diese nicht mergen: {0}"
 msgid "{hostLabel} could not merge these."
 msgstr "{hostLabel} konnte diese nicht mergen."
 
+#: src/features/develop/components/more-context.tsx
+msgid "{hostLabel} did not find this file, or does not show it to your account."
+msgstr "{hostLabel} hat diese Datei nicht gefunden oder zeigt sie deinem Konto nicht."
+
 #. placeholder {0}: answer.refusal
 #: src/features/develop/components/pull-request-labels-action.tsx
 msgid "{hostLabel} did not take these: {names}. It says: {0}"
@@ -1618,6 +1639,10 @@ msgstr "{hostLabel} hat das nicht übernommen: {names}. Die Begründung: {0}"
 #: src/features/develop/components/pull-request-labels-action.tsx
 msgid "{hostLabel} did not take these: {names}. What you see now is what it has."
 msgstr "{hostLabel} hat das nicht übernommen: {names}. Du siehst jetzt, was dort gespeichert ist."
+
+#: src/features/develop/components/more-context.tsx
+msgid "{hostLabel} does not let your account read this file."
+msgstr "{hostLabel} lässt dein Konto diese Datei nicht lesen."
 
 #: src/features/develop/components/stack-merge.tsx
 msgid "{hostLabel} does not list this {requestNoun} in its stack, so it cannot be merged from here."
@@ -1639,9 +1664,17 @@ msgstr "{hostLabel} kennt kein gebündeltes Review: Deine Kommentare werden beim
 msgid "{hostLabel} has rules this {requestNoun} does not meet yet. You can still try: {hostLabel} will say what is missing."
 msgstr "{hostLabel} hat Regeln, die dieser {requestNoun} noch nicht erfüllt. Du kannst es trotzdem versuchen: {hostLabel} sagt dir, was fehlt."
 
+#: src/features/develop/components/more-context.tsx
+msgid "{hostLabel} is limiting requests for this account. Try again in a few minutes."
+msgstr "{hostLabel} begrenzt die Anfragen für dieses Konto. Versuche es in ein paar Minuten noch einmal."
+
 #: src/features/develop/components/stack-merge.tsx
 msgid "{hostLabel} is merging these in the background. They are not merged yet."
 msgstr "{hostLabel} mergt diese im Hintergrund. Sie sind noch nicht gemergt."
+
+#: src/features/develop/components/more-context.tsx
+msgid "{hostLabel} is not connected, so no more lines can be read."
+msgstr "{hostLabel} ist nicht verbunden, daher können keine weiteren Zeilen gelesen werden."
 
 #: src/features/develop/components/guide-tab.tsx
 msgid "{hostLabel} is not connected."
@@ -1664,6 +1697,10 @@ msgstr "{hostLabel} listet nur die ersten {0} Treffer auf. Grenze die Filter ein
 #: src/features/develop/components/stack-merge.tsx
 msgid "{hostLabel} no longer has the result of this merge. Check the {requestNoun} on {hostLabel}."
 msgstr "{hostLabel} hat das Ergebnis dieses Merges nicht mehr. Prüfe den {requestNoun} auf {hostLabel}."
+
+#: src/features/develop/components/more-context.tsx
+msgid "{hostLabel} no longer lists this file as changed."
+msgstr "{hostLabel} führt diese Datei nicht mehr als geändert auf."
 
 #: src/features/develop/components/pull-request-edit-action.tsx
 msgid "{hostLabel} now shortens this description, so your description cannot be saved here. The title can still be saved."
@@ -2362,6 +2399,14 @@ msgstr "{star, plural, one {# Stern} other {# Sterne}}"
 #: src/features/chat/voice-mode/voice-mode-button.tsx
 msgid "{stateLabel} Stop hands-free voice mode"
 msgstr "{stateLabel} Freihand-Sprachmodus beenden"
+
+#: src/features/develop/components/more-context.tsx
+msgid "{STEP} lines down"
+msgstr "{STEP} Zeilen nach unten"
+
+#: src/features/develop/components/more-context.tsx
+msgid "{STEP} lines up"
+msgstr "{STEP} Zeilen nach oben"
 
 #: src/features/chat/header/thread-cost-breakdown.tsx
 msgid "{subAgents, plural, one {Includes the work of # sub-agent.} other {Includes the work of # sub-agents.}}"
@@ -3065,8 +3110,8 @@ msgid "A command on your computer needs you"
 msgstr "Ein Befehl auf deinem Computer braucht dich"
 
 #: src/features/develop/components/comment-range.tsx
-msgid "A comment covers lines of one block of the diff: the lines between two blocks are not shown here."
-msgstr "Ein Kommentar gilt für Zeilen aus einem Block des Diffs: Die Zeilen zwischen zwei Blöcken werden hier nicht angezeigt."
+msgid "A comment covers lines of one block of the diff, and cannot reach over what lies between two."
+msgstr "Ein Kommentar gilt für Zeilen aus einem Block des Diffs und kann nicht über das hinausreichen, was zwischen zwei Blöcken liegt."
 
 #: src/features/develop/components/comment-range.tsx
 msgid "These lines cannot share a comment: a removed line can only be followed by removed lines, an added line only by added or unchanged ones."
@@ -5072,6 +5117,10 @@ msgstr "Alle"
 #: src/features/settings/components/personalization/memory-settings.tsx
 msgid "All ({0})"
 msgstr "Alle ({0})"
+
+#: src/features/develop/components/more-context.tsx
+msgid "All {hidden} lines"
+msgstr "Alle {hidden} Zeilen"
 
 #: src/features/settings/components/chat/models-settings.tsx
 msgid "All {provider} models enabled"
@@ -24761,6 +24810,10 @@ msgstr "Linear Multistep"
 msgid "lines {text}"
 msgstr "Zeilen {text}"
 
+#: src/features/develop/components/more-context.tsx
+msgid "Lines from {from} on are not shown"
+msgstr "Zeilen ab {from} werden nicht angezeigt"
+
 #. placeholder {0}: file.path
 #: src/features/chat/thread/host-diff-viewer.tsx
 msgid "Lines of {0}"
@@ -25156,6 +25209,10 @@ msgstr "Bilder werden geladen"
 #: src/features/settings/components/personalization/learned-procedures-settings.tsx
 msgid "Loading learned procedures…"
 msgstr "Gelernte Vorgehen werden geladen…"
+
+#: src/features/develop/components/more-context.tsx
+msgid "Loading lines…"
+msgstr "Zeilen werden geladen …"
 
 #: src/features/settings/components/personalization/memory-settings.tsx
 msgid "Loading memories…"
@@ -29353,6 +29410,10 @@ msgstr "Keine Modelle gefunden."
 #: src/features/local-models/components/ollama-model-manager.tsx
 msgid "No models installed yet."
 msgstr "Noch keine Modelle installiert."
+
+#: src/features/develop/components/more-context.tsx
+msgid "No more lines can be shown: the file is not UTF-8 text."
+msgstr "Es können keine weiteren Zeilen angezeigt werden: Die Datei ist kein UTF-8-Text."
 
 #: src/features/admin/components/admin-dashboard-stats.tsx
 #: src/features/admin/components/feedback-admin-page.tsx
@@ -40869,6 +40930,10 @@ msgstr "einige Kommentare nicht gelesen"
 msgid "Some images from this run could not be saved."
 msgstr "Einige Bilder aus diesem Lauf konnten nicht gespeichert werden."
 
+#: src/features/develop/components/more-context.tsx
+msgid "Some lines between {from} and {to} are not shown"
+msgstr "Einige Zeilen zwischen {from} und {to} werden nicht angezeigt"
+
 #: src/features/chat/thread/composer.tsx
 msgid "some settings are changed"
 msgstr "einige Einstellungen sind geändert"
@@ -44744,6 +44809,10 @@ msgstr "Die Erweiterung kann als {0} Chats lesen und senden. Du kannst sie jeder
 msgid "The fields a run is started with"
 msgstr "Die Felder, mit denen ein Lauf gestartet wird"
 
+#: src/features/develop/components/more-context.tsx
+msgid "The file {hostLabel} has does not match this diff, so no more of it is shown."
+msgstr "Die Datei bei {hostLabel} passt nicht zu diesem Diff, daher wird nicht mehr davon angezeigt."
+
 #: src/features/projects/components/rule-file-proposal-review-dialog.tsx
 msgid "The file changed since this was suggested, so it can no longer be applied."
 msgstr "Die Datei wurde seit diesem Vorschlag geändert, er kann nicht mehr übernommen werden."
@@ -44755,6 +44824,10 @@ msgstr "Die Datei wurde seit diesem Vorschlag geändert. Bitte um einen neuen Vo
 #: src/features/auth/components/organization/organization-policy-document-dialog.tsx
 msgid "The file could not be read."
 msgstr "Die Datei konnte nicht gelesen werden."
+
+#: src/features/develop/components/more-context.tsx
+msgid "The file ends here."
+msgstr "Die Datei endet hier."
 
 #. placeholder {0}: MAX_BUNDLE_BYTES / 1024
 #: src/features/skills/components/bundle-import-dialog.tsx
@@ -44780,6 +44853,10 @@ msgstr "Die Datei ist noch angehängt und wird mit deiner Nachricht gesendet."
 #: src/features/auth/components/organization/organization-policy-document-dialog.tsx
 msgid "The file is too large for a policy."
 msgstr "Die Datei ist zu groß für eine Richtlinie."
+
+#: src/features/develop/components/more-context.tsx
+msgid "The file is too large to show more of it here."
+msgstr "Die Datei ist zu groß, um hier mehr davon anzuzeigen."
 
 #: src/features/evals/components/import-cases-dialog.tsx
 msgid "The file was not imported:"
@@ -46225,6 +46302,10 @@ msgstr "Es gibt mehr, als diese Liste zeigen kann. Beende einige Freigaben, um d
 msgid "There is no finished reply to fork from yet."
 msgstr "Es gibt noch keine abgeschlossene Antwort, ab der geforkt werden kann."
 
+#: src/features/develop/components/more-context.tsx
+msgid "There is no more to show: this is not a file with text."
+msgstr "Mehr gibt es nicht anzuzeigen: Das ist keine Datei mit Text."
+
 #: src/features/auth/lib/error-messages.ts
 msgid "There is no OpenID configuration at this issuer address."
 msgstr "Unter dieser Issuer-Adresse gibt es keine OpenID-Konfiguration."
@@ -46570,6 +46651,10 @@ msgstr "Dies kann nicht mehr angenommen werden."
 #: src/features/chat/aside/aside-panel.tsx
 msgid "This cannot be added to this chat."
 msgstr "Das kann diesem Chat nicht hinzugefügt werden."
+
+#: src/features/develop/components/more-context.tsx
+msgid "This change has been updated since, so no more lines of this version can be shown."
+msgstr "Diese Änderung wurde inzwischen aktualisiert, daher können keine weiteren Zeilen dieser Version angezeigt werden."
 
 #: src/features/develop/components/guide-tab.tsx
 msgid "This change is too large to write a guide for."
@@ -48180,6 +48265,10 @@ msgstr "Zu prüfen"
 #: src/features/devices/components/agent-sign-in.tsx
 msgid "To sign in to the coding agents on {0} from here, turn on \"Let my other devices sign in coding agents on this computer\" in the Neore app on that computer."
 msgstr "Um dich von hier aus bei den Coding-Agents auf {0} anzumelden, schalte in der Neore-App auf diesem Computer \"Meine anderen Geräte dürfen Coding-Agents auf diesem Computer anmelden\" ein."
+
+#: src/features/develop/components/more-context.tsx
+msgid "To the end of the file"
+msgstr "Bis zum Ende der Datei"
 
 #: src/features/marketing/landing-chat/memory-answer.tsx
 msgid "today"
@@ -53169,6 +53258,10 @@ msgstr "Dein {hostLabel}-Konto hat kein Repository mit Issues, das diese Verbind
 #: src/features/develop/components/issues-page.tsx
 msgid "Your {hostLabel} account has no repository with issues that this connection can see. A public one works too: type it above as owner/name."
 msgstr "Dein {hostLabel}-Konto hat kein Repository mit Issues, das diese Verbindung sehen kann. Ein öffentliches geht auch: Gib es oben als owner/name ein."
+
+#: src/features/develop/components/more-context.tsx
+msgid "Your {hostLabel} sign-in has expired, so no more lines can be read."
+msgstr "Deine Anmeldung bei {hostLabel} ist abgelaufen, daher können keine weiteren Zeilen gelesen werden."
 
 #: src/features/develop/components/guide-tab.tsx
 msgid "Your {hostLabel} sign-in has expired. Connect it again."

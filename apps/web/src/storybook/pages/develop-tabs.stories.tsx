@@ -381,6 +381,37 @@ export const FilesRangeComment: Story = {
     },
 };
 
+/** Lines of the file around its changes: twenty of a long gap at a time, a short one whole, with their numbers and without comment buttons. */
+export const FilesMoreContext: Story = {
+    args: { levels: LEVELS, url: at("files") },
+    play: async ({ canvas }) => {
+        await userEvent.click(await canvas.findByRole("button", FILE_ROW, PAGE_WAIT));
+        await userEvent.click(await canvas.findByRole("button", { name: "Show 9 more lines" }, PAGE_WAIT));
+        await expect(await canvas.findByText("9 more lines are shown", undefined, PAGE_WAIT)).toBeInTheDocument();
+        await expect(canvas.queryByRole("button", { name: "Show 9 more lines" })).toBeNull();
+
+        const below = within(await canvas.findByRole("group", { name: /^Lines from \d+ on are not shown$/ }));
+
+        await userEvent.click(below.getByRole("button", { name: "20 lines down" }));
+        await expect(await canvas.findByText("20 more lines are shown", undefined, PAGE_WAIT)).toBeInTheDocument();
+        await expect(below.getByRole("button", { name: /^All \d+ lines$/ })).toBeVisible();
+        await showTabs(canvas);
+    },
+};
+
+/** The pull request was pushed to while it was open: why no more can be shown, and the way to its new version. */
+export const FilesMoreContextMoved: Story = {
+    args: { levels: LEVELS, url: at("files") },
+    parameters: { msw: { handlers: handlers({ fileText: "moved" }) } },
+    play: async ({ canvas }) => {
+        await userEvent.click(await canvas.findByRole("button", FILE_ROW, PAGE_WAIT));
+        await userEvent.click(await canvas.findByRole("button", { name: "Show 9 more lines" }, PAGE_WAIT));
+        await expect(await canvas.findByText(/has been updated since/, undefined, PAGE_WAIT)).toBeVisible();
+        await expect(within(canvas.getByRole("group", { name: /^Some lines between 1 and 9/ })).getByRole("button", { name: "Refresh" })).toBeVisible();
+        await showTabs(canvas);
+    },
+};
+
 export const FilesLoading: Story = {
     args: { levels: LEVELS, url: at("files") },
     parameters: { msw: { handlers: handlers({}, lunoraPending(api.source_control.functions.getPullRequestFiles)) } },
