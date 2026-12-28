@@ -64,7 +64,7 @@ export const cardMayShowTitle = (thread: Pick<CardSource, "deleted" | "deletingA
 export const cardFields = (thread: CardSource, now: number): { lastActivityAt: number; title: string | undefined; updatedAt: number } => {
     return {
         lastActivityAt: thread.lastReplyAt ?? thread.updatedAt ?? thread._creationTime,
-        title: cardMayShowTitle(thread) ? (thread.title === undefined ? undefined : cutText(thread.title, CARD_TITLE_MAX)) : undefined,
+        title: cardMayShowTitle(thread) && thread.title !== undefined ? cutText(thread.title, CARD_TITLE_MAX) : undefined,
         updatedAt: now,
     };
 };
