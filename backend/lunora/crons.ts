@@ -354,6 +354,12 @@ export const PERIODIC_JOBS: ReadonlyArray<CronJob & PeriodicJob> = [
     },
     // The next shards of the census go to the backfill of rows that outlived their parent: counts, and deletes only while its switch is on (`lib/orphan-backfill.ts`).
     { name: "dispatchOrphanBackfill", ref: internal.lib.orphan_backfill.dispatchOrphanBackfill, schedule: { everyMinutes: 10, kind: "interval" } },
+    // Organizations with no member left: counts what the look of an erased account would do with each, and queues it only while its own switch is on (`auth/organizations-without-member-sweep.ts`).
+    {
+        name: "sweepOrganizationsWithoutMember",
+        ref: internal.auth.organizations_without_member_sweep.sweepOrganizationsWithoutMember,
+        schedule: { hourUTC: 5, kind: "daily", minuteUTC: 10 },
+    },
     // The teams of an organization that is gone, and the settings of a team that is gone: counts, and deletes only while its switch is on (`auth/organization-teams-sweep.ts`).
     {
         name: "sweepOrphanedOrganizationTeams",
