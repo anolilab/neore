@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { renderToString } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -173,7 +174,9 @@ describe(ThreadContext, () => {
         expect(screen.getByText("linked pull requests")).toBeTruthy();
     });
 
-    it("lists the chat's issues, each opening in a new tab, with a way to take it off", () => {
+    it("lists the chat's issues, each opening in a new tab, with a way to take it off", async () => {
+        const user = userEvent.setup();
+
         answers.set("access", { data: { isOwner: true } });
         answers.set("issues", { data: [{ id: "l1", reference: "ENG-12", url: "https://linear.app/acme/issue/ENG-12" }] });
         renderBox();
@@ -186,7 +189,7 @@ describe(ThreadContext, () => {
         const remove = screen.getByRole("button", { name: "Remove the issue ENG-12" });
 
         remove.focus();
-        fireEvent.click(remove);
+        await user.click(remove);
 
         expect(removeIssue).toHaveBeenCalledWith({ linkId: "l1" }, expect.anything());
         // It was the only one, so its row goes: the keyboard stays in the box, and the removal is said.

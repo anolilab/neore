@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import HostChanges from "./host-changes";
@@ -44,14 +45,16 @@ beforeEach(() => {
 });
 
 describe("a host turn's changes", () => {
-    it("lists each file with its counts and opens the patch as plain text", () => {
+    it("lists each file with its counts and opens the patch as plain text", async () => {
+        const user = userEvent.setup();
+
         render(<HostChanges changes={{ files, patch: "--- a/src/a.ts\n+++ b/src/a.ts\n+<img src=x onerror=alert(1)>\n" }} />);
 
         expect(screen.getByTitle("src/a.ts")).toBeTruthy();
         expect(screen.getByText("b.md")).toBeTruthy();
         expect(screen.queryByTestId("host-changes-patch")).toBeNull();
 
-        fireEvent.click(screen.getByRole("button", { name: "Open diff" }));
+        await user.click(screen.getByRole("button", { name: "Open diff" }));
 
         const patch = screen.getByTestId("host-changes-patch");
 

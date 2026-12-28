@@ -211,7 +211,7 @@ describe("getThreadListData participants", () => {
 
         // The stale chat's grants are all stale, so it is read to the end and is not shared; the live one is found.
         expect(rows).toEqual([{ count: 1, coverage: "complete", people: [{ image: "https://img.test/ada.png", name: "ada", userId: ada }], threadId: shared }]);
-    }, 120_000);
+    });
 
     it("keeps the names of a fully read chat in a busy batch, and marks the chat that ran out of budget", async () => {
         const ada = await addUser("ada");
@@ -237,7 +237,7 @@ describe("getThreadListData participants", () => {
         expect(byThread.get(late).count).toBeGreaterThan(MAX_PARTICIPANTS_SHOWN);
         expect(byThread.get(late).count).toBeLessThanOrEqual(GRANT_ROWS_BUDGET);
         expect(byThread.has(after)).toBe(false);
-    }, 120_000);
+    });
 
     it("reads at most a fixed number of chats per request and gives the rest no entry", async () => {
         const ada = await addUser("ada");
@@ -269,7 +269,7 @@ describe("getThreadListData participants", () => {
         expect(rows).toHaveLength(MAX_PARTICIPANT_CHATS);
         expect(rows.every((row: any) => row.coverage === "complete")).toBe(true);
         expect(listedIds.size).toBe(MAX_PARTICIPANT_CHATS);
-    }, 120_000);
+    });
 
     it("never spends more than the row budget when two batches read at once", async () => {
         const ids: string[] = [];
@@ -302,7 +302,7 @@ describe("getThreadListData participants", () => {
         expect(total).toBeLessThanOrEqual(GRANT_ROWS_BUDGET);
         expect(total).toBeGreaterThan(GRANT_ROWS_BUDGET - 250);
         expect(rows.some((row: any) => row.coverage === "incomplete")).toBe(true);
-    }, 120_000);
+    });
 
     it("refuses a page larger than the cap", async () => {
         await expect(participantsOf(OWNER, 201)).rejects.toMatchObject({ code: "VALIDATION_ERROR", message: expect.stringContaining("args.paginationOpts") });

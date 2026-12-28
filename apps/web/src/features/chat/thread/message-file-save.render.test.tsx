@@ -9,7 +9,8 @@ import MessageContentUI from "@neore/chat-ui/chat/message-content";
 import PdfPart from "@neore/chat-ui/chat/pdf-part";
 import type { ChatMessage } from "@neore/chat-ui/types";
 import { FetchableOriginsProvider } from "@neore/ui/components/file-renderers/fetchable-origins-provider";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@lingui/react/macro", () => {
@@ -66,12 +67,14 @@ afterEach(() => {
 
 describe("a PDF in a reply", () => {
     it("saves under its own name from beside the thumbnail, for a URL on an origin the page may fetch", async () => {
+        const user = userEvent.setup();
+
         render(
             <FetchableOriginsProvider origins={[ORIGIN]}>
                 <PdfPart filename="report.pdf" url={`${ORIGIN}/report.pdf?sig=1`} />
             </FetchableOriginsProvider>,
         );
-        fireEvent.click(await screen.findByRole("button", { name: "Download report.pdf" }));
+        await user.click(await screen.findByRole("button", { name: "Download report.pdf" }));
 
         expect(saveFromUrl).toHaveBeenCalledWith(`${ORIGIN}/report.pdf?sig=1`, "report.pdf", "document.pdf");
     });

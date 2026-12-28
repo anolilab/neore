@@ -251,7 +251,7 @@ export const collectAcpSessionsForExport = internalQuery
                 after === undefined || afterAt === undefined ? fetched.page : fetched.page.filter((row) => isAfterKey(row, afterAt, after))
             ).toSorted(compareSessionKeys);
 
-            const now = Date.now();
+            const { now } = ctx;
 
             // Labels and times only: no device id, no path ever reaches the backend.
             const checkpointsOf = new Map<string, Infer<typeof vExportCheckpoint>[]>();
