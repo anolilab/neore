@@ -34,7 +34,7 @@ import { deleteKnowledgeLinksOfThread } from "../knowledge/gdpr";
 import { deleteSandboxSessionsOfThread } from "../sandbox/gdpr";
 import { deleteRowsOfTask } from "../tasks/gdpr";
 import { eraseWorkflowRowsOfProject } from "../workflow/gdpr";
-import { MERGE_MARKER_MAX_AGE_MS } from "./account-moves";
+import { isLiveMarker } from "./account-moves";
 import { claimOnce, claimRow, putClaimResult } from "./claim-once";
 import { enqueueJob } from "./job-queue";
 import { logger } from "./logger";
@@ -53,9 +53,6 @@ const vStage = v.union(v.literal("count"), v.literal("delete"));
 /** Shards one dispatcher run sends. */
 export const SHARDS_PER_RUN = 10;
 
-/** Parents whose cascade one deleting page runs: each cascade is a page of its own already. */
-const PARENTS_PER_PAGE = 2;
-
 /** Passes a deleting shard makes at most before it reports that it is not done. */
 const MAX_PASSES = 10;
 
@@ -72,6 +69,9 @@ const DAILY_COUNTING_ROUNDS = 3;
 const REPORT_WAIT_MS = 24 * 3_600_000;
 
 const TEN_YEARS_MS = 10 * 365 * 24 * 3_600_000;
+
+/** A report is delivered within hours of its dispatch: this only has to cover a queue's redelivery, not a round (the root purges expired claims hourly). */
+const REPORT_CLAIM_TTL_MS = 2 * 24 * 3_600_000;
 
 const STATE_SCOPE = "orphan-backfill-state";
 const MARKER_SCOPE = "orphan-backfill-marker";
@@ -90,6 +90,8 @@ interface Kind {
     pageRows: number;
     /** The parent of a row of the table, or `undefined` for a row this kind does not take. */
     parentOf: (row: Record<string, unknown>) => string | undefined;
+    /** Cascades one deleting page runs: 1 where the cascade's own page already reads up to half of what a transaction may (logs, diffs, graphs), else 2. */
+    parentsPerPage: number;
     /** Walked again in every later round, whatever the shard's marker says. */
     periodic?: boolean;
     /** Which of the parents exist: throws when they cannot be read. */
@@ -139,30 +141,49 @@ const KINDS: ReadonlyArray<Kind> = [
         name: "taskRuns",
         pageRows: 20,
         parentOf: (row) => idText(row["taskId"]),
+        parentsPerPage: 1,
         present: presentOnShard("tasks"),
         remove: async (ctx, parent) => await deleteRowsOfTask(ctx, parent as Id<"tasks">),
         table: "taskRuns",
     },
     {
-        name: "codingAgentRunsOfTasks",
+        name: "codingAgentRuns",
         pageRows: 20,
-        parentOf: (row) => idText(row["taskId"]),
-        present: presentOnShard("tasks"),
-        remove: async (ctx, parent) => await deleteCodingAgentRunsOfTask(ctx, parent as Id<"tasks">),
+        parentOf: (row) => {
+            const task = idText(row["taskId"]);
+
+            if (task !== undefined) {
+                return `task:${task}`;
+            }
+
+            const thread = idText(row["threadId"]);
+
+            return thread === undefined ? undefined : `thread:${thread}`;
+        },
+        parentsPerPage: 1,
+        present: async (ctx, ids) => {
+            const tasks = await presentOnShard("tasks")(
+                ctx,
+                ids.filter((id) => id.startsWith("task:")).map((id) => id.slice(5)),
+            );
+            const threads = await presentOnShard("threads")(
+                ctx,
+                ids.filter((id) => id.startsWith("thread:")).map((id) => id.slice(7)),
+            );
+
+            return new Set(ids.filter((id) => (id.startsWith("task:") ? tasks.has(id.slice(5)) : threads.has(id.slice(7)))));
+        },
+        remove: async (ctx, parent) =>
+            parent.startsWith("task:")
+                ? await deleteCodingAgentRunsOfTask(ctx, parent.slice(5) as Id<"tasks">)
+                : await deleteCodingAgentRunsOfThread(ctx, parent.slice(7) as Id<"threads">),
         table: "codingAgentRuns",
     },
-    {
-        name: "codingAgentRunsOfChats",
-        pageRows: 20,
-        parentOf: (row) => (idText(row["taskId"]) === undefined ? idText(row["threadId"]) : undefined),
-        present: presentOnShard("threads"),
-        remove: async (ctx, parent) => await deleteCodingAgentRunsOfThread(ctx, parent as Id<"threads">),
-        table: "codingAgentRuns",
-    },
-    ...(["workflowExecutions", "workflowVersions", "workflowPresence"] as const).map((table): Kind => {
+    ...(["workflowExecutions", "workflowVersions"] as const).map((table): Kind => {
         return {
             name: table,
-            pageRows: table === "workflowPresence" ? 50 : 5,
+            pageRows: 5,
+            parentsPerPage: 1,
             ...(table !== "workflowExecutions" && { periodic: true }),
             parentOf: (row) => idText(row["projectId"]),
             present: presentProjects,
@@ -174,6 +195,7 @@ const KINDS: ReadonlyArray<Kind> = [
         name: "acpSessions",
         pageRows: 20,
         parentOf: (row) => idText(row["threadId"]),
+        parentsPerPage: 2,
         present: presentOnShard("threads"),
         remove: removeAcpOfThread,
         table: "acpSessions",
@@ -182,6 +204,7 @@ const KINDS: ReadonlyArray<Kind> = [
         name: "acpHandoffWork",
         pageRows: 20,
         parentOf: (row) => idText(row["threadId"]),
+        parentsPerPage: 2,
         present: presentOnShard("threads"),
         remove: removeAcpOfThread,
         table: "acpHandoffWork",
@@ -190,6 +213,7 @@ const KINDS: ReadonlyArray<Kind> = [
         name: "browserSessions",
         pageRows: 25,
         parentOf: (row) => idText(row["threadId"]),
+        parentsPerPage: 2,
         present: presentOnShard("threads"),
         remove: async (ctx, parent) => await deleteBrowserSessionsOfThread(ctx, parent as Id<"threads">),
         table: "browserSessions",
@@ -198,6 +222,7 @@ const KINDS: ReadonlyArray<Kind> = [
         name: "sandboxSessions",
         pageRows: 25,
         parentOf: (row) => idText(row["threadId"]),
+        parentsPerPage: 2,
         present: presentOnShard("threads"),
         remove: async (ctx, parent) => await deleteSandboxSessionsOfThread(ctx, parent as Id<"threads">),
         table: "sandboxSessions",
@@ -206,6 +231,7 @@ const KINDS: ReadonlyArray<Kind> = [
         name: "knowledgeCollectionLinks",
         pageRows: 50,
         parentOf: (row) => idText(row["threadId"]),
+        parentsPerPage: 2,
         present: presentOnShard("threads"),
         remove: async (ctx, parent) => await deleteKnowledgeLinksOfThread(ctx, parent as Id<"threads">),
         table: "knowledgeCollectionLinks",
@@ -286,7 +312,7 @@ const sweepOnePage = async (
         return { added, busy: true, cursor: next };
     }
 
-    for (const parent of [...gone].slice(0, PARENTS_PER_PAGE)) {
+    for (const parent of [...gone].slice(0, kind.parentsPerPage)) {
         // Asked again by itself, right before: a parent that appeared since the page was read keeps what hangs on it.
         const again = await parentState(parent, async (ids) => await kind.present(ctx, ids), orphanReadFailed(`a parent of ${kind.name}`));
 
@@ -301,12 +327,16 @@ const sweepOnePage = async (
 };
 
 interface PassState {
+    /** The id of that census row: a report is counted once per row, so a row twice in the census is two passes and two reports. */
+    censusRow: string;
     /** The counts of the first pass of this stage, per kind: what the shard had. */
     first?: Record<string, OrphanCounts>;
     kind: number;
     onlyPeriodic: boolean;
     pass: number;
     round: number;
+    /** The shard key of the census row this pass was sent for, as the root knows it. */
+    shard: string;
     stage: Stage;
     /** The counts of the pass under way, per kind. */
     tally: Record<string, OrphanCounts>;
@@ -322,15 +352,16 @@ const totalOfTally = (tally: Record<string, OrphanCounts>): OrphanCounts => {
     return total;
 };
 
-const reportPassEnd = async (state: PassState, shard: string, outcome: { done: boolean; stopped?: boolean }): Promise<void> => {
+const reportPassEnd = async (state: PassState, outcome: { done: boolean; stopped?: boolean }): Promise<void> => {
     await enqueueJob(
         internal.lib.orphan_backfill.reportShardPass,
         {
+            censusRow: state.censusRow,
             counts: state.first ?? state.tally,
             done: outcome.done,
             passes: state.pass + 1,
             round: state.round,
-            shard,
+            shard: state.shard,
             stage: state.stage,
             ...(outcome.stopped === true && { stopped: true }),
         },
@@ -344,50 +375,59 @@ const reportPassEnd = async (state: PassState, shard: string, outcome: { done: b
  */
 export const sweepOrphansOfShard = internalMutation
     .input({
+        censusRow: v.string().max(MAX_LENGTH.id),
         cursor: v.optional(v.string().max(MAX_LENGTH.cursor)),
         first: v.optional(vCountsByKind),
         kind: v.optional(v.number()),
         onlyPeriodic: v.optional(v.boolean()),
         pass: v.optional(v.number()),
         round: v.number(),
+        shard: v.string().max(MAX_LENGTH.id),
         stage: vStage,
         tally: v.optional(vCountsByKind),
     })
     .output(v.null())
     .mutation(async ({ args, ctx }) => {
         const shard = currentUserShard();
-
-        if (shard === undefined) {
-            return null;
-        }
-
         const state: PassState = {
             ...(args.first !== undefined && { first: args.first }),
+            censusRow: args.censusRow,
             kind: args.kind ?? 0,
             onlyPeriodic: args.onlyPeriodic ?? (args.stage === "delete" && (await claimRow(ctx, MARKER_SCOPE, args.stage)) !== null),
             pass: args.pass ?? 0,
             round: args.round,
+            shard: args.shard,
             stage: args.stage,
             tally: args.tally ?? {},
         };
+
+        // A census row that is not a user's shard (`__root__`) has nothing to sweep, and says so, so the round still counts it as reported.
+        if (shard === undefined) {
+            await reportPassEnd({ ...state, first: { notAUserShard: { ...emptyCounts(), skipped: 1 } } }, { done: false });
+
+            return null;
+        }
+
+        if (state.stage === "delete" && !orphanRowsSweepDeletes()) {
+            await reportPassEnd(state, { done: false, stopped: true });
+
+            return null;
+        }
+
         const schedule = async (next: Partial<PassState> & { cursor?: string }): Promise<void> => {
             await ctx.scheduler.runAfter(0, internal.lib.orphan_backfill.sweepOrphansOfShard, {
                 ...(next.cursor !== undefined && { cursor: next.cursor }),
                 ...((next.first ?? state.first) !== undefined && { first: next.first ?? state.first }),
+                censusRow: state.censusRow,
                 kind: next.kind ?? state.kind,
                 onlyPeriodic: state.onlyPeriodic,
                 pass: next.pass ?? state.pass,
                 round: state.round,
+                shard: state.shard,
                 stage: state.stage,
                 tally: next.tally ?? state.tally,
             });
         };
-
-        if (state.stage === "delete" && !orphanRowsSweepDeletes()) {
-            await reportPassEnd(state, shard, { done: false, stopped: true });
-
-            return null;
-        }
 
         // A shard with an erasure or a merge in flight is left whole: a copied row can keep its old creation time and arrive before its parent.
         // Asked at the start of a pass, and again before every cascade of a deleting one: a marker can be written while the pass runs.
@@ -395,12 +435,12 @@ export const sweepOrphansOfShard = internalMutation
             const { page: moves } = await ctx.db.accountMoves.findMany({ consistency: "primary", where: { userId: shard } });
 
             // The rule of `lib/account-moves.ts`: an erasure always fences; a merge or an import only while it is young enough to be alive, so one that was given up does not leave the shard busy for ever.
-            return moves.some((move) => move.kind === "erasing" || move.createdAt > ctx.now - MERGE_MARKER_MAX_AGE_MS);
+            return moves.some((move) => isLiveMarker(move, ctx.now));
         };
         const stopBusy = async (): Promise<null> => {
             const busy = { ...emptyCounts(), skipped: 1 };
 
-            await reportPassEnd({ ...state, first: { ...(state.first ?? state.tally), shardBusy: busy } }, shard, { done: false });
+            await reportPassEnd({ ...state, first: { ...(state.first ?? state.tally), shardBusy: busy } }, { done: false });
 
             return null;
         };
@@ -429,7 +469,7 @@ export const sweepOrphansOfShard = internalMutation
                     await putClaimResult(ctx, MARKER_SCOPE, state.stage, { claimedAt: ctx.now, result: "done", ttlMs: TEN_YEARS_MS });
                 }
 
-                await reportPassEnd({ ...state, first }, shard, { done });
+                await reportPassEnd({ ...state, first }, { done });
 
                 return null;
             }
@@ -485,6 +525,7 @@ const writeRound = async (ctx: MutationCtx, stage: Stage, state: RoundState): Pr
 /** A shard's pass is over: its counts join the round's totals, once however often the message comes. */
 export const reportShardPass = internalMutation
     .input({
+        censusRow: v.string().max(MAX_LENGTH.id),
         counts: vCountsByKind,
         done: v.boolean(),
         passes: v.number(),
@@ -500,7 +541,7 @@ export const reportShardPass = internalMutation
         if (
             state === undefined ||
             state.round !== args.round ||
-            !(await claimOnce(ctx, REPORT_SCOPE, `${args.stage}:${String(args.round)}:${args.shard}`, 7 * 24 * 3_600_000))
+            !(await claimOnce(ctx, REPORT_SCOPE, `${args.stage}:${String(args.round)}:${args.censusRow}`, REPORT_CLAIM_TTL_MS))
         ) {
             return null;
         }
@@ -517,11 +558,13 @@ export const reportShardPass = internalMutation
     });
 
 const nextRoundDelay = (stage: Stage, state: RoundState): number => {
-    if (state.notDone > 0) {
-        return DAY_ROUND_MS;
+    // A counting round is paced by its number alone: some shard is always busy or skipped on a server people use, and a day-by-day wake of the
+    // dormant ones for ever would be a load of its own.
+    if (stage === "count") {
+        return state.round < DAILY_COUNTING_ROUNDS ? DAY_ROUND_MS : WEEK_ROUND_MS;
     }
 
-    return stage === "count" && state.round < DAILY_COUNTING_ROUNDS ? DAY_ROUND_MS : WEEK_ROUND_MS;
+    return state.notDone > 0 ? DAY_ROUND_MS : WEEK_ROUND_MS;
 };
 
 /** A round whose shards have all reported: the totals of each table as the one line the owner reads, and when the next round starts. */
@@ -585,7 +628,13 @@ export const dispatchOrphanBackfill = internalMutation
         });
 
         for (const row of page) {
-            await runAfterOnShard(ctx.scheduler, 0, internal.lib.orphan_backfill.sweepOrphansOfShard, { round: state.round, stage }, row.shardKey);
+            await runAfterOnShard(
+                ctx.scheduler,
+                0,
+                internal.lib.orphan_backfill.sweepOrphansOfShard,
+                { censusRow: row._id as string, round: state.round, shard: row.shardKey, stage },
+                row.shardKey,
+            );
         }
 
         const last = page.at(-1);

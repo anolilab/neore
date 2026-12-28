@@ -85,7 +85,7 @@ const passOnShard = async (
     stage: "count" | "delete",
     options: { at?: number; beforeCall?: (index: number) => Promise<void>; wrap?: (ctx: Context) => Context } = {},
 ): Promise<Record<string, any> | undefined> => {
-    let queue: Record<string, any>[] = [{ round: 0, stage }];
+    let queue: Record<string, any>[] = [{ censusRow: "census-1", round: 0, shard: SHARD, stage }];
 
     for (let guard = 0; queue.length > 0 && guard < 500; guard += 1) {
         const [first, ...rest] = queue;
@@ -259,7 +259,7 @@ describe("a pass over one shard", () => {
         const first: Scheduled[] = [];
 
         await runInShard(SHARD, async () => {
-            await run(async (ctx) => await passHandler(withScheduler(ctx, first), { round: 0, stage: "delete" }));
+            await run(async (ctx) => await passHandler(withScheduler(ctx, first), { censusRow: "census-1", round: 0, shard: SHARD, stage: "delete" }));
         });
 
         vi.stubEnv("ORPHAN_ROWS_SWEEP_DELETE", "");
@@ -360,20 +360,13 @@ describe("a pass over one shard", () => {
         await passOnShard("delete");
         jobsQueueMessages.length = 0;
         await run(async (ctx) => {
-            await ctx.db.insert("workflowPresence", {
-                lastHeartbeat: 1,
-                projectId: "project-gone",
-                sessionId: "s",
-                userColor: "red",
-                userId: SHARD,
-                userName: "A",
-            });
+            await ctx.db.insert("workflowVersions", { projectId: "project-gone", userId: SHARD });
         });
 
         const sent = await passOnShard("delete");
 
-        expect(Object.keys(sent?.["counts"] ?? {})).toStrictEqual(["workflowVersions", "workflowPresence"]);
-        expect(sent?.["counts"]["workflowPresence"]).toMatchObject({ orphans: 1 });
+        expect(Object.keys(sent?.["counts"] ?? {})).toStrictEqual(["workflowVersions"]);
+        expect(sent?.["counts"]["workflowVersions"]).toMatchObject({ orphans: 1 });
     });
 });
 
@@ -397,6 +390,7 @@ describe("the walk over the census", () => {
     const reportFor = async (shard: string, round: number, stage: "count" | "delete" = "count"): Promise<void> => {
         await run(async (ctx) => {
             await reportHandler(ctx, {
+                censusRow: shard,
                 counts: { knowledgeCollectionLinks: { examined: 1, orphans: 0, skipped: 0 } },
                 done: true,
                 passes: 1,
@@ -440,6 +434,43 @@ describe("the walk over the census", () => {
         );
     });
 
+    it("sends a shard that is twice in the census twice, and counts each pass: reported still reaches dispatched", async () => {
+        await run(async (ctx) => {
+            await ctx.db.insert("shardActivity", { lastActiveAt: 1, shardKey: "user-0" });
+            await ctx.db.insert("shardActivity", { lastActiveAt: 2, shardKey: "user-0" });
+        });
+
+        const sent = await dispatchOnce();
+
+        expect(sent.map((entry) => entry.shard)).toStrictEqual(["user-0", "user-0"]);
+
+        for (const entry of sent) {
+            await reportHandler(await run(async (ctx) => ctx), {
+                censusRow: entry.args["censusRow"],
+                counts: { knowledgeCollectionLinks: { examined: 1, orphans: 0, skipped: 0 } },
+                done: true,
+                passes: 1,
+                round: 0,
+                shard: "user-0",
+                stage: "count",
+            });
+        }
+
+        await dispatchOnce();
+
+        expect(info).toHaveBeenCalledWith("An orphan backfill round finished", expect.objectContaining({ notDone: 0, reported: 2, shards: 2 }));
+    });
+
+    it("reports a census row that is not a user's shard, so the round still counts it", async () => {
+        const scheduled: Scheduled[] = [];
+
+        // Outside any shard, as a `__root__` row would be.
+        await run(async (ctx) => await passHandler(withScheduler(ctx, scheduled), { censusRow: "census-root", round: 0, shard: "__root__", stage: "count" }));
+
+        expect(reports().at(-1)).toMatchObject({ censusRow: "census-root", done: false, shard: "__root__" });
+        expect(reports().at(-1)?.["counts"]["notAUserShard"]).toMatchObject({ skipped: 1 });
+    });
+
     it("starts a counting round a day after the last for the first three rounds, and a week after that", async () => {
         await seedCensus(1);
 
@@ -478,7 +509,7 @@ describe("the walk over the census", () => {
 
         expect([first.length, second.length, third.length, fourth.length]).toStrictEqual([SHARDS_PER_RUN, SHARDS_PER_RUN, 5, 0]);
         expect(new Set([...first, ...second, ...third].map((entry) => entry.shard)).size).toBe(25);
-        expect(first[0]?.args).toStrictEqual({ round: 0, stage: "count" });
+        expect(first[0]?.args).toMatchObject({ round: 0, stage: "count" });
     });
 
     it("logs the totals of a round once every shard has reported, and waits a day before the next counting round", async () => {
@@ -488,6 +519,7 @@ describe("the walk over the census", () => {
         for (const shard of ["user-0", "user-1"]) {
             await run(async (ctx) => {
                 await reportHandler(ctx, {
+                    censusRow: shard,
                     counts: { knowledgeCollectionLinks: { examined: 5, newest: now - 20 * DAY_MS, oldest: now - 40 * DAY_MS, orphans: 2, skipped: 0 } },
                     done: true,
                     passes: 1,
@@ -501,6 +533,7 @@ describe("the walk over the census", () => {
         // Delivered twice, counted once.
         await run(async (ctx) => {
             await reportHandler(ctx, {
+                censusRow: "user-0",
                 counts: { knowledgeCollectionLinks: { examined: 5, orphans: 2, skipped: 0 } },
                 done: true,
                 passes: 1,
@@ -529,6 +562,6 @@ describe("the walk over the census", () => {
 
         const scheduled = await dispatchOnce();
 
-        expect(scheduled[0]?.args).toStrictEqual({ round: 0, stage: "delete" });
+        expect(scheduled[0]?.args).toMatchObject({ round: 0, stage: "delete" });
     });
 });

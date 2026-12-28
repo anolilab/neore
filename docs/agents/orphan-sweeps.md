@@ -15,7 +15,7 @@ the same rules (`backend/lunora/lib/orphan-sweep.ts`):
 | -------------------------------------------- | ------------------------------ | --------------------------------------------------------------------------- | -------------------------------------------- |
 | Teams of deleted organizations, team settings of deleted teams | `ORPHAN_TEAMS_SWEEP_DELETE` | `auth/organization-teams-sweep.ts` (`sweepOrphanedOrganizationTeams`) | daily on the root shard (`crons.ts`), a page a run, chained |
 
-| Rows that outlived their parent on a user's shard (below) | `ORPHAN_ROWS_SWEEP_DELETE` | `lib/orphan-backfill.ts` (`dispatchOrphanBackfill` on root, `sweepOrphansOfShard` on each shard) | every ten minutes a few shards of the census, dormant ones too; a round a week once it is clean |
+| Rows that outlived their parent on a user's shard (below) | `ORPHAN_ROWS_SWEEP_DELETE` | `lib/orphan-backfill.ts` (`dispatchOrphanBackfill` on root, `sweepOrphansOfShard` on each shard) | every ten minutes a few shards of the census, dormant ones too (10 a run: a round takes shards ÷ 1,440 days); a round a week once it is clean |
 
 The switches are in `backend/lunora/env.ts`, `lib/env-validation.ts` and the pass-through list of `alchemy.run.ts`; a switch missing from the
 last cannot reach the Worker.
@@ -38,7 +38,7 @@ code that forgets the team is an "old" orphan by this measure, and no warning co
 
 1. **The count from day to day, first.** With the switch off a backlog stays the same or shrinks (a deleted parent adds nothing, and
    a parent that is found again takes its rows off the count). A count that **grows** is a leak, whatever the ages say: a fix does not work, or the
-   sweep's idea of the parent is wrong. Compare the lines of at least three days before switching on.
+   sweep's idea of the parent is wrong. Compare the totals of at least three counting rounds before switching on: rounds that show the same `reported`, which the first three, a day apart, give you (a round over a large census takes shards ÷ 1,440 days, so the first rounds may overlap days).
 2. **The newest age, second.** The sweep logs a **warning** (`An orphan sweep found an orphan younger than a week`) whenever the newest orphan is
    younger than seven days: it was made by the code that runs now. A backlog of older leftovers does not warn, so the warning proves a leak when it
    comes and proves nothing when it is missing. On an installation that started after the fixes every count is `orphans: 0`.
@@ -62,16 +62,16 @@ all the others. A shard's pass walks these kinds a page at a time, and a row cou
 
 | Kind | Parent | Deleted through |
 | --- | --- | --- |
-| `taskRuns`, `codingAgentRunsOfTasks` | a task | `tasks/gdpr.ts#deleteRowsOfTask`, `coding-agents/gdpr.ts#deleteCodingAgentRunsOfTask` |
-| `codingAgentRunsOfChats` (no task) | a chat | `deleteCodingAgentRunsOfThread` |
+| `taskRuns` | a task | `tasks/gdpr.ts#deleteRowsOfTask`, `coding-agents/gdpr.ts#deleteCodingAgentRunsOfTask` |
+| `codingAgentRuns` | its task, or its chat when it has none | `deleteCodingAgentRunsOfTask`, `deleteCodingAgentRunsOfThread` |
 | `acpSessions`, `acpHandoffWork` | a chat | the chat's own cascade, after the sessions and worktrees are recorded as gone |
 | `browserSessions`, `sandboxSessions`, `knowledgeCollectionLinks` | a chat | each module's `...OfThread` cascade |
 | `workflowExecutions` (with its steps) | a workflow (`projects`, global) | `workflow/gdpr.ts#eraseWorkflowRowsOfProject` |
-| `workflowVersions`, `workflowPresence` — **periodic** | a workflow (`projects`, global) | the same |
+| `workflowVersions` — **periodic** | a workflow (`projects`, global) | the same |
 
 Not here: `skillInvocations`, because its `threadId` can name another person's chat, whose row is on the owner's shard, so a local miss proves
-nothing; it goes with the account. `workflowVersions` and `workflowPresence` of a collaborator are written on their shard, and the project's
-delete cannot reach it from a mutation, so they stay periodic: a shard with its marker still walks those two kinds in every later round.
+nothing; it goes with the account. `workflowVersions` of a collaborator are written on their shard, and the project's
+delete cannot reach it from a mutation, so it stays periodic: a shard with its marker still walks that kind in every later round. `workflowPresence` is not here: `workflow/presence.ts#cleanupStalePresence` deletes the rows past their heartbeat on every shard housekeeping visits, whatever the project; a dormant shard's wait for its account.
 
 - A shard with an erasure, or a merge or an import that is still young enough to be alive (`MERGE_MARKER_MAX_AGE_MS`, the rule of
   `lib/account-moves.ts`), is skipped whole (`shardBusy` in the counts): a copied row can keep its old creation time and arrive before its
@@ -81,10 +81,13 @@ delete cannot reach it from a mutation, so they stay periodic: a shard with its 
 - **The walk.** The census is paged by `_id`, which never moves (`lastActiveAt` does, and a person who is active during a round would be
   sent again and again), so every shard is sent once per round and `reported` can reach `dispatched`.
 - **Page sizes** are per kind and no larger than the cascade's own page for the same rows: 20 task runs, coding-agent runs, acp sessions and
-  hand-offs, 5 workflow runs and 5 versions, 25 browser and sandbox sessions, 50 presence rows and knowledge links. A coding-agent run holds a log and
-  a diff of up to 256 KB and a workflow run a graph and a result of up to 512 KB, so the largest page is about 20 coding-agent runs or 5 workflow
-  runs, a few megabytes each way and well under the 32 MiB a transaction may read: the sizes the modules gave their cascades. All of it is read only
-  to count, so a page is one mutation of the shard, never more than one at a time.
+  hand-offs, 5 workflow runs and 5 versions, 25 browser and sandbox sessions, 50 knowledge links. A counting page is only that read: at most
+  about 20 coding-agent runs (a log and a diff of up to 256 KB each) or 5 workflow runs (a graph and a result of up to 512 KB each), a few
+  megabytes, one mutation of the shard at a time.
+- **A deleting page is that page plus its cascades**, in one mutation. The kinds whose cascade page already reads up to half of what a transaction
+  may (task runs, coding-agent runs, workflow runs and versions: their modules sized them for 32 MiB) run **one** cascade a page; the kinds of small rows
+  (acp, browser, sandbox, knowledge links) run two. So the largest deleting page is 20 coding-agent runs read plus one cascade page of 20, or 5
+  workflow runs read plus one cascade page of 5 runs and 60 steps: well under the 32 MiB a transaction may read.
 - **Rounds.** A counting round has no marker, so every one walks every kind and the counts of one day can be set against the next: the first
   three rounds start a day after the last ended, the rest a week after. A deleting round that skipped or left something starts again after a day;
   a clean one waits a week and then walks only the periodic kinds.

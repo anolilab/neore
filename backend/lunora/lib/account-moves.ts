@@ -71,7 +71,7 @@ export const isAccountMoving = async (context: Pick<QueryCtx, "db">, userId: str
 export const MERGE_MARKER_MAX_AGE_MS = 60 * 60 * 1000;
 
 /** Whether a marker still fences its account: an erasure always does; a merge does until it is too old to be a live merge. */
-const isLiveMarker = (row: { createdAt: number; kind: AccountMoveKind }, now: number): boolean =>
+export const isLiveMarker = (row: { createdAt: number; kind: AccountMoveKind }, now: number): boolean =>
     row.kind === "erasing" || row.createdAt > now - MERGE_MARKER_MAX_AGE_MS;
 
 /** Whether a guest merge is moving the account's rows right now: a live `merging` marker (the one a guest's plugin claims check). */
