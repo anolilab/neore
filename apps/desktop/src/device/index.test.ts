@@ -180,6 +180,11 @@ vi.mock("../acp/process", () => {
     return { acpSupported: true, agentSpawner: () => spawnAgent };
 });
 
+/** No unit test asks the machine's systemd for scopes. */
+vi.mock("../acp/agent-scope", () => {
+    return { agentScopes: { current: () => undefined, start: async () => {} } };
+});
+
 /** Both run as they are, unless a test holds one open. */
 vi.mock("../acp/clone", async (importOriginal) => {
     const original = await importOriginal<typeof import("../acp/clone")>();
