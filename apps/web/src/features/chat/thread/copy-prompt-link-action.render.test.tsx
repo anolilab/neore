@@ -1,5 +1,6 @@
 import { MODEL_REGISTRY } from "@neore/ai/models";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -78,10 +79,12 @@ describe(CopyPromptLinkAction, () => {
         ],
         ["has no Clipboard API", undefined],
     ])("says the copy failed, and not that it worked, when the browser %s", async (_label, clipboard) => {
+        const user = userEvent.setup();
+
         clipboardWith(clipboard as Partial<Clipboard> | undefined);
         render(<CopyPromptLinkAction message={message} />);
 
-        fireEvent.click(screen.getByRole("button", { name: "Copy prompt link" }));
+        await user.click(screen.getByRole("button", { name: "Copy prompt link" }));
 
         await waitFor(() => expect(showError).toHaveBeenCalledOnce());
         expect(showSuccess).not.toHaveBeenCalled();
@@ -91,6 +94,8 @@ describe(CopyPromptLinkAction, () => {
         ["names the composer's model", null, true],
         ["names no model in a group chat, where each participant can answer on its own", { participants: [] }, false],
     ])("copies a link to the message that %s", async (_label, group, named) => {
+        const user = userEvent.setup();
+
         const writeText = vi.fn(async () => {});
 
         chat.model = textModel!.id;
@@ -98,7 +103,7 @@ describe(CopyPromptLinkAction, () => {
         clipboardWith({ writeText });
         render(<CopyPromptLinkAction message={message} />);
 
-        fireEvent.click(screen.getByRole("button", { name: "Copy prompt link" }));
+        await user.click(screen.getByRole("button", { name: "Copy prompt link" }));
 
         await waitFor(() => expect(showSuccess).toHaveBeenCalledOnce());
 

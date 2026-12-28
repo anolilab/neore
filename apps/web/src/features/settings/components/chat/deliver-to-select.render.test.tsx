@@ -1,4 +1,5 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import DeliverToSelect from "./deliver-to-select";
@@ -210,56 +211,66 @@ describe("DeliverToSelect", () => {
         expect(chosen()).toBe("c1");
     });
 
-    it("shows the saved choice even while the parent still holds the row it opened with", () => {
+    it("shows the saved choice even while the parent still holds the row it opened with", async () => {
+        const user = userEvent.setup();
+
         state.connections = [connection({}), connection({ _id: "c2", platform: "slack", platformUsername: "team" })];
 
         render(<DeliverToSelect kind="task" taskId={"k1" as never} value={null} />);
-        fireEvent.change(screen.getByLabelText("Deliver to"), { target: { value: "c2" } });
+        await user.selectOptions(screen.getByLabelText("Deliver to"), "c2");
 
         expect(state.mutate).toHaveBeenCalledWith({ connectionId: "c2", taskId: "k1" });
         expect(chosen()).toBe("c2");
         expect(state.error).not.toHaveBeenCalled();
     });
 
-    it("leaves the shown choice as saved when a save fails, and says so", () => {
+    it("leaves the shown choice as saved when a save fails, and says so", async () => {
+        const user = userEvent.setup();
+
         state.connections = [connection({}), connection({ _id: "c2", platform: "slack", platformUsername: "team" })];
         state.saves = "failure";
 
         render(<DeliverToSelect kind="trigger" triggerId={"t1" as never} value={"c1" as never} />);
-        fireEvent.change(screen.getByLabelText("Deliver to"), { target: { value: "c2" } });
+        await user.selectOptions(screen.getByLabelText("Deliver to"), "c2");
 
         expect(state.mutate).toHaveBeenCalledWith({ connectionId: "c2", triggerId: "t1" });
         expect(chosen()).toBe("c1");
         expect(state.error).toHaveBeenCalledOnce();
     });
 
-    it("saves switching it off as no connection", () => {
+    it("saves switching it off as no connection", async () => {
+        const user = userEvent.setup();
+
         state.connections = [connection({})];
 
         render(<DeliverToSelect kind="trigger" triggerId={"t1" as never} value={"c1" as never} />);
-        fireEvent.change(screen.getByLabelText("Deliver to"), { target: { value: "__none__" } });
+        await user.selectOptions(screen.getByLabelText("Deliver to"), "__none__");
 
         expect(state.mutate).toHaveBeenCalledWith({ connectionId: null, triggerId: "t1" });
         expect(chosen()).toBe("__none__");
     });
 
-    it("tells the parent what a save the server accepted chose, so a snapshot of the row can follow", () => {
+    it("tells the parent what a save the server accepted chose, so a snapshot of the row can follow", async () => {
+        const user = userEvent.setup();
+
         const onSaved = vi.fn();
 
         state.connections = [connection({}), connection({ _id: "c2", platform: "slack", platformUsername: "team" })];
 
         render(<DeliverToSelect kind="task" onSaved={onSaved} taskId={"k1" as never} value={null} />);
-        fireEvent.change(screen.getByLabelText("Deliver to"), { target: { value: "c2" } });
+        await user.selectOptions(screen.getByLabelText("Deliver to"), "c2");
 
         expect(onSaved).toHaveBeenCalledWith("c2");
     });
 
-    it("shows the row's own value again once it moves, as when another tab clears the destination", () => {
+    it("shows the row's own value again once it moves, as when another tab clears the destination", async () => {
+        const user = userEvent.setup();
+
         state.connections = [connection({}), connection({ _id: "c2", platform: "slack", platformUsername: "team" })];
 
         const { rerender } = render(<DeliverToSelect kind="trigger" triggerId={"t1" as never} value={null} />);
 
-        fireEvent.change(screen.getByLabelText("Deliver to"), { target: { value: "c2" } });
+        await user.selectOptions(screen.getByLabelText("Deliver to"), "c2");
         expect(chosen()).toBe("c2");
 
         // The live row catches up with the save, and later another tab clears it.
@@ -270,7 +281,9 @@ describe("DeliverToSelect", () => {
         expect(chosen()).toBe("__none__");
     });
 
-    it("says the connections could not be read, with a retry, instead of hiding as if there were none", () => {
+    it("says the connections could not be read, with a retry, instead of hiding as if there were none", async () => {
+        const user = userEvent.setup();
+
         state.connections = undefined;
         state.failed = true;
 
@@ -278,7 +291,7 @@ describe("DeliverToSelect", () => {
 
         expect(screen.getByText("Could not load your messenger connections. Try again.")).toBeTruthy();
 
-        fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+        await user.click(screen.getByRole("button", { name: "Retry" }));
 
         expect(state.refetch).toHaveBeenCalledOnce();
     });
@@ -296,14 +309,16 @@ describe("DeliverToSelect", () => {
         expect(container.textContent).toBe("");
     });
 
-    it("is not interactive while a save is pending, and shows that it is saving", () => {
+    it("is not interactive while a save is pending, and shows that it is saving", async () => {
+        const user = userEvent.setup();
+
         state.connections = [connection({}), connection({ _id: "c2", platform: "slack", platformUsername: "team" })];
         state.saves = "pending";
 
         render(<DeliverToSelect kind="trigger" triggerId={"t1" as never} value={null} />);
 
         expect(screen.queryByText("Saving…")).toBeNull();
-        fireEvent.change(screen.getByLabelText("Deliver to"), { target: { value: "c2" } });
+        await user.selectOptions(screen.getByLabelText("Deliver to"), "c2");
 
         expect(screen.getByLabelText("Deliver to").hasAttribute("disabled")).toBe(true);
         expect(screen.getByText("Saving…")).toBeTruthy();
@@ -314,7 +329,9 @@ describe("DeliverToSelect", () => {
         expect(screen.queryByText("Saving…")).toBeNull();
     });
 
-    it("sends the saves one after the other, so the last choice is the one the server keeps", () => {
+    it("sends the saves one after the other, so the last choice is the one the server keeps", async () => {
+        const user = userEvent.setup();
+
         state.connections = [connection({}), connection({ _id: "c2", platform: "slack", platformUsername: "team" })];
         state.saves = "pending";
 
@@ -322,14 +339,14 @@ describe("DeliverToSelect", () => {
 
         render(<DeliverToSelect kind="trigger" onSaved={onSaved} triggerId={"t1" as never} value={null} />);
 
-        fireEvent.change(screen.getByLabelText("Deliver to"), { target: { value: "c2" } });
+        await user.selectOptions(screen.getByLabelText("Deliver to"), "c2");
 
         // Chosen again while the first is still out: nothing more is sent, whatever the control receives.
-        fireEvent.change(screen.getByLabelText("Deliver to"), { target: { value: "__none__" } });
+        await user.selectOptions(screen.getByLabelText("Deliver to"), "__none__");
         expect(state.calls).toHaveLength(1);
 
         settle(0, "success");
-        fireEvent.change(screen.getByLabelText("Deliver to"), { target: { value: "__none__" } });
+        await user.selectOptions(screen.getByLabelText("Deliver to"), "__none__");
         settle(1, "success");
 
         expect(state.calls.map((call) => call.variables.connectionId)).toEqual(["c2", null]);
@@ -340,13 +357,15 @@ describe("DeliverToSelect", () => {
         expect(onSaved.mock.calls).toEqual([["c2"], [null]]);
     });
 
-    it("lets the next choice through after a save failed, and shows the choice the server still has", () => {
+    it("lets the next choice through after a save failed, and shows the choice the server still has", async () => {
+        const user = userEvent.setup();
+
         state.connections = [connection({}), connection({ _id: "c2", platform: "slack", platformUsername: "team" })];
         state.saves = "pending";
 
         render(<DeliverToSelect kind="trigger" triggerId={"t1" as never} value={"c1" as never} />);
 
-        fireEvent.change(screen.getByLabelText("Deliver to"), { target: { value: "c2" } });
+        await user.selectOptions(screen.getByLabelText("Deliver to"), "c2");
         expect(chosen()).toBe("c2");
 
         settle(0, "failure");

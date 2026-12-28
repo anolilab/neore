@@ -4,6 +4,7 @@
  */
 
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const harness = vi.hoisted(() => {
@@ -152,13 +153,15 @@ describe("SignInForm", () => {
     });
 
     it("gets an unverified visitor a new link by signing in again with the kept password, sending where they are going each time", async () => {
+        const user = userEvent.setup();
+
         harness.getRedirectTo.mockReturnValue("/chat/thread-7?model=x#message-1");
         harness.signInEmail.mockRejectedValue({ error: { code: "EMAIL_NOT_VERIFIED" }, status: 403 });
         render(<SignInForm />);
         fill("ada@example.com", "correct horse battery");
         submit();
 
-        fireEvent.click(await screen.findByRole("button", { name: "Send a new verification link" }));
+        await user.click(await screen.findByRole("button", { name: "Send a new verification link" }));
 
         await waitFor(() => {
             expect(harness.toast).toHaveBeenLastCalledWith({ message: "Verification email sent", variant: "success" });
@@ -178,25 +181,30 @@ describe("SignInForm", () => {
     });
 
     it("withdraws the new-link button once the email is edited", async () => {
+        const user = userEvent.setup();
+
         harness.signInEmail.mockRejectedValue({ error: { code: "EMAIL_NOT_VERIFIED" }, status: 403 });
         render(<SignInForm />);
         fill("ada@example.com", "correct horse battery");
         submit();
 
         await screen.findByRole("button", { name: "Send a new verification link" });
-        fireEvent.change(emailInput(), { target: { value: "grace@example.com" } });
+        await user.clear(emailInput());
+        await user.type(emailInput(), "grace@example.com");
 
         expect(screen.queryByRole("button", { name: "Send a new verification link" })).toBeNull();
     });
 
     it("keeps the new-link button named and marks it busy while it works", async () => {
+        const user = userEvent.setup();
+
         harness.signInEmail.mockRejectedValueOnce({ error: { code: "EMAIL_NOT_VERIFIED" }, status: 403 });
         harness.signInEmail.mockReturnValueOnce(new Promise(() => {}));
         render(<SignInForm />);
         fill("ada@example.com", "correct horse battery");
         submit();
 
-        fireEvent.click(await screen.findByRole("button", { name: "Send a new verification link" }));
+        await user.click(await screen.findByRole("button", { name: "Send a new verification link" }));
 
         await waitFor(() => {
             expect(screen.getByRole("button", { name: "Send a new verification link" }).getAttribute("aria-busy")).toBe("true");
@@ -289,6 +297,8 @@ describe("SignInForm", () => {
     };
 
     it("does not submit while a new link is being requested, so the two never spend one captcha", async () => {
+        const user = userEvent.setup();
+
         harness.signInEmail.mockRejectedValueOnce({ error: { code: "EMAIL_NOT_VERIFIED" }, status: 403 });
 
         const resend = deferred();
@@ -298,7 +308,7 @@ describe("SignInForm", () => {
         fill("ada@example.com", "correct horse battery");
         submit();
 
-        fireEvent.click(await screen.findByRole("button", { name: "Send a new verification link" }));
+        await user.click(await screen.findByRole("button", { name: "Send a new verification link" }));
         await waitFor(() => expect(harness.signInEmail).toHaveBeenCalledTimes(2));
 
         expect((screen.getByRole("button", { name: "Sign in" }) as HTMLButtonElement).disabled).toBe(true);
@@ -317,6 +327,8 @@ describe("SignInForm", () => {
     });
 
     it("does not request a new link while a sign-in is on its way", async () => {
+        const user = userEvent.setup();
+
         harness.signInEmail.mockRejectedValueOnce({ error: { code: "EMAIL_NOT_VERIFIED" }, status: 403 });
 
         const signIn = deferred();
@@ -332,7 +344,7 @@ describe("SignInForm", () => {
         await waitFor(() => expect(harness.signInEmail).toHaveBeenCalledTimes(2));
 
         expect((resend as HTMLButtonElement).disabled).toBe(true);
-        fireEvent.click(resend);
+        await user.click(resend);
         await new Promise((resolve) => {
             setTimeout(resolve, 50);
         });
@@ -344,6 +356,8 @@ describe("SignInForm", () => {
     });
 
     it("sends a two-factor account to the second step when the new-link request signs it in", async () => {
+        const user = userEvent.setup();
+
         harness.signInEmail.mockRejectedValueOnce({ error: { code: "EMAIL_NOT_VERIFIED" }, status: 403 });
         // Verified in the meantime, and the account has a second factor.
         harness.signInEmail.mockResolvedValueOnce({ twoFactorRedirect: true });
@@ -351,7 +365,7 @@ describe("SignInForm", () => {
         fill("ada@example.com", "correct horse battery");
         submit();
 
-        fireEvent.click(await screen.findByRole("button", { name: "Send a new verification link" }));
+        await user.click(await screen.findByRole("button", { name: "Send a new verification link" }));
 
         await waitFor(() => {
             expect(harness.navigate).toHaveBeenCalledTimes(1);
@@ -364,13 +378,15 @@ describe("SignInForm", () => {
     });
 
     it("finishes like a normal sign-in when the new-link request signs the account in", async () => {
+        const user = userEvent.setup();
+
         harness.signInEmail.mockRejectedValueOnce({ error: { code: "EMAIL_NOT_VERIFIED" }, status: 403 });
         harness.signInEmail.mockResolvedValueOnce({});
         render(<SignInForm />);
         fill("ada@example.com", "correct horse battery");
         submit();
 
-        fireEvent.click(await screen.findByRole("button", { name: "Send a new verification link" }));
+        await user.click(await screen.findByRole("button", { name: "Send a new verification link" }));
 
         await waitFor(() => {
             expect(harness.onSuccess).toHaveBeenCalledTimes(1);

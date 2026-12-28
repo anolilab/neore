@@ -78,10 +78,7 @@ export const snoozeEndOf = (snooze: SnoozeColumns, now: number): SnoozeEnd | und
 };
 
 /** The columns a snooze chosen now leaves, for a list that shows it before the server's answer. `undefined` wakes the chat. */
-export const snoozeColumnsOf = (
-    end: SnoozeEnd | undefined,
-    now: number,
-): { snoozedUntil: number | undefined; snoozePullRequestSince: number | undefined } =>
+export const snoozeColumnsOf = (end: SnoozeEnd | undefined, now: number): { snoozedUntil: number | undefined; snoozePullRequestSince: number | undefined } =>
     end === UNTIL_PULL_REQUEST_CHANGE
         ? { snoozedUntil: now + SNOOZE_MAX_MS, snoozePullRequestSince: now }
         : { snoozedUntil: end, snoozePullRequestSince: undefined };

@@ -87,7 +87,6 @@ packages/ui/**/build/
 # reject some formatter output. Remove a line when its project gains one.
 apps/desktop/
 apps/mobile/
-packages/client-runtime/
 packages/device-core/
 packages/device-core-node/
 # Installed agent skills and local agent settings: third-party text, synced from upstream.

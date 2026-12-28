@@ -2,7 +2,10 @@ import { describe, expect, it, vi } from "vitest";
 
 import { ORGANIZATION_ACCESS_REFUSED, watchAccessRefusal } from "./access-refusal";
 
-const answering = (status: number, body: unknown): typeof fetch => async () => Response.json(body, { status });
+const answering =
+    (status: number, body: unknown): typeof fetch =>
+    async () =>
+        Response.json(body, { status });
 
 describe(watchAccessRefusal, () => {
     it("tells of the refusal and passes the answer on, still readable", async () => {

@@ -13,6 +13,7 @@ const MAX_LINE_CHARS = 500;
 const MAX_TABLE_CELLS = 10_000;
 /** The same for a whole diff, where a pair of real code takes a few hundred: lines that turn out to share little cost as much as any. */
 const MAX_DIFF_CELLS = 2_000_000;
+
 /** The least that two lines have in common to be one line changed, of all their characters but the blanks. */
 export const MIN_SHARED = 0.5;
 
@@ -20,17 +21,20 @@ export const MIN_SHARED = 0.5;
  * A word, a run of blanks, or one symbol. A letter keeps its accents, and an emoji all it is made of (skin tone, joined figures, a flag's
  * two letters, or the tags of a region's), so nothing a person sees as one character is cut.
  */
-const PIECE = /[\p{L}\p{N}_$][\p{L}\p{N}\p{M}_$\u200C\u200D]*|\s+|\p{RI}{2}|.(?:[\p{M}\p{EMod}\u{E0020}-\u{E007F}]|\u200D.)*/gsu;
+const PIECE =
+    /[\p{L}\p{N}_$][\p{L}\p{N}\p{M}_$\u{200C}\u{200D}]*|\s+|\p{Regional_Indicator}{2}|.(?:[\p{M}\p{Emoji_Modifier}\u{E0020}-\u{E007F}]|\u{200D}.)*/gsu;
+
+const WORD_ASCII = /[\w$]/u;
 
 /** What an ASCII character is: 0 a symbol, 1 of a word, 2 blank. */
 const ASCII_KIND = Uint8Array.from({ length: 128 }, (_, code) => {
-    const character = String.fromCharCode(code);
+    const character = String.fromCodePoint(code);
 
     if (character.trim() === "") {
         return 2;
     }
 
-    return /[\w$]/u.test(character) ? 1 : 0;
+    return WORD_ASCII.test(character) ? 1 : 0;
 });
 
 /** The pieces of a text. Nearly every line of code is ASCII, which a loop splits many times faster than the expression. */
@@ -40,7 +44,7 @@ const piecesOf = (text: string): string[] => {
     let kind = 0;
 
     for (let index = 0; index < text.length; index += 1) {
-        const next = ASCII_KIND[text.charCodeAt(index)];
+        const next = ASCII_KIND[text.codePointAt(index) ?? 0];
 
         if (next === undefined) {
             return text.match(PIECE) ?? [];
@@ -61,7 +65,7 @@ const piecesOf = (text: string): string[] => {
     return pieces;
 };
 /** Blanks are a piece of their own, so the first unit tells. */
-const isBlank = (piece: string): boolean => piece.charCodeAt(0) <= 32 || piece.trim() === "";
+const isBlank = (piece: string): boolean => (piece.codePointAt(0) ?? 0) <= 32 || piece.trim() === "";
 const weightOf = (pieces: ReadonlyArray<string>): number => pieces.reduce((sum, piece) => sum + (isBlank(piece) ? 0 : piece.length), 0);
 
 /** Which pieces of `a` and `b` are in their longest common sequence. Takes what its table has from `budget`, and matches nothing without enough. */
@@ -75,6 +79,7 @@ const matchMiddle = (a: ReadonlyArray<string>, b: ReadonlyArray<string>, budget:
         return kept;
     }
 
+    // eslint-disable-next-line no-param-reassign -- the budget is shared by every line of one diff, so its use is the point of the call
     budget.cells -= cells;
 
     const table = new Uint16Array(cells);
@@ -144,6 +149,7 @@ const withoutBlankEdges = (text: string, { end, start }: TextRange): TextRange =
  * What changed between a removed line and the added one beside it, or `undefined` when they have too little in common to be one line changed.
  * Lines compared for one diff share a `budget`.
  */
+// eslint-disable-next-line unicorn/no-object-as-default-parameter -- the default is built on each call, so each call without a budget gets its own
 export const changedWords = (before: string, after: string, budget = { cells: MAX_DIFF_CELLS }): { after: TextRange[]; before: TextRange[] } | undefined => {
     if (before === after || before.length > MAX_LINE_CHARS || after.length > MAX_LINE_CHARS) {
         return undefined;

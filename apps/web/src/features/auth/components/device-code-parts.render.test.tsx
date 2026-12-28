@@ -1,6 +1,7 @@
 /** The approval page's code field and details, as a screen reader meets them. */
 
-import { fireEvent, render, screen } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
 import { DeviceCodeDetails, DeviceCodeField, DeviceCodeForm } from "./device-code-parts";
@@ -45,48 +46,59 @@ describe("DeviceCodeDetails", () => {
 });
 
 describe("DeviceCodeForm", () => {
-    it("says what is wrong, with an alert, and goes nowhere when the code has no letters or digits", () => {
+    it("says what is wrong, with an alert, and goes nowhere when the code has no letters or digits", async () => {
+        const user = userEvent.setup();
+
         const onCode = vi.fn();
 
         render(<DeviceCodeForm onCode={onCode} />);
-        fireEvent.change(screen.getByLabelText("Code"), { target: { value: " -- " } });
-        fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+        await user.clear(screen.getByLabelText("Code"));
+        await user.type(screen.getByLabelText("Code"), " -- ");
+        await user.click(screen.getByRole("button", { name: "Continue" }));
 
         expect(screen.getByRole("alert").textContent).toContain("letters and digits");
         expect(screen.getByLabelText("Code").matches(":focus")).toBe(true);
         expect(onCode).not.toHaveBeenCalled();
     });
 
-    it("passes the normalised code on and clears the alert once the person types again", () => {
+    it("passes the normalised code on and clears the alert once the person types again", async () => {
+        const user = userEvent.setup();
+
         const onCode = vi.fn();
 
         render(<DeviceCodeForm onCode={onCode} />);
-        fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+        await user.click(screen.getByRole("button", { name: "Continue" }));
         expect(screen.getByRole("alert")).toBeTruthy();
 
-        fireEvent.change(screen.getByLabelText("Code"), { target: { value: "abcd-efgh" } });
+        await user.clear(screen.getByLabelText("Code"));
+        await user.type(screen.getByLabelText("Code"), "abcd-efgh");
         expect(screen.queryByRole("alert")).toBeNull();
 
-        fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+        await user.click(screen.getByRole("button", { name: "Continue" }));
         expect(onCode).toHaveBeenCalledWith("ABCDEFGH");
     });
 
-    it("takes the code out of a pasted approval link instead of cutting it", () => {
+    it("takes the code out of a pasted approval link instead of cutting it", async () => {
+        const user = userEvent.setup();
+
         const onCode = vi.fn();
 
         render(<DeviceCodeForm onCode={onCode} />);
-        fireEvent.change(screen.getByLabelText("Code"), { target: { value: "https://app.neore.test/auth/device?user_code=ABCD-EFGH" } });
-        fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+        await user.clear(screen.getByLabelText("Code"));
+        await user.type(screen.getByLabelText("Code"), "https://app.neore.test/auth/device?user_code=ABCD-EFGH");
+        await user.click(screen.getByRole("button", { name: "Continue" }));
 
         expect(onCode).toHaveBeenCalledWith("ABCDEFGH");
     });
 
-    it("ties the error to the field: the description names it while it shows and drops it when it clears", () => {
+    it("ties the error to the field: the description names it while it shows and drops it when it clears", async () => {
+        const user = userEvent.setup();
+
         render(<DeviceCodeForm onCode={vi.fn()} />);
 
         const field = screen.getByLabelText("Code");
 
-        fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+        await user.click(screen.getByRole("button", { name: "Continue" }));
 
         const alert = screen.getByRole("alert");
         const described = (field.getAttribute("aria-describedby") ?? "").split(" ");
@@ -95,7 +107,8 @@ describe("DeviceCodeForm", () => {
         expect(described).toContain(screen.getByText(HINT).id);
         expect(field.getAttribute("aria-invalid")).toBe("true");
 
-        fireEvent.change(field, { target: { value: "a" } });
+        await user.clear(field);
+        await user.type(field, "a");
 
         expect(field.getAttribute("aria-describedby")).toBe(screen.getByText(HINT).id);
         expect(field.getAttribute("aria-invalid")).toBe("false");
