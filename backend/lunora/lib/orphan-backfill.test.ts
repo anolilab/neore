@@ -461,14 +461,13 @@ describe("the walk over the census", () => {
         expect(info).toHaveBeenCalledWith("An orphan backfill round finished", expect.objectContaining({ notDone: 0, reported: 2, shards: 2 }));
     });
 
-    it("reports a census row that is not a user's shard, so the round still counts it", async () => {
+    it("reports a census row that is not a user's shard as done, so it cannot keep a round from ending clean", async () => {
         const scheduled: Scheduled[] = [];
 
         // Outside any shard, as a `__root__` row would be.
         await run(async (ctx) => await passHandler(withScheduler(ctx, scheduled), { censusRow: "census-root", round: 0, shard: "__root__", stage: "count" }));
 
-        expect(reports().at(-1)).toMatchObject({ censusRow: "census-root", done: false, shard: "__root__" });
-        expect(reports().at(-1)?.["counts"]["notAUserShard"]).toMatchObject({ skipped: 1 });
+        expect(reports().at(-1)).toMatchObject({ censusRow: "census-root", counts: {}, done: true, shard: "__root__" });
     });
 
     it("starts a counting round a day after the last for the first three rounds, and a week after that", async () => {

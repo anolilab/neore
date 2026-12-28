@@ -401,9 +401,9 @@ export const sweepOrphansOfShard = internalMutation
             tally: args.tally ?? {},
         };
 
-        // A census row that is not a user's shard (`__root__`) has nothing to sweep, and says so, so the round still counts it as reported.
+        // A census row that is not a user's shard (`__root__`) has nothing to sweep, ever: it is done, or no deleting round could end with `notDone: 0`.
         if (shard === undefined) {
-            await reportPassEnd({ ...state, first: { notAUserShard: { ...emptyCounts(), skipped: 1 } } }, { done: false });
+            await reportPassEnd(state, { done: true });
 
             return null;
         }
