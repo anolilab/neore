@@ -1,3 +1,4 @@
+import { cutText } from "../../lib/cut-text";
 /**
  * Ends a turn that keeps making the same tool call: one tool with identical arguments and an identical result
  * {@link REPEATED_CALL_LIMIT} times in a row, or two calls alternating A-B-A-B over {@link ALTERNATING_CALL_WINDOW} calls.
@@ -170,7 +171,7 @@ const CONTROL = /\p{Cc}/gu;
 const MARKDOWN = /[\\`*_[\]()<>!#|~]/gu;
 
 export const displayName = (name: string): string => {
-    const bounded = name.length > NAME_MAX ? `${name.slice(0, NAME_MAX)}…` : name;
+    const bounded = name.length > NAME_MAX ? `${cutText(name, NAME_MAX)}…` : name;
 
     return bounded.replaceAll(CONTROL, " ").replaceAll(MARKDOWN, String.raw`\$&`);
 };

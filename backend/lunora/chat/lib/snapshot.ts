@@ -16,6 +16,7 @@ import { MEDIA_GENERATING_MARKERS } from "./media-run-stamp";
 import { appendPart, getToolName, isSafeUrl, isShownMessage, optionalString, publicSpeakerName } from "./public-thread";
 import type { PublicThreadSourceMessage } from "./public-thread";
 import type { SnapshotMessage, SnapshotPart } from "./snapshot-validators";
+import { cutText } from "../../lib/cut-text";
 
 /** The most stored rows of a chat's active path a snapshot reads (a reply that ran tools spans several rows). A longer chat is refused, never cut. */
 export const SNAPSHOT_MAX_ROWS = 300;
@@ -136,7 +137,7 @@ const redactedJson = (value: unknown): string | undefined => {
 
     const text = JSON.stringify(clean(value, 0)) ?? "";
 
-    return isCutByCount || text.length > SNAPSHOT_TOOL_FIELD_CHARS ? `${text.slice(0, SNAPSHOT_TOOL_FIELD_CHARS)}${TRUNCATED}` : text;
+    return isCutByCount || text.length > SNAPSHOT_TOOL_FIELD_CHARS ? `${cutText(text, SNAPSHOT_TOOL_FIELD_CHARS)}${TRUNCATED}` : text;
 };
 
 /** A captured page's text part carries its marker as the UI part's `providerMetadata` (`createUserUIMessage`). */

@@ -1,3 +1,4 @@
+import { cutText } from "../../lib/cut-text";
 /**
  * Composer autocomplete ("ghost text") — the pure part: input bounds, the
  * prompt, and the clean-up of what the model returns. `chat/autocomplete.ts`
@@ -112,7 +113,7 @@ export const cleanCompletion = (draft: string, raw: string): string => {
     completion = completion.trimStart();
 
     if (completion.length > MAX_COMPLETION_CHARS) {
-        const cut = completion.slice(0, MAX_COMPLETION_CHARS);
+        const cut = cutText(completion, MAX_COMPLETION_CHARS);
         const lastSpace = cut.lastIndexOf(" ");
 
         completion = lastSpace > 0 ? cut.slice(0, lastSpace) : cut;

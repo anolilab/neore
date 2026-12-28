@@ -11,6 +11,7 @@ import type { SkillAccessSubject, SkillAccessTarget } from "../../skills/access"
 import { canReadSkill } from "../../skills/access";
 import type { SensitiveTermMask } from "../lib/sensitive-terms";
 import type { GroupChatMode, GroupStep } from "./validators";
+import { cutText } from "../../lib/cut-text";
 
 /** Hard cap on speakers per user turn, whatever the router or the mentions ask for. It bounds the cost of one message. */
 export const MAX_SPEAKERS_PER_TURN = 3;
@@ -498,7 +499,7 @@ const escapeDelimiters = (text: string): string => text.replaceAll("<", String.r
 
 /** Another participant's message, wrapped as data with its author. */
 export const labelOtherSpeaker = (name: string, text: string): string =>
-    `<participant_message from=${escapeDelimiters(JSON.stringify(name))}>\n${escapeDelimiters(text.slice(0, SPEAKER_EXCERPT_CHARS))}\n</participant_message>`;
+    `<participant_message from=${escapeDelimiters(JSON.stringify(name))}>\n${escapeDelimiters(cutText(text, SPEAKER_EXCERPT_CHARS))}\n</participant_message>`;
 
 /** A step of a reply still in flight: it called a tool, or is the tool's answer. */
 const isToolStep = (message: ModelMessage): boolean =>
