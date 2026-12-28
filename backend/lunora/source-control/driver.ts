@@ -7,6 +7,7 @@
  * The caller hands a driver a `HostRequest` bound to the host's origin, so a
  * driver cannot send the token anywhere else.
  */
+import type { ChangedFileReader } from "./file-at-head";
 import type { HostKind } from "./identity";
 import type { IssueReader } from "./issue-reader";
 import type { HostRequest } from "./origin-fetch";
@@ -96,6 +97,8 @@ export interface HostDriver {
     approveRun?: (request: HostRequest, ref: PullRequestRef, runId: string) => Promise<void>;
     /** The `Authorization` header the host's API takes for a token; `Bearer <token>` when left out. */
     readonly authorization?: (token: string) => string;
+    /** Reads one changed file whole. Optional, with `pullRequest.fileText`. */
+    readonly changedFiles?: ChangedFileReader;
     /**
      * Changes labels and reviewers in as few calls as the host takes, then reads them again: what comes back is what the host has. A
      * label the repository does not have is refused where the host would make it up. Optional, with `labels.edit`.

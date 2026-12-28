@@ -31,6 +31,7 @@ const KEYS: Record<HostCapabilityKey, true> = {
     "pullRequest.diff": true,
     "pullRequest.edit": true,
     "pullRequest.files": true,
+    "pullRequest.fileText": true,
     "pullRequest.guide": true,
     "pullRequest.maintainerEdits": true,
     "pullRequest.media": true,

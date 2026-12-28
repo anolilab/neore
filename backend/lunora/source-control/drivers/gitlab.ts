@@ -11,10 +11,11 @@ import z from "zod/v4";
 
 import type { HostCapabilityReport } from "../capabilities";
 import type { HostDriver } from "../driver";
+import type { ChangedFileReader } from "../file-at-head";
 import type { HostRequest } from "../origin-fetch";
 import { HostApiError } from "../origin-fetch";
 import { pathOnServer } from "../repo-address";
-import { discard, parse, readJson } from "../response";
+import { discard, parse, readBytes, readJson } from "../response";
 import type { FileStatus, PullRequestDetail, PullRequestFile, PullRequestRef } from "../types";
 import { cutText } from "../../lib/cut-text";
 import { GITLAB_MAX_REVIEWERS_PER_CALL, gitlabChanges } from "./gitlab-changes";
@@ -101,6 +102,7 @@ export const GITLAB_CAPABILITIES: HostCapabilityReport = {
             diff: NATIVE,
             edit: NATIVE,
             files: NATIVE,
+            fileText: { degradation: "divergent", note: "A file over 600 KB, or not in UTF-8, is not shown.", supported: true },
             guide: NATIVE,
             maintainerEdits: NATIVE,
             media: { degradation: "divergent", note: "Needs GitLab 17.4 or later.", supported: true },
@@ -172,6 +174,11 @@ const FILE_VERSIONS_QUERY = `query ($project: ID!, $paths: [String!]!, $base: St
 
 const blobsSchema = z.object({ nodes: z.array(z.object({ oid: z.string(), path: z.string() })) }).nullable();
 const fileVersionsSchema = z.object({ project: z.object({ repository: z.object({ base: blobsSchema, head: blobsSchema }).nullable() }).nullable() });
+
+const changedPathSchema = z.object({ new_path: z.string() });
+
+/** Before the id of what a deleted file held. */
+const REMOVED = "removed:";
 
 /** An upload's address: under the project's page, by its path or by its number. */
 const UPLOAD = /^(?<path>(?:\/[\w.-]+)*?(?:\/-\/project\/(?<project>\d{1,12}))?)\/uploads\/(?<secret>[\da-f]{32})\/(?<file>(?!.*%2f)[^/]{1,255})$/iu;
@@ -286,6 +293,65 @@ export const createGitlabDriver = (gitlab: GitlabServer): HostDriver => {
         };
     };
 
+    const readFileVersions: NonNullable<HostDriver["readFileVersions"]> = async (request, ref, at, paths) => {
+        const mergeRequest = await host.readMergeRequest(request, ref);
+        const versions = new Map<string, string>();
+
+        for (let from = 0; from < paths.length; from += GITLAB_PAGE_SIZE) {
+            const { project } = await host.askGraphql(
+                request,
+                FILE_VERSIONS_QUERY,
+                { base: at.baseSha, head: at.headSha, paths: paths.slice(from, from + GITLAB_PAGE_SIZE), project: projectPathOf(mergeRequest) },
+                fileVersionsSchema,
+            );
+
+            const before = project?.repository?.base?.nodes ?? [];
+            const after = project?.repository?.head?.nodes ?? [];
+
+            for (const { oid, path } of before) {
+                versions.set(path, `${REMOVED}${oid}`);
+            }
+
+            for (const { oid, path } of after) {
+                versions.set(path, oid);
+            }
+        }
+
+        return versions;
+    };
+
+    const changedFiles: ChangedFileReader = {
+        find: async (request, ref, at, { page, path }) => {
+            const response = await request(`${host.mergeRequestPath(ref)}/diffs`, {
+                query: { page: clampPage(page, MAX_FILE_PAGE), per_page: GITLAB_PAGE_SIZE },
+            });
+            const listed = readable(changedPathSchema, await readList(response));
+
+            if (listed.every((entry) => entry.new_path !== path)) {
+                return undefined;
+            }
+
+            // The list names no content, so the host is asked for the path. A deleted file is named by what it held, a submodule not at all.
+            const versions = await readFileVersions(request, ref, at, [path]);
+            const version = versions.get(path);
+
+            return version === undefined || version.startsWith(REMOVED) ? null : version;
+        },
+        readBlob: async (request, repo, id, maxBytes) => {
+            try {
+                const response = await request(`${host.projectPath(repo)}/repository/blobs/${encodeURIComponent(id)}/raw`);
+
+                return (await readBytes(response, maxBytes)) ?? "too_large";
+            } catch (error) {
+                if (error instanceof HostApiError && error.status === 404) {
+                    return undefined;
+                }
+
+                throw error;
+            }
+        },
+    };
+
     return {
         apiOrigin: host.origin,
         ...gitlabChanges(host, listReviewers),
@@ -294,6 +360,7 @@ export const createGitlabDriver = (gitlab: GitlabServer): HostDriver => {
         ...gitlabInbox(host),
         ...gitlabMerge(host),
         ...reviews,
+        changedFiles,
         checkoutOf: (ref) => {
             return {
                 cli: { name: "glab", repository: host.projectOf(ref.repository), server: host.server },
@@ -387,32 +454,7 @@ export const createGitlabDriver = (gitlab: GitlabServer): HostDriver => {
             return { baseBranch: mergeRequest.target_branch, baseSha: mergeRequest.diff_refs?.start_sha ?? "", headSha: headOf(mergeRequest) };
         },
         // GitLab keeps no viewed marks for its API: its own page has them in the browser alone.
-        readFileVersions: async (request, ref, at, paths) => {
-            const mergeRequest = await host.readMergeRequest(request, ref);
-            const versions = new Map<string, string>();
-
-            for (let from = 0; from < paths.length; from += GITLAB_PAGE_SIZE) {
-                const { project } = await host.askGraphql(
-                    request,
-                    FILE_VERSIONS_QUERY,
-                    { base: at.baseSha, head: at.headSha, paths: paths.slice(from, from + GITLAB_PAGE_SIZE), project: projectPathOf(mergeRequest) },
-                    fileVersionsSchema,
-                );
-
-                const before = project?.repository?.base?.nodes ?? [];
-                const after = project?.repository?.head?.nodes ?? [];
-
-                for (const { oid, path } of before) {
-                    versions.set(path, `removed:${oid}`);
-                }
-
-                for (const { oid, path } of after) {
-                    versions.set(path, oid);
-                }
-            }
-
-            return versions;
-        },
+        readFileVersions,
         readLogin: host.readLogin,
         readUpload: async (request, ref, { url }, options) => {
             const { origin, pathname } = new URL(url);

@@ -59,6 +59,8 @@ export type HostCapabilityGroups = {
         /** Changes the title and description. */
         edit?: Capability;
         files?: Capability;
+        /** Reads the text of one changed file at the head, for the lines around its changes. */
+        fileText?: Capability;
         /** An AI guide that walks the change in reading order. */
         guide?: Capability;
         /** Lets maintainers push to the branch of a pull request from another repository. */
