@@ -18,8 +18,9 @@ import { v } from "lunorash/server";
 
 import { internal } from "../_generated/internal";
 import type { Doc, Id } from "../_generated/dataModel";
-import { internalMutation, type MutationCtx } from "../_generated/server";
+import { internalMutation, internalQuery, type MutationCtx } from "../_generated/server";
 import type { BatchResult } from "../gdpr/batch";
+import { RECORD_PAGE_ROWS } from "../gdpr/records-export";
 import { logger } from "../lib/logger";
 import { MAX_LENGTH } from "../lib/validators";
 import { DELETION_MARKER_TTL_MS } from "../projects/repositories";
@@ -216,4 +217,36 @@ export const sweepUnfinishedProjectNoteErasures = internalMutation
         }
 
         return null;
+    });
+
+/**
+ * One page of what the person set or was given for a project's team notes, for the export's records (`gdpr/records-section.ts`): the
+ * level, the project, the organization and when, with `role` saying whether they are the project's owner (they set it for a member) or the
+ * member it was set for. Never the other person's id: an owner's list does not name the members. A grant of `hidden` that was set for the
+ * person is left out: hiding a project's notes from a member includes hiding that the project has any (the notes' own `hidden` rule), and an
+ * export must not say so.
+ */
+export const collectProjectNoteGrantsForExport = internalQuery
+    .input({ cursor: v.optional(v.union(v.string().max(MAX_LENGTH.cursor), v.null())), userId: v.string().max(MAX_LENGTH.id) })
+    .output(v.object({ cursor: v.union(v.string(), v.null()), rows: v.array(v.any()) }))
+    .query(async ({ args: { cursor, userId }, ctx }) => {
+        const page = await ctx.db.projectNoteGrants.findMany({
+            ...(cursor !== undefined && cursor !== null && { cursor }),
+            limit: RECORD_PAGE_ROWS,
+            where: { OR: [{ ownerId: userId }, { level: { ne: "hidden" }, userId }] },
+        });
+
+        return {
+            cursor: page.isDone ? null : (page.continueCursor ?? null),
+            rows: page.page.map((row) => {
+                return {
+                    id: row._id,
+                    level: row.level,
+                    organizationId: row.organizationId,
+                    projectId: row.projectId,
+                    role: row.ownerId === userId ? "owner" : "member",
+                    updatedAt: row.updatedAt,
+                };
+            }),
+        };
     });
