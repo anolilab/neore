@@ -222,7 +222,7 @@ describe("residual account-deletion steps", () => {
         const anonymised = ledger.filter((row) => row.userId === DELETED_USER_MARKER);
 
         expect(anonymised).toHaveLength(MANY);
-    }, 30_000);
+    });
 
     it("keeps the PostHog outcome in the completed deletion's audit details", async () => {
         await harness.run(async (ctx: any) => {
