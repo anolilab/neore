@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 
 import { codePointBoundary, cutText } from "./cut-text";
 
+const LONE_SURROGATE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/u;
+
 describe("cutText", () => {
     it("keeps text that fits, and cuts plain text at the limit", () => {
         expect(cutText("abc", 3)).toBe("abc");
@@ -18,7 +20,7 @@ describe("cutText", () => {
         const cut = cutText("😀😀😀", 5);
 
         expect(cut).toBe("😀😀");
-        expect(cut.isWellFormed()).toBe(true);
+        expect(cut).not.toMatch(LONE_SURROGATE);
     });
 });
 

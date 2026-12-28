@@ -1,3 +1,5 @@
+import { cutText } from "@neore/ai/utils";
+
 /**
  * A project that tells coding agents to run something by itself (hooks, MCP servers, helper commands, variables, plugins) and that the
  * person has not trusted: the core refuses the start (`device-core/src/project_settings.rs`, where the reasons are), on this computer and
@@ -43,7 +45,7 @@ export interface TrustQuestion {
  * up under somebody's typing trusts nothing.
  */
 export const trustQuestion = (folder: string, files: string, server?: string): TrustQuestion => {
-    const shown = files.length > MAX_FILES_TEXT ? `${files.slice(0, MAX_FILES_TEXT)}…` : files;
+    const shown = files.length > MAX_FILES_TEXT ? `${cutText(files, MAX_FILES_TEXT)}…` : files;
     const where = server === undefined ? folder : `${folder} on ${server}`;
 
     return {

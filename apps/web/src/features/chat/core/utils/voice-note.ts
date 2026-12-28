@@ -1,5 +1,6 @@
 /** What the composer keeps of a voice note, and what a send needs of it. The recording is an attachment like any other; its words travel on it. */
 
+import { cutText } from "@neore/ai/utils";
 import { MAX_VOICE_TRANSCRIPT_CHARS } from "@neore/backend/document-limits";
 import { VOICE_NOTE_SAMPLE_RATE } from "@neore/client-runtime";
 
@@ -32,11 +33,11 @@ interface NoteHolder {
 }
 
 /** The transcript a send carries beside its files (`voiceTranscript` of `/chat/start`), or `undefined` for none. */
-export const voiceTranscriptOf = (attachments: ReadonlyArray<NoteHolder> | undefined): string | undefined =>
-    (attachments ?? [])
-        .flatMap(({ voiceNote }) => voiceNote?.transcript.trim() || [])
-        .join("\n\n")
-        .slice(0, MAX_VOICE_TRANSCRIPT_CHARS) || undefined;
+export const voiceTranscriptOf = (attachments: ReadonlyArray<NoteHolder> | undefined): string | undefined => {
+    const transcript = (attachments ?? []).flatMap(({ voiceNote }) => voiceNote?.transcript.trim() || []).join("\n\n");
+
+    return cutText(transcript, MAX_VOICE_TRANSCRIPT_CHARS) || undefined;
+};
 
 /** Why a draft with a voice note cannot go out as it is, or `undefined`. */
 export const voiceNoteRefusal = (draft: { attachments: ReadonlyArray<NoteHolder>; text: string }, reach: NoteReach): "empty" | "refused" | undefined => {

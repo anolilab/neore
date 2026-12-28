@@ -3,6 +3,8 @@
  * before. Pure, so the bounds are pinned without an agent. Every field is cut to the backend's limits here
  * (`backend/lunora/acp/validators.ts`), since one entry past them would refuse the whole post and end the turn's posting.
  */
+import { cutText } from "@neore/ai/utils";
+
 import { isRecord } from "./child-updates";
 
 export type PlanPriority = "high" | "low" | "medium";
@@ -46,7 +48,7 @@ export const planOf = (update: Record<string, unknown>, scrub: (text: string) =>
 
         // Masked before it is cut, so a value straddling the cut cannot leave its first half readable. The cut counts UTF-16 units,
         // so it can split a character outside the basic plane: its first half is dropped, as the output tail drops its own.
-        const content = scrub(entry.content).slice(0, MAX_PLAN_ENTRY_CHARS).replace(HIGH_SURROGATE_AT_END, "");
+        const content = cutText(scrub(entry.content), MAX_PLAN_ENTRY_CHARS).replace(HIGH_SURROGATE_AT_END, "");
 
         if (content.trim() === "") {
             continue;

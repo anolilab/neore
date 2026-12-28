@@ -6,6 +6,8 @@
  */
 import { randomUUID } from "node:crypto";
 
+import { cutText } from "@neore/ai/utils";
+
 import { shown } from "../shown.js";
 import type { Build } from "./build-copy.js";
 import type { Device, DeviceStep, Picture, Place, ScreenElement, ScreenSize } from "./devices.js";
@@ -106,7 +108,7 @@ const MAX_LABEL = 200;
 const elementWords = ({ kind, label }: ScreenElement): string => {
     const words = shown(label);
 
-    return `the ${kind} “${words.length > MAX_LABEL ? `${words.slice(0, MAX_LABEL)}…` : words || "(no name)"}”`;
+    return `the ${kind} “${words.length > MAX_LABEL ? `${cutText(words, MAX_LABEL)}…` : words || "(no name)"}”`;
 };
 
 const seenKey = (thread: string, { id, name }: Device): string => JSON.stringify([thread, id, name]);

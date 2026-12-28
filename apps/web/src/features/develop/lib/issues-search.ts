@@ -1,3 +1,4 @@
+import { cutText } from "@neore/ai/utils";
 import type { IssueStateFilter } from "@neore/backend/source-control/issue-types";
 import {
     isIssuePerson,
@@ -50,7 +51,7 @@ export const validateIssuesSearch = (search: { [Key in keyof IssuesSearch]?: unk
     const labels = labelsOf(search.labels);
     const number = Number(search.number);
     // A search for a number arrives as one: the router reads `q=123` from the address as JSON.
-    const text = typeof search.q === "string" || typeof search.q === "number" ? String(search.q).trim().slice(0, ISSUE_TEXT_MAX_CHARS) : "";
+    const text = typeof search.q === "string" || typeof search.q === "number" ? cutText(String(search.q).trim(), ISSUE_TEXT_MAX_CHARS) : "";
     const state = ISSUE_STATES.find((candidate) => candidate === search.state);
 
     return {

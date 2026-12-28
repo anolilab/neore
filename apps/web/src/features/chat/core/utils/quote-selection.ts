@@ -1,3 +1,4 @@
+import { cutText } from "@neore/ai/utils";
 /** Formats selected text as a Markdown blockquote that ends with a blank line, ready to append to a draft. */
 export const formatQuote = (text: string): string => {
     const lines = text.trim().replaceAll("\r\n", "\n").split("\n");
@@ -11,5 +12,5 @@ const EXCERPT_CHARS = 120;
 export const quoteExcerpt = (text: string): string => {
     const flat = text.replaceAll(/\s+/gu, " ").trim();
 
-    return flat.length > EXCERPT_CHARS ? `${flat.slice(0, EXCERPT_CHARS)}…` : flat;
+    return flat.length > EXCERPT_CHARS ? `${cutText(flat, EXCERPT_CHARS)}…` : flat;
 };

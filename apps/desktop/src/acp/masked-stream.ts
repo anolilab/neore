@@ -1,4 +1,4 @@
-/** Text that is handed out only once no masked value can still reach into it. */
+import { cutText } from "@neore/ai/utils";
 /** What one child may say in text or reasoning, each. The backend keeps the same cap. */
 export const MAX_CHILD_TEXT = 64_000;
 
@@ -18,7 +18,7 @@ export class MaskedStream {
     /** The newly safe part of the text, or "" when nothing is. `final` releases what was held back. */
     public take(chunk: string, final = false): string {
         if (this.full.length < MAX_CHILD_TEXT) {
-            this.full = (this.full + chunk).slice(0, MAX_CHILD_TEXT);
+            this.full = cutText((this.full + chunk), MAX_CHILD_TEXT);
         }
 
         const { scrub, secretLength } = this.options;

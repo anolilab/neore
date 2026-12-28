@@ -12,10 +12,14 @@ import {
     reviewReason,
     selectableRelatives,
     STATUS_ORDER,
+    TITLE_MAX,
+    titleFromText,
     toTaskPayload,
     validateTaskForm,
 } from "./task-board";
 import { waitParts } from "./wait-after-run";
+
+const LONE_SURROGATE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/u;
 
 const ZONE = "Europe/Berlin";
 
@@ -313,5 +317,14 @@ describe(reviewReason, () => {
         expect(reviewReason([{ status: "failed" }, { status: "error" }])).toBe("not_passed");
         expect(reviewReason([])).toBe("not_passed");
         expect(reviewReason(undefined)).toBe("not_passed");
+    });
+});
+
+describe("titleFromText", () => {
+    it("never ends a title on half an emoji", () => {
+        const title = titleFromText(`${"a".repeat(TITLE_MAX - 1)}😀 and more`);
+
+        expect(title).not.toMatch(LONE_SURROGATE);
+        expect(title.length).toBeLessThanOrEqual(TITLE_MAX);
     });
 });

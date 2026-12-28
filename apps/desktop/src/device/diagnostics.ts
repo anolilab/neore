@@ -5,6 +5,8 @@
  * the sandbox detail) is reduced to a category because no pattern can recognise every secret in ssh's own text.
  * It holds no pairing or host secret, no key material, no token, and no path under the home folder.
  */
+import { cutText } from "@neore/ai/utils";
+
 import type { HostView, SettingsView } from "./types";
 
 export interface DiagnosticsContext {
@@ -65,7 +67,7 @@ export const redact = (value: string, home: string): string => {
 
     result = result.replaceAll(WINDOWS_USER_FOLDER, "~").replaceAll(USER_FOLDER, "~").replaceAll(WHITESPACE, " ").trim();
 
-    return result.length > MAX_TEXT ? `${result.slice(0, MAX_TEXT)}…` : result;
+    return result.length > MAX_TEXT ? `${cutText(result, MAX_TEXT)}…` : result;
 };
 
 const REASON_CATEGORIES: ReadonlyArray<readonly [RegExp, string]> = [
