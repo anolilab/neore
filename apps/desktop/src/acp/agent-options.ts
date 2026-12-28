@@ -9,6 +9,8 @@
  * values are removed there); an id or value the scrub would change is dropped, since it would no longer name the
  * agent's own choice.
  */
+import { cutText } from "@neore/ai/utils";
+
 import type { AgentChoiceList, AgentOption, SessionStatePatch } from "./host-events";
 
 export const MAX_OPTIONS = 20;
@@ -112,7 +114,7 @@ export const idOf = (value: unknown, scrub: Scrub): string | undefined => {
 };
 
 const nameOf = (value: unknown, fallback: string, scrub: Scrub): string => {
-    const name = typeof value === "string" ? scrub(value).slice(0, MAX_NAME_CHARS) : "";
+    const name = typeof value === "string" ? cutText(scrub(value), MAX_NAME_CHARS) : "";
 
     return name === "" ? fallback : name;
 };
@@ -182,7 +184,7 @@ const optionOf = (entry: unknown, scrub: Scrub): AgentOption | undefined => {
         return undefined;
     }
 
-    const category = typeof entry.category === "string" ? scrub(entry.category).slice(0, MAX_CATEGORY_CHARS) : "";
+    const category = typeof entry.category === "string" ? cutText(scrub(entry.category), MAX_CATEGORY_CHARS) : "";
 
     return {
         choices: choicesOf(entry.options, scrub, currentValue),

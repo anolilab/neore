@@ -1,4 +1,5 @@
 import { useLingui } from "@lingui/react/macro";
+import { cutText } from "@neore/ai/utils/cut-text";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
 
@@ -30,7 +31,7 @@ export const useLinkProject = (): ((repo: string) => Promise<void>) => {
     }, []);
 
     return async (repo) => {
-        const shown = repo.slice(0, SHOWN_MAX_CHARS);
+        const shown = cutText(repo, SHOWN_MAX_CHARS);
         const answer = await queryClient
             .fetchQuery(crpc.projects.functions.findRepoProject.queryOptions({ forNewChat: true, url: repo }, { live: false }))
             .then((project) => {

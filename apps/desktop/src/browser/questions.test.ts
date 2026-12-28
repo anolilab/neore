@@ -3,6 +3,8 @@ import { describe, expect, it, vi } from "vitest";
 import type { SiteQuestion } from "./questions";
 import { pageText, Questions, readAnswer, REFUSED } from "./questions";
 
+const LONE_SURROGATE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/u;
+
 const dialog: SiteQuestion = { kind: "dialog", message: "Hi", site: "https://a.example", type: "alert" };
 const media: SiteQuestion = { camera: true, kind: "media", microphone: false, site: "https://a.example" };
 
@@ -100,5 +102,15 @@ describe("a page's own words", () => {
     it("lose what would hide or reorder them", () => {
         expect(pageText("a\u{0}\u{202E}txt.exe\u{2069}\nb")).toBe("atxt.exe\nb");
         expect(pageText("x".repeat(9000))).toHaveLength(2000);
+    });
+});
+
+describe("the text of a page", () => {
+    it("is cut without leaving half an emoji at the limit", () => {
+        // 1,999 letters and an emoji: a plain cut at 2,000 units keeps only its first half.
+        const text = pageText(`${"a".repeat(1999)}😀 and more`);
+
+        expect(text).not.toMatch(LONE_SURROGATE);
+        expect(text.length).toBeLessThanOrEqual(2000);
     });
 });

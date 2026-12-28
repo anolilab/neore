@@ -39,6 +39,7 @@ import type {
     SetSessionModeRequest,
 } from "@agentclientprotocol/sdk";
 import type { ForkSessionRequest } from "@agentclientprotocol/sdk/unstable";
+import { cutText } from "@neore/ai/utils";
 
 import { frameContext } from "./context-frame";
 import type { JsonRpcConnection } from "./jsonrpc";
@@ -188,7 +189,7 @@ export const signInMethods = (authMethods: unknown): SignInMethod[] => {
         const { id } = method;
 
         if (found.length < MAX_SIGN_IN_METHODS && found.every((known) => known.id !== id)) {
-            found.push({ id, kind: "agent", name: method.name.slice(0, MAX_METHOD_NAME) });
+            found.push({ id, kind: "agent", name: cutText(method.name, MAX_METHOD_NAME) });
         }
     }
 
@@ -263,7 +264,7 @@ export const terminalLogins = (authMethods: unknown, taken: ReadonlySet<string> 
             && !taken.has(id)
             && found.every((known) => known.id !== id)
         ) {
-            found.push({ args, env, id, name: method.name.slice(0, MAX_METHOD_NAME) });
+            found.push({ args, env, id, name: cutText(method.name, MAX_METHOD_NAME) });
         }
     }
 

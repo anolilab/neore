@@ -3,6 +3,8 @@
  * output). Pure: each reader returns `undefined` for anything malformed, so a bad update is dropped, never sent.
  * Every text value is scrubbed by the caller's `scrub` (the agent's environment values are removed there).
  */
+import { cutText } from "@neore/ai/utils";
+
 import { fitPrefix } from "./agent-options";
 import { isRecord } from "./child-updates";
 import type { AgentCommand, AgentUsage } from "./host-events";
@@ -28,7 +30,7 @@ const costOf = (value: unknown, scrub: (text: string) => string): AgentUsage["co
         return undefined;
     }
 
-    return { amount: value.amount, currency: currency.slice(0, MAX_CURRENCY_CHARS) };
+    return { amount: value.amount, currency: cutText(currency, MAX_CURRENCY_CHARS) };
 };
 
 /** `usage_update`: `used` and `size` are token counts; `cost` is the session's cumulative cost, when the agent sends one. */
@@ -82,8 +84,8 @@ const commandOf = (value: unknown, scrub: (text: string) => string): AgentComman
 
     // A description or hint too long to read is left out, not scrubbed, and the command itself stays in the menu.
     const hintField = isRecord(value.input) ? value.input.hint : undefined;
-    const description = typeof value.description === "string" && value.description.length <= MAX_RAW_TEXT_CHARS ? scrub(value.description).slice(0, MAX_COMMAND_DESCRIPTION_CHARS) : "";
-    const hint = typeof hintField === "string" && hintField.length <= MAX_RAW_TEXT_CHARS ? scrub(hintField).slice(0, MAX_COMMAND_HINT_CHARS) : "";
+    const description = typeof value.description === "string" && value.description.length <= MAX_RAW_TEXT_CHARS ? cutText(scrub(value.description), MAX_COMMAND_DESCRIPTION_CHARS) : "";
+    const hint = typeof hintField === "string" && hintField.length <= MAX_RAW_TEXT_CHARS ? cutText(scrub(hintField), MAX_COMMAND_HINT_CHARS) : "";
 
     return { description, ...hint !== "" && { hint }, name };
 };

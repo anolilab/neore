@@ -1,3 +1,5 @@
+import { cutText } from "@neore/ai/utils";
+
 /**
  * Pure parts of the ports list: reading `ps`, `lsof` and `ss` output and walking the process tree. Nothing here
  * touches the system, so the rules are tested against a fake process table.
@@ -64,7 +66,7 @@ const ssOwnerPids = (line: string): number[] => {
 const baseName = (command: string): string => {
     const slash = command.lastIndexOf("/");
 
-    return (slash === -1 ? command : command.slice(slash + 1)).slice(0, MAX_NAME_CHARS);
+    return cutText(slash === -1 ? command : command.slice(slash + 1), MAX_NAME_CHARS);
 };
 
 /** One `ps` line: pid, ppid, state, the start time (five words), then the command. Anything else is not a process. */
