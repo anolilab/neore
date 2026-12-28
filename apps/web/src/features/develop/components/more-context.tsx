@@ -8,8 +8,9 @@ import DiffLineContent from "@neore/ui/components/diff-line-content";
 import useDiffHighlight from "@neore/ui/hooks/use-diff-highlight";
 import cn from "@neore/ui/utils/cn";
 import type { DiffLineTokens } from "@neore/ui/utils/diff-highlight";
+import type { Icon } from "@phosphor-icons/react";
 import { ArrowDownIcon, ArrowsVerticalIcon, ArrowUpIcon } from "@phosphor-icons/react";
-import type { RefObject } from "react";
+import type { ReactNode, RefObject } from "react";
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 
@@ -306,8 +307,8 @@ export const GapRow = ({
     // A page that is being read again keeps its buttons, and the focus on one of them; a press waits.
     const isOff = isReading || !isReadable;
     const isShort = hidden !== null && hidden <= STEP;
-    const all = Math.min(hidden ?? BIG_STEP, BIG_STEP);
-    const button = (end: keyof ShownLines, amount: number, children: React.ReactNode) => (
+    const down = (count: number): string => t`${count} lines down`;
+    const button = (end: keyof ShownLines, amount: number, ButtonIcon: Icon, label: ReactNode) => (
         <Button
             aria-disabled={isOff || undefined}
             className="aria-disabled:opacity-60 any-pointer-coarse:min-h-11"
@@ -318,9 +319,11 @@ export const GapRow = ({
             type="button"
             variant="ghost"
         >
-            {children}
+            <ButtonIcon aria-hidden />
+            {label}
         </Button>
     );
+    const wide = isStart ? "bottom" : "top";
 
     return (
         <div
@@ -330,48 +333,15 @@ export const GapRow = ({
             role="group"
             tabIndex={-1}
         >
-            {!isOver && isShort && (
-                <>
-                    {button(
-                        isStart ? "bottom" : "top",
-                        hidden,
-                        <>
-                            <ArrowsVerticalIcon aria-hidden />
-                            <Plural one="Show # more line" other="Show # more lines" value={hidden} />
-                        </>,
-                    )}
-                </>
-            )}
+            {!isOver && isShort && button(wide, hidden, ArrowsVerticalIcon, <Plural one="Show # more line" other="Show # more lines" value={hidden} />)}
             {!isOver && !isShort && (
                 <>
-                    {!isStart &&
-                        button(
-                            "top",
-                            STEP,
-                            <>
-                                <ArrowDownIcon aria-hidden />
-                                {t`${STEP} lines down`}
-                            </>,
-                        )}
-                    {gap.hunk !== null &&
-                        button(
-                            "bottom",
-                            STEP,
-                            <>
-                                <ArrowUpIcon aria-hidden />
-                                {t`${STEP} lines up`}
-                            </>,
-                        )}
-                    {button(
-                        isStart ? "bottom" : "top",
-                        all,
-                        <>
-                            <ArrowsVerticalIcon aria-hidden />
-                            {hidden === null && t`To the end of the file`}
-                            {hidden !== null && hidden > BIG_STEP && t`${BIG_STEP} of ${hidden} lines`}
-                            {hidden !== null && hidden <= BIG_STEP && t`All ${hidden} lines`}
-                        </>,
-                    )}
+                    {!isStart && button("top", STEP, ArrowDownIcon, down(STEP))}
+                    {gap.hunk !== null && button("bottom", STEP, ArrowUpIcon, t`${STEP} lines up`)}
+                    {/* The end of the file may come sooner: how long it is shows once it is read. */}
+                    {hidden === null && button(wide, BIG_STEP, ArrowsVerticalIcon, down(BIG_STEP))}
+                    {hidden !== null &&
+                        button(wide, BIG_STEP, ArrowsVerticalIcon, hidden > BIG_STEP ? t`${BIG_STEP} of ${hidden} lines` : t`All ${hidden} lines`)}
                 </>
             )}
             <p className="px-1" role="status">

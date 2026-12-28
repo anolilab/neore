@@ -165,7 +165,7 @@ describe("the lines around a change", () => {
             gap(BELOW)
                 .getAllByRole("button")
                 .map((button) => button.textContent),
-        ).toEqual(["20 lines down", "To the end of the file"]);
+        ).toEqual(["20 lines down", "1000 lines down"]);
         expect(getText).not.toHaveBeenCalled();
     });
 

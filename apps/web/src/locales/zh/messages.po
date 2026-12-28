@@ -2401,8 +2401,8 @@ msgid "{stateLabel} Stop hands-free voice mode"
 msgstr "{stateLabel} 停止免提语音模式"
 
 #: src/features/develop/components/more-context.tsx
-msgid "{STEP} lines down"
-msgstr "向下 {STEP} 行"
+msgid "{count} lines down"
+msgstr "向下 {count} 行"
 
 #: src/features/develop/components/more-context.tsx
 msgid "{STEP} lines up"
@@ -48265,10 +48265,6 @@ msgstr "待审核"
 #: src/features/devices/components/agent-sign-in.tsx
 msgid "To sign in to the coding agents on {0} from here, turn on \"Let my other devices sign in coding agents on this computer\" in the Neore app on that computer."
 msgstr "要从这里登录 {0} 上的编程智能体，请在那台电脑的 Neore 应用中开启“允许我的其他设备登录这台电脑上的编程智能体”。"
-
-#: src/features/develop/components/more-context.tsx
-msgid "To the end of the file"
-msgstr "直到文件末尾"
 
 #: src/features/marketing/landing-chat/memory-answer.tsx
 msgid "today"

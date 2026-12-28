@@ -2401,8 +2401,8 @@ msgid "{stateLabel} Stop hands-free voice mode"
 msgstr "{stateLabel} Freihand-Sprachmodus beenden"
 
 #: src/features/develop/components/more-context.tsx
-msgid "{STEP} lines down"
-msgstr "{STEP} Zeilen nach unten"
+msgid "{count} lines down"
+msgstr "{count} Zeilen nach unten"
 
 #: src/features/develop/components/more-context.tsx
 msgid "{STEP} lines up"
@@ -48265,10 +48265,6 @@ msgstr "Zu prüfen"
 #: src/features/devices/components/agent-sign-in.tsx
 msgid "To sign in to the coding agents on {0} from here, turn on \"Let my other devices sign in coding agents on this computer\" in the Neore app on that computer."
 msgstr "Um dich von hier aus bei den Coding-Agents auf {0} anzumelden, schalte in der Neore-App auf diesem Computer \"Meine anderen Geräte dürfen Coding-Agents auf diesem Computer anmelden\" ein."
-
-#: src/features/develop/components/more-context.tsx
-msgid "To the end of the file"
-msgstr "Bis zum Ende der Datei"
 
 #: src/features/marketing/landing-chat/memory-answer.tsx
 msgid "today"
