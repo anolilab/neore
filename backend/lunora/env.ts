@@ -120,6 +120,12 @@ export const TEAM_PLAN_LIMITS = read("TEAM_PLAN_LIMITS") === "true" || read("TEA
  */
 export const orphanTeamsSweepDeletes = (): boolean => read("ORPHAN_TEAMS_SWEEP_DELETE") === "true" || read("ORPHAN_TEAMS_SWEEP_DELETE") === "1";
 
+/**
+ * `"true"` or `"1"` lets the backfill of rows that outlived their parent on a user's shard delete (`lib/orphan-backfill.ts`); anything else, including
+ * unset, only counts. Read when a page runs (`docs/agents/orphan-sweeps.md`).
+ */
+export const orphanRowsSweepDeletes = (): boolean => read("ORPHAN_ROWS_SWEEP_DELETE") === "true" || read("ORPHAN_ROWS_SWEEP_DELETE") === "1";
+
 export const JWKS = read("JWKS");
 
 export const E2B_API_KEY = read("E2B_API_KEY");
