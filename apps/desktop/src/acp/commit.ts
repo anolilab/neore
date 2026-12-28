@@ -104,8 +104,9 @@ const ORIGIN_HEADS_PREFIX = "refs/remotes/origin/";
 const HEADS_PREFIX = "refs/heads/";
 const TRAILING_DOT_GIT = /\.git$/u;
 const TRAILING_NEWLINE = /\n$/u;
-/** How long a stopped git step waits for what git started (`GitOptions.stopsWhole`). */
-const STOP_WAIT_MS = 10_000;
+
+/** How long a stopped git step waits for git and what it started (`GitOptions.stopsWhole`), before it ends git by force. */
+export const STOP_WAIT_MS = 10_000;
 /** The longest branch name, in bytes: the signed detail (branch, commit id, address) must fit `acp_commit.rs#DETAIL_MAX`. */
 const BRANCH_MAX_BYTES = 200;
 
@@ -345,6 +346,8 @@ export const runGitCommand: Git = async (args, { bytes = false, cwd, env, input,
                 child.kill("SIGTERM");
 
                 const late = setTimeout(() => {
+                    // One that does not listen to SIGTERM would keep this step waiting for good.
+                    child.kill("SIGKILL");
                     child.stdout?.destroy();
                     child.stderr?.destroy();
                 }, STOP_WAIT_MS);
