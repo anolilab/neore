@@ -26,7 +26,7 @@ describe("github", () => {
             return routes[url.pathname]?.() ?? Response.json({ message: "Not Found" }, { status: 404 });
         };
 
-        return { request: createBoundRequester({ origin: "https://api.github.com", token: "t", via }), sent };
+        return { request: createBoundRequester({ headers: githubDriver.headers, origin: "https://api.github.com", token: "t", via }), sent };
     };
     const listed = () =>
         Response.json([

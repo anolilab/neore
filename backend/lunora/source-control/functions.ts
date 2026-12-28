@@ -362,12 +362,14 @@ export const getPullRequestFileText = authAction
     })
     .output(
         v.union(
-            v.object({ status: v.literal("ok"), text: v.string() }),
+            // The account the read was made under, so a page can tell it is not another account's.
+            v.object({ readAs: v.string(), status: v.literal("ok"), text: v.string() }),
             v.object({
+                readAs: v.string(),
                 reason: v.union(v.literal("moved"), v.literal("not_a_file"), v.literal("not_changed"), v.literal("not_text"), v.literal("too_large")),
                 status: v.literal("refused"),
             }),
-            vFailed,
+            vReadFailed,
         ),
     )
     .action(async ({ args, ctx }) => {
@@ -384,7 +386,7 @@ export const getPullRequestFileText = authAction
         if (outcome.status !== "ok") {
             ctx.log.event("source_control.get_file_text", { status: outcome.status });
 
-            return outcome;
+            return { ...outcome, readAs: ctx.user.userId };
         }
 
         const { file } = outcome;
@@ -392,7 +394,7 @@ export const getPullRequestFileText = authAction
 
         ctx.log.event("source_control.get_file_text", { ...("reason" in file && { reason: file.reason }), status: answer.status });
 
-        return answer;
+        return { ...answer, readAs: ctx.user.userId };
     });
 
 export const getPullRequestChecks = authAction

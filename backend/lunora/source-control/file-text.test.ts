@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import schema from "../schema";
 import type { HostDriver } from "./driver";
 import { githubDriver } from "./drivers/github";
+import type { BlobRead } from "./file-at-head";
 import { getPullRequestFileText } from "./functions";
 import { HostApiError } from "./origin-fetch";
 
@@ -68,7 +69,7 @@ afterEach(() => {
 const readComparison = async () => {
     return { baseBranch: "main", baseSha: "b".repeat(40), headSha: HEAD };
 };
-const blob = async () => new TextEncoder().encode(SECRET_TEXT);
+const blob = async (): Promise<BlobRead> => new TextEncoder().encode(SECRET_TEXT);
 const holding = (id: string | null | undefined, readBlob = blob): Partial<HostDriver> => {
     return { changedFiles: { find: async () => id, readBlob }, readComparison };
 };
@@ -83,28 +84,37 @@ const call = async (driver: Partial<HostDriver>, { headSha = HEAD, isSignedIn = 
 
 describe("getPullRequestFileText", () => {
     it("answers with the text, and logs none of it", async () => {
-        const lines: unknown[] = [];
+        // The harness hands every function the same logger.
+        const { event } = await harness.run(async (ctx: any) => {
+            return { event: vi.spyOn(ctx.log, "event") };
+        });
 
-        for (const level of ["debug", "error", "info", "log", "warn"] as const) {
-            vi.spyOn(console, level).mockImplementation((...line: unknown[]) => {
-                lines.push(...line);
-            });
-        }
-
-        await expect(call(holding("blob-1"))).resolves.toEqual({ status: "ok", text: SECRET_TEXT });
-        expect(JSON.stringify(lines)).not.toContain("secret");
-        expect(JSON.stringify(lines)).not.toContain("src/a.ts");
+        await expect(call(holding("blob-1"))).resolves.toEqual({ readAs: "user-a", status: "ok", text: SECRET_TEXT });
+        expect(event.mock.calls).toEqual([["source_control.get_file_text", { status: "ok" }]]);
     });
 
     it.each([
         ["a path the pull request does not change", undefined, "not_changed"],
         ["a deleted file", null, "not_a_file"],
     ])("refuses %s", async (_name, id, reason) => {
-        await expect(call(holding(id))).resolves.toEqual({ reason, status: "refused" });
+        await expect(call(holding(id))).resolves.toEqual({ readAs: "user-a", reason, status: "refused" });
+    });
+
+    it.each([
+        ["a file past the cap", "too_large" as const, "too_large"],
+        ["a binary file", new Uint8Array([0]), "not_text"],
+    ])("refuses %s", async (_name, content, reason) => {
+        await expect(call(holding("blob-1", async () => content))).resolves.toEqual({ readAs: "user-a", reason, status: "refused" });
+    });
+
+    it("says that no account is connected", async () => {
+        readToken.mockResolvedValueOnce({ problem: "not_connected" });
+
+        await expect(call(holding("blob-1"))).resolves.toEqual({ readAs: "user-a", status: "not_connected" });
     });
 
     it("refuses a commit that is not the head", async () => {
-        await expect(call(holding("blob-1"), { headSha: "c".repeat(40) })).resolves.toEqual({ reason: "moved", status: "refused" });
+        await expect(call(holding("blob-1"), { headSha: "c".repeat(40) })).resolves.toEqual({ readAs: "user-a", reason: "moved", status: "refused" });
     });
 
     it.each([
@@ -120,7 +130,7 @@ describe("getPullRequestFileText", () => {
                     throw error;
                 }),
             ),
-        ).resolves.toEqual({ status });
+        ).resolves.toEqual({ readAs: "user-a", status });
     });
 
     it("reads no token for a host that does not offer it", async () => {

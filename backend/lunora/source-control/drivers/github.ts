@@ -133,7 +133,7 @@ export const GITHUB_CAPABILITIES: HostCapabilityReport = {
             diff: NATIVE,
             edit: NATIVE,
             files: NATIVE,
-            fileText: { degradation: "divergent", note: "A file over 1 MB, or not in UTF-8, is not shown.", supported: true },
+            fileText: { degradation: "divergent", note: "A file over 600 KB, or not in UTF-8, is not shown.", supported: true },
             guide: NATIVE,
             maintainerEdits: NATIVE,
             media: NATIVE,

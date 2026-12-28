@@ -8,8 +8,8 @@
 import type { HostRequest } from "./origin-fetch";
 import type { PullComparison, PullRequestRef } from "./types";
 
-/** A larger file is not read: ours, below what any of the hosts sends. */
-export const FILE_MAX_BYTES = 1_000_000;
+/** A larger file is not read: ours, as much as a page of patches may hold (`PAGE_PATCH_BUDGET_CHARS`). */
+export const FILE_MAX_BYTES = 600_000;
 
 /** The bytes of a blob; `undefined` for an id that is no file's content there, as a submodule's commit is. */
 export type BlobRead = Uint8Array | "too_large" | undefined;
