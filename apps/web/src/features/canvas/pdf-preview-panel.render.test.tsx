@@ -4,7 +4,8 @@
  * A download belongs to the document it started for. Switching to another document while it is still fetching must not save
  * the one the reader left, and a download after the switch fetches the document on screen.
  */
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterAll, afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 import type { PdfPreviewFile } from "@/features/chat/core/stores/chat-ui-store";
@@ -72,8 +73,11 @@ Object.defineProperty(URL, "createObjectURL", { configurable: true, value: creat
 
 const panelFor = (file: PdfPreviewFile) => <PdfPreviewPanel file={file} />;
 
-const clickDownload = () => {
-    fireEvent.click(screen.getByRole("button", { name: "Download PDF" }));
+const clickDownload = async () => {
+    // Some tests run on fake timers, which user-event has to be told to advance.
+    const user = userEvent.setup(vi.isFakeTimers() ? { advanceTimers: vi.advanceTimersByTime } : {});
+
+    await user.click(screen.getByRole("button", { name: "Download PDF" }));
 };
 
 // The file name of each link the panel clicked to save.
@@ -118,11 +122,11 @@ describe("the side panel's download after a document switch", () => {
     });
 
     it("saves nothing from a download that was still fetching when the document changed", async () => {
-        vi.useFakeTimers();
+        vi.useFakeTimers({ shouldAdvanceTime: true });
 
         const { rerender } = render(panelFor(DOCUMENT_A));
 
-        clickDownload();
+        await clickDownload();
 
         expect(fetchSpy).toHaveBeenCalledWith(DOCUMENT_A.url, expect.objectContaining({ signal: expect.any(AbortSignal) }));
 
@@ -200,12 +204,12 @@ describe("the side panel's opener and links", () => {
         expect(screen.getByRole("link", { name: "Open PDF in a new tab to print" }).getAttribute("href")).toBe(resigned);
     });
 
-    it("downloads from the file's newest signed URL, not the one the panel opened with", () => {
+    it("downloads from the file's newest signed URL, not the one the panel opened with", async () => {
         const resigned = "https://api.example/files/a.pdf?sig=renewed";
 
         render(panelFor(DOCUMENT_A));
         rememberPdfUrl(resigned);
-        clickDownload();
+        await clickDownload();
 
         expect(fetchSpy).toHaveBeenCalledWith(resigned, expect.anything());
     });
@@ -226,7 +230,7 @@ describe("the side panel's failures", () => {
     });
 
     it("reports a download that stops arriving, rather than leaving it pending", async () => {
-        vi.useFakeTimers();
+        vi.useFakeTimers({ shouldAdvanceTime: true });
         // A request that never answers, and fails only when it is aborted, as a real fetch does.
         vi.stubGlobal(
             "fetch",
@@ -236,7 +240,7 @@ describe("the side panel's failures", () => {
                 }),
         );
         render(panelFor(DOCUMENT_A));
-        clickDownload();
+        await clickDownload();
 
         await act(async () => {
             vi.advanceTimersByTime(30_000);
@@ -264,7 +268,7 @@ describe("the side panel's failures", () => {
         standInObjectUrls();
         vi.stubGlobal("fetch", async () => new Response(oversized, { status: 200 }));
         render(panelFor(DOCUMENT_A));
-        clickDownload();
+        await clickDownload();
 
         const alert = await screen.findByRole("alert");
 
@@ -279,14 +283,14 @@ describe("the side panel's failures", () => {
         vi.stubGlobal("fetch", async () => new Response("pdf", { status: 200 }));
         const { unmount } = render(panelFor(DOCUMENT_A));
 
-        clickDownload();
+        await clickDownload();
         await waitFor(() => {
             expect(createObjectUrl).toHaveBeenCalledTimes(1);
         });
         // The panel is closed and opened again before the next download.
         unmount();
         render(panelFor(DOCUMENT_A));
-        clickDownload();
+        await clickDownload();
         await waitFor(() => {
             expect(createObjectUrl).toHaveBeenCalledTimes(2);
         });

@@ -4,7 +4,8 @@
  * for the network to come back. Both follow the active organization, so a switch loads them again for the new one.
  */
 import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -229,6 +230,8 @@ describe("SlashCommandPopup prompts and skills", () => {
     });
 
     it("lists the skills a $ names by prefix, and puts a pick from mid-draft at the start, where a skill runs", async () => {
+        const user = userEvent.setup();
+
         expect.hasAssertions();
 
         const client = new QueryClient();
@@ -237,7 +240,7 @@ describe("SlashCommandPopup prompts and skills", () => {
         const midDraft: SlashCommandMatch = { command: "skill", from: 12, query: "co", startOffset: 11, text: "$co", to: 15, trigger: "$", wholeDraft: false };
         const view = render(popup(client, midDraft, true, edits));
 
-        fireEvent.click(await screen.findByText("Code review"));
+        await user.click(await screen.findByText("Code review"));
 
         expect(edits.onReplace).toHaveBeenCalledWith(12, 15, "");
         expect(edits.onPrepend).toHaveBeenCalledWith("/review ");
