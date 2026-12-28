@@ -15,6 +15,7 @@ export * from "./context-reset";
 export * from "./device-relay";
 export * from "./device-start";
 export * from "./diff-comments";
+export * from "./diff-gaps";
 export * from "./diff-rows";
 export * from "./host-commit";
 export * from "./host-send";

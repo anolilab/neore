@@ -33,6 +33,7 @@ import { memo, use, useCallback, useEffect, useId, useLayoutEffect, useMemo, use
 import { diffLineUrl } from "../lib/deep-links";
 import { useDiffViewStore } from "../lib/diff-view-store";
 import type { PullRequestAddress } from "../lib/use-develop";
+import type { FileTextReader } from "../lib/use-file-text";
 import { useHunkRow } from "../lib/use-hunk-row";
 import { useDiffFileLink } from "../lib/use-path-anchor";
 import { useDraftMutations } from "../lib/use-review";
@@ -41,6 +42,7 @@ import { CommentLines, useCommentLabel, useCommentRange } from "./comment-range"
 import { CopyLinkStatus, DiffLineLink, useCoarsePointer, useCopyLink, useLineCopyLabel, useRowReveal, useRowStop } from "./copy-link-button";
 import DraftCommentCard from "./draft-comment-card";
 import { draftEditKey } from "./draft-edits";
+import { FileLineRow, GapRow, ShownStatus, useMoreContext } from "./more-context";
 import NewCommentCard, { useNewCommentPlace } from "./new-comment-card";
 import type { NewCommentPlace, NewCommentStore } from "./new-comment-session";
 import { createNewCommentStore, NewCommentsContext } from "./new-comment-session";
@@ -434,6 +436,8 @@ const ReviewDiff = ({
     capabilities,
     draftCommitId,
     draftComments,
+    filesPage = 1,
+    fileText,
     headSha,
     hostLabel,
     isSideBySide = false,
@@ -460,6 +464,10 @@ const ReviewDiff = ({
     draftComments: DraftCommentEntry[];
     /** The commit the draft holds its comments at: a pending comment is edited against it. */
     draftCommitId: string;
+    /** The page of the file list the file is on. */
+    filesPage?: number;
+    /** Reads the file, for the lines around its changes. */
+    fileText?: FileTextReader;
     /** The pull request's current head: a line links to the host's page only while this patch is that head's. */
     headSha: string;
     hostLabel: string;
@@ -497,7 +505,7 @@ const ReviewDiff = ({
     const [openRefused, setOpenRefused] = useState(false);
     const lines = useMemo(() => numberDiffLines(patch), [patch]);
     const pairs = useMemo(() => pairDiffLines(lines), [lines]);
-    const rows = useMemo(() => diffRows(lines, isSideBySide ? pairs : undefined), [isSideBySide, lines, pairs]);
+    const patchRows = useMemo(() => diffRows(lines, isSideBySide ? pairs : undefined), [isSideBySide, lines, pairs]);
     const changed = useMemo(() => changedWordsOfLines(lines, pairs), [lines, pairs]);
     const tokens = useDiffHighlight(patch, path);
     const fileLink = useDiffFileLink(
@@ -648,6 +656,28 @@ const ReviewDiff = ({
         };
     };
     const earlierLabelId = useId();
+    const root = useRef<HTMLDivElement>(null);
+    // A backend from before it names no such capability, and nothing is offered.
+    const reader = isHostCapabilityAvailable(capabilities, "pullRequest.fileText") ? fileText : undefined;
+    const isCurrent = !stale && patchSha === headSha;
+    const more = useMoreContext({
+        address,
+        comparison: `${patchSha}\u{0}${patchBase}\u{0}${patchBaseSha ?? ""}`,
+        diff: root,
+        headSha: patchSha,
+        isReadable: isCurrent,
+        lines,
+        onFocusLost: onLinkFocusLost,
+        page: filesPage,
+        path,
+        reader,
+        rows: patchRows,
+    });
+    // Of the rows that are no line of the patch, only the file's lines are many.
+    const rowKinds = useMemo(() => more.rows.map(({ kind }) => (kind === "file" || kind === "gap" ? kind : "patch")), [more.rows]);
+    const widthLines = useMemo(() => [...lines, ...more.rows.flatMap((row) => (row.kind === "file" ? [row.line] : []))], [lines, more.rows]);
+    // As wide as the controls before a line's text.
+    const gutter = canComment ? "w-12 any-pointer-coarse:w-22" : "w-12 any-pointer-coarse:w-17";
 
     const draftCard = (comment: DraftCommentEntry) => (
         <DraftComment address={address} comment={comment} commitId={draftCommitId} hostLabel={hostLabel} key={comment.id} locked={locked} />
@@ -724,8 +754,10 @@ const ReviewDiff = ({
                     takeCopySide(event);
                 }
             }}
+            ref={root}
             role="presentation"
         >
+            {reader !== undefined && <ShownStatus said={more.said} />}
             {canRange && (
                 // repo-rule-disable-next-line live-region-mounted-with-its-message -- it is there with the diff, before any line is refused
                 <p className="sr-only" role="status">
@@ -740,21 +772,40 @@ const ReviewDiff = ({
             )}
             {/* As wide as the longest line, so a tint does not end where the panel does. */}
             <div className="w-max min-w-full group-data-wrap/diff:w-auto">
-                <DiffBlocks className="block" gutter={3.5} lines={lines} total={lines.length}>
+                <DiffBlocks className="block" gutter={3.5} lines={widthLines} rowKinds={rowKinds} total={lines.length}>
                     {drawRows({
                         as: "div",
                         copy: (index) => (
                             <SplitCopy
                                 as="div"
                                 className={markOf(isMarked(index, "old", lines[index] as NumberedDiffLine))}
-                                gutter={canComment ? "w-12 any-pointer-coarse:w-22" : "w-12 any-pointer-coarse:w-17"}
+                                gutter={gutter}
                                 index={index}
                                 text={lines[index]?.text}
                                 tokens={tokens[index]}
                             />
                         ),
+                        fileLine: (line, side) => (
+                            <FileLineRow gutter={gutter} key={`file:${String(line.new)}`} line={line} side={side} tokens={more.tokens.get(line.new)} />
+                        ),
+                        gap: ({ gap, hidden }) => (
+                            <GapRow
+                                gap={gap}
+                                hidden={hidden}
+                                hostLabel={hostLabel}
+                                isOver={more.isOver}
+                                isReadable={isCurrent}
+                                isReading={more.readingAt !== null}
+                                isReadingHere={more.readingAt?.at === gap.hunk}
+                                key={`gap:${String(gap.hunk)}`}
+                                onRefresh={more.onRefresh}
+                                onShow={more.onShow}
+                                problem={more.problem?.at === gap.hunk ? more.problem.problem : undefined}
+                            />
+                        ),
+                        isSideBySide,
                         line: drawLine,
-                        rows,
+                        rows: more.rows,
                     })}
                 </DiffBlocks>
             </div>

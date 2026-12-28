@@ -50,3 +50,64 @@ describe("DiffBlocks", () => {
         expect(last?.style.getPropertyValue("--diff-width")).toBe("calc(17ch + 1.5rem)");
     });
 });
+
+describe("DiffBlocks with rows put in between", () => {
+    type Kind = "file" | "gap" | "patch";
+
+    /** 600 lines of a diff, with `put` before its line 250. */
+    const drawWith = (put: Kind[], total = 600): HTMLElement => {
+        const diff = document.createElement("div");
+        const own = numbered(total);
+        const kinds: Kind[] = [...own.slice(0, 250).map(() => "patch" as const), ...put, ...own.slice(250).map(() => "patch" as const)];
+        const texts = [...own.slice(0, 250), ...put.map((kind, index) => `${kind} ${String(index)}`), ...own.slice(250)];
+
+        diff.innerHTML = renderToStaticMarkup(
+            <DiffBlocks
+                className="block"
+                gutter={1.5}
+                lines={own.map((text) => {
+                    return { text };
+                })}
+                rowKinds={kinds}
+                total={total}
+            >
+                {texts.map((text) => (
+                    <p key={text}>{text}</p>
+                ))}
+            </DiffBlocks>,
+        );
+
+        return diff;
+    };
+    const ownLines = (block: Element): string[] =>
+        [...block.querySelectorAll("p")].map((row) => row.textContent ?? "").filter((text) => text.startsWith("line "));
+
+    it("moves no line of the diff to another block, however many come in", () => {
+        const before = [...drawWith([]).children].map((block) => ownLines(block));
+
+        for (const count of [1, 60, 5000]) {
+            const blocks = [...drawWith(["gap", ...Array.from({ length: count }, () => "file" as const)]).children];
+
+            expect(blocks.map((block) => ownLines(block))).toEqual(before);
+        }
+    });
+
+    it("cuts thousands of put-in lines into blocks of their own, and leaves the row between them alone", () => {
+        const put: Kind[] = [...Array.from({ length: 250 }, () => "file" as const), "gap", "file"];
+        const block = [...drawWith(put).children].find((row) => ownLines(row).includes("line 250")) as HTMLElement;
+
+        expect([...block.querySelectorAll(".diff-block")].map((run) => run.children.length)).toEqual([100, 100, 50]);
+        expect([...block.children].filter((row) => row.tagName === "P").map((row) => row.textContent)).toContain("gap 250");
+        expect(block.style.getPropertyValue("--diff-lines")).toBe("352");
+    });
+
+    it("cuts them in a small diff too, whose own lines stay as they are", () => {
+        const diff = drawWith(
+            Array.from({ length: 1000 }, () => "file" as const),
+            300,
+        );
+
+        expect(diff.querySelectorAll(":scope > .diff-block")).toHaveLength(10);
+        expect(diff.querySelectorAll(":scope > p")).toHaveLength(300);
+    });
+});

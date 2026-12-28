@@ -44,6 +44,12 @@ vi.mock("@lingui/core/macro", () => {
     return { plural: String };
 });
 
+vi.mock("../lib/use-file-text", () => {
+    const reader = { read: vi.fn(), refresh: vi.fn(), userId: "user-a" };
+
+    return { useFileText: () => reader };
+});
+
 vi.mock("../lib/use-develop", () => {
     return { useDevelopUser: () => "user", usePullRequestFiles: () => review.files.current };
 });
