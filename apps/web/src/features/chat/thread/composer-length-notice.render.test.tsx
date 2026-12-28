@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 
 import { MAX_PROMPT_CHARS } from "@neore/ai/constants";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
 import ComposerInputArea from "./composer-input-area";
@@ -35,14 +36,16 @@ describe("ComposerLengthNotice", () => {
         expect(screen.queryByRole("alert")).toBeNull();
     });
 
-    it("names the cap and offers the file once over it", () => {
+    it("names the cap and offers the file once over it", async () => {
+        const user = userEvent.setup();
+
         const onAttachAsFile = vi.fn();
 
         render(<ComposerLengthNotice chars={MAX_PROMPT_CHARS + 1} onAttachAsFile={onAttachAsFile} />);
 
         expect(screen.getByRole("alert").textContent).toContain("100,000");
 
-        fireEvent.click(screen.getByRole("button", { name: "Attach as file" }));
+        await user.click(screen.getByRole("button", { name: "Attach as file" }));
 
         expect(onAttachAsFile).toHaveBeenCalledTimes(1);
     });

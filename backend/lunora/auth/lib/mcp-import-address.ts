@@ -5,6 +5,7 @@
  * again here, over the raw string and in the same order: a possible key anywhere in the address, a private or non-`https`
  * address, a name that could pass for a reserved one. Nothing in an address is expanded or resolved.
  */
+import { cutText } from "../../lib/cut-text";
 import { hostSpelling } from "../../lib/url-host";
 
 /** Longest server name kept, in characters. */
@@ -44,7 +45,7 @@ export const cleanImportName = (raw: string): string => [...raw.replaceAll(HIDDE
  * (`mcpRuntimeToolName`), then lowercased and cut, which is stricter than the run so two names that differ only in case or
  * punctuation cannot both be saved.
  */
-export const importNameKey = (name: string): string => name.replaceAll(NOT_NAME_CHARACTER, "_").toLowerCase().slice(0, MAX_IMPORT_NAME_CHARS);
+export const importNameKey = (name: string): string => cutText(name.replaceAll(NOT_NAME_CHARACTER, "_").toLowerCase(), MAX_IMPORT_NAME_CHARS);
 
 const PROTOTYPE_PROPERTIES = new Set([
     "__proto__",

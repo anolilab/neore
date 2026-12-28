@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 
 /** A follow-up suggestion the model wrote goes into the composer marked: sent, it is not the person's own words. */
-import { fireEvent, render, screen } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { useChatUIStore } from "@/features/chat/core/stores/chat-ui-store";
@@ -101,9 +102,11 @@ beforeEach(() => {
 
 describe("ComposerFollowupSuggestions", () => {
     it("marks the composer's draft when a suggestion is picked", async () => {
+        const user = userEvent.setup();
+
         render(<ComposerFollowupSuggestions />);
 
-        fireEvent.click(await screen.findByText(SUGGESTION));
+        await user.click(await screen.findByText(SUGGESTION));
 
         expect(useChatUIStore.getState().composerText).toBe(SUGGESTION);
         expect(useChatUIStore.getState().composerDraftFrom).toBe("suggestion");

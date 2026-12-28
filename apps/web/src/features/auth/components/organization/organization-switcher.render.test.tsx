@@ -5,7 +5,7 @@
  */
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -150,6 +150,8 @@ describe("OrganizationSwitcher", () => {
     });
 
     it("shows the localized error and stops switching when the switch is rejected", async () => {
+        const user = userEvent.setup();
+
         const pendingSwitch = holdCall<unknown>();
 
         harness.setActive.mockImplementationOnce(() => pendingSwitch.promise);
@@ -158,7 +160,7 @@ describe("OrganizationSwitcher", () => {
 
         render(createElement(QueryClientProvider, { client: queryClient }, createElement(OrganizationSwitcher)));
 
-        fireEvent.click(screen.getByRole("button", { name: "Beta" }));
+        await user.click(screen.getByRole("button", { name: "Beta" }));
 
         expect(screen.getByText("switching")).toBeTruthy();
 

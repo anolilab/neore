@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 
 import { fireEvent, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import type { FC } from "react";
 import { useRef } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -35,7 +36,7 @@ const frameTakesFocus = (): void => {
 };
 
 beforeEach(() => {
-    vi.useFakeTimers();
+    vi.useFakeTimers({ shouldAdvanceTime: true });
 });
 
 afterEach(() => {
@@ -62,11 +63,11 @@ describe("the focus beside a page that is not ours", () => {
         ["the pointer coming there", () => fireEvent.pointerEnter(area())],
         ["the pointer moving there", () => fireEvent.pointerMove(area())],
         ["a tap", () => fireEvent.pointerDown(area())],
-        ["Tab", () => fireEvent.keyDown(composer(), { key: "Tab" })],
-    ])("goes to the page with %s", (_name, go) => {
+        ["Tab", async () => await userEvent.setup({ advanceTimers: vi.advanceTimersByTime }).tab()],
+    ])("goes to the page with %s", async (_name, go) => {
         render(<Page />);
         composer().focus();
-        go();
+        await go();
         expect(frame()).toHaveProperty("inert", false);
         frameTakesFocus();
         expect(isFocused(frame())).toBe(true);

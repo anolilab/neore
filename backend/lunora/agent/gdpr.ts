@@ -11,6 +11,7 @@ import { internal } from "../_generated/internal";
 import { internalAction, internalMutation, internalQuery, type MutationCtx } from "../_generated/server";
 import { BATCH, type BatchResult, deleteParentsWithChildren, full } from "../gdpr/batch";
 import { browserExportUserPrefix } from "../browser/export-pages";
+import { cutText } from "../lib/cut-text";
 import { withDependency } from "../lib/dependency";
 import { gdprLogger } from "../lib/logger";
 import { patchRow } from "../lib/patch";
@@ -273,11 +274,11 @@ export const chatFileMetadataForExport = internalQuery
 const chatFileExportRow = (row: { createdAt: number; fileId: string; filename?: string; hash: string; mediaType: string }) => {
     return {
         createdAt: row.createdAt,
-        filename: row.filename?.slice(0, CHAT_FILE_NAME_MAX),
+        filename: row.filename === undefined ? undefined : cutText(row.filename, CHAT_FILE_NAME_MAX),
         filenameCut: (row.filename?.length ?? 0) > CHAT_FILE_NAME_MAX,
-        hash: row.hash.slice(0, CHAT_FILE_HASH_MAX),
+        hash: cutText(row.hash, CHAT_FILE_HASH_MAX),
         id: row.fileId,
-        mediaType: row.mediaType.slice(0, CHAT_FILE_TYPE_MAX),
+        mediaType: cutText(row.mediaType, CHAT_FILE_TYPE_MAX),
     };
 };
 
