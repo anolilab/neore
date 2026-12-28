@@ -130,5 +130,5 @@ describe("latestResumableThread", () => {
         } finally {
             harness.close();
         }
-    }, 30_000);
+    });
 });

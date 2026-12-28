@@ -160,6 +160,39 @@ describe("ExtractedTextWriter", () => {
         expect(calls.completed).toBe(0);
     });
 
+    it("counts the whitespace it holds back, so slices of only whitespace are refused at the limit", async () => {
+        const { store } = memoryStore();
+        const writer = new ExtractedTextWriter(store, "k", { maxBytes: 5000, partBytes: 1000 });
+
+        await writer.write("z");
+
+        // Held back until more text follows, but it is already part of what the writer would have to write.
+        await writer.write(" ".repeat(3000));
+        await expect(writer.write(" ".repeat(3000))).rejects.toMatchObject({ reason: "too_large" });
+    });
+
+    it("counts the whitespace a slice ends in against the limit too, in bytes", async () => {
+        const { store } = memoryStore();
+        const writer = new ExtractedTextWriter(store, "k", { maxBytes: 5000, partBytes: 1000 });
+
+        // U+2003 EM SPACE is three bytes in UTF-8: 2000 of them are 6000 bytes.
+        await expect(writer.write(`z${"\u{2003}".repeat(2000)}`)).rejects.toMatchObject({ reason: "too_large" });
+    });
+
+    it("still ends the text on a visible character when held-back whitespace fits", async () => {
+        const { objects, store } = memoryStore();
+        const writer = new ExtractedTextWriter(store, "k", { maxBytes: 5000, partBytes: 1000 });
+
+        await writer.write("a  ");
+        await writer.write("  b  \n");
+        await writer.write("\n");
+
+        const written = await writer.finish();
+
+        expect(written.preview).toBe("a    b");
+        expect(objects.size).toBe(0);
+    });
+
     it("aborts its upload when completing it fails", async () => {
         const aborted = vi.fn(async () => undefined);
         const store: TextObjectStore = {

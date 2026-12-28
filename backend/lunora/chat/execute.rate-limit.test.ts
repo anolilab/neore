@@ -261,7 +261,7 @@ beforeAll(async () => {
         "chat_functions:generateFollowupSuggestionsForThread",
         internalQuery.input({ threadId: v.string(), userId: v.string() }).query(async () => null),
     );
-}, 60_000);
+});
 
 beforeEach(async () => {
     vi.mocked(scheduleReplyUsage).mockClear();
@@ -394,7 +394,7 @@ describe("a provider rate limit on the first model call", () => {
         expect(enqueued[0]!.delayMs).toBeLessThanOrEqual(RETRY_IN_MS + RATE_LIMIT_RESUME_SLACK_MS);
         // The first test of the file pays for the lazy imports of the whole run; under the full suite's load (500 files in
         // one process pool) that outgrew the default 5 s once, though it takes ~0.5 s alone.
-    }, 30_000);
+    });
 
     it("keeps the pause visible to the live query that drives the countdown", async () => {
         modelState.model = planned([rateLimited()]);
@@ -1997,7 +1997,7 @@ describe("a person pauses the reply", () => {
         expect(state.rows.filter((row) => row.role === "tool")).toHaveLength(1);
         expect(await heldFlags()).toStrictEqual({ held: undefined, requested: undefined });
         expect(scheduleReplyUsage).toHaveBeenCalledOnce();
-    }, 30_000);
+    });
 
     it("lets a reply that has nothing left to do finish", async () => {
         modelState.model = planned([textStep("Hello there.")]);
@@ -2068,7 +2068,7 @@ describe("a person pauses the reply", () => {
         expect(["pending", "streaming"]).toContain(state.streamStatus);
         expect(state.chunkText).not.toContain("Error:");
         expect(state.pause).toBeDefined();
-    }, 30_000);
+    });
 
     it("tells a collaborator they cannot resume it, and does not hold their send off", async () => {
         const { ownerRequestOpen } = await import("./lib/owner-run-guard");
@@ -2098,7 +2098,7 @@ describe("a person pauses the reply", () => {
                 .withIdentity({ userId: "guest-1" } as never)
                 .mutation(retryRateLimitedRun as never, { streamId: ids.streamId, threadId: ids.threadId } as never),
         ).rejects.toThrow("can resume it");
-    }, 30_000);
+    });
 
     it("holds nothing when a newer reply took the thread before the step ended", async () => {
         const script = scriptedModel([toolCallStep("echo", "call-1"), textStep("Done.")], async () => {
@@ -2127,7 +2127,7 @@ describe("a person pauses the reply", () => {
 
         await expect(heldFlags()).resolves.toMatchObject({ held: undefined });
         await expect(readState()).resolves.toMatchObject({ streamStatus: "done" });
-    }, 30_000);
+    });
 
     it("offers no Pause on a continuation after an approval", async () => {
         const { getActiveStreamForThread } = await import("./streaming");

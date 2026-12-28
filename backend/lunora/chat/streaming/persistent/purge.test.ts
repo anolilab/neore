@@ -139,10 +139,11 @@ describe("purgeFinishedStreams", () => {
         expect(await count("persistentChunks")).toBe(0);
     });
 
+    // Inserts PURGE_OP_BUDGET + 1 rows one by one: the one test that must prove the real constant.
     it("spends the default budget when none is given", async () => {
         const big = await insertStream("done", OLD(), PURGE_OP_BUDGET + 1);
 
         await expect(purge()).resolves.toStrictEqual({ chunks: PURGE_OP_BUDGET, streams: 0 });
         expect(await exists(big)).toBe(true);
-    }, 30_000); // inserts PURGE_OP_BUDGET + 1 rows one by one; the one test that must prove the real constant
+    });
 });

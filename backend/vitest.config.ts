@@ -17,7 +17,17 @@ import { timeSharding } from "../scripts/vitest/time-sharding";
  */
 // `browser/gdpr.test.ts` writes and reads 40 MB of typed actions to pass the transaction's 32 MiB read limit. `acp/remote.test.ts` forks chats
 // of more than 1,024 rows and of 1.9 MB rows, and `acp/switch.test.ts` walks a history past the divider search's 3,000-row bound.
-const SERIAL_FILES = ["lunora/acp/remote.test.ts", "lunora/acp/switch.test.ts", "lunora/admin/shard-footprint.test.ts", "lunora/browser/gdpr.test.ts"];
+// `agent/branches.test.ts` reads rows of up to 2 MB through the fork-end walk (one of its tests passed 5 s on CI), and `memory/import.test.ts`
+// and `memory/organization-scope.test.ts` seed more rows than their read windows hold (one test of `import` passed 5 s on CI).
+const SERIAL_FILES = [
+    "lunora/acp/remote.test.ts",
+    "lunora/acp/switch.test.ts",
+    "lunora/admin/shard-footprint.test.ts",
+    "lunora/agent/branches.test.ts",
+    "lunora/browser/gdpr.test.ts",
+    "lunora/memory/import.test.ts",
+    "lunora/memory/organization-scope.test.ts",
+];
 
 /**
  * Tests that pass alone and fail only when the whole suite shares the machine (timing, or fixtures that compete for CPU). They run in

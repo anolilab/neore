@@ -170,6 +170,16 @@ Users can request a complete export of all their personal data in JSON format. T
    page is stored, the rest is left out and the section says `truncated: true`, and the rest of the export is written. The
    actions are read last, as by far the largest, so a cut drops the newest actions before any session, site or extension is dropped.
 
+8. **Records** - The small per-person tables, one stored object each (`gdpr/records-export.ts`, `gdpr/records-section.ts`; a collector
+   query in the owning module's `gdpr.ts` names the fields it exports): `systemPromptPresets`, `threadVariables`, `userVariableDefaults`,
+   `apiKeys` (never the key or its hash), `teamMemberships`, `organizationInvitations`, `signUpInvitations`, `pageInvitesSent`,
+   `pageInvitesAccepted`, `chatImportJobs`, `memoryCleanups`, `messengerResets`, `skillInvocations`, `auditLog` (the entries about
+   the person, as the one acted on or as the administrator: the action and its time, and the address of the person's own requests; never another
+   person's id, address or request address, and not the details) and
+   `projectNotesAccess` (the level, project, organization and time of what the person set as a project's owner and was given as a member,
+   with a `role`; never the other person's id, and no grant of `hidden` that was set for them, since hiding a project's notes includes
+   hiding that it has any)
+
 The invitations to organizations and to sign up (`records` sections `organizationInvitations` and `signUpInvitations`) are matched on the
 account's address only while that address is confirmed: a server without mail does not require it, and an unconfirmed address may be
 someone else's, whose invitations the account's export must not list. Erasure matches on the address either way.
