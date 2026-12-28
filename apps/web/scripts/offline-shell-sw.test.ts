@@ -594,6 +594,7 @@ describe("generate-sw.mjs", () => {
         expect(() => generate(ENTRY, { hasPostHogKey: true, withPostHog: false })).toThrow(/src\/lib\/analytics\/posthog-js\.ts is not a chunk/u);
     });
 
+    // repo-rule-disable-next-line test-timeout-override -- runs generate-sw.mjs, a real build; a test of this file without an override timed out at 10 s in the full run on main (run 52181479908)
     it("shifts sw.js.map down one line for the config line put in front of sw.js", () => {
         const sw = generate(ENTRY);
         const dir = dirs.at(-1) as string;
@@ -607,6 +608,7 @@ describe("generate-sw.mjs", () => {
         expect(workboxFirstLine).not.toBe("");
     }, 30_000);
 
+    // repo-rule-disable-next-line test-timeout-override -- runs generate-sw.mjs, a real build; a test of this file without an override timed out at 10 s in the full run on main (run 52181479908)
     it("changes the revision with the client manifest", () => {
         const first = config(generate(ENTRY));
         const second = config(generate("assets/index-Ef56Gh78.js"));

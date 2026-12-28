@@ -209,5 +209,5 @@ describe("a direct connection", () => {
         await expect.poll(() => count, { timeout: 20_000 }).toBe(20_000);
         clearInterval(turn);
         expect(turns).toBeGreaterThan(20);
-    }, 30_000);
+    });
 });

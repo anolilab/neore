@@ -284,7 +284,7 @@ describe("workflow bundle", () => {
         expect(stored).toHaveBeenCalledTimes(fits);
         // The asset that takes the total past the budget is the last one read.
         expect(opened).toBe(fits + 1);
-    }, 60_000);
+    });
 
     it("reads an asset in chunks and stops at its size cap instead of inflating it whole", async () => {
         const name = `assets/${"0".repeat(64)}.png`;

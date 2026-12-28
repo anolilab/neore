@@ -309,7 +309,7 @@ describe("comparing an arm to the baseline", () => {
         expect(turnsOf(halving).bar).toBeGreaterThanOrEqual(0.1);
         expect(halving.wholeSetSuccessNoLower).toBe(true);
         expect(turnsOf(nothing).kept).toBe(false);
-    }, 30_000);
+    });
 
     /** Records whose success is exactly what `successOf(task, run)` says (run 1 to 5), every other number fixed: no randomness in a verdict. */
     const handmade = (arm: string, successOf: (task: EvalTask, run: number) => boolean, turns = 40, runs = 5): RunRecord[] =>

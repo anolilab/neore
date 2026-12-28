@@ -126,7 +126,7 @@ describe("loadAskUserFiles", () => {
         const files = await loadAskUserFiles(ctx, { fileIds: ids, threadId: "t1", userId: "u1" });
 
         expect(files).toHaveLength(2);
-    }, 30_000);
+    });
 
     it("leaves out a file whose storage read fails, so the answer still goes through with the rest", async () => {
         const ctx = {

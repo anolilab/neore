@@ -123,7 +123,7 @@ describe.skipIf(process.platform === "win32")("an agent whose app is gone", () =
             },
             { interval: 100, timeout: 10_000 },
         );
-    }, 20_000);
+    });
 
     it("is asked to end first, so it can put its things in order", async () => {
         const note = path.join(directory, "ended-well");
@@ -139,7 +139,7 @@ describe.skipIf(process.platform === "win32")("an agent whose app is gone", () =
             { interval: 50, timeout: 10_000 },
         );
         expect(readFileSync(note, "utf8")).toBe("yes\n");
-    }, 20_000);
+    });
 
     it("does not get the lifeline's descriptor, and is not held back by it at a normal end", async () => {
         agent = spawnAgent(planFor("if ( : <&3 ) 2>/dev/null; then echo 1; else echo 0; fi; wait; exit 7"), "agent");

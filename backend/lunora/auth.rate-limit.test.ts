@@ -212,7 +212,7 @@ describe("CLI device sign-in rate limits", () => {
         }
 
         expect(result.filter((status) => status === 429)).toHaveLength(0);
-    }, 120_000);
+    });
 
     it("cuts off a tight loop of invented codes, and lets the address poll again after a short pause", async () => {
         vi.useFakeTimers({ toFake: ["Date"] });
