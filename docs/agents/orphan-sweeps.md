@@ -17,6 +17,7 @@ the same rules (`backend/lunora/lib/orphan-sweep.ts`):
 
 | Rows that outlived their parent on a user's shard (below) | `ORPHAN_ROWS_SWEEP_DELETE` | `lib/orphan-backfill.ts` (`dispatchOrphanBackfill` on root, `sweepOrphansOfShard` on each shard) | every ten minutes a few shards of the census, dormant ones too (10 a run: a round takes shards ÷ 1,440 days); a round a week once it is clean |
 
+| Organizations that have no member | `ORPHAN_ORGANIZATIONS_SWEEP_DELETE` (its own, never the one above) | `auth/organizations-without-member-sweep.ts` (`sweepOrganizationsWithoutMember`) | daily on the root shard, 4 organizations a page |
 The switches are in `backend/lunora/env.ts`, `lib/env-validation.ts` and the pass-through list of `alchemy.run.ts`; a switch missing from the
 last cannot reach the Worker.
 
@@ -97,3 +98,25 @@ delete cannot reach it from a mutation, so it stays periodic: a shard with its m
   ten times, so `notDone` above 0 is normal until the backlog is gone, round after round.
 - **Finished** when a deleting round logs `notDone: 0`; the next rounds, weekly, walk only the periodic kinds. A shard that is done has its
   `orphan-backfill-marker` claim (the deleting stage only); one that skipped a row has none, because it was never complete.
+
+## Organizations that have no member
+
+`auth/organizations-without-member-sweep.ts` is for the organizations that accounts erased before `gdpr/steps/organization-of-erased-member.ts`
+left behind: a name, a logo, a billing address and settings, and nobody to read them. **The owner decides on these**, so the sweep has a switch of
+its own, `ORPHAN_ORGANIZATIONS_SWEEP_DELETE`, never the one of the other sweeps, and counts until it is `true` or `1`.
+
+- A candidate is an organization with **no member, read from the primary, and more than seven days old** (an organization is created before its
+  owner's member row). A member read that fails counts as `skipped`, never as "no member".
+- Each candidate is put to the same question the look of an erased account asks, through **one function both use**
+  (`organizationVerdict`), so the count cannot drift from what the look does: kept with a code (`open_invitation`, `pending_joiner`,
+  `live_subscription`, `unreadable_row`), or erased.
+- **Reading it.** One daily run logs `An orphan sweep counted a table` for `organizationsWithoutMember` (`examined`: organizations; `orphans`:
+  those the look **would erase**) and `Organizations without a member, by what the look would do` with `withoutMember`, `keeps` per code,
+  `wouldGo` and `switchOn`. Set `wouldGo` against the day before like the other counts: a number that grows is organizations that lose their last
+  member without the look catching them. There is no age warning here: a candidate is more than a week old by construction, so the trend is the only sign.
+- **Switching on** queues the look (`origin: "sweep"`) for an organization that goes and still has no member when asked again, at most four
+  a page (a page is four organizations: each with no member costs about ten `.global()` statements, and a run keeps to 50). The look asks the
+  switch **itself, at both its steps**, so turning it off stops a queued one before it deletes; a look that finds the row gone with its saved row
+  always finishes, whatever the switch says. Everything else in the look is as for an erased account: two steps, the saved row, the put-back,
+  the late looks.
+- **Finished** when `wouldGo` is 0 and the look has run for what was queued: the next day's line reads `wouldGo: 0`.

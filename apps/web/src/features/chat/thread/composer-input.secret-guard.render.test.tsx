@@ -699,7 +699,10 @@ describe("ComposerInput with the attach flag on", () => {
 
         await waitFor(() => expect(harness.saves).toHaveLength(1), { timeout: SLOW });
         expect(screen.getByRole("button", { name: "Cancel" }).hasAttribute("disabled")).toBe(true);
-        fireEvent.keyDown(screen.getByLabelText("Secret"), { key: "Escape" });
+        act(() => {
+            screen.getByLabelText("Secret").focus();
+        });
+        await user.keyboard("{Escape}");
         expect(screen.getByLabelText("Secret")).not.toBeNull();
 
         release();

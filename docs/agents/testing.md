@@ -38,9 +38,8 @@ Rules for agents writing tests and for review bots reviewing them. Change this f
   `userEvent.setup({ advanceTimers: vi.advanceTimersByTime })`. user-event waits on a timer between its steps, and
   Testing Library waits on one after each call; both are faked too, so without these the test hangs until its limit.
   With `shouldAdvanceTime` real time moves the fake clock, so a test that asserts an exact time or a deadline to the
-  millisecond must not use it: stub `jest` for Testing Library instead
-  (`vi.stubGlobal("jest", { advanceTimersByTime: (ms) => vi.advanceTimersByTime(ms) })`, undone with
-  `vi.unstubAllGlobals()`) and set up with `userEvent.setup({ delay: null })`.
+  millisecond must not use it: take `exactClockUser()` from `@/lib/exact-clock-user-test-kit` instead of
+  `userEvent.setup()`. It stubs `jest` for Testing Library, skips user-event's own wait, and undoes the stub after each test.
 - A real click moves focus and gives the promises its handlers started time to settle; `fireEvent.click` does neither.
   When a test needs a call still open (a pending state to look at), hold its promise open yourself. When a test needs
   the click to leave focus where it is, as a screen reader's virtual cursor does, keep `fireEvent.click` with a

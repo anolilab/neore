@@ -30,11 +30,13 @@
  */
 import { v } from "lunorash/server";
 
+import type { Doc } from "../../_generated/dataModel";
 import { internal } from "../../_generated/internal";
 import type { MutationCtx } from "../../_generated/server";
 import { internalMutation } from "../../_generated/server";
 import { queueOrganizationErasure } from "../../auth/organization-erasure";
 import { LIVE_STATES } from "../../billing/gdpr";
+import { orphanOrganizationsSweepDeletes } from "../../env";
 import { datesAsNumbers } from "../../lib/better-auth-dates";
 import { claimRow, putClaimResult, releaseClaim } from "../../lib/claim-once";
 import { enqueueJob } from "../../lib/job-queue";
@@ -68,12 +70,14 @@ export const SUBSCRIPTION_LOOKS_MS = [3_600_000, 6 * 3_600_000, 12 * 3_600_000, 
 const LATE_LOOKS_MS = [3_600_000, 12 * 3_600_000];
 
 /** What a look is about: the organization, which try it is, the erased account (its own member row may still be there), and which step. */
-interface Look {
+export interface OrganizationLook {
     attempt: number;
     erasedUserId: string | undefined;
     /** A look queued by the first step as a safety net: it finishes what a stopped second step left, and starts no look of its own. */
     late: boolean;
     organizationId: string;
+    /** Where the look comes from: an erasure, or the sweep of organizations that have no member (`auth/organizations-without-member-sweep.ts`), which deletes only while its own switch is on. */
+    origin: "erasure" | "sweep";
     /** Another member was seen on the first look: it is made once more, since two members erased together each see the other's row. */
     recheck: boolean;
     step: "check" | "delete";
@@ -85,8 +89,8 @@ interface Blocked {
     laterMs?: number;
 }
 
-const lookAgain = async (look: Look, delayMs: number, change: Partial<Look> = {}): Promise<void> => {
-    const { attempt, erasedUserId, late, organizationId, recheck, step } = { ...look, ...change };
+const lookAgain = async (look: OrganizationLook, delayMs: number, change: Partial<OrganizationLook> = {}): Promise<void> => {
+    const { attempt, erasedUserId, late, organizationId, origin, recheck, step } = { ...look, ...change };
 
     await enqueueJob(
         internal.gdpr.steps.organization_of_erased_member.eraseOrganizationOfErasedMember,
@@ -95,6 +99,7 @@ const lookAgain = async (look: Look, delayMs: number, change: Partial<Look> = {}
             organizationId,
             ...(erasedUserId !== undefined && { erasedUserId }),
             ...(late && { late }),
+            ...(origin === "sweep" && { origin }),
             ...(recheck && { recheck }),
             ...(step === "delete" && { step }),
         },
@@ -103,7 +108,7 @@ const lookAgain = async (look: Look, delayMs: number, change: Partial<Look> = {}
 };
 
 /** Somebody other than the erased account is a member: its own row is queued for deletion and does not count, however many it has. */
-const hasMember = async (ctx: Pick<MutationCtx, "db">, { erasedUserId, organizationId }: Look): Promise<boolean> =>
+const hasMember = async (ctx: Pick<MutationCtx, "db">, { erasedUserId, organizationId }: OrganizationLook): Promise<boolean> =>
     Boolean(
         await ctx.db.member.findFirst({
             consistency: "primary",
@@ -150,7 +155,7 @@ const mayStillJoin = async (ctx: Pick<MutationCtx, "db">, organizationId: string
 };
 
 /** The first reason to keep the organization, or `undefined` when none holds. */
-const blockerOf = async (ctx: MutationCtx, look: Look): Promise<Blocked | undefined> => {
+const blockerOf = async (ctx: MutationCtx, look: OrganizationLook): Promise<Blocked | undefined> => {
     const { organizationId } = look;
 
     if (await hasMember(ctx, look)) {
@@ -179,7 +184,7 @@ const keep = (organizationId: string, code: KeepCode): void => {
 };
 
 /** Logs why the organization stays and queues the later look its reason calls for. */
-const keepFor = async (look: Look, { code, laterMs }: Blocked): Promise<void> => {
+const keepFor = async (look: OrganizationLook, { code, laterMs }: Blocked): Promise<void> => {
     keep(look.organizationId, code);
 
     if (look.late) {
@@ -212,7 +217,7 @@ const putBack = async (ctx: Pick<MutationCtx, "db">, row: Record<string, unknown
 };
 
 /** The row is gone: back if somebody has joined or a plan bills, else everything that belonged to it goes (again), and the saved row with it. */
-const afterDelete = async (ctx: MutationCtx, look: Look): Promise<void> => {
+const afterDelete = async (ctx: MutationCtx, look: OrganizationLook): Promise<void> => {
     const { organizationId } = look;
     const saved = await claimRow(ctx, SAVED_SCOPE, organizationId);
 
@@ -232,36 +237,66 @@ const afterDelete = async (ctx: MutationCtx, look: Look): Promise<void> => {
     }
 };
 
-/** The first step: the checks, and the row saved before the second step is queued. */
-const check = async (ctx: MutationCtx, look: Look): Promise<void> => {
-    const { organizationId } = look;
-    const row = await ctx.db.organization.findFirst({ consistency: "primary", where: { _id: ctx.db.asId("organization", organizationId) } });
+/** What the checks say about an organization: the one answer both the look and the sweep's dry run read, so the two cannot drift. */
+export type OrganizationVerdict =
+    | { blocked: Blocked; kind: "kept" }
+    | { kind: "erase"; restorable: Doc<"organization"> }
+    | { kind: "gone" }
+    | { kind: "unreadable_row" };
+
+/** Reads only: whether the organization would be kept, and why, or would go. */
+export const organizationVerdict = async (ctx: MutationCtx, look: OrganizationLook): Promise<OrganizationVerdict> => {
+    const row = await ctx.db.organization.findFirst({ consistency: "primary", where: { _id: ctx.db.asId("organization", look.organizationId) } });
 
     if (!row) {
-        await afterDelete(ctx, look);
-
-        return;
+        return { kind: "gone" };
     }
 
     const blocked = await blockerOf(ctx, look);
 
     if (blocked) {
-        await keepFor(look, blocked);
+        return { blocked, kind: "kept" };
+    }
+
+    try {
+        return { kind: "erase", restorable: { ...row, ...datesAsNumbers("organization", row).patch } };
+    } catch {
+        return { kind: "unreadable_row" };
+    }
+};
+
+/** A look from the sweep deletes only while the sweep's switch is on, asked at both steps; one from an erasure never asks. */
+const mayDelete = (look: OrganizationLook): boolean => look.origin === "erasure" || orphanOrganizationsSweepDeletes();
+
+/** The first step: the checks, and the row saved before the second step is queued. */
+const check = async (ctx: MutationCtx, look: OrganizationLook): Promise<void> => {
+    const { organizationId } = look;
+    const verdict = await organizationVerdict(ctx, look);
+
+    if (verdict.kind === "gone") {
+        // Always finished, whatever the switch says: the row is gone, and what hangs on it (or the organization itself) must not be left half.
+        await afterDelete(ctx, look);
 
         return;
     }
 
-    let restorable: typeof row;
+    if (verdict.kind === "kept") {
+        await keepFor(look, verdict.blocked);
 
-    try {
-        restorable = { ...row, ...datesAsNumbers("organization", row).patch };
-    } catch {
+        return;
+    }
+
+    if (verdict.kind === "unreadable_row") {
         keep(organizationId, "unreadable_row");
 
         return;
     }
 
-    await putClaimResult(ctx, SAVED_SCOPE, organizationId, { claimedAt: ctx.now, result: JSON.stringify(restorable), ttlMs: SAVED_TTL_MS });
+    if (!mayDelete(look)) {
+        return;
+    }
+
+    await putClaimResult(ctx, SAVED_SCOPE, organizationId, { claimedAt: ctx.now, result: JSON.stringify(verdict.restorable), ttlMs: SAVED_TTL_MS });
 
     if (!look.late) {
         for (const delayMs of LATE_LOOKS_MS) {
@@ -273,7 +308,7 @@ const check = async (ctx: MutationCtx, look: Look): Promise<void> => {
 };
 
 /** The second step: every check again, the delete, and the second read. A row saved by the first step is what a retry continues from. */
-const remove = async (ctx: MutationCtx, look: Look): Promise<void> => {
+const remove = async (ctx: MutationCtx, look: OrganizationLook): Promise<void> => {
     const { organizationId } = look;
     const row = await ctx.db.organization.findFirst({ consistency: "primary", where: { _id: ctx.db.asId("organization", organizationId) } });
 
@@ -294,6 +329,13 @@ const remove = async (ctx: MutationCtx, look: Look): Promise<void> => {
             return;
         }
 
+        // The sweep's switch was turned off since the first step: nothing is deleted, and the saved row is let go.
+        if (!mayDelete(look)) {
+            await releaseClaim(ctx, SAVED_SCOPE, organizationId);
+
+            return;
+        }
+
         await ctx.db.delete("organization", row._id);
     }
 
@@ -307,12 +349,13 @@ export const eraseOrganizationOfErasedMember = internalMutation
         erasedUserId: v.optional(v.string().max(MAX_LENGTH.id)),
         late: v.optional(v.boolean()),
         organizationId: v.string().max(MAX_LENGTH.id),
+        origin: v.optional(v.literal("sweep")),
         recheck: v.optional(v.boolean()),
         step: v.optional(v.literal("delete")),
     })
     .output(v.null())
-    .mutation(async ({ args: { attempt = 0, erasedUserId, late = false, organizationId, recheck = false, step }, ctx }) => {
-        const look: Look = { attempt, erasedUserId, late, organizationId, recheck, step: step ?? "check" };
+    .mutation(async ({ args: { attempt = 0, erasedUserId, late = false, organizationId, origin, recheck = false, step }, ctx }) => {
+        const look: OrganizationLook = { attempt, erasedUserId, late, organizationId, origin: origin ?? "erasure", recheck, step: step ?? "check" };
 
         await (look.step === "delete" ? remove(ctx, look) : check(ctx, look));
 
@@ -330,4 +373,9 @@ export const queueOrganizationOfErasedMember = async (organizationId: string, er
         { erasedUserId, organizationId },
         { shardKey: ROOT_SHARD_KEY },
     );
+};
+
+/** The look the sweep asks about an organization that has no member: no erased account, the first try, from the sweep. */
+export const sweepLookOf = (organizationId: string): OrganizationLook => {
+    return { attempt: 0, erasedUserId: undefined, late: false, organizationId, origin: "sweep", recheck: false, step: "check" };
 };

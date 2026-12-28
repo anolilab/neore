@@ -4,16 +4,10 @@
  */
 import { QueryClient, QueryClientProvider, skipToken } from "@tanstack/react-query";
 import { act, fireEvent, render, screen } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-// Testing Library waits a tick after each user-event call, on a timer that is faked here, and only knows how to move jest's clock: this tells it how to move vitest's. `delay: null` skips user-event's own wait; neither moves the clock, which these tests read exactly.
-const person = () => {
-    vi.stubGlobal("jest", { advanceTimersByTime: (ms: number) => vi.advanceTimersByTime(ms) });
-
-    return userEvent.setup({ delay: null });
-};
+import { exactClockUser } from "@/lib/exact-clock-user-test-kit";
 
 const { calls, check, prompts, searchList } = vi.hoisted(() => {
     return {
@@ -150,7 +144,7 @@ describe("ComposerPromptSearch", () => {
     });
 
     it("lists the matching prompts from two threads, newest first", async () => {
-        const user = person();
+        const user = exactClockUser();
 
         render(<ComposerPromptSearch onClose={vi.fn()} onPick={vi.fn()} />, { wrapper });
 
@@ -170,7 +164,7 @@ describe("ComposerPromptSearch", () => {
     });
 
     it("moves the highlight with the arrow keys and Enter hands the picked prompt back, unsent", async () => {
-        const user = person();
+        const user = exactClockUser();
 
         const onPick = vi.fn();
 
@@ -186,11 +180,17 @@ describe("ComposerPromptSearch", () => {
 
         expect(screen.getAllByRole("option")[0]?.getAttribute("aria-selected")).toBe("true");
 
-        fireEvent.keyDown(input, { key: "ArrowDown" });
+        act(() => {
+            input.focus();
+        });
+        await user.keyboard("{ArrowDown}");
 
         expect(screen.getAllByRole("option")[1]?.getAttribute("aria-selected")).toBe("true");
 
-        fireEvent.keyDown(input, { key: "Enter" });
+        act(() => {
+            input.focus();
+        });
+        await user.keyboard("{Enter}");
 
         await settle();
 
@@ -200,7 +200,7 @@ describe("ComposerPromptSearch", () => {
     });
 
     it("scrolls each newly highlighted row into view", async () => {
-        const user = person();
+        const user = exactClockUser();
 
         const scrollIntoView = vi.fn();
 
@@ -217,14 +217,20 @@ describe("ComposerPromptSearch", () => {
 
             expect(screen.getAllByRole("option")).toHaveLength(2);
 
-            fireEvent.keyDown(input, { key: "ArrowDown" });
+            act(() => {
+                input.focus();
+            });
+            await user.keyboard("{ArrowDown}");
 
             const options = screen.getAllByRole("option");
 
             expect(scrollIntoView).toHaveBeenLastCalledWith({ block: "nearest" });
             expect(scrollIntoView.mock.contexts.at(-1)).toBe(options[1]);
 
-            fireEvent.keyDown(input, { key: "ArrowUp" });
+            act(() => {
+                input.focus();
+            });
+            await user.keyboard("{ArrowUp}");
 
             expect(scrollIntoView.mock.contexts.at(-1)).toBe(options[0]);
         } finally {
@@ -233,7 +239,7 @@ describe("ComposerPromptSearch", () => {
     });
 
     it("waits out the debounce before it searches what was typed", async () => {
-        const user = person();
+        const user = exactClockUser();
 
         calls.length = 0;
 
@@ -256,7 +262,7 @@ describe("ComposerPromptSearch", () => {
     });
 
     it("says the search failed, not that nothing matched", async () => {
-        const user = person();
+        const user = exactClockUser();
 
         render(<ComposerPromptSearch onClose={vi.fn()} onPick={vi.fn()} />, { wrapper });
 
@@ -270,7 +276,7 @@ describe("ComposerPromptSearch", () => {
     });
 
     it("says the search is still being prepared, not that nothing matched, while the index is built", async () => {
-        const user = person();
+        const user = exactClockUser();
 
         render(<ComposerPromptSearch onClose={vi.fn()} onPick={vi.fn()} />, { wrapper });
 
@@ -283,7 +289,7 @@ describe("ComposerPromptSearch", () => {
     });
 
     it("says when only the best matches were searched", async () => {
-        const user = person();
+        const user = exactClockUser();
 
         render(<ComposerPromptSearch onClose={vi.fn()} onPick={vi.fn()} />, { wrapper });
 
@@ -295,7 +301,7 @@ describe("ComposerPromptSearch", () => {
     });
 
     it("keeps the keys it answers from also reaching a global shortcut", async () => {
-        const user = person();
+        const user = exactClockUser();
 
         const reached: string[] = [];
         const listener = (event: KeyboardEvent) => {
@@ -319,8 +325,14 @@ describe("ComposerPromptSearch", () => {
 
             // The letters typed are not keys the search answers: they reach the document, as they do anywhere.
             reached.length = 0;
-            fireEvent.keyDown(input, { key: "ArrowDown" });
-            fireEvent.keyDown(input, { key: "Enter" });
+            act(() => {
+                input.focus();
+            });
+            await user.keyboard("{ArrowDown}");
+            act(() => {
+                input.focus();
+            });
+            await user.keyboard("{Enter}");
 
             await settle();
 
@@ -333,7 +345,7 @@ describe("ComposerPromptSearch", () => {
     });
 
     it("closes on Escape, and Escape does not reach a global shortcut", async () => {
-        const user = person();
+        const user = exactClockUser();
 
         const onClose = vi.fn();
         const reached: string[] = [];
@@ -356,7 +368,10 @@ describe("ComposerPromptSearch", () => {
 
             // The letters typed are not keys the search answers: they reach the document, as they do anywhere.
             reached.length = 0;
-            fireEvent.keyDown(input, { key: "Escape" });
+            act(() => {
+                input.focus();
+            });
+            await user.keyboard("{Escape}");
 
             expect(onClose).toHaveBeenCalledTimes(1);
             expect(reached).toEqual([]);
@@ -366,7 +381,7 @@ describe("ComposerPromptSearch", () => {
     });
 
     it("picks a row on click", async () => {
-        const user = person();
+        const user = exactClockUser();
 
         const onPick = vi.fn();
 
@@ -386,7 +401,7 @@ describe("ComposerPromptSearch", () => {
     });
 
     it("refuses a prompt that the re-check no longer finds, and says so", async () => {
-        const user = person();
+        const user = exactClockUser();
 
         const onPick = vi.fn();
 
@@ -417,7 +432,7 @@ describe("ComposerPromptSearch", () => {
     });
 
     it("puts a prompt in the draft that newer matches pushed out of the search's list since it was drawn", async () => {
-        const user = person();
+        const user = exactClockUser();
 
         const onPick = vi.fn();
 
@@ -443,7 +458,7 @@ describe("ComposerPromptSearch", () => {
     });
 
     it("puts the prompt as it reads now in the draft, not the list's copy of a prompt edited since the search", async () => {
-        const user = person();
+        const user = exactClockUser();
 
         const onPick = vi.fn();
 
@@ -474,7 +489,7 @@ describe("ComposerPromptSearch", () => {
     });
 
     it("hands focus back to the search after a refused click, so the arrow keys still move through the list", async () => {
-        const user = person();
+        const user = exactClockUser();
 
         render(<ComposerPromptSearch onClose={vi.fn()} onPick={vi.fn()} />, { wrapper });
 
@@ -500,7 +515,10 @@ describe("ComposerPromptSearch", () => {
             // eslint-disable-next-line testing-library/no-node-access -- focus placement is what this test asserts
             expect(document.activeElement).toBe(screen.getByRole("combobox"));
 
-            fireEvent.keyDown(screen.getByRole("combobox"), { key: "ArrowDown" });
+            act(() => {
+                screen.getByRole("combobox").focus();
+            });
+            await user.keyboard("{ArrowDown}");
 
             expect(screen.getAllByRole("option")[1]?.getAttribute("aria-selected")).toBe("true");
         } finally {
@@ -510,7 +528,7 @@ describe("ComposerPromptSearch", () => {
     });
 
     it("does nothing on Enter while nothing matches", async () => {
-        const user = person();
+        const user = exactClockUser();
 
         const onPick = vi.fn();
 
@@ -524,13 +542,16 @@ describe("ComposerPromptSearch", () => {
 
         expect(screen.getByText('No sent prompts match "zzz".')).toBeTruthy();
 
-        fireEvent.keyDown(input, { key: "Enter" });
+        act(() => {
+            input.focus();
+        });
+        await user.keyboard("{Enter}");
 
         expect(onPick).not.toHaveBeenCalled();
     });
 
     it("keeps the list announced as open while nothing matches, with no active option", async () => {
-        const user = person();
+        const user = exactClockUser();
 
         render(<ComposerPromptSearch onClose={vi.fn()} onPick={vi.fn()} />, { wrapper });
 
@@ -548,7 +569,7 @@ describe("ComposerPromptSearch", () => {
     });
 
     it("picks nothing from the previous search while a changed query waits out the debounce", async () => {
-        const user = person();
+        const user = exactClockUser();
 
         const onPick = vi.fn();
 
@@ -562,7 +583,10 @@ describe("ComposerPromptSearch", () => {
         await user.clear(input);
         await user.type(input, "summarise");
         // The list still shows the "deploy" rows: neither Enter nor a click may put one in the draft.
-        fireEvent.keyDown(input, { key: "Enter" });
+        act(() => {
+            input.focus();
+        });
+        await user.keyboard("{Enter}");
         await user.click(screen.getAllByRole("option")[0]!);
         await settle(0);
 
@@ -570,7 +594,7 @@ describe("ComposerPromptSearch", () => {
     });
 
     it("steps to the next match on Ctrl+R and keeps it from the browser's reload", async () => {
-        const user = person();
+        const user = exactClockUser();
 
         render(<ComposerPromptSearch onClose={vi.fn()} onPick={vi.fn()} />, { wrapper });
 
@@ -585,7 +609,10 @@ describe("ComposerPromptSearch", () => {
         expect(screen.getAllByRole("option")[1]?.getAttribute("aria-selected")).toBe("true");
 
         // The same key on a Cyrillic layout types another letter; it still steps.
-        fireEvent.keyDown(input, { key: "ArrowUp" });
+        act(() => {
+            input.focus();
+        });
+        await user.keyboard("{ArrowUp}");
         const cyrillic = fireEvent.keyDown(input, { code: "KeyR", ctrlKey: true, key: "к" });
 
         expect(cyrillic).toBe(false);
@@ -593,7 +620,7 @@ describe("ComposerPromptSearch", () => {
     });
 
     it("drops a pick whose check finishes after the search closed", async () => {
-        const user = person();
+        const user = exactClockUser();
 
         const onPick = vi.fn();
         const { unmount } = render(<ComposerPromptSearch onClose={vi.fn()} onPick={onPick} />, { wrapper });
@@ -612,7 +639,7 @@ describe("ComposerPromptSearch", () => {
     });
 
     it("drops a pick, and its notice, when the search changes while the check runs", async () => {
-        const user = person();
+        const user = exactClockUser();
 
         const onPick = vi.fn();
 
@@ -652,7 +679,7 @@ describe("ComposerPromptSearch", () => {
     });
 
     it("drops a pick when the search was edited and typed back to the same words while the check ran", async () => {
-        const user = person();
+        const user = exactClockUser();
 
         const onPick = vi.fn();
 
@@ -678,7 +705,7 @@ describe("ComposerPromptSearch", () => {
     });
 
     it("counts one match in the singular and says in the status that the list may be incomplete", async () => {
-        const user = person();
+        const user = exactClockUser();
 
         render(<ComposerPromptSearch onClose={vi.fn()} onPick={vi.fn()} />, { wrapper });
 

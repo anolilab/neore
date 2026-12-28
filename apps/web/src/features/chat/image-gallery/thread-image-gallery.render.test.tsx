@@ -2,6 +2,7 @@
 
 /** The chat's image gallery: opens at the chosen image, steps with the arrow keys and thumbnails, and jumps to the message. */
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const scrollToMessage = vi.hoisted(() => vi.fn());
@@ -136,35 +137,72 @@ describe("ThreadImageGallery", () => {
         expect(screen.queryByRole("dialog")).toBeNull();
     });
 
-    it("steps through the images with the arrow keys and stops at the ends", () => {
+    it("steps through the images with the arrow keys and stops at the ends, from the focus the dialog opens with", async () => {
+        const user = userEvent.setup();
+
         render(<ThreadImageGallery images={IMAGES} threadId="t1" />);
         openAt(null);
 
+        // The dialog opens with the focus on its first control: at the first image that is the disabled "Previous image", which keeps the focus
+        // so the keys reach the dialog. A person presses the keys from there.
         const dialog = screen.getByRole("dialog");
 
-        fireEvent.keyDown(dialog, { key: "ArrowRight" });
+        await waitFor(() => {
+            // eslint-disable-next-line testing-library/no-node-access -- focus placement is what this test waits for
+            expect(dialog.contains(document.activeElement)).toBe(true);
+        });
+
+        await user.keyboard("{ArrowRight}");
         expect(preview().getAttribute("alt")).toBe("Chart");
 
-        fireEvent.keyDown(dialog, { key: "End" });
+        await user.keyboard("{End}");
         expect(preview().getAttribute("alt")).toBe("Logo");
 
-        fireEvent.keyDown(dialog, { key: "ArrowRight" });
+        // At the last image the focus may sit on the disabled "Next image": ArrowLeft and Home still step back.
+        await user.keyboard("{ArrowRight}");
         expect(preview().getAttribute("alt")).toBe("Logo");
 
-        fireEvent.keyDown(dialog, { key: "Home" });
+        await user.keyboard("{ArrowLeft}");
+        expect(preview().getAttribute("alt")).toBe("Chart");
+
+        await user.keyboard("{Home}");
         expect(preview().getAttribute("alt")).toBe("Pricing page");
     });
 
-    it("keeps the focus on the preview while the arrow keys replace it", () => {
+    it("steps back from the last image while the focus is on the disabled Next image button", async () => {
+        const user = userEvent.setup();
+
+        render(<ThreadImageGallery images={IMAGES} threadId="t1" />);
+        openAt("m3:1");
+
+        const next = await screen.findByRole("button", { name: "Next image" });
+
+        act(() => {
+            next.focus();
+        });
+        expect(next.getAttribute("aria-disabled")).toBe("true");
+
+        await user.keyboard("{ArrowLeft}");
+        expect(preview().getAttribute("alt")).toBe("Chart");
+    });
+
+    it("keeps the focus on the preview while the arrow keys replace it", async () => {
+        const user = userEvent.setup();
+
         render(<ThreadImageGallery images={IMAGES} threadId="t1" />);
         openAt(null);
 
         const first = preview();
 
+        // The dialog puts the focus on its first control a moment after it opens: the preview takes it after that.
+        await waitFor(() => {
+            // eslint-disable-next-line testing-library/no-node-access -- focus placement is what this test waits for
+            expect(screen.getByRole("dialog").contains(document.activeElement)).toBe(true);
+        });
         act(() => {
             first.focus();
         });
-        fireEvent.keyDown(first, { key: "ArrowRight" });
+        await user.keyboard("{ArrowRight}");
 
         // eslint-disable-next-line testing-library/no-node-access -- focus placement is what this test asserts
         expect(document.activeElement).toBe(screen.getByRole("img", { name: "Chart" }));
@@ -243,6 +281,8 @@ describe("ThreadImageGallery", () => {
     });
 
     it("hands the focus back to the control that opened it when it closes, even one a click did not focus", async () => {
+        const user = userEvent.setup();
+
         const opener = document.createElement("button");
 
         opener.textContent = "Images";
@@ -255,7 +295,10 @@ describe("ThreadImageGallery", () => {
 
         expect(useImageGalleryStore.getState().opener).toBe(opener);
 
-        fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+        act(() => {
+            screen.getByRole("dialog").focus();
+        });
+        await user.keyboard("{Escape}");
 
         await waitFor(() => {
             // eslint-disable-next-line testing-library/no-node-access -- the assertion is about where the focus went
@@ -264,14 +307,19 @@ describe("ThreadImageGallery", () => {
         opener.remove();
     });
 
-    it("keeps the opener of an open gallery while it steps through the images", () => {
+    it("keeps the opener of an open gallery while it steps through the images", async () => {
+        const user = userEvent.setup();
+
         const opener = document.createElement("button");
 
         document.body.appendChild(opener);
         opener.focus();
         render(<ThreadImageGallery images={IMAGES} threadId="t1" />);
         openAt(null);
-        fireEvent.keyDown(screen.getByRole("dialog"), { key: "ArrowRight" });
+        act(() => {
+            screen.getByRole("dialog").focus();
+        });
+        await user.keyboard("{ArrowRight}");
 
         expect(useImageGalleryStore.getState().opener).toBe(opener);
         opener.remove();

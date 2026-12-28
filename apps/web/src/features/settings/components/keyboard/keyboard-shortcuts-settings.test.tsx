@@ -188,7 +188,7 @@ describe("KeyboardShortcutsSettings", () => {
         renderSettings();
 
         await user.click(screen.getByRole("button", { name: "Record New Chat" }));
-        fireEvent.keyDown(document, { ctrlKey: true, key: "l", shiftKey: true });
+        await user.keyboard("{Control>}{Shift>}l{/Shift}{/Control}");
         fireEvent.keyUp(document, { ctrlKey: true, key: "l", shiftKey: true });
 
         // Save stays disabled before any recording, so the message is what shows the rule fired.
@@ -272,8 +272,7 @@ describe("KeyboardShortcutsSettings", () => {
         renderSettings();
 
         await user.click(screen.getByRole("button", { name: "Record Archive Open Chat" }));
-        fireEvent.keyDown(document, { key: "a", metaKey: true });
-        fireEvent.keyUp(document, { key: "a", metaKey: true });
+        await user.keyboard("{Meta>}a{/Meta}");
 
         await waitFor(() => {
             expect((screen.getByRole("button", { name: "Save Shortcuts" }) as HTMLButtonElement).disabled).toBe(true);
@@ -289,8 +288,7 @@ describe("KeyboardShortcutsSettings", () => {
         const field = screen.getByLabelText("Send and Open Next Chat") as HTMLInputElement;
 
         await user.click(screen.getByRole("button", { name: "Record Send and Open Next Chat" }));
-        fireEvent.keyDown(document, { key: "r" });
-        fireEvent.keyUp(document, { key: "r" });
+        await user.keyboard("r");
         expect(field.value).toBe(formatShortcutForDisplay("ctrl+enter"));
 
         recordShortcut("Send and Open Next Chat", "r");
@@ -299,7 +297,7 @@ describe("KeyboardShortcutsSettings", () => {
         expect(vi.mocked(toast.error)).toHaveBeenLastCalledWith(expect.stringContaining("Use Cmd/Ctrl or Alt with a key"));
 
         await user.click(screen.getByRole("button", { name: "Record Send and Open Next Chat" }));
-        fireEvent.keyDown(document, { altKey: true, key: "Enter" });
+        await user.keyboard("{Alt>}{Enter}{/Alt}");
         fireEvent.keyUp(document, { altKey: true, key: "Enter" });
         expect(field.value).toBe(formatShortcutForDisplay("alt+enter"));
     });
@@ -390,7 +388,7 @@ describe("KeyboardShortcutsSettings", () => {
         renderSettings();
 
         await user.click(screen.getByRole("button", { name: "Record Send and Open Next Chat" }));
-        fireEvent.keyDown(document, { ctrlKey: true, key: "Enter", shiftKey: true });
+        await user.keyboard("{Control>}{Shift>}{Enter}{/Shift}{/Control}");
         fireEvent.keyUp(document, { ctrlKey: true, key: "Enter", shiftKey: true });
 
         await waitFor(() => {
@@ -455,7 +453,7 @@ describe("KeyboardShortcutsSettings", () => {
         renderSettings();
         // An unrelated change: the shared chord was shared before this save and the editor leaves the command off there.
         await user.click(screen.getByRole("button", { name: "Record Open Model Picker" }));
-        fireEvent.keyDown(document, { ctrlKey: true, key: "j", shiftKey: true });
+        await user.keyboard("{Control>}{Shift>}j{/Shift}{/Control}");
         fireEvent.keyUp(document, { ctrlKey: true, key: "j", shiftKey: true });
 
         await waitFor(() => {
@@ -474,7 +472,7 @@ describe("KeyboardShortcutsSettings", () => {
         renderSettings();
 
         await user.click(screen.getByRole("button", { name: "Record Send and Open Next Chat" }));
-        fireEvent.keyDown(document, { ctrlKey: true, key: "J", shiftKey: true });
+        await user.keyboard("{Control>}{Shift>}J{/Shift}{/Control}");
         fireEvent.keyUp(document, { ctrlKey: true, key: "J", shiftKey: true });
 
         await waitFor(() => {
@@ -524,7 +522,7 @@ describe("KeyboardShortcutsSettings", () => {
         const field = screen.getByLabelText("Send and Open Next Chat") as HTMLInputElement;
 
         await user.click(screen.getByRole("button", { name: "Record Send and Open Next Chat" }));
-        fireEvent.keyDown(document, { ctrlKey: true, key: "Tab" });
+        await user.keyboard("{Control>}{Tab}{/Control}");
         fireEvent.keyUp(document, { ctrlKey: true, key: "Tab" });
 
         expect(field.value).toBe(formatShortcutForDisplay("ctrl+enter"));
@@ -538,7 +536,7 @@ describe("KeyboardShortcutsSettings", () => {
         const field = screen.getByLabelText("Send and Open Next Chat") as HTMLInputElement;
 
         await user.click(screen.getByRole("button", { name: "Record Send and Open Next Chat" }));
-        fireEvent.keyDown(document, { altKey: true, ctrlKey: true, key: "j" });
+        await user.keyboard("{Alt>}{Control>}j{/Control}{/Alt}");
         fireEvent.keyUp(document, { altKey: true, ctrlKey: true, key: "j" });
 
         expect(field.value).toBe(formatShortcutForDisplay("ctrl+enter"));
@@ -611,7 +609,7 @@ describe("KeyboardShortcutsSettings", () => {
         const before = (screen.getByLabelText("New Chat") as HTMLInputElement).value;
 
         await user.click(screen.getByRole("button", { name: "Record New Chat" }));
-        fireEvent.keyDown(document, { ctrlKey: true, key: "j" });
+        await user.keyboard("{Control>}j{/Control}");
         await user.click(screen.getByRole("button", { name: "Reset to Defaults" }));
 
         await waitFor(() => {
