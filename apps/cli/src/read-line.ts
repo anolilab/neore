@@ -32,19 +32,23 @@ const settle = async (): Promise<void> => {
 
 /**
  * Linux hands on a Ctrl-D that was typed before the terminal is read key by key as a NUL, which readline does not know. Only what was typed
- * before counts: later a NUL is a Ctrl-Space.
+ * before counts: later a NUL is a Ctrl-Space. Returns what stops the listening, for a prompt that closes sooner.
  */
-const onEarlyEnd = (input: Input, isEmpty: () => boolean, end: () => void): void => {
+const onEarlyEnd = (input: Input, isEmpty: () => boolean, end: () => void): (() => void) => {
     const onKey = (_text: string | undefined, key: { sequence?: string }): void => {
         if (key.sequence === "\0" && isEmpty()) {
             end();
         }
     };
 
-    input.on("keypress", onKey);
-    whenSettled(() => {
+    const stop = (): void => {
         input.off("keypress", onKey);
-    });
+    };
+
+    input.on("keypress", onKey);
+    whenSettled(stop);
+
+    return stop;
 };
 
 export const readLineFrom = async (
@@ -123,7 +127,7 @@ export const readLineFrom = async (
         });
 
         if (isTerminal && !options.discardTyped) {
-            onEarlyEnd(
+            const stopListening = onEarlyEnd(
                 input,
                 () => rl.line === "",
                 () => {
@@ -131,6 +135,8 @@ export const readLineFrom = async (
                     rl.close();
                 },
             );
+
+            rl.once("close", stopListening);
         }
     });
 };

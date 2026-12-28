@@ -67,6 +67,21 @@ describe("readLineFrom", () => {
         expect(await line).toBe("hello");
     });
 
+    it("leaves the next prompt to itself when it was answered at once", async () => {
+        const input = Object.assign(new PassThrough(), { isTTY: true });
+        const stderr = screen("> ");
+
+        input.write("\r");
+        expect(await readLineFrom(input, stderr, "> ")).toBe("");
+
+        const next = readLineFrom(input, stderr, "> ");
+
+        input.write("\0");
+        expect(await next).toBeNull();
+        // One line break for the prompt that ended, none of the one before it.
+        expect(stderr.text().endsWith("> \n")).toBe(true);
+    });
+
     it("takes no Ctrl-Space at the prompt for an end", async () => {
         const input = Object.assign(new PassThrough(), { isTTY: true });
         const line = readLineFrom(input, screen("> "), "> ");
