@@ -570,6 +570,8 @@ jobs:
                   ORGANIZATION_SECURITY_FEATURES: "${{ vars.ORGANIZATION_SECURITY_FEATURES }}"
                   # "true" or "1": adding people and teams needs an organization on the Team plan; unset is off.
                   TEAM_PLAN_LIMITS: "${{ vars.TEAM_PLAN_LIMITS }}"
+                  # "true" or "1": the sweep of organizations that have no member deletes; unset only counts, and it is not the switch of the other sweeps (docs/agents/orphan-sweeps.md).
+                  ORPHAN_ORGANIZATIONS_SWEEP_DELETE: "${{ vars.ORPHAN_ORGANIZATIONS_SWEEP_DELETE }}"
                   # "true" or "1": the backfill of rows that outlived their parent on a shard deletes; unset only counts (docs/agents/orphan-sweeps.md).
                   ORPHAN_ROWS_SWEEP_DELETE: "${{ vars.ORPHAN_ROWS_SWEEP_DELETE }}"
                   # "true" or "1": the sweep of a deleted organization's teams deletes; unset only counts (docs/agents/orphan-sweeps.md).
