@@ -116,6 +116,35 @@ describe("a session's observer", () => {
         expect(reported[1]).toMatchObject({ usage: { size: 200_000, used: 20_000 } });
     });
 
+    it.each([1, 3, 7])("is never told the start of a masked value that the text's cap cut off, when it streams in pieces of %i characters", async (size) => {
+        const { calls, observer } = recorder();
+        const secret = { scrub: (text: string) => text.replaceAll("TOKEN-123", "***"), secretLength: 9 };
+        const { agent, player, session, steps } = await start(refuse, observer, secret);
+        const say = (text: string) =>
+            agent.say({ method: "session/update", params: { sessionId: "sess_1", update: { content: { text, type: "text" }, sessionUpdate: "agent_message_chunk" } } });
+
+        session.send("say hi");
+        await player.play(steps.slice(4, 5));
+        // Five units short of the cap, then the value a piece at a time: the piece that crosses the cap holds only its first part.
+        say("b".repeat(256_000 - 5));
+
+        for (let at = 0; at < "TOKEN-123".length; at += size) {
+            say("TOKEN-123".slice(at, at + size));
+        }
+
+        await player.play(steps.slice(8));
+        await expect.poll(() => session.snapshot().status).toBe("idle");
+
+        const told = calls
+            .filter(([name]) => name === "text")
+            .map((call) => String(call[2]))
+            .join("");
+
+        expect(told.length).toBeGreaterThan(200_000);
+        expect(told).not.toContain("TOK");
+        expect(session.snapshot().turns.at(-1)?.text ?? "").not.toContain("TOK");
+    });
+
     it("is told the tail of what a command tool printed, masked, and keeps it when a later update carries no content", async () => {
         const { calls, observer } = recorder();
         const secret = { scrub: (text: string) => text.replaceAll("TOKEN-123", "***"), secretLength: 9 };
