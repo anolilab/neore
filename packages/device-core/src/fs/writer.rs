@@ -503,6 +503,20 @@ mod unix {
         }
     }
 
+    /// Whether this folder's file system has the rename of [`rename_new`].
+    #[cfg(test)]
+    pub(super) fn has_rename_new(root: &Path) -> bool {
+        let dir = parent(root, &[], false).unwrap().unwrap();
+        let (from, to) = (temp_name(), temp_name());
+
+        File::create(root.join(from.to_str().unwrap())).unwrap();
+
+        let has = rename_new(&dir, &from, &to).is_ok();
+        let _ = unlink(&dir, if has { &to } else { &from }, 0);
+
+        has
+    }
+
     /// Makes `temp` the file called `name`, unless something is called that already: `Changed` then, and nothing was replaced, so a save
     /// that lands between the last look and this is never overwritten. One rename where the file system has it, so an app that stops here
     /// never leaves one file under two names; else a hard link, and `temp` is still there afterwards.
@@ -533,7 +547,9 @@ mod unix {
             return Ok(());
         }
 
-        match std::io::Error::last_os_error().raw_os_error() {
+        let error = std::io::Error::last_os_error();
+
+        match error.raw_os_error() {
             Some(libc::EEXIST) => Err(WriteError::Changed),
             // A file system without hard links: the name is looked at once more and the file is renamed in, with the short window that leaves.
             Some(code)
@@ -547,7 +563,7 @@ mod unix {
                     rename(dir, temp, name)
                 }
             }
-            _ => Err(WriteError::Io),
+            _ => Err(fault(&error)),
         }
     }
 
@@ -945,19 +961,22 @@ mod unix {
             return Ok(false);
         }
 
-        // Names of one file, whichever goes back. It is that file and no longer as it was captured: the text in it is newer.
-        if asides
-            .iter()
-            .any(|(_, _, stamp)| stamp.size != wanted.size || stamp.mtime_ns != wanted.mtime_ns)
-        {
-            return Err(WriteError::Changed);
-        }
-
         // What a replacement makes ready is there until it is put in place. Without it the new file was, and is gone since: not a cut-off step.
         let is_cut_off =
             |aside: &TempName| !is_replaced || others.iter().any(|other| other.is_ready_for(aside));
 
         if !asides.iter().any(|(parts, _, _)| is_cut_off(parts)) {
+            return Err(WriteError::Changed);
+        }
+
+        // Names of one file, whichever goes back. One that is no longer as it was captured holds newer text: it goes back as well, and is told.
+        let is_changed = asides
+            .iter()
+            .any(|(_, _, stamp)| stamp.size != wanted.size || stamp.mtime_ns != wanted.mtime_ns);
+
+        // Only what the write had made ready says that a changed file is the one that was replaced. For a removal there is nothing but the
+        // number, and that can be given out again once a file is deleted.
+        if is_changed && !is_replaced {
             return Err(WriteError::Changed);
         }
 
@@ -970,7 +989,11 @@ mod unix {
 
                 sync_names(&dir)?;
 
-                Ok(true)
+                if is_changed {
+                    Err(WriteError::Changed)
+                } else {
+                    Ok(true)
+                }
             }
             // A file took the name meanwhile: it stays, and so does the one aside.
             Err(WriteError::Changed) => Ok(false),
@@ -1316,9 +1339,9 @@ pub fn copy(
 /// under its name. Only while nothing has the name, and only a file beside it under a name of this writer's shape that is, by its identity on
 /// its folder's device, the captured one. A link is moved itself, never followed. Returns whether it was put back.
 ///
-/// `Changed`, and nothing is touched, when that file is there and is not to go back: it was written to since it went aside, or, for a
-/// replacement (`is_replaced`), the new file had been put in place and is gone since. Any other leftover stays as it is. Every other error
-/// says nothing about the file: it may still be there.
+/// `Changed` when the caller must leave the file as it is now. For a replacement (`is_replaced`) that was written to since it went aside, it is
+/// back, with that newer text. Nothing is touched when the new file had been put in place and is gone since, or when a file that was to be
+/// removed is not as it was captured. Any other leftover stays as it is. Every other error says nothing about the file: it may still be there.
 pub fn put_back_cut_off(
     root: &Path,
     rel: &str,

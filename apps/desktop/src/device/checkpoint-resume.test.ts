@@ -252,7 +252,26 @@ describe("finishing and undoing a restore the app stopped in", () => {
     });
 
     it.each([
-        [{ status: "stopped" }, { message: "The restore could not be carried on. It is still listed here.", status: "refused" }],
+        [{ status: "stopped", why: "fault" }, { message: "The restore could not be carried on. It is still listed here.", status: "refused" }],
+        [
+            { status: "stopped", why: "in_the_way" },
+            {
+                message: "A link is in the way of a file, or the folder of the file cannot be opened. Change that, and try again. The restore is still listed here.",
+                status: "refused",
+            },
+        ],
+        [
+            { status: "stopped", why: "closed" },
+            { message: "The folder cannot be opened now. Connect its drive, or allow this app to open it, and try again. The restore is still listed here.", status: "refused" },
+        ],
+        [
+            { status: "stopped", why: "denied" },
+            { message: "The folder of a file may not be read or changed. Allow it, and try again. The restore is still listed here.", status: "refused" },
+        ],
+        [
+            { status: "stopped", why: "not_enabled" },
+            { message: "Checkpoints were turned off for this folder. Turn them on, and try again. The restore is still listed here.", status: "refused" },
+        ],
         // Over, and no longer listed.
         [
             { result: { phrase: "outside_folder", restored: 0, restoreId: "x", skipped: 2 }, status: "done" },

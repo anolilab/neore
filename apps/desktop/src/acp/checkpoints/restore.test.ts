@@ -519,7 +519,7 @@ describe("a restore that does not finish, and undoing one", () => {
                 made.write(file, "saved by the person\n");
 
                 // eslint-disable-next-line no-await-in-loop -- as above
-                expect(await made.checkpoints[action](made.root, id)).toMatchObject(action === "finish" ? { phrase: "partly_restored", skipped: 1 } : { restored: 2 });
+                expect(await made.checkpoints[action](made.root, id)).toMatchObject({ phrase: "partly_restored", restored: 2, skipped: 1 });
                 expect(made.readAll()[file]).toBe("saved by the person\n");
                 expect(asideOf(made, "a v2\n")).toBeDefined();
             }
@@ -536,7 +536,18 @@ describe("a restore that does not finish, and undoing one", () => {
             expect(asideOf(made, "a v2\n")).toBeDefined();
         });
 
-        it.each(["finish", "undo"] as const)("tells of a deleted file that changed after it went aside (%s)", async (action) => {
+        it.each(["finish", "undo"] as const)("gives a file that changed while it was aside its name back, with the newer text, and says that it was left (%s)", async (action) => {
+            const { file, id, made } = await cutOff(3);
+            const aside = asideOf(made, "a v2\n") ?? "";
+
+            appendFileSync(path.join(made.folder, aside), "more\n");
+
+            expect(await made.checkpoints[action](made.root, id)).toMatchObject({ phrase: "partly_restored", skipped: 1 });
+            expect(made.readAll()[file]).toBe("a v2\nmore\n");
+            expect(made.readAll()).not.toHaveProperty([aside]);
+        });
+
+        it.each(["finish", "undo"] as const)("tells of a deleted file that changed after it went aside, and leaves it there (%s)", async (action) => {
             const { file, id, made } = await cutOff(1);
             const aside = Object.keys(made.readAll()).find((name) => LEFT.test(name)) ?? "";
 
@@ -547,14 +558,39 @@ describe("a restore that does not finish, and undoing one", () => {
             expect(made.readAll()[aside]).toContain("more\n");
         });
 
-        it.each(["io", "not_enabled", "outside_folder"])("stops at a refusal that can pass and stays open (%s)", async (phrase) => {
+        it("tells, in an undo, of a file the restore had not begun and the person has edited since", async () => {
+            const { before, id, made } = await cutOff(1);
+
+            made.write("a.txt", "edited by the person\n");
+            expect(await made.checkpoints.undo(made.root, id)).toMatchObject({ phrase: "partly_restored", restored: 0, skipped: 1 });
+            expect(named(made)).toEqual({ ...before, "a.txt": "edited by the person\n" });
+        });
+
+        it("still tells of that file when the undo itself was stopped after it had put it back", async () => {
+            const { before, file, id, made } = await cutOff(3);
+
+            appendFileSync(path.join(made.folder, asideOf(made, "a v2\n") ?? ""), "more\n");
+            made.set.refuse = (step) => (step === "stat" ? "io" : undefined);
+            expect(await made.checkpoints.undo(made.root, id)).toEqual({ stopped: "fault" });
+            expect(made.readAll()[file]).toBe("a v2\nmore\n");
+
+            made.set.refuse = undefined;
+            expect(await made.checkpoints.undo(made.root, id)).toMatchObject({ phrase: "partly_restored", skipped: 1 });
+            expect(named(made)).toEqual({ ...before, [file]: "a v2\nmore\n" });
+        });
+
+        it.each([
+            ["io", "fault"],
+            ["not_enabled", "not_enabled"],
+            ["outside_folder", "closed"],
+        ])("stops at a refusal that can pass and stays open (%s)", async (phrase, why) => {
             const { file, id, made } = await cutOff(3);
 
             made.set.refuse = () => phrase;
 
             for (const action of ["finish", "undo"] as const) {
                 // eslint-disable-next-line no-await-in-loop -- one after the other
-                expect(await made.checkpoints.resume(made.root, id, action)).toEqual({ status: "stopped" });
+                expect(await made.checkpoints.resume(made.root, id, action)).toEqual({ status: "stopped", why });
             }
 
             const [open] = await made.checkpoints.interrupted(made.root);
@@ -709,13 +745,13 @@ describe("a restore that does not finish, and undoing one", () => {
         const plan = await planOf(made, id);
 
         made.set.refuse = (step) => (step === "write" ? "io" : undefined);
-        expect(await made.checkpoints.apply(made.root, id, plan.token, everything(plan.rows))).toEqual({ status: "stopped" });
+        expect(await made.checkpoints.apply(made.root, id, plan.token, everything(plan.rows))).toEqual({ status: "stopped", why: "fault" });
 
         const [journal] = await made.checkpoints.interrupted(made.root);
 
         // The folder opens; only the way to the file does not. The restore was at this file, which may be beside its name: it stays open.
         made.set.refuse = (_step, file) => (file.startsWith("sub") ? "outside_folder" : undefined);
-        expect(await made.checkpoints.finish(made.root, journal?.id ?? "")).toBe("stopped");
+        expect(await made.checkpoints.finish(made.root, journal?.id ?? "")).toEqual({ stopped: "in_the_way" });
         made.set.refuse = undefined;
         expect(await made.checkpoints.finish(made.root, journal?.id ?? "")).toMatchObject({ phrase: "restored", skipped: 0 });
     });
