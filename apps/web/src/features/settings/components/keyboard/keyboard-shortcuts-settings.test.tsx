@@ -80,6 +80,8 @@ describe("KeyboardShortcutsSettings", () => {
     });
 
     it("saves a single edited shortcut", async () => {
+        const user = userEvent.setup();
+
         renderSettings();
 
         recordShortcut("New Chat", "j");
@@ -89,7 +91,7 @@ describe("KeyboardShortcutsSettings", () => {
         await waitFor(() => {
             expect((save as HTMLButtonElement).disabled).toBe(false);
         });
-        fireEvent.click(save);
+        await user.click(save);
 
         await waitFor(() => {
             expect(updateUserSettings).toHaveBeenCalledTimes(1);
@@ -178,12 +180,14 @@ describe("KeyboardShortcutsSettings", () => {
     });
 
     it("refuses Save when an action takes the jump's chord, though the jump is not in the form", async () => {
+        const user = userEvent.setup();
+
         act(() => {
             useUIStateStore.setState({ keyboardShortcuts: { ...defaultKeyboardShortcuts, jumpToLastMessage: "ctrl+shift+l" } });
         });
         renderSettings();
 
-        fireEvent.click(screen.getByRole("button", { name: "Record New Chat" }));
+        await user.click(screen.getByRole("button", { name: "Record New Chat" }));
         fireEvent.keyDown(document, { ctrlKey: true, key: "l", shiftKey: true });
         fireEvent.keyUp(document, { ctrlKey: true, key: "l", shiftKey: true });
 
@@ -263,9 +267,11 @@ describe("KeyboardShortcutsSettings", () => {
     });
 
     it("refuses Save when an archive chord is Cmd+A on a Mac, which the list's select-all answers to as it does Ctrl+A", async () => {
+        const user = userEvent.setup();
+
         renderSettings();
 
-        fireEvent.click(screen.getByRole("button", { name: "Record Archive Open Chat" }));
+        await user.click(screen.getByRole("button", { name: "Record Archive Open Chat" }));
         fireEvent.keyDown(document, { key: "a", metaKey: true });
         fireEvent.keyUp(document, { key: "a", metaKey: true });
 
@@ -275,12 +281,14 @@ describe("KeyboardShortcutsSettings", () => {
         expect(screen.getAllByRole("alert")).toHaveLength(1);
     });
 
-    it("keeps a key that types text, or the prompt search's Ctrl+R, out of the Send and Open Next Chat field", () => {
+    it("keeps a key that types text, or the prompt search's Ctrl+R, out of the Send and Open Next Chat field", async () => {
+        const user = userEvent.setup();
+
         renderSettings();
 
         const field = screen.getByLabelText("Send and Open Next Chat") as HTMLInputElement;
 
-        fireEvent.click(screen.getByRole("button", { name: "Record Send and Open Next Chat" }));
+        await user.click(screen.getByRole("button", { name: "Record Send and Open Next Chat" }));
         fireEvent.keyDown(document, { key: "r" });
         fireEvent.keyUp(document, { key: "r" });
         expect(field.value).toBe(formatShortcutForDisplay("ctrl+enter"));
@@ -290,7 +298,7 @@ describe("KeyboardShortcutsSettings", () => {
         // The refusal says what the field needs, not only that the key cannot be a shortcut.
         expect(vi.mocked(toast.error)).toHaveBeenLastCalledWith(expect.stringContaining("Use Cmd/Ctrl or Alt with a key"));
 
-        fireEvent.click(screen.getByRole("button", { name: "Record Send and Open Next Chat" }));
+        await user.click(screen.getByRole("button", { name: "Record Send and Open Next Chat" }));
         fireEvent.keyDown(document, { altKey: true, key: "Enter" });
         fireEvent.keyUp(document, { altKey: true, key: "Enter" });
         expect(field.value).toBe(formatShortcutForDisplay("alt+enter"));
@@ -320,13 +328,15 @@ describe("KeyboardShortcutsSettings", () => {
         }
     });
 
-    it("refuses a recorded Space or Shift+R, which type text, and keeps the stored chord", () => {
+    it("refuses a recorded Space or Shift+R, which type text, and keeps the stored chord", async () => {
+        const user = userEvent.setup();
+
         renderSettings();
 
         const field = screen.getByLabelText("Send and Open Next Chat") as HTMLInputElement;
 
         for (const press of [{ key: " " }, { key: "R", shiftKey: true }]) {
-            fireEvent.click(screen.getByRole("button", { name: "Record Send and Open Next Chat" }));
+            await user.click(screen.getByRole("button", { name: "Record Send and Open Next Chat" }));
             fireEvent.keyDown(document, press);
             fireEvent.keyUp(document, press);
 
@@ -371,13 +381,15 @@ describe("KeyboardShortcutsSettings", () => {
     });
 
     it("refuses Ctrl+Shift+Enter for Send and Next while the model picker has Cmd+Shift+Enter: the editor reads them as one chord", async () => {
+        const user = userEvent.setup();
+
         act(() => {
             useUIStateStore.setState({ keyboardShortcuts: { ...defaultKeyboardShortcuts, openModelPicker: "meta+shift+enter" } });
             useUIStateStore.getState().setUserPreferences({ sendBehavior: "enter" });
         });
         renderSettings();
 
-        fireEvent.click(screen.getByRole("button", { name: "Record Send and Open Next Chat" }));
+        await user.click(screen.getByRole("button", { name: "Record Send and Open Next Chat" }));
         fireEvent.keyDown(document, { ctrlKey: true, key: "Enter", shiftKey: true });
         fireEvent.keyUp(document, { ctrlKey: true, key: "Enter", shiftKey: true });
 
@@ -434,13 +446,15 @@ describe("KeyboardShortcutsSettings", () => {
     });
 
     it("lets the stored send-and-next chord stay under another action when the send mode goes back to Enter, and other changes save", async () => {
+        const user = userEvent.setup();
+
         act(() => {
             useUIStateStore.setState({ keyboardShortcuts: { ...defaultKeyboardShortcuts, archiveThread: "ctrl+enter", sendAndNextThread: "ctrl+enter" } });
             useUIStateStore.getState().setUserPreferences({ sendBehavior: "enter" });
         });
         renderSettings();
         // An unrelated change: the shared chord was shared before this save and the editor leaves the command off there.
-        fireEvent.click(screen.getByRole("button", { name: "Record Open Model Picker" }));
+        await user.click(screen.getByRole("button", { name: "Record Open Model Picker" }));
         fireEvent.keyDown(document, { ctrlKey: true, key: "j", shiftKey: true });
         fireEvent.keyUp(document, { ctrlKey: true, key: "j", shiftKey: true });
 
@@ -451,13 +465,15 @@ describe("KeyboardShortcutsSettings", () => {
     });
 
     it("refuses a send-and-next chord a saved audio-recording binding owns, which the editor would leave to that binding", async () => {
+        const user = userEvent.setup();
+
         act(() => {
             useUIStateStore.setState({ keyboardShortcuts: { ...defaultKeyboardShortcuts, audioRecord: "ctrl+shift+j" } });
             useUIStateStore.getState().setUserPreferences({ sendBehavior: "enter" });
         });
         renderSettings();
 
-        fireEvent.click(screen.getByRole("button", { name: "Record Send and Open Next Chat" }));
+        await user.click(screen.getByRole("button", { name: "Record Send and Open Next Chat" }));
         fireEvent.keyDown(document, { ctrlKey: true, key: "J", shiftKey: true });
         fireEvent.keyUp(document, { ctrlKey: true, key: "J", shiftKey: true });
 
@@ -485,12 +501,14 @@ describe("KeyboardShortcutsSettings", () => {
         });
     });
 
-    it("refuses a press on a paste position, which the editor keeps whatever letter the layout types there", () => {
+    it("refuses a press on a paste position, which the editor keeps whatever letter the layout types there", async () => {
+        const user = userEvent.setup();
+
         renderSettings();
 
         const field = screen.getByLabelText("Send and Open Next Chat") as HTMLInputElement;
 
-        fireEvent.click(screen.getByRole("button", { name: "Record Send and Open Next Chat" }));
+        await user.click(screen.getByRole("button", { name: "Record Send and Open Next Chat" }));
         // Dvorak: the key in the V position types K, so this press is the editor's plain paste.
         fireEvent.keyDown(document, { code: "KeyV", ctrlKey: true, key: "K", shiftKey: true });
         fireEvent.keyUp(document, { code: "KeyV", ctrlKey: true, key: "K", shiftKey: true });
@@ -498,24 +516,28 @@ describe("KeyboardShortcutsSettings", () => {
         expect(field.value).toBe(formatShortcutForDisplay("ctrl+enter"));
     });
 
-    it("refuses a recorded Ctrl+Tab, which the browser takes before the page sees it", () => {
+    it("refuses a recorded Ctrl+Tab, which the browser takes before the page sees it", async () => {
+        const user = userEvent.setup();
+
         renderSettings();
 
         const field = screen.getByLabelText("Send and Open Next Chat") as HTMLInputElement;
 
-        fireEvent.click(screen.getByRole("button", { name: "Record Send and Open Next Chat" }));
+        await user.click(screen.getByRole("button", { name: "Record Send and Open Next Chat" }));
         fireEvent.keyDown(document, { ctrlKey: true, key: "Tab" });
         fireEvent.keyUp(document, { ctrlKey: true, key: "Tab" });
 
         expect(field.value).toBe(formatShortcutForDisplay("ctrl+enter"));
     });
 
-    it("refuses a recorded Ctrl+Alt+J, which Windows reads as AltGr and the command would never run on", () => {
+    it("refuses a recorded Ctrl+Alt+J, which Windows reads as AltGr and the command would never run on", async () => {
+        const user = userEvent.setup();
+
         renderSettings();
 
         const field = screen.getByLabelText("Send and Open Next Chat") as HTMLInputElement;
 
-        fireEvent.click(screen.getByRole("button", { name: "Record Send and Open Next Chat" }));
+        await user.click(screen.getByRole("button", { name: "Record Send and Open Next Chat" }));
         fireEvent.keyDown(document, { altKey: true, ctrlKey: true, key: "j" });
         fireEvent.keyUp(document, { altKey: true, ctrlKey: true, key: "j" });
 
@@ -533,12 +555,14 @@ describe("KeyboardShortcutsSettings", () => {
     });
 
     it("saves the defaults to the server on reset", async () => {
+        const user = userEvent.setup();
+
         act(() => {
             useUIStateStore.setState({ keyboardShortcuts: { ...defaultKeyboardShortcuts, newChat: "ctrl+j" } });
         });
         renderSettings();
 
-        fireEvent.click(screen.getByRole("button", { name: "Reset to Defaults" }));
+        await user.click(screen.getByRole("button", { name: "Reset to Defaults" }));
 
         await waitFor(() => {
             expect(updateUserSettings).toHaveBeenCalledTimes(1);
@@ -550,13 +574,15 @@ describe("KeyboardShortcutsSettings", () => {
     });
 
     it("keeps the previous bindings when the reset cannot be saved", async () => {
+        const user = userEvent.setup();
+
         act(() => {
             useUIStateStore.setState({ keyboardShortcuts: { ...defaultKeyboardShortcuts, newChat: "ctrl+j" } });
         });
         updateUserSettings.mockRejectedValueOnce(new Error("offline"));
         renderSettings();
 
-        fireEvent.click(screen.getByRole("button", { name: "Reset to Defaults" }));
+        await user.click(screen.getByRole("button", { name: "Reset to Defaults" }));
 
         await waitFor(() => {
             expect(updateUserSettings).toHaveBeenCalledTimes(1);
@@ -578,13 +604,15 @@ describe("KeyboardShortcutsSettings", () => {
     });
 
     it("ends a recording in progress when Reset starts, so a later key cannot change the form", async () => {
+        const user = userEvent.setup();
+
         renderSettings();
 
         const before = (screen.getByLabelText("New Chat") as HTMLInputElement).value;
 
-        fireEvent.click(screen.getByRole("button", { name: "Record New Chat" }));
+        await user.click(screen.getByRole("button", { name: "Record New Chat" }));
         fireEvent.keyDown(document, { ctrlKey: true, key: "j" });
-        fireEvent.click(screen.getByRole("button", { name: "Reset to Defaults" }));
+        await user.click(screen.getByRole("button", { name: "Reset to Defaults" }));
 
         await waitFor(() => {
             expect(updateUserSettings).toHaveBeenCalledTimes(1);
