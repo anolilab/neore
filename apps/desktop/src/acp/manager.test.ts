@@ -18,7 +18,7 @@ import { spawnAgent } from "./process";
 import { openNewSession } from "./protocol";
 import { NO_SAVED_RECORD } from "./saved-record";
 import { AgentSignedOutError } from "./signed-out";
-import { alive, expectGone, Scratch } from "./testing/harness";
+import { alive, CANCEL_ANSWERED_MS, expectGone, Scratch } from "./testing/harness";
 import type { AcpUpdate, SessionSnapshot, SpawnPlan } from "./types";
 
 const SENTINEL = "sentinel-secret-7f3a";
@@ -38,7 +38,7 @@ const make = (
 ): AcpManager =>
     new AcpManager({
         appVersion: "9.9.9",
-        cancelGraceMs: options.cancelGraceMs ?? 400,
+        cancelGraceMs: options.cancelGraceMs ?? CANCEL_ANSWERED_MS,
         ...options.freePlaces !== undefined && { freePlaces: options.freePlaces },
         onChange: options.onChange ?? (() => {}),
         ...options.onSavedSession !== undefined && { onSavedSession: options.onSavedSession },
@@ -310,7 +310,7 @@ describe("a session", () => {
             const reported = vi.fn(() => opened);
             const target = new AcpManager({
                 appVersion: "9.9.9",
-                cancelGraceMs: 400,
+                cancelGraceMs: CANCEL_ANSWERED_MS,
                 onChange: () => {},
                 openSessions: { closed, opened: reported },
                 plan: (_key, folder) => scratch.plan({}, folder),
@@ -831,7 +831,7 @@ describe("a start the computer's terminal check refuses", () => {
         const spawned: { pid: number | undefined }[] = [];
         const target = new AcpManager({
             appVersion: "9.9.9",
-            cancelGraceMs: 400,
+            cancelGraceMs: CANCEL_ANSWERED_MS,
             onChange: () => {},
             plan: (_key, folder) => scratch.plan({}, folder),
             spawn: (plan, key) => {
@@ -882,7 +882,7 @@ describe("unsupported platforms and missing commands", () => {
 describe("an agent the platform cannot run", () => {
     const build = (registered: Pick<SpawnPlan, "firstParty">, platform: NodeJS.Platform) => new AcpManager({
             appVersion: "9.9.9",
-            cancelGraceMs: 400,
+            cancelGraceMs: CANCEL_ANSWERED_MS,
             onChange: () => {},
             plan: (key, folder) => {
                 const plan = scratch.plan({}, folder);
@@ -913,7 +913,7 @@ describe("an agent the platform cannot run", () => {
         const options = { platform: "linux" as NodeJS.Platform, registered: other };
         const target = new AcpManager({
             appVersion: "9.9.9",
-            cancelGraceMs: 400,
+            cancelGraceMs: CANCEL_ANSWERED_MS,
             onChange: () => {},
             plan: (_key, folder) => scratch.plan({}, folder),
             get platform() {

@@ -43,6 +43,8 @@ const TYPE_TITLES: Record<MemoryType, string> = {
 export const MEMORY_EXPORT_MAX_ROWS = 2000;
 /** Active rows one export reads at most: the account export's own memory cap. */
 export const MEMORY_EXPORT_SCAN_ROWS = 5000;
+/** Rows one `readMemoryExportPage` call reads at most: six of them cover the scan and the row past it. */
+export const MEMORY_EXPORT_PAGE_ROWS = 1000;
 
 const SCAN_LABEL = `${MEMORY_EXPORT_SCAN_ROWS.toLocaleString("en-US")} memories`;
 

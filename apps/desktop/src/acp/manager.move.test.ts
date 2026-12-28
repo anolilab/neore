@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SessionObserver } from "./host-events";
 import { AcpManager } from "./manager";
 import { spawnAgent } from "./process";
-import { Scratch } from "./testing/harness";
+import { CANCEL_ANSWERED_MS, Scratch } from "./testing/harness";
 
 let scratch: Scratch;
 let manager: AcpManager;
@@ -34,7 +34,7 @@ const start = async (): Promise<string> => {
 
 beforeEach(() => {
     scratch = new Scratch();
-    manager = new AcpManager({ appVersion: "9.9.9", cancelGraceMs: 400, observer: observer(), onChange: () => {}, plan: (_key, folder) => scratch.plan({}, folder), spawn: spawnAgent, startupTimeoutMs: 8000 });
+    manager = new AcpManager({ appVersion: "9.9.9", cancelGraceMs: CANCEL_ANSWERED_MS, observer: observer(), onChange: () => {}, plan: (_key, folder) => scratch.plan({}, folder), spawn: spawnAgent, startupTimeoutMs: 8000 });
 });
 
 afterEach(() => {
