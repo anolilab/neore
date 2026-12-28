@@ -130,7 +130,8 @@ export const orphanRowsSweepDeletes = (): boolean => read("ORPHAN_ROWS_SWEEP_DEL
  * `"true"` or `"1"` lets the sweep of organizations that have no member delete (`auth/organizations-without-member-sweep.ts`); anything else, including unset,
  * only counts. Its own switch, never the one of the other sweeps. Read when a page or a step runs (`docs/agents/orphan-sweeps.md`).
  */
-export const orphanOrganizationsSweepDeletes = (): boolean => read("ORPHAN_ORGANIZATIONS_SWEEP_DELETE") === "true" || read("ORPHAN_ORGANIZATIONS_SWEEP_DELETE") === "1";
+export const orphanOrganizationsSweepDeletes = (): boolean =>
+    read("ORPHAN_ORGANIZATIONS_SWEEP_DELETE") === "true" || read("ORPHAN_ORGANIZATIONS_SWEEP_DELETE") === "1";
 
 export const JWKS = read("JWKS");
 
