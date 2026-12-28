@@ -15,6 +15,8 @@ the same rules (`backend/lunora/lib/orphan-sweep.ts`):
 | -------------------------------------------- | ------------------------------ | --------------------------------------------------------------------------- | -------------------------------------------- |
 | Teams of deleted organizations, team settings of deleted teams | `ORPHAN_TEAMS_SWEEP_DELETE` | `auth/organization-teams-sweep.ts` (`sweepOrphanedOrganizationTeams`) | daily on the root shard (`crons.ts`), a page a run, chained |
 
+| Rows that outlived their parent on a user's shard (below) | `ORPHAN_ROWS_SWEEP_DELETE` | `lib/orphan-backfill.ts` (`dispatchOrphanBackfill` on root, `sweepOrphansOfShard` on each shard) | every ten minutes a few shards of the census, dormant ones too; a round a week once it is clean |
+
 The switches are in `backend/lunora/env.ts`, `lib/env-validation.ts` and the pass-through list of `alchemy.run.ts`; a switch missing from the
 last cannot reach the Worker.
 
@@ -52,3 +54,31 @@ code that forgets the team is an "old" orphan by this measure, and no warning co
 
 A periodic sweep (teams) has no end: it runs every day. It is finished with its backlog when a pass logs `orphans: 0` and `skipped: 0` for
 both of its tables after the switch was on.
+
+## The shard backfill
+
+`lib/orphan-backfill.ts` walks the census (`shardActivity`), `SHARDS_PER_RUN` shards every ten minutes, so no shard is woken together with
+all the others. A shard's pass walks these kinds a page at a time, and a row counts only when its parent is absent from the primary:
+
+| Kind | Parent | Deleted through |
+| --- | --- | --- |
+| `taskRuns`, `codingAgentRunsOfTasks` | a task | `tasks/gdpr.ts#deleteRowsOfTask`, `coding-agents/gdpr.ts#deleteCodingAgentRunsOfTask` |
+| `codingAgentRunsOfChats` (no task) | a chat | `deleteCodingAgentRunsOfThread` |
+| `acpSessions`, `acpHandoffWork` | a chat | the chat's own cascade, after the sessions and worktrees are recorded as gone |
+| `browserSessions`, `sandboxSessions`, `knowledgeCollectionLinks` | a chat | each module's `...OfThread` cascade |
+| `workflowExecutions` (with its steps) | a workflow (`projects`, global) | `workflow/gdpr.ts#eraseWorkflowRowsOfProject` |
+| `workflowVersions`, `workflowPresence` — **periodic** | a workflow (`projects`, global) | the same |
+
+Not here: `skillInvocations`, because its `threadId` can name another person's chat, whose row is on the owner's shard, so a local miss proves
+nothing; it goes with the account. `workflowVersions` and `workflowPresence` of a collaborator are written on their shard, and the project's
+delete cannot reach it from a mutation, so they stay periodic: a shard with its marker still walks those two kinds in every later round.
+
+- A shard with an erasure or a merge in flight is skipped whole (`shardBusy` in the counts): a copied row can keep its old creation time and arrive
+  before its parent.
+- A cascade deletes every row of the absent parent, young ones included: the day's wait is decided on the rows that name the parent, and a parent
+  that is still absent a day after one of its rows was written does not come back.
+- **Reading the totals.** The root logs one `An orphan sweep counted a table` line per kind when every shard has reported, and `An orphan
+  backfill round finished` with `shards`, `reported` and `notDone` (shards whose pass skipped a row, stopped, or left something). The same line
+  in a deleting round tells how many orphans the shards had in their first pass. `notDone` above 0 starts another round after a day.
+- **Finished** when a round logs `notDone: 0` in the deleting stage; the next rounds, weekly, walk only the periodic kinds. A shard that is done
+  has its `orphan-backfill-marker` claim; one that skipped a row has none, because it was never complete.
