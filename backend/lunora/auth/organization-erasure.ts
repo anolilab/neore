@@ -12,6 +12,7 @@ import { queueOrganizationSecurityErase } from "../organization-security/erase";
 import { queueNotePrune } from "../project-notes/sweep";
 import { queueOrganizationRepoErase } from "../projects/gdpr";
 import { queueOrganizationSharingEventsErase } from "../sharing-history/gdpr";
+import { queueOrganizationInvitationsErase } from "./organization-invitations-erase";
 import { queueOrganizationPolicyErase } from "./organization-policy-erase";
 import { queueOrganizationTeamsErase } from "./organization-teams-erase";
 
@@ -27,5 +28,6 @@ export const queueOrganizationErasure = async (organizationId: string): Promise<
     await queueOrganizationHostTokenCheck(organizationId);
     await queueNotePrune(organizationId);
     await queueOrganizationProposalsErase(organizationId);
+    await queueOrganizationInvitationsErase(organizationId);
     await queueOrganizationHistoryErase(organizationId);
 };

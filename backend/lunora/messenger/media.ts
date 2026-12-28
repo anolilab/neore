@@ -46,6 +46,7 @@ import {
 } from "./lib/media";
 import type { Delivery } from "./lib/platform-media";
 import { downloadAttachment, sendPlatformMedia } from "./lib/platform-media";
+import { cutText } from "../lib/cut-text";
 
 /** Characters of a text document inlined into the prompt. */
 const INLINE_TEXT_MAX_CHARS = 20_000;
@@ -105,7 +106,7 @@ const skippedLine = (attachment: InboundAttachment, reason: keyof typeof SKIP_RE
 
 /** A document's text inlined into the prompt, clipped to {@link INLINE_TEXT_MAX_CHARS}. */
 const documentLine = (name: string, text: string): string =>
-    `[Document: ${name}]\n${text.length > INLINE_TEXT_MAX_CHARS ? `${text.slice(0, INLINE_TEXT_MAX_CHARS)}\n[… truncated]` : text}`;
+    `[Document: ${name}]\n${text.length > INLINE_TEXT_MAX_CHARS ? `${cutText(text, INLINE_TEXT_MAX_CHARS)}\n[… truncated]` : text}`;
 
 /**
  * A PDF's text from the document parser, as chat attaches a document, or `undefined` when the parser is not bound,

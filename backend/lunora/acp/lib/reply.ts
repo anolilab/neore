@@ -358,8 +358,8 @@ export const buildHostReply = (input: {
         }
         default: {
             if (failed) {
-                error = (input.error?.trim() || (usageLimit ? USAGE_LIMITED : hostStop && HOST_STOP_TEXT[hostStop]) || "The agent stopped with an error").slice(
-                    0,
+                error = cutText(
+                    input.error?.trim() || (usageLimit ? USAGE_LIMITED : hostStop && HOST_STOP_TEXT[hostStop]) || "The agent stopped with an error",
                     MAX_ERROR_CHARS,
                 );
             }

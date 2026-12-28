@@ -16,6 +16,7 @@ import type { MutationCtx as MutationContext, QueryCtx as QueryContext } from ".
 import { type NotTypedMarks, userTextContent } from "../../lib/not-typed-text";
 import { toStorageRef } from "../../lib/storage-ref";
 import { isLocalBrowserProvider, type StoredCustomProvider } from "./custom-providers";
+import { cutText } from "../../lib/cut-text";
 
 /** The `provider` stamped on every assistant row a local turn saves. */
 export const LOCAL_BROWSER_PROVIDER = "local-browser";
@@ -154,8 +155,8 @@ export const buildLocalPromptMessage = (prompt: string, notTyped: NotTypedMarks 
  * early.
  */
 export const buildLocalReplyMessage = (input: LocalTurnInput) => {
-    const reply = input.reply.slice(0, MAX_LOCAL_REPLY_CHARS);
-    const reasoning = input.reasoning?.trim() ? input.reasoning.slice(0, MAX_LOCAL_REPLY_CHARS) : undefined;
+    const reply = cutText(input.reply, MAX_LOCAL_REPLY_CHARS);
+    const reasoning = input.reasoning?.trim() ? cutText(input.reasoning, MAX_LOCAL_REPLY_CHARS) : undefined;
     const failed = input.outcome === "failed";
     let finishReason: "error" | "other" | "stop" = "stop";
 
@@ -166,7 +167,7 @@ export const buildLocalReplyMessage = (input: LocalTurnInput) => {
     }
 
     return {
-        ...(failed && { error: (input.error?.trim() || "The local model stopped with an error").slice(0, MAX_LOCAL_ERROR_CHARS) }),
+        ...(failed && { error: cutText(input.error?.trim() || "The local model stopped with an error", MAX_LOCAL_ERROR_CHARS) }),
         finishReason,
         message: { content: reply ? [{ text: reply, type: "text" as const }] : [], role: "assistant" as const },
         model: input.modelId,

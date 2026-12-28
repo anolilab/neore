@@ -10,6 +10,7 @@ import {
     commentRange,
     commentRangeText,
     diffLineTarget,
+    diffRows,
     groupByLine,
     isInCommentRange,
     lineKey,
@@ -45,7 +46,7 @@ import type { NewCommentPlace, NewCommentStore } from "./new-comment-session";
 import { createNewCommentStore, NewCommentsContext } from "./new-comment-session";
 import ReviewThread from "./review-thread";
 import type { SplitSide } from "./split-rows";
-import { SplitCopy, splitRows, takeCopySide } from "./split-rows";
+import { drawRows, SplitCopy, takeCopySide } from "./split-rows";
 
 const LINE_STYLE: Record<DiffLineKind, string> = {
     add: "bg-emerald-500/10",
@@ -302,6 +303,9 @@ const DiffLineRow = memo(
         const key = target === null ? null : lineKey(target.side, target.line);
         const copyLabel = useLineCopyLabel(target);
         const hunkRow = useHunkRow(line);
+        // Side by side the cards stand across both sides, so the line's own side is said; a card on several lines says its place itself.
+        const isPlaceSaid =
+            side !== undefined && [...(threads ?? []), ...(drafts ?? []), ...(composing ? [composing] : [])].some((card) => card.startLine === null);
         // Without a comment button the row has no tab stop of its own: it is the button that copies the line's link (named for it and the line it
         // holds, since a button's content is not read apart from its name), and one row of the diff is the stop.
         const rowActs = !canComment && fileLink !== undefined && target !== null && copyLabel !== undefined;
@@ -361,8 +365,12 @@ const DiffLineRow = memo(
                 )}
                 {key !== null && target !== null && (threads !== undefined || drafts !== undefined || composing !== undefined) && (
                     // As wide as the panel, not as the longest line, and in view when the lines are scrolled.
-                    <div className="sticky left-0 w-[100cqw]" data-diff-cards="" {...(side !== undefined && { "aria-labelledby": placeId, role: "group" })}>
-                        {side !== undefined && (
+                    <div
+                        className="sticky left-0 w-[100cqw]"
+                        data-diff-cards=""
+                        {...(side !== undefined && { ...(isPlaceSaid ? { "aria-labelledby": placeId } : { "aria-label": placeOf(target) }), role: "group" })}
+                    >
+                        {isPlaceSaid && (
                             <p className="text-muted-foreground px-4 pt-2 font-sans" id={placeId}>
                                 {placeOf(target)}
                             </p>
@@ -375,9 +383,9 @@ const DiffLineRow = memo(
                         ))}
                         {composing !== undefined && (
                             <div className="surface-raised text-foreground sticky left-0 mx-3 my-2 max-w-3xl rounded-xl p-3 font-sans text-sm whitespace-normal">
+                                <CommentLines line={composing.line} side={composing.side} startLine={composing.startLine} />
                                 {canRange && (
-                                    <div className="mb-2 space-y-1">
-                                        <CommentLines line={composing.line} side={composing.side} startLine={composing.startLine} />
+                                    <div className="mb-2 space-y-1 not-first:mt-1">
                                         <Button aria-pressed={isPicking} onClick={onPick} size="sm" variant="outline">
                                             {composing.startLine === null ? t`Comment on several lines` : t`Change the lines`}
                                         </Button>
@@ -489,6 +497,7 @@ const ReviewDiff = ({
     const [openRefused, setOpenRefused] = useState(false);
     const lines = useMemo(() => numberDiffLines(patch), [patch]);
     const pairs = useMemo(() => pairDiffLines(lines), [lines]);
+    const rows = useMemo(() => diffRows(lines, isSideBySide ? pairs : undefined), [isSideBySide, lines, pairs]);
     const changed = useMemo(() => changedWordsOfLines(lines, pairs), [lines, pairs]);
     const tokens = useDiffHighlight(patch, path);
     const fileLink = useDiffFileLink(
@@ -644,7 +653,7 @@ const ReviewDiff = ({
         <DraftComment address={address} comment={comment} commitId={draftCommitId} hostLabel={hostLabel} key={comment.id} locked={locked} />
     );
 
-    const drawRow = (index: number, side?: SplitSide) => {
+    const drawLine = (index: number, side?: SplitSide) => {
         const line = lines[index] as NumberedDiffLine;
         const target = diffLineTarget(line);
         const key = target === null ? null : lineKey(target.side, target.line);
@@ -732,23 +741,21 @@ const ReviewDiff = ({
             {/* As wide as the longest line, so a tint does not end where the panel does. */}
             <div className="w-max min-w-full group-data-wrap/diff:w-auto">
                 <DiffBlocks className="block" gutter={3.5} lines={lines} total={lines.length}>
-                    {isSideBySide
-                        ? splitRows({
-                              as: "div",
-                              copy: (index) => (
-                                  <SplitCopy
-                                      as="div"
-                                      className={markOf(isMarked(index, "old", lines[index] as NumberedDiffLine))}
-                                      gutter={canComment ? "w-12 any-pointer-coarse:w-22" : "w-12 any-pointer-coarse:w-17"}
-                                      index={index}
-                                      text={lines[index]?.text}
-                                      tokens={tokens[index]}
-                                  />
-                              ),
-                              pairs,
-                              row: drawRow,
-                          })
-                        : lines.map((_, index) => drawRow(index))}
+                    {drawRows({
+                        as: "div",
+                        copy: (index) => (
+                            <SplitCopy
+                                as="div"
+                                className={markOf(isMarked(index, "old", lines[index] as NumberedDiffLine))}
+                                gutter={canComment ? "w-12 any-pointer-coarse:w-22" : "w-12 any-pointer-coarse:w-17"}
+                                index={index}
+                                text={lines[index]?.text}
+                                tokens={tokens[index]}
+                            />
+                        ),
+                        line: drawLine,
+                        rows,
+                    })}
                 </DiffBlocks>
             </div>
             {strandedComposer !== undefined && (

@@ -18,6 +18,7 @@ import { TRIGGER_PAUSE_AFTER_FAILURES } from "../triggers/failure-streak";
 import type { PrecheckConfig, PrecheckCursor, PrecheckSeen, PrecheckSource, PrecheckState, PrecheckUnreadable } from "../triggers/validators";
 import { sha256Hex } from "./crypto";
 import { redactSecrets } from "./secret-redaction";
+import { cutText } from "./cut-text";
 
 /** A run that holds the cursors and never settled (it died) is replaced after this. Longer than a run, shorter than the slowest hourly slot. */
 export const PRECHECK_IN_FLIGHT_HORIZON_MS = 30 * 60 * 1000;
@@ -138,7 +139,7 @@ const lookAtPage = async (
     }
 
     return {
-        excerpt: text.slice(0, PAGE_EXCERPT_CHARS),
+        excerpt: cutText(text, PAGE_EXCERPT_CHARS),
         key,
         next: { at: ctx.now, hash, key },
         ...(signature !== undefined && { signature }),

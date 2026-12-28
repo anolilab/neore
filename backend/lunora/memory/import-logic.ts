@@ -10,6 +10,7 @@ import z from "zod/v4";
 import { readingWithout, redactMultilineSecrets, redactSecrets } from "../lib/secret-redaction";
 import { capMemoryText, recheckCutMemoryText, redactMemoryText } from "./redact";
 import { MEMORY_TYPE_GUIDE, MEMORY_TYPES, type MemoryType } from "./taxonomy";
+import { cutText } from "../lib/cut-text";
 
 export const IMPORT_APPS = ["chatgpt", "claude", "gemini", "other"] as const;
 
@@ -176,7 +177,7 @@ export const unwrapImportLine = (raw: string): string => {
 };
 
 /** One line as stored: wrapping removed, whitespace collapsed, capped. Empty when nothing is left. */
-export const cleanImportLine = (raw: string): string => stripDataTags(unwrapImportLine(raw).slice(0, IMPORT_MAX_FACT_CHARS)).trim();
+export const cleanImportLine = (raw: string): string => stripDataTags(cutText(unwrapImportLine(raw), IMPORT_MAX_FACT_CHARS)).trim();
 
 /** Invisible format characters (zero-width spaces and joiners, soft hyphens), which can split a secret's label. */
 const INVISIBLE_RE = /\p{Cf}/gu;
@@ -250,7 +251,7 @@ export const splitImportedText = (text: string): { cut: number; dropped: number;
 
     // A quoted secret that spans lines is redacted before the split, or its later lines would read as facts. Every line
     // it removes counts as dropped, so the preview shows how much went.
-    const pasted = text.slice(0, IMPORT_MAX_INPUT_CHARS).split(LINE_BREAK_RE);
+    const pasted = cutText(text, IMPORT_MAX_INPUT_CHARS).split(LINE_BREAK_RE);
     const rawLines = redactMultilineSecrets(pasted);
     let dropped = filled(pasted) - filled(rawLines);
 

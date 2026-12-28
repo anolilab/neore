@@ -24,6 +24,7 @@ import { collectCommentAnchors, sameContentIgnoringComments } from "./comment-an
 import { assertFreshRevision, writeContent } from "./functions";
 import { COMMENT_BODY_MAX, MAX_COMMENTS_PER_PAGE, meetsPagePermission } from "./logic";
 import { assertJsonWithinLimit, MAX_LENGTH, vJsonValue } from "../lib/validators";
+import { cutText } from "../lib/cut-text";
 
 const COMMENT_ID_MAX = 64;
 const ANCHOR_TEXT_MAX = 2000;
@@ -191,7 +192,7 @@ export const createPageComment = authMutation
         }
 
         const commentRowId = await ctx.db.insert("pageComments", {
-            anchorText: anchorText.slice(0, ANCHOR_TEXT_MAX),
+            anchorText: cutText(anchorText, ANCHOR_TEXT_MAX),
             authorName: ctx.user.name || "Anonymous",
             body,
             commentId: args.commentId,

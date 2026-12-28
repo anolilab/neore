@@ -1440,9 +1440,9 @@ describe("copying messages that carry many large files", () => {
 });
 
 describe("forking a chat longer than the fork-end page ceiling", () => {
-    // The search ceiling is `maxPages` pages of `pageSize` rows (25 of 200 in production); smaller pages put the same shape in a fixture of 550 rows.
+    // The search ceiling is `maxPages` pages of `pageSize` rows (25 of 200 in production); smaller pages put the same shape in a fixture of 250 rows.
     const MAX_PAGES = 25;
-    const PAGE_ROWS = 20;
+    const PAGE_ROWS = 8;
     const CEILING_ROWS = MAX_PAGES * PAGE_ROWS;
     // The chat is past the ceiling, and the copy and the displayed position still reach the top.
     const ROWS = CEILING_ROWS + 50;
@@ -1489,48 +1489,48 @@ describe("forking a chat longer than the fork-end page ceiling", () => {
             async (ctx: any) => await forkEndByPaging(ctx, { ...target, maxPages: MAX_PAGES, pageSize: PAGE_ROWS, threadId: threadId as never }),
         );
 
-    it.each([true, false])(
-        "ends a fork at the newest message and with no branch point, past the ceiling, copying every row (branched: %s)",
-        async (branched) => {
-            const path = await seedLongPath(branched);
-            const last = path.at(-1) as string;
-            const expected = { endId: last, index: ROWS - 1 };
+    it.each([true, false])("ends a fork at the newest message and with no branch point, past the ceiling (branched: %s)", async (branched) => {
+        const path = await seedLongPath(branched);
+        const last = path.at(-1) as string;
+        const expected = { endId: last, index: ROWS - 1 };
 
-            expect(await fork({ messageId: last })).toStrictEqual(expected);
-            expect(await fork({})).toStrictEqual(expected);
+        expect(await fork({ messageId: last })).toStrictEqual(expected);
+        expect(await fork({})).toStrictEqual(expected);
 
-            // The stored display position reads back as every row, so the parent's side of the branch is cut where the copy was.
-            const context: string[] = await harness.run(async (ctx: any) => await forkContextIds(ctx, { index: expected.index, threadId }));
+        // The stored display position reads back as every row, so the parent's side of the branch is cut where the copy was.
+        const context: string[] = await harness.run(async (ctx: any) => await forkContextIds(ctx, { index: expected.index, threadId }));
 
-            expect(context).toHaveLength(ROWS);
+        expect(context).toHaveLength(ROWS);
+    });
 
-            // An unbranched source is copied by cursor, not along a path: that read stops at 1,024 rows whatever the fork end is (also with
-            // no `upToAndIncludingMessageId`), which is not this change's to fix, so only the branched copy is asserted whole.
-            if (!branched) {
-                return;
-            }
+    // An unbranched source is copied by cursor, not along a path: that read stops at 1,024 rows whatever the fork end is (also with no
+    // `upToAndIncludingMessageId`), so only the branched copy is asserted whole.
+    it("copies every row of a branched chat past the ceiling", async () => {
+        const path = await seedLongPath(true);
+        const end = await fork({});
 
-            const target = await harness.run(async (ctx: any) => await ctx.db.insert("threads", { status: "active", title: "Copy", userId: OWNER }));
-            const copied = await harness.action(
-                async (ctx: any) =>
-                    await ctx.runAction(cloneThread, {
-                        // As the other copy tests: the harness trips its trigger-depth limit on more than 50 inserts at once.
-                        batchSize: 10,
-                        sourceThreadId: threadId,
-                        statuses: ["success"],
-                        targetThreadId: target,
-                        upToAndIncludingMessageId: expected.endId,
-                    }),
-            );
+        expect(end?.endId).toBe(path.at(-1));
 
-            expect(copied).toBe(ROWS);
-        },
-    );
+        const target = await harness.run(async (ctx: any) => await ctx.db.insert("threads", { status: "active", title: "Copy", userId: OWNER }));
+        const copied = await harness.action(
+            async (ctx: any) =>
+                await ctx.runAction(cloneThread, {
+                    // As the other copy tests: the harness trips its trigger-depth limit on more than 50 inserts at once.
+                    batchSize: 10,
+                    sourceThreadId: threadId,
+                    statuses: ["success"],
+                    targetThreadId: target,
+                    upToAndIncludingMessageId: end?.endId,
+                }),
+        );
+
+        expect(copied).toBe(ROWS);
+    });
 
     it("counts the display position from the top for a target the search reaches", async () => {
         const path = await seedLongPath(true);
 
-        // 60 rows below the top is 489 from the newest: inside the ceiling.
+        // 60 rows below the top is 189 from the newest: inside the ceiling.
         expect(await fork({ messageId: path[60] })).toStrictEqual({ endId: path[60], index: 60 });
         expect(await fork({ messageId: path[ROWS - CEILING_ROWS + 10] })).toStrictEqual({
             endId: path[ROWS - CEILING_ROWS + 10],

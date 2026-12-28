@@ -155,7 +155,7 @@ const boundedPatch = (patch: string, budget: number): string => {
 
     let shown = "";
 
-    const chars = [...patch.slice(0, PATCH_FILE_MAX_CHARS)];
+    const chars = [...cutText(patch, PATCH_FILE_MAX_CHARS)];
 
     for (const [index, char] of chars.entries()) {
         const piece = showHiddenChar(char, chars[index + 1]);
