@@ -21,6 +21,7 @@ interface DiffBlocksProps {
     /** What a row has beside its text, in rem. */
     gutter: number;
     lines: ReadonlyArray<{ text: string }>;
+
     /**
      * What each row is, where some are no line of the diff: a `file` line put in between, or the `gap` that is still left out. Blocks are cut
      * by the diff's own lines alone, so rows that come in move none to another block.

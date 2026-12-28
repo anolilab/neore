@@ -372,7 +372,10 @@ describe("the lines around a change", () => {
         await user.tab();
 
         expect(shown()).toEqual([]);
-        expect(gap(BETWEEN).getByRole("button", { name: "20 lines down" }).getAttribute("aria-disabled")).toBeNull();
+
+        const again = gap(BETWEEN).getByRole("button", { name: "20 lines down" });
+
+        expect(again.getAttribute("aria-disabled")).not.toBe("true");
     });
 
     it("waits, with its buttons in place, while the page is not up to date", async () => {

@@ -62,7 +62,15 @@ describe("DiffBlocks with rows put in between", () => {
         const texts = [...own.slice(0, 250), ...put.map((kind, index) => `${kind} ${String(index)}`), ...own.slice(250)];
 
         diff.innerHTML = renderToStaticMarkup(
-            <DiffBlocks className="block" gutter={1.5} lines={own.map((text) => ({ text }))} rowKinds={kinds} total={total}>
+            <DiffBlocks
+                className="block"
+                gutter={1.5}
+                lines={own.map((text) => {
+                    return { text };
+                })}
+                rowKinds={kinds}
+                total={total}
+            >
                 {texts.map((text) => (
                     <p key={text}>{text}</p>
                 ))}
@@ -86,7 +94,7 @@ describe("DiffBlocks with rows put in between", () => {
 
     it("cuts thousands of put-in lines into blocks of their own, and leaves the row between them alone", () => {
         const put: Kind[] = [...Array.from({ length: 250 }, () => "file" as const), "gap", "file"];
-        const block = drawWith(put).children[2] as HTMLElement;
+        const block = [...drawWith(put).children].find((row) => ownLines(row).includes("line 250")) as HTMLElement;
 
         expect([...block.querySelectorAll(".diff-block")].map((run) => run.children.length)).toEqual([100, 100, 50]);
         expect([...block.children].filter((row) => row.tagName === "P").map((row) => row.textContent)).toContain("gap 250");
