@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 
-import { fireEvent, render, screen } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import ComposerSearchMode from "./composer-search-mode";
@@ -30,10 +31,12 @@ describe("the search mode menu", () => {
     });
 
     it("exposes exactly the active mode as checked, so a screen reader announces it", async () => {
+        const user = userEvent.setup();
+
         const onModeChange = vi.fn();
 
         render(<ComposerSearchMode mode="academic" onModeChange={onModeChange} />);
-        fireEvent.click(screen.getByRole("button"));
+        await user.click(screen.getByRole("button"));
 
         const options = await screen.findAllByRole("menuitemradio");
         const checked = options.filter((option) => option.getAttribute("aria-checked") === "true");
@@ -41,7 +44,7 @@ describe("the search mode menu", () => {
         expect(checked).toHaveLength(1);
         expect(checked[0]?.textContent).toContain("Academic");
 
-        fireEvent.click(options.find((option) => option.textContent?.includes("Web")) as HTMLElement);
+        await user.click(options.find((option) => option.textContent?.includes("Web")) as HTMLElement);
 
         expect(onModeChange).toHaveBeenCalledWith("web");
     });

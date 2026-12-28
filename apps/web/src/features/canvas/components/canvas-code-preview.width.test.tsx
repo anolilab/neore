@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 
 /** The preview's own width: chosen from the preview's header, applied to the page without reloading it, and remembered. */
-import { fireEvent, render, screen } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@lingui/react/macro", () => {
@@ -35,23 +36,27 @@ afterEach(() => {
 });
 
 describe("preview width", () => {
-    it("fills the panel until a width is chosen, then resizes the same frame", () => {
+    it("fills the panel until a width is chosen, then resizes the same frame", async () => {
+        const user = userEvent.setup();
+
         show();
 
         const before = frame();
 
         expect(before.parentElement?.style.width).toBe("");
 
-        fireEvent.change(select(), { target: { value: "phone" } });
+        await user.selectOptions(select(), "phone");
 
         expect(frame()).toBe(before);
         expect(before.parentElement?.style.width).toBe("390px");
     });
 
-    it("remembers the chosen width for the next preview", () => {
+    it("remembers the chosen width for the next preview", async () => {
+        const user = userEvent.setup();
+
         const view = show();
 
-        fireEvent.change(select(), { target: { value: "tablet" } });
+        await user.selectOptions(select(), "tablet");
         view.unmount();
         show();
 

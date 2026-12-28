@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import HostPreview from "./host-preview";
@@ -79,8 +80,11 @@ vi.mock("./host-preview-entry", () => {
     };
 });
 
+// `delay: null` skips the wait user-event puts between its steps: it waits on a timer that is faked here, and a clock that must stay exact is not to be moved by it.
+const person = () => userEvent.setup({ delay: null });
+
 const click = async (name: string) => {
-    fireEvent.click(screen.getByRole("button", { name }));
+    await person().click(screen.getByRole("button", { name }));
     // The answer to the request for a ticket, and what the card makes of it.
     await act(async () => {
         await vi.advanceTimersByTimeAsync(0);
@@ -91,6 +95,8 @@ const frame = () => screen.queryByTitle<HTMLIFrameElement>(FRAME_TITLE);
 
 beforeEach(() => {
     vi.useFakeTimers({ now: NOW });
+    // Testing Library waits a tick after a user-event call with a timer that is faked here, and only knows how to move jest's clock on: tell it how to move this one, which keeps the clock exact (`shouldAdvanceTime` would not).
+    vi.stubGlobal("jest", { advanceTimersByTime: (ms: number) => vi.advanceTimersByTime(ms) });
     Object.assign(state, {
         capabilities: undefined,
         entered: [],
@@ -104,6 +110,7 @@ beforeEach(() => {
 
 afterEach(() => {
     vi.useRealTimers();
+    vi.unstubAllGlobals();
 });
 
 describe("a shared preview in its chat", () => {
@@ -157,9 +164,21 @@ describe("a shared preview in its chat", () => {
     });
 
     it("keeps a ticket that comes after the frame was hidden or the tab was closed: posting it would open another tab", async () => {
+        let answer!: (value: { action: string; open: true; ticket: string }) => void;
+
+        // The first ticket is on its way while the frame is hidden; a real click leaves it time to arrive first.
+        state.ask.mockReturnValueOnce(
+            new Promise((resolve) => {
+                answer = resolve;
+            }),
+        );
         shown();
-        fireEvent.click(screen.getByRole("button", { name: "Show here" }));
+        await person().click(screen.getByRole("button", { name: "Show here" }));
         await click("Hide");
+        answer({ action: "https://good.example/", open: true, ticket: "ticket-1" });
+        await act(async () => {
+            await vi.advanceTimersByTimeAsync(0);
+        });
         state.tab = { close: vi.fn(), closed: true };
         await click("Open in a new tab");
         expect(state.ask).toHaveBeenCalledTimes(2);

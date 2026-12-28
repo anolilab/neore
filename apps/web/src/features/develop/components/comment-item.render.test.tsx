@@ -1,5 +1,6 @@
 /** Changing one's own comment: what is offered, what is sent, and what a comment that changed meanwhile leaves on screen. */
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { KeptTexts } from "../lib/kept-text";
@@ -48,11 +49,13 @@ describe("CommentItem", () => {
     });
 
     it("sends the new text with the one it started from, even when a refresh changed the comment under the open box", async () => {
+        const user = userEvent.setup();
+
         edit.mockResolvedValue({ status: "ok" });
 
         const { rerender } = show();
 
-        fireEvent.click(screen.getByRole("button", { name: EDIT }));
+        await user.click(screen.getByRole("button", { name: EDIT }));
         rerender(
             <CommentItem
                 address={{ number: 7, repository: "octo/hello" }}
@@ -61,8 +64,9 @@ describe("CommentItem", () => {
                 hostLabel="Host"
             />,
         );
-        fireEvent.change(screen.getByRole("textbox"), { target: { value: "Better words" } });
-        fireEvent.click(screen.getByRole("button", { name: "Save" }));
+        await user.clear(screen.getByRole("textbox"));
+        await user.type(screen.getByRole("textbox"), "Better words");
+        await user.click(screen.getByRole("button", { name: "Save" }));
 
         await waitFor(() => expect(screen.queryByRole("textbox")).toBeNull());
         expect(edit).toHaveBeenCalledWith({ body: "Better words", commentId: "issue-1", original: "First words" });
@@ -71,11 +75,14 @@ describe("CommentItem", () => {
     });
 
     it("keeps the typed text when the comment changed on the host", async () => {
+        const user = userEvent.setup();
+
         edit.mockResolvedValue({ status: "changed" });
         show();
-        fireEvent.click(screen.getByRole("button", { name: EDIT }));
-        fireEvent.change(screen.getByRole("textbox"), { target: { value: "Better words" } });
-        fireEvent.click(screen.getByRole("button", { name: "Save" }));
+        await user.click(screen.getByRole("button", { name: EDIT }));
+        await user.clear(screen.getByRole("textbox"));
+        await user.type(screen.getByRole("textbox"), "Better words");
+        await user.click(screen.getByRole("button", { name: "Save" }));
 
         const alert = await screen.findByRole("alert");
 
@@ -83,7 +90,9 @@ describe("CommentItem", () => {
         expect(screen.getByRole<HTMLTextAreaElement>("textbox").value).toBe("Better words");
     });
 
-    it("still holds the typed text after the tab it was in was left and opened again", () => {
+    it("still holds the typed text after the tab it was in was left and opened again", async () => {
+        const user = userEvent.setup();
+
         const texts = new Map();
         const box = (
             <KeptTexts value={texts}>
@@ -92,13 +101,14 @@ describe("CommentItem", () => {
         );
         const { unmount } = render(box);
 
-        fireEvent.click(screen.getByRole("button", { name: EDIT }));
-        fireEvent.change(screen.getByRole("textbox"), { target: { value: "Half a thought" } });
+        await user.click(screen.getByRole("button", { name: EDIT }));
+        await user.clear(screen.getByRole("textbox"));
+        await user.type(screen.getByRole("textbox"), "Half a thought");
         unmount();
         render(box);
 
         expect(screen.getByRole<HTMLTextAreaElement>("textbox").value).toBe("Half a thought");
-        fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+        await user.click(screen.getByRole("button", { name: "Cancel" }));
         expect(texts.size).toBe(0);
     });
 });

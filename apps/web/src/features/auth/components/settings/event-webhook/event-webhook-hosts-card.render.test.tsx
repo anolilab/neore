@@ -6,7 +6,8 @@
  * The list and both mutations are faked here; the server's own checks are pinned backend-side (`event-webhook-hosts.test.ts`).
  */
 import { focusManager, onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -212,11 +213,13 @@ describe("EventWebhookHostsCard", () => {
     });
 
     it("drops the previous account's list and any pending confirmation when the account changes", async () => {
+        const user = userEvent.setup();
+
         const client = newClient();
         const { rerender } = render(<Harness client={client} />);
 
         await screen.findByText("a.example.com");
-        fireEvent.click(screen.getByRole("button", { name: "Remove a.example.com" }));
+        await user.click(screen.getByRole("button", { name: "Remove a.example.com" }));
         expect(screen.getByRole("button", { name: "Confirm removal of a.example.com" })).toBeTruthy();
 
         state.userId = "user-b";
@@ -232,6 +235,8 @@ describe("EventWebhookHostsCard", () => {
     });
 
     it("keeps Cancel and the other Remove buttons disabled while a removal is in flight", async () => {
+        const user = userEvent.setup();
+
         state.hostsByUser["user-a"] = [
             { createdAt: 1, host: "a.example.com" },
             { createdAt: 2, host: "c.example.com" },
@@ -245,8 +250,8 @@ describe("EventWebhookHostsCard", () => {
         render(<Harness client={newClient()} />);
 
         await screen.findByText("a.example.com");
-        fireEvent.click(screen.getByRole("button", { name: "Remove a.example.com" }));
-        fireEvent.click(screen.getByRole("button", { name: "Confirm removal of a.example.com" }));
+        await user.click(screen.getByRole("button", { name: "Remove a.example.com" }));
+        await user.click(screen.getByRole("button", { name: "Confirm removal of a.example.com" }));
 
         await waitFor(() => {
             expect((screen.getByRole("button", { name: "Cancel" }) as HTMLButtonElement).disabled).toBe(true);
@@ -255,12 +260,15 @@ describe("EventWebhookHostsCard", () => {
     });
 
     it("marks the host field invalid for a host error, and keeps a removal error off the field", async () => {
+        const user = userEvent.setup();
+
         render(<Harness client={newClient()} />);
 
         await screen.findByText("a.example.com");
 
-        fireEvent.change(hostInput(), { target: { value: "bad host!" } });
-        fireEvent.click(approveButton());
+        await user.clear(hostInput());
+        await user.type(hostInput(), "bad host!");
+        await user.click(approveButton());
 
         const hostError = await screen.findByText("A host name can contain only letters, digits, dots and hyphens.");
 
@@ -268,10 +276,10 @@ describe("EventWebhookHostsCard", () => {
         expect(hostInput().getAttribute("aria-describedby")?.split(" ")).toContain(hostError.id);
 
         // A removal failure is reported in the list, and the host field stays valid.
-        fireEvent.change(hostInput(), { target: { value: "" } });
+        await user.clear(hostInput());
         mocks.remove.mockRejectedValue({ data: { code: "ACCOUNT_MERGING" } });
-        fireEvent.click(screen.getByRole("button", { name: "Remove a.example.com" }));
-        fireEvent.click(screen.getByRole("button", { name: "Confirm removal of a.example.com" }));
+        await user.click(screen.getByRole("button", { name: "Remove a.example.com" }));
+        await user.click(screen.getByRole("button", { name: "Confirm removal of a.example.com" }));
 
         await screen.findByText("This account is being merged, so its hosts can't be changed right now.");
         expect(hostInput().getAttribute("aria-invalid")).toBeNull();
@@ -303,6 +311,8 @@ describe("EventWebhookHostsCard", () => {
     });
 
     it("keeps text typed while an approval is pending", async () => {
+        const user = userEvent.setup();
+
         let finish: () => void = () => {
             // Replaced once the approval is pending.
         };
@@ -320,15 +330,17 @@ describe("EventWebhookHostsCard", () => {
 
         await screen.findByText("a.example.com");
 
-        fireEvent.change(hostInput(), { target: { value: "x.example.com" } });
-        fireEvent.click(approveButton());
+        await user.clear(hostInput());
+        await user.type(hostInput(), "x.example.com");
+        await user.click(approveButton());
         // The approval reaches the mock after the click's own updates: flush them, rather than poll for the call.
         await act(async () => {
             await Promise.resolve();
         });
         expect(mocks.add).toHaveBeenCalledTimes(1);
 
-        fireEvent.change(hostInput(), { target: { value: "y.example.com" } });
+        await user.clear(hostInput());
+        await user.type(hostInput(), "y.example.com");
         await act(async () => {
             finish();
         });
@@ -337,6 +349,8 @@ describe("EventWebhookHostsCard", () => {
     });
 
     it("loads the next page of approvals on request, and lists the rows of every page", async () => {
+        const user = userEvent.setup();
+
         state.hostsByUser["user-a"] = [
             { createdAt: 1, host: "a.example.com" },
             { createdAt: 2, host: "b.example.com" },
@@ -348,7 +362,7 @@ describe("EventWebhookHostsCard", () => {
         await screen.findByText("a.example.com");
         expect(screen.queryByText("b.example.com")).toBeNull();
 
-        fireEvent.click(screen.getByRole("button", { name: "Load more hosts" }));
+        await user.click(screen.getByRole("button", { name: "Load more hosts" }));
 
         expect(await screen.findByText("b.example.com")).toBeTruthy();
         expect(screen.getByText("a.example.com")).toBeTruthy();
@@ -356,6 +370,8 @@ describe("EventWebhookHostsCard", () => {
     });
 
     it("offers Try again when the next page fails, and loads it on retry without asking for the same page twice", async () => {
+        const user = userEvent.setup();
+
         state.hostsByUser["user-a"] = [
             { createdAt: 1, host: "a.example.com" },
             { createdAt: 2, host: "b.example.com" },
@@ -366,9 +382,9 @@ describe("EventWebhookHostsCard", () => {
         render(<Harness client={newClient()} />);
 
         await screen.findByText("a.example.com");
-        fireEvent.click(screen.getByRole("button", { name: "Load more hosts" }));
+        await user.click(screen.getByRole("button", { name: "Load more hosts" }));
 
-        fireEvent.click(await screen.findByRole("button", { name: "Try again" }));
+        await user.click(await screen.findByRole("button", { name: "Try again" }));
 
         expect(await screen.findByText("b.example.com")).toBeTruthy();
         expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
@@ -376,6 +392,8 @@ describe("EventWebhookHostsCard", () => {
     });
 
     it("keeps focus inside the card when a failed read leaves it unbound, where Try again is not shown", async () => {
+        const user = userEvent.setup();
+
         state.hostsByUser["user-a"] = [
             { createdAt: 1, host: "a.example.com" },
             { createdAt: 2, host: "b.example.com" },
@@ -391,7 +409,7 @@ describe("EventWebhookHostsCard", () => {
         const loadMore = screen.getByRole("button", { name: "Load more hosts" });
 
         loadMore.focus();
-        fireEvent.click(loadMore);
+        await user.click(loadMore);
 
         expect(await screen.findByText("Could not load approved hosts. Try again later.")).toBeTruthy();
         expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
@@ -404,6 +422,8 @@ describe("EventWebhookHostsCard", () => {
     });
 
     it("points to Load more after a save only while a next page is waiting", async () => {
+        const user = userEvent.setup();
+
         state.hostsByUser["user-a"] = [
             { createdAt: 1, host: "a.example.com" },
             { createdAt: 2, host: "b.example.com" },
@@ -413,8 +433,9 @@ describe("EventWebhookHostsCard", () => {
         render(<Harness client={newClient()} />);
 
         await screen.findByText("a.example.com");
-        fireEvent.change(hostInput(), { target: { value: "x.example.com" } });
-        fireEvent.click(approveButton());
+        await user.clear(hostInput());
+        await user.type(hostInput(), "x.example.com");
+        await user.click(approveButton());
 
         expect(await screen.findByText(SAVED_X)).toBeTruthy();
         expect(screen.getByText(LOAD_MORE_GUIDANCE)).toBeTruthy();
@@ -422,6 +443,8 @@ describe("EventWebhookHostsCard", () => {
     });
 
     it("gives no Load more guidance after a save when the last of several pages is complete", async () => {
+        const user = userEvent.setup();
+
         state.hostsByUser["user-a"] = [
             { createdAt: 1, host: "a.example.com" },
             { createdAt: 2, host: "b.example.com" },
@@ -431,11 +454,12 @@ describe("EventWebhookHostsCard", () => {
         render(<Harness client={newClient()} />);
 
         await screen.findByText("a.example.com");
-        fireEvent.click(screen.getByRole("button", { name: "Load more hosts" }));
+        await user.click(screen.getByRole("button", { name: "Load more hosts" }));
         await screen.findByText("b.example.com");
 
-        fireEvent.change(hostInput(), { target: { value: "x.example.com" } });
-        fireEvent.click(approveButton());
+        await user.clear(hostInput());
+        await user.type(hostInput(), "x.example.com");
+        await user.click(approveButton());
 
         expect(await screen.findByText(SAVED_X)).toBeTruthy();
         expect(screen.queryByText(LOAD_MORE_GUIDANCE)).toBeNull();
@@ -443,6 +467,8 @@ describe("EventWebhookHostsCard", () => {
     });
 
     it("starts the list over when a later page's continuation moves on a window refocus", async () => {
+        const user = userEvent.setup();
+
         state.hostsByUser["user-a"] = [
             { createdAt: 1, host: "a.example.com" },
             { createdAt: 2, host: "b.example.com" },
@@ -454,9 +480,9 @@ describe("EventWebhookHostsCard", () => {
         render(<Harness client={newClient()} />);
 
         await screen.findByText("a.example.com");
-        fireEvent.click(screen.getByRole("button", { name: "Load more hosts" }));
+        await user.click(screen.getByRole("button", { name: "Load more hosts" }));
         await screen.findByText("b.example.com");
-        fireEvent.click(screen.getByRole("button", { name: "Load more hosts" }));
+        await user.click(screen.getByRole("button", { name: "Load more hosts" }));
         await screen.findByText("c.example.com");
 
         // Page two now ends somewhere else: the third page no longer hangs off it.
@@ -473,30 +499,36 @@ describe("EventWebhookHostsCard", () => {
     });
 
     it("keeps focus on the Approve button while the approval runs and after it is saved", async () => {
+        const user = userEvent.setup();
+
         render(<Harness client={newClient()} />);
 
         await screen.findByText("a.example.com");
-        fireEvent.change(hostInput(), { target: { value: "x.example.com" } });
+        await user.clear(hostInput());
+        await user.type(hostInput(), "x.example.com");
 
         const approve = approveButton();
 
         approve.focus();
-        fireEvent.click(approve);
+        await user.click(approve);
 
         expect(await screen.findByText(SAVED_X)).toBeTruthy();
         expect(document.activeElement).toBe(approveButton());
     });
 
     it("drops the approval notice once a removal is confirmed", async () => {
+        const user = userEvent.setup();
+
         render(<Harness client={newClient()} />);
 
         await screen.findByText("a.example.com");
-        fireEvent.change(hostInput(), { target: { value: "x.example.com" } });
-        fireEvent.click(approveButton());
+        await user.clear(hostInput());
+        await user.type(hostInput(), "x.example.com");
+        await user.click(approveButton());
         await screen.findByText(SAVED_X);
 
-        fireEvent.click(screen.getByRole("button", { name: "Remove a.example.com" }));
-        fireEvent.click(screen.getByRole("button", { name: "Confirm removal of a.example.com" }));
+        await user.click(screen.getByRole("button", { name: "Remove a.example.com" }));
+        await user.click(screen.getByRole("button", { name: "Confirm removal of a.example.com" }));
 
         await waitFor(() => {
             expect(screen.queryByText(SAVED_X)).toBeNull();
@@ -504,6 +536,8 @@ describe("EventWebhookHostsCard", () => {
     });
 
     it("moves focus to the host field when a page reset closes the removal prompt that held it", async () => {
+        const user = userEvent.setup();
+
         state.hostsByUser["user-a"] = [
             { createdAt: 1, host: "a.example.com" },
             { createdAt: 2, host: "b.example.com" },
@@ -515,11 +549,11 @@ describe("EventWebhookHostsCard", () => {
         render(<Harness client={newClient()} />);
 
         await screen.findByText("a.example.com");
-        fireEvent.click(screen.getByRole("button", { name: "Load more hosts" }));
+        await user.click(screen.getByRole("button", { name: "Load more hosts" }));
         await screen.findByText("b.example.com");
-        fireEvent.click(screen.getByRole("button", { name: "Load more hosts" }));
+        await user.click(screen.getByRole("button", { name: "Load more hosts" }));
         await screen.findByText("c.example.com");
-        fireEvent.click(screen.getByRole("button", { name: "Remove b.example.com" }));
+        await user.click(screen.getByRole("button", { name: "Remove b.example.com" }));
 
         await waitFor(() => {
             expect(document.activeElement).toBe(screen.getByRole("button", { name: "Confirm removal of b.example.com" }));
@@ -537,6 +571,8 @@ describe("EventWebhookHostsCard", () => {
     });
 
     it("does not announce an approval after a removal that began while the list was still refreshing", async () => {
+        const user = userEvent.setup();
+
         render(<Harness client={newClient()} />);
 
         await screen.findByText("a.example.com");
@@ -547,15 +583,16 @@ describe("EventWebhookHostsCard", () => {
         state.listGate = new Promise<void>((resolve) => {
             release = resolve;
         });
-        fireEvent.change(hostInput(), { target: { value: "x.example.com" } });
-        fireEvent.click(approveButton());
+        await user.clear(hostInput());
+        await user.type(hostInput(), "x.example.com");
+        await user.click(approveButton());
 
         await waitFor(() => {
             expect(mocks.add).toHaveBeenCalledTimes(1);
             expect((screen.getByRole("button", { name: "Remove a.example.com" }) as HTMLButtonElement).disabled).toBe(false);
         });
-        fireEvent.click(screen.getByRole("button", { name: "Remove a.example.com" }));
-        fireEvent.click(screen.getByRole("button", { name: "Confirm removal of a.example.com" }));
+        await user.click(screen.getByRole("button", { name: "Remove a.example.com" }));
+        await user.click(screen.getByRole("button", { name: "Confirm removal of a.example.com" }));
         await waitFor(() => {
             expect(mocks.remove).toHaveBeenCalledTimes(1);
         });
@@ -634,6 +671,8 @@ describe("EventWebhookHostsCard", () => {
     });
 
     it("starts the list over from the first page when Try again meets a cursor the server refuses", async () => {
+        const user = userEvent.setup();
+
         state.hostsByUser["user-a"] = [
             { createdAt: 1, host: "a.example.com" },
             { createdAt: 2, host: "b.example.com" },
@@ -645,12 +684,12 @@ describe("EventWebhookHostsCard", () => {
         render(<Harness client={newClient()} />);
 
         await screen.findByText("a.example.com");
-        fireEvent.click(screen.getByRole("button", { name: "Load more hosts" }));
+        await user.click(screen.getByRole("button", { name: "Load more hosts" }));
 
         const tryAgain = await screen.findByRole("button", { name: "Try again" });
 
         state.requests = [];
-        fireEvent.click(tryAgain);
+        await user.click(tryAgain);
 
         // The first page is read again, and the refused cursor is not sent a second time; Load more offers the fresh one.
         expect(await screen.findByRole("button", { name: "Load more hosts" })).toBeTruthy();
@@ -677,6 +716,8 @@ describe("EventWebhookHostsCard", () => {
     });
 
     it("does not show a refusal of an earlier host against the one the owner has typed since", async () => {
+        const user = userEvent.setup();
+
         // The approval is refused only when the test says so, after the owner has typed a different host: the order is the test's, not a timer's.
         const gate: { refuse: (reason: unknown) => void } = {
             refuse: () => {
@@ -695,14 +736,16 @@ describe("EventWebhookHostsCard", () => {
 
         await screen.findByText("a.example.com");
 
-        fireEvent.change(hostInput(), { target: { value: "first.example.com" } });
-        fireEvent.click(approveButton());
+        await user.clear(hostInput());
+        await user.type(hostInput(), "first.example.com");
+        await user.click(approveButton());
         await act(async () => {
             await Promise.resolve();
         });
         expect(mocks.add).toHaveBeenCalledTimes(1);
 
-        fireEvent.change(hostInput(), { target: { value: "second.example.com" } });
+        await user.clear(hostInput());
+        await user.type(hostInput(), "second.example.com");
         await act(async () => {
             gate.refuse(Object.assign(new Error("refused"), { data: { code: "HOST_LIMIT" } }));
         });
@@ -714,19 +757,24 @@ describe("EventWebhookHostsCard", () => {
     });
 
     it("keeps the last list and says it could not be refreshed when the read after an approval fails", async () => {
+        const user = userEvent.setup();
+
         render(<Harness client={newClient()} />);
 
         await screen.findByText("a.example.com");
 
         state.failList = true;
-        fireEvent.change(hostInput(), { target: { value: "x.example.com" } });
-        fireEvent.click(approveButton());
+        await user.clear(hostInput());
+        await user.type(hostInput(), "x.example.com");
+        await user.click(approveButton());
 
         expect(await screen.findByText("Could not load approved hosts. Try again later.")).toBeTruthy();
         expect(screen.getByText("a.example.com")).toBeTruthy();
     });
 
     it("moves focus into the confirmation, and back to Remove when it is cancelled", async () => {
+        const user = userEvent.setup();
+
         render(<Harness client={newClient()} />);
 
         await screen.findByText("a.example.com");
@@ -734,7 +782,7 @@ describe("EventWebhookHostsCard", () => {
         const remove = screen.getByRole("button", { name: "Remove a.example.com" });
 
         remove.focus();
-        fireEvent.click(remove);
+        await user.click(remove);
 
         const confirm = screen.getByRole("button", { name: "Confirm removal of a.example.com" });
 
@@ -742,7 +790,7 @@ describe("EventWebhookHostsCard", () => {
             expect(document.activeElement).toBe(confirm);
         });
 
-        fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+        await user.click(screen.getByRole("button", { name: "Cancel" }));
 
         await waitFor(() => {
             expect(document.activeElement).toBe(screen.getByRole("button", { name: "Remove a.example.com" }));
@@ -750,24 +798,29 @@ describe("EventWebhookHostsCard", () => {
     });
 
     it("shows the translated message for a refusal it knows, and the fallback for any other", async () => {
+        const user = userEvent.setup();
+
         mocks.add.mockRejectedValueOnce({ data: { code: "HOST_LIMIT" } });
 
         render(<Harness client={newClient()} />);
 
         await screen.findByText("a.example.com");
 
-        fireEvent.change(hostInput(), { target: { value: "hooks.example.com" } });
-        fireEvent.click(approveButton());
+        await user.clear(hostInput());
+        await user.type(hostInput(), "hooks.example.com");
+        await user.click(approveButton());
 
         expect(await screen.findByText("This account has reached its limit of approved hosts. Remove one to approve another.")).toBeTruthy();
 
         mocks.add.mockRejectedValueOnce(new Error("Something unexpected"));
-        fireEvent.click(approveButton());
+        await user.click(approveButton());
 
         expect(await screen.findByText("Could not approve the host. Try again.")).toBeTruthy();
     });
 
     it("names the displayed account in each host request", async () => {
+        const user = userEvent.setup();
+
         render(<Harness client={newClient()} />);
 
         await screen.findByText("a.example.com");
@@ -776,22 +829,25 @@ describe("EventWebhookHostsCard", () => {
         expect(state.listArguments.length).toBeGreaterThan(0);
         expect(state.listArguments.every((arguments_) => arguments_.userId === "user-a")).toBe(true);
 
-        fireEvent.change(hostInput(), { target: { value: "hooks.example.com" } });
-        fireEvent.click(approveButton());
+        await user.clear(hostInput());
+        await user.type(hostInput(), "hooks.example.com");
+        await user.click(approveButton());
         await waitFor(() => expect(mocks.add).toHaveBeenCalledWith({ host: "hooks.example.com", userId: "user-a" }));
 
-        fireEvent.click(screen.getByRole("button", { name: "Remove a.example.com" }));
-        fireEvent.click(screen.getByRole("button", { name: "Confirm removal of a.example.com" }));
+        await user.click(screen.getByRole("button", { name: "Remove a.example.com" }));
+        await user.click(screen.getByRole("button", { name: "Confirm removal of a.example.com" }));
         await waitFor(() => expect(mocks.remove).toHaveBeenCalledWith({ approvedAt: 1, host: "a.example.com", userId: "user-a" }));
     });
 
     it("closes the confirmation, says the host was already absent and keeps focus in the card when the server removes nothing", async () => {
+        const user = userEvent.setup();
+
         mocks.remove.mockResolvedValue({ removed: false });
         render(<Harness client={newClient()} />);
 
         await screen.findByText("a.example.com");
-        fireEvent.click(screen.getByRole("button", { name: "Remove a.example.com" }));
-        fireEvent.click(screen.getByRole("button", { name: "Confirm removal of a.example.com" }));
+        await user.click(screen.getByRole("button", { name: "Remove a.example.com" }));
+        await user.click(screen.getByRole("button", { name: "Confirm removal of a.example.com" }));
 
         expect(await screen.findByText("This host was already absent, so nothing was removed.")).toBeTruthy();
         expect(screen.queryByRole("button", { name: "Confirm removal of a.example.com" })).toBeNull();
@@ -800,18 +856,20 @@ describe("EventWebhookHostsCard", () => {
     });
 
     it("keeps the confirmation open on the newest approval the server reports, and removes the host on the next confirm", async () => {
+        const user = userEvent.setup();
+
         mocks.remove.mockResolvedValueOnce({ approvedAt: 500, removed: false });
         render(<Harness client={newClient()} />);
 
         await screen.findByText("a.example.com");
-        fireEvent.click(screen.getByRole("button", { name: "Remove a.example.com" }));
-        fireEvent.click(screen.getByRole("button", { name: "Confirm removal of a.example.com" }));
+        await user.click(screen.getByRole("button", { name: "Remove a.example.com" }));
+        await user.click(screen.getByRole("button", { name: "Confirm removal of a.example.com" }));
 
         expect(await screen.findByText("This host was approved again since you opened this prompt. Confirm to remove that approval.")).toBeTruthy();
         expect(screen.getByRole("button", { name: "Confirm removal of a.example.com" })).toBeTruthy();
 
         mocks.remove.mockResolvedValueOnce({ removed: true });
-        fireEvent.click(screen.getByRole("button", { name: "Confirm removal of a.example.com" }));
+        await user.click(screen.getByRole("button", { name: "Confirm removal of a.example.com" }));
 
         await waitFor(() => expect(mocks.remove).toHaveBeenLastCalledWith({ approvedAt: 500, host: "a.example.com", userId: "user-a" }));
         await waitFor(() => expect(screen.queryByRole("button", { name: "Confirm removal of a.example.com" })).toBeNull());
@@ -819,14 +877,17 @@ describe("EventWebhookHostsCard", () => {
     });
 
     it("keeps the host field valid when the server refuses a valid host, and still shows the refusal", async () => {
+        const user = userEvent.setup();
+
         mocks.add.mockRejectedValueOnce({ data: { code: "HOST_LIMIT" } });
 
         render(<Harness client={newClient()} />);
 
         await screen.findByText("a.example.com");
 
-        fireEvent.change(hostInput(), { target: { value: "hooks.example.com" } });
-        fireEvent.click(approveButton());
+        await user.clear(hostInput());
+        await user.type(hostInput(), "hooks.example.com");
+        await user.click(approveButton());
 
         const refusal = await screen.findByText("This account has reached its limit of approved hosts. Remove one to approve another.");
 

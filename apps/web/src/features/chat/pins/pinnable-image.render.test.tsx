@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 
 /** A reply's image gets a pin button that pins that one image; uploads and images not shown get none. */
-import { fireEvent, render, screen } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mutate = vi.hoisted(() => vi.fn());
@@ -118,9 +119,11 @@ describe("PinnableImage", () => {
         setActiveRightSidebarTab.mockReset();
     });
 
-    it("pins the image with its message, part index and prompt", () => {
+    it("pins the image with its message, part index and prompt", async () => {
+        const user = userEvent.setup();
+
         render(<PinnableImage imageIndex={3} messageId="m1" messageRole="assistant" part={generated} />);
-        fireEvent.click(screen.getByRole("button", PIN_BUTTON));
+        await user.click(screen.getByRole("button", PIN_BUTTON));
 
         expect(mutate).toHaveBeenCalledTimes(1);
         expect(mutate.mock.calls[0]?.[0]).toEqual({
@@ -143,9 +146,11 @@ describe("PinnableImage", () => {
         expect(className).toContain("pointer-coarse:size-11");
     });
 
-    it("opens the pins tab once the pin is saved", () => {
+    it("opens the pins tab once the pin is saved", async () => {
+        const user = userEvent.setup();
+
         render(<PinnableImage imageIndex={3} messageId="m1" messageRole="assistant" part={generated} />);
-        fireEvent.click(screen.getByRole("button", PIN_BUTTON));
+        await user.click(screen.getByRole("button", PIN_BUTTON));
         (mutate.mock.calls[0]?.[1] as { onSuccess: () => void }).onSuccess();
 
         expect(setActiveRightSidebarTab).toHaveBeenCalledWith("pins");

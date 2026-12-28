@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 
 /** A document pin shows its document's title and kind, and choosing it opens the document in its chat's canvas, or says so when another chat holds the canvas. */
-import { fireEvent, render, screen } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import DocumentPinBody from "./document-pin-body";
@@ -66,21 +67,25 @@ describe("DocumentPinBody", () => {
         expect(screen.getByText("Design")).toBeDefined();
     });
 
-    it("opens the document in its chat's canvas when chosen", () => {
+    it("opens the document in its chat's canvas when chosen", async () => {
+        const user = userEvent.setup();
+
         state.openCanvas.mockReturnValue(true);
         render(<DocumentPinBody documentId="d-1" documentKind="text" threadId="t-1" title="Migration plan" />);
 
-        fireEvent.click(screen.getByRole("button", { name: MIGRATION_PLAN }));
+        await user.click(screen.getByRole("button", { name: MIGRATION_PLAN }));
 
         expect(state.openCanvas).toHaveBeenCalledWith("d-1", "t-1");
         expect(state.showWarning).not.toHaveBeenCalled();
     });
 
-    it("says so when another chat holds the canvas", () => {
+    it("says so when another chat holds the canvas", async () => {
+        const user = userEvent.setup();
+
         state.openCanvas.mockReturnValue(false);
         render(<DocumentPinBody documentId="d-1" documentKind="text" threadId="t-1" title="Migration plan" />);
 
-        fireEvent.click(screen.getByRole("button", { name: MIGRATION_PLAN }));
+        await user.click(screen.getByRole("button", { name: MIGRATION_PLAN }));
 
         expect(state.showWarning).toHaveBeenCalledWith("Close the document open in another chat to view this one.");
     });

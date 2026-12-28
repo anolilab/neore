@@ -221,10 +221,12 @@ describe("SubAgentRolesSettings", () => {
     });
 
     it("saves the mode of a role that has a model, keeping its model", async () => {
+        const user = userEvent.setup();
+
         state.roles = { review: { model: "model-a" } };
         renderSettings();
 
-        fireEvent.click(await screen.findByRole("button", { name: "Always" }));
+        await user.click(await screen.findByRole("button", { name: "Always" }));
 
         await waitFor(() => {
             expect(state.setSubAgentRole).toHaveBeenCalled();
@@ -233,15 +235,18 @@ describe("SubAgentRolesSettings", () => {
     });
 
     it("keeps an earlier edit in the next save, before the server has answered the first", async () => {
+        const user = userEvent.setup();
+
         state.roles = { review: { model: "model-a" } };
         renderSettings();
 
-        fireEvent.click(await screen.findByRole("button", { name: "Always" }));
+        await user.click(await screen.findByRole("button", { name: "Always" }));
 
         const fields = screen.getAllByLabelText("Extra instructions");
         const review = fields[3]!;
 
-        fireEvent.change(review, { target: { value: "Rank by severity." } });
+        await user.clear(review);
+        await user.type(review, "Rank by severity.");
         fireEvent.blur(review);
 
         await waitFor(() => {
@@ -254,6 +259,8 @@ describe("SubAgentRolesSettings", () => {
     });
 
     it("saves the instructions when the field loses focus, and nothing when they did not change", async () => {
+        const user = userEvent.setup();
+
         renderSettings();
 
         const [first] = await screen.findAllByLabelText("Extra instructions");
@@ -261,7 +268,8 @@ describe("SubAgentRolesSettings", () => {
         fireEvent.blur(first!);
         expect(state.setSubAgentRole).not.toHaveBeenCalled();
 
-        fireEvent.change(first!, { target: { value: "Name the trade-offs." } });
+        await user.clear(first!);
+        await user.type(first!, "Name the trade-offs.");
         fireEvent.blur(first!);
 
         await waitFor(() => {
@@ -295,7 +303,7 @@ describe("SubAgentRolesSettings", () => {
         await screen.findAllByText("Off until you pick a model.");
         await user.click(screen.getByRole("combobox", { name: "Applies to" }));
         await user.click(await screen.findByRole("option", { name: "Project one" }));
-        fireEvent.click(await screen.findByRole("button", { name: "Don't use your default instructions in this project" }));
+        await user.click(await screen.findByRole("button", { name: "Don't use your default instructions in this project" }));
 
         await waitFor(() => {
             expect(state.setProjectSubAgentRole).toHaveBeenCalled();
@@ -359,6 +367,8 @@ describe("SubAgentRolesSettings", () => {
     });
 
     it("shows no role to edit when the roles cannot be read, and reads them again on Retry", async () => {
+        const user = userEvent.setup();
+
         state.rolesFail = true;
         renderSettings();
 
@@ -367,17 +377,20 @@ describe("SubAgentRolesSettings", () => {
         expect(screen.queryAllByLabelText("Extra instructions")).toHaveLength(0);
 
         state.rolesFail = false;
-        fireEvent.click(retry);
+        await user.click(retry);
 
         expect(await screen.findAllByLabelText("Extra instructions")).toHaveLength(8);
     });
 
     it("saves instructions still being typed when the settings close", async () => {
+        const user = userEvent.setup();
+
         const view = renderSettings();
         const [first] = await screen.findAllByLabelText("Extra instructions");
 
         first!.focus();
-        fireEvent.change(first!, { target: { value: "Name the trade-offs." } });
+        await user.clear(first!);
+        await user.type(first!, "Name the trade-offs.");
         view.unmount();
 
         await waitFor(() => {
@@ -413,6 +426,8 @@ describe("SubAgentRolesSettings", () => {
     });
 
     it("sends one card's save only after another card's earlier save has finished", async () => {
+        const user = userEvent.setup();
+
         let finishFirst: (value: null) => void = () => {};
         // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- not in this project's TypeScript lib (es2023)
         const first = new Promise<null>((resolve) => {
@@ -424,9 +439,11 @@ describe("SubAgentRolesSettings", () => {
 
         const [architecture, implementation] = await screen.findAllByLabelText("Extra instructions");
 
-        fireEvent.change(architecture!, { target: { value: "First." } });
+        await user.clear(architecture!);
+        await user.type(architecture!, "First.");
         fireEvent.blur(architecture!);
-        fireEvent.change(implementation!, { target: { value: "Second." } });
+        await user.clear(implementation!);
+        await user.type(implementation!, "Second.");
         fireEvent.blur(implementation!);
 
         await waitFor(() => {
@@ -458,7 +475,10 @@ describe("SubAgentRolesSettings", () => {
         // Activated with focus still in the field (a screen reader's virtual cursor), so no blur saves the draft first.
         const fields = await screen.findAllByLabelText("Extra instructions");
 
-        fireEvent.change(fields[3]!, { target: { value: "Typed." } });
+        await user.clear(fields[3]!);
+        await user.type(fields[3]!, "Typed.");
+        // A real click would move focus and blur the field first; the virtual cursor's activation does not.
+        // repo-rule-disable-next-line fire-event-for-user-input -- activation without a focus change
         fireEvent.click(screen.getByRole("button", { name: "Don't use your default instructions in this project" }));
         view.unmount();
 

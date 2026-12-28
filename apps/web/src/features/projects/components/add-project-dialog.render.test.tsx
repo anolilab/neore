@@ -207,10 +207,12 @@ describe("AddProjectDialog", () => {
     });
 
     it("pairs an unpaired server as the Add a server form does, then browses it", async () => {
+        const user = userEvent.setup();
+
         const device = installBridge();
 
         render(<AddProjectDialog onClose={() => {}} onCreateNew={() => {}} open />);
-        fireEvent.click(await screen.findByRole("button", { name: NEW }));
+        await user.click(await screen.findByRole("button", { name: NEW }));
 
         expect(await screen.findByText("Add project on new")).toBeTruthy();
         expect(device.hostProbe).toHaveBeenCalledWith({ address: "new.example.com", name: "new", port: 22, user: "me" });
@@ -225,11 +227,13 @@ describe("AddProjectDialog", () => {
     });
 
     it("revokes the device it registered when the person declines the pairing", async () => {
+        const user = userEvent.setup();
+
         const device = installBridge();
 
         device.hostPair.mockResolvedValueOnce(false);
         render(<AddProjectDialog onClose={() => {}} onCreateNew={() => {}} open />);
-        fireEvent.click(await screen.findByRole("button", { name: NEW }));
+        await user.click(await screen.findByRole("button", { name: NEW }));
 
         expect(await screen.findByText("Cancelled on this computer.")).toBeTruthy();
         expect(revokeDevice).toHaveBeenCalledWith({ deviceId: "srv-new" });
@@ -237,10 +241,12 @@ describe("AddProjectDialog", () => {
     });
 
     it("starts every opening at step one, not at the folder of the last session", async () => {
+        const user = userEvent.setup();
+
         installBridge();
         const { rerender } = render(<AddProjectDialog onClose={() => {}} onCreateNew={() => {}} open />);
 
-        fireEvent.click(await screen.findByRole("button", { name: THIS_COMPUTER }));
+        await user.click(await screen.findByRole("button", { name: THIS_COMPUTER }));
         expect(await screen.findByText("Add project on This computer")).toBeTruthy();
 
         rerender(<AddProjectDialog onClose={() => {}} onCreateNew={() => {}} open={false} />);
@@ -250,18 +256,20 @@ describe("AddProjectDialog", () => {
     });
 
     it("browses a folder on this computer and adds the project titled with the folder's name", async () => {
+        const user = userEvent.setup();
+
         const device = installBridge();
         const onClose = vi.fn();
 
         render(<AddProjectDialog onClose={onClose} onCreateNew={() => {}} open />);
-        fireEvent.click(await screen.findByRole("button", { name: THIS_COMPUTER }));
+        await user.click(await screen.findByRole("button", { name: THIS_COMPUTER }));
 
         expect(await screen.findByText("Add project on This computer")).toBeTruthy();
-        fireEvent.click(await screen.findByRole("button", { name: "app" }));
+        await user.click(await screen.findByRole("button", { name: "app" }));
         await waitFor(() => expect(device.browseMachineFolders).toHaveBeenCalledWith(expect.objectContaining({ path: "/home/me/app" })));
         await waitFor(() => expect((screen.getByLabelText("Folder path") as HTMLInputElement).value).toBe("/home/me/app"));
 
-        fireEvent.click(screen.getByRole("button", { name: "Add project" }));
+        await user.click(screen.getByRole("button", { name: "Add project" }));
 
         await waitFor(() => expect(onClose).toHaveBeenCalled());
         expect(createProject).toHaveBeenCalledWith({ machineId: "local", path: "/home/me/app", title: "app" });
@@ -302,33 +310,37 @@ const page = (path: string) => {
 
 describe("AddProjectDialog pairing and browsing guards", () => {
     it("adds a folder whose name ends in a space as it is named, and Add project stays enabled for it", async () => {
+        const user = userEvent.setup();
+
         const device = installBridge();
         const onClose = vi.fn();
 
         render(<AddProjectDialog onClose={onClose} onCreateNew={() => {}} open />);
-        fireEvent.click(await screen.findByRole("button", { name: THIS_COMPUTER }));
+        await user.click(await screen.findByRole("button", { name: THIS_COMPUTER }));
         await waitFor(() => expect((screen.getByLabelText("Folder path") as HTMLInputElement).value).toBe("/home/me"));
 
         device.browseMachineFolders.mockImplementationOnce(async () => page("/home/me/work "));
-        fireEvent.click(await screen.findByRole("button", { name: "app" }));
+        await user.click(await screen.findByRole("button", { name: "app" }));
         await waitFor(() => expect((screen.getByLabelText("Folder path") as HTMLInputElement).value).toBe("/home/me/work "));
 
         const add = screen.getByRole("button", { name: "Add project" });
 
         await waitFor(() => expect(add).toHaveProperty("disabled", false));
-        fireEvent.click(add);
+        await user.click(add);
 
         await waitFor(() => expect(onClose).toHaveBeenCalled());
         expect(createProject).toHaveBeenCalledWith(expect.objectContaining({ path: "/home/me/work " }));
     });
 
     it("moves focus to the folder list once a folder opens, so keyboard focus is not lost", async () => {
+        const user = userEvent.setup();
+
         installBridge();
         render(<AddProjectDialog onClose={noop} onCreateNew={noop} open />);
-        fireEvent.click(await screen.findByRole("button", { name: THIS_COMPUTER }));
+        await user.click(await screen.findByRole("button", { name: THIS_COMPUTER }));
         await waitFor(() => expect((screen.getByLabelText("Folder path") as HTMLInputElement).value).toBe("/home/me"));
 
-        fireEvent.click(await screen.findByRole("button", { name: "app" }));
+        await user.click(await screen.findByRole("button", { name: "app" }));
         await waitFor(() => expect((screen.getByLabelText("Folder path") as HTMLInputElement).value).toBe("/home/me/app"));
 
         // eslint-disable-next-line testing-library/no-node-access -- focus placement (document.activeElement) is what this test asserts
@@ -336,18 +348,20 @@ describe("AddProjectDialog pairing and browsing guards", () => {
     });
 
     it("keeps focus in the folder list when Show more loads the last page, which removes the button", async () => {
+        const user = userEvent.setup();
+
         const device = installBridge();
 
         render(<AddProjectDialog onClose={noop} onCreateNew={noop} open />);
-        fireEvent.click(await screen.findByRole("button", { name: THIS_COMPUTER }));
+        await user.click(await screen.findByRole("button", { name: THIS_COMPUTER }));
         await waitFor(() => expect((screen.getByLabelText("Folder path") as HTMLInputElement).value).toBe("/home/me"));
 
         device.browseMachineFolders.mockImplementationOnce(async () => ({ ...page("/home/me"), next: "app", entries: [{ name: "app" }] }) as never);
-        fireEvent.click(await screen.findByRole("button", { name: "docs" }));
+        await user.click(await screen.findByRole("button", { name: "docs" }));
         await screen.findByRole("button", { name: "Show more folders" });
 
         device.browseMachineFolders.mockImplementationOnce(async () => page("/home/me") as never);
-        fireEvent.click(screen.getByRole("button", { name: "Show more folders" }));
+        await user.click(screen.getByRole("button", { name: "Show more folders" }));
         await waitFor(() => expect(screen.queryByRole("button", { name: "Show more folders" })).toBeNull());
 
         // eslint-disable-next-line testing-library/no-node-access -- focus placement (document.activeElement) is what this test asserts
@@ -355,6 +369,8 @@ describe("AddProjectDialog pairing and browsing guards", () => {
     });
 
     it("keeps the row locked until the machine list has refreshed after pairing", async () => {
+        const user = userEvent.setup();
+
         const device = installBridge();
         const refresh = deferred<typeof machines>();
 
@@ -363,11 +379,11 @@ describe("AddProjectDialog pairing and browsing guards", () => {
 
         const row = await screen.findByRole("button", { name: NEW });
 
-        fireEvent.click(row);
+        await user.click(row);
         await waitFor(() => expect(device.listAddProjectMachines).toHaveBeenCalledTimes(2));
 
         expect(row).toHaveProperty("disabled", true);
-        fireEvent.click(row);
+        await user.click(row);
         await settle();
         expect(registerDevice).toHaveBeenCalledTimes(1);
 
@@ -377,6 +393,8 @@ describe("AddProjectDialog pairing and browsing guards", () => {
     });
 
     it("does not start a second pairing for the same host after the dialog is closed and reopened", async () => {
+        const user = userEvent.setup();
+
         const device = installBridge();
         const pairing = deferred<boolean>();
 
@@ -384,13 +402,13 @@ describe("AddProjectDialog pairing and browsing guards", () => {
 
         const { rerender } = render(<AddProjectDialog onClose={noop} onCreateNew={noop} open />);
 
-        fireEvent.click(await screen.findByRole("button", { name: NEW }));
+        await user.click(await screen.findByRole("button", { name: NEW }));
         await waitFor(() => expect(device.hostPair).toHaveBeenCalledTimes(1));
 
         rerender(<AddProjectDialog onClose={noop} onCreateNew={noop} open={false} />);
         rerender(<AddProjectDialog onClose={noop} onCreateNew={noop} open />);
 
-        fireEvent.click(await screen.findByRole("button", { name: NEW }));
+        await user.click(await screen.findByRole("button", { name: NEW }));
         await settle();
 
         expect(registerDevice).toHaveBeenCalledTimes(1);
@@ -401,6 +419,8 @@ describe("AddProjectDialog pairing and browsing guards", () => {
     });
 
     it("shows a paired server as paired and does not pair again when connecting failed after the pairing", async () => {
+        const user = userEvent.setup();
+
         const device = installBridge();
 
         device.connectAddProjectMachine.mockRejectedValueOnce(new Error("device: ssh failed"));
@@ -409,11 +429,11 @@ describe("AddProjectDialog pairing and browsing guards", () => {
             .mockResolvedValueOnce([...machines.slice(0, 3), PAIRED_NOT_CONNECTED] as unknown as typeof machines);
         render(<AddProjectDialog onClose={noop} onCreateNew={noop} open />);
 
-        fireEvent.click(await screen.findByRole("button", { name: NEW }));
+        await user.click(await screen.findByRole("button", { name: NEW }));
         expect(await screen.findByText("The desktop could not complete that. Try again.")).toBeTruthy();
         expect(device.hostPair).toHaveBeenCalledTimes(1);
 
-        fireEvent.click(await screen.findByRole("button", { name: NEW }));
+        await user.click(await screen.findByRole("button", { name: NEW }));
         expect(await screen.findByText("Add project on new")).toBeTruthy();
         expect(device.hostPair).toHaveBeenCalledTimes(1);
         expect(registerDevice).toHaveBeenCalledTimes(1);
@@ -421,15 +441,17 @@ describe("AddProjectDialog pairing and browsing guards", () => {
     });
 
     it("drops a folder that arrives after Back and a second pick of the machine", async () => {
+        const user = userEvent.setup();
+
         const device = installBridge();
         const first = deferred<ReturnType<typeof page>>();
 
         device.browseMachineFolders.mockImplementationOnce(() => first.promise as never);
         render(<AddProjectDialog onClose={noop} onCreateNew={noop} open />);
 
-        fireEvent.click(await screen.findByRole("button", { name: THIS_COMPUTER }));
-        fireEvent.click(await screen.findByRole("button", { name: "Back" }));
-        fireEvent.click(await screen.findByRole("button", { name: THIS_COMPUTER }));
+        await user.click(await screen.findByRole("button", { name: THIS_COMPUTER }));
+        await user.click(await screen.findByRole("button", { name: "Back" }));
+        await user.click(await screen.findByRole("button", { name: THIS_COMPUTER }));
         await waitFor(() => expect((screen.getByLabelText("Folder path") as HTMLInputElement).value).toBe("/home/me"));
 
         first.resolve(page("/stale"));
@@ -439,16 +461,16 @@ describe("AddProjectDialog pairing and browsing guards", () => {
     });
 
     it("drops the answer to an earlier path when a newer path was submitted", async () => {
+        const user = userEvent.setup();
+
         const device = installBridge();
 
         render(<AddProjectDialog onClose={noop} onCreateNew={noop} open />);
-        fireEvent.click(await screen.findByRole("button", { name: THIS_COMPUTER }));
+        await user.click(await screen.findByRole("button", { name: THIS_COMPUTER }));
         await waitFor(() => expect((screen.getByLabelText("Folder path") as HTMLInputElement).value).toBe("/home/me"));
 
         const slow = deferred<ReturnType<typeof page>>();
         const input = screen.getByLabelText("Folder path");
-
-        const user = userEvent.setup();
 
         device.browseMachineFolders.mockImplementationOnce(() => slow.promise as never);
         await user.clear(input);
@@ -464,16 +486,19 @@ describe("AddProjectDialog pairing and browsing guards", () => {
     });
 
     it("marks the path input invalid and describes it with the error after a path error", async () => {
+        const user = userEvent.setup();
+
         const device = installBridge();
 
         render(<AddProjectDialog onClose={noop} onCreateNew={noop} open />);
-        fireEvent.click(await screen.findByRole("button", { name: THIS_COMPUTER }));
+        await user.click(await screen.findByRole("button", { name: THIS_COMPUTER }));
         await waitFor(() => expect((screen.getByLabelText("Folder path") as HTMLInputElement).value).toBe("/home/me"));
 
         const input = screen.getByLabelText("Folder path");
 
         device.browseMachineFolders.mockRejectedValueOnce(new Error("device: /nope is a file"));
-        fireEvent.change(input, { target: { value: "/nope" } });
+        await user.clear(input);
+        await user.type(input, "/nope");
         fireEvent.submit(input);
 
         const alert = await screen.findByRole("alert");
@@ -485,16 +510,19 @@ describe("AddProjectDialog pairing and browsing guards", () => {
     });
 
     it("does not mark the path input invalid for an error that is not about the path", async () => {
+        const user = userEvent.setup();
+
         const device = installBridge();
 
         render(<AddProjectDialog onClose={noop} onCreateNew={noop} open />);
-        fireEvent.click(await screen.findByRole("button", { name: THIS_COMPUTER }));
+        await user.click(await screen.findByRole("button", { name: THIS_COMPUTER }));
         await waitFor(() => expect((screen.getByLabelText("Folder path") as HTMLInputElement).value).toBe("/home/me"));
 
         const input = screen.getByLabelText("Folder path");
 
         device.browseMachineFolders.mockRejectedValueOnce(new Error("device: connect the server first"));
-        fireEvent.change(input, { target: { value: "/x" } });
+        await user.clear(input);
+        await user.type(input, "/x");
         fireEvent.submit(input);
 
         expect(await screen.findByRole("alert")).toBeTruthy();
@@ -502,33 +530,38 @@ describe("AddProjectDialog pairing and browsing guards", () => {
     });
 
     it("keeps Add project disabled while the typed path differs from the folder that was opened", async () => {
+        const user = userEvent.setup();
+
         installBridge();
         render(<AddProjectDialog onClose={noop} onCreateNew={noop} open />);
-        fireEvent.click(await screen.findByRole("button", { name: THIS_COMPUTER }));
+        await user.click(await screen.findByRole("button", { name: THIS_COMPUTER }));
         await waitFor(() => expect((screen.getByLabelText("Folder path") as HTMLInputElement).value).toBe("/home/me"));
 
         const add = screen.getByRole("button", { name: "Add project" });
 
         await waitFor(() => expect(add).toHaveProperty("disabled", false));
-        fireEvent.change(screen.getByLabelText("Folder path"), { target: { value: "/elsewhere" } });
+        await user.clear(screen.getByLabelText("Folder path"));
+        await user.type(screen.getByLabelText("Folder path"), "/elsewhere");
         expect(add).toHaveProperty("disabled", true);
 
-        fireEvent.click(add);
+        await user.click(add);
         await settle();
         expect(createProject).not.toHaveBeenCalled();
     });
 
     it("does not register a second device when the list cannot be refreshed after pairing", async () => {
+        const user = userEvent.setup();
+
         const device = installBridge();
 
         device.connectAddProjectMachine.mockRejectedValueOnce(new Error("device: ssh failed"));
         device.listAddProjectMachines.mockResolvedValueOnce(machines).mockRejectedValueOnce(new Error("device: the desktop is busy"));
         render(<AddProjectDialog onClose={noop} onCreateNew={noop} open />);
 
-        fireEvent.click(await screen.findByRole("button", { name: NEW }));
+        await user.click(await screen.findByRole("button", { name: NEW }));
         expect(await screen.findByText("The desktop could not complete that. Try again.")).toBeTruthy();
 
-        fireEvent.click(await screen.findByRole("button", { name: NEW }));
+        await user.click(await screen.findByRole("button", { name: NEW }));
         expect(await screen.findByText("Add project on new")).toBeTruthy();
         expect(registerDevice).toHaveBeenCalledTimes(1);
         expect(device.hostPair).toHaveBeenCalledTimes(1);
@@ -536,19 +569,23 @@ describe("AddProjectDialog pairing and browsing guards", () => {
     });
 
     it("keeps a path typed while a browse is in flight, and the browse does not write its old path back", async () => {
+        const user = userEvent.setup();
+
         const device = installBridge();
 
         render(<AddProjectDialog onClose={noop} onCreateNew={noop} open />);
-        fireEvent.click(await screen.findByRole("button", { name: THIS_COMPUTER }));
+        await user.click(await screen.findByRole("button", { name: THIS_COMPUTER }));
         await waitFor(() => expect((screen.getByLabelText("Folder path") as HTMLInputElement).value).toBe("/home/me"));
 
         const slow = deferred<ReturnType<typeof page>>();
         const input = screen.getByLabelText("Folder path");
 
         device.browseMachineFolders.mockImplementationOnce(() => slow.promise as never);
-        fireEvent.change(input, { target: { value: "/a" } });
+        await user.clear(input);
+        await user.type(input, "/a");
         fireEvent.submit(input);
-        fireEvent.change(input, { target: { value: "/c" } });
+        await user.clear(input);
+        await user.type(input, "/c");
 
         slow.resolve(page("/a"));
         await settle();
@@ -557,18 +594,20 @@ describe("AddProjectDialog pairing and browsing guards", () => {
     });
 
     it("keeps the dialog open on Escape while a project is being added, and closes once the add has finished", async () => {
+        const user = userEvent.setup();
+
         installBridge();
         const onClose = vi.fn();
 
         render(<AddProjectDialog onClose={onClose} onCreateNew={noop} open />);
-        fireEvent.click(await screen.findByRole("button", { name: THIS_COMPUTER }));
-        fireEvent.click(await screen.findByRole("button", { name: "app" }));
+        await user.click(await screen.findByRole("button", { name: THIS_COMPUTER }));
+        await user.click(await screen.findByRole("button", { name: "app" }));
         await waitFor(() => expect((screen.getByLabelText("Folder path") as HTMLInputElement).value).toBe("/home/me/app"));
 
         const slow = deferred<string>();
 
         createProject.mockImplementationOnce(() => slow.promise as never);
-        fireEvent.click(screen.getByRole("button", { name: "Add project" }));
+        await user.click(screen.getByRole("button", { name: "Add project" }));
         await waitFor(() => expect(createProject).toHaveBeenCalled());
 
         fireEvent.keyDown(document, { key: "Escape" });

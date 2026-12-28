@@ -7,6 +7,7 @@
  */
 import { MAX_PROMPT_CHARS } from "@neore/ai/constants";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -272,29 +273,34 @@ const openFirstItem = () => {
 };
 
 describe("MediaGalleryView", () => {
-    it("marks the composer's draft when an item's prompt is taken over, even after an edit", () => {
+    it("marks the composer's draft when an item's prompt is taken over, even after an edit", async () => {
+        const user = userEvent.setup();
+
         render(<MediaGalleryView />);
 
         openFirstItem();
-        fireEvent.change(screen.getByRole("textbox"), { target: { value: "A lighthouse at dawn, oil painting" } });
-        fireEvent.click(screen.getByRole("button", { name: "Use in composer" }));
+        await user.clear(screen.getByRole("textbox"));
+        await user.type(screen.getByRole("textbox"), "A lighthouse at dawn, oil painting");
+        await user.click(screen.getByRole("button", { name: "Use in composer" }));
 
         expect(useChatUIStore.getState().composerText).toBe("A lighthouse at dawn, oil painting");
         expect(useChatUIStore.getState().composerDraftFrom).toBe("galleryPrompt");
     });
 
-    it("adds a ticked image to the composer's references as the server names it, in tick order", () => {
+    it("adds a ticked image to the composer's references as the server names it, in tick order", async () => {
+        const user = userEvent.setup();
+
         render(<MediaGalleryView />);
 
-        fireEvent.click(screen.getByRole("button", { name: "Tick msg:r2:0" }));
-        fireEvent.click(screen.getByRole("button", { name: "Tick msg:r1:0" }));
+        await user.click(screen.getByRole("button", { name: "Tick msg:r2:0" }));
+        await user.click(screen.getByRole("button", { name: "Tick msg:r1:0" }));
 
         expect(useChatUIStore.getState().attachedReferences).toEqual([
             { id: "msg:r2:0", mimeType: "image/webp", url: "https://x.test/b.png" },
             { id: "msg:r1:0", mimeType: "image/png", url: "https://x.test/a.png" },
         ]);
 
-        fireEvent.click(screen.getByRole("button", { name: "Tick msg:r2:0" }));
+        await user.click(screen.getByRole("button", { name: "Tick msg:r2:0" }));
 
         expect(useChatUIStore.getState().attachedReferences.map((reference) => reference.id)).toEqual(["msg:r1:0"]);
     });
@@ -321,7 +327,9 @@ describe("MediaGalleryView", () => {
         expect(useChatUIStore.getState().attachedReferences.map((reference) => reference.id)).toEqual(["file:picked", "msg:r1:0"]);
     });
 
-    it("writes nothing from a split pane that does not own the composer, and only the focused pane ticks", () => {
+    it("writes nothing from a split pane that does not own the composer, and only the focused pane ticks", async () => {
+        const user = userEvent.setup();
+
         render(
             <>
                 <section aria-label="Other pane">
@@ -338,13 +346,13 @@ describe("MediaGalleryView", () => {
 
         // The store's references and settings are the focused pane's chat's: the other pane offers no tick, and no way to take a prompt.
         expect(other.queryByRole("button", { name: "Tick msg:r1:0" })).toBeNull();
-        fireEvent.click(other.getByRole("button", { name: "Open msg:r1:0" }));
+        await user.click(other.getByRole("button", { name: "Open msg:r1:0" }));
 
         expect(screen.queryAllByRole("button", { name: "Use in composer" })).toHaveLength(0);
         expect(useChatUIStore.getState().attachedReferences).toEqual([]);
 
-        fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
-        fireEvent.click(focused.getByRole("button", { name: "Tick msg:r1:0" }));
+        await user.click(screen.getByRole("button", { name: "Cancel" }));
+        await user.click(focused.getByRole("button", { name: "Tick msg:r1:0" }));
 
         expect(useChatUIStore.getState().attachedReferences.map((reference) => reference.id)).toEqual(["msg:r1:0"]);
         // The other pane shows no strip for the focused pane's references, and its Clear cannot wipe them.
@@ -360,7 +368,9 @@ describe("MediaGalleryView", () => {
         expect(screen.queryByRole("button", { name: "Tick msg:r1:0" })).toBeNull();
     });
 
-    it("shows a bar that counts the composer's references, so it cannot disagree with the composer's button", () => {
+    it("shows a bar that counts the composer's references, so it cannot disagree with the composer's button", async () => {
+        const user = userEvent.setup();
+
         useChatUIStore.getState().setAttachedReferences([{ id: "file:picked", mimeType: "image/png", url: "https://x.test/picked.png" }]);
         render(
             <>
@@ -372,12 +382,12 @@ describe("MediaGalleryView", () => {
         expect(screen.getByText("1 of 2 references selected")).toBeTruthy();
         expect(screen.getByRole("button", { name: "1 of 2 reference attached" })).toBeTruthy();
 
-        fireEvent.click(screen.getByRole("button", { name: "Tick msg:r1:0" }));
+        await user.click(screen.getByRole("button", { name: "Tick msg:r1:0" }));
 
         expect(screen.getByText("2 of 2 references selected")).toBeTruthy();
         expect(screen.getByRole("button", { name: "2 of 2 references attached" })).toBeTruthy();
 
-        fireEvent.click(screen.getByRole("button", { name: "Clear" }));
+        await user.click(screen.getByRole("button", { name: "Clear" }));
 
         expect(useChatUIStore.getState().attachedReferences).toEqual([]);
         expect(screen.queryByText(REFERENCES_SELECTED)).toBeNull();
@@ -393,27 +403,31 @@ describe("MediaGalleryView", () => {
         expect([...aspect.options].map((option) => option.value)).toEqual(["1:1", "16:9"]);
     });
 
-    it("takes the dialog's settings over only when the person uses them in the composer", () => {
+    it("takes the dialog's settings over only when the person uses them in the composer", async () => {
+        const user = userEvent.setup();
+
         render(<MediaGalleryView />);
 
         openFirstItem();
 
-        fireEvent.change(selectAt(0), { target: { value: "16:9" } });
-        fireEvent.change(selectAt(1), { target: { value: "hd" } });
+        await user.selectOptions(selectAt(0), "16:9");
+        await user.selectOptions(selectAt(1), "hd");
 
         expect(useModelStore.getState().imageSettings).toMatchObject({ aspectRatio: "1:1", quality: "standard" });
 
-        fireEvent.click(screen.getByRole("button", { name: "Use in composer" }));
+        await user.click(screen.getByRole("button", { name: "Use in composer" }));
 
         expect(useModelStore.getState().imageSettings).toMatchObject({ aspectRatio: "16:9", quality: "hd" });
     });
 
-    it("leaves the composer's settings alone when the dialog is closed without using them", () => {
+    it("leaves the composer's settings alone when the dialog is closed without using them", async () => {
+        const user = userEvent.setup();
+
         render(<MediaGalleryView />);
 
         openFirstItem();
-        fireEvent.change(selectAt(0), { target: { value: "16:9" } });
-        fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+        await user.selectOptions(selectAt(0), "16:9");
+        await user.click(screen.getByRole("button", { name: "Cancel" }));
         openFirstItem();
 
         expect(selectAt(0).value).toBe("1:1");
@@ -463,14 +477,16 @@ describe("MediaGalleryView", () => {
             },
         ];
 
-        it("shows why, from the failed reply the server left, and offers Retry: a reload shows the failure the in-session error showed", () => {
+        it("shows why, from the failed reply the server left, and offers Retry: a reload shows the failure the in-session error showed", async () => {
+            const user = userEvent.setup();
+
             harness.messages = failedRun;
             render(<MediaGalleryView />);
 
             expect(screen.getByTestId("run-failed").textContent).toContain("Image generation failed");
             expect(screen.getByTestId("run-failed").textContent).toContain("You've reached your daily image generation limit.");
 
-            fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+            await user.click(screen.getByRole("button", { name: "Retry" }));
 
             expect(harness.regenerate).toHaveBeenCalledOnce();
         });
@@ -497,6 +513,8 @@ describe("MediaGalleryView", () => {
         });
 
         it("sends a failed dialog run again as it was made (the tile's model, references and settings), not as a plain regenerate of the chat's model", async () => {
+            const user = userEvent.setup();
+
             harness.models = [imageModel, { aspectRatios: ["1:1", "16:9"], id: "tile-model", maxReferenceImages: 3, mode: "image", name: "Tile Model" }];
             harness.messages = [
                 finished[0],
@@ -505,7 +523,7 @@ describe("MediaGalleryView", () => {
             const view = render(<MediaGalleryView />);
 
             openFirstItem();
-            fireEvent.click(screen.getByRole("button", { name: "Run again" }));
+            await user.click(screen.getByRole("button", { name: "Run again" }));
             await waitFor(() => expect(harness.sendMessage).toHaveBeenCalledOnce());
 
             const first = harness.sendMessage.mock.calls[0] as [string, undefined, { media: Record<string, unknown> }];
@@ -525,7 +543,7 @@ describe("MediaGalleryView", () => {
             ];
             view.rerender(<MediaGalleryView />);
             harness.sendMessage.mockClear();
-            fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+            await user.click(screen.getByRole("button", { name: "Retry" }));
 
             await waitFor(() => expect(harness.sendMessage).toHaveBeenCalledOnce());
             expect(harness.sendMessage.mock.calls[0]?.[0]).toBe(first[0]);
@@ -538,10 +556,12 @@ describe("MediaGalleryView", () => {
             expect(harness.regenerate).not.toHaveBeenCalled();
         });
 
-        it("retries a failed composer run, which the dialog did not make, as a regenerate", () => {
+        it("retries a failed composer run, which the dialog did not make, as a regenerate", async () => {
+            const user = userEvent.setup();
+
             harness.messages = failedRun;
             render(<MediaGalleryView />);
-            fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+            await user.click(screen.getByRole("button", { name: "Retry" }));
 
             expect(harness.regenerate).toHaveBeenCalledOnce();
             expect(harness.sendMessage).not.toHaveBeenCalled();
@@ -708,10 +728,12 @@ describe("MediaGalleryView", () => {
             harness.sendMessage.mock.calls[0]?.[2] as { media: { imageSettings?: Record<string, unknown>; references?: { id: string }[] } };
 
         it("runs the item's own prompt again, with the dialog's settings, and closes the dialog once it started", async () => {
+            const user = userEvent.setup();
+
             render(<MediaGalleryView />);
             openFirstItem();
-            fireEvent.change(selectAt(0), { target: { value: "16:9" } });
-            fireEvent.click(runAgain());
+            await user.selectOptions(selectAt(0), "16:9");
+            await user.click(runAgain());
 
             await waitFor(() => {
                 expect(harness.sendMessage).toHaveBeenCalledWith("A lighthouse at dusk, oil painting", undefined, {
@@ -726,11 +748,14 @@ describe("MediaGalleryView", () => {
         });
 
         it("runs the edited prompt with the edited settings, and writes neither into the composer", async () => {
+            const user = userEvent.setup();
+
             render(<MediaGalleryView />);
             openFirstItem();
-            fireEvent.change(screen.getByRole("textbox"), { target: { value: "A lighthouse at dawn" } });
-            fireEvent.change(selectAt(0), { target: { value: "16:9" } });
-            fireEvent.click(editAndRun());
+            await user.clear(screen.getByRole("textbox"));
+            await user.type(screen.getByRole("textbox"), "A lighthouse at dawn");
+            await user.selectOptions(selectAt(0), "16:9");
+            await user.click(editAndRun());
 
             await waitFor(() => {
                 expect(harness.sendMessage).toHaveBeenCalledOnce();
@@ -743,10 +768,12 @@ describe("MediaGalleryView", () => {
         });
 
         it("carries the references ticked in the composer, leaving the list as it is", async () => {
+            const user = userEvent.setup();
+
             render(<MediaGalleryView />);
-            fireEvent.click(screen.getByRole("button", { name: "Tick msg:r1:0" }));
+            await user.click(screen.getByRole("button", { name: "Tick msg:r1:0" }));
             openFirstItem();
-            fireEvent.click(runAgain());
+            await user.click(runAgain());
 
             await waitFor(() => {
                 expect(harness.sendMessage).toHaveBeenCalledOnce();
@@ -757,6 +784,8 @@ describe("MediaGalleryView", () => {
         });
 
         it("queues the run behind a reply or an earlier run that is on its way, as the composer queues a follow-up, and says so on the page", async () => {
+            const user = userEvent.setup();
+
             harness.threadId = "thread-1";
             harness.isStreaming = true;
             render(<MediaGalleryView />);
@@ -767,7 +796,7 @@ describe("MediaGalleryView", () => {
             expect(screen.getByTestId("run-queued").textContent).toBe("Runs after the current reply.");
             expect(screen.getByTestId("run-queued").getAttribute("aria-live")).toBe("polite");
 
-            fireEvent.click(runAgain());
+            await user.click(runAgain());
 
             // Not sent now: it is in the thread's queue, with what the dialog held, and the dialog is closed.
             expect(harness.sendMessage).not.toHaveBeenCalled();
@@ -785,24 +814,28 @@ describe("MediaGalleryView", () => {
             expect(useChatUIStore.getState().composerText).toBe("");
         });
 
-        it("sends nothing while an earlier generation is on its way, in a chat with no queue to join: its placeholder row is pending, as after a reload", () => {
+        it("sends nothing while an earlier generation is on its way, in a chat with no queue to join: its placeholder row is pending, as after a reload", async () => {
+            const user = userEvent.setup();
+
             harness.messages = running;
             render(<MediaGalleryView />);
             openFirstItem();
 
             expect((runAgain() as HTMLButtonElement).disabled).toBe(true);
             expect((editAndRun() as HTMLButtonElement).disabled).toBe(true);
-            fireEvent.click(runAgain());
+            await user.click(runAgain());
             expect(harness.sendMessage).not.toHaveBeenCalled();
         });
 
-        it("queues a run pressed while an earlier one is still generating after a reload (no session-local wait holds the chat's streaming flag), and starts no second job", () => {
+        it("queues a run pressed while an earlier one is still generating after a reload (no session-local wait holds the chat's streaming flag), and starts no second job", async () => {
+            const user = userEvent.setup();
+
             harness.threadId = "thread-1";
             harness.messages = running;
             harness.isStreaming = false;
             render(<MediaGalleryView />);
             openFirstItem();
-            fireEvent.click(runAgain());
+            await user.click(runAgain());
 
             expect(harness.sendMessage).not.toHaveBeenCalled();
             expect(usePromptQueueStore.getState().queues["thread-1"]?.items).toHaveLength(1);
@@ -825,14 +858,16 @@ describe("MediaGalleryView", () => {
             expect((editAndRun() as HTMLButtonElement).disabled).toBe(true);
         });
 
-        it("queues what it was configured with, so a later change of the composer does not reach it", () => {
+        it("queues what it was configured with, so a later change of the composer does not reach it", async () => {
+            const user = userEvent.setup();
+
             harness.threadId = "thread-1";
             harness.isStreaming = true;
             harness.models = [imageModel, { ...imageModel, id: "other-model", name: "Other Model" }];
             render(<MediaGalleryView />);
-            fireEvent.click(screen.getByRole("button", { name: "Tick msg:r1:0" }));
+            await user.click(screen.getByRole("button", { name: "Tick msg:r1:0" }));
             openFirstItem();
-            fireEvent.click(runAgain());
+            await user.click(runAgain());
 
             act(() => {
                 useModelStore.setState({ selectedModel: "other-model" });
@@ -844,31 +879,38 @@ describe("MediaGalleryView", () => {
             expect(queued?.media?.references.map((reference) => reference.id)).toEqual(["msg:r1:0"]);
         });
 
-        it("sends nothing offline, and keeps the dialog open with its edits", () => {
+        it("sends nothing offline, and keeps the dialog open with its edits", async () => {
+            const user = userEvent.setup();
+
             harness.offline = true;
             render(<MediaGalleryView />);
             openFirstItem();
-            fireEvent.click(runAgain());
+            await user.click(runAgain());
 
             expect(harness.sendMessage).not.toHaveBeenCalled();
             expect(editAndRun()).toBeTruthy();
         });
 
-        it("sends nothing while the composer is submitting, and refuses an empty prompt", () => {
+        it("sends nothing while the composer is submitting, and refuses an empty prompt", async () => {
+            const user = userEvent.setup();
+
             render(<MediaGalleryView />);
             openFirstItem();
             fireEvent.change(screen.getByRole("textbox"), { target: { value: " ".repeat(3) } });
 
             expect((editAndRun() as HTMLButtonElement).disabled).toBe(true);
 
-            fireEvent.change(screen.getByRole("textbox"), { target: { value: "A kite" } });
+            await user.clear(screen.getByRole("textbox"));
+            await user.type(screen.getByRole("textbox"), "A kite");
             useChatUIStore.getState().setIsSubmitting(true);
-            fireEvent.click(editAndRun());
+            await user.click(editAndRun());
 
             expect(harness.sendMessage).not.toHaveBeenCalled();
         });
 
         it("does not send an edited prompt that looks like a secret, says so inline, and sends it once the secret is gone", async () => {
+            const user = userEvent.setup();
+
             harness.secretGuard = true;
             render(<MediaGalleryView />);
             openFirstItem();
@@ -877,15 +919,16 @@ describe("MediaGalleryView", () => {
             expect(screen.getByRole("alert").textContent).toBe("This prompt looks like it contains a secret. Remove it to run.");
             expect((editAndRun() as HTMLButtonElement).disabled).toBe(true);
 
-            fireEvent.click(editAndRun());
+            await user.click(editAndRun());
 
             expect(harness.sendMessage).not.toHaveBeenCalled();
 
-            fireEvent.change(screen.getByRole("textbox"), { target: { value: "draw it by the sea" } });
+            await user.clear(screen.getByRole("textbox"));
+            await user.type(screen.getByRole("textbox"), "draw it by the sea");
 
             expect(screen.queryByRole("alert")).toBeNull();
 
-            fireEvent.click(editAndRun());
+            await user.click(editAndRun());
 
             await waitFor(() => {
                 expect(harness.sendMessage).toHaveBeenCalledOnce();
@@ -895,10 +938,12 @@ describe("MediaGalleryView", () => {
         });
 
         it("does not hold a prompt for a secret when the composer's own guard is off", async () => {
+            const user = userEvent.setup();
+
             render(<MediaGalleryView />);
             openFirstItem();
             fireEvent.change(screen.getByRole("textbox"), { target: { value: `draw it with ${SECRET}` } });
-            fireEvent.click(editAndRun());
+            await user.click(editAndRun());
 
             await waitFor(() => {
                 expect(harness.sendMessage).toHaveBeenCalledOnce();
@@ -914,10 +959,12 @@ describe("MediaGalleryView", () => {
         });
 
         it("keeps the dialog open when the send did not start (a sign-in is asked, or it failed)", async () => {
+            const user = userEvent.setup();
+
             harness.sendMessage.mockResolvedValue({ refused: false, signIn: true, started: false });
             render(<MediaGalleryView />);
             openFirstItem();
-            fireEvent.click(runAgain());
+            await user.click(runAgain());
 
             await waitFor(() => {
                 expect(harness.sendMessage).toHaveBeenCalledOnce();
@@ -928,6 +975,8 @@ describe("MediaGalleryView", () => {
         });
 
         it("presses once: a second press while the first is starting sends nothing more", async () => {
+            const user = userEvent.setup();
+
             // The send is still starting when the second press comes: it answers only when the test lets it.
             const gate = { open: (_outcome: { refused: boolean; started: boolean }): void => undefined };
 
@@ -939,13 +988,13 @@ describe("MediaGalleryView", () => {
             );
             render(<MediaGalleryView />);
             openFirstItem();
-            fireEvent.click(runAgain());
+            await user.click(runAgain());
 
             await waitFor(() => {
                 expect(harness.sendMessage).toHaveBeenCalledOnce();
             });
 
-            fireEvent.click(editAndRun());
+            await user.click(editAndRun());
 
             expect(harness.sendMessage).toHaveBeenCalledOnce();
 
@@ -964,14 +1013,16 @@ describe("MediaGalleryView", () => {
             expect(screen.queryByRole("button", { name: "Edit and run" })).toBeNull();
         });
 
-        it("says what will run: the chat's current model and the references ticked in the composer, and follows both", () => {
+        it("says what will run: the chat's current model and the references ticked in the composer, and follows both", async () => {
+            const user = userEvent.setup();
+
             harness.models = [imageModel, { ...imageModel, id: "other-model", name: "Other Model" }];
             render(<MediaGalleryView />);
             openFirstItem();
 
             expect(screen.getByTestId("run-summary").textContent).toBe("Runs with Img Model.");
 
-            fireEvent.click(screen.getByRole("button", { name: "Tick msg:r1:0" }));
+            await user.click(screen.getByRole("button", { name: "Tick msg:r1:0" }));
 
             expect(screen.getByTestId("run-summary").textContent).toBe("Runs with Img Model and 1 reference(s) from the composer.");
 
@@ -1011,12 +1062,14 @@ describe("MediaGalleryView", () => {
         });
 
         it("runs again with the tile's own model, references and settings, not the chat's current model or the composer's ticked references", async () => {
+            const user = userEvent.setup();
+
             harness.messages = withRecord(recorded);
             render(<MediaGalleryView />);
             // The composer holds another image, and the chat is on another model.
-            fireEvent.click(screen.getByRole("button", { name: "Tick msg:r1:0" }));
+            await user.click(screen.getByRole("button", { name: "Tick msg:r1:0" }));
             openFirstItem();
-            fireEvent.click(screen.getByRole("button", { name: "Run again" }));
+            await user.click(screen.getByRole("button", { name: "Run again" }));
 
             await waitFor(() => {
                 expect(harness.sendMessage).toHaveBeenCalledOnce();
@@ -1046,13 +1099,15 @@ describe("MediaGalleryView", () => {
         });
 
         it("leaves out a library reference it cannot rebuild, and says how many", async () => {
+            const user = userEvent.setup();
+
             harness.messages = withRecord({ ...recorded, referenceIds: ["msg:r2:0", "file:f1"] });
             render(<MediaGalleryView />);
             openFirstItem();
 
             expect(screen.getByTestId("run-summary-unavailable").textContent).toBe("1 reference(s) of this image are not available here and are left out.");
 
-            fireEvent.click(screen.getByRole("button", { name: "Run again" }));
+            await user.click(screen.getByRole("button", { name: "Run again" }));
 
             await waitFor(() => {
                 expect(harness.sendMessage).toHaveBeenCalledOnce();
@@ -1071,6 +1126,8 @@ describe("MediaGalleryView", () => {
         });
 
         it("shows the server's answer in the dialog when a recorded image is gone, and keeps the dialog open", async () => {
+            const user = userEvent.setup();
+
             harness.sendMessage.mockResolvedValue({
                 failure: "A reference image is no longer available. Remove it and try again.",
                 refused: false,
@@ -1079,7 +1136,7 @@ describe("MediaGalleryView", () => {
             harness.messages = withRecord({ model: "tile-model", referenceIds: ["msg:deleted:0"] });
             render(<MediaGalleryView />);
             openFirstItem();
-            fireEvent.click(screen.getByRole("button", { name: "Run again" }));
+            await user.click(screen.getByRole("button", { name: "Run again" }));
 
             await waitFor(() => {
                 expect(harness.sendMessage).toHaveBeenCalledOnce();
@@ -1091,6 +1148,8 @@ describe("MediaGalleryView", () => {
         });
 
         it("falls back to the chat's model and its caps when the tile's model is no longer offered, and says so", async () => {
+            const user = userEvent.setup();
+
             harness.messages = withRecord({ ...recorded, model: "retired-model", referenceIds: ["msg:r2:0", "msg:r1:0"] });
             render(<MediaGalleryView />);
             openFirstItem();
@@ -1098,7 +1157,7 @@ describe("MediaGalleryView", () => {
             expect(screen.getByTestId("run-summary-fallback").textContent).toBe("This image's model is no longer available: the chat's model is used.");
             expect(screen.getByTestId("run-summary").textContent).toContain("Runs with Img Model and 2 reference(s) from this image.");
 
-            fireEvent.click(screen.getByRole("button", { name: "Run again" }));
+            await user.click(screen.getByRole("button", { name: "Run again" }));
 
             await waitFor(() => {
                 expect(harness.sendMessage).toHaveBeenCalledOnce();
@@ -1109,26 +1168,30 @@ describe("MediaGalleryView", () => {
             expect(sent().media.imageSettings).toMatchObject({ aspectRatio: "16:9" });
         });
 
-        it("keeps the record's values as the dialog's defaults only: using the dialog in the composer writes just what the person changed, never the tile's seed", () => {
+        it("keeps the record's values as the dialog's defaults only: using the dialog in the composer writes just what the person changed, never the tile's seed", async () => {
+            const user = userEvent.setup();
+
             harness.messages = withRecord(recorded);
             render(<MediaGalleryView />);
             openFirstItem();
 
             expect(selectAt(0).value).toBe("16:9");
 
-            fireEvent.click(screen.getByRole("button", { name: "Use in composer" }));
+            await user.click(screen.getByRole("button", { name: "Use in composer" }));
 
             expect(useModelStore.getState().imageSettings.seed).toBeUndefined();
             expect(useModelStore.getState().imageSettings.numImages).not.toBe(2);
             expect(useModelStore.getState().imageSettings.aspectRatio).toBe("1:1");
         });
 
-        it("writes the ratio the person picked in the dialog, and only that", () => {
+        it("writes the ratio the person picked in the dialog, and only that", async () => {
+            const user = userEvent.setup();
+
             harness.messages = withRecord(recorded);
             render(<MediaGalleryView />);
             openFirstItem();
-            fireEvent.change(selectAt(0), { target: { value: "1:1" } });
-            fireEvent.click(screen.getByRole("button", { name: "Use in composer" }));
+            await user.selectOptions(selectAt(0), "1:1");
+            await user.click(screen.getByRole("button", { name: "Use in composer" }));
 
             expect(useModelStore.getState().imageSettings.aspectRatio).toBe("1:1");
             expect(useModelStore.getState().imageSettings.seed).toBeUndefined();
@@ -1145,14 +1208,16 @@ describe("MediaGalleryView", () => {
         });
 
         it("falls back for a tile with no record: the chat's current model and the composer's ticked references, said in the old words, with no model sent", async () => {
+            const user = userEvent.setup();
+
             harness.messages = finished;
             render(<MediaGalleryView />);
-            fireEvent.click(screen.getByRole("button", { name: "Tick msg:r1:0" }));
+            await user.click(screen.getByRole("button", { name: "Tick msg:r1:0" }));
             openFirstItem();
 
             expect(screen.getByTestId("run-summary").textContent).toBe("Runs with Img Model and 1 reference(s) from the composer.");
 
-            fireEvent.click(screen.getByRole("button", { name: "Run again" }));
+            await user.click(screen.getByRole("button", { name: "Run again" }));
 
             await waitFor(() => {
                 expect(harness.sendMessage).toHaveBeenCalledOnce();
@@ -1172,15 +1237,17 @@ describe("MediaGalleryView", () => {
         expect(screen.getAllByRole("combobox").every((select) => !(select as unknown as HTMLSelectElement).disabled)).toBe(true);
     });
 
-    it("keeps no drafted ratio the composer's model no longer supports, as the composer does when the model changes", () => {
+    it("keeps no drafted ratio the composer's model no longer supports, as the composer does when the model changes", async () => {
+        const user = userEvent.setup();
+
         harness.models = [imageModel, { ...imageModel, aspectRatios: ["1:1", "3:4"], id: "other-model" }];
         render(<MediaGalleryView />);
         openFirstItem();
-        fireEvent.change(selectAt(0), { target: { value: "16:9" } });
+        await user.selectOptions(selectAt(0), "16:9");
         act(() => {
             useModelStore.setState({ selectedModel: "other-model" });
         });
-        fireEvent.click(screen.getByRole("button", { name: "Use in composer" }));
+        await user.click(screen.getByRole("button", { name: "Use in composer" }));
 
         expect(useModelStore.getState().imageSettings.aspectRatio).toBe("1:1");
     });
