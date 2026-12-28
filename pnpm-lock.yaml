@@ -2982,9 +2982,15 @@ importers:
 
   packages/client-address:
     devDependencies:
+      '@anolilab/eslint-config':
+        specifier: catalog:lint
+        version: 31.0.3(cff33a2d4fb42603ada69a3c8b69a22b)
       '@types/node':
         specifier: catalog:types
         version: 26.6.12
+      eslint:
+        specifier: catalog:lint
+        version: 10.17.0(jiti@2.7.0)(supports-color@10.2.2)
       typescript:
         specifier: catalog:tsc
         version: 6.0.3
@@ -3007,12 +3013,18 @@ importers:
         specifier: catalog:tanstack
         version: 5.108.9(@types/react@19.3.4)(react@19.3.1)
     devDependencies:
+      '@anolilab/eslint-config':
+        specifier: catalog:lint
+        version: 31.0.3(cff33a2d4fb42603ada69a3c8b69a22b)
       '@cloudflare/workers-types':
         specifier: catalog:build
         version: 5.20261217.1
       '@types/react':
         specifier: catalog:types
         version: 19.3.4
+      eslint:
+        specifier: catalog:lint
+        version: 10.17.0(jiti@2.7.0)(supports-color@10.2.2)
       react:
         specifier: catalog:react
         version: 19.3.1
@@ -3058,9 +3070,15 @@ importers:
 
   packages/preview-wire:
     devDependencies:
+      '@anolilab/eslint-config':
+        specifier: catalog:lint
+        version: 31.0.3(cff33a2d4fb42603ada69a3c8b69a22b)
       '@types/node':
         specifier: catalog:types
         version: 26.6.12
+      eslint:
+        specifier: catalog:lint
+        version: 10.17.0(jiti@2.7.0)(supports-color@10.2.2)
       typescript:
         specifier: catalog:tsc
         version: 6.0.3

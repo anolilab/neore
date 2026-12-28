@@ -126,7 +126,7 @@ export const readOpen = (payload: Uint8Array): OpenHead | undefined => {
 export const readAnswer = (payload: Uint8Array): AnswerHead | undefined => {
     const { headers, status } = parse(payload) ?? {};
 
-    if (!isHeaderList(headers) || typeof status !== "number" || !Number.isInteger(status) || status < 101 || status > 599) {
+    if (!isHeaderList(headers) || typeof status !== "number" || !Number.isSafeInteger(status) || status < 101 || status > 599) {
         return undefined;
     }
 
@@ -247,7 +247,6 @@ export class SendWindow {
     /** Waits for credit and takes up to `wanted` bytes of it. 0 when the stream is over. One caller at a time. */
     public async take(wanted: number): Promise<number> {
         while (this.left === 0 && !this.isClosed) {
-            // eslint-disable-next-line no-await-in-loop -- until credit comes
             await new Promise<void>((resolve) => {
                 this.wake = resolve;
             });
