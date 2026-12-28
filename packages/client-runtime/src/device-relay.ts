@@ -48,7 +48,7 @@ export interface DeviceRelayPorts {
  * The desktop to name when acting for `deviceId`: a server is addressed with the desktop that holds it, the
  * desktop itself with none. The backend compares it with the server's row.
  */
-export const viaDeviceFor = (desktopId: string, deviceId: string): string | undefined => (deviceId === desktopId ? undefined : desktopId);
+export const viaDeviceFor = (desktopId: string, deviceId: string): string | undefined => deviceId === desktopId ? undefined : desktopId;
 
 export type DeviceRelayOutcome = "completed" | "not-claimed" | "refused";
 
@@ -70,6 +70,7 @@ export interface RelayClock {
 
 const REAL_CLOCK: RelayClock = {
     now: () => Date.now(),
+    // eslint-disable-next-line sonarjs/pseudo-random -- spreads retries apart; nothing depends on it being unpredictable
     random: () => Math.random(),
     sleep: async (ms) => {
         await new Promise((resolve) => {
@@ -129,7 +130,7 @@ const untilDeadline = async <T>(step: () => Promise<T>, deadline: number, clock:
 export const relayDeviceCall = async (call: PendingDeviceCall, ports: DeviceRelayPorts, clock: RelayClock = REAL_CLOCK): Promise<DeviceRelayOutcome> => {
     const deadline = deadlineOf(call, clock.now());
 
-    if (!(await untilDeadline(async () => await ports.claim(call), deadline, clock))) {
+    if (!await untilDeadline(async () => await ports.claim(call), deadline, clock)) {
         return "not-claimed";
     }
 
@@ -174,7 +175,7 @@ export const createDeviceRelay = (ports: DeviceRelayPorts, onError: (error: unkn
 
     const relayOne = async (call: PendingDeviceCall): Promise<void> => {
         try {
-            if ((await relayDeviceCall(call, ports, clock)) === "not-claimed") {
+            if (await relayDeviceCall(call, ports, clock) === "not-claimed") {
                 coolingUntil.set(call.callId, clock.now() + NOT_CLAIMED_COOLDOWN_MS);
             }
         } catch (error) {

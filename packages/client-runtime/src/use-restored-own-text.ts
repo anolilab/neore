@@ -17,11 +17,11 @@ export const RESTORE_MAX_ATTEMPTS = 3;
 export const RESTORE_RETRY_MS = 4000;
 
 /** The texts that failed and have been asked fewer than `RESTORE_MAX_ATTEMPTS` times: the ones worth asking for again. */
-export const textsToRetry = (failed: readonly string[], attempts: ReadonlyMap<string, number>): string[] =>
+export const textsToRetry = (failed: ReadonlyArray<string>, attempts: ReadonlyMap<string, number>): string[] =>
     failed.filter((text) => (attempts.get(text) ?? 0) < RESTORE_MAX_ATTEMPTS);
 
 /** What `restore` answered for each of `texts`, asked in batches, and the texts of the batches that failed (they keep their placeholders). */
-export const restoreInBatches = async (restore: RestoreOwnTexts, texts: readonly string[]): Promise<{ answers: Map<string, string>; failed: string[] }> => {
+export const restoreInBatches = async (restore: RestoreOwnTexts, texts: ReadonlyArray<string>): Promise<{ answers: Map<string, string>; failed: string[] }> => {
     const answers = new Map<string, string>();
     const failed: string[] = [];
 
@@ -70,7 +70,7 @@ export const useRestoredOwnText = <MESSAGE>(messages: MESSAGE[], restore: Restor
             attempts.current.set(text, (attempts.current.get(text) ?? 0) + 1);
         }
 
-        void restoreInBatches(restore, fresh).then(({ answers, failed }) => {
+        const settle = ({ answers, failed }: Awaited<ReturnType<typeof restoreInBatches>>): void => {
             if (answers.size > 0) {
                 setRestored((previous) => new Map([...previous, ...answers]));
             }
@@ -90,8 +90,10 @@ export const useRestoredOwnText = <MESSAGE>(messages: MESSAGE[], restore: Restor
 
                 setRetryRound((round) => round + 1);
             }, RESTORE_RETRY_MS);
-        });
+        };
+
+        void restoreInBatches(restore, fresh).then(settle);
     }, [wanted, restore, retryRound]);
 
-    return useMemo(() => (restored.size === 0 ? messages : applyRestored(messages, restored)), [messages, restored]);
+    return useMemo(() => restored.size === 0 ? messages : applyRestored(messages, restored), [messages, restored]);
 };

@@ -7,35 +7,35 @@
 import { withUnlockProofBody } from "./unlock-proofs";
 
 /** The backend's refusals, by the `error` field of the answer. */
-export type HostSendError =
-    | "busy"
-    | "context_unsupported"
-    | "earlier_session"
-    | "fork_pending"
-    | "left_organization"
-    | "locked"
-    | "moving"
-    | "not_allowed"
-    | "not_authenticated"
-    | "not_found"
-    | "offline"
-    | "outdated"
-    | "rate_limited"
-    | "session_ended"
-    | "session_starting"
-    | "too_large"
-    | "turn_not_running"
-    | "turn_running"
-    | "unreachable"
-    | "worker_thread";
+export type HostSendError
+    = | "busy"
+        | "context_unsupported"
+        | "earlier_session"
+        | "fork_pending"
+        | "left_organization"
+        | "locked"
+        | "moving"
+        | "not_allowed"
+        | "not_authenticated"
+        | "not_found"
+        | "offline"
+        | "outdated"
+        | "rate_limited"
+        | "session_ended"
+        | "session_starting"
+        | "too_large"
+        | "turn_not_running"
+        | "turn_running"
+        | "unreachable"
+        | "worker_thread";
 
 /**
  * `streamId` is the turn the message started, or, for a repeat of an earlier request (`duplicate`), the turn that request
  * started, which may have ended long ago. `messageId` is the saved prompt. Any may be missing from an answer that could not be read.
  */
-export type HostSendResult =
-    | { callId?: string; duplicate?: boolean; messageId?: string; ok: true; steered?: true; streamId?: string }
-    | { error: HostSendError; ok: false };
+export type HostSendResult
+    = | { callId?: string; duplicate?: boolean; messageId?: string; ok: true; steered?: true; streamId?: string }
+        | { error: HostSendError; ok: false };
 
 const KNOWN: ReadonlySet<string> = new Set([
     "busy",
@@ -81,11 +81,11 @@ const acceptedOf = async (response: Response): Promise<HostSendResult> => {
 
         return {
             ok: true,
-            ...(body.duplicate === true && { duplicate: true }),
-            ...(body.steered === true && { steered: true as const }),
-            ...(typeof body.callId === "string" && { callId: body.callId }),
-            ...(typeof body.messageId === "string" && { messageId: body.messageId }),
-            ...(typeof body.streamId === "string" && { streamId: body.streamId }),
+            ...body.duplicate === true && { duplicate: true },
+            ...body.steered === true && { steered: true as const },
+            ...typeof body.callId === "string" && { callId: body.callId },
+            ...typeof body.messageId === "string" && { messageId: body.messageId },
+            ...typeof body.streamId === "string" && { streamId: body.streamId },
         };
     } catch {
         return { ok: true };
@@ -118,7 +118,7 @@ export const postHostMessage = async (
         const response = await options.fetch(new URL("/hosts/send", options.backendUrl).href, {
             // A locked chat takes the message only with its live passcode proof, as /chat/start does.
             body: JSON.stringify(withUnlockProofBody(input, input.threadId)),
-            headers: { "content-type": "application/json", ...(token && { authorization: `Bearer ${token}` }) },
+            headers: { "content-type": "application/json", ...token && { authorization: `Bearer ${token}` } },
             method: "POST",
             signal: controller.signal,
         });

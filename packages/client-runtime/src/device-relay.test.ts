@@ -4,7 +4,7 @@ import type { DeviceRelayPorts, RelayClock } from "./device-relay";
 import { createDeviceRelay, relayDeviceCall, viaDeviceFor } from "./device-relay";
 
 const CALL = { callId: "c1", deviceId: "dev1", envelope: "{}", signature: "s" };
-const RESULT = { payload: '{"kind":"result"}', signature: "r" };
+const RESULT = { payload: "{\"kind\":\"result\"}", signature: "r" };
 
 const ports = (overrides: Partial<DeviceRelayPorts> = {}): DeviceRelayPorts => {
     return {
@@ -28,7 +28,7 @@ describe("relayDeviceCall", () => {
 
     it("runs what the payload query gives for a call listed blank, once its claim approved it, never the blank", async () => {
         const listed = { ...CALL, envelope: "", signature: "" };
-        const payload = { envelope: '{"kind":"call"}', signature: "signed" };
+        const payload = { envelope: "{\"kind\":\"call\"}", signature: "signed" };
         const relay = ports({ payload: vi.fn(async () => payload) });
 
         await expect(relayDeviceCall(listed, relay)).resolves.toBe("completed");

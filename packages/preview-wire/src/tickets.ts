@@ -33,8 +33,10 @@ const toBase64Url = (bytes: Uint8Array): string =>
         .replaceAll("/", "_")
         .replaceAll("=", "");
 
+const BASE64_URL = /^[\w-]+$/u;
+
 const fromBase64Url = (text: string): Uint8Array<ArrayBuffer> | undefined => {
-    if (!/^[\w-]+$/u.test(text)) {
+    if (!BASE64_URL.test(text)) {
         return undefined;
     }
 

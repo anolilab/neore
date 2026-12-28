@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { changedPathsOf, COMMIT_PATHS_MAX, commitMessageFits, commitStateOf, pullRequestStateOf, refusalOf } from "./host-commit";
 import type { CommitStateInput } from "./host-commit";
+import { changedPathsOf, COMMIT_PATHS_MAX, commitMessageFits, commitStateOf, pullRequestStateOf, refusalOf } from "./host-commit";
 
 describe(changedPathsOf, () => {
     it("lists the files of the assistant turns once each, in order, and leaves the person's messages out", () => {
@@ -64,7 +64,7 @@ describe(commitMessageFits, () => {
 
     it("refuses a control character other than tab, line feed and carriage return", () => {
         expect(commitMessageFits("one\ttwo\nthree\r\nfour")).toBe(true);
-        expect(commitMessageFits("bell\u0007")).toBe(false);
+        expect(commitMessageFits("bell\u{7}")).toBe(false);
         expect(commitMessageFits("next\u{85}line")).toBe(false);
     });
 });

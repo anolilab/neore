@@ -85,7 +85,7 @@ export const parseTravelMemory = (stored: string | null | undefined): TravelMemo
 
         return {
             dismissed: Array.isArray(dismissed) ? dismissed.filter((zone): zone is string => typeof zone === "string").slice(0, MAX_DISMISSED) : [],
-            ...(typeof lastZone === "string" && { lastZone }),
+            ...typeof lastZone === "string" && { lastZone },
         };
     } catch {
         return EMPTY_TRAVEL_MEMORY;

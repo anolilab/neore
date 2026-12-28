@@ -96,6 +96,7 @@ describe(readWithRetry, () => {
 
     it("stops at the first network failure when the browser is offline, so the first paint does not wait out the backoff", async () => {
         const { fetchImpl } = scripted(new TypeError("fetch failed"), signedIn);
+
         vi.stubGlobal("navigator", { onLine: false });
 
         await expect(readWithRetry(async () => await fetchImpl(SESSION_URL), { policy: POLICY, sleep: noSleep })).rejects.toBeInstanceOf(

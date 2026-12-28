@@ -27,7 +27,7 @@ export const lunoraMutationKey = (functionName: string | undefined): ReadonlyArr
 /**
  * `useAction(ref)` — Lunora action invocation hook.
  */
-export const useAction = <F extends FunctionReference>(reference: F): ((args: ArgsOf<F>) => Promise<ReturnOf<F>>) => {
+export const useAction = <F extends FunctionReference>(reference: F): (args: ArgsOf<F>) => Promise<ReturnOf<F>> => {
     const client = useLunora();
 
     return useMemo(() => async (args: ArgsOf<F>) => (await runLunoraAction(client, reference, args)) as ReturnOf<F>, [client, reference]);

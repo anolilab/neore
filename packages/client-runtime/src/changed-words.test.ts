@@ -6,8 +6,15 @@ import { numberDiffLines, pairDiffLines } from "./pull-request-diff";
 /** Both lines with their changed parts in brackets. */
 const marked = (before: string, after: string): [string, string] | undefined => {
     const words = changedWords(before, after);
-    const show = (text: string, ranges: ReadonlyArray<{ end: number; start: number }>): string =>
-        ranges.toReversed().reduce((shown, { end, start }) => `${shown.slice(0, start)}[${shown.slice(start, end)}]${shown.slice(end)}`, text);
+    const show = (text: string, ranges: ReadonlyArray<{ end: number; start: number }>): string => {
+        let shown = text;
+
+        for (const { end, start } of ranges.toReversed()) {
+            shown = `${shown.slice(0, start)}[${shown.slice(start, end)}]${shown.slice(end)}`;
+        }
+
+        return shown;
+    };
 
     return words && [show(before, words.before), show(after, words.after)];
 };
@@ -16,7 +23,7 @@ describe("changedWords", () => {
     it.each([
         ["one word", "const total = round(sum);", "const total = floor(sum);", "const total = [round](sum);", "const total = [floor](sum);"],
         ["a whole word for one letter", "return item;", "return items;", "return [item];", "return [items];"],
-        ["what only one of them has", 'end("s1");', 'end("s1", "closed");', 'end("s1");', 'end("s1"[, "closed"]);'],
+        ["what only one of them has", "end(\"s1\");", "end(\"s1\", \"closed\");", "end(\"s1\");", "end(\"s1\"[, \"closed\"]);"],
         ["a phrase as one change", "please say the old words here again", "please say some new things here again", "please say [the old words] here again", "please say [some new things] here again"],
         ["two places", "call(first, same, second);", "call(third, same, fourth);", "call([first], same, [second]);", "call([third], same, [fourth]);"],
         ["a word more, without the blank before it", "it was worked out", "it was not worked out", "it was worked out", "it was [not] worked out"],
@@ -29,7 +36,7 @@ describe("changedWords", () => {
         expect(changedWords("if (readOnly && label !== undefined) {", "if (selectable) {")).toBeUndefined();
         expect(changedWords("const session =", "const placed =")).toBeUndefined();
         expect(changedWords("", "added")).toBeUndefined();
-        expect(changedWords("   ", "\t")).toBeUndefined();
+        expect(changedWords(" ".repeat(3), "\t")).toBeUndefined();
     });
 
     it.each([
@@ -85,10 +92,10 @@ describe("changedWordsOfLines", () => {
     it("stops at a number of marks: the rest of a huge diff is drawn as it was", () => {
         const count = 5000;
         const lines = [
-            ...Array.from({ length: count }, () => ({ text: "-let total = 1;" })),
-            ...Array.from({ length: count }, () => ({ text: "+let total = 2;" })),
+            ...Array.from({ length: count }, () => { return { text: "-let total = 1;" }; }),
+            ...Array.from({ length: count }, () => { return { text: "+let total = 2;" }; }),
         ];
-        const pairs = Array.from({ length: count }, (_, index) => ({ new: index + count, old: index }));
+        const pairs = Array.from({ length: count }, (_, index) => { return { new: index + count, old: index }; });
 
         expect(changedWordsOfLines(lines, pairs).size).toBe(4000);
     });

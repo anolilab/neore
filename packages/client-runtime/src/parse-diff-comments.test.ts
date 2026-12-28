@@ -87,7 +87,7 @@ describe("parseDiffComments", () => {
         const next = ["diff --git a/b.ts b/b.ts", "index 111..222 100644"];
         const patch = [PATCH, ...next, "--- a/b.ts", "+++ b/b.ts", "@@ -1 +1 @@", "-x", "+y"].join("\n");
         const last = comment({ range: rangeOf(lines.slice(3)) });
-        const runOn = comment({ id: "2", range: { ...(last.range as DiffLineRange), quoted: [...(last.range?.quoted ?? []), ...next], to: 6 } });
+        const runOn = comment({ id: "2", range: { ...(last.range as DiffLineRange), quoted: [...last.range?.quoted ?? [], ...next], to: 6 } });
         const drafts = draftFromSent(parseDiffComments(sent([last, runOn]))?.comments ?? [], [{ id: "reply-1", patch, paths: ["src/a.ts"] }]);
 
         expect(drafts[0]).toEqual(withoutIds(last));
@@ -107,7 +107,7 @@ describe("parseDiffComments", () => {
     it.each([
         ["an ordinary message", "Please fix the tests"],
         ["a message that only starts like one", "I reviewed the changes you made and have 2 comments on the diff. Please address each one.\n\nThanks!"],
-        ["a review message with words added after it was made", `${sent([removed]).replace("Comment 1", "Look:\n\nComment 1")}`],
+        ["a review message with words added after it was made", sent([removed]).replace("Comment 1", "Look:\n\nComment 1")],
     ])("does not take %s for one", (_label, text) => {
         expect(parseDiffComments(text)).toBeUndefined();
     });

@@ -98,9 +98,9 @@ const isLunoraKey = (queryKey: QueryKey): queryKey is readonly ["lunora", string
  * which is the encoded string on current `@lunora/react` and the object before.
  */
 const argsOf = (query: Query): Record<string, unknown> => {
-    const fromMeta =
-        query.options.meta?.[LIVE_ARGS_META_KEY] ??
-        query.observers.find((observer) => observer.options.meta?.[LIVE_ARGS_META_KEY])?.options.meta?.[LIVE_ARGS_META_KEY];
+    const fromMeta
+        = query.options.meta?.[LIVE_ARGS_META_KEY]
+            ?? query.observers.find((observer) => observer.options.meta?.[LIVE_ARGS_META_KEY])?.options.meta?.[LIVE_ARGS_META_KEY];
 
     if (fromMeta !== undefined) {
         return fromMeta as Record<string, unknown>;
@@ -244,14 +244,16 @@ export class LiveQueryManager {
         // A cookie session's account change moves no token, so the subject above cannot see it; Lunora reports it here.
         // With a token the subject decides: without a user id, Lunora reads a token refresh as an identity change too.
         this.disconnectIdentity = this.client.onIdentityChange(() => {
-            if (subject === null && this.client.getAuthToken() === null) {
-                firstChange = false;
-                // The open sockets were authenticated as the previous account: a new provider closes them, so the
-                // subscriptions below go out on a socket under the current cookie, not the old one.
-                this.client.setWsTicket(this.wsTicketProvider());
-                this.forgetReads(ACCOUNT_TEXT_REFS);
-                this.forgetThreadReads();
+            if (!(subject === null && this.client.getAuthToken() === null)) {
+                return;
             }
+
+            firstChange = false;
+            // The open sockets were authenticated as the previous account: a new provider closes them, so the
+            // subscriptions below go out on a socket under the current cookie, not the old one.
+            this.client.setWsTicket(this.wsTicketProvider());
+            this.forgetReads(ACCOUNT_TEXT_REFS);
+            this.forgetThreadReads();
         });
 
         return () => {
@@ -573,7 +575,7 @@ export const connectLiveQueries = (
     queryClient: QueryClient,
     mintWsTicket: WsTicketMinter,
     { dev = false }: { dev?: boolean } = {},
-): (() => void) => {
+): () => void => {
     if (typeof window === "undefined" || managers.has(client)) {
         return () => {};
     }

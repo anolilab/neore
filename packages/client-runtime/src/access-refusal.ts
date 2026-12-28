@@ -18,14 +18,14 @@ const isRefusal = async (response: Response): Promise<boolean> => {
 };
 
 /** `fetchImpl`, telling `onRefused` of every such answer. The answer itself is passed on untouched. */
-export const watchAccessRefusal =
-    (fetchImpl: typeof fetch, onRefused: () => void): typeof fetch =>
-    async (input, init) => {
-        const response = await fetchImpl(input, init);
+export const watchAccessRefusal
+    = (fetchImpl: typeof fetch, onRefused: () => void): typeof fetch =>
+        async (input, init) => {
+            const response = await fetchImpl(input, init);
 
-        if (response.status === 403 && (await isRefusal(response))) {
-            onRefused();
-        }
+            if (response.status === 403 && await isRefusal(response)) {
+                onRefused();
+            }
 
-        return response;
-    };
+            return response;
+        };

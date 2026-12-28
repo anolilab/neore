@@ -3,8 +3,8 @@
     "compilerOptions": {
         "lib": ["ESNext", "DOM"],
         "moduleResolution": "bundler",
-        "noEmit": true,
-        "types": []
+        "types": [],
+        "noEmit": true
     },
     "include": ["src"]
 }

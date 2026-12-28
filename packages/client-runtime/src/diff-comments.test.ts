@@ -62,9 +62,9 @@ describe("parsePatchFiles", () => {
             "+++ b/a.ts",
             "@@ -1 +1 @@",
             "-old",
-            "\\ No newline at end of file",
+            String.raw`\ No newline at end of file`,
             "+new",
-            "\\ No newline at end of file",
+            String.raw`\ No newline at end of file`,
             "diff --git a/logo.png b/logo.png",
             "index 333..444 100644",
             "Binary files a/logo.png and b/logo.png differ",
@@ -77,7 +77,7 @@ describe("parsePatchFiles", () => {
         ].join("\n");
 
         expect(parsePatchFiles(patch).map(({ lines, path }) => [path, lines.map((line) => line.text)])).toEqual([
-            ["a.ts", ["@@ -1 +1 @@", "-old", "\\ No newline at end of file", "+new", "\\ No newline at end of file"]],
+            ["a.ts", ["@@ -1 +1 @@", "-old", String.raw`\ No newline at end of file`, "+new", String.raw`\ No newline at end of file`]],
             ["b.ts", ["@@ -0,0 +1 @@", "+diff --git is a command"]],
         ]);
     });
@@ -140,8 +140,8 @@ describe("sameHunk", () => {
 
     it("holds for lines under one hunk header and fails across two", () => {
         const [file] = parsePatchFiles(TWO_HUNKS);
-        const selectable =
-            file?.lines
+        const selectable
+            = file?.lines
                 .map((line, index) => {
                     return { index, line };
                 })

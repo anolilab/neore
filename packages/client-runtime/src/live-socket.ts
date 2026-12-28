@@ -1,6 +1,7 @@
 import type { LunoraClient, Unsubscribe } from "@lunora/client";
-import type { WsTicketMinter } from "./ws-ticket";
+
 import { tokenSubject } from "./live-queries";
+import type { WsTicketMinter } from "./ws-ticket";
 
 export type LiveSocketClient = Pick<LunoraClient, "getAuthToken" | "onAuthTokenChange" | "setWsTicket">;
 

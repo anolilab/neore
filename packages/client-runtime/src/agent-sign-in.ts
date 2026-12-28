@@ -115,10 +115,10 @@ export interface SignInAgentRow {
     hint: SignInRowHint | undefined;
     /** The sign-in the page shows: its link (only a plain https address) and the agent's words, only while the attempt waits. */
     pending: { link: { host: string; href: string } | undefined; message: string | undefined; state: "starting" | "waiting" } | undefined;
-    /** Methods whose sign-in a button starts here. */
-    signInMethods: SignInMethodView[];
     showCheck: boolean;
     showSignOut: boolean;
+    /** Methods whose sign-in a button starts here. */
+    signInMethods: SignInMethodView[];
 }
 
 /**
@@ -162,9 +162,9 @@ export const signInAgentRow = (
         finishOnComputer: !running && agent.state === "signed_out" && (remoteMethods.length === 0 || hasOtherMethods),
         hint,
         pending,
-        signInMethods,
         showCheck: !running,
         showSignOut: !running && !inChat && agent.state === "signed_in" && agent.canSignOut,
+        signInMethods,
     };
 };
 
