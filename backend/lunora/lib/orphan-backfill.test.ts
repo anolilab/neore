@@ -499,6 +499,36 @@ describe("the walk over the census", () => {
         expect(await dispatchOnce(at + 8 * DAY_MS)).toHaveLength(1);
     });
 
+    it("paces a counting round by its number alone: a shard that was busy in the fourth does not bring the next round a day on", async () => {
+        await seedCensus(1);
+
+        const hour = 3_600_000;
+        let at = now;
+
+        for (let round = 0; round < 3; round += 1) {
+            await dispatchOnce(at);
+            await reportFor("user-0", round);
+            await dispatchOnce(at);
+            at += 25 * hour;
+        }
+
+        await dispatchOnce(at);
+        await run(async (ctx) => {
+            await reportHandler(ctx, {
+                censusRow: "user-0",
+                counts: { shardBusy: { examined: 0, orphans: 0, skipped: 1 } },
+                done: false,
+                passes: 1,
+                round: 3,
+                shard: "user-0",
+                stage: "count",
+            });
+        });
+        await dispatchOnce(at);
+
+        expect(await dispatchOnce(at + 25 * hour)).toHaveLength(0);
+    });
+
     it("sends a bounded number of shards a run, the dormant ones too, each once", async () => {
         await seedCensus(25);
 
