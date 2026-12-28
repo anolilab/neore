@@ -130,9 +130,16 @@ describe("withGaps", () => {
     });
 
     it("stands the same side by side", () => {
-        const paired = withGaps(diffRows(PATCH, pairDiffLines(PATCH)), [START], () => ({ bottom: 0, top: 6 }), FILE);
+        const paired = withGaps(
+            diffRows(PATCH, pairDiffLines(PATCH)),
+            [START],
+            () => {
+                return { bottom: 0, top: 6 };
+            },
+            FILE,
+        );
 
-        expect(paired.slice(0, 7).map((row) => row.kind)).toEqual([...Array.from({ length: 6 }, () => "file"), "hunk"]);
+        expect(paired.slice(0, 7).map((row) => row.kind)).toEqual(["file", "file", "file", "file", "file", "file", "hunk"]);
     });
 
     it("drops the row at the end once the file turns out to end there", () => {
