@@ -7,6 +7,7 @@
  * Pure: the model call that writes the summary lives in the switch action (`chat/agent-switch.ts`).
  */
 import { CHARACTERS_PER_TOKEN, estimateTokensFromCharacters } from "@neore/ai/models";
+import { cutText } from "../lib/cut-text";
 
 /**
  * The most a handoff may weigh, in estimated tokens (4 characters each, the estimate the cost notice uses).
@@ -338,7 +339,7 @@ export const HANDOFF_SUMMARY_SYSTEM =
 /** The text of the summary call: the older turns, quoted, with the long ones cut (this is input, not the handoff). */
 export const summaryPromptOf = (older: ReadonlyArray<HandoffTurn>, omittedEarlier: boolean, limits: HandoffLimits = DEFAULT_HANDOFF_LIMITS): string => {
     const cut = (turn: HandoffTurn): HandoffTurn =>
-        turn.text.length > HANDOFF_SUMMARY_TURN_CHARACTERS ? { ...turn, text: `${turn.text.slice(0, HANDOFF_SUMMARY_TURN_CHARACTERS)} […]` } : turn;
+        turn.text.length > HANDOFF_SUMMARY_TURN_CHARACTERS ? { ...turn, text: `${cutText(turn.text, HANDOFF_SUMMARY_TURN_CHARACTERS)} […]` } : turn;
 
     return [
         omittedEarlier ? "Turns before the first one shown are not included." : "",

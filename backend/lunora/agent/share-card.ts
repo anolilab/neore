@@ -46,6 +46,7 @@ import { patchRow } from "../lib/patch";
 import { systemDb } from "../lib/rls/scope";
 import { isThreadLocked } from "../lib/thread-lock";
 import { MAX_LENGTH } from "../lib/validators";
+import { cutText } from "../lib/cut-text";
 
 type Writer = Pick<MutationCtx, "db" | "now">;
 
@@ -63,7 +64,7 @@ export const cardMayShowTitle = (thread: Pick<CardSource, "deleted" | "deletingA
 export const cardFields = (thread: CardSource, now: number): { lastActivityAt: number; title: string | undefined; updatedAt: number } => {
     return {
         lastActivityAt: thread.lastReplyAt ?? thread.updatedAt ?? thread._creationTime,
-        title: cardMayShowTitle(thread) ? thread.title?.slice(0, CARD_TITLE_MAX) : undefined,
+        title: cardMayShowTitle(thread) && thread.title !== undefined ? cutText(thread.title, CARD_TITLE_MAX) : undefined,
         updatedAt: now,
     };
 };

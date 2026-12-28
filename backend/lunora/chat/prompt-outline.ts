@@ -20,6 +20,7 @@ import { throwThreadLocked } from "../lib/thread-lock";
 import { liteAuthQuery } from "../lib/crpc";
 import { throwThreadNotFound } from "../lib/error-helpers";
 import { MAX_LENGTH } from "../lib/validators";
+import { cutText } from "../lib/cut-text";
 
 const PAGE_ROWS = 100;
 
@@ -42,11 +43,13 @@ const LABEL_ESCAPE_RE = /\\(.)/g;
 
 /** A prompt's text as the outline carries it: one line, its links reduced to their labels, cut short. */
 export const outlineText = (text: string | undefined): string =>
-    (text ?? "")
-        .replaceAll(MARKDOWN_LINK_RE, (_match, label: string) => label.replaceAll(LABEL_ESCAPE_RE, "$1"))
-        .replaceAll(WHITESPACE, " ")
-        .trim()
-        .slice(0, OUTLINE_TEXT_CHARS);
+    cutText(
+        (text ?? "")
+            .replaceAll(MARKDOWN_LINK_RE, (_match, label: string) => label.replaceAll(LABEL_ESCAPE_RE, "$1"))
+            .replaceAll(WHITESPACE, " ")
+            .trim(),
+        OUTLINE_TEXT_CHARS,
+    );
 
 interface OutlinePage {
     continueCursor: null | string;

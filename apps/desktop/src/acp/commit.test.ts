@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, realpath, rename, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -35,6 +35,7 @@ import {
     SETTINGS_REFUSED,
     settingsArePlain,
     STAGE_FAILED,
+    STOP_WAIT_MS,
     TIMED_OUT,
 } from "./commit";
 
@@ -148,6 +149,81 @@ describe(absolutePathOnly, () => {
         expect(absolutePathOnly(String.raw`C:\Git\cmd;;relative;\Repo;"D:\Tools";\\server\share\bin`, "win32")).toBe(
             String.raw`C:\Git\cmd;"D:\Tools";\\server\share\bin`,
         );
+    });
+});
+
+describe.skipIf(process.platform === "win32")("a stopped git step", () => {
+    /** Longer than any test: the one about it lets it run out itself, once git has started. */
+    const TIME_LIMIT_MS = 3_600_000;
+
+    /** A git that leaves a program behind when it is stopped, as a fetch leaves the one that stores what it brings. */
+    const stopIt = async (by: "signal" | "timeout"): Promise<boolean> => {
+        const folder = await mkdtemp(path.join(tmpdir(), "stopped-git-"));
+        const stop = new AbortController();
+
+        try {
+            await writeFile(path.join(folder, "git"), '#!/bin/sh\n(sleep 1; echo stored > stored) &\necho > started\nwait\n', { mode: 0o755 });
+
+            const timers = vi.spyOn(globalThis, "setTimeout");
+            const step = runGitCommand([], {
+                cwd: folder,
+                env: { PATH: `${folder}:/usr/bin:/bin` },
+                signal: stop.signal,
+                stopsWhole: true,
+                timeoutMs: TIME_LIMIT_MS,
+            });
+            const runOut = timers.mock.calls.find(([, ms]) => ms === TIME_LIMIT_MS)?.[0];
+
+            timers.mockRestore();
+
+            const ended = expect(step).rejects.toThrow(by === "timeout" ? TIMED_OUT : CANCELLED);
+
+            await expect.poll(() => existsSync(path.join(folder, "started")), { timeout: 4000 }).toBe(true);
+
+            if (by === "signal") {
+                stop.abort();
+            } else {
+                runOut?.();
+            }
+
+            await ended;
+
+            return existsSync(path.join(folder, "stored"));
+        } finally {
+            await rm(folder, { force: true, maxRetries: 10, recursive: true });
+        }
+    };
+
+    it.each(["signal", "timeout"] as const)("ends once what it started has ended, when asked to (%s)", async (by) => {
+        expect(await stopIt(by)).toBe(true);
+    });
+
+    it("ends a git that does not listen, once it has waited long enough", async () => {
+        const folder = await mkdtemp(path.join(tmpdir(), "deaf-git-"));
+        const started = path.join(folder, "started");
+        const stop = new AbortController();
+
+        try {
+            await writeFile(path.join(folder, "git"), "#!/bin/sh\ntrap '' TERM\necho $$ > pid\nmv pid started\nwhile :; do sleep 0.1; done\n", { mode: 0o755 });
+
+            const step = runGitCommand([], { cwd: folder, env: { PATH: `${folder}:/usr/bin:/bin` }, signal: stop.signal, stopsWhole: true, timeoutMs: TIME_LIMIT_MS });
+            const ended = expect(step).rejects.toThrow(CANCELLED);
+
+            await expect.poll(() => existsSync(started), { timeout: 4000 }).toBe(true);
+
+            const timers = vi.spyOn(globalThis, "setTimeout");
+
+            stop.abort();
+
+            const runOut = timers.mock.calls.find(([, ms]) => ms === STOP_WAIT_MS)?.[0];
+
+            timers.mockRestore();
+            runOut?.();
+            await ended;
+            expect(() => process.kill(Number(readFileSync(started, "utf8")), 0)).toThrow("ESRCH");
+        } finally {
+            await rm(folder, { force: true, maxRetries: 10, recursive: true });
+        }
     });
 });
 

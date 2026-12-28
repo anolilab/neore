@@ -22,6 +22,7 @@
 import { GOAL_CONTINUATION_AGENT } from "../chat/goals/shared";
 import { messageCarriesGuestText, promptCannotBeQuoted } from "../chat/lib/attached-text";
 import { DEFAULT_RECENT_MESSAGES } from "./shared";
+import { cutText } from "../lib/cut-text";
 
 /** The recent window the context builder reads. One number, read by both sides. */
 export const SUMMARY_RECENT_ROWS = DEFAULT_RECENT_MESSAGES;
@@ -165,7 +166,7 @@ const typedMark = (text: string, typedText: string | undefined): string | true |
         return undefined;
     }
 
-    const cut = typed.slice(0, SUMMARY_ROW_CHARS);
+    const cut = cutText(typed, SUMMARY_ROW_CHARS);
 
     return cut === text ? true : cut;
 };
@@ -211,7 +212,7 @@ export const buildSummaryPrompt = (previous: string | undefined, transcript: str
     `PREVIOUS SUMMARY (JSON):\n${JSON.stringify(previous?.trim() ?? "")}\n\nNEW TURNS (JSON):\n${transcript}`;
 
 /** The model's answer, trimmed and cut to the stored cap. */
-export const clampSummary = (text: string): string => text.trim().slice(0, SUMMARY_MAX_CHARS);
+export const clampSummary = (text: string): string => cutText(text.trim(), SUMMARY_MAX_CHARS);
 
 /**
  * The block that hands a stored summary to the agent, appended to its system prompt (AI SDK 7 refuses a system

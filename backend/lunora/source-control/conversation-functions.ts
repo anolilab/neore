@@ -9,7 +9,7 @@ import { LunoraError, v } from "lunorash/server";
 
 import { authAction, rateLimit } from "../lib/crpc";
 import { MAX_LENGTH } from "../lib/validators";
-import { requireCapability } from "./capability-gate";
+import { offered, requireCapability } from "./capability-gate";
 import { MEDIA_TICKET_TTL_MS, signMediaTicket } from "./media-ticket";
 import { openHost } from "./open-host";
 import { HostApiError } from "./origin-fetch";
@@ -32,15 +32,6 @@ const vDiscussion = v.object({
     isResolvable: v.boolean(),
     isResolved: v.boolean(),
 });
-
-/** An optional member of the driver, once its capability said it is there. */
-const offered = <T>(member: T | undefined): T => {
-    if (member === undefined) {
-        throw new LunoraError("BAD_REQUEST", "This host does not offer that");
-    }
-
-    return member;
-};
 
 const requireText = (text: string): void => {
     if (text.trim() === "") {

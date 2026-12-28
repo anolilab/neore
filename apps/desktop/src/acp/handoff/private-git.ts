@@ -258,7 +258,7 @@ export const openPrivateGit = async ({ folder, git = runGitCommand, receives = f
 
             try {
                 const until = signal === undefined ? tooMuch.signal : AbortSignal.any([signal, tooMuch.signal]);
-                const fetched = await remoteIn(directory, address, until)(["-c", "fetch.unpackLimit=1", ...args], options);
+                const fetched = await remoteIn(directory, address, until)(["-c", "fetch.unpackLimit=1", ...args], { ...options, stopsWhole: true });
 
                 return fetched.code === 0 && (await sizeOf(packs)) <= limit ? remoteIn(directory, address) : undefined;
             } finally {
