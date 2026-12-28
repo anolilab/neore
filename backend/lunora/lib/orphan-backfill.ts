@@ -236,7 +236,8 @@ const sweepOnePage = async (
     kind: Kind,
     cursor: string | null,
     deleting: boolean,
-): Promise<{ added: OrphanCounts; cursor: string | null }> => {
+    isBusy: () => Promise<boolean>,
+): Promise<{ added: OrphanCounts; busy?: true; cursor: string | null }> => {
     const { cursor: next, rows } = await readOrphanPage(ctx, kind, cursor);
     let added: OrphanCounts = { ...emptyCounts(), examined: rows.length };
     const parents = [...new Set(rows.flatMap((row) => (row.parent === undefined ? [] : [row.parent])))];
@@ -264,6 +265,11 @@ const sweepOnePage = async (
 
     if (!deleting) {
         return { added, cursor: next };
+    }
+
+    // An erasure or a merge that began since the pass started: nothing is deleted, and the pass says the shard is busy.
+    if (gone.size > 0 && (await isBusy())) {
+        return { added, busy: true, cursor: next };
     }
 
     for (const parent of [...gone].slice(0, PARENTS_PER_PAGE)) {
@@ -370,10 +376,18 @@ export const sweepOrphansOfShard = internalMutation
         }
 
         // A shard with an erasure or a merge in flight is left whole: a copied row can keep its old creation time and arrive before its parent.
-        if (args.kind === undefined && (await ctx.db.accountMoves.findFirst({ consistency: "primary", where: { userId: shard } })) !== null) {
-            await reportPassEnd({ ...state, tally: { shardBusy: { ...emptyCounts(), skipped: 1 } } }, shard, { done: false });
+        // Asked at the start of a pass, and again before every cascade of a deleting one: a marker can be written while the pass runs.
+        const isBusy = async (): Promise<boolean> => (await ctx.db.accountMoves.findFirst({ consistency: "primary", where: { userId: shard } })) !== null;
+        const stopBusy = async (): Promise<null> => {
+            const busy = { ...emptyCounts(), skipped: 1 };
+
+            await reportPassEnd({ ...state, first: { ...(state.first ?? state.tally), shardBusy: busy } }, shard, { done: false });
 
             return null;
+        };
+
+        if (args.kind === undefined && (await isBusy())) {
+            return await stopBusy();
         }
 
         const kinds = kindsOf(state.onlyPeriodic);
@@ -386,6 +400,11 @@ export const sweepOrphansOfShard = internalMutation
 
             if (state.stage === "count" || total.skipped > 0 || total.orphans === 0 || state.pass + 1 >= MAX_PASSES) {
                 const done = total.skipped === 0 && (state.stage === "count" || total.orphans === 0);
+
+                // A shard is not done while an erasure or a merge is moving rows onto it: they may arrive without their parent.
+                if (done && (await isBusy())) {
+                    return await stopBusy();
+                }
 
                 if (done && !state.onlyPeriodic) {
                     await putClaimResult(ctx, MARKER_SCOPE, state.stage, { claimedAt: ctx.now, result: "done", ttlMs: TEN_YEARS_MS });
@@ -401,7 +420,12 @@ export const sweepOrphansOfShard = internalMutation
             return null;
         }
 
-        const { added, cursor } = await sweepOnePage(ctx, kind, args.cursor ?? null, state.stage === "delete");
+        const { added, busy, cursor } = await sweepOnePage(ctx, kind, args.cursor ?? null, state.stage === "delete", isBusy);
+
+        if (busy === true) {
+            return await stopBusy();
+        }
+
         const tally = { ...state.tally, [kind.name]: addCounts(state.tally[kind.name] ?? emptyCounts(), added) };
 
         await schedule(cursor === null ? { kind: state.kind + 1, tally } : { cursor, tally });

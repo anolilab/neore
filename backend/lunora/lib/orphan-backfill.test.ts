@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { jobsQueueMessages } from "../../test/stubs/cloudflare-workers";
 import schema from "../schema";
 import { claimRow } from "./claim-once";
-import { dispatchOrphanBackfill, reportShardPass, SHARDS_PER_RUN, sweepOrphansOfShard } from "./orphan-backfill";
+import { dispatchOrphanBackfill, ORPHAN_KIND_NAMES, reportShardPass, SHARDS_PER_RUN, sweepOrphansOfShard } from "./orphan-backfill";
 import { runInShard } from "./shard-context";
 
 const { error, info, warn } = vi.hoisted(() => {
@@ -83,13 +83,15 @@ const withScheduler = (ctx: Context, scheduled: Scheduled[], at: number = now): 
 /** Every page of one shard's pass, each as the shard's scheduler would deliver it. Returns the report the pass sent to the root, if any. */
 const passOnShard = async (
     stage: "count" | "delete",
-    options: { at?: number; wrap?: (ctx: Context) => Context } = {},
+    options: { at?: number; beforeCall?: (index: number) => Promise<void>; wrap?: (ctx: Context) => Context } = {},
 ): Promise<Record<string, any> | undefined> => {
     let queue: Record<string, any>[] = [{ round: 0, stage }];
 
     for (let guard = 0; queue.length > 0 && guard < 500; guard += 1) {
         const [first, ...rest] = queue;
         const scheduled: Scheduled[] = [];
+
+        await options.beforeCall?.(guard);
 
         await runInShard(SHARD, async () => {
             await run(async (ctx) => {
@@ -284,6 +286,43 @@ describe("a pass over one shard", () => {
         expect(sent).toMatchObject({ done: false });
         expect(sent?.["counts"]["shardBusy"]).toMatchObject({ skipped: 1 });
         expect(await marker("delete")).toBeNull();
+    });
+
+    describe("a marker of an erasure or a merge written while a deleting pass runs", () => {
+        const mark = async (): Promise<void> => {
+            await run(async (ctx) => {
+                await ctx.db.insert("accountMoves", { createdAt: 1, kind: "importing", userId: SHARD });
+            });
+        };
+
+        it("stops the pass before its next cascade, between two pages", async () => {
+            vi.stubEnv("ORPHAN_ROWS_SWEEP_DELETE", "true");
+
+            for (let index = 0; index < 60; index += 1) {
+                await seedLink(`thread-gone-${String(index)}`);
+            }
+
+            // Call 0 starts the pass, 1 is the first page of the first kind that has rows, and so on: the marker comes before the fourth call.
+            const sent = await passOnShard("delete", { beforeCall: async (index) => (index === 4 ? await mark() : undefined) });
+
+            expect(sent).toMatchObject({ done: false });
+            expect(sent?.["counts"]["shardBusy"]).toMatchObject({ skipped: 1 });
+            expect(await links()).toBeGreaterThan(0);
+            expect(await marker("delete")).toBeNull();
+        });
+
+        it("stops a second pass before its first cascade", async () => {
+            vi.stubEnv("ORPHAN_ROWS_SWEEP_DELETE", "true");
+            await seedLink("thread-gone");
+            await seedLink("thread-gone-too");
+
+            // Pass 1 is the start, a page of each kind and the end (kinds + 2 calls); pass 2 starts after that.
+            const sent = await passOnShard("delete", { beforeCall: async (index) => (index === ORPHAN_KIND_NAMES.length + 2 ? await mark() : undefined) });
+
+            expect(sent).toMatchObject({ done: false });
+            expect(sent?.["counts"]["shardBusy"]).toMatchObject({ skipped: 1 });
+            expect(await marker("delete")).toBeNull();
+        });
     });
 
     it("walks only the periodic kinds once the shard has its marker", async () => {
