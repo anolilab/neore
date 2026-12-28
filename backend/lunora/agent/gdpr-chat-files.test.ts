@@ -271,6 +271,17 @@ describe("chat files in the GDPR export", () => {
         expect(exported?.filenameCut).toBe(true);
     });
 
+    it("cuts a name before an emoji, not through it", async () => {
+        const file = await store(A, `${"n".repeat(CHAT_FILE_NAME_MAX - 1)}😀`, "hash-emoji-name");
+
+        const { files } = await exportedFor(A);
+        const exported = files.find((candidate) => candidate.id === file);
+
+        expect(exported?.filename?.isWellFormed()).toBe(true);
+        expect(exported?.filename).toHaveLength(CHAT_FILE_NAME_MAX - 1);
+        expect(exported?.filenameCut).toBe(true);
+    });
+
     it("cuts a hash past its limit, so one row cannot outgrow a page", async () => {
         const longHashFile = await store(A, "long-hash.png", "h".repeat(CHAT_FILE_HASH_MAX + 40));
 
