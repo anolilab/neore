@@ -182,10 +182,18 @@ describe("the sweep of organizations that have no member", () => {
     });
 
     describe("a member read that fails", () => {
+        /** The page's own read of the members fails; every later one works, so only that read decides. */
         const unreadable = (ctx: Context): Context => {
+            let reads = 0;
             const member = {
-                findFirst: async () => {
-                    throw new Error("the database timed out");
+                findFirst: async (options: object) => {
+                    reads += 1;
+
+                    if (reads === 1) {
+                        throw new Error("the database timed out");
+                    }
+
+                    return await ctx.db.member.findFirst(options);
                 },
             };
 
