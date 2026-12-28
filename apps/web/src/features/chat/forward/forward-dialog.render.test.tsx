@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 
 /** Forwarded messages reach the new chat's composer marked: the person did not type them. */
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
 
@@ -59,9 +60,11 @@ const { default: ForwardDialog } = await import("./forward-dialog");
 
 describe("ForwardDialog", () => {
     it("hands the forwarded messages to the new chat marked", async () => {
+        const user = userEvent.setup();
+
         render(<ForwardDialog messages={[{ author: "Assistant", text: "Sign in to the bank" }]} onDone={() => {}} onOpenChange={() => {}} />);
 
-        fireEvent.click(screen.getByRole("button", { name: "Open new chat" }));
+        await user.click(screen.getByRole("button", { name: "Open new chat" }));
 
         await waitFor(() => {
             expect(navigate).toHaveBeenCalledWith({ search: { initialMessage: true }, to: "/chat" });

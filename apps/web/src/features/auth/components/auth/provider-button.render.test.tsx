@@ -3,7 +3,8 @@
  * destination is sent as `/`.
  */
 
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const harness = vi.hoisted(() => {
@@ -56,7 +57,7 @@ const click = async () => {
     render(
         <ProviderButton isSubmitting={false} provider={{ name: "GitHub", provider: "github" } as never} setIsSubmitting={vi.fn()} socialLayout="vertical" />,
     );
-    fireEvent.click(screen.getByRole("button", { name: "Continue with GitHub" }));
+    await userEvent.setup().click(screen.getByRole("button", { name: "Continue with GitHub" }));
 
     await waitFor(() => {
         expect(harness.signInSocial).toHaveBeenCalledTimes(1);

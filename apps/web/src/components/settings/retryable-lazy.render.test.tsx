@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 
-import { fireEvent, render, screen } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { Component, createElement, Suspense, useState } from "react";
 import { describe, expect, it, vi } from "vitest";
@@ -43,6 +44,8 @@ class Boundary extends Component<BoundaryProperties, { failed: boolean }> {
 
 describe("retryableLazy", () => {
     it("loads the component again on retry after the first import failed", async () => {
+        const user = userEvent.setup();
+
         vi.spyOn(console, "error").mockImplementation(() => {});
 
         const load = vi
@@ -67,7 +70,7 @@ describe("retryableLazy", () => {
 
         render(<Harness />);
 
-        fireEvent.click(await screen.findByRole("button", { name: "Retry" }));
+        await user.click(await screen.findByRole("button", { name: "Retry" }));
 
         expect(await screen.findByText("Loaded card")).toBeTruthy();
         expect(load).toHaveBeenCalledTimes(2);

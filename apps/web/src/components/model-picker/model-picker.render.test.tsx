@@ -1,5 +1,6 @@
 import type { GatewayModel } from "@neore/ai/models";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -144,12 +145,14 @@ describe("ModelPicker opening scope", () => {
         expect(screen.getByText("GPT-5")).toBeTruthy();
     });
 
-    it("keeps the opening scope when leaving Starred for All models", () => {
+    it("keeps the opening scope when leaving Starred for All models", async () => {
+        const user = userEvent.setup();
+
         // A star on the other creator's model, so the picker opens on Starred and the click below is the Starred-to-All move.
         render(<ModelPicker defaultModeFilter="text" favorites={[gpt.id]} footer={null} initialModelId={kimi.id} models={[kimi, gpt]} />);
 
         expect(screen.getByText("GPT-5")).toBeTruthy();
-        fireEvent.click(screen.getByRole("button", { name: "All models" }));
+        await user.click(screen.getByRole("button", { name: "All models" }));
 
         expect(screen.getByText("Kimi K2.5 (Workers AI)")).toBeTruthy();
         expect(screen.queryByText("GPT-5")).toBeNull();

@@ -5,7 +5,8 @@
  * that cannot be shared, and a share that is on can always be turned off.
  */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const state = vi.hoisted(() => {
@@ -109,12 +110,12 @@ const holdChatRead = (invalidate: ReturnType<typeof showSection>["invalidate"]) 
 
 /** Clicks the switch and lets the mutation settle on the fake clock: no real wait. */
 const clickSwitch = async (toggle: HTMLElement) => {
-    fireEvent.click(toggle);
+    await userEvent.setup({ advanceTimers: vi.advanceTimersByTime }).click(toggle);
     await vi.advanceTimersByTimeAsync(0);
 };
 
 beforeEach(() => {
-    vi.useFakeTimers();
+    vi.useFakeTimers({ shouldAdvanceTime: true });
 });
 
 afterEach(() => {
