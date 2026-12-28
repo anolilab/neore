@@ -11,9 +11,9 @@
 # so everything an agent may need is installed here, at build time, which may use one. `images.sh probe` checks the tools of both images against the check image's.
 # No key, no login and no config of any person is in an image: the launcher gives the agent an empty home and a placeholder key.
 
-ARG NODE_IMAGE=node:24-bookworm-slim
-FROM golang:1.27.3-bookworm AS go
-FROM rust:1-bookworm AS rust
+ARG NODE_IMAGE=node:24-bookworm-slim@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202
+FROM golang:1.27.3-bookworm@sha256:dc0963f32053e4bc451d24d87e3892d42d01021b61f093e98eb95c0352bb84b0 AS go
+FROM rust:1-bookworm@sha256:ee8a3230f0354f37138a93947f3e75893448215e160623e125340aa2da114b1d AS rust
 
 FROM ${NODE_IMAGE} AS typescript
 ARG TYPESCRIPT_VERSION=6.0.3
