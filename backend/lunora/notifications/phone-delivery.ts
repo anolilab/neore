@@ -2,7 +2,8 @@
  * Phone push delivery: one notification to every registered phone of its user, through Expo's push service.
  *
  * What leaves our infrastructure is a generic alert and opaque ids, never a thread or run title: every phone shows
- * the localised placeholder (`push-text.ts`), with only `notificationId`/`threadId` as data. A phone is sent to only
+ * the localised placeholder (`push-text.ts`), with only `notificationId`/`threadId` as data, and `shownInChat` when the
+ * chat's own screen shows what it is about. A phone is sent to only
  * while the sign-in that registered it lives (`native-push.ts`). `notify()` schedules {@link sendPhonePush}, which
  * sends through {@link deliverToPhones}; receipts are read {@link RECEIPT_DELAY_MS} later ({@link checkPushReceipts}).
  */
@@ -202,6 +203,8 @@ export interface PhonePushMessage {
     /** The alert's action buttons; without it the alert is the generic one. */
     actionable?: PhoneActionable;
     notificationId: string;
+    /** The phone's own chat screen shows what this is about ({@link isShownInChat}): with that chat on screen, the app leaves the alert out. */
+    shownInChat?: boolean;
     /** The chat a tap opens, when the notification is about one. */
     threadId?: string;
     urgency: "high" | "normal";
@@ -220,6 +223,7 @@ export const phoneMessage = (
     const data = {
         notificationId: message.notificationId,
         ...(message.threadId !== undefined && { threadId: message.threadId }),
+        ...(message.threadId !== undefined && message.shownInChat === true && { shownInChat: "true" }),
     };
     const { actionable } = message;
 
@@ -401,6 +405,19 @@ const hostRequestForPush = async (
     return "locked" in found || "generic" in found ? undefined : found;
 };
 
+/** The runs whose finished reply is a message of the chat they link to. */
+const REPLY_IN_CHAT: ReadonlySet<string> = new Set(["sub_agent", "task", "trigger"]);
+
+/**
+ * Whether the phone app's open chat shows what a notification about it says: a finished run's reply, and a coding agent's request or
+ * question, which has its card there. Everything else keeps its alert even over that chat, because the phone's screen says nothing of it:
+ * a cloud run's approval, question or secret request, a waiting command, a teammate's held message, a pull request's news, a failed run.
+ */
+const isShownInChat = ({ dedupeKey, outcome, type }: { dedupeKey?: string; outcome?: "failure" | "success"; type: string }, hasHostRequest: boolean): boolean =>
+    hasHostRequest ||
+    (type === "ask_user" && dedupeKey !== undefined && parseHostPermissionKey(dedupeKey) !== undefined) ||
+    (outcome === "success" && REPLY_IN_CHAT.has(type));
+
 /**
  * The phone half of a notification's push, its own job beside the browsers' (`push.ts`), so each is retried on its
  * own. Only the ids and the urgency are read from the notification; its title and text never leave here.
@@ -486,6 +503,7 @@ export const sendPhonePush = internalAction
 
         await deliverToPhones(ctx, args.userId, {
             notificationId: args.notificationId,
+            shownInChat: isShownInChat(notification, host !== undefined),
             urgency: pushUrgency(notification.type),
             ...(actionable && { actionable }),
             ...(threadId !== undefined && { threadId }),

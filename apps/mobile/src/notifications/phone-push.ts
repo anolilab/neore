@@ -26,11 +26,12 @@ import { writeIfDifferent } from "../auth/shared-keychain";
 import { loadConfig } from "../lib/config";
 import { registerApprovalActions } from "./approval-actions";
 import { pushTaskRegistration } from "./background-task";
+import { isChatOnScreen } from "./chat-on-screen";
 import { clearTapRoute } from "./pending-tap";
 import { ANDROID_CHANNEL_ID, channelName, deviceLocale } from "./push-channel";
 import { isDataOnlyPush, PHONE_PUSH_TASK } from "./push-content";
 import type { PushPlatform, PushServer } from "./push-registration";
-import { createPendingWork, createSerialSteps, noteAccountOnPhone, onceItWorks } from "./push-registration";
+import { createPendingWork, createSerialSteps, isSeenInChat, noteAccountOnPhone, onceItWorks, pushIdsFromNotification } from "./push-registration";
 import { pushServerFor } from "./push-server";
 
 /** Registrations in flight; sign-out settles them before it releases the token. */
@@ -84,7 +85,8 @@ export const backendPushServer = (client: LunoraClient): PushServer => pushServe
 const EXTENSION_LUNORA_URL_KEY = "neore.mobile.lunora-url";
 
 /**
- * Once per launch, once it worked: a notification that arrives while the app is open still shows as a banner, and
+ * Once per launch, once it worked: a notification that arrives while the app is open still shows as a banner, unless the
+ * person has its chat on screen and sees there what it is about (Android's own alert for a data-only push comes through here too), and
  * Android gets the channel its pushes show on (Android 8+ shows nothing on a channel that does not exist). A failed
  * step is tried again the next time this is called (the app coming back to the front).
  */
@@ -92,7 +94,7 @@ export const configurePhoneNotifications = onceItWorks(async () => {
     setNotificationHandler({
         handleNotification: async ({ request }) => {
             // A data-only push shows no banner of its own: the task posts its alert, and the system's would be blank.
-            const isSilent = isDataOnlyPush(request.trigger);
+            const isSilent = isDataOnlyPush(request.trigger) || isSeenInChat(pushIdsFromNotification(request), isChatOnScreen);
 
             return { shouldPlaySound: false, shouldSetBadge: false, shouldShowBanner: !isSilent, shouldShowList: !isSilent };
         },

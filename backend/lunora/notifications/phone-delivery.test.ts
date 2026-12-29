@@ -527,6 +527,38 @@ describe("sendPhonePush", () => {
         expect(sendExpoMessages).not.toHaveBeenCalled();
     });
 
+    // The phone leaves the alert out while that chat is on screen, so only what its screen shows may say so.
+    it.each([
+        [{ outcome: "success", type: "task" }, true],
+        [{ outcome: "success", type: "sub_agent" }, true],
+        [{ dedupeKey: "host_permission:stream-1:4", type: "ask_user" }, true],
+        [{ outcome: "failure", type: "trigger" }, false],
+        [{ outcome: "success", type: "coding_agent" }, false],
+        [{ dedupeKey: "ask_user:a1", type: "ask_user" }, false],
+        [{ type: "secret_request" }, false],
+        [{ type: "tool_approval" }, false],
+        [{ type: "input_needed" }, false],
+        [{ type: "teammate_message" }, false],
+        [{ type: "pull_request_watch" }, false],
+    ])("tells the phone whether the chat itself shows what %o is about: %s", async (row, isShown) => {
+        const runQuery = vi.fn(async (reference: unknown) =>
+            reference === internal.notifications.push.loadPushNotification
+                ? { link: "/chat/t1", title: "Release run", ...row }
+                : { ended: [], live: [{ id: "d1", platform: "ios", sessionId: "s1", token: PHONE }] },
+        );
+        const ctx = { log: { event: vi.fn() }, runMutation: vi.fn(async () => null), runQuery, scheduler: { runAfter: vi.fn(async () => "job") } };
+
+        vi.mocked(sendExpoMessages).mockClear();
+        vi.mocked(sendExpoMessages).mockResolvedValueOnce([{ id: "r1", status: "ok" }]);
+        await (sendPhonePush as unknown as Handler<null>).handler(ctx, { notificationId: "n1", userId: USER });
+
+        expect(vi.mocked(sendExpoMessages).mock.calls[0]?.[1]?.[0]?.data).toStrictEqual({
+            notificationId: "n1",
+            threadId: "t1",
+            ...(isShown && { shownInChat: "true" }),
+        });
+    });
+
     describe("a host-run thread's permission pause", () => {
         const KEY = "host_permission:stream-1:4";
 
@@ -562,7 +594,7 @@ describe("sendPhonePush", () => {
             expect(sent).toMatchObject({
                 body: "Ada",
                 categoryId: HOST_PERMISSION_CATEGORY,
-                data: { hostRequestId: "req-1", notificationId: "n1", threadId: "t1" },
+                data: { hostRequestId: "req-1", notificationId: "n1", shownInChat: "true", threadId: "t1" },
                 title: "A tool",
             });
             // A cloud approval's id is never claimed: the phone must not answer this one through `respondToToolApproval`.

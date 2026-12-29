@@ -31,6 +31,16 @@ to `apps/mobile` unless they start with a top-level folder.
   (`patches/react-native-external-keyboard@2.0.2.patch`: no submit from an Android soft keyboard's key event or from iOS marked text). It
   needs a native build (runtime version policy `fingerprint`: no OTA); `supportsTablet` is off, so no iPad focus effects.
 
+### The chat on screen
+
+An alert is left out, banner, list and sound, when its chat is on screen and shows what it is about (`isSeenInChat` in `push-registration.ts`). The chat screen names itself
+(`useChatOnScreen`), and `isChatOnScreen` also asks that the app is `active` and the app lock does not cover it. Both ways an alert can show ask it: the handler of expo-notifications
+(`phone-push.ts`; Android's alert for a data-only push passes it too) and the background task before it fetches the text (`push-content.ts`), so its placeholder, which names no chat, is not shown either.
+
+The push says itself whether the chat shows it (`shownInChat`, `backend/lunora/notifications/phone-delivery.ts`): a finished run's reply, and a coding agent's permission request or question, which has its
+card. The phone has **no card** for a cloud run's tool approval, question or secret request, a command that waits, a teammate's held message, a pull request's news or a failed run: those keep their
+alert over the open chat, since nothing else on the phone tells of them. A push from a server that does not send the mark keeps its alert as well. Whoever adds such a card marks its type on the server.
+
 ## OFFLINE CACHE
 
 - **Mobile offline cache** (`apps/mobile/src/offline/`, mobile-acp-and-remote-control.md §3.5) — read-only
