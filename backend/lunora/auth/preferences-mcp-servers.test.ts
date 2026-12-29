@@ -176,4 +176,37 @@ describe("allows for the tools of the saved MCP servers", () => {
         // Two servers that lose a tool of one name are told as one tool.
         expect(await saveServers([])).toStrictEqual({ endedAllows: ["write"] });
     });
+
+    it("does not name an allow that never counted: one for a tool that sends or pays", async () => {
+        const { key } = (await serverToolDescriptors(SERVER))("send_email");
+
+        await saveServers([SERVER]);
+        await harness.run(async (ctx: any) => {
+            const [row] = await ctx.db.query("aiUserPreferences").collect();
+
+            await ctx.db.patch("aiUserPreferences", row._id, { toolPermissions: { [key]: "auto" } });
+        });
+
+        expect(await saveServers([])).toStrictEqual({ endedAllows: [] });
+        expect(await allowsOf()).toMatchObject({ modes: {} });
+    });
+
+    it("keeps Ask and Off for a renamed server under its new name, and those of a server whose name starts with the old one", async () => {
+        const work = { ...OTHER, name: "Files: work" };
+
+        await saveServers([SERVER, work]);
+        await harness.run(async (ctx: any) => {
+            const [row] = await ctx.db.query("aiUserPreferences").collect();
+
+            await ctx.db.patch("aiUserPreferences", row._id, {
+                toolPermissions: { "mcp:Files:delete": "off", "mcp:Files: work:read": "off", "mcp:Files:write": "ask", "mcp:Renamed:write": "off" },
+            });
+        });
+        await saveServers([{ ...SERVER, name: "Renamed", url: "https://moved.example/mcp" }, work]);
+
+        expect(await allowsOf()).toMatchObject({
+            modes: { "mcp:Files: work:read": "off", "mcp:Renamed:delete": "off", "mcp:Renamed:write": "off" },
+        });
+        expect(Object.keys(((await allowsOf()) as { modes: object }).modes)).not.toContain("mcp:Files:delete");
+    });
 });

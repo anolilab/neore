@@ -6,6 +6,7 @@ import type { Id } from "../_generated/dataModel";
 import { serverToolDescriptors } from "../chat/lib/tool-permissions";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { PAGE_TOOL, signedInServer, startMcpServer, UNUSUAL_ANSWERS } from "../../test/mcp-server";
 import {
     as,
     fakes,
@@ -23,11 +24,12 @@ import {
 
 const provider = vi.hoisted(() => {
     return {
-        callFailure: undefined as Error | undefined,
         calls: [] as { arguments: unknown; name: string }[],
         connected: [] as { headers?: { key: string; value: string }[]; name: string }[],
         failure: undefined as Error | undefined,
         impersonatedBy: undefined as string | undefined,
+        /** Connects with the real client to `test/mcp-server.ts`, as a signed-in server with this sign-in. */
+        realOauth: undefined as object | undefined,
         result: { content: [{ text: "done", type: "text" }] } as Record<string, unknown>,
         tools: [] as Record<string, unknown>[],
     };
@@ -57,9 +59,15 @@ vi.mock("../lib/cross-shard", async () => {
     return fixtures.crossShardMock();
 });
 vi.mock("../chat/lib/mcp-client", async (importOriginal) => {
+    const original = await importOriginal<typeof import("../chat/lib/mcp-client")>();
+
     return {
-        ...(await importOriginal<object>()),
+        ...original,
         withServerClient: async (config: { name: string }, operation: (client: unknown, used: unknown) => Promise<unknown>) => {
+            if (provider.realOauth) {
+                return await original.withServerClient({ ...config, oauth: provider.realOauth } as never, operation);
+            }
+
             provider.connected.push(config);
 
             if (provider.failure !== undefined) {
@@ -74,10 +82,6 @@ vi.mock("../chat/lib/mcp-client", async (importOriginal) => {
                         },
                         request: async ({ params }: { params: { arguments: unknown; name: string } }) => {
                             provider.calls.push(params);
-
-                            if (provider.callFailure !== undefined) {
-                                throw provider.callFailure;
-                            }
 
                             return provider.result;
                         },
@@ -120,13 +124,6 @@ const MODULES = {
     connectors_store: await import("../connectors/store"),
     projects_tool_choice: await import("../projects/tool-choice"),
 };
-
-/** A tool's own error as the SDK gives it: its code can be any number. */
-class ToolError extends Error {
-    public readonly code = 401;
-
-    public override readonly name = "McpError";
-}
 
 const URL_TRACKER = "https://tracker.example/mcp";
 const TOKEN = ["planted", "for", "this", "test"].join("-");
@@ -182,7 +179,6 @@ beforeEach(async () => {
     await setup();
     await registerModules(MODULES);
     Object.assign(provider, {
-        callFailure: undefined,
         failure: undefined,
         impersonatedBy: undefined,
         result: { content: [{ text: "done", type: "text" }] },
@@ -367,16 +363,40 @@ describe("what a call may do", () => {
         await expect(call(device, "search_tickets")).resolves.toMatchObject({ json: { outcome: "ask" } });
     });
 
-    it("never sends a call again because its error reads like a refused token, but does when the server's door refused it", async () => {
-        const { device } = await ready();
+    describe("with the real client", () => {
+        let server: Awaited<ReturnType<typeof startMcpServer>>;
 
-        provider.callFailure = new ToolError("MCP error 401: upstream unauthorized");
-        await expect(call(device, "search_tickets")).resolves.toMatchObject({ json: { error: "server_failed" } });
-        expect(provider.calls).toHaveLength(1);
+        beforeEach(async () => {
+            server = await startMcpServer();
+            provider.realOauth = signedInServer().oauth;
+        });
 
-        provider.callFailure = Object.assign(new Error("Streamable HTTP error"), { code: 401 });
-        await call(device, "search_tickets");
-        expect(provider.calls).toHaveLength(3);
+        afterEach(async () => {
+            provider.realOauth = undefined;
+            await server.close();
+        });
+
+        it.each(UNUSUAL_ANSWERS)("takes an answer with %s: the tool ran", async (_case, result, expected) => {
+            const { device } = await ready();
+
+            server.answer = { result };
+
+            await expect(call(device, PAGE_TOOL.name)).resolves.toMatchObject({ json: { outcome: "ran", result: expected } });
+            expect(server.calls).toHaveLength(1);
+        });
+
+        it("sends a call again only when the server refused it with an HTTP 401", async () => {
+            const { device } = await ready();
+
+            server.answer = { error: { code: 401, message: "upstream: 401 Unauthorized" } };
+            await expect(call(device, PAGE_TOOL.name)).resolves.toMatchObject({ json: { error: "server_failed" } });
+            expect(server.calls).toHaveLength(1);
+
+            server.acceptedToken = "fresh";
+            server.answer = { result: { content: [] } };
+            await expect(call(device, PAGE_TOOL.name)).resolves.toMatchObject({ json: { outcome: "ran" } });
+            expect(server.calls.slice(1)).toStrictEqual(["fresh"]);
+        });
     });
 
     it("does nothing in a turn an admin acting as the person began", async () => {

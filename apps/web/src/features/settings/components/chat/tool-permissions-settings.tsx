@@ -13,7 +13,7 @@
 
 import { useLingui } from "@lingui/react/macro";
 import { api } from "@neore/backend/api";
-import { mcpNameKey, storedToolMode } from "@neore/backend/chat/mcp-tool-key";
+import { describeToolKey, mcpNameKey, storedToolMode } from "@neore/backend/chat/mcp-tool-key";
 import { Badge } from "@neore/ui/components/badge";
 import { Button } from "@neore/ui/components/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@neore/ui/components/collapsible";
@@ -169,14 +169,6 @@ const ToolGroup: FC<ToolGroupProps> = ({ description, error, grants, isSaving, o
     );
 };
 
-/** `mcp:<server>:<tool>` / `connector:<slug>:<tool>` / `builtin:<tool>` to a name a person reads. */
-const describeGrantKey = (key: string): { server?: string; tool: string } => {
-    const [source, ...rest] = mcpNameKey(key).split(":");
-    const tool = rest.at(-1) ?? key;
-
-    return source === "builtin" || rest.length < 2 ? { tool } : { server: rest.slice(0, -1).join(":"), tool };
-};
-
 interface TimedAllowsProps {
     grants: Record<string, number>;
     isRevoking: boolean;
@@ -204,11 +196,15 @@ const TimedAllows: FC<TimedAllowsProps> = ({ grants, isRevoking, onRevoke }) => 
 
     return (
         <SettingsCard
-            description={t`These tools run without asking until the time shown. Revoke one to be asked again from your next message. This also ends its allow on other servers of the same name.`}
+            description={
+                active.some(([key]) => key.startsWith("mcp:"))
+                    ? t`These tools run without asking until the time shown. Revoke one to be asked again from your next message. This also ends its time-limited allow on other servers of the same name.`
+                    : t`These tools run without asking until the time shown. Revoke one to be asked again from your next message.`
+            }
             title={t`Allowed for a limited time`}
         >
             {active.map(([key, expiresAt]) => {
-                const { server, tool } = describeGrantKey(key);
+                const { server, tool } = describeToolKey(key);
                 const until = i18n.date(new Date(expiresAt), { dateStyle: "short", timeStyle: "short" });
 
                 return (

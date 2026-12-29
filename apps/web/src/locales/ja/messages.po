@@ -22081,6 +22081,10 @@ msgstr "レビューが保留のまま残っている場合は、先にそちら
 msgid "If no link comes within about 30 seconds, the sign-in stops by itself."
 msgstr "約30秒以内にリンクが届かない場合、サインインは自動的に停止します。"
 
+#: src/features/settings/components/chat/mcp-settings.tsx
+msgid "If the change was saved after all, tools you always allowed may ask again. Check Tool Permissions."
+msgstr "変更が実際には保存されていた場合、常に許可していたツールが再び確認を求めることがあります。「ツールの権限」を確認してください。"
+
 #: src/features/organization-security/components/access-limits-card.tsx
 msgid "If the list is wrong one day, an owner can still get in from anywhere for an hour with a two-factor code or a passkey. So you need one of them on your own account first."
 msgstr "いつか一覧が誤っていた場合でも、オーナーは二要素コードまたはパスキーを使って、1 時間だけどこからでもアクセスできます。そのため、先に自分のアカウントにいずれかを設定する必要があります。"
@@ -40168,6 +40172,10 @@ msgstr "最新の状態に保つには、ホストに再度サインインして
 msgid "Sign in to the Neore desktop app"
 msgstr "Neore デスクトップアプリにサインイン"
 
+#: src/features/settings/components/chat/mcp-settings.tsx
+msgid "Sign in to the server first."
+msgstr "先にサーバーにサインインしてください。"
+
 #: src/components/model-picker/model-picker.tsx
 msgid "Sign in to unlock all models"
 msgstr "サインインしてすべてのモデルを利用"
@@ -42913,6 +42921,10 @@ msgstr "モデルを切り替え"
 #: src/features/chat/thread/composer-tiptap/slash-command-popup.tsx
 msgid "Switch Model"
 msgstr "モデルを切り替え"
+
+#: src/features/settings/components/chat/mcp-settings.tsx
+msgid "Switch the server on first."
+msgstr "先にサーバーをオンにしてください。"
 
 #: src/components/language-toggle.tsx
 msgid "Switch to {label}"
@@ -46498,12 +46510,12 @@ msgid "These take the place of your earlier review: what came after it leaves th
 msgstr "これらのコメントは以前のレビューを置き換えます。それより後のやり取りはチャットから消えますが、エージェントは引き続き覚えています。"
 
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
-#~ msgid "These tools run without asking until the time shown. Revoke one to be asked again from your next message."
-#~ msgstr "これらのツールは、表示されている時刻まで確認なしで実行されます。次のメッセージから再び確認を求めるには、許可を取り消してください。"
+msgid "These tools run without asking until the time shown. Revoke one to be asked again from your next message."
+msgstr "これらのツールは、表示されている時刻まで確認なしで実行されます。次のメッセージから再び確認を求めるには、許可を取り消してください。"
 
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
-msgid "These tools run without asking until the time shown. Revoke one to be asked again from your next message. This also ends its allow on other servers of the same name."
-msgstr "これらのツールは、表示されている時刻まで確認なしで実行されます。次のメッセージから再び確認を求めるには、許可を取り消してください。同じ名前の他のサーバーでのこのツールの許可も終了します。"
+msgid "These tools run without asking until the time shown. Revoke one to be asked again from your next message. This also ends its time-limited allow on other servers of the same name."
+msgstr "これらのツールは、表示されている時刻まで確認なしで実行されます。次のメッセージから再び確認を求めるには、許可を取り消してください。同じ名前の他のサーバーでのこのツールの期限付きの許可も終了します。"
 
 #: src/features/chat/thread-list/thread-list-drop-zone.tsx
 msgid "They are attached; nothing is sent until you send it."

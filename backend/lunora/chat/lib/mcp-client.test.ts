@@ -1,82 +1,120 @@
-/** One connection to a server that says what its tool answers with and then answers otherwise: the SDK's own client over HTTP. */
-import type { Server } from "node:http";
-import { createServer } from "node:http";
-import type { AddressInfo } from "node:net";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+/**
+ * A tool call from an MCP App and from the model, through both real MCP clients against a real server: a call that was sent is never sent again
+ * unless the server refused it with an HTTP 401, and an answer that came is never a failure. `acp/mcp-proxy.test.ts` has the coding agents' calls.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { callServerTool, readListedTool, withServerClient } from "./mcp-client";
+import { PAGE_TOOL, signedInServer, startMcpServer, UNUSUAL_ANSWERS } from "../../../test/mcp-server";
+import { callMCPToolFromAppHttpAction } from "./mcp-apps";
+import type { MCPServerConfig } from "./mcp-tools";
+import { closeMCPClients, getMCPTools } from "./mcp-tools";
 
-const TOOL = {
-    inputSchema: { type: "object" },
-    name: "create_page",
-    outputSchema: { properties: { id: { type: "string" } }, required: ["id"], type: "object" },
+const state = vi.hoisted(() => {
+    return { config: undefined as unknown };
+});
+
+vi.mock("../../auth/lib/helper", () => {
+    return {
+        getCurrentUserInternal: async () => {
+            return { _id: "alice" };
+        },
+    };
+});
+vi.mock("./run-permission-cap", async (importOriginal) => {
+    return {
+        ...(await importOriginal<typeof import("./run-permission-cap")>()),
+        readRequestPermissionCap: async () => {
+            return { cap: "auto" };
+        },
+    };
+});
+vi.mock("../../lib/rate-limiter", () => {
+    return {
+        checkRateLimit: async () => {
+            return { ok: true };
+        },
+    };
+});
+vi.mock("../../connectors/lib/user-mcp-servers", () => {
+    return { findUserMcpServer: async () => state.config };
+});
+
+const YES_OR_NO_READ = /^(?:bots_functions:has|projects_tool_choice:has)/u;
+
+/** Nothing is set for the caller: no chosen modes, no bots, no choice for a project. */
+const context = {
+    runQuery: async (ref: { __lunoraRef?: string }) => (YES_OR_NO_READ.test(ref.__lunoraRef ?? "") ? false : {}),
+} as never;
+
+const callFromApp = async (config: MCPServerConfig): Promise<unknown> => {
+    state.config = config;
+
+    const response = await callMCPToolFromAppHttpAction(
+        context,
+        new Request("https://backend.example.com/mcp/tool", {
+            body: JSON.stringify({ arguments: {}, serverName: config.name, toolName: PAGE_TOOL.name }),
+            method: "POST",
+        }),
+    );
+    const body = (await response.json()) as { error?: string };
+
+    if (!response.ok) {
+        throw new Error(body.error);
+    }
+
+    return body;
 };
-const TEXT_ONLY = { content: [{ text: "created", type: "text" }] };
 
-let server: Server;
-let calls: string[];
+const callFromModel = async (config: MCPServerConfig): Promise<unknown> => {
+    const { clients, tools } = await getMCPTools([config]);
+
+    try {
+        return await tools["mcp_Pages__create_page"]?.execute?.({}, { messages: [], toolCallId: "c1" } as never);
+    } finally {
+        await closeMCPClients(clients);
+    }
+};
+
+let server: Awaited<ReturnType<typeof startMcpServer>>;
 
 beforeEach(async () => {
-    calls = [];
-    server = createServer((request, response) => {
-        const parts: Buffer[] = [];
-
-        request.on("data", (part: Buffer) => {
-            parts.push(part);
-        });
-        request.on("end", () => {
-            const text = Buffer.concat(parts).toString();
-            const { id, method, params } = (text ? JSON.parse(text) : {}) as {
-                id?: number;
-                method?: string;
-                params?: { name?: string; protocolVersion?: string };
-            };
-            const results: Record<string, unknown> = {
-                initialize: { capabilities: { tools: {} }, protocolVersion: params?.protocolVersion, serverInfo: { name: "pages", version: "1" } },
-                "tools/call": TEXT_ONLY,
-                "tools/list": { tools: [TOOL] },
-            };
-
-            if (method === "tools/call") {
-                calls.push(params?.name ?? "");
-            }
-
-            if (id === undefined) {
-                // A notification, or the client asking for a stream this server does not have.
-                response.writeHead(method === undefined ? 405 : 202).end();
-
-                return;
-            }
-
-            response.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ id, jsonrpc: "2.0", result: results[method ?? ""] }));
-        });
-    });
-    await new Promise<void>((resolve) => {
-        server.listen(0, "127.0.0.1", resolve);
-    });
-
-    const { port } = server.address() as AddressInfo;
-    const { fetch } = globalThis;
-
-    // A saved server may not be on this machine, so its public address is led to the one above.
-    vi.stubGlobal("fetch", async (_url: string | URL, init?: RequestInit) => await fetch(`http://127.0.0.1:${String(port)}/mcp`, init));
+    server = await startMcpServer();
 });
 
 afterEach(async () => {
-    vi.unstubAllGlobals();
-    server.closeAllConnections();
-    await new Promise((resolve) => {
-        server.close(resolve);
-    });
+    await server.close();
 });
 
-it("takes the answer of a tool that ran, also when it lacks the structured content the server's list promised", async () => {
-    const answer = await withServerClient({ enabled: true, name: "Pages", protocol: "http", url: "https://pages.example/mcp" }, async (client) => {
-        await readListedTool(client, TOOL.name);
+describe.each([
+    ["an MCP App", callFromApp],
+    ["the model", callFromModel],
+])("a tool call from %s", (_caller, call) => {
+    it.each(UNUSUAL_ANSWERS)("takes an answer with %s", async (_case, result, expected) => {
+        server.answer = { result };
 
-        return await callServerTool(client, { arguments: {}, name: TOOL.name });
+        await expect(call(signedInServer().config)).resolves.toMatchObject(expected);
+        expect(server.calls).toHaveLength(1);
     });
 
-    expect(answer).toStrictEqual(TEXT_ONLY);
-    expect(calls).toStrictEqual([TOOL.name]);
+    it("does not send a call again because the tool's own error reads like a refused token", async () => {
+        const { config, oauth } = signedInServer();
+
+        server.answer = { error: { code: 401, message: "upstream: 401 Unauthorized, invalid_token" } };
+
+        await expect(call(config)).rejects.toThrow("upstream: 401 Unauthorized");
+        expect(server.calls).toStrictEqual(["stale"]);
+        expect(oauth.refresh).not.toHaveBeenCalled();
+        expect(oauth.markExpired).not.toHaveBeenCalled();
+    });
+
+    it("renews the token and sends the call once more when the server refused it with an HTTP 401", async () => {
+        const { config, oauth } = signedInServer();
+
+        server.acceptedToken = "fresh";
+        server.answer = { result: { content: [{ text: "created", type: "text" }] } };
+
+        await expect(call(config)).resolves.toMatchObject({ content: [{ text: "created", type: "text" }] });
+        expect(server.calls).toStrictEqual(["fresh"]);
+        expect(oauth.refresh).toHaveBeenCalledTimes(1);
+    });
 });

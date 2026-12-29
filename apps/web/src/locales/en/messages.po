@@ -22085,6 +22085,10 @@ msgstr "If it kept the review as pending, submit or delete it there first."
 msgid "If no link comes within about 30 seconds, the sign-in stops by itself."
 msgstr "If no link comes within about 30 seconds, the sign-in stops by itself."
 
+#: src/features/settings/components/chat/mcp-settings.tsx
+msgid "If the change was saved after all, tools you always allowed may ask again. Check Tool Permissions."
+msgstr "If the change was saved after all, tools you always allowed may ask again. Check Tool Permissions."
+
 #: src/features/organization-security/components/access-limits-card.tsx
 msgid "If the list is wrong one day, an owner can still get in from anywhere for an hour with a two-factor code or a passkey. So you need one of them on your own account first."
 msgstr "If the list is wrong one day, an owner can still get in from anywhere for an hour with a two-factor code or a passkey. So you need one of them on your own account first."
@@ -40172,6 +40176,10 @@ msgstr "Sign in to the host again to keep this fresh."
 msgid "Sign in to the Neore desktop app"
 msgstr "Sign in to the Neore desktop app"
 
+#: src/features/settings/components/chat/mcp-settings.tsx
+msgid "Sign in to the server first."
+msgstr "Sign in to the server first."
+
 #: src/components/model-picker/model-picker.tsx
 msgid "Sign in to unlock all models"
 msgstr "Sign in to unlock all models"
@@ -42917,6 +42925,10 @@ msgstr "switch model"
 #: src/features/chat/thread/composer-tiptap/slash-command-popup.tsx
 msgid "Switch Model"
 msgstr "Switch Model"
+
+#: src/features/settings/components/chat/mcp-settings.tsx
+msgid "Switch the server on first."
+msgstr "Switch the server on first."
 
 #: src/components/language-toggle.tsx
 msgid "Switch to {label}"
@@ -46502,12 +46514,12 @@ msgid "These take the place of your earlier review: what came after it leaves th
 msgstr "These take the place of your earlier review: what came after it leaves the chat. The agent still remembers it."
 
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
-#~ msgid "These tools run without asking until the time shown. Revoke one to be asked again from your next message."
-#~ msgstr "These tools run without asking until the time shown. Revoke one to be asked again from your next message."
+msgid "These tools run without asking until the time shown. Revoke one to be asked again from your next message."
+msgstr "These tools run without asking until the time shown. Revoke one to be asked again from your next message."
 
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
-msgid "These tools run without asking until the time shown. Revoke one to be asked again from your next message. This also ends its allow on other servers of the same name."
-msgstr "These tools run without asking until the time shown. Revoke one to be asked again from your next message. This also ends its allow on other servers of the same name."
+msgid "These tools run without asking until the time shown. Revoke one to be asked again from your next message. This also ends its time-limited allow on other servers of the same name."
+msgstr "These tools run without asking until the time shown. Revoke one to be asked again from your next message. This also ends its time-limited allow on other servers of the same name."
 
 #: src/features/chat/thread-list/thread-list-drop-zone.tsx
 msgid "They are attached; nothing is sent until you send it."

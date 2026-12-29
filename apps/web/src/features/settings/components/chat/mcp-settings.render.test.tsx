@@ -42,6 +42,7 @@ const DOCS_ROW = /docs\.example\/mcp/;
 const SIGN_IN_BUTTON = /^Sign in\s?to Docs$/u;
 const NEEDS_CLIENT_TEXT = /auth\.example does not register apps automatically/u;
 const SAVED_CLIENT_TEXT = /OAuth client saved-client/u;
+const ELEVEN_TOOLS_NOTICE = /: tool_1, .*tool_10, \+1 more\. Tasks and triggers run without .* Sign in to the server first\.$/u;
 // Assembled here: an address with a login in it.
 const WITH_LOGIN = ["https://name", ":", "value", "@docs.example/mcp"].join("");
 
@@ -214,7 +215,9 @@ describe("saving an edited MCP server", () => {
     it("names the tools whose allow ended with the old address, which tasks and triggers now go without", async () => {
         const user = userEvent.setup();
 
-        calls.save.mockResolvedValueOnce({ endedAllows: ["create_page", "delete_page"] });
+        const tools = Array.from({ length: 11 }, (_, index) => `tool_${String(index + 1)}`);
+
+        calls.save.mockResolvedValueOnce({ endedAllows: tools });
         await openEditor(user);
         await typeUrl(user, "https://other.example/mcp");
         await user.click(screen.getByRole("button", { name: "Update Server" }));
@@ -223,7 +226,7 @@ describe("saving an edited MCP server", () => {
             expect(calls.warning).toHaveBeenCalledWith(
                 "MCP server updated",
                 expect.objectContaining({
-                    description: expect.stringContaining("create_page, delete_page. Tasks and triggers run without"),
+                    description: expect.stringMatching(ELEVEN_TOOLS_NOTICE),
                     duration: Infinity,
                 }),
             );
@@ -243,6 +246,23 @@ describe("saving an edited MCP server", () => {
             expect(calls.success).toHaveBeenCalledWith("MCP server updated");
         });
         expect(calls.error).not.toHaveBeenCalled();
+    });
+
+    it("points to Tool Permissions when the answer to a move is lost: the save may have been made", async () => {
+        const user = userEvent.setup();
+
+        vi.spyOn(console, "error").mockImplementation(() => undefined);
+        calls.save.mockRejectedValueOnce(new Error("connection lost"));
+        await openEditor(user);
+        await typeUrl(user, "https://other.example/mcp");
+        await user.click(screen.getByRole("button", { name: "Update Server" }));
+
+        await waitFor(() => {
+            expect(calls.error).toHaveBeenCalledWith(
+                "Failed to save MCP server",
+                expect.objectContaining({ description: expect.stringContaining("Check Tool Permissions") }),
+            );
+        });
     });
 
     it("saves an unrelated edit of an older entry whose saved address already carries a login", async () => {

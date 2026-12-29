@@ -52,15 +52,13 @@ vi.mock("./mcp-tools", () => {
         getMCPTools: async (servers: { name: string; url: string }[]) => {
             connected.push(servers.map((server) => server.name));
 
-            const all: [string, { endpoint: string; key: string; protocol: string; serverName: string; source: "mcp"; toolName: string; url: string }][] = [
+            const all: [string, { endpoint: string; protocol: string; serverName: string; toolName: string; url: string }][] = [
                 [
                     "mcp_docs__read",
                     {
                         endpoint: DOCS_URL,
-                        key: `mcp:Docs (renamed)@${"0".repeat(32)}:read`,
                         protocol: "http",
                         serverName: "Docs (renamed)",
-                        source: "mcp",
                         toolName: "read",
                         url: DOCS_URL,
                     },
@@ -69,10 +67,8 @@ vi.mock("./mcp-tools", () => {
                     "mcp_mail__send",
                     {
                         endpoint: MAIL_URL,
-                        key: `mcp:mail@${"0".repeat(32)}:send`,
                         protocol: "http",
                         serverName: "mail",
-                        source: "mcp",
                         toolName: "send",
                         url: MAIL_URL,
                     },
@@ -81,10 +77,8 @@ vi.mock("./mcp-tools", () => {
                     "mcp_new__ping",
                     {
                         endpoint: NEW_URL,
-                        key: `mcp:new@${"0".repeat(32)}:ping`,
                         protocol: "http",
                         serverName: "new",
-                        source: "mcp",
                         toolName: "ping",
                         url: NEW_URL,
                     },
@@ -101,11 +95,13 @@ vi.mock("./mcp-tools", () => {
                                 .toLowerCase()
                                 .replaceAll(/[^a-z0-9]+/gu, "_")
                                 .replaceAll(/^_|_$/gu, "")}__tool${String(index)}`,
-                            { ...source, key: `${source.key}${String(index)}`, toolName: `tool${String(index)}` },
+                            { ...source, toolName: `tool${String(index)}` },
                         ] as const,
                 ),
             );
-            const descriptors = new Map(bigToolSets.on ? big : small);
+            const descriptors = new Map(
+                (bigToolSets.on ? big : small).map(([name, source]) => [name, { ...source, ...descriptorsOf.get(source.url)?.(source.toolName) }]),
+            );
 
             return {
                 clients: servers.map((server) => `client:${server.name}`),
@@ -138,6 +134,14 @@ vi.mock("../../connectors/lib/grant-runtime", () => {
 });
 
 const { buildAgentTools } = await import("./agent-tools");
+const { serverToolDescriptors } = await import("./tool-permissions");
+
+/** By the server's address, as each is listed. */
+const descriptorsOf = new Map([
+    [DOCS_URL, await serverToolDescriptors({ name: "Docs (renamed)", url: DOCS_URL })],
+    [MAIL_URL, await serverToolDescriptors({ name: "mail", url: MAIL_URL })],
+    [NEW_URL, await serverToolDescriptors({ name: "new", url: NEW_URL })],
+]);
 
 /** Project of each chat (`getRunProjectId`); `"fail"` throws, `null` is no project. */
 let chatProject: Record<string, "fail" | string | null>;
@@ -196,8 +200,8 @@ const ctx = () =>
                 }
                 case "chat_tool_permissions:getToolPermissionsQuery": {
                     return Object.fromEntries(
-                        [`mcp:Docs (renamed)@${"0".repeat(32)}:read`, `mcp:mail@${"0".repeat(32)}:send`, `mcp:new@${"0".repeat(32)}:ping`].map((key) => [
-                            key,
+                        [[DOCS_URL, "read"] as const, [MAIL_URL, "send"] as const, [NEW_URL, "ping"] as const].map(([url, tool]) => [
+                            descriptorsOf.get(url)?.(tool).key,
                             "auto",
                         ]),
                     );
