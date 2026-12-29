@@ -7,7 +7,7 @@ import type { Id } from "@neore/backend/dataModel";
 import { Button } from "@neore/ui/components/button";
 import { DialogAction } from "@neore/ui/components/dialog-action";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@neore/ui/components/responsive-dialog";
-import { code } from "@neore/ui/utils/code-highlighter";
+import { BASIC_STREAMDOWN_PLUGINS } from "@neore/ui/hooks/use-streamdown-plugins";
 import { CaretDownIcon, GpsFixIcon, PencilSimpleIcon, PushPinIcon, TrashIcon } from "@phosphor-icons/react";
 import { useMutation } from "@tanstack/react-query";
 import { clsx } from "clsx";
@@ -34,7 +34,6 @@ const TiptapEditor = lazy(() =>
 
 const COLLAPSED_HEIGHT = 96;
 const NOTE_DEBOUNCE_MS = 500;
-const STREAMDOWN_PLUGINS = { code };
 const STREAMDOWN_CONTROLS = { mermaid: false, table: false };
 
 const relativeTime = (ts: number): MessageDescriptor => {
@@ -212,7 +211,7 @@ const PinItem: FC<PinItemProps> = ({ pin }) => {
                                     ref={contentRef}
                                     transition={{ duration: 0.25, ease: "easeInOut" }}
                                 >
-                                    <Streamdown controls={STREAMDOWN_CONTROLS} plugins={STREAMDOWN_PLUGINS}>
+                                    <Streamdown controls={STREAMDOWN_CONTROLS} plugins={BASIC_STREAMDOWN_PLUGINS}>
                                         {pin.selectedText}
                                     </Streamdown>
                                 </motion.div>
