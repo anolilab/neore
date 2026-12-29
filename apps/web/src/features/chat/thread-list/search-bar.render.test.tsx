@@ -135,17 +135,17 @@ describe("SearchBar", () => {
         expect(screen.getByRole("combobox").className).toContain("text-base");
     });
 
-    it("goes into the results with the down arrow and with Enter", () => {
+    it("goes into the results with the down arrow and with Enter", async () => {
         const onEnterResults = vi.fn();
 
         render(<SearchBar {...baseProps} onEnterResults={onEnterResults} />);
-        fireEvent.keyDown(screen.getByRole("combobox"), { key: "ArrowDown" });
-        fireEvent.keyDown(screen.getByRole("combobox"), { key: "Enter" });
+        await userEvent.click(screen.getByRole("combobox"));
+        await userEvent.keyboard("{ArrowDown}{Enter}");
 
         expect(onEnterResults).toHaveBeenCalledTimes(2);
     });
 
-    it("clears with Escape and goes back to where the person was", () => {
+    it("clears with Escape and goes back to where the person was", async () => {
         const onSearchQueryChange = vi.fn();
 
         render(
@@ -160,7 +160,7 @@ describe("SearchBar", () => {
         act(() => {
             screen.getByRole("combobox").focus();
         });
-        fireEvent.keyDown(screen.getByRole("combobox"), { key: "Escape" });
+        await userEvent.keyboard("{Escape}");
 
         expect(onSearchQueryChange).toHaveBeenCalledWith("");
         // eslint-disable-next-line testing-library/no-node-access -- where the focus is
@@ -188,7 +188,10 @@ const store = (key: string, searches: { query: string; type: string }[]) => {
 };
 
 const field = () => screen.getByRole("combobox");
-const press = (key: string) => fireEvent.keyDown(field(), { key });
+/** Presses a key where the focus is, which these tests keep in the field. */
+const press = async (key: string) => {
+    await userEvent.keyboard(`{${key}}`);
+};
 const offered = () => screen.queryAllByRole("option").map((option) => option.textContent);
 /** What `aria-activedescendant` names, which is what a screen reader reads out while the focus stays in the field. */
 const activeText = () => {
@@ -236,47 +239,47 @@ describe("SearchBar recent searches", () => {
         expect(screen.queryByRole("listbox")).toBeNull();
     });
 
-    it("runs the picked search again", () => {
+    it("runs the picked search again", async () => {
         render(<Shell />);
         act(() => {
             field().focus();
         });
-        press("ArrowDown");
-        press("ArrowDown");
+        await press("ArrowDown");
+        await press("ArrowDown");
 
         expect(activeText()).toBe("invoice");
 
-        press("Enter");
+        await press("Enter");
 
         expect(useThreadListUIStore.getState().searchQuery).toBe("invoice");
         expect(screen.queryByRole("listbox")).toBeNull();
     });
 
-    it("wraps at both ends and opens again on an arrow after Escape closed it", () => {
+    it("wraps at both ends and opens again on an arrow after Escape closed it", async () => {
         render(<Shell />);
         act(() => {
             field().focus();
         });
-        press("Escape");
+        await press("Escape");
 
         expect(screen.queryByRole("listbox")).toBeNull();
 
-        press("ArrowUp");
+        await press("ArrowUp");
 
         expect(activeText()).toBe("launch");
 
-        press("ArrowDown");
+        await press("ArrowDown");
 
         expect(activeText()).toBe("budget");
     });
 
-    it("removes the selected one with Delete, says so, and selects the next", () => {
+    it("removes the selected one with Delete, says so, and selects the next", async () => {
         render(<Shell />);
         act(() => {
             field().focus();
         });
-        press("ArrowDown");
-        press("Delete");
+        await press("ArrowDown");
+        await press("Delete");
 
         expect(offered()).toStrictEqual(["invoice", "launch"]);
         expect(activeText()).toBe("invoice");
@@ -288,11 +291,12 @@ describe("SearchBar recent searches", () => {
         act(() => {
             field().focus();
         });
-        press("Delete");
+        await press("Delete");
 
         expect(offered()).toHaveLength(2);
 
-        press("ArrowDown");
+        await press("ArrowDown");
+        // repo-rule-disable-next-line fire-event-for-user-input -- user-event sends a first press before a held key repeats
         fireEvent.keyDown(field(), { key: "Backspace", repeat: true });
 
         expect(offered()).toHaveLength(2);
@@ -303,7 +307,7 @@ describe("SearchBar recent searches", () => {
 
         render(<Shell />);
         act(() => field().focus());
-        press("ArrowUp");
+        await press("ArrowUp");
         await user.click(screen.getByRole("button", { name: 'Remove "invoice" from recent searches' }));
 
         expect(offered()).toStrictEqual(["budget", "launch"]);
@@ -348,19 +352,21 @@ describe("SearchBar recent searches", () => {
 
         expect(localStorage.getItem(ALICE_KEY)).not.toContain("roadmap");
 
+        // repo-rule-disable-next-line fire-event-for-user-input -- user-event cannot compose text
         fireEvent.keyDown(field(), { isComposing: true, key: "Enter" });
         // Safari's, which ends the composition first.
+        // repo-rule-disable-next-line fire-event-for-user-input -- user-event cannot compose text
         fireEvent.keyDown(field(), { key: "Enter", keyCode: 229 });
 
         expect(localStorage.getItem(ALICE_KEY)).not.toContain("roadmap");
 
-        press("Enter");
+        await press("Enter");
         await user.clear(field());
 
         expect(offered()[0]).toBe("roadmap");
     });
 
-    it("offers one search once that was kept for titles and for messages, and forgets both with it", () => {
+    it("offers one search once that was kept for titles and for messages, and forgets both with it", async () => {
         store(ALICE_KEY, [
             { query: "budget", type: "messages" },
             { query: "launch", type: "threads" },
@@ -373,8 +379,8 @@ describe("SearchBar recent searches", () => {
 
         expect(offered()).toStrictEqual(["budget", "launch"]);
 
-        press("ArrowDown");
-        press("Delete");
+        await press("ArrowDown");
+        await press("Delete");
 
         expect(JSON.parse(localStorage.getItem(ALICE_KEY) ?? "")).toStrictEqual([{ query: "launch", type: "threads" }]);
     });

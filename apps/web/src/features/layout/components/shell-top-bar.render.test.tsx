@@ -2,10 +2,11 @@
 
 /**
  * The chat shell's one search field: it is in the top bar and nowhere else, with the sidebar open or folded away; typing in it
- * opens a folded list; Threads | Messages switches what it searches; a phone has no bar.
+ * opens a folded list; a phone has no bar.
  */
 // eslint-disable-next-line testing-library/no-manual-cleanup -- vitest runs without globals, so nothing else cleans up between tests
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -188,49 +189,49 @@ describe("ShellTopBar", () => {
         expect(screen.queryByRole("banner")).toBeNull();
     });
 
-    it("opens the results as the person types, and closes them with an empty field", () => {
+    it("opens the results as the person types, and closes them with an empty field", async () => {
         renderShell(true);
 
-        fireEvent.change(screen.getByRole("combobox", { name: "Search chats and messages" }), { target: { value: "budget" } });
+        await userEvent.type(screen.getByRole("combobox", { name: "Search chats and messages" }), "budget");
 
         expect(useThreadListUIStore.getState()).toMatchObject({ isSearchOpen: true, searchQuery: "budget" });
 
-        fireEvent.change(screen.getByRole("combobox"), { target: { value: "" } });
+        await userEvent.clear(screen.getByRole("combobox"));
 
         expect(useThreadListUIStore.getState()).toMatchObject({ isSearchOpen: false, searchQuery: "" });
     });
 
-    it("brings the results back when the field that still holds a search is chosen again", () => {
+    it("brings the results back when the field that still holds a search is chosen again", async () => {
         renderShell(true);
-        fireEvent.change(screen.getByRole("combobox"), { target: { value: "budget" } });
+        await userEvent.type(screen.getByRole("combobox"), "budget");
         act(() => {
             useThreadListUIStore.getState().setSearchOpen(false);
         });
 
-        fireEvent.click(screen.getByRole("combobox"));
+        await userEvent.click(screen.getByRole("combobox"));
 
         expect(useThreadListUIStore.getState().isSearchOpen).toBe(true);
     });
 
-    it("leaves a folded thread list folded: the results show over the chat", () => {
+    it("leaves a folded thread list folded: the results show over the chat", async () => {
         renderShell(false);
 
-        fireEvent.change(screen.getByRole("combobox"), { target: { value: "b" } });
+        await userEvent.type(screen.getByRole("combobox"), "b");
 
         expect(screen.getByTestId("list-state").textContent).toBe("folded");
     });
 
-    it("opens a folded thread list as the person types in the Shared view, which is searched in place, and not before", () => {
+    it("opens a folded thread list as the person types in the Shared view, which is searched in place, and not before", async () => {
         sharedView.isShared = true;
         renderShell(false);
 
         expect(screen.getByTestId("list-state").textContent).toBe("folded");
 
-        fireEvent.change(screen.getByRole("combobox"), { target: { value: "" } });
+        await userEvent.click(screen.getByRole("combobox"));
 
         expect(screen.getByTestId("list-state").textContent).toBe("folded");
 
-        fireEvent.change(screen.getByRole("combobox"), { target: { value: "b" } });
+        await userEvent.type(screen.getByRole("combobox"), "b");
 
         expect(screen.getByTestId("list-state").textContent).toBe("open");
     });
@@ -278,7 +279,7 @@ describe("ShellTopBar", () => {
         shell.isNative = true;
         renderShell(true);
 
-        fireEvent.click(await screen.findByRole("button", { name: "Back" }));
+        await userEvent.click(await screen.findByRole("button", { name: "Back" }));
 
         expect(shell.back).toHaveBeenCalledTimes(1);
         expect(screen.getByRole("button", { name: "Forward" })).toBeTruthy();
