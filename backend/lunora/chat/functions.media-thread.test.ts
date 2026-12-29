@@ -74,6 +74,8 @@ let harness: ReturnType<typeof lunoraTest>;
 beforeAll(async () => {
     registerModule(registry, "chat_functions", await import("./functions"));
     registerModule(registry, "agent_threads", await import("../agent/threads"));
+    // A rename from a sign-in the harness cannot place marks the chat first (`updateThread`).
+    registerModule(registry, "agent_others_words_mark", await import("../agent/others-words-mark"));
     registerModule(registry, "agent_messages", await import("../agent/messages"));
     registerModule(registry, "lib_document_history", await import("../lib/document-history"));
 }, 30_000);
