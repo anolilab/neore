@@ -244,7 +244,6 @@ export async function addMessagesHandler(context: MutationContext, args: InferAr
         promptMessageId,
         runHold,
         takesRunSeq,
-        typedHere,
         ...rest
     } = args;
 
@@ -388,7 +387,6 @@ export async function addMessagesHandler(context: MutationContext, args: InferAr
             tool: isTool(message.message),
             typedText: typedTextColumn(message.message, text),
             userId,
-            ...(typedHere === true && message.message.role === "user" && { typedHere }),
             ...(args.maskOwner !== undefined && { maskOwner: args.maskOwner }),
             // Not `satisfies Omit<WithoutSystemFields<Doc<"messages">>, …>`.
             //

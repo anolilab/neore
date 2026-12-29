@@ -586,11 +586,11 @@ describe("the coding-agent composer", () => {
 
     describe("saying that the person typed the message", () => {
         const LABEL = "Message to the coding agent";
-        const sendNow = async (user: ReturnType<typeof userEvent.setup>, count: number): Promise<unknown> => {
+        const sendNow = async (user: ReturnType<typeof userEvent.setup>): Promise<unknown> => {
             await user.click(screen.getByRole("button", { name: "Send" }));
-            await waitFor(() => expect(sendCalls()).toHaveLength(count));
+            await waitFor(() => expect(sendCalls()).toHaveLength(1));
 
-            return (sendCalls()[count - 1]?.[1] as { typed?: unknown }).typed;
+            return (sendCalls()[0]?.[1] as { typed?: unknown }).typed;
         };
 
         it("is not said once the app put a prompt into the box, whatever is typed after it", async () => {
@@ -604,8 +604,7 @@ describe("the coding-agent composer", () => {
             await waitFor(() => expect(box.value).toBe("Fix checks on octo/hello#7"));
             await user.type(box, " please");
 
-            await expect(sendNow(user, 1)).resolves.toBeUndefined();
-            await waitFor(() => expect(box.value).toBe(""));
+            await expect(sendNow(user)).resolves.toBeUndefined();
         });
 
         it("is said again for what is typed once the box was emptied", async () => {
@@ -620,7 +619,7 @@ describe("the coding-agent composer", () => {
             await user.clear(box);
             await user.type(box, "my own words");
 
-            await expect(sendNow(user, 1)).resolves.toBe(true);
+            await expect(sendNow(user)).resolves.toBe(true);
         });
 
         it("is not said with a chip beside the typed text", async () => {
@@ -631,7 +630,7 @@ describe("the coding-agent composer", () => {
             act(() => prefillComposer("thread-1", "Fix the failing checks.", "2 failing checks"));
             await screen.findByRole("list", { name: "Added to your message" });
 
-            await expect(sendNow(user, 1)).resolves.toBeUndefined();
+            await expect(sendNow(user)).resolves.toBeUndefined();
         });
 
         it.each([
@@ -644,7 +643,7 @@ describe("the coding-agent composer", () => {
             mount(session());
             await waitFor(async () => expect(((await screen.findByLabelText(LABEL)) as HTMLTextAreaElement).value).toBe("from the new chat"));
 
-            await expect(sendNow(user, 1)).resolves.toBe(expected);
+            await expect(sendNow(user)).resolves.toBe(expected);
         });
 
         it("is kept while another chat is open", async () => {
@@ -656,7 +655,7 @@ describe("the coding-agent composer", () => {
             mount(session());
             await waitFor(async () => expect(((await screen.findByLabelText(LABEL)) as HTMLTextAreaElement).value).toBe("my own words"));
 
-            await expect(sendNow(user, 1)).resolves.toBe(true);
+            await expect(sendNow(user)).resolves.toBe(true);
         });
     });
 

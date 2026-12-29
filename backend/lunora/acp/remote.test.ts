@@ -5633,19 +5633,19 @@ describe("sendToHost", () => {
         });
 
         it.each([
-            ["stays with an edit of a prompt that was typed", true, true],
-            ["does not come with an edit of a prompt that was not", undefined, undefined],
-        ])("%s", async (_name, typed, expected) => {
+            ["stays with an edit of a prompt that was typed", true],
+            ["does not come with an edit of a prompt that was not", undefined],
+        ])("%s", async (_name, typed) => {
             const { threadId } = await readyThread();
 
-            await markOf(threadId, { ...(typed && { typed }) });
+            await markOf(threadId, { typed });
 
             const [prompt] = await rows("messages", { threadId });
             const stream = await streamOf(threadId);
 
             await run(async (ctx) => await ctx.db.patch("persistentStreams", stream._id as never, { status: "done" }));
 
-            await expect(markOf(threadId, { fromMessageId: prompt?._id, typed: true })).resolves.toBe(expected);
+            await expect(markOf(threadId, { fromMessageId: prompt?._id, typed: true })).resolves.toBe(typed);
         });
     });
 

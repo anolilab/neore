@@ -429,10 +429,10 @@ describe("which chats an agent reads", () => {
         const hosted = { runner: "host", tags: ["chat", "host"] };
 
         /** A chat with an agent on a computer that opens with a prompt its owner typed. */
-        const onComputer = async (fields: Row = {}, words = "Fix the deploy"): Promise<string> => {
+        const onComputer = async (fields: Row): Promise<string> => {
             const id = await chat({ ...hosted, ...fields });
 
-            await say(id, 0, "user", words, state.owner, typedHere);
+            await say(id, 0, "user", "Fix the deploy", state.owner, typedHere);
 
             return id;
         };
