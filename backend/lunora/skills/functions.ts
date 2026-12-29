@@ -16,6 +16,7 @@ import { canReadSkill, canSuggestSkill, canWriteSkill, changesSkillTools, isSkil
 import { getSkillsCacheGeneration, invalidateSkillsCache, SKILLS_CACHE_NAME } from "./cache";
 import { FREE_SKILL_LIMIT } from "./constants";
 import { getEnabledSkillsForSystemPrompt } from "./executor";
+import { readSkillsByIds } from "./read-by-ids";
 import { queuedSkillSettings } from "./slash-command";
 import { getToolRegistry } from "./jit-tool-loader";
 import type { ListedSkill } from "./listing";
@@ -95,7 +96,7 @@ export const getSkillsByIdsInternal = internalQuery
         skillIds: v.array(v.id("skills")),
     })
     .query(async ({ args: { skillIds }, ctx: context }) => {
-        const skills = await Promise.all(skillIds.map((skillId) => context.db.skills.findFirst({ where: { _id: skillId } })));
+        const skills = await readSkillsByIds(context, skillIds);
 
         return skills.filter((skill): skill is Doc<"skills"> => skill !== null);
     });
