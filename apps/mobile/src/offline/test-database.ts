@@ -2,9 +2,11 @@ import { DatabaseSync } from "node:sqlite";
 
 import type { SqlDatabase, SqlParameter as SqlParametereter } from "./sql";
 
-/** An in-memory SQLite behind the same async seam expo-sqlite fills in the app. Tests only. */
-export const createTestDatabase = (): SqlDatabase & { close: () => void } => {
-    const database = new DatabaseSync(":memory:");
+/** A SQLite behind the same async seam expo-sqlite fills in the app, in memory unless files are named. Tests only. */
+export const createTestDatabase = ({ cacheFile = ":memory:", keptFile = ":memory:" } = {}): SqlDatabase & { close: () => void } => {
+    const database = new DatabaseSync(cacheFile);
+
+    database.prepare("ATTACH DATABASE ? AS kept").run(keptFile);
 
     return {
         close: () => database.close(),

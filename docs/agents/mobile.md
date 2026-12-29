@@ -72,6 +72,15 @@ alert over the open chat, since nothing else on the phone tells of them. A push 
   Android Auto Backup never copies the cache directory, so no backup rule is needed (the secure-store plugin owns the
   app's backup rules). `PRAGMA user_version` (`SCHEMA_VERSION` in `cache.ts`) drops and recreates the tables on a
   mismatch: bump it with any `SCHEMA` change. The screens are keyed by the signed-in account.
+  **What is a copy of nothing** (`chat_drafts`, `unsent_prompts`, the recent searches in `kept_meta`) lives in a second file, `neore-kept.db`, attached to the
+  same connection as `kept` (`database.ts`): the system deletes the cache directory when space is short, and Android's "Clear cache" does too. Its folder comes
+  from the local Expo module `modules/no-backup-folder`, since neither expo-file-system nor expo-sqlite offers one: Android's `getNoBackupFilesDir()`, which Auto
+  Backup skips even when a rule includes it, and on iOS `Library/Application Support/no-backup` with `isExcludedFromBackup` on the folder, set again on every
+  launch. Apple calls that value guidance to the system, not a guarantee, and offers no other persistent place outside backups. The file names its account itself
+  (`kept_meta.owner`), because the cache beside it can be gone when another account binds. No transaction writes both files: SQLite undoes a half-written pair
+  through a journal beside the cache file, which the system may delete. Version eight moves the rows of an older cache file once: copied in one transaction, dropped
+  after, so an app killed in between copies again. A change of `KEPT_SCHEMA` needs a step that keeps the rows, never a drop. `loadSavedIds` names the chats with a
+  draft too, so a chat deleted or locked while the cache was empty still takes its draft along. The module needs a native build (`fingerprint`: no OTA).
   **Unsent words** (`chat_drafts`, `saved-draft.ts`, `use-saved-draft.ts`): the message box is kept per chat under its thread id, and a new chat
   has the one slot `new` (a chat reopened from a returned prompt, and a share's box, keep none). Written once per second at most, at once when the box
   is emptied (a send that started, or a delete), and on background and leave; restored only into an empty box. They go with the chat like its

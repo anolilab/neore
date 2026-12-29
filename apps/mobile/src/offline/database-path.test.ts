@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 
 import { databaseDirectory } from "./database-path";
 
+const ATTACH_CALL = /const keptFolder = await noBackupFolder\(\);[\s\S]*runAsync\("ATTACH DATABASE \? AS kept", \[`\$\{keptFolder\}\/\$\{KEPT_DATABASE_NAME\}`\]\)/;
 const OPEN_CALL = /openDatabaseAsync\(DATABASE_NAME, undefined, databaseDirectory\(Paths\.cache\.uri\)\)/;
 
 describe("databaseDirectory", () => {
@@ -23,5 +24,11 @@ describe("the cache file's location", () => {
         const source = readFileSync(join(import.meta.dirname, "database.ts"), "utf8");
 
         expect(source).toMatch(OPEN_CALL);
+    });
+
+    it("has what exists on this phone alone beside it, in the folder the system does not empty", () => {
+        const source = readFileSync(join(import.meta.dirname, "database.ts"), "utf8");
+
+        expect(source).toMatch(ATTACH_CALL);
     });
 });

@@ -3,6 +3,7 @@ import type { RecentSearch } from "@neore/client-runtime";
 import { parseRecentSearches } from "@neore/client-runtime";
 
 import { ATTACHMENT_LABEL } from "../chat/message-parts";
+import { NEW_CHAT_DRAFT_KEY } from "../chat/saved-draft";
 import type { SqlDatabase, SqlParameter as SqlParametereter } from "./sql";
 import type { CachedCollection, CachedMessage, CachedStatus, CachedThread, CollectionRow, MessageRow, SavedDraft, StatusRow, StoredPrompt, ThreadRow } from "./types";
 
@@ -67,13 +68,21 @@ CREATE TABLE IF NOT EXISTS cached_statuses (
     updated_at INTEGER NOT NULL,
     synced_at INTEGER NOT NULL
 );
-CREATE TABLE IF NOT EXISTS chat_drafts (
+`;
+
+/**
+ * What a person typed and only this phone has, in the attached file `kept` (`database.ts`), which the system does not empty. It names its
+ * account itself, since the cache beside it can be gone. Its tables are never dropped: a change of them needs a step that keeps the rows.
+ */
+const KEPT_SCHEMA = `
+CREATE TABLE IF NOT EXISTS kept.kept_meta (key TEXT PRIMARY KEY NOT NULL, value TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS kept.chat_drafts (
     chat_key TEXT PRIMARY KEY NOT NULL,
     text TEXT NOT NULL,
     draft_from TEXT,
     updated_at INTEGER NOT NULL
 );
-CREATE TABLE IF NOT EXISTS unsent_prompts (
+CREATE TABLE IF NOT EXISTS kept.unsent_prompts (
     id TEXT PRIMARY KEY NOT NULL,
     chat_key TEXT NOT NULL,
     created_at INTEGER NOT NULL,
@@ -85,16 +94,23 @@ CREATE TABLE IF NOT EXISTS unsent_prompts (
 // eslint-disable-next-line unicorn/no-null -- the one place `undefined` becomes a NULL column
 const orNull = <T extends number | string>(value: T | undefined): T | null => value ?? null;
 
-const TABLES = ["cached_messages", "cached_statuses", "cached_threads", "cached_collections", "chat_drafts", "unsent_prompts", "cache_meta"] as const;
+const TABLES = ["cached_messages", "cached_statuses", "cached_threads", "cached_collections", "cache_meta"] as const;
+const KEPT_TABLES = ["chat_drafts", "unsent_prompts", "kept_meta"] as const;
+
+/** The tables versions five to seven held in the cache file, with their columns: their rows move to `kept`. */
+const MOVED_TABLES = [
+    ["chat_drafts", "chat_key, text, draft_from, updated_at"],
+    ["unsent_prompts", "id, chat_key, created_at, value"],
+] as const;
 
 /**
  * Stored in the file (`PRAGMA user_version`). A file written under an older version is only a cache: unless setUp
  * has a step for that version, its tables are dropped and recreated. Bump it whenever SCHEMA changes.
  */
-const SCHEMA_VERSION = 7;
+const SCHEMA_VERSION = 8;
 
-/** Older versions whose saved chats stay: `setUp` adds the columns they lack, and `SCHEMA` the tables (version five added the drafts, seven the unsent messages). */
-const VERSIONS_KEPT: ReadonlySet<number> = new Set([1, 2, 3, 4, 5, 6]);
+/** Older versions whose saved chats stay: `setUp` adds the columns they lack, and `SCHEMA` the tables. */
+const VERSIONS_KEPT: ReadonlySet<number> = new Set([1, 2, 3, 4, 5, 6, 7]);
 
 /** Columns versions three, four and six added to the saved chats, all nullable: a chat saved before them reads as having none of that state. */
 const ADDED_THREAD_COLUMNS: ReadonlyArray<readonly [name: string, type: "INTEGER" | "TEXT"]> = [
@@ -110,7 +126,7 @@ const ADDED_THREAD_COLUMNS: ReadonlyArray<readonly [name: string, type: "INTEGER
 /** The key in `cache_meta` that holds when the saved collection list was read. */
 const COLLECTIONS_SYNCED_KEY = "collections_synced_at";
 
-/** The key in `cache_meta` that holds the account's last chat searches, as JSON. */
+/** The key in `kept_meta` that holds the account's last chat searches, as JSON. */
 const RECENT_SEARCHES_KEY = "recent_searches";
 
 /** The version guard of every upsert: a row is replaced only by a copy that is at least as new. */
@@ -214,7 +230,7 @@ export interface SaveOptions {
 export interface ScopedCache {
     /**
      * Changes the account's last chat searches and gives the new list. Read and written in one turn, so two changes made at once both
-     * count. They live here because the cache is this account's alone and is emptied first on sign-out.
+     * count. They live here because this storage is the account's alone and is emptied first on sign-out.
      */
     changeRecentSearches: (change: (searches: ReadonlyArray<RecentSearch>) => ReadonlyArray<RecentSearch>) => Promise<ReadonlyArray<RecentSearch>>;
 
@@ -227,7 +243,7 @@ export interface ScopedCache {
     /** The unsent words of a chat (or of the new chat, `chatKey` `new`), or `undefined` when there are none. */
     loadDraft: (chatKey: string) => Promise<SavedDraft | undefined>;
     loadMessages: (threadId: string) => Promise<MessageRow[]>;
-    /** The chats anything is saved of: the list, and chats opened from elsewhere, whose messages alone are here. */
+    /** The chats anything is saved of: the list, chats opened from elsewhere, whose messages alone are here, and those with a draft. */
     loadSavedIds: () => Promise<string[]>;
     loadStatuses: () => Promise<StatusRow[]>;
     loadThreads: () => Promise<ThreadRow[]>;
@@ -281,6 +297,9 @@ export interface OfflineCache {
 /**
  * The read-only cache. Every row carries `syncedAt`, a save never replaces a newer row, and a save that omits a
  * row never deletes it. Nothing here is sent later by the app: a draft and a message that did not go out wait for their person.
+ *
+ * `database` has a second file attached as `kept`, for what is a copy of nothing (`KEPT_SCHEMA`). No transaction writes both files: the
+ * system may delete the cache file, and with it the journal that would undo a half-written one in `kept`.
  */
 export const createOfflineCache = (database: SqlDatabase, { now = Date.now }: { now?: () => number } = {}): OfflineCache => {
     let owner: string | undefined;
@@ -308,9 +327,35 @@ export const createOfflineCache = (database: SqlDatabase, { now = Date.now }: { 
         return result;
     };
 
+    /** Moves what an earlier version kept in the cache file. Copied first and dropped after, so an app killed in between copies again and loses nothing. */
+    const moveToKept = async () => {
+        await database.withTransactionAsync(async () => {
+            for (const [table, columns] of MOVED_TABLES) {
+                // eslint-disable-next-line no-await-in-loop -- statements of one transaction run in order
+                const [held] = await database.getAllAsync("SELECT name FROM main.sqlite_master WHERE type = 'table' AND name = ?", [table]);
+
+                if (held !== undefined) {
+                    // eslint-disable-next-line no-await-in-loop -- as above
+                    await database.runAsync(`INSERT OR IGNORE INTO kept.${table} (${columns}) SELECT ${columns} FROM main.${table}`);
+                }
+            }
+
+            await database.runAsync("INSERT OR IGNORE INTO kept.kept_meta (key, value) SELECT key, value FROM main.cache_meta WHERE key IN ('owner', ?)", [
+                RECENT_SEARCHES_KEY,
+            ]);
+        });
+
+        for (const [table] of MOVED_TABLES) {
+            // eslint-disable-next-line no-await-in-loop -- one statement after the other
+            await database.execAsync(`DROP TABLE IF EXISTS main.${table}`);
+        }
+
+        await database.runAsync("DELETE FROM main.cache_meta WHERE key = ?", [RECENT_SEARCHES_KEY]);
+    };
+
     const setUp = async () => {
         // Deleted rows are overwritten, not left in free pages: a signed-out account's chats must not be recoverable
-        // from the file. Per connection, so it is set on every open.
+        // from the files. Per connection, so it is set on every open; it applies to the attached file too.
         await database.execAsync("PRAGMA secure_delete = ON");
 
         const [stored] = await database.getAllAsync<{ user_version: number }>("PRAGMA user_version");
@@ -349,6 +394,12 @@ export const createOfflineCache = (database: SqlDatabase, { now = Date.now }: { 
         }
 
         await database.execAsync(SCHEMA);
+        await database.execAsync(KEPT_SCHEMA);
+
+        if (version !== SCHEMA_VERSION) {
+            await moveToKept();
+        }
+
         // Last, so a setup that died half-way is run again from the start.
         await database.execAsync(`PRAGMA user_version = ${SCHEMA_VERSION}`);
     };
@@ -366,13 +417,30 @@ export const createOfflineCache = (database: SqlDatabase, { now = Date.now }: { 
         }
     };
 
-    const wipe = async () => {
+    const emptyTables = async (tables: ReadonlyArray<string>) => {
         await database.withTransactionAsync(async () => {
-            for (const table of TABLES) {
+            for (const table of tables) {
                 // eslint-disable-next-line no-await-in-loop -- statements of one transaction run in order
                 await database.runAsync(`DELETE FROM ${table}`);
             }
         });
+    };
+
+    /** Both files, the second one also when the first fails. */
+    const wipe = async () => {
+        try {
+            await emptyTables(KEPT_TABLES);
+        } finally {
+            await emptyTables(TABLES);
+        }
+    };
+
+    /**
+     * A chat the server refuses, locks or deletes keeps no unsent words either. Its messages that did not go out are the store's to drop
+     * (`returned-prompts.ts`), and `unsent-keeper.ts` takes them off the phone then.
+     */
+    const removeDrafts = async (threadIds: ReadonlyArray<string>) => {
+        await database.runAsync(`DELETE FROM chat_drafts WHERE chat_key IN (${threadIds.map(() => "?").join(", ")})`, [...threadIds]);
     };
 
     /**
@@ -404,9 +472,6 @@ export const createOfflineCache = (database: SqlDatabase, { now = Date.now }: { 
         await database.runAsync("DELETE FROM cached_messages WHERE thread_id = ?", [threadId]);
         await database.runAsync("DELETE FROM cached_statuses WHERE thread_id = ?", [threadId]);
         await database.runAsync("DELETE FROM cached_threads WHERE id = ?", [threadId]);
-        // A chat the server refuses, locks or deletes keeps no unsent words either. Its messages that did not go out are the store's to drop
-        // (`returned-prompts.ts`), and `unsent-keeper.ts` takes them off the phone then.
-        await database.runAsync("DELETE FROM chat_drafts WHERE chat_key = ?", [threadId]);
     };
 
     const forOwner = (userId: string): ScopedCache => {
@@ -424,13 +489,13 @@ export const createOfflineCache = (database: SqlDatabase, { now = Date.now }: { 
         return {
             changeRecentSearches: (change) =>
                 scoped<ReadonlyArray<RecentSearch>>([], async () => {
-                    const [stored] = await database.getAllAsync<{ value: string }>("SELECT value FROM cache_meta WHERE key = ?", [RECENT_SEARCHES_KEY]);
+                    const [stored] = await database.getAllAsync<{ value: string }>("SELECT value FROM kept_meta WHERE key = ?", [RECENT_SEARCHES_KEY]);
                     const searches = parseRecentSearches(stored?.value);
                     const next = change(searches);
 
                     if (next !== searches) {
                         await database.runAsync(
-                            "INSERT INTO cache_meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                            "INSERT INTO kept_meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
                             [RECENT_SEARCHES_KEY, JSON.stringify(next)],
                         );
                     }
@@ -439,6 +504,7 @@ export const createOfflineCache = (database: SqlDatabase, { now = Date.now }: { 
                 }),
             forgetThreads: (threadIds) =>
                 scoped<undefined>(undefined, async () => {
+                    await removeDrafts(threadIds);
                     await database.withTransactionAsync(async () => {
                         for (const threadId of threadIds) {
                             // eslint-disable-next-line no-await-in-loop -- statements of one transaction run in order
@@ -499,7 +565,8 @@ export const createOfflineCache = (database: SqlDatabase, { now = Date.now }: { 
             loadSavedIds: () =>
                 scoped<string[]>([], async () => {
                     const rows = await database.getAllAsync<{ id: string }>(
-                        "SELECT id FROM cached_threads UNION SELECT thread_id FROM cached_messages UNION SELECT thread_id FROM cached_statuses WHERE thread_id IS NOT NULL",
+                        "SELECT id FROM cached_threads UNION SELECT thread_id FROM cached_messages UNION SELECT thread_id FROM cached_statuses WHERE thread_id IS NOT NULL UNION SELECT chat_key FROM chat_drafts WHERE chat_key <> ?",
+                        [NEW_CHAT_DRAFT_KEY],
                     );
 
                     return rows.map((row) => row.id);
@@ -568,6 +635,7 @@ export const createOfflineCache = (database: SqlDatabase, { now = Date.now }: { 
                         [readStartedAt, ...liveThreadIds],
                     );
 
+                    await removeDrafts(missing.map(({ id }) => id));
                     await database.withTransactionAsync(async () => {
                         for (const { id } of missing) {
                             // eslint-disable-next-line no-await-in-loop -- statements of one transaction run in order
@@ -753,15 +821,21 @@ export const createOfflineCache = (database: SqlDatabase, { now = Date.now }: { 
             enqueue(async () => {
                 await open();
 
-                const [stored] = await database.getAllAsync<{ value: string }>("SELECT value FROM cache_meta WHERE key = 'owner'");
+                const stored = await database.getAllAsync<{ value: string }>(
+                    "SELECT value FROM cache_meta WHERE key = 'owner' UNION SELECT value FROM kept_meta WHERE key = 'owner'",
+                );
 
-                if (stored !== undefined && stored.value !== userId) {
+                if (stored.some(({ value }) => value !== userId)) {
                     await wipe();
                 }
 
-                await database.runAsync("INSERT INTO cache_meta (key, value) VALUES ('owner', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value", [
-                    userId,
-                ]);
+                for (const table of ["kept_meta", "cache_meta"]) {
+                    // eslint-disable-next-line no-await-in-loop -- one statement after the other
+                    await database.runAsync(`INSERT INTO ${table} (key, value) VALUES ('owner', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`, [
+                        userId,
+                    ]);
+                }
+
                 owner = userId;
             }),
         clear: () => {
@@ -773,8 +847,9 @@ export const createOfflineCache = (database: SqlDatabase, { now = Date.now }: { 
                 owner = undefined;
                 await open();
                 await wipe();
-                // Outside the wipe's transaction (VACUUM cannot run in one): rewrites the file so it keeps no page of
+                // Outside the wipe's transaction (VACUUM cannot run in one): rewrites the files so they keep no page of
                 // the old account.
+                await database.execAsync("VACUUM kept");
                 await database.execAsync("VACUUM");
             });
         },
