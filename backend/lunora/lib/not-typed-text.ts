@@ -12,10 +12,10 @@
  * as a prompt by Generate image or video, the question labels on answers moved out of a dismissed question card),
  * a suggestion (the model's follow-ups, the welcome screen's), the prompt improver's rewrite, a gallery item's stored
  * prompt, an organization's value filled into a prompt (a variable default, its name), and another person's message in a
- * shared chat put back into the composer (Restore to input). `computer` is a prompt a paired computer
- * saved without saying its owner typed it (a file-event hook's, an imported transcript's, an older app's); the server sets it. The server also sets `extension` on whatever a browser
- * extension's grant sends (it relays page and selection text, `auth/lib/sign-in-standing.ts`); a client may name it too,
- * which only restricts.
+ * shared chat put back into the composer (Restore to input). `computer` is a prompt a paired computer saved without
+ * saying its owner typed it (a file-event hook's, an imported transcript's, an older app's); the server sets it. The
+ * server also sets `extension` on whatever a browser extension's grant sends (it relays page and selection text,
+ * `auth/lib/sign-in-standing.ts`); a client may name it too, which only restricts.
  */
 export const NOT_TYPED_DRAFTS = [
     "promptLink",

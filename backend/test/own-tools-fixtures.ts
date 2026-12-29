@@ -2,7 +2,7 @@
  * What the suites of Neore's own tools for a coding agent share (`acp/own-tools*.test.ts`): a paired computer with an open chat, signed calls of
  * `POST /hosts/mcp`, and chats to read. The mocks stay in each suite, since `vi.mock` is hoisted there; the modules are imported after them.
  */
-import { fakes, httpContext, pair, type Paired, registerModules, type Row, run, as, seedSession, setup, state } from "./gateway-token-fixtures";
+import { as, fakes, httpContext, pair, type Paired, registerModules, type Row, run, seedSession, setup, state } from "./gateway-token-fixtures";
 
 export const ownToolsFixtures = async () => {
     const { signDevicePayload } = await import("../lunora/devices/lib/signing");
@@ -11,7 +11,7 @@ export const ownToolsFixtures = async () => {
     const { resetFloodGuard, resetOwnerCache } = await import("../lunora/acp/http");
     const { NEORE_TOOLS_KEY } = await import("../lunora/acp/lib/own-tools-key");
 
-    const MODULES = {
+    const modules = {
         acp_connected_servers: connectedServers,
         acp_own_tools_reads: await import("../lunora/acp/own-tools-reads"),
         agent_threads: await import("../lunora/agent/threads"),
@@ -99,7 +99,7 @@ export const ownToolsFixtures = async () => {
     /** A fresh database with the modules a call reaches; for `beforeEach`. */
     const reset = async () => {
         await setup();
-        await registerModules(MODULES);
+        await registerModules(modules);
         fakes.jobs.length = 0;
         resetFloodGuard();
         resetOwnerCache();
