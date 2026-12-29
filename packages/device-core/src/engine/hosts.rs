@@ -10,7 +10,7 @@ use std::thread;
 use super::host_agents::approved_folder;
 use super::reconnect::{Attempt, AttemptGuard, ConnectError, ReconnectView};
 use super::*;
-use crate::actions::Seen;
+use crate::actions::approval_text::Seen;
 use crate::install::{self, Installed, Remote};
 use crate::ssh::{
     Hello, HostConnection, HostKey, Interact, DOWNLOAD_IDLE, HOST_VERSION, MULTIPLEXING,

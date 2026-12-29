@@ -13,7 +13,7 @@ import type { FC } from "react";
 
 import { useRequestWords } from "@/features/develop/lib/use-request-noun";
 
-import { spelled } from "../host/unseen-text";
+import { spelled } from "../requests/unseen-text";
 
 /** The saved call's moves, or `null` when it is not such a call (a card never guesses). */
 export const readChatMoves = (input: unknown): ChatMove[] | null => {

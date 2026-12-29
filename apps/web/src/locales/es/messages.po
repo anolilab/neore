@@ -46396,7 +46396,7 @@ msgstr "No hay elementos que mostrar."
 msgid "There are too many drafted comments to open this review beside them. Send or discard those first."
 msgstr "Hay demasiados comentarios en borrador para abrir esta revisión junto a ellos. Envíalos o descártalos primero."
 
-#: src/features/chat/host/unseen-text.tsx
+#: src/features/chat/requests/unseen-text.tsx
 msgid "There are too many hidden characters to mark each one. From here on they are written in the text, like {example}."
 msgstr "Hay demasiados caracteres ocultos para marcar cada uno. A partir de aquí se escriben en el texto, como {example}."
 
@@ -47959,7 +47959,7 @@ msgstr "La configuración de git propia de este repositorio no es una bajo la qu
 msgid "This request can only be answered in the chat."
 msgstr "Esta solicitud solo se puede responder en el chat."
 
-#: src/features/chat/host/unseen-text.tsx
+#: src/features/chat/requests/unseen-text.tsx
 msgid "This request contains hidden characters. Where it is shown here, each one is written as its code. Check it before you allow it."
 msgstr "Esta solicitud contiene caracteres ocultos. Donde se muestra aquí, cada uno aparece como su código. Revísala antes de permitirla."
 

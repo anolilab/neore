@@ -9,7 +9,7 @@ import { useLingui } from "@lingui/react/macro";
 import type { ProjectUpdateInput } from "@neore/backend/project-agent-update-input";
 import type { FC } from "react";
 
-import { spelled, UnseenText } from "../host/unseen-text";
+import { spelled, UnseenText } from "../requests/unseen-text";
 
 const isText = (value: unknown): value is string => typeof value === "string";
 

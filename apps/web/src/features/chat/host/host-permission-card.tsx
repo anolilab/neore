@@ -10,9 +10,9 @@ import { useId, useMemo } from "react";
 import { RequestButton } from "@/features/chat/requests/request-control";
 import HostMarkdown from "@/features/develop/components/host-markdown";
 
+import { spelled, UnseenText, UnseenWarning } from "../requests/unseen-text";
 import { hidesText } from "./plan-hides-text";
 import QuotePlanButton from "./quote-plan-button";
-import { spelled, UnseenText, UnseenWarning } from "./unseen-text";
 
 /** A request a coding agent waits on, as the backend lists it (`acp/validators.ts#vPendingPermission`). */
 export interface PendingRequest {

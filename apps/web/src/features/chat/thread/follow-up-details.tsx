@@ -14,7 +14,7 @@ import type { FC } from "react";
 
 import { useScheduleLabel } from "@/features/tasks/hooks/use-schedule-label";
 
-import { spelled, UnseenText } from "../host/unseen-text";
+import { spelled, UnseenText } from "../requests/unseen-text";
 import { formatMoment } from "./follow-up-schedule";
 
 /** The saved call's input as a follow-up, or `null` when it is not one (a card never guesses). */

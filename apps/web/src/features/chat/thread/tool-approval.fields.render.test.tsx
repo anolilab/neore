@@ -1,83 +1,30 @@
 // @vitest-environment jsdom
 
-import type { ToolPart } from "@neore/chat-ui/types";
 import { render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import ToolApproval from "./tool-approval";
+import { part, queries } from "./tool-approval-test-kit";
 
-// What `useQuery` answers, by query.
-const { queries, refetch } = vi.hoisted(() => {
-    const answers: { [key: string]: unknown } = {
-        permissions: {
-            builtIn: [
-                { defaultMode: "auto", key: "builtin:webSearch", name: "webSearch" },
-                { defaultMode: "ask", key: "builtin:imageGeneration", name: "imageGeneration" },
-            ],
-            overrides: {},
-        },
-        tools: [
-            { description: "Search the web for information", name: "webSearch" },
-            { description: "Generate images from text prompts", name: "imageGeneration" },
-        ],
-    };
+vi.mock("@lingui/react/macro", async () => {
+    const { lingui } = await import("./tool-approval-test-kit");
 
-    return { queries: answers, refetch: vi.fn() };
+    return lingui;
 });
+vi.mock("@tanstack/react-query", async () => {
+    const { reactQuery } = await import("./tool-approval-test-kit");
 
-vi.mock("@lingui/react/macro", () => {
-    return {
-        Plural: ({ other, value }: { other: string; value: number }) => `${String(value)}${other.slice(1)}`,
-        useLingui: () => {
-            return {
-                i18n: { locale: "en" },
-                t: (strings: TemplateStringsArray | string, ...values: unknown[]) => {
-                    if (typeof strings === "string") {
-                        return strings;
-                    }
+    return reactQuery;
+});
+vi.mock("@/features/auth/lib/auth-ui-provider", async () => {
+    const { authUi } = await import("./tool-approval-test-kit");
 
-                    return strings.map((chunk, index) => `${chunk}${String(values[index] ?? "")}`).join("");
-                },
-            };
-        },
-    };
+    return authUi;
 });
-vi.mock("@tanstack/react-query", () => {
-    return {
-        skipToken: Symbol("skip"),
-        useMutation: () => {
-            return { isPending: false, mutate: vi.fn() };
-        },
-        useQuery: ({ queryKey }: { queryKey?: string }) => {
-            const data = queryKey === undefined ? undefined : queries[queryKey];
+vi.mock("@/features/auth/hooks/use-auth-session", async () => {
+    const { authSession } = await import("./tool-approval-test-kit");
 
-            return { data, isError: queryKey !== undefined && data === undefined, refetch };
-        },
-    };
-});
-vi.mock("@/features/auth/lib/auth-ui-provider", () => {
-    return {
-        useAuth: () => {
-            return {
-                hooks: {
-                    useSession: () => {
-                        return { data: { user: { id: "owner" } } };
-                    },
-                },
-            };
-        },
-    };
-});
-const { viewer } = vi.hoisted(() => {
-    return { viewer: { id: "owner" } };
-});
-
-vi.mock("@/features/auth/hooks/use-auth-session", () => {
-    return {
-        useAuthSession: () => {
-            return { data: { user: viewer } };
-        },
-    };
+    return authSession;
 });
 vi.mock("@/features/auth/hooks/use-user-settings", () => {
     return {
@@ -86,48 +33,20 @@ vi.mock("@/features/auth/hooks/use-user-settings", () => {
         },
     };
 });
-vi.mock("@/features/chat/core/context/chat-context", () => {
-    return {
-        useChatThread: () => {
-            return { thread: { userId: "owner" }, threadId: "thread-1" };
-        },
-    };
-});
-vi.mock("@/lib/lunora/crpc", () => {
-    return {
-        useCRPC: () => {
-            const query = (queryKey: string) => {
-                return {
-                    queryOptions: (args: unknown) => (typeof args === "symbol" ? {} : { queryKey }),
-                };
-            };
+vi.mock("@/features/chat/core/context/chat-context", async () => {
+    const { chatContext } = await import("./tool-approval-test-kit");
 
-            return {
-                skills: { functions: { getAvailableSkillTools: query("tools") } },
-                sub_agents: { delegation_model: { getDelegationModel: query("delegationModel") } },
-                chat: {
-                    sidebar_agent: { describeArrangement: query("arrangement") },
-                    connector_sign_in_request: { getConnectorSignInRequest: query("signInRequest") },
-                    tool_permissions: {
-                        getToolPermissionSettings: query("permissions"),
-                        respondToToolApproval: {
-                            mutationOptions: () => {
-                                return {};
-                            },
-                        },
-                    },
-                },
-            };
-        },
-    };
+    return chatContext;
 });
-vi.mock("@/hooks/use-relay-flags", () => {
-    return {
-        useRelayFlag: () => {
-            // The sign-in card is on when a test gave its request.
-            return { isChecking: false, isOn: queries["signInRequest"] !== undefined };
-        },
-    };
+vi.mock("@/lib/lunora/crpc", async () => {
+    const { crpc } = await import("./tool-approval-test-kit");
+
+    return crpc;
+});
+vi.mock("@/hooks/use-relay-flags", async () => {
+    const { relayFlags } = await import("./tool-approval-test-kit");
+
+    return relayFlags;
 });
 vi.mock("./use-connector-sign-in", () => {
     return {
@@ -142,9 +61,6 @@ vi.mock("@/lib/toast", () => {
 
 const RLO = "\u{202E}";
 const CONTINUE = /^Continue(?! without)/u;
-
-const part = (type: string, input: unknown = {}): ToolPart =>
-    ({ approval: { id: "approval-1" }, input, state: "approval-requested", type }) as unknown as ToolPart;
 
 const SHA = "a".repeat(40);
 

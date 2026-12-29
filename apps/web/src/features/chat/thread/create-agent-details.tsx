@@ -10,7 +10,7 @@ import type { AgentInput } from "@neore/backend/agent-creation-input";
 import { Button } from "@neore/ui/components/button";
 import type { FC } from "react";
 
-import { UnseenText } from "../host/unseen-text";
+import { UnseenText } from "../requests/unseen-text";
 
 const strings = (value: unknown): string[] => (Array.isArray(value) ? value.filter((entry): entry is string => typeof entry === "string") : []);
 
