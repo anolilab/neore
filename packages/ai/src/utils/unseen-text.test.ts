@@ -2,11 +2,11 @@ import { readFileSync } from "node:fs";
 
 import { describe, expect, it } from "vitest";
 
+import { IDEOGRAPH_RANGES } from "./hidden-characters";
 import {
     buildUnseenPatterns,
     concealsText,
     DIRECTIONLESS_RANGES,
-    IDEOGRAPH_RANGES,
     inputHidesText,
     inputTexts,
     isFileWrite,

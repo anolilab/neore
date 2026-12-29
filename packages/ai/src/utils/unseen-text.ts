@@ -4,6 +4,7 @@
  * is not what the shell reads. This module spells each of them out where it stands, as `<U+202E>`, and says whether the text
  * needs a warning. It is for DISPLAY ONLY: the text that runs, is quoted or is sent back is never the marked one.
  *
+ * Which characters are hidden is in `hidden-characters.ts`, shared with the cleaner of prompts; this module says how a card reads each.
  * The Rust twin is `packages/device-core/src/unseen.rs`. Both read the ranges in `device-core/tests/common/unseen_text.json`,
  * and the tests of both check their own lists against it and run the same cases.
  *
@@ -25,6 +26,22 @@
  * A letter with an accent, or a letter of a right-to-left script, is never marked: only the controls that reorder them are.
  */
 
+import {
+    BLACK_FLAG,
+    CANCEL_TAG,
+    DRAWN_FORMAT,
+    EMOJI_CLASS,
+    HIDDEN_CLASS,
+    IDEOGRAPH_RANGES,
+    isEmojiSelector,
+    KEYCAP,
+    KEYCAP_BASE,
+    SUBDIVISIONS,
+    within,
+    ZWJ,
+    ZWNJ,
+} from "./hidden-characters";
+
 /**
  * What the text is: a command or a path (carriage returns and look-alike spaces matter), a file's content, prose (a plan, instructions), or
  * an `argument` of a tool that holds a command or a path: every mark a command shows is shown, and what warns is what warns in prose, but
@@ -41,8 +58,6 @@ export type UnseenPatterns = { emoji: RegExp; hidden: RegExp; mark: RegExp; rtlL
 
 type MakeRegExp = (source: string, flags: string) => RegExp;
 
-/** The format characters that draw something stay unmarked (Arabic number signs and the marks above a number, end of ayah, Syriac abbreviation mark ...). */
-const DRAWN_FORMAT = String.raw`\u{600}-\u{605}\u{6DD}\u{70F}\u{890}\u{891}\u{8E2}\u{110BD}\u{110CD}`;
 /** The nonspacing marks that are strongly left-to-right all the same (Kannada vowel signs I and E, Zanabazar Square vowel signs AI and AU, the Bhaiksuki virama): a direction mark's search stops at them. */
 const LEFT_TO_RIGHT_MARKS = String.raw`\u{CBF}\u{CC6}\u{11A07}\u{11A08}\u{11C3F}`;
 /** The blocks of right-to-left scripts, whose letters a direction mark stands beside (`rtlLetter`). */
@@ -51,7 +66,7 @@ const RTL_SCRIPTS = String.raw`\u{590}-\u{8FF}\u{FB1D}-\u{FDFF}\u{FE70}-\u{FEFE}
 const QUIET_CLASS = String.raw`\u{2800}\u{FFFC}\u{16FE4}\u{1D159}-\u{1D15A}\u{D800}-\u{DFFF}\u{E000}-\u{F8FF}\u{F0000}-\u{FFFFD}\u{100000}-\u{10FFFD}`;
 
 /** The emoji the property escapes below accept, written out: a wider list would let a joiner hide between two characters that are no emoji. */
-const EMOJI_CLASS = [
+const EMOJI_WRITTEN_OUT = [
     String.raw`\u{A9}\u{AE}\u{203C}\u{2049}\u{2122}\u{2139}\u{2194}-\u{2199}\u{21A9}-\u{21AA}\u{231A}-\u{231B}\u{2328}\u{23CF}`,
     String.raw`\u{23E9}-\u{23F3}\u{23F8}-\u{23FA}\u{24C2}\u{25AA}-\u{25AB}\u{25B6}\u{25C0}\u{25FB}-\u{25FE}\u{2600}-\u{2604}\u{260E}`,
     String.raw`\u{2611}\u{2614}-\u{2615}\u{2618}\u{261D}\u{2620}\u{2622}-\u{2623}\u{2626}\u{262A}\u{262E}-\u{262F}\u{2638}-\u{263A}`,
@@ -83,8 +98,8 @@ const EMOJI_CLASS = [
 export const buildUnseenPatterns = (make: MakeRegExp = (source, flags) => new RegExp(source, flags)): UnseenPatterns => {
     try {
         return {
-            emoji: make(String.raw`^[\p{Extended_Pictographic}\p{Emoji_Presentation}]$`, "u"),
-            hidden: make(String.raw`(?![${DRAWN_FORMAT}])[\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}\u{2028}\u{2029}${QUIET_CLASS}]`, "u"),
+            emoji: make(`^[${EMOJI_CLASS}]$`, "u"),
+            hidden: make(`(?![${DRAWN_FORMAT}])[${HIDDEN_CLASS}${QUIET_CLASS}]`, "u"),
             mark: make(String.raw`^(?![${LEFT_TO_RIGHT_MARKS}])[\p{Mn}\p{Me}]$`, "u"),
             rtlLetter: make(String.raw`^(?=\p{L})[${RTL_SCRIPTS}]$`, "u"),
             source: "properties",
@@ -95,7 +110,7 @@ export const buildUnseenPatterns = (make: MakeRegExp = (source, flags) => new Re
         const invisible = String.raw`\u{200B}-\u{200F}\u{2028}-\u{202E}\u{2060}-\u{206F}\u{3164}\u{FE00}-\u{FE0F}\u{FEFF}\u{FFA0}\u{FFF0}-\u{FFFB}\u{E0000}-\u{E0FFF}\u{13430}-\u{1343F}\u{1BCA0}-\u{1BCA3}\u{1D173}-\u{1D17A}`;
 
         return {
-            emoji: make(`^[${EMOJI_CLASS}]$`, "u"),
+            emoji: make(`^[${EMOJI_WRITTEN_OUT}]$`, "u"),
             hidden: make(`[${controls}${invisible}${QUIET_CLASS}]`, "u"),
             mark: make(
                 String.raw`^[\u{300}-\u{36F}\u{483}-\u{489}\u{591}-\u{5BD}\u{5BF}\u{5C1}\u{5C2}\u{5C4}\u{5C5}\u{5C7}\u{610}-\u{61A}\u{64B}-\u{65F}\u{670}\u{6D6}-\u{6DC}\u{6DF}-\u{6E4}\u{6E7}\u{6E8}\u{6EA}-\u{6ED}\u{1AB0}-\u{1AFF}\u{1DC0}-\u{1DFF}\u{20D0}-\u{20FF}\u{FE20}-\u{FE2F}]$`,
@@ -115,15 +130,6 @@ export const buildUnseenPatterns = (make: MakeRegExp = (source, flags) => new Re
 };
 
 const PATTERNS = buildUnseenPatterns();
-
-const KEYCAP_BASE = /^[#*0-9]$/u;
-const KEYCAP = 0x20_e3;
-const ZWNJ = 0x20_0c;
-const ZWJ = 0x20_0d;
-const BLACK_FLAG = 0x1_f3_f4;
-const CANCEL_TAG = 0xe_00_7f;
-/** The tag letters of the three flags that are emoji sequences (England, Scotland, Wales). */
-const SUBDIVISIONS = ["gbeng", "gbsct", "gbwls"];
 
 /** Scripts that write a joiner or non-joiner between their own letters (Persian, Urdu, Indic scripts, Khmer, Myanmar, Mongolian). */
 export const JOINER_SCRIPT_RANGES: ReadonlyArray<readonly [number, number]> = [
@@ -218,33 +224,13 @@ export const DIRECTIONLESS_RANGES: ReadonlyArray<readonly [number, number]> = [
     [0x1_f0_00, 0x1_fa_ff],
 ];
 
-/** Where ideographs are, which may take an ideographic variation selector (a name written in Japanese, for one). */
-export const IDEOGRAPH_RANGES: ReadonlyArray<readonly [number, number]> = [
-    [0x2e_80, 0x2f_df],
-    [0x30_05, 0x30_07],
-    [0x34_00, 0x4d_bf],
-    [0x4e_00, 0x9f_ff],
-    [0xf9_00, 0xfa_ff],
-    [0x2_00_00, 0x3_ff_ff],
-];
+/** One code point of the text. `written`: how the text to draw writes it, where that is not the character itself. */
+type Unit = { character: string; code: number; written?: string };
 
-const within = (ranges: ReadonlyArray<readonly [number, number]>, codePoint: number | undefined): boolean =>
-    codePoint !== undefined && ranges.some(([low, high]) => codePoint >= low && codePoint <= high);
-
-/** One code point of the text and where it starts (UTF-16 offset). `written`: how the text to draw writes it, where that is not the character itself. */
-type Unit = { at: number; character: string; code: number; written?: string };
-
-const unitsOf = (text: string): Unit[] => {
-    const units: Unit[] = [];
-    let at = 0;
-
-    for (const character of text) {
-        units.push({ at, character, code: character.codePointAt(0) ?? 0 });
-        at += character.length;
-    }
-
-    return units;
-};
+const unitsOf = (text: string): Unit[] =>
+    Array.from(text, (character) => {
+        return { character, code: character.codePointAt(0) ?? 0 };
+    });
 
 /** Characters that look like a space and are not one: no-break and wide and narrow spaces, the ideographic space. */
 const SPACE_RANGES: ReadonlyArray<readonly [number, number]> = [
@@ -269,8 +255,6 @@ const QUIET_RANGES: ReadonlyArray<readonly [number, number]> = [
 ];
 
 const isEmoji = (unit: Unit | undefined, emoji: RegExp): boolean => unit !== undefined && emoji.test(unit.character);
-
-const isEmojiSelector = (code: number): boolean => code === 0xfe_0e || code === 0xfe_0f;
 
 /** The tag characters of well-formed subdivision flags: the units after a black flag, up to and with the cancel tag. */
 const flagTags = (units: Unit[]): Set<number> => {
@@ -883,10 +867,10 @@ const characterOf = (written: string): string => {
 
 /** The characters a JSON string stands for, each with how it is written there. */
 const unitsOfWritten = (content: string): Unit[] =>
-    Array.from(content.matchAll(WRITTEN_CHARACTER), ({ 0: written, index }) => {
+    Array.from(content.matchAll(WRITTEN_CHARACTER), ({ 0: written }) => {
         const character = characterOf(written);
 
-        return { at: index, character, code: character.codePointAt(0) ?? 0, written };
+        return { character, code: character.codePointAt(0) ?? 0, written };
     });
 
 /**

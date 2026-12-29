@@ -1,5 +1,5 @@
 import { allowSays } from "@neore/ai/utils/permission-options";
-import { requestHidesText } from "@neore/ai/utils/unseen-text";
+import { requestHidesText } from "@neore/ai/utils";
 import type { Infer } from "lunorash/server";
 
 import type { vPendingPermission } from "../validators";
