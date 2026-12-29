@@ -32,6 +32,7 @@ import { MAX_ENABLED_SKILLS } from "../skills/constants";
 import { readSkillsByIds } from "../skills/read-by-ids";
 import { deleteRowsOfTask } from "./gdpr";
 import { isAnnouncedTask } from "./delivery";
+import { TASK_CHANGED, taskRevision } from "./revision";
 import type { TaskRunDestination, TaskStatus } from "./logic";
 import {
     areDependenciesDone,
@@ -156,6 +157,8 @@ const vTaskBoard = v.object({
             reasoningEffort: v.union(v.number(), v.null()),
             resultSummary: v.union(v.string(), v.null()),
             reviewNote: v.union(v.string(), v.null()),
+            // What an edit sends back, so one made on an older version is refused (`tasks/revision.ts`).
+            revision: v.string(),
             runDestination: v.union(vTaskRunDestination, v.null()),
             // Why the schedule is off until the person turns it back on (`resumeTaskSchedule`).
             schedulePausedReason: v.union(v.string(), v.null()),
@@ -665,6 +668,7 @@ export const getTaskBoard = authQuery
                 .take(MAX_GOALS_PER_USER),
             loadUserTasks(ctx, userId),
         ]);
+        const revisions = await Promise.all(tasks.map(async (task) => await taskRevision(task)));
 
         return {
             goals: goals.map((goal) => {
@@ -679,7 +683,7 @@ export const getTaskBoard = authQuery
                     updatedAt: goal.updatedAt,
                 };
             }),
-            tasks: tasks.map((task) => {
+            tasks: tasks.map((task, index) => {
                 return {
                     _id: task._id,
                     attemptCount: task.attemptCount,
@@ -708,6 +712,7 @@ export const getTaskBoard = authQuery
                     reasoningEffort: task.reasoningEffort ?? null,
                     resultSummary: task.resultSummary ?? null,
                     reviewNote: task.reviewNote ?? null,
+                    revision: revisions[index] ?? "",
                     runDestination: task.runDestination ?? null,
                     schedulePausedReason: task.schedulePaused?.reason ?? null,
                     scope: task.scope ?? null,
@@ -910,7 +915,10 @@ export const createTask = authMutation
         return { taskId };
     });
 
-/** Replaces a task's definition. Refused while it is queued or running — the run would not see the change. */
+/**
+ * Replaces a task's definition. Refused while it is queued or running — the run would not see the change — and, for a caller that names the
+ * version it read, once the task is another: it would undo what was changed since, and start a schedule that was paused since.
+ */
 export const updateTask = authMutation
     .use(rateLimit("tasks/update"))
     .input({
@@ -926,6 +934,8 @@ export const updateTask = authMutation
         precheck: v.optional(v.union(vPrecheckInput, v.null())),
         projectId: v.optional(v.id("projects")),
         reasoningEffort: v.optional(v.number()),
+        // The version the edit was made on (`getTaskBoard`). Absent: saved over whatever is there.
+        revision: v.optional(v.string().max(MAX_LENGTH.short)),
         runDestination: v.optional(vTaskRunDestination),
         scope: v.optional(v.union(vTaskScope, v.null())),
         skillId: v.optional(v.id("skills")),
@@ -945,6 +955,12 @@ export const updateTask = authMutation
 
         if (task.status === "queued" || task.status === "running") {
             throw new LunoraError("CONFLICT", "Cancel the running task before editing it");
+        }
+
+        if (args.revision !== undefined && args.revision !== (await taskRevision(task))) {
+            throw new LunoraError("CONFLICT", "This task was changed since you opened it. Look at the newer version, then save again.", {
+                data: { code: TASK_CHANGED },
+            });
         }
 
         const tasks = await loadUserTasks(ctx, userId);
