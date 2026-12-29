@@ -8,6 +8,7 @@
 import { containsSecret } from "../lib/secret-redaction";
 import { hasPrivacyMarker } from "../memory/gate";
 import { MAX_SUGGESTION_SOURCES } from "./logic";
+import { cutText } from "../lib/cut-text";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -115,7 +116,7 @@ export interface IdeaSource<TId extends string = string> {
 export const ideaMessageText = (text: string): string | null => {
     const whole = text.replaceAll(/\s+/g, " ").trim();
 
-    return whole === "" || hasPrivacyMarker(whole) || containsSecret(whole) ? null : whole.slice(0, MAX_IDEA_MESSAGE_CHARS);
+    return whole === "" || hasPrivacyMarker(whole) || containsSecret(whole) ? null : cutText(whole, MAX_IDEA_MESSAGE_CHARS);
 };
 
 /**

@@ -1243,12 +1243,19 @@ export const listMessagesByThreadIdInternal = internalQuery
  * Direct handler for listing messages by thread ID.
  * Exported for use by hot-path queries (e.g. getThreadUIMessages) that need
  * to bypass the runQuery overhead (argument/return validation against vMessageDoc).
+ *
+ * `options.lockVerified` is ONLY for a caller that already ran
+ * `resolveThreadReadAccess` (or the same check) for this exact thread and
+ * proof in the same transaction and admitted it: it skips the re-read of the
+ * thread row and passcode here. Every other caller leaves it unset and keeps
+ * the default fail-closed lock check.
  */
 export const listMessagesByThreadIdHandler = async (
     context: QueryContext,
     args: InferArgs<typeof listMessagesByThreadIdArgs>,
+    options?: { lockVerified?: true },
 ): Promise<PaginationResult<Doc<"messages">>> => {
-    if (await isLockedWithoutProof(context, args.threadId, args.unlockProof)) {
+    if (options?.lockVerified !== true && (await isLockedWithoutProof(context, args.threadId, args.unlockProof))) {
         return { continueCursor: "", isDone: true, page: [] };
     }
 

@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 
 import { clockOf, peaksOf, secondsOf, voiceNoteRefusal, voiceTranscriptOf } from "./voice-note";
 
+const LONE_SURROGATE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/u;
+
 const note = (transcript: string) => {
     return { voiceNote: { transcript } };
 };
@@ -17,6 +19,12 @@ describe(voiceTranscriptOf, () => {
         const long = note("a".repeat(9000));
 
         expect(voiceTranscriptOf([long, long])).toHaveLength(10_000);
+    });
+
+    it("never ends on half an emoji where the limit falls", () => {
+        const transcript = voiceTranscriptOf([note(`${"a".repeat(9999)}😀 and more`)]);
+
+        expect(transcript).not.toMatch(LONE_SURROGATE);
     });
 });
 

@@ -134,8 +134,11 @@ const ThreadImageGallery: FC<{ images: ReadonlyArray<ThreadImage>; threadId: str
     };
 
     const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-        // A zoomed image pans with the arrows and stops them before they get here.
-        if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) {
+        // A zoomed image pans with the arrows and stops them before they get here. A step button that is disabled keeps the focus, so these keys
+        // still reach the dialog, but it cancels every key but Tab: that cancel is not a pan.
+        const fromDisabledStep = event.target instanceof Element && event.target.closest('button[aria-disabled="true"]') !== null;
+
+        if ((event.defaultPrevented && !fromDisabledStep) || event.altKey || event.ctrlKey || event.metaKey) {
             return;
         }
 

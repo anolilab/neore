@@ -37,11 +37,12 @@ interface Restored {
 export type SteerDelivery = "applied" | "delivered" | "dropped" | "failed" | "handed_back" | "pending" | "unknown";
 
 /** What the agent did with words added to a turn, as the sender is told. */
-export type SteerVerdict = "applied" | "dropped" | "handed_back";
+const STEER_VERDICTS = ["applied", "handed_back", "dropped"] as const;
+
+export type SteerVerdict = (typeof STEER_VERDICTS)[number];
 
 /** The verdict a delivery states, or `undefined` while it states none (a computer that reports nothing never does). */
-export const steerVerdictOf = (delivery: SteerDelivery | null | undefined): SteerVerdict | undefined =>
-    delivery === "applied" || delivery === "handed_back" || delivery === "dropped" ? delivery : undefined;
+export const steerVerdictOf = (delivery: SteerDelivery | null | undefined): SteerVerdict | undefined => STEER_VERDICTS.find((verdict) => verdict === delivery);
 
 /** How long a call the computer has taken is watched for what became of its words: a turn can run a tool for a long time before the agent's next safe point. */
 export const STEER_WATCH_MS = 20 * 60_000;
@@ -77,7 +78,7 @@ export type SteerSettled = { kind: "drop" } | { kind: "give_back" } | { kind: "v
  * then forgotten without a word. Anything else, a value this build does not know included, is forgotten: it must never leave the steer waiting and read every 2 seconds.
  */
 export const settleDelivery = (delivery: SteerDelivery | null | undefined, steer: Pick<Steer, "trackedAt">, now: number, turn: SteerTurn): SteerSettled => {
-    if (delivery === undefined || delivery === null || delivery === "pending") {
+    if (!delivery || delivery === "pending") {
         return { kind: "wait" };
     }
 
@@ -147,7 +148,8 @@ export const withoutSentPrefix = (box: string, sent: string): string => (box.sta
 export const withoutAddedWords = (box: string, words: string): string => withoutParagraph(box, words) ?? withoutSentPrefix(box.trimStart(), words);
 
 /** `words` as a paragraph after `current` (or alone, when there is none). */
-export const appendParagraph = (current: string | undefined, words: string): string => (current === undefined || current === "" ? words : `${current}${BREAK}${words}`);
+export const appendParagraph = (current: string | undefined, words: string): string =>
+    current === undefined || current === "" ? words : `${current}${BREAK}${words}`;
 
 /** `words` as a paragraph ahead of what is in the box, which it leaves as it is; alone when the box is empty. */
 export const prependParagraph = (words: string, box: string): string => (box.trim() === "" ? words : `${words}${BREAK}${box}`);
@@ -318,7 +320,9 @@ export const createSteerWords = (newId: () => string) => {
         const tried = hasAttempt(threadId, words);
         const steerId = begin(threadId, words);
         // A send that throws says nothing of whether the backend took the words: it reads as a lost answer, so the words keep their id and the steer is not left `sending`.
-        const result = await send({ requestId: requestId(threadId, words), steer: true, text: words, threadId }).catch((): HostSendResult => ({ error: "unreachable", ok: false }));
+        const result = await send({ requestId: requestId(threadId, words), steer: true, text: words, threadId }).catch((): HostSendResult => {
+            return { error: "unreachable", ok: false };
+        });
 
         if (result.ok) {
             settle(threadId, words);

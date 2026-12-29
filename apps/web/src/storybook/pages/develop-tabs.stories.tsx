@@ -25,6 +25,7 @@ import {
     MERGE_STACKED,
     RICH_PULL,
     SEVERAL_HOSTS,
+    THREADS,
 } from "@/storybook/fixtures/develop-review";
 import { gatewayModelsHandler } from "@/storybook/fixtures/models";
 import { shellFixtures } from "@/storybook/fixtures/shell";
@@ -344,6 +345,69 @@ export const FilesComposer: Story = {
         await userEvent.click(await canvas.findByRole("button", FILE_ROW, PAGE_WAIT));
         await userEvent.click(await canvas.findByRole("button", { name: "Comment on line 18" }, PAGE_WAIT));
         await expect(await canvas.findByRole("textbox", { name: "Comment on line 18" })).toBeVisible();
+        await showTabs(canvas);
+    },
+};
+
+/** A pending comment and a conversation on several lines, each with its lines named and marked, and a new one with the keyboard alone. */
+export const FilesRangeComment: Story = {
+    args: { levels: LEVELS, url: at("files") },
+    parameters: {
+        msw: {
+            handlers: handlers({
+                draft: {
+                    ...DRAFT,
+                    comments: DRAFT.comments.map((comment) => {
+                        return { ...comment, startLine: 23 };
+                    }),
+                },
+                threads: THREADS.map((thread) => (thread.isOutdated ? thread : { ...thread, startLine: 20 })),
+            }),
+        },
+    },
+    play: async ({ canvas }) => {
+        await userEvent.click(await canvas.findByRole("button", FILE_ROW, PAGE_WAIT));
+        await expect(await canvas.findByText("New file, lines 20 to 22", undefined, PAGE_WAIT)).toBeVisible();
+        await expect(await canvas.findByText("New file, lines 23 to 25", undefined, PAGE_WAIT)).toBeVisible();
+
+        const first = await canvas.findByRole("button", { name: "Comment on line 17" }, PAGE_WAIT);
+
+        first.focus();
+        await userEvent.keyboard("{Shift>}{ArrowDown}{ArrowDown}{/Shift}{Enter}");
+        await expect(await canvas.findByRole("textbox", { name: /^Comment on lines 17 to/ })).toHaveFocus();
+        await userEvent.click(canvas.getByRole("button", { name: "Change the lines" }));
+        await expect(await canvas.findByText("Now press the comment button of the line at the other end.")).toBeVisible();
+        await showTabs(canvas);
+    },
+};
+
+/** Lines of the file around its changes: twenty of a long gap at a time, a short one whole, with their numbers and without comment buttons. */
+export const FilesMoreContext: Story = {
+    args: { levels: LEVELS, url: at("files") },
+    play: async ({ canvas }) => {
+        await userEvent.click(await canvas.findByRole("button", FILE_ROW, PAGE_WAIT));
+        await userEvent.click(await canvas.findByRole("button", { name: "Show 9 more lines" }, PAGE_WAIT));
+        await expect(await canvas.findByText("9 more lines are shown", undefined, PAGE_WAIT)).toBeInTheDocument();
+        await expect(canvas.queryByRole("button", { name: "Show 9 more lines" })).toBeNull();
+
+        const below = within(await canvas.findByRole("group", { name: /^Lines from \d+ on are not shown$/ }));
+
+        await userEvent.click(below.getByRole("button", { name: "20 lines down" }));
+        await expect(await canvas.findByText("20 more lines are shown", undefined, PAGE_WAIT)).toBeInTheDocument();
+        await expect(below.getByRole("button", { name: /^All \d+ lines$/ })).toBeVisible();
+        await showTabs(canvas);
+    },
+};
+
+/** The pull request was pushed to while it was open: why no more can be shown, and the way to its new version. */
+export const FilesMoreContextMoved: Story = {
+    args: { levels: LEVELS, url: at("files") },
+    parameters: { msw: { handlers: handlers({ fileText: "moved" }) } },
+    play: async ({ canvas }) => {
+        await userEvent.click(await canvas.findByRole("button", FILE_ROW, PAGE_WAIT));
+        await userEvent.click(await canvas.findByRole("button", { name: "Show 9 more lines" }, PAGE_WAIT));
+        await expect(await canvas.findByText(/has been updated since/, undefined, PAGE_WAIT)).toBeVisible();
+        await expect(within(canvas.getByRole("group", { name: /^Some lines between 1 and 9/ })).getByRole("button", { name: "Refresh" })).toBeVisible();
         await showTabs(canvas);
     },
 };

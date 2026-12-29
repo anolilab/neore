@@ -16,6 +16,8 @@
  * `error` event `cancel()` fires.
  */
 
+import { cutText } from "@neore/ai/utils/cut-text";
+
 import { splitForSpeech, toSpeakableText } from "@/features/chat/thread/read-aloud-text";
 
 import { pickVoice } from "./reply-speech";
@@ -166,7 +168,7 @@ export const splitForTts = (text: string, keepTogether: ReadonlyArray<string> = 
         return [];
     }
 
-    return [first, ...splitForSpeech(others.join(" "), TTS_CHUNK_CHARS, keepTogether)].map((chunk) => chunk.slice(0, TTS_CHUNK_CHARS));
+    return [first, ...splitForSpeech(others.join(" "), TTS_CHUNK_CHARS, keepTogether)].map((chunk) => cutText(chunk, TTS_CHUNK_CHARS));
 };
 
 const toObjectUrl = ({ audio, mimeType }: { audio: string; mimeType: string }): string => {

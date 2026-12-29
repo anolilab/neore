@@ -9,8 +9,9 @@ import type { Doc } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
 import { internalMutation } from "../_generated/server";
 import { authMutation, authQuery, rateLimit } from "../lib/crpc";
+import { systemDb } from "../lib/rls/scope";
 import { notify } from "./notify";
-import { linksToLockedThread, redactForLockedThread } from "./locked-link";
+import { lockedThreadIdsForLinks, redactForLockedThread, threadIdOfLink, type LockedLinkDb } from "./locked-link";
 import { MAX_NOTIFICATIONS_PER_BATCH, notificationInputFields, vNotificationView } from "./validators";
 
 /** Rows the bell lists: the newest, read or not. */
@@ -41,14 +42,19 @@ export const toNotificationView = (row: Doc<"notifications">) => {
  * linked to a locked chat is redacted, whichever writer or write date. Rows
  * written before a lock still carry the title, so this runs at read time too.
  */
-export const toRedactedNotificationViews = async (db: Parameters<typeof linksToLockedThread>[0], rows: Doc<"notifications">[]) =>
-    await Promise.all(
-        rows.map(async (row) => {
-            const view = toNotificationView(row);
-
-            return (await linksToLockedThread(db, row.link)) ? redactForLockedThread(view) : view;
-        }),
+export const toRedactedNotificationViews = async (db: LockedLinkDb, rows: Doc<"notifications">[]) => {
+    const locked = await lockedThreadIdsForLinks(
+        db,
+        rows.map((row) => row.link),
     );
+
+    return rows.map((row) => {
+        const view = toNotificationView(row);
+        const threadId = threadIdOfLink(row.link);
+
+        return threadId !== undefined && locked.has(threadId) ? redactForLockedThread(view) : view;
+    });
+};
 
 /** Unread rows of `userId`, newest first, at most `limit`. */
 export const loadUnread = async (ctx: Pick<QueryCtx, "db">, userId: string, limit: number) => {
@@ -62,6 +68,17 @@ export const loadUnread = async (ctx: Pick<QueryCtx, "db">, userId: string, limi
 };
 
 /**
+ * Unread rows of `userId`, capped at {@link UNREAD_COUNT_CAP}. `count()` cannot
+ * run behind the notification read policy, so this counts the caller's own rows
+ * through `systemDb`; only the capped number leaves.
+ */
+export const countUnread = async (ctx: Pick<QueryCtx, "db">, userId: string): Promise<number> => {
+    const count = await systemDb(ctx).notifications.count({ readAt: { isNull: true }, userId });
+
+    return Math.min(count, UNREAD_COUNT_CAP);
+};
+
+/**
  * The bell: newest notifications plus the unread count, in ONE query so the
  * bell costs one live subscription. Both reads are bounded.
  */
@@ -70,12 +87,12 @@ export const getNotificationInbox = authQuery
     .output(v.object({ items: v.array(vNotificationView), unreadCount: v.number() }))
     .query(async ({ ctx }) => {
         const { userId } = ctx.user;
-        const [recent, unread] = await Promise.all([
+        const [recent, unreadCount] = await Promise.all([
             ctx.db.notifications.findMany({ limit: INBOX_LIMIT, orderBy: [{ createdAt: "desc" }], where: { userId } }),
-            loadUnread(ctx, userId, UNREAD_COUNT_CAP),
+            countUnread(ctx, userId),
         ]);
 
-        return { items: await toRedactedNotificationViews(ctx.db, recent.page), unreadCount: unread.length };
+        return { items: await toRedactedNotificationViews(ctx.db, recent.page), unreadCount };
     });
 
 export const markNotificationRead = authMutation

@@ -9,6 +9,7 @@ import { sha256Hex } from "../../lib/crypto";
 import { EventCheckError } from "./check-failure";
 import { pageComparableText, parsePageSelector } from "./page-extract";
 import type { EventCheckContext, EventSource } from "./types";
+import { cutText } from "../../lib/cut-text";
 
 /** The excerpt handed to the run as data. */
 export const PAGE_EXCERPT_CHARS = 2000;
@@ -57,7 +58,7 @@ export const pageSource: EventSource<{ contains?: string; kind: "page"; selector
         }
 
         return {
-            excerpt: text.slice(0, PAGE_EXCERPT_CHARS),
+            excerpt: cutText(text, PAGE_EXCERPT_CHARS),
             fired: true,
             fireKey: `page:${hash}`,
             state: next,

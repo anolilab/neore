@@ -6,7 +6,16 @@
 import type { ToolSet } from "ai";
 import { describe, expect, it, vi } from "vitest";
 
-import { createAuthRetrySession, isUnauthorizedError, RELISTED_TOOL_CHANGED, renewBearer, retryOnUnauthorized, withBearer } from "./mcp-auth-retry";
+import {
+    createAuthRetrySession,
+    isCallRefused,
+    isUnauthorizedError,
+    RELISTED_TOOL_CHANGED,
+    renewBearer,
+    retryOnUnauthorized,
+    withBearer,
+} from "./mcp-auth-retry";
+import { CallFailedError } from "./mcp-tool-answer";
 import type { MCPServerConfig, MCPServerOAuth } from "./mcp-tools";
 
 const HINT = "Reconnect Notion in Settings → Connectors";
@@ -47,8 +56,16 @@ describe("isUnauthorizedError", () => {
         ["a 500", Object.assign(new Error("boom"), { statusCode: 500 })],
         ["a timeout", new Error("timed out")],
         ["nothing", undefined],
+        ["a call that was sent and failed, whatever its words", new CallFailedError("401 Unauthorized", { cause: unauthorized() })],
     ])("ignores %s", (_label, error) => {
         expect(isUnauthorizedError(error)).toBe(false);
+    });
+});
+
+describe("isCallRefused", () => {
+    it("knows a refused request of the SDK's SSE transport, which keeps no status, by its words alone", () => {
+        expect(isCallRefused(new Error("Error POSTing to endpoint (HTTP 401): "))).toBe(true);
+        expect(isCallRefused(new Error("Error POSTing to endpoint (HTTP 500): HTTP 401"))).toBe(false);
     });
 });
 

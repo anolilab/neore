@@ -174,7 +174,7 @@ export const claimStreamRun = internalMutation
 export const addChunk = internalMutation
     .input({
         final: v.boolean(),
-        reasoning: v.optional(v.string()),
+        reasoning: v.optional(v.sensitive(v.string())),
         /** Steering: the reply continues below a message the user sent into it (`chat/steering.ts`). */
         restart: v.optional(v.boolean()),
         /**
@@ -187,12 +187,12 @@ export const addChunk = internalMutation
         /** Group chat: this chunk starts a new participant's reply. */
         speaker: v.optional(v.object({ name: v.string(), skillId: v.string() })),
         streamId: v.id("persistentStreams"),
-        text: v.string(),
+        text: v.sensitive(v.string()),
         /** A long MCP tool call's progress, or its end (`chat/lib/mcp-progress.ts`). A chunk with it carries no text. */
         toolProgress: v.optional(
             v.object({
                 ended: v.optional(v.boolean()),
-                message: v.optional(v.string().max(MAX_LENGTH.short)),
+                message: v.optional(v.sensitive(v.string().max(MAX_LENGTH.short))),
                 phase: v.optional(v.union(v.literal("running"), v.literal("writing"))),
                 progress: v.optional(v.number()),
                 serverName: v.string().max(MAX_LENGTH.short),
@@ -629,8 +629,8 @@ export const finishStoppedReply = internalMutation
         /** The person whose terms masked `pendingText` and `pendingReasoning` (a shared thread's, `endStoppedRun`); stamped on the saved row. */
         maskOwner: v.optional(v.string().max(MAX_LENGTH.id)),
         order: v.number(),
-        pendingReasoning: v.string().max(MAX_LENGTH.document),
-        pendingText: v.string().max(MAX_LENGTH.document),
+        pendingReasoning: v.sensitive(v.string().max(MAX_LENGTH.document)),
+        pendingText: v.sensitive(v.string().max(MAX_LENGTH.document)),
         promptMessageId: v.string().max(MAX_LENGTH.id),
         streamId: v.id("persistentStreams"),
     })

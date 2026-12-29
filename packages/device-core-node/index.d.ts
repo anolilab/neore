@@ -249,6 +249,12 @@ export declare class DeviceCore {
   checkpointWriteLink(folderId: string, worktreeId: string | undefined | null, rel: string, target: string, expect: string): void
   /** Removes a file or a link (never a folder, never what a link points to) under the same rules. */
   checkpointRemove(folderId: string, worktreeId: string | undefined | null, rel: string, expect: string): void
+  /**
+   * Puts back the file that a write (`isReplaced`) or a removal the app stopped in had moved aside, and says whether it did. Nothing is
+   * touched when the name is taken or no leftover beside it is the file of the stamp `expect`. Throws `changed` when that file is there
+   * and is not to go back: written to since, or the new file had been put in place and is gone.
+   */
+  checkpointPutBack(folderId: string, worktreeId: string | undefined | null, rel: string, expect: string, isReplaced: boolean): boolean
   /** Removes a folder a restore emptied; one that holds anything stays. */
   checkpointRemoveEmptyDir(folderId: string, worktreeId: string | undefined | null, rel: string): void
   /**
@@ -541,6 +547,8 @@ export interface LoadReportAgent {
   agent: string
   /** Memory in MiB, or the share of all processor cores in percent. */
   amount: number
+  /** The turn it runs, if it runs one. */
+  turnId?: string
 }
 
 /**

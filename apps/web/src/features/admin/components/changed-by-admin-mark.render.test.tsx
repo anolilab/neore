@@ -1,5 +1,6 @@
 // eslint-disable-next-line testing-library/no-manual-cleanup -- vitest runs without globals, so nothing else cleans up between tests
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { ImpersonationState } from "../hooks/use-is-impersonating";
@@ -32,13 +33,15 @@ afterEach(() => {
 
 describe("the changed-by-an-admin mark", () => {
     it("names the field on its button, and keeps it as the person's on click", async () => {
+        const user = userEvent.setup();
+
         const onKeep = vi.fn(async () => null);
 
         render(<ChangedByAdminMark fieldLabel="Helper" onKeep={onKeep} />);
 
         expect(screen.getByText("Changed by an admin")).toBeTruthy();
 
-        fireEvent.click(screen.getByRole("button", { name: "Keep as mine: Helper" }));
+        await user.click(screen.getByRole("button", { name: "Keep as mine: Helper" }));
 
         await waitFor(() => {
             expect(onKeep).toHaveBeenCalledTimes(1);

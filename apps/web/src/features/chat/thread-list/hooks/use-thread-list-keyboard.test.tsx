@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it } from "vitest";
 
 import { useThreadListUIStore } from "../stores/thread-list-ui-store";
@@ -83,30 +84,36 @@ describe("the context-menu key", () => {
         useThreadListUIStore.getState().setRenameThreadId(null);
     });
 
-    it("leaves a locked row to the browser and opens no menu, as a mouse click on that row gets none", () => {
+    it("leaves a locked row to the browser and opens no menu, as a mouse click on that row gets none", async () => {
+        const user = userEvent.setup();
+
         render(<ListKeyboard threads={[row("locked", LOCKED_AT)]} />);
 
-        fireEvent.keyDown(document.body, { key: "ArrowDown" });
+        await user.keyboard("{ArrowDown}");
 
         // fireEvent returns false when the key was cancelled: here it must not be.
         expect(fireEvent.keyDown(document.body, { key: "ContextMenu" })).toBe(true);
         expect(useThreadListUIStore.getState().optionsMenuThreadId).toBeNull();
     });
 
-    it("cancels the key and opens the menu of a shown, unlocked row", () => {
+    it("cancels the key and opens the menu of a shown, unlocked row", async () => {
+        const user = userEvent.setup();
+
         render(<ListKeyboard threads={[row("open", null)]} />);
 
-        fireEvent.keyDown(document.body, { key: "ArrowDown" });
+        await user.keyboard("{ArrowDown}");
 
         expect(fireEvent.keyDown(document.body, { key: "ContextMenu" })).toBe(false);
         expect(useThreadListUIStore.getState().optionsMenuThreadId).toBe("open");
     });
 
-    it("does nothing for a selected row the list has unmounted, so no menu appears when it mounts later", () => {
+    it("does nothing for a selected row the list has unmounted, so no menu appears when it mounts later", async () => {
+        const user = userEvent.setup();
+
         const threads = [row("scrolled-out", null)];
         const { rerender } = render(<ListKeyboard threads={threads} />);
 
-        fireEvent.keyDown(document.body, { key: "ArrowDown" });
+        await user.keyboard("{ArrowDown}");
         // The virtualizer unmounts the row: nothing is mounted for the selected thread.
         rerender(<ListKeyboard threads={[]} />);
 
@@ -118,41 +125,53 @@ describe("the context-menu key", () => {
         expect(useThreadListUIStore.getState().optionsMenuThreadId).toBeNull();
     });
 
-    it("does nothing for a selected row that is mounted but not laid out, as in a hidden sidebar", () => {
+    it("does nothing for a selected row that is mounted but not laid out, as in a hidden sidebar", async () => {
+        const user = userEvent.setup();
+
         hidden.add("hidden");
         render(<ListKeyboard threads={[row("hidden", null)]} />);
 
-        fireEvent.keyDown(document.body, { key: "ArrowDown" });
+        await user.keyboard("{ArrowDown}");
 
         expect(fireEvent.keyDown(document.body, { key: "ContextMenu" })).toBe(true);
         expect(useThreadListUIStore.getState().optionsMenuThreadId).toBeNull();
     });
 
-    it("acts on the selected row while focus is in the sidebar", () => {
+    it("acts on the selected row while focus is in the sidebar", async () => {
+        const user = userEvent.setup();
+
         render(
             <div data-focus-area="sidebar">
                 <ListKeyboard threads={[row("in-sidebar", null)]} />
             </div>,
         );
 
-        fireEvent.keyDown(document.body, { key: "ArrowDown" });
-        // eslint-disable-next-line testing-library/no-node-access -- the selected row is the element the keys are sent to
-        fireEvent.keyDown(document.querySelector('[data-thread-id="in-sidebar"]') as HTMLElement, { key: "F2" });
+        await user.keyboard("{ArrowDown}");
+        act(() => {
+            // eslint-disable-next-line testing-library/no-node-access -- the selected row is the element the keys are sent to
+            (document.querySelector('[data-thread-id="in-sidebar"]') as HTMLElement).focus();
+        });
+        await user.keyboard("{F2}");
 
         expect(useThreadListUIStore.getState().renameThreadId).toBe("in-sidebar");
     });
 
-    it("leaves F2 and the context-menu key to a focused area outside the sidebar, once F6 has moved focus there", () => {
+    it("leaves F2 and the context-menu key to a focused area outside the sidebar, once F6 has moved focus there", async () => {
+        const user = userEvent.setup();
+
         render(<ListKeyboard threads={[row("remembered", null)]} />);
 
-        fireEvent.keyDown(document.body, { key: "ArrowDown" });
+        await user.keyboard("{ArrowDown}");
 
         const composer = document.createElement("button");
 
         document.body.appendChild(composer);
         composer.focus();
 
-        fireEvent.keyDown(composer, { key: "F2" });
+        act(() => {
+            composer.focus();
+        });
+        await user.keyboard("{F2}");
         expect(useThreadListUIStore.getState().renameThreadId).toBeNull();
 
         expect(fireEvent.keyDown(composer, { key: "ContextMenu" })).toBe(true);
@@ -167,7 +186,9 @@ describe("F2 and the context-menu key after F6 moves focus", () => {
         useThreadListUIStore.getState().setOptionsMenuThreadId(null);
     });
 
-    it("leaves F2 and the menu key to an area outside the sidebar that F6 moved focus into", () => {
+    it("leaves F2 and the menu key to an area outside the sidebar that F6 moved focus into", async () => {
+        const user = userEvent.setup();
+
         render(
             <>
                 <ListKeyboard threads={[row("open", null)]} />
@@ -177,7 +198,7 @@ describe("F2 and the context-menu key after F6 moves focus", () => {
             </>,
         );
 
-        fireEvent.keyDown(document.body, { key: "ArrowDown" });
+        await user.keyboard("{ArrowDown}");
         screen.getByRole("button", { name: "Composer" }).focus();
 
         expect(fireEvent.keyDown(screen.getByRole("button", { name: "Composer" }), { key: "F2" })).toBe(true);
@@ -185,14 +206,16 @@ describe("F2 and the context-menu key after F6 moves focus", () => {
         expect(useThreadListUIStore.getState().optionsMenuThreadId).toBeNull();
     });
 
-    it("handles the menu key while focus stays in the sidebar", () => {
+    it("handles the menu key while focus stays in the sidebar", async () => {
+        const user = userEvent.setup();
+
         render(
             <div data-focus-area="sidebar">
                 <ListKeyboard threads={[row("open", null)]} />
             </div>,
         );
 
-        fireEvent.keyDown(document.body, { key: "ArrowDown" });
+        await user.keyboard("{ArrowDown}");
 
         expect(fireEvent.keyDown(document.body, { key: "ContextMenu" })).toBe(false);
         expect(useThreadListUIStore.getState().optionsMenuThreadId).toBe("open");

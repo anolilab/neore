@@ -2,7 +2,8 @@
  * "Add to task" from the chip to `createTask`, through the real host and dialog: a task is sent for an unchanged account, and
  * refused when the epoch changed or when only the signed-in user changed.
  */
-import { fireEvent, render, screen } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { useChatUIStore } from "@/features/chat/core/stores/chat-ui-store";
@@ -132,7 +133,7 @@ vi.mock("@/features/tasks/components/task-form-dialog", () => {
 const open = async () => {
     useChatUIStore.setState({ composerText: "Fix the flaky test" });
     render(<ComposerNewChatActions busy={false} textMode />);
-    fireEvent.click(await screen.findByRole("button", { name: "Add to task" }));
+    await userEvent.setup().click(await screen.findByRole("button", { name: "Add to task" }));
     await screen.findByRole("dialog");
 };
 

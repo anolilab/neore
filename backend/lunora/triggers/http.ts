@@ -70,7 +70,7 @@ import { hmacSha256Hex, isWithinWindow, SIGNED_REQUEST_WINDOW_MS, secretsMatch, 
 import { decryptKey } from "../lib/encryption";
 import { httpScheduler } from "../lib/http-scheduler";
 import { checkRateLimit } from "../lib/rate-limiter";
-import { readBodyWithin } from "../lib/sign-request";
+import { readBodyWithin } from "../lib/read-body";
 import { decodeStrict, evaluateFilters, MAX_WEBHOOK_BODY_BYTES } from "./filters";
 import { randomFrameId, renderWebhookPrompt } from "./webhook-template";
 import type { WebhookSignatureScheme } from "./validators";

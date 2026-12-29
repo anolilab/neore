@@ -1118,7 +1118,10 @@ describe("BrowserLiveView", () => {
         };
 
         const typeAddress = async (url = "https://example.com/next"): Promise<void> => {
-            fireEvent.change(screen.getByRole("textbox", { name: "Page address" }), { target: { value: url } });
+            const address = screen.getByRole("textbox", { name: "Page address" });
+
+            await userEvent.clear(address);
+            await userEvent.type(address, url);
             await userEvent.click(screen.getByRole("button", { name: "Go" }));
         };
 

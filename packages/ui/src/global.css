@@ -892,7 +892,7 @@ html.dark [data-streamdown="code-block-body"] pre {
     contain-intrinsic-block-size: auto calc(var(--diff-lines, 1) * 1lh);
 }
 
-[data-wrap] > * > .diff-block {
+[data-wrap] .diff-block {
     min-width: 0;
 }
 

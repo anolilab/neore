@@ -2,6 +2,8 @@
  * The transport of every `@ai-sdk/mcp` client. Build it here, never by hand: without `fetch` the package fails on each request
  * in a Worker, and only there, so no unit test with a fake client shows it.
  */
+import { MCPClientError } from "@ai-sdk/mcp";
+
 import type { MCPServerConfig } from "./mcp-tools";
 
 /** The most bytes one answer of a server may hold. An event stream stays open for a whole run, so there it is the most one event may. */
@@ -78,6 +80,22 @@ export const mcpFetch: typeof fetch = async (input, init) => {
     return limited(response);
 };
 
+/**
+ * The package reads a refused request's body first: when that is a JSON-RPC error it hands on the error alone, and nothing tells the
+ * refusal from an error of a tool that ran. A 401 is raised here with its status, the one thing a call may be sent again for.
+ */
+const refusingFetch: typeof fetch = async (input, init) => {
+    const response = await mcpFetch(input, init);
+
+    if (response.status !== 401 || init?.method !== "POST") {
+        return response;
+    }
+
+    const responseBody = await response.text().catch(() => "");
+
+    throw new MCPClientError({ message: `The MCP server refused the request (HTTP 401): ${responseBody}`, responseBody, statusCode: 401 });
+};
+
 export const mcpTransport = (config: Pick<MCPServerConfig, "protocol" | "url">, headers: Record<string, string> | undefined) => {
-    return { fetch: mcpFetch, type: config.protocol, url: config.url, ...(headers && { headers }) };
+    return { fetch: refusingFetch, type: config.protocol, url: config.url, ...(headers && { headers }) };
 };

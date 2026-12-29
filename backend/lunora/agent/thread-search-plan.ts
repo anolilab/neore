@@ -19,6 +19,7 @@
  */
 import { omit } from "../lib/collections";
 import { getVectorIndexName } from "./vector/tables";
+import { cutText } from "../lib/cut-text";
 
 export const SEARCH_MODEL = "bge-m3";
 /** bge-m3 is 1024-dimensional: the table is `embeddings_1024`, its index `embeddings-1024`. */
@@ -94,7 +95,11 @@ export const EMBED_MAX_CHARS = 8000;
  * The text a vector is embedded from, and the text the commit compares it with: the
  * same function on both sides, so padding or length never makes a fresh vector look stale.
  */
-export const embedInput = (value: string | null | undefined): string | undefined => searchText(value)?.slice(0, EMBED_MAX_CHARS);
+export const embedInput = (value: string | null | undefined): string | undefined => {
+    const text = searchText(value);
+
+    return text === undefined ? undefined : cutText(text, EMBED_MAX_CHARS);
+};
 
 /** How long a sync's claim on a thread's texts holds if its job dies without releasing it. */
 export const SEARCH_CLAIM_MS = 5 * 60_000;

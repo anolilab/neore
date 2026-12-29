@@ -21,6 +21,7 @@ import { expoAccessToken, isAndroidDataOnlyPushOn } from "./native-push-config";
 import { MAX_PUSH_DEVICES_PER_USER } from "./push-device-writes";
 import { threadIdOfLink } from "./locked-link";
 import { approvalToolFallback, PHONE_PLACEHOLDER_TITLE, phonePlaceholderBody, pushUrgency } from "./push-text";
+import { cutText } from "../lib/cut-text";
 
 const vPlatform = v.union(v.literal("android"), v.literal("ios"));
 
@@ -220,7 +221,7 @@ export const phoneMessage = (
             priority: message.urgency,
             sound: "default",
             // A call whose name cannot be read back is titled in the phone's own language, as the generic alert is.
-            title: (actionable.tool ?? approvalToolFallback(device.language)).slice(0, APPROVAL_TITLE_MAX),
+            title: cutText(actionable.tool ?? approvalToolFallback(device.language), APPROVAL_TITLE_MAX),
             to: device.token,
             ttl: PUSH_TTL_SECONDS,
         };

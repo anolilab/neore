@@ -22,6 +22,8 @@
  */
 import { Buffer } from "node:buffer";
 
+import { cutText } from "@neore/ai/utils";
+
 import { MaskedStream, MAX_CHILD_TEXT } from "./masked-stream";
 
 /**
@@ -254,7 +256,7 @@ export class ChildLedger {
         }
 
         // The completion's own text stands in for a child that streamed none; after streamed text it would repeat it.
-        const text = streamed.text?.isEmpty !== false && event.text !== undefined ? this.options.scrub(event.text).slice(0, MAX_CHILD_TEXT) : undefined;
+        const text = streamed.text?.isEmpty !== false && event.text !== undefined ? cutText(this.options.scrub(event.text), MAX_CHILD_TEXT) : undefined;
 
         this.options.emit(spawnId, { kind: "end", status: event.status, ...text !== undefined && text !== "" && { text } });
     }

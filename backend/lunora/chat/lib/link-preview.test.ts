@@ -112,6 +112,12 @@ describe(parseHtmlMeta, () => {
         expect(meta).toStrictEqual({ description: "Desc", favicon: undefined, image: undefined, siteName: undefined, title: "Just a title" });
     });
 
+    it("falls back past an empty tag, and does not read tags in comments", () => {
+        const html = '<!-- <meta property="og:title" content="Old"> --><title>News</title><meta property="og:title" content="">';
+
+        expect(parseHtmlMeta(html, "https://example.com/").title).toBe("News");
+    });
+
     it("stays linear on hostile markup", () => {
         // An absolute wall-clock budget failed on slow CI runners without any change
         // to the parser. Compare growth instead: a quadratic scan costs about 16x when
@@ -136,7 +142,7 @@ describe(parseHtmlMeta, () => {
         fastestRun(1);
 
         expect(fastestRun(4) / fastestRun(1)).toBeLessThan(8);
-    }, 30_000);
+    });
 
     it("decodes the entities of the page's own title once", () => {
         const meta = parseHtmlMeta("<title>Escaping &amp;amp; in HTML &#x2014; &lt;b&gt;</title>", "https://example.com/");

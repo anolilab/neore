@@ -104,27 +104,33 @@ describe("SearchBar", () => {
         expect(screen.getByRole("button", { name: "Clear search" })).toBeTruthy();
     });
 
-    it("types into the change handler and clears through it", () => {
+    it("types into the change handler and clears through it", async () => {
+        const user = userEvent.setup();
+
         const onSearchQueryChange = vi.fn();
 
         render(<SearchBar {...baseProps} onSearchQueryChange={onSearchQueryChange} />);
 
-        fireEvent.change(screen.getByRole("combobox"), { target: { value: "budget" } });
+        // The field is controlled by a prop that never moves here, so each key would report one letter and clearing would not stick: paste over the selected text reports the whole of it.
+        await user.tripleClick(screen.getByRole("combobox"));
+        await user.paste("budget");
 
         expect(onSearchQueryChange).toHaveBeenCalledWith("budget");
 
-        fireEvent.click(screen.getByRole("button", { name: "Clear search" }));
+        await user.click(screen.getByRole("button", { name: "Clear search" }));
 
         expect(onSearchQueryChange).toHaveBeenCalledWith("");
     });
 
-    it("puts the focus back in the field it cleared, since the clear button leaves with the query", () => {
+    it("puts the focus back in the field it cleared, since the clear button leaves with the query", async () => {
+        const user = userEvent.setup();
+
         render(<SearchBar {...baseProps} />);
 
         const clear = screen.getByRole("button", { name: "Clear search" });
 
         clear.focus();
-        fireEvent.click(clear);
+        await user.click(clear);
 
         // eslint-disable-next-line testing-library/no-node-access -- focus placement is what this test asserts
         expect(document.activeElement).toBe(screen.getByRole("combobox"));
@@ -189,12 +195,16 @@ describe("SearchBar recent searches", () => {
 
     afterEach(cleanup);
 
-    it("offers them while the focused field is empty, and not once something is typed", () => {
+    it("offers them while the focused field is empty, and not once something is typed", async () => {
+        const user = userEvent.setup();
+
         render(<Shell />);
 
         expect(field().getAttribute("aria-expanded")).toBe("false");
 
-        fireEvent.focus(field());
+        act(() => {
+            field().focus();
+        });
 
         const list = screen.getByRole("listbox", { name: "Recent searches" });
 
@@ -202,14 +212,17 @@ describe("SearchBar recent searches", () => {
         expect(field().getAttribute("aria-controls")).toBe(list.id);
         expect(offered()).toStrictEqual(["budget", "invoiceMessages", "launch"]);
 
-        fireEvent.change(field(), { target: { value: "b" } });
+        await user.clear(field());
+        await user.type(field(), "b");
 
         expect(screen.queryByRole("listbox")).toBeNull();
     });
 
     it("runs the picked search again, in what it looked in", () => {
         render(<Shell />);
-        fireEvent.focus(field());
+        act(() => {
+            field().focus();
+        });
         press("ArrowDown");
         press("ArrowDown");
 
@@ -223,7 +236,9 @@ describe("SearchBar recent searches", () => {
 
     it("wraps at both ends and opens again on an arrow after Escape closed it", () => {
         render(<Shell />);
-        fireEvent.focus(field());
+        act(() => {
+            field().focus();
+        });
         press("Escape");
 
         expect(screen.queryByRole("listbox")).toBeNull();
@@ -239,7 +254,9 @@ describe("SearchBar recent searches", () => {
 
     it("removes the selected one with Delete, says so, and selects the next", () => {
         render(<Shell />);
-        fireEvent.focus(field());
+        act(() => {
+            field().focus();
+        });
         press("ArrowDown");
         press("Delete");
 
@@ -247,8 +264,12 @@ describe("SearchBar recent searches", () => {
         expect(activeText()).toBe("invoiceMessages");
         expect(screen.getByRole("status").textContent).toBe('Removed "budget"');
         // Without a selection the key has nothing to act on.
-        fireEvent.blur(field());
-        fireEvent.focus(field());
+        act(() => {
+            field().blur();
+        });
+        act(() => {
+            field().focus();
+        });
         press("Delete");
 
         expect(offered()).toHaveLength(2);
@@ -259,11 +280,13 @@ describe("SearchBar recent searches", () => {
         expect(offered()).toHaveLength(2);
     });
 
-    it("removes one with its button and clears all, keeping the focus in the field", () => {
+    it("removes one with its button and clears all, keeping the focus in the field", async () => {
+        const user = userEvent.setup();
+
         render(<Shell />);
         act(() => field().focus());
         press("ArrowUp");
-        fireEvent.click(screen.getByRole("button", { name: 'Remove "invoice" in messages from recent searches' }));
+        await user.click(screen.getByRole("button", { name: 'Remove "invoice" in messages from recent searches' }));
 
         expect(offered()).toStrictEqual(["budget", "launch"]);
         // The row went from above the selected one, which stays selected.
@@ -276,7 +299,7 @@ describe("SearchBar recent searches", () => {
         // The focus moved within the widget, so the list is still there to act on.
         expect(screen.getByRole("listbox")).toBeTruthy();
 
-        fireEvent.click(clear);
+        await user.click(clear);
 
         expect(screen.queryByRole("listbox")).toBeNull();
         expect(screen.getByRole("status").textContent).toBe("Recent searches cleared");
@@ -295,10 +318,15 @@ describe("SearchBar recent searches", () => {
         expect(screen.queryByRole("listbox")).toBeNull();
     });
 
-    it("keeps a submitted search, not a typed one, and no Enter that only confirms composed text", () => {
+    it("keeps a submitted search, not a typed one, and no Enter that only confirms composed text", async () => {
+        const user = userEvent.setup();
+
         render(<Shell />);
-        fireEvent.focus(field());
-        fireEvent.change(field(), { target: { value: "roadmap" } });
+        act(() => {
+            field().focus();
+        });
+        await user.clear(field());
+        await user.type(field(), "roadmap");
 
         expect(localStorage.getItem(ALICE_KEY)).not.toContain("roadmap");
 
@@ -309,15 +337,19 @@ describe("SearchBar recent searches", () => {
         expect(localStorage.getItem(ALICE_KEY)).not.toContain("roadmap");
 
         press("Enter");
-        fireEvent.change(field(), { target: { value: "" } });
+        await user.clear(field());
 
         expect(offered()[0]).toBe("roadmap");
     });
 
     it("offers title searches only in the Shared view, clears only those, and leaves what Mine searches alone", async () => {
+        const user = userEvent.setup();
+
         useThreadListUIStore.getState().setSearchType("messages");
         render(<Shell isShared />);
-        fireEvent.focus(field());
+        act(() => {
+            field().focus();
+        });
 
         expect(offered()).toStrictEqual(["budget", "launch"]);
 
@@ -326,28 +358,32 @@ describe("SearchBar recent searches", () => {
 
         expect(useThreadListUIStore.getState()).toMatchObject({ searchQuery: "budget", searchType: "messages" });
 
-        fireEvent.change(field(), { target: { value: "" } });
-        fireEvent.click(screen.getByRole("button", { name: "Clear all" }));
+        await user.clear(field());
+        await user.click(screen.getByRole("button", { name: "Clear all" }));
 
         expect(JSON.parse(localStorage.getItem(ALICE_KEY) ?? "")).toStrictEqual([{ query: "invoice", type: "messages" }]);
     });
 
-    it("waits for a tap in the phone sheet, which can focus the field by itself as it opens", () => {
+    it("waits for a tap in the phone sheet, which can focus the field by itself as it opens", async () => {
+        const user = userEvent.setup();
+
         render(<Shell size="sheet" />);
-        fireEvent.focus(field());
+        act(() => {
+            field().focus();
+        });
 
         expect(screen.queryByRole("listbox")).toBeNull();
 
-        fireEvent.click(field());
+        await user.click(field());
 
         expect(screen.getByRole("listbox")).toBeTruthy();
 
         // A phone has no Escape: a second tap closes it, and so does a tap on something that takes no focus.
-        fireEvent.click(field());
+        await user.click(field());
 
         expect(screen.queryByRole("listbox")).toBeNull();
 
-        fireEvent.click(field());
+        await user.click(field());
         fireEvent.pointerDown(document.body);
 
         expect(screen.queryByRole("listbox")).toBeNull();
@@ -356,7 +392,9 @@ describe("SearchBar recent searches", () => {
     it("shows an account only its own searches, and an admin acting as it none", () => {
         account.userId = "bob";
         render(<Shell />);
-        fireEvent.focus(field());
+        act(() => {
+            field().focus();
+        });
 
         expect(screen.queryByRole("listbox")).toBeNull();
 
@@ -364,7 +402,9 @@ describe("SearchBar recent searches", () => {
         account.userId = "alice";
         account.impersonating = true;
         render(<Shell />);
-        fireEvent.focus(field());
+        act(() => {
+            field().focus();
+        });
 
         expect(screen.queryByRole("listbox")).toBeNull();
     });
@@ -392,10 +432,13 @@ describe("SearchBar recent searches", () => {
         }
     });
 
-    it("starts the next account with an empty field and no list but its own", () => {
+    it("starts the next account with an empty field and no list but its own", async () => {
+        const user = userEvent.setup();
+
         const { rerender } = render(<Shell />);
 
-        fireEvent.change(field(), { target: { value: "salary dispute" } });
+        await user.clear(field());
+        await user.type(field(), "salary dispute");
         account.userId = "bob";
         rerender(<Shell />);
         recordCurrentSearch();

@@ -11,6 +11,7 @@ import type { HostCapabilityReport } from "../capabilities";
 import { excerptLog, excerptRead, isLogAddress, readTail } from "../check-log";
 import { requirementOf } from "../checks-logic";
 import type { CreatePullRequestInput, CreatedPullRequest, HostDriver, ListReviewsOptions } from "../driver";
+import type { ChangedFileReader } from "../file-at-head";
 import { graphqlRequest } from "../graphql";
 import { FETCH_TIMEOUT_LONG_MS, FETCH_TIMEOUT_MS, fetchWithDeadline } from "../../lib/fetch-timeout";
 import { HostApiError } from "../origin-fetch";
@@ -59,7 +60,7 @@ import { DESCRIPTION_CHANGED_REASON } from "../types";
 import { cutText } from "../../lib/cut-text";
 import { GITHUB_WEB_ORIGIN, signedInLogin, splitGithubRepo } from "./github-address";
 import { COMMENT_FIELDS, commentsOf, editComment, listDiscussions, newestNoteAt, postComment, readUpload } from "./github-comments";
-import { githubFileReader } from "./github-files";
+import { githubFileReader, readGithubBlob } from "./github-files";
 import { githubIssueReader } from "./github-issues";
 import { approveRun, listRunsAwaitingApproval } from "./github-runs";
 import { mergeStack, pullStackSchema, readBackgroundMerge, readStack, stackOf, stackOrUnreadable } from "./github-stack";
@@ -132,6 +133,7 @@ export const GITHUB_CAPABILITIES: HostCapabilityReport = {
             diff: NATIVE,
             edit: NATIVE,
             files: NATIVE,
+            fileText: { degradation: "divergent", note: "A file over 600 KB, or not in UTF-8, is not shown.", supported: true },
             guide: NATIVE,
             maintainerEdits: NATIVE,
             media: NATIVE,
@@ -142,6 +144,7 @@ export const GITHUB_CAPABILITIES: HostCapabilityReport = {
             batchedSubmit: NATIVE,
             editComments: NATIVE,
             lineComments: NATIVE,
+            rangeComments: NATIVE,
             read: NATIVE,
             // The review call takes no reply, so a reply is posted the moment it is sent, not with the review.
             replies: { degradation: "divergent", note: "A reply is posted at once, not with the rest of the review.", supported: true },
@@ -474,6 +477,20 @@ const toFile = (value: unknown): PullRequestFile | undefined => {
     };
 };
 
+const changedFiles: ChangedFileReader = {
+    find: async (request, ref, _at, { page, path }) => {
+        const listed = parse(
+            z.array(z.object({ filename: z.string(), sha: z.string().nullish(), status: z.string() })),
+            await readJson(await request(`${repoPath(ref)}/pulls/${ref.number}/files`, { query: pageQuery(page, MAX_FILE_PAGE) })),
+        );
+        const file = listed.find(({ filename }) => filename === path);
+
+        // A deleted file is listed with the id of the content it had.
+        return file && (file.status === "removed" ? null : (file.sha ?? null));
+    },
+    readBlob: readGithubBlob,
+};
+
 const pullIdentitySchema = z.object({ base: z.object({ ref: z.string(), sha: z.string().optional() }), head: z.object({ sha: z.string() }) });
 
 const readComparison = async (request: HostRequest, ref: PullRequestRef): Promise<PullComparison> => {
@@ -538,7 +555,7 @@ const THREADS_QUERY = `query ($owner: String!, $name: String!, $number: Int!, $a
         totalCount
         pageInfo { endCursor hasNextPage }
         nodes {
-          id isResolved isOutdated path line startLine diffSide viewerCanResolve viewerCanUnresolve
+          id isResolved isOutdated path line startLine diffSide startDiffSide viewerCanResolve viewerCanUnresolve
           comments(first: ${THREAD_COMMENTS}) { totalCount pageInfo { endCursor hasNextPage } nodes { ${COMMENT_FIELDS} } }
         }
       }
@@ -567,6 +584,7 @@ const threadSchema = z.object({
     isResolved: z.boolean(),
     line: z.number().nullable(),
     path: z.string(),
+    startDiffSide: z.string().nullish(),
     startLine: z.number().nullable(),
     viewerCanResolve: z.boolean(),
     viewerCanUnresolve: z.boolean(),
@@ -630,7 +648,8 @@ const toThread = async (request: HostRequest, value: unknown): Promise<ReviewThr
         line: thread.data.line,
         path: thread.data.path,
         side: sideOf(thread.data.diffSide),
-        startLine: thread.data.startLine,
+        // A range can start on the other side there, whose line numbers are another file's.
+        startLine: thread.data.startDiffSide != null && thread.data.startDiffSide !== thread.data.diffSide ? null : thread.data.startLine,
     };
 };
 
@@ -2155,6 +2174,7 @@ const revertPullRequest = async (request: HostRequest, ref: PullRequestRef, reve
 export const githubDriver: HostDriver = {
     apiOrigin: GITHUB_API_ORIGIN,
     approveRun: async (request, ref, runId) => await approveRun(request, repoPath(ref), runId),
+    changedFiles,
     changeLabelsAndReviewers,
     checkoutOf: (ref) => {
         return {

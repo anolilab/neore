@@ -1,6 +1,7 @@
 /** Editing a pending comment saves its text and keeps the line range it was written for. */
 
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import ReviewDiff, { DraftComment } from "./review-diff";
@@ -64,6 +65,8 @@ const MARKED = ".diff-word, .diff-word *";
 
 describe("DraftComment", () => {
     it("sends the stored start line when only the text changed", async () => {
+        const user = userEvent.setup();
+
         render(
             <DraftComment
                 address={{ number: 7, repository: "octo/hello" }}
@@ -74,9 +77,10 @@ describe("DraftComment", () => {
             />,
         );
 
-        fireEvent.click(screen.getByRole("button", { name: "Edit" }));
-        fireEvent.change(screen.getByLabelText("Edit comment"), { target: { value: "new text" } });
-        fireEvent.click(screen.getByRole("button", { name: "Save" }));
+        await user.click(screen.getByRole("button", { name: "Edit" }));
+        await user.clear(screen.getByLabelText("Edit comment"));
+        await user.type(screen.getByLabelText("Edit comment"), "new text");
+        await user.click(screen.getByRole("button", { name: "Save" }));
 
         await waitFor(() => expect(saveComment).toHaveBeenCalledTimes(1));
         expect(saveComment).toHaveBeenCalledWith(expect.objectContaining({ body: "new text", commentId: "c1", line: 12, startLine: 10 }));
@@ -185,7 +189,9 @@ describe("ReviewDiff: line controls", () => {
         expect(screen.getAllByRole("status")).toHaveLength(1);
 
         // Keyboard entry: focus on a line's comment control reveals that line's copy control beside it.
-        fireEvent.focus(screen.getByRole("button", { name: "Comment on line 2" }));
+        act(() => {
+            screen.getByRole("button", { name: "Comment on line 2" }).focus();
+        });
 
         expect(await screen.findByTitle("Copy link to the new file, line 2")).toBeTruthy();
         expect(screen.getAllByRole("button", { name: COPY_LINK })).toHaveLength(1);
@@ -194,6 +200,8 @@ describe("ReviewDiff: line controls", () => {
 
 describe("ReviewDiff: a line without a comment button", () => {
     it("is a tab stop that shows its copy control on focus and copies the line's link with Enter or a click", async () => {
+        const user = userEvent.setup();
+
         const writeText = vi.fn(async () => {});
 
         Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
@@ -252,7 +260,10 @@ describe("ReviewDiff: a line without a comment button", () => {
             // eslint-disable-next-line testing-library/no-node-access -- counts the <button> elements, not the rows that act as buttons
             expect(document.querySelectorAll("button")).toHaveLength(1);
 
-            fireEvent.keyDown(row, { key: "Enter" });
+            act(() => {
+                row.focus();
+            });
+            await user.keyboard("{Enter}");
             await act(async () => {
                 await Promise.resolve();
             });
@@ -261,7 +272,7 @@ describe("ReviewDiff: a line without a comment button", () => {
             expect(String((writeText.mock.calls as unknown[][])[0]?.[0])).toMatch(NEW_SIDE_LINE_2_LINK);
 
             // A click on the row (what a screen reader or voice control sends) copies too, once.
-            fireEvent.click(row);
+            await user.click(row);
             await act(async () => {
                 await Promise.resolve();
             });
@@ -324,6 +335,8 @@ describe("ReviewDiff: copying a line link", () => {
     });
 
     it("copies the link to the clicked line, and announces the result", async () => {
+        const user = userEvent.setup();
+
         const writeText = vi.fn(async () => {});
 
         Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
@@ -357,7 +370,7 @@ describe("ReviewDiff: copying a line link", () => {
 
         const second = await screen.findByTitle("Copy link to the new file, line 2");
 
-        fireEvent.click(second);
+        await user.click(second);
         await act(async () => {
             await Promise.resolve();
         });
@@ -399,14 +412,16 @@ describe("ReviewDiff: a new comment being typed when the patch is refreshed", ()
     );
 
     it("keeps the typed text on the same side and line when the row moves, and saves it there", async () => {
+        const user = userEvent.setup();
+
         saveComment.mockClear();
 
         const { rerender } = render(diff(OLD_PATCH, A));
         // Line 10 exists on both sides: the removal row comes first, the addition (new side) second.
         const [, newSide] = screen.getAllByRole("button", { name: "Comment on line 10" });
 
-        fireEvent.click(newSide as HTMLElement);
-        fireEvent.change(screen.getByRole("textbox", { name: "Comment on line 10" }), { target: { value: "half a thought" } });
+        await user.click(newSide as HTMLElement);
+        await user.type(screen.getByRole("textbox", { name: "Comment on line 10" }), "half a thought");
         rerender(diff(SHIFTED_PATCH, A));
 
         const box = screen.getByRole("textbox", { name: "Comment on line 10" }) as HTMLTextAreaElement;
@@ -418,60 +433,66 @@ describe("ReviewDiff: a new comment being typed when the patch is refreshed", ()
         // eslint-disable-next-line testing-library/no-node-access -- which row the box sits under is what this test asserts
         expect(box.closest("div.sticky:not(.surface-raised)")?.previousElementSibling?.textContent).toContain("+kept");
 
-        fireEvent.click(screen.getByRole("button", { name: "Add to review" }));
+        await user.click(screen.getByRole("button", { name: "Add to review" }));
 
         await waitFor(() => expect(saveComment).toHaveBeenCalledTimes(1));
         expect(saveComment).toHaveBeenCalledWith(expect.objectContaining({ body: "half a thought", commitId: A, line: 10, side: "new" }));
     });
 
     it("is kept apart, not on the matching line, when a push puts identical text at the same side and line of another head", async () => {
+        const user = userEvent.setup();
+
         saveComment.mockClear();
 
         const { rerender } = render(diff(OLD_PATCH, A));
         const [, newSide] = screen.getAllByRole("button", { name: "Comment on line 10" });
 
-        fireEvent.click(newSide as HTMLElement);
-        fireEvent.change(screen.getByRole("textbox", { name: "Comment on line 10" }), { target: { value: "about A" } });
+        await user.click(newSide as HTMLElement);
+        await user.type(screen.getByRole("textbox", { name: "Comment on line 10" }), "about A");
         // Same code at the same coordinate, but head B is another comparison.
         rerender(diff(OLD_PATCH, B));
 
         expect(screen.getByText(WRITTEN_EARLIER)).toBeTruthy();
         expect(screen.getAllByRole("textbox", { name: "Comment on line 10" })).toHaveLength(1);
 
-        fireEvent.click(screen.getByRole("button", { name: "Add to review" }));
+        await user.click(screen.getByRole("button", { name: "Add to review" }));
 
         await waitFor(() => expect(saveComment).toHaveBeenCalledTimes(1));
         expect(saveComment).toHaveBeenCalledWith(expect.objectContaining({ body: "about A", commitId: A }));
     });
 
     it("is not attached, and saves for its own revision, when a push puts other code at the same side and line", async () => {
+        const user = userEvent.setup();
+
         saveComment.mockClear();
 
         const { rerender } = render(diff(OLD_PATCH, A));
         const [, newSide] = screen.getAllByRole("button", { name: "Comment on line 10" });
 
-        fireEvent.click(newSide as HTMLElement);
-        fireEvent.change(screen.getByRole("textbox", { name: "Comment on line 10" }), { target: { value: "about kept" } });
+        await user.click(newSide as HTMLElement);
+        await user.type(screen.getByRole("textbox", { name: "Comment on line 10" }), "about kept");
         // The same head, only the text at that coordinate changed: the comment is kept apart for that alone.
         rerender(diff("@@ -10,1 +10,1 @@\n-was\n+replaced\n", A));
 
         expect(screen.getByText(WRITTEN_EARLIER)).toBeTruthy();
 
-        fireEvent.click(screen.getByRole("button", { name: "Add to review" }));
+        await user.click(screen.getByRole("button", { name: "Add to review" }));
 
         await waitFor(() => expect(saveComment).toHaveBeenCalledTimes(1));
         expect(saveComment).toHaveBeenCalledWith(expect.objectContaining({ body: "about kept", commitId: A, line: 10, side: "new" }));
     });
 
     it("is not attached to unrelated code at the same side and line of a later revision, and still saves for its own revision", async () => {
+        const user = userEvent.setup();
+
         saveComment.mockClear();
 
         const C = "c".repeat(40);
         const { rerender } = render(diff(OLD_PATCH, A));
         const [, newSide] = screen.getAllByRole("button", { name: "Comment on line 10" });
 
-        fireEvent.click(newSide as HTMLElement);
-        fireEvent.change(screen.getByRole("textbox", { name: "Comment on line 10" }), { target: { value: "about A" } });
+        await user.click(newSide as HTMLElement);
+        await user.type(screen.getByRole("textbox", { name: "Comment on line 10" }), "about A");
         rerender(diff(GONE_PATCH, B));
 
         expect(screen.getByText(WRITTEN_EARLIER)).toBeTruthy();
@@ -482,7 +503,7 @@ describe("ReviewDiff: a new comment being typed when the patch is refreshed", ()
         expect(screen.getByText(WRITTEN_EARLIER)).toBeTruthy();
         expect((screen.getByRole("textbox", { name: "Comment on line 10" }) as HTMLTextAreaElement).value).toBe("about A");
 
-        fireEvent.click(screen.getByRole("button", { name: "Add to review" }));
+        await user.click(screen.getByRole("button", { name: "Add to review" }));
 
         await waitFor(() => expect(saveComment).toHaveBeenCalledTimes(1));
         expect(saveComment).toHaveBeenCalledWith(expect.objectContaining({ body: "about A", commitId: A, line: 10, side: "new" }));
@@ -537,6 +558,8 @@ describe("ReviewDiff: a new comment whose save is under way when the line goes",
     };
 
     it("keeps the save pending in the fallback form, so the same text cannot be submitted twice", async () => {
+        const user = userEvent.setup();
+
         const { release } = await startSave(GONE_PATCH);
 
         const submit = screen.getByRole("button", { name: "Add to review" }) as HTMLButtonElement;
@@ -544,7 +567,7 @@ describe("ReviewDiff: a new comment whose save is under way when the line goes",
         expect(submit.getAttribute("aria-disabled")).toBe("true");
         expect((screen.getByRole("textbox", { name: "Comment on line 10" }) as HTMLTextAreaElement).disabled).toBe(true);
 
-        fireEvent.click(submit);
+        await user.click(submit);
 
         expect(saveComment).toHaveBeenCalledTimes(1);
 
@@ -607,17 +630,19 @@ describe("ReviewDiff: new comments on a retained diff", () => {
         expect(screen.queryByRole("button", { name: "Comment on line 1" })).toBeNull();
     });
 
-    it("returns keyboard focus to the line's comment button when a comment on the diff is cancelled", () => {
+    it("returns keyboard focus to the line's comment button when a comment on the diff is cancelled", async () => {
+        const user = userEvent.setup();
+
         render(<ReviewDiff {...props} headSha={"a".repeat(40)} />);
 
         const opener = screen.getByRole("button", { name: "Comment on line 1" });
 
-        fireEvent.click(opener);
+        await user.click(opener);
 
         const cancel = screen.getByRole("button", { name: "Cancel" });
 
         cancel.focus();
-        fireEvent.click(cancel);
+        await user.click(cancel);
 
         // eslint-disable-next-line testing-library/no-node-access -- focus placement is what this test asserts
         expect(document.activeElement).toBe(screen.getByRole("button", { name: "Comment on line 1" }));
@@ -658,30 +683,34 @@ describe("ReviewDiff: new comments on a retained diff", () => {
         expect(onLinkFocusLost).toHaveBeenCalledTimes(1);
     });
 
-    it("focuses the file's control, not a missing line button, when a comment on a stale diff is cancelled", () => {
+    it("focuses the file's control, not a missing line button, when a comment on a stale diff is cancelled", async () => {
+        const user = userEvent.setup();
+
         const onLinkFocusLost = vi.fn();
         const { rerender } = render(<ReviewDiff {...props} headSha={"a".repeat(40)} onLinkFocusLost={onLinkFocusLost} />);
 
-        fireEvent.click(screen.getByRole("button", { name: "Comment on line 1" }));
+        await user.click(screen.getByRole("button", { name: "Comment on line 1" }));
         // The head moves on while this diff stays on screen: the line's comment button goes, the open editor stays.
         rerender(<ReviewDiff {...props} headSha={"b".repeat(40)} onLinkFocusLost={onLinkFocusLost} />);
         onLinkFocusLost.mockClear();
-        fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+        await user.click(screen.getByRole("button", { name: "Cancel" }));
 
         expect(onLinkFocusLost).toHaveBeenCalledTimes(1);
     });
 
     it("refuses to start a draft with a comment from an earlier revision while the current head is another one", async () => {
+        const user = userEvent.setup();
+
         saveComment.mockClear();
 
         const { rerender } = render(<ReviewDiff {...props} headSha={"a".repeat(40)} />);
 
-        fireEvent.click(screen.getByRole("button", { name: "Comment on line 1" }));
-        fireEvent.change(screen.getByRole("textbox", { name: "Comment on line 1" }), { target: { value: "old" } });
+        await user.click(screen.getByRole("button", { name: "Comment on line 1" }));
+        await user.type(screen.getByRole("textbox", { name: "Comment on line 1" }), "old");
         const next = { ...props, draftCommitId: "b".repeat(40), headSha: "b".repeat(40), patch: "@@ -0,0 +1,1 @@\n+two\n", patchSha: "b".repeat(40) };
 
         rerender(<ReviewDiff {...next} />);
-        fireEvent.click(screen.getByRole("button", { name: "Add to review" }));
+        await user.click(screen.getByRole("button", { name: "Add to review" }));
 
         const alert = await screen.findByRole("alert");
 
@@ -720,15 +749,17 @@ describe("ReviewDiff: new comments on a retained diff", () => {
     });
 
     it("saves nothing, and pins no commit, from a composer that is open when the page goes stale", async () => {
+        const user = userEvent.setup();
+
         saveComment.mockClear();
 
         const { rerender } = render(<ReviewDiff {...props} headSha={"a".repeat(40)} reviewCommitId={"a".repeat(40)} />);
 
-        fireEvent.click(screen.getByRole("button", { name: "Comment on line 1" }));
-        fireEvent.change(screen.getByRole("textbox", { name: "Comment on line 1" }), { target: { value: "typed" } });
+        await user.click(screen.getByRole("button", { name: "Comment on line 1" }));
+        await user.type(screen.getByRole("textbox", { name: "Comment on line 1" }), "typed");
         // A refresh was refused: what is on screen is the last confirmed page.
         rerender(<ReviewDiff {...props} headSha={"a".repeat(40)} reviewCommitId={"a".repeat(40)} stale />);
-        fireEvent.click(screen.getByRole("button", { name: "Add to review" }));
+        await user.click(screen.getByRole("button", { name: "Add to review" }));
 
         const alert = await screen.findByRole("alert");
 
@@ -738,16 +769,18 @@ describe("ReviewDiff: new comments on a retained diff", () => {
     });
 
     it("does not send an old-side comment written against another base branch, which the host could attach to other code", async () => {
+        const user = userEvent.setup();
+
         saveComment.mockClear();
 
         const oldSide = { ...props, patch: "@@ -1,1 +0,0 @@\n-gone\n" };
         const { rerender } = render(<ReviewDiff {...oldSide} headSha={"a".repeat(40)} />);
 
-        fireEvent.click(screen.getByRole("button", { name: "Comment on line 1" }));
-        fireEvent.change(screen.getByRole("textbox", { name: "Comment on line 1" }), { target: { value: "about gone" } });
+        await user.click(screen.getByRole("button", { name: "Comment on line 1" }));
+        await user.type(screen.getByRole("textbox", { name: "Comment on line 1" }), "about gone");
         // The pull request is retargeted, head unchanged, and the new comparison is in.
         rerender(<ReviewDiff {...oldSide} baseBranch="release" headSha={"a".repeat(40)} patchBase="release" />);
-        fireEvent.click(screen.getByRole("button", { name: "Add to review" }));
+        await user.click(screen.getByRole("button", { name: "Add to review" }));
 
         const alert = await screen.findByRole("alert");
 
@@ -757,14 +790,16 @@ describe("ReviewDiff: new comments on a retained diff", () => {
     });
 
     it("does not send a new-side comment written against another base branch either, since its line may not be in the new comparison's diff", async () => {
+        const user = userEvent.setup();
+
         saveComment.mockClear();
 
         const { rerender } = render(<ReviewDiff {...props} headSha={"a".repeat(40)} />);
 
-        fireEvent.click(screen.getByRole("button", { name: "Comment on line 1" }));
-        fireEvent.change(screen.getByRole("textbox", { name: "Comment on line 1" }), { target: { value: "about one" } });
+        await user.click(screen.getByRole("button", { name: "Comment on line 1" }));
+        await user.type(screen.getByRole("textbox", { name: "Comment on line 1" }), "about one");
         rerender(<ReviewDiff {...props} baseBranch="release" headSha={"a".repeat(40)} patchBase="release" />);
-        fireEvent.click(screen.getByRole("button", { name: "Add to review" }));
+        await user.click(screen.getByRole("button", { name: "Add to review" }));
 
         const alert = await screen.findByRole("alert");
 
@@ -772,12 +807,14 @@ describe("ReviewDiff: new comments on a retained diff", () => {
         expect(saveComment).not.toHaveBeenCalled();
     });
 
-    it("hands keyboard focus to a control that stays when a kept-apart comment is cancelled", () => {
+    it("hands keyboard focus to a control that stays when a kept-apart comment is cancelled", async () => {
+        const user = userEvent.setup();
+
         const onLinkFocusLost = vi.fn();
         const { rerender } = render(<ReviewDiff {...props} headSha={"a".repeat(40)} onLinkFocusLost={onLinkFocusLost} />);
 
-        fireEvent.click(screen.getByRole("button", { name: "Comment on line 1" }));
-        fireEvent.change(screen.getByRole("textbox", { name: "Comment on line 1" }), { target: { value: "kept" } });
+        await user.click(screen.getByRole("button", { name: "Comment on line 1" }));
+        await user.type(screen.getByRole("textbox", { name: "Comment on line 1" }), "kept");
         // A push moves the diff on: the comment is kept apart.
         rerender(
             <ReviewDiff
@@ -790,7 +827,7 @@ describe("ReviewDiff: new comments on a retained diff", () => {
                 patchSha={"b".repeat(40)}
             />,
         );
-        fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+        await user.click(screen.getByRole("button", { name: "Cancel" }));
 
         expect(onLinkFocusLost).toHaveBeenCalledTimes(1);
         expect(screen.queryByRole("textbox", { name: "Comment on line 1" })).toBeNull();
@@ -798,7 +835,9 @@ describe("ReviewDiff: new comments on a retained diff", () => {
 });
 
 describe("ReviewDiff: typing a new comment", () => {
-    it("keeps the text typed into the comment editor", () => {
+    it("keeps the text typed into the comment editor", async () => {
+        const user = userEvent.setup();
+
         render(
             <ReviewDiff
                 address={{ number: 7, repository: "octo/hello" }}
@@ -820,12 +859,13 @@ describe("ReviewDiff: typing a new comment", () => {
             />,
         );
 
-        fireEvent.click(screen.getByRole("button", { name: "Comment on line 2" }));
+        await user.click(screen.getByRole("button", { name: "Comment on line 2" }));
 
         const box = screen.getByRole("textbox", { name: "Comment on line 2" });
 
-        fireEvent.change(box, { target: { value: "a" } });
-        fireEvent.change(box, { target: { value: "ab" } });
+        await user.type(box, "a");
+        await user.clear(box);
+        await user.type(box, "ab");
 
         expect((box as HTMLTextAreaElement).value).toBe("ab");
     });
@@ -850,6 +890,8 @@ describe("ReviewDiff: line actions need a verified base commit", () => {
     };
 
     it("offers no copy link and no new comment when neither the patch nor the pull request names a base commit, and nothing reaches the clipboard", async () => {
+        const user = userEvent.setup();
+
         const writeText = vi.fn(async () => {});
 
         Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
@@ -860,7 +902,7 @@ describe("ReviewDiff: line actions need a verified base commit", () => {
 
         // Whatever control the rendering does offer, activating it writes no link.
         for (const control of screen.queryAllByRole("button")) {
-            fireEvent.click(control);
+            await user.click(control);
         }
 
         await act(async () => {
@@ -886,6 +928,8 @@ describe("ReviewDiff: line actions need a verified base commit", () => {
     });
 
     it("offers both when both name the same base commit, and neither, nor a clipboard write, when they differ", async () => {
+        const user = userEvent.setup();
+
         const writeText = vi.fn(async () => {});
 
         Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
@@ -901,7 +945,7 @@ describe("ReviewDiff: line actions need a verified base commit", () => {
         expect(screen.queryByRole("button", { name: "Comment on line 1" })).toBeNull();
 
         for (const control of screen.queryAllByRole("button")) {
-            fireEvent.click(control);
+            await user.click(control);
         }
 
         await act(async () => {
@@ -912,16 +956,18 @@ describe("ReviewDiff: line actions need a verified base commit", () => {
     });
 
     it("does not send an old-side comment opened against one base commit once the base commit is another", async () => {
+        const user = userEvent.setup();
+
         saveComment.mockClear();
 
         const oldSide = { ...props, baseSha: "s", patch: "@@ -1,1 +0,0 @@\n-gone\n", patchBaseSha: "s" };
         const { rerender } = render(<ReviewDiff {...oldSide} />);
 
-        fireEvent.click(screen.getByRole("button", { name: "Comment on line 1" }));
-        fireEvent.change(screen.getByRole("textbox", { name: "Comment on line 1" }), { target: { value: "about gone" } });
+        await user.click(screen.getByRole("button", { name: "Comment on line 1" }));
+        await user.type(screen.getByRole("textbox", { name: "Comment on line 1" }), "about gone");
         // The base branch advanced with the head unchanged: the same name, another commit.
         rerender(<ReviewDiff {...oldSide} baseSha="t" patchBaseSha="t" />);
-        fireEvent.click(screen.getByRole("button", { name: "Add to review" }));
+        await user.click(screen.getByRole("button", { name: "Add to review" }));
 
         const alert = await screen.findByRole("alert");
 
@@ -1012,24 +1058,28 @@ describe("ReviewDiff: new comments that cannot start or last", () => {
     );
 
     it("says why nothing opened when a comment kept apart still holds text and another line is clicked", async () => {
+        const user = userEvent.setup();
+
         const { rerender } = render(element("@@ -0,0 +1,1 @@\n+one\n", sha("a")));
 
-        fireEvent.click(screen.getByRole("button", { name: "Comment on line 1" }));
-        fireEvent.change(screen.getByRole("textbox", { name: "Comment on line 1" }), { target: { value: "unsaved" } });
+        await user.click(screen.getByRole("button", { name: "Comment on line 1" }));
+        await user.type(screen.getByRole("textbox", { name: "Comment on line 1" }), "unsaved");
         // A push replaced the file: line 1 is other code, and the comment is kept apart.
         rerender(element("@@ -0,0 +1,2 @@\n+other\n+two\n", sha("b")));
-        fireEvent.click(screen.getByRole("button", { name: "Comment on line 2" }));
+        await user.click(screen.getByRole("button", { name: "Comment on line 2" }));
 
         expect(await screen.findByText(SAVE_OR_DISCARD)).toBeTruthy();
         expect(screen.getAllByRole("textbox")).toHaveLength(1);
     });
 
-    it("says an offline comment is kept only until a reload", () => {
+    it("says an offline comment is kept only until a reload", async () => {
+        const user = userEvent.setup();
+
         render(element("@@ -0,0 +1,1 @@\n+one\n", sha("a")));
         Object.defineProperty(navigator, "onLine", { configurable: true, value: false });
 
         try {
-            fireEvent.click(screen.getByRole("button", { name: "Comment on line 1" }));
+            await user.click(screen.getByRole("button", { name: "Comment on line 1" }));
             act(() => {
                 globalThis.dispatchEvent(new Event("offline"));
             });

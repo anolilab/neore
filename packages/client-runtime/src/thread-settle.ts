@@ -44,7 +44,8 @@ export const isIdleThread = (thread: IdleThreadState, now: number): boolean =>
     thread.awaitingInput === undefined &&
     (thread.inputNeededUntil ?? 0) <= now &&
     thread.scheduled === false &&
-    !(thread.snoozedUntil !== undefined && thread.snoozedUntil > now);
+    // eslint-disable-next-line sonarjs/no-inverted-boolean-check, unicorn/no-negated-comparison -- a `snoozedUntil` that is NaN reads as not snoozed, which `<=` would not
+    (thread.snoozedUntil === undefined || !(thread.snoozedUntil > now));
 
 /** A chat as the settle rule reads it. */
 export interface SettleThreadState extends IdleThreadState {

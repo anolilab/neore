@@ -90,6 +90,17 @@ export interface DocumentInput {
     relativePath?: string;
 }
 
+/** A document's name as its row stores it: trimmed. Throws BAD_REQUEST for a blank or over-long one. */
+export const requireDocumentName = (name: string): string => {
+    const trimmed = name.trim();
+
+    if (!trimmed || trimmed.length > MAX_DOCUMENT_NAME) {
+        throw new LunoraError("BAD_REQUEST", `Document names are 1-${String(MAX_DOCUMENT_NAME)} characters`);
+    }
+
+    return trimmed;
+};
+
 /** Throws BAD_REQUEST / PAYLOAD_TOO_LARGE for a batch `addDocuments` must refuse. */
 export const validateDocumentBatch = (documents: ReadonlyArray<DocumentInput>): void => {
     if (documents.length === 0) {
@@ -103,11 +114,7 @@ export const validateDocumentBatch = (documents: ReadonlyArray<DocumentInput>): 
     let total = 0;
 
     for (const document of documents) {
-        const name = document.name.trim();
-
-        if (!name || name.length > MAX_DOCUMENT_NAME) {
-            throw new LunoraError("BAD_REQUEST", `Document names are 1-${String(MAX_DOCUMENT_NAME)} characters`);
-        }
+        const name = requireDocumentName(document.name);
 
         if (!isAcceptedDocumentType(document.mimeType)) {
             throw new LunoraError("BAD_REQUEST", `${name}: ${document.mimeType || "this file type"} is not supported`);

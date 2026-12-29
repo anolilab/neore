@@ -3,7 +3,8 @@
  * from: a draft edited, or another chat shown, while the request was out stays as it is.
  */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -121,7 +122,7 @@ const runClear = async (options: { draft: string; next?: SlashCommandMatch; next
     const typed = matchOf(options.typed ?? "/c");
     const view = render(popup(typed, "a", handlers));
 
-    fireEvent.click(screen.getByText("/clear"));
+    await userEvent.setup().click(screen.getByText("/clear"));
 
     if (options.next) {
         view.rerender(popup(options.next, options.nextThread ?? "a", handlers));

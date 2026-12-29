@@ -3,7 +3,8 @@
  * preview lists the facts and the save sends only the ones left checked, with the chosen app.
  */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -83,13 +84,15 @@ afterEach(() => {
 
 describe("memory import dialog", () => {
     it("offers to turn memory on and nothing else while it is off", async () => {
+        const user = userEvent.setup();
+
         expect.assertions(3);
 
         const onEnableMemory = vi.fn(async () => undefined);
 
         openDialog(false, onEnableMemory);
 
-        fireEvent.click(await screen.findByRole("button", { name: "Turn on memory" }));
+        await user.click(await screen.findByRole("button", { name: "Turn on memory" }));
 
         expect(onEnableMemory).toHaveBeenCalledOnce();
         expect(screen.queryByRole("button", { name: "Preview" })).toBeNull();
@@ -97,6 +100,8 @@ describe("memory import dialog", () => {
     });
 
     it("saves only the facts left checked, with the chosen app", async () => {
+        const user = userEvent.setup();
+
         expect.hasAssertions();
 
         calls.preview.mockResolvedValue({
@@ -111,16 +116,19 @@ describe("memory import dialog", () => {
 
         openDialog(true);
 
-        fireEvent.click(await screen.findByRole("button", { name: "Gemini" }));
-        fireEvent.change(screen.getByLabelText("3. Paste its answer"), { target: { value: "The user is a nurse\nThe user likes tea" } });
-        fireEvent.click(screen.getByRole("button", { name: "Preview" }));
+        await user.click(await screen.findByRole("button", { name: "Gemini" }));
+        await user.clear(screen.getByLabelText("3. Paste its answer"));
+        await user.type(screen.getByLabelText("3. Paste its answer"), "The user is a nurse\nThe user likes tea");
+        await user.click(screen.getByRole("button", { name: "Preview" }));
 
-        fireEvent.click(await screen.findByRole("checkbox", { name: LIKES_TEA_RE }));
+        const likesTea = await screen.findByRole("checkbox", { name: LIKES_TEA_RE });
 
         // The Preview button unmounted: focus lands on the step it opened, not the page.
         expect(document.activeElement?.textContent).toBe("4. Choose what to keep");
 
-        fireEvent.click(screen.getByRole("button", { name: "Save 1 memory" }));
+        await user.click(likesTea);
+
+        await user.click(screen.getByRole("button", { name: "Save 1 memory" }));
 
         await waitFor(() => expect(calls.save).toHaveBeenCalledOnce());
 
@@ -139,24 +147,32 @@ describe("memory import dialog", () => {
     });
 
     it("reopens on the paste step, not on a preview it was closed with", async () => {
+        const user = userEvent.setup();
+
         expect.hasAssertions();
 
         calls.preview.mockResolvedValue({ cut: 0, dropped: 0, facts: [{ memory: "The user is a nurse", type: "identity" }] });
 
         openDialog(true);
 
-        fireEvent.change(await screen.findByLabelText("3. Paste its answer"), { target: { value: "The user is a nurse" } });
-        fireEvent.click(screen.getByRole("button", { name: "Preview" }));
+        await user.clear(await screen.findByLabelText("3. Paste its answer"));
+        await user.type(await screen.findByLabelText("3. Paste its answer"), "The user is a nurse");
+        await user.click(screen.getByRole("button", { name: "Preview" }));
         await screen.findByRole("checkbox");
-        fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+        act(() => {
+            screen.getByRole("dialog").focus();
+        });
+        await user.keyboard("{Escape}");
         await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-        fireEvent.click(screen.getByRole("button", { name: "Bring in what another AI knows about you" }));
+        await user.click(screen.getByRole("button", { name: "Bring in what another AI knows about you" }));
 
         expect(await screen.findByLabelText("3. Paste its answer")).toBeTruthy();
         expect(screen.queryByRole("checkbox")).toBeNull();
     });
 
     it("does not show a preview that answers after the dialog closed", async () => {
+        const user = userEvent.setup();
+
         expect.hasAssertions();
 
         let closed = false;
@@ -170,20 +186,26 @@ describe("memory import dialog", () => {
 
         openDialog(true);
 
-        fireEvent.change(await screen.findByLabelText("3. Paste its answer"), { target: { value: "The user is a nurse" } });
-        fireEvent.click(screen.getByRole("button", { name: "Preview" }));
+        await user.clear(await screen.findByLabelText("3. Paste its answer"));
+        await user.type(await screen.findByLabelText("3. Paste its answer"), "The user is a nurse");
+        await user.click(screen.getByRole("button", { name: "Preview" }));
         await waitFor(() => expect(calls.preview).toHaveBeenCalledOnce());
-        fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+        act(() => {
+            screen.getByRole("dialog").focus();
+        });
+        await user.keyboard("{Escape}");
         await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
         closed = true;
         await calls.preview.mock.results[0]?.value;
-        fireEvent.click(screen.getByRole("button", { name: "Bring in what another AI knows about you" }));
+        await user.click(screen.getByRole("button", { name: "Bring in what another AI knows about you" }));
 
         expect(await screen.findByLabelText("3. Paste its answer")).toBeTruthy();
         expect(screen.queryByRole("checkbox")).toBeNull();
     });
 
     it("stays open while a save runs, so its answer cannot drop a later paste", async () => {
+        const user = userEvent.setup();
+
         expect.hasAssertions();
 
         let released = false;
@@ -198,11 +220,15 @@ describe("memory import dialog", () => {
 
         openDialog(true);
 
-        fireEvent.change(await screen.findByLabelText("3. Paste its answer"), { target: { value: "The user is a nurse" } });
-        fireEvent.click(screen.getByRole("button", { name: "Preview" }));
-        fireEvent.click(await screen.findByRole("button", { name: "Save 1 memory" }));
+        await user.clear(await screen.findByLabelText("3. Paste its answer"));
+        await user.type(await screen.findByLabelText("3. Paste its answer"), "The user is a nurse");
+        await user.click(screen.getByRole("button", { name: "Preview" }));
+        await user.click(await screen.findByRole("button", { name: "Save 1 memory" }));
         await waitFor(() => expect(calls.save).toHaveBeenCalledOnce());
-        fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+        act(() => {
+            screen.getByRole("dialog").focus();
+        });
+        await user.keyboard("{Escape}");
 
         await expect(waitFor(() => expect(screen.queryByRole("dialog")).toBeNull(), { timeout: 300 })).rejects.toThrow("to be null");
 
@@ -212,6 +238,8 @@ describe("memory import dialog", () => {
     });
 
     it("shows no error for a preview that fails after the dialog closed", async () => {
+        const user = userEvent.setup();
+
         expect.hasAssertions();
 
         let closed = false;
@@ -225,10 +253,14 @@ describe("memory import dialog", () => {
 
         openDialog(true);
 
-        fireEvent.change(await screen.findByLabelText("3. Paste its answer"), { target: { value: "The user is a nurse" } });
-        fireEvent.click(screen.getByRole("button", { name: "Preview" }));
+        await user.clear(await screen.findByLabelText("3. Paste its answer"));
+        await user.type(await screen.findByLabelText("3. Paste its answer"), "The user is a nurse");
+        await user.click(screen.getByRole("button", { name: "Preview" }));
         await waitFor(() => expect(calls.preview).toHaveBeenCalledOnce());
-        fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+        act(() => {
+            screen.getByRole("dialog").focus();
+        });
+        await user.keyboard("{Escape}");
         await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
         closed = true;
         await calls.preview.mock.results[0]?.value.catch(() => undefined);
@@ -240,6 +272,8 @@ describe("memory import dialog", () => {
     });
 
     it("reopens editable while a preview from the closed dialog is still pending", async () => {
+        const user = userEvent.setup();
+
         expect.hasAssertions();
 
         let released = false;
@@ -253,12 +287,16 @@ describe("memory import dialog", () => {
 
         openDialog(true);
 
-        fireEvent.change(await screen.findByLabelText("3. Paste its answer"), { target: { value: "The user is a nurse" } });
-        fireEvent.click(screen.getByRole("button", { name: "Preview" }));
+        await user.clear(await screen.findByLabelText("3. Paste its answer"));
+        await user.type(await screen.findByLabelText("3. Paste its answer"), "The user is a nurse");
+        await user.click(screen.getByRole("button", { name: "Preview" }));
         await waitFor(() => expect(screen.getByLabelText("3. Paste its answer").hasAttribute("readonly")).toBe(true));
-        fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+        act(() => {
+            screen.getByRole("dialog").focus();
+        });
+        await user.keyboard("{Escape}");
         await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-        fireEvent.click(screen.getByRole("button", { name: "Bring in what another AI knows about you" }));
+        await user.click(screen.getByRole("button", { name: "Bring in what another AI knows about you" }));
 
         const field = await screen.findByLabelText("3. Paste its answer");
 
@@ -269,15 +307,18 @@ describe("memory import dialog", () => {
     });
 
     it("returns focus to the paste field on Back", async () => {
+        const user = userEvent.setup();
+
         expect.assertions(1);
 
         calls.preview.mockResolvedValue({ cut: 0, dropped: 0, facts: [{ memory: "The user is a nurse", type: "identity" }] });
 
         openDialog(true);
 
-        fireEvent.change(await screen.findByLabelText("3. Paste its answer"), { target: { value: "The user is a nurse" } });
-        fireEvent.click(screen.getByRole("button", { name: "Preview" }));
-        fireEvent.click(await screen.findByRole("button", { name: "Back" }));
+        await user.clear(await screen.findByLabelText("3. Paste its answer"));
+        await user.type(await screen.findByLabelText("3. Paste its answer"), "The user is a nurse");
+        await user.click(screen.getByRole("button", { name: "Preview" }));
+        await user.click(await screen.findByRole("button", { name: "Back" }));
 
         await waitFor(() => expect(document.activeElement?.tagName).toBe("TEXTAREA"));
     });

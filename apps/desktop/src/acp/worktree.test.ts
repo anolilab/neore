@@ -10,7 +10,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest
 import type { Git, GitResult } from "./commit";
 import { CANCELLED, GIT_MISSING, runGitCommand, TIMED_OUT } from "./commit";
 import type { ContainerIdentity, CreateRequest, WorktreeDependencies, WorktreeReason, WorktreeRequest } from "./worktree";
-import { branchName, containerPath, createWorktree, dropEmptyContainer, inspectWorktree, isHalfRemoved, removeWorktree, worktreePath, WorktreeRefused } from "./worktree";
+import { branchName, containerPath, createWorktree, dropEmptyContainer, inspectWorktree, removeWorktree, settleRemoval, worktreePath, WorktreeRefused } from "./worktree";
 
 const ID = "0a1b2c3d";
 const OTHER_ID = "ffeeddcc";
@@ -1136,6 +1136,8 @@ describe("folders that a tool makes again", () => {
         await put(root, "src/node_modules/b/index.js", "x\n");
         await put(root, "cache/CACHEDIR.TAG", TAG);
         await put(root, "cache/debug/app.o", "x\n");
+        // A folder that no rule names, which holds only such a folder, as a change of the branch leaves one.
+        await put(root, "old/node_modules/c/index.js", "x\n");
         // A tool that ignores its own folder from the inside.
         await put(root, ".venv/.gitignore", "*\n");
         await put(root, ".venv/CACHEDIR.TAG", TAG);
@@ -1205,6 +1207,14 @@ describe("folders that a tool makes again", () => {
                 git(path.join(root, "src"), "init", "-q");
             },
             { repositories: 1 },
+        ],
+        [
+            "packages that no rule ignores, but for each file in them",
+            async (root) => {
+                await writeFile(path.join(root, ".gitignore"), "*.js\n");
+                git(root, "commit", "-q", "-am", "ignore scripts");
+            },
+            { ignoredFiles: 1 },
         ],
         [
             "packages that git does not ignore",
@@ -1322,7 +1332,7 @@ describe("a removal that git does not finish", () => {
 
         expect(await removeWorktree({ ...request, onBegin }, { git: stopped })).toStrictEqual({ status: "stopped" });
         expect(onBegin).toHaveBeenCalledOnce();
-        expect(isHalfRemoved(await inspectWorktree(request))).toBe(true);
+        expect(await settleRemoval(request)).toBe("leftovers");
 
         git(root, "checkout", "--", "a.txt");
 
@@ -1334,7 +1344,7 @@ describe("a removal that git does not finish", () => {
         });
 
         expect(await removeWorktree(request, { git: gaveUp })).toStrictEqual({ status: "stopped" });
-        expect(isHalfRemoved(await inspectWorktree(request))).toBe(true);
+        expect(await settleRemoval(request)).toBe("leftovers");
         expect(existsSync(path.join(root, "src", "b.txt"))).toBe(true);
     });
 
@@ -1355,7 +1365,7 @@ describe("a removal that git does not finish", () => {
         });
 
         expect(await removeWorktree(request, { git: unreported })).toStrictEqual({ status: "stopped" });
-        expect(isHalfRemoved(await inspectWorktree(request))).toBe(true);
+        expect(await settleRemoval(request)).toBe("leftovers");
     });
 
     it("is stopped when git was ended by a signal, even if nothing was deleted and its record is still there", async () => {
@@ -1378,7 +1388,7 @@ describe("a removal that git does not finish", () => {
         };
 
         await expect(removeWorktree(request, { git: edited })).rejects.toMatchObject(refused("remove_failed"));
-        expect(isHalfRemoved(await inspectWorktree(request))).toBe(false);
+        expect(await settleRemoval(request)).toBe("whole");
     });
 
     it("tells a tracked file that was edited from one that is gone", async () => {
@@ -1387,12 +1397,19 @@ describe("a removal that git does not finish", () => {
         await writeFile(path.join(root, "a.txt"), "edited\n");
 
         expect(await inspectWorktree(request)).toMatchObject({ deleted: 0, status: "unsaved", tracked: 1 });
-        expect(isHalfRemoved(await inspectWorktree(request))).toBe(false);
+        expect(await settleRemoval(request)).toBe("whole");
 
         await rm(path.join(root, "a.txt"));
 
         expect(await inspectWorktree(request)).toMatchObject({ deleted: 1, status: "unsaved", tracked: 1 });
-        expect(isHalfRemoved(await inspectWorktree(request))).toBe(true);
+        expect(await settleRemoval(request)).toBe("leftovers");
+    });
+
+    it("is not settled while git cannot say what is there", async () => {
+        const { request } = await setup();
+        const silent: Git = async (args, options) => (args.includes("--deleted") ? { code: 128, stdout: "" } : await runGitCommand(args, options));
+
+        expect(await settleRemoval(request, { git: silent })).toBe("waiting");
     });
 
     it("is refused, with the mark to be taken back, when git changed nothing", async () => {

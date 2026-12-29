@@ -242,7 +242,7 @@ describe("the prompt a title comes from", () => {
 
         // Past the window, a branched chat is titled too: there is no length past which it is refused.
         await expect(promptOf(threadId)).resolves.toEqual({ id: recent, text: "The subject now" });
-    }, 60_000);
+    });
 
     it("is found on a chat whose stored leaf row is gone, from the path the thread shows", async () => {
         const threadId = await threadWith();
@@ -393,7 +393,7 @@ describe("the prompt an automatic title is written from", () => {
         await expect(writeTitle(threadId, "Old", { promptId: prompt, requestedBy: OWNER })).resolves.toBe(false);
         await expect(writeTitle(threadId, "Old", { promptId: prompt })).resolves.toBe(true);
         await expect(titleOf(threadId)).resolves.toBe("Generated");
-    }, 60_000);
+    });
 });
 
 describe("letting a title's model request leave", () => {
@@ -451,7 +451,7 @@ describe("a title request's dispatch claim", () => {
         // One page of the expired claims is gone; the live claim and the new one stay.
         expect(keys.filter((claim) => claim.key.startsWith(`${threadId}:a-`))).toHaveLength(70);
         expect(keys.map((claim) => claim.key)).toEqual(expect.arrayContaining([`${threadId}:z-live`, `${threadId}:next`]));
-    }, 60_000);
+    });
 });
 
 describe("a recorded title answer", () => {
@@ -586,7 +586,7 @@ describe("the window a regenerate's prompt must still be in", () => {
         // One more row pushes it just past the window.
         await row(TITLE_READ_WINDOW, { message: { content: "One more", role: "assistant" } });
         await expect(writeTitle(threadId, "Generated", { promptId: prompt, requestedBy: OWNER, title: "Stale" })).resolves.toBe(false);
-    }, 60_000);
+    });
 });
 
 describe("failed rows and the window", () => {
@@ -610,7 +610,7 @@ describe("failed rows and the window", () => {
 
         await expect(promptOf(threadId)).resolves.toEqual({ id: prompt, text: "Plan a trip" });
         await expect(writeTitle(threadId, "Old", { promptId: prompt, requestedBy: OWNER })).resolves.toBe(true);
-    }, 60_000);
+    });
 });
 
 describe("who a pending title answer belongs to", () => {

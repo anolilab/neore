@@ -68,6 +68,7 @@ export const parseJsonLines = (text: string, limits: JsonlParseLimits): JsonlPar
             problems.push({
                 line,
                 message: error instanceof Error ? error.message : String(error),
+                // repo-rule-disable-next-line slice-splits-surrogate-pair -- a preview shown beside the parse error: a halved emoji at its end draws as the replacement character, and `packages/ui` takes no dependency on the shared cut for it
                 preview: content.slice(0, PREVIEW_CHARS),
             });
         }

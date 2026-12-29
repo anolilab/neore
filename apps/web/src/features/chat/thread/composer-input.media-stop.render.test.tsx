@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import type { ReactNode, Ref } from "react";
 import { useImperativeHandle } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -227,19 +228,23 @@ describe("the composer's Stop and Send", () => {
         expect(screen.queryByRole("button", { name: "Stop generating" })).toBeNull();
     });
 
-    it("shows Stop while a media run the person can stop is pending (it has no stream), and Stop is the chat's own stop", () => {
+    it("shows Stop while a media run the person can stop is pending (it has no stream), and Stop is the chat's own stop", async () => {
+        const user = userEvent.setup();
+
         harness.mediaRun = true;
         renderComposer();
-        fireEvent.click(screen.getByRole("button", { name: "Stop generating" }));
+        await user.click(screen.getByRole("button", { name: "Stop generating" }));
 
         expect(screen.queryByRole("button", { name: "Send" })).toBeNull();
         expect(harness.cancelStream).toHaveBeenCalledOnce();
     });
 
-    it("still shows Stop for a text stream, which stops the stream", () => {
+    it("still shows Stop for a text stream, which stops the stream", async () => {
+        const user = userEvent.setup();
+
         harness.sseStreamState = "stream-1";
         renderComposer();
-        fireEvent.click(screen.getByRole("button", { name: "Stop generating" }));
+        await user.click(screen.getByRole("button", { name: "Stop generating" }));
 
         expect(harness.cancelStream).toHaveBeenCalledOnce();
     });

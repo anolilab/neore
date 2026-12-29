@@ -4,14 +4,15 @@
  * index, not by a real model: these tests check the wiring, not the ranking.
  */
 import { lunoraTest } from "@lunora/testing";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { measureDb } from "../../test/db-cost";
 import { internal } from "../_generated/internal";
 import schema from "../schema";
 import { addMessagesHandler, updateMessage } from "./messages";
 import { MEANING_MIN_CHARS, MEANING_SEARCH_REFUSED } from "./thread-search-plan";
 import { SYNC_RETRY } from "./thread-search-triggers";
-import { runThreadSearchSync, searchThreadsByMeaningFor, visibleThreadsForSearch } from "./thread-search";
+import { runThreadSearchSync, searchThreadsByMeaningFor, threadIdsForVectors, visibleThreadsForSearch } from "./thread-search";
 import type { MockRunContext } from "../../test/mock-run-context";
 
 const mocks = vi.hoisted(() => {
@@ -771,5 +772,269 @@ describe("visibleThreadsForSearch, with the messages triggers keeping the turn c
         );
 
         expect(await turns()).toBe(3);
+    });
+});
+
+describe("the batched reads behind meaning search", () => {
+    const OWNER = "owner-batched";
+    const OTHER = "other-owner";
+    const VECTOR = Array.from({ length: 1024 }, (_unused, index) => (index === 0 ? 1 : 0));
+    const ROWS = 30;
+
+    let harness: ReturnType<typeof lunoraTest>;
+
+    beforeEach(() => {
+        harness = lunoraTest(schema as never);
+    });
+
+    afterEach(() => {
+        harness.close();
+    });
+
+    const run = async <T>(body: (ctx: any) => Promise<T>): Promise<T> => await (harness.run(body as never) as Promise<T>);
+
+    interface ThreadSeed {
+        deleted?: boolean;
+        deletingAt?: number;
+        isTemporary?: boolean;
+        lockedAt?: number;
+        status: string;
+        tags?: string[];
+        title?: string;
+        userId: string;
+        userTurnCount?: number;
+    }
+
+    interface Spec {
+        archived: boolean;
+        id: string;
+        isChildRun: boolean;
+        keep: boolean;
+        title: string | null;
+    }
+
+    it("maps more than 25 vectors to their threads in input order, with nulls for missing and unlinked rows and duplicates kept", async () => {
+        const { ids, owners, unlinked } = await run(async (ctx) => {
+            const created: string[] = [];
+
+            for (let index = 0; index < ROWS; index += 1) {
+                created.push(
+                    await ctx.db.insert("embeddings_1024", {
+                        model: "bge-m3",
+                        table: "threadTitle",
+                        threadId: `thread-${String(index)}`,
+                        userId: OWNER,
+                        vector: VECTOR,
+                    }),
+                );
+            }
+
+            const unlinkedId = await ctx.db.insert("embeddings_1024", { model: "bge-m3", table: "threadTitle", userId: OWNER, vector: VECTOR });
+            const dupSeven = created[7] ?? "";
+            const dupTwo = created[2] ?? "";
+            const resolved = await ctx.runQuery(threadIdsForVectors, { vectorIds: [...created, "missing-vector", dupSeven, dupTwo, unlinkedId] });
+
+            return { ids: created, owners: resolved, unlinked: unlinkedId };
+        });
+
+        expect(owners).toStrictEqual([
+            ...ids.map((vectorId, index) => {
+                return { threadId: `thread-${String(index)}`, vectorId };
+            }),
+            { threadId: null, vectorId: "missing-vector" },
+            { threadId: "thread-7", vectorId: ids[7] },
+            { threadId: "thread-2", vectorId: ids[2] },
+            { threadId: null, vectorId: unlinked },
+        ]);
+    });
+
+    it("keeps only eligible owner threads past 25 rows, in input order and with duplicates kept", async () => {
+        const variants = [
+            { archived: false, child: false, keep: true, label: "Active", row: { status: "active", title: "Active", userId: OWNER, userTurnCount: 4 } },
+            {
+                archived: true,
+                child: false,
+                keep: true,
+                label: "Archived",
+                row: { status: "archived", title: "Archived", userId: OWNER, userTurnCount: 4 },
+            },
+            {
+                archived: false,
+                child: true,
+                keep: true,
+                label: "Sub-agent",
+                row: { status: "active", tags: ["sub-agent"], title: "Sub-agent", userId: OWNER, userTurnCount: 4 },
+            },
+            {
+                archived: false,
+                child: true,
+                keep: true,
+                label: "Worker",
+                row: { status: "active", tags: ["worker"], title: "Worker", userId: OWNER, userTurnCount: 4 },
+            },
+            {
+                archived: false,
+                child: false,
+                keep: false,
+                label: "Locked",
+                row: { lockedAt: 1, status: "active", title: "Locked", userId: OWNER, userTurnCount: 4 },
+            },
+            {
+                archived: false,
+                child: false,
+                keep: false,
+                label: "Deleted",
+                row: { deleted: true, status: "active", title: "Deleted", userId: OWNER, userTurnCount: 4 },
+            },
+            {
+                archived: false,
+                child: false,
+                keep: false,
+                label: "Deleting",
+                row: { deletingAt: 1, status: "active", title: "Deleting", userId: OWNER, userTurnCount: 4 },
+            },
+            {
+                archived: false,
+                child: false,
+                keep: false,
+                label: "Temporary",
+                row: { isTemporary: true, status: "active", title: "Temporary", userId: OWNER, userTurnCount: 4 },
+            },
+            {
+                archived: false,
+                child: false,
+                keep: false,
+                label: "Foreign",
+                row: { status: "active", title: "Foreign", userId: OTHER, userTurnCount: 4 },
+            },
+            {
+                archived: false,
+                child: false,
+                keep: false,
+                label: "Below",
+                row: { status: "active", title: "Below", userId: OWNER, userTurnCount: 3 },
+            },
+            {
+                archived: false,
+                child: false,
+                keep: false,
+                label: "NoTurns",
+                row: { status: "active", title: "No turns", userId: OWNER },
+            },
+            {
+                archived: false,
+                child: false,
+                keep: true,
+                label: "Untitled",
+                row: { status: "active", userId: OWNER, userTurnCount: 4 },
+            },
+        ] satisfies { archived: boolean; child: boolean; keep: boolean; label: string; row: ThreadSeed }[];
+
+        const specs = await run(async (ctx) => {
+            const created: Spec[] = [];
+
+            for (let index = 0; index < ROWS; index += 1) {
+                const variant = variants[index % variants.length];
+
+                if (variant === undefined) {
+                    continue;
+                }
+
+                const id = (await ctx.db.insert("threads", variant.row)) as string;
+
+                created.push({
+                    archived: variant.archived,
+                    id,
+                    isChildRun: variant.child,
+                    keep: variant.keep,
+                    title: variant.row.title ?? null,
+                });
+            }
+
+            return created;
+        });
+
+        const eligible = specs.find((spec) => spec.keep);
+        const staled = specs.find((spec) => !spec.keep);
+
+        expect(eligible).toBeDefined();
+        expect(staled).toBeDefined();
+
+        if (!eligible || !staled) {
+            return;
+        }
+
+        const input = [
+            ...specs
+                .map((spec) => spec.id)
+                .toReversed()
+                .filter((_id, index) => index % 2 === 0),
+            ...specs.map((spec) => spec.id).filter((_id, index) => index % 2 === 1),
+            eligible.id,
+            staled.id,
+            "missing-thread",
+        ];
+
+        expect(input).toHaveLength(ROWS + 3);
+
+        const rows: { archived: boolean; isChildRun: boolean; threadId: string; title: string | null }[] = await run(
+            async (ctx) => await ctx.runQuery(visibleThreadsForSearch, { threadIds: input, userId: OWNER }),
+        );
+        const byId = new Map(specs.map((spec) => [spec.id, spec] as const));
+        const expected = input.flatMap((threadId) => {
+            const spec = byId.get(threadId);
+
+            return spec?.keep ? [{ archived: spec.archived, isChildRun: spec.isChildRun, threadId, title: spec.title }] : [];
+        });
+
+        expect(rows).toStrictEqual(expected);
+        // Both a child-run and an archived row are in the result, and every ineligible variant was dropped.
+        expect(rows.some((row) => row.isChildRun)).toBe(true);
+        expect(rows.some((row) => row.archived)).toBe(true);
+        expect(rows.some((row) => row.title === null)).toBe(true);
+    });
+
+    it("reads 30 vectors and 30 threads in two statements, and no empty input in any", async () => {
+        const { threadIds, vectorIds } = await run(async (ctx) => {
+            const seededThreadIds: string[] = [];
+            const seededVectorIds: string[] = [];
+
+            for (let index = 0; index < ROWS; index += 1) {
+                const threadId = await ctx.db.insert("threads", { status: "active", title: `Row ${String(index)}`, userId: OWNER, userTurnCount: 4 });
+
+                seededThreadIds.push(threadId);
+                seededVectorIds.push(
+                    await ctx.db.insert("embeddings_1024", {
+                        model: "bge-m3",
+                        table: "threadTitle",
+                        threadId,
+                        userId: OWNER,
+                        vector: VECTOR,
+                    }),
+                );
+            }
+
+            return { threadIds: seededThreadIds, vectorIds: seededVectorIds };
+        });
+
+        const { cost, result } = await measureDb(async () => {
+            const owners = await run(async (ctx) => await ctx.runQuery(threadIdsForVectors, { vectorIds }));
+            const threads = await run(async (ctx) => await ctx.runQuery(visibleThreadsForSearch, { threadIds, userId: OWNER }));
+
+            return { owners, threads };
+        });
+
+        expect(cost.statements, JSON.stringify(cost.byTable)).toBe(2);
+        expect(cost.byTable).toMatchObject({ embeddings_1024: 1, threads: 1 });
+        expect(result.owners).toHaveLength(ROWS);
+        expect(result.owners.every((owner: { threadId: string | null }) => owner.threadId !== null)).toBe(true);
+        expect(result.threads).toHaveLength(ROWS);
+
+        const { cost: emptyCost } = await measureDb(async () => {
+            await run(async (ctx) => await ctx.runQuery(threadIdsForVectors, { vectorIds: [] }));
+            await run(async (ctx) => await ctx.runQuery(visibleThreadsForSearch, { threadIds: [], userId: OWNER }));
+        });
+
+        expect(emptyCost.statements, JSON.stringify(emptyCost.byTable)).toBe(0);
     });
 });

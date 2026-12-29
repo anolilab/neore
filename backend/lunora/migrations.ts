@@ -904,3 +904,15 @@ export const addStopToTurnEndChunks = defineMigration({
     // `undefined` leaves every row untouched (`MigrationTransform`).
     up: () => undefined,
 });
+
+/**
+ * A coding-agent session gained an optional `limitContinue`: the owner's wish that its chat continues when the usage limit resets
+ * (`acp/usage-limit-continue.ts`). Nothing to fill: a row without it has no such wish. A no-op, so `lunora prepare` records the added
+ * optional key in the baseline.
+ */
+export const addSessionLimitContinue = defineMigration({
+    id: "add-acp-session-limit-continue",
+    table: "acpSessions",
+    // `undefined` leaves every row untouched (`MigrationTransform`).
+    up: () => undefined,
+});

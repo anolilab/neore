@@ -91,11 +91,46 @@ beside the new one. Long lines wrap, so both sides stay in line. In a narrow
 window Neore shows one column and keeps your choice. Selecting text takes the
 side you start on. A comment stands under its line and says which side it is on.
 
+## More lines around a change
+
+Where a diff leaves lines out, a row offers them: twenty lines down from the
+change above, twenty up from the change below, or all of them. A gap of more
+than a thousand lines opens a thousand at a time. A short one opens whole.
+
+The lines are read from your host when you ask for them, at the version you are
+looking at, and are kept only while the file is open. They have their line
+numbers in front. They take no comment, since hosts do not document one outside
+the changes.
+
+Neore says so when it cannot show them: the file is binary, is not UTF-8 text,
+or is larger than 600 KB. When somebody pushed in the meantime, it offers to
+refresh the pull request first.
+
+## Comment on several lines
+
+Every line of a diff has a comment button. A comment can cover more than one
+line:
+
+- **With a mouse**, press a comment button, drag to the last line and let go.
+- **With the keyboard**, hold Shift on a comment button and press the up or
+  down arrow, then press Enter. Escape lets the lines go.
+- **By touch, or any other way**, open a comment on one line, press **Comment on
+  several lines** and then the comment button at the other end. While a comment
+  is open, Shift with a click does the same.
+
+A bar marks the lines while you choose and while the comment is there. All of
+them have to be in one block of the diff and in one file, the old or the new
+one: a removed line can only be followed by removed lines, an added line only
+by added or unchanged ones. Neore says so when a line cannot be added. On a phone the app shows such a comment at its
+last line.
+
 ## What differs between hosts
 
 | | GitHub | GitLab | Azure DevOps |
 |---|---|---|---|
 | A review is posted | at once | at once, an approval right after | comment by comment, then your vote |
+| Comments on several lines | yes | yes | yes |
+| More lines around a change | yes | yes | yes |
 | Request changes | yes | needs GitLab 19.2 | votes "wait for author" |
 | Merge a stack | yes | no | no |
 | Files you marked viewed | on GitHub | in Neore | in Neore |

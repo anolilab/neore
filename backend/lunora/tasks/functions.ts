@@ -29,6 +29,7 @@ import { noteShardDue } from "../lib/shard-housekeeping";
 import type { SkillAccessSubject } from "../skills/access";
 import { canReadSkill } from "../skills/access";
 import { MAX_ENABLED_SKILLS } from "../skills/constants";
+import { readSkillsByIds } from "../skills/read-by-ids";
 import { deleteRowsOfTask } from "./gdpr";
 import { isAnnouncedTask } from "./delivery";
 import type { TaskRunDestination, TaskStatus } from "./logic";
@@ -766,7 +767,10 @@ export const listTaskSkillOptions = authQuery
             .query("userSkills")
             .withIndex("by_user_and_enabled", (q) => q.eq("userId", userId).eq("enabled", true))
             .take(MAX_ENABLED_SKILLS);
-        const skills = await Promise.all(enabled.map((row) => ctx.db.skills.findFirst({ where: { _id: row.skillId } })));
+        const skills = await readSkillsByIds(
+            ctx,
+            enabled.map((row) => row.skillId),
+        );
         const seen = new Set<string>();
 
         return skills.flatMap((skill) => {

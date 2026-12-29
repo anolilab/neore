@@ -13,6 +13,7 @@ const MAX_NAMES = 2;
 /** One summary line for a finished run of tool calls; the per-call cards sit behind it. */
 const ToolGroup: FC<{ children: ReactNode; group: ToolGroupSegment }> = ({ children, group }) => {
     const [open, setOpen] = useState(false);
+    // repo-rule-disable-next-line slice-splits-surrogate-pair -- an array of names, not text
     const shown = group.names.slice(0, MAX_NAMES);
     const more = group.names.slice(MAX_NAMES).reduce((sum, entry) => sum + entry.count, 0);
     const { t } = useLingui();

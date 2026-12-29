@@ -14,6 +14,10 @@ msgstr ""
 "Plural-Forms: \n"
 "X-Generator: @lingui/cli\n"
 
+#: src/features/develop/components/comment-range.tsx
+msgid "Comment on line {line}"
+msgstr "评论第 {line} 行"
+
 #: src/features/settings/components/chat/usage-settings.tsx
 msgid " · model: {modelFilter}"
 msgstr " · 模型：{modelFilter}"
@@ -462,6 +466,11 @@ msgstr "{0, plural, other {# 条消息}}"
 msgid "{0, plural, one {# model} other {# models}}"
 msgstr "{0, plural, other {# 个模型}}"
 
+#. placeholder {0}: said.count
+#: src/features/develop/components/more-context.tsx
+msgid "{0, plural, one {# more line is shown} other {# more lines are shown}}"
+msgstr "{0, plural, other {已多显示 # 行}}"
+
 #. placeholder {0}: preview.cut
 #: src/features/settings/components/personalization/memory-import-dialog.tsx
 msgid "{0, plural, one {# more line was past the limit.} other {# more lines were past the limit.}}"
@@ -618,6 +627,11 @@ msgstr "{0, plural, other {添加 # 个已关闭的服务器}}"
 msgid "{0, plural, one {Comparing # model} other {Comparing # models}}"
 msgstr "{0, plural, other {正在对比 # 个模型}}"
 
+#. placeholder {0}: series.requests
+#: src/features/usage/components/usage-summary.tsx
+msgid "{0, plural, one {in # request} other {in # requests}}"
+msgstr "{0, plural, other {共#次请求}}"
+
 #. placeholder {0}: kept.length
 #: src/features/settings/components/personalization/memory-import-dialog.tsx
 msgid "{0, plural, one {Save # memory} other {Save # memories}}"
@@ -644,6 +658,11 @@ msgstr "{0, plural, other {再显示 # 条结果}}"
 #: src/features/chat/thread/widgets/video-search-results.tsx
 msgid "{0, plural, one {Show # more video} other {Show # more videos}}"
 msgstr "{0, plural, other {再显示 # 个视频}}"
+
+#. placeholder {0}: series.requests
+#: src/features/usage/components/usage-summary.tsx
+msgid "{0, plural, one {tokens in # request} other {tokens in # requests}}"
+msgstr "{0, plural, other {共#次请求中的令牌}}"
 
 #. placeholder {0}: threadIds.length
 #: src/features/chat/thread-list/hooks/use-thread-handlers.tsx
@@ -1004,6 +1023,12 @@ msgstr "共 {3} 个：{0} 个已评分 · {1} 个出错 · {2} 个已跳过"
 msgid "{0} times"
 msgstr "{0} 次"
 
+#. placeholder {0}: formatDay(firstDay(rows) ?? today, locale)
+#. placeholder {1}: formatDay(today, locale)
+#: src/features/usage/components/usage-page.tsx
+msgid "{0} to {1}"
+msgstr "{0}至{1}"
+
 #. placeholder {0}: progress.needsReview
 #: src/features/tasks/components/goal-list.tsx
 msgid "{0} to review"
@@ -1064,6 +1089,11 @@ msgstr "{0}，{1} 位参与者。其参与者将作为技能一并包含。"
 #: src/features/settings/connectors/git-servers.tsx
 msgid "{0}, as {1}"
 msgstr "{0}，身份为 {1}"
+
+#. placeholder {0}: model.name
+#: src/features/usage/components/usage-models.tsx
+msgid "{0}: share of the total"
+msgstr "{0}：占总量的比例"
 
 #. placeholder {0}: formatTokenCount(usedTokens, i18n.locale)
 #. placeholder {1}: formatTokenCount(contextWindow, i18n.locale)
@@ -1145,8 +1175,12 @@ msgid "{agentName} is signed out on {computerName}. Open Neore on that computer 
 msgstr "{agentName} 已在 {computerName} 上退出登录。请在该电脑上打开 Neore，并在“设备”中登录。"
 
 #: src/features/chat/thread/usage-limit-offer.tsx
-msgid "{agentName} reached its usage limit. You can continue with another agent or a cloud model; that account is billed."
-msgstr "{agentName} 已达到使用上限。您可以改用其他代理或云端模型继续，费用计入相应账户。"
+msgid "{agentName} reached its usage limit. If you switch to another agent or a cloud model, that account is billed."
+msgstr "{agentName} 已达到使用上限。如果改用其他代理或云端模型，费用计入相应账户。"
+
+#: src/features/chat/thread/usage-limit-offer.tsx
+#~ msgid "{agentName} reached its usage limit. You can continue with another agent or a cloud model; that account is billed."
+#~ msgstr "{agentName} 已达到使用上限。您可以改用其他代理或云端模型继续，费用计入相应账户。"
 
 #: src/features/chat/host/host-composer.tsx
 msgid "{agentName} was not started: this project has agent settings that can run programs (hooks, MCP servers or plugins), and it is not trusted yet. Open Neore on the computer it runs on and trust the project under Coding agents, then send your message again."
@@ -1187,6 +1221,10 @@ msgstr "此聊天已附加 {attachedCount} 个来源"
 #: src/features/settings/components/chat/mcp/own-client-dialog.tsx
 msgid "{authorizationServerHost} does not register apps automatically. Register one there yourself, then enter its client ID here."
 msgstr "{authorizationServerHost} 不会自动注册应用。请自行在那里注册一个应用,然后在此输入它的客户端 ID。"
+
+#: src/features/develop/components/more-context.tsx
+msgid "{BIG_STEP} of {hidden} lines"
+msgstr "{hidden} 行中的 {BIG_STEP} 行"
 
 #: src/features/admin/components/user-sessions-dialog.tsx
 msgid "{browser} on {os}"
@@ -1343,6 +1381,10 @@ msgstr "{count, plural, other {另有 # 个项目保留：无法显示其名称�
 #: src/features/chat/thread/composer-references-button.tsx
 msgid "{count, plural, one {# of {maxReferenceImages} reference attached} other {# of {maxReferenceImages} references attached}}"
 msgstr "{count, plural, other {已附加 #/{maxReferenceImages} 张参考图}}"
+
+#: src/features/usage/components/usage-summary.tsx
+msgid "{count, plural, one {# request} other {# requests}}"
+msgstr "{count, plural, other {#次请求}}"
 
 #: src/features/chat/move/move-copy.ts
 msgid "{count, plural, one {# running command will stop.} other {# running commands will stop.}}"
@@ -1561,6 +1603,10 @@ msgstr "距上一条提示 {gap}"
 msgid "{handoff} credits"
 msgstr "{handoff} 积分"
 
+#: src/features/develop/components/more-context.tsx
+msgid "{hidden, plural, one {Show # more line} other {Show # more lines}}"
+msgstr "{hidden, plural, other {再显示 # 行}}"
+
 #: src/features/chat/thread-list/thread-participants.tsx
 msgid "{hidden} more"
 msgstr "另外 {hidden} 人"
@@ -1593,6 +1639,10 @@ msgstr "需要重新连接 {host} 才能打开{requestNoun}。分支已推送。
 msgid "{hostLabel} added these to its merge queue. They are not merged yet: the queue merges them once its checks pass."
 msgstr "{hostLabel}已将这些加入其合并队列。它们尚未合并：检查通过后由队列合并。"
 
+#: src/features/develop/components/more-context.tsx
+msgid "{hostLabel} could not be asked for more lines. Try again in a moment."
+msgstr "无法向 {hostLabel} 请求更多行。请稍后重试。"
+
 #: src/features/develop/components/guide-tab.tsx
 msgid "{hostLabel} could not be reached. Try again in a moment."
 msgstr "无法连接到 {hostLabel}。请稍后重试。"
@@ -1606,6 +1656,10 @@ msgstr "{hostLabel}无法合并这些：{0}"
 msgid "{hostLabel} could not merge these."
 msgstr "{hostLabel}无法合并这些。"
 
+#: src/features/develop/components/more-context.tsx
+msgid "{hostLabel} did not find this file, or does not show it to your account."
+msgstr "{hostLabel} 找不到此文件，或不向你的账户显示。"
+
 #. placeholder {0}: answer.refusal
 #: src/features/develop/components/pull-request-labels-action.tsx
 msgid "{hostLabel} did not take these: {names}. It says: {0}"
@@ -1614,6 +1668,10 @@ msgstr "{hostLabel} 未接受：{names}。它的说明：{0}"
 #: src/features/develop/components/pull-request-labels-action.tsx
 msgid "{hostLabel} did not take these: {names}. What you see now is what it has."
 msgstr "{hostLabel} 未接受：{names}。现在显示的是它实际保存的内容。"
+
+#: src/features/develop/components/more-context.tsx
+msgid "{hostLabel} does not let your account read this file."
+msgstr "{hostLabel} 不允许你的账户读取此文件。"
 
 #: src/features/develop/components/stack-merge.tsx
 msgid "{hostLabel} does not list this {requestNoun} in its stack, so it cannot be merged from here."
@@ -1635,9 +1693,17 @@ msgstr "{hostLabel} 不支持批量审查：提交时你的评论会逐条发布
 msgid "{hostLabel} has rules this {requestNoun} does not meet yet. You can still try: {hostLabel} will say what is missing."
 msgstr "{hostLabel} 设有此{requestNoun}尚未满足的规则。你仍可以尝试：{hostLabel} 会说明缺少什么。"
 
+#: src/features/develop/components/more-context.tsx
+msgid "{hostLabel} is limiting requests for this account. Try again in a few minutes."
+msgstr "{hostLabel} 正在限制此账户的请求。请几分钟后重试。"
+
 #: src/features/develop/components/stack-merge.tsx
 msgid "{hostLabel} is merging these in the background. They are not merged yet."
 msgstr "{hostLabel}正在后台合并这些。它们尚未合并。"
+
+#: src/features/develop/components/more-context.tsx
+msgid "{hostLabel} is not connected, so no more lines can be read."
+msgstr "{hostLabel} 未连接，因此无法读取更多行。"
 
 #: src/features/develop/components/guide-tab.tsx
 msgid "{hostLabel} is not connected."
@@ -1660,6 +1726,10 @@ msgstr "{hostLabel} 仅列出前 {0} 个匹配项。请缩小筛选范围以查�
 #: src/features/develop/components/stack-merge.tsx
 msgid "{hostLabel} no longer has the result of this merge. Check the {requestNoun} on {hostLabel}."
 msgstr "{hostLabel}已不再保留此次合并的结果。请在{hostLabel}上查看该{requestNoun}。"
+
+#: src/features/develop/components/more-context.tsx
+msgid "{hostLabel} no longer lists this file as changed."
+msgstr "{hostLabel} 不再将此文件列为已更改。"
 
 #: src/features/develop/components/pull-request-edit-action.tsx
 msgid "{hostLabel} now shortens this description, so your description cannot be saved here. The title can still be saved."
@@ -2156,6 +2226,10 @@ msgstr "{pages, plural, other {# 页}}"
 msgid "{percent} used"
 msgstr "已使用 {percent}"
 
+#: src/features/usage/components/usage-page.tsx
+msgid "{period} days"
+msgstr "{period}天"
+
 #: src/features/workflow/components/nodes/pool-select.tsx
 msgid "{pool} (one at a time)"
 msgstr "{pool}（一次一个）"
@@ -2358,6 +2432,14 @@ msgstr "{star, plural, other {# 星}}"
 #: src/features/chat/voice-mode/voice-mode-button.tsx
 msgid "{stateLabel} Stop hands-free voice mode"
 msgstr "{stateLabel} 停止免提语音模式"
+
+#: src/features/develop/components/more-context.tsx
+msgid "{count} lines down"
+msgstr "向下 {count} 行"
+
+#: src/features/develop/components/more-context.tsx
+msgid "{STEP} lines up"
+msgstr "向上 {STEP} 行"
 
 #: src/features/chat/header/thread-cost-breakdown.tsx
 msgid "{subAgents, plural, one {Includes the work of # sub-agent.} other {Includes the work of # sub-agents.}}"
@@ -3059,6 +3141,14 @@ msgstr "一个集合最多包含 25 个对话。"
 #: src/features/notifications/lib/notification-labels.ts
 msgid "A command on your computer needs you"
 msgstr "你电脑上的一个命令需要你操作"
+
+#: src/features/develop/components/comment-range.tsx
+msgid "A comment covers lines of one block of the diff, and cannot reach over what lies between two."
+msgstr "一条评论只能包含差异中同一个区块的行，不能跨越两个区块之间的内容。"
+
+#: src/features/develop/components/comment-range.tsx
+msgid "These lines cannot share a comment: a removed line can only be followed by removed lines, an added line only by added or unchanged ones."
+msgstr "这些行不能共用一条评论:删除的行之后只能是删除的行，新增的行之后只能是新增或未更改的行。"
 
 #: src/features/chat/header/commit-reasons.ts
 msgid "A commit has a message."
@@ -5061,6 +5151,10 @@ msgstr "全部"
 msgid "All ({0})"
 msgstr "全部（{0}）"
 
+#: src/features/develop/components/more-context.tsx
+msgid "All {hidden} lines"
+msgstr "全部 {hidden} 行"
+
 #: src/features/settings/components/chat/models-settings.tsx
 msgid "All {provider} models enabled"
 msgstr "已启用全部 {provider} 模型"
@@ -5455,6 +5549,7 @@ msgid "amoled"
 msgstr "amoled"
 
 #: src/features/canvas/canvas-panel.tsx
+#: src/features/usage/components/usage-chart.tsx
 msgid "Amount"
 msgstr "金额"
 
@@ -7946,6 +8041,10 @@ msgstr "预算提醒已创建"
 msgid "Budget alert deleted"
 msgstr "预算提醒已删除"
 
+#: src/features/usage/components/usage-page.tsx
+msgid "Budget alerts"
+msgstr "预算提醒"
+
 #: src/features/settings/components/chat/usage-settings.tsx
 #: src/features/settings/lib/settings-keywords.ts
 msgid "Budget Alerts"
@@ -8324,6 +8423,7 @@ msgstr "加拿大"
 #: src/features/chat/thread/generation-model-menu.tsx
 #: src/features/chat/thread/review-secrets-dialog.tsx
 #: src/features/chat/thread/sent-secret-card.tsx
+#: src/features/chat/thread/usage-limit-offer.tsx
 #: src/features/coding-agents/components/coding-agent-run-view.tsx
 #: src/features/coding-agents/components/setup-fix-dialog.tsx
 #: src/features/develop/components/comment-composer.tsx
@@ -8662,6 +8762,10 @@ msgstr "已提出修改建议"
 #: src/features/organization-security/components/sso-card.tsx
 msgid "Change the connection"
 msgstr "更改连接"
+
+#: src/features/develop/components/review-diff.tsx
+msgid "Change the lines"
+msgstr "更改行"
 
 #. placeholder {0}: pinned.text
 #: src/features/chat/goal/pinned-goal.tsx
@@ -10128,6 +10232,10 @@ msgstr "编程智能体"
 msgid "Coding agents — Claude Code and Codex in one window"
 msgstr "编程智能体 — Claude Code 和 Codex 在一个窗口中"
 
+#: src/features/usage/components/usage-page.tsx
+msgid "Coding agents on your own plan are not in these figures."
+msgstr "使用你自己套餐的编程智能体不计入这些数据。"
+
 #: src/features/devices/components/devices-settings.tsx
 msgid "Coding agents running on it stop within about a minute if its desktop app is up to date. If it is offline, they go on until it connects again."
 msgstr "如果该设备上的桌面应用是最新版本，在其上运行的编程代理会在大约一分钟内停止。如果设备处于离线状态，它们会继续运行，直到设备重新连接。"
@@ -10386,12 +10494,6 @@ msgstr "评论文件"
 msgid "Comment on file {0}"
 msgstr "评论文件 {0}"
 
-#. placeholder {0}: strandedComposer.line
-#. placeholder {0}: target.line
-#: src/features/develop/components/review-diff.tsx
-msgid "Comment on line {0}"
-msgstr "评论第 {0} 行"
-
 #: src/features/develop/components/files-tab.tsx
 msgid "Comment on line {line} of {path}"
 msgstr "对 {path} 第 {line} 行的评论"
@@ -10399,6 +10501,18 @@ msgstr "对 {path} 第 {line} 行的评论"
 #: src/features/chat/thread/host-diff-viewer.tsx
 msgid "Comment on lines {rangeLabel}"
 msgstr "评论第 {rangeLabel} 行"
+
+#: src/features/develop/components/comment-range.tsx
+msgid "Comment on lines {startLine} to {line}"
+msgstr "评论第 {startLine} 至 {line} 行"
+
+#: src/features/develop/components/files-tab.tsx
+msgid "Comment on lines {startLine} to {line} of {path}"
+msgstr "对 {path} 第 {startLine} 至 {line} 行的评论"
+
+#: src/features/develop/components/review-diff.tsx
+msgid "Comment on several lines"
+msgstr "评论多行"
 
 #. placeholder {0}: file.path
 #: src/features/chat/thread/host-changes.tsx
@@ -11483,6 +11597,10 @@ msgstr "在同一聊天中继续"
 msgid "Continue to sign-in"
 msgstr "继续登录"
 
+#: src/features/chat/thread/usage-limit-offer.tsx
+msgid "Continue when the limit resets"
+msgstr "限额重置后继续"
+
 #: src/features/chat/host/host-composer.tsx
 msgid "Continue where you left off."
 msgstr "从上次中断的地方继续。"
@@ -11929,6 +12047,7 @@ msgstr "圆角半径"
 #: src/features/evals/components/run-comparison.tsx
 #: src/features/evals/components/run-detail.tsx
 #: src/features/settings/components/chat/usage-settings.tsx
+#: src/features/usage/components/usage-page.tsx
 #: src/routes/admin/gateway/index.tsx
 msgid "Cost"
 msgstr "费用"
@@ -11949,6 +12068,10 @@ msgstr "按模型统计费用"
 #: src/features/evals/components/run-dialog.tsx
 msgid "Cost cap (USD)"
 msgstr "费用上限（美元）"
+
+#: src/features/usage/components/usage-chart.tsx
+msgid "Cost per day by maker, {count, plural, one {# day} other {# days}}"
+msgstr "按提供商统计的每日费用，{count, plural, other {#天}}"
 
 #. placeholder {0}: formatReportedCost(usage.cost, i18n.locale)
 #: src/features/chat/host/host-composer.tsx
@@ -12447,6 +12570,10 @@ msgstr "无法加载你保存的选择，因此在重新读取前“跳过”和
 msgid "Could not load your tasks and goals."
 msgstr "无法加载你的任务和目标。"
 
+#: src/features/usage/components/usage-page.tsx
+msgid "Could not load your usage."
+msgstr "无法加载你的用量。"
+
 #: src/features/chat/core/hooks/use-link-project.ts
 msgid "Could not look for a project with {shown}. The chat starts outside a project."
 msgstr "无法查找包含 {shown} 的项目。聊天将在项目之外开始。"
@@ -12804,6 +12931,10 @@ msgstr "无法拦下该消息。请停止回复，以免其被加入。"
 #: src/features/chat/core/utils/owner-run-refusal.ts
 msgid "Could not stop the reply. Please try again."
 msgstr "无法停止回复。请重试。"
+
+#: src/features/devices/components/device-load-warnings.tsx
+msgid "Could not stop the reply. Try again in a moment."
+msgstr "无法停止回复。请稍后再试。"
 
 #: src/features/chat/host/host-composer.tsx
 msgid "Could not stop the reply. Your message is queued; send it next when you are ready."
@@ -13677,6 +13808,7 @@ msgstr "日期和时间"
 
 #: src/features/admin/components/admin-provider-cache-row.tsx
 #: src/features/settings/components/chat/usage-settings.tsx
+#: src/features/usage/components/usage-chart.tsx
 msgid "Day"
 msgstr "日期"
 
@@ -21744,6 +21876,10 @@ msgstr "{0} 与其他{1}模型相比如何？"
 #~ msgid "How does smart routing work?"
 #~ msgstr "智能路由如何工作？"
 
+#: src/features/usage/components/usage-chart.tsx
+msgid "How each day splits between makers"
+msgstr "每天在各提供商之间的分布"
+
 #: src/features/marketing/coding-agents/coding-agents-page.tsx
 #: src/features/marketing/search-pages/compare-page.tsx
 #: src/features/marketing/use-cases/use-case-page.tsx
@@ -21944,6 +22080,10 @@ msgstr "如果它将审查保留为待处理状态，请先在那里提交或删
 #: src/features/devices/components/agent-sign-in.tsx
 msgid "If no link comes within about 30 seconds, the sign-in stops by itself."
 msgstr "如果约 30 秒内没有收到链接，登录会自动停止。"
+
+#: src/features/settings/components/chat/mcp-settings.tsx
+msgid "If the change was saved after all, tools you always allowed may ask again. Check Tool Permissions."
+msgstr "如果更改实际上已保存，你始终允许的工具可能会再次询问。请检查“工具权限”。"
 
 #: src/features/organization-security/components/access-limits-card.tsx
 msgid "If the list is wrong one day, an owner can still get in from anywhere for an hour with a two-factor code or a passkey. So you need one of them on your own account first."
@@ -24739,6 +24879,10 @@ msgstr "线性多步"
 msgid "lines {text}"
 msgstr "第 {text} 行"
 
+#: src/features/develop/components/more-context.tsx
+msgid "Lines from {from} on are not shown"
+msgstr "从第 {from} 行起未显示"
+
 #. placeholder {0}: file.path
 #: src/features/chat/thread/host-diff-viewer.tsx
 msgid "Lines of {0}"
@@ -25134,6 +25278,10 @@ msgstr "正在加载图片"
 #: src/features/settings/components/personalization/learned-procedures-settings.tsx
 msgid "Loading learned procedures…"
 msgstr "正在加载已学习的流程…"
+
+#: src/features/develop/components/more-context.tsx
+msgid "Loading lines…"
+msgstr "正在加载行…"
 
 #: src/features/settings/components/personalization/memory-settings.tsx
 msgid "Loading memories…"
@@ -27329,6 +27477,7 @@ msgstr "模型：OpenAI Whisper"
 #: src/features/settings/components/chat/models-settings.tsx
 #: src/features/settings/components/chat/native-providers-settings.tsx
 #: src/features/settings/lib/settings-navigation.ts
+#: src/features/usage/components/usage-models.tsx
 msgid "Models"
 msgstr "模型"
 
@@ -28454,6 +28603,10 @@ msgstr "新文件"
 msgid "New file, line {number}"
 msgstr "新文件，第 {number} 行"
 
+#: src/features/develop/components/comment-range.tsx
+msgid "New file, lines {startLine} to {line}"
+msgstr "新文件，第 {startLine} 至 {line} 行"
+
 #: src/components/model-picker/model-picker.tsx
 msgid "New first"
 msgstr "最新优先"
@@ -29327,6 +29480,10 @@ msgstr "未找到模型。"
 #: src/features/local-models/components/ollama-model-manager.tsx
 msgid "No models installed yet."
 msgstr "还没有安装模型。"
+
+#: src/features/develop/components/more-context.tsx
+msgid "No more lines can be shown: the file is not UTF-8 text."
+msgstr "无法显示更多行:该文件不是 UTF-8 文本。"
 
 #: src/features/admin/components/admin-dashboard-stats.tsx
 #: src/features/admin/components/feedback-admin-page.tsx
@@ -30246,6 +30403,10 @@ msgstr "没有任何对话被归档，请重试。"
 msgid "Nothing was posted. Try again in a moment."
 msgstr "未发布任何内容。请稍后重试。"
 
+#: src/features/usage/components/usage-page.tsx
+msgid "Nothing yet"
+msgstr "暂无数据"
+
 #: src/features/marketing/search-pages/switch-questions.ts
 msgid "Nothing. The import is in the free plan, which has 20 messages a day. Pro has 1,000 and every model, for $20 a month."
 msgstr "不收费。导入包含在免费方案中，每天有 20 条消息。Pro 每月 $20，有 1,000 条消息和全部模型。"
@@ -30307,6 +30468,10 @@ msgstr "刚刚"
 #: src/features/marketing/landing-chat/when-control.tsx
 msgid "Now"
 msgstr "现在"
+
+#: src/features/develop/components/review-diff.tsx
+msgid "Now press the comment button of the line at the other end."
+msgstr "现在按另一端那一行的评论按钮。"
 
 #. placeholder {0}: memory.successor
 #: src/features/settings/components/personalization/retired-memories.tsx
@@ -30493,6 +30658,10 @@ msgstr "旧聊天"
 #: src/features/develop/components/review-diff.tsx
 msgid "Old file, line {number}"
 msgstr "旧文件，第 {number} 行"
+
+#: src/features/develop/components/comment-range.tsx
+msgid "Old file, lines {startLine} to {line}"
+msgstr "旧文件，第 {startLine} 至 {line} 行"
 
 #: src/lib/model-descriptions.ts
 msgid "Old generation cinematic model with higher consistency"
@@ -32041,6 +32210,7 @@ msgstr "原始系统提示词"
 #: src/features/admin/components/feedback-admin-page.tsx
 #: src/features/feedback/components/send-feedback-dialog.tsx
 #: src/features/settings/components/chat/models-settings.tsx
+#: src/features/usage/components/usage-page.tsx
 msgid "Other"
 msgstr "其他"
 
@@ -32063,6 +32233,10 @@ msgstr "此仓库中已暂存了其他文件。"
 #: src/features/marketing/components/model-detail-page.tsx
 msgid "Other image models"
 msgstr "其他图像模型"
+
+#: src/features/usage/components/usage-models.tsx
+msgid "Other models"
+msgstr "其他模型"
 
 #: src/features/settings/components/chat/favorite-models-settings.tsx
 msgid "Other models with a nickname"
@@ -32808,6 +32982,7 @@ msgid "Performance Reviewer"
 msgstr "性能审查员"
 
 #: src/features/settings/components/chat/usage-settings.tsx
+#: src/features/usage/components/usage-page.tsx
 #: src/routes/admin/gateway/index.tsx
 msgid "Period"
 msgstr "期间"
@@ -38478,6 +38653,10 @@ msgstr "查看新功能 →"
 msgid "See which skills your AI tools keep on a computer, and take the ones you want into your account. The computer asks you before it tells or sends anything, and nothing on it is changed."
 msgstr "查看你的 AI 工具在电脑上保存了哪些技能，并把想要的导入你的账户。电脑在告知或发送任何内容之前都会先询问你，并且不会更改电脑上的任何内容。"
 
+#: src/features/settings/components/chat/usage-settings.tsx
+msgid "See your usage over time"
+msgstr "查看你的用量变化"
+
 #: src/features/chat/thread/composer-image-settings.tsx
 #: src/features/workflow/components/nodes/advanced-controls-node.tsx
 msgid "Seed"
@@ -39360,6 +39539,7 @@ msgid "share"
 msgstr "共享"
 
 #: src/features/pages/components/page-view.tsx
+#: src/features/usage/components/usage-chart.tsx
 msgid "Share"
 msgstr "分享"
 
@@ -39764,6 +39944,10 @@ msgstr "显示提示词"
 msgid "Show the secret"
 msgstr "显示密钥"
 
+#: src/features/usage/components/usage-chart.tsx
+msgid "Show the split as"
+msgstr "拆分显示为"
+
 #: src/features/tasks/components/goal-list.tsx
 msgid "Show this goal's tasks"
 msgstr "显示此目标的任务"
@@ -39987,6 +40171,10 @@ msgstr "请重新登录托管服务以保持内容最新。"
 #: src/routes/auth/extension.tsx
 msgid "Sign in to the Neore desktop app"
 msgstr "登录 Neore 桌面应用"
+
+#: src/features/settings/components/chat/mcp-settings.tsx
+msgid "Sign in to the server first."
+msgstr "请先登录该服务器。"
 
 #: src/components/model-picker/model-picker.tsx
 msgid "Sign in to unlock all models"
@@ -40834,6 +41022,10 @@ msgstr "部分评论未读取"
 #: ../../packages/chat-ui/src/chat/message-content.tsx
 msgid "Some images from this run could not be saved."
 msgstr "此次运行中的部分图像无法保存。"
+
+#: src/features/develop/components/more-context.tsx
+msgid "Some lines between {from} and {to} are not shown"
+msgstr "第 {from} 行到第 {to} 行之间有些行未显示"
 
 #: src/features/chat/thread/composer.tsx
 msgid "some settings are changed"
@@ -42730,6 +42922,10 @@ msgstr "切换模型"
 msgid "Switch Model"
 msgstr "切换模型"
 
+#: src/features/settings/components/chat/mcp-settings.tsx
+msgid "Switch the server on first."
+msgstr "请先开启该服务器。"
+
 #: src/components/language-toggle.tsx
 msgid "Switch to {label}"
 msgstr "切换到 {label}"
@@ -43625,6 +43821,7 @@ msgid "That did not work with this email address. If you already have an account
 msgstr "使用此邮箱地址未能完成。如果你已有账号，请登录或重置密码。"
 
 #: src/features/chat/guest-links/guest-link-panel.tsx
+#: src/features/chat/thread/usage-limit-offer.tsx
 msgid "That did not work. Please try again."
 msgstr "操作未成功。请重试。"
 
@@ -43756,6 +43953,10 @@ msgstr "无法读取该项目的仓库，因此任务将不带仓库打开。"
 #: src/features/chat/thread/composer-prompt-search.tsx
 msgid "That prompt is no longer available. Pick another."
 msgstr "该提示词已不可用，请选择其他提示词。"
+
+#: src/features/devices/components/device-load-warnings.tsx
+msgid "That reply had already ended, so nothing was stopped."
+msgstr "该回复已经结束，因此没有停止任何内容。"
 
 #: src/features/develop/components/watched-repositories.tsx
 msgid "That repository is on a server you have not connected. Connect it in the settings first."
@@ -44710,6 +44911,10 @@ msgstr "该扩展将能够以 {0} 的身份读取和发送聊天。你可以随�
 msgid "The fields a run is started with"
 msgstr "启动运行时使用的字段"
 
+#: src/features/develop/components/more-context.tsx
+msgid "The file {hostLabel} has does not match this diff, so no more of it is shown."
+msgstr "{hostLabel} 上的文件与此差异不一致，因此不再显示更多内容。"
+
 #: src/features/projects/components/rule-file-proposal-review-dialog.tsx
 msgid "The file changed since this was suggested, so it can no longer be applied."
 msgstr "提出建议后文件已发生变化，无法再应用。"
@@ -44721,6 +44926,10 @@ msgstr "提出建议后文件已发生变化。请让对方重新提出。"
 #: src/features/auth/components/organization/organization-policy-document-dialog.tsx
 msgid "The file could not be read."
 msgstr "无法读取文件。"
+
+#: src/features/develop/components/more-context.tsx
+msgid "The file ends here."
+msgstr "文件到此结束。"
 
 #. placeholder {0}: MAX_BUNDLE_BYTES / 1024
 #: src/features/skills/components/bundle-import-dialog.tsx
@@ -44746,6 +44955,10 @@ msgstr "文件仍在附件中，会随你的消息一起发送。"
 #: src/features/auth/components/organization/organization-policy-document-dialog.tsx
 msgid "The file is too large for a policy."
 msgstr "文件过大，不能作为策略。"
+
+#: src/features/develop/components/more-context.tsx
+msgid "The file is too large to show more of it here."
+msgstr "文件太大，无法在此显示更多内容。"
 
 #: src/features/evals/components/import-cases-dialog.tsx
 msgid "The file was not imported:"
@@ -45650,6 +45863,7 @@ msgid "The reply is still running. Try again when it finishes."
 msgstr "回复仍在运行。请在其完成后重试。"
 
 #: src/features/chat/host/host-composer.tsx
+#: src/features/devices/components/device-load-warnings.tsx
 msgid "The reply stopped, but the stop did not reach the computer, so the agent may still be running. Send next once it has stopped."
 msgstr "回复已停止，但停止指令未能到达电脑，代理可能仍在运行。它停止后，请点击“发送下一条”。"
 
@@ -46016,7 +46230,7 @@ msgstr "裁剪后的视频超过 {0} MB。请选择更短的范围。"
 
 #: src/features/chat/host/host-composer.tsx
 msgid "The turn could not take your message, so it runs next as a message."
-msgstr ""
+msgstr "该轮对话无法接收你的消息，因此它将作为单独的消息接着运行。"
 
 #: src/features/chat/lock/thread-lock-dialog.tsx
 msgid "The two passcodes do not match."
@@ -46191,6 +46405,10 @@ msgstr "还有更多内容无法在此列表中显示。停止共享其中一些
 msgid "There is no finished reply to fork from yet."
 msgstr "目前还没有已完成的回复可供复刻。"
 
+#: src/features/develop/components/more-context.tsx
+msgid "There is no more to show: this is not a file with text."
+msgstr "没有更多可显示的内容:这不是文本文件。"
+
 #: src/features/auth/lib/error-messages.ts
 msgid "There is no OpenID configuration at this issuer address."
 msgstr "此签发者地址没有 OpenID 配置。"
@@ -46292,12 +46510,12 @@ msgid "These take the place of your earlier review: what came after it leaves th
 msgstr "这些评论将取代你之前的审查：之后的内容会从聊天中移除。智能体仍会记得这些内容。"
 
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
-#~ msgid "These tools run without asking until the time shown. Revoke one to be asked again from your next message."
-#~ msgstr "这些工具在所示时间之前无需询问即可运行。撤销其中一个后，从你的下一条消息起会再次询问。"
+msgid "These tools run without asking until the time shown. Revoke one to be asked again from your next message."
+msgstr "这些工具在所示时间之前无需询问即可运行。撤销其中一个后，从你的下一条消息起会再次询问。"
 
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
-msgid "These tools run without asking until the time shown. Revoke one to be asked again from your next message. This also ends its allow on other servers of the same name."
-msgstr "这些工具在所示时间之前无需询问即可运行。撤销其中一个后，从你的下一条消息起会再次询问。这也会结束该工具在其他同名服务器上的允许。"
+msgid "These tools run without asking until the time shown. Revoke one to be asked again from your next message. This also ends its time-limited allow on other servers of the same name."
+msgstr "这些工具在所示时间之前无需询问即可运行。撤销其中一个后，从你的下一条消息起会再次询问。这也会结束该工具在其他同名服务器上的限时允许。"
 
 #: src/features/chat/thread-list/thread-list-drop-zone.tsx
 msgid "They are attached; nothing is sent until you send it."
@@ -46537,6 +46755,10 @@ msgstr "此建议已无法接受。"
 msgid "This cannot be added to this chat."
 msgstr "无法将此内容添加到此聊天。"
 
+#: src/features/develop/components/more-context.tsx
+msgid "This change has been updated since, so no more lines of this version can be shown."
+msgstr "此更改之后已更新，因此无法显示此版本的更多行。"
+
 #: src/features/develop/components/guide-tab.tsx
 msgid "This change is too large to write a guide for."
 msgstr "此变更过大，无法为其撰写指南。"
@@ -46765,6 +46987,46 @@ msgstr "未找到此聊天。"
 #: src/features/chat/handoff/handoff-copy.ts
 msgid "This chat went on with another agent before its files were fetched."
 msgstr "在获取文件之前，此聊天已由另一个代理继续。"
+
+#: src/features/chat/thread/usage-limit-offer.tsx
+msgid "This chat will continue by itself at {continueTime}."
+msgstr "此对话将于 {continueTime} 自动继续。"
+
+#: src/features/chat/thread/usage-limit-offer.tsx
+msgid "This chat will not continue by itself while it is archived."
+msgstr "对话归档期间不会自动继续。"
+
+#: src/features/chat/thread/usage-limit-offer.tsx
+msgid "This chat will not continue by itself while it is locked."
+msgstr "对话锁定期间不会自动继续。"
+
+#: src/features/chat/thread/usage-limit-offer.tsx
+msgid "This chat will not continue by itself: it was paused."
+msgstr "此对话不会自动继续：当时已暂停。"
+
+#: src/features/chat/thread/usage-limit-offer.tsx
+msgid "This chat will not continue by itself: the agent was already working."
+msgstr "此对话不会自动继续：智能体已在工作中。"
+
+#: src/features/chat/thread/usage-limit-offer.tsx
+msgid "This chat will not continue by itself: the agent's session has ended."
+msgstr "此对话不会自动继续：智能体的会话已结束。"
+
+#: src/features/chat/thread/usage-limit-offer.tsx
+msgid "This chat will not continue by itself: the chat was archived."
+msgstr "此对话不会自动继续：对话已归档。"
+
+#: src/features/chat/thread/usage-limit-offer.tsx
+msgid "This chat will not continue by itself: the chat was locked."
+msgstr "此对话不会自动继续：对话已锁定。"
+
+#: src/features/chat/thread/usage-limit-offer.tsx
+msgid "This chat will not continue by itself: the computer was not reachable."
+msgstr "此对话不会自动继续：无法连接到计算机。"
+
+#: src/features/chat/thread/usage-limit-offer.tsx
+msgid "This chat will not continue by itself."
+msgstr "此对话不会自动继续。"
 
 #: src/features/chat/host/host-worktree.tsx
 msgid "This chat works in its own worktree"
@@ -47441,9 +47703,18 @@ msgstr "此消息超过 {limit} 个字符的上限。请缩短它，或将其作
 msgid "This message is over the limit of {limit} characters. Shorten it."
 msgstr "此消息超过 {limit} 个字符的上限。请缩短它。"
 
+#: src/features/chat/core/context/chat-context.tsx
+#: src/features/chat/thread/composer-prompt-queue.tsx
+msgid "This message is still being sent. Wait a moment, then try again."
+msgstr "这条消息仍在发送中。请稍等片刻再试。"
+
 #: src/features/chat/thread/copy-prompt-link-action.tsx
 msgid "This message is too long to copy as a prompt link."
 msgstr "此消息过长，无法复制为提示词链接。"
+
+#: src/features/chat/core/context/chat-context.tsx
+msgid "This message was already sent once and has changed since. Check the chat for it, then send it again as a new message."
+msgstr "这条消息已发送过一次，之后又有改动。请先查看聊天记录，再作为新消息重新发送。"
 
 #: src/features/chat/host/host-send-errors.ts
 msgid "This message went to an earlier session of the agent, so the chat cannot go on from it. Send it as a new message."
@@ -48272,8 +48543,13 @@ msgstr "令牌。请立即复制：它只显示一次。"
 #: src/features/settings/components/chat/usage-project-breakdown.tsx
 #: src/features/settings/components/chat/usage-settings.tsx
 #: src/features/settings/components/chat/usage-skill-breakdown.tsx
+#: src/features/usage/components/usage-page.tsx
 msgid "Tokens"
 msgstr "Token"
+
+#: src/features/usage/components/usage-chart.tsx
+msgid "Tokens per day by maker, {count, plural, one {# day} other {# days}}"
+msgstr "按提供商统计的每日令牌，{count, plural, other {#天}}"
 
 #: src/features/settings/components/chat/custom-providers-settings.tsx
 msgid "Tokens used on your own endpoint are not charged as credits. Daily message limits still apply."
@@ -48574,6 +48850,7 @@ msgid "Toronto"
 msgstr "多伦多"
 
 #: src/features/chat/header/thread-cost-breakdown.tsx
+#: src/features/usage/components/usage-chart.tsx
 msgid "Total"
 msgstr "总计"
 
@@ -48886,6 +49163,7 @@ msgstr "尝试调整搜索词。"
 #: src/features/sharing-history/components/history-list.tsx
 #: src/features/tasks/components/draft-task-dialog.tsx
 #: src/features/tasks/components/task-form-dialog.tsx
+#: src/features/usage/components/usage-page.tsx
 #: src/features/vault/components/site-logins.tsx
 #: src/features/workflow/components/run/run-page.tsx
 msgid "Try again"
@@ -50058,6 +50336,7 @@ msgstr "美国"
 #: src/features/marketing/components/developers-page.tsx
 #: src/features/projects/components/project-usage-summary.tsx
 #: src/features/settings/lib/settings-navigation.ts
+#: src/features/usage/components/usage-page.tsx
 msgid "Usage"
 msgstr "用量"
 
@@ -50217,6 +50496,10 @@ msgstr "使用身份验证器应用"
 #: src/features/develop/components/pull-request-edit-action.tsx
 msgid "Use the latest text"
 msgstr "使用最新文本"
+
+#: src/features/usage/components/usage-chart.tsx
+msgid "Use the left and right arrow keys to move between days."
+msgstr "用左右方向键在各天之间移动。"
 
 #: src/features/auth/components/team/team-settings-dialog.tsx
 msgid "Use the organization's allowed models"
@@ -52692,7 +52975,7 @@ msgstr "你（另一个标签页）"
 
 #: src/features/chat/thread/host-steer-divider.tsx
 msgid "You added to the turn"
-msgstr ""
+msgstr "你已向该轮对话添加内容"
 
 #: src/features/settings/components/chat/trigger-settings.tsx
 msgid "You are a helpful assistant that summarizes emails..."
@@ -53136,6 +53419,10 @@ msgstr "你的 {hostLabel} 账户中没有此连接可见且含有议题的仓�
 msgid "Your {hostLabel} account has no repository with issues that this connection can see. A public one works too: type it above as owner/name."
 msgstr "你的 {hostLabel} 账号中没有此连接可见的含 Issue 的仓库。公开仓库也可以：请在上方以 owner/name 的形式输入。"
 
+#: src/features/develop/components/more-context.tsx
+msgid "Your {hostLabel} sign-in has expired, so no more lines can be read."
+msgstr "你在 {hostLabel} 的登录已过期，因此无法读取更多行。"
+
 #: src/features/develop/components/guide-tab.tsx
 msgid "Your {hostLabel} sign-in has expired. Connect it again."
 msgstr "你的 {hostLabel} 登录已过期。请重新连接。"
@@ -53577,11 +53864,11 @@ msgstr "你的消息正在等待此对话的所有者。在对方发送之前不
 
 #: src/features/chat/host/host-composer.tsx
 msgid "Your message was added to the turn."
-msgstr ""
+msgstr "你的消息已添加到该轮对话。"
 
 #: src/features/chat/host/host-composer.tsx
 msgid "Your message was not added to the turn."
-msgstr ""
+msgstr "你的消息未能添加到该轮对话。"
 
 #: src/features/chat/thread/message-author.tsx
 msgid "Your message:"
@@ -53947,6 +54234,14 @@ msgstr "你在 {path} 第 {line} 行的未保存评论写于较早的修订 ({co
 msgid "Your unsaved comment on line {strandedLine} was written on an earlier revision ({strandedCommit}); this diff no longer shows that line"
 msgstr "你在第 {strandedLine} 行的未保存评论写于较早的修订 ({strandedCommit});此差异不再显示该行"
 
+#: src/features/develop/components/files-tab.tsx
+msgid "Your unsaved comment on lines {startLine} to {line} of {path} was written on an earlier revision ({commit}); this change shows no diff for that file now"
+msgstr "你在 {path} 第 {startLine} 至 {line} 行的未保存评论写于较早的修订 ({commit});此更改不再显示该文件的差异"
+
+#: src/features/develop/components/review-diff.tsx
+msgid "Your unsaved comment on lines {strandedStart} to {strandedLine} was written on an earlier revision ({strandedCommit}); this diff no longer shows those lines"
+msgstr "你在第 {strandedStart} 至 {strandedLine} 行的未保存评论写于较早的修订 ({strandedCommit});此差异不再显示这些行"
+
 #: src/features/pages/components/page-kept-draft.tsx
 msgid "Your unsaved version"
 msgstr "你未保存的版本"
@@ -53954,6 +54249,10 @@ msgstr "你未保存的版本"
 #: src/features/auth/components/auth/signed-out.tsx
 msgid "Your unsent drafts are gone from this browser. Your chats are safe in your account."
 msgstr "未发送的草稿已从此浏览器中清除。你的聊天安全保存在账户中。"
+
+#: src/features/usage/components/usage-page.tsx
+msgid "Your usage shows here after your first reply in this period."
+msgstr "在这段时间内的首次回复之后，你的用量会显示在这里。"
 
 #: src/features/workflow/components/run/run-step.tsx
 msgid "Your version of the result"
@@ -54091,11 +54390,3 @@ msgstr "苏黎世"
 #: src/features/evals/components/run-comparison.tsx
 msgid "Δ points"
 msgstr "Δ 分数"
-
-#: src/features/chat/core/context/chat-context.tsx
-msgid "This message was already sent once and has changed since. Check the chat for it, then send it again as a new message."
-msgstr "这条消息已发送过一次，之后又有改动。请先查看聊天记录，再作为新消息重新发送。"
-
-#: src/features/chat/core/context/chat-context.tsx
-msgid "This message is still being sent. Wait a moment, then try again."
-msgstr "这条消息仍在发送中。请稍等片刻再试。"

@@ -155,6 +155,7 @@ describe("plugin update: early removal", () => {
     });
 
     afterEach(() => {
+        vi.useRealTimers();
         session.plan = "premium";
         harness.close();
     });
@@ -632,8 +633,9 @@ describe("plugin update: early removal", () => {
 
         const restore = procedureAt("plugins_update_apply", "restoreSetAside") as { handler: (...args: unknown[]) => Promise<unknown> };
 
+        vi.useFakeTimers({ now: 1_800_000_000_000, toFake: ["Date"] });
         await run(async (context) => await restore.handler(context, { generation: install.generation, installId: install._id }));
-        expect(((await installRow()) as { updatedAt: number }).updatedAt).toBeGreaterThan(1);
+        expect(((await installRow()) as { updatedAt: number }).updatedAt).toBe(1_800_000_000_000);
     });
 
     it("detaching a set-aside skill clears the mark and gives its old slug back when free, else keeps the moved one", async () => {

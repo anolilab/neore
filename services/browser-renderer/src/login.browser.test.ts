@@ -2067,7 +2067,7 @@ describe(signIn, () => {
         await page.evaluate(() => {
             document.defaultView?.history.go(-2);
         });
-        await expect(page.waitForEvent("framenavigated", { timeout: 1000 })).rejects.toThrow();
+        await expect(page.waitForEvent("framenavigated", { timeout: 1000 })).rejects.toMatchObject({ name: "TimeoutError" });
 
         expect(await page.content()).not.toContain(SAVED_SECRET);
 

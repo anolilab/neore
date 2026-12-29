@@ -17,9 +17,8 @@ const pluginIds = async (): Promise<string[]> => {
     return (buildAuthOptions().plugins ?? []).map((plugin) => plugin.id);
 };
 
-// `vi.resetModules()` makes every test re-import `./auth` cold — the whole auth,
-// connector and plugin graph — which crosses the 5s default under full-suite load.
-describe("buildAuthOptions plugins", { timeout: 30_000 }, () => {
+// `vi.resetModules()` makes every test re-import `./auth` cold: the whole auth, connector and plugin graph (about a second in CI).
+describe("buildAuthOptions plugins", () => {
     beforeEach(() => {
         vi.resetModules();
         vi.unstubAllEnvs();
@@ -68,7 +67,7 @@ describe("buildAuthOptions bearer token", () => {
 
         expect(jwtPlugin?.options?.jwt?.issuer).toBe("https://api.example.test");
         expect(jwtPlugin?.options?.jwt?.audience).toBe("https://api.example.test");
-    }, 30_000);
+    });
 });
 
 describe("buildAuthOptions account deletion", () => {

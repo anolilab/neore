@@ -285,8 +285,15 @@ const evaluateAndNotify = async (env: AppEnv, db: D1Database, entry: UsageLogEnt
 
 /** Telemetry must never fail the caller, so an export error is dropped here. */
 const flushQuietly = async (telemetry: RequestTelemetry | undefined): Promise<void> => {
+    // Buffered metrics/spans are exported once by the owner of the root span
+    // (the request middleware or queue consumer) after it ends the root. While
+    // the root is still open, flushing here would split them into a second,
+    // racy export. Streamed replies record after the middleware ends the root,
+    // so they still flush here; absent or disabled telemetry is unchanged.
+    if (!telemetry || !telemetry.rootEnded) return;
+
     try {
-        await telemetry?.flush();
+        await telemetry.flush();
     } catch {
         // Non-critical
     }

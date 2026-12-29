@@ -1,4 +1,5 @@
 import { Trans, useLingui } from "@lingui/react/macro";
+import { cutText } from "@neore/ai/utils/cut-text";
 import { CheckIcon, CopyIcon } from "@phosphor-icons/react";
 import { Button } from "@ui/components/button";
 import { useState } from "react";
@@ -55,7 +56,7 @@ const ValueView = ({ heading: Heading, label, value }: { heading: "h2" | "h3"; l
             {media?.kind === "image" && <img alt={label} className="max-h-64 rounded-lg object-contain" src={media.url} />}
             {/* eslint-disable-next-line jsx-a11y/media-has-caption -- a generated clip has no captions */}
             {media?.kind === "video" && <video className="max-h-64 rounded-lg" controls src={media.url} />}
-            <pre className="surface-well max-h-96 overflow-auto rounded-lg p-3 text-xs whitespace-pre-wrap">{isWhole ? text : text.slice(0, SHOWN_CHARS)}</pre>
+            <pre className="surface-well max-h-96 overflow-auto rounded-lg p-3 text-xs whitespace-pre-wrap">{isWhole ? text : cutText(text, SHOWN_CHARS)}</pre>
             {!isWhole && text.length > SHOWN_CHARS && (
                 <Button
                     onClick={() => {

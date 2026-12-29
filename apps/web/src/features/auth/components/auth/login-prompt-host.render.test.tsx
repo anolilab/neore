@@ -2,7 +2,8 @@
  * Dismissing the sign-in prompt without signing in drops the held message, so
  * it is not sent by surprise on a later sign-in; a successful sign-in keeps it.
  */
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { openLoginPrompt, useLoginPromptStore } from "@/features/auth/stores/login-prompt-store";
@@ -66,17 +67,21 @@ describe("LoginPromptHost", () => {
     });
 
     it("drops the held message when dismissed without signing in", async () => {
+        const user = userEvent.setup();
+
         render(<LoginPromptHost />);
         act(() => {
             openLoginPrompt();
         });
-        fireEvent.click(await screen.findByRole("button", { name: "Close" }));
+        await user.click(await screen.findByRole("button", { name: "Close" }));
 
         expect(useLoginPromptStore.getState().isOpen).toBe(false);
         expect(sessionStorage.getItem("neore:pending-send")).toBeNull();
     });
 
     it("keeps the held message when it closes because an account signed in", async () => {
+        const user = userEvent.setup();
+
         const view = render(<LoginPromptHost />);
 
         act(() => {
@@ -86,7 +91,7 @@ describe("LoginPromptHost", () => {
         harness.user = { isAnonymous: false };
         // Re-render with the signed-in session, as the session hook would.
         view.rerender(<LoginPromptHost />);
-        fireEvent.click(screen.getByRole("button", { name: "Close" }));
+        await user.click(screen.getByRole("button", { name: "Close" }));
 
         expect(sessionStorage.getItem("neore:pending-send")).not.toBeNull();
     });

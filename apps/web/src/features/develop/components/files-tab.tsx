@@ -22,6 +22,8 @@ import { useDiffViewStore } from "../lib/diff-view-store";
 import { viewedStatesOf } from "../lib/review";
 import type { PullRequestAddress } from "../lib/use-develop";
 import { useDevelopUser, usePullRequestFiles } from "../lib/use-develop";
+import type { FileTextReader } from "../lib/use-file-text";
+import { useFileText } from "../lib/use-file-text";
 import { useIsSideBySide } from "../lib/use-is-side-by-side";
 import { useReadToEnd } from "../lib/use-read-to-end";
 import { useReviewActions, useReviewDraft, useReviewThreads, useViewedFiles } from "../lib/use-review";
@@ -69,6 +71,7 @@ interface ReviewContext {
     collapsed: number;
     /** The commit a pending comment is edited against: the draft's own, which the host refuses to change once it holds comments. */
     draftCommitId: string;
+    fileText: FileTextReader;
     /** Hands keyboard focus to the files list itself, which outlasts any one file's row. */
     focusList: () => void;
     /** The pull request's current head, which can be ahead of `patchSha` while a push loads. */
@@ -222,6 +225,7 @@ export interface FileFocus {
 interface FileRowProps extends FileReview {
     context: ReviewContext;
     file: FileEntry;
+    filesPage: number;
     focus: FileFocus | null;
     showDiff: boolean;
 }
@@ -233,6 +237,7 @@ const sameItems = (left: ReadonlyArray<unknown>, right: ReadonlyArray<unknown>):
 const sameRowProps = (previous: FileRowProps, next: FileRowProps): boolean =>
     previous.context === next.context &&
     previous.file === next.file &&
+    previous.filesPage === next.filesPage &&
     previous.focus === next.focus &&
     previous.showDiff === next.showDiff &&
     previous.locked === next.locked &&
@@ -242,7 +247,7 @@ const sameRowProps = (previous: FileRowProps, next: FileRowProps): boolean =>
     sameItems(previous.threads, next.threads) &&
     sameItems(previous.draftComments, next.draftComments);
 
-const FileRowView = ({ context, file, focus, showDiff, ...review }: FileRowProps) => {
+const FileRowView = ({ context, file, filesPage, focus, showDiff, ...review }: FileRowProps) => {
     const { t } = useLingui();
     const wanted = focus !== null && (focus.path === file.path || focus.path === file.previousPath);
     const [open, setOpen] = useState(wanted);
@@ -433,6 +438,8 @@ const FileRowView = ({ context, file, focus, showDiff, ...review }: FileRowProps
                         capabilities={context.capabilities}
                         draftComments={review.draftComments}
                         draftCommitId={context.draftCommitId}
+                        filesPage={filesPage}
+                        fileText={context.fileText}
                         headSha={context.headSha}
                         hostLabel={context.hostLabel}
                         isSideBySide={context.isSideBySide}
@@ -544,6 +551,7 @@ const FilesTabContent = ({
 }) => {
     const { t } = useLingui();
     const messages = useReviewMessages(hostLabel);
+    const fileText = useFileText(address);
     const files = usePullRequestFiles(address, headSha, baseBranch, true, baseSha ?? "");
     const reviewable = isHostCapabilityAvailable(capabilities, "review.lineComments");
     const viewedEnabled = isHostCapabilityAvailable(capabilities, "review.viewedMarks");
@@ -583,6 +591,14 @@ const FilesTabContent = ({
     const ordered = useMemo(
         () => (groupByKind ? listed.toSorted((a, b) => FILE_KINDS.indexOf(fileKindOf(a.path)) - FILE_KINDS.indexOf(fileKindOf(b.path))) : listed),
         [groupByKind, listed],
+    );
+    // A file is asked for again by the page it was listed on.
+    const pageOf = useMemo(
+        () =>
+            new Map(
+                (files.data?.pages ?? NONE).flatMap((page) => (page.status === "ok" ? page.files.map((file) => [fileKeyOf(file), page.page] as const) : [])),
+            ),
+        [files.data],
     );
     const threadGroups = useMemo(() => groupByFile(listed, loadedThreads), [listed, loadedThreads]);
     const patchSha = files.loadedHeadSha;
@@ -627,6 +643,7 @@ const FilesTabContent = ({
             capabilities,
             collapsed,
             draftCommitId,
+            fileText,
             focusList,
             headSha,
             hostLabel,
@@ -648,6 +665,7 @@ const FilesTabContent = ({
         capabilities,
         collapsed,
         draftCommitId,
+        fileText,
         focusList,
         headSha,
         hostLabel,
@@ -705,13 +723,15 @@ const FilesTabContent = ({
     const apartSection =
         shownApart.length > 0 ? (
             <section aria-label={t`Unsaved comments on files this list shows no diff for`} className="space-y-2">
-                {shownApart.map(({ base, baseSha: openedBaseSha, line, path, sha }) => {
+                {shownApart.map(({ base, baseSha: openedBaseSha, line, path, sha, startLine }) => {
                     const commit = sha.slice(0, 7);
 
                     return (
                         <div key={path}>
                             <p className="text-muted-foreground font-mono text-xs">
-                                {t`Your unsaved comment on line ${line} of ${path} was written on an earlier revision (${commit}); this change shows no diff for that file now`}
+                                {startLine === null
+                                    ? t`Your unsaved comment on line ${line} of ${path} was written on an earlier revision (${commit}); this change shows no diff for that file now`
+                                    : t`Your unsaved comment on lines ${startLine} to ${line} of ${path} was written on an earlier revision (${commit}); this change shows no diff for that file now`}
                             </p>
                             <div className="surface-raised text-foreground mt-1 max-w-3xl rounded-xl p-3 text-sm">
                                 <NewCommentCard
@@ -724,7 +744,7 @@ const FilesTabContent = ({
                                     currentHead={headSha}
                                     draftCommitId={reviewCommitId}
                                     hostLabel={hostLabel}
-                                    label={t`Comment on line ${line} of ${path}`}
+                                    label={startLine === null ? t`Comment on line ${line} of ${path}` : t`Comment on lines ${startLine} to ${line} of ${path}`}
                                     onDismiss={() => listRoot.current?.focus()}
                                     path={path}
                                     stale={actionsHeld || deniedRead}
@@ -933,6 +953,7 @@ const FilesTabContent = ({
                                         context={context}
                                         draftComments={draftGroups.byFile.get(key) ?? NONE}
                                         file={file}
+                                        filesPage={pageOf.get(key) ?? 1}
                                         focus={focus ?? null}
                                         locked={draft.data?.submitting === true}
                                         onToggleViewed={onToggleViewed}

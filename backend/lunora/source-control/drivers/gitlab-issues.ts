@@ -159,7 +159,7 @@ export const gitlabIssueReader = (host: GitlabHost): IssueReader => {
 
     const filterQuery = async (request: HostRequest, filter: IssueFilter): Promise<Record<string, string>> => {
         const personOf = async (person: string): Promise<string> => (person === ISSUE_ME ? await host.readLogin(request) : person);
-        const text = filter.text?.trim().slice(0, ISSUE_TEXT_MAX_CHARS) ?? "";
+        const text = cutText(filter.text?.trim() ?? "", ISSUE_TEXT_MAX_CHARS);
 
         return {
             scope: "all",

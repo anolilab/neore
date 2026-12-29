@@ -4,6 +4,7 @@
  * setting says: the side panel by default, and the other place for Ctrl, Cmd or the middle button.
  */
 import { fireEvent, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { createElement } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -177,10 +178,12 @@ describe("where a sub-agent's chat opens", () => {
     });
 
     it("opens the main view by default on a narrow screen, where the side panel is not laid out beside the chat", async () => {
+        const user = userEvent.setup();
+
         harness.isDesktop = false;
         const { link } = renderRunningCard();
 
-        fireEvent.click(link);
+        await user.click(link);
 
         await vi.waitFor(() => {
             expect(harness.navigate).toHaveBeenCalledWith(MAIN_VIEW);
@@ -189,10 +192,12 @@ describe("where a sub-agent's chat opens", () => {
     });
 
     it("opens the main view on a click once the setting is the main view, and focuses the chat's pane first", async () => {
+        const user = userEvent.setup();
+
         harness.preferences = { splitViewEnabled: true, subAgentOpenPlace: "main" };
         const { link } = renderRunningCard();
 
-        fireEvent.click(link);
+        await user.click(link);
 
         await vi.waitFor(() => {
             expect(harness.navigate).toHaveBeenCalledWith(MAIN_VIEW);
@@ -257,10 +262,12 @@ describe("where a sub-agent's chat opens", () => {
     });
 
     it("opens the main view when the saved layout cannot be read, so the link still works", async () => {
+        const user = userEvent.setup();
+
         harness.openBeside.mockRejectedValueOnce(new Error("storage unavailable"));
         const { link } = renderRunningCard();
 
-        fireEvent.click(link);
+        await user.click(link);
 
         await vi.waitFor(() => {
             expect(harness.navigate).toHaveBeenCalledWith(MAIN_VIEW);
@@ -268,11 +275,13 @@ describe("where a sub-agent's chat opens", () => {
     });
 
     it("still opens the main view when showing the pane fails on the main view", async () => {
+        const user = userEvent.setup();
+
         harness.preferences = { splitViewEnabled: true, subAgentOpenPlace: "main" };
         harness.showInSplitView.mockRejectedValueOnce(new Error("storage unavailable"));
         const { link } = renderRunningCard();
 
-        fireEvent.click(link);
+        await user.click(link);
 
         await vi.waitFor(() => {
             expect(harness.navigate).toHaveBeenCalledWith(MAIN_VIEW);
@@ -280,18 +289,24 @@ describe("where a sub-agent's chat opens", () => {
     });
 
     it("does not navigate for an earlier click once a later click has opened a side pane", async () => {
+        const user = userEvent.setup();
+
         harness.preferences = { splitViewEnabled: true, subAgentOpenPlace: "main" };
         // The first click's pane settles a moment later, after the second click has been made.
+        let settle!: () => void;
+
         harness.showInSplitView.mockImplementationOnce(
             () =>
+                // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- the web package's TS lib has no Promise.withResolvers
                 new Promise<void>((resolve) => {
-                    setTimeout(resolve, 0);
+                    settle = resolve;
                 }),
         );
         const { link } = renderRunningCard();
 
-        fireEvent.click(link);
+        await user.click(link);
         fireEvent.click(link, { ctrlKey: true });
+        settle();
 
         await new Promise((resolve) => {
             setTimeout(resolve, 10);
@@ -301,6 +316,8 @@ describe("where a sub-agent's chat opens", () => {
     });
 
     it("opens the main view when the window narrows while its pane opens, so the address names the chat shown", async () => {
+        const user = userEvent.setup();
+
         harness.openBeside.mockImplementationOnce(async () => {
             harness.isDesktop = false;
 
@@ -308,7 +325,7 @@ describe("where a sub-agent's chat opens", () => {
         });
         const { link } = renderRunningCard();
 
-        fireEvent.click(link);
+        await user.click(link);
 
         await vi.waitFor(() => {
             expect(harness.navigate).toHaveBeenCalledWith(MAIN_VIEW);
@@ -316,6 +333,8 @@ describe("where a sub-agent's chat opens", () => {
     });
 
     it("opens the main view when the split view is turned off while its pane opens, so the chat stays visible", async () => {
+        const user = userEvent.setup();
+
         harness.openBeside.mockImplementationOnce(async () => {
             harness.preferences = { splitViewEnabled: false, subAgentOpenPlace: undefined };
 
@@ -323,7 +342,7 @@ describe("where a sub-agent's chat opens", () => {
         });
         const { link } = renderRunningCard();
 
-        fireEvent.click(link);
+        await user.click(link);
 
         await vi.waitFor(() => {
             expect(harness.navigate).toHaveBeenCalledWith(MAIN_VIEW);
@@ -353,10 +372,12 @@ describe("where a sub-agent's chat opens", () => {
     });
 
     it("opens the main view when every pane is taken, where the chat always opened, showing its pane first", async () => {
+        const user = userEvent.setup();
+
         harness.openBeside.mockResolvedValue("full");
         const { link } = renderRunningCard();
 
-        fireEvent.click(link);
+        await user.click(link);
 
         await vi.waitFor(() => {
             expect(harness.navigate).toHaveBeenCalledWith(MAIN_VIEW);

@@ -165,6 +165,12 @@ const optionalEnvSchema = z.object({
     OIDC_ISSUER: z.string().trim().optional(),
     // Organization security features open to every organization without a flag (`organization-security/features.ts`); unset is none.
     ORGANIZATION_SECURITY_FEATURES: z.string().trim().optional(),
+    // "true"/"1" lets the sweep of organizations that have no member delete; unset only counts (`auth/organizations-without-member-sweep.ts`).
+    ORPHAN_ORGANIZATIONS_SWEEP_DELETE: z.string().trim().optional(),
+    // "true"/"1" lets the backfill of rows that outlived their parent on a shard delete; unset only counts (`lib/orphan-backfill.ts`).
+    ORPHAN_ROWS_SWEEP_DELETE: z.string().trim().optional(),
+    // "true"/"1" lets the sweep of a deleted organization's teams delete; unset only counts (`auth/organization-teams-sweep.ts`).
+    ORPHAN_TEAMS_SWEEP_DELETE: z.string().trim().optional(),
     // Plugin feature gate (`plugins/gate.ts`): one allowlist of user ids per feature, comma-separated; `*` alone is every
     // signed-in user; unset is off. `PLUGINS_KILL_SWITCH=on` turns every plugin feature off.
     PLUGIN_AUTHORING_ALLOWED_USERS: z.string().trim().optional(),

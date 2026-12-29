@@ -26,6 +26,74 @@ export interface UsageSummary {
     totalRequests: number;
 }
 
+/** Days of raw calls kept in `usage_log`, before today. */
+const RETENTION_DAYS = 90;
+
+/** One person's usage on one UTC day with one model. */
+export interface DayModelUsage {
+    completionTokens: number;
+    costMicrodollars: number;
+    date: string;
+    modelId: string;
+    promptTokens: number;
+    requestCount: number;
+}
+
+/** What `GET /v1/usage` adds to the summary: the same window, per day and per model. */
+export interface UsageByDay {
+    /** Per day and model, oldest first. */
+    byDayModel: DayModelUsage[];
+    /** The same figures per day, over all models, oldest first. Days without calls are left out. */
+    dailyBreakdown: { completionTokens: number; costMicrodollars: number; date: string; promptTokens: number; requestCount: number }[];
+}
+
+/** Sums per-day-and-model rows into per-day rows. */
+export const sumByDay = (rows: DayModelUsage[]): UsageByDay["dailyBreakdown"] => {
+    const days = new Map<string, UsageByDay["dailyBreakdown"][number]>();
+
+    for (const row of rows) {
+        const day = days.get(row.date) ?? { completionTokens: 0, costMicrodollars: 0, date: row.date, promptTokens: 0, requestCount: 0 };
+
+        day.completionTokens += row.completionTokens;
+        day.costMicrodollars += row.costMicrodollars;
+        day.promptTokens += row.promptTokens;
+        day.requestCount += row.requestCount;
+        days.set(row.date, day);
+    }
+
+    return days
+        .values()
+        .toArray()
+        .toSorted((a, b) => a.date.localeCompare(b.date));
+};
+
+/** Sums per-day-and-model rows into the summary of the whole window, so one read answers both. */
+export const summarise = (rows: DayModelUsage[], days: number): UsageSummary => {
+    const summary: UsageSummary = {
+        byModel: {},
+        period: `${days}d`,
+        totalCompletionTokens: 0,
+        totalCostMicrodollars: 0,
+        totalPromptTokens: 0,
+        totalRequests: 0,
+    };
+
+    for (const row of rows) {
+        const model = summary.byModel[row.modelId] ?? { cost: 0, requests: 0, tokens: 0 };
+
+        model.cost += row.costMicrodollars;
+        model.requests += row.requestCount;
+        model.tokens += row.promptTokens + row.completionTokens;
+        summary.byModel[row.modelId] = model;
+        summary.totalCompletionTokens += row.completionTokens;
+        summary.totalCostMicrodollars += row.costMicrodollars;
+        summary.totalPromptTokens += row.promptTokens;
+        summary.totalRequests += row.requestCount;
+    }
+
+    return summary;
+};
+
 export class UsageAggregator {
     private db: D1Database;
 
@@ -37,54 +105,46 @@ export class UsageAggregator {
      * Get usage summary for a user over a given period.
      */
     async getUserUsage(userId: string, days: number = 30): Promise<UsageSummary> {
+        return summarise(await this.getUserDailyUsage(userId, days), days);
+    }
+
+    /**
+     * Usage per UTC day and model over the last `days` days.
+     *
+     * Read from `usage_log` alone. It keeps every call of the last 90 days (`cleanupOldUsageLogs`),
+     * which is the longest window anyone can ask for, so no day in range is ever missing. `usage_daily`
+     * is not used: a summed day is still in the log then, so adding both would count it twice.
+     */
+    async getUserDailyUsage(userId: string, days: number = 30): Promise<DayModelUsage[]> {
         const since = sqliteTime(Date.now() - days * 86_400_000);
 
         const result = await this.db
             .prepare(
                 `SELECT
+                    DATE(created_at) as day,
                     model_id,
                     COUNT(*) as request_count,
                     SUM(prompt_tokens) as total_prompt,
                     SUM(completion_tokens) as total_completion,
-                    SUM(cost_microdollars) as total_cost,
-                    SUM(CASE WHEN error_code IS NOT NULL THEN 1 ELSE 0 END) as error_count
+                    SUM(cost_microdollars) as total_cost
                  FROM usage_log
                  WHERE user_id = ? AND created_at >= ?
-                 GROUP BY model_id`,
+                 GROUP BY day, model_id
+                 ORDER BY day, model_id`,
             )
             .bind(userId, since)
             .all();
 
-        const rows = result.results ?? [];
-
-        const byModel: Record<string, { cost: number; requests: number; tokens: number }> = {};
-        let totalRequests = 0;
-        let totalPromptTokens = 0;
-        let totalCompletionTokens = 0;
-        let totalCostMicrodollars = 0;
-
-        for (const row of rows) {
-            const modelId = row["model_id"] as string;
-            const requests = row["request_count"] as number;
-            const prompt = row["total_prompt"] as number;
-            const completion = row["total_completion"] as number;
-            const cost = row["total_cost"] as number;
-
-            byModel[modelId] = { cost, requests, tokens: prompt + completion };
-            totalRequests += requests;
-            totalPromptTokens += prompt;
-            totalCompletionTokens += completion;
-            totalCostMicrodollars += cost;
-        }
-
-        return {
-            byModel,
-            period: `${days}d`,
-            totalCompletionTokens,
-            totalCostMicrodollars,
-            totalPromptTokens,
-            totalRequests,
-        };
+        return (result.results ?? []).map((row) => {
+            return {
+                completionTokens: row["total_completion"] as number,
+                costMicrodollars: row["total_cost"] as number,
+                date: row["day"] as string,
+                modelId: row["model_id"] as string,
+                promptTokens: row["total_prompt"] as number,
+                requestCount: row["request_count"] as number,
+            };
+        });
     }
 
     /**
@@ -107,22 +167,34 @@ export class UsageAggregator {
                     AVG(latency_ms) as avg_latency_ms,
                     SUM(CASE WHEN error_code IS NOT NULL THEN 1 ELSE 0 END) as error_count
                  FROM usage_log
-                 WHERE DATE(created_at) = ?
+                 WHERE created_at >= ? AND created_at < DATE(?, '+1 day')
                  GROUP BY user_id, org_id, model_id, DATE(created_at)`,
             )
-            .bind(targetDate)
+            .bind(targetDate, targetDate)
             .run();
+    }
+
+    /**
+     * Sums the days that are over: the job runs just after midnight, so the day it runs on is not one of them. Two groups of three, so a
+     * night it missed is caught up: the last days, and the oldest days still whole in the log. The second group makes sure that the full
+     * sum is there before `cleanupOldUsageLogs` deletes the calls behind it, whatever an earlier run wrote. A day summed again is
+     * replaced, not added.
+     */
+    async materializeFinishedDays(): Promise<void> {
+        for (const daysAgo of [RETENTION_DAYS, RETENTION_DAYS - 1, RETENTION_DAYS - 2, 3, 2, 1]) {
+            await this.materializeDailyAggregates(new Date(Date.now() - daysAgo * 86_400_000).toISOString().slice(0, 10));
+        }
     }
 
     /**
      * Delete old usage_log rows that have already been aggregated into usage_daily.
      * Retains the last `retentionDays` of raw data (default: 90 days).
-     * Called by scheduled cron after materializeDailyAggregates.
+     * Called by scheduled cron after materializeFinishedDays.
      *
      * Only deletes rows whose date exists in usage_daily (safety check),
      * and batches deletes to stay within D1 CPU limits.
      */
-    async cleanupOldUsageLogs(retentionDays: number = 90, batchSize: number = 5000): Promise<number> {
+    async cleanupOldUsageLogs(retentionDays: number = RETENTION_DAYS, batchSize: number = 5000): Promise<number> {
         const cutoffDate = new Date(Date.now() - retentionDays * 86_400_000).toISOString().slice(0, 10);
         let totalDeleted = 0;
 

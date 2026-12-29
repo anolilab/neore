@@ -5,7 +5,8 @@
  * queued writes belongs to `updateLatest` and is covered in `use-user-settings.test.tsx`.
  */
 
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import PersonalizationSettings from "./personalization-settings";
@@ -169,15 +170,22 @@ describe("PersonalizationSettings thread title instructions", () => {
     });
 
     it("keeps newer text typed while an earlier save is pending", async () => {
+        const user = userEvent.setup();
+
         render(<PersonalizationSettings />);
 
-        fireEvent.change(field(), { target: { value: "Short titles" } });
-        fireEvent.blur(field());
+        await user.type(field(), "Short titles");
+        act(() => {
+            field().blur();
+        });
 
         expect(harness.store.pendingSaves).toHaveLength(1);
 
-        fireEvent.focus(field());
-        fireEvent.change(field(), { target: { value: "Short titles, no emoji" } });
+        act(() => {
+            field().focus();
+        });
+        await user.clear(field());
+        await user.type(field(), "Short titles, no emoji");
 
         // The first save's cache update lands only now, after the newer text.
         await act(async () => {
@@ -193,40 +201,62 @@ describe("PersonalizationSettings thread title instructions", () => {
         expect(field().value).toBe("Short titles, no emoji");
 
         // The later blur still saves the newer text.
-        fireEvent.blur(field());
+        act(() => {
+            field().blur();
+        });
 
         expect(harness.store.pendingSaves.map((save) => save.value)).toEqual(["Short titles", "Short titles, no emoji"]);
     });
 
-    it("sends a reversal made before the cache shows the pending save", () => {
+    it("sends a reversal made before the cache shows the pending save", async () => {
+        const user = userEvent.setup();
+
         render(<PersonalizationSettings />);
 
-        fireEvent.change(field(), { target: { value: "Short titles" } });
-        fireEvent.blur(field());
-        fireEvent.focus(field());
+        await user.type(field(), "Short titles");
+        act(() => {
+            field().blur();
+        });
+        act(() => {
+            field().focus();
+        });
         // Back to the stored value (none) while the first save has not reached the cache.
-        fireEvent.change(field(), { target: { value: "" } });
-        fireEvent.blur(field());
+        await user.clear(field());
+        act(() => {
+            field().blur();
+        });
 
         expect(harness.store.pendingSaves.map((save) => save.value)).toEqual(["Short titles", ""]);
     });
 
-    it("does not send a blur that repeats the pending save", () => {
+    it("does not send a blur that repeats the pending save", async () => {
+        const user = userEvent.setup();
+
         render(<PersonalizationSettings />);
 
-        fireEvent.change(field(), { target: { value: "Short titles" } });
-        fireEvent.blur(field());
-        fireEvent.focus(field());
-        fireEvent.blur(field());
+        await user.type(field(), "Short titles");
+        act(() => {
+            field().blur();
+        });
+        act(() => {
+            field().focus();
+        });
+        act(() => {
+            field().blur();
+        });
 
         expect(harness.store.pendingSaves).toHaveLength(1);
     });
 
     it("keeps a saved value after the card is mounted again", async () => {
+        const user = userEvent.setup();
+
         const view = render(<PersonalizationSettings />);
 
-        fireEvent.change(field(), { target: { value: "  Start with a verb  " } });
-        fireEvent.blur(field());
+        await user.type(field(), "  Start with a verb  ");
+        act(() => {
+            field().blur();
+        });
         await act(async () => {
             harness.store.pendingSaves[0]?.land();
             harness.store.pendingSaves[0]?.resolve();
@@ -240,7 +270,9 @@ describe("PersonalizationSettings thread title instructions", () => {
         expect(field().value).toBe("Start with a verb");
     });
 
-    it("does not accept text until the session names the account", () => {
+    it("does not accept text until the session names the account", async () => {
+        const user = userEvent.setup();
+
         harness.store.userId = null;
 
         const view = render(<PersonalizationSettings />);
@@ -252,7 +284,7 @@ describe("PersonalizationSettings thread title instructions", () => {
 
         expect(field().disabled).toBe(false);
 
-        fireEvent.change(field(), { target: { value: "Short titles" } });
+        await user.type(field(), "Short titles");
 
         expect(field().value).toBe("Short titles");
     });
@@ -264,12 +296,14 @@ describe("PersonalizationSettings thread title instructions", () => {
         expect(field().disabled).toBe(true);
     });
 
-    it("drops text typed for one account when another signs in, instead of saving it there", () => {
+    it("drops text typed for one account when another signs in, instead of saving it there", async () => {
+        const user = userEvent.setup();
+
         harness.store.userId = "guest-1";
 
         const view = render(<PersonalizationSettings />);
 
-        fireEvent.change(field(), { target: { value: "Guest wording" } });
+        await user.type(field(), "Guest wording");
 
         // Signing in over the guest keeps this page mounted, with the new account's settings.
         harness.store.userId = "user-2";
@@ -277,17 +311,23 @@ describe("PersonalizationSettings thread title instructions", () => {
 
         expect(field().value).toBe("");
 
-        fireEvent.blur(field());
+        act(() => {
+            field().blur();
+        });
 
         expect(harness.store.pendingSaves).toHaveLength(0);
 
-        fireEvent.change(field(), { target: { value: "Short titles" } });
-        fireEvent.blur(field());
+        await user.type(field(), "Short titles");
+        act(() => {
+            field().blur();
+        });
 
         expect(harness.store.pendingSaves.map((save) => save.value)).toEqual(["Short titles"]);
     });
 
     it("marks personalization an admin wrote, and keeps it as the person's on request", async () => {
+        const user = userEvent.setup();
+
         harness.store.settings = { language: "German", nickname: "Boss", personalizationByImpersonator: true };
         render(<PersonalizationSettings />);
 
@@ -295,7 +335,7 @@ describe("PersonalizationSettings thread title instructions", () => {
         // Set elsewhere, so shown beside the mark: the person sees all they keep.
         expect(screen.getByText("Language: German")).toBeTruthy();
 
-        fireEvent.click(screen.getByRole("button", { name: "Keep as mine: Your personalization" }));
+        await user.click(screen.getByRole("button", { name: "Keep as mine: Your personalization" }));
 
         // The stored text goes with the keep, so the server refuses it if an admin changed any field since.
         await waitFor(() => {
@@ -303,7 +343,9 @@ describe("PersonalizationSettings thread title instructions", () => {
         });
     });
 
-    it("holds the keep while a field shows text other than the stored one", () => {
+    it("holds the keep while a field shows text other than the stored one", async () => {
+        const user = userEvent.setup();
+
         harness.store.settings = { nickname: "Boss", personalizationByImpersonator: true };
         render(<PersonalizationSettings />);
 
@@ -311,11 +353,13 @@ describe("PersonalizationSettings thread title instructions", () => {
         const nickname = screen.getByLabelText("Nickname");
 
         // A draft not saved (a failed save leaves one on screen): the keep would carry the stored "Boss" unseen.
-        fireEvent.change(nickname, { target: { value: "Bossy" } });
+        await user.clear(nickname);
+        await user.type(nickname, "Bossy");
         expect(keep().disabled).toBe(true);
         expect(screen.getByText("Save or undo your change first.")).toBeTruthy();
 
-        fireEvent.change(nickname, { target: { value: "Boss" } });
+        await user.clear(nickname);
+        await user.type(nickname, "Boss");
         expect(keep().disabled).toBe(false);
     });
 

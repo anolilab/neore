@@ -89,6 +89,17 @@ export interface JournalOp {
     skipped: boolean;
 }
 
+/**
+ * Why a restore had to stop on the way: its folder cannot be opened (`closed`), a link or a closed folder is in the way of a file, a folder may not
+ * be read or changed (`denied`), checkpoints are off, or any other fault.
+ */
+export type StopReason = "closed" | "denied" | "fault" | "in_the_way" | "not_enabled";
+
+/** A restore that had to stop, and can be finished or undone. */
+export interface Stopped {
+    stopped: StopReason;
+}
+
 /** What a restore writes down, file by file, so that one the app stopped in can be finished or undone. */
 export interface Journal {
     checkpointId: string;
@@ -96,6 +107,8 @@ export interface Journal {
     ops: JournalOp[];
     /** The tree of the folder just before the restore: what "Undo restore" goes back to. */
     preRestore: string;
+    /** The path of the row that is begun next, written down before it is: after a stop, the only row whose old file can still be aside. */
+    running?: string;
     startedAt: number;
     state: "applying" | "done" | "partly" | "undone";
     /** Set on the journal of an undo: the restore it reverses. Such a journal is finished, never undone in turn. */

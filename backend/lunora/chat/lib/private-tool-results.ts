@@ -258,14 +258,28 @@ export const isOwnerOnlyPart = (part: unknown): boolean => ruleOf(part) !== unde
 /**
  * Stored rows as `readerId` may read them: what `isOwnerOnlyPart` names is the owner's alone, so anyone else (a grantee of a chat shared
  * after the call was saved) gets the call cut as a save in a shared chat would cut it. `readerId` is `null` for a reader with no
- * person or an impersonating session. Reads a thread only when a row carries such a call.
+ * person or an impersonating session. Reads a thread once per call, only when a row carries such a call; a `null` reader is never
+ * the owner, so it reads none.
  */
 export const withholdOwnerOnlyParts = async <ROW extends { message?: unknown; threadId?: string }>(
     ctx: Pick<QueryCtx, "db">,
     readerId: string | null,
     rows: ROW[],
-): Promise<ROW[]> =>
-    await Promise.all(
+): Promise<ROW[]> => {
+    // All rows of a page share one thread: read it once and let the parallel row callbacks share the promise.
+    const threads = new Map<string | undefined, Promise<Doc<"threads"> | null>>();
+    const threadOf = (threadId: string | undefined): Promise<Doc<"threads"> | null> => {
+        let thread = threads.get(threadId);
+
+        if (!thread) {
+            thread = ctx.db.get("threads", threadId as Id<"threads">);
+            threads.set(threadId, thread);
+        }
+
+        return thread;
+    };
+
+    return await Promise.all(
         rows.map(async (row) => {
             const content = modelContentOf(row.message);
 
@@ -273,10 +287,12 @@ export const withholdOwnerOnlyParts = async <ROW extends { message?: unknown; th
                 return row;
             }
 
-            const thread = await ctx.db.get("threads", row.threadId as Id<"threads">);
+            if (readerId !== null) {
+                const thread = await threadOf(row.threadId);
 
-            if (readerId !== null && thread?.userId === readerId) {
-                return row;
+                if (thread?.userId === readerId) {
+                    return row;
+                }
             }
 
             const cut = content.map((part) => (isOwnerOnlyPart(part) ? withholdPrivateToolPartFromReader(part) : part));
@@ -284,6 +300,7 @@ export const withholdOwnerOnlyParts = async <ROW extends { message?: unknown; th
             return { ...row, message: { ...(row.message as object), content: cut } };
         }),
     );
+};
 
 /** Whether any of the model's `messages` carries a call or result of a private-chat-only tool. */
 export const carriesPrivateTool = (messages: ReadonlyArray<unknown>): boolean =>

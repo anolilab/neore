@@ -47,6 +47,7 @@ const CsvSource = ({ content, label }: { content: string; label: string }) => {
                                 {index + 1}
                             </span>
                             <span className="whitespace-pre">
+                                {/* repo-rule-disable-next-line slice-splits-surrogate-pair -- a line of a read-only source view, followed by "N more characters are not shown": a halved emoji draws as the replacement character */}
                                 {line.slice(0, MAX_LINE_CHARS)}
                                 {line.length > MAX_LINE_CHARS && (
                                     <span className="text-muted-foreground ms-2 font-sans select-none">{t`… ${cut} more characters are not shown`}</span>

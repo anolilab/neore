@@ -28,6 +28,7 @@ const HOST = {
                 description: supported,
                 diff: supported,
                 edit: supported,
+                fileText: supported,
                 files: supported,
                 guide: supported,
                 maintainerEdits: supported,
@@ -37,6 +38,7 @@ const HOST = {
                 batchedSubmit: supported,
                 editComments: supported,
                 lineComments: supported,
+                rangeComments: supported,
                 read: supported,
                 replies: supported,
                 resolveThreads: supported,
@@ -120,6 +122,18 @@ const TITLES_PATCH = [
     " export const clearTitles = () => {",
     "     cache.clear();",
     " };",
+].join("\n");
+
+/** The file at the head: nine lines above the patch, and a hundred and fifty below it. */
+export const TITLES_TEXT = [
+    "/** Reads the title of a thread once for all its rows. */",
+    ...Array.from({ length: 8 }, (_, index) => (index % 2 === 0 ? "" : `import { helper${String(index)} } from "./helpers/${String(index)}";`)),
+    ...TITLES_PATCH.split("\n")
+        .slice(1)
+        .filter((line) => !line.startsWith("-"))
+        .map((line) => line.slice(1)),
+    ...Array.from({ length: 150 }, (_, index) => (index % 5 === 0 ? "" : `export const row${String(index)} = titleFor("owner", "${String(index)}");`)),
+    "",
 ].join("\n");
 
 const LIST_PATCH = [
@@ -380,6 +394,8 @@ export interface DevelopReviewOptions {
     pull?: ReturnOf<typeof api.source_control.functions.getPullRequest>;
     standing?: Extract<ReturnOf<typeof api.source_control.review_functions.getReviewStanding>, { status: "ok" }>;
     systemNotes?: number;
+    /** The pull request has a newer head than the page when a file is asked for. */
+    fileText?: "moved";
     threads?: Threads;
 }
 
@@ -399,6 +415,10 @@ export const developReviewFixtures = (options: DevelopReviewOptions = {}): Lunor
             hasMore: false,
             page: 1,
             status: "ok",
+        }),
+        lunora(api.source_control.functions.getPullRequestFileText, {
+            readAs: sessionFor(getActivePersona())?.user.id ?? "",
+            ...(options.fileText === "moved" ? { reason: "moved", status: "refused" } : { status: "ok", text: TITLES_TEXT }),
         }),
         lunora(api.source_control.functions.getPullRequestCommits, { commits: options.commits ?? COMMITS, hasMore: false, page: 1, status: "ok" }),
         lunora(api.source_control.functions.getPullRequestChecks, options.checks ?? CHECKS),

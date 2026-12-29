@@ -212,8 +212,8 @@ export const registerModules = async (extra: Record<string, Record<string, unkno
     }
 };
 
-/** A fresh harness with two accounts that are members of one organization, and the fakes reset. */
-export const setup = async () => {
+/** A fresh harness with two accounts that are members of one organization, and the fakes reset. `now` pins `ctx.now`, for a test that tells the transaction's clock from the wall clock. */
+export const setupAt = async (now?: number) => {
     const keyBytes = new Uint8Array(32);
 
     crypto.getRandomValues(keyBytes);
@@ -221,7 +221,7 @@ export const setup = async () => {
 
     const { default: schema } = await import("../lunora/schema");
 
-    state.harness = lunoraTest(schema as never);
+    state.harness = lunoraTest(schema as never, now === undefined ? {} : { now });
     fakes.cancelledBodies = 0;
     fakes.duringIssue = undefined;
     fakes.duringSpend = undefined;
@@ -249,6 +249,8 @@ export const setup = async () => {
         await run(async (ctx) => await ctx.db.insert("member", { createdAt: 0, organizationId: state.orgId, role: "member", userId }));
     }
 };
+
+export const setup = async () => await setupAt();
 
 export const teardown = () => {
     state.harness.close();

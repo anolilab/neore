@@ -821,3 +821,749 @@ fn look_of_with_mode(root: &Path, mode: u32) -> SourceLook {
         ..look_of(&root.join("a.txt"))
     }
 }
+
+/// The app stops at `step` of the work: what is on the disk then is what a crash leaves, since nothing of the writer cleans up on the way out.
+fn stopped_at(step: &'static str, work: impl FnOnce()) {
+    super::unix::HOOKS.with(|hooks| {
+        hooks
+            .borrow_mut()
+            .insert(step, Box::new(move || std::panic::panic_any(step)));
+    });
+
+    let stopped = std::panic::catch_unwind(std::panic::AssertUnwindSafe(work));
+
+    super::unix::HOOKS.with(|hooks| hooks.borrow_mut().clear());
+
+    // Another panic of the work, a failed `unwrap` in the writer say, is not the stop.
+    let at = stopped
+        .expect_err("the step was never reached")
+        .downcast_ref::<&str>()
+        .copied();
+
+    assert_eq!(at, Some(step));
+}
+
+/// The leftover that holds this text.
+fn aside_of(dir: &Path, text: &str) -> PathBuf {
+    asides(dir)
+        .into_iter()
+        .find(|path| fs::read_to_string(path).unwrap() == text)
+        .unwrap()
+}
+
+fn asides(dir: &Path) -> Vec<PathBuf> {
+    let mut found: Vec<_> = fs::read_dir(dir)
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .filter(|path| {
+            path.file_name()
+                .unwrap()
+                .to_string_lossy()
+                .starts_with(".neore-restore-")
+        })
+        .collect();
+
+    found.sort();
+    found
+}
+
+/// `f.txt` with the text `old`, its stamp, and a replacement of it by `restored` that was cut off after it went aside.
+fn cut_off_replace(name: &str) -> (Fixture, Expect, Stamp) {
+    let fixture = fixture(name);
+
+    fs::write(fixture.root.join("f.txt"), "old").unwrap();
+
+    let stamp = stat(&fixture.root, "f.txt").unwrap().unwrap();
+    let expect = Expect::Is(stamp.clone());
+
+    stopped_at("after_aside", || {
+        let _ = write_file(&fixture.root, "f.txt", b"restored", false, &expect);
+    });
+    assert!(!fixture.root.join("f.txt").exists());
+
+    (fixture, expect, stamp)
+}
+
+#[test]
+fn a_replace_that_was_cut_off_is_taken_back_and_can_be_done_again() {
+    let (fixture, expect, stamp) = cut_off_replace("cut-replace");
+
+    // Without it the name stays missing: there is nothing to replace.
+    assert_eq!(
+        write_file(&fixture.root, "f.txt", b"restored", false, &expect),
+        Err(WriteError::Changed)
+    );
+
+    assert_eq!(
+        put_back_cut_off(&fixture.root, "f.txt", &stamp, true),
+        Ok(true)
+    );
+    assert_eq!(stat(&fixture.root, "f.txt").unwrap(), Some(stamp.clone()));
+    assert_eq!(
+        fs::read_to_string(fixture.root.join("f.txt")).unwrap(),
+        "old"
+    );
+    // Again, as after a stop right behind it: the name is there, so nothing happens.
+    assert_eq!(
+        put_back_cut_off(&fixture.root, "f.txt", &stamp, true),
+        Ok(false)
+    );
+
+    assert_eq!(
+        write_file(&fixture.root, "f.txt", b"restored", false, &expect),
+        Ok(())
+    );
+    assert_eq!(
+        fs::read_to_string(fixture.root.join("f.txt")).unwrap(),
+        "restored"
+    );
+}
+
+#[test]
+fn a_removal_that_was_cut_off_is_taken_back_and_can_be_done_again() {
+    let fixture = fixture("cut-remove");
+
+    fs::create_dir(fixture.root.join("sub")).unwrap();
+    symlink("nowhere", fixture.root.join("sub/l")).unwrap();
+
+    let stamp = stat(&fixture.root, "sub/l").unwrap().unwrap();
+    let expect = Expect::Is(stamp.clone());
+
+    stopped_at("after_aside", || {
+        let _ = remove(&fixture.root, "sub/l", &expect);
+    });
+    assert_eq!(stat(&fixture.root, "sub/l").unwrap(), None);
+    assert_eq!(asides(&fixture.root.join("sub")).len(), 1);
+
+    assert_eq!(
+        put_back_cut_off(&fixture.root, "sub/l", &stamp, false),
+        Ok(true)
+    );
+    // The link itself, not what it names.
+    assert_eq!(
+        fs::read_link(fixture.root.join("sub/l")).unwrap(),
+        PathBuf::from("nowhere")
+    );
+    assert_eq!(remove(&fixture.root, "sub/l", &expect), Ok(()));
+    no_temp_left(&fixture.root.join("sub"));
+}
+
+#[test]
+fn a_file_saved_under_the_name_since_is_never_replaced_by_the_one_aside() {
+    let (fixture, _, stamp) = cut_off_replace("cut-saved");
+    let target = fixture.root.join("f.txt");
+
+    // Saved between the look and the rename.
+    let result = with_save_at("before_link", target.clone(), "saved by the person", || {
+        put_back_cut_off(&fixture.root, "f.txt", &stamp, true)
+    });
+
+    assert_eq!(result, Ok(false));
+    assert_eq!(fs::read_to_string(&target).unwrap(), "saved by the person");
+
+    let left = asides(&fixture.root);
+
+    // Saved before it.
+    assert_eq!(
+        put_back_cut_off(&fixture.root, "f.txt", &stamp, true),
+        Ok(false)
+    );
+    assert_eq!(fs::read_to_string(&target).unwrap(), "saved by the person");
+    assert_eq!(asides(&fixture.root), left);
+}
+
+#[test]
+fn only_a_leftover_of_this_writer_that_is_the_captured_file_is_put_back() {
+    let (fixture, _, stamp) = cut_off_replace("cut-others");
+    let aside = asides(&fixture.root)
+        .into_iter()
+        .find(|path| fs::read_to_string(path).unwrap() == "old")
+        .unwrap();
+    let missing = |stamp: &Stamp| {
+        let left = asides(&fixture.root);
+
+        assert_eq!(
+            put_back_cut_off(&fixture.root, "f.txt", stamp, true),
+            Ok(false)
+        );
+        assert!(!fixture.root.join("f.txt").exists());
+        assert_eq!(asides(&fixture.root), left);
+    };
+
+    // Another file.
+    missing(&Stamp {
+        ino: "1".to_owned(),
+        ..stamp.clone()
+    });
+    missing(&Stamp {
+        kind: StampKind::Link,
+        ..stamp.clone()
+    });
+
+    // The captured file under a name this writer does not make.
+    for name in [
+        ".neore-restore-1-2",
+        ".neore-restore-1-2-3-4",
+        ".neore-restore-1--3",
+        ".neore-restore-1-2-x",
+        "neore-restore-1-2-3",
+        "f.txt.bak",
+    ] {
+        fs::rename(&aside, fixture.root.join(name)).unwrap();
+        missing(&stamp);
+        fs::rename(fixture.root.join(name), &aside).unwrap();
+    }
+
+    // In another folder.
+    fs::create_dir(fixture.root.join("sub")).unwrap();
+    fs::rename(&aside, fixture.root.join("sub/.neore-restore-1-2-3")).unwrap();
+    missing(&stamp);
+    fs::rename(fixture.root.join("sub/.neore-restore-1-2-3"), &aside).unwrap();
+}
+
+#[test]
+fn a_file_that_changed_aside_goes_back_with_its_newer_text_and_is_told() {
+    // As this version names the two leftovers, and as an earlier one did: with a new time for each.
+    for is_earlier in [false, true] {
+        let (fixture, _, stamp) = cut_off_replace("cut-changed");
+        let target = fixture.root.join("f.txt");
+        let mut aside = aside_of(&fixture.root, "old");
+
+        if is_earlier {
+            let name = |name: &str| fixture.root.join(name);
+
+            fs::rename(
+                aside_of(&fixture.root, "restored"),
+                name(".neore-restore-7-4-111"),
+            )
+            .unwrap();
+            fs::rename(&aside, name(".neore-restore-7-5-222")).unwrap();
+            aside = name(".neore-restore-7-5-222");
+        }
+
+        // By a program that still had it open.
+        fs::write(&aside, "old, and more").unwrap();
+
+        assert_eq!(
+            put_back_cut_off(&fixture.root, "f.txt", &stamp, true),
+            Err(WriteError::Changed)
+        );
+        assert_eq!(fs::read_to_string(&target).unwrap(), "old, and more");
+        assert!(!aside.exists());
+        // Asked again, there is nothing left to put back.
+        assert_eq!(
+            put_back_cut_off(&fixture.root, "f.txt", &stamp, true),
+            Ok(false)
+        );
+    }
+}
+
+#[test]
+fn a_file_that_was_to_be_removed_and_changed_aside_is_told_and_stays_there() {
+    let fixture = fixture("cut-remove-changed");
+
+    fs::write(fixture.root.join("f.txt"), "old").unwrap();
+
+    let stamp = stat(&fixture.root, "f.txt").unwrap().unwrap();
+
+    stopped_at("after_aside", || {
+        let _ = remove(&fixture.root, "f.txt", &Expect::Is(stamp.clone()));
+    });
+
+    let aside = aside_of(&fixture.root, "old");
+
+    fs::write(&aside, "old, and more").unwrap();
+
+    assert_eq!(
+        put_back_cut_off(&fixture.root, "f.txt", &stamp, false),
+        Err(WriteError::Changed)
+    );
+    assert!(!fixture.root.join("f.txt").exists());
+    assert_eq!(fs::read_to_string(&aside).unwrap(), "old, and more");
+}
+
+#[test]
+fn a_file_that_changed_aside_stays_there_when_the_new_one_had_been_in_place() {
+    let (fixture, _, stamp) = cut_off_replace("cut-changed-placed");
+    let aside = aside_of(&fixture.root, "old");
+
+    // What was made ready is gone: it had been put in place, and was taken away since.
+    fs::remove_file(aside_of(&fixture.root, "restored")).unwrap();
+    fs::write(&aside, "old, and more").unwrap();
+
+    assert_eq!(
+        put_back_cut_off(&fixture.root, "f.txt", &stamp, true),
+        Err(WriteError::Changed)
+    );
+    assert!(!fixture.root.join("f.txt").exists());
+    assert_eq!(fs::read_to_string(&aside).unwrap(), "old, and more");
+}
+
+#[test]
+fn two_names_of_the_captured_file_are_one_file_and_it_goes_back_under_one() {
+    use std::os::unix::fs::MetadataExt;
+
+    let (fixture, expect, stamp) = cut_off_replace("cut-two");
+    let aside = asides(&fixture.root)
+        .into_iter()
+        .find(|path| fs::read_to_string(path).unwrap() == "old")
+        .unwrap();
+
+    // As a stop after a hard link leaves it, where there is no rename that refuses to replace.
+    fs::hard_link(&aside, fixture.root.join(".neore-restore-1-2-3")).unwrap();
+
+    assert_eq!(
+        put_back_cut_off(&fixture.root, "f.txt", &stamp, true),
+        Ok(true)
+    );
+    assert_eq!(fs::metadata(fixture.root.join("f.txt")).unwrap().nlink(), 1);
+    assert_eq!(
+        write_file(&fixture.root, "f.txt", b"restored", false, &expect),
+        Ok(())
+    );
+}
+
+#[test]
+fn a_file_taken_away_once_the_new_one_was_in_place_does_not_come_back() {
+    let fixture = fixture("cut-placed");
+    let target = fixture.root.join("f.txt");
+
+    fs::write(&target, "old").unwrap();
+
+    let stamp = stat(&fixture.root, "f.txt").unwrap().unwrap();
+    let expect = Expect::Is(stamp.clone());
+
+    stopped_at("after_link", || {
+        let _ = write_file(&fixture.root, "f.txt", b"restored", false, &expect);
+    });
+    assert_eq!(fs::read_to_string(&target).unwrap(), "restored");
+    fs::remove_file(&target).unwrap();
+
+    assert_eq!(
+        put_back_cut_off(&fixture.root, "f.txt", &stamp, true),
+        Err(WriteError::Changed)
+    );
+    assert!(!target.exists());
+    assert_eq!(asides(&fixture.root).len(), 1);
+}
+
+#[test]
+fn the_number_of_the_device_can_be_another_one_since() {
+    let (fixture, _, stamp) = cut_off_replace("cut-device");
+    let captured = Stamp {
+        dev: "1".to_owned(),
+        ..stamp.clone()
+    };
+
+    assert_eq!(
+        put_back_cut_off(&fixture.root, "f.txt", &captured, true),
+        Ok(true)
+    );
+    assert_eq!(stat(&fixture.root, "f.txt").unwrap(), Some(stamp));
+}
+
+#[test]
+fn a_folder_in_a_captured_files_place_is_a_change() {
+    let fixture = fixture("folder-in-place");
+
+    fs::write(fixture.root.join("f.txt"), "old").unwrap();
+
+    let expect = Expect::Is(stat(&fixture.root, "f.txt").unwrap().unwrap());
+
+    fs::remove_file(fixture.root.join("f.txt")).unwrap();
+    fs::create_dir(fixture.root.join("f.txt")).unwrap();
+
+    for expect in [&expect, &Expect::Absent] {
+        assert_eq!(
+            remove(&fixture.root, "f.txt", expect),
+            Err(WriteError::Changed)
+        );
+        assert_eq!(
+            write_file(&fixture.root, "f.txt", b"restored", false, expect),
+            Err(WriteError::Changed)
+        );
+    }
+
+    assert!(fixture.root.join("f.txt").is_dir());
+}
+
+#[test]
+fn a_folder_that_may_not_be_changed_is_denied_and_its_file_is_untouched() {
+    let fixture = fixture("denied");
+    let folder = fixture.root.join("sub");
+
+    fs::create_dir(&folder).unwrap();
+    fs::write(folder.join("f.txt"), "old").unwrap();
+
+    let expect = Expect::Is(stat(&fixture.root, "sub/f.txt").unwrap().unwrap());
+
+    fs::set_permissions(&folder, fs::Permissions::from_mode(0o555)).unwrap();
+
+    // The super-user may write anywhere: nothing to see then.
+    let is_free = fs::write(folder.join("probe"), "").is_ok();
+    let results = [
+        write_file(&fixture.root, "sub/f.txt", b"restored", false, &expect),
+        write_link(&fixture.root, "sub/f.txt", "somewhere", &expect),
+        remove(&fixture.root, "sub/f.txt", &expect),
+    ];
+
+    fs::set_permissions(&folder, fs::Permissions::from_mode(0o755)).unwrap();
+
+    if !is_free {
+        assert_eq!(results, [Err(WriteError::Denied); 3]);
+        assert_eq!(fs::read_to_string(folder.join("f.txt")).unwrap(), "old");
+        no_temp_left(&folder);
+    }
+}
+
+/// Runs `work` with the folder closed to changes from the moment the old file is aside until it could not go back: a fault that passes at
+/// once, so that what the writer deletes after it is really deleted. `None` for the super-user, whom no bits stop.
+fn with_the_folder_closed_after_aside<T>(folder: &Path, work: impl FnOnce() -> T) -> Option<T> {
+    let set = |mode: u32| {
+        let folder = folder.to_path_buf();
+
+        move || fs::set_permissions(&folder, fs::Permissions::from_mode(mode)).unwrap()
+    };
+
+    set(0o555)();
+
+    let is_free = fs::write(folder.join("probe"), "").is_ok();
+
+    set(0o755)();
+
+    if is_free {
+        return None;
+    }
+
+    super::unix::HOOKS.with(|hooks| {
+        let mut hooks = hooks.borrow_mut();
+
+        hooks.insert("after_aside", Box::new(set(0o555)));
+        hooks.insert("stranded", Box::new(set(0o755)));
+    });
+
+    let result = work();
+
+    super::unix::HOOKS.with(|hooks| hooks.borrow_mut().clear());
+    set(0o755)();
+
+    Some(result)
+}
+
+#[test]
+fn a_file_that_could_not_go_back_is_told_and_goes_back_later() {
+    let fixture = fixture("stranded");
+    let target = fixture.root.join("f.txt");
+    let write = |expect: &Expect| write_file(&fixture.root, "f.txt", b"restored", false, expect);
+    let link = |expect: &Expect| write_link(&fixture.root, "f.txt", "somewhere", expect);
+    let delete = |expect: &Expect| remove(&fixture.root, "f.txt", expect);
+
+    for (work, is_replaced) in [
+        (&write as &dyn Fn(&Expect) -> _, true),
+        (&link, true),
+        (&delete, false),
+    ] {
+        fs::write(&target, "old").unwrap();
+
+        let stamp = stat(&fixture.root, "f.txt").unwrap().unwrap();
+        let expect = Expect::Is(stamp.clone());
+        let Some(result) = with_the_folder_closed_after_aside(&fixture.root, || work(&expect))
+        else {
+            return;
+        };
+
+        assert_eq!(result, Err(WriteError::Aside));
+        assert_eq!(WriteError::Aside.phrase(), "io");
+        assert!(!target.exists());
+        assert_eq!(
+            put_back_cut_off(&fixture.root, "f.txt", &stamp, is_replaced),
+            Ok(true)
+        );
+        assert_eq!(fs::read_to_string(&target).unwrap(), "old");
+
+        for left in asides(&fixture.root) {
+            fs::remove_file(left).unwrap();
+        }
+    }
+}
+
+#[test]
+fn a_replace_that_an_earlier_version_was_stopped_in_is_known() {
+    let fixture = fixture("cut-earlier");
+
+    fs::write(fixture.root.join("f.txt"), "old").unwrap();
+
+    let stamp = stat(&fixture.root, "f.txt").unwrap().unwrap();
+
+    // It took a new time for each name; the counts follow one another.
+    fs::write(fixture.root.join(".neore-restore-7-4-111"), "restored").unwrap();
+    fs::rename(
+        fixture.root.join("f.txt"),
+        fixture.root.join(".neore-restore-7-5-222"),
+    )
+    .unwrap();
+
+    assert_eq!(
+        put_back_cut_off(&fixture.root, "f.txt", &stamp, true),
+        Ok(true)
+    );
+}
+
+#[test]
+fn what_another_write_made_ready_is_no_proof() {
+    let (fixture, _, _) = cut_off_replace("cut-pair");
+    let target = fixture.root.join("g.txt");
+
+    fs::write(&target, "old").unwrap();
+
+    let stamp = stat(&fixture.root, "g.txt").unwrap().unwrap();
+    let expect = Expect::Is(stamp.clone());
+
+    // The leftovers of `f.txt` are beside it, of this very process.
+    stopped_at("after_link", || {
+        let _ = write_file(&fixture.root, "g.txt", b"restored", false, &expect);
+    });
+    fs::remove_file(&target).unwrap();
+
+    assert_eq!(
+        put_back_cut_off(&fixture.root, "g.txt", &stamp, true),
+        Err(WriteError::Changed)
+    );
+    assert!(!target.exists());
+}
+
+#[test]
+fn only_a_restore_syncs_its_folders() {
+    let fixture = fixture("syncs");
+    let count = std::rc::Rc::new(std::cell::Cell::new(0));
+    let counted = std::rc::Rc::clone(&count);
+
+    super::unix::HOOKS.with(|hooks| {
+        hooks.borrow_mut().insert(
+            "sync_names",
+            Box::new(move || counted.set(counted.get() + 1)),
+        );
+    });
+    fs::write(fixture.root.join("moved.txt"), "copied").unwrap();
+    remove(&fixture.root, "moved.txt", &Expect::Any).unwrap();
+    assert_eq!(count.get(), 0);
+
+    write_file(&fixture.root, "f.txt", b"new", false, &Expect::Absent).unwrap();
+    assert_eq!(count.get(), 1);
+
+    let expect = Expect::Is(stat(&fixture.root, "f.txt").unwrap().unwrap());
+
+    remove(&fixture.root, "f.txt", &expect).unwrap();
+    super::unix::HOOKS.with(|hooks| hooks.borrow_mut().clear());
+    assert_eq!(count.get(), 2);
+}
+
+#[test]
+fn a_folder_that_may_be_written_but_not_listed_takes_a_restore() {
+    let fixture = fixture("unlisted");
+    let folder = fixture.root.join("sub");
+
+    fs::create_dir(&folder).unwrap();
+    fs::write(folder.join("f.txt"), "old").unwrap();
+
+    let expect = Expect::Is(stat(&fixture.root, "sub/f.txt").unwrap().unwrap());
+
+    fs::set_permissions(&folder, fs::Permissions::from_mode(0o311)).unwrap();
+
+    let result = write_file(&fixture.root, "sub/f.txt", b"restored", false, &expect);
+
+    fs::set_permissions(&folder, fs::Permissions::from_mode(0o755)).unwrap();
+    assert_eq!(result, Ok(()));
+    assert_eq!(
+        fs::read_to_string(folder.join("f.txt")).unwrap(),
+        "restored"
+    );
+}
+
+#[test]
+fn a_new_folder_in_one_that_may_not_be_written_is_denied() {
+    let fixture = fixture("denied-folder");
+    let folder = fixture.root.join("sub");
+
+    fs::create_dir(&folder).unwrap();
+    fs::set_permissions(&folder, fs::Permissions::from_mode(0o555)).unwrap();
+
+    let is_free = fs::write(folder.join("probe"), "").is_ok();
+    let result = write_file(&fixture.root, "sub/new/f.txt", b"x", false, &Expect::Absent);
+
+    fs::set_permissions(&folder, fs::Permissions::from_mode(0o755)).unwrap();
+
+    if !is_free {
+        assert_eq!(result, Err(WriteError::Denied));
+    }
+}
+
+#[test]
+fn an_error_that_can_pass_is_not_taken_for_an_answer_about_the_path() {
+    let of = std::io::Error::from_raw_os_error;
+
+    for code in [libc::ELOOP, libc::ENOTDIR, libc::EACCES] {
+        assert_eq!(super::unix::way_fault(&of(code)), WriteError::Outside);
+    }
+
+    for code in [libc::EMFILE, libc::ENFILE, libc::EIO, libc::ETIMEDOUT] {
+        assert_eq!(super::unix::way_fault(&of(code)), WriteError::Io);
+    }
+
+    for code in [libc::EIO, libc::ENOSPC, libc::EDQUOT] {
+        assert!(super::unix::is_lost(&of(code)));
+    }
+
+    // A file system that cannot sync a folder must not stop every restore in it.
+    for code in [libc::EINVAL, libc::ENOTSUP, libc::EBADF] {
+        assert!(!super::unix::is_lost(&of(code)));
+    }
+}
+
+/// `cargo test --lib -- --ignored --nocapture what_a_restore_of_1000_files_costs`
+#[test]
+#[ignore = "a measurement, not a check"]
+fn what_a_restore_of_1000_files_costs() {
+    let fixture = fixture("cost");
+
+    for index in 0..1000 {
+        let folder = fixture.root.join(format!("d{}", index % 50));
+
+        fs::create_dir_all(&folder).unwrap();
+        fs::write(folder.join(format!("f{index}.txt")), "old").unwrap();
+    }
+
+    let start = std::time::Instant::now();
+
+    for index in 0..1000 {
+        let rel = format!("d{}/f{index}.txt", index % 50);
+        let expect = Expect::Is(stat(&fixture.root, &rel).unwrap().unwrap());
+
+        write_file(&fixture.root, &rel, b"restored", false, &expect).unwrap();
+    }
+
+    println!("1,000 files: {:?}", start.elapsed());
+}
+
+#[test]
+fn nothing_is_put_back_through_a_link_or_outside_the_folder() {
+    let fixture = fixture("cut-link");
+    let kept = fixture.outside.join(".neore-restore-1-2-3");
+
+    fs::rename(fixture.outside.join("keep.txt"), &kept).unwrap();
+    symlink(&fixture.outside, fixture.root.join("sub")).unwrap();
+
+    let stamp = stat(&fixture.outside, ".neore-restore-1-2-3")
+        .unwrap()
+        .unwrap();
+
+    assert_eq!(
+        put_back_cut_off(&fixture.root, "sub/f.txt", &stamp, true),
+        Err(WriteError::Outside)
+    );
+    assert_eq!(
+        put_back_cut_off(&fixture.root, "../outside/f.txt", &stamp, true),
+        Err(WriteError::Path)
+    );
+    assert_eq!(
+        put_back_cut_off(&fixture.root, ".env", &stamp, true),
+        Err(WriteError::Secret)
+    );
+    assert!(kept.exists());
+    assert_eq!(fs::read_dir(&fixture.outside).unwrap().count(), 1);
+    // A folder that is not there any more has nothing beside the name.
+    assert_eq!(
+        put_back_cut_off(&fixture.root, "gone/f.txt", &stamp, true),
+        Ok(false)
+    );
+}
+
+#[test]
+fn a_file_edited_since_it_was_captured_never_goes_aside() {
+    let fixture = fixture("cut-edited");
+    let target = fixture.root.join("f.txt");
+
+    fs::write(&target, "old").unwrap();
+
+    let expect = Expect::Is(stat(&fixture.root, "f.txt").unwrap().unwrap());
+
+    fs::write(&target, "edited by the person since").unwrap();
+
+    // Nothing would tell the edited file to be the captured one if the app stopped once it was aside.
+    super::unix::HOOKS.with(|hooks| {
+        hooks
+            .borrow_mut()
+            .insert("after_aside", Box::new(|| panic!("it went aside")));
+    });
+
+    assert_eq!(
+        write_file(&fixture.root, "f.txt", b"restored", false, &expect),
+        Err(WriteError::Changed)
+    );
+    assert_eq!(
+        write_link(&fixture.root, "f.txt", "somewhere", &expect),
+        Err(WriteError::Changed)
+    );
+    assert_eq!(
+        remove(&fixture.root, "f.txt", &expect),
+        Err(WriteError::Changed)
+    );
+    super::unix::HOOKS.with(|hooks| hooks.borrow_mut().clear());
+
+    assert_eq!(
+        fs::read_to_string(&target).unwrap(),
+        "edited by the person since"
+    );
+    no_temp_left(&fixture.root);
+}
+
+#[test]
+fn a_save_that_lands_between_the_look_and_the_move_goes_back_under_its_name() {
+    let fixture = fixture("race-aside");
+    let target = fixture.root.join("f.txt");
+    let replace = |expect: &Expect| write_file(&fixture.root, "f.txt", b"restored", false, expect);
+    let delete = |expect: &Expect| remove(&fixture.root, "f.txt", expect);
+
+    for work in [&replace as &dyn Fn(&Expect) -> _, &delete] {
+        fs::write(&target, "old").unwrap();
+
+        let expect = Expect::Is(stat(&fixture.root, "f.txt").unwrap().unwrap());
+        let result = with_save_at(
+            "before_aside",
+            target.clone(),
+            "saved by the person",
+            || work(&expect),
+        );
+
+        assert_eq!(result, Err(WriteError::Changed));
+        assert_eq!(fs::read_to_string(&target).unwrap(), "saved by the person");
+        no_temp_left(&fixture.root);
+    }
+}
+
+#[test]
+fn a_file_is_never_left_under_two_names() {
+    use std::os::unix::fs::MetadataExt;
+
+    let fixture = fixture("cut-link-step");
+    let target = fixture.root.join("f.txt");
+
+    // Where the file system has no rename that refuses to replace, a hard link is made instead, and a stop right after it leaves two names.
+    if !super::unix::has_rename_new(&fixture.root) {
+        return;
+    }
+
+    // Such a file reads as hard-linked, which a capture skips and an undo cannot tell to be the restored one.
+    for expect in ["absent", "is"] {
+        let expect = match expect {
+            "absent" => Expect::Absent,
+            _ => Expect::Is(stat(&fixture.root, "f.txt").unwrap().unwrap()),
+        };
+
+        stopped_at("after_link", || {
+            let _ = write_file(&fixture.root, "f.txt", b"restored", false, &expect);
+        });
+        assert_eq!(fs::read_to_string(&target).unwrap(), "restored");
+        assert_eq!(fs::metadata(&target).unwrap().nlink(), 1);
+    }
+}

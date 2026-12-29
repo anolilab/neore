@@ -4,6 +4,7 @@
  */
 
 import { fireEvent, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -122,25 +123,29 @@ describe("MergePanel with no merge method allowed", () => {
     });
 
     it("still turns auto-merge off when it is on", async () => {
+        const user = userEvent.setup();
+
         ready({ autoMergeEnabled: true });
 
         renderPanel();
 
         expect(screen.queryByRole("button", { name: "Merge" })).toBeNull();
 
-        fireEvent.click(screen.getByRole("button", { name: "Turn off auto-merge" }));
-        fireEvent.click(screen.getByRole("button", { name: "confirm:Turn off" }));
+        await user.click(screen.getByRole("button", { name: "Turn off auto-merge" }));
+        await user.click(screen.getByRole("button", { name: "confirm:Turn off" }));
 
         await vi.waitFor(() => expect(autoMerge.mutateAsync).toHaveBeenCalledWith(expect.objectContaining({ enabled: false })));
     });
 
-    it("closes a confirmation that was open when the page went stale, and does not open it again when it is fresh again", () => {
+    it("closes a confirmation that was open when the page went stale, and does not open it again when it is fresh again", async () => {
+        const user = userEvent.setup();
+
         ready({ methods: ["squash"] });
         autoMerge.mutateAsync.mockClear();
 
         const view = render(panel(false));
 
-        fireEvent.click(screen.getByRole("button", { name: "Merge when ready" }));
+        await user.click(screen.getByRole("button", { name: "Merge when ready" }));
         expect(screen.getByRole("button", { name: "confirm:Merge when ready" })).toBeTruthy();
 
         // A refresh was refused while the dialog was open.
@@ -154,13 +159,15 @@ describe("MergePanel with no merge method allowed", () => {
         expect(autoMerge.mutateAsync).not.toHaveBeenCalled();
     });
 
-    it("does not reopen a confirmation that was open when the page went stale, even if the status read failed meanwhile", () => {
+    it("does not reopen a confirmation that was open when the page went stale, even if the status read failed meanwhile", async () => {
+        const user = userEvent.setup();
+
         ready({ methods: ["squash"] });
         autoMerge.mutateAsync.mockClear();
 
         const view = render(panel(false));
 
-        fireEvent.click(screen.getByRole("button", { name: "Merge when ready" }));
+        await user.click(screen.getByRole("button", { name: "Merge when ready" }));
         expect(screen.getByRole("button", { name: "confirm:Merge when ready" })).toBeTruthy();
 
         // The refresh was refused, and the status read failed too, so the panel returns before its controls.
@@ -176,6 +183,8 @@ describe("MergePanel with no merge method allowed", () => {
     });
 
     it("still turns auto-merge off while the page is stale, since that only stops a merge", async () => {
+        const user = userEvent.setup();
+
         ready({ autoMergeEnabled: true });
         autoMerge.mutateAsync.mockClear();
 
@@ -185,20 +194,22 @@ describe("MergePanel with no merge method allowed", () => {
 
         expect((off as HTMLButtonElement).disabled).toBe(false);
 
-        fireEvent.click(off);
-        fireEvent.click(screen.getByRole("button", { name: "confirm:Turn off" }));
+        await user.click(off);
+        await user.click(screen.getByRole("button", { name: "confirm:Turn off" }));
 
         await vi.waitFor(() => expect(autoMerge.mutateAsync).toHaveBeenCalledWith(expect.objectContaining({ enabled: false })));
     });
 
     it("sends the base branch and base commit the reviewer confirmed with the write, so the host can refuse a retarget with the same head", async () => {
+        const user = userEvent.setup();
+
         ready({ methods: ["squash"] });
         autoMerge.mutateAsync.mockClear();
 
         render(panel(false));
 
-        fireEvent.click(screen.getByRole("button", { name: "Merge when ready" }));
-        fireEvent.click(screen.getByRole("button", { name: "confirm:Merge when ready" }));
+        await user.click(screen.getByRole("button", { name: "Merge when ready" }));
+        await user.click(screen.getByRole("button", { name: "confirm:Merge when ready" }));
 
         await vi.waitFor(() =>
             expect(autoMerge.mutateAsync).toHaveBeenCalledWith({
@@ -210,10 +221,12 @@ describe("MergePanel with no merge method allowed", () => {
         );
     });
 
-    it("says before auto-merge is turned on that the branch goes with the merge", () => {
+    it("says before auto-merge is turned on that the branch goes with the merge", async () => {
+        const user = userEvent.setup();
+
         ready({ branchDeletion: "chosen", methods: ["squash"] });
         render(panel(false));
-        fireEvent.click(screen.getByRole("button", { name: "Merge when ready" }));
+        await user.click(screen.getByRole("button", { name: "Merge when ready" }));
 
         expect(screen.getByText("is set to delete the branch", { exact: false })).toBeTruthy();
     });
@@ -230,7 +243,9 @@ describe("MergePanel with no merge method allowed", () => {
         expect(screen.getByText(WAITS)).toBeTruthy();
     });
 
-    it.each(["Merge when ready", "Squash and merge"])("keeps keyboard focus on %s when a refresh starts under it, and does not act on it", (name) => {
+    it.each(["Merge when ready", "Squash and merge"])("keeps keyboard focus on %s when a refresh starts under it, and does not act on it", async (name) => {
+        const user = userEvent.setup();
+
         ready({ methods: ["squash"] });
 
         const view = render(panel(false));
@@ -247,17 +262,19 @@ describe("MergePanel with no merge method allowed", () => {
         expect(document.activeElement).toBe(screen.getByRole("button", { name }));
         expect(screen.getByRole("button", { name }).getAttribute("aria-disabled")).toBe("true");
 
-        fireEvent.click(screen.getByRole("button", { name }));
+        await user.click(screen.getByRole("button", { name }));
 
         expect(screen.queryByRole("button", { name: CONFIRM })).toBeNull();
     });
 
-    it("moves keyboard focus to the panel when a refresh closes the confirmation that was open", () => {
+    it("moves keyboard focus to the panel when a refresh closes the confirmation that was open", async () => {
+        const user = userEvent.setup();
+
         ready({ methods: ["squash"] });
 
         const view = render(panel(false));
 
-        fireEvent.click(screen.getByRole("button", { name: "Merge when ready" }));
+        await user.click(screen.getByRole("button", { name: "Merge when ready" }));
         view.rerender(panel(true));
 
         // eslint-disable-next-line testing-library/no-node-access -- focus placement is what this test asserts
@@ -281,16 +298,18 @@ describe("MergePanel options of a merge", () => {
     });
 
     it("sends the branch's deletion and the commit's words the person gave", async () => {
+        const user = userEvent.setup();
+
         ready({ branchDeletion: "offered", methods: ["squash"] });
         openMerge("Squash and merge");
 
-        fireEvent.click(screen.getByRole("checkbox", { name: "Delete the branch fix/thing after the merge" }));
-        fireEvent.change(screen.getByLabelText("Commit message"), { target: { value: "Why" } });
+        await user.click(screen.getByRole("checkbox", { name: "Delete the branch fix/thing after the merge" }));
+        await user.type(screen.getByLabelText("Commit message"), "Why");
 
         // A message alone has no title to stand under.
         expect((screen.getByRole("button", { name: "confirm:Merge" }) as HTMLButtonElement).disabled).toBe(true);
 
-        fireEvent.change(screen.getByLabelText("Commit title"), { target: { value: "What" } });
+        await user.type(screen.getByLabelText("Commit title"), "What");
         merge.mockResolvedValueOnce({ sha: "b", sourceBranch: "kept", status: "ok" });
         confirm();
 
@@ -301,6 +320,8 @@ describe("MergePanel options of a merge", () => {
     });
 
     it("starts from what the host is set to, and keeps the branch when the person says so", async () => {
+        const user = userEvent.setup();
+
         ready({ branchDeletion: "chosen", methods: ["merge"] });
         openMerge("Merge commit");
 
@@ -310,7 +331,7 @@ describe("MergePanel options of a merge", () => {
         // Only a squash makes a commit of its own words.
         expect(screen.queryByLabelText("Commit title")).toBeNull();
 
-        fireEvent.click(box);
+        await user.click(box);
         confirm();
 
         await vi.waitFor(() => expect(merge).toHaveBeenCalledWith({ ...COMMON, deleteSourceBranch: false, method: "merge" }));

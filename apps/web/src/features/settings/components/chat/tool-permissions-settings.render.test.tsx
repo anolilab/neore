@@ -128,6 +128,13 @@ describe("ToolPermissionsSettings", () => {
         expect(state.setToolPermission).not.toHaveBeenCalled();
     });
 
+    it("names a timed allow's server and tool, a colon in either included", async () => {
+        state.grants = { [`mcp:Files: work@${"a".repeat(32)}:read:all`]: Date.now() + 3_600_000 };
+        show();
+
+        await expect(screen.findByRole("button", { name: "Revoke the allow for read:all on Files: work" })).resolves.toBeDefined();
+    });
+
     it("does not say that there are no servers while the saved ones load", async () => {
         let isAnswered = false;
 

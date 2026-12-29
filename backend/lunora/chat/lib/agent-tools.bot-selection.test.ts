@@ -45,16 +45,14 @@ vi.mock("./mcp-tools", () => {
             connected.push(servers.map((server) => server.name));
 
             // The docs server is listed under the name the user renamed it to: its selectors still match it by address.
-            const descriptors = new Map(
+            const listed = (
                 [
                     [
                         "mcp_docs__read",
                         {
                             endpoint: DOCS_URL,
-                            key: `mcp:Docs (renamed)@${"0".repeat(32)}:read`,
                             protocol: "http",
                             serverName: "Docs (renamed)",
-                            source: "mcp",
                             toolName: "read",
                             url: DOCS_URL,
                         },
@@ -63,10 +61,8 @@ vi.mock("./mcp-tools", () => {
                         "mcp_docs__search",
                         {
                             endpoint: DOCS_URL,
-                            key: `mcp:Docs (renamed)@${"0".repeat(32)}:search`,
                             protocol: "http",
                             serverName: "Docs (renamed)",
-                            source: "mcp",
                             toolName: "search",
                             url: DOCS_URL,
                         },
@@ -75,18 +71,16 @@ vi.mock("./mcp-tools", () => {
                         "mcp_mail__send",
                         {
                             endpoint: MAIL_URL,
-                            key: `mcp:mail@${"0".repeat(32)}:send`,
                             protocol: "http",
                             serverName: "mail",
-                            source: "mcp",
                             toolName: "send",
                             url: MAIL_URL,
                         },
                     ],
-                ].filter(([, source]) => servers.some((server) => server.url === (source as { url: string }).url)) as [
-                    string,
-                    { endpoint: string; key: string; protocol: string; serverName: string; source: "mcp"; toolName: string; url: string },
-                ][],
+                ] as const
+            ).filter(([, source]) => servers.some((server) => server.url === source.url));
+            const descriptors = new Map(
+                listed.map(([name, source]) => [name, { ...source, ...(source.url === DOCS_URL ? docsKey : mailKey)(source.toolName) }]),
             );
 
             return {
@@ -121,6 +115,10 @@ vi.mock("../../connectors/lib/grant-runtime", () => {
 
 const { buildAgentTools } = await import("./agent-tools");
 const { mcpToolOrigin } = await import("./mcp-tool-fingerprint");
+const { serverToolDescriptors } = await import("./tool-permissions");
+
+const docsKey = await serverToolDescriptors({ name: "Docs (renamed)", url: DOCS_URL });
+const mailKey = await serverToolDescriptors({ name: "mail", url: MAIL_URL });
 
 /** What `bots_functions:getBotToolSelectionForRun` answers; `"fail"` throws. */
 let selection: "fail" | { allow?: string[]; exclude: string[] } | null;
@@ -171,9 +169,9 @@ const ctx = () =>
                 // Every server tool runs unasked, so a headless run keeps it too.
                 case "chat_tool_permissions:getToolPermissionsQuery": {
                     return {
-                        [`mcp:Docs (renamed)@${"0".repeat(32)}:read`]: "auto",
-                        [`mcp:Docs (renamed)@${"0".repeat(32)}:search`]: "auto",
-                        [`mcp:mail@${"0".repeat(32)}:send`]: "auto",
+                        [docsKey("read").key]: "auto",
+                        [docsKey("search").key]: "auto",
+                        [mailKey("send").key]: "auto",
                         ...overrides,
                     };
                 }

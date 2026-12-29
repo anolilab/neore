@@ -62,6 +62,9 @@ export class ExtractedTextWriter {
     /** Whitespace seen after the last visible character: written only when more text follows, so the text ends on a visible character. */
     #pendingWhitespace = "";
 
+    /** What the whitespace held back takes once written: it counts against the limit while it is held. */
+    #pendingBytes = 0;
+
     #started = false;
 
     #upload: MultipartUploadLike | undefined;
@@ -87,6 +90,8 @@ export class ExtractedTextWriter {
 
         if (visible === "") {
             this.#pendingWhitespace += text;
+            this.#pendingBytes += new TextEncoder().encode(text).byteLength;
+            this.#assertHeldFits();
 
             return;
         }
@@ -96,6 +101,8 @@ export class ExtractedTextWriter {
         await this.#append(this.#pendingWhitespace + visible);
         this.#started = true;
         this.#pendingWhitespace = trailing;
+        this.#pendingBytes = new TextEncoder().encode(trailing).byteLength;
+        this.#assertHeldFits();
     }
 
     /** Finishes the text and returns where it is. Nothing is left open: a failure here aborts the upload. */
@@ -136,6 +143,13 @@ export class ExtractedTextWriter {
 
         if (upload !== undefined) {
             await upload.abort().catch(() => undefined);
+        }
+    }
+
+    /** Whitespace held back is not yet written, but it would be if text followed, so slices of whitespace alone cannot grow it past the limit. */
+    #assertHeldFits(): void {
+        if (this.#bytes + this.#pendingBytes > this.#maxBytes) {
+            throw new DocumentJobError("too_large", `The extracted text is longer than ${String(this.#maxBytes)} bytes`);
         }
     }
 

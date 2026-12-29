@@ -46,6 +46,9 @@ export const storeRecordsExportSection = internalAction
                 case "apiKeys": {
                     return await ctx.runQuery(internal.auth.gdpr.collectApiKeysForExport, args);
                 }
+                case "auditLog": {
+                    return await ctx.runQuery(internal.admin.gdpr.collectAuditLogForExport, args);
+                }
                 case "chatImportJobs": {
                     return await ctx.runQuery(internal.chat_import.gdpr.collectChatImportJobsForExport, args);
                 }
@@ -63,6 +66,9 @@ export const storeRecordsExportSection = internalAction
                 }
                 case "pageInvitesSent": {
                     return await ctx.runQuery(internal.pages.gdpr.collectPageInvitesSentForExport, args);
+                }
+                case "projectNotesAccess": {
+                    return await ctx.runQuery(internal.project_notes.gdpr.collectProjectNoteGrantsForExport, args);
                 }
                 case "signUpInvitations": {
                     return await ctx.runQuery(internal.auth.gdpr.collectSignUpInvitationsForExport, args);

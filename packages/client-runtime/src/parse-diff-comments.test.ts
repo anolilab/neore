@@ -107,7 +107,7 @@ describe("parseDiffComments", () => {
     it.each([
         ["an ordinary message", "Please fix the tests"],
         ["a message that only starts like one", "I reviewed the changes you made and have 2 comments on the diff. Please address each one.\n\nThanks!"],
-        ["a review message with words added after it was made", `${sent([removed]).replace("Comment 1", "Look:\n\nComment 1")}`],
+        ["a review message with words added after it was made", sent([removed]).replace("Comment 1", "Look:\n\nComment 1")],
     ])("does not take %s for one", (_label, text) => {
         expect(parseDiffComments(text)).toBeUndefined();
     });

@@ -5,6 +5,8 @@
  */
 import { randomUUID } from "node:crypto";
 
+import { cutText } from "@neore/ai/utils";
+
 export type SiteQuestion =
     | { camera: boolean; kind: "media"; microphone: boolean; site: string }
     /** `encrypted` is false where the password would cross the network as plain text; `retry` after a refused one. */
@@ -110,4 +112,4 @@ export const readAnswer = (value: unknown): SiteAnswer => {
 const CONTROL = /[\u{0}-\u{8}\u{B}-\u{1F}\u{7F}\u{202A}-\u{202E}\u{2066}-\u{2069}]/gu;
 
 /** Text of a page's own, shown beside the site's name: cut, and without the characters that move or hide text. */
-export const pageText = (text: string): string => text.replaceAll(CONTROL, "").slice(0, MAX_TEXT);
+export const pageText = (text: string): string => cutText(text.replaceAll(CONTROL, ""), MAX_TEXT);

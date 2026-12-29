@@ -1,5 +1,7 @@
 import { randomUUID } from "node:crypto";
 
+import { cutText } from "@neore/ai/utils/cut-text";
+
 import type { StopReason, ToolState, TurnState } from "./types";
 
 const MAX_TURN_TEXT = 256_000;
@@ -28,6 +30,9 @@ export class Turn implements TurnState {
     /** Another turn took this one of the agent's own over, a prompt's or a next one: what it still asks and runs goes on there. */
     public isHandedOver = false;
 
+    /** Whether a field reached the cap: it was rewritten, masked and cut, and nothing is added to it any more. */
+    private readonly capped = new Set<"text" | "thought">();
+
     /** `scrub` runs over the agent's text when the window reads it, so a value split across two chunks is still caught. */
     public constructor(
         public readonly user: string,
@@ -38,13 +43,20 @@ export class Turn implements TurnState {
         public readonly handoff?: string,
         /** The agent began this turn itself, between two prompts (`own-turn.ts`): `user` is empty. */
         public readonly own = false,
+        /** The longest value `scrub` masks: a chunk that crosses the cap may end in the first part of one whose rest has not arrived. */
+        private readonly secretLength = 0,
     ) {
         this.id = id;
     }
 
+    /** Whether `field` reached the cap, which cut it once and closed it. */
+    public isCapped(field: "text" | "thought"): boolean {
+        return this.capped.has(field);
+    }
+
     public append(field: "text" | "thought", chunk: string): void {
         // Already at the cap: later chunks are dropped without re-scrubbing the whole text for each one.
-        if (this.truncated && this[field].length >= MAX_TURN_TEXT) {
+        if (this.capped.has(field)) {
             return;
         }
 
@@ -56,9 +68,16 @@ export class Turn implements TurnState {
             return;
         }
 
-        // Masked before it is cut: a value that straddles the cut would otherwise leave its first half readable.
+        // Masked before it is cut: a value that straddles the cut would otherwise leave its first half readable. The chunk that crosses the cap
+        // can also end in the first part of a value whose rest comes later and is dropped, which no mask can see: what could be that part (the
+        // last `secretLength - 1` units) stays out, and the text is closed, so the window and the observer never get it.
+        const masked = this.scrub(next);
+        const keptBack = Math.max(0, this.secretLength - 1);
+        const end = Math.min(MAX_TURN_TEXT, masked.length - keptBack);
+
         this.truncated = true;
-        this[field] = this.scrub(next).slice(0, MAX_TURN_TEXT);
+        this.capped.add(field);
+        this[field] = cutText(masked, Math.max(0, end));
     }
 
     /** A copy the window can keep: later updates do not change it. */

@@ -51,6 +51,7 @@ const isAbortError = (error: unknown): boolean => (error as { name?: unknown } |
 const abortError = (): Error => {
     const message = "The operation was aborted.";
 
+    // eslint-disable-next-line unicorn/no-error-property-assignment -- the fallback for a runtime with no `DOMException`: an `Error` named as the abort a caller tests for
     return typeof DOMException === "function" ? new DOMException(message, "AbortError") : Object.assign(new Error(message), { name: "AbortError" });
 };
 

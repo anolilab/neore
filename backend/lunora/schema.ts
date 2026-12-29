@@ -26,6 +26,7 @@ import {
     vLastRestore,
     vHandoffReason,
     vHandoffState,
+    vLimitContinue,
     vMoveMarker,
     vPreviewShare,
     vStartFailure,
@@ -416,6 +417,9 @@ export const schema = defineSchema({
         importedTurns: v.optional(v.number()),
         importState: v.optional(v.union(v.literal("importing"), v.literal("done"))),
         lastEventAt: v.optional(v.number()),
+        // The owner asked for this chat to continue when its usage limit resets (`acp/usage-limit-continue.ts`). Removed by the job,
+        // a cancel, the next turn and a switch.
+        limitContinue: v.optional(vLimitContinue),
         // A move of the chat into a worktree of its own is under way, or ended without a switch (`acp/lib/move-marker.ts`). Written on the newest session in
         // the transaction that queues the `acp_move`; the switch itself ends this row, so the marker goes with it. Only the owner's chat has one.
         move: v.optional(vMoveMarker),
@@ -1533,6 +1537,8 @@ export const schema = defineSchema({
         // The coding agent session that used the most when the latest load report raised its memory or processor warning
         // (`devices/lib/load-agents.ts`): replaced or cleared with `loadWarnings`. Display only.
         loadAgents: v.optional(v.object({ highCpu: v.optional(vLoadAgent), lowMemory: v.optional(vLoadAgent) })),
+        // The start of the id of the turn each of those sessions ran when it was measured: the one a Stop may end.
+        loadAgentTurns: v.optional(v.object({ highCpu: v.optional(v.string().max(8)), lowMemory: v.optional(v.string().max(8)) })),
         // Low memory, low disk, busy processor: booleans from the computer's signed load report on its latest heartbeat
         // (`devices/lib/load.ts`), cleared by a beat that raises none. Display only; no agent reads them.
         loadReportedAt: v.optional(v.number()),
@@ -2363,6 +2369,7 @@ export const schema = defineSchema({
         .shardBy("userId")
         .index("by_userId_status", ["userId", "status"])
         .index("by_userId_collectionId", ["userId", "collectionId"])
+        .index("by_userId_storageKey", ["userId", "storageKey"])
         .index("by_vaultFileId", ["vaultFileId"]),
 
     // Procedures the assistant saved after a multi-step or corrected run (`skills/learned.ts`): the user's own, never shared.

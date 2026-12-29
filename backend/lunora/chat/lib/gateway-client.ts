@@ -385,7 +385,18 @@ export const getProviderCacheReadings = async (context: ActionContext, days: 1 |
 
 // ── User Usage ────────────────────────────────────────────────────────────────
 
+/** One UTC day of one model's usage, in microdollars and tokens. */
+export interface UserUsageDayModel {
+    completionTokens: number;
+    costMicrodollars: number;
+    date: string;
+    modelId: string;
+    promptTokens: number;
+    requestCount: number;
+}
+
 export interface UserUsageSummary {
+    byDayModel: UserUsageDayModel[];
     byModel: Record<string, { cost: number; requests: number; tokens: number }>;
     dailyBreakdown: { completionTokens: number; costMicrodollars: number; date: string; promptTokens: number; requestCount: number }[];
     period: string;
@@ -414,6 +425,7 @@ export const getUserUsageFromGateway = async (context: ActionContext, userId: st
     const summary = data as unknown as UserUsageSummary;
 
     return {
+        byDayModel: summary.byDayModel ?? [],
         byModel: summary.byModel ?? {},
         dailyBreakdown: summary.dailyBreakdown ?? [],
         period: summary.period ?? `${days}d`,

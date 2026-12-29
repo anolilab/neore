@@ -24,9 +24,11 @@ export const startTargets = (
     }
 
     const projects = device.scopeProjects ?? [];
-    // eslint-disable-next-line no-underscore-dangle -- `_id` is the Lunora document id, not a private field
     const chosen = projects.find((project) => project._id === projectId);
 
-    // eslint-disable-next-line no-underscore-dangle -- see above
-    return chosen ? [{ id: chosen._id, title: undefined }] : projects.map((project) => ({ id: project._id, title: project.title }));
+    return chosen
+        ? [{ id: chosen._id, title: undefined }]
+        : projects.map((project) => {
+              return { id: project._id, title: project.title };
+          });
 };

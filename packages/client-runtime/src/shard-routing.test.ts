@@ -4,7 +4,6 @@ import {
     hasThreadShardLookupFailed,
     isPageShardKnown,
     isThreadShardKnown,
-    shardRegistryGeneration,
     notePageShard,
     noteThreadShard,
     noteThreadShardLookupFailed,
@@ -14,6 +13,7 @@ import {
     resetShardRegistry,
     shardKeyForArgs,
     shardOptionsFor,
+    shardRegistryGeneration,
 } from "./shard-routing";
 
 describe("shard routing", () => {
@@ -30,7 +30,7 @@ describe("shard routing", () => {
     it("sends a shared thread's calls to its owner's shard", () => {
         registerThreadShard("t1", "owner-a");
 
-        expect(shardKeyForArgs({ threadId: "t1", other: 1 })).toBe("owner-a");
+        expect(shardKeyForArgs({ other: 1, threadId: "t1" })).toBe("owner-a");
         expect(shardOptionsFor({ threadId: "t1" })).toStrictEqual({ shardKey: "owner-a" });
         expect(shardKeyForArgs({ threadId: "t2" })).toBeUndefined();
         // The vault names a thread `chatId`.

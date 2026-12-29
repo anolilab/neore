@@ -2,6 +2,8 @@
  * The small texts a local model writes for the person: what it is asked, and what is kept of its answer. A small model wraps a title in
  * quotes, a heading or a sentence of its own, and often forgets the fence around json.
  */
+import { cutText } from "@neore/ai/utils/cut-text";
+
 import type { CommitDraft } from "@/features/chat/header/commit-draft";
 import { parseDraft } from "@/features/chat/header/commit-draft";
 
@@ -109,7 +111,7 @@ export const commitPromptOf = (messages: ReadonlyArray<ChangeMessage>): string =
     }
 
     return [
-        `What was asked for:\n${requests.filter(Boolean).join("\n---\n").slice(0, REQUEST_CHARS_MAX)}`,
+        `What was asked for:\n${cutText(requests.filter(Boolean).join("\n---\n"), REQUEST_CHARS_MAX)}`,
         `Files changed:\n${[...files].map(([path, { added, removed }]) => `${path} (+${added} -${removed})`).join("\n")}`,
         `Diffs, oldest first${isCut ? " (some are left out or cut, they were too long)" : ""}:\n${patches.join("\n")}`,
     ].join("\n\n");

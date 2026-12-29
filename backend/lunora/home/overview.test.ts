@@ -233,6 +233,19 @@ describe("getHomeOverview", () => {
             unreadCount: 0,
         });
     });
+
+    it("shows the five newest unread notifications and counts the rest", async () => {
+        await harness.run(async (ctx: any) => {
+            for (let index = 0; index < 8; index += 1) {
+                await ctx.db.insert("notifications", { createdAt: index + 1, title: `Row ${String(index)}`, type: "task", userId: USER });
+            }
+        });
+
+        const result = await overview(USER);
+
+        expect(result.notifications.map((notification: { title: string }) => notification.title)).toEqual(["Row 7", "Row 6", "Row 5", "Row 4", "Row 3"]);
+        expect(result.unreadCount).toBe(8);
+    });
 });
 
 describe("the one-time Daily Brief offer", () => {

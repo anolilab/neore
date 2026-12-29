@@ -32,9 +32,18 @@ Rules for agents writing tests and for review bots reviewing them. Change this f
 - Drive a component as a person does: `const user = userEvent.setup()`, then `user.click`, `user.type`, `user.keyboard`,
   `user.tab`. It sends the pointer, focus and key events a browser sends and does nothing on a disabled element, so a broken
   focus order or a covered button fails the test. `fireEvent` is only for what user-event cannot send: `scroll`, `load`,
-  drag and drop, single pointer moves, and `change` on a range or colour input. With fake timers, pass
-  `userEvent.setup({ advanceTimers: vi.advanceTimersByTime })`. A `scripts/repo-rules` check stops new uses; change old
-  ones when you edit the test.
+  drag and drop, single pointer moves, and `change` on a range or colour input. A `scripts/repo-rules` check stops new
+  uses; change old ones when you edit the test.
+- user-event with fake timers: use `vi.useFakeTimers({ shouldAdvanceTime: true })` and
+  `userEvent.setup({ advanceTimers: vi.advanceTimersByTime })`. user-event waits on a timer between its steps, and
+  Testing Library waits on one after each call; both are faked too, so without these the test hangs until its limit.
+  With `shouldAdvanceTime` real time moves the fake clock, so a test that asserts an exact time or a deadline to the
+  millisecond must not use it: take `exactClockUser()` from `@/lib/exact-clock-user-test-kit` instead of
+  `userEvent.setup()`. It stubs `jest` for Testing Library, skips user-event's own wait, and undoes the stub after each test.
+- A real click moves focus and gives the promises its handlers started time to settle; `fireEvent.click` does neither.
+  When a test needs a call still open (a pending state to look at), hold its promise open yourself. When a test needs
+  the click to leave focus where it is, as a screen reader's virtual cursor does, keep `fireEvent.click` with a
+  `repo-rule-disable-next-line fire-event-for-user-input` and the reason.
 - Mobile: test the pure rules directly; inject a store or a platform module rather than mocking native modules
   globally.
 - CI splits every project's unit tests into three shards by recorded time (`scripts/vitest/time-sharding.ts`). A project

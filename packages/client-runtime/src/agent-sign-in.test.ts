@@ -35,6 +35,7 @@ describe(safeSignInLink, () => {
 
     it("refuses every other scheme, a login in the address, and text that is no address", () => {
         expect(safeSignInLink("http://login.example.com")).toBeUndefined();
+        // eslint-disable-next-line no-script-url -- the scheme the function must refuse
         expect(safeSignInLink("javascript:alert(1)")).toBeUndefined();
         expect(safeSignInLink("myapp://login")).toBeUndefined();
         expect(safeSignInLink(["https://name", "word@login.example.com"].join(":"))).toBeUndefined();
@@ -101,7 +102,11 @@ describe(signInAgentRow, () => {
         const attempt: SignInAttemptView = { link: "https://login.example.com/device", message: "Your words 1234", state: "waiting" };
         const row = signInAgentRow(agent(), attempt);
 
-        expect(row.pending).toEqual({ link: { host: "login.example.com", href: "https://login.example.com/device" }, message: "Your words 1234", state: "waiting" });
+        expect(row.pending).toEqual({
+            link: { host: "login.example.com", href: "https://login.example.com/device" },
+            message: "Your words 1234",
+            state: "waiting",
+        });
         expect(row.showCheck).toBe(false);
         expect(row.signInMethods).toEqual([]);
         expect(row.showSignOut).toBe(false);

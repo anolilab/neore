@@ -180,6 +180,11 @@ vi.mock("../acp/process", () => {
     return { acpSupported: true, agentSpawner: () => spawnAgent };
 });
 
+/** No unit test asks the machine's systemd for scopes. */
+vi.mock("../acp/agent-scope", () => {
+    return { agentScopes: { current: () => undefined, start: async () => {} } };
+});
+
 /** Both run as they are, unless a test holds one open. */
 vi.mock("../acp/clone", async (importOriginal) => {
     const original = await importOriginal<typeof import("../acp/clone")>();
@@ -2802,7 +2807,7 @@ describe("passphrases", () => {
     it("names the agent in the notice for a sudo question, not its command", () => {
         fake.coreEmit?.(
             JSON.stringify({
-                prompt: { body: { agent: "Codex", command: "sudo deploy --token abc", edits: false, folder: "/work", kind: "sudo", program: null, refused: false, touchId: null }, expiresAt: 1, id: 5 },
+                prompt: { body: { agent: "Codex", command: "sudo deploy --token abc", edits: false, folder: "/work", kind: "sudo", refused: false, shell: null, touchId: null }, expiresAt: 1, id: 5 },
                 type: "prompt",
             }),
         );

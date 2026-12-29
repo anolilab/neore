@@ -92,12 +92,15 @@ describe("EditComposer length cap", () => {
         expect((screen.getByRole("button", { name: "Save" }) as HTMLButtonElement).disabled).toBe(true);
     });
 
-    it("leaves the field valid under the cap", () => {
+    it("leaves the field valid under the cap", async () => {
+        const user = userEvent.setup();
+
         render(<EditComposer message={messageOf("user")} />);
 
         const field = screen.getByRole("textbox");
 
-        fireEvent.change(field, { target: { value: "short" } });
+        await user.clear(field);
+        await user.type(field, "short");
 
         expect(field.getAttribute("aria-invalid")).toBe("false");
         expect(field.getAttribute("aria-describedby")).toBeNull();
@@ -229,17 +232,25 @@ describe("EditComposer submit", () => {
     });
 
     it("keeps the new text when the edit is not taken, and can send it again", async () => {
+        const user = userEvent.setup();
+
         const settle = heldSave(calls.editMessage);
         const { field } = openOn("user");
 
-        fireEvent.keyDown(field, { key: "Enter" });
+        act(() => {
+            field.focus();
+        });
+        await user.keyboard("{Enter}");
         expect(field.readOnly).toBe(true);
         await settle(false);
 
         expect(calls.stopEditing).not.toHaveBeenCalled();
         expect(field.value).toBe("after");
 
-        fireEvent.keyDown(field, { key: "Enter" });
+        act(() => {
+            field.focus();
+        });
+        await user.keyboard("{Enter}");
         await settle(true);
 
         expect(calls.editMessage).toHaveBeenCalledTimes(2);
@@ -275,10 +286,15 @@ describe("EditComposer submit", () => {
     });
 
     it("closes nothing when it was closed while the save ran", async () => {
+        const user = userEvent.setup();
+
         const settle = heldSave(calls.editMessage);
         const { field, view } = openOn("user");
 
-        fireEvent.keyDown(field, { key: "Enter" });
+        act(() => {
+            field.focus();
+        });
+        await user.keyboard("{Enter}");
         view.unmount();
         await settle(true);
 

@@ -7,6 +7,7 @@ import { listBuiltInTools } from "../chat/lib/tool-builder";
 import { mentionsHealth } from "../memory/evidence";
 import { hasPrivacyMarker } from "../memory/gate";
 import { containsSecret } from "../lib/secret-redaction";
+import { cutText } from "../lib/cut-text";
 
 /** A run is drafted from when it took at least this many tool steps, or when the person steered it while it ran. */
 export const MIN_TOOL_STEPS = 4;
@@ -179,7 +180,7 @@ export const learnedCaptureArgsOf = (turn: FinishedTurn) => {
 export const drafterPrompt = (typed: string, steps: ReadonlyArray<ToolStep>): string => {
     const stepLines = steps.map((step, index) => `${String(index + 1)}. ${step.kind} (${step.ok ? "ok" : "failed"})`).join("\n");
 
-    return `What the person typed:\n<typed>\n${typed.slice(0, MAX_TYPED_CHARS)}\n</typed>\n\nTool steps, in order:\n${stepLines === "" ? "(none)" : stepLines}`;
+    return `What the person typed:\n<typed>\n${cutText(typed, MAX_TYPED_CHARS)}\n</typed>\n\nTool steps, in order:\n${stepLines === "" ? "(none)" : stepLines}`;
 };
 
 export interface DraftedProcedure {

@@ -64,20 +64,11 @@ fn main() -> ExitCode {
         return ExitCode::from(2);
     }
 
-    // `sudo` for a coding agent on this computer (`device_core::sudo_client`): `sudo` itself runs this program, by its path
-    // alone, for the answer to a question; the other two are started by the agent's own `sudo` and by the app.
+    // `sudo` for a coding agent on this computer (`device_core::sudo_client`): what the agent's own `sudo` starts, and what the
+    // app does.
     #[cfg(unix)]
     {
         use device_core::sudo_client;
-
-        if let Ok(question) = std::env::var(sudo_client::ANSWER_ENV) {
-            if std::env::args_os()
-                .nth(1)
-                .is_none_or(|first| first != "sudo-exec")
-            {
-                return sudo_client::answer(&question);
-            }
-        }
 
         match std::env::args_os()
             .nth(1)

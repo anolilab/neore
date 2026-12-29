@@ -100,6 +100,7 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
+    vi.useRealTimers();
     harness.close();
     embedMany.mockReset();
     generateText.mockReset();
@@ -272,6 +273,9 @@ describe("what an extraction matches", () => {
     });
 
     it("still confirms a row of its own organization instead of adding a twin", async () => {
+        const now = 1_800_000_000_000;
+
+        vi.useFakeTimers({ now, toFake: ["Date"] });
         space.current = ORG_A;
 
         const acme = await insert(FACT, { organizationId: ORG_A });
@@ -282,7 +286,7 @@ describe("what an extraction matches", () => {
 
         expect(stored).toHaveLength(1);
         expect(stored[0]?._id).toBe(acme);
-        expect(stored[0]?.lastConfirmedAt).toBeGreaterThan(1);
+        expect(stored[0]?.lastConfirmedAt).toBe(now);
     });
 
     it("shows the extractor only the rows of its own organization", async () => {

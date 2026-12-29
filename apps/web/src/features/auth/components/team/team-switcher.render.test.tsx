@@ -4,7 +4,8 @@
  * `<TeamSwitcher>`: a team switch shows the skeleton while it runs and clears it after, posting the error toast when the
  * switch is rejected, and the success toast in the language that is active when it posts.
  */
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { createElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -124,12 +125,12 @@ const holdCall = <T,>(): HeldCall<T> => {
 const { default: TeamSwitcher } = await import("./team-switcher");
 
 /** Clicks the team and holds its switch open, returning how to settle it. */
-const startSwitch = (): HeldCall<void> => {
+const startSwitch = async (): Promise<HeldCall<void>> => {
     const pendingSwitch = holdCall<void>();
 
     harness.setActiveTeam.mockImplementationOnce(() => pendingSwitch.promise);
 
-    fireEvent.click(screen.getByRole("button", { name: "Design" }));
+    await userEvent.setup().click(screen.getByRole("button", { name: "Design" }));
 
     return pendingSwitch;
 };
@@ -143,7 +144,7 @@ describe("TeamSwitcher", () => {
     it("shows the localized error and stops switching when the switch is rejected", async () => {
         render(createElement(TeamSwitcher));
 
-        const save = startSwitch();
+        const save = await startSwitch();
 
         expect(screen.getByTestId("switching")).toBeTruthy();
 
@@ -159,7 +160,7 @@ describe("TeamSwitcher", () => {
     it("posts the success toast in the language active when the switch finishes", async () => {
         render(createElement(TeamSwitcher));
 
-        const save = startSwitch();
+        const save = await startSwitch();
 
         harness.locale = "de";
 

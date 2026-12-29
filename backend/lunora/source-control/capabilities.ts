@@ -59,6 +59,8 @@ export type HostCapabilityGroups = {
         /** Changes the title and description. */
         edit?: Capability;
         files?: Capability;
+        /** Reads the text of one changed file at the head, for the lines around its changes. */
+        fileText?: Capability;
         /** An AI guide that walks the change in reading order. */
         guide?: Capability;
         /** Lets maintainers push to the branch of a pull request from another repository. */
@@ -77,6 +79,8 @@ export type HostCapabilityGroups = {
         /** Rewrites the user's own comments. */
         editComments?: Capability;
         lineComments?: Capability;
+        /** Takes a line comment on several lines: of one side, and shown together in one hunk. */
+        rangeComments?: Capability;
         /** Reads the reviewers' verdicts and the review threads, whether or not the user can answer them here. */
         read?: Capability;
         replies?: Capability;

@@ -1,4 +1,5 @@
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
+import { once } from "node:events";
 import { existsSync, readFileSync } from "node:fs";
 import { mkdir, mkdtemp, realpath, rename, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -148,6 +149,22 @@ describe("a start in a worktree whose removal was begun", () => {
         await rm(path.join(root, ".git"));
         await expect(resolveStartFolder(requestOf(folder), core)).rejects.toMatchObject({ phrase: WORKTREE_PHRASES.not_a_worktree });
         expect(core.acpWorktreeRemoving).toHaveBeenCalledOnce();
+    });
+
+    it("starts nothing in a whole one while a git that outlived the app still deletes it", async () => {
+        const { core, folder, root } = await begun();
+        const survivor = spawn(process.execPath, ["-e", "process.stdin.resume(); console.log('up')", "git", "worktree", "remove", "--", root]);
+
+        try {
+            await once(survivor.stdout, "data");
+            await expect(resolveStartFolder(requestOf(folder), core)).rejects.toMatchObject({ phrase: WORKTREE_PHRASES.git_failed });
+            expect(core.acpWorktreeRemoving).not.toHaveBeenCalled();
+        } finally {
+            survivor.stdin.end();
+            await once(survivor, "exit");
+        }
+
+        await expect(resolveStartFolder(requestOf(folder), core)).resolves.toMatchObject({ folder: root, kind: "worktree" });
     });
 
     it("makes one that is gone again, and does not count the others among the folder's ten", async () => {

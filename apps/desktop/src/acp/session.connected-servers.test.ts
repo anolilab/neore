@@ -10,7 +10,7 @@ import type { SessionObserver } from "./host-events";
 import { AcpManager } from "./manager";
 import type { PermissionRequest } from "./permission";
 import { spawnAgent } from "./process";
-import { Scratch } from "./testing/harness";
+import { CANCEL_ANSWERED_MS, Scratch } from "./testing/harness";
 
 vi.setConfig({ testTimeout: 60_000 });
 
@@ -32,7 +32,7 @@ let withdrawn: number;
 const make = (options: { folderIsRemote?: boolean } = {}): AcpManager =>
     new AcpManager({
         appVersion: "9.9.9",
-        cancelGraceMs: 400,
+        cancelGraceMs: CANCEL_ANSWERED_MS,
         connectedServers: {
             close: (sessionId: string) => {
                 closed.push(sessionId);

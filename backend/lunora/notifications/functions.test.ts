@@ -5,8 +5,11 @@
 import { lunoraTest } from "@lunora/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { measureDb } from "../../test/db-cost";
+import { LOCKED_THREAD_TITLE } from "../lib/thread-lock";
 import schema from "../schema";
 import {
+    countUnread,
     createNotification,
     createNotifications,
     getNotificationInbox,
@@ -14,6 +17,7 @@ import {
     markNotificationRead,
     NOTIFICATION_RETENTION_MS,
     pruneOldNotifications,
+    UNREAD_COUNT_CAP,
 } from "./functions";
 import { normalizeNotification, safeNotificationLink } from "./notify";
 import { MAX_NOTIFICATIONS_PER_BATCH } from "./validators";
@@ -156,6 +160,71 @@ describe("reading and read state", () => {
 
         await expect(as(USER).mutation(markAllNotificationsRead as never, {} as never)).resolves.toEqual({ hasMore: false });
         await expect(unreadOf(USER)).resolves.toBe(0);
+    });
+
+    it("redacts a notification whose chat was locked after the row was written", async () => {
+        await harness.run(async (ctx: any) => {
+            const threadId = await ctx.db.insert("threads", { status: "regular", title: "Salary", userId: USER });
+
+            await ctx.db.insert("notifications", {
+                body: "reply text",
+                createdAt: 1,
+                link: `/chat/${threadId}`,
+                title: "Salary",
+                type: "task",
+                userId: USER,
+            });
+            await ctx.db.patch("threads", threadId, { lockedAt: 2 });
+        });
+
+        const [item] = await itemsOf(USER);
+
+        expect(item).toMatchObject({ title: LOCKED_THREAD_TITLE });
+        expect(item!.body).toBeUndefined();
+    });
+
+    it("caps the unread count at 100 and still marks more than 100 read", async () => {
+        await harness.run(async (ctx: any) => {
+            for (let index = 0; index < UNREAD_COUNT_CAP + 1; index += 1) {
+                await ctx.db.insert("notifications", { createdAt: index + 1, title: `Row ${String(index)}`, type: "task", userId: USER });
+            }
+        });
+
+        await expect(unreadOf(USER)).resolves.toBe(UNREAD_COUNT_CAP);
+        await expect(as(USER).mutation(markAllNotificationsRead as never, {} as never)).resolves.toEqual({ hasMore: false });
+        await expect(unreadOf(USER)).resolves.toBe(0);
+    });
+
+    it("costs one thread batch and one count instead of a read per chat or unread row", async () => {
+        await harness.run(async (ctx: any) => {
+            const now = Date.now();
+
+            for (let index = 0; index < 70; index += 1) {
+                await ctx.db.insert("notifications", { createdAt: now + index, title: `Row ${String(index)}`, type: "task", userId: USER });
+            }
+
+            for (let index = 0; index < 30; index += 1) {
+                const threadId = await ctx.db.insert("threads", { status: "regular", title: `Chat ${String(index)}`, userId: USER });
+
+                await ctx.db.insert("notifications", {
+                    createdAt: now + 100 + index,
+                    link: `/chat/${threadId}`,
+                    title: `Chat ${String(index)}`,
+                    type: "task",
+                    userId: USER,
+                });
+            }
+        });
+
+        const { cost, result } = await measureDb(async () => await inbox(USER));
+        const counted = await measureDb(async () => await harness.run(async (ctx: any) => await countUnread(ctx, USER)));
+
+        expect(result.unreadCount).toBe(UNREAD_COUNT_CAP);
+        // The recent page, the count and one thread batch — not a guarded `get` (2 statements) per chat-linked row (~62).
+        expect(cost.statements, JSON.stringify(cost.byTable)).toBeLessThanOrEqual(4);
+        expect(cost.rowsRead).toBeLessThanOrEqual(70);
+        // The count reads one row, not the 100 unread rows the old capped read loaded.
+        expect(counted.cost).toMatchObject({ rowsRead: 1, statements: 1 });
     });
 });
 

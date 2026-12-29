@@ -4,6 +4,7 @@
  */
 
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const harness = vi.hoisted(() => {
@@ -183,10 +184,13 @@ describe("SignUpForm", () => {
     });
 
     it("never forwards the client-side confirmation to the server", async () => {
+        const user = userEvent.setup();
+
         harness.confirmPassword = true;
         render(<SignUpForm />);
         fill();
-        fireEvent.change(input("Enter your password again"), { target: { value: "correct horse battery" } });
+        await user.clear(input("Enter your password again"));
+        await user.type(input("Enter your password again"), "correct horse battery");
         submit();
 
         await waitFor(() => {
@@ -268,10 +272,13 @@ describe("SignUpForm", () => {
     });
 
     it("does not send mismatching passwords, and names the mismatch", async () => {
+        const user = userEvent.setup();
+
         harness.confirmPassword = true;
         render(<SignUpForm />);
         fill();
-        fireEvent.change(input("Enter your password again"), { target: { value: "something else entirely" } });
+        await user.clear(input("Enter your password again"));
+        await user.type(input("Enter your password again"), "something else entirely");
         submit();
 
         expect(await screen.findByText("Passwords do not match")).toBeTruthy();

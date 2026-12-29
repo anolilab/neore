@@ -1,3 +1,5 @@
+export { codePointBoundary, cutText } from "./cut-text";
+
 /**
  * The rules a composer keeps a pasted secret out of its draft with (web and phone).
  */

@@ -117,6 +117,14 @@ describe.each([
         await settle(ctx);
 
         const exported = collectorExports();
+        const tracePosts = exported.filter((entry) => entry.path === "/v1/traces");
+        const metricPosts = exported.filter((entry) => entry.path === "/v1/metrics");
+
+        // Non-streamed: one post-root flush carries both spans and all metrics.
+        // Streamed: the middleware's export and the post-body usage export each send a pair.
+        expect(tracePosts).toHaveLength(isStreaming ? 2 : 1);
+        expect(metricPosts).toHaveLength(isStreaming ? 2 : 1);
+
         const spans = exported
             .filter((entry) => entry.path === "/v1/traces")
             .flatMap((entry) => (entry.body as { resourceSpans: { scopeSpans: { spans: OtlpSpan[] }[] }[] }).resourceSpans)

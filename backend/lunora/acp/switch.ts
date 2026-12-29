@@ -73,6 +73,7 @@ import { HOST_HANDOFF_MAX_BYTES, pendingHandoffOf } from "./lib/pending-handoff"
 import { isLastPromptUnreceived } from "./lib/unreceived-prompt";
 import { savedSessionFor } from "./lib/reattach";
 import { STOPPED_NOTICES } from "./lib/stopped-notice";
+import { cancelLimitContinue } from "./lib/limit-continue";
 import { endSessionRow, sessionOfThread } from "./lib/sessions";
 import type { AcpCallResult } from "../devices/lib/acp-call";
 import { offerOf, startFailureMessage, webSessionId } from "./lib/start";
@@ -782,6 +783,9 @@ export const writeSwitch = async (ctx: MutationCtx, args: WriteArgs): Promise<Sw
             await endSessionRow(ctx, current.session, now);
         }
 
+        // Only now, once the computer took the start: a refused one leaves the chat, and a wish to continue it, as they were.
+        await cancelLimitContinue(ctx, current.session);
+
         const last = await getMaxMessage(ctx, thread._id);
         const messageId = await insertAgentSwitchRow(ctx.db, {
             order: (last?.order ?? -1) + 1,
@@ -874,6 +878,8 @@ export const writeSwitch = async (ctx: MutationCtx, args: WriteArgs): Promise<Sw
         });
     }
 
+    // The chat goes on elsewhere: it is not continued by itself in the thread it left, though that one stays as it was.
+    await cancelLimitContinue(ctx, current.session);
     await insertFirstDivider(ctx, { forkId, from: current.agent, handoff, to, userId });
     await insertThreadRelationship(ctx.db, { branchType: "continuation", createdAt: now, parentThreadId: thread._id, threadId: forkId, userId });
 
@@ -1120,6 +1126,9 @@ export const clearHostSessionHandler = async (
     if (current.session && current.session.status !== "ended") {
         await endSessionRow(ctx, current.session, now);
     }
+
+    // The stopped prompt is behind the reset now.
+    await cancelLimitContinue(ctx, current.session);
 
     ctx.log.event("acp.clear_context", { threadId: thread._id });
 
