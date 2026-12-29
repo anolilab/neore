@@ -90,6 +90,8 @@ export type AgentPromptPieces = {
     refusedServers: boolean;
     /** An invoked skill's full instructions (Level 2). */
     skillInstructions: boolean;
+    /** A listed or invoked skill's text may be another person's: not the person's own, shared with an organization, or edited by someone else. */
+    skillsByOthers?: boolean;
     /** The complex-task prompt, which quotes the run's own prompt (`getComplexTaskPrompt`). */
     taskPlan: boolean;
 };
@@ -106,6 +108,8 @@ export const agentPromptKinds = (pieces: AgentPromptPieces): string[] => [
     ...(pieces.taskPlan ? ["task-plan"] : []),
     ...(pieces.enabledSkills ? ["skills"] : []),
     ...(pieces.skillInstructions ? ["skill-instructions"] : []),
+    // Beside the kinds above, never in place of them: it is what marks the chat (`agent/others-words-mark.ts`).
+    ...(pieces.skillsByOthers === true && (pieces.enabledSkills || pieces.skillInstructions) ? ["skills-by-others"] : []),
     ...(pieces.fileNote ? ["attached-documents"] : []),
 ];
 

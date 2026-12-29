@@ -109,6 +109,13 @@ export const runSubAgent = internalAction.input({ runId: v.id("subAgentRuns") })
         const skill = skillRun?.invocation ? { config: skillRun.invocation.config, instructions: skillRun.invocation.instructions } : undefined;
         const worker = claim.mode === "worker" && claim.childThreadId !== undefined ? claim.childThreadId : undefined;
         const { role } = claim;
+
+        // Another person's skill or a project owner's role instructions reach the lead chat through this run's report, with no row of
+        // their own there: the lead and every chat above it are marked before the run starts (`agent/others-words-mark.ts`).
+        if (skillRun?.othersWrote === true || (role?.instructions && role.instructionsBy === "projectOwner")) {
+            await ctx.runMutation(internal.agent.others_words_mark.markOthersWordsOfRun, { threadId: claim.parentThreadId, userId });
+        }
+
         // A role's run is on its model (a worker's: its thread's, which starts as the role's) or does not run: no other
         // model stands in for it quietly.
         const roleModel = role && (worker ? (claim.model ?? role.model) : role.model);

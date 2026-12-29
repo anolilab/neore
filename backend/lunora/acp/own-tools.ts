@@ -97,7 +97,7 @@ const OWN_TOOLS: ReadonlyArray<OwnTool> = [
         annotations: READ_ANNOTATIONS,
         // Reading a chat is what listing them is for: the person's Off and Ask for listing chats hold for it too.
         builtin: "listChats",
-        description: `Read one of the person's chats (an id from list_chats), oldest first: what the person typed, and the assistant's replies when replies is true. A chat that ever had someone else's words in it (shared, a guest's note, a teammate's message, a quote, an event) comes back with the person's own prompts only and replies false. Nothing anyone else wrote is returned. Long messages are cut; more: true means earlier messages were left out. ${UNTRUSTED}`,
+        description: `Read one of the person's chats (an id from list_chats), oldest first: what the person typed, and the assistant's replies when replies is true. A chat that ever had someone else's words in it (shared, a guest's note, a teammate's message, a quote, an event, a teammate's project, notes, skill or shared knowledge) comes back with the person's own prompts only and replies false. Nothing anyone else wrote is returned. Long messages are cut; more: true means earlier messages were left out. ${UNTRUSTED}`,
         inputSchema: {
             additionalProperties: false,
             properties: {

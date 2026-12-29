@@ -834,6 +834,35 @@ describe("the end of a host turn", () => {
         expect(leadText.indexOf("Name the file.")).toBeLessThan(leadText.indexOf("From the lead"));
     });
 
+    it.each([
+        ["a project owner's", { instructionsBy: "projectOwner" }, true],
+        ["the person's own", {}, false],
+    ])("marks the lead chat only when the role's instructions are %s", async (_name, by, marked) => {
+        const device = await pairedDevice();
+        const receipt = await createHostWorker(device);
+
+        // Creating the worker here is a sign-in the harness cannot place, which marks the lead itself: start from a clean lead.
+        await run(async (context) => {
+            const row = (await context.db.get("threads", leadId)) as Row;
+            const lead = Object.fromEntries(Object.entries(row).filter(([key]) => !["_creationTime", "_id", "othersWordsAt"].includes(key)));
+
+            await context.db.replace("threads", leadId as never, lead as never);
+        });
+        // The worker's first run launched with a role; every later run keeps it.
+        await run(
+            async (context) =>
+                await context.db.patch("subAgentRuns", receipt.runId, { role: { instructions: "Name the file.", model: "m", name: "review", ...by } }),
+        );
+        await sessionOpen(device, receipt.workerId);
+        await finishTurn(device, receipt.workerId);
+        await dispatchFromLead(receipt.workerId, "call-lead-role");
+
+        const lead = (await table("threads")).find((row) => row._id === leadId)!;
+
+        expect(await sendCalls()).toHaveLength(2);
+        expect(lead.othersWordsAt !== undefined).toBe(marked);
+    });
+
     it("starts the next queued message when the turn ends", async () => {
         const device = await pairedDevice();
         const receipt = await createHostWorker(device);

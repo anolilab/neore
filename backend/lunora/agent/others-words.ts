@@ -20,7 +20,10 @@
  *   in their writers (`agent/sharing.ts`, `chat/guest-links.ts`);
  * - an assistant row whose text a session that is not the owner's own supplied (an admin acting as them, a browser extension's grant):
  *   a side answer (`chat/aside.ts`), a reply edit (`agent/branches.ts#editAssistantReplyHandler`), a local model's turn or regenerate
- *   (`chat/local-models.ts`).
+ *   (`chat/local-models.ts`);
+ * - a run that reads text another member of the person's organization wrote, which leaves no row in the chat (a project they do not
+ *   own, its team notes, another's skill, a knowledge hit from a collection someone shared), by `agent/others-words-mark.ts`, which
+ *   also marks every chat above a sub-agent's or worker's. The person's own connectors, web pages and attachments are their own reach.
  */
 import type { TriggerBuilder, TriggerCtx } from "lunorash/server";
 

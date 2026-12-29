@@ -1,26 +1,42 @@
 /**
- * The others-words mark (`agent/others-words.ts`) for what a run puts on its system prompt: a writer of that text records no row in the
- * chat, so the run marks the chat when it reads text a session that is not the owner's own wrote (a kind named `…-impersonated`,
- * `chat/lib/system-context-kinds.ts`), before its reply exists.
+ * The others-words mark (`agent/others-words.ts`) for what a run reads with no row of its own in the chat: the run marks the chat before
+ * its reply exists, by the kinds its system prompt records (`chat/lib/system-context-kinds.ts`, {@link contextMarksChat}), and a
+ * knowledge search marks it when a hit comes from a collection another member shared (`knowledge/retrieve.ts`).
  */
 import { v } from "lunorash/server";
 
 import { internalMutation } from "../_generated/server";
 import { MAX_LENGTH } from "../lib/validators";
-import { markOthersWords } from "./others-words";
+import { markLeadChain, markOthersWords } from "./others-words";
 
-/** Whether a run's system prompt holds text the owner did not write. */
-export const contextMarksChat = (systemContext: ReadonlyArray<string>): boolean => systemContext.some((kind) => kind.endsWith("-impersonated"));
+/**
+ * Kinds whose text another member of the person's organization wrote: a project another member owns (its context and rule files, which
+ * only its owner edits), a project's team notes (its members write them), and skill text someone else wrote (`skills-by-others`). Plus
+ * the kind of a resume that recorded none, which may have held any of them.
+ */
+const OTHERS_TEXT_KINDS: ReadonlySet<string> = new Set(["project-shared", "skills-by-others", "team-notes", "unrecorded"]);
 
+/** Whether a run's system prompt holds text the owner did not write: one of the kinds above, or text an admin wrote as them (`…-impersonated`). */
+export const contextMarksChat = (systemContext: ReadonlyArray<string>): boolean =>
+    systemContext.some((kind) => OTHERS_TEXT_KINDS.has(kind) || kind.endsWith("-impersonated"));
+
+/**
+ * Marks the run's own chat and every chat above it when it is a sub-agent's or worker's: its report carries what it read up. `threadId`
+ * is a string, as a knowledge search is handed one: a value that names no chat marks nothing.
+ */
 export const markOthersWordsOfRun = internalMutation
-    .input({ threadId: v.id("threads"), userId: v.string().max(MAX_LENGTH.id) })
+    .input({ threadId: v.string().max(MAX_LENGTH.id), userId: v.string().max(MAX_LENGTH.id) })
     .output(v.null())
     .mutation(async ({ args, ctx }) => {
-        const thread = await ctx.db.get("threads", args.threadId);
+        const threadId = ctx.db.normalizeId("threads", args.threadId);
+        const thread = threadId === null ? null : await ctx.db.get("threads", threadId);
 
         // Only the run's own chat: the caller names it, and the owner is compared, as the harness shares one database for every shard.
-        if (thread !== null && thread.userId === args.userId) {
-            await markOthersWords(ctx, args.threadId, Date.now());
+        if (threadId !== null && thread !== null && thread.userId === args.userId) {
+            const now = Date.now();
+
+            await markOthersWords(ctx, threadId, now);
+            await markLeadChain(ctx, threadId, now);
         }
 
         return null;

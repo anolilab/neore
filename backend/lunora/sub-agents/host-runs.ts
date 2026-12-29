@@ -13,6 +13,7 @@ import { hasUndecidedFork } from "../acp/lib/undecided-fork";
 import { isLiveStream } from "../chat/streaming/persistent/host";
 import { buildSubAgentPrompt } from "./logic";
 import { roleSystemText } from "./roles";
+import { markLeadChain } from "../agent/others-words";
 
 type RunDoc = Doc<"subAgentRuns">;
 
@@ -118,6 +119,11 @@ export const sendHostRunTurn = async (ctx: MutationCtx, run: RunDoc, now: number
     }
 
     await ctx.db.patch("subAgentRuns", run._id, { hostTurnId: queued.turnId, updatedAt: now });
+
+    // A project owner's role instructions reach the lead chat through the worker's report: every chat above the worker's is marked.
+    if (run.role?.instructions && run.role.instructionsBy === "projectOwner") {
+        await markLeadChain(ctx, session.threadId, now);
+    }
 
     return { turnId: queued.turnId };
 };

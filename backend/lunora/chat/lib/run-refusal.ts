@@ -29,7 +29,7 @@ const UNTRUSTED_PROMPT_KINDS: ReadonlySet<string> = new Set([
  * supplied by the client. So, as `injectsSkillText` does, any skill text refuses; a kind for third-party skills alone would need the
  * author recorded with the run first.
  */
-const SKILL_PROMPT_KINDS: ReadonlySet<string> = new Set(["skill-instructions", "skills"]);
+const SKILL_PROMPT_KINDS: ReadonlySet<string> = new Set(["skill-instructions", "skills", "skills-by-others"]);
 
 /** Why the system prompt holds text the person may not have written, in words for the person; `undefined` when it holds none. */
 export const promptRefusal = (systemContext: ReadonlyArray<string>): string | undefined => {

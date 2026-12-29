@@ -60,7 +60,7 @@ const makeCtx = (scope: { fileIds: string[]; foreign: { collectionIds: string[];
         return [];
     });
 
-    return { runQuery } as never;
+    return { runMutation: vi.fn(async () => null), runQuery } as never;
 };
 
 beforeEach(() => {
@@ -182,6 +182,39 @@ describe(searchKnowledgeBase, () => {
             internal.knowledge.functions.keywordSearchChunks,
             expect.objectContaining({ knowledgeFileIds: ["own-1"] }),
         );
+    });
+});
+
+describe("a hit from a collection another member shared", () => {
+    const SHARED_HIT = { chunkId: "chunk-a", chunkIndex: 0, content: "Their words.", fileId: "file-a", fileName: "a.md", score: 1 };
+    const sharedScope = { fileIds: ["own-1"], foreign: [{ collectionIds: ["c-a"], ownerId: "owner-a" }], hasExplicitScope: true };
+    const marks = (ctx: never) => (ctx as unknown as { runMutation: ReturnType<typeof vi.fn> }).runMutation.mock.calls;
+
+    it("marks the chat it is read for before the hit is returned", async () => {
+        mocks.callOnShard.mockResolvedValueOnce([SHARED_HIT] as never);
+
+        const ctx = makeCtx(sharedScope);
+        const hits = await searchKnowledgeBase(ctx, { query: "q", threadId: "t1", userId: REQUESTER });
+
+        expect(hits.map((hit) => hit.chunkId)).toStrictEqual(["chunk-a"]);
+        expect(marks(ctx)).toStrictEqual([[internal.agent.others_words_mark.markOthersWordsOfRun, { threadId: "t1", userId: REQUESTER }]]);
+    });
+
+    it("returns no hit when the mark fails", async () => {
+        mocks.callOnShard.mockResolvedValueOnce([SHARED_HIT] as never);
+
+        const ctx = makeCtx(sharedScope);
+
+        (ctx as unknown as { runMutation: ReturnType<typeof vi.fn> }).runMutation.mockRejectedValueOnce(new Error("the mark failed"));
+
+        await expect(searchKnowledgeBase(ctx, { query: "q", threadId: "t1", userId: REQUESTER })).rejects.toThrow("the mark failed");
+    });
+
+    it("marks nothing when no hit is another member's", async () => {
+        const quiet = makeCtx(sharedScope);
+
+        await searchKnowledgeBase(quiet, { query: "q", threadId: "t1", userId: REQUESTER });
+        expect(marks(quiet)).toStrictEqual([]);
     });
 });
 

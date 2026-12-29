@@ -267,6 +267,7 @@ beforeAll(async () => {
     registerModule(registry, "agent_branches", await import("../agent/branches"));
     registerModule(registry, "agent_context_reset_read", await import("../agent/context-reset-read"));
     registerModule(registry, "agent_messages", await import("../agent/messages"));
+    registerModule(registry, "agent_others_words_mark", await import("../agent/others-words-mark"));
     registerModule(registry, "agent_streams", await import("../agent/streams"));
     registerModule(registry, "agent_threads", await import("../agent/threads"));
     registerModule(registry, "chat_goals_internal", await import("./goals/internal"));
@@ -1280,6 +1281,22 @@ describe("runStreamingAgent: group chats and skill commands", () => {
             await run({ systemContext: ["instructions", "team-notes"] });
 
             await expect(toolsState.options?.untrustedContext).resolves.toBe(true);
+        });
+
+        it.each([
+            ["may be someone else's", true],
+            ["is the person's own", false],
+        ])("marks the chat before the reply only when a skill's text %s", async (_name, othersWrote) => {
+            toolsState.allowTools = true;
+            skillState.answer = { enabledSkills: [listed], invocation: null, othersWrote };
+
+            await run({ impersonated: false });
+
+            const thread = (await harness.run(async (ctx: any) => await ctx.db.get("threads", ids.threadId as never))) as { othersWordsAt?: number };
+
+            expect(toolsState.ctx?.runTurn).toMatchObject({ systemContext: expect.arrayContaining(["skills"]) });
+            expect((toolsState.ctx?.runTurn as { systemContext: string[] }).systemContext.includes("skills-by-others")).toBe(othersWrote);
+            expect(thread.othersWordsAt !== undefined).toBe(othersWrote);
         });
 
         it("control: with no skill text and no injected context the run is trusted", async () => {

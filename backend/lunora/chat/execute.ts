@@ -851,6 +851,7 @@ export const runStreamingAgent = internalAction
                             hasSearchMode: false,
                             refusedServers: toolResult.refusedServers !== undefined,
                             skillInstructions: Boolean(invokedSkill?.instructions),
+                            skillsByOthers: skillRun.othersWrote,
                             taskPlan: taskAnalysis !== undefined && taskAnalysis.taskType !== "general",
                         }),
                     ],
@@ -858,8 +859,9 @@ export const runStreamingAgent = internalAction
                     resume !== undefined,
                 );
 
-                // Text a session that is not the owner's own wrote into what this run reads (their custom instructions, a bot's) reaches the
-                // reply with no row of its own: the chat is marked before the reply exists, and a failed mark fails the run.
+                // Text the owner did not write in what this run reads reaches the reply with no row of its own: what a session not theirs
+                // wrote (their custom instructions, a bot's) and what another member of their organization wrote (a project they do not own,
+                // team notes, another's skill). The chat is marked before the reply exists, and a failed mark fails the run.
                 if (contextMarksChat(systemContext)) {
                     await ctx.runMutation(internal.agent.others_words_mark.markOthersWordsOfRun, { threadId: threadId as Id<"threads">, userId });
                 }

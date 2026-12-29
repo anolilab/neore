@@ -6031,6 +6031,7 @@ export const streamAsync = internalAction
         const threadStatelessMode = appThread?.statelessMode ?? statelessMode;
         const threadCustomSystemPrompt = appThread?.customSystemPrompt ?? customSystemPrompt;
         let projectContext: string | undefined;
+        let projectByOthers = false;
 
         if (appThread?.projectId) {
             // The access `createThread` applied (owner or organization member), not the owner-only read.
@@ -6042,12 +6043,19 @@ export const streamAsync = internalAction
             });
 
             projectContext = project?.textWithoutInstructions ?? project?.text ?? undefined;
+            // A project the owner does not own: only its owner writes its text (`project-shared` in a chat run).
+            projectByOthers = project !== null && project.foreignOwner !== false;
         }
 
         // The project's team notes, as a chat run gets them; an edit reads no personal memory.
         const teamNotes = appThread?.projectId
             ? await loadTeamNotes(context, { besideMemory: false, projectId: appThread.projectId, searchText: prompt || (voiceNoteText ?? ""), userId })
             : NO_TEAM_NOTES;
+
+        // Another member's words in this reply's prompt, as a chat run marks them (`agent/others-words-mark.ts#contextMarksChat`).
+        if ((projectByOthers && projectContext !== undefined) || teamNotes.block !== undefined) {
+            await context.runMutation(internal.agent.others_words_mark.markOthersWordsOfRun, { threadId: threadId as Id<"threads">, userId });
+        }
 
         // Get model definition
         const modelDefinition = MODEL_LOOKUP.get(model);

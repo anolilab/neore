@@ -240,6 +240,45 @@ describe("what a run puts on its system prompt", () => {
         await harness.run(async (ctx: any) => await ctx.runMutation(markOthersWordsOfRun, { threadId, userId: OWNER }));
         expect(await markOf()).toEqual(expect.any(Number));
     });
+
+    it("marks the chat for text another member of the organization wrote, and for a resume that recorded nothing", () => {
+        // The person's own project, knowledge excerpts (marked by the search itself, by whose collection a hit came from) and their own skills.
+        expect(contextMarksChat(["instructions", "project", "knowledge", "skills", "skill-instructions", "learned-procedures"])).toBe(false);
+        expect(contextMarksChat(["instructions", "project-shared"])).toBe(true);
+        expect(contextMarksChat(["instructions", "team-notes"])).toBe(true);
+        expect(contextMarksChat(["instructions", "skills", "skills-by-others"])).toBe(true);
+        expect(contextMarksChat(["instructions", "unrecorded"])).toBe(true);
+    });
+
+    it("marks every chat above a sub-agent's, and nothing for a value that names no chat", async () => {
+        const child = (await harness.run(
+            async (ctx: any) => await ctx.db.insert("threads", { status: "active", tags: ["sub-agent"], title: "C", userId: OWNER }),
+        )) as string;
+
+        await harness.run(
+            async (ctx: any) =>
+                await ctx.db.insert("subAgentRuns", {
+                    childThreadId: child,
+                    createdAt: 1,
+                    depth: 1,
+                    parentThreadId: threadId,
+                    status: "running",
+                    task: "t",
+                    updatedAt: 1,
+                    userId: OWNER,
+                }),
+        );
+
+        await harness.run(async (ctx: any) => await ctx.runMutation(markOthersWordsOfRun, { threadId: "not-a-chat", userId: OWNER }));
+        expect(await markOf()).toBeUndefined();
+
+        await harness.run(async (ctx: any) => await ctx.runMutation(markOthersWordsOfRun, { threadId: child, userId: OWNER }));
+
+        const childRow = (await harness.run(async (ctx: any) => await ctx.db.get("threads", child))) as Row;
+
+        expect(childRow.othersWordsAt).toEqual(expect.any(Number));
+        expect(await markOf()).toEqual(expect.any(Number));
+    });
 });
 
 /**

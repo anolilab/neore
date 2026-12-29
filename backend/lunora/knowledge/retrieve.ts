@@ -475,8 +475,18 @@ export const searchKnowledgeBase = async (
     // 4. Fuse by rank, then let the reranker reorder the candidates. `score` is an
     // RRF score either way: comparable within one response, not across.
     const candidates = mergeResultLists(lists, RERANK_CANDIDATES);
+    const hits = applyRerank(candidates, workersAi.rerank ? await rerankCandidates(ctx, args.query, candidates) : null);
 
-    return applyRerank(candidates, workersAi.rerank ? await rerankCandidates(ctx, args.query, candidates) : null);
+    // A passage from a collection another member shared is their words: the chat it is read for (and every chat above a sub-agent's) is
+    // marked before any hit is returned, so whatever reads it, the prompt, the tool or a side question, cannot leave the chat clean.
+    // A chunk id seen in a shared list counts as theirs, even should the same id also be one of this shard's.
+    const sharedChunks = new Set(lists.slice(1).flatMap((list) => list.map((hit) => hit.chunkId)));
+
+    if (args.threadId && hits.some((hit) => sharedChunks.has(hit.chunkId))) {
+        await ctx.runMutation(internal.agent.others_words_mark.markOthersWordsOfRun, { threadId: args.threadId, userId: args.userId });
+    }
+
+    return hits;
 };
 
 export const search = internalAction
