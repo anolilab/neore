@@ -128,14 +128,18 @@ const SESSION_COOKIE = /^(?:__Secure-)?neore\.session_token$/u;
 
 /**
  * Tells one sign-in on the site from another: a value that changes when somebody else signs in (and when the same person does again), `undefined`
- * when nobody is signed in. A hash, since the cookie itself is the credential. The organization a person works in is not in it.
+ * when nobody is signed in or the cookies cannot be read. A hash, since the cookie itself is the credential. The organization a person works in is not in it.
  */
 export const signedInSession = async (
     cookies: { get: (filter: { url: string }) => Promise<{ name: string; value: string }[]> },
     origin: URL,
 ): Promise<string | undefined> => {
-    const all = await cookies.get({ url: origin.href });
-    const found = all.find(({ name }) => SESSION_COOKIE.test(name));
+    try {
+        const all = await cookies.get({ url: origin.href });
+        const found = all.find(({ name }) => SESSION_COOKIE.test(name));
 
-    return found === undefined ? undefined : createHash("sha256").update(found.value).digest("hex");
+        return found === undefined ? undefined : createHash("sha256").update(found.value).digest("hex");
+    } catch {
+        return undefined;
+    }
 };

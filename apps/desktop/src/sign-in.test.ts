@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { beginSignIn, completeSignIn, isBlockedOauthUrl, parseSignInCallback, pkceChallenge, REDIRECT_URI, SIGN_IN_TTL_MS, signedInSession } from "./sign-in";
 
@@ -113,5 +113,9 @@ describe("signedInSession", () => {
         expect(await read(["neore.session_token", "first-session"])).toBe(first);
         expect(await read(["neore.session_token", "second-session"])).not.toBe(first);
         expect(await read(["other.session_token", "first-session"])).toBeUndefined();
+
+        const unreadable = vi.fn().mockRejectedValue(new Error("no cookie store"));
+
+        expect(await signedInSession({ get: unreadable }, ORIGIN)).toBeUndefined();
     });
 });
