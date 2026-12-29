@@ -210,25 +210,29 @@ describe("gatedKnowledgeFileIds: knowledge on a locked chat is gated for id and 
     it("unions direct and distinct collection files across several locked chats", async () => {
         const otherLockedId = await insertLockedThread();
         const otherDirect = await insertFile("other.txt");
+
         await linkFile(otherLockedId, otherDirect);
         const firstCollectionId = await insertCollection("First");
         const firstCollectionFile = await insertFile("first.txt", firstCollectionId);
         const secondCollectionId = await insertCollection("Second");
         const secondCollectionFile = await insertFile("second.txt", secondCollectionId);
+
         await linkCollection(lockedId, firstCollectionId);
         await linkCollection(otherLockedId, secondCollectionId);
 
         const result = await gated();
 
-        expect(new Set(result)).toEqual(new Set([fileId, otherDirect, firstCollectionFile, secondCollectionFile]));
+        expect(new Set(result)).toEqual(new Set([fileId, firstCollectionFile, otherDirect, secondCollectionFile]));
     });
 
     it("opens the named chat by proof or admitted run while another locked chat and a shared collection stay gated", async () => {
         const otherLockedId = await insertLockedThread();
         const otherFile = await insertFile("other.txt");
+
         await linkFile(otherLockedId, otherFile);
         const sharedCollectionId = await insertCollection("Shared");
         const sharedFile = await insertFile("shared.txt", sharedCollectionId);
+
         await linkCollection(lockedId, sharedCollectionId);
         await linkCollection(otherLockedId, sharedCollectionId);
 
@@ -245,6 +249,7 @@ describe("gatedKnowledgeFileIds: knowledge on a locked chat is gated for id and 
         const otherLockedId = await insertLockedThread();
         const collectionId = await insertCollection("Shared");
         const collectionFileId = await insertFile("shared.txt", collectionId);
+
         await linkCollection(lockedId, collectionId);
         await linkCollection(otherLockedId, collectionId);
 
@@ -256,10 +261,12 @@ describe("gatedKnowledgeFileIds: knowledge on a locked chat is gated for id and 
     it("ignores stale passcodes for unlocked or missing chats", async () => {
         const openCollectionId = await insertCollection("Open");
         const openCollectionFile = await insertFile("open-collection.txt", openCollectionId);
+
         await linkCollection(openId, openCollectionId);
         await insertPasscode(openId);
 
         const goneId = await insertThread(false);
+
         await run(async (ctx) => await ctx.db.delete("threads", goneId));
         await insertPasscode(goneId);
 
@@ -282,6 +289,7 @@ describe("gatedKnowledgeFileIds: knowledge on a locked chat is gated for id and 
                     updatedAt: 3,
                     userId: OWNER,
                 });
+
                 await ctx.db.insert("threadPasscodes", {
                     createdAt: 1,
                     epoch,
@@ -301,6 +309,7 @@ describe("gatedKnowledgeFileIds: knowledge on a locked chat is gated for id and 
                     status: "indexed",
                     userId: OWNER,
                 });
+
                 await ctx.db.insert("threadKnowledge", { addedAt: 1, knowledgeFileId: file, threadId });
                 expected.push(file);
             }
@@ -315,12 +324,14 @@ describe("gatedKnowledgeFileIds: knowledge on a locked chat is gated for id and 
     it("reads locked chats and their collections in a constant handful of statements, none on .global()", async () => {
         const otherLockedId = await insertLockedThread();
         const otherDirect = await insertFile("other.txt");
+
         await linkFile(otherLockedId, otherDirect);
         const collectionFiles: string[] = [];
 
         for (const [index, threadId] of [lockedId, lockedId, otherLockedId].entries()) {
             const collectionId = await insertCollection(`Collection ${String(index)}`);
             const collectionFile = await insertFile(`collection-${String(index)}.txt`, collectionId);
+
             await linkCollection(threadId, collectionId);
             collectionFiles.push(collectionFile);
         }
