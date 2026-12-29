@@ -87,7 +87,7 @@ const fetchTip = async (request: BaseRequest, env: BaseEnvironment, signal: Abor
         const own = await openPrivateGit({
             folder,
             git,
-            receives: true,
+            receives: env.store,
             scratch,
             signal,
             signIn: (settings) => {
@@ -100,7 +100,6 @@ const fetchTip = async (request: BaseRequest, env: BaseEnvironment, signal: Abor
                 // What git's own reflog line of a fetch begins with.
                 return { ...signIn, variables: { ...signIn.variables, GIT_REFLOG_ACTION: "fetch origin" } };
             },
-            store: env.store,
         });
         const remote = own.remote(address);
         const tracking = `refs/remotes/origin/${branch}`;

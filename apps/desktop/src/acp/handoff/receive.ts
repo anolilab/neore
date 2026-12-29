@@ -83,7 +83,7 @@ export const receiveHandoff = async (
         const address = await requireOrigin(run, key, handoff.repoKey);
         const ref = handoffRef(handoff.id);
         const commit = await withScratch(env, async (scratch) => {
-            const own = await openPrivateGit({ folder: folderPath, git, receives: true, scratch, signal, store: env.store });
+            const own = await openPrivateGit({ folder: folderPath, git, receives: env.store, scratch, signal });
             const remote = own.remote(address);
             const fetched = await remote(
                 ["fetch", "--quiet", "--no-tags", "--no-recurse-submodules", "--no-write-fetch-head", "--", address.url, [ref, ref].join(":")],
