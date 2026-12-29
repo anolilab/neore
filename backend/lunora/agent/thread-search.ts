@@ -53,7 +53,7 @@ import {
 } from "./thread-search-plan";
 import { SYNC_RETRY } from "./thread-search-triggers";
 import { alignVectorArchived, isThreadArchived } from "./thread-vector-archived";
-import { findVectorRow, type VectorDimension, type VectorTableName } from "./vector/tables";
+import type { VectorDimension, VectorTableName } from "./vector/tables";
 import { searchVectors } from "./vector";
 
 // Validators shared by the sync and the palette query.
@@ -505,21 +505,39 @@ export const deleteThreadVectors = internalMutation
         return null;
     });
 
-/** The thread each vector belongs to, for the vector ids a search returned. A vector row gone since is `null`. */
+/**
+ * The thread each vector belongs to, for the vector ids a search returned. A vector row gone since is `null`.
+ * One batched read, not a probe per id: the caller's vectors live in `embeddings_1024` (meaning search embeds at
+ * `SEARCH_DIMENSION`); a caller with vectors in another dimension's table must adapt the table it reads.
+ */
 export const threadIdsForVectors = internalQuery
     .input({ vectorIds: v.array(v.string()) })
     .output(v.array(v.object({ threadId: v.union(v.string(), v.null()), vectorId: v.string() })))
     .query(async ({ args, ctx }) => {
-        const found: { threadId: string | null; vectorId: string }[] = [];
+        const unique = [...new Set(args.vectorIds)];
 
-        for (const vectorId of args.vectorIds) {
-            const row = await findVectorRow(ctx.db as never, vectorId);
-
-            found.push({ threadId: typeof row?.row.threadId === "string" ? row.row.threadId : null, vectorId });
+        if (unique.length === 0) {
+            return [];
         }
 
-        return found;
+        const { page } = await ctx.db.embeddings_1024.findMany({
+            limit: unique.length,
+            select: ["_id", "threadId"],
+            where: { _id: { in: unique as Id<"embeddings_1024">[] } },
+        });
+        // The selection's own type keeps one of several columns at a time.
+        const found = page as unknown as Pick<Doc<"embeddings_1024">, "_id" | "threadId">[];
+        const rowById = new Map(found.map((row) => [String(row._id), row] as const));
+
+        return args.vectorIds.map((vectorId) => {
+            const row = rowById.get(vectorId);
+
+            return { threadId: typeof row?.threadId === "string" ? row.threadId : null, vectorId };
+        });
     });
+
+/** The thread fields the visibility check reads: `isSearchEligible`, the turn gate and the returned row. */
+const VISIBLE_THREAD_FIELDS = ["deleted", "deletingAt", "isTemporary", "lockedAt", "status", "tags", "title", "userId", "userTurnCount"] as const;
 
 /**
  * The visible rows of the given threads, for the owner. A thread that is deleted,
@@ -530,10 +548,24 @@ export const visibleThreadsForSearch = internalQuery
     .input({ threadIds: v.array(v.string()), userId: v.string() })
     .output(v.array(v.object({ archived: v.boolean(), isChildRun: v.boolean(), threadId: v.string(), title: v.union(v.string(), v.null()) })))
     .query(async ({ args, ctx }) => {
+        const unique = [...new Set(args.threadIds)];
+
+        if (unique.length === 0) {
+            return [];
+        }
+
+        const { page } = await ctx.db.threads.findMany({
+            limit: unique.length,
+            select: VISIBLE_THREAD_FIELDS,
+            where: { _id: { in: unique as Id<"threads">[] } },
+        });
+        // The selection's own type keeps one of several columns at a time.
+        const found = page as unknown as Pick<Doc<"threads">, "_id" | (typeof VISIBLE_THREAD_FIELDS)[number]>[];
+        const rowById = new Map(found.map((row) => [String(row._id), row] as const));
         const rows: { archived: boolean; isChildRun: boolean; threadId: string; title: string | null }[] = [];
 
         for (const threadId of args.threadIds) {
-            const thread = (await ctx.db.get("threads", threadId as Id<"threads">)) as Doc<"threads"> | null;
+            const thread = rowById.get(threadId);
 
             if (!thread || thread.userId !== args.userId || !isSearchEligible(thread) || !hasEnoughTurns(thread.userTurnCount ?? 0)) {
                 continue;
