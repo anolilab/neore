@@ -6324,8 +6324,12 @@ msgid "Archive {count, plural, one {# chat} other {# chats}} of {name}? Chats th
 msgstr "Arquivar {count, plural, one {# chat} other {# chats}} de {name}? Chats em execução, aguardando você, bloqueados ou compartilhados por link de convidado serão ignorados."
 
 #: src/features/settings/components/chat/chat-lifecycle-settings.tsx
-msgid "Archive a chat when its linked {requestNoun} is merged. Archived chats stay searchable."
-msgstr "Arquivar uma conversa quando o {requestNoun} vinculado for mesclado. As conversas arquivadas continuam pesquisáveis."
+msgid "Archive a chat when its linked {requestNoun} is merged. A chat with a reply you have not read stays until you read it. Archived chats stay searchable."
+msgstr "Arquivar uma conversa quando o {requestNoun} vinculado for mesclado. Uma conversa com uma resposta que você não leu fica até você lê-la. As conversas arquivadas continuam pesquisáveis."
+
+#: src/features/settings/components/chat/chat-lifecycle-settings.tsx
+#~ msgid "Archive a chat when its linked {requestNoun} is merged. Archived chats stay searchable."
+#~ msgstr "Arquivar uma conversa quando o {requestNoun} vinculado for mesclado. As conversas arquivadas continuam pesquisáveis."
 
 #: src/features/chat/collections/collection-dialogs.tsx
 #: src/features/chat/collections/collection-menu-items.tsx
@@ -48060,12 +48064,12 @@ msgid "This session was given content from outside your own words. You can decli
 msgstr "Esta sessão recebeu conteúdo de fora das suas próprias palavras. Você pode recusar esta solicitação aqui; para permitir, responda no seu computador."
 
 #: src/features/chat/host/host-permission-card.tsx
-msgid "This session was resumed on your computer. Neore does not know everything it read before."
-msgstr "Esta sessão foi retomada no computador. O Neore não sabe tudo o que ela leu antes."
-
-#: src/features/chat/host/host-permission-card.tsx
 msgid "This session was resumed from an earlier one, so what it already knows is not known here. You can decline this request here; to allow it, answer on your computer."
 msgstr "Esta sessão foi retomada de uma anterior, então não se sabe aqui o que ela já conhece. Você pode recusar esta solicitação aqui; para permitir, responda no seu computador."
+
+#: src/features/chat/host/host-permission-card.tsx
+msgid "This session was resumed on your computer. Neore does not know everything it read before."
+msgstr "Esta sessão foi retomada no computador. O Neore não sabe tudo o que ela leu antes."
 
 #: ../../packages/ui/src/components/spreadsheet/xlsx-renderer.tsx
 msgid "This sheet appears to be empty."

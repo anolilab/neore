@@ -6324,8 +6324,12 @@ msgid "Archive {count, plural, one {# chat} other {# chats}} of {name}? Chats th
 msgstr "{name} の {count, plural, other {# 件のチャット}}をアーカイブしますか？実行中、あなたの対応待ち、ロック中、またはゲストリンクで共有中のチャットはスキップされます。"
 
 #: src/features/settings/components/chat/chat-lifecycle-settings.tsx
-msgid "Archive a chat when its linked {requestNoun} is merged. Archived chats stay searchable."
-msgstr "リンクされた{requestNoun}がマージされたら、そのチャットをアーカイブします。アーカイブされたチャットも検索できます。"
+msgid "Archive a chat when its linked {requestNoun} is merged. A chat with a reply you have not read stays until you read it. Archived chats stay searchable."
+msgstr "リンクされた{requestNoun}がマージされたら、そのチャットをアーカイブします。まだ読んでいない返信があるチャットは、読むまで残ります。アーカイブされたチャットも検索できます。"
+
+#: src/features/settings/components/chat/chat-lifecycle-settings.tsx
+#~ msgid "Archive a chat when its linked {requestNoun} is merged. Archived chats stay searchable."
+#~ msgstr "リンクされた{requestNoun}がマージされたら、そのチャットをアーカイブします。アーカイブされたチャットも検索できます。"
 
 #: src/features/chat/collections/collection-dialogs.tsx
 #: src/features/chat/collections/collection-menu-items.tsx
@@ -48060,12 +48064,12 @@ msgid "This session was given content from outside your own words. You can decli
 msgstr "このセッションには、あなた自身の言葉以外の内容が渡されています。このリクエストはここで拒否できます。許可するには、お使いのコンピュータで回答してください。"
 
 #: src/features/chat/host/host-permission-card.tsx
-msgid "This session was resumed on your computer. Neore does not know everything it read before."
-msgstr "このセッションは、コンピューターで再開されました。それ以前に読み取った内容のすべてを Neore が把握しているわけではありません。"
-
-#: src/features/chat/host/host-permission-card.tsx
 msgid "This session was resumed from an earlier one, so what it already knows is not known here. You can decline this request here; to allow it, answer on your computer."
 msgstr "このセッションは以前のセッションから再開されたため、すでに何を知っているかここでは分かりません。このリクエストはここで拒否できます。許可するには、お使いのコンピュータで回答してください。"
+
+#: src/features/chat/host/host-permission-card.tsx
+msgid "This session was resumed on your computer. Neore does not know everything it read before."
+msgstr "このセッションは、コンピューターで再開されました。それ以前に読み取った内容のすべてを Neore が把握しているわけではありません。"
 
 #: ../../packages/ui/src/components/spreadsheet/xlsx-renderer.tsx
 msgid "This sheet appears to be empty."
