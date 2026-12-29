@@ -19,7 +19,7 @@ import { eraseHandoffsOfThread } from "./lib/handoff-work";
 import { clearMovePlansOf } from "./lib/move-plan";
 import { isHostRunThread } from "./lib/host-thread";
 import { deleteSessionRow, isLoadingSaved, reopenableSession } from "./lib/sessions";
-import { currentModelOf, type StartModel } from "./lib/start-model";
+import { currentModelOf, modelProblemOf, type StartModel } from "./lib/start-model";
 import { moveViewOf } from "./move";
 import { vAcpAgentState, vAcpOptionResult, vAcpSessionStatus, vHostEndReason, vMoveReason, vWorktreeState } from "./validators";
 
@@ -75,8 +75,9 @@ const vHostSessionDetail = v.object({
     loadsHistory: v.optional(v.literal(true)),
     // The name of the model the session is on, for a chat that was started for one.
     modelName: v.optional(v.string()),
-    // Set when the session never opened because the agent does not offer that model (`gone`) or did not take it (`refused`): nothing was sent to it.
-    modelNotTaken: v.optional(v.union(v.literal("gone"), v.literal("refused"))),
+    // Set when the session never opened because the agent is not known to be on that model: it does not offer it (`gone`), did not take it, did not answer, did
+    // not confirm it, or lists no models. Nothing was sent to it.
+    modelNotTaken: v.optional(v.union(v.literal("gone"), v.literal("refused"), v.literal("unanswered"), v.literal("unconfirmed"), v.literal("unlisted"))),
     // A move of the chat into its own worktree: under way (`copying`, then `switching` once the computer answered), or ended without a switch with the
     // closed reason (kept until the next plan, apply or turn). Absent otherwise.
     move: v.optional(
@@ -205,6 +206,7 @@ export const getHostSession = authQuery
                 ? await ctx.db.threads.findFirst({ where: { _id: threadId, userId: ctx.user.userId } })
                 : null;
 
+        const modelProblem = modelProblemOf(row);
         const moveView = moveViewOf(row, ctx.now);
 
         return {
@@ -224,8 +226,7 @@ export const getHostSession = authQuery
             ...(ended?.hostEndReason !== undefined && { lastEndedReason: ended.hostEndReason }),
             ...(live && { liveStreamId: String(live._id) }),
             ...(isLoadingSaved(row) && row.lastEventAt !== undefined && { loadsHistory: true as const }),
-            ...(row.startFailure === "model_gone" && row.status === "ended" && { modelNotTaken: "gone" as const }),
-            ...(row.startFailure === "model_refused" && row.status === "ended" && { modelNotTaken: "refused" as const }),
+            ...(modelProblem !== undefined && row.status === "ended" && { modelNotTaken: modelProblem }),
             ...(row.optionResult !== undefined && { optionResult: row.optionResult }),
             ...(row.startFailure === "project_untrusted" && row.status === "ended" && { projectUntrusted: true as const }),
             ...(thread && { signedOut: isThreadLocked(thread) ? ("locked" as const) : ("sign_in" as const) }),

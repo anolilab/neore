@@ -44,6 +44,7 @@ export const HANDOFF_REASONS = [
     "secret_in_commits",
     "session_not_open",
     "switched_off",
+    "target_model",
     "target_offline",
     "target_outdated",
     "target_unavailable",

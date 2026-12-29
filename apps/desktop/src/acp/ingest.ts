@@ -129,7 +129,7 @@ const changeOnlyFieldsOf = (state: SessionStatePatch): SessionStatePatch => {
 const REVOKED_AFTER_MS = 60_000;
 const REVOKED_AFTER_ATTEMPTS = 5;
 
-type StartReport = SteerOutcomeEvent | { code: "agent_signed_out" | "model_gone" | "model_refused" | "project_untrusted"; kind: "start_failed" } | { kind: "worktree_failed"; reason: string };
+type StartReport = SteerOutcomeEvent | { code: `model_${StartModelError["problem"]}` | "agent_signed_out" | "project_untrusted"; kind: "start_failed" } | { kind: "worktree_failed"; reason: string };
 
 export interface PosterOptions {
     /**

@@ -617,6 +617,30 @@ describe("a start on a chosen model", () => {
         await expect(rows("acpSessions", { threadId })).resolves.toHaveLength(1);
     });
 
+    it("keeps a name within what a session stores, and the id in it whole, when two long ones are told apart", async () => {
+        const long = "M".repeat(200);
+        const ids = ["a", "b"].map((letter) => letter.repeat(128));
+
+        await hasRun({
+            configOptions: [
+                {
+                    ...OPTION,
+                    choices: ids.map((value) => {
+                        return { name: long, value };
+                    }),
+                    currentValue: ids[0],
+                },
+            ],
+        });
+
+        const threadId = await start({ model: { optionId: "model", valueId: ids[1] } });
+        const { modelName } = await sessionView(threadId);
+
+        expect(modelName).toHaveLength(200);
+        expect(String(modelName).endsWith(`, ${String(ids[1])}`)).toBe(true);
+        await expect(opensNext(threadId)).resolves.not.toHaveProperty("error");
+    });
+
     it("lists what each agent reported on this computer, without what it has said is gone since, or why there is nothing", async () => {
         const of = async (agentKey: string): Promise<Row | undefined> => {
             const all = await listed();
@@ -636,6 +660,11 @@ describe("a start on a chosen model", () => {
             optionId: "model",
             reportedAt: expect.any(Number),
         });
+
+        // Not known to offer it is not gone: the next new chat is offered it again.
+        await fails(await start(), "model_unlisted");
+        await clearCalls();
+        expect(((await of("claude")) as { models: Row[] }).models).toHaveLength(3);
 
         await fails(await start(), "model_gone");
 

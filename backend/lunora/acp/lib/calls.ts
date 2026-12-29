@@ -37,6 +37,7 @@ import { markReattachFailed } from "./reattach";
 import { onRestoreEnded } from "./restore-end";
 import { endSessionRow } from "./sessions";
 import { CONTEXT_OFF_NOTICE, CONTEXT_SCOPE_NOTICE } from "./start";
+import { modelProblemOf } from "./start-model";
 import { dropUnstoppedWork } from "./work-checkpoint";
 import { markWorktreeFailed } from "./worktree";
 
@@ -100,8 +101,9 @@ export const endStartingSession = async (ctx: MutationCtx, deviceId: Id<"devices
         await dropBranchLinks(ctx, session.threadId);
     }
 
-    // A session that was to load its saved one never did: the divider that asked is no longer a resumed session.
-    if (session.nativeSessionId !== undefined) {
+    // A session that was to load its saved one never did: the divider that asked is no longer a resumed session. One that ended over the chat's model says
+    // nothing of the saved session: the next start asks for it again (`session-reopen.ts`).
+    if (session.nativeSessionId !== undefined && modelProblemOf(session) === undefined) {
         await markReattachFailed(ctx, session.threadId, "load_failed");
     }
 

@@ -1162,6 +1162,18 @@ msgstr "{agentName} osiągnął limit użycia. Jeśli przełączysz się na inne
 #~ msgstr "{agentName} osiągnął limit użycia. Możesz kontynuować z innym agentem lub modelem w chmurze; opłata obciąży tamto konto."
 
 #: src/features/chat/host/host-composer.tsx
+msgid "{agentName} was not started: it did not answer when it was asked for the model {modelName}. Your message was not sent on another model. Send it again to try once more, or in a new chat."
+msgstr "{agentName} nie został uruchomiony: nie odpowiedział na prośbę o model {modelName}. Twoja wiadomość nie została wysłana do innego modelu. Wyślij ją ponownie, aby spróbować jeszcze raz, albo w nowym czacie."
+
+#: src/features/chat/host/host-composer.tsx
+msgid "{agentName} was not started: it did not confirm that it is on the model {modelName}. Your message was not sent on another model. Send it again to try once more, or in a new chat."
+msgstr "{agentName} nie został uruchomiony: nie potwierdził, że używa modelu {modelName}. Twoja wiadomość nie została wysłana do innego modelu. Wyślij ją ponownie, aby spróbować jeszcze raz, albo w nowym czacie."
+
+#: src/features/chat/host/host-composer.tsx
+msgid "{agentName} was not started: it did not say which models it offers, so it could not be put on {modelName}. Your message was not sent on another model. Send it again to try once more, or in a new chat."
+msgstr "{agentName} nie został uruchomiony: nie podał, jakie modele oferuje, więc nie można było przełączyć go na {modelName}. Twoja wiadomość nie została wysłana do innego modelu. Wyślij ją ponownie, aby spróbować jeszcze raz, albo w nowym czacie."
+
+#: src/features/chat/host/host-composer.tsx
 msgid "{agentName} was not started: it did not take the model {modelName}, which your plan may not include. Your message was not sent on another model. Send it again to try once more, or in a new chat."
 msgstr "{agentName} nie został uruchomiony: nie przyjął modelu {modelName}, którego Twój plan może nie obejmować. Twoja wiadomość nie została wysłana do innego modelu. Wyślij ją ponownie, aby spróbować jeszcze raz, albo w nowym czacie."
 
@@ -44455,6 +44467,10 @@ msgstr "Agent podał link logowania, który nie jest zwykłym adresem https, wi�
 #: src/features/chat/handoff/handoff-dialog.tsx
 msgid "The agent on {computer} did not start. Your files are safe on the branch, and your next message tries again."
 msgstr "Agent na {computer} nie został uruchomiony. Twoje pliki są bezpieczne na gałęzi, a następna wiadomość spróbuje ponownie."
+
+#: src/features/chat/handoff/handoff-copy.ts
+msgid "The agent on the other computer has not reported the model this chat runs on, so nothing was pushed. Start the agent there once, or change this chat's model, then try again."
+msgstr "Agent na drugim komputerze nie zgłosił modelu, którego używa ten czat, więc nic nie wypchnięto. Uruchom tam agenta raz albo zmień model tego czatu, a potem spróbuj ponownie."
 
 #: src/features/develop/components/guide-tab.tsx
 msgid "The agent on your computer is reading the change…"

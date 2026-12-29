@@ -951,8 +951,8 @@ export const addPullRequestWatchRepeats = defineMigration({
 });
 
 /**
- * A computer's report that a session never opened (`start_failed`) gained the codes `model_gone` and `model_refused`, in the stored event and on the session's
- * `startFailure`, and a session gained an optional `model` (`acp/lib/start-model.ts`). Every stored row still fits. No-ops, so `lunora prepare` records the wider
+ * A computer's report that a session never opened (`start_failed`) gained codes for the model a chat was started for (`model_*`), in the stored event and on the
+ * session's `startFailure`, and a session gained an optional `model` (`acp/lib/start-model.ts`). Every stored row still fits. No-ops, so `lunora prepare` records the wider
  * shapes in the baseline.
  */
 export const addSessionStartModel = defineMigration({
@@ -965,6 +965,17 @@ export const addSessionStartModel = defineMigration({
 export const widenStartFailureModelChunks = defineMigration({
     id: "widen-start-failure-model-persistent-chunks",
     table: "persistentChunks",
+    // `undefined` leaves every row untouched (`MigrationTransform`).
+    up: () => undefined,
+});
+
+/**
+ * Why the work of a chat was not carried to another computer gained the reason `target_model` (`acp/handoff.ts`). Every stored row still fits. A no-op, so
+ * `lunora prepare` records the wider shape in the baseline.
+ */
+export const widenHandoffReasons = defineMigration({
+    id: "widen-handoff-reasons-target-model",
+    table: "acpHandoffWork",
     // `undefined` leaves every row untouched (`MigrationTransform`).
     up: () => undefined,
 });

@@ -1162,6 +1162,18 @@ msgstr "{agentName} ha raggiunto il limite di utilizzo. Se passi a un altro agen
 #~ msgstr "{agentName} ha raggiunto il limite di utilizzo. Puoi continuare con un altro agente o un modello cloud; viene addebitato quell'account."
 
 #: src/features/chat/host/host-composer.tsx
+msgid "{agentName} was not started: it did not answer when it was asked for the model {modelName}. Your message was not sent on another model. Send it again to try once more, or in a new chat."
+msgstr "{agentName} non è stato avviato: non ha risposto alla richiesta di usare il modello {modelName}. Il tuo messaggio non è stato inviato a un altro modello. Invialo di nuovo per riprovare, o in una nuova chat."
+
+#: src/features/chat/host/host-composer.tsx
+msgid "{agentName} was not started: it did not confirm that it is on the model {modelName}. Your message was not sent on another model. Send it again to try once more, or in a new chat."
+msgstr "{agentName} non è stato avviato: non ha confermato di usare il modello {modelName}. Il tuo messaggio non è stato inviato a un altro modello. Invialo di nuovo per riprovare, o in una nuova chat."
+
+#: src/features/chat/host/host-composer.tsx
+msgid "{agentName} was not started: it did not say which models it offers, so it could not be put on {modelName}. Your message was not sent on another model. Send it again to try once more, or in a new chat."
+msgstr "{agentName} non è stato avviato: non ha detto quali modelli offre, quindi non è stato possibile passarlo a {modelName}. Il tuo messaggio non è stato inviato a un altro modello. Invialo di nuovo per riprovare, o in una nuova chat."
+
+#: src/features/chat/host/host-composer.tsx
 msgid "{agentName} was not started: it did not take the model {modelName}, which your plan may not include. Your message was not sent on another model. Send it again to try once more, or in a new chat."
 msgstr "{agentName} non è stato avviato: non ha accettato il modello {modelName}, che il tuo piano potrebbe non includere. Il tuo messaggio non è stato inviato a un altro modello. Invialo di nuovo per riprovare, o in una nuova chat."
 
@@ -44455,6 +44467,10 @@ msgstr "L'agente ha offerto un link di accesso che non è un semplice indirizzo 
 #: src/features/chat/handoff/handoff-dialog.tsx
 msgid "The agent on {computer} did not start. Your files are safe on the branch, and your next message tries again."
 msgstr "L'agente su {computer} non si è avviato. I tuoi file sono al sicuro sul branch e il tuo prossimo messaggio riprova."
+
+#: src/features/chat/handoff/handoff-copy.ts
+msgid "The agent on the other computer has not reported the model this chat runs on, so nothing was pushed. Start the agent there once, or change this chat's model, then try again."
+msgstr "L’agente sull’altro computer non ha comunicato il modello di questa chat, quindi non è stato inviato nulla. Avvia l’agente lì una volta, o cambia il modello di questa chat, poi riprova."
 
 #: src/features/develop/components/guide-tab.tsx
 msgid "The agent on your computer is reading the change…"

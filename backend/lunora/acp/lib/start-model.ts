@@ -4,12 +4,12 @@
  * Neore holds no list of a coding agent's models: what can be chosen is what that agent itself reported on that computer, read back from its newest session there,
  * and the call to the computer carries only ids from it. The computer asks the agent again: its session opens on the model or not at all.
  */
+import { cutText } from "@neore/ai/utils";
 import type { Infer } from "lunorash/server";
 
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { QueryCtx } from "../../_generated/server";
-import { MAX_LENGTH } from "../../lib/validators";
-import type { vStartModel } from "../validators";
+import { START_MODEL_NAME_MAX, type vStartModel } from "../validators";
 
 export type StartModel = Infer<typeof vStartModel>;
 
@@ -37,7 +37,8 @@ const modelsOf = (option: NonNullable<ReturnType<typeof modelOptionOf>>): { name
         .map(({ name, value }, _index, all) => {
             const isShared = all.filter((other) => other.name === name).length > 1;
 
-            return { name: isShared ? `${name}, ${value}`.slice(0, MAX_LENGTH.short) : name, value };
+            // The name gives way, never the id: it is what tells the two apart.
+            return { name: isShared ? `${cutText(name, START_MODEL_NAME_MAX - value.length - 2)}, ${value}` : name, value };
         });
 
 /** The models `agentKey` last reported on this computer, or null when none of its newest sessions there reported anything. */
@@ -84,6 +85,20 @@ export const currentModelOf = ({ agentState, model }: Pick<Session, "agentState"
 
     return option === undefined || choice === undefined ? model : { name: choice.name, optionId: option.id, valueId: choice.value };
 };
+
+/** Every reason a session never opened, and what it says of the model the chat was started for. */
+const MODEL_PROBLEMS = {
+    agent_signed_out: undefined,
+    model_gone: "gone",
+    model_refused: "refused",
+    model_unanswered: "unanswered",
+    model_unconfirmed: "unconfirmed",
+    model_unlisted: "unlisted",
+    project_untrusted: undefined,
+} as const satisfies Record<NonNullable<Session["startFailure"]>, string | undefined>;
+
+/** Why a session never opened, when it was over its model. */
+export const modelProblemOf = ({ startFailure }: Pick<Session, "startFailure">) => (startFailure === undefined ? undefined : MODEL_PROBLEMS[startFailure]);
 
 /** The model the next session of an agent in a chat starts on: the one its last session there was on. None for a chat started without one. */
 export const carriedModel = async (ctx: Pick<QueryCtx, "db">, threadId: Id<"threads">, agentKey: string): Promise<StartModel | undefined> => {

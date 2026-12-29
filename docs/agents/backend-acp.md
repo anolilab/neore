@@ -48,9 +48,16 @@ The row names the thread's title only, never the tool, command or target, which 
 - **One agent on several models** (`acp/lib/start-model.ts`, protocol 19). Neore has no list of an agent's models: the picker (`listAgentModels`) and the start read
   what that agent itself reported in its newest session on that computer (`agentState.configOptions`, the option filed under `model`, never one that can be a
   mode), less what a later start was told is gone. The start signs `model: { optionId, valueId }`, and the computer puts the session on it before it is open to any
-  prompt (`apps/desktop/src/acp/session.ts#takeStartModel`), or ends the start with `start_failed` `model_gone` or `model_refused`: the message was handed over
-  with the start, so an option set after the open would come too late. An older app drops the key and would answer on the default model, so `openHostSession`
+  prompt (`apps/desktop/src/acp/start-model.ts`), or ends the start with a `start_failed` `model_*` code: the message was handed over with the start, so an
+  option set after the open would come too late. Only the agent's own word counts: a list it sent, read whole (the reported one is cut at 100 choices), not an
+  answer without one. An agent may send its list in an update after the answer that opens the session, so both waits last three seconds; no list at all is
+  `model_unlisted`, never `model_gone`, which alone hides a model from the picker. An older app drops the key and would answer on the default model, so `openHostSession`
   answers `outdated` for it.
+- **A start that failed over its model keeps the saved session.** One that was to load it leaves the divider as it was, and the next message asks for it again
+  (`lib/session-reopen.ts`) and waits for the load. The web and the phone send a waiting message again by themselves, so one that comes within 15 seconds of such
+  a failure is answered `busy`, or an agent that never takes the model would be started over and over.
+- **A handoff is told before the push.** The other computer must know a start's model and its agent must have reported this one there (`handoff.ts#judgeTarget`:
+  `target_outdated`, `target_model`); the start would be refused only after the work is on the remote.
 - **The model stays with the chat.** `acpSessions.model` is what the session was started for. The next session of the same agent in the chat (`carriedModel`: a
   reopen, a resume, `/clear`, a move, a handoff, a switch away and back) starts on the one the last was on, which its agent reported and the person may have
   changed; a fork takes its source's. "Continue when the limit resets" sends into the open session, or reopens it like any send. There is no way yet to give a chat

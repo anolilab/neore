@@ -48,6 +48,7 @@
     "drop-agent-option-fields",
     "drop-thread-is-group-chat",
     "session-options-to-session-state",
+    "widen-handoff-reasons-target-model",
     "widen-input-needed-notifications",
     "widen-move-reasons",
     "widen-not-typed-steer-collaborator",
@@ -1147,6 +1148,13 @@
               "nullable": false,
               "optional": false,
               "unique": false,
+              "literal": "\"target_model\""
+            },
+            {
+              "kind": "literal",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
               "literal": "\"target_offline\""
             },
             {
@@ -1495,6 +1503,13 @@
               "optional": false,
               "unique": false,
               "literal": "\"switched_off\""
+            },
+            {
+              "kind": "literal",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
+              "literal": "\"target_model\""
             },
             {
               "kind": "literal",
@@ -5522,6 +5537,27 @@
               "optional": false,
               "unique": false,
               "literal": "\"model_refused\""
+            },
+            {
+              "kind": "literal",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
+              "literal": "\"model_unanswered\""
+            },
+            {
+              "kind": "literal",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
+              "literal": "\"model_unconfirmed\""
+            },
+            {
+              "kind": "literal",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
+              "literal": "\"model_unlisted\""
             },
             {
               "kind": "literal",
@@ -26942,6 +26978,27 @@
                       "optional": false,
                       "unique": false,
                       "literal": "\"model_refused\""
+                    },
+                    {
+                      "kind": "literal",
+                      "nullable": false,
+                      "optional": false,
+                      "unique": false,
+                      "literal": "\"model_unanswered\""
+                    },
+                    {
+                      "kind": "literal",
+                      "nullable": false,
+                      "optional": false,
+                      "unique": false,
+                      "literal": "\"model_unconfirmed\""
+                    },
+                    {
+                      "kind": "literal",
+                      "nullable": false,
+                      "optional": false,
+                      "unique": false,
+                      "literal": "\"model_unlisted\""
                     },
                     {
                       "kind": "literal",

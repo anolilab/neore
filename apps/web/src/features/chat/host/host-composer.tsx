@@ -583,10 +583,30 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
     const modelName = session?.modelName ?? "";
     let modelText: string | undefined;
 
-    if (session?.modelNotTaken === "gone") {
-        modelText = t`${agentName} was not started: it does not offer the model ${modelName} any more. Your message was not sent on another model. Send it in a new chat, or switch this chat to another agent.`;
-    } else if (session?.modelNotTaken === "refused") {
-        modelText = t`${agentName} was not started: it did not take the model ${modelName}, which your plan may not include. Your message was not sent on another model. Send it again to try once more, or in a new chat.`;
+    switch (session?.modelNotTaken) {
+        case "gone": {
+            modelText = t`${agentName} was not started: it does not offer the model ${modelName} any more. Your message was not sent on another model. Send it in a new chat, or switch this chat to another agent.`;
+            break;
+        }
+        case "refused": {
+            modelText = t`${agentName} was not started: it did not take the model ${modelName}, which your plan may not include. Your message was not sent on another model. Send it again to try once more, or in a new chat.`;
+            break;
+        }
+        case "unanswered": {
+            modelText = t`${agentName} was not started: it did not answer when it was asked for the model ${modelName}. Your message was not sent on another model. Send it again to try once more, or in a new chat.`;
+            break;
+        }
+        case "unconfirmed": {
+            modelText = t`${agentName} was not started: it did not confirm that it is on the model ${modelName}. Your message was not sent on another model. Send it again to try once more, or in a new chat.`;
+            break;
+        }
+        case "unlisted": {
+            modelText = t`${agentName} was not started: it did not say which models it offers, so it could not be put on ${modelName}. Your message was not sent on another model. Send it again to try once more, or in a new chat.`;
+            break;
+        }
+        default: {
+            break;
+        }
     }
 
     const startFailureText = signedOutText ?? untrustedText ?? modelText;

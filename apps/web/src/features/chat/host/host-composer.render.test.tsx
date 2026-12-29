@@ -2305,6 +2305,9 @@ describe("the coding-agent composer", () => {
     it.each([
         ["gone" as const, "it does not offer the model Sonnet any more"],
         ["refused" as const, "it did not take the model Sonnet"],
+        ["unanswered" as const, "it did not answer when it was asked for the model Sonnet"],
+        ["unconfirmed" as const, "it did not confirm that it is on the model Sonnet"],
+        ["unlisted" as const, "it did not say which models it offers"],
     ])("says that the agent is not on the chosen model (%s) and that nothing was sent on another", async (modelNotTaken, reason) => {
         mount(session({ agentLabel: "Claude Code", canReopen: true, modelName: "Sonnet", modelNotTaken, status: "ended" }));
 

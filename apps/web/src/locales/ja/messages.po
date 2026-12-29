@@ -1162,6 +1162,18 @@ msgstr "{agentName} は使用量の上限に達しました。別のエージェ
 #~ msgstr "{agentName} は使用量の上限に達しました。別のエージェントまたはクラウドモデルで続行できます。料金はそのアカウントに請求されます。"
 
 #: src/features/chat/host/host-composer.tsx
+msgid "{agentName} was not started: it did not answer when it was asked for the model {modelName}. Your message was not sent on another model. Send it again to try once more, or in a new chat."
+msgstr "{agentName} は起動されませんでした。モデル {modelName} への切り替えに応答がありませんでした。メッセージは別のモデルには送信されていません。もう一度送信して再試行するか、新しいチャットで送信してください。"
+
+#: src/features/chat/host/host-composer.tsx
+msgid "{agentName} was not started: it did not confirm that it is on the model {modelName}. Your message was not sent on another model. Send it again to try once more, or in a new chat."
+msgstr "{agentName} は起動されませんでした。モデル {modelName} を使用していることを確認できませんでした。メッセージは別のモデルには送信されていません。もう一度送信して再試行するか、新しいチャットで送信してください。"
+
+#: src/features/chat/host/host-composer.tsx
+msgid "{agentName} was not started: it did not say which models it offers, so it could not be put on {modelName}. Your message was not sent on another model. Send it again to try once more, or in a new chat."
+msgstr "{agentName} は起動されませんでした。提供するモデルが報告されなかったため、{modelName} に切り替えられませんでした。メッセージは別のモデルには送信されていません。もう一度送信して再試行するか、新しいチャットで送信してください。"
+
+#: src/features/chat/host/host-composer.tsx
 msgid "{agentName} was not started: it did not take the model {modelName}, which your plan may not include. Your message was not sent on another model. Send it again to try once more, or in a new chat."
 msgstr "{agentName} は起動されませんでした。モデル {modelName} が受け入れられませんでした。お使いのプランに含まれていない可能性があります。メッセージは別のモデルには送信されていません。もう一度送信して再試行するか、新しいチャットで送信してください。"
 
@@ -44455,6 +44467,10 @@ msgstr "エージェントが示したサインインリンクは通常の https
 #: src/features/chat/handoff/handoff-dialog.tsx
 msgid "The agent on {computer} did not start. Your files are safe on the branch, and your next message tries again."
 msgstr "{computer} のエージェントは起動しませんでした。ファイルはブランチに安全に残っています。次のメッセージでもう一度試します。"
+
+#: src/features/chat/handoff/handoff-copy.ts
+msgid "The agent on the other computer has not reported the model this chat runs on, so nothing was pushed. Start the agent there once, or change this chat's model, then try again."
+msgstr "もう一方のコンピューターのエージェントが、このチャットのモデルを報告していないため、何もプッシュされませんでした。そこでエージェントを一度起動するか、このチャットのモデルを変更してから、もう一度お試しください。"
 
 #: src/features/develop/components/guide-tab.tsx
 msgid "The agent on your computer is reading the change…"

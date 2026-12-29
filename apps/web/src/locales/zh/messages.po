@@ -1162,6 +1162,18 @@ msgstr "{agentName} 已达到使用上限。如果改用其他代理或云端模
 #~ msgstr "{agentName} 已达到使用上限。您可以改用其他代理或云端模型继续，费用计入相应账户。"
 
 #: src/features/chat/host/host-composer.tsx
+msgid "{agentName} was not started: it did not answer when it was asked for the model {modelName}. Your message was not sent on another model. Send it again to try once more, or in a new chat."
+msgstr "{agentName} 未启动：请求使用模型 {modelName} 时，它没有响应。你的消息没有发送给其他模型。请重新发送以再试一次，或在新聊天中发送。"
+
+#: src/features/chat/host/host-composer.tsx
+msgid "{agentName} was not started: it did not confirm that it is on the model {modelName}. Your message was not sent on another model. Send it again to try once more, or in a new chat."
+msgstr "{agentName} 未启动：它没有确认正在使用模型 {modelName}。你的消息没有发送给其他模型。请重新发送以再试一次，或在新聊天中发送。"
+
+#: src/features/chat/host/host-composer.tsx
+msgid "{agentName} was not started: it did not say which models it offers, so it could not be put on {modelName}. Your message was not sent on another model. Send it again to try once more, or in a new chat."
+msgstr "{agentName} 未启动：它没有说明提供哪些模型，因此无法切换到 {modelName}。你的消息没有发送给其他模型。请重新发送以再试一次，或在新聊天中发送。"
+
+#: src/features/chat/host/host-composer.tsx
 msgid "{agentName} was not started: it did not take the model {modelName}, which your plan may not include. Your message was not sent on another model. Send it again to try once more, or in a new chat."
 msgstr "{agentName} 未启动：它未接受模型 {modelName}，你的套餐可能不包含该模型。你的消息没有发送给其他模型。请重新发送以再试一次，或在新聊天中发送。"
 
@@ -44455,6 +44467,10 @@ msgstr "智能体给出的登录链接不是普通的 https 地址，因此未�
 #: src/features/chat/handoff/handoff-dialog.tsx
 msgid "The agent on {computer} did not start. Your files are safe on the branch, and your next message tries again."
 msgstr "{computer} 上的代理未能启动。你的文件安全地保存在分支上，你的下一条消息会再次尝试。"
+
+#: src/features/chat/handoff/handoff-copy.ts
+msgid "The agent on the other computer has not reported the model this chat runs on, so nothing was pushed. Start the agent there once, or change this chat's model, then try again."
+msgstr "另一台电脑上的代理尚未报告此聊天使用的模型，因此未推送任何内容。请在那里启动一次代理，或更改此聊天的模型，然后重试。"
 
 #: src/features/develop/components/guide-tab.tsx
 msgid "The agent on your computer is reading the change…"
