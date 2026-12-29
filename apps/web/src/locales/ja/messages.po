@@ -8845,7 +8845,7 @@ msgstr "変更"
 msgid "Change (points)"
 msgstr "変化（ポイント）"
 
-#. placeholder {0}: turn + 1
+#. placeholder {0}: index + 1
 #: src/features/chat/fan-out/compare-changes.tsx
 msgid "Change {0} of {total}"
 msgstr "変更 {0} / {total}"
@@ -35562,6 +35562,14 @@ msgstr "閲覧と提案"
 msgid "Read and write are separate for each kind of data. A key that may write a chat cannot read it unless you say so."
 msgstr "読み取りと書き込みは、データの種類ごとに別々です。チャットの書き込みを許可したキーでも、許可しない限り読み取りはできません。"
 
+#: src/features/chat/fan-out/compare-changes.tsx
+msgid "Read at {time}."
+msgstr "{time} に読み込みました。"
+
+#: src/features/chat/fan-out/compare-changes.tsx
+msgid "Read at {time}. An agent still works, so there may be more by now."
+msgstr "{time} に読み込みました。まだ作業中のエージェントがあるため、その後の変更があるかもしれません。"
+
 #: src/features/skills/components/bundle-import-dialog.tsx
 msgid "Read each item below before you import it. Nothing in the bundle runs until you turn it on: schedules and webhooks are created switched off, group chats are created without starting anything, and skills are imported switched off, so they join no chat until you turn them on in your skill list. A skill adds the tools listed for it, and your own tool permissions still apply."
 msgstr "インポートする前に、以下の各項目をお読みください。バンドル内のものは、オンにするまで何も実行されません。スケジュールと Webhook はオフの状態で作成され、グループチャットは何も開始せずに作成され、スキルはオフの状態でインポートされるため、スキル一覧でオンにするまでどのチャットにも参加しません。スキルは一覧にあるツールを追加し、ご自身のツール権限も引き続き適用されます。"
@@ -36092,6 +36100,7 @@ msgstr "下書きを改善しています…"
 
 #: src/features/admin/components/admin-cleanup-dashboard.tsx
 #: src/features/admin/components/feedback-admin-page.tsx
+#: src/features/chat/fan-out/compare-changes.tsx
 #: src/features/develop/components/issue-list.tsx
 #: src/features/develop/components/more-context.tsx
 #: src/features/develop/components/readiness-card.tsx

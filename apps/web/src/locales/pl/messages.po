@@ -8845,7 +8845,7 @@ msgstr "Zmiana"
 msgid "Change (points)"
 msgstr "Zmiana (punkty)"
 
-#. placeholder {0}: turn + 1
+#. placeholder {0}: index + 1
 #: src/features/chat/fan-out/compare-changes.tsx
 msgid "Change {0} of {total}"
 msgstr "Zmiana {0} z {total}"
@@ -35562,6 +35562,14 @@ msgstr "Czytanie i propozycje"
 msgid "Read and write are separate for each kind of data. A key that may write a chat cannot read it unless you say so."
 msgstr "Odczyt i zapis są osobne dla każdego rodzaju danych. Klucz, który może zapisać czat, nie odczyta go, dopóki mu na to nie pozwolisz."
 
+#: src/features/chat/fan-out/compare-changes.tsx
+msgid "Read at {time}."
+msgstr "Odczytano o {time}."
+
+#: src/features/chat/fan-out/compare-changes.tsx
+msgid "Read at {time}. An agent still works, so there may be more by now."
+msgstr "Odczytano o {time}. Któryś agent jeszcze pracuje, więc zmian może być już więcej."
+
 #: src/features/skills/components/bundle-import-dialog.tsx
 msgid "Read each item below before you import it. Nothing in the bundle runs until you turn it on: schedules and webhooks are created switched off, group chats are created without starting anything, and skills are imported switched off, so they join no chat until you turn them on in your skill list. A skill adds the tools listed for it, and your own tool permissions still apply."
 msgstr "Przeczytaj każdy poniższy element przed importem. Nic w pakiecie nie działa, dopóki tego nie włączysz: harmonogramy i webhooki są tworzone jako wyłączone, czaty grupowe są tworzone bez uruchamiania czegokolwiek, a umiejętności są importowane jako wyłączone, więc nie trafiają do żadnego czatu, dopóki nie włączysz ich na swojej liście umiejętności. Umiejętność dodaje wymienione dla niej narzędzia, a Twoje własne uprawnienia narzędzi nadal obowiązują."
@@ -36092,6 +36100,7 @@ msgstr "Dopracowywanie szkicu…"
 
 #: src/features/admin/components/admin-cleanup-dashboard.tsx
 #: src/features/admin/components/feedback-admin-page.tsx
+#: src/features/chat/fan-out/compare-changes.tsx
 #: src/features/develop/components/issue-list.tsx
 #: src/features/develop/components/more-context.tsx
 #: src/features/develop/components/readiness-card.tsx

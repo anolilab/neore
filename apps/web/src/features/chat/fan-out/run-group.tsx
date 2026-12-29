@@ -175,7 +175,7 @@ const RunGroup: FC<{ threadId: string }> = ({ threadId }) => {
                             {t`Show side by side`}
                         </Button>
                     )}
-                    <CompareChanges threadId={threadId} />
+                    <CompareChanges isWorking={working > 0} threadId={threadId} />
                     <Button
                         className="aria-disabled:pointer-events-none aria-disabled:opacity-50"
                         disabled={isStopping || chats.every((chat) => !canStopRunChat(chat))}

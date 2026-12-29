@@ -8845,7 +8845,7 @@ msgstr "变化"
 msgid "Change (points)"
 msgstr "变化（分）"
 
-#. placeholder {0}: turn + 1
+#. placeholder {0}: index + 1
 #: src/features/chat/fan-out/compare-changes.tsx
 msgid "Change {0} of {total}"
 msgstr "更改 {0}/{total}"
@@ -35562,6 +35562,14 @@ msgstr "可查看和建议"
 msgid "Read and write are separate for each kind of data. A key that may write a chat cannot read it unless you say so."
 msgstr "每种数据的读取和写入权限是分开的。能写入聊天的密钥，除非你另外允许，否则不能读取它。"
 
+#: src/features/chat/fan-out/compare-changes.tsx
+msgid "Read at {time}."
+msgstr "读取时间：{time}。"
+
+#: src/features/chat/fan-out/compare-changes.tsx
+msgid "Read at {time}. An agent still works, so there may be more by now."
+msgstr "读取时间：{time}。仍有代理在工作，因此现在可能有更多更改。"
+
 #: src/features/skills/components/bundle-import-dialog.tsx
 msgid "Read each item below before you import it. Nothing in the bundle runs until you turn it on: schedules and webhooks are created switched off, group chats are created without starting anything, and skills are imported switched off, so they join no chat until you turn them on in your skill list. A skill adds the tools listed for it, and your own tool permissions still apply."
 msgstr "导入前请阅读下方每一项。在你开启之前，捆绑包中的任何内容都不会运行：计划任务和 webhook 创建后处于关闭状态，群聊创建后不会启动任何内容，技能导入后处于关闭状态，因此在你于技能列表中开启之前，它们不会加入任何聊天。技能会添加为其列出的工具，你自己的工具权限仍然适用。"
@@ -36092,6 +36100,7 @@ msgstr "正在优化草稿…"
 
 #: src/features/admin/components/admin-cleanup-dashboard.tsx
 #: src/features/admin/components/feedback-admin-page.tsx
+#: src/features/chat/fan-out/compare-changes.tsx
 #: src/features/develop/components/issue-list.tsx
 #: src/features/develop/components/more-context.tsx
 #: src/features/develop/components/readiness-card.tsx

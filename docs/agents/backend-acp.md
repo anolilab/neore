@@ -87,7 +87,8 @@ The row names the thread's title only, never the tool, command or target, which 
 - **Compare changes** (`acp/run-changes.ts#getRunChanges`, `apps/web/src/features/chat/fan-out/compare-changes.tsx`): what the replies of each chat of the run recorded of their turns
   (`hostChanges`), from the branch the person sees. Nothing is asked of the computer, so it says the same with the computer off and after a worktree is gone. The rows hold
   whole patches, so the bytes read are shared out between the chats and a chat that goes past its part says so; the patches themselves come one at a time from
-  `chat/agent-patch.ts`. It is what the agents' own edit calls named, never a git difference: a file changed through a shell is missing, and the view always says that.
+  `chat/agent-patch.ts`. The client reads both once (`live: false`): followed, each reply of an agent at work would have all of it read again, so the dialog has a
+  Refresh and says when it was read. Of a file that many turns wrote it reads the latest three diffs of each agent, the others as they are opened. It is what the agents' own edit calls named, never a git difference: a file changed through a shell is missing, and the view always says that.
 - **What it is not.** No row stands for the send: `by_userId_fanOutId` finds its chats, each an ordinary one. None of them is recorded as the project's
   runner (`ingest.ts`), since none was picked over the others.
 - **Worktrees left** (`devices.worktreesLeft`) comes with the manifest, which the computer sends again when a worktree is made or goes. It is for the person to

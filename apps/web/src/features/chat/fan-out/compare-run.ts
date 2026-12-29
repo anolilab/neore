@@ -5,9 +5,11 @@ import { classifyPatch, splitPatchFiles } from "@neore/client-runtime";
 export type RunChanges = ReturnOf<typeof api.acp.run_changes.getRunChanges>;
 
 /** One reply that wrote the file: `messageId` names its patch, which it may not have kept. */
-interface FileTurn {
+export interface FileTurn {
+    added: number;
     hasPatch: boolean;
     messageId: string;
+    removed: number;
 }
 
 /** What one agent recorded of one file, over all its turns. */
@@ -34,7 +36,11 @@ export const compareRun = (chats: RunChanges): ComparedFile[] => {
                 const before = file.agents[index] ?? { added: 0, removed: 0, turns: [] };
 
                 files.set(path, file);
-                file.agents[index] = { added: before.added + added, removed: before.removed + removed, turns: [...before.turns, { hasPatch, messageId }] };
+                file.agents[index] = {
+                    added: before.added + added,
+                    removed: before.removed + removed,
+                    turns: [...before.turns, { added, hasPatch, messageId, removed }],
+                };
             }
         }
     }

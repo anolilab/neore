@@ -8845,7 +8845,7 @@ msgstr "Änderung"
 msgid "Change (points)"
 msgstr "Änderung (Punkte)"
 
-#. placeholder {0}: turn + 1
+#. placeholder {0}: index + 1
 #: src/features/chat/fan-out/compare-changes.tsx
 msgid "Change {0} of {total}"
 msgstr "Änderung {0} von {total}"
@@ -35562,6 +35562,14 @@ msgstr "Lesen und vorschlagen"
 msgid "Read and write are separate for each kind of data. A key that may write a chat cannot read it unless you say so."
 msgstr "Lesen und Schreiben sind für jede Art von Daten getrennt. Ein Schlüssel, der einen Chat schreiben darf, kann ihn nicht lesen, solange du es nicht erlaubst."
 
+#: src/features/chat/fan-out/compare-changes.tsx
+msgid "Read at {time}."
+msgstr "Gelesen um {time}."
+
+#: src/features/chat/fan-out/compare-changes.tsx
+msgid "Read at {time}. An agent still works, so there may be more by now."
+msgstr "Gelesen um {time}. Ein Agent arbeitet noch, es kann also inzwischen mehr geben."
+
 #: src/features/skills/components/bundle-import-dialog.tsx
 msgid "Read each item below before you import it. Nothing in the bundle runs until you turn it on: schedules and webhooks are created switched off, group chats are created without starting anything, and skills are imported switched off, so they join no chat until you turn them on in your skill list. A skill adds the tools listed for it, and your own tool permissions still apply."
 msgstr "Lies jedes Element unten, bevor du es importierst. Nichts im Bundle wird ausgeführt, bis du es einschaltest: Zeitpläne und Webhooks werden ausgeschaltet erstellt, Gruppenchats werden erstellt, ohne dass etwas startet, und Skills werden ausgeschaltet importiert, sodass sie an keinem Chat teilnehmen, bis du sie in deiner Skill-Liste einschaltest. Ein Skill fügt die für ihn aufgeführten Tools hinzu, und deine eigenen Tool-Berechtigungen gelten weiterhin."
@@ -36092,6 +36100,7 @@ msgstr "Entwurf wird verfeinert…"
 
 #: src/features/admin/components/admin-cleanup-dashboard.tsx
 #: src/features/admin/components/feedback-admin-page.tsx
+#: src/features/chat/fan-out/compare-changes.tsx
 #: src/features/develop/components/issue-list.tsx
 #: src/features/develop/components/more-context.tsx
 #: src/features/develop/components/readiness-card.tsx

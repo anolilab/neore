@@ -29,16 +29,16 @@ describe(compareRun, () => {
                         added: 5,
                         removed: 1,
                         turns: [
-                            { hasPatch: true, messageId: "a1" },
-                            { hasPatch: false, messageId: "a2" },
+                            { added: 2, hasPatch: true, messageId: "a1", removed: 1 },
+                            { added: 3, hasPatch: false, messageId: "a2", removed: 0 },
                         ],
                     },
                     undefined,
-                    { added: 1, removed: 0, turns: [{ hasPatch: true, messageId: "c1" }] },
+                    { added: 1, removed: 0, turns: [{ added: 1, hasPatch: true, messageId: "c1", removed: 0 }] },
                 ],
                 path: "z.ts",
             },
-            { agents: [{ added: 1, removed: 0, turns: [{ hasPatch: true, messageId: "a1" }] }, undefined, undefined], path: "a.ts" },
+            { agents: [{ added: 1, removed: 0, turns: [{ added: 1, hasPatch: true, messageId: "a1", removed: 0 }] }, undefined, undefined], path: "a.ts" },
         ]);
     });
 
