@@ -6981,6 +6981,12 @@
     "bots": {
       "commitOrdered": false,
       "fields": {
+        "computerByOthersAt": {
+          "kind": "number",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
         "computerEnabled": {
           "kind": "boolean",
           "nullable": false,

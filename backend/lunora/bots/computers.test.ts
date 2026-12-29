@@ -141,3 +141,26 @@ describe("a bot's computer for its owner", () => {
         await expect(statusOf(sessionId)).resolves.toBe("active");
     });
 });
+
+describe("a bot's computer shared by its chats", () => {
+    it("is flagged by a run in a chat that took in another person's words, and then marks every chat that uses it", async () => {
+        const botId = await bot("Shared");
+        const chat = async (fields: Record<string, unknown>) =>
+            await run<string>(async (ctx) => await ctx.db.insert("threads", { botId, status: "active", userId: "owner", wordsMarkVersion: 1, ...fields }));
+        const clean = await chat({});
+        const marked = await chat({ othersWordsAt: 1 });
+        const use = async (threadId: string) =>
+            await run(async (ctx) => await ctx.runMutation(computers.noteBotComputerUse, { botId, threadId, userId: "owner" }));
+        const row = async <T>(table: string, id: string) => await run<T>(async (ctx) => await ctx.db.get(table, id));
+
+        await use(clean);
+        expect(await row<{ computerByOthersAt?: number }>("bots", botId)).not.toHaveProperty("computerByOthersAt");
+        expect(await row<{ othersWordsAt?: number }>("threads", clean)).not.toHaveProperty("othersWordsAt");
+
+        await use(marked);
+        expect(await row<{ computerByOthersAt?: number }>("bots", botId)).toMatchObject({ computerByOthersAt: expect.any(Number) });
+
+        await use(clean);
+        expect(await row<{ othersWordsAt?: number }>("threads", clean)).toMatchObject({ othersWordsAt: expect.any(Number) });
+    });
+});

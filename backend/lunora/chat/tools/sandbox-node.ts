@@ -200,6 +200,10 @@ export const getOrCreateSandbox = async (
         const bot = await context.runQuery(internal.bots.functions.getBotForRun, { botId: thread.botId, userId });
 
         if (bot?.computerEnabled) {
+            // Before the computer is opened: what another chat saved there may be someone else's words (`bots/computers.ts`). A failed
+            // note fails the call.
+            await context.runMutation(internal.bots.computers.noteBotComputerUse, { botId: thread.botId, threadId, userId });
+
             return await getOrCreateBotComputer(context, userId, thread.botId as Id<"bots">);
         }
     }

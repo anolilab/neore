@@ -6,7 +6,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { internal } from "../../_generated/internal";
-import { getOrCreateBotComputer } from "./sandbox-node";
+import { getOrCreateBotComputer, getOrCreateSandbox } from "./sandbox-node";
 
 const { connectSandbox, createSandbox, killSandbox } = vi.hoisted(() => {
     return {
@@ -92,5 +92,37 @@ describe("getOrCreateBotComputer when the claim was retired", () => {
 
         await expect(getOrCreateBotComputer(context, "user-1", "bot-1" as never)).rejects.toThrow("retired while it was starting");
         expect(killSandbox).toHaveBeenCalledWith("sbx-extra", expect.objectContaining({ apiKey: "test-key" }));
+    });
+});
+
+describe("a bot chat's sandbox", () => {
+    it("notes the use of the bot's shared computer before it opens it, so a chat reading back another's words is marked", async () => {
+        const order: string[] = [];
+        const context = fakeContext({ created: true, status: "starting" });
+        const runMutation = context.runMutation.getMockImplementation()!;
+
+        context.runMutation.mockImplementation(async (ref: unknown) => {
+            order.push(ref === internal.bots.computers.noteBotComputerUse ? "note" : "other");
+
+            return await runMutation(ref);
+        });
+
+        const runQuery = vi.fn(async (ref: unknown) => {
+            if (ref === internal.agent.threads.getThreadInternal) {
+                return { botId: "bot-1" };
+            }
+
+            return ref === internal.bots.functions.getBotForRun ? { computerEnabled: true } : null;
+        });
+
+        await getOrCreateSandbox({ ...context, runQuery }, "user-1", "thread-1" as never);
+
+        expect(context.runMutation).toHaveBeenCalledWith(internal.bots.computers.noteBotComputerUse, {
+            botId: "bot-1",
+            threadId: "thread-1",
+            userId: "user-1",
+        });
+        expect(order[0]).toBe("note");
+        expect(createSandbox).toHaveBeenCalled();
     });
 });

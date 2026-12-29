@@ -34,6 +34,7 @@ const vToolSelectionInput = v.object({
 const vBot = v.object({
     _creationTime: v.number(),
     _id: v.string(),
+    computerByOthersAt: v.optional(v.number()),
     computerEnabled: v.boolean(),
     createdAt: v.number(),
     description: v.optional(v.string()),

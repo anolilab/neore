@@ -756,6 +756,11 @@ export const schema = defineSchema({
      * pointing at it falls back to the plain assistant (`bots/functions.ts`).
      */
     bots: defineTable({
+        /**
+         * When a run in a chat that did not hold only its owner's words first used the bot's computer (`bots/computers.ts#noteBotComputerUse`):
+         * every chat with the bot shares that computer, so whatever such a run saved there may be read back in any of them. Never cleared.
+         */
+        computerByOthersAt: v.optional(v.number()),
         computerEnabled: v.boolean(),
         createdAt: v.number(),
         description: v.optional(v.string()),
