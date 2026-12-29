@@ -81,6 +81,17 @@ export default defineConfig({
         // pins itself; found only when the first story loads, each re-optimized and reloaded under the tests in flight
         // ("Failed to fetch dynamically imported module" on that setup file).
         include: [
+            // The marks of the coding agents in the chat list (`agent-mark.tsx`).
+            "@lobehub/icons/es/Amp/components/Mono",
+            "@lobehub/icons/es/Claude/components/Mono",
+            "@lobehub/icons/es/Codex/components/Mono",
+            "@lobehub/icons/es/Cursor/components/Mono",
+            "@lobehub/icons/es/Gemini/components/Mono",
+            "@lobehub/icons/es/GithubCopilot/components/Mono",
+            "@lobehub/icons/es/Goose/components/Mono",
+            "@lobehub/icons/es/Grok/components/Mono",
+            "@lobehub/icons/es/OpenCode/components/Mono",
+            "@lobehub/icons/es/Qwen/components/Mono",
             "@neore/ui > @rive-app/react-webgl2",
             "@neore/ui > @tanstack/react-table",
             "@neore/ui > embla-carousel-react",
