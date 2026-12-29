@@ -171,15 +171,15 @@ export interface Prompt {
         | { fingerprint: string; host: string; identityFile: string | null; keyType: string; kind: "hostKey"; port: number }
         | { host: string; kind: "hostKeyChanged"; pinned: string[]; port: number; presented: string[] }
         | { host: string; kind: "passphrase"; prompt: string }
-        /** `command` is the whole line that will run; `edits`: it writes files through an editor of the agent's; `program` the file a bare name in it is; `refused`: `sudo` did not take the last password; `touchId`: a finger can give the saved password, or the one typed now can be saved for that. */
+        /** `command` is the whole line that will run; `edits`: it writes files through an editor of the agent's; `refused`: `sudo` did not take the last password; `shell` the one that runs when the line only asks for one; `touchId`: a finger can give the saved password, or the one typed now can be saved for that. */
         | {
               agent: string;
               command: string;
               edits: boolean;
               folder: string;
               kind: "sudo";
-              program: string | null;
               refused: boolean;
+              shell: string | null;
               touchId: "release" | "save" | null;
           }
           | {

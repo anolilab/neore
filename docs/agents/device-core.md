@@ -1057,28 +1057,47 @@ asks the person in the device window and runs `sudo` itself. The agent's command
   chooses is between `sudo` and the password. Do not go back to an askpass program in an agent's environment; the one there
   (`neore-sudo-hint`) only says what to use instead.
 - **The two steps.** For each command the app starts `neore-host sudo-exec`: an environment of its own, a session of its own, no
-  terminal. It runs `sudo -A -v`, which checks the password and runs nothing. The askpass program is `neore-host` by its path, known
-  by `NEORE_SUDO_ANSWER`. The app then takes its answer back and says go, and the process runs `sudo -n <args>` with the caller's
-  folder and streams and a short list of its variables. This works because `sudo` without a terminal remembers a password for the
-  children of one process, and that process is ours. It forgets it at the end (`sudo -k`).
-- **Who gets what.** A command is taken only from a process that descends from the agent of that session, by the kernel's word
+  terminal, and one end of a socket pair as its input. It closes its memory to other programs, says it is ready, gets the password
+  over that socket and gives it to `sudo -S -v` through a pipe, which checks it and runs nothing. The app then says go, and the process
+  runs `sudo -n <args>` with the caller's folder and streams. This works because `sudo` without a terminal remembers a password for
+  the children of one process, and that process is ours. It forgets it at the end (`sudo -k`). A password is kept, or saved for Touch ID,
+  only when `sudo` asked for it, which its prompt shows: with `pam_tid` or a ticket for everybody it succeeds without a look at it. One
+  is forgotten only when `sudo` says that it is wrong. A wrong one counts twice where `pam_faillock` counts them (measured with sudo
+  1.9.15): `sudo` asks again at once, and the end of its input is a failure too. Asking the person while that `sudo` waits would be the way out. A second version asked through an
+  askpass program of the app's own `sudo` instead, which had to be recognised by its parents' process ids; nobody has to be now.
+- **Who may ask.** A command is taken only from a process that descends from the agent of that session, by the kernel's word
   (`SO_PEERCRED`, `LOCAL_PEERPID`, and the parents of that process). The desktop names the agent's process after the start
-  (`sudoSessionStarted`). So the session's id, which any program of the same user can read, is worth nothing to another agent. The
-  password goes once, to a child of a root process whose parent is the process the app started for that question.
-- **What the person sees.** The whole command line as a shell would take it, with every character that does not show written out;
-  over 8 KiB it is refused, never cut. The folder is the command's own, and a bare program name is shown with the file the caller's
-  `PATH` finds, since macOS's `sudo` uses that `PATH`; if that is another file when the command is about to run, nothing runs. Where
-  sudoers sets `secure_path` (most of Linux), `sudo` looks there instead, so the line says "found as" and not "runs". `sudo -e` says
-  that the agent decides what is written.
+  (`sudoSessionStarted`). An id is given to a new process when the old one ends, so `sudo_process.rs#Peer` keeps when the caller
+  started (and its `SO_PEERPIDFD` on a Linux from 6.5 on) as soon as it connects, and looks again after its parents. The whole request
+  has to be there within 5 s. What stays is the moment between a connection and its `accept`.
+- **What the person sees is what runs.** The whole command line as a shell would take it, with every character that does not show
+  written out; over 8 KiB it is refused, never cut, and the window has no scrollbar of its own over it. Letters of scripts that join, stack or run from right to left are written out too. `Line::settle` puts the file itself in
+  place of a bare name, from the folders only root can change first and then from the caller's `PATH`, and `sudo` gets that: it has nothing
+  to look up, whether sudoers has a `secure_path` or not. So `pip3` is macOS's own also where Homebrew's is first in the `PATH`. A line that
+  one version of `sudo` or another reads in another way is refused: an option after a variable, a variable after `--`, `--` as the
+  value of an option, an option not known here, and a word with a `=` that is no `NAME=value`. sudo 1.9 runs `=./x` as a file and
+  sudo-rs `A-b=./x`, which a review found by putting millions of lines through all three parsers. Loosen none of these without that. The folder is the command's own; `sudo -s` shows the shell of the account.
+- **What the agent does not set.** The command gets a `PATH` of the system's folders, with the one its program was found in last, and
+  no `HOME`, `SHELL`, `USER` or `EDITOR` of the caller (`sudo_client.rs#environment`). `sudo` sets `HOME` to root's then. Otherwise
+  `sudo -s` runs the agent's `$SHELL`, `sudo crontab -e` its `$EDITOR`, and on a Mac, whose sudoers keep `HOME`, any `sudo zsh` its
+  `~/.zshenv`, as root and with nothing of it on show. The price: a program that `sudo` starts finds no other program of the user's
+  own by name, and root's settings, not the user's. A folder counts as the system's by who can change it, not by where the links in it
+  lead: an approved root shell that starts one into `/Applications` runs what is there, as with sudo's own `secure_path`. `sudo -e` keeps them: its editor runs as the user, and the window says that the
+  agent decides what is written.
+- **After a no** the same agent cannot ask again for 10 s, so it cannot ask until somebody gives in.
 - **Keeping it.** The app keeps the password when the person ticks that, for one agent process: until it ends, the switch goes off,
   the pairing changes, `sudo` refuses it, or 8 hours pass on either clock. A question goes from the window when its command or agent
   ends. A stopped command gets a TERM through `sudo`, since only root may signal it. That `sudo` passes on no signal sent by a
-  process of its own group, so the one that sends it (`sudo -n /bin/kill`) runs in a group of its own (`sudo_client.rs#wait`).
+  process of its own group, so the one that sends it (`sudo -n /bin/kill`) runs in a group of its own (`sudo_client.rs#wait`). Where sudoers allows only commands as
+  another user, nothing of ours can stop one that is running.
 - **Touch ID** (a Mac only; `engine/sudo_touch_id.rs`, `touch_id.rs`, `packages/device-core-node/src/touch_id.{rs,swift}`; switch
   `sudoTouchId`): the one way a `sudo` password reaches the disk, and a choice of the person's own. [Below](#the-sudo-password-behind-touch-id).
 - **What it does not protect from.** A program of the same user that reads the app's memory or replaces the app's own files, which
-  could as well read a password typed in a terminal. (The two programs that touch the password refuse a debugger and leave no core
-  file.) And the command itself: it runs as root, and a script it names can change between the question and the run.
+  could as well read a password typed in a terminal. (The one other program that touches the password gets it only after it refused
+  debuggers and core files. On a Linux that lets a user trace their own programs, one that looked in before that still can.) One that changes what an agent itself runs: another agent of this user can write into this one's folder
+  of scripts or its project, and what it left there then asks as this agent, without a question while the chat keeps the password.
+  And the command itself: it runs as root, a file it names can change between the question and the run, and an approved `sudo sh` or
+  `sudo tee` still reads what the agent sends to its input.
 - **On record.** Every command is a line in the audit log, also when the kept password was used without a question: the agent, the folder,
   the program and how many arguments it had. Never the arguments, since one can be a password and the log stays.
 - **Where it does not work.** Neore's own agent and the commands an agent hands back to the app run in the shell sandbox, where no

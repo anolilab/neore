@@ -96,8 +96,114 @@ pub fn info(pid: u32) -> Option<Info> {
     })
 }
 
-/// The process that connected `stream`, when it runs as this user.
-pub fn peer(stream: &UnixStream) -> Option<u32> {
+/// When a process of this user started, in the system's own count: with its id, what tells it from a later one of that id.
+#[cfg(target_os = "linux")]
+fn started(pid: u32) -> Option<u64> {
+    parse_started(&std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?)
+}
+
+/// `/proc/<pid>/stat`: the start is the 22nd field, and the 2nd is a name that can hold spaces and brackets.
+#[cfg(any(target_os = "linux", test))]
+fn parse_started(stat: &str) -> Option<u64> {
+    let (_, after) = stat.rsplit_once(')')?;
+
+    after.split_whitespace().nth(19)?.parse().ok()
+}
+
+#[cfg(target_os = "macos")]
+fn started(pid: u32) -> Option<u64> {
+    // SAFETY: an all-zero `proc_bsdinfo` is a valid one: integers and arrays of them.
+    let mut found: libc::proc_bsdinfo = unsafe { std::mem::zeroed() };
+    let size = std::mem::size_of::<libc::proc_bsdinfo>() as libc::c_int;
+    // SAFETY: the buffer is of the size given, and outlives the call.
+    let read = unsafe {
+        libc::proc_pidinfo(
+            i32::try_from(pid).ok()?,
+            libc::PROC_PIDTBSDINFO,
+            0,
+            std::ptr::from_mut(&mut found).cast(),
+            size,
+        )
+    };
+
+    (read == size && found.pbi_pid == pid)
+        .then(|| found.pbi_start_tvsec * 1_000_000 + found.pbi_start_tvusec)
+}
+
+/// The process at the other end of a connection. An id alone is given to another process once this one ends, so it is asked
+/// again after everything that was read under it ([`Self::is_still_there`]).
+pub struct Peer {
+    /// Linux from 6.5 on: names this one process for good.
+    #[cfg(target_os = "linux")]
+    handle: Option<std::os::fd::OwnedFd>,
+    pub pid: u32,
+    started: u64,
+}
+
+impl Peer {
+    /// Who connected `stream`, when it runs as this user. To be asked right after the connection was taken.
+    pub fn of(stream: &UnixStream) -> Option<Self> {
+        let pid = connected(stream)?;
+
+        Some(Self {
+            #[cfg(target_os = "linux")]
+            handle: handle(stream),
+            pid,
+            started: started(pid)?,
+        })
+    }
+
+    /// Whether the id is still that process's: then it was all the time since [`Self::of`].
+    pub fn is_still_there(&self) -> bool {
+        #[cfg(target_os = "linux")]
+        if self.handle.as_ref().is_some_and(has_ended) {
+            return false;
+        }
+
+        started(self.pid) == Some(self.started)
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn handle(stream: &UnixStream) -> Option<std::os::fd::OwnedFd> {
+    use std::os::fd::FromRawFd;
+
+    /// `<asm-generic/socket.h>`, which `libc` does not have for every C library.
+    const SO_PEERPIDFD: libc::c_int = 77;
+
+    let mut descriptor: libc::c_int = -1;
+    let mut size = std::mem::size_of::<libc::c_int>() as libc::socklen_t;
+    // SAFETY: the buffer is an integer of the size given, and outlives the call.
+    let answered = unsafe {
+        libc::getsockopt(
+            stream.as_raw_fd(),
+            libc::SOL_SOCKET,
+            SO_PEERPIDFD,
+            std::ptr::from_mut(&mut descriptor).cast(),
+            &raw mut size,
+        )
+    };
+
+    // SAFETY: a new descriptor that nothing else owns.
+    (answered == 0 && descriptor >= 0)
+        .then(|| unsafe { std::os::fd::OwnedFd::from_raw_fd(descriptor) })
+}
+
+/// A process's descriptor can be read once the process has ended.
+#[cfg(target_os = "linux")]
+fn has_ended(handle: &std::os::fd::OwnedFd) -> bool {
+    let mut poll = libc::pollfd {
+        fd: handle.as_raw_fd(),
+        events: libc::POLLIN,
+        revents: 0,
+    };
+
+    // SAFETY: one valid `pollfd`, which outlives the call.
+    unsafe { libc::poll(&raw mut poll, 1, 0) != 0 }
+}
+
+/// The id of the process that connected `stream`, when it runs as this user.
+fn connected(stream: &UnixStream) -> Option<u32> {
     let fd = stream.as_raw_fd();
     // SAFETY: takes nothing and cannot fail.
     let own_uid = unsafe { libc::geteuid() };
@@ -200,8 +306,41 @@ mod tests {
     #[test]
     fn names_the_process_at_the_other_end() {
         let (one, _other) = UnixStream::pair().unwrap();
+        let mut peer = Peer::of(&one).unwrap();
 
-        assert_eq!(peer(&one), Some(std::process::id()));
+        assert_eq!(peer.pid, std::process::id());
+        assert!(peer.is_still_there());
+
+        // Another process of that id.
+        peer.started += 1;
+        assert!(!peer.is_still_there());
+    }
+
+    #[test]
+    fn a_process_that_ended_is_not_there() {
+        let mut sleeping = std::process::Command::new("sleep")
+            .arg("30")
+            .spawn()
+            .unwrap();
+        let peer = Peer {
+            #[cfg(target_os = "linux")]
+            handle: None,
+            pid: sleeping.id(),
+            started: started(sleeping.id()).unwrap(),
+        };
+
+        assert!(peer.is_still_there());
+        sleeping.kill().unwrap();
+        sleeping.wait().unwrap();
+        assert!(!peer.is_still_there());
+    }
+
+    #[test]
+    fn reads_a_start_behind_any_name() {
+        let stat = format!("42 (a) b (c) S 7 {} 9001 5", ["0"; 17].join(" "));
+
+        assert_eq!(parse_started(&stat), Some(9001));
+        assert_eq!(parse_started("42 (a"), None);
     }
 
     #[test]

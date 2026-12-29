@@ -1088,7 +1088,9 @@ fn an_agent_gets_a_way_to_ask_for_the_sudo_password_only_with_the_switch_on() {
     switch_sudo(&state, true);
 
     let plan = plan_other(&state, Some(&work));
-    let programs = data.join("sudo/bin");
+    let programs = data
+        .join("sudo/bin")
+        .join(&plan.env.0["NEORE_SUDO_SESSION"]);
 
     assert!(asks(&plan));
     assert_eq!(
