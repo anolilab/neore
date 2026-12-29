@@ -99,6 +99,8 @@ pub mod ssh;
 #[cfg(feature = "keychain")]
 pub mod ssh_route;
 #[cfg(feature = "keychain")]
+mod state_file;
+#[cfg(feature = "keychain")]
 pub mod store;
 #[cfg(all(unix, feature = "keychain"))]
 pub mod sudo;
