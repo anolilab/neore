@@ -24,6 +24,7 @@ import { BaseFetches } from "../acp/base/shared";
 import type { CheckpointRoot } from "../acp/checkpoints";
 import { Checkpoints, CHECKPOINTS_NOT_DELETED, coreWriter, isWorktreeGone, runRestore } from "../acp/checkpoints";
 import { cloneRepo, CloneRuns } from "../acp/clone";
+import { CodexResets, RESETS_FILE } from "../acp/codex-resets";
 import type { AcpCommand, Answered, AppliedCall, StartHandoff } from "../acp/commands";
 import { acceptedWith, CONTEXT_OFF, HELD, HostCommands, isAcpEnvelope } from "../acp/commands";
 import { commitAndPush, detailOf, FOLDER_NOT_APPROVED, PAIRING_CHANGED } from "../acp/commit";
@@ -72,6 +73,8 @@ import { folderKey, WorktreeLocks } from "../acp/worktree-locks";
 import { registeredWorktree } from "../acp/worktree-registry";
 import { fetchNewBase, fetchWork, startFolderOf } from "../acp/worktree-start";
 import { WorktreeSweep } from "../acp/worktree-sweep";
+import type { NativeQuestion } from "../ask-native";
+import { askOn } from "../ask-native";
 import type { Browser } from "../browser";
 import type { BrowserQuestion } from "../browser/agent/agent-browser";
 import { HostFiles } from "../host-files";
@@ -206,6 +209,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         panelEpoch?: number;
         registry?: AgentRegistry;
         remote?: RemoteAgents;
+        resets?: CodexResets;
         saved?: SavedSessions;
         servers?: ServerAgents;
         setup?: WorktreeSetup;
@@ -271,13 +275,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
     };
 
     /** A native question with Cancel as the default button and the detail shown whole: the files an import will open, or the exact command line a server will run. */
-    const askNative = async ({ accept, detail, message }: { accept: string; detail: string; message: string }): Promise<boolean> => {
-        const dialogOptions = { buttons: ["Cancel", accept], cancelId: 0, defaultId: 0, detail, message, noLink: true, type: "question" as const };
-        const parent = liveLocal();
-        const result = parent === undefined ? await dialog.showMessageBox(dialogOptions) : await dialog.showMessageBox(parent, dialogOptions);
-
-        return result.response === 1;
-    };
+    const askNative = async (question: NativeQuestion): Promise<boolean> => await askOn(liveLocal(), question);
 
     /** Reads other tools' MCP config files for the page, after the person confirms and ticks here (`mcp-import.ts`). */
     const mcpImports = new McpImport({
@@ -930,6 +928,17 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
 
         return state.acp;
     };
+
+    if (state.core !== undefined && options.quotas !== undefined) {
+        state.resets = new CodexResets({
+            agents: requireAcp,
+            appVersion: app.getVersion(),
+            file: path.join(app.getPath("userData"), RESETS_FILE),
+            quotas: options.quotas,
+            registered: () => (JSON.parse(requireCore().acpView()) as AcpView).agents,
+        });
+        options.onResets?.(state.resets);
+    }
 
     /** Imports an agent's saved sessions: the agent is started in an approved folder, and the transcript goes to the backend from here. */
     const requireImporter = (): AcpImporter => {
@@ -1879,6 +1888,10 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
 
         if (state.signIn?.hasRunning() === true) {
             work.push("A coding agent is being signed in.");
+        }
+
+        if (state.resets?.isSending === true) {
+            work.push("A reset of your ChatGPT plan is being used.");
         }
 
         return work;
@@ -3130,6 +3143,8 @@ export interface DeviceIpcOptions {
     isTrusted: (event: IpcMainInvokeEvent) => boolean;
     /** Called once the core has loaded, with what the shell knows of this computer's shared folders (`open-folder.ts`). */
     onFolders?: (folders: LocalFolders) => void;
+    /** Called once the core has loaded, with the resets of the Codex agents here (`acp/codex-resets.ts`). Needs `quotas`. */
+    onResets?: (resets: CodexResets) => void;
     /** Called once the core has loaded, with what a quit would stop right now, in words for the person (`quit-guard.ts`). */
     onRunningWork?: (running: () => string[]) => void;
     /** Called with the promise of the start-up cleanup (the retry of marked deletes, then the worktree sweep's start), which never rejects; tests only. */

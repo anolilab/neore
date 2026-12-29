@@ -103,6 +103,8 @@ if (siteOrigin !== undefined && document.location.origin === siteOrigin) {
     contextBridge.exposeInMainWorld("neoreNative", {
         /** What each coding agent of this computer last said is used of its account's plan. Exposed only with the `agent-quotas` capability. */
         agentQuotas: capabilities.includes("agent-quotas") ? () => ipcRenderer.invoke(CHANNEL.agentQuotas) : undefined,
+        /** How many resets the plans of this computer's Codex agents have left. Exposed only with the `agent-resets` capability. */
+        agentResets: capabilities.includes("agent-resets") ? () => ipcRenderer.invoke(CHANNEL.agentResets) : undefined,
         /** What this build can do. The web side must read this, not assume it. */
         capabilities,
 
@@ -185,5 +187,7 @@ if (siteOrigin !== undefined && document.location.origin === siteOrigin) {
         takePendingNavigate: (): Promise<string | undefined> => ipcRenderer.invoke(CHANNEL.takePendingNavigate),
         takePendingSignIn: (): Promise<{ code: string; codeVerifier: string; redirectUri: string } | undefined> =>
             ipcRenderer.invoke(CHANNEL.takePendingSignIn),
+        /** Uses one reset of an agent's plan. The shell asks the person first; the answer says how it went. Exposed only with the `agent-resets` capability. */
+        useAgentReset: capabilities.includes("agent-resets") ? (id: string) => ipcRenderer.invoke(CHANNEL.useAgentReset, id) : undefined,
     });
 }

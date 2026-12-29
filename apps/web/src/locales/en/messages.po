@@ -1896,6 +1896,10 @@ msgstr "{LAST_SECONDS} seconds left"
 msgid "{left, plural, one {# chat has no open {requestNoun} and was left as it is.} other {# chats have no open {requestNoun} and were left as they are.}}"
 msgstr "{left, plural, one {# chat has no open {requestNoun} and was left as it is.} other {# chats have no open {requestNoun} and were left as they are.}}"
 
+#: src/features/usage/components/agent-resets.tsx
+msgid "{left, plural, one {# reset left} other {# resets left}}"
+msgstr "{left, plural, one {# reset left} other {# resets left}}"
+
 #: src/features/develop/components/issue-parts.tsx
 msgid "{left} more"
 msgstr "{left} more"
@@ -3556,6 +3560,10 @@ msgstr "A reply is running. Send a message once it has finished."
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "A reply that used memories shows a \"Memories used\" list, so you can see exactly what it was given."
 msgstr "A reply that used memories shows a \"Memories used\" list, so you can see exactly what it was given."
+
+#: src/features/usage/components/agent-resets.tsx
+msgid "A reset is being used right now."
+msgstr "A reset is being used right now."
 
 #: src/features/chat/checkpoints/restore-copy.ts
 msgid "A restore of this chat was interrupted. Finish this on your computer."
@@ -10242,6 +10250,10 @@ msgstr "Code runs"
 #: src/features/canvas/canvas-panel.tsx
 msgid "Code view"
 msgstr "Code view"
+
+#: src/features/usage/components/agent-resets.tsx
+msgid "Codex did not answer, so nobody knows yet if the reset was used. Try again to find out: a second one is not used."
+msgstr "Codex did not answer, so nobody knows yet if the reset was used. Try again to find out: a second one is not used."
 
 #: src/features/marketing/coding-agents/app-window.tsx
 msgid "Codex, in the cloud"
@@ -29828,6 +29840,10 @@ msgstr "No repository setups are approved."
 msgid "No repository to show"
 msgstr "No repository to show"
 
+#: src/features/usage/components/agent-resets.tsx
+msgid "No reset is left."
+msgstr "No reset is left."
+
 #: src/features/pages/components/page-comments-panel.tsx
 msgid "No resolved comments."
 msgstr "No resolved comments."
@@ -44072,6 +44088,10 @@ msgstr "That did not go through. Try again."
 msgid "That did not work with this email address. If you already have an account, sign in or reset your password."
 msgstr "That did not work with this email address. If you already have an account, sign in or reset your password."
 
+#: src/features/usage/components/agent-resets.tsx
+msgid "That did not work. No reset was used."
+msgstr "That did not work. No reset was used."
+
 #: src/features/chat/guest-links/guest-link-panel.tsx
 #: src/features/chat/thread/usage-limit-offer.tsx
 msgid "That did not work. Please try again."
@@ -44231,6 +44251,10 @@ msgstr "That request is no longer waiting."
 #: src/features/chat/checkpoints/restore-copy.ts
 msgid "That request was not valid. Close this and try again."
 msgstr "That request was not valid. Close this and try again."
+
+#: src/features/usage/components/agent-resets.tsx
+msgid "That reset was used already."
+msgstr "That reset was used already."
 
 #: src/features/chat/host/host-options.tsx
 msgid "that session no longer exists"
@@ -45844,6 +45868,10 @@ msgstr "The new policy sets no limits, so members will have no limits."
 msgid "The new query is indexed. No extra round trip."
 msgstr "The new query is indexed. No extra round trip."
 
+#: src/features/usage/components/agent-resets.tsx
+msgid "The next one expires on {day}"
+msgstr "The next one expires on {day}"
+
 #: src/features/tasks/components/task-detail-dialog.tsx
 msgid "The next run starts when the tasks it waits on are done."
 msgstr "The next run starts when the tasks it waits on are done."
@@ -46738,6 +46766,10 @@ msgstr "There is not enough free disk space on your computer to save the files. 
 #: src/features/chat/compaction/use-compact-thread.ts
 msgid "There is nothing to compact yet."
 msgstr "There is nothing to compact yet."
+
+#: src/features/usage/components/agent-resets.tsx
+msgid "There is nothing to reset right now."
+msgstr "There is nothing to reset right now."
 
 #: src/features/develop/components/review-panel.tsx
 msgid "There is nothing to submit."
@@ -49498,6 +49530,7 @@ msgstr "Try adjusting your search terms."
 #: src/features/sharing-history/components/history-list.tsx
 #: src/features/tasks/components/draft-task-dialog.tsx
 #: src/features/tasks/components/task-form-dialog.tsx
+#: src/features/usage/components/agent-resets.tsx
 #: src/features/usage/components/usage-page.tsx
 #: src/features/vault/components/site-logins.tsx
 #: src/features/workflow/components/run/run-page.tsx
@@ -50719,6 +50752,10 @@ msgstr "Use {VARIABLE_PLACEHOLDER} syntax to add dynamic content. Example: \"Hel
 #: src/features/organization-security/components/second-factor-code-form.tsx
 msgid "Use a backup code"
 msgstr "Use a backup code"
+
+#: src/features/usage/components/agent-resets.tsx
+msgid "Use a reset"
+msgstr "Use a reset"
 
 #: src/features/settings/components/chat/trigger-settings.tsx
 #: src/features/time-zone/components/schedule-zone-field.tsx
@@ -54197,6 +54234,10 @@ msgstr "Your last import stopped before it finished. Resume it to import the con
 #: src/features/pages/components/page-conflict-banner.tsx
 msgid "Your latest changes are not saved yet."
 msgstr "Your latest changes are not saved yet."
+
+#: src/features/usage/components/agent-resets.tsx
+msgid "Your limits are cleared."
+msgstr "Your limits are cleared."
 
 #: src/features/chat/header/direct-commit.tsx
 msgid "Your local model is writing…"

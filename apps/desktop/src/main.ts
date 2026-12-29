@@ -34,6 +34,8 @@ import {
     Tray,
 } from "electron";
 
+import type { CodexResets } from "./acp/codex-resets.js";
+import { createAgentResetsHandler, createUseAgentResetHandler } from "./acp/codex-resets.js";
 import { enterRelay, stayAtRelay } from "./acp/preview/direct/routes.js";
 import { connectDirect } from "./acp/preview/direct/secure-link.js";
 import { createDirectSetting } from "./acp/preview/direct/setting.js";
@@ -55,6 +57,7 @@ import {
     windowBackground,
     writeAppearance,
 } from "./appearance.js";
+import { askOn } from "./ask-native.js";
 import { createSetBadgeHandler } from "./badge.js";
 import type { Browser } from "./browser/index.js";
 import { createBrowser } from "./browser/index.js";
@@ -125,6 +128,8 @@ interface ShellState {
     pendingSignIn?: SignInHandoff;
     /** What each coding agent said is used of its plan; set with the device core. */
     quotas?: AgentQuotas;
+    /** The resets of the Codex agents' plans; set once the device core loaded. */
+    resets?: CodexResets;
     /** What a quit would stop in the device module; set once the device core loaded. */
     runningWork?: () => string[];
     signInFlow?: PendingSignIn;
@@ -387,6 +392,10 @@ const siteCapabilities = (isMain: boolean): string[] => {
     // Any site window: Usage settings opens in each.
     if (state.deviceReady && state.quotas !== undefined) {
         capabilities.push("agent-quotas");
+    }
+
+    if (state.deviceReady && state.resets !== undefined) {
+        capabilities.push("agent-resets");
     }
 
     if (VIBRANCY) {
@@ -1487,6 +1496,20 @@ const registerIpc = (): void => {
     registerCopyFile();
 
     ipcMain.handle(CHANNEL.agentQuotas, createAgentQuotasHandler({ isTrusted, list: () => state.quotas?.list(new Set(state.folders?.servers?.hosts().map((host) => host.deviceId))) ?? [] }));
+    ipcMain.handle(CHANNEL.agentResets, createAgentResetsHandler({ isTrusted, list: async () => await state.resets?.list() ?? [] }));
+    ipcMain.handle(
+        CHANNEL.useAgentReset,
+        createUseAgentResetHandler({
+            isTrusted,
+            use: async (event: IpcMainInvokeEvent, id) => {
+                if (state.resets === undefined) {
+                    throw new Error("use-agent-reset: not available");
+                }
+
+                return await state.resets.use(id, async (question) => await askOn(BrowserWindow.fromWebContents(event.sender), question));
+            },
+        }),
+    );
 
     ipcMain.handle(CHANNEL.notify, (event, payload: unknown) => {
         if (!isTrusted(event)) {
@@ -1724,6 +1747,9 @@ const registerIpc = (): void => {
         isTrusted: isMainWindow,
         onFolders: (folders) => {
             state.folders = folders;
+        },
+        onResets: (resets) => {
+            state.resets = resets;
         },
         onRunningWork: (running) => {
             state.runningWork = running;

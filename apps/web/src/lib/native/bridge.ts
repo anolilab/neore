@@ -23,6 +23,8 @@ export interface NativeDroppedFile {
 export interface NativeBridge {
     /** What each coding agent last said is used of its plan (`agent-quotas.ts`). Only with the `agent-quotas` capability. */
     agentQuotas?: () => Promise<unknown>;
+    /** How many resets the plans of this computer's Codex agents have left (`agent-resets.ts`). Only with the `agent-resets` capability. */
+    agentResets?: () => Promise<unknown>;
     capabilities: ReadonlyArray<string>;
     /** Puts a file of the app on the clipboard as a file (`copy-file.ts`). Only with the `copy-file` capability. */
     copyFile?: (request: { name: string; url: string }) => Promise<unknown>;
@@ -61,6 +63,8 @@ export interface NativeBridge {
     takePendingFiles?: () => Promise<NativeDroppedFile[]>;
     takePendingNavigate?: () => Promise<string | undefined>;
     takePendingSignIn: () => Promise<NativeSignIn | undefined>;
+    /** Uses one reset of an agent's plan, after the shell asked the person (`agent-resets.ts`). Only with the `agent-resets` capability. */
+    useAgentReset?: (id: string) => Promise<unknown>;
 }
 
 /** A shared preview as the backend named it (`acp.preview.openPreviewView`). The shell checks every field again. */

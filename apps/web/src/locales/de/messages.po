@@ -1897,6 +1897,10 @@ msgstr "Noch {LAST_SECONDS} Sekunden"
 msgid "{left, plural, one {# chat has no open {requestNoun} and was left as it is.} other {# chats have no open {requestNoun} and were left as they are.}}"
 msgstr "{left, plural, one {# Chat hat keinen offenen {requestNoun} und blieb unverändert.} other {# Chats haben keinen offenen {requestNoun} und blieben unverändert.}}"
 
+#: src/features/usage/components/agent-resets.tsx
+msgid "{left, plural, one {# reset left} other {# resets left}}"
+msgstr "{left, plural, one {Noch # Zurücksetzung} other {Noch # Zurücksetzungen}}"
+
 #: src/features/develop/components/issue-parts.tsx
 msgid "{left} more"
 msgstr "{left} weitere"
@@ -3557,6 +3561,10 @@ msgstr "Eine Antwort läuft gerade. Sende eine Nachricht, sobald sie fertig ist.
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "A reply that used memories shows a \"Memories used\" list, so you can see exactly what it was given."
 msgstr "Eine Antwort, die Erinnerungen verwendet hat, zeigt eine Liste „Verwendete Erinnerungen“, damit du genau siehst, was sie erhalten hat."
+
+#: src/features/usage/components/agent-resets.tsx
+msgid "A reset is being used right now."
+msgstr "Gerade wird eine Zurücksetzung verwendet."
 
 #: src/features/chat/checkpoints/restore-copy.ts
 msgid "A restore of this chat was interrupted. Finish this on your computer."
@@ -10243,6 +10251,10 @@ msgstr "Code-Ausführungen"
 #: src/features/canvas/canvas-panel.tsx
 msgid "Code view"
 msgstr "Code-Ansicht"
+
+#: src/features/usage/components/agent-resets.tsx
+msgid "Codex did not answer, so nobody knows yet if the reset was used. Try again to find out: a second one is not used."
+msgstr "Codex hat nicht geantwortet, darum weiß noch niemand, ob die Zurücksetzung verwendet wurde. Versuch es erneut, um es herauszufinden: Eine zweite wird nicht verwendet."
 
 #: src/features/marketing/coding-agents/app-window.tsx
 msgid "Codex, in the cloud"
@@ -29829,6 +29841,10 @@ msgstr "Keine Repository-Einrichtung ist genehmigt."
 msgid "No repository to show"
 msgstr "Kein Repository zum Anzeigen"
 
+#: src/features/usage/components/agent-resets.tsx
+msgid "No reset is left."
+msgstr "Es ist keine Zurücksetzung mehr übrig."
+
 #: src/features/pages/components/page-comments-panel.tsx
 msgid "No resolved comments."
 msgstr "Keine erledigten Kommentare."
@@ -44073,6 +44089,10 @@ msgstr "Das hat nicht funktioniert. Versuche es erneut."
 msgid "That did not work with this email address. If you already have an account, sign in or reset your password."
 msgstr "Das hat mit dieser E-Mail-Adresse nicht geklappt. Wenn du schon ein Konto hast, melde dich an oder setze dein Passwort zurück."
 
+#: src/features/usage/components/agent-resets.tsx
+msgid "That did not work. No reset was used."
+msgstr "Das hat nicht geklappt. Es wurde keine Zurücksetzung verwendet."
+
 #: src/features/chat/guest-links/guest-link-panel.tsx
 #: src/features/chat/thread/usage-limit-offer.tsx
 msgid "That did not work. Please try again."
@@ -44232,6 +44252,10 @@ msgstr "Diese Anfrage wartet nicht mehr."
 #: src/features/chat/checkpoints/restore-copy.ts
 msgid "That request was not valid. Close this and try again."
 msgstr "Diese Anfrage war ungültig. Schließe dies und versuche es erneut."
+
+#: src/features/usage/components/agent-resets.tsx
+msgid "That reset was used already."
+msgstr "Diese Zurücksetzung wurde schon verwendet."
 
 #: src/features/chat/host/host-options.tsx
 msgid "that session no longer exists"
@@ -45845,6 +45869,10 @@ msgstr "Die neue Richtlinie setzt keine Grenzen, daher haben Mitglieder keine Ei
 msgid "The new query is indexed. No extra round trip."
 msgstr "Die neue Abfrage ist indiziert. Kein zusätzlicher Hin- und Rückweg."
 
+#: src/features/usage/components/agent-resets.tsx
+msgid "The next one expires on {day}"
+msgstr "Die nächste verfällt am {day}"
+
 #: src/features/tasks/components/task-detail-dialog.tsx
 msgid "The next run starts when the tasks it waits on are done."
 msgstr "Der nächste Lauf startet, wenn die Aufgaben fertig sind, auf die er wartet."
@@ -46739,6 +46767,10 @@ msgstr "Auf deinem Computer ist nicht genug Speicherplatz frei, um die Dateien z
 #: src/features/chat/compaction/use-compact-thread.ts
 msgid "There is nothing to compact yet."
 msgstr "Es gibt noch nichts zu komprimieren."
+
+#: src/features/usage/components/agent-resets.tsx
+msgid "There is nothing to reset right now."
+msgstr "Gerade gibt es nichts zurückzusetzen."
 
 #: src/features/develop/components/review-panel.tsx
 msgid "There is nothing to submit."
@@ -49499,6 +49531,7 @@ msgstr "Versuche, deine Suchbegriffe anzupassen."
 #: src/features/sharing-history/components/history-list.tsx
 #: src/features/tasks/components/draft-task-dialog.tsx
 #: src/features/tasks/components/task-form-dialog.tsx
+#: src/features/usage/components/agent-resets.tsx
 #: src/features/usage/components/usage-page.tsx
 #: src/features/vault/components/site-logins.tsx
 #: src/features/workflow/components/run/run-page.tsx
@@ -50720,6 +50753,10 @@ msgstr "Nutze die Syntax {VARIABLE_PLACEHOLDER}, um dynamische Inhalte hinzuzuf�
 #: src/features/organization-security/components/second-factor-code-form.tsx
 msgid "Use a backup code"
 msgstr "Sicherungscode verwenden"
+
+#: src/features/usage/components/agent-resets.tsx
+msgid "Use a reset"
+msgstr "Zurücksetzung verwenden"
 
 #: src/features/settings/components/chat/trigger-settings.tsx
 #: src/features/time-zone/components/schedule-zone-field.tsx
@@ -54198,6 +54235,10 @@ msgstr "Dein letzter Import wurde vor dem Abschluss beendet. Setze ihn fort, um 
 #: src/features/pages/components/page-conflict-banner.tsx
 msgid "Your latest changes are not saved yet."
 msgstr "Deine letzten Änderungen sind noch nicht gespeichert."
+
+#: src/features/usage/components/agent-resets.tsx
+msgid "Your limits are cleared."
+msgstr "Deine Limits sind zurückgesetzt."
 
 #: src/features/chat/header/direct-commit.tsx
 msgid "Your local model is writing…"

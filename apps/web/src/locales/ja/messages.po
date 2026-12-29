@@ -1897,6 +1897,10 @@ msgstr "残り{LAST_SECONDS}秒"
 msgid "{left, plural, one {# chat has no open {requestNoun} and was left as it is.} other {# chats have no open {requestNoun} and were left as they are.}}"
 msgstr "{left, plural, other {オープンな{requestNoun}がないチャット # 件はそのままです。}}"
 
+#: src/features/usage/components/agent-resets.tsx
+msgid "{left, plural, one {# reset left} other {# resets left}}"
+msgstr "{left, plural, other {リセットは残り#回}}"
+
 #: src/features/develop/components/issue-parts.tsx
 msgid "{left} more"
 msgstr "他 {left} 件"
@@ -3557,6 +3561,10 @@ msgstr "返信を生成中です。完了してからメッセージを送信し
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "A reply that used memories shows a \"Memories used\" list, so you can see exactly what it was given."
 msgstr "メモリを使った返信には「使用されたメモリ」の一覧が表示され、どの情報が渡されたかを確認できます。"
+
+#: src/features/usage/components/agent-resets.tsx
+msgid "A reset is being used right now."
+msgstr "現在リセットを使用しています。"
 
 #: src/features/chat/checkpoints/restore-copy.ts
 msgid "A restore of this chat was interrupted. Finish this on your computer."
@@ -10243,6 +10251,10 @@ msgstr "コード実行"
 #: src/features/canvas/canvas-panel.tsx
 msgid "Code view"
 msgstr "コード表示"
+
+#: src/features/usage/components/agent-resets.tsx
+msgid "Codex did not answer, so nobody knows yet if the reset was used. Try again to find out: a second one is not used."
+msgstr "Codex から応答がなかったため、リセットが使われたかどうかはまだ分かりません。もう一度試すと確認できます。2 回目のリセットは使われません。"
 
 #: src/features/marketing/coding-agents/app-window.tsx
 msgid "Codex, in the cloud"
@@ -29829,6 +29841,10 @@ msgstr "承認されたリポジトリのセットアップはありません。
 msgid "No repository to show"
 msgstr "表示できるリポジトリがありません"
 
+#: src/features/usage/components/agent-resets.tsx
+msgid "No reset is left."
+msgstr "リセットは残っていません。"
+
 #: src/features/pages/components/page-comments-panel.tsx
 msgid "No resolved comments."
 msgstr "解決済みのコメントはありません。"
@@ -44073,6 +44089,10 @@ msgstr "送信できませんでした。もう一度お試しください。"
 msgid "That did not work with this email address. If you already have an account, sign in or reset your password."
 msgstr "このメールアドレスでは完了できませんでした。すでにアカウントをお持ちの場合は、サインインするかパスワードをリセットしてください。"
 
+#: src/features/usage/components/agent-resets.tsx
+msgid "That did not work. No reset was used."
+msgstr "うまくいきませんでした。リセットは使われていません。"
+
 #: src/features/chat/guest-links/guest-link-panel.tsx
 #: src/features/chat/thread/usage-limit-offer.tsx
 msgid "That did not work. Please try again."
@@ -44232,6 +44252,10 @@ msgstr "そのリクエストはもう待機していません。"
 #: src/features/chat/checkpoints/restore-copy.ts
 msgid "That request was not valid. Close this and try again."
 msgstr "このリクエストは無効でした。閉じてからもう一度お試しください。"
+
+#: src/features/usage/components/agent-resets.tsx
+msgid "That reset was used already."
+msgstr "そのリセットはすでに使用済みです。"
 
 #: src/features/chat/host/host-options.tsx
 msgid "that session no longer exists"
@@ -45845,6 +45869,10 @@ msgstr "新しいポリシーには制限がないため、メンバーは何の
 msgid "The new query is indexed. No extra round trip."
 msgstr "新しいクエリにインデックスが付けられました。追加のやり取りは不要です。"
 
+#: src/features/usage/components/agent-resets.tsx
+msgid "The next one expires on {day}"
+msgstr "次の期限：{day}"
+
 #: src/features/tasks/components/task-detail-dialog.tsx
 msgid "The next run starts when the tasks it waits on are done."
 msgstr "次の実行は、待っているタスクが完了すると始まります。"
@@ -46739,6 +46767,10 @@ msgstr "お使いのコンピュータには、ファイルを保存するため
 #: src/features/chat/compaction/use-compact-thread.ts
 msgid "There is nothing to compact yet."
 msgstr "圧縮する内容がまだありません。"
+
+#: src/features/usage/components/agent-resets.tsx
+msgid "There is nothing to reset right now."
+msgstr "現在リセットするものはありません。"
 
 #: src/features/develop/components/review-panel.tsx
 msgid "There is nothing to submit."
@@ -49499,6 +49531,7 @@ msgstr "検索キーワードを変えてみてください。"
 #: src/features/sharing-history/components/history-list.tsx
 #: src/features/tasks/components/draft-task-dialog.tsx
 #: src/features/tasks/components/task-form-dialog.tsx
+#: src/features/usage/components/agent-resets.tsx
 #: src/features/usage/components/usage-page.tsx
 #: src/features/vault/components/site-logins.tsx
 #: src/features/workflow/components/run/run-page.tsx
@@ -50720,6 +50753,10 @@ msgstr "動的な内容を追加するには {VARIABLE_PLACEHOLDER} 構文を使
 #: src/features/organization-security/components/second-factor-code-form.tsx
 msgid "Use a backup code"
 msgstr "バックアップコードを使う"
+
+#: src/features/usage/components/agent-resets.tsx
+msgid "Use a reset"
+msgstr "リセットを使う"
 
 #: src/features/settings/components/chat/trigger-settings.tsx
 #: src/features/time-zone/components/schedule-zone-field.tsx
@@ -54198,6 +54235,10 @@ msgstr "前回のインポートは完了する前に停止しました。再開
 #: src/features/pages/components/page-conflict-banner.tsx
 msgid "Your latest changes are not saved yet."
 msgstr "最新の変更はまだ保存されていません。"
+
+#: src/features/usage/components/agent-resets.tsx
+msgid "Your limits are cleared."
+msgstr "上限をリセットしました。"
 
 #: src/features/chat/header/direct-commit.tsx
 msgid "Your local model is writing…"

@@ -2,6 +2,8 @@
 export const CHANNEL = {
     /** Asked what each coding agent last said is used of its account's plan (`acp/quota.ts`). */
     agentQuotas: "neore:agent-quotas",
+    /** Asked how many resets the plans of this computer's Codex agents have left (`acp/codex-resets.ts`). */
+    agentResets: "neore:agent-resets",
     closeQuickComposer: "neore:close-quick-composer",
     compose: "neore:compose",
     /** Downloads a chat file and puts it on the clipboard as a file; the site passes its URL and name (`copy-file.ts`). */
@@ -43,6 +45,8 @@ export const CHANNEL = {
     takePendingFiles: "neore:take-pending-files",
     takePendingNavigate: "neore:take-pending-navigate",
     takePendingSignIn: "neore:take-pending-sign-in",
+    /** Uses one reset of an agent's plan, after a question of the shell; the site passes the agent's id from `agentResets`. */
+    useAgentReset: "neore:use-agent-reset",
 } as const;
 
 /** Passed to the site preload as `--neore-site-origin=` plus the site origin, so it exposes the bridge only on the site. */

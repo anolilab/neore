@@ -14,6 +14,7 @@ import { agentFill } from "../lib/agent-fill";
 import { formatPercent } from "../lib/format";
 import type { LimitPace, Pace } from "../lib/limit-pace";
 import { paceOf } from "../lib/limit-pace";
+import AgentResets from "./agent-resets";
 
 /** From this share left on, a bar of ink warns. A maker's colour stays: Anthropic's is too close to the warning's to tell them apart. */
 const ALMOST_EMPTY = 0.2;
@@ -81,6 +82,7 @@ const Group: FC<{ group: LimitGroup & { rows: PacedRow[] }; now: number }> = ({ 
                     <Limit fill={group.agent && agentFill(group.agent)} key={row.key} now={now} row={row} />
                 ))}
             </ul>
+            {group.agent && <AgentResets id={group.id} />}
         </section>
     );
 };

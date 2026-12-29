@@ -1,5 +1,6 @@
 /**
  * JSON-RPC 2.0 over newline-delimited JSON, the transport ACP uses on an agent's stdin and stdout.
+ * Codex's own server speaks the same without the `jsonrpc` member in what it sends (`bare`).
  * Small on purpose: the host decides every outgoing frame, so nothing here adds one of its own.
  */
 import type { Readable, Writable } from "node:stream";
@@ -45,6 +46,7 @@ export class JsonRpcConnection {
         input: Readable,
         private readonly output: Writable,
         private readonly handlers: RpcHandlers,
+        private readonly options: { bare?: boolean } = {},
     ) {
         const onData = (chunk: string): void => this.onData(chunk);
 
@@ -162,7 +164,7 @@ export class JsonRpcConnection {
             return;
         }
 
-        if (!isRecord(message) || message.jsonrpc !== "2.0") {
+        if (!isRecord(message) || (message.jsonrpc !== "2.0" && !(this.options.bare === true && message.jsonrpc === undefined))) {
             return;
         }
 
