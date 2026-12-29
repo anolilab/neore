@@ -3,33 +3,39 @@
  * rule is pinned by a table. No clock, database or host in here: the caller reads the host, passes the observation and
  * the stored watch state, and writes back whatever the decision says.
  *
- * A watch is silent at its first read (its baseline): whatever is already failing, passing, conflicting or reviewed when it
- * starts is recorded, not reported. After that, each occurrence wakes the thread once: a failing head, a head whose checks
- * pass, the remaining checks of a failing head finishing, the base branch moving (once per head), a conflict on a head, a
- * rebase the host asks for before it merges (once per head), a newer review by someone other than the watcher, a comment
- * someone else wrote or edited, a change of who approves or asks for changes, or a merge (which ends the watch once it was
- * delivered). An occurrence seen during a cooldown is kept as pending and
+ * A watch is silent at its first read (its baseline): whatever is already failing, passing or reviewed when it starts is
+ * recorded, not reported. A conflict is the exception: a host may start no checks while it stands, so a watch that waits for
+ * them would wait for good. After that, each occurrence wakes the thread once: a failing head, checks of that head that fail
+ * again after a re-run (a few times per head), a head whose checks pass, the remaining checks of a failing head finishing, a
+ * head no check has started on for a while, the base branch moving (once per head), a conflict on a head, a rebase the host
+ * asks for before it merges (once per head), a newer review by someone other than the watcher, a comment someone else wrote or
+ * edited, a change of who approves or asks for changes, or a merge (which ends the watch once it was delivered). An occurrence seen during a cooldown is kept as pending and
  * delivered once the cooldown has passed. A watch that has reached its wake cap ends on its next read, and the caller
  * stops it.
  */
 
 export const PR_WATCH_MAX_WAKES = 5;
 export const PR_WATCH_WAKE_COOLDOWN_MS = 10 * 60 * 1000;
+/** How often one head is reported failing again after a re-run, so a check that keeps flapping does not use up every wake. */
+export const PR_WATCH_MAX_REPEATED_FAILURES = 2;
+/** How long a head must stay without any check before the watch says so: until then its checks may just not have been reported yet. */
+export const PR_WATCH_NO_CHECKS_MS = 10 * 60 * 1000;
 
-export type WatchWakeReason = "approval" | "base" | "checks" | "conflict" | "merged" | "note" | "passed" | "rebase" | "review" | "settled";
+export type WatchWakeReason = "approval" | "base" | "checks" | "conflict" | "merged" | "note" | "passed" | "rebase" | "review" | "settled" | "unchecked";
 
 /** What each reason says in English: the wake prompt's words and the push text of a watch notice. The web words the same keys in each language. */
 export const REASON_TEXT: Record<WatchWakeReason, string> = {
     approval: "who approves it or asks for changes is different now",
     base: "its base branch moved",
     checks: "checks are failing on its latest commit",
-    conflict: "it now conflicts with its base branch",
+    conflict: "it conflicts with its base branch",
     merged: "it was merged",
     note: "someone else wrote or edited a comment on it",
     passed: "its checks passed on its latest commit",
     rebase: "it has to be rebased on its base branch before it can merge",
     review: "someone else reviewed it",
     settled: "the rest of its checks finished after the failure",
+    unchecked: "no check has started on its latest commit, so there may be none to wait for",
 };
 
 /** The reasons a watch notice names: its body is the reason keys, comma-separated. Anything else in it is dropped. */
@@ -48,6 +54,8 @@ export interface PullRequestWatchState {
     baselined?: boolean;
     /** The head whose failing checks were already seen (and reported, or kept pending). */
     checksHeadSha?: string;
+    /** How often {@link checksHeadSha} was reported failing again after a re-run. */
+    checksRepeats?: number;
     /** The head whose conflict was already seen (and reported, or kept pending). */
     conflictHeadSha?: string;
     /**
@@ -55,12 +63,16 @@ export interface PullRequestWatchState {
      * them silently on its next read instead of waking for what was already so.
      */
     extended?: boolean;
+    /** The checks that failed when the head's checks last finished, less those seen running or passing since. Absent: none finished yet. */
+    failedChecks?: string[];
     /** The newest head read; absent until the baseline read. */
     headSha?: string;
     /** When the last wake was sent. Absent: none sent in this watch yet. */
     lastWakeAt?: number;
     /** Set once a merge was seen: the watch ends when its wake is delivered. */
     merged?: boolean;
+    /** Since when the head has been seen without any check. Absent while it has some, or conflicts. */
+    noChecksSince?: number;
     /** When the newest comment seen was last written or edited, by the host's clock. Absent: comments have no baseline yet. */
     noteAt?: number;
     /** The head whose passing checks were already seen. */
@@ -73,6 +85,8 @@ export interface PullRequestWatchState {
     reviewId?: string;
     /** The head whose checks were already seen all finished after a failure (or finished when the failure was seen). */
     settledHeadSha?: string;
+    /** The head reported as having no checks. Kept over later heads until one has a check: a repository without any is told of once. */
+    uncheckedHeadSha?: string;
     /** Wakes sent so far, across restarts of the watch: a restart does not reset the cap. */
     wakes?: number;
 }
@@ -92,10 +106,14 @@ export interface PullRequestObservation {
     endedAt?: number;
     /** Names of the failing checks, for the wake's summary. Only text the host sent: untrusted. */
     failingCheckNames: ReadonlyArray<string>;
+    /** What tells one run of each failing check from the next: the host's id, which a re-run changes, else its name. Absent when there are too many. */
+    failingChecks?: ReadonlyArray<string>;
     /** The head commit now. */
     headSha: string;
     /** Whether the host can merge the head. `unknown` while the host has not computed it. */
     mergeable: "clean" | "conflicting" | "unknown";
+    /** Whether the head has no check at all, and none the rules name is waited for. */
+    noChecks?: boolean;
     /**
      * When the newest comment by another person was last written or edited; for a watch without {@link PullRequestWatchState.noteAt},
      * when this read began. Absent when the comments could not be read.
@@ -217,6 +235,94 @@ const extendedBaseline = (observed: PullRequestObservation): PullRequestWatchSta
     };
 };
 
+/**
+ * Checks that failed again on a head already reported as failing. Told once the re-run is over, not for each of its checks, and only when a
+ * check failed that was not failing when they last finished: another run of it, or one that ran or passed in between.
+ */
+const noteRepeatedFailure = (previous: PullRequestWatchState, observed: PullRequestObservation, next: PullRequestWatchState): boolean => {
+    const { failingChecks, headSha } = observed;
+    const isSameHead = previous.headSha === headSha;
+
+    if (!isSameHead) {
+        delete next.failedChecks;
+        delete next.checksRepeats;
+    }
+
+    if (failingChecks === undefined) {
+        return false;
+    }
+
+    const wasReported = isSameHead && previous.checksHeadSha === headSha;
+
+    if (observed.checks !== "failing") {
+        if (wasReported) {
+            next.failedChecks = [];
+        }
+
+        return false;
+    }
+
+    const known = isSameHead ? previous.failedChecks : undefined;
+
+    if (observed.checksSettled !== true) {
+        if (known !== undefined) {
+            next.failedChecks = known.filter((check) => failingChecks.includes(check));
+        }
+
+        return false;
+    }
+
+    next.failedChecks = [...failingChecks];
+
+    const repeats = previous.checksRepeats ?? 0;
+
+    if (!wasReported || known === undefined || repeats >= PR_WATCH_MAX_REPEATED_FAILURES || failingChecks.every((check) => known.includes(check))) {
+        return false;
+    }
+
+    next.checksRepeats = repeats + 1;
+    // The pass of a run after this one is news again.
+    delete next.passedHeadSha;
+
+    return true;
+};
+
+/** Since when the head has had no check. A conflicting one is not counted: a host may start none until the conflict is solved. */
+const noChecksSinceOf = (previous: PullRequestWatchState, observed: PullRequestObservation, now: number): number | undefined => {
+    if (observed.noChecks !== true || observed.mergeable === "conflicting") {
+        return undefined;
+    }
+
+    return previous.headSha === observed.headSha ? (previous.noChecksSince ?? now) : now;
+};
+
+/** A head that no check has started on for a while: a watch that waits for checks to finish would wait for good. */
+const noteUnchecked = (
+    previous: PullRequestWatchState,
+    observed: PullRequestObservation,
+    next: PullRequestWatchState,
+    now: number,
+    owe: (reason: WatchWakeReason) => void,
+): void => {
+    const since = noChecksSinceOf(previous, observed, now);
+
+    if (since === undefined) {
+        delete next.noChecksSince;
+    } else {
+        next.noChecksSince = since;
+    }
+
+    // A check is there, or the report was dropped with its head before it was sent.
+    if (observed.noChecks !== true || (previous.headSha !== observed.headSha && previous.pending?.includes("unchecked") === true)) {
+        delete next.uncheckedHeadSha;
+    }
+
+    if (since !== undefined && next.uncheckedHeadSha === undefined && now - since >= PR_WATCH_NO_CHECKS_MS) {
+        next.uncheckedHeadSha = observed.headSha;
+        owe("unchecked");
+    }
+};
+
 /** Passing checks, the rest of a failing head's checks, the base branch and the approvals, against what was seen. */
 const noteExtended = (
     previous: PullRequestWatchState,
@@ -320,20 +426,25 @@ export const decideWatch = (previous: PullRequestWatchState, observed: PullReque
     const review = newestReviewByOthers(observed);
 
     if (previous.baselined !== true) {
+        const isConflicting = observed.mergeable === "conflicting";
+        const noChecksSince = noChecksSinceOf({}, observed, now);
         // A restart keeps the count: only the baseline's keys are new.
-        return {
-            action: "baseline",
-            state: {
-                baselined: true,
-                headSha: observed.headSha,
-                ...(observed.checks === "failing" && { checksHeadSha: observed.headSha }),
-                ...(observed.mergeable === "conflicting" && { conflictHeadSha: observed.headSha }),
-                ...(review !== undefined && { reviewId: review.id }),
-                ...extendedBaseline(observed),
-                ...followedBaseline({}, observed),
-                ...(previous.wakes !== undefined && { wakes: previous.wakes }),
-            },
+        const state: PullRequestWatchState = {
+            baselined: true,
+            headSha: observed.headSha,
+            ...(observed.checks === "failing" && { checksHeadSha: observed.headSha }),
+            ...(observed.checks === "failing" &&
+                observed.checksSettled === true &&
+                observed.failingChecks !== undefined && { failedChecks: [...observed.failingChecks] }),
+            ...(isConflicting && { conflictHeadSha: observed.headSha }),
+            ...(noChecksSince !== undefined && { noChecksSince }),
+            ...(review !== undefined && { reviewId: review.id }),
+            ...extendedBaseline(observed),
+            ...followedBaseline({}, observed),
+            ...(previous.wakes !== undefined && { wakes: previous.wakes }),
         };
+
+        return isConflicting ? deliver(previous, state, ["conflict"], now) : { action: "baseline", state };
     }
 
     // A capped watch ends on its next read, whatever the read shows: it must not keep occupying a slot.
@@ -341,11 +452,18 @@ export const decideWatch = (previous: PullRequestWatchState, observed: PullReque
         return { action: "end", reason: "cap", state: previous };
     }
 
-    // A pass, a finish or a rebase still waiting out a cooldown says nothing about a newer head, so a push drops it.
-    const owed: WatchWakeReason[] = (previous.pending ?? []).filter(
-        (reason) => previous.headSha === observed.headSha || (reason !== "passed" && reason !== "rebase" && reason !== "settled"),
-    );
     const next: PullRequestWatchState = { ...previous, headSha: observed.headSha };
+    const isFailingAgain = noteRepeatedFailure(previous, observed, next);
+    // A pass, a finish or a rebase still waiting out a cooldown says nothing about a newer head, so a push drops it. A pass is also
+    // over once the same head fails again, and the word that no check has started once one has.
+    const isSameHead = previous.headSha === observed.headSha;
+    const isOver: Partial<Record<WatchWakeReason, boolean>> = {
+        passed: !isSameHead || isFailingAgain,
+        rebase: !isSameHead,
+        settled: !isSameHead,
+        unchecked: !isSameHead || observed.noChecks !== true,
+    };
+    const owed: WatchWakeReason[] = (previous.pending ?? []).filter((reason) => isOver[reason] !== true);
     const owe = (reason: WatchWakeReason): void => {
         if (!owed.includes(reason)) {
             owed.push(reason);
@@ -359,13 +477,11 @@ export const decideWatch = (previous: PullRequestWatchState, observed: PullReque
     }
 
     noteFollowed(previous, observed, next, owe);
+    noteUnchecked(previous, observed, next, now, owe);
 
-    if (observed.checks === "failing" && previous.checksHeadSha !== observed.headSha) {
+    if (observed.checks === "failing" && (previous.checksHeadSha !== observed.headSha || isFailingAgain)) {
         next.checksHeadSha = observed.headSha;
-
-        if (!owed.includes("checks")) {
-            owed.push("checks");
-        }
+        owe("checks");
     }
 
     if (observed.mergeable === "conflicting" && previous.conflictHeadSha !== observed.headSha) {

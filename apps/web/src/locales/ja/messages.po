@@ -23405,6 +23405,10 @@ msgstr "すでに専用のワークツリーで動作しています。"
 msgid "It can send or pay, so it cannot be set to Auto."
 msgstr "送信や支払いができるため、「自動」には設定できません。"
 
+#: src/features/notifications/lib/notification-labels.ts
+msgid "It conflicts with its base branch."
+msgstr "ベースブランチと競合しています。"
+
 #: src/features/skills/components/computer-skills-dialog.tsx
 msgid "It did not fit beside the others. Import it again on its own."
 msgstr "他のスキルと一緒には収まりませんでした。単独でもう一度インポートしてください。"
@@ -23498,8 +23502,8 @@ msgid "It may use this tool until the end of the day. Then it asks again."
 msgstr "このツールを今日の終わりまで使えます。その後は再び確認します。"
 
 #: src/features/notifications/lib/notification-labels.ts
-msgid "It now conflicts with its base branch."
-msgstr "ベースブランチと競合しています。"
+#~ msgid "It now conflicts with its base branch."
+#~ msgstr "ベースブランチと競合しています。"
 
 #: src/features/chat/thread/agent-switch-divider.tsx
 msgid "It opened a different session than its own, so the conversation was handed over"
@@ -29068,6 +29072,10 @@ msgstr "チャットはまだありません"
 #: src/features/home/components/home-page.tsx
 msgid "No chats yet. Start one above."
 msgstr "まだチャットはありません。上から始めましょう。"
+
+#: src/features/notifications/lib/notification-labels.ts
+msgid "No check has started on its latest commit, so there may be none to wait for."
+msgstr "最新のコミットでチェックが開始されていません。待つべきチェックがない可能性があります。"
 
 #: src/features/develop/components/checks-tab.tsx
 #: src/features/develop/components/readiness-card.tsx
@@ -48060,12 +48068,12 @@ msgid "This session was given content from outside your own words. You can decli
 msgstr "このセッションには、あなた自身の言葉以外の内容が渡されています。このリクエストはここで拒否できます。許可するには、お使いのコンピュータで回答してください。"
 
 #: src/features/chat/host/host-permission-card.tsx
-msgid "This session was resumed on your computer. Neore does not know everything it read before."
-msgstr "このセッションは、コンピューターで再開されました。それ以前に読み取った内容のすべてを Neore が把握しているわけではありません。"
-
-#: src/features/chat/host/host-permission-card.tsx
 msgid "This session was resumed from an earlier one, so what it already knows is not known here. You can decline this request here; to allow it, answer on your computer."
 msgstr "このセッションは以前のセッションから再開されたため、すでに何を知っているかここでは分かりません。このリクエストはここで拒否できます。許可するには、お使いのコンピュータで回答してください。"
+
+#: src/features/chat/host/host-permission-card.tsx
+msgid "This session was resumed on your computer. Neore does not know everything it read before."
+msgstr "このセッションは、コンピューターで再開されました。それ以前に読み取った内容のすべてを Neore が把握しているわけではありません。"
 
 #: ../../packages/ui/src/components/spreadsheet/xlsx-renderer.tsx
 msgid "This sheet appears to be empty."

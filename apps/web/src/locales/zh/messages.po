@@ -23405,6 +23405,10 @@ msgstr "它已在自己的工作树中运行。"
 msgid "It can send or pay, so it cannot be set to Auto."
 msgstr "该工具可以发送内容或付款，因此无法设为“自动”。"
 
+#: src/features/notifications/lib/notification-labels.ts
+msgid "It conflicts with its base branch."
+msgstr "与其基础分支存在冲突。"
+
 #: src/features/skills/components/computer-skills-dialog.tsx
 msgid "It did not fit beside the others. Import it again on its own."
 msgstr "与其他技能一起放不下。请单独再次导入。"
@@ -23498,8 +23502,8 @@ msgid "It may use this tool until the end of the day. Then it asks again."
 msgstr "它可以使用此工具到今天结束，之后会再次询问。"
 
 #: src/features/notifications/lib/notification-labels.ts
-msgid "It now conflicts with its base branch."
-msgstr "现在与其基础分支存在冲突。"
+#~ msgid "It now conflicts with its base branch."
+#~ msgstr "现在与其基础分支存在冲突。"
 
 #: src/features/chat/thread/agent-switch-divider.tsx
 msgid "It opened a different session than its own, so the conversation was handed over"
@@ -29068,6 +29072,10 @@ msgstr "还没有聊天"
 #: src/features/home/components/home-page.tsx
 msgid "No chats yet. Start one above."
 msgstr "还没有对话，在上方开始一个吧。"
+
+#: src/features/notifications/lib/notification-labels.ts
+msgid "No check has started on its latest commit, so there may be none to wait for."
+msgstr "最新提交尚未开始任何检查，因此可能没有需要等待的检查。"
 
 #: src/features/develop/components/checks-tab.tsx
 #: src/features/develop/components/readiness-card.tsx
@@ -48060,12 +48068,12 @@ msgid "This session was given content from outside your own words. You can decli
 msgstr "此会话收到了你自己的话之外的内容。你可以在这里拒绝此请求；若要允许，请在你的电脑上回答。"
 
 #: src/features/chat/host/host-permission-card.tsx
-msgid "This session was resumed on your computer. Neore does not know everything it read before."
-msgstr "此会话已在你的电脑上恢复。Neore 并不知道它之前读取过的全部内容。"
-
-#: src/features/chat/host/host-permission-card.tsx
 msgid "This session was resumed from an earlier one, so what it already knows is not known here. You can decline this request here; to allow it, answer on your computer."
 msgstr "此会话是从之前的会话恢复的，因此这里无法得知它已经掌握了什么。你可以在这里拒绝此请求；若要允许，请在你的电脑上回答。"
+
+#: src/features/chat/host/host-permission-card.tsx
+msgid "This session was resumed on your computer. Neore does not know everything it read before."
+msgstr "此会话已在你的电脑上恢复。Neore 并不知道它之前读取过的全部内容。"
 
 #: ../../packages/ui/src/components/spreadsheet/xlsx-renderer.tsx
 msgid "This sheet appears to be empty."
