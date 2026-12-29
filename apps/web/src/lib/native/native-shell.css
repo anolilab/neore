@@ -132,7 +132,7 @@
 }
 
 :root[data-native-titlebar] [data-shell-bar] {
-    padding-inline-start: 5rem;
+    --shell-bar-inset: 5rem;
 }
 
 /*

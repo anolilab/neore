@@ -295,6 +295,37 @@ export const RecentSearches: Story = {
     },
 };
 
+/** How far the middle of the search in the top bar is from the middle of the chat panel under it. */
+const searchOffset = (root: HTMLElement): number => {
+    const box = (selector: string): DOMRect | undefined => root.querySelector(selector)?.getBoundingClientRect();
+    const field = box("[data-shell-bar] [data-search-field]");
+    const choice = box("[data-shell-bar] [role='group'][aria-label='Search in']");
+    const panel = box("[data-focus-area='thread']");
+
+    if (!field || !choice || !panel) {
+        return NaN;
+    }
+
+    return Math.abs((Math.min(field.left, choice.left) + Math.max(field.right, choice.right)) / 2 - (panel.left + panel.right) / 2);
+};
+
+/** The search stands in the middle of the chat, with the details panel open too. */
+export const SearchAboveTheChat: Story = {
+    play: async ({ canvasElement }) => {
+        const root = await sidebar(canvasElement);
+
+        // A phone has no bar.
+        if (globalThis.matchMedia("(max-width: 767px)").matches) {
+            return;
+        }
+
+        await waitFor(() => expect(searchOffset(canvasElement)).toBeLessThan(1), PAGE_WAIT);
+        await userEvent.click(root.getAllByRole("button", { name: "Toggle Sidebar" }).at(-1) as HTMLElement);
+        await root.findByRole("complementary", { name: "Chat details" }, PAGE_WAIT);
+        await waitFor(() => expect(searchOffset(canvasElement)).toBeLessThan(1), PAGE_WAIT);
+    },
+};
+
 /** Hovering a card shows Pin, Snooze, Archive and the options menu. */
 export const RowActions: Story = {
     play: async ({ canvasElement }) => {
