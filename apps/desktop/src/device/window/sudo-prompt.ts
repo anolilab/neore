@@ -11,7 +11,7 @@ export const sudoDetail = ({ command, edits, folder, shell }: Pick<SudoBody, "co
         `Folder: ${folder}`,
         ...shell === null ? [] : [`Shell: ${shell}`],
         ...edits ? ["The agent chooses the editor, so it decides what is written to these files."] : [],
-        ...command.length > LONG_COMMAND ? ["This is a long command. Read it to its end, just above the password."] : [],
+        ...folder.length + command.length > LONG_COMMAND ? ["This is a long command. Read it to its end, just above the password."] : [],
         "",
         command,
     ].join("\n");

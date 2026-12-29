@@ -19,5 +19,7 @@ describe(sudoDetail, () => {
 
         expect(detail).toContain("Read it to its end");
         expect(detail.endsWith(command)).toBe(true);
+        // A long folder moves the command out of view as well.
+        expect(sudoDetail({ ...body, folder: `/${"x".repeat(700)}` })).toContain("Read it to its end");
     });
 });

@@ -20,8 +20,8 @@ use std::time::{Duration, Instant};
 
 use crate::sudo_command;
 use crate::sudo_wire::{
-    read_message, read_with_files, write_message, write_with_files, Execute, Outcome, Password,
-    Progress, Request, GO,
+    read_message, read_password, read_with_files, write_message, write_with_files, Execute,
+    Outcome, Progress, Request, Wiped, GO,
 };
 
 /// The socket of the app that started the agent, and the session the agent's `sudo` belongs to.
@@ -37,6 +37,12 @@ const SUDO_PATHS: [&str; 4] = [
     "/bin/sudo",
     "/run/wrappers/bin/sudo",
     "/usr/local/bin/sudo",
+];
+
+const KILL_PATHS: [&str; 3] = [
+    "/bin/kill",
+    "/usr/bin/kill",
+    "/run/current-system/sw/bin/kill",
 ];
 
 pub fn installed_sudo() -> Option<PathBuf> {
@@ -265,11 +271,13 @@ fn own_sudo(sudo: &Path) -> Command {
 
 /// What `sudo` asks with, to leave it out of what is passed on. Its successor in Rust knows no such variable, and no option for it.
 const PROMPT: &str = "[neore: password]";
+/// How that one begins its own.
+const RUST_PROMPT: &str = "[sudo";
 
 /// Gives `sudo` the password on its standard input, in a run without a command. Only `sudo` has the other end of that pipe.
-fn verify(sudo: &Path, password: Password) -> Result<(), Progress> {
+fn verify(sudo: &Path, password: Wiped) -> Progress {
     let failed = |error: io::Error| Progress::Refused(error.to_string());
-    let mut child = own_sudo(sudo)
+    let mut child = match own_sudo(sudo)
         .args(["-S", "-v"])
         // Its own words, by which a wrong password is told from the rest.
         .env("LC_ALL", "C")
@@ -278,36 +286,49 @@ fn verify(sudo: &Path, password: Password) -> Result<(), Progress> {
         .stdout(Stdio::null())
         .stderr(Stdio::piped())
         .spawn()
-        .map_err(failed)?;
+    {
+        Ok(child) => child,
+        Err(error) => return failed(error),
+    };
 
     if let Some(mut input) = child.stdin.take() {
         // An error is `sudo` gone, which its status tells. The pipe is closed at the end of this block: there is one answer.
-        let _ = input.write_all(password.0.as_bytes());
+        let _ = input.write_all(&password);
         let _ = input.write_all(b"\n");
     }
 
     drop(password);
 
-    let output = child.wait_with_output().map_err(failed)?;
+    let output = match child.wait_with_output() {
+        Ok(output) => output,
+        Err(error) => return failed(error),
+    };
+    let said = String::from_utf8_lossy(&output.stderr);
 
     if output.status.success() {
-        return Ok(());
+        return Progress::Verified {
+            asked: said.contains(PROMPT) || said.contains(RUST_PROMPT),
+        };
     }
 
-    let said = String::from_utf8_lossy(&output.stderr);
-    // `sudo` counts the attempts at the end, whatever an administrator has it say after each; the one in Rust says the other.
-    let is_wrong =
-        said.contains("incorrect password attempt") || said.contains("Authentication failed");
+    // `sudo` counts the attempts at the end, whatever an administrator has it say after each; the one in Rust says the others.
+    let is_wrong = [
+        "incorrect password attempt",
+        "incorrect authentication attempt",
+        "Authentication failed",
+    ]
+    .iter()
+    .any(|words| said.contains(words));
     let said = said.replace(PROMPT, "").trim().to_owned();
 
-    Err(if is_wrong {
+    if is_wrong {
         Progress::WrongPassword(said)
     } else {
         Progress::Refused(said)
-    })
+    }
 }
 
-/// `neore-host sudo-exec`: [`Execute`] with the caller's three streams, the [`Password`] once this said it is ready, then [`GO`],
+/// `neore-host sudo-exec`: [`Execute`] with the caller's three streams, the password once this said it is ready, then [`GO`],
 /// on a socket that is standard input; [`Progress`] the other way.
 pub fn execute() -> ExitCode {
     harden();
@@ -340,23 +361,22 @@ pub fn execute() -> ExitCode {
         return ExitCode::FAILURE;
     }
 
-    let Ok(password) = read_message::<Password>(&mut app) else {
+    let Ok(password) = read_password(&mut app) else {
         return ExitCode::FAILURE;
     };
 
-    if let Err(problem) = verify(&sudo, password) {
-        let _ = write_message(&mut app, &problem);
-
-        return ExitCode::FAILURE;
-    }
-
+    let judged = verify(&sudo, password);
+    let is_verified = matches!(judged, Progress::Verified { .. });
     let mut go = [0u8; 1];
 
-    if write_message(&mut app, &Progress::Verified).is_err()
+    if write_message(&mut app, &judged).is_err()
+        || !is_verified
         || app.read_exact(&mut go).is_err()
         || go != [GO]
     {
-        forget(&sudo);
+        if is_verified {
+            forget(&sudo);
+        }
 
         return ExitCode::FAILURE;
     }
@@ -414,9 +434,14 @@ fn wait(mut child: Child, mut app: UnixStream, sudo: &Path) -> i32 {
         // Held while it is signalled, so the id is still this command's.
         let still = still.lock().unwrap();
 
+        let kill = KILL_PATHS
+            .into_iter()
+            .find(|path| Path::new(path).is_file())
+            .unwrap_or(KILL_PATHS[0]);
+
         if *still {
             let _ = own_sudo(&sudo)
-                .args(["-n", "/bin/kill", "-TERM", &id.to_string()])
+                .args(["-n", kill, "-TERM", &id.to_string()])
                 .process_group(0)
                 .output();
         }

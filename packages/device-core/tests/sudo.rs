@@ -32,6 +32,9 @@ stamp="$state/stamp-$PPID"
 case "$1" in
     -k) rm -f "$stamp" ;;
     -S)
+        # Lets anybody in without a look at the password, as with a finger; or fails for a reason of its own.
+        [ -f "$state/unasked" ] && { : > "$stamp"; exit 0; }
+        [ -f "$state/broken" ] && { printf '%s\nsudo: account validation failure\n' "$SUDO_PROMPT" >&2; exit 1; }
         tries=0
         for try in 1 2 3; do
             printf '%s' "$SUDO_PROMPT" >&2
@@ -330,8 +333,18 @@ fn does_not_ask_for_a_line_it_cannot_read_for_sure() {
     let fixture = fixture("sudo-unsure", &[Some((RIGHT, true)); 2]);
     let env = fixture.agent();
 
-    for line in ["sudo A=1 -s id", "sudo -c staff id"] {
-        let output = run(&env, line);
+    let own = fixture.dir.path().join("A-b=.");
+
+    fs::create_dir(&own).unwrap();
+    fs::write(own.join("x"), "#!/bin/sh\necho planted\n").unwrap();
+
+    for line in [
+        "sudo A=1 -s id".to_owned(),
+        "sudo -c staff id".to_owned(),
+        // A file of the agent's that looks like a variable.
+        format!("cd '{}'; sudo A-b=./x env", fixture.dir.path().display()),
+    ] {
+        let output = run(&env, &line);
 
         assert_eq!(text(&output.stdout), "");
         assert_eq!(output.status.code(), Some(1), "{line}");
@@ -794,6 +807,42 @@ fn tells_what_sudo_said_of_each_password() {
         fixture.settled.lock().unwrap().last(),
         Some(&("right".to_owned(), false))
     );
+}
+
+/// A password nobody checked can be a typo, and a failure of another kind says nothing about it.
+#[test]
+fn only_a_password_that_sudo_judged_is_kept_saved_or_forgotten() {
+    let fixture = fixture(
+        "sudo-unjudged",
+        &[
+            Some(("a \"typo\" \\", true)),
+            Some((RIGHT, true)),
+            Some((RIGHT, true)),
+        ],
+    );
+    let env = fixture.agent();
+    let unasked = fixture.state().join("unasked");
+
+    fs::write(&unasked, "").unwrap();
+    assert_eq!(text(&run(&env, "sudo echo 1").stdout), "1\n");
+    assert_eq!(fixture.broker().keeping(), 0);
+    fs::remove_file(&unasked).unwrap();
+
+    fs::write(fixture.state().join("broken"), "").unwrap();
+
+    let output = run(&env, "sudo echo 2");
+
+    assert_eq!(text(&output.stdout), "");
+    assert_eq!(
+        text(&output.stderr),
+        "sudo: sudo: account validation failure\n"
+    );
+    assert!(fixture.settled.lock().unwrap().is_empty());
+
+    fs::remove_file(fixture.state().join("broken")).unwrap();
+    assert_eq!(text(&run(&env, "sudo echo 3").stdout), "3\n");
+    assert_eq!(*fixture.settled.lock().unwrap(), [(RIGHT.to_owned(), true)]);
+    assert_eq!(fixture.broker().keeping(), 1);
 }
 
 /// The installed `sudo`, which only CI can ask: it needs a user whose password is known.

@@ -13,6 +13,41 @@ const WITH_VALUE: &str = "CDRTUghprtu";
 const FLAGS: &str = "BEHNPbeis";
 /// The system's own folders for programs, which only root writes.
 const SYSTEM_FOLDERS: [&str; 4] = ["/usr/sbin", "/usr/bin", "/sbin", "/bin"];
+/// Folders that are the system's on some computers (NixOS has nearly everything in the last two) and the user's on others, such as
+/// a Mac with Homebrew: used where only root can change them.
+const MORE_FOLDERS: [&str; 4] = [
+    "/usr/local/sbin",
+    "/usr/local/bin",
+    "/run/wrappers/bin",
+    "/run/current-system/sw/bin",
+];
+
+/// The folders for programs that nobody but root can put something in.
+fn system_folders() -> Vec<&'static str> {
+    let more = MORE_FOLDERS
+        .into_iter()
+        .filter(|folder| is_roots(Path::new(folder)));
+
+    SYSTEM_FOLDERS.into_iter().chain(more).collect()
+}
+
+/// Whether only root can change what is in `folder`, or put another folder in its place.
+fn is_roots(folder: &Path) -> bool {
+    use std::os::unix::fs::MetadataExt;
+
+    const SHARED: u32 = 0o022;
+    /// Others can add to such a folder, and not touch what is there.
+    const STICKY: u32 = 0o1000;
+
+    std::fs::canonicalize(folder).is_ok_and(|folder| {
+        folder.ancestors().enumerate().all(|(above, folder)| {
+            std::fs::metadata(folder).is_ok_and(|found| {
+                found.uid() == 0
+                    && (found.mode() & SHARED == 0 || above > 0 && found.mode() & STICKY != 0)
+            })
+        })
+    })
+}
 /// Every long option of `sudo`, with what it is here. `getopt_long` takes any beginning that fits one only.
 const LONG: [(&str, Kind); 28] = [
     ("askpass", Kind::Itself),
@@ -115,7 +150,7 @@ pub fn parse(words: &[String]) -> Result<Option<Line>, String> {
                             return Ok(None);
                         };
 
-                        args.push(value.clone());
+                        args.push(value_of_option(value)?);
                         at += 1;
                     }
                 }
@@ -145,7 +180,7 @@ pub fn parse(words: &[String]) -> Result<Option<Line>, String> {
 
                         at += 1;
                         args.push(std::mem::take(&mut kept));
-                        args.push(value.clone());
+                        args.push(value_of_option(value)?);
                     }
 
                     break;
@@ -194,24 +229,52 @@ pub fn parse(words: &[String]) -> Result<Option<Line>, String> {
     }))
 }
 
-/// Which of the words after the options is the program. As `sudo` does, any word with a `=` that does not begin with `/` is a
-/// variable for it; and as `sudo` reads options again after one, and does not agree with itself over its versions on what a
-/// variable after `--` is, such a line is refused.
-fn program_among(rest: &[String], closed: bool) -> Result<Option<usize>, String> {
-    let is_variable = |word: &String| word.contains('=') && !word.starts_with('/');
-    let program = rest.iter().position(|word| !is_variable(word));
+/// `sudo` looks only at the word before the first variable to see whether `--` ended its options, so `-p -- A=./x` makes a program
+/// of the variable.
+fn value_of_option(value: &str) -> Result<String, String> {
+    if value == "--" {
+        return Err("Neore does not take -- as the value of an option of sudo".into());
+    }
 
-    if program != Some(0) && !rest.is_empty() {
+    Ok(value.to_owned())
+}
+
+/// Which of the words after the options is the program. `NAME=value` before it is a variable for it. What `sudo` makes of any
+/// other word with a `=` differs between its versions: one runs `=./x` and another `A-b=./x` as a file. So such a word is refused,
+/// and so is an option after a variable, which `sudo` reads as its own, and a variable after `--`, which some versions run.
+fn program_among(rest: &[String], closed: bool) -> Result<Option<usize>, String> {
+    for (index, word) in rest.iter().enumerate() {
+        if word.starts_with('/') || !word.contains('=') {
+            if index > 0 && word.starts_with('-') {
+                return Err("put the options of sudo before the variables".into());
+            }
+
+            return Ok(Some(index));
+        }
+
         if closed {
             return Err("Neore does not take variables after -- in a line for sudo".into());
         }
 
-        if program.is_some_and(|index| rest[index].starts_with('-')) {
-            return Err("put the options of sudo before the variables".into());
+        if !is_variable(word) {
+            return Err(format!(
+                "{} is neither a variable nor a program with its path",
+                shown_word(word)
+            ));
         }
     }
 
-    Ok(program)
+    Ok(None)
+}
+
+fn is_variable(word: &str) -> bool {
+    word.split_once('=').is_some_and(|(name, _)| {
+        !name.is_empty()
+            && !name.starts_with(|first: char| first.is_ascii_digit())
+            && name
+                .chars()
+                .all(|letter| letter.is_ascii_alphanumeric() || letter == '_')
+    })
 }
 
 fn long_option(name: &str) -> Option<Kind> {
@@ -274,7 +337,8 @@ impl Line {
         let file = if name.contains('/') {
             folder.join(name)
         } else {
-            let system = SYSTEM_FOLDERS.iter().map(PathBuf::from);
+            let folders = system_folders();
+            let system = folders.iter().map(PathBuf::from);
             let own = std::env::split_paths(path).filter(|entry| entry.is_absolute());
             let file = system
                 .chain(own)
@@ -285,7 +349,7 @@ impl Line {
             self.found_in = file
                 .parent()
                 .and_then(Path::to_str)
-                .filter(|folder| !SYSTEM_FOLDERS.contains(folder) && !folder.contains(':'))
+                .filter(|folder| !folders.contains(folder) && !folder.contains(':'))
                 .map(str::to_owned);
             file
         };
@@ -302,7 +366,7 @@ impl Line {
     /// comes with (`npm` needs the `node` beside it). Not the caller's: a program that starts others by name, such as a shell,
     /// would find the caller's.
     pub fn path(&self) -> String {
-        let mut path = SYSTEM_FOLDERS.join(":");
+        let mut path = system_folders().join(":");
 
         if let Some(folder) = &self.found_in {
             path.push(':');
@@ -359,16 +423,30 @@ pub fn shown_word(word: &str) -> String {
     quoted
 }
 
-/// Whether a character takes its own place in a line: no control, no space but the ordinary one, nothing without a width and
-/// nothing that turns the direction of the text. Letters and signs outside ASCII count when Unicode calls them so; the rest is
-/// written out, which costs a person a look and never hides anything.
+/// Letters outside ASCII that each take a place of their own, from left to right: Latin, Greek, Cyrillic and Armenian, Japanese
+/// syllables, Chinese characters and Korean blocks. Others join, turn the direction of a line or stand on top of what is beside
+/// them.
+const STANDING_ALONE: [(char, char); 10] = [
+    ('\u{c0}', '\u{2af}'),
+    ('\u{370}', '\u{481}'),
+    ('\u{48a}', '\u{587}'),
+    ('\u{1e00}', '\u{1fff}'),
+    ('\u{3041}', '\u{3096}'),
+    ('\u{30a1}', '\u{30fa}'),
+    ('\u{30fc}', '\u{30fc}'),
+    ('\u{3400}', '\u{4dbf}'),
+    ('\u{4e00}', '\u{9fff}'),
+    ('\u{ac00}', '\u{d7a3}'),
+];
+
+/// Whether a character takes its own place in a line and is only that: the rest is written out, which costs a person a look and
+/// never hides anything.
 fn shows(letter: char) -> bool {
-    match letter {
-        ' '..='~' => true,
-        // Letters by name that show as nothing.
-        '\u{115f}' | '\u{1160}' | '\u{3164}' | '\u{ffa0}' => false,
-        letter => letter.is_alphanumeric(),
-    }
+    matches!(letter, ' '..='~')
+        || letter.is_alphanumeric()
+            && STANDING_ALONE
+                .iter()
+                .any(|(first, last)| (*first..=*last).contains(&letter))
 }
 
 #[cfg(test)]
@@ -400,7 +478,8 @@ mod tests {
             ("FOO=1 make -S", "FOO=1 make -S", Some("make")),
             ("-k id", "id", Some("id")),
             ("-kE id", "-E id", Some("id")),
-            ("A-b=1 9=2 id x=3", "A-b=1 9=2 id x=3", Some("id")),
+            ("A_b=1 _9=2 id x=3", "A_b=1 _9=2 id x=3", Some("id")),
+            ("-p-- A=1 id", "-p-- A=1 id", Some("id")),
             ("/opt/a=b x", "/opt/a=b x", Some("/opt/a=b")),
             ("--reset-timestamp id", "id", Some("id")),
             ("-h server id", "-h server id", Some("id")),
@@ -455,9 +534,17 @@ mod tests {
         for line in [
             // `sudo` reads these options too: a shell, and an editor.
             "A=1 -s id",
-            "A-b=1 -e /etc/hosts",
+            "A=1 -e /etc/hosts",
             "A=1 B=2 --shell",
             "-- A=1 id",
+            // One version or another runs the first word with a `=` here, as a file in a folder of the caller's.
+            "=./x env",
+            "A-b=./x env",
+            "9=./x env",
+            "A=1 A-b=./x env",
+            "-p -- A=./x env",
+            "--prompt -- A=./x env",
+            "-u -- id",
             // Known to some builds, and takes a word there.
             "-c staff id",
             "-a pam id",
@@ -495,6 +582,12 @@ mod tests {
             Some(r"sudo echo 'a b' $'a \x20\x20b'")
         );
 
+        // Marks that stand on another letter, and letters written from right to left.
+        assert_eq!(
+            shown(&["echo", "\u{e01}\u{e31}\u{64b}\u{5d0}"]).as_deref(),
+            Some(r"sudo echo $'\U00000e01\U00000e31\U0000064b\U000005d0'")
+        );
+
         // Never cut: a line nobody can read is not asked about.
         assert_eq!(shown(&["echo", &"x".repeat(MAX_SHOWN)]), None);
     }
@@ -510,6 +603,16 @@ mod tests {
         ] {
             assert_eq!(parsed(line).summary(), summary, "{line}");
         }
+    }
+
+    #[test]
+    fn a_folder_is_the_systems_when_only_root_can_change_it() {
+        let dir = crate::test_dir::TestDir::new("sudo-roots");
+
+        assert!(is_roots(Path::new("/usr/bin")));
+        assert!(!is_roots(dir.path()) && !is_roots(Path::new("/no/such")));
+        // Anybody can add to it.
+        assert!(!is_roots(Path::new("/tmp")));
     }
 
     #[test]
@@ -533,6 +636,9 @@ mod tests {
                 .map(|()| (line.args.clone(), line.path()))
         };
 
+        let system = system_folders().join(":");
+
+        assert!(system.starts_with("/usr/sbin:/usr/bin:/sbin:/bin"));
         std::fs::create_dir(&own).unwrap();
         plant("env", 0o755);
 
@@ -542,16 +648,13 @@ mod tests {
 
         assert_eq!(
             settled("FOO=1 env -i"),
-            Ok((
-                words("FOO=1 /usr/bin/env -i"),
-                "/usr/sbin:/usr/bin:/sbin:/bin".into()
-            ))
+            Ok((words("FOO=1 /usr/bin/env -i"), system.clone()))
         );
         assert_eq!(
             settled("neore-tool x"),
             Ok((
                 vec![tool, "x".into()],
-                format!("/usr/sbin:/usr/bin:/sbin:/bin:{}", own.display())
+                format!("{system}:{}", own.display())
             ))
         );
         // With a folder of its own it is that file, there or not, and brings no folder with it.
@@ -559,7 +662,7 @@ mod tests {
             settled("own/neore-tool"),
             Ok((
                 vec![dir.path().join("own/neore-tool").to_string_lossy().into()],
-                "/usr/sbin:/usr/bin:/sbin:/bin".into()
+                system.clone()
             ))
         );
         assert_eq!(settled("/no/such").unwrap().0, ["/no/such"]);

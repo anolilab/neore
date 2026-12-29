@@ -25,14 +25,20 @@ pub struct Request {
     pub session: String,
 }
 
-/// The password, for the app's own process only and once that said it is [`Progress::Ready`]. Overwritten when it is dropped.
-#[derive(Serialize, Deserialize)]
-pub struct Password(pub String);
+/// Sends the password, to the app's own process only and once that said it is [`Progress::Ready`]. Its bytes and nothing around
+/// them: what turns text into JSON and back leaves copies behind.
+pub fn write_password(to: &mut impl Write, password: &str) -> io::Result<()> {
+    let length = u32::try_from(password.len()).map_err(|_| io::Error::other("too long"))?;
 
-impl Drop for Password {
-    fn drop(&mut self) {
-        wipe(&mut std::mem::take(&mut self.0).into_bytes());
-    }
+    to.write_all(&length.to_be_bytes())?;
+    to.write_all(password.as_bytes())
+}
+
+pub fn read_password(from: &mut impl Read) -> io::Result<Wiped> {
+    let mut length = [0u8; 4];
+
+    from.read_exact(&mut length)?;
+    read_bytes(from, length)
 }
 
 /// The app's answer to a [`Request`].
@@ -57,10 +63,13 @@ pub struct Execute {
 #[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Progress {
-    /// Closed to other programs of this user, and waiting for the [`Password`].
+    /// Closed to other programs of this user, and waiting for the password ([`write_password`]).
     Ready,
-    /// `sudo` took the password. The command starts once the app says so ([`GO`]).
-    Verified,
+    /// `sudo` lets the command run, which starts once the app says so ([`GO`]). `asked` is false when it did so without a look at the
+    /// password: another way in came first, such as a finger or what it remembers for everybody.
+    Verified {
+        asked: bool,
+    },
     /// `sudo` says the password is wrong.
     WrongPassword(String),
     Refused(String),
@@ -94,6 +103,10 @@ pub fn read_message<T: DeserializeOwned>(from: &mut impl Read) -> io::Result<T> 
 }
 
 fn read_body<T: DeserializeOwned>(from: &mut impl Read, length: [u8; 4]) -> io::Result<T> {
+    Ok(serde_json::from_slice(&read_bytes(from, length)?)?)
+}
+
+fn read_bytes(from: &mut impl Read, length: [u8; 4]) -> io::Result<Wiped> {
     let length = u32::from_be_bytes(length) as usize;
 
     if length > MAX_MESSAGE {
@@ -104,11 +117,11 @@ fn read_body<T: DeserializeOwned>(from: &mut impl Read, length: [u8; 4]) -> io::
 
     from.read_exact(&mut body)?;
 
-    Ok(serde_json::from_slice(&body)?)
+    Ok(body)
 }
 
 /// Bytes that are overwritten when they are dropped: a message can hold the password.
-struct Wiped(Vec<u8>);
+pub struct Wiped(Vec<u8>);
 
 impl std::ops::Deref for Wiped {
     type Target = Vec<u8>;

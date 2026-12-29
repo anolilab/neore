@@ -42,8 +42,8 @@ use crate::sudo_client::{environment, installed_sudo, SESSION_ENV, SOCKET_ENV};
 use crate::sudo_command::{parse, shown_word, MAX_SHOWN};
 use crate::sudo_process::{descends_from, Peer};
 use crate::sudo_wire::{
-    read_message, read_with_files, write_message, write_with_files, Execute, Outcome, Password,
-    Progress, Request, Stdio as Streams, GO,
+    read_message, read_with_files, write_message, write_password, write_with_files, Execute,
+    Outcome, Progress, Request, Stdio as Streams, GO,
 };
 
 /// How long a password the person let the chat keep is used without asking again.
@@ -493,8 +493,8 @@ struct Caller {
 
 /// How a check of one password came out.
 enum Checked {
-    /// The runner waits for [`GO`].
-    Accepted(Runner),
+    /// The runner waits for [`GO`]. The flag: `sudo` asked for the password and took it.
+    Accepted(Runner, bool),
     Failed(String),
     Refused(String),
 }
@@ -765,11 +765,12 @@ impl Served {
             }
 
             match self.check(job, &password) {
-                Ok(Checked::Accepted(runner)) => {
+                Ok(Checked::Accepted(runner, asked)) => {
                     // The agent can have ended while the password was checked: then there is no session to keep it for.
                     state
                         .session(&job.session, |session| {
-                            if keep {
+                            // One that nobody looked at can be a typo.
+                            if keep && asked {
                                 session.kept = Some(Kept {
                                     password: password.clone(),
                                     settled: settled.clone(),
@@ -780,7 +781,7 @@ impl Served {
                         .ok_or(ENDED)?;
                     (self.record)(&question, source);
 
-                    if source != Source::Kept {
+                    if source != Source::Kept && asked {
                         settle(true);
                     }
 
@@ -788,8 +789,6 @@ impl Served {
                 }
                 Ok(Checked::Failed(reason)) => {
                     state.session(&job.session, |session| session.kept = None);
-                    // Where `sudo` takes one try only (`passwd_tries`), this is how a wrong password ends.
-                    settle(false);
 
                     return Err(reason);
                 }
@@ -846,12 +845,12 @@ impl Served {
             return Ok(Checked::Failed(UNFINISHED.into()));
         }
 
-        write_message(&mut runner.socket, &Password(password.to_owned()))?;
+        write_password(&mut runner.socket, password)?;
 
         Ok(match read_message::<Progress>(&mut runner.socket)? {
-            Progress::Verified => {
+            Progress::Verified { asked } => {
                 runner.verified = true;
-                Checked::Accepted(runner)
+                Checked::Accepted(runner, asked)
             }
             Progress::WrongPassword(reason) => Checked::Refused(reason),
             Progress::Refused(reason) => Checked::Failed(reason),
