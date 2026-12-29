@@ -24,8 +24,8 @@ const skillOf = (id: string): Doc<"skills"> =>
 const fakeContext = (skills: Record<string, Doc<"skills">>) => {
     const findMany = vi.fn(async ({ limit, where }: { limit: number; where: { _id: { in: string[] } } }) => {
         const ids = where._id.in;
-        const page = [...ids]
-            .reverse()
+        const page = ids
+            .toReversed()
             .filter((id) => skills[id] !== undefined)
             .map((id) => skills[id])
             .slice(0, limit);

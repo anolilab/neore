@@ -26,7 +26,7 @@ const fakeContext = (skills: Record<string, Doc<"skills">> = {}, failure?: strin
             page: ids
                 .filter((id) => skills[id] !== undefined)
                 .map((id) => skills[id])
-                .reverse()
+                .toReversed()
                 .slice(0, limit),
         };
     });
