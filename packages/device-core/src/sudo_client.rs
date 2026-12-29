@@ -302,6 +302,7 @@ fn verify(sudo: &Path, password: Wiped) -> Progress {
 
     drop(password);
 
+    // repo-rule-disable-next-line rust-wait-without-deadline -- the app ends this whole process after `CHECK_WAIT`, and only root may end `sudo`
     let output = match child.wait_with_output() {
         Ok(output) => output,
         Err(error) => return failed(error),
