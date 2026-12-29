@@ -9,7 +9,7 @@ import { useFanOutStore } from "./fan-out-store";
 const NOW = 1_000_000_000_000;
 
 const state = vi.hoisted(() => {
-    return { devices: [] as object[] };
+    return { devices: [] as object[], models: [] as object[] | undefined };
 });
 
 vi.mock("@lingui/core/macro", () => {
@@ -24,7 +24,7 @@ vi.mock("@lingui/react/macro", () => {
     return {
         useLingui: () => {
             return {
-                i18n: { _: (descriptor: { id: string }) => descriptor.id, locale: "en" },
+                i18n: { _: (descriptor: { id: string }) => descriptor.id, date: () => "May 5, 2026", locale: "en" },
                 t: (strings: TemplateStringsArray, ...values: unknown[]) => String.raw({ raw: strings }, ...values),
             };
         },
@@ -32,9 +32,11 @@ vi.mock("@lingui/react/macro", () => {
 });
 vi.mock("@tanstack/react-query", () => {
     return {
-        useQuery: () => {
-            return { data: state.devices, dataUpdatedAt: NOW, isError: false };
-        },
+        skipToken: Symbol("skip"),
+        useQuery: ({ queryKey }: { queryKey: string[] }) =>
+            queryKey[0] === "devices"
+                ? { data: state.devices, dataUpdatedAt: NOW, isError: false }
+                : { data: state.models, isError: false, isPending: state.models === undefined },
     };
 });
 vi.mock("@/lib/auth/current-user", () => {
@@ -44,6 +46,15 @@ vi.mock("@/lib/lunora/crpc", () => {
     return {
         useCRPC: () => {
             return {
+                acp: {
+                    fan_out: {
+                        listAgentModels: {
+                            queryOptions: () => {
+                                return { queryKey: ["models"] };
+                            },
+                        },
+                    },
+                },
                 devices: {
                     functions: {
                         listDevices: {
@@ -82,6 +93,7 @@ const says = async (words: string): Promise<void> => {
 };
 
 beforeEach(() => {
+    state.models = [];
     useFanOutStore.setState({ active: undefined, attempt: undefined, isPicking: true, pick: undefined });
 });
 
@@ -129,6 +141,76 @@ describe(FanOutDialog, () => {
 
         await says(words);
         expect(use().hasAttribute("disabled")).toBe(true);
+    });
+
+    const reported = (agentKey: string, ...names: string[]): object => {
+        return {
+            agentKey,
+            models: names.map((name) => {
+                return { name, value: name.toLowerCase() };
+            }),
+            optionId: "model",
+            reportedAt: NOW,
+        };
+    };
+
+    it("takes one agent on its own model and on two of its list, three in all, and says how old the list is", async () => {
+        state.devices = [laptop(offers("repo", ["claude"]))];
+        state.models = [reported("claude", "Opus", "Sonnet", "Haiku")];
+
+        const { use, user } = open();
+
+        await user.click(screen.getByRole("button", { name: "Choose models of claude" }));
+        await says("As claude reported them on May 5, 2026. The list may be old");
+        await user.click(screen.getByRole("checkbox", { name: "Sonnet" }));
+        expect(use().hasAttribute("disabled")).toBe(true);
+
+        await user.click(screen.getByRole("checkbox", { name: "claude, on its own default model" }));
+        await user.click(screen.getByRole("checkbox", { name: "Opus" }));
+        expect(screen.getByRole("checkbox", { name: "Haiku" }).getAttribute("aria-disabled")).toBe("true");
+
+        await user.click(use());
+        expect(useFanOutStore.getState().pick?.agents).toStrictEqual([
+            { agentKey: "claude", agentLabel: "claude", model: { name: "Sonnet", optionId: "model", valueId: "sonnet" } },
+            { agentKey: "claude", agentLabel: "claude" },
+            { agentKey: "claude", agentLabel: "claude", model: { name: "Opus", optionId: "model", valueId: "opus" } },
+        ]);
+    });
+
+    it("leaves out a model chosen before that the agent does not list any more", async () => {
+        state.devices = [laptop(offers("repo", ["claude", "codex"]))];
+        state.models = [reported("claude", "Opus")];
+        useFanOutStore.setState({
+            pick: {
+                account: { epoch: 0, userId: "me" },
+                agents: [
+                    { agentKey: "claude", agentLabel: "claude", model: { name: "Old", optionId: "model", valueId: "old" } },
+                    { agentKey: "codex", agentLabel: "codex" },
+                ],
+                deviceId: "d1",
+                deviceName: "Laptop",
+                folderId: "repo",
+                folderLabel: "repo",
+            },
+        });
+
+        const { use } = open();
+
+        expect(screen.getByRole("checkbox", { name: "codex" }).getAttribute("aria-checked")).toBe("true");
+        expect(use().hasAttribute("disabled")).toBe(true);
+    });
+
+    it.each([
+        ["never_ran", "claude has not run on that computer"],
+        ["no_choice", "claude offers no models to choose from"],
+        ["outdated", "update the Neore app on that computer"],
+    ])("says why there are no models (%s)", async (reason, words) => {
+        state.devices = [laptop(offers("repo", ["claude", "codex"]))];
+        state.models = [{ agentKey: "claude", models: [], reason }];
+        open();
+
+        await says(words);
+        expect(screen.queryByRole("button", { name: "Choose models of claude" })).toBeNull();
     });
 
     it("keeps the project a limited computer was chosen for, and leaves it open on any other", async () => {

@@ -50,6 +50,8 @@ import { quotaPoolsOf } from "./quota";
 import { INTERNAL_ERROR, INVALID_PARAMS, METHOD_NOT_FOUND, REQUEST_CANCELLED, RpcError, sessionGone } from "./rpc-error";
 import { modelChangeNotice, ModelUnavailableError } from "./saved-model";
 import { AgentSignedOutError } from "./signed-out";
+import type { StartModel } from "./start-model";
+import { StartModelError } from "./start-model";
 import type { TerminalExitStatus, TerminalHost } from "./terminals";
 import { createRequestOf, MAX_SESSION_TERMINALS, SessionTerminals } from "./terminals";
 import { cutTerminal, outputTail, terminalIdOf, toolTextOf } from "./tool-output";
@@ -361,6 +363,8 @@ export interface SessionOptions {
     resumeSessionId?: string;
     /** The id this session goes by on the backend, when the backend started it (`acp_start`); otherwise one is minted. */
     sessionId?: string;
+    /** The model the session must be on before it is open to a prompt (`start-model.ts`). Unset: the agent's own. */
+    startModel?: StartModel;
     startupTimeoutMs?: number;
     /** The core's terminals (`terminals.ts`). Offered to the agent only when set and the folder is on this computer. */
     terminals?: TerminalHost;
@@ -491,6 +495,22 @@ const steerPlace = ({
     }
 
     return final ? scrubbed.length : undefined;
+};
+
+/**
+ * What a failed start throws. The refusals its callers tell from other failures keep their type. `reason` is the session's `endReason`, which `end` masked: the
+ * error's own message is not, and can quote the agent's stderr.
+ */
+const startErrorOf = (error: unknown, reason: string): Error => {
+    if (error instanceof StartModelError) {
+        return error;
+    }
+
+    if (error instanceof AgentSignedOutError) {
+        return new AgentSignedOutError(reason);
+    }
+
+    return error instanceof ModelUnavailableError ? new ModelUnavailableError(reason) : new Error(reason);
 };
 
 export class AgentSession {
@@ -784,6 +804,7 @@ export class AgentSession {
             }
 
             this.replayEarlyUpdates();
+            await this.takeStartModel();
 
             // What the agent offered is known now, so the report says whether it has models, reasoning effort and modes.
             if (this.report !== undefined) {
@@ -805,18 +826,7 @@ export class AgentSession {
             this.end(message, "agent_ended");
             await this.stopping;
 
-            // The sign-out answer keeps its type (callers tell it from other failures). Its text is `endReason`, which
-            // `end` masked: `message` itself is not, and can quote the agent's stderr.
-            if (error instanceof AgentSignedOutError) {
-                throw new AgentSignedOutError(this.endReason ?? message);
-            }
-
-            if (error instanceof ModelUnavailableError) {
-                throw new ModelUnavailableError(this.endReason ?? message);
-            }
-
-            // eslint-disable-next-line preserve-caught-error -- the cause is the agent's own error, which can quote its environment
-            throw new Error(this.endReason ?? message);
+            throw startErrorOf(error, this.endReason ?? message);
         }
 
         this.status = "idle";
@@ -867,70 +877,7 @@ export class AgentSession {
             throw new Error("this session is not open");
         }
 
-        if (!isOffered(this.offered, optionId, valueId)) {
-            throw new Error("the agent does not offer that choice");
-        }
-
-        let answer: unknown;
-        const since = this.observed;
-
-        const key = optionId === undefined ? "mode" : `option:${optionId}`;
-        const request = (this.optionRequests.get(key) ?? 0) + 1;
-
-        this.optionRequests.set(key, request);
-
-        // The timeout does not cancel the agent's request: an answer that arrives after it is applied here and reported, so what the
-        // person sees follows what the agent did.
-        const onLate = (late: unknown): void => {
-            // An answer older than a list the agent has sent since, or than a later change of this option, is not applied: that is what is
-            // true now.
-            if (this.status === "ended" || this.changedSince(key, since) || request !== this.optionRequests.get(key)) {
-                return;
-            }
-
-            this.applyOptionAnswer(optionId, valueId, late, since);
-            this.reportOptions();
-        };
-
-        try {
-            answer =
-                optionId === undefined
-                    ? await setMode(this.connection, this.agentSessionId, valueId, undefined, onLate)
-                    : await setConfigOption(this.connection, this.agentSessionId, optionId, valueId, undefined, onLate);
-        } catch (error) {
-            // The agent's own words can quote its environment: only a fixed phrase leaves, and the cause stays out of it.
-            const timedOut = (error as Error).message === "the agent did not answer";
-
-            // eslint-disable-next-line preserve-caught-error -- the cause is the agent's own error
-            throw new Error(timedOut ? "the agent did not answer" : "the agent did not accept the change");
-        }
-
-        // A later change of this option was asked for while this one was outstanding: its answer is the newer one, so this answer is not
-        // applied, and this change is not reported as made (the same as a late answer to an older change, `onLate`).
-        if (request !== this.optionRequests.get(key)) {
-            throw new Error("the agent did not apply the change");
-        }
-
-        // The agent sent its own value for this option while the change was outstanding, and that value is newer than the answer: it
-        // stands. It must show the value asked for, or the change was not made.
-        if (this.changedSince(key, since)) {
-            this.reportOptions();
-
-            if (!this.showsValue(optionId, valueId)) {
-                throw new Error("the agent did not apply the change");
-            }
-
-            return;
-        }
-
-        // The agent's list is what is true now; if it still shows another value, the change was not made.
-        if (!this.applyOptionAnswer(optionId, valueId, answer, since)) {
-            this.reportOptions();
-
-            throw new Error("the agent did not apply the change");
-        }
-
-        this.reportOptions();
+        await this.changeOption(optionId, valueId);
     }
 
     /**
@@ -1520,6 +1467,106 @@ export class AgentSession {
     }
 
     /**
+     * Puts the session on the model it was started for, or ends the start. Judged as a change asked for from the web is ({@link setRemoteOption}), and closer:
+     * only an option the agent files under `model`, never one the legacy mode state lists too.
+     */
+    private async takeStartModel(): Promise<void> {
+        const { startModel } = this.options;
+
+        if (startModel === undefined || this.hasEnded()) {
+            return;
+        }
+
+        const { optionId, valueId } = startModel;
+        const option = this.offered.configOptions?.find((candidate) => candidate.id === optionId);
+        const isMode = this.offered.modes?.available.some((mode) => mode.id === optionId) === true;
+
+        if (isMode || option?.category?.toLowerCase() !== "model" || !isOffered(this.offered, optionId, valueId)) {
+            throw new StartModelError("gone");
+        }
+
+        if (option.currentValue === valueId) {
+            return;
+        }
+
+        try {
+            await this.changeOption(optionId, valueId);
+        } catch {
+            // An agent that exited meanwhile did not refuse the model: the start says that it ended.
+            if (!this.hasEnded()) {
+                throw new StartModelError("refused");
+            }
+        }
+    }
+
+    private async changeOption(optionId: string | undefined, valueId: string): Promise<void> {
+        if (!isOffered(this.offered, optionId, valueId)) {
+            throw new Error("the agent does not offer that choice");
+        }
+
+        let answer: unknown;
+        const since = this.observed;
+
+        const key = optionId === undefined ? "mode" : `option:${optionId}`;
+        const request = (this.optionRequests.get(key) ?? 0) + 1;
+
+        this.optionRequests.set(key, request);
+
+        // The timeout does not cancel the agent's request: an answer that arrives after it is applied here and reported, so what the
+        // person sees follows what the agent did.
+        const onLate = (late: unknown): void => {
+            // An answer older than a list the agent has sent since, or than a later change of this option, is not applied: that is what is
+            // true now.
+            if (this.status === "ended" || this.changedSince(key, since) || request !== this.optionRequests.get(key)) {
+                return;
+            }
+
+            this.applyOptionAnswer(optionId, valueId, late, since);
+            this.reportOptions();
+        };
+
+        try {
+            answer =
+                optionId === undefined
+                    ? await setMode(this.connection, this.agentSessionId, valueId, undefined, onLate)
+                    : await setConfigOption(this.connection, this.agentSessionId, optionId, valueId, undefined, onLate);
+        } catch (error) {
+            // The agent's own words can quote its environment: only a fixed phrase leaves, and the cause stays out of it.
+            const timedOut = (error as Error).message === "the agent did not answer";
+
+            // eslint-disable-next-line preserve-caught-error -- the cause is the agent's own error
+            throw new Error(timedOut ? "the agent did not answer" : "the agent did not accept the change");
+        }
+
+        // A later change of this option was asked for while this one was outstanding: its answer is the newer one, so this answer is not
+        // applied, and this change is not reported as made (the same as a late answer to an older change, `onLate`).
+        if (request !== this.optionRequests.get(key)) {
+            throw new Error("the agent did not apply the change");
+        }
+
+        // The agent sent its own value for this option while the change was outstanding, and that value is newer than the answer: it
+        // stands. It must show the value asked for, or the change was not made.
+        if (this.changedSince(key, since)) {
+            this.reportOptions();
+
+            if (!this.showsValue(optionId, valueId)) {
+                throw new Error("the agent did not apply the change");
+            }
+
+            return;
+        }
+
+        // The agent's list is what is true now; if it still shows another value, the change was not made.
+        if (!this.applyOptionAnswer(optionId, valueId, answer, since)) {
+            this.reportOptions();
+
+            throw new Error("the agent did not apply the change");
+        }
+
+        this.reportOptions();
+    }
+
+    /**
      * Applies the agent's answer to a change to what the session offers. False when the answer still shows another value. The answer
      * lists every option, but a value another option changed after `since` is newer than the answer's copy of it (a late answer can
      * arrive after the agent's own update), so that value stays.
@@ -1732,6 +1779,11 @@ export class AgentSession {
 
     /** Tells the backend what the agent offers now (it keeps the newest of each field and sends them in one post). */
     private reportOptions(): void {
+        // A session that opens says what the agent offers once it is open, and one that does not says nothing.
+        if (this.status === "starting") {
+            return;
+        }
+
         const options = resolveOptions(this.offered);
 
         if (Object.keys(options).length > 0) {
@@ -2329,9 +2381,10 @@ export class AgentSession {
      * refusal are the app's own text, and any other failure is then told in the app's words.
      */
     private startupFailure(error: unknown): string {
-        // The refusal of a saved session's model is the app's own sentence, worded from the provider's name alone: no stderr is added to it.
-        const stderr = this.guidanceSent || error instanceof ModelUnavailableError ? "" : this.options.process.stderrTail().trim();
-        const own = error instanceof AgentSignedOutError || error instanceof AgentVersionError || error instanceof ModelUnavailableError;
+        // The refusal of a saved session's model, or of the one a chat was started for, is the app's own sentence: no stderr is added to it.
+        const isAboutModel = error instanceof ModelUnavailableError || error instanceof StartModelError;
+        const stderr = isAboutModel || this.guidanceSent ? "" : this.options.process.stderrTail().trim();
+        const own = error instanceof AgentSignedOutError || error instanceof AgentVersionError || isAboutModel;
         const reported = !own && this.guidanceSent ? STARTUP_FAILED : (error as Error).message;
 
         return this.endReason ?? `${reported}${stderr === "" ? "" : `: ${stderr}`}`;

@@ -2,6 +2,7 @@
   "jurisdiction": "eu",
   "migrationIds": [
     "add-acp-session-limit-continue",
+    "add-acp-session-start-model",
     "add-agent-commands-acp-sessions",
     "add-agent-commands-persistent-chunks",
     "add-approval-bot-lookup",
@@ -58,6 +59,7 @@
     "widen-oauth-client-source-own-on-mcp-grants",
     "widen-oauth-client-source-own-on-states",
     "widen-pull-request-watch-triggers",
+    "widen-start-failure-model-persistent-chunks",
     "widen-start-failure-persistent-chunks",
     "widen-teammate-message-notifications"
   ],
@@ -4985,6 +4987,35 @@
             }
           }
         },
+        "model": {
+          "kind": "object",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "fields": {
+            "name": {
+              "kind": "string",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
+              "refined": true
+            },
+            "optionId": {
+              "kind": "string",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
+              "refined": true
+            },
+            "valueId": {
+              "kind": "string",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
+              "refined": true
+            }
+          }
+        },
         "move": {
           "kind": "object",
           "nullable": false,
@@ -5477,6 +5508,20 @@
               "optional": false,
               "unique": false,
               "literal": "\"agent_signed_out\""
+            },
+            {
+              "kind": "literal",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
+              "literal": "\"model_gone\""
+            },
+            {
+              "kind": "literal",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
+              "literal": "\"model_refused\""
             },
             {
               "kind": "literal",
@@ -26883,6 +26928,20 @@
                       "optional": false,
                       "unique": false,
                       "literal": "\"agent_signed_out\""
+                    },
+                    {
+                      "kind": "literal",
+                      "nullable": false,
+                      "optional": false,
+                      "unique": false,
+                      "literal": "\"model_gone\""
+                    },
+                    {
+                      "kind": "literal",
+                      "nullable": false,
+                      "optional": false,
+                      "unique": false,
+                      "literal": "\"model_refused\""
                     },
                     {
                       "kind": "literal",

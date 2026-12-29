@@ -949,3 +949,22 @@ export const addPullRequestWatchRepeats = defineMigration({
     // `undefined` leaves every row untouched (`MigrationTransform`).
     up: () => undefined,
 });
+
+/**
+ * A computer's report that a session never opened (`start_failed`) gained the codes `model_gone` and `model_refused`, in the stored event and on the session's
+ * `startFailure`, and a session gained an optional `model` (`acp/lib/start-model.ts`). Every stored row still fits. No-ops, so `lunora prepare` records the wider
+ * shapes in the baseline.
+ */
+export const addSessionStartModel = defineMigration({
+    id: "add-acp-session-start-model",
+    table: "acpSessions",
+    // `undefined` leaves every row untouched (`MigrationTransform`).
+    up: () => undefined,
+});
+
+export const widenStartFailureModelChunks = defineMigration({
+    id: "widen-start-failure-model-persistent-chunks",
+    table: "persistentChunks",
+    // `undefined` leaves every row untouched (`MigrationTransform`).
+    up: () => undefined,
+});

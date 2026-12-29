@@ -194,10 +194,21 @@ export const vAcpWorkCheckpoint = v.object({
 });
 
 /**
- * Why a session never opened, when the computer says so with a code instead of words: the agent is not signed in on that computer, or the project
- * brings agent settings that run programs and nobody has trusted it there.
+ * Why a session never opened, when the computer says so with a code instead of words: the agent is not signed in on that computer, it does not offer the model
+ * the chat was started for or did not take it, or the project brings agent settings that run programs and nobody has trusted it there.
  */
-export const vStartFailure = v.union(v.literal("agent_signed_out"), v.literal("project_untrusted"));
+export const vStartFailure = v.union(v.literal("agent_signed_out"), v.literal("model_gone"), v.literal("model_refused"), v.literal("project_untrusted"));
+
+const startModelIds = {
+    optionId: v.string().check(fitsIdBytes, { message: "An id is at most 128 bytes" }),
+    valueId: v.string().check(fitsIdBytes, { message: "An id is at most 128 bytes" }),
+};
+
+/** A model as a client chooses it, by the agent's own ids of the option and its value. */
+export const vStartModelChoice = v.object(startModelIds);
+
+/** The model a session is started for (`lib/start-model.ts`), with the name its agent gave it. */
+export const vStartModel = v.object({ ...startModelIds, name: v.string().max(200) });
 
 /**
  * Why a session that had opened ended without a person's wish, so the chat can go on in a new one: the app on the computer stopped (a quit, a crash, an

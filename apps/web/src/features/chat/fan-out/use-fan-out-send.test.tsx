@@ -185,6 +185,37 @@ describe(useFanOutSend, () => {
         expect(composer.onAllSent).toHaveBeenCalledTimes(1);
     });
 
+    it("starts one agent on two models under ids of their own, names both apart, and keeps only the id of the one that was not started", async () => {
+        const [claude] = agents;
+        const on = (name: string) => {
+            return { ...claude!, model: { name, optionId: "model", valueId: name.toLowerCase() } };
+        };
+
+        useFanOutStore.setState({ pick: { ...pick, agents: [claude!, on("Opus"), on("Sonnet")] } });
+        state.start.mockImplementation(async ({ model }: { model?: { valueId: string } }) => {
+            if (model?.valueId === "sonnet") {
+                throw OFFLINE;
+            }
+
+            return { threadId: model?.valueId ?? "plain" };
+        });
+        await send();
+
+        const first = sentTo();
+
+        expect(new Set(first.map(({ clientId }) => clientId)).size).toBe(3);
+        expect(state.start.mock.calls.map(([input]) => (input as { model?: object }).model)).toStrictEqual([
+            undefined,
+            { optionId: "model", valueId: "opus" },
+            { optionId: "model", valueId: "sonnet" },
+        ]);
+        expect(state.showError.mock.calls[0]?.[0]).toContain("claude (Sonnet): ");
+
+        state.start.mockClear();
+        await send();
+        expect(sentTo().map(({ clientId }) => clientId)).toStrictEqual([first[2]?.clientId]);
+    });
+
     it("is another send, under other ids, once the words were changed", async () => {
         state.refuse.set("codex", OFFLINE);
         await send();

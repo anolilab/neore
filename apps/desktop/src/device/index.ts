@@ -1124,6 +1124,13 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
                     starting: (start) => requireSetup().starting(start.sessionId, start.threadId),
                 },
             }),
+            modelNotTaken: (sessionId, problem) => {
+                // As for a signed-out agent: a server's chat keeps the words its held messages fail with.
+                if (server === undefined) {
+                    // Never throws, and nothing waits for it.
+                    void requireHost(requireCore()).modelNotTaken(sessionId, problem);
+                }
+            },
             projectUntrusted: ({ agentLabel, folderLabel, sessionId }) => {
                 announceUntrustedProject(agentLabel, folderLabel);
 

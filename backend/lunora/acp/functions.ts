@@ -19,6 +19,7 @@ import { eraseHandoffsOfThread } from "./lib/handoff-work";
 import { clearMovePlansOf } from "./lib/move-plan";
 import { isHostRunThread } from "./lib/host-thread";
 import { deleteSessionRow, isLoadingSaved, reopenableSession } from "./lib/sessions";
+import { currentModelOf, type StartModel } from "./lib/start-model";
 import { moveViewOf } from "./move";
 import { vAcpAgentState, vAcpOptionResult, vAcpSessionStatus, vHostEndReason, vMoveReason, vWorktreeState } from "./validators";
 
@@ -35,6 +36,8 @@ const vHostSessionView = v.object({
     folderId: v.string(),
     folderLabel: v.string(),
     lastEventAt: v.optional(v.number()),
+    // The name of the model the session is on, for a chat that was started for one: beside the agent's name wherever two chats of one agent are told apart.
+    modelName: v.optional(v.string()),
     status: vAcpSessionStatus,
     threadId: v.string(),
 });
@@ -70,6 +73,10 @@ const vHostSessionDetail = v.object({
     liveStreamId: v.optional(v.string()),
     // The computer said that the agent still loads its saved session (`lib/session-over.ts`): a long chat takes minutes. Absent otherwise.
     loadsHistory: v.optional(v.literal(true)),
+    // The name of the model the session is on, for a chat that was started for one.
+    modelName: v.optional(v.string()),
+    // Set when the session never opened because the agent does not offer that model (`gone`) or did not take it (`refused`): nothing was sent to it.
+    modelNotTaken: v.optional(v.union(v.literal("gone"), v.literal("refused"))),
     // A move of the chat into its own worktree: under way (`copying`, then `switching` once the computer answered), or ended without a switch with the
     // closed reason (kept until the next plan, apply or turn). Absent otherwise.
     move: v.optional(
@@ -100,15 +107,19 @@ const toView = (row: {
     _id: unknown;
     agentKey: string;
     agentLabel: string;
+    agentState?: Infer<typeof vAcpAgentState>;
     capabilities?: Infer<typeof vCapabilityReport>;
     createdAt: number;
     deviceId: unknown;
     folderId: string;
     folderLabel: string;
     lastEventAt?: number;
+    model?: StartModel;
     status: Infer<typeof vAcpSessionStatus>;
     threadId: unknown;
 }): Infer<typeof vHostSessionView> => {
+    const model = currentModelOf(row);
+
     return {
         _id: row._id as string,
         agentKey: row.agentKey,
@@ -121,6 +132,7 @@ const toView = (row: {
         threadId: row.threadId as string,
         ...(row.capabilities !== undefined && { capabilities: row.capabilities }),
         ...(row.lastEventAt !== undefined && { lastEventAt: row.lastEventAt }),
+        ...(model !== undefined && { modelName: model.name }),
     };
 };
 
@@ -212,6 +224,8 @@ export const getHostSession = authQuery
             ...(ended?.hostEndReason !== undefined && { lastEndedReason: ended.hostEndReason }),
             ...(live && { liveStreamId: String(live._id) }),
             ...(isLoadingSaved(row) && row.lastEventAt !== undefined && { loadsHistory: true as const }),
+            ...(row.startFailure === "model_gone" && row.status === "ended" && { modelNotTaken: "gone" as const }),
+            ...(row.startFailure === "model_refused" && row.status === "ended" && { modelNotTaken: "refused" as const }),
             ...(row.optionResult !== undefined && { optionResult: row.optionResult }),
             ...(row.startFailure === "project_untrusted" && row.status === "ended" && { projectUntrusted: true as const }),
             ...(thread && { signedOut: isThreadLocked(thread) ? ("locked" as const) : ("sign_in" as const) }),

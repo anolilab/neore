@@ -254,6 +254,12 @@ export const MIN_RESUMED_ALLOW_PROTOCOL = 17;
  */
 export const MIN_WORKTREE_ONLY_PROTOCOL = 18;
 
+/**
+ * The first protocol whose desktop takes a start's `model`: the session opens on that model or not at all. An older build drops the key and would answer on the
+ * agent's default model, so a start that needs one is never sent to it. `constants.test.ts` pins it at or below the Rust constant.
+ */
+export const MIN_START_MODEL_PROTOCOL = 19;
+
 /** A sign-in attempt's row is ended by the reaper this long after it started: the desktop's own deadline (10 minutes) and a margin for the last wait. */
 export const AGENT_SIGN_IN_DEADLINE_MS = 11 * 60_000;
 

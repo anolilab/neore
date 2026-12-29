@@ -1104,6 +1104,7 @@ export const NewChatToSeveralAgents: Story = {
                     lunora(api.acp.fan_out.startHostChat, (args) => {
                         return { started: true, threadId: SEVERAL_AGENTS.find(({ agentKey }) => agentKey === args.agentKey)?.threadId };
                     }),
+                    lunora(api.acp.fan_out.listAgentModels, []),
                     lunora(api.acp.functions.getHostSession, ((args: { threadId: string }) => {
                         const { agentKey, agentLabel, threadId } = agentOf(args);
 

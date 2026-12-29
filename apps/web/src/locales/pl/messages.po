@@ -1120,10 +1120,18 @@ msgstr "{agentLabel} kontynuuje samodzielnie"
 msgid "{agentLabel} in {folderLabel} on {computer}"
 msgstr "{agentLabel} w {folderLabel} na {computer}"
 
+#: src/features/chat/fan-out/fan-out-models.tsx
+msgid "{agentLabel} offers no models to choose from."
+msgstr "{agentLabel} nie oferuje modeli do wyboru."
+
 #: src/features/coding-agents/components/coding-agent-run-view.tsx
 #: src/features/marketing/coding-agents/app-window.tsx
 msgid "{agentLabel} on {repo}"
 msgstr "{agentLabel} w {repo}"
+
+#: src/features/chat/fan-out/fan-out-dialog.tsx
+msgid "{agentLabel}, on its own default model"
+msgstr "{agentLabel}, na własnym modelu domyślnym"
 
 #: src/features/devices/components/device-load-warnings.tsx
 msgid "{agentName} in “<0>{chat}</0>” uses {amount} of memory."
@@ -1152,6 +1160,14 @@ msgstr "{agentName} osiągnął limit użycia. Jeśli przełączysz się na inne
 #: src/features/chat/thread/usage-limit-offer.tsx
 #~ msgid "{agentName} reached its usage limit. You can continue with another agent or a cloud model; that account is billed."
 #~ msgstr "{agentName} osiągnął limit użycia. Możesz kontynuować z innym agentem lub modelem w chmurze; opłata obciąży tamto konto."
+
+#: src/features/chat/host/host-composer.tsx
+msgid "{agentName} was not started: it did not take the model {modelName}, which your plan may not include. Your message was not sent on another model. Send it again to try once more, or in a new chat."
+msgstr "{agentName} nie został uruchomiony: nie przyjął modelu {modelName}, którego Twój plan może nie obejmować. Twoja wiadomość nie została wysłana do innego modelu. Wyślij ją ponownie, aby spróbować jeszcze raz, albo w nowym czacie."
+
+#: src/features/chat/host/host-composer.tsx
+msgid "{agentName} was not started: it does not offer the model {modelName} any more. Your message was not sent on another model. Send it in a new chat, or switch this chat to another agent."
+msgstr "{agentName} nie został uruchomiony: nie oferuje już modelu {modelName}. Twoja wiadomość nie została wysłana do innego modelu. Wyślij ją w nowym czacie albo przełącz ten czat na innego agenta."
 
 #: src/features/chat/host/host-composer.tsx
 msgid "{agentName} was not started: this project has agent settings that can run programs (hooks, MCP servers or plugins), and it is not trusted yet. Open Neore on the computer it runs on and trust the project under Coding agents, then send your message again."
@@ -4905,8 +4921,8 @@ msgid "Agents work your tasks on their own. A verifier checks each result agains
 msgstr "Agenci samodzielnie wykonują twoje zadania. Weryfikator sprawdza każdy wynik pod kątem kryteriów sukcesu, a wszystko, czego nie zaakceptuje, wraca do ciebie."
 
 #: src/features/chat/fan-out/fan-out-dialog.tsx
-msgid "Agents, two or three"
-msgstr "Agenci, dwóch lub trzech"
+#~ msgid "Agents, two or three"
+#~ msgstr "Agenci, dwóch lub trzech"
 
 #: src/features/evals/components/run-comparison.tsx
 msgid "Aggregate scores of both runs"
@@ -6587,6 +6603,10 @@ msgstr "Artystyczna jakość dla szczegółowych kompozycji"
 #: src/features/marketing/data/models-data.ts
 msgid "Artists who want Krea's aesthetic quality in an open-source, accessible model"
 msgstr "Dla artystów, którzy chcą estetyki Krea w otwartoźródłowym, przystępnym modelu"
+
+#: src/features/chat/fan-out/fan-out-models.tsx
+msgid "As {agentLabel} reported them on {date}. The list may be old: on a model that is gone it does not start, and its chat says so."
+msgstr "Według informacji od {agentLabel} z dnia {date}. Lista może być nieaktualna: na modelu, którego już nie ma, agent się nie uruchomi, a jego czat o tym powie."
 
 #: src/features/organization-security/components/access-refused-screen.tsx
 msgid "As an owner you can get in from anywhere for an hour with a two-factor code, for example to correct the list of addresses."
@@ -9538,6 +9558,10 @@ msgstr "Wybierz, jak przydzielane są tury: nadzorca (krok routingu wybiera, kto
 #: src/features/develop/components/review-panel.tsx
 msgid "Choose how you review this before you submit it."
 msgstr "Wybierz, jak przeglądasz to przed przesłaniem."
+
+#: src/features/chat/fan-out/fan-out-models.tsx
+msgid "Choose models of {agentLabel}"
+msgstr "Wybierz modele: {agentLabel}"
 
 #: src/features/code/components/code-workspace.tsx
 msgid "Choose one on the left to start."
@@ -12498,6 +12522,10 @@ msgstr "Nie udało się wczytać marketplace. Spróbuj ponownie później."
 #: src/features/chat/thread/memory-usage-action.tsx
 msgid "Could not load the memories."
 msgstr "Nie udało się wczytać wspomnień."
+
+#: src/features/chat/fan-out/fan-out-dialog.tsx
+msgid "Could not load the models of these agents. Each of them runs on its own default model."
+msgstr "Nie udało się wczytać modeli tych agentów. Każdy z nich działa na własnym modelu domyślnym."
 
 #: src/features/settings/components/chat/usage-project-breakdown.tsx
 msgid "Could not load the project breakdown."
@@ -27594,6 +27622,10 @@ msgstr "Modele hostowane w centrach danych w USA"
 msgid "Models inherited from organization:"
 msgstr "Modele dziedziczone z organizacji:"
 
+#: src/features/chat/fan-out/fan-out-models.tsx
+msgid "Models of {agentLabel}"
+msgstr "Modele: {agentLabel}"
+
 #: src/features/settings/components/chat/custom-providers-settings.tsx
 #: src/features/settings/components/chat/native-providers-settings.tsx
 msgid "Models support tool calling"
@@ -29582,6 +29614,10 @@ msgstr "Nie znaleziono modeli."
 #: src/features/local-models/components/ollama-model-manager.tsx
 msgid "No models installed yet."
 msgstr "Nie zainstalowano jeszcze modeli."
+
+#: src/features/chat/fan-out/fan-out-models.tsx
+msgid "No models to choose from yet: {agentLabel} has not run on that computer. Start it there once."
+msgstr "Nie ma jeszcze modeli do wyboru: {agentLabel} nie działał jeszcze na tym komputerze. Uruchom go tam raz."
 
 #: src/features/develop/components/more-context.tsx
 msgid "No more lines can be shown: the file is not UTF-8 text."
@@ -43925,6 +43961,10 @@ msgid "Thanks! Your feedback was sent."
 msgstr "Dziękujemy! Twoja opinia została wysłana."
 
 #: src/features/chat/host/start-refusal.ts
+msgid "That agent does not offer this model on that computer any more. Choose another one."
+msgstr "Ten agent nie oferuje już tego modelu na tym komputerze. Wybierz inny."
+
+#: src/features/chat/host/start-refusal.ts
 msgid "That agent is not approved for that folder. Approve it in the Neore desktop app on that computer first."
 msgstr "Ten agent nie jest zatwierdzony dla tego folderu. Najpierw zatwierdź go w aplikacji Neore na tym komputerze."
 
@@ -48641,6 +48681,10 @@ msgstr "Do"
 msgid "to {0}"
 msgstr "do {0}"
 
+#: src/features/chat/fan-out/fan-out-models.tsx
+msgid "To choose a model for {agentLabel}, update the Neore app on that computer."
+msgstr "Aby wybrać model dla {agentLabel}, zaktualizuj aplikację Neore na tym komputerze."
+
 #: src/features/chat/thread/host-activity.tsx
 #: src/features/code/components/git-host-step.tsx
 #: src/features/onboarding/components/setup-checklist.tsx
@@ -49588,6 +49632,10 @@ msgstr "Samouczki — poznaj Neore Chat"
 #: src/features/workflow/components/nodes/schema-editor.tsx
 msgid "Two fields have the same name."
 msgstr "Dwa pola mają tę samą nazwę."
+
+#: src/features/chat/fan-out/fan-out-dialog.tsx
+msgid "Two or three agents, or models of one"
+msgstr "Dwóch lub trzech agentów albo modele jednego"
 
 #: src/features/chat/group/group-mode.ts
 msgid "Two participants argue for and against over several rounds, then a synthesizer weighs both sides."

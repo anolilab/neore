@@ -3,6 +3,8 @@ import { HANDOFF_OPEN_WAIT_MS } from "./early-sends";
 import type { SetupStart } from "./setup/worktree-setup";
 import { SETUP_OPEN_WAIT_MS, SETUP_SKIPPED_NOTES } from "./setup/worktree-setup";
 import { AgentSignedOutError } from "./signed-out";
+import type { StartModel } from "./start-model";
+import { StartModelError } from "./start-model";
 import { isUntrustedProject, UNTRUSTED_FOR_CHAT } from "./untrusted-project";
 import { worktreeKey } from "./worktree-locks";
 import { WorktreeStartFailed } from "./worktree-start";
@@ -51,10 +53,12 @@ export interface RequestedStartDependencies {
     log: (message: string, error: unknown) => void;
 
     manager: () => {
-        startSession: (agentKey: string, agentLabel: string, folder: string, remote: { folderId: string; forkSessionId?: string; guidanceMayBeHeld?: boolean; nativeSessionId?: string; sessionId: string; threadId: string }) => Promise<string>;
+        startSession: (agentKey: string, agentLabel: string, folder: string, remote: { folderId: string; forkSessionId?: string; guidanceMayBeHeld?: boolean; model?: StartModel; nativeSessionId?: string; sessionId: string; threadId: string }) => Promise<string>;
         /** Says one of the app's own lines in the thread's session: to the chat, and to the agent with `isForAgent`. */
         tellThread: (threadId: string, note: string, options: { isForAgent: boolean }) => void;
     };
+    /** Tells the backend, as a code the chat words itself, that the agent is not on the model the chat was started for, so nothing was sent to it. */
+    modelNotTaken: (sessionId: string, problem: StartModelError["problem"]) => void;
     /** Told that the start runs, before anything else: a session of this id that an earlier run left is neither closed nor refused a message meanwhile (`owed-sessions.ts`). */
     poster: () => { startBegins: (sessionId: string) => void; startCalledOff: (sessionId: string) => void; startFailed: (sessionId: string) => void };
     /** Tells the backend, as a code the chat words itself, that the project's own agent settings are not trusted here, and the person at this computer, who alone can trust it. */
@@ -146,6 +150,7 @@ export const runRequestedStart = async (command: StartCommand, dependencies: Req
 
             return await dependencies.manager().startSession(command.agentKey, command.agentLabel, folder, {
                 ...(command.forkSessionId !== undefined && { forkSessionId: command.forkSessionId }),
+                ...(command.model !== undefined && { model: command.model }),
                 ...(command.nativeSessionId !== undefined && { nativeSessionId: command.nativeSessionId }),
                 folderId: command.folderId,
                 guidanceMayBeHeld: dependencies.guidanceMayBeHeld,
@@ -169,6 +174,10 @@ export const runRequestedStart = async (command: StartCommand, dependencies: Req
 
         if (error instanceof AgentSignedOutError) {
             dependencies.agentSignedOut(command.sessionId);
+        }
+
+        if (error instanceof StartModelError) {
+            dependencies.modelNotTaken(command.sessionId, error.problem);
         }
 
         const isUntrusted = isUntrustedProject(error);

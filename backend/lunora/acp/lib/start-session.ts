@@ -2,15 +2,17 @@ import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 import { createAcpCall, type AcpCallResult } from "../../devices/lib/acp-call";
 import { type DeviceTaintSource, mergeTaint } from "../../devices/lib/taint";
+import { isStartModelCapable } from "../../devices/lib/state";
 import { TAINT_VERSION } from "../../devices/lib/taint-version";
 import { sessionOfThread } from "./sessions";
+import { carriedModel, type StartModel } from "./start-model";
 import { type WorktreeAsk, worktreeStartFor } from "./worktree";
 
 /**
  * Opens a session for a host thread on a computer that offered the (agent, folder) pair: the `starting` session row and
  * the signed `acp_start` (acp-agent-host.md §3, §4.1). The caller has checked the offer; Rust checks it again.
  * Shared by `startHostSession` and the creation of a host worker, so there is one way to start an agent on a host.
- * A refusal leaves the session row written: the caller throws to roll it back, or ends the session itself.
+ * A refusal can leave the session row written: the caller throws to roll it back, or ends the session itself.
  */
 export const openHostSession = async (
     ctx: MutationCtx,
@@ -23,6 +25,8 @@ export const openHostSession = async (
         /** The agent's own session id this session asks the computer to fork (a new session that continues it); the source is left as it is. */
         forkSessionId?: string;
         hostSessionId: string;
+        /** The model the chat is started for. A later session of the agent in this chat is on the one it was on last, whatever is passed here. */
+        model?: StartModel;
         /** The agent's own session id this one asks the computer to load again (harness switch S4). */
         nativeSessionId?: string;
         offer: NonNullable<Doc<"devices">["acpOffers"]>[number];
@@ -45,6 +49,13 @@ export const openHostSession = async (
     const taintedBy = mergeTaint(args.taintedBy);
     const previous = await sessionOfThread(ctx, threadId);
     const fanOutId = previous?.fanOutId ?? args.fanOutId;
+    const model = (await carriedModel(ctx, threadId, offer.agentKey)) ?? args.model;
+
+    // An older app would start the agent on its default model without a word.
+    if (model !== undefined && !isStartModelCapable(device)) {
+        return { error: "outdated" };
+    }
+
     // Before the row: a refusal leaves nothing behind, and a start that needs a worktree is never sent without its key.
     const worktree = await worktreeStartFor(ctx, {
         ...(args.worktree !== undefined && { ask: args.worktree }),
@@ -70,6 +81,7 @@ export const openHostSession = async (
         folderLabel: offer.folderLabel,
         ...(forkSessionId !== undefined && forkOfThreadId !== undefined && { forkSourceThreadId: forkOfThreadId }),
         hostSessionId,
+        ...(model !== undefined && { model }),
         // Kept on the row so the agent's `session_open` can be checked against it: a session that opens under another id did
         // not load this one.
         ...(nativeSessionId !== undefined && { nativeSessionId }),
@@ -96,6 +108,7 @@ export const openHostSession = async (
                 folderId: offer.folderId,
                 // Not kept on the row: a fork opens under an id of its own, and the row's `nativeSessionId` is the id a load must come back as.
                 ...(forkSessionId !== undefined && { forkSessionId }),
+                ...(model !== undefined && { model: { optionId: model.optionId, valueId: model.valueId } }),
                 ...(nativeSessionId !== undefined && { nativeSessionId }),
                 ...(resumed && { resumed: true }),
                 sessionId: hostSessionId,

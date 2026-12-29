@@ -7,7 +7,7 @@ import type { FC } from "react";
 import { lazy, Suspense } from "react";
 
 import type { FanOutPick } from "./fan-out-store";
-import { dropFanOut, useFanOutStore } from "./fan-out-store";
+import { dropFanOut, fanOutName, useFanOutStore } from "./fan-out-store";
 
 const FanOutDialog = lazy(() => import("./fan-out-dialog"));
 
@@ -16,7 +16,7 @@ const FanOutBar: FC<{ onClosed: () => void; pick: FanOutPick | undefined; projec
     const { i18n, t } = useLingui();
     const active = useFanOutStore((state) => state.active);
     const isPicking = useFanOutStore((state) => state.isPicking);
-    const names = new Intl.ListFormat(i18n.locale, { type: "conjunction" }).format(pick?.agents.map(({ agentLabel }) => agentLabel) ?? []);
+    const names = new Intl.ListFormat(i18n.locale, { type: "conjunction" }).format(pick?.agents.map((agent) => fanOutName(agent)) ?? []);
 
     return (
         <>

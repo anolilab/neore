@@ -34,7 +34,7 @@ import { MAX_LENGTH } from "../lib/validators";
 import { createAcpCall, createAcpCancelCall } from "../devices/lib/acp-call";
 import { isDeviceInScope } from "../devices/lib/scope";
 import { ACP_CLAIM_WINDOW_MS, MAX_DEVICES_PER_USER } from "../devices/lib/constants";
-import { countOpenCalls, isDeviceOnline, isDeviceOutdated, type WorktreeRefusal, worktreeRefusalOf } from "../devices/lib/state";
+import { countOpenCalls, isDeviceOnline, isDeviceOutdated, isStartModelCapable, type WorktreeRefusal, worktreeRefusalOf } from "../devices/lib/state";
 import { FORK_CHILD_RECORD_EXPIRES_AT, FORK_CLAIM_TTL_MS, STEER_INTERRUPTED_REASON } from "./lib/constants";
 import { claimKeyOf, FORK_CHILD_SCOPE, forkChildKey, forkClaimKey } from "./lib/fork-claim";
 import { FORK_RESERVED_MESSAGE, hasForkReservation } from "./lib/fork-reservation";
@@ -52,6 +52,7 @@ import { sessionOfThread } from "./lib/sessions";
 import { projectRunnerOf, runnerStillOffered } from "./lib/project-runner";
 import { worktreeOptionFor } from "./lib/worktree-option";
 import { HOST_START_OUT_OF_SCOPE, hostStartError, offerOf, OUTDATED_NOTICE, startFailureMessage, startRefusalOf, webSessionId } from "./lib/start";
+import { currentModelOf, reportedModels, type StartModel } from "./lib/start-model";
 import { openHostSession } from "./lib/start-session";
 import type { DeviceTaintSource } from "../devices/lib/taint";
 import { vDeviceTaintSource } from "../devices/validators";
@@ -97,6 +98,8 @@ export interface StartHostSessionInput {
     forkOfThreadId?: string;
     /** The agent's own session id to fork into the new thread's session (`forkHostThread`); no client names it. */
     forkSessionId?: string;
+    /** The model the chat is started for, by the ids its agent reported on this computer; any other is refused (`lib/start-model.ts`). */
+    model?: Pick<StartModel, "optionId" | "valueId">;
     /** The caller's verified active organization (`ctx.user.activeOrganization`), unset in the personal space. */
     organizationId?: string;
     /** The project the thread is filed under; the start then remembers its runner there (`lib/project-runner.ts`). */
@@ -165,6 +168,27 @@ const refuseFanOut = async (ctx: MutationCtx, args: { device: Doc<"devices">; fa
     }
 };
 
+/** The chosen model as the agent itself last reported it on this computer, name included. Refused when it is not one of those, or the app is too old to start on it. */
+const offeredModel = async (
+    ctx: MutationCtx,
+    args: { agentKey: string; device: Doc<"devices">; model: Pick<StartModel, "optionId" | "valueId">; userId: string },
+): Promise<StartModel> => {
+    const { agentKey, device, model, userId } = args;
+
+    if (!isStartModelCapable(device)) {
+        throw hostStartError("outdated", OUTDATED_NOTICE);
+    }
+
+    const reported = await reportedModels(ctx, { agentKey, deviceId: device._id, userId });
+    const choice = reported?.optionId === model.optionId ? reported.models.find(({ value }) => value === model.valueId) : undefined;
+
+    if (choice === undefined) {
+        throw hostStartError("model_unknown", "That agent does not offer this model on that computer any more. Choose another one.");
+    }
+
+    return { name: choice.name, optionId: model.optionId, valueId: choice.value };
+};
+
 /** The body of {@link startHostSession}, callable from another mutation that starts an agent for its own purpose. */
 export const startHostSessionFor = async (
     ctx: MutationCtx,
@@ -231,6 +255,8 @@ export const startHostSessionFor = async (
         await refuseFanOut(ctx, { device, fanOutId: args.fanOutId, folderId: offer.folderId, userId });
     }
 
+    const model = args.model === undefined ? undefined : await offeredModel(ctx, { agentKey: offer.agentKey, device, model: args.model, userId });
+
     // No live claim was read above, and none can be taken in between: this transaction is the only writer of it.
     const claimedAt = await claimFence(ctx, claimScope, startKey, { ttlMs: args.deferOpen === true ? FORK_CLAIM_TTL_MS : START_CLAIM_TTL_MS, userId });
 
@@ -267,7 +293,9 @@ export const startHostSessionFor = async (
         runner: "host",
         status: "active",
         tags: ["chat", "host"],
-        title: `${offer.agentLabel} · ${offer.folderLabel}`.slice(0, MAX_LENGTH.short),
+        // With its model the title is told from the default one, so no local model's title replaces it (`chat/local-titles.ts`): the chats of one send have one
+        // prompt, and would all be called the same.
+        title: `${offer.agentLabel}${model === undefined ? "" : ` (${model.name})`} · ${offer.folderLabel}`.slice(0, MAX_LENGTH.short),
         updatedAt: ctx.now,
         userId,
     });
@@ -287,6 +315,7 @@ export const startHostSessionFor = async (
             ...(args.fanOutId !== undefined && { fanOutId: args.fanOutId }),
             ...(args.forkSessionId !== undefined && { forkSessionId: args.forkSessionId }),
             hostSessionId,
+            ...(model !== undefined && { model }),
             offer,
             ...(args.taintedBy !== undefined && { taintedBy: args.taintedBy }),
             threadId,
@@ -707,6 +736,7 @@ export const openHostFork = internalMutation
             });
         }
 
+        const model = currentModelOf(current);
         const call = await openHostSession(
             ctx,
             {
@@ -714,6 +744,7 @@ export const openHostFork = internalMutation
                 forkOfThreadId: args.forkOfThreadId,
                 forkSessionId: args.forkSessionId,
                 hostSessionId: await webSessionId(userId, args.clientId, { kind: "fork", threadId: String(args.forkOfThreadId) }),
+                ...(model !== undefined && { model }),
                 offer,
                 ...(args.taintedBy !== undefined && { taintedBy: args.taintedBy }),
                 threadId: thread._id,

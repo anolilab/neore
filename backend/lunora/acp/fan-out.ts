@@ -11,7 +11,8 @@ import { v } from "lunorash/server";
 
 import { callerSessionMarks } from "../auth/lib/caller-session";
 import { LEFT_ORGANIZATION_MESSAGE } from "../auth/lib/organization-policy";
-import { authMutation, rateLimit } from "../lib/crpc";
+import { isStartModelCapable } from "../devices/lib/state";
+import { authMutation, authQuery, rateLimit } from "../lib/crpc";
 import { mergeNotTypedMarks, notTypedMarksOfDraftFrom } from "../lib/not-typed-text";
 import { vDraftFrom } from "../lib/not-typed-text-validator";
 import { getUserTier } from "../lib/rate-limiter";
@@ -20,6 +21,8 @@ import { HOST_NOT_UNDER_AUTO } from "./lib/organization-cap";
 import { type HostStartRefusal, hostStartError, OUTDATED_NOTICE, startFailureMessage } from "./lib/start";
 import { startHostSessionFor } from "./remote";
 import { MAX_SEND_CHARS, sendToHostFor } from "./send";
+import { reportedModels } from "./lib/start-model";
+import { vStartModelChoice } from "./validators";
 
 /** What the client makes for one send: a random id, nothing that says who or what. */
 const FAN_OUT_ID = /^[\da-f-]{36}$/u;
@@ -50,6 +53,7 @@ export const startHostChat = authMutation
         draftFrom: v.optional(vDraftFrom),
         fanOutId: v.string().check((value) => FAN_OUT_ID.test(value), { message: "Not an id of a send" }),
         folderId: v.string().max(128),
+        model: v.optional(vStartModelChoice),
         projectId: v.optional(v.id("projects")),
         text: v.string().max(100_000),
     })
@@ -91,4 +95,45 @@ export const startHostChat = authMutation
         ctx.log.event("acp.start_host_session", { fanOut: true, started: true });
 
         return result;
+    });
+
+/**
+ * The models each agent approved on one of the caller's computers can be started on, as that agent itself last reported them there. An agent with none says why:
+ * it has not run there yet (or its chats are deleted), it lets no model be chosen from outside, or the app is too old to start on one.
+ */
+export const listAgentModels = authQuery
+    .input({ deviceId: v.id("devices") })
+    .output(
+        v.array(
+            v.object({
+                agentKey: v.string(),
+                models: v.array(v.object({ name: v.string(), value: v.string() })),
+                optionId: v.optional(v.string()),
+                reason: v.optional(v.union(v.literal("never_ran"), v.literal("no_choice"), v.literal("outdated"))),
+                reportedAt: v.optional(v.number()),
+            }),
+        ),
+    )
+    .query(async ({ args: { deviceId }, ctx }) => {
+        const { userId } = ctx.user;
+        const device = await ctx.db.devices.findFirst({ where: { _id: deviceId, userId } });
+        const agentKeys = [...new Set((device?.acpOffers ?? []).map(({ agentKey }) => agentKey))];
+
+        if (!device || !isStartModelCapable(device)) {
+            return agentKeys.map((agentKey) => {
+                return { agentKey, models: [], reason: "outdated" as const };
+            });
+        }
+
+        return await Promise.all(
+            agentKeys.map(async (agentKey) => {
+                const reported = await reportedModels(ctx, { agentKey, deviceId, userId });
+
+                if (reported === null) {
+                    return { agentKey, models: [], reason: "never_ran" as const };
+                }
+
+                return { agentKey, ...reported, ...(reported.models.length === 0 && { reason: "no_choice" as const }) };
+            }),
+        );
     });

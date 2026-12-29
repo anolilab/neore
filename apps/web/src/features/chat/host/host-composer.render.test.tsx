@@ -2302,6 +2302,18 @@ describe("the coding-agent composer", () => {
         expect((screen.getByLabelText("Message to the coding agent") as HTMLTextAreaElement).disabled).toBe(false);
     });
 
+    it.each([
+        ["gone" as const, "it does not offer the model Sonnet any more"],
+        ["refused" as const, "it did not take the model Sonnet"],
+    ])("says that the agent is not on the chosen model (%s) and that nothing was sent on another", async (modelNotTaken, reason) => {
+        mount(session({ agentLabel: "Claude Code", canReopen: true, modelName: "Sonnet", modelNotTaken, status: "ended" }));
+
+        const text = await screen.findByText(reason, { exact: false });
+
+        expect(text.textContent).toContain("Your message was not sent on another model.");
+        expect((screen.getByLabelText("Message to the coding agent") as HTMLTextAreaElement).disabled).toBe(false);
+    });
+
     it("keeps an ended session that cannot be reopened shut, whatever the old field says", async () => {
         mount(session({ canReopen: false, canResumeFork: true, status: "ended" }));
 

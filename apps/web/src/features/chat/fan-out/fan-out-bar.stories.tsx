@@ -36,9 +36,33 @@ const laptop = (acpOffers: Offer[], extra: Partial<Device> = {}): Device => {
     };
 };
 
-const withDevices = (...devices: Device[]) => {
-    return { msw: { handlers: { lunora: lunoraHandlers(...userFixtures(), lunora(api.devices.functions.listDevices, devices)) } } };
+type Models = ReturnOf<typeof api.acp.fan_out.listAgentModels>;
+
+/** One agent that has run there, one that has not, one that offers none. */
+const MODELS: Models = [
+    {
+        agentKey: "Claude Code",
+        models: ["Opus 5", "Sonnet 5", "Haiku 4.5"].map((name) => {
+            return { name, value: name };
+        }),
+        optionId: "model",
+        reportedAt: ago(20 * 24 * 60 * MINUTE),
+    },
+    { agentKey: "Codex", models: [], reason: "never_ran" },
+    { agentKey: "Gemini CLI", models: [], reason: "no_choice" },
+];
+
+const withModels = (models: Models, ...devices: Device[]) => {
+    return {
+        msw: {
+            handlers: {
+                lunora: lunoraHandlers(...userFixtures(), lunora(api.devices.functions.listDevices, devices), lunora(api.acp.fan_out.listAgentModels, models)),
+            },
+        },
+    };
 };
+
+const withDevices = (...devices: Device[]) => withModels([], ...devices);
 
 const pickOf = (agents: ReadonlyArray<string>): FanOutPick => {
     return {
@@ -93,6 +117,22 @@ export const Starting: Story = {
     },
 };
 
+export const TwoModelsOfOneAgent: Story = {
+    args: {
+        pick: {
+            ...pickOf([]),
+            agents: ["Opus 5", "Sonnet 5"].map((name) => {
+                return { agentKey: "Claude Code", agentLabel: "Claude Code", model: { name, optionId: "model", valueId: name } };
+            }),
+        },
+    },
+    play: async ({ canvasElement }) => {
+        await expect(within(canvasElement).getByRole("group", { name: "Agents this message goes to" })).toHaveTextContent(
+            "Claude Code (Opus 5) and Claude Code (Sonnet 5)",
+        );
+    },
+};
+
 const opensDialog = (): void => {
     useFanOutStore.setState({ isPicking: true });
 };
@@ -104,6 +144,20 @@ export const Choosing: Story = {
         await userEvent.click(await screen.findByRole("checkbox", { name: "Claude Code" }));
         await userEvent.click(await screen.findByRole("checkbox", { name: "Codex" }));
         await expect(screen.getByRole("button", { name: "Use these agents" })).toBeEnabled();
+    },
+};
+
+/** One agent on two of its models: the list says how old it is, and an agent without one says why. */
+export const ChoosingModels: Story = {
+    beforeEach: opensDialog,
+    parameters: withModels(MODELS, laptop(offers("web-app", ["Claude Code", "Codex", "Gemini CLI"], { worktreesLeft: 7 }))),
+    play: async () => {
+        await lunoraAnswered(api.acp.fan_out.listAgentModels);
+        await userEvent.click(await screen.findByRole("button", { name: "Choose models of Claude Code" }));
+        await userEvent.click(await screen.findByRole("checkbox", { name: "Opus 5" }));
+        await userEvent.click(await screen.findByRole("checkbox", { name: "Sonnet 5" }));
+        await expect(screen.getByRole("button", { name: "Use these agents" })).toBeEnabled();
+        await expect(screen.getByText(/Codex has not run on that computer/u)).toBeInTheDocument();
     },
 };
 

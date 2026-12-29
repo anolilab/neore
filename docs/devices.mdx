@@ -120,7 +120,8 @@ The coding setup checklist at the top of that page tracks the three steps: pair 
 From a new chat, one message can go to two or three coding agents on your computer, so you can compare what they do.
 
 1. In the new chat's **More** menu, open **Where it runs** and choose **Several agents…**
-2. Choose a folder and two or three of the agents you approved for it, then **Use these agents**. A line above the message
+2. Choose a folder and two or three of the agents you approved for it, or one agent on several of its models (**Choose
+   models of** the agent), then **Use these agents**. A line above the message
    box says where the message goes. **Change agents** opens the choice again, and the cross sends to the cloud instead.
 3. Write the message and send it. Each agent gets a chat of its own with the message in it. The chats open side by side when
    [split view](/docs/settings) is on; otherwise the first one opens and the others are in your chat list.
@@ -131,6 +132,12 @@ What to know before you send:
   folder ([Give each chat its own copy of the repository](#give-each-chat-its-own-copy-of-the-repository)), and the desktop
   app must be up to date. An agent never starts in the folder itself: when the folder is not a git repository with a commit,
   its chat says so and nothing runs.
+- **You can choose a model for each agent**, and the same agent more than once on different models, three in all. The list is
+  what the agent itself last reported on that computer, so it can be old, and an agent that has not run there yet has none:
+  start it once in a chat of its own. Without a model, an agent runs on its own default.
+- **A chosen model is used or nothing is sent.** If the agent does not offer it any more or does not take it, for example
+  because your plan does not include it, the agent is not started, and its chat says so. The chat keeps its model when it goes
+  on later: after a restart of the app, in a fork, on another computer. If you change the model in the chat, it keeps the new one.
 - **Each agent uses its own account or plan**, so the message and the work count for each of them.
 - **A folder holds ten worktrees.** The dialog says how many are left, as the computer last reported it.
 - **They work at the same time.** They share one download of the newest commit when they start together, but a setup script

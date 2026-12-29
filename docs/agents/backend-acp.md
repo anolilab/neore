@@ -45,6 +45,17 @@ The row names the thread's title only, never the tool, command or target, which 
 - **A worktree or nothing.** A start in a worktree opens in the folder itself when that is no repository with a commit, which is right for one chat and wrong for
   several. `worktree.only` (protocol 18) makes the computer refuse instead. `openHostSession` copies `fanOutId` from the chat's session before, so a reopen, a
   switch and `/clear` ask for it too. A chat that has its branch is started on an older computer without the key: the branch shows there is a repository.
+- **One agent on several models** (`acp/lib/start-model.ts`, protocol 19). Neore has no list of an agent's models: the picker (`listAgentModels`) and the start read
+  what that agent itself reported in its newest session on that computer (`agentState.configOptions`, the option filed under `model`, never one that can be a
+  mode), less what a later start was told is gone. The start signs `model: { optionId, valueId }`, and the computer puts the session on it before it is open to any
+  prompt (`apps/desktop/src/acp/session.ts#takeStartModel`), or ends the start with `start_failed` `model_gone` or `model_refused`: the message was handed over
+  with the start, so an option set after the open would come too late. An older app drops the key and would answer on the default model, so `openHostSession`
+  answers `outdated` for it.
+- **The model stays with the chat.** `acpSessions.model` is what the session was started for. The next session of the same agent in the chat (`carriedModel`: a
+  reopen, a resume, `/clear`, a move, a handoff, a switch away and back) starts on the one the last was on, which its agent reported and the person may have
+  changed; a fork takes its source's. "Continue when the limit resets" sends into the open session, or reopens it like any send. There is no way yet to give a chat
+  another model while its agent cannot start on the one it has: the person starts a new chat or switches the agent. A chat started without a model carries none.
+- **The ids of a try** are kept by agent and model in the client; of an agent without a model the key is the agent's alone, as before.
 - **What it is not.** No row stands for the send: `by_userId_fanOutId` finds its chats, each an ordinary one. None of them is recorded as the project's
   runner (`ingest.ts`), since none was picked over the others.
 - **Worktrees left** (`devices.worktreesLeft`) comes with the manifest, which the computer sends again when a worktree is made or goes. It is for the person to

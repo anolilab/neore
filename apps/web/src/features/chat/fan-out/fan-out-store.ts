@@ -1,15 +1,31 @@
 import { create } from "zustand";
 
+import { agentName } from "../host/agent-name";
 import type { AccountIdentity } from "../thread/account-identity";
 
 /** The most agents one message goes to (`MAX_FAN_OUT` in `backend/lunora/acp/remote.ts`): what the split view shows side by side. */
 export const MAX_FAN_OUT = 3;
 export const MIN_FAN_OUT = 2;
 
+/** A model the agent reported on that computer, by its own ids. */
+export interface FanOutModel {
+    name: string;
+    optionId: string;
+    valueId: string;
+}
+
+/** One chat to start: an agent, on a model of its list or, without one, on its own. */
 export interface FanOutAgent {
     agentKey: string;
     agentLabel: string;
+    model?: FanOutModel;
 }
+
+/** What makes two choices the same one. Of an agent with no model it is the agent's key alone. */
+export const fanOutKey = ({ agentKey, model }: FanOutAgent): string =>
+    model === undefined ? agentKey : JSON.stringify([agentKey, model.optionId, model.valueId]);
+
+export const fanOutName = ({ agentLabel, model }: FanOutAgent): string => agentName(agentLabel, model?.name);
 
 /** Several coding agents of one folder on one computer, chosen for the new chat's message. */
 export interface FanOutPick {
@@ -28,7 +44,7 @@ export interface FanOutPick {
 
 /** The ids one message is sent under, kept while an agent has yet to take it: pressed again unchanged, it is the same send, so no agent starts twice. */
 interface FanOutAttempt {
-    /** By agent, for those not known to have the message: one that has it is started anew when it is chosen again. */
+    /** By agent and model ({@link fanOutKey}), for those not known to have the message: one that has it is started anew when it is chosen again. */
     clientIds: Record<string, string>;
     fanOutId: string;
     key: string;
@@ -59,8 +75,8 @@ export const attemptFor = ({ account, agents, deviceId, folderId }: FanOutPick, 
     const key = JSON.stringify([account.userId, deviceId, folderId, projectId, text]);
     const { attempt: last } = useFanOutStore.getState();
     const known = last?.key === key ? last : { clientIds: {}, fanOutId: crypto.randomUUID(), key };
-    const added = agents.filter(({ agentKey }) => !Object.hasOwn(known.clientIds, agentKey));
-    const attempt = { ...known, clientIds: { ...known.clientIds, ...Object.fromEntries(added.map(({ agentKey }) => [agentKey, crypto.randomUUID()])) } };
+    const added = agents.map((agent) => fanOutKey(agent)).filter((agent) => !Object.hasOwn(known.clientIds, agent));
+    const attempt = { ...known, clientIds: { ...known.clientIds, ...Object.fromEntries(added.map((agent) => [agent, crypto.randomUUID()])) } };
 
     useFanOutStore.setState({ attempt });
 

@@ -139,6 +139,8 @@ const vExportSession = v.object({
     lastEventAt: v.optional(v.number()),
     // The wish to continue the chat by itself when its usage limit resets: when, and why it did not send.
     limitContinue: v.optional(v.object({ at: v.number(), reason: v.optional(vLimitContinueReason) })),
+    // The name of the model the chat was started for, as the agent gave it.
+    model: v.optional(v.string()),
     // A move of the chat into a worktree of its own: where it stands or how it ended, with the closed reason, the branch the computer made and the number of
     // files copied (never a path, a token or the plan's list). The note it left in the conversation is exported with the messages.
     move: v.optional(
@@ -320,6 +322,7 @@ export const collectAcpSessionsForExport = internalQuery
                     importState,
                     lastEventAt,
                     limitContinue,
+                    model,
                     move,
                     nativeSessionId,
                     openFailed,
@@ -358,6 +361,7 @@ export const collectAcpSessionsForExport = internalQuery
                         ...(limitContinue !== undefined && {
                             limitContinue: { at: limitContinue.at, ...(limitContinue.reason !== undefined && { reason: limitContinue.reason }) },
                         }),
+                        ...(model !== undefined && { model: model.name }),
                         ...(move !== undefined && {
                             move: {
                                 state: move.state,
