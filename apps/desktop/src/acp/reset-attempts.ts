@@ -25,7 +25,7 @@ const isAttempt = (value: unknown): value is [string, Attempt] =>
     && typeof value[1].key === "string";
 
 export class ResetAttempts {
-    private readonly byAccount: Map<string, Attempt>;
+    private byAccount: Map<string, Attempt>;
 
     private readonly file: StateFile;
 
@@ -60,8 +60,11 @@ export class ResetAttempts {
             throw new Error("the file of open tries is damaged or cannot be read, so an earlier one may be missing");
         }
 
-        this.byAccount.set(id, attempt);
-        this.write();
+        const next = new Map(this.byAccount).set(id, attempt);
+
+        // The file first: a try that could not be kept is not sent, so it must not count as open either.
+        this.write(next);
+        this.byAccount = next;
     }
 
     /** It is known what became of it. */
@@ -71,13 +74,13 @@ export class ResetAttempts {
         }
 
         try {
-            this.write();
+            this.write(this.byAccount);
         } catch {
             // It is still in the file: after a restart it is repeated once more, and the provider answers the same.
         }
     }
 
-    private write(): void {
-        this.file.write(JSON.stringify([...this.byAccount]));
+    private write(attempts: Map<string, Attempt>): void {
+        this.file.write(JSON.stringify([...attempts]));
     }
 }

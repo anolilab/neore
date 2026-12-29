@@ -119,7 +119,7 @@ export const Limits: Story = {
 /** A Codex on this computer whose ChatGPT plan has resets: using one clears its limits, after a question of the desktop app. */
 export const LimitsWithResets: Story = {
     beforeEach: withAgentQuotas(async () => AGENT_QUOTAS.map((quota) => (quota.id === "codex" ? { ...quota, place: undefined } : quota)), {
-        list: async () => [{ expiresAt: ago(-12 * DAY), id: "codex", isOpen: false, left: 2 }],
+        list: async () => [{ expiresAt: ago(-12 * DAY), id: "codex", isOpen: false, label: "Codex", left: 2 }],
         spend: async () => "used",
     }),
     play: async ({ canvas }) => {

@@ -1,10 +1,11 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import AgentResets from "./agent-resets";
+import OpenResets from "./open-resets";
 
 // The unit-test transform does not compile Lingui macros (vi.mock is hoisted).
 vi.mock("@lingui/react/macro", () => {
@@ -43,7 +44,7 @@ vi.mock("@/lib/native/use-native-capability", () => {
 
 const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={new QueryClient()}>{children}</QueryClientProvider>;
 
-const TWO = [{ expiresAt: Date.UTC(2026, 11, 30, 12), id: "codex", isOpen: false, left: 2 }];
+const TWO = [{ expiresAt: Date.UTC(2026, 11, 30, 12), id: "codex", isOpen: false, label: "Codex", left: 2 }];
 
 beforeEach(() => {
     vi.resetAllMocks();
@@ -93,7 +94,7 @@ describe("AgentResets", () => {
     it("says that nobody knows after a lost answer, and offers to find out although none is left", async () => {
         const user = userEvent.setup();
 
-        native.readAgentResets.mockResolvedValue([{ id: "codex", isOpen: true, left: 0 }]);
+        native.readAgentResets.mockResolvedValue([{ id: "codex", isOpen: true, label: "Codex", left: 0 }]);
         native.runAgentReset.mockResolvedValueOnce("unanswered").mockResolvedValueOnce("already_used");
         render(<AgentResets id="codex" />, { wrapper });
 
@@ -138,5 +139,24 @@ describe("AgentResets", () => {
         render(<AgentResets id="codex" />, { wrapper });
         expect(screen.queryByRole("button")).toBeNull();
         expect(native.readAgentResets).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe("OpenResets", () => {
+    it("keeps the way to find out what became of a try, for an agent whose limits are not shown", async () => {
+        native.readAgentResets.mockResolvedValue([
+            { id: "codex", isOpen: true, label: "Codex", left: 0 },
+            { id: "codex-work", isOpen: false, label: "Codex at work", left: 1 },
+        ]);
+
+        const { rerender } = render(<OpenResets shown={["claude"]} />, { wrapper });
+        const codex = within(await screen.findByRole("region", { name: "Codex" }));
+
+        expect(codex.getByRole("button", { name: "Try again" })).toBeDefined();
+        // Resets without a try stand under the limits they clear, and nowhere else.
+        expect(screen.getAllByRole("region")).toHaveLength(1);
+
+        rerender(<OpenResets shown={["codex"]} />);
+        expect(screen.queryByRole("region")).toBeNull();
     });
 });

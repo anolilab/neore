@@ -23,6 +23,9 @@ vi.mock("@/features/settings/hooks/use-usage-limits", () => hook);
 vi.mock("./agent-resets", () => {
     return { default: () => null };
 });
+vi.mock("./open-resets", () => {
+    return { default: () => null };
+});
 
 const NOW = Date.UTC(2026, 11, 11, 9, 0, 0);
 const HOUR = 60 * 60 * 1000;

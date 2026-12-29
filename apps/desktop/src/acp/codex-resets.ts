@@ -51,6 +51,8 @@ export interface AgentResets {
     id: string;
     /** A try was sent and nobody knows what became of it. */
     isOpen: boolean;
+    /** Its name, for a page that has no limits of it to show. */
+    label: string;
     left: number;
 }
 
@@ -167,7 +169,7 @@ export class CodexResets {
         }
     }
 
-    private async look({ id, key }: Agent): Promise<AgentResets> {
+    private async look({ id, key, label }: Agent): Promise<AgentResets> {
         let seen: Resets = {};
 
         try {
@@ -180,7 +182,7 @@ export class CodexResets {
         // Only one whose account and id are known can be used safely.
         const usable = account !== undefined && creditId !== undefined ? (left ?? 0) : 0;
 
-        return { id, isOpen: this.isOpen(id, account), left: usable, ...(usable > 0 && expiresAt !== undefined && { expiresAt }) };
+        return { id, isOpen: this.isOpen(id, account), label, left: usable, ...(usable > 0 && expiresAt !== undefined && { expiresAt }) };
     }
 
     /** Without an account, whether this agent sent a try that is open, whoever is signed in now. */

@@ -123,7 +123,7 @@ describe("the list of resets", () => {
     it("asks only Codex, started as its adapter runs it", async () => {
         const { resets, started } = setup({ [READ]: says(TWO) }, [CLAUDE, CODEX]);
 
-        await expect(resets.list()).resolves.toStrictEqual([{ expiresAt: 1_000_000, id: ID, isOpen: false, left: 2 }]);
+        await expect(resets.list()).resolves.toStrictEqual([{ expiresAt: 1_000_000, id: ID, isOpen: false, label: "Codex", left: 2 }]);
         expect(started).toStrictEqual([["codex", "cli", "app-server"]]);
     });
 
@@ -325,9 +325,9 @@ describe("a try whose answer is lost", () => {
         answers[READ] = fails();
         await expect(resets.use(ID, yes)).resolves.toBe("unanswered");
         // The row stays, with or without a number.
-        await expect(resets.list()).resolves.toStrictEqual([{ id: ID, isOpen: true, left: 0 }]);
+        await expect(resets.list()).resolves.toStrictEqual([{ id: ID, isOpen: true, label: "Codex", left: 0 }]);
         answers[READ] = says(NONE);
-        await expect(resets.list()).resolves.toStrictEqual([{ id: ID, isOpen: true, left: 0 }]);
+        await expect(resets.list()).resolves.toStrictEqual([{ id: ID, isOpen: true, label: "Codex", left: 0 }]);
         answers[READ] = says(limits(1, [LATER], "account-b"));
         await expect(resets.list()).resolves.toMatchObject([{ isOpen: false, left: 1 }]);
     });
@@ -350,6 +350,21 @@ describe("a try whose answer is lost", () => {
 
         await expect(resets.use(ID, yes)).rejects.toThrow("damaged");
         expect(consumed()).toStrictEqual([]);
+    });
+
+    it("is not open when it could not be kept, since it was not sent either", async () => {
+        const { consumed, resets } = setup({ [CONSUME]: says({ outcome: "reset" }), [READ]: says(TWO) });
+
+        // Nothing can be written where a folder stands.
+        mkdirSync(path.join(folder, RESETS_FILE));
+        // The file system's own error, which every platform words with another code.
+        await expect(resets.use(ID, yes)).rejects.toMatchObject({ code: expect.any(String), syscall: expect.any(String) });
+        expect(consumed()).toStrictEqual([]);
+        await expect(resets.list()).resolves.toMatchObject([{ isOpen: false, left: 2 }]);
+
+        rmSync(path.join(folder, RESETS_FILE), { recursive: true });
+        await expect(resets.use(ID, yes)).resolves.toBe("used");
+        expect(consumed()).toHaveLength(1);
     });
 
     it("keeps the account's id out of its file", async () => {

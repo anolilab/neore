@@ -4,17 +4,14 @@ import { plural } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
 import { Button } from "@neore/ui/components/button";
 import { formatDate } from "@neore/ui/utils/locale-format";
-import { useIsMutating, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useIsMutating, useMutation, useQueryClient } from "@tanstack/react-query";
 import type { FC } from "react";
 import { toast } from "sonner";
 
-import { useAuthSession } from "@/features/auth/hooks/use-auth-session";
 import type { NativeResetOutcome } from "@/lib/native/agent-resets";
-import { readAgentResets, runAgentReset } from "@/lib/native/agent-resets";
-import { useNativeCapability } from "@/lib/native/use-native-capability";
+import { runAgentReset } from "@/lib/native/agent-resets";
 
-/** Asking starts Codex on this computer, so an answer is kept for a while; one that found none is asked again when the tab opens. */
-const STALE_MS = 5 * 60_000;
+import { useAgentResets } from "../hooks/use-agent-resets";
 
 const MUTATION_KEY = ["usage", "use-agent-reset"];
 
@@ -23,18 +20,7 @@ const AgentResets: FC<{ id: string }> = ({ id }) => {
     const { i18n, t } = useLingui();
     const locale = i18n.locale || "en";
     const client = useQueryClient();
-    const isSupported = useNativeCapability("agent-resets");
-    const { data: session } = useAuthSession();
-    // By account, as the limits themselves: the next person must not see these before the shell answers.
-    const queryKey = ["usage", "agent-resets", session?.user.id ?? null];
-    const { data } = useQuery({
-        enabled: isSupported,
-        queryFn: readAgentResets,
-        queryKey,
-        refetchOnWindowFocus: false,
-        retry: false,
-        staleTime: (query) => ((query.state.data?.length ?? 0) > 0 ? STALE_MS : 0),
-    });
+    const { queryKey, resets: all } = useAgentResets();
     // Also one that was started before this tab was left and opened again.
     const isUsing = useIsMutating({ mutationKey: MUTATION_KEY }) > 0;
     // A toast: when the agent cannot say its new limits, its whole group goes, and this row with it.
@@ -54,7 +40,7 @@ const AgentResets: FC<{ id: string }> = ({ id }) => {
         },
         onSuccess: (outcome) => said[outcome]?.(),
     });
-    const resets = data?.find((entry) => entry.id === id);
+    const resets = all.find((entry) => entry.id === id);
 
     if (resets === undefined) {
         return null;

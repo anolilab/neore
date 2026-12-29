@@ -12,6 +12,7 @@ const resetsSchema = z.object({
     id: z.string(),
     /** One was sent and nobody knows what became of it: the next try asks about that one. */
     isOpen: z.boolean(),
+    label: z.string(),
     left: z.int().nonnegative(),
 });
 

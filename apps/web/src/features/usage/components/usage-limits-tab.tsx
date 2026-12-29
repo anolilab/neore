@@ -15,6 +15,7 @@ import { formatPercent } from "../lib/format";
 import type { LimitPace, Pace } from "../lib/limit-pace";
 import { paceOf } from "../lib/limit-pace";
 import AgentResets from "./agent-resets";
+import OpenResets from "./open-resets";
 
 /** From this share left on, a bar of ink warns. A maker's colour stays: Anthropic's is too close to the warning's to tell them apart. */
 const ALMOST_EMPTY = 0.2;
@@ -125,6 +126,7 @@ const UsageLimitsTab: FC = () => {
             {paced.map((group) => (
                 <Group group={group} key={group.id} now={now} />
             ))}
+            {!pending && <OpenResets shown={groups.map((group) => group.id)} />}
             {/* Below what is already there, which stays in place. */}
             {pending && <Skeleton className="h-64 w-full" />}
 
