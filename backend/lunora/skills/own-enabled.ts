@@ -1,5 +1,6 @@
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
+import { inBatches } from "../lib/id-batches";
 import { MAX_ENABLED_SKILLS } from "./constants";
 
 /**
@@ -28,11 +29,18 @@ export const ownEnabledSkills = async (
     budgetBytes: number,
     chosen: string[] | null = null,
 ): Promise<Doc<"skills">[] | null> => {
-    const { page: links } = await ctx.db.userSkills.findMany({
-        consistency: "primary",
-        limit: MAX_ENABLED_SKILLS,
-        where: { enabled: true, userId, ...(chosen && { skillId: { in: chosen as Id<"skills">[] } }) },
-    });
+    // A choice can hold more ids than one statement binds.
+    const pages = await Promise.all(
+        (chosen ? inBatches(chosen as Id<"skills">[]) : [undefined]).map(
+            async (ids) =>
+                await ctx.db.userSkills.findMany({
+                    consistency: "primary",
+                    limit: MAX_ENABLED_SKILLS,
+                    where: { enabled: true, userId, ...(ids && { skillId: { in: ids } }) },
+                }),
+        ),
+    );
+    const links = pages.flatMap(({ page }) => page).slice(0, MAX_ENABLED_SKILLS);
     const found: Doc<"skills">[] = [];
     let read = 0;
 
