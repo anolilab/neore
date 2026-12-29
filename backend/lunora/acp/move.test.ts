@@ -8,6 +8,7 @@ import { lunoraTest } from "@lunora/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { MIN_MOVE_PROTOCOL } from "../devices/lib/constants";
+import { signedIn } from "../../test/signed-in";
 
 const { impersonation, sessionFrom } = vi.hoisted(() => {
     // Set while a test acts as an admin impersonating the signed-in user.
@@ -141,7 +142,10 @@ let manifestAt = 0;
 
 /** A paired, online computer that offers the agent and reports the protocol that answers a move. */
 const pairedDevice = async (protocol: number | null = MIN_MOVE_PROTOCOL, userId = ownerId): Promise<Device> => {
-    const { deviceId, secret } = (await as(userId).mutation(devices.registerDevice as never, { name: "Laptop", platform: "linux" } as never)) as Device;
+    const { deviceId, secret } = (await signedIn(harness, userId).mutation(
+        devices.registerDevice as never,
+        { name: "Laptop", platform: "linux" } as never,
+    )) as Device;
 
     manifestAt += 1;
 

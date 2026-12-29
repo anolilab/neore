@@ -8,6 +8,7 @@ import { lunoraTest } from "@lunora/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { jobsQueueMessages } from "../../test/stubs/cloudflare-workers";
+import { signedIn } from "../../test/signed-in";
 
 const { sessionFrom } = vi.hoisted(() => {
     return {
@@ -58,7 +59,10 @@ const rows = async (table: string, where: Row = {}): Promise<Row[]> =>
     });
 
 const pairedDevice = async (userId: string, offers: unknown[] = [OFFER]): Promise<string> => {
-    const { deviceId, secret } = (await as(userId).mutation(devices.registerDevice as never, { name: "Laptop", platform: "linux" } as never)) as {
+    const { deviceId, secret } = (await signedIn(harness, userId).mutation(
+        devices.registerDevice as never,
+        { name: "Laptop", platform: "linux" } as never,
+    )) as {
         deviceId: string;
         secret: string;
     };

@@ -23,6 +23,8 @@ const KEY_PATTERN = /^nk_/;
 const USER_CODE_PATTERN = /^[A-HJ-NP-Z2-9]{8}$/;
 
 const build = (mint?: (input: { expiresInSeconds: number; name: string; userId: string }) => Promise<MintedCliKey>) => {
+    /** The accounts that may do nothing now: suspended, or closed by a directory. */
+    const closed = new Set<string>();
     const database = memoryAdapter({ account: [], apikey: [], deviceCode: [], rateLimit: [], session: [], user: [], verification: [] });
     const auth = betterAuth({
         baseURL: BASE_URL,
@@ -33,6 +35,7 @@ const build = (mint?: (input: { expiresInSeconds: number; name: string; userId: 
             anonymous(),
             admin(),
             ...cliDeviceAuth({
+                isAccountClosed: async (userId) => closed.has(userId),
                 mintApiKey: async (input): Promise<MintedCliKey> => {
                     if (mint) {
                         return await mint(input);
@@ -56,7 +59,7 @@ const build = (mint?: (input: { expiresInSeconds: number; name: string; userId: 
         telemetry: { enabled: false },
     });
 
-    return { auth, database };
+    return { auth, closed, database };
 };
 
 type Harness = ReturnType<typeof build>;
@@ -497,6 +500,136 @@ describe("device-code sign-in for the CLI", () => {
 
         return harness;
     };
+
+    it("mints no key once the sign-in that approved the code has ended", async () => {
+        const harness = build();
+        const person = await signUp(harness);
+        const code = await requestCode(harness);
+
+        await approve(harness, person.cookie, code.user_code);
+        await call(harness, "/sign-out", { body: {}, cookie: person.cookie });
+        later();
+
+        const refused = await poll(harness, code.device_code);
+
+        expect(refused.response.status).toBe(403);
+        expect(refused.body).toMatchObject({ error: "access_denied", error_description: expect.stringContaining("has ended") });
+        expect(await rowsOf(harness, "apikey")).toHaveLength(0);
+    });
+
+    it.each([
+        ["the sign-in that approved the code ends", async (harness: Harness, cookie: string) => await call(harness, "/sign-out", { body: {}, cookie })],
+        ["the account is suspended", async (harness: Harness, _cookie: string, userId: string) => harness.closed.add(userId)],
+    ])("takes the key back when %s while it is minted", async (_what, end) => {
+        const holder: { end?: () => Promise<unknown>; harness?: Harness } = {};
+        const harness = build(async ({ expiresInSeconds, name, userId }) => {
+            await holder.end?.();
+
+            return await (holder.harness?.auth.api as unknown as ApiKeyAuthApi).createApiKey({ body: { expiresIn: expiresInSeconds, name, userId } });
+        });
+        const person = await signUp(harness);
+        const code = await requestCode(harness);
+
+        holder.harness = harness;
+        holder.end = async () => await end(harness, person.cookie, person.userId);
+        await approve(harness, person.cookie, code.user_code);
+        later();
+
+        const refused = await poll(harness, code.device_code);
+
+        expect(refused.response.status).toBe(403);
+        expect(refused.body).not.toHaveProperty("api_key");
+        expect(await rowsOf(harness, "apikey")).toHaveLength(0);
+        expect(await rowsOf(harness, "deviceCode")).toHaveLength(0);
+    });
+
+    it("mints no key for a suspended account whose sign-ins are not ended yet", async () => {
+        const harness = build();
+        const person = await signUp(harness);
+        const code = await requestCode(harness);
+
+        await approve(harness, person.cookie, code.user_code);
+        harness.closed.add(person.userId);
+        later();
+
+        expect(await errorOf(poll(harness, code.device_code))).toBe("access_denied");
+        expect(await rowsOf(harness, "apikey")).toHaveLength(0);
+    });
+
+    it("keeps the sign-in that approved a code when a second browser's request arrives late", async () => {
+        const harness = build();
+        const person = await signUp(harness);
+        const code = await requestCode(harness);
+        const [user] = await rowsOf<{ email: string }>(harness, "user");
+        const { response } = await call(harness, "/sign-in/email", { body: { email: user?.email, password: "correct horse battery" } });
+        const second = cookieOf(response);
+        const { adapter } = await harness.auth.$context;
+        const { findOne } = adapter;
+
+        await call(harness, `/device?user_code=${code.user_code}`, { cookie: person.cookie });
+
+        // The second browser reads the code while it is pending, and the first approves it before the second goes on.
+        const reading = vi.spyOn(adapter, "findOne").mockImplementation(async (query) => {
+            const row = await findOne(query);
+
+            if (query.model === "deviceCode") {
+                reading.mockRestore();
+                await call(harness, "/device/approve", { body: { userCode: code.user_code }, cookie: person.cookie });
+            }
+
+            return row as never;
+        });
+
+        expect(await statusOf(call(harness, "/device/approve", { body: { userCode: code.user_code }, cookie: second }))).toBe(400);
+        await call(harness, "/sign-out", { body: {}, cookie: second });
+        later();
+
+        expect(await statusOf(poll(harness, code.device_code))).toBe(200);
+    });
+
+    it("mints no key for a code approved before codes named their sign-in", async () => {
+        const harness = build();
+        const person = await signUp(harness);
+        const code = await requestCode(harness);
+
+        await approve(harness, person.cookie, code.user_code);
+
+        const context = await harness.auth.$context;
+
+        await context.adapter.update({
+            model: "deviceCode",
+            update: { approvedSessionId: null },
+            where: [{ field: "userCode", value: code.user_code }],
+        });
+        later();
+
+        expect(await errorOf(poll(harness, code.device_code))).toBe("access_denied");
+        expect(await rowsOf(harness, "apikey")).toHaveLength(0);
+    });
+
+    it("keeps the code for the next poll when the approving sign-in cannot be read", async () => {
+        const harness = build();
+        const person = await signUp(harness);
+        const code = await requestCode(harness);
+
+        await approve(harness, person.cookie, code.user_code);
+
+        const { adapter } = await harness.auth.$context;
+        const { findOne } = adapter;
+        const failing = vi.spyOn(adapter, "findOne").mockImplementation(async (query) => {
+            if (query.model === "session") {
+                throw new Error("D1 is away");
+            }
+
+            return await findOne(query);
+        });
+
+        later();
+        expect(await statusOf(poll(harness, code.device_code))).toBeGreaterThanOrEqual(500);
+        failing.mockRestore();
+        later();
+        expect(await statusOf(poll(harness, code.device_code))).toBe(200);
+    });
 
     it("withdraws the minted key and gives the code back when the count after the mint fails", async () => {
         const harness = buildWithFailingCount(false);

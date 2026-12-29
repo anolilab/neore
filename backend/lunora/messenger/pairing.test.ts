@@ -11,6 +11,7 @@ import schema from "../schema";
 import { pairConnection, regeneratePairingCode } from "./functions";
 import { generatePairingCode, hashPairingCode, PAIRED_NOTICE, PAIRING_CODE_TTL_MS, parsePairCommand, PRIVATE_BOT_NOTICE } from "./lib/pairing";
 import { checkSenderPairing } from "./pairing";
+import { signedIn } from "../../test/signed-in";
 
 /** `value: false` refuses everything; otherwise each `operation:key` counts against its configured rate. */
 const rateLimitOk = vi.hoisted(() => {
@@ -162,11 +163,12 @@ describe("regeneratePairingCode", () => {
     it("is the owner's alone, and unpairs the current contact", async () => {
         const id = await connection({ platformChatId: "chat-1", platformUserId: "old-contact" });
 
-        await expect(
-            harness.withIdentity({ userId: "stranger" } as never).mutation(regeneratePairingCode as never, { connectionId: id } as never),
-        ).rejects.toMatchObject({ code: "NOT_FOUND", message: "Connection not found" });
+        await expect(signedIn(harness, "stranger").mutation(regeneratePairingCode as never, { connectionId: id } as never)).rejects.toMatchObject({
+            code: "NOT_FOUND",
+            message: "Connection not found",
+        });
 
-        const result = (await harness.withIdentity({ userId: OWNER } as never).mutation(regeneratePairingCode as never, { connectionId: id } as never)) as {
+        const result = (await signedIn(harness, OWNER).mutation(regeneratePairingCode as never, { connectionId: id } as never)) as {
             pairingCode: string;
         };
 

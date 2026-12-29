@@ -14,7 +14,7 @@ import { LunoraError, v } from "lunorash/server";
 
 import { internal } from "../_generated/internal";
 import { internalAction, internalQuery } from "../_generated/server";
-import { standingOfSignIn } from "../auth/lib/caller-session";
+import { isSignInLive } from "../auth/lib/caller-session";
 import { requestSignIn } from "../auth/lib/request-sign-in";
 import { isAccountDeletionUnderway } from "../gdpr/deletion-guard";
 import { authMutation, authQuery, rateLimit } from "../lib/crpc";
@@ -209,15 +209,15 @@ export const listLivePushSubscriptions = internalQuery
     .output(v.array(v.string()))
     .query(async ({ args: { userId }, ctx }) => {
         const devices = await ctx.push.list({ limit: MAX_PUSH_SUBSCRIPTIONS_PER_USER, userId });
-        const standings = await Promise.all(
+        const live = await Promise.all(
             devices.map(async (device) => {
                 const signIn = signInOf(device);
 
-                return signIn === undefined ? null : await standingOfSignIn(ctx, { signIn, userId, viaGrant: false });
+                return signIn !== undefined && (await isSignInLive(ctx, { signIn, userId }));
             }),
         );
 
-        return devices.flatMap(({ id }, index) => (standings[index] === null ? [] : [id]));
+        return devices.flatMap(({ id }, index) => (live[index] ? [id] : []));
     });
 
 export const sendPushForNotification = internalAction
@@ -240,6 +240,7 @@ export const sendPushForNotification = internalAction
             data: { link: notification.link ?? "/dashboard", tag: args.notificationId },
             urgency: pushUrgency(notification.type),
         };
+        // Before anything is sent, so a sign-in that could not be read throws and the scheduler tries the job again.
         const live = await ctx.runQuery(internal.notifications.push.listLivePushSubscriptions, { userId: args.userId });
         const receipts = await Promise.allSettled(live.map(async (id) => await ctx.push.send(id, payload)));
         const delivered = receipts.filter((receipt) => receipt.status === "fulfilled" && receipt.value.successful).length;

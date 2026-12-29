@@ -229,6 +229,8 @@ interface AuthOptionHooks {
     domainJoinReader?: DomainJoinReader;
     /** A headless machine pairing itself by code (`auth/cli-device-auth.ts`); both run on the account's shard. */
     hostPairing?: HostPairingOptions;
+    /** Whether an account may do nothing now (`organization-security/access-rows.ts`). Unset: it cannot be told, so no CLI key is made. */
+    isAccountClosed?: (userId: string) => Promise<boolean>;
     /** An anonymous user converted to a real account (a NEW user). See `lib/account-merge.ts`. */
     onGuestConverted?: (guestId: string, userId: string) => Promise<void>;
     /** An organization's plan and people, for the Team checks of better-auth's routes (`auth/team-plan-guard.ts`). Unset: nothing is limited. */
@@ -423,6 +425,13 @@ export const buildAuthOptions = (hooks: AuthOptionHooks = {}): BetterAuthOptions
                 // `neore-host pair`: a headless machine pairs itself as a device of the approving account. The
                 // device row lives on that account's shard, so both steps cross to it.
                 ...(hooks.hostPairing && { hostPairing: hooks.hostPairing }),
+                isAccountClosed: async (userId) => {
+                    if (!hooks.isAccountClosed) {
+                        throw new Error("The account's state cannot be read here");
+                    }
+
+                    return await hooks.isAccountClosed(userId);
+                },
                 mintApiKey: async ({ expiresInSeconds, name, userId }) =>
                     await (getAuth().api as unknown as ApiKeyAuthApi).createApiKey({
                         body: { expiresIn: expiresInSeconds, name, permissions: CLI_DEVICE_SCOPES as Record<string, string[]>, userId },
@@ -817,9 +826,15 @@ export const buildAuthConfig = (env: AuthEnv): Omit<BetterAuthOptions, "database
                     await shard.call(internal.devices.internal.checkHeadlessPairing, { codeId, userId }, { shardKey: userId });
                 },
                 // The owner's alert is queued by this registration on the same shard, so it needs no call of its own here.
-                register: async ({ codeId, name, platform, userId }) =>
-                    await shard.call(internal.devices.internal.registerHeadlessDevice, { codeId, name, platform, userId }, { shardKey: userId }),
+                register: async ({ approvedSessionId, codeId, name, platform, userId }) =>
+                    await shard.call(
+                        internal.devices.internal.registerHeadlessDevice,
+                        { approvedSessionId, codeId, name, platform, userId },
+                        { shardKey: userId },
+                    ),
             },
+            isAccountClosed: async (userId) =>
+                await shard.call(internal.organization_security.session_proof.isAccountClosedQuery, { userId }, { shardKey: userId }),
             // Queued, not run here: moving a guest's rows takes a round trip per
             // table and page, too long to hold the sign-up request. The job runs
             // on the NEW user's shard (`lib/account-merge.ts#runGuestMerge`). A

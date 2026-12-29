@@ -1,4 +1,5 @@
 import { useAuth as useLunoraIdentity } from "@lunora/react";
+import { tokenUserId } from "@neore/client-runtime";
 import { useEffect, useEffectEvent } from "react";
 
 import useIsAnonymous from "@/features/auth/hooks/use-is-anonymous";
@@ -15,23 +16,6 @@ export const holdForSignIn = (text: string, draftFrom?: DraftOrigin): void => {
     openLoginPrompt();
 };
 
-/** The `sub` of a JWT, read without verifying it: only used to see whether the RPC client has caught up. */
-export const tokenSubject = (token: string | null | undefined): string | undefined => {
-    const payload = token?.split(".", 2)[1];
-
-    if (!payload) {
-        return undefined;
-    }
-
-    try {
-        const { sub } = JSON.parse(atob(payload.replaceAll("-", "+").replaceAll("_", "/"))) as { sub?: unknown };
-
-        return typeof sub === "string" ? sub : undefined;
-    } catch {
-        return undefined;
-    }
-};
-
 /**
  * Whether a message held for after sign-in (`pending-send.ts`) may go out now:
  * a real (non-guest) account is signed in AND the RPC client already carries
@@ -44,7 +28,7 @@ export const useCanTakePendingSend = (): boolean => {
     const { isAuthenticated } = useLunoraAuth();
     const { token } = useLunoraIdentity();
 
-    return Boolean(user && !isAnonymous && isAuthenticated && tokenSubject(token) === user.id);
+    return Boolean(user && !isAnonymous && isAuthenticated && tokenUserId(token) === user.id);
 };
 
 /**

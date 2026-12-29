@@ -55,6 +55,7 @@ import { queueMessengerDelivery } from "../notifications/messenger-delivery";
 import { notifyQuietly } from "../notifications/notify";
 import { MAX_LENGTH } from "../lib/validators";
 import { getMemberByOrganizationAndUser } from "../auth/lib/better-auth-queries";
+import { requireLiveSignIn } from "../auth/lib/live-sign-in";
 import { LEFT_ORGANIZATION_MESSAGE } from "../auth/lib/organization-policy";
 import { admitAccount, ANONYMOUS_TASKS_MESSAGE, chargeRound, DAILY_LIMIT_MESSAGE } from "../tasks/account";
 import { isTaskModelAllowed } from "../tasks/logic";
@@ -756,6 +757,12 @@ export const createTrigger = authMutation
         // re-parse here to recover the `"schedule" | "webhook" | "event"` union the
         // `triggers` table declares.
         const triggerType = triggerTypeSchema.parse(args.type);
+
+        if (triggerType === "webhook") {
+            // The secret outlives the sign-in. Before the insert, whose route is a write no refusal takes back.
+            await requireLiveSignIn(context, { apiKey: "allowed" });
+        }
+
         const { plaintextSecret, triggerId } = await insertTrigger(
             context,
             { now: context.now, organizationId: context.user.activeOrganization?.id, userId },
@@ -812,6 +819,11 @@ export const createPluginTrigger = internalMutation
         await rateLimitGuard({ ...ctx, rateLimitKey: "triggers/create", user: { plan, userId } } as never);
 
         const type = triggerTypeSchema.parse(fields.type);
+
+        if (type === "webhook") {
+            await requireLiveSignIn(ctx);
+        }
+
         const { plaintextSecret, triggerId } = await insertTrigger(ctx, { now: ctx.now, userId }, { ...fields, type }, { pluginInstallId, pluginMarker });
 
         ctx.log.event("triggers.create_trigger", { hasWebhookSecret: plaintextSecret !== undefined, type });
@@ -1201,6 +1213,9 @@ export const rotateWebhookSecret = authMutation
         if (trigger.type !== "webhook") {
             throw new LunoraError("BAD_REQUEST", "Only a webhook trigger has a secret");
         }
+
+        // The secret outlives the sign-in.
+        await requireLiveSignIn(context);
 
         const keepOld = args.keepOldFor24h === true && trigger.webhookSecret !== undefined;
         const plaintextSecret = crypto.randomUUID();

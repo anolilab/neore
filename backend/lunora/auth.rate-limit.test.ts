@@ -178,6 +178,7 @@ describe("CLI device sign-in rate limits", () => {
                             return { deviceId: "d", secret: "s" };
                         },
                     },
+                    isAccountClosed: async () => false,
                     mintApiKey: async () => {
                         return { id: "k", key: "nk_x" };
                     },

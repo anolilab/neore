@@ -12,6 +12,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { MIN_HANDOFF_PROTOCOL } from "../devices/lib/constants";
 import { omit } from "../lib/collections";
+import { signedIn } from "../../test/signed-in";
 
 const { flag, impersonation, sessionFrom } = vi.hoisted(() => {
     const state = { by: null as string | null };
@@ -140,7 +141,7 @@ let manifestAt = 0;
 
 /** A paired, online computer that offers one agent in one folder of the repository, with its worktrees switch on; `offer` and `manifest` change that. */
 const pairedDevice = async (name: string, options: { manifest?: Row; offer?: Row; platform?: string } = {}): Promise<Device> => {
-    const { deviceId, secret } = (await as(ownerId).mutation(
+    const { deviceId, secret } = (await signedIn(harness, ownerId).mutation(
         devices.registerDevice as never,
         { name, platform: options.platform ?? "macos" } as never,
     )) as Device;

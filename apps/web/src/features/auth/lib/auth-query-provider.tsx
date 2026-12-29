@@ -15,8 +15,6 @@ export type AuthQueryOptions = {
     refetchOnMutate: boolean;
     sessionKey: QueryKey;
     sessionQueryOptions?: Partial<AnyUseQueryOptions>;
-    tokenKey: QueryKey;
-    tokenQueryOptions?: Partial<AnyUseQueryOptions>;
 };
 
 export const defaultAuthQueryOptions: AuthQueryOptions = {
@@ -28,7 +26,6 @@ export const defaultAuthQueryOptions: AuthQueryOptions = {
     optimistic: true,
     refetchOnMutate: true,
     sessionKey: ["session"],
-    tokenKey: ["token"],
 };
 
 export const AuthQueryContext = createContext<AuthQueryOptions>(defaultAuthQueryOptions);
@@ -36,7 +33,6 @@ export const AuthQueryContext = createContext<AuthQueryOptions>(defaultAuthQuery
 export const AuthQueryProvider = ({
     children,
     sessionQueryOptions,
-    tokenQueryOptions,
     ...properties
 }: Partial<AuthQueryOptions> & {
     children: ReactNode;
@@ -52,12 +48,8 @@ export const AuthQueryProvider = ({
                 staleTime: 60 * 1000,
                 ...sessionQueryOptions,
             },
-            tokenQueryOptions: {
-                staleTime: 600 * 1000,
-                ...tokenQueryOptions,
-            },
         };
-    }, [properties, sessionQueryOptions, tokenQueryOptions]);
+    }, [properties, sessionQueryOptions]);
 
     return <AuthQueryContext value={value}>{children}</AuthQueryContext>;
 };
