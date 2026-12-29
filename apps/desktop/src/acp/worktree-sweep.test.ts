@@ -7,7 +7,7 @@ import path from "node:path";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { AcpView, AcpWorktree } from "./types";
-import type { Inspection, RemoveResult } from "./worktree";
+import type { Inspection, RemovalState, RemoveResult } from "./worktree";
 import { createWorktree, WorktreeRefused } from "./worktree";
 import { worktreeKey, WorktreeLocks } from "./worktree-locks";
 import type { Removal } from "./worktree-registry";
@@ -168,6 +168,7 @@ const rig = (
         onChange?: () => void;
         remove?: ReturnType<typeof vi.fn>;
         save?: (request: unknown) => Promise<void>;
+        settle?: () => Promise<RemovalState>;
     } = {},
 ): Rig => {
     const core = makeCore(worktrees);
@@ -194,6 +195,7 @@ const rig = (
         remove: remove as never,
         ...(extra.inspect !== undefined && { inspect: extra.inspect as never }),
         ...(extra.save !== undefined && { save: extra.save as never }),
+        ...(extra.settle !== undefined && { settle: extra.settle }),
     });
 
     return { backend, core, inUse, keeps, locks, remove, sweep };
@@ -593,10 +595,11 @@ describe("the cleanup of worktrees whose chat is gone", () => {
 
                 return { status: "stopped" };
             })
-            .mockResolvedValue({ inspection: { reason: "not_a_worktree", status: "unreadable" }, status: "kept" });
+            .mockResolvedValue({ status: "missing" });
         const save = vi.fn();
+        const settle = vi.fn(async (): Promise<RemovalState> => "leftovers");
         const states: Record<string, Answer> = { "0a1b2c3d": { since: 0, state: "deleted" } };
-        const { core, sweep } = rig([entry("0a1b2c3d")], states, { inspect: async () => unsaved({ deleted: 900, tracked: 900 }), remove, save });
+        const { core, sweep } = rig([entry("0a1b2c3d")], states, { remove, save, settle });
         const row = expect.objectContaining({ id: "0a1b2c3d", isHalfRemoved: true, message: expect.stringContaining("stopped halfway") });
 
         await sweep.run();
@@ -607,13 +610,30 @@ describe("the cleanup of worktrees whose chat is gone", () => {
         await sweep.run();
         expect(sweep.view().kept).toEqual([row]);
 
-        expect(await sweep.commitAndRemove("f1", "0a1b2c3d")).toMatchObject({ status: "refused" });
+        expect(await sweep.commitAndRemove("f1", "0a1b2c3d")).toMatchObject({ status: "stopped" });
         expect(save).not.toHaveBeenCalled();
 
-        remove.mockResolvedValue({ status: "missing" });
+        settle.mockResolvedValue("missing");
         await sweep.run();
         expect(sweep.view().kept).toEqual([]);
         expect(core.registry).toEqual([]);
+    });
+
+    it("gives a whole worktree whose removal was interrupted back: a Keep and a chat that is used again count as for any other", async () => {
+        const remove = vi.fn<Removal>().mockResolvedValue({ status: "removed" });
+        const marked = ["0a1b2c3d", "ffeeddcc", "bbaa9988"].map((id) => entry(id, { removing: true }));
+        const gone: Answer = { since: 0, state: "deleted" };
+        const { core, sweep } = rig(marked, { "0a1b2c3d": gone, bbaa9988: gone, ffeeddcc: { state: "active" } }, { remove, settle: async () => "whole" });
+
+        await sweep.keep("f1", "0a1b2c3d");
+        await sweep.run();
+
+        expect(remove.mock.calls.map(([request]) => request.id)).toEqual(["bbaa9988"]);
+        expect(core.registry.map(({ id, removing }) => [id, removing])).toEqual([
+            ["0a1b2c3d", false],
+            ["ffeeddcc", false],
+        ]);
+        expect(sweep.view().kept).toEqual([]);
     });
 
     it("shows on its row why the person's own Remove did not remove it", async () => {

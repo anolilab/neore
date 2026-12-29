@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import type { AcpView, AcpWorktree } from "./types";
-import type { Inspection } from "./worktree";
+import type { Inspection, RemovalState, RemoveResult } from "./worktree";
 import { WorktreeRefused } from "./worktree";
 import { folderKey, worktreeKey, WorktreeLocks } from "./worktree-locks";
 import { keptMessage, removeRegistered } from "./worktree-registry";
@@ -107,34 +107,38 @@ describe("removing a registered worktree", () => {
         expect(other.acpWorktreeRemoving.mock.calls).toEqual([["f1", "0a1b2c3d", true]]);
     });
 
-    it("leaves a mark an earlier removal set, when git is missing before this one begins", async () => {
+    it.each<[RemovalState, string]>([
+        ["leftovers", "stopped"],
+        ["waiting", "blocked"],
+    ])("leaves a worktree whose earlier removal is not settled alone, and commits nothing of it: %s", async (state, status) => {
         const core = coreFor({ ...view, worktrees: [{ ...worktree, removing: true }] });
-        const remove = async (): Promise<never> => {
-            throw new WorktreeRefused("git_missing");
-        };
+        const before = vi.fn();
+        const remove = vi.fn();
 
-        await expect(removeRegistered(core, "f1", "0a1b2c3d", { remove })).resolves.toMatchObject({ status: "blocked" });
+        await expect(removeRegistered(core, "f1", "0a1b2c3d", { before, remove, settle: async () => state })).resolves.toMatchObject({ status });
+        expect(before).not.toHaveBeenCalled();
+        expect(remove).not.toHaveBeenCalled();
         expect(core.acpWorktreeRemoving).not.toHaveBeenCalled();
+        expect(core.acpWorktreeUnregister).not.toHaveBeenCalled();
     });
 
-    it.each<[string, Inspection, boolean, string]>([
-        ["half of it is gone", unsaved({ deleted: 900, tracked: 900 }), true, "stopped"],
-        ["a file of it was edited", unsaved({ tracked: 1 }), true, "kept"],
-        ["it is no worktree any more", { reason: "not_a_worktree", status: "unreadable" }, true, "stopped"],
-        ["it is whole, with new work", unsaved({ untracked: 1 }), true, "kept"],
-        ["it could not be looked at", { reason: "mounted", status: "unreadable" }, true, "kept"],
-        ["it was never begun", unsaved({ deleted: 900, tracked: 900 }), false, "kept"],
-    ])("tells what an earlier removal left from work: %s", async (_name, inspection, isMarked, status) => {
-        const core = coreFor({ ...view, worktrees: [{ ...worktree, ...(isMarked && { removing: true }) }] });
-        const outcome = await removeRegistered(core, "f1", "0a1b2c3d", {
-            remove: async () => {
-                return { inspection, status: "kept" };
-            },
+    it("gives a whole one back before anything else, and asks nothing about one that no removal began", async () => {
+        const settle = vi.fn(async (): Promise<RemovalState> => "whole");
+        const remove = vi.fn(async (): Promise<RemoveResult> => {
+            return { inspection: unsaved({ tracked: 1 }), status: "kept" };
         });
+        const marked = coreFor({ ...view, worktrees: [{ ...worktree, removing: true }] });
 
-        expect(outcome).toMatchObject({ status });
-        expect(core.acpWorktreeRemoving).toHaveBeenCalledTimes(isMarked && inspection.status === "unsaved" && inspection.deleted === 0 ? 1 : 0);
-        expect(core.acpWorktreeUnregister).not.toHaveBeenCalled();
+        await expect(removeRegistered(marked, "f1", "0a1b2c3d", { onlySettle: true, remove, settle })).resolves.toMatchObject({ status: "refused" });
+        expect(remove).not.toHaveBeenCalled();
+        await expect(removeRegistered(marked, "f1", "0a1b2c3d", { remove, settle })).resolves.toMatchObject({ status: "kept" });
+        expect(marked.acpWorktreeRemoving.mock.calls).toEqual([
+            ["f1", "0a1b2c3d", false],
+            ["f1", "0a1b2c3d", false],
+        ]);
+
+        await removeRegistered(coreFor(), "f1", "0a1b2c3d", { remove, settle });
+        expect(settle).toHaveBeenCalledTimes(2);
     });
 
     it("does nothing for a worktree the core does not list, whatever the window names", async () => {

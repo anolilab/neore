@@ -5,7 +5,7 @@ import type { Fetched, Received } from "./handoff/receive";
 import { ReceiveFailed } from "./handoff/receive";
 import type { AcpView, AcpWorktree } from "./types";
 import type { ContainerIdentity, CreateRequest, CreateResult } from "./worktree";
-import { bringBack, createWorktree, inspectWorktree, isHalfRemoved, removeWorktree, WORKTREE_PHRASES, WorktreeRefused } from "./worktree";
+import { bringBack, createWorktree, removeWorktree, settleRemoval, WORKTREE_PHRASES, WorktreeRefused } from "./worktree";
 import { placesTaken, registeredWorktree } from "./worktree-registry";
 
 /**
@@ -99,7 +99,7 @@ const containerOf = (known: AcpWorktree | undefined): ContainerIdentity | undefi
 
 /**
  * Finds what the app stopped in the middle of. A folder that an undo left under its other name is still the thread's: it is never taken for one that is
- * gone. One whose removal was begun is the thread's again when all of it is there; what git left of one is no place to work in.
+ * gone. One whose removal was begun is the thread's again once git deletes no more and all of it is there: until then it is no place to work in.
  */
 const findAgain = async (known: AcpWorktree, folderPath: string, core: WorktreeStartCore): Promise<void> => {
     const request = { container: { dev: known.containerDev, ino: known.containerIno }, folderPath, id: known.id };
@@ -114,13 +114,13 @@ const findAgain = async (known: AcpWorktree, folderPath: string, core: WorktreeS
         return;
     }
 
-    const inspection = await inspectWorktree(request);
+    const state = await settleRemoval(request);
 
-    if (inspection.status === "unreadable" || isHalfRemoved(inspection)) {
-        throw new WorktreeStartFailed(WORKTREE_PHRASES.not_a_worktree);
+    if (state === "leftovers" || state === "waiting") {
+        throw new WorktreeStartFailed(state === "leftovers" ? WORKTREE_PHRASES.not_a_worktree : WORKTREE_PHRASES.git_failed);
     }
 
-    if (inspection.status !== "missing") {
+    if (state === "whole") {
         core.acpWorktreeRemoving(known.folderId, known.id, false);
     }
 };
