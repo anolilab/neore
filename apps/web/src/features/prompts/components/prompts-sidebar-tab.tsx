@@ -49,6 +49,7 @@ import {
     organizationValueNames,
     replaceVariables,
 } from "../lib/prompt-variables";
+import type { PromptFormData } from "./prompt-form-dialog";
 import PromptFormDialog from "./prompt-form-dialog";
 import VariableFillDialog from "./variable-fill-dialog";
 
@@ -501,18 +502,7 @@ const PromptsSidebarTab = ({ threadId }: PromptsSidebarTabProps) => {
     }, []);
 
     const handleSubmit = useCallback(
-        async (data: {
-            content: string;
-            description?: string;
-            enabledFeatures?: string[];
-            isFavorite?: boolean;
-            model?: string;
-            name: string;
-            promptId?: Id<"prompts">;
-            reasoningEffort?: number;
-            tags?: string[];
-            variables?: { defaultValue?: string; description?: string; name: string; required?: boolean }[];
-        }) => {
+        async (data: PromptFormData) => {
             try {
                 if (data.promptId) {
                     await updatePrompt({
@@ -531,14 +521,14 @@ const PromptsSidebarTab = ({ threadId }: PromptsSidebarTabProps) => {
                 } else {
                     await createPrompt({
                         content: data.content,
-                        description: data.description,
-                        enabledFeatures: data.enabledFeatures,
+                        description: data.description ?? undefined,
+                        enabledFeatures: data.enabledFeatures ?? undefined,
                         isFavorite: data.isFavorite,
-                        model: data.model,
+                        model: data.model ?? undefined,
                         name: data.name,
-                        reasoningEffort: data.reasoningEffort,
-                        tags: data.tags,
-                        variables: data.variables,
+                        reasoningEffort: data.reasoningEffort ?? undefined,
+                        tags: data.tags ?? undefined,
+                        variables: data.variables ?? undefined,
                     });
                     toast.success(t`Prompt created`);
                 }

@@ -300,3 +300,49 @@ describe("prompt content author", () => {
         expect(await promptRow(promptId)).toMatchObject({ contentBy: OWNER, contentByImpersonator: true, contentByOthers: false });
     });
 });
+
+describe("an edit of a saved prompt", () => {
+    const FULL = {
+        description: "What it does",
+        enabledFeatures: ["search"],
+        model: "a-model",
+        reasoningEffort: 2,
+        tags: ["work"],
+        variables: [{ name: "topic" }],
+    };
+    const EMPTIED = { description: null, enabledFeatures: null, model: null, reasoningEffort: null, tags: null, variables: null };
+    const edit = async (promptId: string, changes: object) => await as(OWNER).mutation(updatePrompt as never, { promptId, ...changes } as never);
+
+    it("removes the fields the person emptied, from the row and its new version", async () => {
+        const promptId = await create(OWNER);
+
+        await edit(promptId, FULL);
+        expect(await promptRow(promptId)).toMatchObject(FULL);
+        await edit(promptId, EMPTIED);
+
+        const row = await promptRow(promptId);
+        const versions = await historyRows(promptId);
+        const newest = versions.at(-1);
+
+        for (const field of Object.keys(EMPTIED)) {
+            expect(row[field] ?? undefined).toBeUndefined();
+            expect(newest?.[field] ?? undefined).toBeUndefined();
+        }
+
+        expect(row).toMatchObject({ content: "the owner's words", currentVersion: 3, name: "Prompt" });
+    });
+
+    it("leaves the fields that were not sent, and makes no version when nothing changed", async () => {
+        const promptId = await create(OWNER);
+
+        await edit(promptId, FULL);
+        await edit(promptId, { name: "Renamed" });
+        expect(await promptRow(promptId)).toMatchObject({ ...FULL, currentVersion: 2, name: "Renamed" });
+
+        const bare = await create(OWNER);
+
+        await edit(bare, EMPTIED);
+        expect(await promptRow(bare)).toMatchObject({ currentVersion: 1 });
+        expect(await historyRows(bare)).toHaveLength(1);
+    });
+});
