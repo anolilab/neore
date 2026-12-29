@@ -14,6 +14,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use super::hmac::{constant_time_eq, hmac_sha256, to_hex};
+use super::state_file;
 use super::store;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -204,7 +205,7 @@ impl NonceSet {
         if let Some(path) = &self.path {
             let saved = store::save_nonces(path, &self.entries).and_then(|()| {
                 if self.sync_folder {
-                    store::sync_folder_of(path)
+                    state_file::sync_folder_of(path)
                 } else {
                     Ok(())
                 }
