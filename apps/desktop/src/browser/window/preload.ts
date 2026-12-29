@@ -9,6 +9,7 @@ const api: BrowserControlsApi = {
     answer: (tabId, questionId, answer) => ipcRenderer.invoke(BROWSER_CHANNEL.answer, tabId, questionId, answer),
     closePanel: () => ipcRenderer.invoke(BROWSER_CHANNEL.closePanel),
     closeTab: (id) => ipcRenderer.invoke(BROWSER_CHANNEL.closeTab, id),
+    distrust: (id) => ipcRenderer.invoke(BROWSER_CHANNEL.distrust, id),
     find: (id, text, forward) => ipcRenderer.invoke(BROWSER_CHANNEL.find, id, text, forward),
     go: (id, action) => ipcRenderer.invoke(BROWSER_CHANNEL.go, id, action),
     hold: (id, isHeld) => ipcRenderer.invoke(BROWSER_CHANNEL.hold, id, isHeld),

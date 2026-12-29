@@ -58,10 +58,15 @@ const createPage = (): FakePage => {
 
 const profiles: string[] = [];
 const revoked = vi.fn();
+const distrusted = vi.fn(async (_profile: string, _origin: string) => {
+    order.push("distrusted");
+    await Promise.resolve();
+});
 const closedTabs = vi.fn();
 const order: string[] = [];
 const createPanel = () =>
     new BrowserPanel({
+        distrust: distrusted,
         now: () => clock.now,
         onChange: () => {},
         onTabClosed: closedTabs,
@@ -182,6 +187,24 @@ describe("the browser panel", () => {
         expect(pages.map((page) => vi.mocked(page.restart).mock.calls.length)).toEqual([1, 1, 0, 0]);
         // Tabs can share a process: none is ended before all are ready to come back.
         expect(order).toEqual(["ready", "ready", "ended", "ended"]);
+    });
+
+    it("ends every tab of an address whose certificate is no longer accepted, once its connections are closed, also when that failed", async () => {
+        const panel = createPanel();
+        const first = panel.newTab(new URL("https://localhost:8443/a")) ?? "";
+
+        panel.newTab(new URL("https://localhost:8443/b"));
+        panel.newTab(new URL("https://localhost:8444/"));
+        order.length = 0;
+        distrusted.mockImplementationOnce(async () => {
+            order.push("distrusted");
+            await Promise.reject(new Error("no"));
+        });
+
+        await expect(panel.distrust(first)).rejects.toThrow("no");
+        expect(distrusted.mock.calls).toEqual([["person", "https://localhost:8443"]]);
+        expect(order).toEqual(["distrusted", "ready", "ready", "ended", "ended"]);
+        expect(pages.map((page) => vi.mocked(page.restart).mock.calls.length)).toEqual([1, 1, 0]);
     });
 
     it("gives an agent a tab beneath the person's, keeps it at work there, and opens its links in place", () => {

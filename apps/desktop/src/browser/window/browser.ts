@@ -128,11 +128,26 @@ interface Words {
     refuse: string;
 }
 
+const certificateWords = ({ fingerprint, issuer, problems, site, subject }: Extract<OpenQuestion, { kind: "certificate" }>): Words => {
+    return {
+        allow: "Open anyway",
+        detail: [
+            ...problems,
+            "Someone on the network could be answering in its place and read what you send, your sign-in included. Open it only if this server is yours or you know it.",
+            "This holds for this address and this certificate until you take it back or quit Neore.",
+            `The certificate says it is for “${subject}”, from “${issuer}”.`,
+            `Fingerprint (SHA-256): ${fingerprint}`,
+        ].join("\n"),
+        heading: `The certificate of ${site} is not trusted`,
+        refuse: "Don't open",
+    };
+};
+
 const loginWords = (question: Extract<OpenQuestion, { kind: "login" }>): Words => {
     const lines = [
         question.retry ? "That user name or password was not accepted." : "",
         question.realm === "" ? "" : `It calls itself “${question.realm}”.`,
-        question.encrypted ? "" : "This connection is not encrypted: others on the network can read the password.",
+        question.encrypted ? "" : "This connection is not protected: others on the network can read the password.",
         question.proxy ? "You stay signed in to it until you quit Neore." : "",
     ];
 
@@ -147,6 +162,9 @@ const loginWords = (question: Extract<OpenQuestion, { kind: "login" }>): Words =
 /** What each kind of question says. The site comes from the browser; a page's own words are only ever in quotes under its name. */
 const wordsOf = (question: OpenQuestion): Words => {
     switch (question.kind) {
+        case "certificate": {
+            return certificateWords(question);
+        }
         case "dialog": {
             return { allow: "OK", detail: `“${question.message}”`, heading: `${question.site} says`, refuse: question.type === "confirm" ? "Cancel" : "" };
         }
@@ -206,6 +224,8 @@ const renderQuestion = (question: OpenQuestion | undefined): void => {
 
     const words = wordsOf(question);
     const isLogin = question.kind === "login";
+    // The answer that stands out is the safe one.
+    const isWarning = question.kind === "certificate";
 
     $("question-heading").textContent = words.heading;
     $("question-detail").textContent = words.detail;
@@ -214,6 +234,8 @@ const renderQuestion = (question: OpenQuestion | undefined): void => {
     $("allow").textContent = words.allow;
     $("refuse").textContent = words.refuse;
     $("refuse").hidden = words.refuse === "";
+    $("allow").classList.toggle("primary", !isWarning);
+    $("refuse").classList.toggle("primary", isWarning);
 };
 
 const answer = (allow: boolean): void => {
@@ -254,6 +276,13 @@ const renderAccess = (tab: TabView | undefined): void => {
 
     $("access").hidden = used.length === 0;
     $("access-text").textContent = `This site may use your ${used.join(" and ")}.`;
+};
+
+const renderCertificate = (tab: TabView | undefined): void => {
+    const isAccepted = tab?.certificate === "accepted";
+
+    $("insecure").hidden = !isAccepted;
+    $("exception").hidden = !isAccepted;
 };
 
 const renderAgent = (tab: TabView | undefined): void => {
@@ -307,6 +336,7 @@ const render = (view: PanelView): void => {
     renderQuestion(active?.question);
     renderFind(active);
     renderAccess(active);
+    renderCertificate(active);
     renderAgent(active);
     show(active?.error ?? (active === undefined ? "" : statusOf(active)), active?.error !== undefined);
 };
@@ -424,6 +454,11 @@ $("agent-hold").addEventListener("click", () => {
 $("access-revoke").addEventListener("click", () => {
     if (page.active !== undefined) {
         api.revokeAccess(page.active.id);
+    }
+});
+$("distrust").addEventListener("click", () => {
+    if (page.active !== undefined) {
+        api.distrust(page.active.id);
     }
 });
 findText.addEventListener("input", () => search(true));

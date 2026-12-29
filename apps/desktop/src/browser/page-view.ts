@@ -7,6 +7,7 @@ import { WebContentsView } from "electron";
 
 import { guarded } from "../guarded.js";
 import { allowsFrameNavigation, allowsNavigation, isServicePort, parsePageUrl } from "./address.js";
+import { routeCertificates } from "./certificate-warning.js";
 import type { GoAction } from "./channels.js";
 import type { DownloadIo } from "./downloads.js";
 import { PERSON_PROFILE } from "./profile.js";
@@ -27,6 +28,8 @@ export interface PageState {
     access: MediaAccess;
     canGoBack: boolean;
     canGoForward: boolean;
+    /** The page is open in spite of a certificate the system does not trust, or was refused for one. */
+    certificate?: "accepted" | "refused";
     /** Why the last load failed; absent while a page is shown. */
     error?: string;
     /** Where a search in the page stands; absent without one. */
@@ -91,13 +94,21 @@ const originOf = (raw: string): string => URL.parse(raw)?.origin ?? "";
 
 const watch = (contents: WebContents, profile: string, events: () => PageEvents, questions: Questions): { notes: Notes; state: () => PageState } => {
     const notes: Notes = {};
+    const isRefused = routeCertificates(contents, profile, questions, (text) => {
+        notes.error = text;
+        events().onChange();
+    });
     const state = (): PageState => {
         const question = questions.current();
+        const isAccepted = siteAccess.certificateOf(profile, originOf(contents.getURL())) !== undefined;
+        const accepted = isAccepted ? "accepted" : undefined;
+        const certificate = isRefused() ? "refused" : accepted;
 
         return {
             access: siteAccess.mediaOf(profile, originOf(contents.getURL())),
             canGoBack: contents.navigationHistory.canGoBack(),
             canGoForward: contents.navigationHistory.canGoForward(),
+            ...(certificate !== undefined && { certificate }),
             ...notes,
             loading: contents.isLoadingMainFrame(),
             ...(question !== undefined && { question }),
@@ -198,7 +209,8 @@ const watch = (contents: WebContents, profile: string, events: () => PageEvents,
     contents.on("did-start-loading", changed);
     contents.on("did-stop-loading", changed);
     contents.on("did-fail-load", (_event, code, description, _url, isMainFrame) => {
-        if (code === ABORTED || !isMainFrame) {
+        // One refused for its certificate says so itself.
+        if (code === ABORTED || !isMainFrame || isRefused()) {
             return;
         }
 
@@ -312,7 +324,7 @@ const routeLogins = (contents: WebContents, profile: string, questions: Question
         siteAccess.forgetLogin(profile, server, auth.realm);
 
         const answer = await questions.ask({
-            encrypted: !auth.isProxy && server.startsWith("https:"),
+            encrypted: !auth.isProxy && server.startsWith("https:") && siteAccess.certificateOf(profile, server) === undefined,
             kind: "login",
             proxy: auth.isProxy,
             realm: pageText(auth.realm).slice(0, 100),

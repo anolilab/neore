@@ -3,11 +3,14 @@
  * microphone and downloads only when the person says so (`questions.ts`), and a page from the internet reaches nothing on this
  * computer or its network (`address.ts`).
  */
+import { randomUUID } from "node:crypto";
+
 import type { MediaAccessPermissionRequest, OnBeforeRequestListenerDetails, Session, WebContents } from "electron";
-import { session as electronSession, systemPreferences } from "electron";
+import { net, session as electronSession, systemPreferences } from "electron";
 
 import { guarded } from "../guarded.js";
 import { allowsRequest, isPdfViewer, parsePageUrl } from "./address.js";
+import { secureAddress } from "./certificate.js";
 import type { DownloadIo } from "./downloads.js";
 import { runDownload } from "./downloads.js";
 import { partitionOf, PERSON_PROFILE } from "./profile.js";
@@ -49,6 +52,43 @@ const askersOf = ({ initiatorOrigin, webContents }: OnBeforeRequestListenerDetai
     const askers = [page, initiatorOrigin].filter((asker) => asker !== undefined && !isPdfViewer(asker)) as string[];
 
     return askers.length === 0 ? [""] : askers;
+};
+
+/**
+ * Whether a request would bring something from an address the person opened in spite of its certificate into a page that does not say it is not
+ * secure. Judged here and not when the certificate is: a connection that is open already serves any page of the profile without asking again.
+ */
+const hidesUntrusted = (profile: string, { url, webContents }: OnBeforeRequestListenerDetails): boolean => {
+    const isUntrusted = (raw: string): boolean => siteAccess.certificateOf(profile, secureAddress(raw) ?? "") !== undefined;
+    const page = webContents === undefined || webContents.isDestroyed() ? "" : webContents.getURL();
+
+    return isUntrusted(url) && !isUntrusted(page) && !page.startsWith("http://");
+};
+
+/** Requests that are only made to see what Chromium does with them. None is sent. */
+const probes = new Set<string>();
+
+/**
+ * Whether a host has told browsers to open it over a checked connection only (HSTS), itself or on Chromium's list. Electron has no question for it, but
+ * Chromium turns a plain `http:` request to such a host into an `https:` one before anything is sent; any other is stopped there. In doubt it is one.
+ */
+export const insistsOnTrust = async (ses: Session, hostname: string): Promise<boolean> => {
+    const probe = `http://${hostname}/${randomUUID()}`;
+
+    probes.add(probe);
+
+    try {
+        return await new Promise((resolve) => {
+            const request = net.request({ redirect: "manual", session: ses, url: probe });
+
+            request.on("redirect", () => resolve(true));
+            request.on("response", () => resolve(true));
+            request.on("error", ({ message }) => resolve(message !== "net::ERR_BLOCKED_BY_CLIENT"));
+            request.end();
+        });
+    } finally {
+        probes.delete(probe);
+    }
 };
 
 /** How a session reaches the tab a request came from. Only the panel's own pages have one; anything else is refused. */
@@ -141,17 +181,18 @@ const lockDown = (ses: Session, profile: string, downloads: DownloadIo): void =>
         const allowed =
             details.resourceType === "mainFrame"
                 ? parsePageUrl(details.url) !== undefined
-                : askersOf(details).every((asker) => allowsRequest(asker, details.url));
+                : askersOf(details).every((asker) => allowsRequest(asker, details.url)) && !hidesUntrusted(profile, details);
 
-        callback({ cancel: !allowed });
+        callback({ cancel: !allowed && !probes.has(details.url) });
     });
     // A service worker's sockets pass the hook above unseen, so none is ever registered: its script is asked for with this header.
     // Google's sign-in gets the session's own user agent (`signInHeaders`). A session keeps one listener per event: both live here.
     ses.webRequest.onBeforeSendHeaders((details, callback) => {
-        const isServiceWorker = Object.keys(details.requestHeaders).some((name) => name.toLowerCase() === "service-worker");
-        const requestHeaders = isServiceWorker ? undefined : signInHeaders(details.url, details.requestHeaders, ownUserAgent);
+        const isStopped =
+            probes.has(details.url) || Object.keys(details.requestHeaders).some((name) => name.toLowerCase() === "service-worker");
+        const requestHeaders = isStopped ? undefined : signInHeaders(details.url, details.requestHeaders, ownUserAgent);
 
-        callback(requestHeaders === undefined ? { cancel: isServiceWorker } : { requestHeaders });
+        callback(requestHeaders === undefined ? { cancel: isStopped } : { requestHeaders });
     });
     ses.webRequest.onHeadersReceived((details, callback) => callback({ cancel: isLateAnswer(ses, details.id) }));
     ses.webRequest.onCompleted(({ id }) => requestEnded(ses, id));

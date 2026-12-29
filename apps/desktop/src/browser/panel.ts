@@ -32,6 +32,8 @@ export interface PanelWindow {
 }
 
 export interface PanelOptions {
+    /** Takes back that an address may be opened in spite of its certificate, and closes the connections to it. */
+    distrust: (profile: string, origin: string) => Promise<void>;
     now: () => number;
     onChange: () => void;
     /** A tab is gone, and nothing will be there under its id again. */
@@ -260,22 +262,25 @@ export class BrowserPanel {
     }
 
     public revokeAccess(id: string): void {
-        const site = this.find(id);
-        const origin = URL.parse(site?.page?.state().url ?? "")?.origin;
+        const site = this.siteOf(id);
 
-        if (site === undefined || origin === undefined) {
+        if (site !== undefined) {
+            this.options.revokeAccess(site.profile, site.origin);
+            this.restartSite(site.profile, site.origin);
+        }
+    }
+
+    public async distrust(id: string): Promise<void> {
+        const site = this.siteOf(id);
+
+        if (site === undefined) {
             return;
         }
 
-        this.options.revokeAccess(site.profile, origin);
-
-        // Every tab of the site: any of them may hold the camera.
-        const ends = this.tabs.flatMap((tab) =>
-            tab.page !== undefined && tab.profile === site.profile && URL.parse(tab.page.state().url)?.origin === origin ? [tab.page.restart()] : [],
-        );
-
-        for (const end of ends) {
-            end();
+        try {
+            await this.options.distrust(site.profile, site.origin);
+        } finally {
+            this.restartSite(site.profile, site.origin);
         }
     }
 
@@ -395,6 +400,24 @@ export class BrowserPanel {
 
         for (const page of pages) {
             page.close();
+        }
+    }
+
+    private siteOf(id: string): { origin: string; profile: string } | undefined {
+        const tab = this.find(id);
+        const origin = URL.parse(tab?.page?.state().url ?? "")?.origin;
+
+        return tab === undefined || origin === undefined ? undefined : { origin, profile: tab.profile };
+    }
+
+    /** Every tab of the site: any of them may hold the camera, or run what its server sent. */
+    private restartSite(profile: string, origin: string): void {
+        const ends = this.tabs.flatMap((tab) =>
+            tab.page !== undefined && tab.profile === profile && URL.parse(tab.page.state().url)?.origin === origin ? [tab.page.restart()] : [],
+        );
+
+        for (const end of ends) {
+            end();
         }
     }
 

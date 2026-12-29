@@ -22,6 +22,8 @@ export interface AgentTab {
     id: string;
     /** The page waits for the person: a login, a dialog, a permission. */
     isAsking: () => boolean;
+    /** The page was refused for its certificate: there is none to read, and only the person can open it, in their own tab. */
+    isRefused: () => boolean;
     load: (url: URL) => Promise<void>;
     url: () => string;
 }
@@ -115,6 +117,8 @@ const originOf = (raw: string): string => URL.parse(raw)?.origin ?? raw.slice(0,
 
 const HELD = "The user has taken control of the browser. Wait until they give it back, or ask them.";
 const ASKING = "The page is waiting for the user (a login, a permission or a dialog) in the browser panel. Ask them to answer it there.";
+const UNTRUSTED =
+    "The page was not opened: its certificate is not trusted. Only the user can decide to open it, in a tab of their own, and it cannot be used from here. Tell them.";
 const CHANGED = "The page changed since it was read, so nothing was done. Read it again.";
 const BUSY = "Another action is still running in this browser. Do one after the other.";
 const NO_PAGE = "No page is open. Open one first.";
@@ -125,6 +129,19 @@ const PAST: Readonly<Record<string, string>> = { button: "the button", link: "th
 /** An element by its kind and name, and by its site where that is not the page's. */
 const nameOf = ({ name, origin, role }: ElementRef, site: string): string =>
     `${PAST[role] ?? `the ${role}`} “${name === "" ? "(no name)" : shown(name)}”${origin === site ? "" : `, in a frame of ${shown(origin)}`}`;
+
+/** What the agent is told in place of the page: there is none, or it belongs to the person while it asks them, and is read once they have answered. */
+const whyUnread = (tab: AgentTab, notes: string[]): string | undefined => {
+    if (tab.isRefused()) {
+        return [...notes, UNTRUSTED].join("\n");
+    }
+
+    if (!tab.isAsking()) {
+        return undefined;
+    }
+
+    return notes.length === 0 ? ASKING : notes.join("\n");
+};
 
 const SETTINGS: Readonly<Record<string, string>> = { mixed: "partly on", true: "on" };
 
@@ -507,6 +524,10 @@ export class AgentBrowser {
 
         if (plan.url !== undefined) {
             await tab.load(plan.url);
+
+            if (tab.isRefused()) {
+                return UNTRUSTED;
+            }
         } else if (plan.document !== driver.document) {
             throw new DriverError(CHANGED);
         }
@@ -536,9 +557,10 @@ export class AgentBrowser {
             }
         }
 
-        // The page belongs to the person while it asks them: it is read once they have answered.
-        if (tab.isAsking()) {
-            return notes.length === 0 ? ASKING : notes.join("\n");
+        const unread = whyUnread(tab, notes);
+
+        if (unread !== undefined) {
+            return unread;
         }
 
         await driver.settle();
@@ -601,6 +623,10 @@ export class AgentBrowser {
 
         if (tab.isAsking()) {
             throw new DriverError(ASKING);
+        }
+
+        if (tab.isRefused()) {
+            throw new DriverError(UNTRUSTED);
         }
 
         return { seen: session.seen, tab };
