@@ -5,7 +5,7 @@
  * happens to a prompt when its window closes.
  */
 import { createHash } from "node:crypto";
-import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
@@ -198,6 +198,11 @@ vi.mock("../acp/commit", async (importOriginal) => {
     return { ...original, commitAndPush: vi.fn(original.commitAndPush) };
 });
 
+// The folders of these starts are no repositories, and nothing is to be looked for on a network.
+vi.mock("../acp/base/fetch", () => {
+    return { fetchBase: vi.fn(async () => undefined) };
+});
+
 /** As it is, unless a test stands in for the checkout a start makes. */
 vi.mock("../acp/worktree-start", async (importOriginal) => {
     const original = await importOriginal<typeof import("../acp/worktree-start")>();
@@ -212,6 +217,7 @@ const { SESSION_CHECK_MS } = await import("../acp/ingest");
 const { AgentSignIn } = await import("../acp/sign-in");
 const { cloneRepo } = await import("../acp/clone");
 const { startFolderOf } = await import("../acp/worktree-start");
+const { fetchBase } = await import("../acp/base/fetch");
 const { stubProcess } = await import("../acp/testing/stub-process");
 const { commitAndPush } = await import("../acp/commit");
 const { WorktreeLocks } = await import("../acp/worktree-locks");
@@ -4197,6 +4203,8 @@ describe("the setup script of a start's worktree", () => {
             JSON.stringify({ approvals: { [FOLDER_PATH]: { hash: createHash("sha256").update(SCRIPT).digest("hex"), hold } }, version: 1 }),
         );
         script = stubProcess();
+        // A start called off before its checkout leaves the answer meant for it.
+        vi.mocked(startFolderOf).mockReset();
         spawnAgent.mockReset();
         spawnAgent.mockImplementation(script.spawn);
         core.acpSpawnPlanAsync.mockImplementation(() => {
@@ -4275,12 +4283,14 @@ describe("the setup script of a start's worktree", () => {
     /** The checkout of the next start stays unmade until the returned function is called. */
     const slowCheckout = (): (() => void) => {
         let made: () => void = () => {};
+        // Made here, so it also counts when the start gets to its checkout only later.
+        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- this package's `lib` has no `Promise.withResolvers`
+        const until = new Promise<void>((resolve) => {
+            made = resolve;
+        });
 
         vi.mocked(startFolderOf).mockImplementationOnce(async (_start, _core, dependencies) => {
-            // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- this package's `lib` has no `Promise.withResolvers`
-            await new Promise<void>((resolve) => {
-                made = resolve;
-            });
+            await until;
             dependencies?.onNewCheckout?.();
 
             return checkout;
@@ -4360,6 +4370,114 @@ describe("the setup script of a start's worktree", () => {
 
         await vi.waitFor(() => expect(givenUpFor(log)).toEqual([CALLED_OFF]));
         expect(agentAskedFor()).toBe(0);
+    });
+
+    it.each([
+        ["starts no agent for a Stop with no message after it", []],
+        ["starts the agent, from what is here, for a message sent after the Stop", ["second"]],
+    ])("ends the fetch before a worktree, and %s", async (_name, later) => {
+        arrange(false);
+
+        const { prompts, scratch } = await openableAgent();
+        const log = vi.spyOn(console, "error").mockImplementation(() => {});
+        const checkedOut = slowCheckout();
+        let ended: AbortSignal | undefined;
+
+        vi.mocked(fetchBase).mockImplementationOnce(async (_request, _env, stop) => {
+            ended = stop;
+
+            return await new Promise(() => {});
+        });
+
+        try {
+            await deliver(...START_FIRST);
+            await deliver(...SEND_FIRST);
+            await vi.waitFor(() => expect(ended).toBeDefined());
+            await deliver(...STOP_FIRST);
+            await vi.waitFor(() => expect(startFolderOf).toHaveBeenCalledOnce());
+            expect(ended?.aborted).toBe(true);
+            expect(vi.mocked(startFolderOf).mock.lastCall?.[2]).toMatchObject({ baseFetch: { reason: "stopped" } });
+
+            for (const text of later) {
+                // eslint-disable-next-line no-await-in-loop -- one message at most
+                await deliver("call-later", sendTo("turn-2", text));
+            }
+
+            checkedOut();
+
+            if (later.length === 0) {
+                await vi.waitFor(() => expect(givenUpFor(log)).toEqual([CALLED_OFF]));
+            } else {
+                await vi.waitFor(() => expect(prompts()).toEqual(later), { timeout: 8000 });
+            }
+        } finally {
+            scratch.dispose();
+        }
+    });
+
+    it("makes no checkout when the pairing went during the fetch before it", async () => {
+        arrange(false);
+
+        const log = vi.spyOn(console, "error").mockImplementation(() => {});
+
+        vi.mocked(fetchBase).mockImplementationOnce(async () => {
+            core.pairingEpoch.mockReturnValue(1);
+
+            return undefined;
+        });
+        await deliver(...START_FIRST);
+        await vi.waitFor(() => expect(givenUpFor(log)).toEqual([CALLED_OFF]));
+        expect(startFolderOf).not.toHaveBeenCalled();
+    });
+
+    it("ends a fetch that is under way when the person turns it off for the folder", async () => {
+        arrange(false);
+        invoke(DEVICE_CHANNEL.openSettings, siteEvent());
+
+        const view = {
+            agents: [],
+            consents: [{ agentKey: "claude", folderId: "f1", folderLabel: "repo", folderPath: FOLDER_PATH }],
+            envNames: [],
+            folderFeatures: { f1: { worktrees: true } },
+        };
+        let ended: AbortSignal | undefined;
+
+        core.acpView.mockReturnValue(JSON.stringify(view));
+        vi.mocked(fetchBase).mockImplementationOnce(async (_request, _env, stop) => {
+            ended = stop;
+
+            return await new Promise(() => {});
+        });
+        await deliver(...START_FIRST);
+        await vi.waitFor(() => expect(ended?.aborted).toBe(false));
+
+        core.settingsUpdate.mockReturnValue(JSON.stringify({ acpContext: false, hosts: [], paired: true, roots: [] }));
+        core.acpView.mockReturnValue(JSON.stringify({ ...view, startFromLocal: ["f1"] }));
+        await invoke(LOCAL_CHANNEL.settingsUpdate, localEvent(), { folderFeatures: { folderId: "f1", startFromLocal: true } });
+        expect(ended?.aborted).toBe(true);
+    });
+
+    it("clears what an earlier run of the app was downloading when the app starts", async () => {
+        const left = ["handoff", "worktree-fetch"].map((name) => path.join(fake.userData, name, "handoff-left"));
+
+        for (const folder of left) {
+            mkdirSync(folder, { recursive: true });
+            utimesSync(folder, new Date(0), new Date(0));
+        }
+
+        fake.handlers.clear();
+        registerDeviceIpc(options);
+        await vi.waitFor(() => expect(left.filter((folder) => existsSync(folder))).toEqual([]));
+    });
+
+    it("hands what was fetched to the start", async () => {
+        arrange(false);
+
+        const fetched = { branch: "main", commit: "a".repeat(40) };
+
+        vi.mocked(fetchBase).mockResolvedValueOnce(fetched);
+        await startWithCheckout("s1");
+        expect(vi.mocked(startFolderOf).mock.lastCall?.[2]).toMatchObject({ baseFetch: fetched });
     });
 
     it("starts the thread's next session for its message when a Stop of the one before arrives late", async () => {
@@ -4594,10 +4712,10 @@ describe("the setup script of a start's worktree", () => {
     const inItsFolder = { ...command("s1"), worktree: undefined };
 
     it.each([
-        ["in a new worktree", command("s1"), null, [["t1", SETUP_NOTES.notStarted, { isForAgent: true }]]],
-        ["in its own folder", inItsFolder, null, []],
-        ["on a server the computer kept", inItsFolder, "build-box", []],
-    ])("does not run, nor does the agent, for a start %s whose pairing was replaced while its receipt was written", async (_name, start, server, notes) => {
+        ["in a new worktree", command("s1"), null],
+        ["in its own folder", inItsFolder, null],
+        ["on a server the computer kept", inItsFolder, "build-box"],
+    ])("does not run, nor does the agent, for a start %s whose pairing was replaced while its receipt was written", async (_name, start, server) => {
         arrange(false);
         pairServer();
 
@@ -4619,7 +4737,8 @@ describe("the setup script of a start's worktree", () => {
         await deliver("call-s1", start, server);
         await vi.waitFor(() => expect(givenUpFor(log)).toEqual([CALLED_OFF]));
 
-        expect(told.mock.calls).toEqual(notes);
+        // No checkout was made without its setup, so there is nothing to tell the next session.
+        expect(told).not.toHaveBeenCalled();
         expect(agentAskedFor()).toBe(0);
         expect(core.acpHostSpawnPlan).not.toHaveBeenCalled();
         expect(script.spawn).not.toHaveBeenCalled();

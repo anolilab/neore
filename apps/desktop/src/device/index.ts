@@ -9,6 +9,7 @@
  * which is a separate BrowserWindow with its own preload and a file: URL. The site cannot reach these,
  * and the device window cannot reach the relay (`isTrusted` rejects its frame).
  */
+import { randomUUID } from "node:crypto";
 import { arch, homedir, networkInterfaces, platform, release, userInfo } from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
@@ -18,6 +19,8 @@ import { app, BrowserWindow, clipboard, dialog, ipcMain, Notification, powerSave
 import { WebSocket } from "ws";
 
 import { agentScopes } from "../acp/agent-scope";
+import { fetchBase } from "../acp/base/fetch";
+import { BaseFetches } from "../acp/base/shared";
 import type { CheckpointRoot } from "../acp/checkpoints";
 import { Checkpoints, CHECKPOINTS_NOT_DELETED, coreWriter, isWorktreeGone, runRestore } from "../acp/checkpoints";
 import { cloneRepo, CloneRuns } from "../acp/clone";
@@ -29,6 +32,7 @@ import { CONTEXT_SWITCHED_OFF, EarlySends, NEVER_OPENED } from "../acp/early-sen
 import { gatewayRequests, GatewayTokens, spawnPlanWith } from "../acp/gateway-token";
 import type { Fetched } from "../acp/handoff";
 import { HandoffRefused, receiveHandoff, RepoKeyOffers, RepoKeys, runHandoff } from "../acp/handoff";
+import { clearScratch } from "../acp/handoff/scratch";
 import { HookApprovals } from "../acp/hooks/approvals";
 import { CHECKPOINT_POSTING } from "../acp/host-events";
 import { AcpImporter } from "../acp/import";
@@ -52,7 +56,7 @@ import { RemovedDevices } from "../acp/removed-devices";
 import { runRequestedStart, StartCalledOff } from "../acp/requested-start";
 import type { ServerRuntime } from "../acp/servers";
 import { ServerAgents } from "../acp/servers";
-import { beginCommitInRoot, commitFolder, coveredPaths, coveringFor } from "../acp/session-root";
+import { beginCommitInRoot, commitFolder, coveredPaths, coveringFor, fetchedFolders } from "../acp/session-root";
 import { SetupApprovals } from "../acp/setup/approvals";
 import { approvedFolderOf, WorktreeSetup } from "../acp/setup/worktree-setup";
 import { shellPolicyChange } from "../acp/shell-policy";
@@ -66,7 +70,7 @@ import { findUv } from "../acp/uv-tools";
 import { WorktreeKeeps } from "../acp/worktree-keeps";
 import { folderKey, WorktreeLocks } from "../acp/worktree-locks";
 import { registeredWorktree } from "../acp/worktree-registry";
-import { fetchWork, startFolderOf } from "../acp/worktree-start";
+import { fetchNewBase, fetchWork, startFolderOf } from "../acp/worktree-start";
 import { WorktreeSweep } from "../acp/worktree-sweep";
 import type { Browser } from "../browser";
 import type { BrowserQuestion } from "../browser/agent/agent-browser";
@@ -87,7 +91,7 @@ import type { SimulatorQuestion } from "../simulator/agent-simulators";
 import { backendOrigin, gatewayOrigin, previewDomain, siteOrigin } from "../site";
 import { canGoOnWithout, goOnWithout, lostNote } from "../state-file";
 import type { TerminalOpener } from "../terminal/index";
-import { loadAgentRuns, loadSecretPath } from "./addon";
+import { loadAgentRuns, loadGitReceive, loadSecretPath } from "./addon";
 import { DEVICE_CHANNEL, LOCAL_CHANNEL, LOCAL_EVENT } from "./channels";
 import { interruptedRestores, resumeRestore } from "./checkpoint-resume";
 import { tooLargeFolders } from "./checkpoints-too-large";
@@ -620,6 +624,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
      */
     const endRemovedPairing = async (): Promise<void> => {
         cloneRuns.abortAll();
+        fetchRuns.abortAll();
         state.signIn?.cancelRemote();
         send(state.local?.webContents, LOCAL_EVENT.changed);
 
@@ -1017,9 +1022,26 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         }
     };
 
+    const fetchScratch = (): string => path.join(app.getPath("userData"), "worktree-fetch");
+    /** Loaded at its use, so a missing addon is a fetch that failed and nothing worse. */
+    const receiveInto = async (request: string): Promise<boolean> => await loadGitReceive()(request);
+    /** Those that go on when no start waits for them any more. Apart from the clones: a quit does not ask about one, and no work in the folder waits for it. */
+    const fetchRuns = new CloneRuns();
+    /** The fetches of the branch new worktrees start from (`acp/base/`). */
+    const baseFetches = new BaseFetches(async (request, stop) => {
+        const id = randomUUID();
+        const signal = AbortSignal.any([stop, fetchRuns.begin(id, request.folderPath)]);
+
+        try {
+            return await fetchBase(request, { scratch: fetchScratch(), store: receiveInto }, signal);
+        } finally {
+            fetchRuns.end(id);
+        }
+    });
+
     /** Fetches the work of another computer for a start that names some (`acp/handoff/receive.ts`). */
     const receiveWork = async (folderPath: string, handoff: StartHandoff): Promise<Fetched> =>
-        await receiveHandoff({ folderPath, handoff }, { key: async () => await requireRepoKeys().key(), scratch: handoffScratch() });
+        await receiveHandoff({ folderPath, handoff }, { key: async () => await requireRepoKeys().key(), scratch: handoffScratch(), store: receiveInto });
 
     /**
      * Opens the session the backend asked for; the command's receipt stays open until it has opened or failed, and the messages held for it follow.
@@ -1032,6 +1054,11 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
     ): Promise<void> => {
         // By the pairing's own epoch, not the guidance one: the account-guidance switch moves that too, and calls no start off.
         const isStillPaired = (): boolean => state.core?.pairingEpoch() === call.pairingEpoch;
+        const assertPaired = (): void => {
+            if (unpairing || !isStillPaired()) {
+                throw new StartCalledOff();
+            }
+        };
 
         await runRequestedStart(command, {
             agentSignedOut: (sessionId) => {
@@ -1044,24 +1071,42 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             // An unpair or another pairing since the call was judged (pairing the same computer again keeps its servers), or a Stop while a start in
             // a worktree was under way. Not a removal: the manager refuses that with a reason of its own.
             assertStillWanted: (start) => {
-                if (unpairing || !isStillPaired() || state.setup?.wasStopped(start.sessionId) === true) {
+                assertPaired();
+
+                if (state.setup?.wasStopped(start.sessionId) === true) {
                     throw new StartCalledOff();
                 }
             },
             early: () => server?.early ?? requireEarly(),
             finished: async () => await state.commands?.finished(call.callId),
             // The repository's folder is held while a worktree is found or made: the container is shared, and the removal of the last worktree takes it away.
-            // Not while the work of another computer is fetched, which can take minutes.
+            // Not while anything is fetched: the work of another computer can take minutes, and starts at the same time share the fetch of their branch.
             folderOf: async (start, onNewCheckout) => {
                 if (server !== undefined || start.worktree === undefined) {
                     return await startFolderOf(start, requireCore(), { onServer: server !== undefined });
                 }
 
                 const work = await fetchWork(start, requireCore(), receiveWork);
+                const baseFetch = await fetchNewBase(
+                    start,
+                    requireCore(),
+                    async (request) => await requireSetup().before(start.sessionId, async (signal) => await baseFetches.run(request, signal)),
+                );
 
                 return await worktreeLocks.run(
                     folderKey(start.folderId),
-                    async () => await startFolderOf(start, requireCore(), { onNewCheckout, ...(work !== undefined && { work }) }),
+                    async () => {
+                        // Before a checkout and its branch are made. Not a Stop: a message sent since may want the start again, which is asked after it.
+                        assertPaired();
+
+                        return await startFolderOf(start, requireCore(), {
+                            onNewCheckout,
+                            // For the chat alone: an agent told of it would go and fetch, with whatever that asks the person.
+                            onStartNote: (note) => requireAcp().tellThread(start.threadId, note, { isForAgent: false }),
+                            ...(baseFetch !== undefined && { baseFetch }),
+                            ...(work !== undefined && { work }),
+                        });
+                    },
                 );
             },
             // The saved history this start loads or forks may hold guidance an earlier process was sent, when the switch is on.
@@ -1201,6 +1246,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
     /** A commit under way for a folder this view no longer covers (an approval withdrawn, a worktree switched off or removed): its later git steps do not start. */
     const stopUnapprovedCommits = (view: AcpView): void => {
         cloneRuns.abortOutside(coveredPaths(view));
+        fetchRuns.abortOutside(fetchedFolders(view));
         void dropUnapprovedSetups(view);
     };
 
@@ -1791,6 +1837,12 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         cleaned.catch(() => {});
     }
 
+    // What an earlier run of the app was downloading when it stopped. Not waited for: no start uses these folders for anything but its own.
+    const launchedAt = Date.now();
+
+    void clearScratch(fetchScratch(), launchedAt);
+    void clearScratch(handoffScratch(), launchedAt);
+
     const reap = setInterval(() => {
         // eslint-disable-next-line unicorn/prefer-await -- a timer is not waited for
         state.transport?.reapIdleServers().catch((error: unknown) => {
@@ -1840,6 +1892,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         }
 
         cloneRuns.abortAll();
+        fetchRuns.abortAll();
         sleepLock.release();
         state.host?.stop();
         state.servers?.stop();
@@ -2345,6 +2398,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
                 unpairing = true;
                 // A clone or a commit asked under the pairing that is going away is stopped: it must not reach its push once the pairing is gone.
                 cloneRuns.abortAll();
+                fetchRuns.abortAll();
             }
 
             try {

@@ -1004,6 +1004,11 @@ describe("a push nobody heard the end of", () => {
     });
 });
 
+const replaceExclude = (world: HandoffWorld, script: string): void => {
+    // eslint-disable-next-line sonarjs/no-os-command-from-path -- a file of the test's own folder
+    execFileSync("sh", ["-c", `rm -f "$1"; ${script}`, "sh", path.join(world.folder, ".git", "info", "exclude")]);
+};
+
 describe("a handoff is refused", () => {
     it.each([
         ["a folder that is no repository's top", (world: HandoffWorld) => world.remove(".git"), "not_a_repository"],
@@ -1014,6 +1019,9 @@ describe("a handoff is refused", () => {
             "unsafe_state",
         ],
         ["a repository whose own config names a program", (world: HandoffWorld) => world.git("config", "core.sshCommand", "sh -c id"), "unsafe_state"],
+        ["a repository whose ignore rules are a link", (world: HandoffWorld) => replaceExclude(world, 'ln -s /etc/hosts "$1"'), "unsafe_state"],
+        // Its reader would wait for good.
+        ["a repository whose ignore rules are a pipe", (world: HandoffWorld) => replaceExclude(world, 'mkfifo "$1"'), "unsafe_state"],
         ["no remote", (world: HandoffWorld) => world.git("remote", "remove", "origin"), "no_remote"],
         [
             "another repository than the call names",

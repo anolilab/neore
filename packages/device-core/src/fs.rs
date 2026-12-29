@@ -22,6 +22,7 @@ use serde_json::{json, Value};
 use crate::media::{self, Kind};
 
 pub mod batch;
+pub mod git_store;
 mod replace;
 pub mod writer;
 

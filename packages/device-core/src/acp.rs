@@ -237,6 +237,8 @@ pub struct AcpView {
     pub env_names: Vec<String>,
     /// What the person switched on for each approved folder, by folder id; a folder with nothing on is absent.
     pub folder_features: BTreeMap<String, FolderFeatures>,
+    /// The folders, by id, whose new worktrees start from what the folder has, with no fetch before.
+    pub start_from_local: BTreeSet<String>,
     /// The worktrees the desktop made, which the local window lists and removes.
     pub worktrees: Vec<AcpWorktree>,
 }
@@ -563,6 +565,7 @@ impl DeviceState {
             env_names: settings.acp_env.names(),
             consents: settings.acp_consents,
             folder_features: settings.folder_features,
+            start_from_local: settings.start_from_local,
             worktrees: settings.acp_worktrees,
         }
     }

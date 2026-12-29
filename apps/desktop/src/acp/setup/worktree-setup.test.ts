@@ -48,7 +48,7 @@ const runs = () => {
     const running = new Map<string, AbortController>();
 
     return {
-        begin: vi.fn((id: string, _folder: string) => {
+        begin: vi.fn((id: string, _folder?: string) => {
             const controller = new AbortController();
 
             running.set(id, controller);

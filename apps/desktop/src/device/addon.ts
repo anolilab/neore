@@ -7,6 +7,7 @@ interface Addon {
     agentRunsKill: () => void;
     agentRunWatch: (pid: number, mark: string) => void;
     DeviceCore: DeviceCoreConstructor;
+    gitReceive: (request: string) => Promise<boolean>;
     isSecretPath: (path: string) => boolean;
     toolIdentity: (path: string) => string | null;
 }
@@ -27,6 +28,9 @@ export const loadDeviceCore = (): DeviceCoreConstructor => loadAddon().DeviceCor
 
 /** The core's `toolIdentity`: what a tool file is now, for the npm install to check it is still that file. */
 export const loadToolIdentity = (): Addon["toolIdentity"] => loadAddon().toolIdentity;
+
+/** The core's `gitReceive`: puts a fetched pack and a remote-tracking ref into a repository, through no link (`fs/git_store.rs`). */
+export const loadGitReceive = (): Addon["gitReceive"] => loadAddon().gitReceive;
 
 /** The core's `isSecretPath`: whether a relative path holds a credential name on the shared list (`secret_names.rs`). */
 export const loadSecretPath = (): Addon["isSecretPath"] => loadAddon().isSecretPath;

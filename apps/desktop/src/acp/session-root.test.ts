@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 
 import type { AcpCommand } from "./commands";
-import { beginCommitInRoot, commitFolder, coveredFolders, coveredPaths, coveringFor } from "./session-root";
+import { beginCommitInRoot, commitFolder, coveredFolders, coveredPaths, coveringFor, fetchedFolders } from "./session-root";
 import type { AcpApprovals, AcpWorktree } from "./types";
 import { folderKey, worktreeKey, WorktreeLocks } from "./worktree-locks";
 
@@ -99,6 +99,13 @@ describe("the folder an agent may work in", () => {
         // A view with neither field (a server's) covers its approved folders only.
         expect(coveringFor({ agents: [agent], consents: [consent] }, "claude", path)).toBeUndefined();
         expect(coveringFor({ agents: [agent], consents: [consent] }, "claude", "/code/repo")).toBeDefined();
+    });
+
+    it("lists the folders whose worktrees start with a fetch: approved, worktrees on, and the fetch not turned off", () => {
+        expect(fetchedFolders(view())).toStrictEqual(["/code/repo"]);
+        expect(fetchedFolders(view({ startFromLocal: ["f1"] }))).toStrictEqual([]);
+        expect(fetchedFolders(view({ folderFeatures: { f1: { worktrees: false } } }))).toStrictEqual([]);
+        expect(fetchedFolders(view({ consents: [] }))).toStrictEqual([]);
     });
 
     it("lists the approved folders and the covered worktrees", () => {

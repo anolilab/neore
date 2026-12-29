@@ -360,11 +360,13 @@ describe(createWorktree, () => {
             git(fixture.folder, "checkout", "-q", "main");
             await rm(path.join(fixture.folder, ".git", "objects", blob.slice(0, 2), blob.slice(2)), { force: true });
 
-            const made = await created(fixture, { startBranches: START });
+            const develop = git(fixture.folder, "rev-parse", "develop").trim();
+            const made = await created(fixture, { baseFetch: { branch: "develop", commit: develop }, startBranches: START });
 
             expect(made.base).toBe(main);
             expect(made.branch).toBe(`neore/${ID}`);
             expect(git(made.path, "status", "--porcelain")).toBe("");
+            expect(made.startNote).toContain("not all of its files are on this computer");
         });
 
         it("goes on from the folder's own commit when a step of the look fails, and stops when the start was stopped", async () => {

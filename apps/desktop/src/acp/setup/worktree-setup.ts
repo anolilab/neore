@@ -77,7 +77,7 @@ export type SetupStart = { ended: Promise<string | undefined>; hold: boolean } |
 
 /** What a setup run is registered with while it goes (`CloneRuns`): a quit asks first, the worktree is in use, and an unpair stops it. */
 export interface SetupRuns {
-    begin: (id: string, folder: string) => AbortSignal;
+    begin: (id: string, folder?: string) => AbortSignal;
     cancel: (id: string) => void;
     end: (id: string) => void;
 }
@@ -143,7 +143,8 @@ interface Session {
 /** A run under way, by the id of the session whose start began it. */
 interface Run {
     ended: Promise<unknown>;
-    folder: string;
+    /** The approved folder whose script runs; absent for what comes before a checkout ({@link WorktreeSetup.before}). */
+    folder?: string;
     threadId: string;
 }
 
@@ -190,6 +191,28 @@ export class WorktreeSetup {
 
         if (session?.stoppedTurns?.has(turnId) === false) {
             delete session.stoppedTurns;
+        }
+    }
+
+    /** Runs what a start does ahead of its checkout. Whatever would end the start's script ends it: a Stop of the thread, a quit, an unpair. */
+    public async before<Result>(sessionId: string, work: (signal: AbortSignal) => Promise<Result>): Promise<Result> {
+        const id = runIdOf(sessionId);
+        const session = this.sessions.get(sessionId);
+        const signal = this.options.runs.begin(id);
+
+        if (session?.stoppedTurns !== undefined) {
+            this.options.runs.cancel(id);
+        }
+
+        const ended = work(signal);
+
+        this.running.set(sessionId, { ended, threadId: session?.threadId ?? sessionId });
+
+        try {
+            return await ended;
+        } finally {
+            this.running.delete(sessionId);
+            this.options.runs.end(id);
         }
     }
 
