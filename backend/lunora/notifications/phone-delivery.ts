@@ -8,10 +8,10 @@
  */
 import { v } from "lunorash/server";
 
+import type { Id } from "../_generated/dataModel";
 import { internal } from "../_generated/internal";
 import type { ActionCtx } from "../_generated/server";
 import { internalAction, internalMutation, internalQuery } from "../_generated/server";
-import { isSignInLive } from "../auth/lib/caller-session";
 import { parseHostPermissionKey } from "../acp/lib/host-permission-key";
 import { APPROVED_IN_THE_CHAT } from "../chat/lib/approved-in-the-chat";
 import type { ExpoMessage, ExpoOutcome } from "./expo-push";
@@ -83,9 +83,21 @@ export const listPushDevicesForUser = internalQuery
             sessionId: string;
             token: string;
         }[] = [];
+        const uniqueSessionIds = [...new Set(page.map((row) => row.sessionId))];
+        const { page: sessions } =
+            uniqueSessionIds.length === 0
+                ? { page: [] }
+                : await ctx.db.session.findMany({
+                      consistency: "primary",
+                      limit: uniqueSessionIds.length,
+                      where: { _id: { in: uniqueSessionIds as Id<"session">[] } },
+                  });
+        const sessionOf = new Map(sessions.map((session) => [session._id as string, session]));
 
         for (const row of page) {
-            if (await isSignInLive({ db: ctx.db, now }, { signIn: row.sessionId, userId: args.userId })) {
+            const session = sessionOf.get(row.sessionId);
+
+            if (session?.userId === args.userId && session.expiresAt > now) {
                 live.push({
                     id: row._id,
                     platform: row.platform,
@@ -112,11 +124,28 @@ export const recordPushDeliveries = internalMutation
     .input({ gone: v.array(v.object({ id: v.id("pushDevices"), sentAt: v.number(), sessionId: v.string(), userId: v.string() })) })
     .output(v.null())
     .mutation(async ({ args, ctx }) => {
+        const uniqueIds = [...new Set(args.gone.map(({ id }) => id))];
+        const { page: rows } =
+            uniqueIds.length === 0
+                ? { page: [] }
+                : await ctx.db.pushDevices.findMany({
+                      consistency: "primary",
+                      limit: uniqueIds.length,
+                      where: { _id: { in: uniqueIds } },
+                  });
+        const rowOf = new Map(rows.map((row) => [row._id, row]));
+        const deleted = new Set<Id<"pushDevices">>();
+
         for (const { id, sentAt, sessionId, userId } of args.gone) {
-            const row = await ctx.db.pushDevices.findFirst({ consistency: "primary", where: { _id: id } });
+            if (deleted.has(id)) {
+                continue;
+            }
+
+            const row = rowOf.get(id);
 
             // The same sign-in too: a registration in the same millisecond as the send carries a new session.
             if (row?.userId === userId && row.sessionId === sessionId && row.lastSeenAt <= sentAt) {
+                deleted.add(id);
                 await ctx.db.delete("pushDevices", id);
             }
         }

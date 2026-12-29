@@ -6,6 +6,7 @@
 import { lunoraTest } from "@lunora/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { measureDb, warmGlobalDb } from "../../test/db-cost";
 import { internal } from "../_generated/internal";
 import schema from "../schema";
 import { getExpoReceipts, sendExpoMessages } from "./expo-push";
@@ -201,6 +202,82 @@ describe("the phones a send goes to", () => {
         const { ended } = await listOf(USER);
 
         expect(ended).toHaveLength(0);
+    });
+
+    it("classifies 10 phones sharing two sessions in order with one session read", async () => {
+        const userSession = sessions[USER]!;
+        const otherSession = sessions[OTHER]!;
+        const liveTwo = await startSession(USER);
+        const expired = await startSession(USER, Date.now() - 1);
+        const revoked = await startSession(USER);
+
+        await harness.run(async (ctx: any) => await ctx.db.delete("session", revoked));
+
+        // Newest first: devices 0,1,2,4,5,8,9 share live sessions; 3 is expired, 6 is foreign and 7 was revoked.
+        const sessionIds = [userSession, liveTwo, userSession, expired, liveTwo, userSession, otherSession, revoked, userSession, liveTwo];
+
+        await harness.run(async (ctx: any) => {
+            for (const [index, sessionId] of sessionIds.entries()) {
+                await ctx.db.insert("pushDevices", {
+                    createdAt: 1,
+                    lastSeenAt: 1000 - index,
+                    platform: "ios",
+                    sessionId,
+                    token: `ExponentPushToken[phone-${String(index)}]`,
+                    userId: USER,
+                });
+            }
+        });
+
+        await warmGlobalDb(harness);
+
+        const { cost, result } = await measureDb(async () => await listOf(USER));
+
+        expect(result.live.map((device) => device.token)).toStrictEqual([0, 1, 2, 4, 5, 8, 9].map((index) => `ExponentPushToken[phone-${String(index)}]`));
+        expect(
+            result.ended.map(({ lastSeenAt, sessionId }) => {
+                return { lastSeenAt, sessionId };
+            }),
+        ).toStrictEqual([
+            { lastSeenAt: 997, sessionId: expired },
+            { lastSeenAt: 994, sessionId: otherSession },
+            { lastSeenAt: 993, sessionId: revoked },
+        ]);
+        expect(cost.global).toBe(2);
+        expect(cost.byTable).toEqual({ pushDevices: 1, session: 1 });
+    });
+
+    it("deletes only still-matching phones once per eligible id with one device read", async () => {
+        const userSession = sessions[USER]!;
+        const otherSession = sessions[OTHER]!;
+        const insertDevice = async (token: string, sessionId: string, userId: string, lastSeenAt: number) =>
+            (await harness.run(
+                async (ctx: any) => await ctx.db.insert("pushDevices", { createdAt: 1, lastSeenAt, platform: "ios", sessionId, token, userId }),
+            )) as string;
+
+        const matching = await insertDevice("ExponentPushToken[matching]", userSession, USER, 5);
+        const missing = await insertDevice("ExponentPushToken[missing]", userSession, USER, 5);
+        const reowned = await insertDevice("ExponentPushToken[reowned]", otherSession, OTHER, 5);
+        const reregistered = await insertDevice("ExponentPushToken[reregistered]", userSession, USER, 100);
+
+        await harness.run(async (ctx: any) => await ctx.db.delete("pushDevices", missing));
+
+        const gone = [
+            { id: matching, sentAt: 60, sessionId: userSession, userId: USER },
+            { id: missing, sentAt: 60, sessionId: userSession, userId: USER },
+            { id: reowned, sentAt: 60, sessionId: otherSession, userId: USER },
+            { id: reregistered, sentAt: 60, sessionId: userSession, userId: USER },
+            { id: matching, sentAt: 60, sessionId: userSession, userId: USER },
+        ];
+
+        await warmGlobalDb(harness);
+
+        const { cost } = await measureDb(async () => await call(recordPushDeliveries, null, { gone }));
+
+        expect(await devicesOf(USER)).toMatchObject([{ token: "ExponentPushToken[reregistered]" }]);
+        expect(await devicesOf(OTHER)).toMatchObject([{ token: "ExponentPushToken[reowned]" }]);
+        // One batched read plus the delete's read-before-write pair; the duplicate id is not deleted twice.
+        expect(cost.byTable).toEqual({ pushDevices: 3 });
     });
 });
 
