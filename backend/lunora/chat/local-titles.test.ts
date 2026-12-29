@@ -161,6 +161,31 @@ describe("saveLocalTitle", () => {
         expect(await markOf(sent)).toEqual(expect.any(Number));
     });
 
+    it("marks the chat when the owner's title instructions came from a sign-in not their own, though the owner's own sign-in sends the title", async () => {
+        const markOf = async (id: string) => ((await run(async (ctx) => await ctx.db.get("threads", id))) as { othersWordsAt?: number }).othersWordsAt;
+        const settingsId = await run(
+            async (ctx) => await ctx.db.insert("userSettings", { backgroundModel: MODEL, threadTitleInstructions: "Short titles.", userId: OWNER }),
+        );
+        const saveTitle = async () => {
+            const threadId = await seedChat();
+            const titleNeed = await need(threadId);
+
+            await save(threadId, { expectedTitleDigest: titleNeed?.expectedTitleDigest, title: "Baking" });
+
+            return await markOf(threadId);
+        };
+
+        // The owner's own instructions mark nothing.
+        expect(await saveTitle()).toBeUndefined();
+
+        await run(async (ctx) => await ctx.db.patch("userSettings", settingsId, { titleInstructionsByOthersAt: 1 }));
+        expect(await saveTitle()).toEqual(expect.any(Number));
+
+        // A stamp kept after the instructions were cleared: no instructions reach the local model, so the title marks nothing.
+        await run(async (ctx) => await ctx.db.patch("userSettings", settingsId, { threadTitleInstructions: "" }));
+        expect(await saveTitle()).toBeUndefined();
+    });
+
     it("keeps the model's title on one line, and a name the owner gave meanwhile over it", async () => {
         await choose(MODEL);
 

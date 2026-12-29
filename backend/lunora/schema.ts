@@ -6641,6 +6641,9 @@ export const schema = defineSchema({
         // How the user wants thread titles worded; appended to the title prompt (`chat/functions.ts#createTitleChat`). Blank or absent = none.
         threadTitleInstructions: v.optional(v.string().max(MAX_THREAD_TITLE_INSTRUCTIONS_LENGTH)),
         timezone: v.optional(v.string()),
+        // Set when a sign-in not the user's own (an admin acting as them, a browser extension's grant) changed `threadTitleInstructions`,
+        // and kept: a title written with them marks its chat (`agent/others-words.ts`). Server-written only.
+        titleInstructionsByOthersAt: v.optional(v.number()),
         userId: v.string(),
         // Default voice for spoken replies (`voice/speech.ts`); a skill's own voice wins. Absent = the model's default.
         voiceModeVoice: v.optional(v.string()),

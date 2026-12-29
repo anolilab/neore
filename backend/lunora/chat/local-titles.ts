@@ -104,6 +104,16 @@ export const getLocalTitleNeed = authQuery
         };
     });
 
+/** Whether the user's title instructions were written from a sign-in not their own, and are still set. */
+const titleInstructionsByOthers = async (ctx: Pick<MutationContext, "db">, userId: string): Promise<boolean> => {
+    const settings = await ctx.db
+        .query("userSettings")
+        .withIndex("by_userId", (q) => q.eq("userId", userId))
+        .unique();
+
+    return Boolean(settings?.threadTitleInstructions) && settings?.titleInstructionsByOthersAt !== undefined;
+};
+
 /** Writes `title` when the chat still has the title of `expectedTitleDigest`, and says whether it did. */
 const keepTitle = async (
     context: MutationContext,
@@ -134,8 +144,9 @@ export const saveLocalTitle = authMutation
         const thread = await requireOwnedThread(ctx, args.threadId, ctx.user.userId);
 
         // A title sent by a session that is not the owner's own (an admin acting as them, a browser extension's grant) is not the owner's words,
-        // and the tools that list titles hand it on: the chat is marked in the same write (`agent/others-words.ts`).
-        if (await callerSessionNotOwn(ctx)) {
+        // and the tools that list titles hand it on: the chat is marked in the same write (`agent/others-words.ts`). So is one the local model
+        // may have written by title instructions such a sign-in wrote (`titleInstructionsByOthersAt`), which `getLocalTitleNeed` hands out.
+        if ((await titleInstructionsByOthers(ctx, ctx.user.userId)) || (await callerSessionNotOwn(ctx))) {
             await markOthersWords(ctx, args.threadId, ctx.now);
         }
 

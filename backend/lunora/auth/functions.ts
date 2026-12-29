@@ -354,6 +354,18 @@ const settingsUpsert = async (tableName: SettingsTable, { args: inputArguments, 
         toStore.personalizationByImpersonator = true;
     }
 
+    // Title instructions reach no run, only the titles the tools that list chats hand on: their own mark, which the personalization review
+    // ("Keep as mine") never shows and so never clears.
+    if (
+        tableName === "userSettings" &&
+        Object.hasOwn(toStore, "threadTitleInstructions") &&
+        (toStore.threadTitleInstructions ?? "") !== ((settings as { threadTitleInstructions?: string } | null)?.threadTitleInstructions ?? "") &&
+        (settings as { titleInstructionsByOthersAt?: number } | null)?.titleInstructionsByOthersAt === undefined &&
+        (await callerSessionNotOwn(context))
+    ) {
+        toStore.titleInstructionsByOthersAt = context.now;
+    }
+
     if (settings) {
         await context.db.patch(tableName, settings._id, withoutUndefined(toStore));
     } else {
@@ -1369,6 +1381,8 @@ export const getUserPreferencesQuery = internalQuery
             threadSummariesEnabled: v.boolean(),
             threadTitleInstructions: v.optional(v.string()),
             timezone: v.optional(v.string()),
+            /** `threadTitleInstructions` were written from a sign-in not the user's own (`titleInstructionsByOthersAt`). */
+            titleInstructionsByOthers: v.boolean(),
         }),
     )
     .query(async ({ args: { organizationId, policyUserId, threadId, userId }, ctx: context }) => {
@@ -1404,6 +1418,7 @@ export const getUserPreferencesQuery = internalQuery
                 threadSummariesEnabled: managed.threadSummariesEnabled,
                 threadTitleInstructions: userSettings?.threadTitleInstructions ?? undefined,
                 timezone: userSettings?.timezone ?? undefined,
+                titleInstructionsByOthers: userSettings?.titleInstructionsByOthersAt !== undefined,
             };
         } catch {
             return {
@@ -1428,6 +1443,7 @@ export const getUserPreferencesQuery = internalQuery
                 threadSummariesEnabled: false,
                 threadTitleInstructions: undefined,
                 timezone: undefined,
+                titleInstructionsByOthers: false,
             };
         }
     });

@@ -1968,6 +1968,12 @@ const writeGeneratedTitle = async (
         location = userPreferences.location;
         timezone = userPreferences.timezone;
         titleInstructions = userPreferences.threadTitleInstructions;
+
+        // Title instructions a sign-in not the owner's own wrote reach the title, which the tools that list chats hand on: the chat is
+        // marked before the model reads them (`agent/others-words.ts`), and a failed mark fails the title.
+        if (titleInstructions && userPreferences.titleInstructionsByOthers) {
+            await context.runMutation(internal.agent.others_words_mark.markOthersWordsOfRun, { threadId: arguments_.threadId, userId });
+        }
     } else {
         language = threadLanguage;
     }
