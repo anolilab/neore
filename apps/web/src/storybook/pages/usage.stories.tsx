@@ -1,10 +1,11 @@
 import { api } from "@neore/backend/api";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, userEvent, waitFor } from "storybook/test";
+import { expect, userEvent, within } from "storybook/test";
 
 import { Route as ShortcutRoute } from "@/routes/_shortcut";
 import { Route as UsageRoute } from "@/routes/_shortcut/usage";
 import { usageFixtures } from "@/storybook/fixtures/account";
+import { AGENT_QUOTAS, withAgentQuotas } from "@/storybook/fixtures/agent-quotas";
 import { chatFixtures } from "@/storybook/fixtures/chat";
 import { gatewayModelsHandler } from "@/storybook/fixtures/models";
 import { shellFixtures } from "@/storybook/fixtures/shell";
@@ -24,7 +25,7 @@ const handlers = (...own: ReturnType<typeof userFixtures>) => {
 
 /**
  * The usage page at `/usage`: the real shortcut layout (the left rail with the usage box) around cost and tokens per day, maker
- * and model. The page draws its charts on canvases, so a screen reader reads the table beside each.
+ * and model. A screen reader reads the table that follows the chart, and the numbers of a picked column.
  */
 const meta = {
     args: {
@@ -43,14 +44,22 @@ export default meta;
 
 type Story = StoryObj<typeof meta>;
 
-/** Thirty days of cost: the total, the makers with their share, the dotted split per day, the models, then skills and projects. */
+/** Thirty days of cost: the total, the makers with their share, a column per day, the models, then skills and projects. */
 export const Cost: Story = {
     play: async ({ canvas }) => {
-        await expect(await canvas.findByRole("slider", { name: "Day" }, PAGE_WAIT)).toBeVisible();
+        const chart = await canvas.findByRole("img", { name: "Cost per day" }, PAGE_WAIT);
+
+        await expect(chart).toBeVisible();
         await expect(canvas.getByRole("heading", { name: "Usage", level: 1 })).toBeVisible();
         await expect(canvas.getAllByText("Anthropic")[0]).toBeVisible();
         await expect(canvas.getByRole("table")).toBeInTheDocument();
-        await expect(canvas.getByRole("link", { name: "Budget alerts" })).toHaveAttribute("href", "/dashboard/settings/usage");
+
+        // The columns have to be there to see: a wrong scale leaves an empty chart that every other check passes.
+        const columns = [...chart.querySelectorAll<SVGGraphicsElement>('[data-ts-key^="makers:"]')].map((column) => column.getBoundingClientRect());
+
+        await expect(columns.length).toBeGreaterThan(20);
+        await expect(Math.min(...columns.map((column) => column.width))).toBeGreaterThan(2);
+        await expect(Math.max(...columns.map((column) => column.height))).toBeGreaterThan(60);
     },
 };
 
@@ -62,32 +71,56 @@ export const Tokens: Story = {
     },
 };
 
-/** A pointer or the arrow keys pick a day, and the tooltip reads like the table. */
+/** The other columns step back from a picked one, and the numbers turn to that day. */
 export const PickADay: Story = {
     play: async ({ canvas }) => {
-        const slider = await canvas.findByRole("slider", { name: "Day" }, PAGE_WAIT);
+        const chart = await canvas.findByRole("img", { name: "Cost per day" }, PAGE_WAIT);
 
-        slider.focus();
-        // Focus picks the last day first; the arrow steps back from there.
-        await waitFor(() => expect(slider.getAttribute("aria-valuenow")).toBe(slider.getAttribute("aria-valuemax")));
-
-        const last = Number(slider.getAttribute("aria-valuemax"));
-
-        await userEvent.keyboard("{ArrowLeft}");
-        await expect(slider).toHaveAttribute("aria-valuenow", String(last - 1));
-        await expect(slider.getAttribute("aria-valuetext")).toMatch(/^[A-Z][a-z]{2} \d+, 2026: \$/);
+        chart.focus();
+        await userEvent.keyboard("{End}{ArrowLeft}");
+        await expect(await canvas.findByText(/^Nov 4, 2026: \$\d/)).toHaveRole("status");
+        await expect(canvas.getByText("Nov 4, 2026", { selector: "p" })).toBeVisible();
     },
 };
 
-/** Ninety days, a different period; the makers keep their colours. */
+/** Ninety days, a different period: a column is a week. */
 export const NinetyDays: Story = {
     play: async ({ canvas }) => {
         await userEvent.click(await canvas.findByRole("button", { name: "90 days" }, PAGE_WAIT));
-        await waitFor(async () => {
-            const slider = await canvas.findByRole("slider", { name: "Day" });
+        await expect(await canvas.findByRole("img", { name: "Cost per week" }, PAGE_WAIT)).toBeVisible();
+    },
+};
 
-            await expect(Number(slider.getAttribute("aria-valuemax"))).toBeGreaterThan(80);
-        }, PAGE_WAIT);
+/** What is left of every limit, in the desktop app, where the coding agents' own plans are known. It has no period. */
+export const Limits: Story = {
+    beforeEach: withAgentQuotas(async () => AGENT_QUOTAS),
+    play: async ({ canvas }) => {
+        await userEvent.click(await canvas.findByRole("tab", { name: "Limits" }, PAGE_WAIT));
+
+        const claude = within(await canvas.findByRole("region", { name: "Claude Code" }, PAGE_WAIT));
+
+        await expect(claude.getByRole("meter", { name: "Plan usage · 5-hour limit" })).toHaveAttribute("aria-valuetext", "14% left");
+        await expect(claude.getByText("Used faster than time passes", { exact: false })).toBeVisible();
+
+        // The mark stands where 40% of the five hours are still to come.
+        const bar = claude.getByRole("meter", { name: "Plan usage · 5-hour limit" });
+        const mark = bar.parentElement?.querySelector('[data-slot="pace-mark"]')?.getBoundingClientRect();
+        const { left, width } = bar.getBoundingClientRect();
+        const fromStart = document.dir === "rtl" ? left + width - (mark?.right ?? 0) : (mark?.left ?? 0) - left;
+
+        await expect(fromStart / width).toBeCloseTo(0.4, 1);
+        await expect(within(canvas.getByRole("region", { name: "Codex on Build server" })).getByText("Limit reached")).toBeVisible();
+        await expect(await canvas.findByRole("region", { name: "Daily limits" }, PAGE_WAIT)).toBeVisible();
+        await expect(canvas.queryByRole("button", { name: "30 days" })).toBeNull();
+    },
+};
+
+/** The same in a browser, which knows no agent's plan and says where to find it. */
+export const LimitsInTheBrowser: Story = {
+    play: async ({ canvas }) => {
+        await userEvent.click(await canvas.findByRole("tab", { name: "Limits" }, PAGE_WAIT));
+        await expect(await canvas.findByRole("region", { name: "Daily limits" }, PAGE_WAIT)).toBeVisible();
+        await expect(canvas.getByText(/^In the desktop app/)).toBeVisible();
     },
 };
 

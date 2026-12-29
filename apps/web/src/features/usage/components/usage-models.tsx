@@ -5,16 +5,8 @@ import { Meter } from "@neore/ui/components/meter";
 import type { FC } from "react";
 
 import { formatPercent, formatValue } from "../lib/format";
+import { MAKER_FILL } from "../lib/maker-fill";
 import type { ModelSummary, UsageMetric, UsageSeries } from "../lib/usage-series";
-
-/** Tailwind needs the class names written out, so each chart colour has its own line. */
-const FILL: Record<string, string> = {
-    "--chart-1": "bg-chart-1",
-    "--chart-2": "bg-chart-2",
-    "--chart-3": "bg-chart-3",
-    "--chart-4": "bg-chart-4",
-    "--muted-foreground": "bg-muted-foreground",
-};
 
 /** Rows shown by name; the models past them are added up in one row, so the rows still sum to the total. */
 const NAMED_MODELS = 10;
@@ -60,7 +52,7 @@ const UsageModels: FC<UsageModelsProps> = ({ metric, series }) => {
                             <Meter
                                 aria-label={t`${model.name}: share of the total`}
                                 className="max-w-[70%] min-w-0 flex-1"
-                                indicatorClassName={FILL[model.token] ?? "bg-muted-foreground"}
+                                indicatorClassName={MAKER_FILL[model.token] ?? "bg-muted-foreground"}
                                 value={Math.round(model.share * 100)}
                             />
                             <span className="text-muted-foreground w-9 shrink-0 text-xs tabular-nums">{formatPercent(model.share, locale)}</span>

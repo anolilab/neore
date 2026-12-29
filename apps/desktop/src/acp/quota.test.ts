@@ -34,11 +34,25 @@ describe("quotaPoolsOf", () => {
             {
                 label: "Plan usage",
                 meters: [
-                    { label: "5-hour limit", resetsAt: Date.parse("2026-12-24T15:00:00Z"), status: "ok", usedPercent: 41.5 },
+                    { label: "5-hour limit", resetsAt: Date.parse("2026-12-24T15:00:00Z"), status: "ok", usedPercent: 41.5, windowMs: 5 * 60 * 60 * 1000 },
                     { label: "Weekly limit", usedPercent: 25 },
                 ],
             },
         ]);
+    });
+
+    it.each([
+        ["P7D", 7 * 24 * 60 * 60 * 1000],
+        ["PT5H", 5 * 60 * 60 * 1000],
+        ["PT90M", 90 * 60 * 1000],
+        ["P1M", undefined],
+        ["PT0H", undefined],
+        ["5 hours", undefined],
+        [300, undefined],
+    ])("reads the window length %s", (window, windowMs) => {
+        const pools = quotaPoolsOf({ pools: [{ meters: [{ usedPercent: 10, window }] }] }, keep);
+
+        expect(pools?.[0]?.meters[0]?.windowMs).toBe(windowMs);
     });
 
     it("drops what it cannot use, and masks a configured secret", () => {

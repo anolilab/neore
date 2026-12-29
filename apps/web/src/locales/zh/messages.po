@@ -589,7 +589,7 @@ msgid "{0, plural, one {Comparing # model} other {Comparing # models}}"
 msgstr "{0, plural, other {正在对比 # 个模型}}"
 
 #. placeholder {0}: series.requests
-#: src/features/usage/components/usage-summary.tsx
+#: src/features/usage/components/usage-chart.tsx
 msgid "{0, plural, one {in # request} other {in # requests}}"
 msgstr "{0, plural, other {共#次请求}}"
 
@@ -621,7 +621,7 @@ msgid "{0, plural, one {Show # more video} other {Show # more videos}}"
 msgstr "{0, plural, other {再显示 # 个视频}}"
 
 #. placeholder {0}: series.requests
-#: src/features/usage/components/usage-summary.tsx
+#: src/features/usage/components/usage-chart.tsx
 msgid "{0, plural, one {tokens in # request} other {tokens in # requests}}"
 msgstr "{0, plural, other {共#次请求中的令牌}}"
 
@@ -902,8 +902,9 @@ msgstr "已完成 {0}/{1} 个任务"
 #. placeholder {0}: formatNumber(balance.usedCredits, locale)
 #. placeholder {1}: formatNumber(balance.effectiveCredits, locale)
 #: src/features/settings/components/chat/usage-limits.tsx
-msgid "{0} of {1} used"
-msgstr "已使用 {0} / {1}"
+#: src/features/usage/components/usage-limits-tab.tsx
+#~ msgid "{0} of {1} used"
+#~ msgstr "已使用 {0} / {1}"
 
 #. placeholder {0}: parallelSelectedIds.size
 #: src/components/model-picker/model-picker.tsx
@@ -940,7 +941,7 @@ msgstr "已选择 {0} / {total}"
 #. placeholder {1}: entry.device.name
 #. placeholder {1}: quota.place
 #: src/features/chat/fan-out/fan-out-dialog.tsx
-#: src/features/settings/components/chat/usage-limits.tsx
+#: src/features/settings/hooks/use-usage-limits.ts
 msgid "{0} on {1}"
 msgstr "{1} 上的 {0}"
 
@@ -995,7 +996,10 @@ msgid "{0} times"
 msgstr "{0} 次"
 
 #. placeholder {0}: formatDay(firstDay(rows) ?? today, locale)
+#. placeholder {0}: formatDay(picked.start, locale)
+#. placeholder {1}: formatDay(picked.end, locale)
 #. placeholder {1}: formatDay(today, locale)
+#: src/features/usage/components/usage-chart.tsx
 #: src/features/usage/components/usage-page.tsx
 msgid "{0} to {1}"
 msgstr "{0}至{1}"
@@ -1380,10 +1384,6 @@ msgstr "{count, plural, other {另有 # 个项目保留：无法显示其名称�
 #: src/features/chat/thread/composer-references-button.tsx
 msgid "{count, plural, one {# of {maxReferenceImages} reference attached} other {# of {maxReferenceImages} references attached}}"
 msgstr "{count, plural, other {已附加 #/{maxReferenceImages} 张参考图}}"
-
-#: src/features/usage/components/usage-summary.tsx
-msgid "{count, plural, one {# request} other {# requests}}"
-msgstr "{count, plural, other {#次请求}}"
 
 #: src/features/chat/move/move-copy.ts
 msgid "{count, plural, one {# running command will stop.} other {# running commands will stop.}}"
@@ -2229,6 +2229,10 @@ msgstr "{overflowCount, plural, other {另外 # 位用户}}"
 msgid "{pages, plural, one {# page} other {# pages}}"
 msgstr "{pages, plural, other {# 页}}"
 
+#: src/features/usage/components/usage-limits-tab.tsx
+msgid "{percent} left"
+msgstr "剩余 {percent}"
+
 #: src/features/settings/components/chat/usage-limits.tsx
 msgid "{percent} used"
 msgstr "已使用 {percent}"
@@ -2594,7 +2598,7 @@ msgstr "{unresolved, plural, other {目前有 # 条未解决的评论}}"
 msgid "{unresolved, plural, one {# comment is unresolved} other {# comments are unresolved}}"
 msgstr "{unresolved, plural, other {# 条未解决的评论}}"
 
-#: src/features/settings/components/chat/usage-limits.tsx
+#: src/features/settings/hooks/use-usage-limits.ts
 msgid "{used} of {total} used"
 msgstr "已使用 {used} / {total}"
 
@@ -3129,6 +3133,7 @@ msgid "A coding agent on your computer gets them too, if you let Neore share the
 msgstr "如果你允许 Neore 在你的电脑上共享它们，那里的编程智能体也会收到。"
 
 #: src/features/settings/components/chat/usage-limits.tsx
+#: src/features/usage/components/usage-limits-tab.tsx
 msgid "A coding agent that reports its plan, such as Claude Code or Codex, shows here after its next reply."
 msgstr "会报告其套餐的编程智能体(例如 Claude Code 或 Codex)将在下一次回复后显示在此处。"
 
@@ -5483,7 +5488,7 @@ msgstr "允许列表"
 msgid "Alloy (Neutral)"
 msgstr "Alloy（中性）"
 
-#: src/features/settings/components/chat/usage-limits.tsx
+#: src/features/settings/hooks/use-usage-limits.ts
 msgid "Almost reached"
 msgstr "即将达到"
 
@@ -5565,7 +5570,6 @@ msgid "amoled"
 msgstr "amoled"
 
 #: src/features/canvas/canvas-panel.tsx
-#: src/features/usage/components/usage-chart.tsx
 msgid "Amount"
 msgstr "金额"
 
@@ -6632,7 +6636,7 @@ msgstr "作为所有者，你可以在任意位置进入一小时，例如用来
 msgid "As long as it is used"
 msgstr "只要持续使用就一直有效"
 
-#: src/features/settings/components/chat/usage-limits.tsx
+#: src/features/settings/hooks/use-usage-limits.ts
 msgid "As the agent said on {at}"
 msgstr "智能体于 {at} 报告"
 
@@ -6947,7 +6951,7 @@ msgstr "奥克兰"
 #: src/components/model-picker/model-picker.tsx
 #: src/features/chat/sidebar/usage-card.tsx
 #: src/features/chat/thread/composer.tsx
-#: src/features/settings/components/chat/usage-limits.tsx
+#: src/features/settings/hooks/use-usage-limits.ts
 #: src/features/workflow/components/canvas/workflow-bottom-toolbar.tsx
 #: src/features/workflow/components/gallery/gallery-card.tsx
 #: src/features/workflow/components/gallery/publish-dialog.tsx
@@ -12133,8 +12137,16 @@ msgid "Cost cap (USD)"
 msgstr "费用上限（美元）"
 
 #: src/features/usage/components/usage-chart.tsx
+msgid "Cost per day"
+msgstr "每日费用"
+
+#: src/features/usage/components/usage-chart.tsx
 msgid "Cost per day by maker, {count, plural, one {# day} other {# days}}"
 msgstr "按提供商统计的每日费用，{count, plural, other {#天}}"
+
+#: src/features/usage/components/usage-chart.tsx
+msgid "Cost per week"
+msgstr "每周费用"
 
 #. placeholder {0}: formatReportedCost(usage.cost, i18n.locale)
 #: src/features/chat/host/host-composer.tsx
@@ -12615,6 +12627,12 @@ msgid "Could not load your computers."
 msgstr "无法加载你的电脑。"
 
 #: src/features/settings/components/chat/usage-limits.tsx
+#: src/features/usage/components/usage-limits-tab.tsx
+msgid "Could not load your credits."
+msgstr "无法加载你的积分。"
+
+#: src/features/settings/components/chat/usage-limits.tsx
+#: src/features/usage/components/usage-limits-tab.tsx
 msgid "Could not load your limits."
 msgstr "无法加载你的限额。"
 
@@ -12744,6 +12762,7 @@ msgid "Could not read the import's progress."
 msgstr "无法读取导入进度。"
 
 #: src/features/settings/components/chat/usage-limits.tsx
+#: src/features/usage/components/usage-limits-tab.tsx
 msgid "Could not read the limits of your coding agents."
 msgstr "无法读取编程智能体的限额。"
 
@@ -13468,12 +13487,12 @@ msgstr "希望用单个前沿品质模型同时生成和编辑图像的创作者
 
 #: src/features/chat/thread/message-cost-badge.tsx
 #: src/features/chat/thread/widgets/limits-widget.tsx
-#: src/features/settings/components/chat/usage-limits.tsx
+#: src/features/settings/hooks/use-usage-limits.ts
 msgid "Credits"
 msgstr "积分"
 
 #. placeholder {0}: organization.name
-#: src/features/settings/components/chat/usage-limits.tsx
+#: src/features/settings/hooks/use-usage-limits.ts
 msgid "Credits from {0}"
 msgstr "来自 {0} 的额度"
 
@@ -13758,11 +13777,11 @@ msgstr "每日费用趋势"
 msgid "Daily inbox summary"
 msgstr "每日收件箱摘要"
 
-#: src/features/settings/components/chat/usage-limits.tsx
+#: src/features/settings/hooks/use-usage-limits.ts
 msgid "Daily limits"
 msgstr "每日限额"
 
-#: src/features/settings/components/chat/usage-limits.tsx
+#: src/features/settings/hooks/use-usage-limits.ts
 msgid "Daily limits reset once a day, at midnight UTC."
 msgstr "每日限额每天在 UTC 午夜重置一次。"
 
@@ -21973,10 +21992,6 @@ msgstr "{0} 与其他{1}模型相比如何？"
 #~ msgid "How does smart routing work?"
 #~ msgstr "智能路由如何工作？"
 
-#: src/features/usage/components/usage-chart.tsx
-msgid "How each day splits between makers"
-msgstr "每天在各提供商之间的分布"
-
 #: src/features/marketing/coding-agents/coding-agents-page.tsx
 #: src/features/marketing/search-pages/compare-page.tsx
 #: src/features/marketing/use-cases/use-case-page.tsx
@@ -22379,7 +22394,7 @@ msgstr "图片"
 #: src/features/marketing/landing-chat/make-bands.tsx
 #: src/features/marketing/landing-chat/site-links.ts
 #: src/features/marketing/search-pages/pricing-page.tsx
-#: src/features/settings/components/chat/usage-limits.tsx
+#: src/features/settings/hooks/use-usage-limits.ts
 #: src/features/workflow/components/nodes/node-expand-modal.tsx
 msgid "Images"
 msgstr "图像"
@@ -22807,6 +22822,10 @@ msgstr "在浏览器中"
 #: src/features/marketing/landing-chat/make-bands.tsx
 msgid "In the cloud"
 msgstr "在云端"
+
+#: src/features/usage/components/usage-limits-tab.tsx
+msgid "In the desktop app, the plans of your coding agents show here too."
+msgstr "在桌面应用中，这里还会显示你的编程智能体的套餐。"
 
 #. placeholder {0}: limits.skills
 #. placeholder {1}: triggers.size
@@ -24912,7 +24931,7 @@ msgstr "限制文件"
 msgid "Limit height of long code blocks"
 msgstr "限制长代码块的高度"
 
-#: src/features/settings/components/chat/usage-limits.tsx
+#: src/features/settings/hooks/use-usage-limits.ts
 msgid "Limit reached"
 msgstr "已达限额"
 
@@ -24932,6 +24951,7 @@ msgstr "限制工具"
 #: src/features/settings/components/chat/usage-limits.tsx
 #: src/features/tasks/components/task-changed-note.tsx
 #: src/features/tasks/components/task-scope-fields.tsx
+#: src/features/usage/components/usage-page.tsx
 msgid "Limits"
 msgstr "限制"
 
@@ -25291,6 +25311,8 @@ msgstr "已加载 {0}/{1, plural, other {# 个文件}}…"
 #: src/features/develop/components/issues-page.tsx
 #: src/features/develop/components/pull-request-view.tsx
 #: src/features/develop/components/watched-repositories.tsx
+#: src/features/usage/components/usage-limits-tab.tsx
+#: src/features/usage/components/usage-page.tsx
 msgid "Loading"
 msgstr "加载中"
 
@@ -32372,7 +32394,7 @@ msgstr "原始系统提示词"
 #: src/features/admin/components/feedback-admin-page.tsx
 #: src/features/feedback/components/send-feedback-dialog.tsx
 #: src/features/settings/components/chat/models-settings.tsx
-#: src/features/usage/components/usage-page.tsx
+#: src/features/usage/components/usage-chart.tsx
 msgid "Other"
 msgstr "其他"
 
@@ -33517,7 +33539,7 @@ msgstr "规划我的一周"
 msgid "Plan two days in Lisbon"
 msgstr "规划里斯本两日游"
 
-#: src/features/settings/components/chat/usage-limits.tsx
+#: src/features/settings/hooks/use-usage-limits.ts
 msgid "Plan usage"
 msgstr "套餐用量"
 
@@ -36833,7 +36855,7 @@ msgid "Reset zoom (100%)"
 msgstr "重置缩放（100%）"
 
 #: src/features/chat/thread/widgets/limits-widget.tsx
-#: src/features/settings/components/chat/usage-limits.tsx
+#: src/features/settings/hooks/use-usage-limits.ts
 msgid "Resets {at}"
 msgstr "重置时间:{at}"
 
@@ -39729,7 +39751,6 @@ msgid "share"
 msgstr "共享"
 
 #: src/features/pages/components/page-view.tsx
-#: src/features/usage/components/usage-chart.tsx
 msgid "Share"
 msgstr "分享"
 
@@ -40141,10 +40162,6 @@ msgstr "显示提示词"
 #: src/features/settings/components/chat/mcp/own-client-dialog.tsx
 msgid "Show the secret"
 msgstr "显示密钥"
-
-#: src/features/usage/components/usage-chart.tsx
-msgid "Show the split as"
-msgstr "拆分显示为"
 
 #: src/features/tasks/components/goal-list.tsx
 msgid "Show this goal's tasks"
@@ -43876,7 +43893,7 @@ msgstr "文本生成模型"
 #~ msgstr "支持流式输出的文本生成"
 
 #: src/features/chat/thread/widgets/limits-widget.tsx
-#: src/features/settings/components/chat/usage-limits.tsx
+#: src/features/settings/hooks/use-usage-limits.ts
 msgid "Text messages"
 msgstr "文本消息"
 
@@ -45534,6 +45551,10 @@ msgstr "上限已重置"
 #: src/features/chat/thread/rate-limit-pause-notice.tsx
 msgid "The limit has reset. Waiting for you to resume"
 msgstr "上限已重置。等待你继续"
+
+#: src/features/usage/components/usage-limits-tab.tsx
+msgid "The line on a bar is where even use would be by now."
+msgstr "条形上的竖线表示均匀使用时此刻应处的位置。"
 
 #: src/features/chat/guest-links/guest-link-panel.tsx
 msgid "The link could not be copied. Select it and copy it yourself."
@@ -48851,8 +48872,16 @@ msgid "Tokens"
 msgstr "Token"
 
 #: src/features/usage/components/usage-chart.tsx
+msgid "Tokens per day"
+msgstr "每日 Token"
+
+#: src/features/usage/components/usage-chart.tsx
 msgid "Tokens per day by maker, {count, plural, one {# day} other {# days}}"
 msgstr "按提供商统计的每日令牌，{count, plural, other {#天}}"
+
+#: src/features/usage/components/usage-chart.tsx
+msgid "Tokens per week"
+msgstr "每周 Token"
 
 #: src/features/settings/components/chat/custom-providers-settings.tsx
 msgid "Tokens used on your own endpoint are not charged as credits. Daily message limits still apply."
@@ -50809,8 +50838,8 @@ msgid "Use the latest text"
 msgstr "使用最新文本"
 
 #: src/features/usage/components/usage-chart.tsx
-msgid "Use the left and right arrow keys to move between days."
-msgstr "用左右方向键在各天之间移动。"
+msgid "Use the left and right arrow keys to move through the columns."
+msgstr "用左右方向键在各柱之间移动。"
 
 #: src/features/auth/components/team/team-settings-dialog.tsx
 msgid "Use the organization's allowed models"
@@ -50861,6 +50890,14 @@ msgstr "使用了 {0}"
 msgid "Used {toolName}"
 msgstr "使用了 {toolName}"
 
+#: src/features/usage/components/usage-limits-tab.tsx
+msgid "Used as fast as time passes"
+msgstr "用量与时间同步"
+
+#: src/features/usage/components/usage-limits-tab.tsx
+msgid "Used faster than time passes"
+msgstr "用得比时间过得快"
+
 #: src/features/appearance/components/appearance-controls.tsx
 msgid "Used for buttons, highlights and focus rings. Every option keeps text readable in light and dark mode."
 msgstr "用于按钮、高亮和焦点环。每个选项在浅色和深色模式下都能保持文字清晰可读。"
@@ -50872,6 +50909,10 @@ msgstr "用于助手处理的日期和时间，以及跟随你时区的计划。
 #: src/features/chat/thread/composer-mcp-selector.tsx
 msgid "Used in this chat"
 msgstr "在此聊天中使用"
+
+#: src/features/usage/components/usage-limits-tab.tsx
+msgid "Used slower than time passes"
+msgstr "用得比时间过得慢"
 
 #: src/features/chat/thread/widgets/limits-widget.tsx
 msgid "Used up"
@@ -51421,7 +51462,7 @@ msgstr "视频理解"
 
 #: src/features/chat/thread/thread-welcome-suggestions.tsx
 #: src/features/chat/thread/widgets/limits-widget.tsx
-#: src/features/settings/components/chat/usage-limits.tsx
+#: src/features/settings/hooks/use-usage-limits.ts
 msgid "Videos"
 msgstr "视频"
 
@@ -52271,6 +52312,7 @@ msgid "What is it about?"
 msgstr "这是关于什么的？"
 
 #: src/features/settings/components/chat/usage-limits.tsx
+#: src/features/usage/components/usage-page.tsx
 msgid "What is left of your limits, and when each one resets"
 msgstr "限额剩余情况以及各自的重置时间"
 
@@ -52831,7 +52873,7 @@ msgstr "要撤回这条建议吗？"
 msgid "Withdrawn"
 msgstr "已撤回"
 
-#: src/features/settings/components/chat/usage-limits.tsx
+#: src/features/settings/hooks/use-usage-limits.ts
 msgid "Within the limit"
 msgstr "未超限额"
 
@@ -53786,6 +53828,7 @@ msgid "Your account and all associated data are being deleted. This cannot be ca
 msgstr "你的账号及所有相关数据正在被删除，此操作无法取消。"
 
 #: src/features/settings/components/chat/usage-limits.tsx
+#: src/features/usage/components/usage-limits-tab.tsx
 msgid "Your account has no daily limits."
 msgstr "你的账户没有每日限额。"
 

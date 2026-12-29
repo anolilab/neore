@@ -489,11 +489,6 @@ msgstr "{0, plural, one {# reply after the review changed files. Its diff is sho
 msgid "{0, plural, one {# reply} other {# replies}}"
 msgstr "{0, plural, one {# reply} other {# replies}}"
 
-#. placeholder {0}: maker.requests
-#: src/features/usage/components/usage-summary.tsx
-#~ msgid "{0, plural, one {# request} other {# requests}}"
-#~ msgstr "{0, plural, one {# request} other {# requests}}"
-
 #. placeholder {0}: rollup.failing
 #: src/features/develop/lib/use-checks-summary.ts
 msgid "{0, plural, one {# required check is failing} other {# required checks are failing}}"
@@ -593,7 +588,7 @@ msgid "{0, plural, one {Comparing # model} other {Comparing # models}}"
 msgstr "{0, plural, one {Comparing # model} other {Comparing # models}}"
 
 #. placeholder {0}: series.requests
-#: src/features/usage/components/usage-summary.tsx
+#: src/features/usage/components/usage-chart.tsx
 msgid "{0, plural, one {in # request} other {in # requests}}"
 msgstr "{0, plural, one {in # request} other {in # requests}}"
 
@@ -625,7 +620,7 @@ msgid "{0, plural, one {Show # more video} other {Show # more videos}}"
 msgstr "{0, plural, one {Show # more video} other {Show # more videos}}"
 
 #. placeholder {0}: series.requests
-#: src/features/usage/components/usage-summary.tsx
+#: src/features/usage/components/usage-chart.tsx
 msgid "{0, plural, one {tokens in # request} other {tokens in # requests}}"
 msgstr "{0, plural, one {tokens in # request} other {tokens in # requests}}"
 
@@ -906,8 +901,9 @@ msgstr "{0} of {1} tasks done"
 #. placeholder {0}: formatNumber(balance.usedCredits, locale)
 #. placeholder {1}: formatNumber(balance.effectiveCredits, locale)
 #: src/features/settings/components/chat/usage-limits.tsx
-msgid "{0} of {1} used"
-msgstr "{0} of {1} used"
+#: src/features/usage/components/usage-limits-tab.tsx
+#~ msgid "{0} of {1} used"
+#~ msgstr "{0} of {1} used"
 
 #. placeholder {0}: parallelSelectedIds.size
 #: src/components/model-picker/model-picker.tsx
@@ -944,7 +940,7 @@ msgstr "{0} of {total} selected"
 #. placeholder {1}: entry.device.name
 #. placeholder {1}: quota.place
 #: src/features/chat/fan-out/fan-out-dialog.tsx
-#: src/features/settings/components/chat/usage-limits.tsx
+#: src/features/settings/hooks/use-usage-limits.ts
 msgid "{0} on {1}"
 msgstr "{0} on {1}"
 
@@ -999,7 +995,10 @@ msgid "{0} times"
 msgstr "{0} times"
 
 #. placeholder {0}: formatDay(firstDay(rows) ?? today, locale)
+#. placeholder {0}: formatDay(picked.start, locale)
+#. placeholder {1}: formatDay(picked.end, locale)
 #. placeholder {1}: formatDay(today, locale)
+#: src/features/usage/components/usage-chart.tsx
 #: src/features/usage/components/usage-page.tsx
 msgid "{0} to {1}"
 msgstr "{0} to {1}"
@@ -1384,10 +1383,6 @@ msgstr "{count, plural, one {# more item stays: its name cannot be shown.} other
 #: src/features/chat/thread/composer-references-button.tsx
 msgid "{count, plural, one {# of {maxReferenceImages} reference attached} other {# of {maxReferenceImages} references attached}}"
 msgstr "{count, plural, one {# of {maxReferenceImages} reference attached} other {# of {maxReferenceImages} references attached}}"
-
-#: src/features/usage/components/usage-summary.tsx
-msgid "{count, plural, one {# request} other {# requests}}"
-msgstr "{count, plural, one {# request} other {# requests}}"
 
 #: src/features/chat/move/move-copy.ts
 msgid "{count, plural, one {# running command will stop.} other {# running commands will stop.}}"
@@ -2233,6 +2228,10 @@ msgstr "{overflowCount, plural, one {# more user} other {# more users}}"
 msgid "{pages, plural, one {# page} other {# pages}}"
 msgstr "{pages, plural, one {# page} other {# pages}}"
 
+#: src/features/usage/components/usage-limits-tab.tsx
+msgid "{percent} left"
+msgstr "{percent} left"
+
 #: src/features/settings/components/chat/usage-limits.tsx
 msgid "{percent} used"
 msgstr "{percent} used"
@@ -2598,7 +2597,7 @@ msgstr "{unresolved, plural, one {# comment is unresolved so far} other {# comme
 msgid "{unresolved, plural, one {# comment is unresolved} other {# comments are unresolved}}"
 msgstr "{unresolved, plural, one {# comment is unresolved} other {# comments are unresolved}}"
 
-#: src/features/settings/components/chat/usage-limits.tsx
+#: src/features/settings/hooks/use-usage-limits.ts
 msgid "{used} of {total} used"
 msgstr "{used} of {total} used"
 
@@ -3133,6 +3132,7 @@ msgid "A coding agent on your computer gets them too, if you let Neore share the
 msgstr "A coding agent on your computer gets them too, if you let Neore share them there."
 
 #: src/features/settings/components/chat/usage-limits.tsx
+#: src/features/usage/components/usage-limits-tab.tsx
 msgid "A coding agent that reports its plan, such as Claude Code or Codex, shows here after its next reply."
 msgstr "A coding agent that reports its plan, such as Claude Code or Codex, shows here after its next reply."
 
@@ -5487,7 +5487,7 @@ msgstr "allowlist"
 msgid "Alloy (Neutral)"
 msgstr "Alloy (Neutral)"
 
-#: src/features/settings/components/chat/usage-limits.tsx
+#: src/features/settings/hooks/use-usage-limits.ts
 msgid "Almost reached"
 msgstr "Almost reached"
 
@@ -5569,7 +5569,6 @@ msgid "amoled"
 msgstr "amoled"
 
 #: src/features/canvas/canvas-panel.tsx
-#: src/features/usage/components/usage-chart.tsx
 msgid "Amount"
 msgstr "Amount"
 
@@ -6636,7 +6635,7 @@ msgstr "As an owner you can get in from anywhere for an hour, for example to cor
 msgid "As long as it is used"
 msgstr "As long as it is used"
 
-#: src/features/settings/components/chat/usage-limits.tsx
+#: src/features/settings/hooks/use-usage-limits.ts
 msgid "As the agent said on {at}"
 msgstr "As the agent said on {at}"
 
@@ -6951,7 +6950,7 @@ msgstr "Auckland"
 #: src/components/model-picker/model-picker.tsx
 #: src/features/chat/sidebar/usage-card.tsx
 #: src/features/chat/thread/composer.tsx
-#: src/features/settings/components/chat/usage-limits.tsx
+#: src/features/settings/hooks/use-usage-limits.ts
 #: src/features/workflow/components/canvas/workflow-bottom-toolbar.tsx
 #: src/features/workflow/components/gallery/gallery-card.tsx
 #: src/features/workflow/components/gallery/publish-dialog.tsx
@@ -12137,8 +12136,16 @@ msgid "Cost cap (USD)"
 msgstr "Cost cap (USD)"
 
 #: src/features/usage/components/usage-chart.tsx
+msgid "Cost per day"
+msgstr "Cost per day"
+
+#: src/features/usage/components/usage-chart.tsx
 msgid "Cost per day by maker, {count, plural, one {# day} other {# days}}"
 msgstr "Cost per day by maker, {count, plural, one {# day} other {# days}}"
+
+#: src/features/usage/components/usage-chart.tsx
+msgid "Cost per week"
+msgstr "Cost per week"
 
 #. placeholder {0}: formatReportedCost(usage.cost, i18n.locale)
 #: src/features/chat/host/host-composer.tsx
@@ -12619,6 +12626,12 @@ msgid "Could not load your computers."
 msgstr "Could not load your computers."
 
 #: src/features/settings/components/chat/usage-limits.tsx
+#: src/features/usage/components/usage-limits-tab.tsx
+msgid "Could not load your credits."
+msgstr "Could not load your credits."
+
+#: src/features/settings/components/chat/usage-limits.tsx
+#: src/features/usage/components/usage-limits-tab.tsx
 msgid "Could not load your limits."
 msgstr "Could not load your limits."
 
@@ -12748,6 +12761,7 @@ msgid "Could not read the import's progress."
 msgstr "Could not read the import's progress."
 
 #: src/features/settings/components/chat/usage-limits.tsx
+#: src/features/usage/components/usage-limits-tab.tsx
 msgid "Could not read the limits of your coding agents."
 msgstr "Could not read the limits of your coding agents."
 
@@ -13472,12 +13486,12 @@ msgstr "Creators who want to both generate and edit images with a single frontie
 
 #: src/features/chat/thread/message-cost-badge.tsx
 #: src/features/chat/thread/widgets/limits-widget.tsx
-#: src/features/settings/components/chat/usage-limits.tsx
+#: src/features/settings/hooks/use-usage-limits.ts
 msgid "Credits"
 msgstr "Credits"
 
 #. placeholder {0}: organization.name
-#: src/features/settings/components/chat/usage-limits.tsx
+#: src/features/settings/hooks/use-usage-limits.ts
 msgid "Credits from {0}"
 msgstr "Credits from {0}"
 
@@ -13762,11 +13776,11 @@ msgstr "Daily Cost Trend"
 msgid "Daily inbox summary"
 msgstr "Daily inbox summary"
 
-#: src/features/settings/components/chat/usage-limits.tsx
+#: src/features/settings/hooks/use-usage-limits.ts
 msgid "Daily limits"
 msgstr "Daily limits"
 
-#: src/features/settings/components/chat/usage-limits.tsx
+#: src/features/settings/hooks/use-usage-limits.ts
 msgid "Daily limits reset once a day, at midnight UTC."
 msgstr "Daily limits reset once a day, at midnight UTC."
 
@@ -21977,10 +21991,6 @@ msgstr "How does {0} compare to other {1} models?"
 #~ msgid "How does smart routing work?"
 #~ msgstr "How does smart routing work?"
 
-#: src/features/usage/components/usage-chart.tsx
-msgid "How each day splits between makers"
-msgstr "How each day splits between makers"
-
 #: src/features/marketing/coding-agents/coding-agents-page.tsx
 #: src/features/marketing/search-pages/compare-page.tsx
 #: src/features/marketing/use-cases/use-case-page.tsx
@@ -22383,7 +22393,7 @@ msgstr "images"
 #: src/features/marketing/landing-chat/make-bands.tsx
 #: src/features/marketing/landing-chat/site-links.ts
 #: src/features/marketing/search-pages/pricing-page.tsx
-#: src/features/settings/components/chat/usage-limits.tsx
+#: src/features/settings/hooks/use-usage-limits.ts
 #: src/features/workflow/components/nodes/node-expand-modal.tsx
 msgid "Images"
 msgstr "Images"
@@ -22811,6 +22821,10 @@ msgstr "In the browser"
 #: src/features/marketing/landing-chat/make-bands.tsx
 msgid "In the cloud"
 msgstr "In the cloud"
+
+#: src/features/usage/components/usage-limits-tab.tsx
+msgid "In the desktop app, the plans of your coding agents show here too."
+msgstr "In the desktop app, the plans of your coding agents show here too."
 
 #. placeholder {0}: limits.skills
 #. placeholder {1}: triggers.size
@@ -24916,7 +24930,7 @@ msgstr "Limit files"
 msgid "Limit height of long code blocks"
 msgstr "Limit height of long code blocks"
 
-#: src/features/settings/components/chat/usage-limits.tsx
+#: src/features/settings/hooks/use-usage-limits.ts
 msgid "Limit reached"
 msgstr "Limit reached"
 
@@ -24936,6 +24950,7 @@ msgstr "Limit tools"
 #: src/features/settings/components/chat/usage-limits.tsx
 #: src/features/tasks/components/task-changed-note.tsx
 #: src/features/tasks/components/task-scope-fields.tsx
+#: src/features/usage/components/usage-page.tsx
 msgid "Limits"
 msgstr "Limits"
 
@@ -25295,6 +25310,8 @@ msgstr "Loaded {0} of {1, plural, one {# file} other {# files}}…"
 #: src/features/develop/components/issues-page.tsx
 #: src/features/develop/components/pull-request-view.tsx
 #: src/features/develop/components/watched-repositories.tsx
+#: src/features/usage/components/usage-limits-tab.tsx
+#: src/features/usage/components/usage-page.tsx
 msgid "Loading"
 msgstr "Loading"
 
@@ -32376,7 +32393,7 @@ msgstr "Original system prompt"
 #: src/features/admin/components/feedback-admin-page.tsx
 #: src/features/feedback/components/send-feedback-dialog.tsx
 #: src/features/settings/components/chat/models-settings.tsx
-#: src/features/usage/components/usage-page.tsx
+#: src/features/usage/components/usage-chart.tsx
 msgid "Other"
 msgstr "Other"
 
@@ -33521,7 +33538,7 @@ msgstr "Plan my week"
 msgid "Plan two days in Lisbon"
 msgstr "Plan two days in Lisbon"
 
-#: src/features/settings/components/chat/usage-limits.tsx
+#: src/features/settings/hooks/use-usage-limits.ts
 msgid "Plan usage"
 msgstr "Plan usage"
 
@@ -36837,7 +36854,7 @@ msgid "Reset zoom (100%)"
 msgstr "Reset zoom (100%)"
 
 #: src/features/chat/thread/widgets/limits-widget.tsx
-#: src/features/settings/components/chat/usage-limits.tsx
+#: src/features/settings/hooks/use-usage-limits.ts
 msgid "Resets {at}"
 msgstr "Resets {at}"
 
@@ -39733,7 +39750,6 @@ msgid "share"
 msgstr "share"
 
 #: src/features/pages/components/page-view.tsx
-#: src/features/usage/components/usage-chart.tsx
 msgid "Share"
 msgstr "Share"
 
@@ -40145,10 +40161,6 @@ msgstr "Show the prompt"
 #: src/features/settings/components/chat/mcp/own-client-dialog.tsx
 msgid "Show the secret"
 msgstr "Show the secret"
-
-#: src/features/usage/components/usage-chart.tsx
-msgid "Show the split as"
-msgstr "Show the split as"
 
 #: src/features/tasks/components/goal-list.tsx
 msgid "Show this goal's tasks"
@@ -43880,7 +43892,7 @@ msgstr "Text generation model"
 #~ msgstr "Text generation with streaming support"
 
 #: src/features/chat/thread/widgets/limits-widget.tsx
-#: src/features/settings/components/chat/usage-limits.tsx
+#: src/features/settings/hooks/use-usage-limits.ts
 msgid "Text messages"
 msgstr "Text messages"
 
@@ -45538,6 +45550,10 @@ msgstr "The limit has reset"
 #: src/features/chat/thread/rate-limit-pause-notice.tsx
 msgid "The limit has reset. Waiting for you to resume"
 msgstr "The limit has reset. Waiting for you to resume"
+
+#: src/features/usage/components/usage-limits-tab.tsx
+msgid "The line on a bar is where even use would be by now."
+msgstr "The line on a bar is where even use would be by now."
 
 #: src/features/chat/guest-links/guest-link-panel.tsx
 msgid "The link could not be copied. Select it and copy it yourself."
@@ -48855,8 +48871,16 @@ msgid "Tokens"
 msgstr "Tokens"
 
 #: src/features/usage/components/usage-chart.tsx
+msgid "Tokens per day"
+msgstr "Tokens per day"
+
+#: src/features/usage/components/usage-chart.tsx
 msgid "Tokens per day by maker, {count, plural, one {# day} other {# days}}"
 msgstr "Tokens per day by maker, {count, plural, one {# day} other {# days}}"
+
+#: src/features/usage/components/usage-chart.tsx
+msgid "Tokens per week"
+msgstr "Tokens per week"
 
 #: src/features/settings/components/chat/custom-providers-settings.tsx
 msgid "Tokens used on your own endpoint are not charged as credits. Daily message limits still apply."
@@ -50813,8 +50837,8 @@ msgid "Use the latest text"
 msgstr "Use the latest text"
 
 #: src/features/usage/components/usage-chart.tsx
-msgid "Use the left and right arrow keys to move between days."
-msgstr "Use the left and right arrow keys to move between days."
+msgid "Use the left and right arrow keys to move through the columns."
+msgstr "Use the left and right arrow keys to move through the columns."
 
 #: src/features/auth/components/team/team-settings-dialog.tsx
 msgid "Use the organization's allowed models"
@@ -50865,6 +50889,14 @@ msgstr "Used {0}"
 msgid "Used {toolName}"
 msgstr "Used {toolName}"
 
+#: src/features/usage/components/usage-limits-tab.tsx
+msgid "Used as fast as time passes"
+msgstr "Used as fast as time passes"
+
+#: src/features/usage/components/usage-limits-tab.tsx
+msgid "Used faster than time passes"
+msgstr "Used faster than time passes"
+
 #: src/features/appearance/components/appearance-controls.tsx
 msgid "Used for buttons, highlights and focus rings. Every option keeps text readable in light and dark mode."
 msgstr "Used for buttons, highlights and focus rings. Every option keeps text readable in light and dark mode."
@@ -50876,6 +50908,10 @@ msgstr "Used for the dates and times the assistant works with, and for schedules
 #: src/features/chat/thread/composer-mcp-selector.tsx
 msgid "Used in this chat"
 msgstr "Used in this chat"
+
+#: src/features/usage/components/usage-limits-tab.tsx
+msgid "Used slower than time passes"
+msgstr "Used slower than time passes"
 
 #: src/features/chat/thread/widgets/limits-widget.tsx
 msgid "Used up"
@@ -51425,7 +51461,7 @@ msgstr "video understanding"
 
 #: src/features/chat/thread/thread-welcome-suggestions.tsx
 #: src/features/chat/thread/widgets/limits-widget.tsx
-#: src/features/settings/components/chat/usage-limits.tsx
+#: src/features/settings/hooks/use-usage-limits.ts
 msgid "Videos"
 msgstr "Videos"
 
@@ -52275,6 +52311,7 @@ msgid "What is it about?"
 msgstr "What is it about?"
 
 #: src/features/settings/components/chat/usage-limits.tsx
+#: src/features/usage/components/usage-page.tsx
 msgid "What is left of your limits, and when each one resets"
 msgstr "What is left of your limits, and when each one resets"
 
@@ -52835,7 +52872,7 @@ msgstr "Withdraw this suggestion?"
 msgid "Withdrawn"
 msgstr "Withdrawn"
 
-#: src/features/settings/components/chat/usage-limits.tsx
+#: src/features/settings/hooks/use-usage-limits.ts
 msgid "Within the limit"
 msgstr "Within the limit"
 
@@ -53790,6 +53827,7 @@ msgid "Your account and all associated data are being deleted. This cannot be ca
 msgstr "Your account and all associated data are being deleted. This cannot be cancelled."
 
 #: src/features/settings/components/chat/usage-limits.tsx
+#: src/features/usage/components/usage-limits-tab.tsx
 msgid "Your account has no daily limits."
 msgstr "Your account has no daily limits."
 

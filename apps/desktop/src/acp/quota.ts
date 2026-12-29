@@ -20,6 +20,8 @@ export interface QuotaMeter {
     status?: "exceeded" | "ok" | "warning";
     /** 0 to 100. */
     usedPercent?: number;
+    /** How long the window is that `resetsAt` ends. */
+    windowMs?: number;
 }
 
 export interface QuotaPool {
@@ -62,6 +64,18 @@ const labelOf = (value: unknown, scrub: (text: string) => string): { label?: str
     return label === "" ? {} : { label };
 };
 
+const MINUTE_MS = 60_000;
+
+/** The lengths the agents send, as ISO 8601: `PT5H`, `PT90M`, `P7D`. A month has no fixed length and is not read. */
+const WINDOW_RE = /^P(?:(\d{1,4})D|T(\d{1,4})H|T(\d{1,5})M)$/u;
+
+const windowMsOf = (value: unknown): number | undefined => {
+    const [, days, hours, minutes] = (typeof value === "string" && WINDOW_RE.exec(value)) || [];
+    const length = (Number(days ?? 0) * 24 * 60 + Number(hours ?? 0) * 60 + Number(minutes ?? 0)) * MINUTE_MS;
+
+    return length > 0 ? length : undefined;
+};
+
 const meterOf = (value: unknown, scrub: (text: string) => string): QuotaMeter[] => {
     if (!isRecord(value)) {
         return [];
@@ -70,12 +84,14 @@ const meterOf = (value: unknown, scrub: (text: string) => string): QuotaMeter[] 
     const { limit, status, used } = value;
     const measured = typeof used === "number" && typeof limit === "number" && limit > 0 ? (used / limit) * 100 : undefined;
     const usedPercent = typeof value.usedPercent === "number" ? value.usedPercent : measured;
+    const windowMs = windowMsOf(value.window);
     const resetsAt = typeof value.resetsAt === "string" ? Date.parse(value.resetsAt) : NaN;
     const meter: QuotaMeter = {
         ...labelOf(value.label, scrub),
         ...(Number.isSafeInteger(resetsAt) && resetsAt > 0 && { resetsAt }),
         ...(isStatus(status) && { status }),
         ...(usedPercent !== undefined && Number.isFinite(usedPercent) && { usedPercent: Math.min(100, Math.max(0, usedPercent)) }),
+        ...(windowMs !== undefined && { windowMs }),
     };
 
     // A meter that says neither how much nor whether it is full tells the person nothing.
@@ -112,6 +128,7 @@ const isMeter = (value: unknown): boolean =>
     isRecord(value)
     && (value.usedPercent === undefined || typeof value.usedPercent === "number")
     && (value.resetsAt === undefined || typeof value.resetsAt === "number")
+    && (value.windowMs === undefined || typeof value.windowMs === "number")
     && (value.status === undefined || isStatus(value.status));
 
 const isStored = (value: unknown): value is [string, AgentQuota] =>

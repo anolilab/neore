@@ -394,6 +394,7 @@ catalogs:
     # earlier majors: look at an existing diagram in the web build after a bump. 13.0.0 was not compared by eye.
     mermaid: 13.0.0
   tanstack:
+    "@tanstack/charts": 1.6.1
     "@tanstack/eslint-plugin-query": 5.108.9
     "@tanstack/eslint-plugin-router": 1.163.0
     "@tanstack/form-core": 1.33.6
