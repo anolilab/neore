@@ -2163,6 +2163,14 @@ msgstr "{name}、プレビューは利用できません"
 msgid "{name}: no longer shared with you."
 msgstr "{name}: あなたとの共有が終了しました。"
 
+#: src/features/chat/fan-out/compare-changes.tsx
+msgid "{name}: only the changes of its latest turns are shown."
+msgstr "{name}: 最近のターンの変更だけを表示しています。"
+
+#: src/features/chat/fan-out/compare-changes.tsx
+msgid "{name}: this chat is locked, so its changes are not shown."
+msgstr "{name}: このチャットはロックされているため、変更は表示されません。"
+
 #: src/features/chat/core/hooks/use-comparison-refusal-message.ts
 msgid "{names} could not be added to the comparison."
 msgstr "{names} を比較に追加できませんでした。"
@@ -5278,6 +5286,10 @@ msgstr "全方向"
 #: src/features/sharing-history/components/history-filters.tsx
 msgid "All events"
 msgstr "すべてのイベント"
+
+#: src/features/chat/fan-out/compare-changes.tsx
+msgid "All files"
+msgstr "すべてのファイル"
 
 #. placeholder {0}: counts?.length ?? 0
 #: src/features/knowledge/components/collection-picker.tsx
@@ -8833,6 +8845,11 @@ msgstr "変更"
 msgid "Change (points)"
 msgstr "変化（ポイント）"
 
+#. placeholder {0}: turn + 1
+#: src/features/chat/fan-out/compare-changes.tsx
+msgid "Change {0} of {total}"
+msgstr "変更 {0} / {total}"
+
 #: src/features/chat/fan-out/fan-out-bar.tsx
 msgid "Change agents"
 msgstr "エージェントを変更"
@@ -8971,6 +8988,10 @@ msgstr "フォルダー内のコミットされていない変更は、ワーク
 #: src/features/chat/thread/host-changes.tsx
 msgid "Changes in this turn"
 msgstr "このターンでの変更"
+
+#: src/features/chat/fan-out/compare-changes.tsx
+msgid "Changes of the agents of this message"
+msgstr "このメッセージのエージェントによる変更"
 
 #: src/features/develop/components/pull-request-fixes.tsx
 msgid "Changes requested by {reviewers}"
@@ -10863,6 +10884,10 @@ msgstr "比較"
 #: src/features/evals/components/dataset-panel.tsx
 msgid "Compare {name}"
 msgstr "{name} を比較"
+
+#: src/features/chat/fan-out/compare-changes.tsx
+msgid "Compare changes"
+msgstr "変更を比較"
 
 #: src/routes/(public)/compare/index.tsx
 msgid "Compare ChatGPT, Claude and Gemini side by side"
@@ -19353,6 +19378,7 @@ msgid "Field, for example items.0.title"
 msgstr "フィールド（例: items.0.title）"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-column-header.tsx
+#: src/features/chat/fan-out/compare-changes.tsx
 #: src/features/evals/components/import-cases-dialog.tsx
 #: src/features/workflow/types/index.ts
 msgid "File"
@@ -25330,6 +25356,10 @@ msgstr "チャットの一覧を取得し、メッセージを読めます。"
 msgid "Listed in the marketplace; anyone can install or fork it."
 msgstr "マーケットプレイスに掲載され、誰でもインストールやフォークができます。"
 
+#: src/features/chat/fan-out/compare-changes.tsx
+msgid "Listed is what each agent wrote with its own editing tools, turn by turn. Files it changed through a shell command are not listed."
+msgstr "各エージェントが自分の編集ツールで書いた内容をターンごとに表示しています。シェルコマンドで変更されたファイルは含まれません。"
+
 #: src/features/chat/thread/composer-voice-input.tsx
 #: src/features/chat/voice-mode/voice-mode-button.tsx
 msgid "Listening"
@@ -25733,6 +25763,10 @@ msgstr "テーブルを読み込み中…"
 msgid "Loading tasks…"
 msgstr "タスクを読み込んでいます…"
 
+#: src/features/chat/fan-out/compare-changes.tsx
+msgid "Loading the changes…"
+msgstr "変更を読み込み中…"
+
 #: src/features/chat/thread/arrange-chats-details.tsx
 msgid "Loading the chats…"
 msgstr "チャットを読み込み中…"
@@ -25740,6 +25774,10 @@ msgstr "チャットを読み込み中…"
 #: src/features/chat/header/thread-cost-breakdown.tsx
 msgid "Loading the cost by model…"
 msgstr "モデル別の費用を読み込み中…"
+
+#: src/features/chat/fan-out/compare-changes.tsx
+msgid "Loading the diff…"
+msgstr "差分を読み込み中…"
 
 #: src/features/chat/guest-links/guest-link-panel.tsx
 msgid "Loading the guest link…"
@@ -29370,6 +29408,14 @@ msgstr "まだケースがありません。手動で追加するか、CSV ま�
 msgid "No ceiling"
 msgstr "上限なし"
 
+#: src/features/chat/fan-out/compare-changes.tsx
+msgid "No change of this file was recorded."
+msgstr "このファイルの変更は記録されていません。"
+
+#: src/features/chat/fan-out/compare-changes.tsx
+msgid "No change recorded"
+msgstr "変更の記録なし"
+
 #: src/features/chat/thread/review-follow-up.tsx
 msgid "No change recorded since"
 msgstr "以降の変更の記録なし"
@@ -30341,6 +30387,10 @@ msgstr "なし（最上位のタスク）"
 #: src/features/sub-agents/components/sub-agents-panel.tsx
 msgid "None active"
 msgstr "アクティブなし"
+
+#: src/features/chat/fan-out/compare-changes.tsx
+msgid "None of them recorded a change yet."
+msgstr "まだどのエージェントも変更を記録していません。"
 
 #: src/features/chat/header/commit-reasons.ts
 msgid "None of this chat's files has a change to commit."
@@ -31588,6 +31638,10 @@ msgstr "{place} を開く"
 #: src/features/tasks/components/task-form-dialog.tsx
 msgid "Open a {requestNoun} with the change (needs the repository's host connected)"
 msgstr "変更を含む{requestNoun}を作成（リポジトリのホストの接続が必要）"
+
+#: src/features/chat/fan-out/compare-changes.tsx
+msgid "Open a file to see what each of them made of it."
+msgstr "ファイルを開くと、それぞれがどう変更したかを確認できます。"
 
 #: ../../packages/chat-ui/src/chat/mcp-app-view.tsx
 msgid "Open a page outside this chat?"
@@ -45006,6 +45060,10 @@ msgstr "変更は保存されませんでした。もう一度お試しくださ
 msgid "the change was refused"
 msgstr "変更は拒否されました"
 
+#: src/features/chat/fan-out/compare-changes.tsx
+msgid "The changes could not be loaded. Try again in a moment."
+msgstr "変更を読み込めませんでした。しばらくしてからもう一度お試しください。"
+
 #: src/features/tasks/components/task-form-dialog.tsx
 msgid "The chat agent works the task with its tools, optionally following a skill."
 msgstr "チャットエージェントがツールを使ってタスクを処理します。スキルに従わせることもできます。"
@@ -45346,6 +45404,10 @@ msgstr "デバイスは削除されました"
 msgid "The diff as it was when the turn ended. Later edits to these files are not part of it."
 msgstr "ターン終了時点の差分です。これらのファイルへの後の編集は含まれません。"
 
+#: src/features/chat/fan-out/compare-changes.tsx
+msgid "The diff could not be loaded."
+msgstr "差分を読み込めませんでした。"
+
 #: src/features/chat/thread/host-changes.tsx
 msgid "The diff is too large to keep. The files and their line counts are shown."
 msgstr "差分が大きすぎて保持できません。ファイルとその行数を表示しています。"
@@ -45353,6 +45415,10 @@ msgstr "差分が大きすぎて保持できません。ファイルとその行
 #: src/features/chat/thread/review-follow-up.tsx
 msgid "The diff of this reply is not available. Its files and their line counts are shown."
 msgstr "この返信の差分は利用できません。ファイルとその行数を表示しています。"
+
+#: src/features/chat/fan-out/compare-changes.tsx
+msgid "The diff of this turn was too large to keep."
+msgstr "このターンの差分は大きすぎて保存されませんでした。"
 
 #: src/features/organization-security/components/scim-card.tsx
 msgid "The directory is disconnected"
@@ -49764,6 +49830,7 @@ msgstr "検索キーワードを変えてみてください。"
 #: src/features/chat/browser-live-view/browser-human-check.tsx
 #: src/features/chat/browser-live-view/browser-live-view.tsx
 #: src/features/chat/checkpoints/restore-files-dialog.tsx
+#: src/features/chat/fan-out/compare-changes.tsx
 #: src/features/chat/files/files-tab.tsx
 #: src/features/chat/guest-links/guest-page.tsx
 #: src/features/chat/handoff/handoff-dialog.tsx
