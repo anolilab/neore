@@ -234,7 +234,11 @@ describe("the phones a send goes to", () => {
         const { cost, result } = await measureDb(async () => await listOf(USER));
 
         expect(result.live.map((device) => device.token)).toStrictEqual([0, 1, 2, 4, 5, 8, 9].map((index) => `ExponentPushToken[phone-${String(index)}]`));
-        expect(result.ended.map(({ lastSeenAt, sessionId }) => ({ lastSeenAt, sessionId }))).toStrictEqual([
+        expect(
+            result.ended.map(({ lastSeenAt, sessionId }) => {
+                return { lastSeenAt, sessionId };
+            }),
+        ).toStrictEqual([
             { lastSeenAt: 997, sessionId: expired },
             { lastSeenAt: 994, sessionId: otherSession },
             { lastSeenAt: 993, sessionId: revoked },
