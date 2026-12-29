@@ -19,6 +19,7 @@ import { canReadSkill } from "./access";
 import { MAX_ENABLED_SKILLS } from "./constants";
 import { findSkillBySlug } from "./find-by-slug";
 import { compareStrings } from "../lib/collections";
+import { readSkillsByIds } from "./read-by-ids";
 import type { SkillConfig } from "./validators";
 import { vSkillConfig } from "./validators";
 import { extractVariables, substituteVariables } from "./variables";
@@ -192,19 +193,40 @@ const readBotSkills = async (context: QueryContext, subject: SkillAccessSubject,
                   .withIndex("by_user_and_enabled", (query) => query.eq("userId", subject.userId).eq("enabled", true))
                   .take(MAX_ENABLED_SKILLS);
     const enabledIds = new Set(enabled.map((row) => row.skillId as string));
-    const skills = await Promise.all(
-        botSkillIds(selection, [...enabledIds]).map(async (skillId) => {
-            const linked =
-                enabledIds.has(skillId) ||
-                (await context.db
-                    .query("userSkills")
-                    .withIndex("by_user_and_skill", (query) => query.eq("userId", subject.userId).eq("skillId", skillId as Id<"skills">))
-                    .first()) !== null;
-            const skill = linked ? await context.db.skills.findFirst({ where: { _id: skillId as Id<"skills"> } }) : null;
+    const orderedIds = botSkillIds(selection, [...enabledIds]);
+    const linked = await Promise.all(
+        orderedIds.map(async (skillId) => {
+            if (enabledIds.has(skillId)) {
+                return true;
+            }
 
-            return skill !== null && canReadSkill(skill, subject) ? skill : null;
+            const row = await context.db
+                .query("userSkills")
+                .withIndex("by_user_and_skill", (query) => query.eq("userId", subject.userId).eq("skillId", skillId as Id<"skills">))
+                .first();
+
+            return row !== null;
         }),
     );
+    const linkedIds = orderedIds.filter((_, index) => linked[index]);
+    const linkedRows = await readSkillsByIds(context, linkedIds);
+    const skillById = new Map<string, Doc<"skills">>();
+
+    for (const skill of linkedRows) {
+        if (skill !== null) {
+            skillById.set(skill._id as string, skill);
+        }
+    }
+
+    const skills = orderedIds.map((skillId, index) => {
+        if (!linked[index]) {
+            return null;
+        }
+
+        const skill = skillById.get(skillId);
+
+        return skill !== undefined && canReadSkill(skill, subject) ? skill : null;
+    });
 
     const slugs = new Set<string>();
 
@@ -235,7 +257,10 @@ export const getEnabledSkillsForSystemPrompt = async (context: QueryContext, use
         .withIndex("by_user_and_enabled", (query) => query.eq("userId", userId).eq("enabled", true))
         .take(MAX_ENABLED_SKILLS); // ~5K tokens
 
-    const skills = await Promise.all(enabledUserSkills.map((userSkill) => context.db.skills.findFirst({ where: { _id: userSkill.skillId as Id<"skills"> } })));
+    const skills = await readSkillsByIds(
+        context,
+        enabledUserSkills.map((userSkill) => userSkill.skillId),
+    );
     const seen = new Set<string>();
 
     // Return metadata only — and only for skills still readable by this user,

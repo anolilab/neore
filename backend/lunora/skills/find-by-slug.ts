@@ -2,18 +2,22 @@
  * Which skill a slash command names for a person. Kept apart from `executor.ts`, which pulls in the bot and tool modules, so the
  * `createAgent` tool (itself one of those tools) can ask without an import cycle.
  */
-import type { Doc, Id } from "../_generated/dataModel";
+import type { Doc } from "../_generated/dataModel";
 import type { QueryCtx as QueryContext } from "../_generated/server";
 import type { SkillAccessSubject } from "./access";
 import { canReadSkill } from "./access";
 import { MAX_ENABLED_SKILLS } from "./constants";
+import { readSkillsByIds } from "./read-by-ids";
 
 const findInstalledSkillBySlug = async (context: QueryContext, subject: SkillAccessSubject, skillSlug: string): Promise<Doc<"skills"> | null> => {
     const installed = await context.db
         .query("userSkills")
         .withIndex("by_user_and_enabled", (query) => query.eq("userId", subject.userId).eq("enabled", true))
         .take(MAX_ENABLED_SKILLS);
-    const skills = await Promise.all(installed.map((userSkill) => context.db.skills.findFirst({ where: { _id: userSkill.skillId as Id<"skills"> } })));
+    const skills = await readSkillsByIds(
+        context,
+        installed.map((userSkill) => userSkill.skillId),
+    );
 
     return skills.find((skill): skill is Doc<"skills"> => skill !== null && skill.slug === skillSlug && canReadSkill(skill, subject)) ?? null;
 };
