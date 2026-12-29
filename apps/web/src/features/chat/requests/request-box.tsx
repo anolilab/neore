@@ -13,14 +13,12 @@ const CutBoxesContext = createContext<ReportCut | undefined>(undefined);
 const SCROLLS = /auto|scroll/u;
 const LAST_NEWLINE = /\n$/u;
 
-/** Whether all of `element` is on screen. An element that is not drawn has no height, and says nothing about its text: no. */
-const fits = (element: Element): boolean =>
-    // Heights are rounded, so one pixel over is not a hidden line.
-    element.clientHeight > 0 && element.scrollHeight - element.clientHeight <= 1 && element.scrollWidth - element.clientWidth <= 1;
+/** Whether some of `element` is out of its own view. Sizes are rounded, so one pixel over is not a hidden line. */
+const overflows = (element: Element): boolean => element.scrollHeight - element.clientHeight > 1 || element.scrollWidth - element.clientWidth > 1;
 
 /** Whether `element` keeps part of its text behind a scroll bar of its own: a code block with a long line, a wide table. */
 const isCutInside = (element: Element): boolean => {
-    if (element.scrollHeight - element.clientHeight <= 1 && element.scrollWidth - element.clientWidth <= 1) {
+    if (!overflows(element)) {
         return false;
     }
 
@@ -29,7 +27,8 @@ const isCutInside = (element: Element): boolean => {
     return SCROLLS.test(`${overflowX} ${overflowY}`);
 };
 
-const showsAll = (box: Element): boolean => fits(box) && [...box.querySelectorAll("*")].every((element) => !isCutInside(element));
+/** Whether all of the box's text is on screen. A box that is not drawn has no height, and says nothing about its text: no. */
+const showsAll = (box: Element): boolean => box.clientHeight > 0 && !overflows(box) && [...box.querySelectorAll("*")].every((element) => !isCutInside(element));
 
 const countLines = (text: string): number => text.replace(LAST_NEWLINE, "").split("\n").length;
 
