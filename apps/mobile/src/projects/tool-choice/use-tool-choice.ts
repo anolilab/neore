@@ -5,12 +5,12 @@ import { withCatch, withFinally } from "@/lib/guarded";
 import { getClient } from "@/lib/lunora";
 import { useOffline, useWriteControl } from "@/offline/offline-context";
 
-import type { SaveFailure, ToolChoiceRead } from "./api";
-import { readToolChoice, saveFailureOf, saveToolChoice } from "./api";
+import type { ChoiceRead, ChoiceSource, SaveFailure } from "./api";
+import { saveFailureOf } from "./api";
 import type { ServerOption } from "./catalog";
-import { choosableKeys, serverOptionsOf, withToggled } from "./catalog";
+import { choosableKeys, withToggled } from "./catalog";
 
-type View = { kind: "error"; scope: string } | { kind: "ready"; read: ToolChoiceRead; saved: string[] | undefined; scope: string };
+type View = { kind: "error"; scope: string } | { kind: "ready"; read: ChoiceRead; saved: string[] | undefined; scope: string };
 
 export interface ToolChoiceState {
     /** Switch between "every server" (no list) and "only these" (every server a key can name alone, to start from). */
@@ -28,11 +28,11 @@ export interface ToolChoiceState {
     toggle: (key: string, isOn: boolean) => void;
 }
 
-/** One read of the choice and both server lists, as the view it makes: a failed read is an error view, never "every server". */
-const readView = async (projectId: string, scope: string): Promise<View> =>
+/** One read of the choice and what it could name, as the view it makes: a failed read is an error view, never "everything". */
+const readView = async (source: ChoiceSource, projectId: string, userId: string, scope: string): Promise<View> =>
     await withCatch(
         async (): Promise<View> => {
-            const read = await readToolChoice(getClient(), projectId);
+            const read = await source.read(getClient(), projectId, userId);
 
             return { kind: "ready", read, saved: read.saved, scope };
         },
@@ -40,16 +40,17 @@ const readView = async (projectId: string, scope: string): Promise<View> =>
     );
 
 /**
- * A project's tool choice for the signed-in person: read from the server on open and again after each reconnect (`refreshTick`), so a
+ * One of the signed-in person's choices for a project (`source`: its servers and apps, or its skills): read from the server on open and again after each reconnect (`refreshTick`), so a
  * change is built on what the server holds now (choice, saved servers, connected apps; any failed first read is an error with a
  * retry, never "every server"), saved at every change as one online-only call. A change waits for the one before it
  * to answer, so it is always built on the list that was saved. Nothing is kept on the phone: a key holds a server's address.
  */
-export const useToolChoice = (projectId: string): ToolChoiceState => {
+export const useToolChoice = (projectId: string, source: ChoiceSource): ToolChoiceState => {
     const { hasToken, status, user } = useAuth();
     const { refreshTick, reportRead } = useOffline();
     const control = useWriteControl("manage");
-    const scope = status === "signed-in" && hasToken && user ? `${user.id}:${projectId}` : undefined;
+    const userId = status === "signed-in" && hasToken ? user?.id : undefined;
+    const scope = userId ? `${userId}:${projectId}` : undefined;
     const [view, setView] = useState<View | undefined>(undefined);
     const [attempt, setAttempt] = useState(0);
     const [target, setTarget] = useState<{ keys: string[] | undefined } | undefined>(undefined);
@@ -60,7 +61,7 @@ export const useToolChoice = (projectId: string): ToolChoiceState => {
     const savesEnded = useRef(0);
 
     useEffect(() => {
-        if (scope === undefined) {
+        if (scope === undefined || userId === undefined) {
             return undefined;
         }
 
@@ -68,7 +69,7 @@ export const useToolChoice = (projectId: string): ToolChoiceState => {
         const load = async () => {
             const endedAtStart = savesEnded.current;
             const wasSaving = isSaving.current;
-            const next = await readView(projectId, scope);
+            const next = await readView(source, projectId, userId, scope);
 
             if (isCancelled) {
                 return;
@@ -103,11 +104,11 @@ export const useToolChoice = (projectId: string): ToolChoiceState => {
         return () => {
             isCancelled = true;
         };
-    }, [attempt, projectId, refreshTick, reportRead, scope]);
+    }, [attempt, projectId, refreshTick, reportRead, scope, source, userId]);
 
     const current = view !== undefined && view.scope === scope ? view : undefined;
     const isBlocked = control.disabled || target !== undefined || current?.kind !== "ready";
-    const options = current?.kind === "ready" ? serverOptionsOf(current.read.catalog) : [];
+    const options = current?.kind === "ready" ? current.read.options : [];
 
     const save = async (keys: string[] | undefined) => {
         if (target !== undefined || control.disabled || isSaving.current || current?.kind !== "ready") {
@@ -124,7 +125,7 @@ export const useToolChoice = (projectId: string): ToolChoiceState => {
             async () => {
                 await withCatch(
                     async () => {
-                        await saveToolChoice(getClient(), projectId, keys);
+                        await source.save(getClient(), projectId, keys);
                         setView((previous) => {
                             if (previous?.kind === "ready" && previous.scope === savedScope) {
                                 return { ...previous, saved: keys };

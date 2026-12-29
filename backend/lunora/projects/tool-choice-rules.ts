@@ -21,7 +21,13 @@ export const MAX_PROJECT_TOOL_KEY_CHARS = 131_072;
 /** At most this many characters in all of a person's choices together, so the settings row stays far below its size limit. */
 export const MAX_PROJECT_TOOL_TOTAL_CHARS = 524_288;
 
-/** `error.data.code` of a choice refused because the person already keeps the most choices. */
+/** At most this many skills in one project's choice (`projects/skill-choice.ts`). A run lists `MAX_ENABLED_SKILLS` of them. */
+export const MAX_PROJECT_SKILLS = 100;
+
+/** At most this many characters in all of a person's choices of skills together. */
+export const MAX_PROJECT_SKILL_TOTAL_CHARS = 262_144;
+
+/** `error.data.code` of a choice (of servers or of skills) refused because the person already keeps the most choices. */
 export const PROJECT_TOOL_CHOICE_FULL = "PROJECT_TOOL_CHOICE_FULL";
 
 /** The keys as stored: trimmed, de-duplicated, each a canonical server key, within the caps; or the reason it was refused. */

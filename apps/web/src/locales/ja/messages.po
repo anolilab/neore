@@ -3453,6 +3453,10 @@ msgstr "プロジェクト"
 msgid "A project administrator adds this under the project's service hooks, as a web hook for each pull request event. Any user name works; the secret goes in the password field. Without it a new review request waits for the next poll, up to 30 minutes. The secret is shown once."
 msgstr "プロジェクト管理者が、プロジェクトの Service Hooks で各プルリクエストイベント用の Web フックとしてこれを追加します。ユーザー名は何でもかまいません。シークレットはパスワード欄に入力します。設定しない場合、新しいレビュー依頼は次の定期確認まで、最大 30 分待つことになります。シークレットは一度だけ表示されます。"
 
+#: src/features/projects/components/project-skills-option.tsx
+msgid "A project can list at most {MAX_PROJECT_SKILLS} skills here."
+msgstr "プロジェクトがここに追加できるスキルは最大 {MAX_PROJECT_SKILLS} 個です。"
+
 #: src/features/projects/components/project-repositories.tsx
 msgid "A project can list at most {MAX_REPOSITORIES} repositories."
 msgstr "1 つのプロジェクトに登録できるリポジトリは最大 {MAX_REPOSITORIES} 件です。"
@@ -3607,6 +3611,10 @@ msgstr "スキル"
 #: src/features/skills/components/skill-form-dialog.tsx
 msgid "A skill is a reusable set of instructions you can run with a slash command."
 msgstr "スキルとは、スラッシュコマンドで実行できる再利用可能な指示のセットです。"
+
+#: src/features/projects/components/project-skills-option.tsx
+msgid "A skill you add later is left out until you tick it here."
+msgstr "あとから追加したスキルは、ここでチェックするまで除外されたままです。"
 
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "A slot that cannot start (still running, waiting for review, blocked) is shown on the task and is not run later."
@@ -9530,6 +9538,10 @@ msgstr "表示するファイルと追加先を選びます。新しくアップ
 #: src/features/projects/components/project-tools-option.tsx
 msgid "Choose which of your MCP servers and connected apps the chats in this project can use. This is your own choice, and no one else sees it. It can only narrow what a chat uses."
 msgstr "このプロジェクトのチャットが使える MCP サーバーと連携アプリを選びます。これはあなた自身の選択で、ほかの人には見えません。チャットが使うものを絞り込むことしかできません。"
+
+#: src/features/projects/components/project-skills-option.tsx
+msgid "Choose which of your skills the chats in this project can use. This is your own choice, and no one else sees it. It can only narrow what a chat uses."
+msgstr "このプロジェクトのチャットが使えるスキルを選びます。これはあなた自身の選択で、ほかの人には見えません。チャットが使うものを絞り込むことしかできません。"
 
 #: src/features/local-models/components/local-setup-guide.tsx
 msgid "Chrome and Edge may ask to allow this site to access devices on your local network. Choose Allow, or the requests fail."
@@ -17317,6 +17329,10 @@ msgstr "このタスクのすべての実行、修正ラウンド、サブエー
 #: src/features/projects/components/project-tools-option.tsx
 msgid "Every server and app, including ones I add later"
 msgstr "あとから追加するものを含め、すべてのサーバーとアプリ"
+
+#: src/features/projects/components/project-skills-option.tsx
+msgid "Every skill I have switched on, including ones I add later"
+msgstr "あとから追加するものを含め、オンにしているすべてのスキル"
 
 #: src/features/settings/components/chat/trigger-settings.tsx
 msgid "Every Sunday at midnight"
@@ -31082,7 +31098,7 @@ msgstr "新しい項目のみ表示しています。"
 msgid "Only the newest runs were scanned, so an older model may be missing."
 msgstr "最新の実行だけを確認したため、古いモデルが含まれていない場合があります。"
 
-#: src/features/projects/components/project-tools-option.tsx
+#: src/features/projects/components/project-choice-fieldset.tsx
 msgid "Only the ones I tick below"
 msgstr "下でチェックしたものだけ"
 
@@ -40643,6 +40659,10 @@ msgstr "スキルを読み込めませんでした。スキルなしで転送す
 msgid "Skills for {0}"
 msgstr "{0} のスキル"
 
+#: src/features/projects/components/project-skills-option.tsx
+msgid "Skills for this project"
+msgstr "このプロジェクトのスキル"
+
 #: src/features/skills/components/computer-skills-dialog.tsx
 msgid "Skills on my computers"
 msgstr "自分のコンピューターのスキル"
@@ -43002,6 +43022,10 @@ msgstr "ワークスペースを切り替え: 現在"
 msgid "Switched from {0} to {1}"
 msgstr "{0} から {1} に切り替えました"
 
+#: src/features/projects/components/project-skills-option.tsx
+msgid "Switched off. Only a bot that has this skill can use it."
+msgstr "オフになっています。このスキルを持つボットだけが使えます。"
+
 #: src/features/auth/components/team/team-switcher.tsx
 msgid "Switched to organization view"
 msgstr "組織ビューに切り替えました"
@@ -44538,7 +44562,7 @@ msgstr "このレビューを開始してから、変更に新しいコミット
 msgid "The change is too large to show in full."
 msgstr "変更が大きすぎるため、すべてを表示できません。"
 
-#: src/features/projects/components/project-tools-option.tsx
+#: src/features/projects/components/project-choice-fieldset.tsx
 #: src/features/projects/components/project-worktree-option.tsx
 msgid "The change was not saved. Try again."
 msgstr "変更は保存されませんでした。もう一度お試しください。"
@@ -48736,7 +48760,7 @@ msgstr "メッセージが多すぎます。後でもう一度お試しくださ
 msgid "Too many new contexts in a short while. Try again in a minute."
 msgstr "短時間に新しいコンテキストを開始しすぎました。1分後にもう一度お試しください。"
 
-#: src/features/projects/components/project-tools-option.tsx
+#: src/features/projects/components/project-choice-fieldset.tsx
 msgid "Too many projects have a choice. Reset it in one first."
 msgstr "選択を持つプロジェクトが多すぎます。先にどれかひとつをリセットしてください。"
 
@@ -49233,9 +49257,9 @@ msgstr "検索キーワードを変えてみてください。"
 #: src/features/organization-security/components/audit-log-list.tsx
 #: src/features/organization-security/components/card-read-error.tsx
 #: src/features/projects/components/computer-rule-file-import.tsx
+#: src/features/projects/components/project-choice-fieldset.tsx
 #: src/features/projects/components/project-repo-picker.tsx
 #: src/features/projects/components/project-repositories.tsx
-#: src/features/projects/components/project-tools-option.tsx
 #: src/features/projects/components/repo-rule-file-import.tsx
 #: src/features/settings/components/chat/default-models-settings.tsx
 #: src/features/settings/components/personalization/learned-procedures-settings.tsx
@@ -53356,6 +53380,10 @@ msgstr "有効なスキルがありません。"
 msgid "You have no skills yet."
 msgstr "スキルはまだありません。"
 
+#: src/features/projects/components/project-skills-option.tsx
+msgid "You have no skills yet. Chats in this project use none."
+msgstr "スキルはまだありません。このプロジェクトのチャットは何も使いません。"
+
 #: src/features/chat/tags/manage-thread-tags-dialog.tsx
 msgid "You have no tags yet."
 msgstr "タグはまだありません。"
@@ -53643,7 +53671,7 @@ msgstr "自分のチャットと {0}"
 msgid "Your chats and the bots you chose"
 msgstr "自分のチャットと選択したボット"
 
-#: src/features/projects/components/project-tools-option.tsx
+#: src/features/projects/components/project-choice-fieldset.tsx
 msgid "Your choice for this project could not be loaded."
 msgstr "このプロジェクトの選択内容を読み込めませんでした。"
 

@@ -3453,6 +3453,10 @@ msgstr "一个项目"
 msgid "A project administrator adds this under the project's service hooks, as a web hook for each pull request event. Any user name works; the secret goes in the password field. Without it a new review request waits for the next poll, up to 30 minutes. The secret is shown once."
 msgstr "由项目管理员在项目的 Service Hooks 中添加此项，为每个拉取请求事件各创建一个 Web Hook。用户名任意；密钥填在密码字段中。如果不添加，新的评审请求要等到下一次轮询，最长 30 分钟。密钥只显示一次。"
 
+#: src/features/projects/components/project-skills-option.tsx
+msgid "A project can list at most {MAX_PROJECT_SKILLS} skills here."
+msgstr "一个项目在此最多可列出 {MAX_PROJECT_SKILLS} 个技能。"
+
 #: src/features/projects/components/project-repositories.tsx
 msgid "A project can list at most {MAX_REPOSITORIES} repositories."
 msgstr "一个项目最多可列出 {MAX_REPOSITORIES} 个仓库。"
@@ -3607,6 +3611,10 @@ msgstr "一个技能"
 #: src/features/skills/components/skill-form-dialog.tsx
 msgid "A skill is a reusable set of instructions you can run with a slash command."
 msgstr "技能是一组可复用的指令，可以通过斜杠命令运行。"
+
+#: src/features/projects/components/project-skills-option.tsx
+msgid "A skill you add later is left out until you tick it here."
+msgstr "之后添加的技能会被排除在外，直到你在此处勾选它。"
 
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "A slot that cannot start (still running, waiting for review, blocked) is shown on the task and is not run later."
@@ -9530,6 +9538,10 @@ msgstr "选择要显示的文件以及添加到哪里。新上传的文件会放
 #: src/features/projects/components/project-tools-option.tsx
 msgid "Choose which of your MCP servers and connected apps the chats in this project can use. This is your own choice, and no one else sees it. It can only narrow what a chat uses."
 msgstr "选择此项目中的聊天可以使用你的哪些 MCP 服务器和已连接应用。这是你自己的选择，其他人看不到。它只能缩小聊天可使用的范围。"
+
+#: src/features/projects/components/project-skills-option.tsx
+msgid "Choose which of your skills the chats in this project can use. This is your own choice, and no one else sees it. It can only narrow what a chat uses."
+msgstr "选择此项目中的聊天可以使用你的哪些技能。这是你自己的选择，其他人看不到。它只能缩小聊天可使用的范围。"
 
 #: src/features/local-models/components/local-setup-guide.tsx
 msgid "Chrome and Edge may ask to allow this site to access devices on your local network. Choose Allow, or the requests fail."
@@ -17317,6 +17329,10 @@ msgstr "此任务的每次运行、修复轮次和子代理都受其约束。它
 #: src/features/projects/components/project-tools-option.tsx
 msgid "Every server and app, including ones I add later"
 msgstr "所有服务器和应用，包括我之后添加的"
+
+#: src/features/projects/components/project-skills-option.tsx
+msgid "Every skill I have switched on, including ones I add later"
+msgstr "我已开启的所有技能，包括我之后添加的"
 
 #: src/features/settings/components/chat/trigger-settings.tsx
 msgid "Every Sunday at midnight"
@@ -31082,7 +31098,7 @@ msgstr "仅显示最新的条目。"
 msgid "Only the newest runs were scanned, so an older model may be missing."
 msgstr "仅扫描了最新的运行记录，因此可能缺少较早的模型。"
 
-#: src/features/projects/components/project-tools-option.tsx
+#: src/features/projects/components/project-choice-fieldset.tsx
 msgid "Only the ones I tick below"
 msgstr "仅限我在下方勾选的"
 
@@ -40643,6 +40659,10 @@ msgstr "无法加载技能。你仍可以不使用技能进行转发。"
 msgid "Skills for {0}"
 msgstr "{0} 的技能"
 
+#: src/features/projects/components/project-skills-option.tsx
+msgid "Skills for this project"
+msgstr "此项目的技能"
+
 #: src/features/skills/components/computer-skills-dialog.tsx
 msgid "Skills on my computers"
 msgstr "我电脑上的技能"
@@ -43002,6 +43022,10 @@ msgstr "切换工作区：当前为"
 msgid "Switched from {0} to {1}"
 msgstr "已从 {0} 切换到 {1}"
 
+#: src/features/projects/components/project-skills-option.tsx
+msgid "Switched off. Only a bot that has this skill can use it."
+msgstr "已关闭。只有拥有此技能的机器人才能使用它。"
+
 #: src/features/auth/components/team/team-switcher.tsx
 msgid "Switched to organization view"
 msgstr "已切换到组织视图"
@@ -44538,7 +44562,7 @@ msgstr "自你开始此审查以来，变更有了新的提交。请先提交或
 msgid "The change is too large to show in full."
 msgstr "更改过大，无法完整显示。"
 
-#: src/features/projects/components/project-tools-option.tsx
+#: src/features/projects/components/project-choice-fieldset.tsx
 #: src/features/projects/components/project-worktree-option.tsx
 msgid "The change was not saved. Try again."
 msgstr "更改未保存。请重试。"
@@ -48736,7 +48760,7 @@ msgstr "消息太多。请稍后再试。"
 msgid "Too many new contexts in a short while. Try again in a minute."
 msgstr "短时间内开始的新上下文过多，请一分钟后重试。"
 
-#: src/features/projects/components/project-tools-option.tsx
+#: src/features/projects/components/project-choice-fieldset.tsx
 msgid "Too many projects have a choice. Reset it in one first."
 msgstr "已有太多项目设置了选择。请先在其中一个项目中重置。"
 
@@ -49233,9 +49257,9 @@ msgstr "尝试调整搜索词。"
 #: src/features/organization-security/components/audit-log-list.tsx
 #: src/features/organization-security/components/card-read-error.tsx
 #: src/features/projects/components/computer-rule-file-import.tsx
+#: src/features/projects/components/project-choice-fieldset.tsx
 #: src/features/projects/components/project-repo-picker.tsx
 #: src/features/projects/components/project-repositories.tsx
-#: src/features/projects/components/project-tools-option.tsx
 #: src/features/projects/components/repo-rule-file-import.tsx
 #: src/features/settings/components/chat/default-models-settings.tsx
 #: src/features/settings/components/personalization/learned-procedures-settings.tsx
@@ -53356,6 +53380,10 @@ msgstr "你没有启用任何技能。"
 msgid "You have no skills yet."
 msgstr "你还没有技能。"
 
+#: src/features/projects/components/project-skills-option.tsx
+msgid "You have no skills yet. Chats in this project use none."
+msgstr "你还没有技能。此项目中的聊天不会使用任何一个。"
+
 #: src/features/chat/tags/manage-thread-tags-dialog.tsx
 msgid "You have no tags yet."
 msgstr "你还没有标签。"
@@ -53643,7 +53671,7 @@ msgstr "你的聊天和 {0}"
 msgid "Your chats and the bots you chose"
 msgstr "你的聊天和你选择的机器人"
 
-#: src/features/projects/components/project-tools-option.tsx
+#: src/features/projects/components/project-choice-fieldset.tsx
 msgid "Your choice for this project could not be loaded."
 msgstr "无法加载你对此项目的选择。"
 

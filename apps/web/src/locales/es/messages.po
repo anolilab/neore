@@ -3453,6 +3453,10 @@ msgstr "Un proyecto"
 msgid "A project administrator adds this under the project's service hooks, as a web hook for each pull request event. Any user name works; the secret goes in the password field. Without it a new review request waits for the next poll, up to 30 minutes. The secret is shown once."
 msgstr "Un administrador del proyecto añade esto en los service hooks del proyecto, como web hook para cada evento de pull request. Sirve cualquier nombre de usuario; el secreto va en el campo de contraseña. Sin él, una nueva solicitud de revisión espera a la siguiente consulta, hasta 30 minutos. El secreto se muestra una sola vez."
 
+#: src/features/projects/components/project-skills-option.tsx
+msgid "A project can list at most {MAX_PROJECT_SKILLS} skills here."
+msgstr "Un proyecto puede incluir aquí como máximo {MAX_PROJECT_SKILLS} habilidades."
+
 #: src/features/projects/components/project-repositories.tsx
 msgid "A project can list at most {MAX_REPOSITORIES} repositories."
 msgstr "Un proyecto puede incluir como máximo {MAX_REPOSITORIES} repositorios."
@@ -3607,6 +3611,10 @@ msgstr "Una habilidad"
 #: src/features/skills/components/skill-form-dialog.tsx
 msgid "A skill is a reusable set of instructions you can run with a slash command."
 msgstr "Una habilidad es un conjunto reutilizable de instrucciones que puedes ejecutar con un comando de barra."
+
+#: src/features/projects/components/project-skills-option.tsx
+msgid "A skill you add later is left out until you tick it here."
+msgstr "Una habilidad que añadas más tarde queda fuera hasta que la marques aquí."
 
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "A slot that cannot start (still running, waiting for review, blocked) is shown on the task and is not run later."
@@ -9530,6 +9538,10 @@ msgstr "Elige qué archivos mostrar y dónde añadir. Las nuevas subidas van a l
 #: src/features/projects/components/project-tools-option.tsx
 msgid "Choose which of your MCP servers and connected apps the chats in this project can use. This is your own choice, and no one else sees it. It can only narrow what a chat uses."
 msgstr "Elige qué servidores MCP y apps conectadas pueden usar los chats de este proyecto. Es tu propia elección y nadie más la ve. Solo puede limitar lo que usa un chat."
+
+#: src/features/projects/components/project-skills-option.tsx
+msgid "Choose which of your skills the chats in this project can use. This is your own choice, and no one else sees it. It can only narrow what a chat uses."
+msgstr "Elige cuáles de tus habilidades pueden usar los chats de este proyecto. Es tu propia elección y nadie más la ve. Solo puede limitar lo que usa un chat."
 
 #: src/features/local-models/components/local-setup-guide.tsx
 msgid "Chrome and Edge may ask to allow this site to access devices on your local network. Choose Allow, or the requests fail."
@@ -17317,6 +17329,10 @@ msgstr "Cada ejecución, ronda de reparación y subagente de esta tarea se atien
 #: src/features/projects/components/project-tools-option.tsx
 msgid "Every server and app, including ones I add later"
 msgstr "Todos los servidores y apps, también los que añada más tarde"
+
+#: src/features/projects/components/project-skills-option.tsx
+msgid "Every skill I have switched on, including ones I add later"
+msgstr "Todas las habilidades que tengo activadas, también las que añada más tarde"
 
 #: src/features/settings/components/chat/trigger-settings.tsx
 msgid "Every Sunday at midnight"
@@ -31082,7 +31098,7 @@ msgstr "Solo se muestran las entradas más recientes."
 msgid "Only the newest runs were scanned, so an older model may be missing."
 msgstr "Solo se analizaron las ejecuciones más recientes, así que puede faltar algún modelo anterior."
 
-#: src/features/projects/components/project-tools-option.tsx
+#: src/features/projects/components/project-choice-fieldset.tsx
 msgid "Only the ones I tick below"
 msgstr "Solo los que marque abajo"
 
@@ -40643,6 +40659,10 @@ msgstr "No se pudieron cargar las habilidades. Aún puedes reenviar sin una."
 msgid "Skills for {0}"
 msgstr "Habilidades de {0}"
 
+#: src/features/projects/components/project-skills-option.tsx
+msgid "Skills for this project"
+msgstr "Habilidades de este proyecto"
+
 #: src/features/skills/components/computer-skills-dialog.tsx
 msgid "Skills on my computers"
 msgstr "Habilidades en mis ordenadores"
@@ -43002,6 +43022,10 @@ msgstr "Cambiar de espacio de trabajo: actualmente"
 msgid "Switched from {0} to {1}"
 msgstr "Se cambió de {0} a {1}"
 
+#: src/features/projects/components/project-skills-option.tsx
+msgid "Switched off. Only a bot that has this skill can use it."
+msgstr "Desactivada. Solo puede usarla un bot que tenga esta habilidad."
+
 #: src/features/auth/components/team/team-switcher.tsx
 msgid "Switched to organization view"
 msgstr "Cambiado a la vista de organización"
@@ -44538,7 +44562,7 @@ msgstr "El cambio tiene commits nuevos desde que empezaste esta revisión. Enví
 msgid "The change is too large to show in full."
 msgstr "El cambio es demasiado grande para mostrarlo completo."
 
-#: src/features/projects/components/project-tools-option.tsx
+#: src/features/projects/components/project-choice-fieldset.tsx
 #: src/features/projects/components/project-worktree-option.tsx
 msgid "The change was not saved. Try again."
 msgstr "El cambio no se guardó. Inténtalo de nuevo."
@@ -48736,7 +48760,7 @@ msgstr "Demasiados mensajes. Inténtalo más tarde."
 msgid "Too many new contexts in a short while. Try again in a minute."
 msgstr "Demasiados contextos nuevos en poco tiempo. Inténtalo de nuevo en un minuto."
 
-#: src/features/projects/components/project-tools-option.tsx
+#: src/features/projects/components/project-choice-fieldset.tsx
 msgid "Too many projects have a choice. Reset it in one first."
 msgstr "Demasiados proyectos tienen una selección. Restablécela primero en uno."
 
@@ -49233,9 +49257,9 @@ msgstr "Prueba a ajustar los términos de búsqueda."
 #: src/features/organization-security/components/audit-log-list.tsx
 #: src/features/organization-security/components/card-read-error.tsx
 #: src/features/projects/components/computer-rule-file-import.tsx
+#: src/features/projects/components/project-choice-fieldset.tsx
 #: src/features/projects/components/project-repo-picker.tsx
 #: src/features/projects/components/project-repositories.tsx
-#: src/features/projects/components/project-tools-option.tsx
 #: src/features/projects/components/repo-rule-file-import.tsx
 #: src/features/settings/components/chat/default-models-settings.tsx
 #: src/features/settings/components/personalization/learned-procedures-settings.tsx
@@ -53356,6 +53380,10 @@ msgstr "No tienes habilidades activadas."
 msgid "You have no skills yet."
 msgstr "Todavía no tienes habilidades."
 
+#: src/features/projects/components/project-skills-option.tsx
+msgid "You have no skills yet. Chats in this project use none."
+msgstr "Todavía no tienes habilidades. Los chats de este proyecto no usan ninguna."
+
 #: src/features/chat/tags/manage-thread-tags-dialog.tsx
 msgid "You have no tags yet."
 msgstr "Aún no tienes etiquetas."
@@ -53643,7 +53671,7 @@ msgstr "Tus chats y {0}"
 msgid "Your chats and the bots you chose"
 msgstr "Tus chats y los bots que elegiste"
 
-#: src/features/projects/components/project-tools-option.tsx
+#: src/features/projects/components/project-choice-fieldset.tsx
 msgid "Your choice for this project could not be loaded."
 msgstr "No se pudo cargar tu selección para este proyecto."
 

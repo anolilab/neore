@@ -25,7 +25,7 @@ vi.mock("../lib/crpc-auth-helpers", async (importOriginal) => {
 const { default: schema } = await import("../schema");
 const choice = await import("./tool-choice");
 const { readRunProjectId } = await import("./run-project");
-const { eraseProjectToolChoiceOf } = await import("./tool-choice-erase");
+const { eraseProjectChoicesOf } = await import("./tool-choice-erase");
 const { deleteProject } = await import("../agent/projects");
 const { deleteUserSettingRows } = await import("../auth/gdpr");
 const { connectorServerKey, mcpServerKey } = await import("../bots/tool-selectors");
@@ -443,7 +443,7 @@ describe("erasure", () => {
         await set(ownerId, gone, [DOCS]);
         await set(ownerId, kept, [GMAIL]);
         await run(async (ctx) => {
-            await eraseProjectToolChoiceOf(ctx, ownerId, gone);
+            await eraseProjectChoicesOf(ctx, ownerId, gone);
         });
 
         expect(await stored(ownerId)).toStrictEqual({ [kept]: [GMAIL] });

@@ -174,6 +174,7 @@ const SignInGate = () => {
             <Stack.Screen name="computers" options={{ title: computersText().title }} />
             <Stack.Screen name="projects/index" options={{ title: "Projects" }} />
             <Stack.Screen name="projects/[projectId]" options={{ title: "Project" }} />
+            <Stack.Screen name="projects/skills/[projectId]" options={{ title: "Skills" }} />
             <Stack.Screen name="projects/tools/[projectId]" options={{ title: "Servers and apps" }} />
             <Stack.Screen name="skills/index" options={{ title: "Skills" }} />
             <Stack.Screen name="pull-requests/index" options={{ title: pullRequestText().title }} />

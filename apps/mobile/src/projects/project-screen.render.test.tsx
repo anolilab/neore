@@ -5,6 +5,7 @@ import type { Root } from "react-dom/client";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { skillChoiceText } from "@/projects/tool-choice/skill-choice";
 import { toolChoiceText } from "@/projects/tool-choice/text";
 
 import ProjectScreen from "../../app/projects/[projectId]";
@@ -87,7 +88,7 @@ afterEach(() => {
 });
 
 describe("a project's screen", () => {
-    it("links to the project's servers and apps, where the person chooses what its chats use", () => {
+    it("links to the project's servers and apps, and to its skills, where the person chooses what its chats use", () => {
         const node = document.createElement("div");
         const root = createRoot(node);
 
@@ -100,5 +101,9 @@ describe("a project's screen", () => {
         const link = [...node.querySelectorAll("a")].find((anchor) => anchor.textContent === toolChoiceText().entry);
 
         expect(link?.getAttribute("href")).toBe("/projects/tools/project-1");
+
+        const skills = [...node.querySelectorAll("a")].find((anchor) => anchor.textContent === skillChoiceText().entry);
+
+        expect(skills?.getAttribute("href")).toBe("/projects/skills/project-1");
     });
 });
