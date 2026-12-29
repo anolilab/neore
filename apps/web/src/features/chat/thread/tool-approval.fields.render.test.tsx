@@ -124,7 +124,15 @@ vi.mock("@/lib/lunora/crpc", () => {
 vi.mock("@/hooks/use-relay-flags", () => {
     return {
         useRelayFlag: () => {
-            return { isChecking: false, isOn: false };
+            // The sign-in card is on when a test gave its request.
+            return { isChecking: false, isOn: queries["signInRequest"] !== undefined };
+        },
+    };
+});
+vi.mock("./use-connector-sign-in", () => {
+    return {
+        useConnectorSignIn: () => {
+            return { dialog: null, signIn: vi.fn(), startingKey: undefined };
         },
     };
 });
@@ -133,6 +141,7 @@ vi.mock("@/lib/toast", () => {
 });
 
 const RLO = "\u{202E}";
+const CONTINUE = /^Continue(?! without)/u;
 
 const part = (type: string, input: unknown = {}): ToolPart =>
     ({ approval: { id: "approval-1" }, input, state: "approval-requested", type }) as unknown as ToolPart;
@@ -287,10 +296,41 @@ describe("every field of an approval card that holds an agent's words", () => {
         expect(screen.getByRole("alert").textContent).toContain("hidden characters");
     });
 
+    it("leaves the spaces of a name as the writer set them, and does not warn", () => {
+        queries["arrangement"] = { chats: [{ id: "c1", isLocked: false, title: "Press release" }], collections: [{ id: "k1", name: "Projets\u{A0}: 2026" }] };
+        render(
+            <ToolApproval
+                part={part("tool-arrangeChats", {
+                    moves: [
+                        { chatIds: ["c1"], collectionId: "k1", move: "file" },
+                        { chatIds: ["c1"], move: "file", newCollection: { name: "仕事\u{3000}メモ" } },
+                    ],
+                })}
+            />,
+        );
+
+        expect(document.body.textContent).toContain("Projets\u{A0}: 2026");
+        expect(document.body.textContent).toContain("仕事\u{3000}メモ");
+        expect(screen.queryByRole("alert")).toBeNull();
+    });
+
+    it("warns on a sign-in card for a server's name that hides a character, and says it with the button", () => {
+        queries["signInRequest"] = { name: `Files${RLO}`, signedIn: true, slug: "files", source: "connector", state: "open" };
+
+        try {
+            render(<ToolApproval part={part("tool-mcp_Files__read", {})} />);
+
+            expect(document.body.textContent).toContain("Files<U+202E> needs you to sign in again");
+            expect(screen.getByRole("button", { name: CONTINUE }).getAttribute("aria-describedby")).toBe(screen.getByRole("alert").id);
+        } finally {
+            delete queries["signInRequest"];
+        }
+    });
+
     it("shows a field it spells, and warns once", () => {
         render(<ToolApproval part={part("tool-createAgent", { description: "d", instructions: "i", name: `Reviewer${RLO}`, slug: "reviewer" })} />);
 
-        expect(screen.getByRole("img", { name: "U+202E" })).toBeTruthy();
+        expect(screen.getByRole("img", { name: "U+202E, right-to-left override" })).toBeTruthy();
         expect(screen.getByRole("alert").textContent).toContain("hidden characters");
     });
 });

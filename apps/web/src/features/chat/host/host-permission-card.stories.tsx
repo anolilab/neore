@@ -78,8 +78,8 @@ export const HiddenCharacters: Story = {
     },
     play: async ({ canvas }) => {
         await expect(await canvas.findByRole("alert")).toHaveTextContent("hidden characters");
-        await expect(canvas.getByRole("img", { name: "U+202E" })).toBeVisible();
-        await expect(canvas.getByRole("img", { name: "U+200B" })).toBeVisible();
+        await expect(canvas.getByRole("img", { name: "U+202E, right-to-left override" })).toBeVisible();
+        await expect(canvas.getByRole("img", { name: "U+200B, zero width space" })).toBeVisible();
         await expect(canvas.getByRole("button", { name: "Allow once" })).toHaveAccessibleDescription(/hidden characters/u);
     },
 };

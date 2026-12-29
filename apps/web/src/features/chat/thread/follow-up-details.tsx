@@ -14,7 +14,7 @@ import type { FC } from "react";
 
 import { useScheduleLabel } from "@/features/tasks/hooks/use-schedule-label";
 
-import { spelled, UNSEEN_BLOCK, UnseenText } from "../host/unseen-text";
+import { spelled, UnseenText } from "../host/unseen-text";
 import { formatMoment } from "./follow-up-schedule";
 
 /** The saved call's input as a follow-up, or `null` when it is not one (a card never guesses). */
@@ -63,8 +63,8 @@ const FollowUpDetails: FC<FollowUpDetailsProps> = ({ followUp, isOwner, nextRun,
     const at = followUp.when === undefined ? undefined : parseFollowUpInstant(followUp.when);
     const cronText = followUp.cron ?? "";
     // The schedule as the agent wrote it is shown beside the label made from it: spelled, for the label falls back to it.
-    const cron = spelled(cronText);
-    const scheduleZone = spelled(followUp.timezone ?? "UTC");
+    const cron = spelled(cronText, "prose");
+    const scheduleZone = spelled(followUp.timezone ?? "UTC", "prose");
     const waitingForZone = settingsError === null ? t`Loading your time zone…` : t`Your time zone is not known yet.`;
     let reminderMoment = followUp.when ?? "";
 
@@ -130,9 +130,8 @@ const FollowUpDetails: FC<FollowUpDetailsProps> = ({ followUp, isOwner, nextRun,
                     <dt className="text-muted-foreground text-xs">{t`Exactly what it will be told to do, with nobody present`}</dt>
                     <dd>
                         <pre
-                            className={`surface-well mt-1 max-h-64 overflow-auto rounded-lg p-2 font-mono text-xs whitespace-pre-wrap ${UNSEEN_BLOCK.className}`}
+                            className="surface-well mt-1 max-h-64 overflow-auto rounded-lg p-2 font-mono text-xs whitespace-pre-wrap"
                             data-testid="follow-up-prompt"
-                            dir={UNSEEN_BLOCK.dir}
                         >
                             <UnseenText kind="prose" text={followUp.instructions} />
                         </pre>

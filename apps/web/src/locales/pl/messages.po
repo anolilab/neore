@@ -22638,7 +22638,7 @@ msgstr "Ulepszanie..."
 msgid "in {0, plural, one {# file} other {# files}}"
 msgstr "w {0, plural, one {# pliku} few {# plikach} many {# plikach} other {# pliku}}"
 
-#. placeholder {0}: spelled(request.folder)
+#. placeholder {0}: spelled(request.folder, REQUEST_KINDS.folder)
 #: src/features/chat/host/host-permission-card.tsx
 msgid "In {0}"
 msgstr "W {0}"
@@ -46396,6 +46396,10 @@ msgstr "Brak elementów do wyświetlenia."
 msgid "There are too many drafted comments to open this review beside them. Send or discard those first."
 msgstr "Jest zbyt wiele roboczych komentarzy, aby otworzyć obok nich tę recenzję. Najpierw je wyślij lub odrzuć."
 
+#: src/features/chat/host/unseen-text.tsx
+msgid "There are too many hidden characters to mark each one. From here on they are written in the text, like {example}."
+msgstr "Ukrytych znaków jest za dużo, aby oznaczyć każdy z nich. Od tego miejsca są zapisane w tekście, na przykład {example}."
+
 #: src/features/chat/host/worktree-reasons.ts
 msgid "There are too many worktrees; remove one first."
 msgstr "Jest za dużo worktree; najpierw usuń jeden."
@@ -46607,7 +46611,7 @@ msgstr "Ten {requestNoun} ma już połączone tyle czatów, ile może przechowyw
 msgid "This {requestNoun} is in a stack, which cannot be merged from here. Merge it on {hostLabel}."
 msgstr "Ten {requestNoun} jest w stosie, którego nie można tu scalić. Scal go na {hostLabel}."
 
-#. placeholder {0}: spelled(stack.baseBranch)
+#. placeholder {0}: spelled(stack.baseBranch, "command")
 #. placeholder {1}: stack.baseSha.slice(0, 7)
 #: src/features/chat/thread/stack-merge-details.tsx
 msgid "This {requestNoun} is in a stack: merging it also merges every open one below it. All of these land in {0} (at {1}), from the bottom up:"
@@ -47955,6 +47959,10 @@ msgstr "Własne ustawienia git tego repozytorium nie są takimi, przy których t
 msgid "This request can only be answered in the chat."
 msgstr "Na tę prośbę można odpowiedzieć tylko w czacie."
 
+#: src/features/chat/host/unseen-text.tsx
+msgid "This request contains hidden characters. Where it is shown here, each one is written as its code. Check it before you allow it."
+msgstr "Ta prośba zawiera ukryte znaki. Tam, gdzie jest tu pokazana, każdy z nich jest zapisany jako swój kod. Sprawdź ją, zanim zezwolisz."
+
 #: src/features/chat/thread-list/components/review-approval.tsx
 msgid "This request was answered or has changed. Open the chat to see what is waiting."
 msgstr "Ta prośba została już obsłużona lub się zmieniła. Otwórz czat, aby zobaczyć, co czeka."
@@ -48136,10 +48144,6 @@ msgstr "Ta propozycja wygasła."
 #: src/features/tasks/components/task-detail-dialog.tsx
 msgid "This task has not run yet."
 msgstr "To zadanie jeszcze nie było uruchamiane."
-
-#: src/features/chat/host/unseen-text.tsx
-msgid "This text contains hidden characters. Each one is shown as its code, where it stands. Check it before you allow it."
-msgstr "Ten tekst zawiera ukryte znaki. Każdy z nich jest pokazany jako swój kod, w tym samym miejscu. Sprawdź go, zanim zezwolisz."
 
 #: src/features/chat/host/host-composer.tsx
 msgid "This text is only hidden characters, so there is nothing to save."

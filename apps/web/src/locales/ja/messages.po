@@ -22638,7 +22638,7 @@ msgstr "改善しています..."
 msgid "in {0, plural, one {# file} other {# files}}"
 msgstr "{0, plural, other {# 個のファイル}}内"
 
-#. placeholder {0}: spelled(request.folder)
+#. placeholder {0}: spelled(request.folder, REQUEST_KINDS.folder)
 #: src/features/chat/host/host-permission-card.tsx
 msgid "In {0}"
 msgstr "{0} 内"
@@ -46396,6 +46396,10 @@ msgstr "表示するアイテムがありません。"
 msgid "There are too many drafted comments to open this review beside them. Send or discard those first."
 msgstr "下書きのコメントが多すぎるため、このレビューを一緒に開けません。先にそれらを送信または破棄してください。"
 
+#: src/features/chat/host/unseen-text.tsx
+msgid "There are too many hidden characters to mark each one. From here on they are written in the text, like {example}."
+msgstr "非表示の文字が多すぎるため、一つずつ印を付けられません。ここから先は {example} のように本文中に書かれています。"
+
 #: src/features/chat/host/worktree-reasons.ts
 msgid "There are too many worktrees; remove one first."
 msgstr "ワークツリーが多すぎます。先に1つ削除してください。"
@@ -46607,7 +46611,7 @@ msgstr "この{requestNoun}には、保持できる上限までチャットが�
 msgid "This {requestNoun} is in a stack, which cannot be merged from here. Merge it on {hostLabel}."
 msgstr "この{requestNoun}はスタック内にあり、ここからはマージできません。{hostLabel}でマージしてください。"
 
-#. placeholder {0}: spelled(stack.baseBranch)
+#. placeholder {0}: spelled(stack.baseBranch, "command")
 #. placeholder {1}: stack.baseSha.slice(0, 7)
 #: src/features/chat/thread/stack-merge-details.tsx
 msgid "This {requestNoun} is in a stack: merging it also merges every open one below it. All of these land in {0} (at {1}), from the bottom up:"
@@ -47955,6 +47959,10 @@ msgstr "このリポジトリ独自の git 設定は、このアプリが git �
 msgid "This request can only be answered in the chat."
 msgstr "このリクエストには、チャットでのみ回答できます。"
 
+#: src/features/chat/host/unseen-text.tsx
+msgid "This request contains hidden characters. Where it is shown here, each one is written as its code. Check it before you allow it."
+msgstr "このリクエストには非表示の文字が含まれています。ここに表示されている部分では、それぞれがコードで書かれています。許可する前に確認してください。"
+
 #: src/features/chat/thread-list/components/review-approval.tsx
 msgid "This request was answered or has changed. Open the chat to see what is waiting."
 msgstr "このリクエストはすでに回答されたか、内容が変わりました。チャットを開いて、待機中の内容を確認してください。"
@@ -48136,10 +48144,6 @@ msgstr "この提案は期限切れです。"
 #: src/features/tasks/components/task-detail-dialog.tsx
 msgid "This task has not run yet."
 msgstr "このタスクはまだ実行されていません。"
-
-#: src/features/chat/host/unseen-text.tsx
-msgid "This text contains hidden characters. Each one is shown as its code, where it stands. Check it before you allow it."
-msgstr "このテキストには非表示の文字が含まれています。それぞれ、その位置にコードとして表示されます。許可する前に確認してください。"
 
 #: src/features/chat/host/host-composer.tsx
 msgid "This text is only hidden characters, so there is nothing to save."

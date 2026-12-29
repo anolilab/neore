@@ -33,6 +33,7 @@ export {
     buildUnseenPatterns,
     codePointLabel,
     concealsText,
+    inputHidesText,
     inputTexts,
     isFileWrite,
     markUnseen,

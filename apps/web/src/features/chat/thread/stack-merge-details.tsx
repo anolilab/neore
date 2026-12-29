@@ -58,12 +58,12 @@ const StackMergeDetails: FC<{ stack: StackMergeInput }> = ({ stack }) => {
     return (
         <div className="mt-2 space-y-1 text-sm">
             <p id={listId}>
-                {t`This ${requestNoun} is in a stack: merging it also merges every open one below it. All of these land in ${spelled(stack.baseBranch)} (at ${stack.baseSha.slice(0, 7)}), from the bottom up:`}
+                {t`This ${requestNoun} is in a stack: merging it also merges every open one below it. All of these land in ${spelled(stack.baseBranch, "command")} (at ${stack.baseSha.slice(0, 7)}), from the bottom up:`}
             </p>
             <ol aria-labelledby={listId} className="list-decimal space-y-0.5 pl-5">
                 {stack.pullRequests.map((entry) => (
                     <li key={entry.number}>
-                        {stack.repository === undefined ? "" : `${spelled(stack.repository)} `}
+                        {stack.repository === undefined ? "" : `${spelled(stack.repository, "command")} `}
                         <span className="font-medium">#{entry.number}</span>{" "}
                         <span className="text-muted-foreground font-mono text-xs">{entry.headSha.slice(0, 7)}</span>
                     </li>

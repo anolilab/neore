@@ -3,6 +3,7 @@
  * for a pause (`notifications/phone-content.ts`), so the alert offers exactly what the answer will accept.
  */
 import { answerableOptions, isPlanLike } from "@neore/ai/utils/permission-options";
+import { requestHidesText } from "@neore/ai/utils/unseen-text";
 
 import type { SessionTaint } from "./session-taint";
 import { taintOfSession } from "./session-taint";
@@ -72,6 +73,8 @@ export const waitingRequests = async (
         const planMissing = event.toolKind === "switch_mode" && (event.plan === undefined || event.plan.trim() === "");
 
         found.set(event.requestId, {
+            // Judged here for the web and the phone, from every computer: none sends a verdict of its own.
+            hidesText: requestHidesText(event),
             // A request that was cut, or whose plan did not come with it, is declined or answered on the computer, never allowed from here.
             // Nor one that ends the agent's permission checks: this computer's core refuses it too, an older one's may not. The one that allows least is first.
             options: answerableOptions(event.options, isPlanLike({ command: event.command, kind: event.toolKind, plan: event.plan })).filter(
