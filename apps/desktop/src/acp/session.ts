@@ -50,6 +50,9 @@ import { quotaPoolsOf } from "./quota";
 import { INTERNAL_ERROR, INVALID_PARAMS, METHOD_NOT_FOUND, REQUEST_CANCELLED, RpcError, sessionGone } from "./rpc-error";
 import { modelChangeNotice, ModelUnavailableError } from "./saved-model";
 import { AgentSignedOutError } from "./signed-out";
+import type { StartModel } from "./start-model";
+import { StartModelError } from "./start-model";
+import { StartModelTaker } from "./start-model-taker";
 import type { TerminalExitStatus, TerminalHost } from "./terminals";
 import { createRequestOf, MAX_SESSION_TERMINALS, SessionTerminals } from "./terminals";
 import { cutTerminal, outputTail, terminalIdOf, toolTextOf } from "./tool-output";
@@ -361,6 +364,8 @@ export interface SessionOptions {
     resumeSessionId?: string;
     /** The id this session goes by on the backend, when the backend started it (`acp_start`); otherwise one is minted. */
     sessionId?: string;
+    /** The model the session must be on before it is open to a prompt (`start-model.ts`). Unset: the agent's own. */
+    startModel?: StartModel;
     startupTimeoutMs?: number;
     /** The core's terminals (`terminals.ts`). Offered to the agent only when set and the folder is on this computer. */
     terminals?: TerminalHost;
@@ -491,6 +496,22 @@ const steerPlace = ({
     }
 
     return final ? scrubbed.length : undefined;
+};
+
+/**
+ * What a failed start throws. The refusals its callers tell from other failures keep their type. `reason` is the session's `endReason`, which `end` masked: the
+ * error's own message is not, and can quote the agent's stderr.
+ */
+const startErrorOf = (error: unknown, reason: string, hasDied: boolean): Error => {
+    if (!hasDied && error instanceof StartModelError) {
+        return error;
+    }
+
+    if (error instanceof AgentSignedOutError) {
+        return new AgentSignedOutError(reason);
+    }
+
+    return error instanceof ModelUnavailableError ? new ModelUnavailableError(reason) : new Error(reason);
 };
 
 export class AgentSession {
@@ -669,6 +690,9 @@ export class AgentSession {
     /** Whether the startup updates are the saved session's (while it loads) or a fresh session's (once it is opened). */
     private startupPhase: "loading" | "opening" = "opening";
 
+    /** Takes the model the session was started for; unset when it was started for none. */
+    private readonly startModel: StartModelTaker | undefined;
+
     /** Waits for the saved session to load, for as long as the agent sends of it, and says so meanwhile. */
     private readonly loadWatch = new LoadWatch(() => this.observe((observer) => observer.sessionLoading?.(this.id)));
 
@@ -708,6 +732,7 @@ export class AgentSession {
             options.terminals === undefined || options.folderIsRemote === true || process.platform === "win32" || !options.terminals.available(options.folder)
                 ? undefined
                 : new SessionTerminals(options.terminals, (terminalId) => this.onTerminalPrinted(terminalId));
+        this.startModel = options.startModel === undefined ? undefined : new StartModelTaker(options.startModel, options.process);
         this.connection = new JsonRpcConnection(options.process.stdout, options.process.stdin, {
             notification: (method, params) => this.onNotification(method, params),
             request: (method, params, requestId) => this.onRequest(method, params, requestId),
@@ -771,7 +796,14 @@ export class AgentSession {
                 this.options.connectedServers?.close(this.id);
             }
 
-            this.agentSessionId = await this.openAgentSession();
+            const agentSessionId = await this.openAgentSession();
+
+            // Its id is set only then: until the session is on the model, what the agent sends waits as it does while the session opens.
+            if (this.startModel !== undefined) {
+                await this.takeStartModel(this.startModel, agentSessionId);
+            }
+
+            this.agentSessionId = agentSessionId;
 
             // A usage report the agent sent before its session answered reaches the meter now. Its session id is checked like any
             // other update's, so a report from a failed load is not carried into this session.
@@ -800,23 +832,14 @@ export class AgentSession {
             this.startupUsage = undefined;
             await this.exitStatus();
 
+            // Before it is ended here: an agent that ended by itself did not refuse anything.
+            const hasDied = this.hasEnded();
             const message = this.startupFailure(error);
 
             this.end(message, "agent_ended");
             await this.stopping;
 
-            // The sign-out answer keeps its type (callers tell it from other failures). Its text is `endReason`, which
-            // `end` masked: `message` itself is not, and can quote the agent's stderr.
-            if (error instanceof AgentSignedOutError) {
-                throw new AgentSignedOutError(this.endReason ?? message);
-            }
-
-            if (error instanceof ModelUnavailableError) {
-                throw new ModelUnavailableError(this.endReason ?? message);
-            }
-
-            // eslint-disable-next-line preserve-caught-error -- the cause is the agent's own error, which can quote its environment
-            throw new Error(this.endReason ?? message);
+            throw startErrorOf(error, this.endReason ?? message, hasDied);
         }
 
         this.status = "idle";
@@ -1613,6 +1636,7 @@ export class AgentSession {
                 const answer = await loadSession(this.connection, resumeSessionId, folder, this.mcpServers, this.loadWatch);
 
                 this.offered = optionsOf(answer, this.options.process.scrub);
+                this.startModel?.hear(resumeSessionId, "answer", isRecord(answer) ? answer : {});
                 // The answer's options already show the model the session runs on now (reported to the backend with the rest); the person is told once.
                 this.modelNotice = modelChangeNotice(answer, this.options.process.scrub);
                 this.reattach = { loaded: true };
@@ -1645,6 +1669,27 @@ export class AgentSession {
         return this.adoptOpened(sessionId, response);
     }
 
+    /** Puts the opened session on the model it was started for, or ends the start (`start-model-taker.ts`). */
+    private async takeStartModel(startModel: StartModelTaker, sessionId: string): Promise<void> {
+        const configOptions = await startModel.take(
+            sessionId,
+            async ({ optionId, valueId }) => await setConfigOption(this.connection, sessionId, optionId, valueId),
+        );
+
+        // What a new session sent since its answer.
+        const reads = this.startupReads.get(sessionId) ?? [];
+
+        for (const read of reads) {
+            this.applyStartupRead(sessionId, read);
+        }
+
+        this.startupReads.clear();
+
+        if (configOptions !== undefined) {
+            this.offered = { ...this.offered, configOptions };
+        }
+    }
+
     /** A fresh or forked session's answer: its options, with what the agent sent for the session before the answer (older, so the answer wins). */
     private adoptOpened(sessionId: string, answer: Record<string, unknown>): string {
         const reads = this.startupReads.get(sessionId) ?? [];
@@ -1656,6 +1701,7 @@ export class AgentSession {
         }
 
         this.offered = { ...this.offered, ...optionsOf(answer, this.options.process.scrub) };
+        this.startModel?.hear(sessionId, "answer", answer);
 
         return sessionId;
     }
@@ -2329,9 +2375,10 @@ export class AgentSession {
      * refusal are the app's own text, and any other failure is then told in the app's words.
      */
     private startupFailure(error: unknown): string {
-        // The refusal of a saved session's model is the app's own sentence, worded from the provider's name alone: no stderr is added to it.
-        const stderr = this.guidanceSent || error instanceof ModelUnavailableError ? "" : this.options.process.stderrTail().trim();
-        const own = error instanceof AgentSignedOutError || error instanceof AgentVersionError || error instanceof ModelUnavailableError;
+        // The refusal of a saved session's model, or of the one a chat was started for, is the app's own sentence: no stderr is added to it.
+        const isAboutModel = error instanceof ModelUnavailableError || error instanceof StartModelError;
+        const stderr = isAboutModel || this.guidanceSent ? "" : this.options.process.stderrTail().trim();
+        const own = error instanceof AgentSignedOutError || error instanceof AgentVersionError || isAboutModel;
         const reported = !own && this.guidanceSent ? STARTUP_FAILED : (error as Error).message;
 
         return this.endReason ?? `${reported}${stderr === "" ? "" : `: ${stderr}`}`;
@@ -2997,6 +3044,10 @@ export class AgentSession {
 
         // While the session opens its id is not known yet, and an agent may send its updates before it answers.
         if (method === METHOD.sessionUpdate && this.agentSessionId === "" && this.status === "starting" && isRecord(params) && isRecord(params.update)) {
+            if (params.update.sessionUpdate === "config_option_update" && typeof params.sessionId === "string" && childParentOf(params.update) === undefined) {
+                this.startModel?.hear(params.sessionId, "update", params.update);
+            }
+
             this.keepStartupUpdate(params);
 
             return;

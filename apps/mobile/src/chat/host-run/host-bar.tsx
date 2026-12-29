@@ -41,7 +41,7 @@ type BarProps = HostBarProps & { session: HostSession; startFailure: ReturnType<
 const Bar = ({ isContinueDisabled, isStale, onContinue, session, startFailure, text }: BarProps) => (
     <View style={{ gap: 4, paddingHorizontal: 12, paddingTop: 8 }}>
         <Text numberOfLines={2} style={{ fontSize: 12 }}>
-            {[session.agentLabel, session.folderLabel, session.worktree?.branch, statusWords(session, isStale, text)].filter(Boolean).join(" · ")}
+            {[session.agentLabel, session.modelName, session.folderLabel, session.worktree?.branch, statusWords(session, isStale, text)].filter(Boolean).join(" · ")}
         </Text>
         {startFailure === undefined ? null : <Text style={{ fontSize: 12 }}>{text[startFailure]}</Text>}
         {canContinue(session)

@@ -194,10 +194,32 @@ export const vAcpWorkCheckpoint = v.object({
 });
 
 /**
- * Why a session never opened, when the computer says so with a code instead of words: the agent is not signed in on that computer, or the project
- * brings agent settings that run programs and nobody has trusted it there.
+ * Why a session never opened, when the computer says so with a code instead of words: the agent is not signed in on that computer, it is not known to
+ * be on the model the chat was started for (`model_*`: it does not offer it, did not take it, did not answer, did not confirm it, or lists no models), or the project brings agent settings that run programs and nobody has trusted it there.
  */
-export const vStartFailure = v.union(v.literal("agent_signed_out"), v.literal("project_untrusted"));
+export const vStartFailure = v.union(
+    v.literal("agent_signed_out"),
+    v.literal("model_gone"),
+    v.literal("model_refused"),
+    v.literal("model_unanswered"),
+    v.literal("model_unconfirmed"),
+    v.literal("model_unlisted"),
+    v.literal("project_untrusted"),
+);
+
+const startModelIds = {
+    optionId: v.string().check(fitsIdBytes, { message: "An id is at most 128 bytes" }),
+    valueId: v.string().check(fitsIdBytes, { message: "An id is at most 128 bytes" }),
+};
+
+/** A model as a client chooses it, by the agent's own ids of the option and its value. */
+export const vStartModelChoice = v.object(startModelIds);
+
+/** The longest name of a model a session keeps. */
+export const START_MODEL_NAME_MAX = 200;
+
+/** The model a session is started for (`lib/start-model.ts`), with the name its agent gave it. */
+export const vStartModel = v.object({ ...startModelIds, name: v.string().max(START_MODEL_NAME_MAX) });
 
 /**
  * Why a session that had opened ended without a person's wish, so the chat can go on in a new one: the app on the computer stopped (a quit, a crash, an
@@ -290,6 +312,7 @@ export const vHandoffReason = v.union(
     v.literal("secret_in_commits"),
     v.literal("session_not_open"),
     v.literal("switched_off"),
+    v.literal("target_model"),
     v.literal("target_offline"),
     v.literal("target_outdated"),
     v.literal("target_unavailable"),

@@ -6,6 +6,7 @@ import { runRequestedStart, StartCalledOff } from "./requested-start";
 import type { SetupStart } from "./setup/worktree-setup";
 import { SETUP_NOTES, SETUP_OPEN_WAIT_MS } from "./setup/worktree-setup";
 import { AgentSignedOutError } from "./signed-out";
+import { StartModelError } from "./start-model";
 import { UNTRUSTED_FOR_CHAT, UNTRUSTED_PROJECT } from "./untrusted-project";
 import { WorktreeStartFailed } from "./worktree-start";
 
@@ -27,6 +28,7 @@ const dependenciesFor = (folderOf: (command: StartCommand, onNewCheckout: () => 
     const finished = vi.fn(async () => {});
     const worktreeFailed = vi.fn();
     const agentSignedOut = vi.fn();
+    const modelNotTaken = vi.fn();
     const poster = { startBegins: vi.fn(), startCalledOff: vi.fn(), startFailed: vi.fn() };
     const projectUntrusted = vi.fn();
     const tellThread = vi.fn();
@@ -44,12 +46,14 @@ const dependenciesFor = (folderOf: (command: StartCommand, onNewCheckout: () => 
             manager: () => {
                 return { startSession, tellThread };
             },
+            modelNotTaken,
             poster: () => poster,
             projectUntrusted,
             worktreeFailed,
         },
         early,
         finished,
+        modelNotTaken,
         poster,
         projectUntrusted,
         startSession,
@@ -191,6 +195,20 @@ describe("a start the backend asked for", () => {
         expect(projectUntrusted).toHaveBeenCalledExactlyOnceWith(COMMAND);
         expect(early.failed).toHaveBeenCalledWith("s1", UNTRUSTED_FOR_CHAT);
         expect(finished).toHaveBeenCalledTimes(1);
+    });
+
+    it("starts the agent on the model the start names, and reports one it did not take as a code, with nothing sent", async () => {
+        const { deps, early, modelNotTaken, startSession } = dependenciesFor(async (command) => command.folderPath);
+        const model = { optionId: "model", valueId: "deep" };
+
+        startSession.mockRejectedValueOnce(new StartModelError("refused"));
+
+        await runRequestedStart({ ...COMMAND, model }, deps);
+
+        expect(startSession.mock.calls[0]?.[3]).toMatchObject({ model });
+        expect(modelNotTaken).toHaveBeenCalledExactlyOnceWith("s1", "refused");
+        expect(early.failed).toHaveBeenCalledWith("s1", "The agent did not take the model this chat was started for. Nothing was sent to it.");
+        expect(early.opened).not.toHaveBeenCalled();
     });
 
     it("reports no code for any other failure", async () => {

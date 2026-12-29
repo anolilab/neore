@@ -45,6 +45,7 @@ import type { PlanEntry } from "./plan";
 import type { RemovedDevices } from "./removed-devices";
 import { SessionLink } from "./session-link";
 import { answerFields, isRecord, postSigned } from "./signed-post";
+import type { StartModelError } from "./start-model";
 import { MAX_TOOL_OUTPUT_CHARS } from "./tool-output";
 import type { ChannelHost } from "./turn-channel";
 import { TurnChannel } from "./turn-channel";
@@ -128,7 +129,7 @@ const changeOnlyFieldsOf = (state: SessionStatePatch): SessionStatePatch => {
 const REVOKED_AFTER_MS = 60_000;
 const REVOKED_AFTER_ATTEMPTS = 5;
 
-type StartReport = SteerOutcomeEvent | { code: "agent_signed_out" | "project_untrusted"; kind: "start_failed" } | { kind: "worktree_failed"; reason: string };
+type StartReport = SteerOutcomeEvent | { code: `model_${StartModelError["problem"]}` | "agent_signed_out" | "project_untrusted"; kind: "start_failed" } | { kind: "worktree_failed"; reason: string };
 
 export interface PosterOptions {
     /**
@@ -454,6 +455,11 @@ export class HostPoster implements SessionObserver {
      */
     public async agentSignedOut(sessionId: string): Promise<void> {
         await this.reportStart(sessionId, { code: "agent_signed_out", kind: "start_failed" });
+    }
+
+    /** Tells the backend the agent did not take the model the chat was started for, so nothing was sent to it. Posted like {@link agentSignedOut}. Never throws. */
+    public async modelNotTaken(sessionId: string, problem: StartModelError["problem"]): Promise<void> {
+        await this.reportStart(sessionId, { code: `model_${problem}`, kind: "start_failed" });
     }
 
     /**

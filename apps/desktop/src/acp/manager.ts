@@ -55,6 +55,7 @@ import type { SendResult, SessionCheckpoints } from "./session";
 import { AgentSession } from "./session";
 import { coveredFolders, coveringFor } from "./session-root";
 import { AgentSignedOutError } from "./signed-out";
+import type { StartModel } from "./start-model";
 import type { TerminalHost } from "./terminals";
 import type { AcpApprovals, AcpUpdate, ProbeResult, RefusedPrompt, SessionSnapshot, SessionStatus, SessionSummary, SpawnPlan } from "./types";
 
@@ -274,11 +275,13 @@ export interface ManagerOptions {
 const savedSessionFields = (remote: {
     forkSessionId?: string;
     guidanceMayBeHeld?: boolean;
+    model?: StartModel;
     nativeSessionId?: string;
-}): { forkSessionId?: string; guidanceMayBeHeld?: boolean; resumeSessionId?: string } => {
+}): { forkSessionId?: string; guidanceMayBeHeld?: boolean; resumeSessionId?: string; startModel?: StartModel } => {
     return {
         ...(remote.forkSessionId !== undefined && { forkSessionId: remote.forkSessionId }),
         ...(remote.guidanceMayBeHeld !== undefined && { guidanceMayBeHeld: remote.guidanceMayBeHeld }),
+        ...(remote.model !== undefined && { startModel: remote.model }),
         ...(remote.nativeSessionId !== undefined && { resumeSessionId: remote.nativeSessionId }),
     };
 };
@@ -543,7 +546,15 @@ export class AcpManager {
         agentKey: string,
         agentLabel: string,
         folder: string,
-        remote?: { folderId: string; forkSessionId?: string; guidanceMayBeHeld?: boolean; nativeSessionId?: string; sessionId: string; threadId: string },
+        remote?: {
+            folderId: string;
+            forkSessionId?: string;
+            guidanceMayBeHeld?: boolean;
+            model?: StartModel;
+            nativeSessionId?: string;
+            sessionId: string;
+            threadId: string;
+        },
     ): Promise<string> {
         // Before anything is closed: a start refused for a sign-out, or for a platform that cannot run the agent, must not end
         // the thread's session either.

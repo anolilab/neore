@@ -10,7 +10,7 @@ import { openSideBySide } from "./open-side-by-side";
 
 const CHATS = ["t1", "t2", "t3"] as const;
 
-/** A layout saved by an earlier visit, not read yet, as it is when somebody sends from `/chat`. */
+/** The layout an earlier visit saved, read back into the store. */
 const saved = async (...panes: string[][]): Promise<void> => {
     const layout: SplitLayout = {
         focus: Math.max(0, panes.length - 1),

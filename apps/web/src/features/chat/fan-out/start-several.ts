@@ -47,7 +47,7 @@ const startOne = async (agent: FanOutAgent, { isCurrent, start, wait }: StartSev
         try {
             const { threadId } = await start(agent);
 
-            return threadId === undefined ? { agent, error: undefined } : { agent, threadId };
+            return { agent, ...(threadId !== undefined && { threadId }) };
         } catch (error) {
             const delay = BUSY_WAITS_MS[tries];
             const goesOn = isBusy(error) || (isUnanswered(error) && !hasAskedAgain);

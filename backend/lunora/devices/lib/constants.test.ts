@@ -21,6 +21,7 @@ import {
     MIN_STEER_PROTOCOL,
     MIN_MOVE_PROTOCOL,
     MIN_WORKTREE_COMMIT_PROTOCOL,
+    MIN_START_MODEL_PROTOCOL,
     MIN_WORKTREE_ONLY_PROTOCOL,
     MIN_WORKTREE_PROTOCOL,
     NO_SUCH_JOB_ERROR,
@@ -30,6 +31,7 @@ import { COMPUTER_SKILL_FOLDERS, MAX_COMPUTER_SKILLS_PER_READ } from "./computer
 import {
     isAuthCapable,
     isCheckpointCapable,
+    isStartModelCapable,
     isComputerSkillsCapable,
     isHandoffCapable,
     isStartBranchCapable,
@@ -304,5 +306,14 @@ describe("several agents with one task", () => {
         expect(worktreeRefusalOf({ worktreeFolders: ["f1"] }, "f1")).toBe("outdated");
         expect(worktreeRefusalOf({ ...ready, transport: "ssh" }, "f1")).toBe("unsupported");
         expect(worktreeRefusalOf({ ...ready, transport: "headless" }, "f1")).toBe("unsupported");
+    });
+});
+
+describe("a start on a chosen model", () => {
+    it("is for the protocol the desktop reports, never for a computer that reports an older one or none", () => {
+        expect(MIN_START_MODEL_PROTOCOL).toBeLessThanOrEqual(Number(REPORTED.exec(rust("envelope.rs"))?.[1]));
+        expect(isStartModelCapable({ hostProtocol: MIN_START_MODEL_PROTOCOL })).toBe(true);
+        expect(isStartModelCapable({ hostProtocol: MIN_START_MODEL_PROTOCOL - 1 })).toBe(false);
+        expect(isStartModelCapable({})).toBe(false);
     });
 });

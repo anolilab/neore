@@ -57,6 +57,9 @@ export const placesOf = (devices: ReadonlyArray<Device>, projectId: string | und
             );
         });
 
-/** The place shown: the chosen one while it is there, else the first that takes several agents, else the first, which says what it lacks. */
+/** The place shown: the chosen one while it is there, else the first with several agents, else the first that could take one agent several times, else the first, which says what it lacks. */
 export const shownPlace = (places: ReadonlyArray<FanOutPlace>, chosen: string | undefined): FanOutPlace | undefined =>
-    places.find(({ key }) => key === chosen) ?? places.find(({ agents, refusal }) => refusal === undefined && agents.length >= MIN_FAN_OUT) ?? places[0];
+    places.find(({ key }) => key === chosen) ??
+    places.find(({ agents, refusal }) => refusal === undefined && agents.length >= MIN_FAN_OUT) ??
+    places.find(({ refusal }) => refusal === undefined) ??
+    places[0];

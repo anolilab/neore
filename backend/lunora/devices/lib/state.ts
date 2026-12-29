@@ -20,6 +20,7 @@ import {
     MIN_HANDOFF_PROTOCOL,
     MIN_MOVE_PROTOCOL,
     MIN_START_BRANCH_PROTOCOL,
+    MIN_START_MODEL_PROTOCOL,
     MIN_RESUMED_ALLOW_PROTOCOL,
     MIN_STEER_EVENT_PROTOCOL,
     MIN_STEER_PROTOCOL,
@@ -138,6 +139,10 @@ export const folderFactsOf = (
  */
 export const isResumedAllowCapable = (device: Pick<DeviceKind, "hostProtocol">): boolean =>
     device.hostProtocol !== undefined && device.hostProtocol >= MIN_RESUMED_ALLOW_PROTOCOL;
+
+/** Whether the computer starts an agent on a chosen model (a start's `model`), for its servers too. Unreported is NOT capable: an older build drops the key and starts on the default model. */
+export const isStartModelCapable = (device: Pick<DeviceKind, "hostProtocol">): boolean =>
+    device.hostProtocol !== undefined && device.hostProtocol >= MIN_START_MODEL_PROTOCOL;
 
 /** Whether the computer answers the sign-in calls: the desktop app itself, with a protocol that knows them. Unreported is NOT capable. */
 export const isAuthCapable = (device: DeviceKind): boolean =>

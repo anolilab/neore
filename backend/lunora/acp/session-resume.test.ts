@@ -11,7 +11,7 @@ import { lunoraTest } from "@lunora/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Device } from "../../test/acp-host-fixtures";
-import { MIN_DEVICE_PROTOCOL, MIN_RESUMED_ALLOW_PROTOCOL } from "../devices/lib/constants";
+import { MIN_DEVICE_PROTOCOL, MIN_RESUMED_ALLOW_PROTOCOL, MIN_START_MODEL_PROTOCOL } from "../devices/lib/constants";
 import { checkRateLimit } from "../lib/rate-limiter";
 
 const { sessionFrom } = vi.hoisted(() => {
@@ -60,7 +60,9 @@ const { usageLimitOfferHandler } = await import("./usage-limit-offer");
 const { insertAgentSwitchRow, patchAgentSwitchRow } = await import("../agent/table-writes");
 
 registerModule(registry, "acp_calls", calls);
-registerModule(registry, "acp_ingest", await import("./ingest"));
+const ingest = await import("./ingest");
+
+registerModule(registry, "acp_ingest", ingest);
 registerModule(registry, "agent_sharing", await import("../agent/sharing"));
 registerModule(registry, "agent_streams", await import("../agent/streams"));
 registerModule(registry, "chat_streaming_persistent_library", await import("../chat/streaming/persistent/library"));
@@ -506,6 +508,95 @@ describe("a stopped session whose agent can load its saved session", () => {
         // The same message sent again while the session opens is still held, not a second session.
         expect(await sendOutcome(threadId, "carry on")).toBe("session_starting");
         expect(await sessionsOf(threadId)).toHaveLength(2);
+    });
+
+    describe("when the start ended over the chat's model", () => {
+        beforeEach(() => {
+            vi.useFakeTimers({ toFake: ["Date"] });
+        });
+
+        afterEach(() => {
+            vi.useRealTimers();
+        });
+
+        /** The chat's saved session was asked for again, and the agent is not on the model. */
+        const failedOver = async (code: string, { hasLapsed = false } = {}) => {
+            const { device, threadId } = await stoppedLoadable();
+
+            const stopped = await newest(threadId);
+
+            await run(async (ctx) => {
+                await ctx.db.patch("devices", device.deviceId as never, { hostProtocol: MIN_START_MODEL_PROTOCOL });
+                await ctx.db.patch("acpSessions", stopped._id, { model: { name: "Sonnet", optionId: "model", valueId: "sonnet" } });
+            });
+            expect(await sendOutcome(threadId, "carry on")).toBe("session_starting");
+
+            const { hostSessionId: sessionId } = await newest(threadId);
+
+            if (hasLapsed) {
+                vi.setSystemTime(Date.now() + 60 * 60_000);
+                await run(async (ctx) => await ctx.runMutation(calls.endUnopenedSession, { deviceId: device.deviceId, hostSessionId: sessionId }));
+                expect((await newest(threadId)).status).toBe("ended");
+            }
+
+            await run(
+                async (ctx) =>
+                    await ctx.runMutation(ingest.applyHostEvents, { deviceId: device.deviceId, events: [{ code, kind: "start_failed" }], sessionId }),
+            );
+
+            return { device, threadId };
+        };
+
+        it.each([
+            ["model_gone", "gone"],
+            ["model_refused", "refused"],
+            ["model_unanswered", "unanswered"],
+            ["model_unconfirmed", "unconfirmed"],
+            ["model_unlisted", "unlisted"],
+        ])("keeps the saved session for the next message, and says why (%s)", async (code, modelNotTaken) => {
+            const { threadId } = await failedOver(code);
+            const failed = await newest(threadId);
+
+            expect(await readSession(threadId)).toMatchObject({ canReopen: true, modelName: "Sonnet", modelNotTaken, status: "ended" });
+
+            vi.setSystemTime(Date.now() + 60_000);
+            await run(async (ctx) => await ctx.db.patch("devices", failed.deviceId as never, { lastSeenAt: Date.now() }));
+            expect(await sendOutcome(threadId, "once more")).toBe("session_starting");
+
+            const next = await newest(threadId);
+
+            expect(next._id).not.toBe(failed._id);
+            expect(next).toMatchObject({ nativeSessionId: "native-1", status: "starting" });
+            expect(next.taintedBy).toEqual(failed.taintedBy);
+            expect(JSON.parse(((await startCalls()).at(-1) as Row).input as string)).toMatchObject({
+                model: { optionId: "model", valueId: "sonnet" },
+                nativeSessionId: "native-1",
+            });
+
+            const divider = (await rows("messages", { threadId })).find((message) => agentSwitchOf(message));
+
+            expect(agentSwitchOf(divider as never)).toMatchObject({ mode: "native" });
+        });
+
+        it("hands the conversation over once the start had lapsed before the computer said why: it was given up by then", async () => {
+            const { device, threadId } = await failedOver("model_refused", { hasLapsed: true });
+
+            await run(async (ctx) => await ctx.db.patch("devices", device.deviceId as never, { lastSeenAt: Date.now() }));
+            expect(await sendOutcome(threadId, "once more")).toBe("sent");
+            expect((await newest(threadId)).nativeSessionId).toBeUndefined();
+            expect((await sendTexts()).at(-1)).toContain("once more");
+            expect((await sendTexts()).at(-1)).not.toBe("once more");
+        });
+
+        it("starts no agent for the message its client sends again by itself right after", async () => {
+            const { threadId } = await failedOver("model_unlisted");
+            const started = (await startCalls()).length;
+
+            vi.setSystemTime(Date.now() + 3000);
+            expect(await sendOutcome(threadId, "carry on")).toBe("busy");
+            expect(await startCalls()).toHaveLength(started);
+            expect((await newest(threadId)).status).toBe("ended");
+        });
     });
 
     describe("while the agent takes long to load it", () => {

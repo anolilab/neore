@@ -2,28 +2,32 @@
 
 import { plural } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
+import type { Id } from "@neore/backend/dataModel";
 import { Button } from "@neore/ui/components/button";
 import { Checkbox } from "@neore/ui/components/checkbox";
 import { RadioGroup, RadioGroupItem } from "@neore/ui/components/radio-group";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogPanel, DialogTitle } from "@neore/ui/components/responsive-dialog";
-import { useQuery } from "@tanstack/react-query";
+import { skipToken, useQuery } from "@tanstack/react-query";
 import type { FC } from "react";
-import { useId, useState } from "react";
+import { Fragment, useId, useState } from "react";
 
 import { folderRefusalText } from "@/features/chat/host/start-refusal";
 import DeviceLoadWarnings from "@/features/devices/components/device-load-warnings";
 import { useCRPC } from "@/lib/lunora/crpc";
 
 import { currentAccount } from "../thread/account-identity";
+import FanOutModels from "./fan-out-models";
 import { placeKey, placesOf, shownPlace } from "./fan-out-places";
-import { MAX_FAN_OUT, MIN_FAN_OUT, useFanOutStore } from "./fan-out-store";
+import type { FanOutAgent } from "./fan-out-store";
+import { fanOutKey, MAX_FAN_OUT, MIN_FAN_OUT, useFanOutStore } from "./fan-out-store";
 
 /** How often the open dialog reads the computers again: whether one is online is told by its last heartbeat. */
 const REFRESH_MS = 15_000;
 
 /**
- * Chooses the coding agents the new chat's message goes to: one folder on one computer, and two or three of the agents approved there. Nothing starts here; the
- * choice stands above the message box until the message is sent. What the start would refuse is said here first, by the same words.
+ * Chooses the coding agents the new chat's message goes to: one folder on one computer, and two or three of the agents approved there, or one of them on several
+ * of its models. Nothing starts here; the choice stands above the message box until the message is sent. What the start would refuse is said here first, by the
+ * same words.
  */
 const FanOutDialog: FC<{ onClose: () => void; projectId: string | undefined }> = ({ onClose, projectId }) => {
     const { i18n, t } = useLingui();
@@ -31,7 +35,7 @@ const FanOutDialog: FC<{ onClose: () => void; projectId: string | undefined }> =
     const id = useId();
     const current = useFanOutStore((state) => state.pick);
     const [place, setPlace] = useState(current === undefined ? undefined : placeKey(current.deviceId, current.folderId, current.fixedProjectId));
-    const [chosen, setChosen] = useState<ReadonlyArray<string>>(current?.agents.map(({ agentKey }) => agentKey) ?? []);
+    const [chosen, setChosen] = useState<ReadonlyArray<FanOutAgent>>(current?.agents ?? []);
     const listDevices = crpc.devices.functions.listDevices.queryOptions({}, { live: false });
     const { data, dataUpdatedAt, isError } = useQuery({
         ...listDevices,
@@ -43,10 +47,28 @@ const FanOutDialog: FC<{ onClose: () => void; projectId: string | undefined }> =
     });
     const places = placesOf(data ?? [], projectId, dataUpdatedAt);
     const at = shownPlace(places, place);
-    const agents = at?.agents.filter(({ agentKey }) => chosen.includes(agentKey)) ?? [];
+    const canStart = at !== undefined && at.refusal === undefined;
+    const listModels = crpc.acp.fan_out.listAgentModels.queryOptions(canStart ? { deviceId: at.device._id as Id<"devices"> } : skipToken, { live: false });
+    const models = useQuery({ ...listModels, gcTime: 0, queryKey: [...listModels.queryKey, { account: currentAccount(), fanOut: id }], staleTime: 0 });
+    const listOf = (agent: string) => models.data?.find(({ agentKey }) => agentKey === agent);
+    // A model counts only while the agent reports it on the computer shown.
+    const isOffered = ({ agentKey, model }: FanOutAgent): boolean => {
+        const list = listOf(agentKey);
+
+        return model === undefined || (list?.optionId === model.optionId && list.models.some(({ value }) => value === model.valueId));
+    };
+    const agents = at?.agents.flatMap(({ agentKey }) => chosen.filter((agent) => agent.agentKey === agentKey && isOffered(agent))) ?? [];
+    const toggle = (agent: FanOutAgent, isChosen: boolean): void =>
+        setChosen((before) => {
+            const others = before.filter((other) => fanOutKey(other) !== fanOutKey(agent));
+
+            return isChosen ? [...others, agent] : others;
+        });
+    // One agent is enough once it has a model to choose beside its own default.
+    const hasTooFew = at?.agents.length === 1 && !models.isPending && at.agents.every(({ agentKey }) => !listOf(agentKey)?.models.length);
     const left = at?.worktreesLeft;
     const isShort = left !== undefined && left < Math.max(agents.length, MIN_FAN_OUT);
-    const isReady = at !== undefined && at.refusal === undefined && !isShort && agents.length >= MIN_FAN_OUT && agents.length <= MAX_FAN_OUT;
+    const isReady = canStart && !isShort && agents.length >= MIN_FAN_OUT && agents.length <= MAX_FAN_OUT;
 
     let empty: string | undefined;
 
@@ -62,7 +84,7 @@ const FanOutDialog: FC<{ onClose: () => void; projectId: string | undefined }> =
 
     if (at?.refusal !== undefined) {
         problem = folderRefusalText(at.refusal, i18n);
-    } else if (at !== undefined && at.agents.length < MIN_FAN_OUT) {
+    } else if (hasTooFew) {
         problem = t`Only one coding agent is approved for this folder. Approve another one in the Neore desktop app on that computer.`;
     } else if (isShort) {
         problem = t`This folder has room for ${plural(left, { one: "# more worktree", other: "# more worktrees" })}. Archive chats that are done, or remove worktrees in the Neore desktop app on that computer.`;
@@ -134,36 +156,52 @@ const FanOutDialog: FC<{ onClose: () => void; projectId: string | undefined }> =
                             </RadioGroup>
                         </div>
                     )}
-                    {at !== undefined && at.refusal === undefined && (
+                    {canStart && (
                         <div aria-labelledby={`${id}-agents`} className="space-y-2" role="group">
-                            <p className="font-medium" id={`${id}-agents`}>{t`Agents, two or three`}</p>
-                            {at.agents.map(({ agentKey, agentLabel }, index) => {
-                                const isChosen = chosen.includes(agentKey);
+                            <p className="font-medium" id={`${id}-agents`}>{t`Two or three agents, or models of one`}</p>
+                            {at.agents.map((agent, index) => {
+                                const { agentKey, agentLabel } = agent;
+                                const list = listOf(agentKey);
+                                const isChosen = agents.some((other) => fanOutKey(other) === agentKey);
 
                                 return (
-                                    <label
-                                        className="flex min-h-9 items-center gap-2 pointer-coarse:min-h-11"
-                                        htmlFor={`${id}-agent-${String(index)}`}
-                                        key={agentKey}
-                                    >
-                                        <Checkbox
-                                            checked={isChosen}
-                                            disabled={!isChosen && agents.length >= MAX_FAN_OUT}
-                                            id={`${id}-agent-${String(index)}`}
-                                            onCheckedChange={(checked) =>
-                                                setChosen((before) => (checked ? [...before, agentKey] : before.filter((key) => key !== agentKey)))
-                                            }
-                                        />
-                                        <span className="min-w-0 break-words">{agentLabel}</span>
-                                    </label>
+                                    <Fragment key={agentKey}>
+                                        <label className="flex min-h-9 items-center gap-2 pointer-coarse:min-h-11" htmlFor={`${id}-agent-${String(index)}`}>
+                                            <Checkbox
+                                                checked={isChosen}
+                                                disabled={!isChosen && agents.length >= MAX_FAN_OUT}
+                                                id={`${id}-agent-${String(index)}`}
+                                                onCheckedChange={(checked) => toggle(agent, checked)}
+                                            />
+                                            <span className="min-w-0 break-words">
+                                                {list?.optionId === undefined ? agentLabel : t`${agentLabel}, on its own default model`}
+                                            </span>
+                                        </label>
+                                        {list !== undefined && (
+                                            <FanOutModels
+                                                agentLabel={agentLabel}
+                                                chosen={agents.flatMap(({ agentKey: key, model }) =>
+                                                    key === agentKey && model !== undefined ? [model.valueId] : [],
+                                                )}
+                                                isFull={agents.length >= MAX_FAN_OUT}
+                                                // The list of another computer opens anew, with what is chosen there.
+                                                key={at.device._id}
+                                                list={list}
+                                                onToggle={(model, checked) => toggle({ agentKey, agentLabel, model }, checked)}
+                                            />
+                                        )}
+                                    </Fragment>
                                 );
                             })}
+                            <p className="text-muted-foreground text-xs empty:hidden" role="status">
+                                {models.isError && t`Could not load the models of these agents. Each of them runs on its own default model.`}
+                            </p>
                         </div>
                     )}
                     <p className="text-destructive empty:hidden" role="status">
                         {problem}
                     </p>
-                    {at !== undefined && at.refusal === undefined && (
+                    {canStart && (
                         <ul className="text-muted-foreground list-disc space-y-1 ps-4">
                             <li>{t`Each agent uses its own account or plan, so each of them counts this message and its work.`}</li>
                             {left !== undefined && !isShort && (

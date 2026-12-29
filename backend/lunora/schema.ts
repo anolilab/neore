@@ -30,6 +30,7 @@ import {
     vMoveMarker,
     vPreviewShare,
     vStartFailure,
+    vStartModel,
     vStoppedBy,
     vWorktreeState,
 } from "./acp/validators";
@@ -426,6 +427,9 @@ export const schema = defineSchema({
         // The owner asked for this chat to continue when its usage limit resets (`acp/usage-limit-continue.ts`). Removed by the job,
         // a cancel, the next turn and a switch.
         limitContinue: v.optional(vLimitContinue),
+        // The model the person chose before the agent ran (`acp/lib/start-model.ts`): every later session of the agent in this chat is started on the one it was
+        // on last. Unset: the agent's own choice.
+        model: v.optional(vStartModel),
         // A move of the chat into a worktree of its own is under way, or ended without a switch (`acp/lib/move-marker.ts`). Written on the newest session in
         // the transaction that queues the `acp_move`; the switch itself ends this row, so the marker goes with it. Only the owner's chat has one.
         move: v.optional(vMoveMarker),

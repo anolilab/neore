@@ -73,6 +73,7 @@ export const HOST_START_CODES = {
     failed: "HOST_START_FAILED",
     fan_out_full: "HOST_START_FAN_OUT_FULL",
     left_organization: "HOST_START_LEFT_ORGANIZATION",
+    model_unknown: "HOST_START_MODEL_UNKNOWN",
     not_allowed: "HOST_START_NOT_ALLOWED",
     not_approved: "HOST_START_NOT_APPROVED",
     offline: "HOST_START_OFFLINE",

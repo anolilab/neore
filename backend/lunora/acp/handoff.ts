@@ -21,7 +21,7 @@ import { internalAction, internalMutation, internalQuery } from "../_generated/s
 import { loadEligibleThread } from "../devices/internal";
 import { createAcpCall } from "../devices/lib/acp-call";
 import { isDeviceInScope, resolveThreadProject } from "../devices/lib/scope";
-import { folderFactsOf, isDesktopApp, isDeviceOnline, isHandoffCapable } from "../devices/lib/state";
+import { folderFactsOf, isDesktopApp, isDeviceOnline, isHandoffCapable, isStartModelCapable } from "../devices/lib/state";
 import { claimedAtOf, claimOnce } from "../lib/claim-once";
 import type { SessionUser } from "../lib/auth-types";
 import { authAction, authMutation, authQuery, rateLimit } from "../lib/crpc";
@@ -50,6 +50,7 @@ import { hostOrganizationOf, hostOrganizationRefusalCode } from "./lib/organizat
 import { sessionOfThread } from "./lib/sessions";
 import { offerOf } from "./lib/start";
 import { liveHostStream } from "./lib/waiting-requests";
+import { carriedModel, reportedModels } from "./lib/start-model";
 import { HostStartRefused, switchForHandoff } from "./switch";
 import { vHandoffReason, vHandoffState } from "./validators";
 
@@ -119,7 +120,10 @@ const judgeTarget = async (
         return { reason: "target_unavailable" };
     }
 
-    if (!isHandoffCapable(device) || device.platform === "windows") {
+    // The model the chat's next session of that agent starts on, there as here (`openHostSession`).
+    const model = await carriedModel(ctx, thread._id, offer.agentKey);
+
+    if (!isHandoffCapable(device) || device.platform === "windows" || (model !== undefined && !isStartModelCapable(device))) {
         return { reason: "target_outdated" };
     }
 
@@ -135,6 +139,15 @@ const judgeTarget = async (
 
     if (!folder.worktrees) {
         return { reason: "worktrees_off" };
+    }
+
+    // An agent that has reported no such model there would not be started: told before the work is pushed, not after.
+    if (model !== undefined) {
+        const reported = await reportedModels(ctx, { agentKey: offer.agentKey, deviceId: device._id, userId });
+
+        if (reported?.optionId !== model.optionId || reported.models.every(({ value }) => value !== model.valueId)) {
+            return { reason: "target_model" };
+        }
     }
 
     return isDeviceOnline(device, ctx.now) ? { device, offer } : { reason: "target_offline" };

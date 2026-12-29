@@ -1120,10 +1120,18 @@ msgstr "{agentLabel} が自動的に作業を続けました"
 msgid "{agentLabel} in {folderLabel} on {computer}"
 msgstr "{computer} の {folderLabel} の {agentLabel}"
 
+#: src/features/chat/fan-out/fan-out-models.tsx
+msgid "{agentLabel} offers no models to choose from."
+msgstr "{agentLabel} には選択できるモデルがありません。"
+
 #: src/features/coding-agents/components/coding-agent-run-view.tsx
 #: src/features/marketing/coding-agents/app-window.tsx
 msgid "{agentLabel} on {repo}"
 msgstr "{repo} の {agentLabel}"
+
+#: src/features/chat/fan-out/fan-out-dialog.tsx
+msgid "{agentLabel}, on its own default model"
+msgstr "{agentLabel}（エージェント自身の既定モデル）"
 
 #: src/features/devices/components/device-load-warnings.tsx
 msgid "{agentName} in “<0>{chat}</0>” uses {amount} of memory."
@@ -1152,6 +1160,26 @@ msgstr "{agentName} は使用量の上限に達しました。別のエージェ
 #: src/features/chat/thread/usage-limit-offer.tsx
 #~ msgid "{agentName} reached its usage limit. You can continue with another agent or a cloud model; that account is billed."
 #~ msgstr "{agentName} は使用量の上限に達しました。別のエージェントまたはクラウドモデルで続行できます。料金はそのアカウントに請求されます。"
+
+#: src/features/chat/host/host-composer.tsx
+msgid "{agentName} was not started: it did not answer when it was asked for the model {modelName}. Your message was not sent on another model. Send it again to try once more, or in a new chat."
+msgstr "{agentName} は起動されませんでした。モデル {modelName} への切り替えに応答がありませんでした。メッセージは別のモデルには送信されていません。もう一度送信して再試行するか、新しいチャットで送信してください。"
+
+#: src/features/chat/host/host-composer.tsx
+msgid "{agentName} was not started: it did not confirm that it is on the model {modelName}. Your message was not sent on another model. Send it again to try once more, or in a new chat."
+msgstr "{agentName} は起動されませんでした。モデル {modelName} を使用していることを確認できませんでした。メッセージは別のモデルには送信されていません。もう一度送信して再試行するか、新しいチャットで送信してください。"
+
+#: src/features/chat/host/host-composer.tsx
+msgid "{agentName} was not started: it did not say which models it offers, so it could not be put on {modelName}. Your message was not sent on another model. Send it again to try once more, or in a new chat."
+msgstr "{agentName} は起動されませんでした。提供するモデルが報告されなかったため、{modelName} に切り替えられませんでした。メッセージは別のモデルには送信されていません。もう一度送信して再試行するか、新しいチャットで送信してください。"
+
+#: src/features/chat/host/host-composer.tsx
+msgid "{agentName} was not started: it did not take the model {modelName}, which your plan may not include. Your message was not sent on another model. Send it again to try once more, or in a new chat."
+msgstr "{agentName} は起動されませんでした。モデル {modelName} が受け入れられませんでした。お使いのプランに含まれていない可能性があります。メッセージは別のモデルには送信されていません。もう一度送信して再試行するか、新しいチャットで送信してください。"
+
+#: src/features/chat/host/host-composer.tsx
+msgid "{agentName} was not started: it does not offer the model {modelName} any more. Your message was not sent on another model. Send it in a new chat, or switch this chat to another agent."
+msgstr "{agentName} は起動されませんでした。モデル {modelName} は提供されなくなりました。メッセージは別のモデルには送信されていません。新しいチャットで送信するか、このチャットを別のエージェントに切り替えてください。"
 
 #: src/features/chat/host/host-composer.tsx
 msgid "{agentName} was not started: this project has agent settings that can run programs (hooks, MCP servers or plugins), and it is not trusted yet. Open Neore on the computer it runs on and trust the project under Coding agents, then send your message again."
@@ -4905,8 +4933,8 @@ msgid "Agents work your tasks on their own. A verifier checks each result agains
 msgstr "エージェントがタスクを自律的に処理します。検証役が各結果を成功基準と照らし合わせ、合格しなかったものはあなたに戻されます。"
 
 #: src/features/chat/fan-out/fan-out-dialog.tsx
-msgid "Agents, two or three"
-msgstr "エージェント（2つまたは3つ）"
+#~ msgid "Agents, two or three"
+#~ msgstr "エージェント（2つまたは3つ）"
 
 #: src/features/evals/components/run-comparison.tsx
 msgid "Aggregate scores of both runs"
@@ -6587,6 +6615,10 @@ msgstr "精緻な構図のための芸術的なクオリティ"
 #: src/features/marketing/data/models-data.ts
 msgid "Artists who want Krea's aesthetic quality in an open-source, accessible model"
 msgstr "Krea の美的クオリティを、オープンソースで手軽に使えるモデルで求めるアーティスト"
+
+#: src/features/chat/fan-out/fan-out-models.tsx
+msgid "As {agentLabel} reported them on {date}. The list may be old: on a model that is gone it does not start, and its chat says so."
+msgstr "{agentLabel} が {date} に報告した一覧です。古くなっている可能性があります。なくなったモデルでは起動せず、そのチャットに表示されます。"
 
 #: src/features/organization-security/components/access-refused-screen.tsx
 msgid "As an owner you can get in from anywhere for an hour with a two-factor code, for example to correct the list of addresses."
@@ -9538,6 +9570,10 @@ msgstr "ターンの割り振り方を選びます: スーパーバイザー（�
 #: src/features/develop/components/review-panel.tsx
 msgid "Choose how you review this before you submit it."
 msgstr "送信する前に、このレビューの進め方を選んでください。"
+
+#: src/features/chat/fan-out/fan-out-models.tsx
+msgid "Choose models of {agentLabel}"
+msgstr "{agentLabel} のモデルを選択"
 
 #: src/features/code/components/code-workspace.tsx
 msgid "Choose one on the left to start."
@@ -12498,6 +12534,10 @@ msgstr "マーケットプレイスを読み込めませんでした。しばら
 #: src/features/chat/thread/memory-usage-action.tsx
 msgid "Could not load the memories."
 msgstr "メモリを読み込めませんでした。"
+
+#: src/features/chat/fan-out/fan-out-dialog.tsx
+msgid "Could not load the models of these agents. Each of them runs on its own default model."
+msgstr "これらのエージェントのモデルを読み込めませんでした。それぞれ自身の既定モデルで実行されます。"
 
 #: src/features/settings/components/chat/usage-project-breakdown.tsx
 msgid "Could not load the project breakdown."
@@ -27594,6 +27634,10 @@ msgstr "米国のデータセンターでホストされるモデル"
 msgid "Models inherited from organization:"
 msgstr "組織から継承したモデル："
 
+#: src/features/chat/fan-out/fan-out-models.tsx
+msgid "Models of {agentLabel}"
+msgstr "{agentLabel} のモデル"
+
 #: src/features/settings/components/chat/custom-providers-settings.tsx
 #: src/features/settings/components/chat/native-providers-settings.tsx
 msgid "Models support tool calling"
@@ -29582,6 +29626,10 @@ msgstr "モデルが見つかりません。"
 #: src/features/local-models/components/ollama-model-manager.tsx
 msgid "No models installed yet."
 msgstr "インストール済みのモデルはまだありません。"
+
+#: src/features/chat/fan-out/fan-out-models.tsx
+msgid "No models to choose from yet: {agentLabel} has not run on that computer. Start it there once."
+msgstr "選択できるモデルはまだありません。{agentLabel} はそのコンピューターでまだ実行されていません。そこで一度起動してください。"
 
 #: src/features/develop/components/more-context.tsx
 msgid "No more lines can be shown: the file is not UTF-8 text."
@@ -43925,6 +43973,10 @@ msgid "Thanks! Your feedback was sent."
 msgstr "ありがとうございます！フィードバックを送信しました。"
 
 #: src/features/chat/host/start-refusal.ts
+msgid "That agent does not offer this model on that computer any more. Choose another one."
+msgstr "そのエージェントは、そのコンピューターでこのモデルを提供しなくなりました。別のモデルを選択してください。"
+
+#: src/features/chat/host/start-refusal.ts
 msgid "That agent is not approved for that folder. Approve it in the Neore desktop app on that computer first."
 msgstr "そのエージェントはそのフォルダーで承認されていません。先に、そのコンピューターの Neore デスクトップアプリで承認してください。"
 
@@ -44415,6 +44467,10 @@ msgstr "エージェントが示したサインインリンクは通常の https
 #: src/features/chat/handoff/handoff-dialog.tsx
 msgid "The agent on {computer} did not start. Your files are safe on the branch, and your next message tries again."
 msgstr "{computer} のエージェントは起動しませんでした。ファイルはブランチに安全に残っています。次のメッセージでもう一度試します。"
+
+#: src/features/chat/handoff/handoff-copy.ts
+msgid "The agent on the other computer has not reported the model this chat runs on, so nothing was pushed. Start the agent there once, or change this chat's model, then try again."
+msgstr "もう一方のコンピューターのエージェントが、このチャットのモデルを報告していないため、何もプッシュされませんでした。そこでエージェントを一度起動するか、このチャットのモデルを変更してから、もう一度お試しください。"
 
 #: src/features/develop/components/guide-tab.tsx
 msgid "The agent on your computer is reading the change…"
@@ -48641,6 +48697,10 @@ msgstr "終了日"
 msgid "to {0}"
 msgstr "（{0}）"
 
+#: src/features/chat/fan-out/fan-out-models.tsx
+msgid "To choose a model for {agentLabel}, update the Neore app on that computer."
+msgstr "{agentLabel} のモデルを選択するには、そのコンピューターの Neore アプリを更新してください。"
+
 #: src/features/chat/thread/host-activity.tsx
 #: src/features/code/components/git-host-step.tsx
 #: src/features/onboarding/components/setup-checklist.tsx
@@ -49588,6 +49648,10 @@ msgstr "チュートリアル — Neore Chat を学ぶ"
 #: src/features/workflow/components/nodes/schema-editor.tsx
 msgid "Two fields have the same name."
 msgstr "同じ名前のフィールドが2つあります。"
+
+#: src/features/chat/fan-out/fan-out-dialog.tsx
+msgid "Two or three agents, or models of one"
+msgstr "エージェント（2つまたは3つ）、または1つのエージェントの複数モデル"
 
 #: src/features/chat/group/group-mode.ts
 msgid "Two participants argue for and against over several rounds, then a synthesizer weighs both sides."

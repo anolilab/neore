@@ -21,7 +21,7 @@ import { showError, showInfo } from "@/lib/toast";
 
 import { currentAccount, sameAccount } from "../thread/account-identity";
 import { useDraftTaskStore } from "../thread/draft-task-store";
-import { attemptFor, dropFanOut, useFanOutStore } from "./fan-out-store";
+import { attemptFor, dropFanOut, fanOutKey, fanOutName, useFanOutStore } from "./fan-out-store";
 import { openSideBySide } from "./open-side-by-side";
 import type { AgentOutcome } from "./start-several";
 import { startSeveral } from "./start-several";
@@ -152,13 +152,13 @@ const useFanOutSend = ({ isNewThread, isTextMode, text: draft }: { isNewThread: 
         const parts: string[] = [];
 
         if (refused.length > 0) {
-            const reasons = refused.map(({ agent, error }) => `${agent.agentLabel}: ${startRefusalText(error, i18n)}`).join(" ");
+            const reasons = refused.map(({ agent, error }) => `${fanOutName(agent)}: ${startRefusalText(error, i18n)}`).join(" ");
 
             parts.push(t`${plural(refused.length, { one: "# agent was not started.", other: "# agents were not started." })} ${reasons}`);
         }
 
         if (unanswered.length > 0) {
-            const names = new Intl.ListFormat(i18n.locale, { type: "conjunction" }).format(unanswered.map(({ agent }) => agent.agentLabel));
+            const names = new Intl.ListFormat(i18n.locale, { type: "conjunction" }).format(unanswered.map(({ agent }) => fanOutName(agent)));
 
             parts.push(t`No answer came about ${names}, so it is not known whether the start went through. Sending again starts nobody twice.`);
         }
@@ -185,15 +185,16 @@ const useFanOutSend = ({ isNewThread, isTextMode, text: draft }: { isNewThread: 
         const isCurrent = (): boolean => sameAccount(pick.account, currentAccount());
         const outcomes = await startSeveral(pick.agents, {
             isCurrent,
-            onStarting: ({ agentLabel }, at) => useFanOutStore.setState({ active: { agentLabel, at, of: pick.agents.length } }),
-            start: async ({ agentKey }) =>
+            onStarting: (agent, at) => useFanOutStore.setState({ active: { agentLabel: fanOutName(agent), at, of: pick.agents.length } }),
+            start: async (agent) =>
                 await mutateAsync({
-                    agentKey,
-                    clientId: clientIds[agentKey] as string,
+                    agentKey: agent.agentKey,
+                    clientId: clientIds[fanOutKey(agent)] as string,
                     deviceId: pick.deviceId as Id<"devices">,
                     fanOutId,
                     folderId: pick.folderId,
                     text,
+                    ...(agent.model !== undefined && { model: { optionId: agent.model.optionId, valueId: agent.model.valueId } }),
                     ...(draftFrom !== undefined && { draftFrom }),
                     ...(projectId !== undefined && { projectId: projectId as Id<"projects"> }),
                 }),
@@ -214,7 +215,7 @@ const useFanOutSend = ({ isNewThread, isTextMode, text: draft }: { isNewThread: 
             dropFanOut();
         } else {
             useFanOutStore.setState({
-                attempt: { ...attempt, clientIds: Object.fromEntries(missing.map(({ agentKey }) => [agentKey, clientIds[agentKey] as string])) },
+                attempt: { ...attempt, clientIds: Object.fromEntries(missing.map((agent) => [fanOutKey(agent), clientIds[fanOutKey(agent)] as string])) },
                 pick: { ...pick, agents: missing },
             });
             tell(failed);

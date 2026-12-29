@@ -33,6 +33,7 @@ import { ReplacedNotSyncedError, writeFileAtomic } from "../atomic-file";
 import type { Signed } from "../device/types";
 import type { HandoffRequest } from "./handoff/types";
 import type { HostAnswer } from "./question";
+import type { StartModel } from "./start-model";
 
 /** Receipts outlive their envelope by this much, so clock skew cannot reopen a call. */
 const KEEP_AFTER_EXPIRY_MS = 10 * 60_000;
@@ -131,6 +132,8 @@ export type AcpCommand =
           folderPath: string;
           forkSessionId?: string;
           kind: "start";
+          /** The model the session must be on before its first prompt leaves. */
+          model?: StartModel;
           nativeSessionId?: string;
           sessionId: string;
           threadId: string;

@@ -2290,7 +2290,7 @@ describe("the chat screen of a chat that runs on a computer", () => {
     const content = () => mounted.container?.textContent ?? "";
     const button = (name: string) => [...mounted.container?.querySelectorAll("button") ?? []].find((entry) => entry.textContent === name || entry.getAttribute("aria-label") === name);
     const open = async (
-        over: { canReopen?: boolean; lastEndReason?: string; loadsHistory?: true; move?: { state: string }; projectUntrusted?: true; signedOut?: "locked" | "sign_in"; status?: string } = {},
+        over: { canReopen?: boolean; lastEndReason?: string; loadsHistory?: true; modelNotTaken?: "gone"; move?: { state: string }; projectUntrusted?: true; signedOut?: "locked" | "sign_in"; status?: string } = {},
     ) => {
         act(() => {
             mounted.root?.render(createElement(ChatScreen));
@@ -2836,6 +2836,7 @@ describe("the chat screen of a chat that runs on a computer", () => {
 
     it.each([
         ["the project is not trusted there", { projectUntrusted: true as const }, "trust the project under Coding agents"],
+        ["it does not offer the chosen model", { modelNotTaken: "gone" as const }, "Your message was not sent on another model."],
         ["it is signed out there", { signedOut: "sign_in" as const }, "The agent is signed out."],
     ])("says why the agent did not start when %s, and still takes the next message", async (_case, over, reason) => {
         await open({ canReopen: true, status: "ended", ...over });

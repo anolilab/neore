@@ -5,7 +5,7 @@
 import { lunoraTest } from "@lunora/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { MIN_DEVICE_PROTOCOL, MIN_WORKTREE_ONLY_PROTOCOL } from "../devices/lib/constants";
+import { MIN_DEVICE_PROTOCOL, MIN_START_MODEL_PROTOCOL, MIN_WORKTREE_ONLY_PROTOCOL } from "../devices/lib/constants";
 import { signedIn } from "../../test/signed-in";
 
 const { activeOrganization, sessionFrom } = vi.hoisted(() => {
@@ -45,7 +45,8 @@ const { default: schema } = await import("../schema");
 const devices = await import("../devices/functions");
 const { signDevicePayload } = await import("../devices/lib/signing");
 const { applyHostEvents, recordOpenedRunner } = await import("./ingest");
-const { startHostChat } = await import("./fan-out");
+const { listAgentModels, startHostChat } = await import("./fan-out");
+const { getHostSession } = await import("./functions");
 const { openHostSession } = await import("./lib/start-session");
 const { WORKTREE_UNAVAILABLE_NOTICE } = await import("./lib/worktree");
 const remote = await import("./remote");
@@ -460,5 +461,223 @@ describe("what the device list says of a folder", () => {
 
         await patchDevice({ worktreeFolders: ["f1"] });
         await expect(folders()).resolves.toMatchObject([{ worktreeRefusal: undefined }, { worktreeRefusal: "worktrees_off" }]);
+    });
+});
+
+describe("a start on a chosen model", () => {
+    const CHOICES = [
+        { name: "Opus", value: "opus" },
+        { name: "Sonnet", value: "sonnet" },
+    ];
+    const OPTION = { category: "model", choices: CHOICES, currentValue: "opus", id: "model", name: "Model" };
+    const REPORTED = { configOptions: [OPTION] };
+    const SONNET = { optionId: "model", valueId: "sonnet" };
+
+    /** What the agent of the newest session of `threadId` reported once it was open. */
+    const reports = async (threadId: string, agentState: Row): Promise<void> => {
+        const sessions = await rows("acpSessions", { threadId });
+
+        await opens(sessions.at(-1)?.hostSessionId as string);
+        await run(async (ctx) => await ctx.db.patch("acpSessions", sessions.at(-1)?._id, { agentState }));
+        await clearCalls();
+    };
+    /** An ordinary chat of the agent on this computer, whose agent reported `agentState`. */
+    const hasRun = async (agentState: Row = REPORTED): Promise<void> => {
+        const { threadId } = (await single()) as { threadId: string };
+
+        await reports(threadId, agentState);
+    };
+    const start = async (extra: Row = {}): Promise<string> => {
+        const { threadId } = await several({ model: SONNET, ...extra });
+
+        return threadId as string;
+    };
+    const signedModel = async (): Promise<unknown> => {
+        const calls = await rows("deviceCalls", { toolName: "acp_start" });
+
+        return (JSON.parse(calls.at(-1)?.envelope as string) as { input: Row }).input.model;
+    };
+    const fails = async (threadId: string, code: string): Promise<void> => {
+        const sessions = await rows("acpSessions", { threadId });
+
+        await run(
+            async (ctx) =>
+                await ctx.runMutation(applyHostEvents, { deviceId, events: [{ code, kind: "start_failed" }], sessionId: sessions.at(-1)?.hostSessionId }),
+        );
+    };
+    const opensNext = async (threadId: string, agentKey = "claude"): Promise<unknown> => {
+        await clearCalls();
+
+        return await run(
+            async (ctx) =>
+                await openHostSession(
+                    ctx,
+                    {
+                        device: await ctx.db.devices.findFirst({ where: { _id: deviceId } }),
+                        hostSessionId: `next-${nextClick()}`,
+                        offer: OFFERS.find((offer) => offer.agentKey === agentKey)!,
+                        threadId: threadId as never,
+                        userId: ownerId,
+                    },
+                    ctx.now,
+                ),
+        );
+    };
+    const listed = async (userId = ownerId): Promise<Row[]> =>
+        (await signedIn(harness, userId).query(listAgentModels as never, { deviceId } as never)) as Row[];
+    const sessionView = async (threadId: string): Promise<Row> =>
+        (await signedIn(harness, ownerId).query(getHostSession as never, { threadId } as never)) as Row;
+
+    beforeEach(async () => {
+        await patchDevice({ hostProtocol: MIN_START_MODEL_PROTOCOL });
+    });
+
+    it("signs the model onto the start, names the chat with it, and takes the same agent again on another one", async () => {
+        await hasRun();
+
+        const sonnet = await start();
+
+        await expect(signedModel()).resolves.toStrictEqual(SONNET);
+        await clearCalls();
+
+        const opus = await start({ model: { optionId: "model", valueId: "opus" } });
+        const threads = await rows("threads");
+
+        expect(threads.filter(({ _id }) => _id === sonnet || _id === opus).map(({ title }) => title)).toStrictEqual([
+            "claude (Sonnet) · f1",
+            "claude (Opus) · f1",
+        ]);
+        await expect(sessionView(sonnet)).resolves.toMatchObject({ agentLabel: "claude", modelName: "Sonnet" });
+    });
+
+    it("signs nothing about a model when none was chosen, also for a computer that knows of it", async () => {
+        await hasRun();
+        await start({ model: undefined });
+
+        await expect(signedModel()).resolves.toBeUndefined();
+    });
+
+    it.each<[string, string, Row, Row, Row]>([
+        ["the agent never listed it", "HOST_START_MODEL_UNKNOWN", { configOptions: [OPTION] }, {}, { valueId: "haiku" }],
+        ["it is a value of another option", "HOST_START_MODEL_UNKNOWN", { configOptions: [OPTION] }, {}, { optionId: "effort" }],
+        ["that option is a permission mode", "HOST_START_MODEL_UNKNOWN", { configOptions: [{ ...OPTION, category: "mode" }] }, {}, {}],
+        ["that option is filed under nothing", "HOST_START_MODEL_UNKNOWN", { configOptions: [{ ...OPTION, category: undefined }] }, {}, {}],
+        [
+            "the legacy modes list that option too",
+            "HOST_START_MODEL_UNKNOWN",
+            { configOptions: [OPTION], modes: { available: [{ id: "model", name: "All" }], current: "model" } },
+            {},
+            {},
+        ],
+        ["the app is older than such a start", "HOST_START_OUTDATED", { configOptions: [OPTION] }, { hostProtocol: MIN_START_MODEL_PROTOCOL - 1 }, {}],
+    ])("is refused when %s, and leaves nothing behind", async (_name, reason, agentState, device, model) => {
+        await hasRun(agentState);
+        await patchDevice(device);
+
+        const before = await written();
+
+        await expect(refusalOf(start({ model: { ...SONNET, ...model } }))).resolves.toMatchObject({ reason });
+        expect(await written()).toStrictEqual(before);
+    });
+
+    it("says in the chat that the agent did not take it, and asks for it again when the chat goes on", async () => {
+        await hasRun();
+
+        const threadId = await start();
+
+        await fails(threadId, "model_refused");
+        await expect(sessionView(threadId)).resolves.toMatchObject({ canReopen: true, modelName: "Sonnet", modelNotTaken: "refused", status: "ended" });
+
+        await opensNext(threadId);
+        await expect(signedModel()).resolves.toStrictEqual(SONNET);
+    });
+
+    it("goes on with the model the chat was on last, which the person can have changed in it, and with none for another agent", async () => {
+        await hasRun();
+
+        const threadId = await start();
+
+        await reports(threadId, { configOptions: [{ ...OPTION, currentValue: "opus" }] });
+        await expect(sessionView(threadId)).resolves.toMatchObject({ modelName: "Opus" });
+
+        await opensNext(threadId, "codex");
+        await expect(signedModel()).resolves.toBeUndefined();
+
+        await opensNext(threadId);
+        await expect(signedModel()).resolves.toStrictEqual({ optionId: "model", valueId: "opus" });
+    });
+
+    it("does not go on where an older app would start the default model", async () => {
+        await hasRun();
+
+        const threadId = await start();
+
+        await patchDevice({ hostProtocol: MIN_START_MODEL_PROTOCOL - 1 });
+        await expect(opensNext(threadId)).resolves.toStrictEqual({ error: "outdated" });
+        await expect(rows("acpSessions", { threadId })).resolves.toHaveLength(1);
+    });
+
+    it("keeps a name within what a session stores, and the id in it whole, when two long ones are told apart", async () => {
+        const long = "M".repeat(200);
+        const ids = ["a", "b"].map((letter) => letter.repeat(128));
+
+        await hasRun({
+            configOptions: [
+                {
+                    ...OPTION,
+                    choices: ids.map((value) => {
+                        return { name: long, value };
+                    }),
+                    currentValue: ids[0],
+                },
+            ],
+        });
+
+        const threadId = await start({ model: { optionId: "model", valueId: ids[1] } });
+        const { modelName } = await sessionView(threadId);
+
+        expect(modelName).toHaveLength(200);
+        expect(String(modelName).endsWith(`, ${String(ids[1])}`)).toBe(true);
+        await expect(opensNext(threadId)).resolves.not.toHaveProperty("error");
+    });
+
+    it("lists what each agent reported on this computer, without what it has said is gone since, or why there is nothing", async () => {
+        const of = async (agentKey: string): Promise<Row | undefined> => {
+            const all = await listed();
+
+            return all.find((entry) => entry.agentKey === agentKey);
+        };
+
+        await expect(of("claude")).resolves.toMatchObject({ models: [], reason: "never_ran" });
+
+        await hasRun({ configOptions: [{ ...OPTION, choices: [...CHOICES, { name: "Opus", value: "opus-old" }] }] });
+        await expect(of("claude")).resolves.toMatchObject({
+            models: [
+                { name: "Opus, opus", value: "opus" },
+                { name: "Sonnet", value: "sonnet" },
+                { name: "Opus, opus-old", value: "opus-old" },
+            ],
+            optionId: "model",
+            reportedAt: expect.any(Number),
+        });
+
+        // Not known to offer it is not gone: the next new chat is offered it again.
+        await fails(await start(), "model_unlisted");
+        await clearCalls();
+        expect(((await of("claude")) as { models: Row[] }).models).toHaveLength(3);
+
+        await fails(await start(), "model_gone");
+
+        const { models } = (await of("claude")) as { models: Row[] };
+
+        expect(models.map(({ value }) => value)).toStrictEqual(["opus", "opus-old"]);
+
+        await clearCalls();
+        await hasRun({ models: { available: [{ id: "m", name: "M" }], current: "m" } });
+        await expect(of("claude")).resolves.toMatchObject({ models: [], reason: "no_choice" });
+
+        await patchDevice({ hostProtocol: MIN_START_MODEL_PROTOCOL - 1 });
+        await expect(of("claude")).resolves.toStrictEqual({ agentKey: "claude", models: [], reason: "outdated" });
+        await expect(listed(await insertUser())).resolves.toStrictEqual([]);
     });
 });

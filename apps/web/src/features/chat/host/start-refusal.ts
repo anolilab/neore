@@ -19,6 +19,7 @@ const REFUSALS: ReadonlyMap<string, ReturnType<typeof msg>> = new Map([
     ["HOST_START_FAILED", START_FAILED],
     ["HOST_START_FAN_OUT_FULL", msg`One message can go to three agents at most.`],
     ["HOST_START_LEFT_ORGANIZATION", msg`You are no longer a member of that organization, so no agent can run for it.`],
+    ["HOST_START_MODEL_UNKNOWN", msg`That agent does not offer this model on that computer any more. Choose another one.`],
     ["HOST_START_NO_WORKTREES_HERE", msg`Several agents can only be started on a computer with the Neore desktop app, not on a server.`],
     ["HOST_START_NOT_ALLOWED", msg`Your organization does not allow agents on your computer.`],
     ["HOST_START_NOT_APPROVED", msg`That agent is not approved for that folder. Approve it in the Neore desktop app on that computer first.`],

@@ -235,6 +235,10 @@ pub enum AcpCommand {
         /// backend's record of this same agent, folder and computer, and never widens what the pair is approved for.
         #[serde(skip_serializing_if = "Option::is_none")]
         fork_session_id: Option<String>,
+        /// The model the session must be on before its first prompt leaves (protocol 19). Whether the agent offers it is judged by the host, against
+        /// what the agent itself reports once it is open.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        model: Option<StartModel>,
         /// The agent's own id of a saved session to load instead of opening a new one (harness switch S4). The
         /// host loads it only when the agent said it can; it is the backend's record of this same agent, folder and
         /// computer, and it never widens what the pair is approved for.
@@ -251,6 +255,14 @@ pub enum AcpCommand {
         #[serde(skip_serializing_if = "Option::is_none")]
         worktree: Option<StartWorktree>,
     },
+}
+
+/// One value of one of the agent's own options, by the ids the agent gave them.
+#[derive(Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StartModel {
+    pub option_id: String,
+    pub value_id: String,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -873,6 +885,17 @@ impl DeviceState {
             Some(Value::Bool(true)) if native_session_id.is_some() => true,
             Some(_) => return refusal("a resumed start names the session it loads"),
         };
+        // Never ignored: the agent would answer on its default model, which the person did not choose.
+        let model = match input.get("model") {
+            None => None,
+            Some(model) => match (id_of(model, "optionId"), id_of(model, "valueId")) {
+                (Some(option_id), Some(value_id)) => Some(StartModel {
+                    option_id,
+                    value_id,
+                }),
+                _ => return refusal("a start's model is not valid"),
+            },
+        };
         let settings = self.settings();
         // A server's pairs are its own: an approval for this computer says nothing about a server, or the other way round.
         let agents = host.map_or(&settings.acp_agents, |host| &host.acp_agents);
@@ -914,6 +937,7 @@ impl DeviceState {
                 folder_label: consent.folder_label,
                 folder_path: consent.folder_path,
                 fork_session_id,
+                model,
                 native_session_id,
                 resumed,
                 session_id,
@@ -1196,6 +1220,7 @@ mod tests {
                 folder_label: "neore".into(),
                 folder_path: "/home/me/neore".into(),
                 fork_session_id: None,
+                model: None,
                 native_session_id: None,
                 resumed: false,
                 session_id: "s1".into(),
@@ -1648,6 +1673,44 @@ mod tests {
         let prepared = state.acp_prepare(&call("acp_start", input)).unwrap();
 
         assert!(prepared.command.is_none());
+    }
+
+    #[test]
+    fn a_start_may_name_a_model_and_is_refused_when_it_says_so_in_another_shape() {
+        let (state, _dir, _) = state("start-model");
+        let mut input = start_input("claude", "f1");
+
+        input["model"] = json!({ "optionId": "model", "valueId": "opus" });
+
+        let prepared = state.acp_prepare(&call("acp_start", input)).unwrap();
+        let command = serde_json::to_value(prepared.command.unwrap()).unwrap();
+
+        assert_eq!(
+            command["model"],
+            json!({ "optionId": "model", "valueId": "opus" })
+        );
+
+        // Never read as "no model": the agent would answer on its default one.
+        for bad in [
+            Value::Null,
+            json!("opus"),
+            json!({}),
+            json!({ "optionId": "model" }),
+            json!({ "optionId": "model", "valueId": "" }),
+            json!({ "optionId": "x".repeat(129), "valueId": "opus" }),
+        ] {
+            let mut input = start_input("claude", "f1");
+
+            input["model"] = bad;
+
+            let prepared = state.acp_prepare(&call("acp_start", input)).unwrap();
+
+            assert!(prepared.command.is_none());
+            assert_eq!(
+                prepared.refusal.as_deref(),
+                Some("a start's model is not valid")
+            );
+        }
     }
 
     #[test]

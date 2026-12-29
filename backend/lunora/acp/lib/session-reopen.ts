@@ -10,13 +10,17 @@ import { checkRateLimit } from "../../lib/rate-limiter";
 import { writableProject } from "../../projects/functions";
 import { forkFallbackTaint, planForkFallback, settleForkFallback } from "./fork-fallback";
 import { reopenDeviceOf, reopenDeviceUsable } from "./sessions";
-import { markReattachFailed } from "./reattach";
+import { awaitsSavedSession, markReattachFailed } from "./reattach";
 import { taintOfHandedOver } from "./session-taint";
 import { resumeStoppedSession, START_REFUSALS } from "./session-resume";
 import { offerOf, webSessionId } from "./start";
+import { modelProblemOf } from "./start-model";
 import { openHostSessionOrNone } from "./start-session";
 import { WORKTREE_UNAVAILABLE_CODE } from "./worktree";
 import { moveWorkCheckpoint } from "./work-checkpoint";
+
+/** How long a message that comes after a start that ended over its model is taken for one a client sent again by itself: longer than its pause between tries. */
+const MODEL_RETRY_PAUSE_MS = 15_000;
 
 type Refusal = "busy" | "not_allowed" | "offline" | "outdated" | "rate_limited" | "session_ended" | "session_starting";
 
@@ -42,6 +46,10 @@ type Refusal = "busy" | "not_allowed" | "offline" | "outdated" | "rate_limited" 
  * A session that opened and was stopped without a person's wish (`stoppedBy`: the app stopped, or an unanswered Stop) goes on through the switch's own code
  * (`session-resume.ts`): the same guards, then a new session that loads the agent's saved one or takes the conversation over, in the thread's worktree, with the
  * taint of the stopped session. `awaitingLoad` in the answer: the new session was asked to load the saved one, so the message is not taken yet.
+ *
+ * A start that was to load the agent's saved session and ended over the chat's model (`start-model.ts`) says nothing of the saved session: the next one is asked
+ * to load it again, and the message waits for that as after a stop (`awaitingLoad`). A client sends a waiting message again by itself, so one that comes right
+ * after such a failure is answered `busy`: it stays with the person, who reads why, and no agent is started over and over.
  *
  * Known gap: a reopened session whose own start fails ends marked `openFailed` too, so the chat can go on again; nothing limits how often.
  */
@@ -77,6 +85,12 @@ export const reopenEndedSession = async (
         return { outcome: "offline" };
     }
 
+    const keepsSaved = session.nativeSessionId !== undefined && modelProblemOf(session) !== undefined && (await awaitsSavedSession(ctx, thread._id));
+
+    if (keepsSaved && now - session.updatedAt < MODEL_RETRY_PAUSE_MS) {
+        return { outcome: "busy" };
+    }
+
     const hostSessionId = await webSessionId(userId, requestId, { failedSessionId: String(session._id), kind: "reopen", threadId: thread._id });
 
     if (await ctx.db.acpSessions.findFirst({ where: { deviceId: device._id, hostSessionId } })) {
@@ -110,10 +124,14 @@ export const reopenEndedSession = async (
             {
                 device,
                 hostSessionId,
+                ...(keepsSaved && { nativeSessionId: session.nativeSessionId, resumed: session.resumed === true }),
                 offer,
                 // A start that was to load the agent's saved session and never did hands the conversation over instead. Any session that opened has an id of
                 // the agent's own too: one stopped before its first message has nothing to hand over.
-                taintedBy: session.openFailed === true && session.nativeSessionId !== undefined ? taintOfHandedOver(session) : forkFallbackTaint(session, plan),
+                taintedBy:
+                    session.openFailed === true && session.nativeSessionId !== undefined && !keepsSaved
+                        ? taintOfHandedOver(session)
+                        : forkFallbackTaint(session, plan),
                 threadId: thread._id,
                 userId,
             },
@@ -137,7 +155,7 @@ export const reopenEndedSession = async (
         await settleForkFallback(ctx, session, now, plan);
     } else {
         // A start that was to load the agent's saved session never did: the divider that asked hands the whole conversation over instead.
-        if (session.nativeSessionId !== undefined) {
+        if (session.nativeSessionId !== undefined && !keepsSaved) {
             await markReattachFailed(ctx, thread._id, "load_failed");
         }
 
@@ -146,5 +164,5 @@ export const reopenEndedSession = async (
         }
     }
 
-    return { session: await ctx.db.acpSessions.findFirst({ where: { deviceId: device._id, hostSessionId } }) };
+    return { awaitingLoad: keepsSaved, session: await ctx.db.acpSessions.findFirst({ where: { deviceId: device._id, hostSessionId } }) };
 };

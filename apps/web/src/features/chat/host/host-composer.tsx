@@ -54,6 +54,7 @@ import { isHeldSendAndNextKeyRepeat } from "@/features/keyboard/lib/send-and-nex
 import isImeKey from "@/lib/is-ime-key";
 import { useCRPC, useLunoraAuth } from "@/lib/lunora/crpc";
 
+import { agentName as agentNameOf } from "./agent-name";
 import DiffCommentsDraft from "./diff-comments-draft";
 import { caretAfterRemoval } from "./host-caret";
 import HostClone from "./host-clone";
@@ -579,7 +580,36 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
         session?.projectUntrusted === true
             ? t`${agentName} was not started: this project has agent settings that can run programs (hooks, MCP servers or plugins), and it is not trusted yet. Open Neore on the computer it runs on and trust the project under Coding agents, then send your message again.`
             : undefined;
-    const startFailureText = signedOutText ?? untrustedText;
+    const modelName = session?.modelName ?? "";
+    let modelText: string | undefined;
+
+    switch (session?.modelNotTaken) {
+        case "gone": {
+            modelText = t`${agentName} was not started: it does not offer the model ${modelName} any more. Your message was not sent on another model. Send it in a new chat, or switch this chat to another agent.`;
+            break;
+        }
+        case "refused": {
+            modelText = t`${agentName} was not started: it did not take the model ${modelName}, which your plan may not include. Your message was not sent on another model. Send it again to try once more, or in a new chat.`;
+            break;
+        }
+        case "unanswered": {
+            modelText = t`${agentName} was not started: it did not answer when it was asked for the model ${modelName}. Your message was not sent on another model. Send it again to try once more, or in a new chat.`;
+            break;
+        }
+        case "unconfirmed": {
+            modelText = t`${agentName} was not started: it did not confirm that it is on the model ${modelName}. Your message was not sent on another model. Send it again to try once more, or in a new chat.`;
+            break;
+        }
+        case "unlisted": {
+            modelText = t`${agentName} was not started: it did not say which models it offers, so it could not be put on ${modelName}. Your message was not sent on another model. Send it again to try once more, or in a new chat.`;
+            break;
+        }
+        default: {
+            break;
+        }
+    }
+
+    const startFailureText = signedOutText ?? untrustedText ?? modelText;
 
     // A start that failed because the agent is signed out also reopens: the box stays open, and the sign-in text says why it did not start.
     const blockedText = unavailable ? t`The agent is not available.` : (startFailureText ?? t`This session has ended. Start a new one from the desktop app.`);
@@ -1945,7 +1975,7 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
                 {sessionConfirmed && session !== undefined && session !== null && (
                     <div className="flex flex-wrap items-center gap-1.5">
                         <HostContextRow
-                            agentLabel={session.agentLabel}
+                            agentLabel={agentNameOf(session.agentLabel, session.modelName)}
                             deviceId={session.deviceId}
                             deviceName={deviceName}
                             folderId={session.folderId}

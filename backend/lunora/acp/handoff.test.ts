@@ -10,7 +10,7 @@ import path from "node:path";
 import { lunoraTest } from "@lunora/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { MIN_HANDOFF_PROTOCOL } from "../devices/lib/constants";
+import { MIN_HANDOFF_PROTOCOL, MIN_START_MODEL_PROTOCOL } from "../devices/lib/constants";
 import { omit } from "../lib/collections";
 import { signedIn } from "../../test/signed-in";
 
@@ -749,6 +749,65 @@ describe("who and what is refused", () => {
         expect(await apply(threadId, targetOf(desk))).toEqual({ reason });
         expect(await callsOf("acp_handoff")).toEqual([]);
         expect(await works()).toEqual([]);
+    });
+
+    describe("a chat that was started for a model", () => {
+        const MODEL = { name: "Sonnet", optionId: "model", valueId: "sonnet" };
+        const OPTION = { category: "model", choices: [{ name: "Sonnet", value: "sonnet" }], currentValue: "sonnet", id: "model", name: "Model" };
+
+        const withModel = async (protocol: number, reported?: Row) => {
+            const { desk, laptop, threadId } = await two({ manifest: { protocol } });
+
+            await patchRow("acpSessions", (await newest(threadId))._id as string, { model: MODEL });
+
+            // The same agent has run on the other computer, in a chat of its own there.
+            if (reported !== undefined) {
+                const here = await newest(threadId);
+                const otherThread = await run(async (ctx) => {
+                    const thread = await ctx.db.threads.findFirst({ where: { _id: threadId } });
+
+                    return await ctx.db.insert("threads", omit(thread, ["_id", "_creationTime"]) as never);
+                });
+
+                await run(
+                    async (ctx) =>
+                        await ctx.db.insert("acpSessions", {
+                            ...omit(here, ["_id", "_creationTime", "model"]),
+                            agentState: { configOptions: [reported] },
+                            deviceId: desk.deviceId,
+                            hostSessionId: "on-desk",
+                            threadId: otherThread,
+                        } as never),
+                );
+            }
+
+            return { desk, laptop, threadId };
+        };
+
+        it.each<[string, number, Row | undefined, string]>([
+            ["the other computer's app would drop the model", MIN_START_MODEL_PROTOCOL - 1, OPTION, "target_outdated"],
+            ["the agent has not run on the other computer", MIN_START_MODEL_PROTOCOL, undefined, "target_model"],
+            ["the agent has reported other models there", MIN_START_MODEL_PROTOCOL, { ...OPTION, choices: [{ name: "Opus", value: "opus" }] }, "target_model"],
+        ])("is told before anything is pushed when %s", async (_name, protocol, reported, reason) => {
+            const { desk, threadId } = await withModel(protocol, reported);
+
+            expect(await plan(threadId, targetOf(desk))).toEqual({ reason });
+            expect(await apply(threadId, targetOf(desk))).toEqual({ reason });
+            expect(await callsOf("acp_handoff")).toEqual([]);
+            expect((await newest(threadId)).move).toBeUndefined();
+        });
+
+        it("goes where the agent has reported the model, and starts on it there", async () => {
+            const { desk, laptop, threadId } = await withModel(MIN_START_MODEL_PROTOCOL, OPTION);
+            const planned = await plan(threadId, targetOf(desk));
+
+            await answerWith(laptop, planned.callId as string, PLANNED);
+            expect(await apply(threadId, targetOf(desk))).toEqual({ started: true });
+            await answerWith(laptop, (await callsOf("acp_handoff")).at(-1)?._id as string, CAPTURED);
+            await runSwitch();
+
+            expect(inputOf((await callsOf("acp_start")).at(-1)).model).toEqual({ optionId: "model", valueId: "sonnet" });
+        });
     });
 
     it("stores a repository hash only in its one shape", async () => {

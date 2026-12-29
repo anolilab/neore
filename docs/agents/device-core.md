@@ -234,6 +234,8 @@ The rules are summarized in `packages/device-core/AGENTS.md` (and, for Neore's o
   project's repositories. The backend does not know which repository the folder is, so the desktop compares the addresses with the folder's
   `origin` (`worktree.ts#projectBranchOf`), fetches that branch first (`docs/agents/desktop-worktree-fetch.md`), and starts from the folder's own commit when none fits or the branch is not there:
   a setting of the project never stops a start. It is refused beside `branch`, `baseBranch` and `handoff`.
+  A start's `model: { optionId, valueId }` (protocol 19, `MIN_START_MODEL_PROTOCOL`) is handed on as it is, and refused in any other shape: read as "none", the
+  agent would answer on its default model. The core knows no models; the desktop judges the ids by what the agent reports.
   `only: true` (protocol 18, `MIN_WORKTREE_ONLY_PROTOCOL`; no other value) says that the approved folder is no answer: a folder that is no repository with a
   commit fails the start. It is signed for a chat that is one of several with the same task, which is also told the commit its worktree starts from. An
   offer whose switch is on carries `worktreesLeft`, and a change of that number emits `Changed`, so the offers are sent again.
