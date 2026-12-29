@@ -108,6 +108,13 @@ const declineOnlyNote = (request: HostPermission, text: HostPermissionText): str
     return request.plan !== undefined && allowChoice(request) === undefined ? text.bypassOnly : undefined;
 };
 
+/** What a person has to know to allow the request, which the Allow button carries too. */
+const allowHint = (request: HostPermission, hasHidden: boolean, text: HostPermissionText): string | undefined => {
+    const lines = [...hasHidden ? [text.hidden] : [], ...request.resumed === true ? [text.resumed] : []];
+
+    return lines.length === 0 ? undefined : lines.join(" ");
+};
+
 /** The agent's plan, whole and as it was written: Markdown is not drawn, so nothing in it (a comment, a link's address) can hide. */
 const PlanText = ({ folded, plan, title }: { folded: string; plan: string; title: string }) => {
     // Marked before it is cut: what a character means can stand on the other side of the cut.
@@ -163,10 +170,11 @@ const HostPermissionCard = ({ canWrite, card, onAnswer, request, text }: CardPro
             {request.folder === undefined ? null : <Text style={{ fontSize: 12 }}>{fill(text.inFolder, { folder: markUnseen(request.folder, { kind: REQUEST_KINDS.folder }).plain })}</Text>}
             {allowName === undefined ? null : <Text style={{ fontSize: 12 }}>{fill(text.allowMeans, { option: allowName })}</Text>}
             {note === undefined ? null : <Text style={{ fontSize: 12 }}>{note}</Text>}
+            {request.resumed === true ? <Text style={{ fontSize: 12 }}>{text.resumed}</Text> : null}
             {card.failure === undefined ? null : <Text accessibilityRole="alert" style={{ color: COLORS.error }}>{card.failure}</Text>}
             {card.send === "sent" ? <Text accessibilityLiveRegion="polite" style={{ fontSize: 12 }}>{text.sent}</Text> : null}
             <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-                {allow === undefined ? null : <AnswerButton hint={hasHidden ? text.hidden : undefined} isDisabled={isDisabled} label={text.allow} onPress={() => onAnswer(allow)} tool={toolName} />}
+                {allow === undefined ? null : <AnswerButton hint={allowHint(request, hasHidden, text)} isDisabled={isDisabled} label={text.allow} onPress={() => onAnswer(allow)} tool={toolName} />}
                 <AnswerButton isDisabled={isDisabled} label={text.decline} onPress={() => onAnswer(declineChoice(request))} tool={toolName} />
             </View>
         </View>

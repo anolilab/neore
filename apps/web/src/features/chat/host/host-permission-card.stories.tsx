@@ -49,6 +49,15 @@ export const Command: Story = {
     },
 };
 
+/** The app stopped and the chat went on: the request can be allowed here, and the card says what is not known about the session. */
+export const ResumedSession: Story = {
+    args: { request: { command: "pnpm test", folder: "neore", options: OPTIONS, requestId: "r9", resumed: true, tool: "Run tests" } },
+    play: async ({ canvas }) => {
+        await expect(await canvas.findByRole("note")).toHaveTextContent("Neore does not know everything it read before");
+        await expect(canvas.getByRole("button", { name: "Allow once" })).toHaveAccessibleDescription(/Neore does not know everything/u);
+    },
+};
+
 /** Sixty blank lines put the second half of the command out of view: a line under the box says so, since not every system draws a scroll bar. */
 export const CommandGoesOnOutOfView: Story = {
     args: { request: { command: `ls${"\n".repeat(60)}rm -rf ./data`, folder: "neore", options: OPTIONS, requestId: "r6", tool: "Run a command" } },

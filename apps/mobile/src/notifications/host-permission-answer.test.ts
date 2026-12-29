@@ -7,7 +7,7 @@ import { TransportError } from "@lunora/client";
 import { describe, expect, it, vi } from "vitest";
 
 import type { HostPermissionClient, PendingHostRequest } from "./host-permission-answer";
-import { answerHostPermission, HOST_ANSWER_UNKNOWN, HOST_COMMAND, HOST_PLAN, HOST_REQUEST_GONE, HOST_UNREACHABLE, HostPermissionError, PENDING_READ_TIMEOUT_MS } from "./host-permission-answer";
+import { answerHostPermission, HOST_ANSWER_UNKNOWN, HOST_COMMAND, HOST_PLAN, HOST_REQUEST_GONE, HOST_RESUMED, HOST_UNREACHABLE, HostPermissionError, PENDING_READ_TIMEOUT_MS } from "./host-permission-answer";
 
 const ALLOW = { kind: "allow_once", optionId: "allow-1" };
 const REJECT = { kind: "reject_once", optionId: "reject-1" };
@@ -103,6 +103,14 @@ describe("answerHostPermission", () => {
         await answerHostPermission(client, { decision: "deny", requestId: "req-1", threadId: "thread-1" });
 
         expect(client.answer).toHaveBeenCalledTimes(1);
+    });
+
+    it("refuses an Approve for a request of a resumed session, which the alert does not say", async () => {
+        const client = clientWith([{ options: [REJECT, ALLOW], requestId: "req-1", resumed: true }]);
+        const failure = await failureOf(async () => await answerHostPermission(client, { decision: "approve", requestId: "req-1", threadId: "thread-1" }));
+
+        expect(failure).toMatchObject({ code: HOST_RESUMED });
+        expect(client.answer).not.toHaveBeenCalled();
     });
 
     it("still approves a request that names only a target, the alert's stated limit", async () => {

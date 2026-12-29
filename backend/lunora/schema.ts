@@ -448,12 +448,15 @@ export const schema = defineSchema({
         // every later session of the thread follows it. Written only by a later change that moves a thread; unset: the reopen goes where any later session would.
         reopenInFolder: v.optional(v.boolean()),
         // The session was opened from an agent session saved earlier or forked from one (`acp_start` with a saved or forked id): the
-        // computer cannot know what that context holds, so it allows the session's requests only in its own window. Unset: a fresh one.
+        // computer cannot know what that context holds, so it allows the session's requests only in its own window. Unset: a fresh one, or `resumed`.
         restored: v.optional(v.boolean()),
         // Files were put back from a checkpoint and the agent has not been told yet: the next prompt sent from the app carries the one fixed notice
         // (`acp/lib/restore-notice.ts`), and the turn's `turn_start` clears this (`carriesRestoreNotice`). Set by a restore that ended `restored` or
         // `partly_restored`; a restore cannot end while a turn is live, so no turn is in flight when it is set.
         restoreNoticePending: v.optional(v.boolean()),
+        // The app stopped and the chat goes on in the agent session Neore itself had open (`acp_start` with `resumed`): its requests may be allowed from another
+        // device, with a word that Neore does not know everything it read. Only for a computer whose core knows the key; never beside `restored`.
+        resumed: v.optional(v.boolean()),
         // Why the session never opened, when the computer reported a code (`start_failed`); unset otherwise. Never the agent's own words.
         startFailure: v.optional(vStartFailure),
         status: vAcpSessionStatus,

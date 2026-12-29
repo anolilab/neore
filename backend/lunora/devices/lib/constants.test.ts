@@ -16,6 +16,7 @@ import {
     MIN_FILES_PROTOCOL,
     MIN_HANDOFF_PROTOCOL,
     MIN_START_BRANCH_PROTOCOL,
+    MIN_RESUMED_ALLOW_PROTOCOL,
     MIN_STEER_EVENT_PROTOCOL,
     MIN_STEER_PROTOCOL,
     MIN_MOVE_PROTOCOL,
@@ -31,6 +32,7 @@ import {
     isComputerSkillsCapable,
     isHandoffCapable,
     isStartBranchCapable,
+    isResumedAllowCapable,
     isSteerCapable,
     isSteerReporting,
     isMoveCapable,
@@ -273,5 +275,17 @@ describe("the report of what became of words added to a turn", () => {
         expect(isSteerReporting({ hostProtocol: MIN_STEER_EVENT_PROTOCOL - 1 })).toBe(false);
         expect(isSteerReporting({})).toBe(false);
         expect(isSteerReporting({ hostProtocol: MIN_STEER_EVENT_PROTOCOL, transport: "ssh" })).toBe(false);
+    });
+});
+
+describe("the allow of a resumed chat's request from another device", () => {
+    it("is offered only for a computer whose core takes it, a server over SSH too, and that is the protocol the desktop reports", () => {
+        const reported = Number(REPORTED.exec(readFileSync(join(import.meta.dirname, "../../../../packages/device-core/src/envelope.rs"), "utf8"))?.[1]);
+
+        expect(MIN_RESUMED_ALLOW_PROTOCOL).toBeLessThanOrEqual(reported);
+        expect(MIN_RESUMED_ALLOW_PROTOCOL).toBeGreaterThan(MIN_STEER_EVENT_PROTOCOL);
+        expect(isResumedAllowCapable({ hostProtocol: MIN_RESUMED_ALLOW_PROTOCOL })).toBe(true);
+        expect(isResumedAllowCapable({ hostProtocol: MIN_RESUMED_ALLOW_PROTOCOL - 1 })).toBe(false);
+        expect(isResumedAllowCapable({})).toBe(false);
     });
 });

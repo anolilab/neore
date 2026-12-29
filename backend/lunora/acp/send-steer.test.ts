@@ -166,6 +166,26 @@ describe("words added to the turn that runs", () => {
         expect((await run(async (ctx) => await liveHostStream(ctx, threadId as never)))?.hostTurnId).toBe(prompt.turnId);
     });
 
+    it("leaves the untrusted content the words carry on the session, which is all that is known of it once the app restarted", async () => {
+        const { threadId } = await runningTurn();
+
+        await run(
+            async (ctx) =>
+                await send.sendToHostFor(ctx, {
+                    plan: "free",
+                    requestId: crypto.randomUUID(),
+                    steer: true,
+                    taintedBy: ["files"],
+                    text: "see this",
+                    threadId,
+                    userId: ownerId,
+                }),
+        );
+
+        expect(((await sentCalls()).at(-1) as Row).taintedBy).toEqual(["files"]);
+        expect((await rows("acpSessions", { threadId }))[0]?.taintedBy).toEqual(["files"]);
+    });
+
     it("is refused when no turn runs, or the computer has not been told of the one that was queued", async () => {
         const device = await pairedDevice(ownerId, 15);
         const threadId = await hostThread(device);

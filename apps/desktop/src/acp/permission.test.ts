@@ -110,6 +110,20 @@ describe("what another device is offered", () => {
         expect(described).toMatchObject({ command: "npm test", folder: "/work", target: "/work/app" });
     });
 
+    it("is the decline alone, for a terminal too, in a session that was handed the conversation since its own did not load", () => {
+        const described = describePermission({
+            ...request({ kind: "execute", rawInput: { command: "npm test", cwd: "/work/app" }, title: "Run" }),
+            isHandedOver: true,
+            localOnly: true,
+            terminal: true,
+        });
+
+        expect(kinds({ isHandedOver: true })).toEqual(["reject_once"]);
+        expect(remoteOptions(described).map((option) => option.kind)).toEqual(["reject_once"]);
+        // What the core refuses a remote allow by; the window still shows where the command runs.
+        expect(described).toMatchObject({ localOnly: true, target: "/work/app", terminal: false });
+    });
+
     it("is the decline alone for any other local-only request, and keeps the usual options for the rest", () => {
         expect(kinds({ localOnly: true })).toEqual(["reject_once"]);
         expect(kinds({})).toEqual(["allow_once", "reject_once"]);

@@ -263,7 +263,8 @@ impl NonceSet {
 /// 14: a start's `worktree.startBranches`, the backend's `MIN_START_BRANCH_PROTOCOL`.
 /// 15: a send's `steer: { turnId }`, words added to the running turn, the backend's `MIN_STEER_PROTOCOL`.
 /// 16: a steer's `report: true`, the backend takes the steer events (`steer`, `steer_outcome`), the backend's `MIN_STEER_EVENT_PROTOCOL`.
-pub const BACKEND_PROTOCOL_VERSION: u32 = 16;
+/// 17: a start's `resumed: true`, a resumed chat whose requests may be allowed from another device, the backend's `MIN_RESUMED_ALLOW_PROTOCOL`.
+pub const BACKEND_PROTOCOL_VERSION: u32 = 17;
 
 /// How far ahead of this computer's clock the backend's signing time must be before the clock is blamed.
 const CLOCK_SKEW_NOTICE_MS: u64 = 2 * 60 * 1000;

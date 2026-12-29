@@ -209,9 +209,23 @@ the chat.
 
 A coding agent can go on with a session it had saved, for example when you switch
 back to it or after the app on that computer was restarted. Neore does not know
-everything such a session has read. Its requests for permission can therefore be
-allowed only in Neore on that computer. On the web and on the phone you can
-decline them.
+everything such a session has read, so the request says that it comes from a
+resumed session.
+
+- **When the app was restarted, or the agent ended by itself**, and the agent goes
+  on with its own session, you can allow the requests on the computer, on the web
+  and in the phone app, one at a time. The phone's notification offers only
+  **Deny**: open the chat to allow.
+- **In every other case** the requests can be allowed only in Neore on that
+  computer, and you can decline them on the web and on the phone. This is so when
+  Neore knows that the session was given content from outside your own words, when
+  the agent could not load its session and was given the conversation instead,
+  when you switched back to the agent, when the chat was forked or its session was
+  imported, when the agent was started again because it did not answer Stop, and
+  when Neore kept no record of what an older session was given.
+
+The app on the computer has to be up to date for this. With an older one, you
+allow the requests of a resumed chat on the computer.
 
 A message you send while the agent starts again waits, and goes out by itself
 once the agent is ready. To take it back, remove it from the queue on the web, or

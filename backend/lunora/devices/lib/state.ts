@@ -20,6 +20,7 @@ import {
     MIN_HANDOFF_PROTOCOL,
     MIN_MOVE_PROTOCOL,
     MIN_START_BRANCH_PROTOCOL,
+    MIN_RESUMED_ALLOW_PROTOCOL,
     MIN_STEER_EVENT_PROTOCOL,
     MIN_STEER_PROTOCOL,
     MIN_WORKTREE_COMMIT_PROTOCOL,
@@ -102,6 +103,13 @@ export const folderFactsOf = (
 
     return { worktrees: device.worktreeFolders?.includes(folderId) === true, ...(repoKey !== undefined && { repoKey }) };
 };
+
+/**
+ * Whether the computer's core lets another device allow the requests of a resumed chat (a start's `resumed: true`). A server over SSH too: the
+ * desktop app that speaks for it holds its requests and reports its own protocol for it. Unreported is NOT capable: an older core refuses such an allow.
+ */
+export const isResumedAllowCapable = (device: Pick<DeviceKind, "hostProtocol">): boolean =>
+    device.hostProtocol !== undefined && device.hostProtocol >= MIN_RESUMED_ALLOW_PROTOCOL;
 
 /** Whether the computer answers the sign-in calls: the desktop app itself, with a protocol that knows them. Unreported is NOT capable. */
 export const isAuthCapable = (device: DeviceKind): boolean =>

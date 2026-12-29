@@ -146,6 +146,18 @@ describe("the phone alert for a host-run thread's pause", () => {
         expect(await names(stream._id, threadId)).toMatchObject({ canApprove: false, requestId: "r1" });
     });
 
+    it("offers Deny alone for a chat resumed after a restart: the alert cannot say that Neore does not know everything it read", async () => {
+        const { stream, threadId } = await waiting();
+
+        await run(async (ctx) => {
+            const { page } = await ctx.db.acpSessions.findMany({ where: { threadId } });
+
+            await ctx.db.patch("acpSessions", page[0]._id, { resumed: true });
+        });
+
+        expect(await names(stream._id, threadId)).toMatchObject({ canApprove: false, requestId: "r1" });
+    });
+
     // The alert's own write brings the chat back: the push it schedules drops an archived chat.
     it("still alerts for a chat archived while its turn ran", async () => {
         const { stream, threadId } = await waiting();

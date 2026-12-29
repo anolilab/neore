@@ -3737,6 +3737,29 @@ describe("a permission request from the agent", () => {
         );
     });
 
+    it("allows a request of a chat resumed after a restart, says what Neore does not know, and tells the server that it did", async () => {
+        const user = userEvent.setup();
+
+        mount({
+            ...withRequest(),
+            "acp.remote.getHostPendingPermissions": [{ command: "pnpm test", options: OPTIONS, requestId: "r1", resumed: true, tool: "Run tests" }],
+        });
+
+        const note = await screen.findByRole("note");
+        const allow = screen.getByRole("button", { name: "Allow once" });
+
+        expect(note.textContent).toContain("Neore does not know everything it read before");
+        expect(allow.getAttribute("aria-describedby")?.split(" ")).toContain(note.id);
+        await user.click(allow);
+
+        await waitFor(() =>
+            expect(harness.calls).toContainEqual([
+                "acp.remote.answerHostPermission",
+                { optionId: "r1-allow", requestId: "r1", resumedShown: true, threadId: "thread-1" },
+            ]),
+        );
+    });
+
     it("offers only a decline for another request the computer allows alone", async () => {
         mount({
             ...withRequest(),

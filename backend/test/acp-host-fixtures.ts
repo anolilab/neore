@@ -119,8 +119,9 @@ export const CODEX = { agentKey: "codex", agentLabel: "Codex", folderId: "f1", f
 
 /** On top of {@link hostFixtures}: a chat with history on such a computer, and what its sessions, starts and sends come to (`session-reopen.test.ts`, `session-resume.test.ts`). */
 export const hostChatFixtures = (suite: { ownerId: () => string }, fixtures: ReturnType<typeof hostFixtures>) => {
-    /** A paired, online computer that offers both agents and reports the worktree protocol. */
-    const pairedDevice = async (): Promise<Device> => await fixtures.pairedDevice(suite.ownerId(), [CLAUDE, CODEX], { protocol: MIN_WORKTREE_PROTOCOL });
+    /** A paired, online computer that offers both agents and reports the worktree protocol, or a later one. */
+    const pairedDevice = async (protocol: number = MIN_WORKTREE_PROTOCOL): Promise<Device> =>
+        await fixtures.pairedDevice(suite.ownerId(), [CLAUDE, CODEX], { protocol });
 
     const addTurn = async (threadId: string, order: number, role: "assistant" | "user", text: string, parentMessageId?: string) =>
         await fixtures.run(

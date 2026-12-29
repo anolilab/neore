@@ -1414,6 +1414,9 @@ export const answerHostPermission = authMutation
         // The client's word that it showed the request's plan whole. An app from before plans were shown cannot say so, and its allow is refused.
         planShown: v.optional(v.literal(true)),
         requestId: v.string().max(128),
+        // The client's word that it said the session was resumed and may have read what Neore does not know of. An app from before such a request could be
+        // allowed here cannot say so, and its allow is refused.
+        resumedShown: v.optional(v.literal(true)),
         threadId: v.id("threads"),
     })
     .output(
@@ -1482,6 +1485,13 @@ export const answerHostPermission = authMutation
             throw new LunoraError(
                 "BAD_REQUEST",
                 "This request proposes a plan that this version of the app does not show. Update or reload the app, or allow it on your computer.",
+            );
+        }
+
+        if (allowing && request.resumed === true && args.resumedShown !== true) {
+            throw new LunoraError(
+                "BAD_REQUEST",
+                "This session was resumed, and this version of the app does not say what that means. Update or reload the app, or allow the request on your computer.",
             );
         }
 
