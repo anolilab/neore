@@ -871,7 +871,7 @@ describe("the batched reads behind meaning search", () => {
         const input = [
             ...specs
                 .map((spec) => spec.id)
-                .reverse()
+                .toReversed()
                 .filter((_id, index) => index % 2 === 0),
             ...specs.map((spec) => spec.id).filter((_id, index) => index % 2 === 1),
             eligible.id,
