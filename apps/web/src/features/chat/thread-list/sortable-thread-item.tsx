@@ -5,7 +5,6 @@ import { memo } from "react";
 
 import ThreadNode from "./thread-node";
 import type { BranchNode } from "./types";
-import { isLinkedHit } from "./utilities";
 
 interface SortableThreadItemProperties {
     expandedThreads: Set<string>;
@@ -44,9 +43,7 @@ const SortableThreadItem: FC<SortableThreadItemProperties> = ({
     toggleExpanded,
     updateThread,
 }) => {
-    // A linked search hit keeps the place the search gave it (`isDragBlocked`): it is neither dragged nor dropped on.
-    const isLinked = isLinkedHit(node);
-    const { attributes, isDragging, listeners, setNodeRef, transform, transition } = useSortable({ disabled: isLinked, id: node.threadId });
+    const { attributes, isDragging, listeners, setNodeRef, transform, transition } = useSortable({ id: node.threadId });
 
     const style = {
         opacity: isDragging ? 0.5 : 1,
@@ -58,8 +55,8 @@ const SortableThreadItem: FC<SortableThreadItemProperties> = ({
         <div onMouseEnter={handleMouseEnter} ref={setNodeRef} style={style}>
             <ThreadNode
                 // The drag handle is the only focusable part of the sortable item: the row holds buttons and a link.
-                dragAttributes={isLinked ? undefined : attributes}
-                dragListeners={isLinked ? undefined : listeners}
+                dragAttributes={attributes}
+                dragListeners={listeners}
                 expandedThreads={expandedThreads}
                 handleCreateBranch={handleCreateBranch}
                 handleDeleteThread={handleDeleteThread}

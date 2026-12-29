@@ -235,14 +235,10 @@ const Harness = () => {
                 collapsedProjects={new Set()}
                 currentThreadId={undefined}
                 expandedThreads={new Set()}
-                isSearchLoading={false}
                 isSelectionMode={false}
                 lastSelectedIndex={-1}
                 loadingStates={loadingStates}
-                messageSearchResults={undefined}
                 onExitSelectionMode={() => {}}
-                searchQuery=""
-                searchType="threads"
                 selectedThreadIds={new Set()}
                 setLastSelectedIndex={() => {}}
                 setLoadingStates={setLoadingStates}
@@ -250,7 +246,6 @@ const Harness = () => {
                 setShowKeyboardHelp={() => {}}
                 showKeyboardHelp={false}
                 threadRelationships={[]}
-                threadSearchResults={undefined}
                 toggleExpanded={() => {}}
                 toggleGroupCollapsed={() => {}}
             />

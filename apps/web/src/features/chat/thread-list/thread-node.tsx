@@ -95,15 +95,13 @@ import { useGroupProjectId, useIsInToReview, useThreadRowHints } from "./context
 import { useWaitingDetail } from "./contexts/waiting-details-context";
 import useCanHover from "./hooks/use-can-hover";
 import { useConfirmBeforeDelete } from "./hooks/use-confirm-before-delete";
+import { useFormatElapsed } from "./hooks/use-format-elapsed";
 import useMinuteClock from "./hooks/use-minute-clock";
 import { useThreadStateActions } from "./hooks/use-thread-state-actions";
-import type { Elapsed } from "./lib/elapsed";
 import { describeElapsed, lastActivityAt } from "./lib/elapsed";
 import { releaseBlinkWindow } from "./lib/needs-you-blink";
 import { usePendingAnswerOf } from "./lib/pending-answers";
-import { recordCurrentSearch } from "./lib/recent-searches";
 import { hasUnreadReply, hasUnseenReply, waitOf } from "./lib/thread-state-rules";
-import MessageSearchMatches from "./message-search-matches";
 import ProjectTile from "./project-tile";
 import { SnoozeLabel, SnoozeWakeMark } from "./snooze-marks";
 import SnoozeMenuItems from "./snooze-menu-items";
@@ -114,7 +112,6 @@ import ThreadOptionsMenu from "./thread-options-menu";
 import ThreadParticipantsMark, { useSharedWithLabel } from "./thread-participants";
 import ThreadStatusIcon, { NEEDS_YOU_TEXT_CLASS } from "./thread-status-icon";
 import type { BranchNode, LoadingStates } from "./types";
-import { isLinkedHit } from "./utilities";
 
 // Lazy: a dialog opened on demand.
 const MoveToProjectDialog = lazy(() => import("@/features/projects/components/move-to-project-dialog"));
@@ -162,20 +159,6 @@ const getArchiveTooltip = (isArchiving: boolean, status: string | undefined): Me
     }
 
     return status === "archived" ? msg`Unarchive chat` : msg`Archive chat`;
-};
-
-const shortDateFormats = new Map<string, Intl.DateTimeFormat>();
-
-/** One formatter per locale for the "older than a week" date, shared by every row instead of built on each render. */
-const shortDateFormat = (locale: string): Intl.DateTimeFormat => {
-    let format = shortDateFormats.get(locale);
-
-    if (!format) {
-        format = new Intl.DateTimeFormat(locale, { day: "numeric", month: "short" });
-        shortDateFormats.set(locale, format);
-    }
-
-    return format;
 };
 
 /** Its own component, so that only a row with a badge reads the word for it. */
@@ -329,9 +312,6 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
     const isUnlocked = isLocked && unlockProof !== undefined;
     // A locked chat shows no title: the list never has one for it.
     const displayTitle = isLocked ? t`Locked chat` : node.title;
-    const pullRequestNumber = node.linkedPullRequest?.number;
-    // `#12`, or a tracker's own `ENG-12`: the project path is left to the title and the screen reader, as the pull request badge does.
-    const issue = node.linkedIssue?.slice(Math.max(node.linkedIssue.lastIndexOf("#"), 0));
     // The row actions repeat for every thread, so each name carries the thread it acts on.
     const named = (action: string) => t`${action}: ${displayTitle}`;
     // Read after mount: the shell exists only in the browser, and the server render must match the first client render.
@@ -357,8 +337,6 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
     const hasDraft = useChatHasDraft(node.threadId) && splitViewEnabled;
     // On a page with no chat open there is no split view to add a pane to: the chat opens as the page's own, then.
     const handleOpenInSplitView = useCallback(() => {
-        recordCurrentSearch();
-
         const open = async () => {
             let result: PaneOpenResult | undefined;
 
@@ -388,7 +366,7 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
     const hasChildren = node?.children?.length > 0;
     const isComparisonParent = hasChildren && node.children?.some((child: any) => child.branchType === "comparison");
     const isExpanded = expandedThreads.has(node.threadId);
-    const isRootThread = node?.depth === 0 && node.linkedChild !== true;
+    const isRootThread = node?.depth === 0;
 
     const isPinning = loadingStates.pinning.has(node.threadId);
     const isDeleting = loadingStates.deleting.has(node.threadId);
@@ -446,32 +424,7 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
     // By the stored state, not the dot: the open chat has no dot, and can still be marked.
     const isUnseen = hasUnseenReply(node);
 
-    // The short form a row's time shows: now, 5m, 2h, 3d, then the date.
-    const formatElapsed = (elapsed: Elapsed): string => {
-        switch (elapsed.kind) {
-            case "date": {
-                return shortDateFormat(i18n.locale).format(elapsed.value);
-            }
-            case "day": {
-                const days = elapsed.value;
-
-                return t`${days}d`;
-            }
-            case "hour": {
-                const hours = elapsed.value;
-
-                return t`${hours}h`;
-            }
-            case "minute": {
-                const minutes = elapsed.value;
-
-                return t`${minutes}m`;
-            }
-            default: {
-                return t`now`;
-            }
-        }
-    };
+    const formatElapsed = useFormatElapsed();
 
     const formatRemainingTime = useCallback(
         (expiresAt?: number): string | null => {
@@ -704,7 +657,6 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
                 <DropdownMenuItem
                     aria-label={named(t`Open in new window`)}
                     onClick={() => {
-                        recordCurrentSearch();
                         void openThreadWindow(node.threadId);
                     }}
                 >
@@ -875,12 +827,10 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
         );
     const sharedWith = useSharedWithLabel(node.participants);
     const sharedWithId = useId();
-    const linkedBadgeId = useId();
     const timeLabel = formatElapsed(describeElapsed(lastActiveAt, clock));
     const isArchived = node.status === "archived";
     const hasTags = node.tags !== undefined && node.tags.length > 0;
     const hasCategory = node.category !== undefined && node.category !== "" && node.category !== "general";
-    const hasMatches = node.relevantMessages !== undefined && node.relevantMessages.length > 0;
     const isHostRun = node.runner === "host";
     // What tells this thread from the next: its project (unless the section already is that project), the computer and the agent it runs on, and its
     // model (unless it is the one a new chat starts on, which every other row would only repeat). A locked chat shows nothing about itself.
@@ -918,8 +868,7 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
         node.snoozeWake !== undefined ||
         isTemporary ||
         isArchived ||
-        !!node.source ||
-        hasMatches;
+        !!node.source;
     // Only a row with something to say gets the second line: a plain chat on the default model stays one line.
     const hasSecondLine = hasMeta || modelName !== undefined;
 
@@ -984,8 +933,6 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
                     return;
                 }
 
-                recordCurrentSearch();
-
                 // The title is a link and navigates by itself.
                 if ((e.target as HTMLElement).closest("a")) {
                     return;
@@ -1013,7 +960,7 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
             // A pointer shortcut: keyboard users reach the title link (and the row's buttons), so the row takes no role.
             role="presentation"
         >
-            {!isDeleting && !loadingStates.reordering && !isSelectionMode && !isLinkedHit(node) && (
+            {!isDeleting && !loadingStates.reordering && !isSelectionMode && (
                 <div
                     aria-label={named(t`Reorder`)}
                     // A 24 px tall target at the card's left edge; its icon sits in the card's padding, so the text does not move.
@@ -1073,41 +1020,19 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
                                 ) : (
                                     // The title is the row's keyboard target: the row itself holds no role, so the link is what Tab reaches.
                                     <Link
-                                        // What a search named tells apart chats linked to the same number in different repositories.
                                         aria-describedby={
-                                            [isLinkedHit(node) && linkedBadgeId, sharedWith !== undefined && sharedWithId, hasWaitingNote && waitingNoteId]
-                                                .filter(Boolean)
-                                                .join(" ") || undefined
+                                            [sharedWith !== undefined && sharedWithId, hasWaitingNote && waitingNoteId].filter(Boolean).join(" ") || undefined
                                         }
                                         className={cn(
                                             "focus-visible:ring-ring truncate rounded-sm focus-visible:ring-2 focus-visible:outline-none",
                                             isUnread && "font-medium",
                                         )}
-                                        onAuxClick={(event) => {
-                                            // The middle button opens the chat in a new tab and fires no click.
-                                            if (event.button === 1) {
-                                                recordCurrentSearch();
-                                            }
-                                        }}
                                         params={{ threadId: node.threadId }}
                                         search={{}}
                                         to="/chat/$threadId"
                                     >
                                         {displayTitle}
                                     </Link>
-                                )}
-                                {node.linkedPullRequest && (
-                                    <span className="text-muted-foreground shrink-0 text-xs" id={linkedBadgeId} title={node.linkedPullRequest.repository}>
-                                        {t`PR #${pullRequestNumber}`}
-                                        <span className="sr-only">{` ${node.linkedPullRequest.repository}`}</span>
-                                    </span>
-                                )}
-                                {/* A thread both matched is listed once, as its pull request's. */}
-                                {node.linkedIssue !== undefined && (
-                                    <span className="text-muted-foreground shrink-0 text-xs" id={linkedBadgeId} title={node.linkedIssue}>
-                                        {t`Issue ${issue}`}
-                                        {issue !== node.linkedIssue && <span className="sr-only">{` ${node.linkedIssue}`}</span>}
-                                    </span>
                                 )}
                                 {isOpenInSplit && (
                                     <span
@@ -1217,11 +1142,6 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
                     {isArchived && <ArchiveIcon aria-hidden="true" className="size-3 shrink-0" />}
                     {modelName !== undefined && <span className="min-w-0 truncate">{modelName}</span>}
                     <span className="ml-auto flex shrink-0 items-center gap-1.5">
-                        {hasMatches && (
-                            <span className="bg-primary/10 text-primary-text shrink-0 rounded-full px-1.5 py-0.5 text-xs">
-                                <Plural one="# match" other="# matches" value={node.relevantMessages?.length ?? 0} />
-                            </span>
-                        )}
                         {/* Messenger platform badge */}
                         {node.source && (
                             <Tooltip>
@@ -1486,8 +1406,6 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
                         }
 
                         if (!isSelectionMode) {
-                            recordCurrentSearch();
-
                             if (isActive) {
                                 return;
                             }
@@ -1514,11 +1432,6 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
                 >
                     {content}
                 </div>
-            )}
-
-            {/* Only a message search's results carry matches. */}
-            {!isSelectionMode && node.relevantMessages && node.relevantMessages.length > 0 && (
-                <MessageSearchMatches matches={node.relevantMessages} threadId={node.threadId} />
             )}
 
             {hasOpenedMoveToProject && (

@@ -226,34 +226,6 @@ export const FilterMenu: Story = {
     },
 };
 
-/** The top bar's search field filters the list below; a title search finds the launch thread. */
-export const Search: Story = {
-    // Flaky missing-element timeout in the play; kept out of the test run until the wait is fixed. Tracked in #1189.
-    tags: ["!test"],
-    parameters: {
-        msw: {
-            handlers: {
-                lunora: lunoraHandlers(
-                    ...sidebarFixtures(),
-                    lunora(api.chat.functions.searchThreads, () => pageOf([THREADS.main]) as unknown as ReturnOf<typeof api.chat.functions.searchThreads>),
-                ),
-            },
-        },
-    },
-    play: async ({ canvasElement }) => {
-        const root = await sidebar(canvasElement);
-
-        const field = await root.findByRole("combobox", { name: "Search chat titles and summaries" }, PAGE_WAIT);
-
-        await userEvent.type(field, "launch");
-        await expect(field).toHaveValue("launch");
-        await expect(await root.findByRole("link", { name: "Plan the Q1 product launch" }, PAGE_WAIT)).toBeInTheDocument();
-        await waitFor(() => expect(root.queryByRole("link", { name: "Pricing page copy" })).not.toBeInTheDocument(), PAGE_WAIT);
-        // The section bar steps aside while a search runs: it looks through every thread.
-        await waitFor(() => expect(root.queryByRole("group", { name: "Chat sections (shift-click to show several)" })).not.toBeInTheDocument());
-    },
-};
-
 /** What the signed-in persona (`user_pro`) searched before, on this device. */
 const RECENT_SEARCHES = [
     { query: "launch", type: "threads" },
@@ -271,19 +243,25 @@ export const RecentSearches: Story = {
 
         return () => {
             localStorage.removeItem(RECENT_SEARCHES_KEY);
+            useThreadListUIStore.setState({ isSearchOpen: false, searchQuery: "" });
         };
     },
     play: async ({ canvasElement }) => {
         const root = within(canvasElement.ownerDocument.body);
 
-        // A phone's field is in the sidebar sheet.
+        // A phone's search is a screen of its own, which lists them.
         if (globalThis.matchMedia("(max-width: 767px)").matches) {
             const toggles = await root.findAllByRole("button", { name: "Toggle Sidebar" }, PAGE_WAIT);
 
             await userEvent.click(toggles[0] as HTMLElement);
+            await userEvent.click(await root.findByRole("button", { name: "Search" }, PAGE_WAIT));
+            await userEvent.click(await root.findByRole("button", { name: "refund policy" }, PAGE_WAIT));
+            await expect(root.getByRole("combobox")).toHaveValue("refund policy");
+
+            return;
         }
 
-        const field = await root.findByRole("combobox", { name: "Search chat titles and summaries" }, PAGE_WAIT);
+        const field = await root.findByRole("combobox", { name: "Search chats and messages" }, PAGE_WAIT);
 
         await userEvent.click(field);
 
@@ -299,14 +277,13 @@ export const RecentSearches: Story = {
 const searchOffset = (root: HTMLElement): number => {
     const box = (selector: string): DOMRect | undefined => root.querySelector(selector)?.getBoundingClientRect();
     const field = box("[data-shell-bar] [data-search-field]");
-    const choice = box("[data-shell-bar] [role='group'][aria-label='Search in']");
     const panel = box("[data-focus-area='thread']");
 
-    if (!field || !choice || !panel) {
+    if (!field || !panel) {
         return NaN;
     }
 
-    return Math.abs((Math.min(field.left, choice.left) + Math.max(field.right, choice.right)) / 2 - (panel.left + panel.right) / 2);
+    return Math.abs((field.left + field.right) / 2 - (panel.left + panel.right) / 2);
 };
 
 /** The search stands in the middle of the chat, with the details panel open too. */

@@ -397,10 +397,6 @@ vi.mock("@/features/projects/components/move-to-project-dialog", () => {
     return { default: () => null };
 });
 
-vi.mock("./message-search-matches", () => {
-    return { default: () => null };
-});
-
 vi.mock("./group-header", () => {
     return { default: () => null };
 });
@@ -429,14 +425,10 @@ const listProps = {
     collapsedGroups: new Set(),
     collapsedProjects: new Set(),
     expandedThreads: new Set<string>(),
-    isSearchLoading: false,
     isSelectionMode: false,
     lastSelectedIndex: -1,
     loadingStates,
-    messageSearchResults: undefined,
     onExitSelectionMode: () => {},
-    searchQuery: "",
-    searchType: "threads",
     selectedThreadIds: new Set<string>(),
     setLastSelectedIndex: () => {},
     setLoadingStates: () => {},
@@ -444,7 +436,6 @@ const listProps = {
     setShowKeyboardHelp: () => {},
     showKeyboardHelp: false,
     threadRelationships: [],
-    threadSearchResults: undefined,
     toggleExpanded: () => {},
     toggleGroupCollapsed: () => {},
 } as unknown as Omit<Parameters<typeof HierarchicalThreadList>[0], "currentThreadId">;
@@ -592,22 +583,6 @@ describe("the sidebar thread list", () => {
         } finally {
             useThreadListUIStore.setState({ sectionFilter: ["active"], sectionsToOpen: [] });
         }
-    });
-
-    it("keeps a selection gathered across searches while searching", () => {
-        const setSelectedThreadIds = vi.fn();
-
-        render(
-            <HierarchicalThreadList
-                {...listProps}
-                currentThreadId={first}
-                searchQuery="plan"
-                selectedThreadIds={new Set([first, "hidden-thread"])}
-                setSelectedThreadIds={setSelectedThreadIds}
-            />,
-        );
-
-        expect(setSelectedThreadIds).not.toHaveBeenCalled();
     });
 
     it("leaves a selection of shown threads as it is", () => {

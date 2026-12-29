@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-/** The sidebar search: one server query per typing pause, and the last answer stays on screen until the next one arrives. */
+/** The thread list while the Shared view is on: files dropped on it, and a selection made in the own list. */
 import { QueryClient, QueryClientProvider, skipToken } from "@tanstack/react-query";
 // eslint-disable-next-line testing-library/no-manual-cleanup -- vitest runs without globals, so nothing else cleans up between tests
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
@@ -8,15 +8,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { useThreadListUIStore } from "./stores/thread-list-ui-store";
 
-/** What the list was given on each render: the query it searches for and the thread results it has. */
-const listRenders = vi.hoisted(() => [] as { searchQuery: string; threadSearchResults: unknown }[]);
-
-/** The thread searches the server was asked, each with the answer the test hands back. */
-const searches = vi.hoisted(() => [] as { query: string; respond: (titles: string[]) => void }[]);
-
 const composerAttach = vi.hoisted(() => vi.fn());
 
-/** Which side of the sidebar is on: the Shared view filters its own rows and asks the server for nothing. */
+/** Which side of the sidebar is on. */
 const sharedView = vi.hoisted(() => {
     return { isShared: false };
 });
@@ -63,32 +57,6 @@ vi.mock("@/features/auth/lib/auth-ui-provider", () => {
 });
 
 vi.mock("@/lib/lunora/crpc", () => {
-    const pageOf = (titles: string[]) => {
-        return {
-            page: titles.map((title) => {
-                return { _id: title, title };
-            }),
-        };
-    };
-    const ask = (query: string) =>
-        new Promise((resolve) => {
-            searches.push({ query, respond: (titles) => resolve(pageOf(titles)) });
-        });
-    const searchOptions = (name: string) => {
-        return {
-            queryOptions: (args: typeof skipToken | { searchQuery: string }) => {
-                if (args === skipToken) {
-                    return { queryFn: skipToken, queryKey: [name, "skip"] };
-                }
-
-                return {
-                    queryFn: () => ask(args.searchQuery),
-                    queryKey: [name, args],
-                };
-            },
-        };
-    };
-
     return {
         useCRPC: () => {
             return {
@@ -105,7 +73,6 @@ vi.mock("@/lib/lunora/crpc", () => {
                             },
                         },
                     },
-                    functions: { searchMessages: searchOptions("searchMessages"), searchThreads: searchOptions("searchThreads") },
                 },
             };
         },
@@ -137,30 +104,12 @@ vi.mock("@/features/chat/tags/manage-thread-tags-dialog", () => {
 });
 
 vi.mock("./hierarchical-thread-list", () => {
-    return {
-        default: (props: { searchQuery: string; threadSearchResults: unknown }) => {
-            listRenders.push({ searchQuery: props.searchQuery, threadSearchResults: props.threadSearchResults });
-
-            return null;
-        },
-    };
+    return { default: () => null };
 });
 
 const { default: ThreadList } = await import("./thread-list");
 
-/** A quick typist's gap between keys, and a pause long enough for any search debounce. */
-const KEY_GAP_MS = 40;
 const PAUSE_MS = 1000;
-
-/** Types `text` one character at a time, faster than the debounce. */
-const typeQuickly = (text: string, from = "") => {
-    for (let index = 1; index <= text.length; index += 1) {
-        act(() => {
-            useThreadListUIStore.getState().setSearchQuery(from + text.slice(0, index));
-            vi.advanceTimersByTime(KEY_GAP_MS);
-        });
-    }
-};
 
 const settle = async () => {
     await act(async () => {
@@ -170,8 +119,6 @@ const settle = async () => {
 
 beforeEach(() => {
     vi.useFakeTimers();
-    listRenders.length = 0;
-    searches.length = 0;
     sharedView.isShared = false;
     useThreadListUIStore.getState().reset();
 });
@@ -191,41 +138,7 @@ const renderList = () => {
     );
 };
 
-/** Answers every search asked so far, each with a result named after its query. */
-const answerAll = async () => {
-    await act(async () => {
-        for (const search of searches) {
-            search.respond([`${search.query} result`]);
-        }
-
-        await vi.advanceTimersByTimeAsync(0);
-    });
-};
-
-describe("the sidebar search", () => {
-    it("asks the server once for five characters typed quickly", async () => {
-        renderList();
-
-        typeQuickly("hello");
-        await settle();
-
-        expect(searches.map((search) => search.query)).toStrictEqual(["hello"]);
-    });
-
-    it("asks the server for nothing while the Shared view is on, for a thread search or a message search", async () => {
-        sharedView.isShared = true;
-        renderList();
-
-        typeQuickly("hello");
-        await settle();
-        act(() => {
-            useThreadListUIStore.getState().setSearchType("messages");
-        });
-        await settle();
-
-        expect(searches).toStrictEqual([]);
-    });
-
+describe("the thread list in the Shared view", () => {
     it("keeps the Shared view inside the file drop zone, so a drop over it starts a new chat with the files", async () => {
         sharedView.isShared = true;
         renderList();
@@ -251,21 +164,5 @@ describe("the sidebar search", () => {
         await settle();
 
         expect(useThreadListUIStore.getState().isSelectionMode).toBe(false);
-    });
-
-    it("never gives the list a search without an answer to show: every thread until the first, then the last answer until the next", async () => {
-        renderList();
-
-        typeQuickly("hello");
-        await settle();
-        await answerAll();
-
-        // A second burst: the first answer stays on screen until the second arrives.
-        typeQuickly(" there", "hello");
-        await settle();
-        await answerAll();
-
-        expect(listRenders.filter((props) => props.searchQuery !== "" && props.threadSearchResults === undefined)).toStrictEqual([]);
-        expect(listRenders.at(-1)).toMatchObject({ searchQuery: "hello there", threadSearchResults: { page: [{ title: "hello there result" }] } });
     });
 });

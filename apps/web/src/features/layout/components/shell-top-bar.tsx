@@ -10,11 +10,11 @@ import { useMediaMatch } from "rooks";
 import { useShallow } from "zustand/react/shallow";
 
 import Neore from "@/assets/logo/neore.svg?react";
+import { focusFirstResult } from "@/features/chat/search/result-focus";
 import { useSharedView } from "@/features/chat/shared/use-shared-threads";
 import useRecentSearches from "@/features/chat/thread-list/hooks/use-recent-searches";
 import useShortcutHint from "@/features/chat/thread-list/hooks/use-shortcut-hint";
 import SearchBar from "@/features/chat/thread-list/search-bar";
-import SearchTypeSwitch from "@/features/chat/thread-list/search-type-switch";
 import { useThreadListUIStore } from "@/features/chat/thread-list/stores/thread-list-ui-store";
 import WorkspaceSwitch from "@/features/layout/components/workspace-switch";
 import { useUIStateStore } from "@/features/layout/stores/ui-state-store";
@@ -29,14 +29,14 @@ const NativeNav = lazyShellChunk(async () => await import("./native-nav"));
  * half of what the search leaves free above it, and never narrower than the logo and Chat | Code. The last one keeps clear of the details panel (`--bar-end`).
  */
 const COLUMNS =
-    "grid-cols-[minmax(max-content,calc(var(--bar-start)+max(0px,(100%-var(--bar-start)-var(--bar-end)-46rem)/2)))_minmax(0,46rem)_minmax(var(--bar-end),1fr)]";
+    "grid-cols-[minmax(max-content,calc(var(--bar-start)+max(0px,(100%-var(--bar-start)-var(--bar-end)-36rem)/2)))_minmax(0,36rem)_minmax(var(--bar-end),1fr)]";
 
 /**
  * The chat shell's one bar, across the whole window above the rail, the thread list and the panel: the logo, Chat | Code, and the
- * one search field of the shell with its Threads | Messages switch. The field writes the thread list's `searchQuery` and
- * `searchType`; the results show in the list, so typing opens the list when it is folded away. In the desktop shell the bar is the
- * window's title bar (`native-shell.css`: drag region, room for the traffic lights). A phone has no bar: its sidebar
- * sheet carries the search (`ThreadListHeader`), so the two fields are never mounted together.
+ * one search field of the shell. The field writes the thread list's `searchQuery`; the results show over the chat
+ * (`search/search-panel.tsx`), and the Shared list filters itself. In the desktop shell the bar is the window's title bar
+ * (`native-shell.css`: drag region, room for the traffic lights). A phone has no bar: its sidebar sheet carries the way into the
+ * search (`ThreadListHeader`), so the two fields are never mounted together.
  */
 const DesktopShellTopBar: FC = () => {
     const { isOpen, setState } = useSidebar("left");
@@ -44,12 +44,12 @@ const DesktopShellTopBar: FC = () => {
     const detailsWidth = useUIStateStore((state) => state.rightSidebarWidth);
     const { isShared } = useSharedView();
     const hint = useShortcutHint("focusSearch");
-    const recent = useRecentSearches(isShared);
+    const recent = useRecentSearches();
     // The server render and the hydrating render are the web's; the shell's follows right after.
     const isNative = useIsHydrated() && isNativeShell();
-    const { searchQuery, searchType, setSearchQuery } = useThreadListUIStore(
+    const { searchQuery, setSearchOpen, setSearchQuery } = useThreadListUIStore(
         useShallow((state) => {
-            return { searchQuery: state.searchQuery, searchType: state.searchType, setSearchQuery: state.setSearchQuery };
+            return { searchQuery: state.searchQuery, setSearchOpen: state.setSearchOpen, setSearchQuery: state.setSearchQuery };
         }),
     );
 
@@ -82,24 +82,28 @@ const DesktopShellTopBar: FC = () => {
             </div>
             {/* The panel's own margin on both sides, so in a narrow window the search ends where the panel does. */}
             <div className="flex min-w-0 items-center justify-center gap-2 px-(--shell-gap)">
-                <div className="flex max-w-xl min-w-0 flex-1">
+                <div className="flex min-w-0 flex-1">
                     <SearchBar
                         hint={hint}
                         isShared={isShared}
+                        onEnterResults={isShared ? undefined : () => focusFirstResult(document)}
+                        onReopen={() => {
+                            if (searchQuery.trim() !== "") {
+                                setSearchOpen(true);
+                            }
+                        }}
                         onSearchQueryChange={(query) => {
                             setSearchQuery(query);
 
-                            // The results show in the list: a list folded away opens to show them.
-                            if (query !== "" && !isOpen) {
+                            // The Shared list is searched in place: folded away, it opens to show what is left of it.
+                            if (isShared && query !== "" && !isOpen) {
                                 setState({ isOpen: true });
                             }
                         }}
                         recent={recent}
                         searchQuery={searchQuery}
-                        searchType={isShared ? "threads" : searchType}
                     />
                 </div>
-                <SearchTypeSwitch />
             </div>
             <div />
         </header>

@@ -6,15 +6,12 @@ import { useImpersonating } from "@/features/admin/hooks/use-is-impersonating";
 import { useCRPCClient } from "@/lib/lunora/crpc";
 
 import { forgetRecentSearches, readRecentSearches, recordCurrentSearch, startRecentSearches, subscribeToRecentSearches } from "../lib/recent-searches";
-import { useThreadListUIStore } from "../stores/thread-list-ui-store";
 import { useCacheUserId } from "./use-thread-list-cache";
 
 /** The past searches a search field offers while it is empty, and what the person can do with them. */
 export interface RecentSearchesControl {
     /** Removes the offered ones. */
     onClear: () => void;
-    /** The person runs a past search again: `query` still has to reach the field, which opens a folded list. */
-    onPick: (search: RecentSearch) => void;
     onRemove: (search: RecentSearch) => void;
     /** The person submitted what the field holds. */
     onSubmit: () => void;
@@ -24,11 +21,10 @@ export interface RecentSearchesControl {
 const readNothing = (): ReadonlyArray<RecentSearch> => readRecentSearches(undefined);
 
 /** The signed-in account's past searches. An admin acting as someone else neither sees nor adds to them. */
-const useRecentSearches = (isShared: boolean): RecentSearchesControl => {
+const useRecentSearches = (): RecentSearchesControl => {
     const client = useCRPCClient();
     const signedInId = useCacheUserId();
     const userId = useImpersonating() ? undefined : signedInId;
-    const setSearchType = useThreadListUIStore((state) => state.setSearchType);
     const stored = useSyncExternalStore(subscribeToRecentSearches, () => readRecentSearches(userId), readNothing);
 
     useEffect(() => {
@@ -53,8 +49,8 @@ const useRecentSearches = (isShared: boolean): RecentSearchesControl => {
     }, [client, userId]);
 
     return useMemo(() => {
-        // The Shared view searches titles only, whatever Mine was left on.
-        const searches = isShared ? stored.filter((search) => search.type === "threads") : stored;
+        // Older ones were kept apart for titles and messages: the same words are one search now.
+        const searches = stored.filter((search, index) => stored.findIndex(({ query }) => query === search.query) === index);
         const forget = (forgotten: ReadonlyArray<RecentSearch>): void => {
             if (userId !== undefined) {
                 forgetRecentSearches(userId, forgotten);
@@ -63,22 +59,17 @@ const useRecentSearches = (isShared: boolean): RecentSearchesControl => {
 
         return {
             onClear: () => {
-                forget(searches);
+                forget(stored);
             },
-            onPick: (search) => {
-                if (!isShared) {
-                    setSearchType(search.type);
-                }
-            },
-            onRemove: (search) => {
-                forget([search]);
+            onRemove: ({ query }) => {
+                forget(stored.filter((search) => search.query === query));
             },
             onSubmit: () => {
-                recordCurrentSearch(isShared ? "threads" : undefined);
+                recordCurrentSearch();
             },
             searches,
         };
-    }, [isShared, setSearchType, stored, userId]);
+    }, [stored, userId]);
 };
 
 export default useRecentSearches;

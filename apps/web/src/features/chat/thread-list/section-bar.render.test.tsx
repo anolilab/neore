@@ -143,22 +143,6 @@ describe("SectionBar", () => {
         expect(selectedThreadIds.size).toBe(0);
     });
 
-    it("is hidden while a search is typed", () => {
-        render(<SectionBar />);
-
-        act(() => {
-            useThreadListUIStore.getState().setSearchQuery("budget");
-        });
-
-        expect(screen.queryByRole("group", { name: "Chat sections (shift-click to show several)" })).toBeNull();
-
-        act(() => {
-            useThreadListUIStore.getState().setSearchQuery("");
-        });
-
-        expect(screen.getByRole("group", { name: "Chat sections (shift-click to show several)" })).toBeTruthy();
-    });
-
     describe("Shared", () => {
         it("is offered once somebody shared a chat", () => {
             const { rerender } = render(<SectionBar />);
@@ -219,22 +203,6 @@ describe("SectionBar", () => {
             fireEvent.click(screen.getByRole("button", { name: "Archived" }));
 
             expect(useThreadListUIStore.getState().sectionsToOpen).toEqual(["archived"]);
-        });
-
-        it("stays in reach during a search, beside the own list, and a switch keeps the saved sections", () => {
-            Object.assign(sharedView, { count: 2, isOffered: true, isShared: true });
-            act(() => {
-                useThreadListUIStore.getState().setSectionFilter(["archived"]);
-                useThreadListUIStore.getState().setSearchQuery("budget");
-            });
-            render(<SectionBar />);
-
-            expect(screen.getAllByRole("button").map((button) => button.getAttribute("aria-label"))).toEqual(["Active", "Shared, 2"]);
-
-            fireEvent.click(screen.getByRole("button", { name: "Active" }));
-
-            expect(sharedView.setShared).toHaveBeenCalledWith(false);
-            expect(useThreadListUIStore.getState().sectionFilter).toEqual(["archived"]);
         });
     });
 

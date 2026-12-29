@@ -89,7 +89,6 @@ const RecentSearchesList: FC<RecentSearchesListProperties> = ({ activeIndex, bas
                             type="button"
                         >
                             <span className="min-w-0 flex-1 truncate">{search.query}</span>
-                            {search.type === "messages" && <span className="text-muted-foreground shrink-0 text-xs">{t`Messages`}</span>}
                         </button>
                     ))}
                 </div>
@@ -100,11 +99,7 @@ const RecentSearchesList: FC<RecentSearchesListProperties> = ({ activeIndex, bas
                         return (
                             <div className={cn("flex items-center pe-0.5 any-pointer-coarse:pe-0", rowHeight)} key={`${search.type}:${query}`}>
                                 <Button
-                                    aria-label={
-                                        search.type === "messages"
-                                            ? t`Remove "${query}" in messages from recent searches`
-                                            : t`Remove "${query}" from recent searches`
-                                    }
+                                    aria-label={t`Remove "${query}" from recent searches`}
                                     className="text-muted-foreground hover:text-foreground size-6 p-0 any-pointer-coarse:size-11"
                                     onClick={() => {
                                         onRemove(search);
