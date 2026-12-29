@@ -436,6 +436,10 @@ describe("the narrower line of characters that hide or reorder text", () => {
         ["a left-to-right mark cut off from Arabic by a spacing mark", "\u{628}\u{903}\u{200E}1 - 2", "prose"],
         ["an Arabic letter mark cut off from Hebrew by a spacing vowel sign", "\u{5D0}\u{93E}\u{61C}1 - 2", "prose"],
         ["a right-to-left mark cut off from Hebrew by a musical spacing mark", "\u{5D0}\u{1D165}\u{200F}1 - 2", "prose"],
+        ["a right-to-left mark cut off from Hebrew by a left-to-right Kannada vowel sign", "\u{5D0}\u{CBF}\u{200F}1 - 2", "prose"],
+        ["an Arabic letter mark cut off from Arabic by a left-to-right Kannada vowel sign", "\u{628}\u{CC6}\u{61C}1 - 2", "file"],
+        ["a right-to-left mark cut off from Hebrew by the Bhaiksuki virama", "1 - 2\u{200F}\u{11C3F}\u{5D0}", "command"],
+        ["a right-to-left mark cut off from Hebrew by a Zanabazar Square vowel sign", "\u{5D0}\u{11A07}\u{200F}1 - 2", "prose"],
     ] as const)("counts %s", (_name, text, kind) => {
         expect(concealsText(text, { kind })).toBe(true);
         expect(markUnseen(text, { kind }).hasAlarm).toBe(true);

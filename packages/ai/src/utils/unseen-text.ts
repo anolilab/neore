@@ -36,6 +36,8 @@ type MakeRegExp = (source: string, flags: string) => RegExp;
 
 /** The format characters that draw something stay unmarked (Arabic number signs and the marks above a number, end of ayah, Syriac abbreviation mark ...). */
 const DRAWN_FORMAT = String.raw`\u{600}-\u{605}\u{6DD}\u{70F}\u{890}\u{891}\u{8E2}\u{110BD}\u{110CD}`;
+/** The nonspacing marks that are strongly left-to-right all the same (Kannada vowel signs I and E, Zanabazar Square vowel signs AI and AU, the Bhaiksuki virama): a direction mark's search stops at them. */
+const LEFT_TO_RIGHT_MARKS = String.raw`\u{CBF}\u{CC6}\u{11A07}\u{11A08}\u{11C3F}`;
 /** The blocks of right-to-left scripts, whose letters a direction mark stands beside (`rtlLetter`). */
 const RTL_SCRIPTS = String.raw`\u{590}-\u{8FF}\u{FB1D}-\u{FDFF}\u{FE70}-\u{FEFE}\u{10800}-\u{10FFF}\u{1E800}-\u{1EFFF}`;
 /** Characters marked quietly wherever they stand: look-alikes that draw nothing, private use, unpaired surrogates. */
@@ -52,7 +54,7 @@ export const buildUnseenPatterns = (make: MakeRegExp = (source, flags) => new Re
         return {
             emoji: make(String.raw`^[\p{Extended_Pictographic}\p{Emoji_Presentation}]$`, "u"),
             hidden: make(String.raw`(?![${DRAWN_FORMAT}])[\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}\u{2028}\u{2029}${QUIET_CLASS}]`, "u"),
-            mark: make(String.raw`^[\p{Mn}\p{Me}]$`, "u"),
+            mark: make(String.raw`^(?![${LEFT_TO_RIGHT_MARKS}])[\p{Mn}\p{Me}]$`, "u"),
             rtlLetter: make(String.raw`^(?=\p{L})[${RTL_SCRIPTS}]$`, "u"),
             source: "properties",
             word: make(String.raw`^[\p{L}\p{M}\p{N}]$`, "u"),
@@ -501,7 +503,7 @@ const isUnseen = ({ character, code }: Unit, patterns: UnseenPatterns): boolean 
  * Hidden characters the bidirectional algorithm takes no direction from (its boundary neutrals, and selectors, which take the direction of
  * what they follow). A direction mark is ordinary beside a right-to-left letter across these, never across one that ends a paragraph or
  * a line, a tab, or a hidden character that is itself strongly left-to-right (a Hangul filler, private use). Nonspacing and enclosing
- * marks are crossed too (`patterns.mark`); a spacing mark is strongly left-to-right and is not.
+ * marks are crossed too (`patterns.mark`); a spacing mark, and the few nonspacing ones that are left-to-right, are not.
  */
 const BOUNDARY_NEUTRAL_RANGES: ReadonlyArray<readonly [number, number]> = [
     [0x0, 0x8],
