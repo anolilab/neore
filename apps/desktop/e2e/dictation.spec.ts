@@ -9,6 +9,7 @@ import { fileURLToPath } from "node:url";
 import type { ElectronApplication, Page } from "@playwright/test";
 import { _electron as electron, expect, test } from "@playwright/test";
 
+import { DICTATION_LETTER, DICTATION_SHORTCUT, FIRST_REPEAT_MS } from "../src/dictation/hold";
 import { wavBytes } from "../src/dictation/wav";
 
 /** The probe the main process publishes in an unpackaged build (`src/dictation/index.ts`). */
@@ -166,13 +167,8 @@ const sendAudio = async (page: Page, pcm: Buffer = pcmOf(toneWav())): Promise<vo
     }, pcm.toString("base64"));
 };
 
-/**
- * Starts a dictation and gets `pcm` (two seconds of a tone by default) to the main process. The audio is sent through the capture
- * page's real preload bridge, the channel its microphone code uses, so the suite does not depend on an audio device; with
- * `NEORE_E2E_MICROPHONE=1` the page captures the (fake) microphone itself.
- */
-const dictate = async (app: ElectronApplication, pcm: Buffer = pcmOf(toneWav())): Promise<void> => {
-    await call(app, "begin");
+/** Waits for the dictation that was started to record, and gets `pcm` to the main process. */
+const speakInto = async (app: ElectronApplication, pcm: Buffer = pcmOf(toneWav())): Promise<void> => {
     // A dictation that ends before it records says why (its outcome), instead of only "idle".
     await expect
         .poll(
@@ -194,6 +190,16 @@ const dictate = async (app: ElectronApplication, pcm: Buffer = pcmOf(toneWav()))
     }
 
     await expect.poll(() => audioBytes(app), { timeout: 15_000 }).toBeGreaterThan(48_000);
+};
+
+/**
+ * Starts a dictation and gets `pcm` (two seconds of a tone by default) to the main process. The audio is sent through the capture
+ * page's real preload bridge, the channel its microphone code uses, so the suite does not depend on an audio device; with
+ * `NEORE_E2E_MICROPHONE=1` the page captures the (fake) microphone itself.
+ */
+const dictate = async (app: ElectronApplication, pcm: Buffer = pcmOf(toneWav())): Promise<void> => {
+    await call(app, "begin");
+    await speakInto(app, pcm);
 };
 
 const walk = async (directory: string): Promise<string[]> => {
@@ -330,8 +336,12 @@ test("killing the helper shows an error and does not take the app down", async (
         expect(await call<string>(app, "state")).toBe("idle");
         await expect.poll(() => app.windows().filter((window) => DICTATION_PAGE.test(window.url())).length).toBe(0);
 
-        // The app is alive and the next dictation works.
-        await dictate(app);
+        // The app is alive and the next dictation works. No key-up was seen, so where a held shortcut repeats a press at once counts as one.
+        await expect(async () => {
+            await call(app, "begin");
+            expect(await call<string>(app, "state")).not.toBe("idle");
+        }).toPass({ intervals: [FIRST_REPEAT_MS + 100], timeout: 10_000 });
+        await speakInto(app);
         await call(app, "end");
         await expect.poll(() => call<string | undefined>(app, "outcome")).toBe("inserted");
     } finally {
@@ -371,26 +381,30 @@ test("Escape cancels: nothing is recognised and the window closes", async () => 
     }
 });
 
-const SHORTCUT = process.platform === "win32" && process.arch === "arm64" ? "CommandOrControl+Shift+Y" : "CommandOrControl+Shift+D";
-
 /** Whether the app holds the dictation shortcut with the OS right now. */
-const shortcutHeld = (app: ElectronApplication): Promise<boolean> => app.evaluate(({ globalShortcut }, accelerator) => globalShortcut.isRegistered(accelerator), SHORTCUT);
+const shortcutHeld = (app: ElectronApplication): Promise<boolean> => app.evaluate(({ globalShortcut }, accelerator) => globalShortcut.isRegistered(accelerator), DICTATION_SHORTCUT);
+
+/** Only this runner's OS has been seen refusing the shortcut for a process that is not ours. */
+const OS_MAY_REFUSE_SHORTCUT = process.platform === "win32" && process.arch === "arm64";
+
+const shortcutState = (app: ElectronApplication): Promise<ReturnType<Probe["shortcut"]>> =>
+    app.evaluate(() => (globalThis as unknown as { neoreShell: { dictation: Probe } }).neoreShell.dictation.shortcut());
 
 /** macOS lets a program press keys only with a permission a person grants, so there the test calls what the shortcut calls. */
 const HAS_REAL_KEYS = process.platform !== "darwin";
-const LETTER = process.platform === "win32" && process.arch === "arm64" ? "y" : "d";
 
 /** Windows: `keybd_event`, with the virtual key codes of Ctrl, Shift and the letter; 2 is "key up". */
 const WINDOWS_TAPS = `
 Add-Type -Namespace Test -Name Keys -MemberDefinition '[DllImport("user32.dll")] public static extern void keybd_event(byte key, byte scan, uint flags, System.UIntPtr extra);'
-$chord = 0x11, 0x10, ${LETTER.toUpperCase().codePointAt(0) ?? 0}
+$chord = 0x11, 0x10, [byte][char]'${DICTATION_LETTER}'
 foreach ($tap in 1, 2) {
     foreach ($key in $chord) { [Test.Keys]::keybd_event($key, 0, 0, [System.UIntPtr]::Zero) }
     Start-Sleep -Milliseconds 60
     foreach ($key in $chord) { [Test.Keys]::keybd_event($key, 0, 2, [System.UIntPtr]::Zero) }
     Start-Sleep -Milliseconds 200
 }`;
-const LINUX_TAP = ["keydown", "ctrl", "keydown", "shift", "keydown", LETTER, "sleep", "0.06", "keyup", LETTER, "keyup", "shift", "keyup", "ctrl", "sleep", "0.2"];
+const LINUX_LETTER = DICTATION_LETTER.toLowerCase();
+const LINUX_TAP = ["keydown", "ctrl", "keydown", "shift", "keydown", LINUX_LETTER, "sleep", "0.06", "keyup", LINUX_LETTER, "keyup", "shift", "keyup", "ctrl", "sleep", "0.2"];
 
 /** Presses the shortcut twice, letting go of all of its keys each time. */
 const tapTwice = async (app: ElectronApplication): Promise<void> => {
@@ -414,10 +428,14 @@ test(`two quick ${HAS_REAL_KEYS ? "taps on the keyboard" : "presses"} lock the r
 
         await useFakeRecogniser(app);
 
-        if (HAS_REAL_KEYS && !(await shortcutHeld(app))) {
-            test.info().annotations.push({ description: "the system refused the shortcut (another process holds it), so nothing was tapped", type: "skipped" });
+        if (HAS_REAL_KEYS) {
+            const { held, refused } = await shortcutState(app);
 
-            return;
+            // Without the shortcut there is nothing to tap: only a system that refused it, or a computer without a speech helper, may be left out.
+            test.skip(OS_MAY_REFUSE_SHORTCUT && refused, "Windows arm64 refused the shortcut: another process holds it");
+            // The CI jobs build the helper first, so there it is a failure.
+            test.skip(process.env.CI === undefined && !held && !refused, "no speech helper was built on this computer, so the app did not take the shortcut");
+            expect(held).toBe(true);
         }
 
         const finish = async () => await (await findPage(app, (url) => DICTATION_PAGE.test(url))).getByRole("button", { name: "Finish" }).isVisible();
@@ -497,11 +515,6 @@ test("only the dictation window is given the microphone", async () => {
 const SETTINGS_PAGE = /\/dictation-settings-window\/settings\.html$/u;
 const DICTATION_KEY = /dictation|settings/iu;
 
-/** Only this runner's OS has been seen refusing the shortcut for a process that is not ours. */
-const OS_MAY_REFUSE_SHORTCUT = process.platform === "win32" && process.arch === "arm64";
-
-const shortcutState = (app: ElectronApplication): Promise<ReturnType<Probe["shortcut"]>> =>
-    app.evaluate(() => (globalThis as unknown as { neoreShell: { dictation: Probe } }).neoreShell.dictation.shortcut());
 const MODEL_FILES = ["ggml-small.bin", "ggml-large-v3-turbo-q5_0.bin"];
 
 test("on a first run the switch is off: a press opens no window and downloads nothing", async () => {
