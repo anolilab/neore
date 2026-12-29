@@ -97,9 +97,9 @@ describe("getStorageKeys cost", () => {
             const { cost, result } = await measureDb(async () => await storageKeys(harness, [second, first, first, "missing-file", discarding, second]));
 
             expect(result).toEqual({
-                [second]: "agent-files/key-1",
-                [first]: "agent-files/key-0",
                 [discarding]: "agent-files/key-2",
+                [first]: "agent-files/key-0",
+                [second]: "agent-files/key-1",
             });
             expect(Object.keys(result)).toEqual([second, first, discarding]);
             expect(cost.byTable).toEqual({ chatFiles: 1 });
