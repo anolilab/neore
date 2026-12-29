@@ -47,7 +47,8 @@ describe("every place that turns a session's folder into an approval", () => {
             // The removal looks up a registered worktree and the approval of its folder in the core's own list, by the ids the window sent, and whether another worktree of that folder is left.
             ["acp/worktree-registry.ts", 3],
             // The siblings of a thread's worktree, found in the core's own registry by the folder id its start command carries: no approval is compared, and the core registers the new one.
-            ["acp/worktree-start.ts", 1],
+            // And whether the approval the core judged the start by is still in its list after the fetch: it is of the approved folder itself, by its id, never of a worktree.
+            ["acp/worktree-start.ts", 2],
             // A restore the app stopped in is found by the ids the window sent, in the core's own list of folders and their worktrees: no approval is judged here, and the engine's switch and folder lock judge the rest.
             ["device/checkpoint-resume.ts", 2],
             // The question whether a project is trusted is about an approved folder itself, never a worktree: it is found in the core's own list by the id the window sent, or by the approved path a start here was refused for.
