@@ -315,7 +315,7 @@
         "apps/web/src/features/chat/copy-file/copy-file-action.render.test.tsx": 3,
         "apps/web/src/features/chat/files/files-tab.render.test.tsx": 4,
         "apps/web/src/features/chat/header/chat-header.render.test.tsx": 4,
-        "apps/web/src/features/chat/header/direct-commit.render.test.tsx": 2,
+        "apps/web/src/features/chat/header/direct-commit.render.test.tsx": 1,
         "apps/web/src/features/chat/host/diff-comments.render.test.tsx": 8,
         "apps/web/src/features/chat/host/host-composer.render.test.tsx": 34,
         "apps/web/src/features/chat/host/host-questions.render.test.tsx": 4,

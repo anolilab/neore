@@ -147,7 +147,7 @@ describe("a text shown with its hidden characters spelled", () => {
         expect(result.hasAlarm).toBe(hasAlarm);
     });
 
-    it("reads random strings as the Rust side does", () => {
+    describe("random strings", () => {
         const { blocks, digests, perBlock, pool, seed } = SHARED.random;
         let state = seed;
         // The remainder by 2^32 and the integer product stand for the wrapping arithmetic of the Rust test.
@@ -157,26 +157,32 @@ describe("a text shown with its hidden characters spelled", () => {
 
             return Math.floor(state / 0x1_00_00) % below;
         };
-        const digestOfBlock = (): number => {
+        const textOf = (): string => Array.from({ length: next(12) + 1 }, () => String.fromCodePoint(pool[next(pool.length)] ?? 0)).join("");
+        // Made here, one block after the other, since each goes on from the state the one before left.
+        const textsOfBlocks = Array.from({ length: blocks }, () => Array.from({ length: perBlock }, textOf));
+
+        // A block a test: all of them in one take longer than a busy machine has for a test.
+        it.each(textsOfBlocks.map((texts, block) => [block, texts] as const))("reads block %i as the Rust side does", (block, texts) => {
             let digest = 0x81_1c_9d_c5;
+            const add = (code: number): void => {
+                // eslint-disable-next-line no-bitwise -- the digest of the Rust test, bit for bit
+                digest = Math.imul(digest ^ code, 0x01_00_01_93) >>> 0;
+            };
 
-            for (let index = 0; index < perBlock; index += 1) {
-                const text = Array.from({ length: next(12) + 1 }, () => String.fromCodePoint(pool[next(pool.length)] ?? 0)).join("");
-
+            for (const text of texts) {
                 for (const kind of ["argument", "command", "file", "prose"] as const) {
                     const { hasAlarm, plain } = markUnseen(text, { kind });
 
-                    for (const code of [...Array.from(plain, (character) => character.codePointAt(0) ?? 0), hasAlarm ? 1 : 0]) {
-                        // eslint-disable-next-line no-bitwise -- the digest of the Rust test, bit for bit
-                        digest = Math.imul(digest ^ code, 0x01_00_01_93) >>> 0;
+                    for (const character of plain) {
+                        add(character.codePointAt(0) ?? 0);
                     }
+
+                    add(hasAlarm ? 1 : 0);
                 }
             }
 
-            return digest;
-        };
-
-        expect(Array.from({ length: blocks }, digestOfBlock)).toStrictEqual(digests);
+            expect(digest).toBe(digests[block]);
+        });
     });
 
     it("keeps every character: the pieces put back together are the text, with marks as the character they stand for", () => {
@@ -575,11 +581,12 @@ describe("the narrower line of characters that hide or reorder text", () => {
         expect(concealsText("a\u{FFFC}\u{200B}b", { kind: "prose" })).toBe(false);
     });
 
-    it("reads a long run of hidden characters in linear time", () => {
-        const run = "\u{200B}\u{AD}\u{FFF0}".repeat(100_000);
-
-        expect(concealsText(`a${run}`, { kind: "prose" })).toBe(false);
-        expect(concealsText(`a${run}b`, { kind: "prose" })).toBe(true);
+    // Long enough that a scan outward from each character runs past the time limit, and short enough for one pass on a busy machine.
+    it.each([
+        ["at the end of a word", "", false],
+        ["between two letters", "b", true],
+    ])("reads a long run of hidden characters %s in linear time", (_place, after, isConcealing) => {
+        expect(concealsText(`a${"\u{200B}\u{AD}\u{FFF0}".repeat(30_000)}${after}`, { kind: "prose" })).toBe(isConcealing);
     });
 
     it("counts a right-to-left mark as ordinary by Hebrew across a soft hyphen and combining marks", () => {

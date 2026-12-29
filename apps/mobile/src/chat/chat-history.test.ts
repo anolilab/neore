@@ -562,11 +562,25 @@ const randomOf = (seed: number) => {
     };
 };
 
-describe("any split of a chat into pages", () => {
-    it("never reads a row of the run again, loses no row, keeps the order, and drops rows not on the chat, through refreshes and failed reads", async () => {
+/** The ids of {@link run}, without its rows. */
+const idsOfRun = (from: number, to: number): string[] => Array.from({ length: to - from + 1 }, (_, index) => `m${from + index}`);
+
+/** Fails with both lists of ids when they differ. `expect` is not asked while they are equal: thousands of its comparisons took most of the test's time. */
+const expectIds = (actual: ReadonlyArray<string>, expected: ReadonlyArray<string>, message: string): void => {
+    if (actual.length !== expected.length || actual.some((id, index) => id !== expected[index])) {
+        expect.fail(`${message}\nexpected ${expected.join(" ")}\nreceived ${actual.join(" ")}`);
+    }
+};
+
+/** 400 seeds, 50 to a test: all of them in one take longer than a busy machine has for a test. */
+const SEEDS_PER_TEST = 50;
+const FIRST_SEEDS = Array.from({ length: 8 }, (_, index) => 1 + index * SEEDS_PER_TEST);
+
+describe("any split of a chat into pages, through refreshes and failed reads", () => {
+    it.each(FIRST_SEEDS)("never reads a row of the run again, loses no row, keeps the order, and drops rows not on the chat, seeds from %i", async (firstSeed) => {
         const runner = createFillRunner<string>();
 
-        for (let seed = 1; seed <= 400; seed += 1) {
+        for (let seed = firstSeed; seed < firstSeed + SEEDS_PER_TEST; seed += 1) {
             const random = randomOf(seed);
             let last = 20 + random(100);
             const pageSize = () => 1 + random(25);
@@ -595,11 +609,17 @@ describe("any split of a chat into pages", () => {
                 const shownIds = ids(screen.history.rows);
                 const shown = shownIds.filter((id) => id.startsWith("m")).map((id) => Number(id.slice(1)));
 
-                expect(shown, `seed ${seed}: order`).toStrictEqual(shown.toSorted((a, b) => a - b));
+                if (shown.some((number, index) => number < (shown[index - 1] ?? 0))) {
+                    expect.fail(`seed ${seed}: order\nreceived ${shown.join(" ")}`);
+                }
 
                 const shownSet = new Set(shownIds);
 
-                expect([...confirmed].filter((id) => !shownSet.has(id)), `seed ${seed}: a confirmed row lost`).toStrictEqual([]);
+                for (const id of confirmed) {
+                    if (!shownSet.has(id)) {
+                        expect.fail(`seed ${seed}: a confirmed row lost: ${id}`);
+                    }
+                }
 
                 const newestRunIds = ids(newestRun(screen.history));
 
@@ -609,10 +629,15 @@ describe("any split of a chat into pages", () => {
 
                 const oldest = Number(newestRunIds[0]?.slice(1) ?? last + 1);
 
-                expect(newestRunIds, `seed ${seed}: the run joins the newest row`).toStrictEqual(ids(run(oldest, last)));
-                const isUnread = screen.history.olderCursor === undefined && screen.history.gap === undefined;
+                expectIds(newestRunIds, idsOfRun(oldest, last), `seed ${seed}: the run joins the newest row`);
 
-                expect(nextOlderCursor(screen.history), `seed ${seed}: the cursor is below the run`).toBe(isUnread || oldest === 1 ? null : String(oldest));
+                const isUnread = screen.history.olderCursor === undefined && screen.history.gap === undefined;
+                const cursor = nextOlderCursor(screen.history);
+                const below = isUnread || oldest === 1 ? null : String(oldest);
+
+                if (cursor !== below) {
+                    expect.fail(`seed ${seed}: the cursor is ${String(cursor)}, below the run it is ${String(below)}`);
+                }
             };
             /** Cursors whose page landed with no refresh meanwhile: the history has moved below them, and never asks again. */
             const answered = new Set<string>();
@@ -639,11 +664,11 @@ describe("any split of a chat into pages", () => {
                 const onScreen = new Set(ids(screen.history.rows));
                 const page = fetchFrom(Number(cursor));
 
-                expect(ids(page.rows).filter((id) => runIds.has(id)), `seed ${seed}: a row of the run read again`).toStrictEqual([]);
+                expectIds(ids(page.rows).filter((id) => runIds.has(id)), [], `seed ${seed}: a row of the run read again`);
 
                 const shownAgain = ids(page.rows).filter((id) => onScreen.has(id));
 
-                expect(shownAgain.filter((id) => readAgain.has(id)), `seed ${seed}: a row on screen read again twice`).toStrictEqual([]);
+                expectIds(shownAgain.filter((id) => readAgain.has(id)), [], `seed ${seed}: a row on screen read again twice`);
 
                 for (const id of shownAgain) {
                     readAgain.add(id);
@@ -700,9 +725,8 @@ describe("any split of a chat into pages", () => {
             // eslint-disable-next-line no-await-in-loop -- the fills the refreshes asked for ended with the ones awaited
             await Promise.all(pendingFills);
 
-            expect(ids(screen.history.rows), `seed ${seed}: the whole chat`).toStrictEqual(ids(run(1, last)));
+            expectIds(ids(screen.history.rows), idsOfRun(1, last), `seed ${seed}: the whole chat`);
         }
-        // 400 seeds take a few seconds alone, and several times that beside the other test files.
     });
 });
 
