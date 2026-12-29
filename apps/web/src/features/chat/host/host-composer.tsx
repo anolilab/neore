@@ -1036,14 +1036,19 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
         stopFor(itemId, wasPaused);
     };
 
-    /** Stop keeps what is queued behind the reply: the queue pauses first, so nothing starts once the reply is stopped. */
-    const stop = () => {
+    /** Pauses the queue for a Stop. A message that waits for the session to open passes a pause, so it is taken out of that wait first. */
+    const holdQueue = () => {
         setHeld(
             threadId,
             queue.items.map((item) => item.id),
             false,
         );
         dispatch({ type: "stopped" });
+    };
+
+    /** Stop keeps what is queued behind the reply: the queue pauses first, so nothing starts once the reply is stopped. */
+    const stop = () => {
+        holdQueue();
         cancel.mutate({ threadId: id });
     };
 
@@ -1051,7 +1056,7 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
 
     /** Ends the load. What is queued waits for the person, as after any Stop: sent then, it goes to a fresh agent. */
     const stopLoading = () => {
-        dispatch({ type: "stopped" });
+        holdQueue();
         cancel.mutate({ start: true, threadId: id }, { onError: () => toast.error(t`Could not stop the agent. Try again.`) });
     };
 

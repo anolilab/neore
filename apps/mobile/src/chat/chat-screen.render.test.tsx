@@ -64,6 +64,8 @@ const harness = vi.hoisted(() => {
         listRenders: [] as number[],
         /** The screen's live queries, in the order it opened them. */
         live: [] as { name: string; onValue: (value: unknown) => void }[],
+        /** What the screen wrote, by the procedure's name. */
+        mutations: [] as [name: string, args: unknown][],
         /** Messages the newest page holds after its two. */
         newerMessages: [] as {
             _creationTime: number;
@@ -136,6 +138,12 @@ const stable = vi.hoisted(() => {
 
     return {
         client: {
+            mutation: async (reference: { __lunoraRef: string }, args: unknown) => {
+                // eslint-disable-next-line no-underscore-dangle -- the client's own name for the procedure's path
+                harness.mutations.push([reference.__lunoraRef.split(":").at(-1) ?? "", args]);
+
+                return { cancelled: true };
+            },
             query: async (_query: unknown, args: { clientMessageId?: string; messageId?: string; paginationOpts?: { cursor: string | null }; streamId?: string }) => {
                 if (args.streamId !== undefined) {
                     return harness.hostTurn;
@@ -2282,7 +2290,7 @@ describe("the chat screen of a chat that runs on a computer", () => {
     const content = () => mounted.container?.textContent ?? "";
     const button = (name: string) => [...mounted.container?.querySelectorAll("button") ?? []].find((entry) => entry.textContent === name || entry.getAttribute("aria-label") === name);
     const open = async (
-        over: { canReopen?: boolean; lastEndReason?: string; move?: { state: string }; projectUntrusted?: true; signedOut?: "locked" | "sign_in"; status?: string } = {},
+        over: { canReopen?: boolean; lastEndReason?: string; loadsHistory?: true; move?: { state: string }; projectUntrusted?: true; signedOut?: "locked" | "sign_in"; status?: string } = {},
     ) => {
         act(() => {
             mounted.root?.render(createElement(ChatScreen));
@@ -2696,6 +2704,38 @@ describe("the chat screen of a chat that runs on a computer", () => {
             expect(posted).toHaveLength(1);
             expect(button("Cancel this message")).toBeUndefined();
             expect(returnedPrompts.list("t1")).toMatchObject([{ clientMessageId: "client-message-id-1", prompt: "Fix the build", reason: STOPPED_BEFORE_SENDING_MESSAGE }]);
+        });
+
+        it("waits for as long as the agent loads a long chat, and says so", async () => {
+            push("getHostSession", { ...session, loadsHistory: true, status: "starting" });
+            await pause(3 * SESSION_STARTING_WAIT_MS);
+
+            expect(button("Resend")).toBeUndefined();
+            expect(content()).toContain("Loading history");
+            expect(content()).toContain("The agent is loading this chat's history, which can take minutes.");
+
+            answer = () => Response.json({ messageId: "m2", streamId: "s9", streamToken: "x" });
+            push("getHostSession", session);
+            await pause(START_IN_PROGRESS_RETRY_MS);
+
+            expect(returnedPrompts.list("t1")).toStrictEqual([]);
+            expect(content()).not.toContain("Loading history");
+        });
+
+        it("stops the load, and gives the message back instead of sending it to a fresh agent", async () => {
+            push("getHostSession", { ...session, loadsHistory: true, status: "starting" });
+            await press("Stop loading", () => expect(button("Resend")).toBeDefined());
+
+            const sent = posted.length;
+
+            expect(harness.mutations).toContainEqual(["cancelHostTurn", { start: true, threadId: "t1" }]);
+
+            push("getHostSession", { ...session, canReopen: true, status: "ended" });
+            await pause(SESSION_STARTING_WAIT_MS);
+
+            expect(posted).toHaveLength(sent);
+            expect(button("Stop loading")).toBeUndefined();
+            expect(returnedPrompts.list("t1")).toMatchObject([{ prompt: "Fix the build" }]);
         });
 
         it("goes on with a message the server took before the cancel reached it", async () => {

@@ -68,6 +68,7 @@ import { startHostTurn } from "@/chat/host-run/host-start";
 import { HostTurnView } from "@/chat/host-run/host-turn-view";
 import { postAddToTurn } from "@/chat/host-run/post-add";
 import { hostRunText, hostStopText } from "@/chat/host-run/text";
+import { useHistoryLoad } from "@/chat/host-run/use-history-load";
 import type { HostSessionState } from "@/chat/host-run/use-host-session";
 import { useHostSession } from "@/chat/host-run/use-host-session";
 import { forgetLastThread, rememberLastThread } from "@/chat/last-thread-store";
@@ -476,7 +477,7 @@ const Chat = () => {
     const { isUploading, items: attached } = useAttachmentList(attachments);
     const { add: addFiles, adding } = useAddFiles(attachments);
     const [sending, setSending] = useState(false);
-    // Set while a send waits for its computer's agent to open (up to `SESSION_STARTING_WAIT_MS`): what ends the wait and gives the message back.
+    // Set while a send waits for its computer's agent to open (up to `SESSION_STARTING_WAIT_MS`, longer while it loads a long chat): what ends the wait and gives the message back.
     const [cancelHeld, setCancelHeld] = useState<(() => void) | undefined>();
     const [error, setError] = useState<string | null>(null);
     // The chat's prompts that did not go through, kept on the device until resent or discarded (`returned-prompts.ts`).
@@ -1191,6 +1192,7 @@ const Chat = () => {
                         throw attemptError;
                     }
                 },
+                isLoading: host.isLoadingHistory,
                 signal: tries.signal,
                 // Cut short when the send is stopped, so a stopped send settles at once, not after its retry delay.
                 sleep: async (ms) => {
@@ -1467,9 +1469,10 @@ const Chat = () => {
     const composerControl = controlWhile(isUploading, composer);
     const sendReason = sendControl.reason ?? host.block ?? (isAwaitingReply ? AWAIT_REPLY_MESSAGE : composerControl.reason) ?? adding;
     const isSendBlocked = sending || sendControl.disabled || isAwaitingReply || host.block !== undefined || isUploading || adding !== undefined;
-    // Nothing runs while a message is held, so the row above the box is free to say so, with the way out of the wait.
-    const heldStop = cancelHeld && { control: { disabled: false, reason: undefined }, isStopping: false, onStop: cancelHeld, words: { label: hostText.cancelSendLabel, replying: hostText.heldSend, stop: hostText.cancelSend } };
-    const composerStop = stopping.isRunning ? { control: cancelControl, isStopping: stopping.isStopping, onStop: () => settleQuietly(stopping.stop()) } : heldStop;
+    // Nothing runs while the agent opens its session, so the row above the box is free to say so, with the way out of the wait.
+    const opening = useHistoryLoad({ announce: announceWhenShown, cancelHeld, client: getClient, control: cancelControl, session: host.shown, text: hostText, threadId: readableThreadId });
+    const composerStop = stopping.isRunning ? { control: cancelControl, isStopping: stopping.isStopping, onStop: () => settleQuietly(stopping.stop()) } : opening.stop;
+    const stopNotice = stopping.notice ?? opening.notice;
     const suggestion = useSuggestedPrompt({
         client: getClient,
         isRunning: sending || stopping.isRunning,
@@ -1623,10 +1626,10 @@ const Chat = () => {
                     </Text>
                     )
                     : null}
-                {stopping.notice
+                {stopNotice
                     ? (
                     <Text accessibilityRole="alert" style={{ color: COLORS.error, padding: 12 }}>
-                        {stopping.notice}
+                        {stopNotice}
                     </Text>
                     )
                     : null}

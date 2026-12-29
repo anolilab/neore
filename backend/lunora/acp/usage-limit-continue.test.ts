@@ -49,6 +49,7 @@ const { hostFixtures, SESSION_OPEN } = await import("../../test/acp-host-fixture
 const continuing = await import("./usage-limit-continue");
 const { usageLimitOfferHandler } = await import("./usage-limit-offer");
 const { clearHostSessionHandler, writeSwitch } = await import("./switch");
+const remote = await import("./remote");
 const { sessionOfThread } = await import("./lib/sessions");
 const { leafRowOf } = await import("../agent/agent-switch");
 const { checkRateLimit } = await import("../lib/rate-limiter");
@@ -554,7 +555,8 @@ describe("continuing a chat when its usage limit resets", () => {
         expect((await session(last)).limitContinue).toMatchObject({ reason: "unavailable" });
     });
 
-    it("reopens a session the app's stop ended, waiting until its agent has loaded", async () => {
+    /** A chat set to continue whose session the app's stop ended, and whose agent can load it again. */
+    const loadableWish = async () => {
         const device = await fixtures.pairedDevice(ownerId);
         const opened = await run(
             async (ctx) =>
@@ -571,6 +573,22 @@ describe("continuing a chat when its usage limit resets", () => {
         await optIn(threadId);
         await patchSession(threadId, { status: "ended", stoppedBy: "app_stopped" });
 
+        return { device, threadId };
+    };
+
+    it("is taken back when the person stops the load it began", async () => {
+        const { threadId } = await loadableWish();
+
+        await runJob((await session(threadId)) as never);
+        await asOwner().mutation(remote.cancelHostTurn as never, { start: true, threadId } as never);
+
+        expect(await session(threadId)).toMatchObject({ openFailed: true, status: "ended" });
+        expect((await session(threadId)).limitContinue).toBeUndefined();
+    });
+
+    it("reopens a session the app's stop ended, waiting until its agent has loaded", async () => {
+        const { device, threadId } = await loadableWish();
+
         await expect(offer(threadId)).resolves.toMatchObject({ autoContinue: { state: "waiting" } });
 
         const ended = await session(threadId);
@@ -580,8 +598,16 @@ describe("continuing a chat when its usage limit resets", () => {
         const reopened = await session(threadId);
 
         expect(reopened._id).not.toBe(ended._id);
-        expect(reopened.limitContinue).toMatchObject({ tries: 1 });
+        expect(reopened.limitContinue).toMatchObject({ tries: 0 });
         expect(await acpSends()).toHaveLength(1);
+
+        // A long chat takes longer to load than all the tries together, and none of that counts as one.
+        for (let tried = 0; tried <= continuing.LIMIT_CONTINUE_RETRIES; tried += 1) {
+            await runJob((await session(threadId)) as never);
+        }
+
+        expect((await session(threadId)).limitContinue).toMatchObject({ tries: 0 });
+        expect((await session(threadId)).limitContinue).not.toHaveProperty("reason");
 
         await run(
             async (ctx) =>
@@ -591,7 +617,7 @@ describe("continuing a chat when its usage limit resets", () => {
                     sessionId: reopened.hostSessionId,
                 }),
         );
-        await runJob(reopened as never);
+        await runJob((await session(threadId)) as never);
 
         const sends = await acpSends();
 

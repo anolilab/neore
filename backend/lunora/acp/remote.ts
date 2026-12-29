@@ -46,6 +46,7 @@ import { endStartingSession, REFUSAL_PREFIX } from "./lib/calls";
 import { parseCloneRepo, fitsCloneUrlBytes } from "./lib/clone-repo";
 import { hostOrganizationRefusal } from "./lib/organization-cap";
 import { nativeIdFits } from "./lib/reattach";
+import { cancelLimitContinue } from "./lib/limit-continue";
 import { sessionOfThread } from "./lib/sessions";
 import { projectRunnerOf, runnerStillOffered } from "./lib/project-runner";
 import { worktreeOptionFor } from "./lib/worktree-option";
@@ -1288,6 +1289,8 @@ export const cancelHostTurn = authMutation
 
             if (isStarting) {
                 await endStartingSession(ctx, session.deviceId, session.hostSessionId, ctx.now);
+                // A chat that began to load because it was set to continue must not go on by itself after a Stop.
+                await cancelLimitContinue(ctx, session);
             }
 
             ctx.log.event("acp.cancel_host_start", { cancelled: isStarting });
