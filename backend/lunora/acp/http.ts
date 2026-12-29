@@ -390,6 +390,7 @@ const handleOnShard = async (context: HttpActionCtx, ownerId: string, deviceId: 
                     ended: result.ended,
                     next: result.next,
                     ...(result.existing !== undefined && { existing: result.existing }),
+                    ...(result.stopped !== undefined && { stopped: result.stopped }),
                     ...(result.threadId !== undefined && { threadId: result.threadId }),
                 },
                 200,

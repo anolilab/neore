@@ -54,6 +54,17 @@ export class Turn implements TurnState {
         return this.capped.has(field);
     }
 
+    /** Appends to the reply only what fits whole: `false`, and nothing appended, when `chunk` would pass the cap or the cap has closed the reply. */
+    public appendWhole(chunk: string): boolean {
+        const fits = !this.capped.has("text") && this.text.length + chunk.length <= MAX_TURN_TEXT;
+
+        if (fits) {
+            this.append("text", chunk);
+        }
+
+        return fits;
+    }
+
     public append(field: "text" | "thought", chunk: string): void {
         // Already at the cap: later chunks are dropped without re-scrubbing the whole text for each one.
         if (this.capped.has(field)) {

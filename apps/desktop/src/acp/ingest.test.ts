@@ -3136,6 +3136,16 @@ describe("a session an earlier run left behind", () => {
         expect(host.isLost("gone")).toBe(true);
     });
 
+    it("is posted for a start called off before its agent, which never had a record", async () => {
+        const host = poster();
+
+        host.startCalledOff("web-1");
+
+        await vi.waitFor(() => expect(closesPosted()[0]?.post).toMatchObject({ close: true, deviceId: "dev1", events: [], sessionId: "web-1" }));
+        // Not a person's close, so nothing says the chat ended for good.
+        expect(reasonsPosted()).toEqual(["app_stopped"]);
+    });
+
     it.each([
         ["app_stopped", "app_stopped"],
         ["agent_ended", "app_stopped"],

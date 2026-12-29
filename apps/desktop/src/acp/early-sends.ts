@@ -210,6 +210,11 @@ export class EarlySends {
         }
     }
 
+    /** Whether a message waits for this session. */
+    public holds(sessionId: string): boolean {
+        return this.held.has(sessionId);
+    }
+
     /** Stop for a turn still held: it is withdrawn and its stream told it was cancelled. */
     public cancel(sessionId: string, turnId: string): boolean {
         const waiting = this.held.get(sessionId) ?? [];

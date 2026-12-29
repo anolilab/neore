@@ -164,17 +164,4 @@ describe("the setup-script card", () => {
         expect(box().checked).toBe(true);
         expect(failures).toHaveLength(1);
     });
-
-    it("warns about a script that reads BASH_SOURCE, which is empty when it runs", async () => {
-        openSetupPanel(folder, guarded);
-        await settle();
-        expect(textOf()).not.toContain("BASH_SOURCE");
-
-        // eslint-disable-next-line no-template-curly-in-string -- a shell's variable
-        api.acpSetup.mockResolvedValue(view({ script: 'cd "$(dirname "${BASH_SOURCE[0]}")/.."\n' }));
-        openSetupPanel(folder, guarded);
-        await settle();
-
-        expect(textOf()).toContain("Use $0 instead.");
-    });
 });

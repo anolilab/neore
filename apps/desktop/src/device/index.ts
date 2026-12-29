@@ -49,7 +49,7 @@ import { AgentRegistry } from "../acp/registry";
 import { RemoteAuth } from "../acp/remote-auth";
 import { RemoteAgents } from "../acp/remote-process";
 import { RemovedDevices } from "../acp/removed-devices";
-import { runRequestedStart } from "../acp/requested-start";
+import { runRequestedStart, StartCalledOff } from "../acp/requested-start";
 import type { ServerRuntime } from "../acp/servers";
 import { ServerAgents } from "../acp/servers";
 import { beginCommitInRoot, commitFolder, coveredPaths, coveringFor } from "../acp/session-root";
@@ -63,11 +63,10 @@ import { coreTerminals } from "../acp/terminals";
 import type { AcpUpdate, AcpView, AcpWorktree, PermissionView, QuestionView, SpawnPlan, TrustProjectUpdate } from "../acp/types";
 import { isRefusedHere, refusedFiles, trustQuestion } from "../acp/untrusted-project";
 import { findUv } from "../acp/uv-tools";
-import { WORKTREE_PHRASES } from "../acp/worktree";
 import { WorktreeKeeps } from "../acp/worktree-keeps";
 import { folderKey, WorktreeLocks } from "../acp/worktree-locks";
 import { registeredWorktree } from "../acp/worktree-registry";
-import { fetchWork, startFolderOf, WorktreeStartFailed } from "../acp/worktree-start";
+import { fetchWork, startFolderOf } from "../acp/worktree-start";
 import { WorktreeSweep } from "../acp/worktree-sweep";
 import type { Browser } from "../browser";
 import type { BrowserQuestion } from "../browser/agent/agent-browser";
@@ -651,9 +650,16 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
     const requireHost = (core: DeviceCore): HostPoster => {
         state.host ??= new HostPoster({
             // The turn may be running, queued in the session, or still held for a session that is opening.
-            cancelTurn: (sessionId, turnId) => {
+            cancelTurn: (sessionId, turnId, isStop) => {
                 state.acp?.cancelTurn(sessionId, turnId);
                 state.early?.cancel(sessionId, turnId);
+
+                // A Stop whose own command never came (it was refused, or expired) ends the setup script too. The backend does not call the reaper's
+                // end a Stop, nor one in a sub-agent's thread, whose queued prompts stay.
+                // A message still waiting was sent after that Stop: its agent is wanted.
+                if (isStop && state.early?.holds(sessionId) !== true) {
+                    state.setup?.stop(sessionId);
+                }
             },
             deviceId: () => (JSON.parse(core.status()) as { deviceId: string | null }).deviceId ?? undefined,
             endpoint: new URL("hosts/ingest", backendOrigin()),
@@ -1024,6 +1030,9 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         call: AppliedCall,
         server?: ServerRuntime,
     ): Promise<void> => {
+        // The pairing the start was taken under, by its own epoch: the account-guidance switch moves a call's guidance epoch too.
+        const pairedAt = state.core?.pairingEpoch();
+
         await runRequestedStart(command, {
             agentSignedOut: (sessionId) => {
                 // A server's own start is not reported this way (its session row is the server's); the chat there keeps the agent's words.
@@ -1056,13 +1065,15 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             // Outside the folder's lock: it can take minutes, and other starts and removals of the repository go on meanwhile.
             ...(server === undefined && {
                 setup: {
-                    // A Stop, an unpair, a removal or another pairing while the script ran: the agent this start was for is not wanted any more.
+                    // A Stop, an unpair, a removal or another pairing while the start was under way: the agent it was for is not wanted any more.
                     assertStillWanted: (start) => {
-                        if (unpairing || standing() !== false || pairingMoved(call) || requireSetup().wasStopped(start.sessionId)) {
-                            throw new WorktreeStartFailed(WORKTREE_PHRASES.cancelled);
+                        if (unpairing || standing() !== false || state.core?.pairingEpoch() !== pairedAt || requireSetup().wasStopped(start.sessionId)) {
+                            throw new StartCalledOff();
                         }
                     },
-                    begin: async (start, worktree) => await requireSetup().begin(start.sessionId, start.folderPath, worktree),
+                    // An unpair can be over before the run is registered, where it would have stopped it: no script starts for that pairing.
+                    begin: async (start, worktree) =>
+                        await requireSetup().begin(start.sessionId, start.folderPath, worktree, () => state.core?.pairingEpoch() === pairedAt),
                     starting: (start) => requireSetup().starting(start.sessionId, start.threadId),
                 },
             }),
@@ -1465,7 +1476,14 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             return "accepted" as const;
         }
 
-        return (server?.early ?? requireEarly()).submit(command, call);
+        const outcome = (server?.early ?? requireEarly()).submit(command, call);
+
+        // Sent after a Stop, as "interrupt and send" does: a start still under way goes on for this message.
+        if (server === undefined) {
+            state.setup?.wanted(command.sessionId);
+        }
+
+        return outcome;
     };
 
     /** Words added to a running turn (`AcpManager.steerRemote`), run apart from the call: the agent's answer can wait for a tool, and the call's own time is shorter. A failure is only logged. */
@@ -1477,6 +1495,29 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
                 console.error(`a message into a running turn was not sent: ${error instanceof Error ? error.message.slice(0, 200) : "failed"}`);
             }
         })();
+    };
+
+    /** Stops the turn the backend named, and on this computer what runs beside it. */
+    const cancelCommand = (command: Extract<AcpCommand, { kind: "cancel" }>, server: Pick<ServerRuntime, "acp" | "early"> | undefined): void => {
+        // The turn may have ended already; that is not a refusal.
+        (server?.acp ?? requireAcp()).cancelTurn(command.sessionId, command.turnId, { keepQueue: command.keepQueue === true });
+        (server?.early ?? requireEarly()).cancel(command.sessionId, command.turnId);
+
+        // A server has no clones and no worktrees.
+        if (server !== undefined) {
+            return;
+        }
+
+        // A running clone has no turn: the backend names it by its call id, in the turn's place. One registry for both: a commit, like a
+        // clone, has no turn and is named by its call id, and a stop that comes first is kept.
+        cloneRuns.cancel(command.turnId);
+
+        // A Stop of the thread ends the setup that runs for it, waited for or not, and is kept for a start it overtook. A cancel that keeps the
+        // queue leaves it, as a precaution: what waits behind the setup is still to run. So does a Stop that arrives after a later message,
+        // which still waits.
+        if (command.keepQueue !== true && !requireEarly().holds(command.sessionId)) {
+            requireSetup().stop(command.sessionId);
+        }
     };
 
     /** Carries out one command the backend sent, after its receipt is written (`acp/commands.ts`). */
@@ -1513,17 +1554,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
                 })();
             }
             case "cancel": {
-                // The turn may have ended already; that is not a refusal.
-                (server?.acp ?? requireAcp()).cancelTurn(command.sessionId, command.turnId, { keepQueue: command.keepQueue === true });
-                // A Stop of the thread ends the setup that runs for it, waited for or not.
-                state.setup?.stop(command.sessionId);
-                (server?.early ?? requireEarly()).cancel(command.sessionId, command.turnId);
-
-                // A running clone has no turn: the backend names it by its call id, in the turn's place. Clones run on this computer only.
-                if (server === undefined) {
-                    // One registry for both: a commit, like a clone, has no turn and is named by its call id, and a stop that comes first is kept.
-                    cloneRuns.cancel(command.turnId);
-                }
+                cancelCommand(command, server);
 
                 return "accepted";
             }

@@ -17,11 +17,11 @@ export const SETUP_OUTPUT_KEEP_BYTES = 1024 * 1024;
 const DRAIN_MS = 1000;
 
 /**
- * bash is given the text the approval was checked against, never the path: a file replaced after that check, by an agent at work beside it, is
- * not read. The outer bash only folds standard error into standard output, in the order it was written, and starts the inner one, whose `$0`
- * is the script's path as with `bash ./.neore/setup`. `BASH_SOURCE` is empty, since no file is read.
+ * `bash ./.neore/setup` from the worktree's root, as the cloud runs it, so a script sees itself in `$0` and `BASH_SOURCE`. The outer bash only
+ * folds standard error into standard output, in the order it was written. bash reads the file as it goes, so what was checked can be changed
+ * under it by whatever may write the worktree as the person, which could run its own code as the person anyway.
  */
-const RUN = `exec 2>&1; exec "$BASH" -c "$0" ./${SETUP_PATH}`;
+const RUN = `exec 2>&1; exec "$BASH" ./${SETUP_PATH}`;
 
 export type SetupOutcome =
     | { code: number | null; status: "failed" }
@@ -34,8 +34,6 @@ export interface SetupRequest {
     /** The new worktree. */
     cwd: string;
     env: Record<string, string>;
-    /** The script itself, as it was approved. */
-    script: string;
     /** Ends the run now: a Stop, the app quitting, or an approval that was withdrawn. */
     signal: AbortSignal;
     spawn: Spawner;
@@ -82,7 +80,8 @@ const end = async (child: AgentProcess): Promise<void> => {
     }
 };
 
-export const runSetupScript = async ({ cwd, env, script, signal, spawn, timeoutMs = SETUP_TIMEOUT_MS }: SetupRequest): Promise<{ outcome: SetupOutcome; output: Buffer }> => {
+/** Starts the worktree's script before it returns its promise, unless `signal` has ended the run already. */
+export const runSetupScript = async ({ cwd, env, signal, spawn, timeoutMs = SETUP_TIMEOUT_MS }: SetupRequest): Promise<{ outcome: SetupOutcome; output: Buffer }> => {
     if (signal.aborted) {
         return { outcome: { status: "stopped" }, output: Buffer.alloc(0) };
     }
@@ -91,7 +90,7 @@ export const runSetupScript = async ({ cwd, env, script, signal, spawn, timeoutM
 
     try {
         child = spawn(
-            { args: ["-c", RUN, script], command: "bash", cwd, env, firstParty: false, gatewayRoute: false, scratch: false, secretNames: [] },
+            { args: ["-c", RUN], command: "bash", cwd, env, firstParty: false, gatewayRoute: false, scratch: false, secretNames: [] },
             "worktree-setup",
         );
     } catch (error) {

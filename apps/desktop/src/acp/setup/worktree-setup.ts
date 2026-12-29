@@ -8,17 +8,18 @@ import { mkdir, readFile, rm } from "node:fs/promises";
 import path from "node:path";
 
 import { writeFileAtomic } from "../../atomic-file";
+import { EARLY_CANCEL_MS } from "../clone";
 import type { Spawner } from "../process";
 import type { AcpView } from "../types";
-import type { SetupApprovals } from "./approvals";
+import type { SetupApproval, SetupApprovals } from "./approvals";
 import type { SetupOutcome } from "./run";
 import { runSetupScript, SETUP_TIMEOUT_MS } from "./run";
 import type { SetupScript } from "./script";
 import { MAX_SETUP_BYTES, readSetupScript } from "./script";
 
 /**
- * How long a message waits for a session whose agent is held until setup ends: the script's own limit and the start after it. The backend
- * gives such a session as long to open (`WORKTREE_SETUP_MS` in `backend/lunora/acp/lib/constants.ts`, whose test reads this).
+ * How long a message waits for the session of a start in a worktree, whatever its own envelope says: the setup script's own limit and the start
+ * after it. The backend gives such a session as long to open (`WORKTREE_SETUP_MS` in `backend/lunora/acp/lib/constants.ts`, whose test reads this).
  */
 export const SETUP_OPEN_WAIT_MS = 7 * 60_000;
 
@@ -146,6 +147,9 @@ interface Run {
 export class WorktreeSetup {
     private readonly sessions = new Map<string, Session>();
 
+    /** Stops of sessions this has not been told of yet, by when they came: the relay can deliver a Stop ahead of its start. */
+    private readonly earlyStops = new Map<string, number>();
+
     private readonly running = new Map<string, Run>();
 
     private readonly skipped = new Map<string, { hash: string; text: string }>();
@@ -159,14 +163,33 @@ export class WorktreeSetup {
      * that comes while the worktree is still being made is not lost.
      */
     public starting(sessionId: string, threadId: string): void {
+        const stoppedAt = this.earlyStops.get(sessionId);
+
+        this.earlyStops.delete(sessionId);
         remember(this.sessions, sessionId, { isStopped: false, threadId }, MAX_SESSIONS);
+
+        // The Stop that overtook this start is a Stop of the thread, which is known only now.
+        if (stoppedAt !== undefined && Date.now() - stoppedAt <= EARLY_CANCEL_MS) {
+            this.stop(sessionId);
+        }
+    }
+
+    /** A message sent to this session after a Stop: the person wants its agent again. The thread's other sessions stay marked. */
+    public wanted(sessionId: string): void {
+        this.earlyStops.delete(sessionId);
+
+        const session = this.sessions.get(sessionId);
+
+        if (session !== undefined) {
+            session.isStopped = false;
+        }
     }
 
     /**
      * For a worktree this start has just made: `undefined` when it holds no setup script, else a note when it is not run, or the run.
-     * Never throws: nothing about setup stops a start.
+     * `isPaired` is asked right before the run is registered. Never throws: nothing about setup stops a start.
      */
-    public async begin(sessionId: string, folder: string, worktree: string): Promise<SetupStart | undefined> {
+    public async begin(sessionId: string, folder: string, worktree: string, isPaired: () => boolean): Promise<SetupStart | undefined> {
         try {
             const script = await readSetupScript(worktree);
 
@@ -178,7 +201,7 @@ export class WorktreeSetup {
                 return { note: SETUP_NOTES.windows };
             }
 
-            const approved = this.approvedRun(folder, script);
+            const approved = this.approvalFor(folder, script);
 
             if (typeof approved === "string") {
                 return { note: approved };
@@ -190,6 +213,11 @@ export class WorktreeSetup {
                 return { ended: Promise.resolve(SETUP_NOTES.stopped), hold: approved.hold };
             }
 
+            // Nothing is awaited between this and the registration, so an unpair either is seen here or finds the run.
+            if (!isPaired()) {
+                return { note: SETUP_NOTES.notStarted };
+            }
+
             const id = runIdOf(sessionId);
             const signal = this.options.runs.begin(id, worktree);
             const run: Run = { ended: Promise.resolve(), folder, threadId: session?.threadId ?? sessionId };
@@ -197,9 +225,17 @@ export class WorktreeSetup {
             // Listed before it starts, so however soon it ends, it takes itself off the list afterwards.
             this.running.set(sessionId, run);
 
-            const ended = this.run({ folder, id, sessionId, signal, worktree });
+            let spawned: () => void = () => {};
+            // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- this package's `lib` has no `Promise.withResolvers`
+            const underWay = new Promise<void>((resolve) => {
+                spawned = resolve;
+            });
+            const ended = this.run({ folder, id, sessionId, signal, spawned, worktree });
 
             run.ended = ended;
+            // An agent that is not held starts as this returns, so the script is running by then. It runs by path: what the agent writes to the file
+            // from then on can still reach it.
+            await Promise.race([underWay, ended]);
 
             return { ended, hold: approved.hold };
         } catch (error) {
@@ -209,22 +245,30 @@ export class WorktreeSetup {
         }
     }
 
-    /** A Stop of a session ends what runs for its thread, whichever of the thread's sessions began it. */
+    /** A Stop of a session is one of its thread: it ends what runs for it, and none of the thread's sessions waiting to start does. */
     public stop(sessionId: string): void {
         const session = this.sessions.get(sessionId);
 
-        if (session !== undefined) {
-            session.isStopped = true;
+        if (session === undefined) {
+            remember(this.earlyStops, sessionId, Date.now(), MAX_SESSIONS);
         }
 
-        for (const [startedBy, run] of this.running) {
-            if (run.threadId === (session?.threadId ?? sessionId)) {
-                this.options.runs.cancel(runIdOf(startedBy));
+        const threadId = session?.threadId ?? sessionId;
+
+        for (const other of this.sessions.values()) {
+            if (other.threadId === threadId) {
+                other.isStopped = true;
             }
+        }
+
+        const ofThread = this.runs((run) => run.threadId === threadId);
+
+        for (const [startedBy] of ofThread) {
+            this.options.runs.cancel(runIdOf(startedBy));
         }
     }
 
-    /** Whether a Stop named this session. */
+    /** Whether a Stop of its thread came since this session's start was told of, with no message to it since. */
     public wasStopped(sessionId: string): boolean {
         return this.sessions.get(sessionId)?.isStopped === true;
     }
@@ -245,7 +289,7 @@ export class WorktreeSetup {
         return {
             approved: approval !== undefined,
             hold: approval?.hold ?? true,
-            running: this.runsIn(folder).length > 0,
+            running: this.runs((run) => run.folder === folder).length > 0,
             state,
             ...(current !== undefined && { hash: current.hash, script: current.text }),
             ...(last !== undefined && { last }),
@@ -273,7 +317,7 @@ export class WorktreeSetup {
         this.options.approvals.revoke(folder);
         this.skipped.delete(folder);
 
-        const runs = this.runsIn(folder);
+        const runs = this.runs((run) => run.folder === folder);
 
         for (const [startedBy] of runs) {
             this.options.runs.cancel(runIdOf(startedBy));
@@ -295,12 +339,12 @@ export class WorktreeSetup {
         );
     }
 
-    private runsIn(folder: string): [string, Run][] {
-        return [...this.running].filter(([, run]) => run.folder === folder);
+    private runs(matches: (run: Run) => boolean): [string, Run][] {
+        return [...this.running].filter(([, run]) => matches(run));
     }
 
-    /** What runs under the folder's approval, or the note that says why nothing does. */
-    private approvedRun(folder: string, script: SetupScript): string | { hold: boolean; text: string } {
+    /** The approval that covers this script, or the note that says why it is not run. */
+    private approvalFor(folder: string, script: SetupScript): SetupApproval | string {
         if (script.state !== "ok") {
             return SETUP_NOTES.invalid;
         }
@@ -308,7 +352,7 @@ export class WorktreeSetup {
         const approval = this.options.approvals.get(folder);
 
         if (approval?.hash === script.hash) {
-            return { hold: approval.hold, text: script.text };
+            return approval;
         }
 
         // Kept so the person can read and approve it: it may not be the version their own checkout holds.
@@ -317,18 +361,22 @@ export class WorktreeSetup {
         return approval === undefined ? SETUP_NOTES.notApproved : SETUP_NOTES.changed;
     }
 
-    private async run({ folder, id, sessionId, signal, worktree }: { folder: string; id: string; sessionId: string; signal: AbortSignal; worktree: string }): Promise<string | undefined> {
+    private async run({ folder, id, sessionId, signal, spawned, worktree }: { folder: string; id: string; sessionId: string; signal: AbortSignal; spawned: () => void; worktree: string }): Promise<string | undefined> {
         try {
-            // Asked first: it can take seconds, and the script is read again as late as possible before its start.
+            // Asked first: it can take seconds, and nothing is to pass between the last look at the script and its start.
             const env = await this.options.environment(worktree);
             const script = await readSetupScript(worktree);
-            const approved = script.state === "none" ? SETUP_NOTES.changed : this.approvedRun(folder, script);
+            const approved = script.state === "none" ? SETUP_NOTES.changed : this.approvalFor(folder, script);
 
             if (typeof approved === "string") {
                 return approved;
             }
 
-            const { outcome, output } = await runSetupScript({ cwd: worktree, env, script: approved.text, signal, spawn: this.options.spawn, timeoutMs: this.options.timeoutMs });
+            const running = runSetupScript({ cwd: worktree, env, signal, spawn: this.options.spawn, timeoutMs: this.options.timeoutMs });
+
+            spawned();
+
+            const { outcome, output } = await running;
             const note = noteOf(outcome);
 
             // Nothing is kept of a run whose approval was taken back meanwhile.
