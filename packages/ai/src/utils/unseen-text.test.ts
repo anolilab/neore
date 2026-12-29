@@ -428,9 +428,24 @@ describe("the narrower line of characters that hide or reorder text", () => {
         ["a deprecated format character inside a word", "pa\u{206C}ss", "prose"],
         ["a shorthand format control inside a word", "pa\u{1BCA0}ss", "prose"],
         ["a blank after a decomposed accent", "re\u{301}\u{200B}sume", "prose"],
+        ["a right-to-left mark opening a paragraph after Hebrew", "\u{5D0}\u{2029}\u{200F}1 - 2", "prose"],
+        ["a right-to-left mark after Hebrew and a lone carriage return", "\u{5D0}\r\u{200F}1 - 2", "prose"],
+        ["a right-to-left mark closing a paragraph before Hebrew", "1 - 2\u{200F}\u{2029}\u{5D0}", "prose"],
+        ["a right-to-left mark cut off from Hebrew by a Hangul filler", "\u{200F}\u{3164}\u{5D0} x y", "prose"],
     ] as const)("counts %s", (_name, text, kind) => {
         expect(concealsText(text, { kind })).toBe(true);
         expect(markUnseen(text, { kind }).hasAlarm).toBe(true);
+    });
+
+    it("reads a long run of hidden characters in linear time", () => {
+        const run = "\u{200B}\u{AD}\u{FFF0}".repeat(100_000);
+
+        expect(concealsText(`a${run}`, { kind: "prose" })).toBe(false);
+        expect(concealsText(`a${run}b`, { kind: "prose" })).toBe(true);
+    });
+
+    it("counts a right-to-left mark as ordinary by Hebrew across a soft hyphen and combining marks", () => {
+        expect(concealsText("\u{5D0}\u{AD}\u{301}\u{200F} ok", { kind: "command" })).toBe(false);
     });
 
     it("draws the same line with the fallback expressions, letters past the basic planes and decomposed accents included", () => {
@@ -451,6 +466,9 @@ describe("the narrower line of characters that hide or reorder text", () => {
         ]) {
             expect(concealsText(text, { kind: "prose", patterns })).toBe(true);
         }
+
+        // A symbol of an Arabic block is no letter: in a command, where the card does not quiet it, a right-to-left mark by it still counts.
+        expect(concealsText("12\u{200F}\u{FDCF}", { kind: "command", patterns })).toBe(true);
 
         for (const text of ["Be\u{AD}richt", "notes\u{200B}.txt", "مرحبا\u{61C} ok", "كتابٌ\u{61C} ok"]) {
             expect(concealsText(text, { kind: "prose", patterns })).toBe(false);
