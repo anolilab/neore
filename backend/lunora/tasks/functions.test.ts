@@ -10,7 +10,18 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import schema from "../schema";
 import { selectableTextModels } from "../skills/builder-logic";
 import { ANONYMOUS_TASKS_MESSAGE } from "./account";
-import { cancelTask, createTask, getTaskBoard, resumeTaskSchedule, reviewTask, runTask, TASK_SPACE_UNKNOWN_MESSAGE, updateTask } from "./functions";
+import {
+    cancelTask,
+    createGoal,
+    createTask,
+    getTaskBoard,
+    resumeTaskSchedule,
+    reviewTask,
+    runTask,
+    TASK_SPACE_UNKNOWN_MESSAGE,
+    updateGoal,
+    updateTask,
+} from "./functions";
 import { checkDueTasks } from "./internal";
 import { MAX_RECURRING_TASKS_PER_USER } from "./logic";
 
@@ -711,5 +722,53 @@ describe("an edit made on an older version of a task", () => {
         await expect(
             as(USER).mutation(updateTask as never, definition({ cronExpression: "0 9 * * *", revision, taskId, title: "Mine" }) as never),
         ).resolves.toBeNull();
+    });
+});
+
+describe("an edit made on an older version of a goal", () => {
+    const words = { description: "Before June", successCriteria: "It is live", title: "Launch" };
+    const createOne = async (): Promise<string> => {
+        const { goalId } = (await as(USER).mutation(createGoal as never, words as never)) as { goalId: string };
+
+        return goalId;
+    };
+    const boardGoal = async (): Promise<{ revision: string }> => {
+        const board: any = await as(USER).query(getTaskBoard as never, {} as never);
+
+        return board.goals[0];
+    };
+    const save = async (goalId: string, overrides: Record<string, unknown>) =>
+        await as(USER).mutation(updateGoal as never, { ...words, goalId, status: "active", ...overrides } as never);
+    const read = async (goalId: string) => await harness.run(async (ctx: any) => await ctx.db.get("goals", goalId as never));
+
+    it.each([{ description: "Before July" }, { status: "completed" }, { successCriteria: "It is sold" }, { title: "Relaunch" }])(
+        "is refused once %o was saved elsewhere, and leaves that change",
+        async (change) => {
+            const goalId = await createOne();
+            const { revision } = await boardGoal();
+
+            // Without a version, as a client from before it sends it.
+            await save(goalId, change);
+
+            await expect(save(goalId, { revision, title: "Mine" })).rejects.toMatchObject({ data: { code: "GOAL_CHANGED" } });
+            expect(await read(goalId)).toMatchObject({ ...words, status: "active", ...change });
+
+            const latest = await boardGoal();
+
+            await save(goalId, { revision: latest.revision, title: "Mine" });
+
+            expect(await read(goalId)).toMatchObject({ title: "Mine" });
+        },
+    );
+
+    it("is saved when only its tasks moved on", async () => {
+        const goalId = await createOne();
+        const { revision } = await boardGoal();
+
+        await as(USER).mutation(createTask as never, definition({ goalId }) as never);
+        await harness.run(async (ctx: any) => await ctx.db.patch("goals", goalId as never, { updatedAt: Date.now() + 1 }));
+
+        await expect(boardGoal()).resolves.toMatchObject({ progress: { total: 1 } });
+        await expect(save(goalId, { revision, title: "Mine" })).resolves.toBeNull();
     });
 });

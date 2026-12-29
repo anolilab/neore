@@ -14975,6 +14975,7 @@ msgstr "描述你的工作流……例如“根据文本生成图片，放大后
 #: src/features/skills/components/skill-builder-review.tsx
 #: src/features/skills/components/skill-form-dialog.tsx
 #: src/features/tasks/components/goal-form-dialog.tsx
+#: src/features/tasks/components/task-changed-note.tsx
 #: src/features/workflow/components/gallery/publish-dialog.tsx
 msgid "Description"
 msgstr "描述"
@@ -23674,6 +23675,10 @@ msgstr "{repo} 的 Issue"
 msgid "It already works in its own worktree."
 msgstr "它已在自己的工作树中运行。"
 
+#: src/features/tasks/components/task-changed-note.tsx
+msgid "It can no longer be saved. What you typed stays here until you close the form, so you can copy it."
+msgstr "它已无法保存。你输入的内容会保留在此处，直到你关闭表单，因此你可以复制它。"
+
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
 msgid "It can send or pay, so it cannot be set to Auto."
 msgstr "该工具可以发送内容或付款，因此无法设为“自动”。"
@@ -30633,6 +30638,10 @@ msgstr "未就绪"
 #: src/features/develop/components/readiness-card.tsx
 msgid "Not ready yet"
 msgstr "尚未就绪"
+
+#: src/features/tasks/components/goal-form-dialog.tsx
+msgid "Not saved: this goal was changed since you opened it."
+msgstr "未保存：自你打开后，此目标已被更改。"
 
 #: src/features/tasks/components/task-form-dialog.tsx
 msgid "Not saved: this task was changed since you opened it."
@@ -42383,6 +42392,7 @@ msgstr "无状态模式"
 #: src/features/code/components/host-details.tsx
 #: src/features/evals/components/dataset-panel.tsx
 #: src/features/tasks/components/goal-form-dialog.tsx
+#: src/features/tasks/components/task-changed-note.tsx
 #: src/routes/admin/gateway/index.tsx
 msgid "Status"
 msgstr "状态"
@@ -48116,6 +48126,15 @@ msgstr "此文件夹还可容纳 {left, plural, other {# 个工作树}}。请归
 #: src/features/chat/move/move-copy.ts
 msgid "This folder is not a git repository with a commit, so it cannot get a worktree."
 msgstr "此文件夹不是带有提交的 git 仓库，因此无法创建工作树。"
+
+#: src/features/tasks/components/task-changed-note.tsx
+msgid "This goal was changed since you opened it"
+msgstr "自你打开后，此目标已被更改"
+
+#: src/features/tasks/components/goal-form-dialog.tsx
+#: src/features/tasks/components/task-changed-note.tsx
+msgid "This goal was deleted since you opened it"
+msgstr "自你打开后，此目标已被删除"
 
 #: src/features/develop/components/guide-tab.tsx
 msgid "This guide was written for an earlier commit. The {requestNoun} has changed since: write it again to see the change as it is now."

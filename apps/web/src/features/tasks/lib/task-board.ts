@@ -119,6 +119,22 @@ export interface TaskFormValues {
     waitAfterRunMinutes: number | undefined;
 }
 
+export interface GoalFormValues {
+    description: string;
+    status: BoardGoal["status"];
+    successCriteria: string;
+    title: string;
+}
+
+export const getGoalFormDefaults = (goal: BoardGoal | null | undefined): GoalFormValues => {
+    return {
+        description: goal?.description ?? "",
+        status: goal?.status ?? "active",
+        successCriteria: goal?.successCriteria ?? "",
+        title: goal?.title ?? "",
+    };
+};
+
 /** Whether a saved task runs again by itself: on a schedule, or a set time after each run. */
 export const isRepeating = (task: Pick<BoardTask, "cronExpression" | "waitAfterRunMinutes">): boolean =>
     Boolean(task.cronExpression) || Boolean(task.waitAfterRunMinutes);

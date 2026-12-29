@@ -18,10 +18,9 @@ import { useChatUIStore } from "@/features/chat/core/stores/chat-ui-store";
 import { useCRPC } from "@/lib/lunora/crpc";
 
 import useTaskNotifications from "../hooks/use-task-notifications";
-import type { BoardGoal, BoardTask, TaskFormValues } from "../lib/task-board";
+import type { BoardGoal, BoardTask, GoalFormValues, TaskFormValues } from "../lib/task-board";
 import { groupByStatus, isInFlight, STATUS_ORDER, titleFromText } from "../lib/task-board";
 import { readTaskHandOff, signUpForTaskHref, takeTaskHandOff } from "../lib/task-hand-off";
-import type { GoalFormValues } from "./goal-form-dialog";
 import GoalFormDialog from "./goal-form-dialog";
 import GoalList from "./goal-list";
 import TaskCard from "./task-card";
@@ -193,7 +192,7 @@ const TasksPage = () => {
         }
     };
 
-    const submitGoal = async (values: GoalFormValues) => {
+    const submitGoal = async (values: GoalFormValues, revision?: string) => {
         const payload = {
             description: values.description.trim() || undefined,
             successCriteria: values.successCriteria.trim() || undefined,
@@ -201,7 +200,7 @@ const TasksPage = () => {
         };
 
         if (goalDialog.goal) {
-            await updateGoal.mutateAsync({ ...payload, goalId: goalDialog.goal._id, status: values.status });
+            await updateGoal.mutateAsync({ ...payload, goalId: goalDialog.goal._id, revision, status: values.status });
         } else {
             await createGoal.mutateAsync(payload);
         }
@@ -381,6 +380,7 @@ const TasksPage = () => {
 
             <GoalFormDialog
                 editingGoal={goalDialog.goal}
+                goals={board?.goals}
                 onClose={() => setGoalDialog({ goal: null, open: false })}
                 onSubmit={submitGoal}
                 open={goalDialog.open}
