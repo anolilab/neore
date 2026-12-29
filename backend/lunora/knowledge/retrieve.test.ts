@@ -87,7 +87,7 @@ describe("knowledge search file ids", () => {
 
             return { embeddingIds, files };
         });
-        const requested = [...seed.embeddingIds].reverse();
+        const requested = seed.embeddingIds.toReversed();
         const { cost, result } = await measureDb(
             async () =>
                 await harness.run(
@@ -125,7 +125,7 @@ describe("knowledge search file ids", () => {
             }
         });
 
-        const requested = [...embeddingIds].reverse();
+        const requested = embeddingIds.toReversed();
         const rows = await harness.run(
             async (ctx: any) => await ctx.runQuery(getChunksByEmbeddingIds, { embeddingIds: requested, knowledgeFileIds: [fileId], userId: USER }),
         );
