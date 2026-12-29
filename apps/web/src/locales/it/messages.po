@@ -2163,6 +2163,14 @@ msgstr "{name}, anteprima non disponibile"
 msgid "{name}: no longer shared with you."
 msgstr "{name}: non più condivisa con te."
 
+#: src/features/chat/fan-out/compare-changes.tsx
+msgid "{name}: only the changes of its latest turns are shown."
+msgstr "{name}: sono mostrate solo le modifiche dei suoi ultimi turni."
+
+#: src/features/chat/fan-out/compare-changes.tsx
+msgid "{name}: this chat is locked, so its changes are not shown."
+msgstr "{name}: questa chat è bloccata, quindi le sue modifiche non sono mostrate."
+
 #: src/features/chat/core/hooks/use-comparison-refusal-message.ts
 msgid "{names} could not be added to the comparison."
 msgstr "Non aggiunti al confronto: {names}."
@@ -5278,6 +5286,10 @@ msgstr "Tutte le direzioni"
 #: src/features/sharing-history/components/history-filters.tsx
 msgid "All events"
 msgstr "Tutti gli eventi"
+
+#: src/features/chat/fan-out/compare-changes.tsx
+msgid "All files"
+msgstr "Tutti i file"
 
 #. placeholder {0}: counts?.length ?? 0
 #: src/features/knowledge/components/collection-picker.tsx
@@ -8833,6 +8845,11 @@ msgstr "Variazione"
 msgid "Change (points)"
 msgstr "Variazione (punti)"
 
+#. placeholder {0}: index + 1
+#: src/features/chat/fan-out/compare-changes.tsx
+msgid "Change {0} of {total}"
+msgstr "Modifica {0} di {total}"
+
 #: src/features/chat/fan-out/fan-out-bar.tsx
 msgid "Change agents"
 msgstr "Cambia agenti"
@@ -8972,6 +8989,10 @@ msgstr "Le modifiche nella cartella senza commit non sono nei worktree."
 msgid "Changes in this turn"
 msgstr "Modifiche in questo turno"
 
+#: src/features/chat/fan-out/compare-changes.tsx
+msgid "Changes of the agents of this message"
+msgstr "Modifiche degli agenti di questo messaggio"
+
 #: src/features/develop/components/pull-request-fixes.tsx
 msgid "Changes requested by {reviewers}"
 msgstr "Modifiche richieste da {reviewers}"
@@ -8980,7 +9001,7 @@ msgstr "Modifiche richieste da {reviewers}"
 msgid "Changes since this review"
 msgstr "Modifiche da questa revisione"
 
-#. placeholder {0}: file.path
+#. placeholder {0}: revealHidden(file.path).text
 #: src/features/chat/thread/host-diff-viewer.tsx
 msgid "Changes to {0}"
 msgstr "Modifiche a {0}"
@@ -10611,12 +10632,12 @@ msgstr "Commenta"
 msgid "Comment color"
 msgstr "Colore del commento"
 
-#. placeholder {0}: file.path
+#. placeholder {0}: revealHidden(file.path).text
 #: src/features/chat/thread/host-changes.tsx
 msgid "Comment on {0}"
 msgstr "Commenta {0}"
 
-#. placeholder {0}: file.path
+#. placeholder {0}: revealHidden(file.path).text
 #: src/features/chat/thread/host-diff-viewer.tsx
 msgid "Comment on {0}, lines {rangeLabel}"
 msgstr "Commenta {0}, righe {rangeLabel}"
@@ -10625,7 +10646,7 @@ msgstr "Commenta {0}, righe {rangeLabel}"
 msgid "Comment on file"
 msgstr "Commenta il file"
 
-#. placeholder {0}: file.path
+#. placeholder {0}: revealHidden(file.path).text
 #: src/features/chat/thread/host-diff-viewer.tsx
 msgid "Comment on file {0}"
 msgstr "Commenta il file {0}"
@@ -10654,7 +10675,7 @@ msgstr "Commento sulle righe da {startLine} a {line} di {path}"
 msgid "Comment on several lines"
 msgstr "Commenta più righe"
 
-#. placeholder {0}: file.path
+#. placeholder {0}: revealHidden(file.path).text
 #: src/features/chat/thread/host-changes.tsx
 #: src/features/chat/thread/host-diff-viewer.tsx
 msgid "Comment on the whole file {0}"
@@ -10863,6 +10884,10 @@ msgstr "Confronta"
 #: src/features/evals/components/dataset-panel.tsx
 msgid "Compare {name}"
 msgstr "Confronta {name}"
+
+#: src/features/chat/fan-out/compare-changes.tsx
+msgid "Compare changes"
+msgstr "Confronta le modifiche"
 
 #: src/routes/(public)/compare/index.tsx
 msgid "Compare ChatGPT, Claude and Gemini side by side"
@@ -19353,6 +19378,7 @@ msgid "Field, for example items.0.title"
 msgstr "Campo, ad esempio items.0.title"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-column-header.tsx
+#: src/features/chat/fan-out/compare-changes.tsx
 #: src/features/evals/components/import-cases-dialog.tsx
 #: src/features/workflow/types/index.ts
 msgid "File"
@@ -25201,7 +25227,7 @@ msgstr "righe {text}"
 msgid "Lines from {from} on are not shown"
 msgstr "Le righe dalla {from} in poi non sono mostrate"
 
-#. placeholder {0}: file.path
+#. placeholder {0}: revealHidden(file.path).text
 #: src/features/chat/thread/host-diff-viewer.tsx
 msgid "Lines of {0}"
 msgstr "Righe di {0}"
@@ -25329,6 +25355,10 @@ msgstr "Elenca le tue chat e leggi i loro messaggi."
 #: src/features/skills/components/skill-form-dialog.tsx
 msgid "Listed in the marketplace; anyone can install or fork it."
 msgstr "Pubblicata nel marketplace; chiunque può installarla o duplicarla."
+
+#: src/features/chat/fan-out/compare-changes.tsx
+msgid "Listed is what each agent wrote with its own editing tools, turn by turn. Files it changed through a shell command are not listed."
+msgstr "È elencato ciò che ogni agente ha scritto con i propri strumenti di modifica, turno per turno. I file modificati con un comando di shell non sono elencati."
 
 #: src/features/chat/thread/composer-voice-input.tsx
 #: src/features/chat/voice-mode/voice-mode-button.tsx
@@ -25733,6 +25763,10 @@ msgstr "Caricamento della tabella…"
 msgid "Loading tasks…"
 msgstr "Caricamento delle attività…"
 
+#: src/features/chat/fan-out/compare-changes.tsx
+msgid "Loading the changes…"
+msgstr "Caricamento delle modifiche…"
+
 #: src/features/chat/thread/arrange-chats-details.tsx
 msgid "Loading the chats…"
 msgstr "Caricamento delle chat…"
@@ -25740,6 +25774,10 @@ msgstr "Caricamento delle chat…"
 #: src/features/chat/header/thread-cost-breakdown.tsx
 msgid "Loading the cost by model…"
 msgstr "Caricamento del costo per modello…"
+
+#: src/features/chat/fan-out/compare-changes.tsx
+msgid "Loading the diff…"
+msgstr "Caricamento del diff…"
 
 #: src/features/chat/guest-links/guest-link-panel.tsx
 msgid "Loading the guest link…"
@@ -29370,6 +29408,14 @@ msgstr "Ancora nessun caso. Aggiungine uno a mano, importa un file CSV o JSONL o
 msgid "No ceiling"
 msgstr "Nessun limite massimo"
 
+#: src/features/chat/fan-out/compare-changes.tsx
+msgid "No change of this file was recorded."
+msgstr "Non è stata registrata alcuna modifica di questo file."
+
+#: src/features/chat/fan-out/compare-changes.tsx
+msgid "No change recorded"
+msgstr "Nessuna modifica registrata"
+
 #: src/features/chat/thread/review-follow-up.tsx
 msgid "No change recorded since"
 msgstr "Nessuna modifica registrata da allora"
@@ -30341,6 +30387,10 @@ msgstr "Nessuno (attività di primo livello)"
 #: src/features/sub-agents/components/sub-agents-panel.tsx
 msgid "None active"
 msgstr "Nessuno attivo"
+
+#: src/features/chat/fan-out/compare-changes.tsx
+msgid "None of them recorded a change yet."
+msgstr "Nessuno di loro ha ancora registrato una modifica."
 
 #: src/features/chat/header/commit-reasons.ts
 msgid "None of this chat's files has a change to commit."
@@ -31588,6 +31638,10 @@ msgstr "Apri {place}"
 #: src/features/tasks/components/task-form-dialog.tsx
 msgid "Open a {requestNoun} with the change (needs the repository's host connected)"
 msgstr "Apri una {requestNoun} con la modifica (l’host del repository deve essere collegato)"
+
+#: src/features/chat/fan-out/compare-changes.tsx
+msgid "Open a file to see what each of them made of it."
+msgstr "Apri un file per vedere che cosa ne ha fatto ciascuno."
 
 #: ../../packages/chat-ui/src/chat/mcp-app-view.tsx
 msgid "Open a page outside this chat?"
@@ -35508,6 +35562,14 @@ msgstr "Leggere e suggerire"
 msgid "Read and write are separate for each kind of data. A key that may write a chat cannot read it unless you say so."
 msgstr "Lettura e scrittura sono separate per ogni tipo di dato. Una chiave che può scrivere una chat non può leggerla, a meno che tu non lo consenta."
 
+#: src/features/chat/fan-out/compare-changes.tsx
+msgid "Read at {time}."
+msgstr "Letto alle {time}."
+
+#: src/features/chat/fan-out/compare-changes.tsx
+msgid "Read at {time}. An agent still works, so there may be more by now."
+msgstr "Letto alle {time}. Un agente è ancora al lavoro, quindi potrebbero essercene altre."
+
 #: src/features/skills/components/bundle-import-dialog.tsx
 msgid "Read each item below before you import it. Nothing in the bundle runs until you turn it on: schedules and webhooks are created switched off, group chats are created without starting anything, and skills are imported switched off, so they join no chat until you turn them on in your skill list. A skill adds the tools listed for it, and your own tool permissions still apply."
 msgstr "Leggi ogni elemento qui sotto prima di importarlo. Nulla nel bundle viene eseguito finché non lo attivi: pianificazioni e webhook vengono creati disattivati, le chat di gruppo vengono create senza avviare nulla e le skill vengono importate disattivate, quindi non partecipano a nessuna chat finché non le attivi nell’elenco delle skill. Una skill aggiunge gli strumenti elencati per lei e le tue autorizzazioni sugli strumenti restano valide."
@@ -36038,6 +36100,7 @@ msgstr "Perfezionamento della bozza…"
 
 #: src/features/admin/components/admin-cleanup-dashboard.tsx
 #: src/features/admin/components/feedback-admin-page.tsx
+#: src/features/chat/fan-out/compare-changes.tsx
 #: src/features/develop/components/issue-list.tsx
 #: src/features/develop/components/more-context.tsx
 #: src/features/develop/components/readiness-card.tsx
@@ -45006,6 +45069,10 @@ msgstr "La modifica non è stata salvata. Riprova."
 msgid "the change was refused"
 msgstr "la modifica è stata rifiutata"
 
+#: src/features/chat/fan-out/compare-changes.tsx
+msgid "The changes could not be loaded. Try again in a moment."
+msgstr "Non è stato possibile caricare le modifiche. Riprova tra un momento."
+
 #: src/features/tasks/components/task-form-dialog.tsx
 msgid "The chat agent works the task with its tools, optionally following a skill."
 msgstr "L'agente chat svolge l'attività con i suoi strumenti, eventualmente seguendo una skill."
@@ -45346,6 +45413,10 @@ msgstr "il dispositivo è stato rimosso"
 msgid "The diff as it was when the turn ended. Later edits to these files are not part of it."
 msgstr "Il diff com’era quando il turno è terminato. Le modifiche successive a questi file non ne fanno parte."
 
+#: src/features/chat/fan-out/compare-changes.tsx
+msgid "The diff could not be loaded."
+msgstr "Non è stato possibile caricare il diff."
+
 #: src/features/chat/thread/host-changes.tsx
 msgid "The diff is too large to keep. The files and their line counts are shown."
 msgstr "Il diff è troppo grande per essere conservato. Vengono mostrati i file e il numero delle loro righe."
@@ -45353,6 +45424,10 @@ msgstr "Il diff è troppo grande per essere conservato. Vengono mostrati i file 
 #: src/features/chat/thread/review-follow-up.tsx
 msgid "The diff of this reply is not available. Its files and their line counts are shown."
 msgstr "Il diff di questa risposta non è disponibile. Vengono mostrati i suoi file e il numero delle loro righe."
+
+#: src/features/chat/fan-out/compare-changes.tsx
+msgid "The diff of this turn was too large to keep."
+msgstr "Il diff di questo turno era troppo grande per essere conservato."
 
 #: src/features/organization-security/components/scim-card.tsx
 msgid "The directory is disconnected"
@@ -49764,6 +49839,7 @@ msgstr "Prova a modificare i termini di ricerca."
 #: src/features/chat/browser-live-view/browser-human-check.tsx
 #: src/features/chat/browser-live-view/browser-live-view.tsx
 #: src/features/chat/checkpoints/restore-files-dialog.tsx
+#: src/features/chat/fan-out/compare-changes.tsx
 #: src/features/chat/files/files-tab.tsx
 #: src/features/chat/guest-links/guest-page.tsx
 #: src/features/chat/handoff/handoff-dialog.tsx

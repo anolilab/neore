@@ -75,6 +75,9 @@ vi.mock("@/features/chat/split/desktop-layout", () => {
 vi.mock("@/features/chat/split/use-open-chat-link-props", () => {
     return { useOpenChatLinkProps: () => () => null };
 });
+vi.mock("./compare-changes", () => {
+    return { CompareChanges: () => null };
+});
 vi.mock("./keep-one", () => {
     return { KeepOne: ({ name }: { name: string }) => <button type="button">Keep {name}</button> };
 });

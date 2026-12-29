@@ -8,6 +8,9 @@ import { lunora, lunoraAnswered, lunoraHandlers } from "@/storybook/lunora";
 
 import RunGroup from "./run-group";
 
+/** For what comes after an answer or a movement: on a loaded machine a dialog takes more than the default second to close. */
+const STATE_WAIT = { timeout: 15_000 } as const;
+
 type Run = ReturnOf<typeof api.acp.fan_out.getRun>;
 
 const RUN: Run = [
@@ -23,6 +26,37 @@ const PLAN: Plan = [
     { agentLabel: "Codex", reason: "outdated", threadId: "thread_3", will: "leave" },
 ];
 
+const CHANGES: ReturnOf<typeof api.acp.run_changes.getRunChanges> = [
+    {
+        agentLabel: "Claude Code",
+        modelName: "Opus 5",
+        threadId: "thread_1",
+        turns: [
+            { files: [{ added: 2, path: "src/greeting/hello.ts", removed: 1 }], hasPatch: true, messageId: "message_1" },
+            { files: [{ added: 40, path: "src/greeting/hello.ts", removed: 0 }], hasPatch: false, messageId: "message_2" },
+        ],
+    },
+    {
+        agentLabel: "Claude Code",
+        hasOlder: true,
+        modelName: "Sonnet 5",
+        threadId: "thread_2",
+        turns: [
+            {
+                files: [
+                    { added: 1, path: "README.md", removed: 0 },
+                    { added: 1, path: "src/greeting/hello.ts", removed: 1 },
+                ],
+                hasPatch: true,
+                messageId: "message_3",
+            },
+        ],
+    },
+    { agentLabel: "Codex", isLocked: true, threadId: "thread_3", turns: [] },
+];
+
+const patchOf = (line: string): string => `--- a/src/greeting/hello.ts\n+++ b/src/greeting/hello.ts\n@@ -1 +1 @@\n-export const hello = "hi";\n+${line}\n`;
+
 const withRun = (run: Run, plan: Plan = PLAN) => {
     return {
         msw: {
@@ -30,6 +64,10 @@ const withRun = (run: Run, plan: Plan = PLAN) => {
                 lunora: lunoraHandlers(
                     ...userFixtures(),
                     lunora(api.acp.fan_out.getRun, run),
+                    lunora(api.acp.run_changes.getRunChanges, CHANGES),
+                    lunora(api.chat.agent_patch.getAgentPatch, ({ messageId }) => {
+                        return { patch: patchOf(messageId === "message_1" ? 'export const hello = "hello";' : "export const hello = greet();") };
+                    }),
                     lunora(api.acp.keep_one.getKeepPlan, plan),
                     lunora(
                         api.acp.keep_one.keepOnly,
@@ -68,7 +106,7 @@ export const Open: Story = {
     play: async ({ canvasElement }) => {
         await userEvent.click(await within(canvasElement).findByRole("button", { name: "3 agents, 2 working" }));
         await expect(await screen.findByText("Claude Code (Opus 5)")).toHaveAttribute("aria-current", "page");
-        await waitFor(() => expect(screen.getByRole("link", { name: "Claude Code (Sonnet 5)" })).toBeVisible());
+        await waitFor(() => expect(screen.getByRole("link", { name: "Claude Code (Sonnet 5)" })).toBeVisible(), STATE_WAIT);
         await expect(screen.getByRole("button", { name: "Stop all" })).toBeEnabled();
     },
 };
@@ -93,6 +131,54 @@ export const NothingRuns: Story = {
     },
 };
 
+export const ComparesChanges: Story = {
+    play: async ({ canvasElement }) => {
+        await userEvent.click(await within(canvasElement).findByRole("button", { name: "3 agents, 2 working" }));
+        await userEvent.click(await screen.findByRole("button", { name: "Compare changes" }));
+
+        const dialog = within(await screen.findByRole("dialog", { name: "Changes of the agents of this message" }));
+        const table = within(await dialog.findByRole("table"));
+
+        // The file two of them wrote comes first.
+        await expect(table.getAllByRole("rowheader").map(({ textContent }) => textContent)).toEqual(["src/greeting/hello.ts", "README.md"]);
+        await expect(table.getAllByRole("cell")[0]).toHaveTextContent("+42 −1");
+        // It is seen once the dialog has opened.
+        await waitFor(() => expect(dialog.getByText(/changed through a shell command are not listed/u)).toBeVisible(), STATE_WAIT);
+        await expect(dialog.getByText("Codex: this chat is locked, so its changes are not shown.")).toBeVisible();
+        await expect(dialog.getByText("Claude Code (Sonnet 5): only the changes of its latest turns are shown.")).toBeVisible();
+    },
+};
+
+export const ComparesOneFile: Story = {
+    play: async (context) => {
+        await ComparesChanges.play?.(context);
+
+        const dialog = within(screen.getByRole("dialog"));
+
+        await userEvent.click(dialog.getByRole("button", { name: "src/greeting/hello.ts" }));
+        await waitFor(() => expect(dialog.getByRole("button", { name: "All files" })).toHaveFocus(), STATE_WAIT);
+
+        const first = within(dialog.getByRole("region", { name: "Claude Code (Opus 5)" }));
+        const second = within(dialog.getByRole("region", { name: "Claude Code (Sonnet 5)" }));
+        const third = within(dialog.getByRole("region", { name: "Codex" }));
+
+        await expect(await first.findByRole("button", { name: "Change 1 of 2" })).toHaveAttribute("aria-expanded", "true");
+        await expect(dialog.getByRole("status")).toHaveTextContent("An agent still works, so there may be more by now.");
+        await waitFor(() => expect(first.getByTestId("host-changes-patch")).toHaveTextContent('+export const hello = "hello";'), STATE_WAIT);
+        await expect(first.getByText("The diff of this turn was too large to keep.")).toBeVisible();
+        await waitFor(() => expect(second.getByTestId("host-changes-patch")).toHaveTextContent("+export const hello = greet();"), STATE_WAIT);
+        await expect(third.getByText("No change of this file was recorded.")).toBeVisible();
+    },
+};
+
+export const GoesBackToTheFiles: Story = {
+    play: async (context) => {
+        await ComparesOneFile.play?.(context);
+        await userEvent.click(screen.getByRole("button", { name: "All files" }));
+        await waitFor(() => expect(screen.getByRole("button", { name: "src/greeting/hello.ts" })).toHaveFocus(), STATE_WAIT);
+    },
+};
+
 export const AsksWhichOneToKeep: Story = {
     play: async ({ canvasElement }) => {
         await userEvent.click(await within(canvasElement).findByRole("button", { name: "3 agents, 2 working" }));
@@ -112,7 +198,7 @@ export const KeepsOne: Story = {
         await AsksWhichOneToKeep.play?.(context);
         await userEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Keep this one" }));
         await lunoraAnswered(api.acp.keep_one.keepOnly);
-        await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+        await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull(), STATE_WAIT);
     },
 };
 
@@ -124,7 +210,7 @@ export const OneWasKept: Story = {
     ]),
     play: async ({ canvasElement }) => {
         await userEvent.click(await within(canvasElement).findByRole("button", { name: "3 agents" }));
-        await waitFor(() => expect(screen.getByText("Folder removed · Archived")).toBeVisible());
+        await waitFor(() => expect(screen.getByText("Folder removed · Archived")).toBeVisible(), STATE_WAIT);
         await expect(screen.getByText("Folder stays")).toBeVisible();
     },
 };

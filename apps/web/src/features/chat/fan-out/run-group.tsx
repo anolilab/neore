@@ -20,6 +20,7 @@ import { useUIStateStore } from "@/features/layout/stores/ui-state-store";
 import { useCRPC } from "@/lib/lunora/crpc";
 import { showInfo, showSuccess, showWarning } from "@/lib/toast";
 
+import { CompareChanges } from "./compare-changes";
 import { KeepOne } from "./keep-one";
 import { openSideBySide } from "./open-side-by-side";
 import { useRetireWords } from "./use-retire-words";
@@ -174,6 +175,7 @@ const RunGroup: FC<{ threadId: string }> = ({ threadId }) => {
                             {t`Show side by side`}
                         </Button>
                     )}
+                    <CompareChanges isWorking={working > 0} threadId={threadId} />
                     <Button
                         className="aria-disabled:pointer-events-none aria-disabled:opacity-50"
                         disabled={isStopping || chats.every((chat) => !canStopRunChat(chat))}
