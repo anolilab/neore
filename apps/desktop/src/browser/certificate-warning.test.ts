@@ -21,6 +21,12 @@ const ADDRESS = "https://localhost:8443";
 const FIRST = makeCertificate({ names: ["localhost"] }).cert;
 const SECOND = makeCertificate({ names: ["localhost"] }).cert;
 
+const tick = async (): Promise<void> => {
+    await new Promise((resolve) => {
+        setImmediate(resolve);
+    });
+};
+
 const createTab = (profile = "person") => {
     const said: string[] = [];
     const contents = Object.assign(new EventEmitter(), { isDestroyed: () => false, loadURL: vi.fn(async () => await undefined), session: { clearAuthCache: vi.fn(async () => await undefined) } });
@@ -38,9 +44,7 @@ const createTab = (profile = "person") => {
 
         const wasInside = callback.mock.calls.length > 0;
 
-        await new Promise((resolve) => {
-            setImmediate(resolve);
-        });
+        await tick();
 
         return { answer: event.preventDefault.mock.calls.length === 0 ? undefined : (callback.mock.calls[0]?.[0] as boolean | undefined), wasInside };
     };
@@ -56,17 +60,14 @@ const createTab = (profile = "person") => {
         if (answer !== true) {
             contents.emit("did-fail-load", {}, -202, "ERR_CERT_AUTHORITY_INVALID", url, true);
             await vi.waitFor(() => expect(said.length).toBeGreaterThan(0));
-            await Promise.resolve();
-            await Promise.resolve();
+            await tick();
         }
 
         return answer === true;
     };
     const answer = async (allow: boolean): Promise<void> => {
         questions.answer(questions.current()?.id ?? "", { allow });
-        await new Promise((resolve) => {
-            setImmediate(resolve);
-        });
+        await tick();
     };
 
     return { answer, contents, isRefused, meet, open, questions, said };

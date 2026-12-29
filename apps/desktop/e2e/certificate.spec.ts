@@ -26,15 +26,13 @@ const WEAK_TOO = "DEFAULT:@SECLEVEL=0";
 
 const servers: http.Server[] = [];
 
-const portOf = (server: http.Server): number => (server.address() as AddressInfo).port;
-
 const listen = async (server: http.Server, port = 0): Promise<number> => {
     servers.push(server);
     await new Promise<void>((resolve) => {
         server.listen(port, "127.0.0.1", resolve);
     });
 
-    return portOf(server);
+    return (server.address() as AddressInfo).port;
 };
 
 interface Secure {
