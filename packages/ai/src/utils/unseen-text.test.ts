@@ -432,6 +432,10 @@ describe("the narrower line of characters that hide or reorder text", () => {
         ["a right-to-left mark after Hebrew and a lone carriage return", "\u{5D0}\r\u{200F}1 - 2", "prose"],
         ["a right-to-left mark closing a paragraph before Hebrew", "1 - 2\u{200F}\u{2029}\u{5D0}", "prose"],
         ["a right-to-left mark cut off from Hebrew by a Hangul filler", "\u{200F}\u{3164}\u{5D0} x y", "prose"],
+        ["a right-to-left mark cut off from Hebrew by a spacing mark", "\u{5D0}\u{903}\u{200F}1 - 2", "prose"],
+        ["a left-to-right mark cut off from Arabic by a spacing mark", "\u{628}\u{903}\u{200E}1 - 2", "prose"],
+        ["an Arabic letter mark cut off from Hebrew by a spacing vowel sign", "\u{5D0}\u{93E}\u{61C}1 - 2", "prose"],
+        ["a right-to-left mark cut off from Hebrew by a musical spacing mark", "\u{5D0}\u{1D165}\u{200F}1 - 2", "prose"],
     ] as const)("counts %s", (_name, text, kind) => {
         expect(concealsText(text, { kind })).toBe(true);
         expect(markUnseen(text, { kind }).hasAlarm).toBe(true);

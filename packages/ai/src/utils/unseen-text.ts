@@ -26,8 +26,9 @@
 export type UnseenKind = "command" | "file" | "prose";
 
 /**
- * The expressions the rule reads and which kind of them is in use. `concealsText` also reads what a combining mark is, what a letter of a
- * right-to-left script is, and what a letter, digit or mark of a word is.
+ * The expressions the rule reads and which kind of them is in use. `concealsText` also reads what a nonspacing or enclosing mark is
+ * (one that takes the direction of what it follows; a spacing mark is left-to-right), what a letter of a right-to-left script is, and
+ * what a letter, digit or mark of a word is.
  */
 export type UnseenPatterns = { emoji: RegExp; hidden: RegExp; mark: RegExp; rtlLetter: RegExp; source: "fallback" | "properties"; word: RegExp };
 
@@ -51,7 +52,7 @@ export const buildUnseenPatterns = (make: MakeRegExp = (source, flags) => new Re
         return {
             emoji: make(String.raw`^[\p{Extended_Pictographic}\p{Emoji_Presentation}]$`, "u"),
             hidden: make(String.raw`(?![${DRAWN_FORMAT}])[\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}\u{2028}\u{2029}${QUIET_CLASS}]`, "u"),
-            mark: make(String.raw`^\p{M}$`, "u"),
+            mark: make(String.raw`^[\p{Mn}\p{Me}]$`, "u"),
             rtlLetter: make(String.raw`^(?=\p{L})[${RTL_SCRIPTS}]$`, "u"),
             source: "properties",
             word: make(String.raw`^[\p{L}\p{M}\p{N}]$`, "u"),
@@ -499,7 +500,8 @@ const isUnseen = ({ character, code }: Unit, patterns: UnseenPatterns): boolean 
 /**
  * Hidden characters the bidirectional algorithm takes no direction from (its boundary neutrals, and selectors, which take the direction of
  * what they follow). A direction mark is ordinary beside a right-to-left letter across these, never across one that ends a paragraph or
- * a line, a tab, or a hidden character that is itself strongly left-to-right (a Hangul filler, private use).
+ * a line, a tab, or a hidden character that is itself strongly left-to-right (a Hangul filler, private use). Nonspacing and enclosing
+ * marks are crossed too (`patterns.mark`); a spacing mark is strongly left-to-right and is not.
  */
 const BOUNDARY_NEUTRAL_RANGES: ReadonlyArray<readonly [number, number]> = [
     [0x0, 0x8],
@@ -544,7 +546,7 @@ const neighboursOf = (units: Unit[], skip: (unit: Unit) => boolean): Neighbours 
     return { after, before };
 };
 
-/** What the narrower rule reads around one alarm: the units past hidden characters (a word's letters), and past boundary neutrals and combining marks (a direction mark's letter). */
+/** What the narrower rule reads around one alarm: the units past hidden characters (a word's letters), and past boundary neutrals and nonspacing marks (a direction mark's letter). */
 type Surroundings = { direction: Neighbours; word: Neighbours };
 
 /** Whether the alarm at `index` is one that hides or reorders text, by the narrower line {@link concealsText} draws. */

@@ -208,6 +208,7 @@ describe("the line a call that would run unasked is held to", () => {
         ["a zero-width space beside a soft hyphen", "pass\u{200B}\u{AD}word"],
         ["an unassigned character that draws nothing, inside a word", "pass\u{FFF0}word"],
         ["a right-to-left mark opening a paragraph after Hebrew", "\u{5D0}\u{2029}\u{200F}1 - 2"],
+        ["a right-to-left mark cut off from Hebrew by a spacing mark", "\u{5D0}\u{903}\u{200F}1 - 2"],
     ])("asks for %s in a chat, and refuses it in a headless run", async (_name, hides) => {
         expect(await asks(build({ [mcp.key]: "auto" }, {}).built, { path: hides })).toBe(true);
         expect(() => build({ [mcp.key]: "auto" }, { headless: true }).built.execute({ path: hides }, {})).toThrow(HIDDEN_TEXT_REFUSAL);
