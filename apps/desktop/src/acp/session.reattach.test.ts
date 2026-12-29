@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { SessionStatePatch } from "./host-events";
 import type { HostSessionInfo, SessionObserver } from "./ingest";
 import { AcpManager } from "./manager";
+import type { PermissionGate, PermissionRequest } from "./permission";
 import { spawnAgent } from "./process";
 import { ModelUnavailableError } from "./saved-model";
 import { Scratch } from "./testing/harness";
@@ -17,6 +18,17 @@ let scratch: Scratch;
 let manager: AcpManager;
 let opened: HostSessionInfo[];
 let states: SessionStatePatch[];
+let asked: PermissionRequest[];
+
+const gate: PermissionGate = {
+    ask: async (request) => {
+        asked.push(request);
+
+        return { outcome: "cancelled" };
+    },
+    cancelRequest: () => false,
+    cancelSession: () => {},
+};
 
 const observer: SessionObserver = {
     permissionRequested: () => {},
@@ -38,6 +50,7 @@ const observer: SessionObserver = {
 const startWith = async (env: Record<string, string>, nativeSessionId?: string, forkSessionId?: string): Promise<string> => {
     manager = new AcpManager({
         appVersion: "9.9.9",
+        gate,
         hostInfo: () => {
             return { folderId: "f1", folderLabel: "neore" };
         },
@@ -63,6 +76,7 @@ beforeEach(() => {
     scratch = new Scratch();
     opened = [];
     states = [];
+    asked = [];
 });
 
 afterEach(() => {
@@ -105,6 +119,18 @@ describe("a start with a saved session id", () => {
         expect(methods()).toContain("session/new");
         expect(opened[0]).toMatchObject({ nativeSessionId: "fake-session-1", reattach: { loaded: false } });
         expect(opened[0]?.reattach?.reason).toBe("load_failed");
+    });
+
+    it.each([
+        ["did not load, which is handed the conversation instead", "s-gone", true],
+        ["loaded", "s-new", false],
+    ])("says to the core of each request whether its session %s", async (_case, saved, isHandedOver) => {
+        const id = await startWith({ FAKE_AGENT_SESSIONS: "list,load" }, saved);
+
+        manager.send(id, "perm");
+        await expect.poll(() => asked.length, { timeout: 8000 }).toBe(1);
+
+        expect(asked[0]?.isHandedOver).toBe(isHandedOver);
     });
 
     it("reports nothing about a reattach on an ordinary start", async () => {

@@ -240,6 +240,10 @@ pub enum AcpCommand {
         /// computer, and it never widens what the pair is approved for.
         #[serde(skip_serializing_if = "Option::is_none")]
         native_session_id: Option<String>,
+        /// The session to load is the one Neore itself had open in this chat when the app stopped (protocol 17). Read here alone, for the mark
+        /// [`DeviceState::acp_prepare`] sets.
+        #[serde(skip_serializing)]
+        resumed: bool,
         session_id: String,
         thread_id: String,
         /// The thread's own worktree, when the start asks for one ([`start_worktree`]). Set, the session works in that
@@ -425,10 +429,21 @@ impl DeviceState {
         //
         // A start that loads a saved agent session (`native_session_id`) or forks one (`fork_session_id`) brings back
         // context this process never saw: the marks live in memory only, so after a restart nothing here can say what
-        // that session was given. It is marked whatever the call signs, the fail-safe for a restored session.
+        // that session was given. It is marked whatever the call signs, the fail-safe for a restored session. One the backend
+        // signs as `resumed` is the chat's own session, opened again: the backend kept what it was given and
+        // signs that as the taint, so without one it is marked as resumed only.
         let marked = match &command {
             Some(AcpCommand::Send { session_id, .. }) if !call.tainted_by.is_empty() => {
                 self.acp_permissions.mark_tainted(session_id)
+            }
+            Some(AcpCommand::Start {
+                resumed: true,
+                session_id,
+                ..
+            }) if call.tainted_by.is_empty() => {
+                self.acp_permissions.mark_resumed(session_id);
+
+                false
             }
             Some(AcpCommand::Start {
                 fork_session_id,
@@ -852,6 +867,12 @@ impl DeviceState {
         if native_session_id.is_some() && fork_session_id.is_some() {
             return refusal("a start loads a saved session or forks one, not both");
         }
+        // Never ignored: what it allows is the person's to know of, so a start that says it in any other shape is refused.
+        let resumed = match input.get("resumed") {
+            None => false,
+            Some(Value::Bool(true)) if native_session_id.is_some() => true,
+            Some(_) => return refusal("a resumed start names the session it loads"),
+        };
         let settings = self.settings();
         // A server's pairs are its own: an approval for this computer says nothing about a server, or the other way round.
         let agents = host.map_or(&settings.acp_agents, |host| &host.acp_agents);
@@ -894,6 +915,7 @@ impl DeviceState {
                 folder_path: consent.folder_path,
                 fork_session_id,
                 native_session_id,
+                resumed,
                 session_id,
                 thread_id,
                 worktree,
@@ -1171,6 +1193,7 @@ mod tests {
                 folder_path: "/home/me/neore".into(),
                 fork_session_id: None,
                 native_session_id: None,
+                resumed: false,
                 session_id: "s1".into(),
                 thread_id: "t1".into(),
                 worktree: None,
@@ -2915,6 +2938,143 @@ mod tests {
 
         for waiting in [restored, forked, plain] {
             waiting.join().unwrap();
+        }
+    }
+
+    fn resumed_start(session: &str, call_id: &str, taint: Value) -> Signed {
+        let mut input = start_input("claude", "f1");
+
+        input["sessionId"] = json!(session);
+        input["nativeSessionId"] = json!("agent-side-id");
+        input["resumed"] = json!(true);
+
+        tainted_call("acp_start", input, call_id, taint)
+    }
+
+    #[test]
+    fn a_chat_resumed_after_a_restart_is_allowed_from_another_device_one_request_at_a_time() {
+        use crate::acp_permission::Outcome;
+
+        let (state, _dir, _) = state("resumed-remote");
+        let state = Arc::new(state);
+
+        assert!(state
+            .acp_prepare(&resumed_start("s1", "c1", json!([])))
+            .unwrap()
+            .command
+            .is_some());
+
+        let waiting = ask_as(&state, "s1", "r1");
+
+        assert!(!state.acp_permissions()[0].batchable);
+        assert!(state
+            .acp_permission_answer_batch(&[id_of_session(&state, "s1")])
+            .is_err());
+
+        state.acp_permission_answer_remote("s1", "r1", "y").unwrap();
+        assert_eq!(
+            waiting.join().unwrap(),
+            Outcome::Selected {
+                option_id: "y".into()
+            }
+        );
+    }
+
+    #[test]
+    fn a_resumed_chat_that_holds_untrusted_content_is_allowed_only_in_the_window() {
+        use crate::acp_permission::LOCAL_ONLY;
+
+        let (state, _dir, _) = state("resumed-tainted");
+        let state = Arc::new(state);
+
+        // What the session was given before the restart is signed into its start; what it is given after rides on a send.
+        state
+            .acp_prepare(&resumed_start("s1", "c1", json!(["web"])))
+            .unwrap();
+        state
+            .acp_prepare(&resumed_start("s2", "c2", json!([])))
+            .unwrap();
+        state
+            .acp_prepare(&tainted_call(
+                "acp_send",
+                send_to("s2"),
+                "c3",
+                json!(["files"]),
+            ))
+            .unwrap();
+
+        for (session, request) in [("s1", "r1"), ("s2", "r2")] {
+            let waiting = ask_as(&state, session, request);
+
+            assert_eq!(
+                state
+                    .acp_permission_answer_remote(session, request, "y")
+                    .unwrap_err(),
+                LOCAL_ONLY
+            );
+            state.acp_permission_cancel_session(session);
+            waiting.join().unwrap();
+        }
+    }
+
+    #[test]
+    fn a_saved_or_forked_session_that_is_not_signed_as_resumed_is_allowed_only_in_the_window() {
+        use crate::acp_permission::LOCAL_ONLY;
+
+        let (state, _dir, _) = state("restored-remote");
+        let state = Arc::new(state);
+
+        for (call_id, key, session) in [
+            ("c1", "nativeSessionId", "s1"),
+            ("c2", "forkSessionId", "s2"),
+        ] {
+            let mut input = start_input("claude", "f1");
+
+            input["sessionId"] = json!(session);
+            input[key] = json!("agent-side-id");
+            state
+                .acp_prepare(&tainted_call("acp_start", input, call_id, json!([])))
+                .unwrap();
+
+            let waiting = ask_as(&state, session, call_id);
+
+            assert_eq!(
+                state
+                    .acp_permission_answer_remote(session, call_id, "y")
+                    .unwrap_err(),
+                LOCAL_ONLY
+            );
+            state.acp_permission_cancel_session(session);
+            waiting.join().unwrap();
+        }
+    }
+
+    #[test]
+    fn a_start_signed_as_resumed_names_the_session_it_loads_and_says_nothing_else() {
+        let (state, _dir, _) = state("resumed-shape");
+
+        for (key, value) in [
+            // No session to load, and a fork, which is never one Neore had open itself.
+            (None, json!(true)),
+            (Some("forkSessionId"), json!(true)),
+            (Some("nativeSessionId"), json!(false)),
+            (Some("nativeSessionId"), json!("true")),
+            (Some("nativeSessionId"), Value::Null),
+        ] {
+            let mut input = start_input("claude", "f1");
+
+            if let Some(key) = key {
+                input[key] = json!("agent-side-id");
+            }
+            input["resumed"] = value;
+
+            let prepared = state.acp_prepare(&call("acp_start", input)).unwrap();
+
+            assert!(prepared.command.is_none());
+            assert_eq!(
+                prepared.refusal.as_deref(),
+                Some("a resumed start names the session it loads")
+            );
         }
     }
 

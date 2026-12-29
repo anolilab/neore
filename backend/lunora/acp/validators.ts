@@ -760,6 +760,8 @@ export const vPendingPermission = v.object({
     requestId: v.string().max(128),
     /** True when the session was restored or forked from an agent session the computer knows nothing about: no "allow" is offered here, the computer allows it in its own window. */
     restored: v.optional(v.boolean()),
+    /** True when Neore resumed the chat's own session: an "allow" is offered here, by a client that says Neore does not know everything it read before. */
+    resumed: v.optional(v.boolean()),
     /** True when the session was handed untrusted content: no "allow" is offered here, the computer allows it in its own window. */
     tainted: v.optional(v.boolean()),
     target: v.optional(v.string().max(2000)),

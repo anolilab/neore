@@ -65,9 +65,11 @@ import { markHandoffFetched } from "./lib/handoff-work";
 import { reportedStopOf } from "./lib/host-stop";
 import { settleFailedMove } from "./lib/move-end";
 import { chatOfGoneSession, isSessionOver } from "./lib/session-over";
+import { taintOfHandedOver } from "./lib/session-taint";
 import { endSessionRow, sessionOfThread, touchSession } from "./lib/sessions";
 import { recordWorkCheckpoint } from "./lib/work-checkpoint";
 import { recordFirstSignedUse } from "../devices/lib/state";
+import { TAINT_VERSION } from "../devices/lib/taint-version";
 import { notifyQuietly } from "../notifications/notify";
 import { HOST_PERMISSION_ALERT_GRACE_MS, hostPermissionKey, markHostPermissionAlertsRead } from "./lib/permission-alert";
 import { verifyDeviceRequest } from "./lib/verify-device";
@@ -193,6 +195,11 @@ const openSession = async (ctx: MutationCtx, device: Doc<"devices">, hostSession
         if (reattachFailure !== undefined) {
             await markReattachFailed(ctx, existing.threadId, reattachFailure);
 
+            // A resumed session was opened without the taint of a handoff, since loading its own session hands nothing over. Now the conversation is handed over.
+            if (existing.resumed === true) {
+                await ctx.db.patch("acpSessions", existing._id, { taintedBy: taintOfHandedOver(existing) });
+            }
+
             // An agent that reported no id of its own leaves the asked-for one on the row, which would send a later switch
             // back to the same session that just failed to load.
             if (open.nativeSessionId === undefined) {
@@ -279,6 +286,8 @@ const openSession = async (ctx: MutationCtx, device: Doc<"devices">, hostSession
         hostSessionId,
         lastEventAt: now,
         status: "idle",
+        // Started on the computer and new: nothing it could have been given is unnamed.
+        taintVersion: TAINT_VERSION,
         threadId,
         updatedAt: now,
         userId: device.userId,

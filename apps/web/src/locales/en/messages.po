@@ -48064,6 +48064,10 @@ msgid "This session was given content from outside your own words. You can decli
 msgstr "This session was given content from outside your own words. You can decline this request here; to allow it, answer on your computer."
 
 #: src/features/chat/host/host-permission-card.tsx
+msgid "This session was resumed on your computer. Neore does not know everything it read before."
+msgstr "This session was resumed on your computer. Neore does not know everything it read before."
+
+#: src/features/chat/host/host-permission-card.tsx
 msgid "This session was resumed from an earlier one, so what it already knows is not known here. You can decline this request here; to allow it, answer on your computer."
 msgstr "This session was resumed from an earlier one, so what it already knows is not known here. You can decline this request here; to allow it, answer on your computer."
 

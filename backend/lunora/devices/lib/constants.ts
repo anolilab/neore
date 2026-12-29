@@ -240,6 +240,13 @@ export const MIN_STEER_PROTOCOL = 15;
  */
 export const MIN_STEER_EVENT_PROTOCOL = 16;
 
+/**
+ * The first protocol whose core reads a start's `resumed: true`: the chat goes on in the agent session Neore itself had open before it stopped, so its
+ * requests may be allowed from another device. An older core drops the key and refuses every remote allow of a session that loads a saved one, so the
+ * backend signs the key, and offers the allow, only at this protocol or above. `constants.test.ts` pins it at or below the Rust constant.
+ */
+export const MIN_RESUMED_ALLOW_PROTOCOL = 17;
+
 /** A sign-in attempt's row is ended by the reaper this long after it started: the desktop's own deadline (10 minutes) and a margin for the last wait. */
 export const AGENT_SIGN_IN_DEADLINE_MS = 11 * 60_000;
 

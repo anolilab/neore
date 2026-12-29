@@ -59,7 +59,7 @@ import { assertPaidModel, requireEnabledModel } from "../chat/lib/enabled-model"
 import { modeInheritedFrom } from "../chat/tool-permissions";
 import { loadEligibleThread } from "../devices/internal";
 import { isDeviceInScope, resolveThreadProject } from "../devices/lib/scope";
-import { isDeviceOnline } from "../devices/lib/state";
+import { isDeviceOnline, isResumedAllowCapable } from "../devices/lib/state";
 import { type DeviceTaintSource, mergeTaint } from "../devices/lib/taint";
 import { claimedAtOf, claimOnce, hasClaim } from "../lib/claim-once";
 import { checkRateLimit } from "../lib/rate-limiter";
@@ -256,6 +256,8 @@ interface NativePlan {
     /** The turns since the agent left, as a delta handoff; empty when no other agent ran in between. */
     catchUp: string;
     nativeSessionId: string;
+    /** The row of the session that is loaded again. */
+    savedId: Id<"acpSessions">;
 }
 
 /**
@@ -340,7 +342,7 @@ const nativePlanFor = async (
     // The agent's session just ended, with nobody else having run since: there is nothing it was away for.
     if (sameAgent(current.agent, to)) {
         return (await sawEverythingUpTo(ctx, { agent: to, lastSeen: leaf, sessions: earlier, threadId: thread._id }))
-            ? { catchUp: "", nativeSessionId: saved.nativeSessionId }
+            ? { catchUp: "", nativeSessionId: saved.nativeSessionId, savedId: saved._id }
             : undefined;
     }
 
@@ -360,7 +362,7 @@ const nativePlanFor = async (
     const missed = await collectHandoffSource(ctx, thread._id, leaf, { stopAtId: departure.part.startMessageId });
 
     if (missed.turns.length === 0) {
-        return { catchUp: "", nativeSessionId: saved.nativeSessionId };
+        return { catchUp: "", nativeSessionId: saved.nativeSessionId, savedId: saved._id };
     }
 
     // What the agent being left had done and had open: the one that comes back saw none of it.
@@ -370,6 +372,7 @@ const nativePlanFor = async (
         return {
             catchUp: composeTailHandoff(missed.turns, HOST_HANDOFF_MAX_BYTES, missed.omittedEarlier, "delta", workState),
             nativeSessionId: saved.nativeSessionId,
+            savedId: saved._id,
         };
     } catch (error) {
         if (error instanceof HandoffTooLargeError) {
@@ -674,6 +677,8 @@ export interface WriteArgs {
     move?: { branch: string; copied: number };
     native: NativePlan | undefined;
     now: number;
+    /** With `native`: Neore resumes its own session ({@link resumesOwnSession}). */
+    resumed?: boolean;
     /** Host to host only: the switch reopens a session the app's stop ended, for this reason, which the agent's first prompt begins with. */
     stoppedBy?: StoppedBy;
     taintedBy: DeviceTaintSource[];
@@ -707,6 +712,7 @@ const startOn = async (
         nativeSessionId?: string;
         now: number;
         offer: Offer;
+        resumed?: boolean;
         /** The thread the click was made on, which keys the session id; the session itself opens in `threadId`. */
         sourceThreadId: Id<"threads">;
         taintedBy: DeviceTaintSource[];
@@ -731,6 +737,7 @@ const startOn = async (
             hostSessionId,
             ...(args.nativeSessionId !== undefined && { nativeSessionId: args.nativeSessionId }),
             offer: args.offer,
+            ...(args.resumed === true && { resumed: true }),
             taintedBy: args.taintedBy,
             threadId: args.threadId,
             userId: args.userId,
@@ -768,6 +775,7 @@ export const writeSwitch = async (ctx: MutationCtx, args: WriteArgs): Promise<Sw
             ...(native && { nativeSessionId: native.nativeSessionId }),
             now,
             offer: target.offer,
+            ...(args.resumed === true && { resumed: true }),
             sourceThreadId: thread._id,
             taintedBy,
             threadId: thread._id,
@@ -931,12 +939,27 @@ export const switchForMove = async (
 };
 
 /**
+ * Whether a chat goes on in the very session Neore had open when the app stopped or its agent ended by itself (both close as `app_stopped`), so that another
+ * device may allow its requests. Not when that session was itself forked, imported or loaded by a switch of agent (`restored`: what it read before Neore held
+ * it is not known), or is from before the row kept what it was given (no `taintVersion`), not after an unanswered Stop, and not on a computer whose core
+ * would refuse the allow.
+ */
+const resumesOwnSession = ({ device, native, session, stoppedBy }: { device: Device; native: NativePlan; session: Session; stoppedBy: StoppedBy }): boolean =>
+    stoppedBy === "app_stopped" &&
+    native.savedId === session._id &&
+    session.restored !== true &&
+    session.importState === undefined &&
+    session.taintVersion !== undefined &&
+    isResumedAllowCapable(device);
+
+/**
  * The switch a chat that went on after its session was stopped (`acpSessions.stoppedBy`: the app stopped, or an unanswered Stop) ends in
  * (`lib/session-resume.ts`, which has made every check): the same agent, computer and folder, a new session that asks for the thread's worktree as every
  * later session does (`worktreeStartFor`), and a divider that hands the conversation over as any host to host switch does: the agent's saved session when
  * `nativePlanFor` allows it, else the whole conversation, which is stored beside a saved session too, for the load that fails (`markReattachFailed`). The taint
- * is the stopped session's, plus what a handoff carries, so a session that read outside content never comes back clean. The session id is keyed on the stopped
- * session, so none is resumed twice. Throws what a start throws (`startOn`). Answers whether the new session was asked to load the agent's saved one.
+ * is the stopped session's, so one that read outside content never comes back clean, plus what a handoff carries, except while the chat goes on in its own
+ * session ({@link resumesOwnSession}), which is handed nothing: a load that fails adds it (`ingest.ts`). The session id is keyed on the stopped session, so
+ * none is resumed twice. Throws what a start throws (`startOn`). Answers whether the new session was asked to load the agent's saved one.
  */
 export const switchForResume = async (
     ctx: MutationCtx,
@@ -947,6 +970,7 @@ export const switchForResume = async (
     const current = { agent: sessionRefOf(session), session };
     const to = hostRefOf(device._id as string, offer);
     const native = await nativePlanFor(ctx, { current, leaf, target, thread, to });
+    const resumed = native !== undefined && resumesOwnSession({ device, native, session, stoppedBy });
 
     await writeSwitch(ctx, {
         clientId: `resume:${session._id}`,
@@ -955,8 +979,9 @@ export const switchForResume = async (
         leaf,
         native,
         now,
+        resumed,
         stoppedBy,
-        taintedBy: await takeoverTaint(ctx, { current, fromHost: true, leaf, thread }),
+        taintedBy: resumed ? taintOfSession(session) : await takeoverTaint(ctx, { current, fromHost: true, leaf, thread }),
         target,
         thread,
         to,

@@ -5450,6 +5450,12 @@
           "optional": true,
           "unique": false
         },
+        "resumed": {
+          "kind": "boolean",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
         "startFailure": {
           "kind": "union",
           "nullable": false,

@@ -3546,6 +3546,8 @@ export class AgentSession {
         const request = {
             agentLabel: this.options.agentLabel,
             folder: this.options.folder,
+            // The backend's next signed call says so too; until then the core knows it only from here.
+            isHandedOver: this.reattach?.loaded === false,
             localOnly,
             params: described,
             // The id the backend and the phone know this request by, so a remote answer can find it here.

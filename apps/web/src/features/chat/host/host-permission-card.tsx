@@ -31,6 +31,8 @@ export interface PendingRequest {
     requestId: string;
     /** The session was restored or forked from an earlier agent session, which the computer cannot vouch for: no allow is offered here, only on the computer. */
     restored?: boolean;
+    /** Neore resumed this chat's own session: an allow is offered, and the card says that Neore does not know everything it read before. */
+    resumed?: boolean;
     /** The session was given content from outside the person's own words: no allow is offered here, only on the computer. */
     tainted?: boolean;
     target?: string;
@@ -46,6 +48,7 @@ const PermissionRequestCard: FC<{ busy: boolean; onAnswer: (answer: PermissionAn
     const { t } = useLingui();
     const planId = useId();
     const warningId = useId();
+    const resumedId = useId();
     const { noteIds, report } = useCutBoxes();
     const hasHidden = useMemo(() => request.hidesText ?? requestHidesText(request), [request]);
     const allow = request.options.find((option) => option.kind === "allow_once");
@@ -128,6 +131,11 @@ const PermissionRequestCard: FC<{ busy: boolean; onAnswer: (answer: PermissionAn
                         {t`This session was resumed from an earlier one, so what it already knows is not known here. You can decline this request here; to allow it, answer on your computer.`}
                     </p>
                 )}
+                {request.resumed === true && (
+                    <p className="mt-1 text-xs text-amber-800 dark:text-amber-300" id={resumedId} role="note">
+                        {t`This session was resumed on your computer. Neore does not know everything it read before.`}
+                    </p>
+                )}
                 {allowName !== undefined && <p className="text-muted-foreground mt-1 text-xs">{t`Allowing it means, in the agent's words: ${allowName}`}</p>}
                 {isBypassOnly && (
                     <p className="mt-1 text-xs text-amber-800 dark:text-amber-300" role="note">
@@ -138,7 +146,7 @@ const PermissionRequestCard: FC<{ busy: boolean; onAnswer: (answer: PermissionAn
                     {allow !== undefined && (
                         <RequestButton
                             answer="primary"
-                            aria-describedby={describedBy(hasHidden && warningId, ...noteIds)}
+                            aria-describedby={describedBy(hasHidden && warningId, request.resumed === true && resumedId, ...noteIds)}
                             disabled={busy}
                             onClick={() => onAnswer({ optionId: allow.optionId })}
                             size="sm"

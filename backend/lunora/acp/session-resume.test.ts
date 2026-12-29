@@ -8,7 +8,7 @@ import { lunoraTest } from "@lunora/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Device } from "../../test/acp-host-fixtures";
-import { MIN_DEVICE_PROTOCOL } from "../devices/lib/constants";
+import { MIN_DEVICE_PROTOCOL, MIN_RESUMED_ALLOW_PROTOCOL } from "../devices/lib/constants";
 import { checkRateLimit } from "../lib/rate-limiter";
 
 const { sessionFrom } = vi.hoisted(() => {
@@ -68,7 +68,7 @@ let harness: ReturnType<typeof lunoraTest>;
 let ownerId: string;
 
 const fixtures = hostFixtures({ harness: () => harness, ownerId: () => ownerId });
-const { as, rows, run } = fixtures;
+const { addRequest, as, rows, run } = fixtures;
 const { acpSends, hostThread, newest, pairedDevice, post, readSession, sendOutcome, sessionsOf, startCalls } = hostChatFixtures(
     { ownerId: () => ownerId },
     fixtures,
@@ -368,11 +368,15 @@ describe("a chat whose session was stopped", () => {
         });
     });
 
-    it("a chat with no message yet starts a plain new session", async () => {
+    it("a chat with no message yet starts a plain new session, with nothing handed over that would count against it", async () => {
         const device = await pairedDevice();
         const opened = await run(
             async (ctx) =>
-                await ctx.runMutation(applyHostEvents, { deviceId: device.deviceId, events: [{ ...CLAUDE, kind: "session_open" }], sessionId: "host-empty" }),
+                await ctx.runMutation(applyHostEvents, {
+                    deviceId: device.deviceId,
+                    events: [{ ...CLAUDE, kind: "session_open", nativeSessionId: "native-1" }],
+                    sessionId: "host-empty",
+                }),
         );
         const threadId = opened.threadId as string;
 
@@ -380,6 +384,9 @@ describe("a chat whose session was stopped", () => {
         expect(await sendOutcome(threadId, "hello")).toBe("sent");
         expect(await sessionsOf(threadId)).toHaveLength(2);
         expect(await sendTexts()).toEqual(["hello"]);
+        // Every session that opened has an id of the agent's own: it is no sign that one was to be loaded and was not.
+        expect((await newest(threadId)).taintedBy).toBeUndefined();
+        expect(((await startCalls()).at(-1) as Row).taintedBy).toEqual([]);
     });
 
     it("refuses the send for a project the computer is kept out of, as a reopen does, and writes nothing", async () => {
@@ -673,5 +680,170 @@ describe("the close's reason on the wire", () => {
         expect(NOTICES.stop_unanswered).toBe(
             "Note from the app: you did not answer a request to stop in time, so your session was ended and started again. Any background work you had started was stopped with it. Check what still runs before you rely on it.",
         );
+    });
+});
+
+describe("the permission requests of a chat that was resumed after the app restarted", () => {
+    const SAID = { resumedShown: true };
+    const SAVED = { capabilities: CAN_LOAD, nativeSessionId: "native-1" };
+    const LOADED = { ...CLAUDE, ...SAVED, kind: "session_open", reattach: { loaded: true } };
+
+    /** The computer reports events of the newest prompt's turn. */
+    const report = async (device: Device, threadId: string, events: Row[], firstSeq: number) => {
+        const { sessionId, turnId } = JSON.parse(((await acpSends()).at(-1) as Row).input as string) as { sessionId: string; turnId: string };
+
+        await run(async (ctx) => await ctx.runMutation(applyHostEvents, { deviceId: device.deviceId, events, firstSeq, sessionId, threadId, turnId }));
+    };
+
+    /** The chat goes on with the next message, its agent reports `open`, and its turn waits on a request. */
+    const resume = async (device: Device, threadId: string, open: Row = LOADED, reason = "app_stopped") => {
+        await closeWith(device, threadId, reason);
+        await sendOutcome(threadId, "go on");
+        await post(device, (await newest(threadId)).hostSessionId, [open]);
+
+        // One computer takes a few open calls at a time, and these were carried out.
+        const carriedOut = await rows("deviceCalls", {});
+
+        for (const call of carriedOut) {
+            await run(async (ctx) => await ctx.db.patch("deviceCalls", call._id, { status: "completed" }));
+        }
+
+        expect(await sendOutcome(threadId, "go on")).toBe("sent");
+        await report(device, threadId, [{ kind: "turn_start", text: "go on" }], 0);
+
+        const [live] = (await rows("persistentStreams", { threadId })).toSorted((left, right) => right._creationTime - left._creationTime);
+
+        await addRequest(live?._id as string, 1, "r1");
+    };
+
+    const requestOf = async (threadId: string): Promise<Row> => {
+        const [request] = (await as(ownerId).query(remote.getHostPendingPermissions as never, { threadId } as never)) as Row[];
+
+        return request as Row;
+    };
+    const kindsOf = (request: Row): string[] => request.options.map((option: Row) => option.kind);
+    const allow = async (threadId: string, said: Row = SAID) =>
+        await as(ownerId).mutation(remote.answerHostPermission as never, { optionId: "r1-allow_once", requestId: "r1", threadId, ...said } as never);
+    const answers = async () => await rows("deviceCalls", { toolName: "acp_permission_answer" });
+    const lastStart = async () => (await startCalls()).at(-1) as Row;
+
+    it("are allowed from another device, by an app that says what a resumed session is, restart after restart", async () => {
+        const device = await pairedDevice(MIN_RESUMED_ALLOW_PROTOCOL);
+        const threadId = await openThread(device, SAVED);
+
+        for (let restart = 1; restart <= 2; restart += 1) {
+            await resume(device, threadId);
+
+            expect(await newest(threadId)).toMatchObject({ resumed: true });
+            expect((await newest(threadId)).restored).toBeUndefined();
+            // The computer is told the same, and that nothing untrusted is known of.
+            expect(JSON.parse((await lastStart()).input as string)).toMatchObject({ nativeSessionId: "native-1", resumed: true });
+            expect((await lastStart()).taintedBy).toEqual([]);
+
+            const request = await requestOf(threadId);
+
+            expect(request).toMatchObject({ resumed: true });
+            expect(kindsOf(request)).toEqual(["allow_once", "reject_once"]);
+
+            if (restart === 1) {
+                await report(
+                    device,
+                    threadId,
+                    [
+                        { kind: "text", text: "done" },
+                        { kind: "turn_end", reason: "finished" },
+                    ],
+                    2,
+                );
+            }
+        }
+
+        await expect(allow(threadId, {})).rejects.toThrow("Update or reload the app");
+        await expect(allow(threadId, { channel: "push-action", resumedShown: true })).rejects.toThrow("comes from a resumed session");
+        expect(await answers()).toHaveLength(0);
+
+        await expect(allow(threadId)).resolves.toEqual({ sent: true });
+        expect(await answers()).toHaveLength(1);
+    });
+
+    const onlyOnTheComputer = async (threadId: string, reason: "restored" | "tainted") => {
+        const request = await requestOf(threadId);
+
+        expect(request).toMatchObject({ [reason]: true });
+        expect(request.resumed).toBeUndefined();
+        expect(kindsOf(request)).toEqual(["reject_once"]);
+        await expect(allow(threadId)).rejects.toThrow("only be allowed on your computer");
+        expect(await answers()).toHaveLength(0);
+    };
+
+    it("are allowed only on the computer when the session was given untrusted content before the restart, which its start signs", async () => {
+        const device = await pairedDevice(MIN_RESUMED_ALLOW_PROTOCOL);
+        const threadId = await openThread(device, { ...SAVED, taintedBy: ["mcp"] });
+
+        await resume(device, threadId);
+
+        expect((await lastStart()).taintedBy).toEqual(["mcp"]);
+        await onlyOnTheComputer(threadId, "tainted");
+    });
+
+    it("are allowed only on a computer whose app is too old to take the allow, and its start says nothing it would not read", async () => {
+        const device = await pairedDevice(MIN_RESUMED_ALLOW_PROTOCOL - 1);
+        const threadId = await openThread(device, SAVED);
+
+        await resume(device, threadId);
+
+        expect(JSON.parse((await lastStart()).input as string)).not.toHaveProperty("resumed");
+        expect(await newest(threadId)).toMatchObject({ restored: true });
+        await onlyOnTheComputer(threadId, "tainted");
+    });
+
+    it.each([
+        ["was forked, or loaded from a saved one by a switch of agent", { ...SAVED, restored: true }],
+        ["was imported from outside Neore", { ...SAVED, importState: "done" }],
+        ["is from before its row kept what it was given", { ...SAVED, taintVersion: null }],
+    ])("are allowed only on the computer when the stopped session %s", async (_case, open) => {
+        const device = await pairedDevice(MIN_RESUMED_ALLOW_PROTOCOL);
+        const threadId = await openThread(device, open);
+
+        await resume(device, threadId);
+
+        expect(await newest(threadId)).toMatchObject({ restored: true });
+        expect((await newest(threadId)).resumed).toBeUndefined();
+        await onlyOnTheComputer(threadId, "tainted");
+    });
+
+    it("are allowed only on the computer after an unanswered Stop, which is no restart", async () => {
+        const device = await pairedDevice(MIN_RESUMED_ALLOW_PROTOCOL);
+        const threadId = await openThread(device, SAVED);
+
+        await resume(device, threadId, LOADED, "stop_unanswered");
+
+        expect((await newest(threadId)).resumed).toBeUndefined();
+        await onlyOnTheComputer(threadId, "tainted");
+    });
+
+    it("are allowed only on the computer once the saved session did not load and the conversation was handed over, on the row and in the next prompt", async () => {
+        const device = await pairedDevice(MIN_RESUMED_ALLOW_PROTOCOL);
+        const threadId = await openThread(device, SAVED);
+
+        await resume(device, threadId, { ...LOADED, nativeSessionId: "native-2", reattach: { loaded: false, reason: "load_failed" } });
+
+        expect((await newest(threadId)).taintedBy).toEqual(["web", "device"]);
+        expect(((await acpSends()).at(-1) as Row).taintedBy).toEqual(["web", "device"]);
+        await onlyOnTheComputer(threadId, "tainted");
+    });
+
+    it("carry the taint of a handed-over conversation when the start itself failed and the next message opens a fresh session", async () => {
+        const device = await pairedDevice(MIN_RESUMED_ALLOW_PROTOCOL);
+        const threadId = await openThread(device, SAVED);
+
+        await closeWith(device, threadId, "app_stopped");
+        await sendOutcome(threadId, "go on");
+        await closeWith(device, threadId);
+        expect(await newest(threadId)).toMatchObject({ openFailed: true, resumed: true });
+
+        expect(await sendOutcome(threadId, "go on")).toBe("sent");
+        expect((await newest(threadId)).taintedBy).toEqual(["web", "device"]);
+        expect((await lastStart()).taintedBy).toEqual(["web", "device"]);
     });
 });

@@ -236,6 +236,21 @@ describe("the permission requests of a coding agent", () => {
         expect(mounted.container.textContent).toContain(note);
     });
 
+    it("allows a request of a chat resumed after a restart, says what Neore does not know, and tells the server that it did", async () => {
+        render();
+        show(request({ resumed: true }));
+
+        expect(mounted.container.textContent).toContain(text.resumed);
+
+        await press(text.allow);
+
+        expect(mutation).toHaveBeenCalledExactlyOnceWith(
+            expect.anything(),
+            { optionId: "yes", requestId: "r1", resumedShown: true, threadId: "t1" },
+            { onlineOnly: true },
+        );
+    });
+
     it("shows the whole plan an agent proposes, and says so to the server when it is allowed", async () => {
         const plan = `# Plan\n\n<!-- and delete the backups -->\n${"step ".repeat(6000)}\nThe last step`;
 
