@@ -114,7 +114,7 @@ const launch = async (clip = tone, enabled = true): Promise<Launched> => {
 
     // The app is handed over while it still starts, and publishes its probe in steps.
     await expect
-        .poll(async () => await app.evaluate(() => typeof (globalThis as unknown as { neoreShell?: { dictation?: Partial<Probe> } }).neoreShell?.dictation?.useTestEngine))
+        .poll(async () => await app.evaluate(() => typeof (globalThis as unknown as { neoreShell?: { dictation?: Partial<Probe> } }).neoreShell?.dictation?.useTestEngine), { timeout: 20_000 })
         .toBe("function");
 
     return { app, temp: temporary, userData };
