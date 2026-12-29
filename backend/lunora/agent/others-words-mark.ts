@@ -1,7 +1,8 @@
 /**
  * The others-words mark (`agent/others-words.ts`) for what a run reads with no row of its own in the chat: the run marks the chat before
- * its reply exists, by the kinds its system prompt records (`chat/lib/system-context-kinds.ts`, {@link contextMarksChat}), and a
- * knowledge search marks it when a hit comes from a collection another member shared (`knowledge/retrieve.ts`).
+ * its reply exists, by the kinds its system prompt records (`chat/lib/system-context-kinds.ts`, {@link contextMarksChat}), a
+ * knowledge search marks it when a hit comes from a collection another member shared (`knowledge/retrieve.ts`), and `search_memory` and
+ * `forget` mark it when they hand the model a memory a sign-in not the owner's own wrote (`memories.othersWroteAt`).
  */
 import { v } from "lunorash/server";
 
@@ -11,10 +12,18 @@ import { markLeadChain, markOthersWords } from "./others-words";
 
 /**
  * Kinds whose text another member of the person's organization wrote: a project another member owns (its context and rule files, which
- * only its owner edits), a project's team notes (its members write them), and skill text someone else wrote (`skills-by-others`). Plus
+ * only its owner edits), a project's team notes (its members write them), and skill text someone else wrote (`skills-by-others`); and
+ * a memory or learned procedure written from a sign-in not the owner's own (`memories-by-others`, `learned-procedures-by-others`). Plus
  * the kind of a resume that recorded none, which may have held any of them.
  */
-const OTHERS_TEXT_KINDS: ReadonlySet<string> = new Set(["project-shared", "skills-by-others", "team-notes", "unrecorded"]);
+const OTHERS_TEXT_KINDS: ReadonlySet<string> = new Set([
+    "learned-procedures-by-others",
+    "memories-by-others",
+    "project-shared",
+    "skills-by-others",
+    "team-notes",
+    "unrecorded",
+]);
 
 /** Whether a run's system prompt holds text the owner did not write: one of the kinds above, or text an admin wrote as them (`…-impersonated`). */
 export const contextMarksChat = (systemContext: ReadonlyArray<string>): boolean =>

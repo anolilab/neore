@@ -42,6 +42,10 @@ const { cleaned, impersonation, meanwhile, organizations, sessionFrom } = vi.hoi
     };
 });
 
+// The harness's identities carry no session row: only an admin acting as the person is a sign-in not their own here.
+vi.mock("../auth/lib/caller-session", async (importOriginal) => {
+    return { ...(await importOriginal<Record<string, unknown>>()), callerSessionNotOwn: async () => impersonation.by !== undefined };
+});
 vi.mock("../lib/crpc-auth-helpers", async (importOriginal) => {
     return {
         ...(await importOriginal<typeof import("../lib/crpc-auth-helpers")>()),

@@ -9,6 +9,7 @@ import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { getMemberByOrganizationAndUser } from "../auth/lib/better-auth-queries";
 import { requireOwnedThread } from "../agent/thread-read-access";
 import { MAX_ATTACHED_FILES } from "../agent/file-attach-claim";
+import { callerSessionNotOwn } from "../auth/lib/caller-session";
 import { assertOwnOrganizationId } from "../auth/lib/organization-helpers";
 import { authMutation, authQuery, internalMutation, internalQuery, rateLimit, refuseImpersonated } from "../lib/crpc";
 import { recordSharingEventAfterWrite } from "../sharing-history/record";
@@ -447,6 +448,11 @@ export const setProjectRuleFiles = authMutation
     // file's pattern count are bounded loosely here and held to their limits by `normalizeRuleFiles`, whose refusal names
     // the file and the limit (`RULE_FILE_REFUSALS`) where this one would be a generic invalid argument.
     .input({
+        /**
+         * The list holds files imported since the editor's last save (a repository, a computer, an upload): words the owner may not have
+         * written, so the project reads as another's from now on (`ruleFilesByOthersAt`). Only ever makes the save stricter.
+         */
+        imported: v.optional(v.boolean()),
         keepContext: v.optional(v.boolean()),
         projectId: v.id("projects"),
         revision: v.string().max(MAX_LENGTH.short),
@@ -479,7 +485,7 @@ export const setProjectRuleFiles = authMutation
             revision: v.string(),
         }),
     )
-    .mutation(async ({ args: { keepContext = false, projectId, revision, ruleFiles }, ctx: context }) => {
+    .mutation(async ({ args: { imported = false, keepContext = false, projectId, revision, ruleFiles }, ctx: context }) => {
         const { userId } = context.user;
         const project = await projectWithEditableSettings(context, projectId, userId, { primary: true });
 
@@ -488,6 +494,8 @@ export const setProjectRuleFiles = authMutation
         }
 
         return await commitRuleFiles(context, project, {
+            // Imported text, or a save from a sign-in not the owner's own (an admin's, an extension's), is not the owner's words.
+            byOthers: imported || (await callerSessionNotOwn(context)),
             keepContext,
             prepare: (current) => {
                 if (revision !== ruleFilesRevision(current)) {
@@ -643,6 +651,8 @@ export const createProject = authMutation
         const project = await context.runMutation(internal.agent.projects.createProject, {
             ...args,
             ...location,
+            // A `context` a sign-in not the owner's own writes (an admin's, an extension's) is not the owner's words.
+            ...(args.context !== undefined && args.context !== "" && (await callerSessionNotOwn(context)) && { ruleFilesByOthersAt: context.now }),
             userId,
         });
 
@@ -714,6 +724,8 @@ export const updateProject = authMutation
         assertOwnOrganizationId(context.user, patch.organizationId);
 
         const updatedProject = await context.runMutation(internal.agent.projects.updateProject, {
+            // A `context` a sign-in not the owner's own writes (an admin's, an extension's) is not the owner's words.
+            ...(patch.context !== undefined && (await callerSessionNotOwn(context)) && { contextByOthers: true }),
             patch: {
                 ...patch,
                 color: typeof patch.color === "string" ? patch.color : undefined,

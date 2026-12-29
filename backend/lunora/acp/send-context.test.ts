@@ -217,8 +217,9 @@ const newProject = async (fields: Row = {}): Promise<string> =>
 
 const fileUnder = async (threadId: string, fields: Row) => await run(async (ctx) => await ctx.db.patch("threads", threadId as never, fields as never));
 
+// From the owner's own sign-in: a save from one not their own marks the project as another's (`ruleFilesByOthersAt`).
 const saveRules = async (projectId: string, ruleFiles: Row[], revision: string, userId = ownerId): Promise<string> => {
-    const saved = (await as(userId).mutation(projectFunctions.setProjectRuleFiles as never, { projectId, revision, ruleFiles } as never)) as {
+    const saved = (await (await signedIn(userId)).mutation(projectFunctions.setProjectRuleFiles as never, { projectId, revision, ruleFiles } as never)) as {
         revision: string;
     };
 

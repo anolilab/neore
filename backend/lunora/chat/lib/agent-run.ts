@@ -503,6 +503,8 @@ type RetrievedMemory = {
     lastConfirmedAt?: number;
     memory: string;
     memoryId: string;
+    /** A sign-in not the owner's own wrote it (`memories.othersWroteAt`): a run that injects it marks its chat. */
+    othersWrote?: true;
     score: number;
     validUntil?: string;
 };
@@ -803,6 +805,8 @@ export const longestContextCharacters = (context: {
 /** A learned procedure the run lists: the id and title the tool matches, and the line the prompt shows. */
 interface ListedProcedureRow {
     _id: string;
+    /** Edited from a sign-in not the owner's own (`learnedSkills.editedByImpersonator`). */
+    editedByImpersonator?: true;
     title: string;
     whenToUse: string;
 }
@@ -1042,7 +1046,8 @@ export const loadRunContext = async (
     // The team notes take their places from memory's: with none, memory keeps all of its own.
     const memoryPlaces = MAX_AUTO_INJECT - Math.min(TEAM_RESERVED, teamNotes.count);
     // Built here, as the prompt is put together, so its "today" is this run's.
-    const memoryContext = memoryBlock(retrieved?.memories.slice(0, memoryPlaces) ?? [], prefs.timezone, Date.now());
+    const injectedMemories = retrieved?.memories.slice(0, memoryPlaces) ?? [];
+    const memoryContext = memoryBlock(injectedMemories, prefs.timezone, Date.now());
     const proceduresBlock = procedures
         ? buildLearnedProceduresContext(
               procedures.rows.map((row) => {
@@ -1113,7 +1118,10 @@ export const loadRunContext = async (
             bot,
             knowledge: Boolean(knowledgeContext?.context),
             learnedProcedures: Boolean(proceduresBlock),
+            learnedProceduresByOthers: procedures?.rows.some((row) => row.editedByImpersonator === true) === true,
             memories: Boolean(memoryContext),
+            // Only the injected ones: a memory cut for the team notes never reaches the prompt.
+            memoriesByOthers: injectedMemories.some((memory) => memory.othersWrote === true),
             personalization: personalization !== undefined || Boolean(prefs.location) || Boolean(prefs.language),
             personalizationByImpersonator: prefs.personalizationByImpersonator,
             project: Boolean(project),

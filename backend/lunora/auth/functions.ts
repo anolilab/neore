@@ -42,6 +42,7 @@ import { normalizeSearchDomainBlocklist } from "../chat/tools/search-domains";
 import { addsBackupTwice, backupFilterRejection, eligibleBackupModel, MAX_BACKUP_MODELS, storedBackupModels } from "../chat/lib/backup-model";
 import { allowsPaidModel, byokPaysFor, paidModelRefusal } from "../chat/lib/paid-model";
 import { normalizeModelNicknames } from "./lib/model-nicknames";
+import { callerSessionNotOwn } from "./lib/caller-session";
 import { changesPersonalization, PERSONALIZATION_FIELDS } from "./lib/personalization";
 import { applyPersonTimeZone } from "./lib/person-time-zone";
 import { isValidShortcut } from "./lib/shortcut";
@@ -227,7 +228,7 @@ const assertBackupModelsAllowed = async (context: MutationContext, userId: strin
 /** Stands for the person's background model when their settings could not be read: set, so nothing is sent to a cloud model on a guess. */
 const UNREAD_BACKGROUND_MODEL = "unread";
 
-const settingsUpsert = async (tableName: SettingsTable, { args: inputArguments, ctx: context }: { args: Record<string, unknown>; ctx: MutationContext }) => {
+const settingsUpsert = async (tableName: SettingsTable, { args: inputArguments, ctx: context }: { args: Record<string, unknown>; ctx: AuthMutationCtx }) => {
     const user = await getSessionUser(context);
     const userId = user?.userId;
 
@@ -347,8 +348,9 @@ const settingsUpsert = async (tableName: SettingsTable, { args: inputArguments, 
         await forgetGoneServers(context, userId, toStore.mcpServers as { url: string }[]);
     }
 
-    // Words an admin acting as the user put into their system prompt mark the row for good (`auth/lib/personalization.ts`).
-    if (tableName === "userSettings" && user?.impersonatedBy && changesPersonalization(settings as Record<string, unknown> | null, toStore)) {
+    // Words put into the user's system prompt from a sign-in not their own (an admin acting as them, a browser extension's grant) mark the
+    // row for good (`auth/lib/personalization.ts`).
+    if (tableName === "userSettings" && changesPersonalization(settings as Record<string, unknown> | null, toStore) && (await callerSessionNotOwn(context))) {
         toStore.personalizationByImpersonator = true;
     }
 
@@ -1160,7 +1162,7 @@ export const setSubAgentRole = authMutation
 /**
  * The user's review of personalization an admin wrote while acting as them: "Keep as mine" drops
  * `personalizationByImpersonator`, so it counts as their own words again (`auth/lib/personalization.ts`). An own edit
- * never clears the mark; only this does, and never from an impersonated session.
+ * never clears the mark; only this does, and only from the user's own sign-in (`callerSessionNotOwn`).
  */
 export const keepPersonalization = authMutation
     .use(rateLimit("settings/update"))
@@ -1177,8 +1179,9 @@ export const keepPersonalization = authMutation
     })
     .output(v.null())
     .mutation(async ({ args: { seen }, ctx }) => {
-        if (ctx.user.impersonatedBy) {
-            throw new LunoraError("FORBIDDEN", "Personalization cannot be kept as the user's while impersonating");
+        // Only the user's own sign-in: an admin acting as them or a browser extension's grant would clear a mark they may have set.
+        if (await callerSessionNotOwn(ctx)) {
+            throw new LunoraError("FORBIDDEN", "Personalization cannot be kept as the user's while impersonating or from a browser extension");
         }
 
         const settings = await ctx.db
@@ -1267,6 +1270,9 @@ export const initializeUserSettings = authMutation
             .unique();
 
         const updates: { location?: string; personalizationByImpersonator?: true; timezone?: string } = {};
+        // The location reaches the system prompt: one sent from a sign-in not the user's own (an admin acting as them, a browser
+        // extension's grant) marks it (`auth/lib/personalization.ts`). Read only when a location may be written.
+        const locationByOthers = Boolean(location) && !existingSettings?.location && (await callerSessionNotOwn(context));
 
         if (existingSettings) {
             // If settings exist, update timezone and location if not set
@@ -1277,8 +1283,7 @@ export const initializeUserSettings = authMutation
             if (location && !existingSettings.location) {
                 updates.location = location;
 
-                // The location reaches the system prompt: an admin acting as the user marks it (`auth/lib/personalization.ts`).
-                if (context.user.impersonatedBy) {
+                if (locationByOthers) {
                     updates.personalizationByImpersonator = true;
                 }
             }
@@ -1292,7 +1297,7 @@ export const initializeUserSettings = authMutation
                 timezone,
                 userId,
                 ...(location && { location }),
-                ...(location && context.user.impersonatedBy && { personalizationByImpersonator: true as const }),
+                ...(locationByOthers && { personalizationByImpersonator: true as const }),
             });
         }
 

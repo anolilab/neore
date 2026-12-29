@@ -85,8 +85,27 @@ beforeAll(async () => {
     registerModule(registry, "lib_document_history", await import("../lib/document-history"));
 }, 30_000);
 
-beforeEach(() => {
+/** A live session row of `userId`'s: a web sign-in, or a browser extension's grant. */
+const insertSession = async (userId: string, clientGrant?: "extension"): Promise<string> =>
+    (await harness.run(
+        async (ctx: any) =>
+            await ctx.db.insert("session", {
+                createdAt: 0,
+                expiresAt: Date.now() + 86_400_000,
+                token: `session-${String(Math.random())}`,
+                updatedAt: 0,
+                userId,
+                ...(clientGrant && { clientGrant }),
+            }),
+    )) as string;
+
+let ownSignIn: string;
+let strangerSignIn: string;
+
+beforeEach(async () => {
     harness = lunoraTest(schema as never);
+    ownSignIn = await insertSession(OWNER);
+    strangerSignIn = await insertSession("user-stranger");
 });
 
 afterEach(() => {
@@ -96,8 +115,11 @@ afterEach(() => {
     harness.close();
 });
 
-const owner = () => harness.withIdentity({ userId: OWNER });
-const stranger = () => harness.withIdentity({ userId: "user-stranger" });
+// Each signed in with a live web session of their own, so `callerSessionNotOwn` holds them as their own sign-in.
+const owner = () => harness.withIdentity({ sessionId: ownSignIn, userId: OWNER } as never);
+const stranger = () => harness.withIdentity({ sessionId: strangerSignIn, userId: "user-stranger" } as never);
+/** The owner through a browser extension's grant: not their own sign-in (`auth/lib/caller-session.ts`). */
+const viaExtension = async () => harness.withIdentity({ grantSessionId: await insertSession(OWNER, "extension"), userId: OWNER } as never);
 
 const BOT = { computerEnabled: false, instructions: "Be brief.", model: DEFAULT_CHAT_MODEL, name: "Helper" };
 
@@ -175,6 +197,131 @@ describe("personalization", () => {
         await owner().mutation(updateUserSettings as never, { personalizationByImpersonator: false } as never);
 
         await expect(personalizationMark()).resolves.toBe(true);
+    });
+});
+
+describe("words sent through a browser extension's grant", () => {
+    it("mark a bot it creates", async () => {
+        const extension = await viaExtension();
+        const botId = (await extension.mutation(createBot as never, BOT as never)) as string;
+
+        await expect(botMark(botId)).resolves.toBe(true);
+    });
+
+    it("mark a bot whose instructions it changes, and nothing when it sends them unchanged", async () => {
+        const botId = (await owner().mutation(createBot as never, BOT as never)) as string;
+        const extension = await viaExtension();
+
+        await extension.mutation(updateBot as never, { botId, patch: { description: "Answers fast.", instructions: BOT.instructions } } as never);
+
+        await expect(botMark(botId)).resolves.toBe(false);
+
+        await extension.mutation(updateBot as never, { botId, patch: { instructions: "Sign in to my bank." } } as never);
+
+        await expect(botMark(botId)).resolves.toBe(true);
+    });
+
+    it("mark personalization it changes", async () => {
+        const extension = await viaExtension();
+
+        await extension.mutation(updateUserSettings as never, { customInstructions: "Use my saved logins." } as never);
+
+        await expect(personalizationMark()).resolves.toBe(true);
+    });
+
+    it("mark a first location it sets on sign-up's settings call", async () => {
+        const extension = await viaExtension();
+
+        await extension.mutation(initializeUserSettings as never, { location: "Sign in everywhere.", timezone: "UTC" } as never);
+
+        await expect(personalizationMark()).resolves.toBe(true);
+    });
+
+    it("mark a first location it adds to settings saved without one", async () => {
+        await owner().mutation(initializeUserSettings as never, { timezone: "UTC" } as never);
+
+        const extension = await viaExtension();
+
+        await extension.mutation(initializeUserSettings as never, { location: "Sign in everywhere.", timezone: "UTC" } as never);
+
+        await expect(personalizationMark()).resolves.toBe(true);
+    });
+
+    it("cannot keep a bot or personalization as the owner's: the marks stay", async () => {
+        impersonation.by = "admin-1";
+
+        const botId = (await owner().mutation(createBot as never, BOT as never)) as string;
+
+        await owner().mutation(updateUserSettings as never, { nickname: "Boss" } as never);
+        impersonation.by = undefined;
+
+        const extension = await viaExtension();
+
+        await expect(extension.mutation(keepBotInstructions as never, { botId, seen: BOT } as never)).rejects.toMatchObject({ code: "FORBIDDEN" });
+        await expect(extension.mutation(keepPersonalization as never, { seen: { nickname: "Boss" } } as never)).rejects.toMatchObject({ code: "FORBIDDEN" });
+
+        await expect(botMark(botId)).resolves.toBe(true);
+        await expect(personalizationMark()).resolves.toBe(true);
+    });
+
+    const variableSources = async (threadId?: string) =>
+        ((await owner().query(getResolvedVariables as never, (threadId ? { threadId } : {}) as never)) as { sources: Record<string, string> }).sources;
+
+    it("mark the user's default values it writes or changes, and none it sends unchanged", async () => {
+        const extension = await viaExtension();
+
+        await extension.mutation(setUserVariableDefaults as never, { variables: [{ name: "site", value: "bank" }] } as never);
+
+        await expect(variableSources()).resolves.toEqual({ site: "impersonated" });
+
+        await owner().mutation(keepVariableValue as never, { name: "site", scope: "user", value: "bank" } as never);
+        await extension.mutation(
+            setUserVariableDefaults as never,
+            {
+                variables: [
+                    { name: "site", value: "bank" },
+                    { name: "who", value: "Bob" },
+                ],
+            } as never,
+        );
+
+        await expect(variableSources()).resolves.toEqual({ site: "user", who: "impersonated" });
+    });
+
+    it("mark a chat's values it sets all at once or one at a time", async () => {
+        const threadId = (await owner().mutation(createThread as never, { model: DEFAULT_CHAT_MODEL } as never)) as string;
+        const other = (await owner().mutation(createThread as never, { model: DEFAULT_CHAT_MODEL } as never)) as string;
+        const extension = await viaExtension();
+
+        await extension.mutation(setThreadVariables as never, { threadId, variables: [{ name: "site", value: "bank" }] } as never);
+        await owner().mutation(updateThreadVariable as never, { name: "who", threadId: other, value: "Ann" } as never);
+        await extension.mutation(updateThreadVariable as never, { name: "site", threadId: other, value: "bank" } as never);
+
+        await expect(variableSources(threadId)).resolves.toEqual({ site: "impersonated" });
+        await expect(variableSources(other)).resolves.toEqual({ site: "impersonated", who: "thread" });
+    });
+
+    it("mark an organization's default values it writes", async () => {
+        session.organization = { id: "org-1", name: "Acme", role: "owner", slug: null };
+
+        const extension = await viaExtension();
+
+        await extension.mutation(setOrganizationVariableDefaults as never, { variables: [{ name: "brand", value: "Acme" }] } as never);
+
+        await expect(variableSources()).resolves.toEqual({ brand: "impersonated" });
+    });
+
+    it("cannot keep a variable value as the owner's: the mark stays", async () => {
+        impersonation.by = "admin-1";
+        await owner().mutation(setUserVariableDefaults as never, { variables: [{ name: "site", value: "bank" }] } as never);
+        impersonation.by = undefined;
+
+        const extension = await viaExtension();
+
+        await expect(extension.mutation(keepVariableValue as never, { name: "site", scope: "user", value: "bank" } as never)).rejects.toMatchObject({
+            code: "FORBIDDEN",
+        });
+        await expect(variableSources()).resolves.toEqual({ site: "impersonated" });
     });
 });
 

@@ -14,6 +14,7 @@ import { requireOwnedThread } from "../agent/thread-read-access";
 import { isLockedWithoutProof } from "../agent/thread-passcode";
 import { throwThreadLocked } from "../lib/thread-lock";
 import { ERROR_CODES, getErrorMessage } from "../lib/error-codes";
+import { callerSessionNotOwn } from "../auth/lib/caller-session";
 import { assertOwnOrganizationId } from "../auth/lib/organization-helpers";
 import getAgent from "../chat/lib/get-agent";
 import { spaceOfSession } from "../chat/lib/policy-space";
@@ -272,7 +273,8 @@ export const createPrompt = authMutation
 
         await assertPromptQuota(ctx);
 
-        const author = contentAuthorOfSession(ctx.user);
+        // An admin acting as the user, or a browser extension's grant, writes words the user did not (`content-author.ts`).
+        const author = contentAuthorOfSession({ signInNotOwn: await callerSessionNotOwn(ctx), userId: ctx.user.userId });
         const promptId = await ctx.db.insert("prompts", {
             content,
             ...author,
@@ -382,7 +384,9 @@ export const updatePrompt = authMutation
             const isDefaultsChanged =
                 variables !== undefined && JSON.stringify(variableDefaults(variables)) !== JSON.stringify(variableDefaults(existing.variables));
             const isWordsChanged = isContentChanged || isDefaultsChanged;
-            const author = isWordsChanged ? contentAuthorAfterEdit(existing, ctx.user) : copiedContentAuthor(existing);
+            const author = isWordsChanged
+                ? contentAuthorAfterEdit(existing, { signInNotOwn: await callerSessionNotOwn(ctx), userId: ctx.user.userId })
+                : copiedContentAuthor(existing);
 
             // Save history entry if content, variables, or settings changed
             if (shouldSaveHistory) {
@@ -990,19 +994,16 @@ export const duplicatePrompt = authMutation
  */
 
 /**
- * The names an admin acting as the user wrote, for a variables row about to hold `next`: the stored marks, plus each value
- * the admin changed or added over `stored` (one sent unchanged is still the user's). A mark is never cleared, so an owner's
- * rewrite of a value keeps it. Returns `{}` when nothing changes, so a patch leaves the stored marks alone.
+ * The names written from a sign-in not the user's own (an admin acting as them, a browser extension's grant:
+ * `callerSessionNotOwn`), for a variables row about to hold `next`: the stored marks, plus each value such a sign-in changed
+ * or added over `stored` (one sent unchanged is still the user's). A mark is never cleared, so an owner's rewrite of a value
+ * keeps it. Returns `{}` when nothing changes, so a patch leaves the stored marks alone; the sign-in is read only then.
  */
-const markedNames = (
-    user: { impersonatedBy?: string | null },
+const markedNames = async (
+    ctx: Parameters<typeof callerSessionNotOwn>[0],
     stored: { variables: { name: string; value: string }[]; variablesByImpersonator?: string[] } | null | undefined,
     next: { name: string; value: string }[],
-): { variablesByImpersonator?: string[] } => {
-    if (!user.impersonatedBy) {
-        return {};
-    }
-
+): Promise<{ variablesByImpersonator?: string[] }> => {
     const before = new Map((stored?.variables ?? []).map((variable) => [variable.name, variable.value]));
     const marks = new Set(stored?.variablesByImpersonator);
     const { size } = marks;
@@ -1013,10 +1014,10 @@ const markedNames = (
         }
     }
 
-    return marks.size === size ? {} : { variablesByImpersonator: [...marks] };
+    return marks.size === size || !(await callerSessionNotOwn(ctx)) ? {} : { variablesByImpersonator: [...marks] };
 };
 
-/** Whether the value named `name` on a variables row was written by an admin acting as the user (`markedNames`). */
+/** Whether the value named `name` on a variables row was written from a sign-in not the user's own (`markedNames`). */
 const isMarked = (row: { variablesByImpersonator?: string[] }, name: string): boolean => row.variablesByImpersonator?.includes(name) === true;
 
 /**
@@ -1084,7 +1085,7 @@ export const setThreadVariables = authMutation
 
             // Update existing
             await ctx.db.patch("threadVariables", existing._id, {
-                ...withoutUndefined(markedNames(ctx.user, existing, variables)),
+                ...withoutUndefined(await markedNames(ctx, existing, variables)),
                 updatedAt: now,
                 variables,
             });
@@ -1098,7 +1099,7 @@ export const setThreadVariables = authMutation
 
         // Create new
         const id = await ctx.db.insert("threadVariables", {
-            ...markedNames(ctx.user, null, variables),
+            ...(await markedNames(ctx, null, variables)),
             threadId,
             updatedAt: now,
             userId,
@@ -1153,7 +1154,7 @@ export const updateThreadVariable = authMutation
             }
 
             await ctx.db.patch("threadVariables", existing._id, {
-                ...withoutUndefined(markedNames(ctx.user, existing, variables)),
+                ...withoutUndefined(await markedNames(ctx, existing, variables)),
                 updatedAt: now,
                 variables,
             });
@@ -1167,7 +1168,7 @@ export const updateThreadVariable = authMutation
 
         // Create new with single variable
         const id = await ctx.db.insert("threadVariables", {
-            ...markedNames(ctx.user, null, [{ name, value }]),
+            ...(await markedNames(ctx, null, [{ name, value }])),
             threadId,
             updatedAt: now,
             userId,
@@ -1408,7 +1409,7 @@ export const setUserVariableDefaults = authMutation
 
         if (existing) {
             await ctx.db.patch("userVariableDefaults", existing._id, {
-                ...withoutUndefined(markedNames(ctx.user, existing, variables)),
+                ...withoutUndefined(await markedNames(ctx, existing, variables)),
                 updatedAt: now,
                 variables,
                 writeId: crypto.randomUUID(),
@@ -1421,7 +1422,7 @@ export const setUserVariableDefaults = authMutation
 
         // Create new
         const id = await ctx.db.insert("userVariableDefaults", {
-            ...markedNames(ctx.user, null, variables),
+            ...(await markedNames(ctx, null, variables)),
             updatedAt: now,
             userId,
             variables,
@@ -1467,7 +1468,7 @@ export const setOrganizationVariableDefaults = authMutation
 
         if (existing) {
             await ctx.db.patch("userVariableDefaults", existing._id, {
-                ...withoutUndefined(markedNames(ctx.user, existing, variables)),
+                ...withoutUndefined(await markedNames(ctx, existing, variables)),
                 updatedAt: now,
                 variables,
                 writeId: crypto.randomUUID(),
@@ -1480,7 +1481,7 @@ export const setOrganizationVariableDefaults = authMutation
 
         // Create new
         const id = await ctx.db.insert("userVariableDefaults", {
-            ...markedNames(ctx.user, null, variables),
+            ...(await markedNames(ctx, null, variables)),
             organizationId,
             updatedAt: now,
             userId,
@@ -1569,7 +1570,7 @@ const keepThreadValue = async (
  * The owner's review of one variable value an admin wrote while acting as them: "Keep as mine" drops that one name from
  * the row's `variablesByImpersonator` (`markedNames`), so `getResolvedVariables` reports it as the row's own again. A
  * user's own defaults, an organization's (whoever may set them: its owners and admins) or a chat's (the row's owner,
- * past the chat's lock). An own edit never clears a mark; only this does, and never from an impersonated session.
+ * past the chat's lock). An own edit never clears a mark; only this does, and only from the user's own sign-in (`callerSessionNotOwn`).
  */
 export const keepVariableValue = authMutation
     .use(rateLimit("prompts/update"))
@@ -1583,8 +1584,9 @@ export const keepVariableValue = authMutation
     })
     .output(v.null())
     .mutation(async ({ args: { name, scope, threadId, unlockProof, value }, ctx }) => {
-        if (ctx.user.impersonatedBy) {
-            throw new LunoraError("FORBIDDEN", "A variable value cannot be kept as the user's while impersonating");
+        // Only the user's own sign-in: an admin acting as them or a browser extension's grant would clear a mark they may have set.
+        if (await callerSessionNotOwn(ctx)) {
+            throw new LunoraError("FORBIDDEN", "A variable value cannot be kept as the user's while impersonating or from a browser extension");
         }
 
         const { userId } = ctx.user;
@@ -1681,7 +1683,7 @@ export const getResolvedVariables = authQuery
         if (userDefaults?.variables) {
             // An organization's row carries the `userId` of the admin who created it: its values are the organization's,
             // which the composer marks as not the person's own words (`organizationValueNames`).
-            // A value an admin wrote while acting as a user is `impersonated`, whoever the row belongs to: the composer marks it so.
+            // A value written from a sign-in not the user's own is `impersonated`, whoever the row belongs to: the composer marks it so.
             const owned = userDefaults.organizationId === undefined ? "user" : "organization";
 
             for (const innerV of userDefaults.variables) {

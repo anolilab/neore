@@ -10,7 +10,11 @@ export type SystemContextPieces = {
     knowledge: boolean;
     /** The owner's learned procedures the run listed: text the assistant wrote from earlier chats. */
     learnedProcedures: boolean;
+    /** One of them was edited from a sign-in not the owner's own (`learnedSkills.editedByImpersonator`): an admin's or an extension's. */
+    learnedProceduresByOthers?: boolean;
     memories: boolean;
+    /** One injected memory holds words not the owner's own (`memories.othersWroteAt`). */
+    memoriesByOthers?: boolean;
     personalization: boolean;
     personalizationByImpersonator: boolean;
     project: boolean;
@@ -35,7 +39,7 @@ export const systemContextKinds = (pieces: SystemContextPieces): string[] => {
     }
 
     if (pieces.memories) {
-        kinds.push("memories");
+        kinds.push(pieces.memoriesByOthers === true ? "memories-by-others" : "memories");
     }
 
     if (pieces.knowledge) {
@@ -44,7 +48,7 @@ export const systemContextKinds = (pieces: SystemContextPieces): string[] => {
 
     // Never on the saved-login allowlist: the notes were written by the assistant from chats that may have read outside text.
     if (pieces.learnedProcedures) {
-        kinds.push("learned-procedures");
+        kinds.push(pieces.learnedProceduresByOthers === true ? "learned-procedures-by-others" : "learned-procedures");
     }
 
     // Its own kind: the project's context and rule files can be edited only by its owner, who may be another member of the organization.

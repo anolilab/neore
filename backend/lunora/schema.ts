@@ -767,7 +767,7 @@ export const schema = defineSchema({
         // A new chat with the bot starts in this project when its owner can still read it (`chat/functions.ts#createThread`).
         homeProjectId: v.optional(v.id("projects")),
         instructions: v.string(),
-        // Set when an admin acting as the owner wrote the name or instructions (both reach the system prompt), and kept:
+        // Set when a sign-in not the owner's own (an admin acting as them, an extension's grant) wrote the name or instructions (both reach the system prompt), and kept:
         // they are not the owner's words, so a run as this bot gets no saved login (`vault/site-login-turn.ts`).
         instructionsByImpersonator: v.optional(v.literal(true)),
         model: v.string(),
@@ -2386,7 +2386,7 @@ export const schema = defineSchema({
         // One scope: a bot's, a project's, or neither (the user's own). Never both (`saveLearnedSkill`).
         botId: v.optional(v.id("bots")),
         createdAt: v.number(),
-        // An admin acting as the owner changed it: it is not the owner's edit, so it does not lock the procedure.
+        // A sign-in not the owner's own (an admin acting as them, an extension's grant) changed it: not the owner's edit, so it does not lock the procedure.
         editedByImpersonator: v.optional(v.literal(true)),
         // When the run that made it, or the last one that read it, used it: the cap evicts the least recently used.
         lastUsedAt: v.number(),
@@ -2539,6 +2539,9 @@ export const schema = defineSchema({
         // Unset = the person's own memory, usable in every chat. Set = used only in a run in that organization, by a current
         // member: it is never injected, searched, merged, revised or compressed outside it.
         organizationId: v.optional(v.string()),
+        // When a sign-in not the owner's own (an admin acting as them, a browser extension's grant) first wrote its text, or that of a row
+        // compressed, promoted or merged into it. A run that reads it marks its chat (`agent/others-words-mark.ts`). Never cleared.
+        othersWroteAt: v.optional(v.number()),
         // Pinned by the user: nightly reflection never decays, retires or merges it away.
         pinned: v.optional(v.boolean()),
         // Set = the memory of one project, read only in chats that run in it. Never set beside `botId`
@@ -2691,6 +2694,9 @@ export const schema = defineSchema({
         invalid: v.number(),
         // The batch that runs next; only that batch may be claimed.
         nextBatch: v.number(),
+        // The file came from a sign-in not the owner's own (an admin acting as them, a browser extension's grant): every batch's rows are
+        // marked (`memories.othersWroteAt`).
+        othersWrote: v.optional(v.literal(true)),
         status: v.union(v.literal("preparing"), v.literal("queued"), v.literal("running"), v.literal("done"), v.literal("failed")),
         tooLong: v.number(),
         // Entries read from the file: kept, duplicate, too long and invalid.
@@ -3898,8 +3904,8 @@ export const schema = defineSchema({
         // Who wrote the words (`content`, variable defaults), from the session, never from input
         // (`prompts/content-author.ts`): an org member can edit a teammate's prompt and an impersonating admin writes
         // under the user's id, so `userId` does not say whose words it holds. `contentBy` is the last writer;
-        // `contentByOthers` and `contentByImpersonator` are set once anyone else, or anyone impersonated, wrote part of
-        // them, and only a restore clears them. Unset on rows from before them.
+        // `contentByOthers` and `contentByImpersonator` are set once anyone else, or any sign-in not the writer's own (an
+        // impersonating admin, an extension's grant), wrote part of them, and only a restore clears them. Unset on rows from before them.
         contentBy: v.optional(v.string()),
         contentByImpersonator: v.optional(v.boolean()),
         contentByOthers: v.optional(v.boolean()),
@@ -6567,7 +6573,7 @@ export const schema = defineSchema({
         newChatsTemporary: v.optional(v.boolean()),
         nickname: v.optional(v.string()),
         onboardingCompleted: v.optional(v.boolean()),
-        // Set when an admin acting as the user wrote a personalization field that reaches the system prompt
+        // Set when a sign-in not the user's own (an admin acting as them, an extension's grant) wrote a personalization field that reaches the system prompt
         // (`auth/lib/personalization.ts`), and kept: a run with it gets no saved login. Server-written only.
         personalizationByImpersonator: v.optional(v.literal(true)),
         profession: v.optional(v.string()),

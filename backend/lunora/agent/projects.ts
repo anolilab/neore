@@ -208,7 +208,8 @@ export const listPinnedProjects = query
     .query(async ({ args, ctx }) => await listPinnedProjectsHandler(ctx, args));
 
 export const createProject = internalMutation
-    .input(vProjectCreateFields)
+    // `ruleFilesByOthersAt`: the `context` it starts with came from a sign-in not the owner's own (`projects.functions.createProject`).
+    .input({ ...vProjectCreateFields, ruleFilesByOthersAt: v.optional(v.number()) })
     .output(v.from(vProjectDocument))
     .mutation(async ({ args, ctx }) => {
         const insertedId = await ctx.db.insert("projects", {
@@ -253,6 +254,8 @@ export type ProjectFieldsSupportingPatch = (typeof projectFieldsSupportingPatch)
 
 export const updateProject = internalMutation
     .input({
+        /** The patch's `context` came from a sign-in not the owner's own: the project reads as another's from now on (`ruleFilesByOthersAt`). */
+        contextByOthers: v.optional(v.boolean()),
         patch: v.object({ ...vProjectPatchFields }),
         projectId: v.id("projects"),
         /**
@@ -273,7 +276,13 @@ export const updateProject = internalMutation
 
         // Absent keys stay as they are; an empty colour or icon is the client's
         // way of saying "remove it", which `patchRow` does for an `undefined`.
-        const changes: Record<string, unknown> = { ...withoutUndefined(args.patch), updatedAt: ctx.now };
+        const changes: Record<string, unknown> = {
+            ...withoutUndefined(args.patch),
+            updatedAt: ctx.now,
+            ...(args.contextByOthers === true &&
+                args.patch.context !== undefined &&
+                project.ruleFilesByOthersAt === undefined && { ruleFilesByOthersAt: ctx.now }),
+        };
 
         for (const key of ["color", "icon"] as const) {
             if (args.patch[key] === "") {

@@ -355,6 +355,56 @@ describe("importing rule files", () => {
         });
     });
 
+    it("tells the backend a save holds imported files, only until a save carried them", async () => {
+        const user = userEvent.setup();
+
+        // The backend keeps what is saved, so the read after each save answers with it.
+        backend.save.mockImplementation(async ({ ruleFiles }: { ruleFiles: unknown[] }) => {
+            backend.listed = { ...backend.listed, files: ruleFiles, revision: `r${String(backend.save.mock.calls.length + 1)}` };
+
+            return { files: ruleFiles, revision: backend.listed.revision };
+        });
+        renderEditor();
+
+        const instructions = async () => within(await screen.findByRole("listitem", { name: "SQL" })).getByRole("textbox", { name: "Instructions" });
+
+        await user.type(await instructions(), " Always.");
+        await user.click(screen.getByRole("button", { name: "Save rule files" }));
+        await screen.findByText("Rule files saved.");
+
+        await user.upload(screen.getByTestId("rule-file-import"), pickedFile("AGENTS.md", "# Agents\n\nRun the tests."));
+        await screen.findByRole("listitem", { name: "AGENTS.md" });
+        await user.click(screen.getByRole("button", { name: "Save rule files" }));
+        await waitFor(() => {
+            expect(backend.save).toHaveBeenCalledTimes(2);
+        });
+
+        await user.type(await instructions(), " Quote names.");
+        await user.click(screen.getByRole("button", { name: "Save rule files" }));
+        await waitFor(() => {
+            expect(backend.save).toHaveBeenCalledTimes(3);
+        });
+
+        expect(backend.save.mock.calls.map((call) => (call[0] as { imported?: boolean }).imported)).toEqual([undefined, true, undefined]);
+    });
+
+    it("sends no import mark once Discard dropped the imported drafts", async () => {
+        const user = userEvent.setup();
+
+        renderEditor();
+        await screen.findByRole("listitem", { name: "SQL" });
+        await user.upload(screen.getByTestId("rule-file-import"), pickedFile("AGENTS.md", "# Agents"));
+        await screen.findByRole("listitem", { name: "AGENTS.md" });
+        await user.click(screen.getByRole("button", { name: "Discard changes" }));
+        await user.type(within(await screen.findByRole("listitem", { name: "SQL" })).getByRole("textbox", { name: "Instructions" }), " Always.");
+        await user.click(screen.getByRole("button", { name: "Save rule files" }));
+        await waitFor(() => {
+            expect(backend.save).toHaveBeenCalledTimes(1);
+        });
+
+        expect(backend.save.mock.calls[0]?.[0].imported).toBeUndefined();
+    });
+
     it("imports a rule folder's Markdown files by their front matter, and leaves the rest out", async () => {
         const user = userEvent.setup();
 

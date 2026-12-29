@@ -86,6 +86,8 @@ export const prepareImportJob = internalMutation
         batchCount: v.number(),
         duplicates: v.number(),
         invalid: v.number(),
+        /** The file came from a sign-in not the owner's own: every batch's rows are marked (`memories.othersWroteAt`). */
+        othersWrote: v.optional(v.boolean()),
         tooLong: v.number(),
         total: v.number(),
         userId: v.string(),
@@ -126,6 +128,7 @@ export const prepareImportJob = internalMutation
             imported: 0,
             invalid: args.invalid,
             nextBatch: 0,
+            ...(args.othersWrote === true && { othersWrote: true as const }),
             status: "preparing",
             tooLong: args.tooLong,
             total: args.total,
@@ -200,7 +203,7 @@ export const beginImportJob = internalMutation
  */
 export const claimImportBatch = internalMutation
     .input({ index: v.number(), jobId: v.id("memoryImportJobs") })
-    .output(v.union(v.null(), v.object({ entries: v.sensitive(v.array(vEntry)), userId: v.string() })))
+    .output(v.union(v.null(), v.object({ entries: v.sensitive(v.array(vEntry)), othersWrote: v.boolean(), userId: v.string() })))
     .mutation(async ({ args, ctx }) => {
         const job = await ctx.db.get("memoryImportJobs", args.jobId);
 
@@ -249,7 +252,7 @@ export const claimImportBatch = internalMutation
             job.userId,
         );
 
-        return { entries: batch.entries, userId: job.userId };
+        return { entries: batch.entries, othersWrote: job.othersWrote === true, userId: job.userId };
     });
 
 /**
@@ -364,7 +367,14 @@ export const runMemoryImportBatch = internalAction
             const saved =
                 facts.length === 0
                     ? { added: 0, alreadyKnown: 0, updated: 0 }
-                    : await importFacts(ctx, { app: "other", facts, importId: args.jobId, refuseDuringDeletion: true, userId: claim.userId });
+                    : await importFacts(ctx, {
+                          app: "other",
+                          facts,
+                          importId: args.jobId,
+                          othersWrote: claim.othersWrote,
+                          refuseDuringDeletion: true,
+                          userId: claim.userId,
+                      });
 
             next = await ctx.runMutation(internal.memory.import_job.completeImportBatch, {
                 duplicates: saved.alreadyKnown,

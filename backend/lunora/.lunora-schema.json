@@ -16599,6 +16599,12 @@
           "optional": true,
           "unique": false
         },
+        "othersWroteAt": {
+          "kind": "number",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
         "pinned": {
           "kind": "boolean",
           "nullable": false,
@@ -17340,6 +17346,13 @@
           "nullable": false,
           "optional": false,
           "unique": false
+        },
+        "othersWrote": {
+          "kind": "literal",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "literal": "true"
         },
         "status": {
           "kind": "union",

@@ -141,6 +141,21 @@ describe(loadRunContext, () => {
         expect(result.retrievedMemories).toStrictEqual([{ memoryId: "m1", score: 0.9 }]);
     });
 
+    it("records the memories kind of a block that holds a memory a sign-in not the owner's own wrote, and only then", async () => {
+        const kinds = async (cached: unknown[]): Promise<string[]> => {
+            const { ctx } = makeCtx(Promise.resolve({ memoryEnabled: true }), Promise.resolve(null), NOTES, cached);
+
+            const { systemContext } = await loadRunContext(ctx, args);
+
+            return systemContext;
+        };
+        const tea = { category: "preference", confidence: 1, lastConfirmedAt: 0, memory: "Likes tea", memoryId: "m1", score: 0.9 };
+
+        expect(await kinds([tea, { ...tea, memory: "Likes coffee", memoryId: "m2", othersWrote: true }])).toContain("memories-by-others");
+        expect(await kinds([tea])).toStrictEqual(expect.arrayContaining(["memories"]));
+        expect(await kinds([tea])).not.toContain("memories-by-others");
+    });
+
     it.each([
         ["shared", "not_private"],
         ["failed", new Error("shard unavailable")],
@@ -385,6 +400,17 @@ describe("learned procedures", () => {
         expect((listed(made)[0] as unknown[])[1]).toStrictEqual({ scopes: result.procedureScopes, userId: "u1" });
         expect(result.untrustedContext).toBe(true);
         expect(result.systemContext).toContain("learned-procedures");
+        expect(result.systemContext).not.toContain("learned-procedures-by-others");
+    });
+
+    it("names the list by others' words when one listed procedure was edited from a sign-in not the owner's own", async () => {
+        const marked = [...rows, { _id: "p2", editedByImpersonator: true, title: "Pay", whenToUse: "when paying" }];
+        const made = makeCtx(on, Promise.resolve(null), NOTES, undefined, null, marked);
+
+        const result = await loadRunContext(made.ctx, { ...listing, promptText: undefined });
+
+        expect(result.systemContext).toContain("learned-procedures-by-others");
+        expect(result.systemContext).not.toContain("learned-procedures");
     });
 
     it("lists none, and reads none, when the run does not ask", async () => {

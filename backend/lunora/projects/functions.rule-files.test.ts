@@ -21,6 +21,7 @@ import schema from "../schema";
 import { runProjectFor } from "../tasks/internal";
 import { getWorkflow } from "../workflow/functions";
 import {
+    createProject,
     getProject,
     getProjectContextForRun,
     listPinnedProjects,
@@ -55,6 +56,14 @@ const STRANGER = "user-stranger";
 const ORG = "org-1";
 
 const registry = vi.hoisted(() => new Map<string, unknown>());
+// Whether the request's sign-in is not the owner's own (an admin's, an extension's): the harness's identities carry no session row.
+const notOwn = vi.hoisted(() => {
+    return { value: false };
+});
+
+vi.mock("../auth/lib/caller-session", async (importOriginal) => {
+    return { ...(await importOriginal<Record<string, unknown>>()), callerSessionNotOwn: async () => notOwn.value };
+});
 
 vi.mock("../_generated/api", async (importOriginal) => registeredApi(await importOriginal(), registry));
 vi.mock("../_generated/internal", async (importOriginal) => registeredApi(await importOriginal(), registry));
@@ -119,6 +128,7 @@ beforeAll(async () => {
 
 beforeEach(() => {
     harness = lunoraTest(schema as never);
+    notOwn.value = false;
 });
 
 afterEach(() => {
@@ -345,6 +355,51 @@ describe("changing a project's rule files", () => {
     };
     const row = async (projectId: string) =>
         (await harness.run(async (ctx: any) => await ctx.db.projects.findFirst({ where: { _id: projectId } }))) as Record<string, unknown>;
+    const byOthersAt = async (projectId: string) => {
+        const read = await row(projectId);
+
+        return read.ruleFilesByOthersAt;
+    };
+
+    it("marks the project as another's when a save holds imported files or comes from a sign-in not the owner's own", async () => {
+        const typed = await insert("projects", { createdAt: 0, title: "typed", userId: OWNER });
+        const imported = await insert("projects", { createdAt: 0, title: "imported", userId: OWNER });
+        const byExtension = await insert("projects", { createdAt: 0, title: "extension", userId: OWNER });
+
+        await save(OWNER, typed, [sqlRules]);
+        await save(OWNER, imported, [sqlRules], undefined, { imported: true });
+        notOwn.value = true;
+        await save(OWNER, byExtension, [sqlRules]);
+
+        expect(await byOthersAt(typed)).toBeUndefined();
+        expect(await byOthersAt(imported)).toBeTypeOf("number");
+        expect(await byOthersAt(byExtension)).toBeTypeOf("number");
+    });
+
+    it("marks a project whose context a sign-in not the owner's own writes, on update and on create", async () => {
+        const owned = await insert("projects", { createdAt: 0, title: "owned", userId: OWNER });
+        const update = async (patch: Record<string, unknown>) => await as(OWNER).mutation(updateProject as never, { patch, projectId: owned } as never);
+        const create = async (fields: Record<string, unknown>) => (await as(OWNER).mutation(createProject as never, fields as never)) as string;
+
+        await update({ context: "Mine." });
+        const ownCreated = await create({ context: "Mine.", title: "own" });
+
+        expect(await byOthersAt(owned)).toBeUndefined();
+        expect(await byOthersAt(ownCreated)).toBeUndefined();
+
+        notOwn.value = true;
+        await update({ title: "renamed" });
+
+        expect(await byOthersAt(owned)).toBeUndefined();
+
+        await update({ context: "Not mine." });
+        const created = await create({ context: "Not mine.", title: "theirs" });
+        const untitled = await create({ title: "no context" });
+
+        expect(await byOthersAt(owned)).toBeTypeOf("number");
+        expect(await byOthersAt(created)).toBeTypeOf("number");
+        expect(await byOthersAt(untitled)).toBeUndefined();
+    });
 
     it("saves an auto file, whose run lists it and carries its text from the one read, and only its own project's", async () => {
         const projectId = await insert("projects", { createdAt: 0, title: "p", userId: OWNER });

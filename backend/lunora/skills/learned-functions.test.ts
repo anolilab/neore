@@ -42,10 +42,27 @@ beforeAll(async () => {
 /** The clock every test runs at: a write's own time is this, so a stamp is checked exactly. */
 const NOW = Date.parse("2026-11-29T12:00:00Z");
 
-beforeEach(() => {
+/** A live session row of `userId`'s: a web sign-in, or a browser extension's grant. */
+const insertSession = async (userId: string, clientGrant?: "extension"): Promise<string> =>
+    (await harness.run(
+        async (ctx: any) =>
+            await ctx.db.insert("session", {
+                createdAt: 0,
+                expiresAt: Date.now() + 86_400_000,
+                token: `session-${String(Math.random())}`,
+                updatedAt: 0,
+                userId,
+                ...(clientGrant && { clientGrant }),
+            }),
+    )) as string;
+
+let ownSignIn: string;
+
+beforeEach(async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(NOW);
     harness = lunoraTest(schema as never);
+    ownSignIn = await insertSession(OWNER);
 });
 
 afterEach(() => {
@@ -54,7 +71,10 @@ afterEach(() => {
     vi.useRealTimers();
 });
 
-const as = (userId: string) => harness.withIdentity({ userId });
+// The owner signed in with a live web session of their own, so `callerSessionNotOwn` holds the sign-in as theirs.
+const as = (userId: typeof OWNER) => harness.withIdentity({ sessionId: ownSignIn, userId } as never);
+/** The owner through a browser extension's grant: not their own sign-in (`auth/lib/caller-session.ts`). */
+const viaExtension = async () => harness.withIdentity({ grantSessionId: await insertSession(OWNER, "extension"), userId: OWNER } as never);
 const run = async <T>(work: (ctx: any) => Promise<T>): Promise<T> => (await harness.run(work)) as T;
 
 /** A stored procedure of `userId`'s, written past the save so a test sets every field it needs. */
@@ -231,6 +251,39 @@ describe("the owner's learned procedures", () => {
 
         state.by = "admin-1";
         await expect(as(OWNER).mutation(deleteLearnedSkill as never, { id: locked } as never)).rejects.toThrow("while impersonating");
+        expect(await rowOf(locked)).not.toBeNull();
+    });
+
+    it("mark, but do not lock, an edit sent through a browser extension's grant", async () => {
+        const id = await procedure();
+
+        const extension = await viaExtension();
+
+        await extension.mutation(updateLearnedSkill as never, { id, steps: "Deploy", title: "Deploy", whenToUse: "When deploying" } as never);
+
+        const edited = await rowOf(id);
+
+        expect(edited).toMatchObject({ editedByImpersonator: true, title: "Deploy" });
+        expect(edited.lockedAt).toBeUndefined();
+    });
+
+    it("refuse a browser extension's edit of a procedure the owner locked", async () => {
+        const locked = await procedure({ lockedAt: 1 });
+
+        const extension = await viaExtension();
+
+        await expect(extension.mutation(updateLearnedSkill as never, { id: locked, steps: "x", title: "x", whenToUse: "x" } as never)).rejects.toMatchObject({
+            code: "FORBIDDEN",
+        });
+        expect(await rowOf(locked)).toMatchObject({ lockedAt: 1, title: "Release" });
+    });
+
+    it("refuse a browser extension's delete of a procedure the owner locked", async () => {
+        const locked = await procedure({ lockedAt: 1 });
+
+        const extension = await viaExtension();
+
+        await expect(extension.mutation(deleteLearnedSkill as never, { id: locked } as never)).rejects.toMatchObject({ code: "FORBIDDEN" });
         expect(await rowOf(locked)).not.toBeNull();
     });
 
