@@ -444,16 +444,19 @@ describe("the job", () => {
         expect(stopped.watchWakeLeaseUntil).toBe(0);
     });
 
-    it("leaves a checks occurrence recorded while the turn ran pending, and counts the delivered one", async () => {
+    it.each([
+        ["on a newer head", { checksHeadSha: "sha-2", headSha: "sha-2" }],
+        ["on the same head, after a re-run", { checksRepeats: 1 }],
+    ])("leaves a checks occurrence recorded while the turn ran pending, %s, and counts the delivered one", async (_case, recorded) => {
         const { linkId } = await seed();
 
         await start(linkId);
 
-        // While the turn runs, the poller records a second failing head (a new occurrence of the same kind).
+        // While the turn runs, the poller records another failure (a new occurrence of the same kind).
         await harness.run(async (ctx: any) => {
             const row = await ctx.db.get("pullRequestThreads", linkId);
 
-            await ctx.db.patch("pullRequestThreads", linkId, { watch: { ...row.watch, checksHeadSha: "sha-2", headSha: "sha-2" } });
+            await ctx.db.patch("pullRequestThreads", linkId, { watch: { ...row.watch, ...recorded } });
         });
         await runJob(enqueued[0]!);
 

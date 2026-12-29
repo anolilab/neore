@@ -98,6 +98,7 @@ const vReason = v.union(
     v.literal("rebase"),
     v.literal("review"),
     v.literal("settled"),
+    v.literal("unchecked"),
 );
 const vMarkers = v.object({
     approval: v.optional(v.string()),
@@ -110,6 +111,7 @@ const vMarkers = v.object({
     rebase: v.optional(v.string()),
     review: v.optional(v.string()),
     settled: v.optional(v.string()),
+    unchecked: v.optional(v.string()),
 });
 
 const vBegin = v.union(
@@ -153,7 +155,8 @@ const markersOf = (watch: Partial<Watch>): Markers => {
     const markers: Record<WatchWakeReason, string | undefined> = {
         approval: watch.approvals,
         base: watch.baseHeadSha,
-        checks: watch.checksHeadSha,
+        // The same head failing again after a re-run is another occurrence.
+        checks: watch.checksRepeats === undefined ? watch.checksHeadSha : `${watch.checksHeadSha ?? ""}#${String(watch.checksRepeats)}`,
         conflict: watch.conflictHeadSha,
         merged: watch.merged === true ? "merged" : undefined,
         note: watch.noteAt === undefined ? undefined : String(watch.noteAt),
@@ -161,6 +164,7 @@ const markersOf = (watch: Partial<Watch>): Markers => {
         rebase: watch.rebaseHeadSha,
         review: watch.reviewId,
         settled: watch.settledHeadSha,
+        unchecked: watch.uncheckedHeadSha,
     };
 
     return Object.fromEntries(Object.entries(markers).filter(([, marker]) => marker !== undefined));

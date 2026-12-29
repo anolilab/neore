@@ -23,6 +23,7 @@
     "add-project-runner-thread-at",
     "add-project-runner-thread-id",
     "add-pull-request-watch-notes",
+    "add-pull-request-watch-repeats",
     "add-purchase-look-browser",
     "add-run-args-impersonated",
     "add-run-args-system-context",
@@ -33138,6 +33139,12 @@
               "optional": true,
               "unique": false
             },
+            "checksRepeats": {
+              "kind": "number",
+              "nullable": false,
+              "optional": true,
+              "unique": false
+            },
             "conflictHeadSha": {
               "kind": "string",
               "nullable": false,
@@ -33149,6 +33156,18 @@
               "nullable": false,
               "optional": true,
               "unique": false
+            },
+            "failedChecks": {
+              "kind": "array",
+              "nullable": false,
+              "optional": true,
+              "unique": false,
+              "of": {
+                "kind": "string",
+                "nullable": false,
+                "optional": false,
+                "unique": false
+              }
             },
             "headSha": {
               "kind": "string",
@@ -33164,6 +33183,12 @@
             },
             "merged": {
               "kind": "boolean",
+              "nullable": false,
+              "optional": true,
+              "unique": false
+            },
+            "noChecksSince": {
+              "kind": "number",
               "nullable": false,
               "optional": true,
               "unique": false
@@ -33206,6 +33231,12 @@
             },
             "stoppedAt": {
               "kind": "number",
+              "nullable": false,
+              "optional": true,
+              "unique": false
+            },
+            "uncheckedHeadSha": {
+              "kind": "string",
               "nullable": false,
               "optional": true,
               "unique": false
@@ -33316,6 +33347,13 @@
                 "optional": false,
                 "unique": false,
                 "literal": "\"settled\""
+              },
+              {
+                "kind": "literal",
+                "nullable": false,
+                "optional": false,
+                "unique": false,
+                "literal": "\"unchecked\""
               }
             ]
           }
@@ -33485,6 +33523,12 @@
                   "nullable": false,
                   "optional": true,
                   "unique": false
+                },
+                "unchecked": {
+                  "kind": "string",
+                  "nullable": false,
+                  "optional": true,
+                  "unique": false
                 }
               }
             },
@@ -33574,6 +33618,13 @@
                     "optional": false,
                     "unique": false,
                     "literal": "\"settled\""
+                  },
+                  {
+                    "kind": "literal",
+                    "nullable": false,
+                    "optional": false,
+                    "unique": false,
+                    "literal": "\"unchecked\""
                   }
                 ]
               }

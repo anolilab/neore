@@ -329,6 +329,7 @@ const vWatchWakeReason = v.union(
     v.literal("rebase"),
     v.literal("review"),
     v.literal("settled"),
+    v.literal("unchecked"),
 );
 
 /**
@@ -376,11 +377,14 @@ export const collectPullRequestThreadsForExport = internalQuery
                             baseKey: v.optional(v.string()),
                             baselined: v.optional(v.boolean()),
                             checksHeadSha: v.optional(v.string()),
+                            checksRepeats: v.optional(v.number()),
                             conflictHeadSha: v.optional(v.string()),
                             extended: v.optional(v.boolean()),
+                            failedChecks: v.optional(v.array(v.string())),
                             headSha: v.optional(v.string()),
                             lastWakeAt: v.optional(v.number()),
                             merged: v.optional(v.boolean()),
+                            noChecksSince: v.optional(v.number()),
                             noteAt: v.optional(v.number()),
                             passedHeadSha: v.optional(v.string()),
                             rebaseHeadSha: v.optional(v.string()),
@@ -388,6 +392,7 @@ export const collectPullRequestThreadsForExport = internalQuery
                             settledHeadSha: v.optional(v.string()),
                             startedAt: v.number(),
                             stoppedAt: v.optional(v.number()),
+                            uncheckedHeadSha: v.optional(v.string()),
                             wakes: v.optional(v.number()),
                         }),
                     ),

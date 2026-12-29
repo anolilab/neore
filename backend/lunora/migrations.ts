@@ -916,3 +916,15 @@ export const addSessionLimitContinue = defineMigration({
     // `undefined` leaves every row untouched (`MigrationTransform`).
     up: () => undefined,
 });
+
+/**
+ * A pull request watch gained a wake reason (no check has started) and the optional keys that tell a check that failed again after a re-run, and a
+ * head without checks (`source-control/pr-watch-logic.ts`). Only unions widened and optional keys were added, so every stored row still fits. A
+ * no-op, so `lunora prepare` records the wider shape in the baseline.
+ */
+export const addPullRequestWatchRepeats = defineMigration({
+    id: "add-pull-request-watch-repeats",
+    table: "pullRequestThreads",
+    // `undefined` leaves every row untouched (`MigrationTransform`).
+    up: () => undefined,
+});

@@ -23405,6 +23405,10 @@ msgstr "Er arbeitet bereits in einem eigenen Worktree."
 msgid "It can send or pay, so it cannot be set to Auto."
 msgstr "Kann etwas senden oder bezahlen und kann daher nicht auf „Automatisch“ gesetzt werden."
 
+#: src/features/notifications/lib/notification-labels.ts
+msgid "It conflicts with its base branch."
+msgstr "Es steht im Konflikt mit dem Basis-Branch."
+
 #: src/features/skills/components/computer-skills-dialog.tsx
 msgid "It did not fit beside the others. Import it again on its own."
 msgstr "Er passte nicht neben die anderen. Importiere ihn noch einmal allein."
@@ -23498,8 +23502,8 @@ msgid "It may use this tool until the end of the day. Then it asks again."
 msgstr "Der Agent darf dieses Tool bis zum Ende des Tages nutzen. Danach fragt er wieder."
 
 #: src/features/notifications/lib/notification-labels.ts
-msgid "It now conflicts with its base branch."
-msgstr "Es steht jetzt im Konflikt mit dem Basis-Branch."
+#~ msgid "It now conflicts with its base branch."
+#~ msgstr "Es steht jetzt im Konflikt mit dem Basis-Branch."
 
 #: src/features/chat/thread/agent-switch-divider.tsx
 msgid "It opened a different session than its own, so the conversation was handed over"
@@ -29068,6 +29072,10 @@ msgstr "Noch keine Chats"
 #: src/features/home/components/home-page.tsx
 msgid "No chats yet. Start one above."
 msgstr "Noch keine Chats. Starte oben einen."
+
+#: src/features/notifications/lib/notification-labels.ts
+msgid "No check has started on its latest commit, so there may be none to wait for."
+msgstr "Beim neuesten Commit ist keine Prüfung gestartet, also gibt es vielleicht keine, auf die man warten kann."
 
 #: src/features/develop/components/checks-tab.tsx
 #: src/features/develop/components/readiness-card.tsx
@@ -48060,12 +48068,12 @@ msgid "This session was given content from outside your own words. You can decli
 msgstr "Dieser Sitzung wurden Inhalte von außerhalb deiner eigenen Worte übergeben. Du kannst diese Anfrage hier ablehnen; um sie zu erlauben, antworte auf deinem Computer."
 
 #: src/features/chat/host/host-permission-card.tsx
-msgid "This session was resumed on your computer. Neore does not know everything it read before."
-msgstr "Diese Sitzung wurde auf deinem Computer fortgesetzt. Neore weiß nicht alles, was sie vorher gelesen hat."
-
-#: src/features/chat/host/host-permission-card.tsx
 msgid "This session was resumed from an earlier one, so what it already knows is not known here. You can decline this request here; to allow it, answer on your computer."
 msgstr "Diese Sitzung wurde aus einer früheren fortgesetzt, daher ist hier nicht bekannt, was sie schon weiß. Du kannst diese Anfrage hier ablehnen; um sie zu erlauben, antworte auf deinem Computer."
+
+#: src/features/chat/host/host-permission-card.tsx
+msgid "This session was resumed on your computer. Neore does not know everything it read before."
+msgstr "Diese Sitzung wurde auf deinem Computer fortgesetzt. Neore weiß nicht alles, was sie vorher gelesen hat."
 
 #: ../../packages/ui/src/components/spreadsheet/xlsx-renderer.tsx
 msgid "This sheet appears to be empty."
