@@ -2043,8 +2043,7 @@ const COMMAND_IN_TERMINAL = "A command is running in a terminal.";
 
 /** `undefined` when nothing could be lost, so the quit is not delayed at all. A shell at its prompt is only found out by asking the system. */
 const runningWork = (): Promise<string[]> | string[] | undefined => {
-    const dictation = state.dictation?.runningWork();
-    const work = [...state.runningWork?.() ?? [], ...dictation === undefined ? [] : [dictation]];
+    const work = [state.runningWork?.() ?? [], state.dictation?.runningWork() ?? []].flat();
     const terminal = state.terminals?.runningCommand();
 
     if (terminal === undefined) {

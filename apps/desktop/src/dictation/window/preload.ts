@@ -1,6 +1,6 @@
 /**
- * Preload of the dictation window only (the site's preload never sees it). It carries audio and a few
- * signals out to the main process, and what to show back: no network, no file access, no text of a dictation. Sandboxed: its only import is `electron`
+ * Preload of the dictation window only (the site's preload never sees it). It carries audio and a few signals out to the main
+ * process, and what to show back: no network, no file access, no text of a dictation. Sandboxed: its only import is `electron`
  * (`scripts/build.mjs` checks that).
  */
 import { contextBridge, ipcRenderer } from "electron";
