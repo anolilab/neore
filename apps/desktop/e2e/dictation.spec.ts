@@ -394,8 +394,8 @@ const shortcutState = (app: ElectronApplication): Promise<ReturnType<Probe["shor
 const HAS_REAL_KEYS = process.platform !== "darwin";
 
 /**
- * Windows: `keybd_event`, with the virtual key codes of Ctrl, Shift and the letter; 2 is "key up". The first tap is an unhurried one: on a slow
- * runner a quick one is over before the window has the focus and can see it.
+ * Windows: `keybd_event`, with the virtual key codes of Ctrl, Shift and the letter; 2 is "key up". The first tap is an unhurried one, so that the
+ * window has the focus in time to see it end. PowerShell runs without a window of its own, which would take that focus.
  */
 const WINDOWS_TAPS = `
 Add-Type -Namespace Test -Name Keys -MemberDefinition '[DllImport("user32.dll")] public static extern void keybd_event(byte key, byte scan, uint flags, System.UIntPtr extra);'
@@ -409,6 +409,26 @@ foreach ($held in 250, 60) {
 const LINUX_LETTER = DICTATION_LETTER.toLowerCase();
 const LINUX_TAP = ["keydown", "ctrl", "keydown", "shift", "keydown", LINUX_LETTER, "sleep", "0.06", "keyup", LINUX_LETTER, "keyup", "shift", "keyup", "ctrl", "sleep", "0.2"];
 
+/** Notes what each window that opens from now on sees of the focus and the keys: why a pair of taps was not taken cannot be seen from outside. */
+const watchWindows = (app: ElectronApplication): Promise<void> =>
+    app.evaluate(({ app: electronApp }) => {
+        const seen: string[] = [];
+        const note = (what: string): void => {
+            seen.push(what);
+        };
+
+        Object.assign(globalThis, { seenByWindows: seen });
+        electronApp.on("browser-window-created", (_event, window) => {
+            note("opened");
+            window.on("focus", () => note("focus"));
+            window.on("blur", () => note("blur"));
+            window.on("closed", () => note("closed"));
+            window.webContents.on("before-input-event", (_inputEvent, { key, type }) => note(`${type} ${key}`));
+        });
+    });
+
+const seenByWindows = (app: ElectronApplication): Promise<string> => app.evaluate(() => (globalThis as unknown as { seenByWindows: string[] }).seenByWindows.join(", "));
+
 /** Presses the shortcut twice, letting go of all of its keys each time. */
 const tapTwice = async (app: ElectronApplication): Promise<void> => {
     if (process.platform === "linux") {
@@ -416,7 +436,7 @@ const tapTwice = async (app: ElectronApplication): Promise<void> => {
         execFileSync("xdotool", [...LINUX_TAP, ...LINUX_TAP]);
     } else if (process.platform === "win32") {
         // eslint-disable-next-line sonarjs/no-os-command-from-path -- a test, on the machine's own tools
-        execFileSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", WINDOWS_TAPS]);
+        execFileSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", WINDOWS_TAPS], { windowsHide: true });
     } else {
         await call(app, "begin");
         await call(app, "begin");
@@ -450,10 +470,12 @@ test(`two quick ${HAS_REAL_KEYS ? "taps on the keyboard" : "presses"} lock the r
             }
         };
 
+        await watchWindows(app);
+
         // As a person would, again when the first pair was not taken: the keys of a first tap can be up before the window sees them.
         await expect(async () => {
             await tapTwice(app);
-            await expect.poll(isLocked, { timeout: 3000 }).toBe(true);
+            await expect.poll(async () => await isLocked() ? "locked" : await seenByWindows(app), { timeout: 3000 }).toBe("locked");
         }).toPass({ timeout: 40_000 });
 
         const page = await findPage(app, (url) => DICTATION_PAGE.test(url));
