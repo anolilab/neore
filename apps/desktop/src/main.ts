@@ -1938,6 +1938,7 @@ const start = (): void => {
         account: async () => await signedInSession(session.defaultSession.cookies, origin),
         canTakeDraft: () => state.mainWindow !== undefined && !state.mainWindow.isDestroyed() && isDraftTarget(origin, state.mainWindow.webContents.getURL()),
         handOffDraft,
+        isMainFocused: () => state.mainWindow?.isFocused() === true,
         isSiteUrl: (url) => isTrustedUrl(origin, url),
         log,
         notify: notifier.system,

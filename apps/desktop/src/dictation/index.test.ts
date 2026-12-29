@@ -127,6 +127,7 @@ const start = async (os_: NodeJS.Platform): Promise<Dictation & { probe: NonNull
         account: async () => "somebody",
         canTakeDraft: () => true,
         handOffDraft: () => {},
+        isMainFocused: () => false,
         isSiteUrl: () => false,
         log: () => {},
         notify: () => {},

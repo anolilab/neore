@@ -3,11 +3,12 @@ import { describe, expect, it, vi } from "vitest";
 import { MAX_COMPOSE_CHARS } from "../site.js";
 import { insertDictation } from "./insert.js";
 
-const dependencies = ({ canTakeDraft = true, isSameAccount = true } = {}) => {
+const dependencies = ({ canTakeDraft = true, isSameAccount = true, isTypingInNeore = false } = {}) => {
     return {
         canTakeDraft: () => canTakeDraft,
         handOffDraft: vi.fn(),
         isSameAccount: async () => isSameAccount,
+        isTypingInNeore: () => isTypingInNeore,
         notify: vi.fn(),
         writeClipboard: vi.fn(async (_text: string) => {}),
     };
@@ -28,7 +29,7 @@ describe("insertDictation", () => {
 
         await insertDictation(d, "hello world", false);
         expect(d.handOffDraft).toHaveBeenCalledWith("hello world", false);
-        expect(d.notify).toHaveBeenCalledWith("Dictation", expect.stringContaining("new chat"));
+        expect(d.notify).toHaveBeenCalledWith("Dictation", expect.stringContaining("of the chat that was open or of a new one"));
     });
 
     it.each([
@@ -42,6 +43,19 @@ describe("insertDictation", () => {
         expect(d.notify).toHaveBeenCalledWith("Dictation", expect.stringContaining("is on your clipboard"));
         expect(d.writeClipboard).toHaveBeenCalledWith("hello world");
         expect(d.handOffDraft).not.toHaveBeenCalled();
+    });
+
+    it("copies the text instead of changing the chat under the hands of a person who may be typing in it", async () => {
+        const typing = dependencies({ isTypingInNeore: true });
+
+        await insertDictation(typing, "hello world", false);
+        expect(typing.handOffDraft).not.toHaveBeenCalled();
+        expect(typing.writeClipboard).toHaveBeenCalledWith("hello world");
+        expect(typing.notify).toHaveBeenCalledExactlyOnceWith("Dictation", expect.stringContaining("you may be typing"));
+
+        // Their own press or click asked for it.
+        await insertDictation(typing, "hello world", true);
+        expect(typing.handOffDraft).toHaveBeenCalledWith("hello world", true);
     });
 
     it("does not say the text is on the clipboard when the clipboard refused it", async () => {

@@ -546,8 +546,9 @@ export const createDictationController = (dependencies: ControllerDependencies):
                 return;
             }
 
-            settle("inserted");
+            // Before the window closes: it still tells whether the person is in Neore's main window.
             dependencies.insert(text, byHand && dependencies.now() - endedAt <= FOCUS_WITHIN_MS);
+            settle("inserted");
         } catch (error) {
             if (mine === generation) {
                 failFrom(error);

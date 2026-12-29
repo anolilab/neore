@@ -61,6 +61,7 @@ export interface DictationOptions {
     /** Can the main window put text in its composer right now? */
     canTakeDraft: () => boolean;
     handOffDraft: (text: string, focus: boolean) => void;
+    isMainFocused: () => boolean;
     /** Is this a page of the site, on its trusted origin? */
     isSiteUrl: (url: string | undefined) => boolean;
     log: (message: string) => void;
@@ -279,6 +280,7 @@ export const createDictation = (options: DictationOptions): Dictation => {
                         canTakeDraft: options.canTakeDraft,
                         handOffDraft: options.handOffDraft,
                         isSameAccount: async () => await before === await options.account(),
+                        isTypingInNeore: options.isMainFocused,
                         notify: options.notify,
                         writeClipboard: (value) => clipboard.writeText(value),
                     },
