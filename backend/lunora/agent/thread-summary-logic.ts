@@ -141,16 +141,27 @@ export interface TranscriptRow {
  * collaborator in a shared chat). The refusals `chat/execute.ts` and `memory/functions.ts` apply before they quote a prompt
  * as the user's own words.
  */
-export const quotableTypedText = (row: { agentName?: string; message?: unknown; typedText?: string; userId?: string }, ownerId: string): string | undefined => {
+export const quotableTypedText = (row: { agentName?: string; message?: unknown; typedText?: string; userId?: string }, ownerId: string): string | undefined =>
+    isOwnersWriting(row, ownerId) ? row.typedText : undefined;
+
+/** Whether no refusal of {@link quotableTypedText} applies to the row: whose words they are, not whether any were typed. */
+const isOwnersWriting = (row: { agentName?: string; message?: unknown; userId?: string }, ownerId: string): boolean => {
     const message = row.message as Parameters<typeof promptCannotBeQuoted>[0];
 
-    return promptCannotBeQuoted(message) ||
+    return !(
+        promptCannotBeQuoted(message) ||
         messageCarriesGuestText(message) ||
         row.agentName === GOAL_CONTINUATION_AGENT ||
         (row.userId !== undefined && row.userId !== ownerId)
-        ? undefined
-        : row.typedText;
+    );
 };
+
+/**
+ * Whether a user row is the owner's own writing, for a reader that sends it on (a generated title): all of {@link quotableTypedText}'s
+ * refusals, and no mask of another person's terms. A row with no `typedText` (a file sent without a question) can pass.
+ */
+export const isOwnersOwnWriting = (row: { agentName?: string; maskOwner?: string; message?: unknown; userId?: string }, ownerId: string): boolean =>
+    isOwnersWriting(row, ownerId) && (row.maskOwner === undefined || row.maskOwner === ownerId);
 
 const clip = (text: string, max: number): string => (text.length > max ? `${text.slice(0, max)}…` : text);
 
