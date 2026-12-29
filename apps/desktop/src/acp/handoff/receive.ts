@@ -87,7 +87,8 @@ export const receiveHandoff = async (
             const remote = own.remote(address);
             const fetched = await remote(
                 ["fetch", "--quiet", "--no-tags", "--no-recurse-submodules", "--no-write-fetch-head", "--", address.url, [ref, ref].join(":")],
-                { stderr: true, timeoutMs: FETCH_TIMEOUT_MS },
+                // Ended whole: a program of git's that outlives it would write into the folder that is removed next.
+                { ownGroup: true, stderr: true, timeoutMs: FETCH_TIMEOUT_MS },
             );
 
             if (fetched.code !== 0) {

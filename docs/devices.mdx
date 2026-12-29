@@ -414,9 +414,10 @@ server, or behind an ssh host alias, starts from what your computer has.
 You did not start this fetch yourself, so for a private repository it uses only a
 sign-in that normally works without asking you:
 
-- over ssh, a key without a passphrase, or a key in the agent that comes with
-  ssh. The agent of a password manager, a security key and a smart card are not
-  used.
+- over ssh, a key without a passphrase, or on macOS and Linux a key in the agent
+  that comes with ssh. The agent of a password manager, a security key and a smart
+  card are not used. On Windows no agent is used, because the app cannot tell the
+  one of ssh from a password manager's.
 - over https, GitHub's or GitLab's command line tool, Git Credential Manager (on
   Linux only with its `cache` or `plaintext` store), or git's `store` and `cache`
   helpers. A password in the macOS keychain (`osxkeychain`) is not used.

@@ -1,5 +1,6 @@
 import { spawn } from "node:child_process";
 import type { Readable } from "node:stream";
+import { setTimeout as delay } from "node:timers/promises";
 
 import type { GitOptions, GitResult } from "./commit";
 import type { AgentExit, TreeControl } from "./process";
@@ -36,6 +37,7 @@ export const runInGroup = async (
     const output = { stderr: "", stdout: "" };
     let ended: "late" | "stopped" | undefined;
     let overflow = false;
+    let treeGone: Promise<void> | undefined;
     const exited = new Promise<AgentExit>((resolve, reject) => {
         child.once("error", reject);
         child.once("exit", (code, by) => {
@@ -51,7 +53,7 @@ export const runInGroup = async (
         ended ??= why;
 
         if (child.pid !== undefined) {
-            void killTree?.(child.pid);
+            treeGone ??= killTree?.(child.pid);
         }
 
         try {
@@ -98,6 +100,8 @@ export const runInGroup = async (
 
         await closed;
         clearTimeout(drain);
+        // What git started can outlive it by a moment, and its folder is removed next.
+        await Promise.race([treeGone, delay(DRAIN_MS, undefined, { ref: false })]);
 
         if (ended !== undefined) {
             return ended;

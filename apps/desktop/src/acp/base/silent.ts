@@ -43,7 +43,7 @@ const SILENT_AGENTS: ReadonlyArray<RegExp> = [
 
 /** Whether the ssh agent of this login signs without asking. The socket is followed to where it is: a password manager may put a link in its place. */
 export const hasSilentAgent = async (socket: string | undefined, platform: NodeJS.Platform): Promise<boolean> => {
-    // On Windows any program can answer at the one name every agent uses.
+    // On Windows the one pipe every agent uses is OpenSSH's own or a password manager's that took its place, and its name does not say which.
     if (socket === undefined || platform === "win32") {
         return false;
     }

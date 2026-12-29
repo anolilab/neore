@@ -103,7 +103,14 @@ describe("the agent that holds the keys", () => {
         return target;
     };
 
-    it("is used only when it is OpenSSH's own", async () => {
+    it("is never used on Windows, where any program can answer at the name of OpenSSH's own", async () => {
+        const names = [String.raw`\\.\pipe\openssh-ssh-agent`, "/home/me/.ssh/agent/s.123", undefined];
+
+        await expect(Promise.all(names.map(async (name) => await hasSilentAgent(name, "win32")))).resolves.toStrictEqual([false, false, false]);
+    });
+
+    // It tells agents by where macOS and Linux keep their sockets, and a path of Windows is none of those.
+    it.skipIf(process.platform === "win32")("is used only when it is OpenSSH's own", async () => {
         const own = [socketAt("com.apple.launchd.aB3", "Listeners"), socketAt("ssh-XYZ", "agent.123"), socketAt("run", "ssh-agent.socket")];
 
         await expect(Promise.all(own.map(async (socket) => await hasSilentAgent(socket, "darwin")))).resolves.toStrictEqual([true, true, true]);
@@ -117,6 +124,5 @@ describe("the agent that holds the keys", () => {
         const others = [manager, link, socketAt("keyring", "ssh"), socketAt("gnupg", "S.gpg-agent.ssh"), path.join(root, "missing"), undefined];
 
         await expect(Promise.all(others.map(async (socket) => await hasSilentAgent(socket, "linux")))).resolves.toStrictEqual(others.map(() => false));
-        await expect(hasSilentAgent(own[1], "win32")).resolves.toBe(false);
     });
 });

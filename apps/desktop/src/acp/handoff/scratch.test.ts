@@ -1,10 +1,51 @@
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
 import { afterAll, describe, expect, it } from "vitest";
 
 import { clearScratch, withScratch } from "./scratch";
+
+describe("a folder that cannot be removed", () => {
+    const parent = mkdtempSync(path.join(tmpdir(), "scratch-"));
+    const closed: string[] = [];
+    /** Off Windows, a folder this account may not look into. */
+    const close = (scratch: string): void => {
+        const folder = path.join(scratch, "held");
+
+        mkdirSync(folder);
+        writeFileSync(path.join(folder, "file"), "");
+        chmodSync(folder, 0o000);
+        closed.push(folder);
+    };
+
+    afterAll(() => {
+        for (const folder of closed) {
+            if (existsSync(folder)) {
+                chmodSync(folder, 0o700);
+            }
+        }
+
+        rmSync(parent, { force: true, recursive: true });
+    });
+
+    it("changes nothing of what the work in it came to", async () => {
+        await expect(
+            withScratch({ scratch: parent }, async (scratch) => {
+                close(scratch);
+
+                return "fetched";
+            }),
+        ).resolves.toBe("fetched");
+        await expect(
+            withScratch({ scratch: parent }, async (scratch) => {
+                close(scratch);
+
+                throw new Error("the work's own reason");
+            }),
+        ).rejects.toThrow("the work's own reason");
+    });
+});
 
 describe("what an app that stopped left of its downloads", () => {
     const parent = mkdtempSync(path.join(tmpdir(), "scratch-"));

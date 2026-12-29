@@ -1396,7 +1396,7 @@ jobs:
 
             # Git for Windows spells paths its own way, runs ssh through its own shell and has no process groups. The remote is a folder.
             - name: "Run the tests of the fetch before a worktree (Windows)"
-              run: "pnpm --filter @neore/desktop exec vitest run src/acp/base"
+              run: "pnpm --filter @neore/desktop exec vitest run src/acp/base src/acp/git-group.test.ts src/acp/handoff/scratch.test.ts"
 
             # The host bundle's Windows target: built as the release builds it (no keyring, with the agent), after proving the
             # keyring check would refuse the pairing half, then run once: the shipped binary carries the agent and ends

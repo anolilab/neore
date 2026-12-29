@@ -31,7 +31,13 @@ export const clearScratch = async (parent: string, startedAt: number): Promise<v
     }
 };
 
-/** A folder of this call's own under the app's data, gone when `work` has ended. One the app stopped in goes at its next start ({@link clearScratch}). */
+/** On Windows a folder stays busy until the last program that worked in it has gone, and a scanner can hold a file for a moment: about three seconds of tries. */
+const REMOVE = { force: true, maxRetries: 5, recursive: true, retryDelay: 200 };
+
+/**
+ * A folder of this call's own under the app's data, gone when `work` has ended. What `work` came to is the answer, whatever becomes of the folder: one that
+ * cannot be removed, or that the app stopped in, goes at its next start ({@link clearScratch}).
+ */
 export const withScratch = async <Result>({ scratch: parent }: Pick<HandoffEnvironment, "scratch">, work: (scratch: string) => Promise<Result>): Promise<Result> => {
     await mkdir(parent, { mode: 0o700, recursive: true });
 
@@ -40,6 +46,10 @@ export const withScratch = async <Result>({ scratch: parent }: Pick<HandoffEnvir
     try {
         return await work(scratch);
     } finally {
-        await rm(scratch, { force: true, recursive: true });
+        try {
+            await rm(scratch, REMOVE);
+        } catch {
+            // Still in use.
+        }
     }
 };

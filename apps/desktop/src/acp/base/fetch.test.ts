@@ -2,9 +2,9 @@
  * The fetch before a new worktree, against real git and the built addon. The remote is a bare repository of the test's own: `origin` names it as an ssh
  * address, and the `ssh` of the person's settings is a script that runs git's own server on it, so nothing here can reach the network.
  */
-import { execFileSync, spawn } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { existsSync, mkdirSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import path from "node:path";
@@ -315,9 +315,11 @@ describe("a fetch that does not work", () => {
 
         writeFileSync(path.join(world.parent, "theirs", "large.bin"), randomBytes(2 * 1024 * 1024));
         world.colleague();
-        // Hands the first megabyte on as it comes, and then nothing more.
+        const gone = path.join(world.parent, "gone").replaceAll("\\", "/");
+
+        // Hands the first megabyte on as it comes, and then nothing more until it is told that the connection is gone, which ends a real ssh.
         world.serve(
-            `git upload-pack "${bare}" | perl -e 'my $n = 0; while ($n < 1000000 and my $r = sysread(STDIN, my $b, 4096)) { syswrite(STDOUT, $b); $n += $r } open(F, ">", $ARGV[0]); close(F); sleep 600' "${stalled}"`,
+            `git upload-pack "${bare}" | perl -e 'my $n = 0; while ($n < 1000000 and my $r = sysread(STDIN, my $b, 4096)) { syswrite(STDOUT, $b); $n += $r } open(F, ">", $ARGV[0]); close(F); until (-e $ARGV[1]) { select(undef, undef, undef, 0.05) }' "${stalled}" "${gone}"`,
         );
 
         const objects = (): string[] => readdirSync(path.join(world.folder, ".git", "objects"), { encoding: "utf8", recursive: true }).toSorted((a, b) => a.localeCompare(b));
@@ -328,6 +330,9 @@ describe("a fetch that does not work", () => {
         over.abort();
         await expect(fetched).resolves.toStrictEqual({ reason: "slow" });
         expect(objects()).toStrictEqual(before);
+        // Nor of the folder it was fetched into, once git and what it started have gone.
+        writeFileSync(gone, "");
+        await vi.waitFor(() => expect(readdirSync(world.env.scratch)).toStrictEqual([]), { timeout: 10_000 });
     });
 
     it("answers at the limit when what it waits for is not git", async () => {
@@ -397,7 +402,9 @@ describe("a fetch that does not work", () => {
 
     it("fails where https asks for a sign-in, and starts no helper that could ask the person", async () => {
         const world = makeWorld();
+        let asked = 0;
         const server = createServer((_request, response) => {
+            asked += 1;
             response.writeHead(401, { "www-authenticate": 'Basic realm="x"' }).end();
         });
 
@@ -406,20 +413,38 @@ describe("a fetch that does not work", () => {
         });
 
         const { port } = server.address() as AddressInfo;
-        const local: Git = async (args, options) =>
-            await hermeticGit(
+        let said = "";
+        const local: Git = async (args, options) => {
+            const result = await hermeticGit(
                 ["-c", "protocol.http.allow=always", ...args.map((argument) => (argument === "https://github.com/acme/app.git" ? `http://127.0.0.1:${String(port)}/app.git` : argument))],
                 options,
             );
 
+            said += result.stderr ?? "";
+
+            return result;
+        };
+        // In a config a backslash begins an escape, so not as Windows spells it.
+        const marker = world.marker.replaceAll("\\", "/");
+
         world.git("remote", "set-url", "origin", "https://github.com/acme/app.git");
-        writeFileSync(
-            path.join(home(), ".gitconfig"),
-            `[credential]\n\thelper = "!touch '${world.marker}';"\n[core]\n\taskPass = "touch '${world.marker}'"\n`,
-        );
+        writeFileSync(path.join(home(), ".gitconfig"), `[credential]\n\thelper = "!touch '${marker}';"\n[core]\n\taskPass = "touch '${marker}'"\n`);
 
         try {
-            await expect(fetchIn(world, {}, { git: local })).resolves.toStrictEqual({ reason: "sign_in" });
+            // The helper does leave its mark where git may ask: without that, a mark that is missing would say nothing.
+            // eslint-disable-next-line sonarjs/no-os-command-from-path -- the person's own git, run in a temp folder of the test
+            spawnSync("git", ["credential", "fill"], {
+                cwd: world.folder,
+                env: { ...process.env, GIT_ASKPASS: "", GIT_CONFIG_NOSYSTEM: "1", GIT_TERMINAL_PROMPT: "0" },
+                input: "protocol=https\nhost=github.com\n\n",
+            });
+            expect(existsSync(world.marker)).toBe(true);
+            rmSync(world.marker);
+
+            const fetched = await fetchIn(world, {}, { git: local });
+
+            expect(asked).toBeGreaterThan(0);
+            expect(fetched, said).toStrictEqual({ reason: "sign_in" });
             expect(existsSync(world.marker)).toBe(false);
         } finally {
             server.close();

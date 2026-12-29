@@ -87,5 +87,5 @@ keys. An agent in its sandbox can write none of them.
 known hosts only. Batch mode does not cover a security key's touch or a smart card's PIN, so those keys are not offered. Helpers and agents are on a list of
 those that answer or stay silent. `osxkeychain` and `libsecret` are not on it: the system asks when the item belongs to another build of git, or the keychain
 is locked. Git Credential Manager is, on Linux only with the store `cache` or `plaintext`: its others open a window for their passphrase. ssh agents other than
-OpenSSH's own are not. **This is not "never":** `gh` and Git Credential Manager may keep their token in a keychain, which the system can ask to unlock when
+OpenSSH's own are not. On Windows none is used: password managers take the pipe of OpenSSH's agent, `openssh-ssh-agent`, and its name does not say whose it is. **This is not "never":** `gh` and Git Credential Manager may keep their token in a keychain, which the system can ask to unlock when
 the person locked it, and a key added with `ssh-add -c` asks at each use, which nothing outside the agent can see.

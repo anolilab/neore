@@ -110,7 +110,8 @@ export const useMoveHome = (): { home: () => string } => {
         made.length = 0;
 
         for (const root of roots) {
-            rmSync(root, { force: true, recursive: true });
+            // On Windows a program that was just ended can hold its folder for a moment.
+            rmSync(root, { force: true, maxRetries: 10, recursive: true, retryDelay: 100 });
         }
     });
 
