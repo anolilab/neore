@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { MAX_RECORDING_MS, REPEAT_GUARD_MS, SECOND_TAP_MS, TAP_MS } from "./controller.js";
+import { MAX_RECORDING_MS } from "./controller.js";
+import { FIRST_REPEAT_MS, NEXT_REPEAT_MS, SECOND_TAP_MS, TAP_MS } from "./hold.js";
 import { ModelError } from "./model-store.js";
 import { RecognizerError } from "./recognizer.js";
 import { harness, heldTranscription, MODEL, ONE_SECOND, settled, speak, tap } from "./testing/controller-harness.js";
@@ -99,7 +100,7 @@ describe("a dictation", () => {
         await settled();
         expect(h.controller.state()).toBe("recording");
 
-        await vi.advanceTimersByTimeAsync(REPEAT_GUARD_MS + 1);
+        await vi.advanceTimersByTimeAsync(FIRST_REPEAT_MS + 1);
         h.controller.press();
         await settled();
         expect(h.deps.insert).toHaveBeenCalledWith("hi there", expect.any(Boolean));
@@ -283,6 +284,44 @@ describe("a failure", () => {
         expect(h.notices[0]).toContain(message);
         expect(h.window.closed).toBe(1);
         expect(h.controller.state()).toBe("idle");
+    });
+});
+
+describe("the shortcut after a dictation that ended by itself", () => {
+    const failed = async () => {
+        const h = harness({ repeatDelayMs: 0 });
+
+        h.controller.press();
+        await vi.advanceTimersByTimeAsync(300);
+        h.recognizer.early?.(new RecognizerError("crashed", "The speech engine stopped unexpectedly"));
+        expect(h.controller.lastOutcome()).toBe("error");
+
+        return h;
+    };
+
+    it("starts nothing while the keys are still held", async () => {
+        const h = await failed();
+
+        for (let index = 0; index < 60; index += 1) {
+            h.controller.press();
+            await vi.advanceTimersByTimeAsync(33);
+        }
+
+        expect(h.deps.openWindow).toHaveBeenCalledOnce();
+    });
+
+    it("works again soon for a real press, also when an earlier one was taken for a repeat", async () => {
+        const h = await failed();
+
+        // The person presses at once, unsure whether it was taken, and again a moment later.
+        await vi.advanceTimersByTimeAsync(300);
+        h.controller.press();
+        await vi.advanceTimersByTimeAsync(NEXT_REPEAT_MS + 1);
+        h.controller.press();
+        await settled();
+
+        expect(h.deps.openWindow).toHaveBeenCalledTimes(2);
+        expect(h.controller.state()).toBe("recording");
     });
 });
 

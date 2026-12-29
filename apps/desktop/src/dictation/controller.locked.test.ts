@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { LIMIT_WARNING_MS, LOCKED_RECORDING_MS } from "./channels.js";
-import { FOCUS_WITHIN_MS, MAX_RECORDING_MS, NO_AUDIO_MS, REPEAT_GUARD_MS, SECOND_TAP_MS, TAP_MS } from "./controller.js";
+import { FOCUS_WITHIN_MS, MAX_RECORDING_MS, NO_AUDIO_MS } from "./controller.js";
+import { FIRST_REPEAT_MS, SECOND_TAP_MS, TAP_MS } from "./hold.js";
 import { RecognizerError } from "./recognizer.js";
 import type { Harness } from "./testing/controller-harness.js";
 import { harness, heldTranscription, ONE_SECOND, settled, speak, speakFor, speakLocked, tap } from "./testing/controller-harness.js";
@@ -220,7 +221,7 @@ describe("a locked recording", () => {
         expect(h.window.closed).toBe(1);
         expect(h.deps.showActivity).toHaveBeenLastCalledWith(undefined);
 
-        await vi.advanceTimersByTimeAsync(REPEAT_GUARD_MS);
+        await vi.advanceTimersByTimeAsync(FIRST_REPEAT_MS);
         vi.mocked(h.window.stop).mockResolvedValue(false);
         await speakLocked(h);
         h.controller.finish();

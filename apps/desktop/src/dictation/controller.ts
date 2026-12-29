@@ -2,6 +2,7 @@ import { guarded } from "../guarded.js";
 import type { ModelSpec } from "./catalog.js";
 import type { CaptureFailure } from "./channels.js";
 import { LIMIT_WARNING_MS, LOCKED_RECORDING_MS, RELEASE_GRACE_MS, SAMPLE_RATE } from "./channels.js";
+import { createShortcutKeys, SECOND_TAP_MS, TAP_MS } from "./hold.js";
 import type { ModelStore } from "./model-store.js";
 import { ModelError } from "./model-store.js";
 import type { Recognizer } from "./recognizer.js";
@@ -10,15 +11,6 @@ import { RecognizerError } from "./recognizer.js";
 /** Holding longer than this ends the dictation as if the key had been released. */
 export const MAX_RECORDING_MS = 60_000;
 
-/**
- * Without a release seen in between, a press this soon after the last one may be the keyboard repeating (Windows and Linux repeat a held
- * global shortcut), so it does nothing. Windows waits up to about a second before the first repeat.
- */
-export const REPEAT_GUARD_MS = 1100;
-/** Keys that come up sooner than this may be the first of two taps. */
-export const TAP_MS = 500;
-/** How long the recording goes on after such a tap, waiting for the second one: all the keys have to be pressed again. */
-export const SECOND_TAP_MS = 600;
 /** A locked recording that gets no audio for this long has lost its microphone. */
 export const NO_AUDIO_MS = 10_000;
 /** Text that is ready later than this after the person ended the recording no longer takes the focus: they went on with something else. */
@@ -145,11 +137,11 @@ const killWhenStarted = async (pending: Promise<Recognizer>): Promise<void> => {
 
 export const createDictationController = (dependencies: ControllerDependencies): DictationController => {
     const captureText = captureMessages(dependencies.microphoneSettings ?? "your system's privacy settings");
+    const keys = createShortcutKeys(dependencies.repeatDelayMs);
     let state: DictationState = "idle";
     let outcome: DictationOutcome | undefined;
     /** Bumped when a dictation ends, so a step that was awaiting for an older one drops its result. */
     let generation = 0;
-    let lastPress = -Infinity;
     let window: CaptureWindow | undefined;
     let chunks: Buffer[] = [];
     let bytes = 0;
@@ -162,12 +154,9 @@ export const createDictationController = (dependencies: ControllerDependencies):
     let timers: ReturnType<typeof setTimeout>[] = [];
     /** Runs out when a locked recording gets no audio. */
     let audioWatch: ReturnType<typeof setTimeout> | undefined;
-    let pressedAt = -Infinity;
     /** What a second helper would load. */
     let dictationModel: ModelSpec | undefined;
     let openedAt = 0;
-    /** A key-up since the last press. */
-    let keysReleased = false;
     /** Tapped twice: the recording goes on without the keys. Set while preparing too, for the window that opens next. */
     let locked = false;
     /** After a short tap, while the second one may still come: where the audio of the tap ends. */
@@ -393,7 +382,7 @@ export const createDictationController = (dependencies: ControllerDependencies):
             return;
         }
 
-        if (dependencies.now() - pressedAt >= TAP_MS) {
+        if (keys.heldFor(dependencies.now()) >= TAP_MS) {
             void finish(byHand);
 
             return;
@@ -605,26 +594,18 @@ export const createDictationController = (dependencies: ControllerDependencies):
             interrupted = state === "preparing";
             void finish();
         },
-        keysWereUp: () => {
-            keysReleased = true;
-        },
+        keysWereUp: keys.wereUp,
         lastOutcome: () => outcome,
         press: () => {
-            const now = dependencies.now();
-            const sincePrevious = now - lastPress;
-            const wereUp = keysReleased || now - pressedAt < dependencies.repeatDelayMs;
+            const press = keys.press(dependencies.now());
 
-            lastPress = now;
-            keysReleased = false;
-
-            if (!wereUp && sincePrevious <= REPEAT_GUARD_MS) {
+            if (press === "repeat") {
                 return;
             }
 
-            const isSecondTap = tapEnd !== undefined || (wereUp && sincePrevious <= TAP_MS + SECOND_TAP_MS);
+            const isSecondTap = press === "again" || tapEnd !== undefined;
 
             if (state === "idle") {
-                pressedAt = now;
                 void begin();
             } else if (state === "preparing") {
                 locked ||= isSecondTap;
@@ -635,7 +616,7 @@ export const createDictationController = (dependencies: ControllerDependencies):
             }
         },
         release: () => {
-            keysReleased = true;
+            keys.wereUp();
             endHold(true);
         },
         state: () => state,
