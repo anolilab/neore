@@ -35,6 +35,7 @@ export * from "./pull-request-writes";
 export * from "./query-client";
 export * from "./recent-searches";
 export * from "./restore-own-text";
+export * from "./retire-reason";
 export * from "./session-read";
 export * from "./shard-routing";
 export * from "./sign-in-lock";

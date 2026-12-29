@@ -27,6 +27,7 @@ import { useUserSettings } from "@/features/auth/hooks/use-user-settings";
 import { allowPromptQueueRestore, selectThreadQueue, usePromptQueueStore } from "@/features/chat/core/stores/prompt-queue-store";
 import { onComposerRestore } from "@/features/chat/core/utils/composer-restore";
 import { cleanPromptText } from "@/features/chat/core/utils/prompt-queue";
+import { useRetireWords } from "@/features/chat/fan-out/use-retire-words";
 import { carriesFileQuote } from "@/features/chat/files/file-quote";
 import { useFileQuoteMessages } from "@/features/chat/files/use-file-quote-messages";
 import { isForkAttempt, isForkCommand } from "@/features/chat/fork/fork-logic";
@@ -358,6 +359,7 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
         }
     }, [hasReturnedSteer, messages, threadId, t]);
     const moveCopy = useMoveCopy();
+    const retireWords = useRetireWords();
     const fileQuoteMessages = useFileQuoteMessages();
 
     const queue = usePromptQueueStore(selectThreadQueue(threadId));
@@ -611,7 +613,9 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
         }
     }
 
-    const startFailureText = signedOutText ?? untrustedText ?? modelText;
+    // A chat that was given up for another one of its message (`acp/keep-one.ts`): what became of its folder, for as long as it has not gone on.
+    const retiredText = session?.retire !== undefined && status === "ended" ? retireWords.notice(session.retire) : undefined;
+    const startFailureText = retiredText ?? signedOutText ?? untrustedText ?? modelText;
 
     // A start that failed because the agent is signed out also reopens: the box stays open, and the sign-in text says why it did not start.
     const blockedText = unavailable ? t`The agent is not available.` : (startFailureText ?? t`This session has ended. Start a new one from the desktop app.`);

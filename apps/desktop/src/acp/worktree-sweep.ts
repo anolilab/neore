@@ -1,12 +1,16 @@
+import { existsSync } from "node:fs";
+
+import type { RetireReason } from "./retire-reasons";
 import type { AcpView, AcpWorktree } from "./types";
-import { bringBack, inspectWorktree, WORKTREE_PHRASES, WorktreeRefused } from "./worktree";
+import type { RemoveResult } from "./worktree";
+import { bringBack, inspectWorktree, removeWorktree, WORKTREE_PHRASES, WorktreeRefused } from "./worktree";
 import type { WorktreeKeeps } from "./worktree-keeps";
 import type { WorktreeLocks } from "./worktree-locks";
 import { worktreeKey } from "./worktree-locks";
 import type { RegistryCore, Removal, RemovalOutcome, RemoveRegisteredOptions } from "./worktree-registry";
 import { approvalOf, keptMessage, registeredWorktree, removeRegistered } from "./worktree-registry";
-import type { SaveRequest } from "./worktree-save";
-import { saveWork, WorktreeSaveRefused } from "./worktree-save";
+import type { SaveRequest, WorktreeHead } from "./worktree-save";
+import { headOf, saveWork, WorktreeSaveRefused } from "./worktree-save";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -60,6 +64,8 @@ export interface SweepOptions {
     fetch?: typeof fetch;
     /** Deletes the file checkpoints of a worktree that is gone. Called inside the worktree's lock. */
     forgetCheckpoints?: (worktree: AcpWorktree) => Promise<void>;
+    /** Reads the branch and the commit a worktree is on. Tests swap it. */
+    head?: typeof headOf;
     /** Looks at what a worktree holds. Tests swap it. */
     inspect?: typeof inspectWorktree;
     /** Whether a session or a commit works in the worktree now. Asked inside the worktree's lock. */
@@ -94,6 +100,35 @@ export interface CleanupView {
     kept: CleanupItem[];
     /** The backend knows no single chat for them: nothing is removed for them unless the person says so. */
     unlinked: CleanupItem[];
+}
+
+/** Why the work of a worktree was not committed: a sentence for the window, and one word for a retire's answer (`acp_retire.rs`). */
+interface NotSaved {
+    message: string;
+    reason: RetireReason;
+}
+
+const SAVE_REASONS = {
+    commit_failed: "commit_refused",
+    detached: "detached",
+    elsewhere: "elsewhere",
+    nothing: "ignored_files",
+    other: "commit_failed",
+} as const satisfies Record<WorktreeSaveRefused["reason"], RetireReason>;
+
+const notSaved = (error: unknown): NotSaved =>
+    error instanceof WorktreeSaveRefused
+        ? { message: error.message, reason: SAVE_REASONS[error.reason] }
+        : { message: "The commit could not be made, so nothing was removed.", reason: "commit_failed" };
+
+/** What a retire found out on its way through the removal (`retire.ts`). */
+export interface RetireFinding {
+    /** Where the work is, once it is all committed. */
+    head?: WorktreeHead;
+    outcome: RemovalOutcome;
+    /** Why it was refused, by the caller's own judgement or by the commit. */
+    reason?: RetireReason;
+    result?: RemoveResult;
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
@@ -257,7 +292,68 @@ export class WorktreeSweep {
      * inside the worktree's lock.
      */
     public async commitAndRemove(folderId: string, id: string): Promise<RemovalOutcome> {
-        return await this.remove(folderId, id, { before: async (worktree, folderPath) => await this.save(worktree, folderPath) });
+        return await this.remove(folderId, id, {
+            before: async (worktree, folderPath) => {
+                const refused = await this.save(worktree, folderPath);
+
+                return refused?.message;
+            },
+        });
+    }
+
+    /**
+     * Does {@link commitAndRemove} for a chat another one was kept over (`retire.ts`). `prepare` ends the chat's agent, inside the lock; `mayGoOn` is asked again before
+     * the commit, after it, and right before git deletes, and its word ends it there. The branch and the commit the work is on are read before the folder goes.
+     */
+    public async retire(
+        folderId: string,
+        id: string,
+        steps: { mayGoOn: () => RetireReason | undefined; prepare: (worktree: AcpWorktree) => Promise<RetireReason | undefined>; signal: AbortSignal },
+    ): Promise<RetireFinding> {
+        const found: Omit<RetireFinding, "outcome"> = {};
+        const outcome = await this.remove(folderId, id, {
+            before: async (worktree, folderPath) => {
+                const refused = steps.mayGoOn();
+                const unsaved = refused === undefined ? await this.save(worktree, folderPath, steps.signal) : { reason: refused };
+
+                if (unsaved === undefined) {
+                    try {
+                        found.head = await this.headIn(worktree, folderPath);
+                        found.reason = steps.mayGoOn();
+                    } catch (error) {
+                        found.reason = error instanceof WorktreeSaveRefused && error.reason !== "other" ? SAVE_REASONS[error.reason] : "unreadable";
+                    }
+                } else {
+                    found.reason = unsaved.reason;
+                }
+
+                return found.reason;
+            },
+            prepare: async (worktree) => {
+                found.reason = await steps.prepare(worktree);
+
+                return found.reason;
+            },
+            remove: async (request) => {
+                found.result = await (this.options.remove ?? removeWorktree)({
+                    ...request,
+                    // The look before it can take minutes: asked once more right before git deletes, while nothing is marked or gone.
+                    onBegin: () => {
+                        found.reason = steps.mayGoOn();
+
+                        if (found.reason !== undefined) {
+                            throw new WorktreeRefused("cancelled");
+                        }
+
+                        request.onBegin?.();
+                    },
+                });
+
+                return found.result;
+            },
+        });
+
+        return { ...found, outcome };
     }
 
     /** One pass that never rejects: a failure is logged. */
@@ -273,7 +369,7 @@ export class WorktreeSweep {
     private async remove(
         folderId: string,
         id: string,
-        { automatic = false, ...options }: Pick<RemoveRegisteredOptions, "before" | "onlySettle"> & { automatic?: boolean } = {},
+        { automatic = false, remove = this.options.remove, ...options }: Pick<RemoveRegisteredOptions, "before" | "onlySettle" | "prepare" | "remove"> & { automatic?: boolean } = {},
     ): Promise<RemovalOutcome> {
         return await removeRegistered(this.options.core(), folderId, id, {
             after: async (outcome, worktree) => {
@@ -284,7 +380,7 @@ export class WorktreeSweep {
             // Only the cleanup honours a Keep: the person's own Remove or "commit and remove" is a later word than the Keep.
             ...(automatic && { kept: async (worktree: AcpWorktree) => await this.options.keeps.has(worktree.folderId, worktree.id) }),
             locks: this.options.locks,
-            ...(this.options.remove !== undefined && { remove: this.options.remove }),
+            ...(remove !== undefined && { remove }),
             running: this.options.inUse,
             ...(this.options.settle !== undefined && { settle: this.options.settle }),
         });
@@ -298,20 +394,25 @@ export class WorktreeSweep {
         this.options.log?.(message);
     }
 
-    /** Commits the unsaved work of one worktree, when it holds any. The phrase to refuse with, or `undefined` when the folder is ready to be removed. */
-    private async save(worktree: AcpWorktree, folderPath: string): Promise<string | undefined> {
+    /** Where the work of the worktree is; `undefined` for a folder that is not there any more, whose work is on the branch it was made on. */
+    private async headIn(worktree: AcpWorktree, folderPath: string): Promise<WorktreeHead | undefined> {
+        return existsSync(worktree.path) ? await (this.options.head ?? headOf)({ folderPath, worktreePath: worktree.path }) : undefined;
+    }
+
+    /** Commits the unsaved work of one worktree, when it holds any. Why it was not, or `undefined` when the folder is ready to be removed. */
+    private async save(worktree: AcpWorktree, folderPath: string, signal?: AbortSignal): Promise<NotSaved | undefined> {
         const request = { container: { dev: worktree.containerDev, ino: worktree.containerIno }, folderPath, id: worktree.id };
 
         try {
             await bringBack(request);
         } catch (error) {
-            return error instanceof WorktreeRefused ? error.message : WORKTREE_PHRASES.git_failed;
+            return { message: error instanceof WorktreeRefused ? error.message : WORKTREE_PHRASES.git_failed, reason: "unreadable" };
         }
 
         const inspection = await (this.options.inspect ?? inspectWorktree)(request);
 
         if (inspection.status === "unreadable") {
-            return keptMessage(inspection);
+            return { message: keptMessage(inspection), reason: "unreadable" };
         }
 
         if (inspection.status !== "unsaved") {
@@ -319,13 +420,13 @@ export class WorktreeSweep {
         }
 
         if (inspection.inProgress) {
-            return "A merge, rebase or similar is in progress in that worktree. Finish or abort it first.";
+            return { message: "A merge, rebase or similar is in progress in that worktree. Finish or abort it first.", reason: "in_progress" };
         }
 
         try {
-            await (this.options.save ?? saveWork)({ branch: worktree.branch, folderPath, worktreePath: worktree.path });
+            await (this.options.save ?? saveWork)({ branch: worktree.branch, folderPath, ...(signal !== undefined && { signal }), worktreePath: worktree.path });
         } catch (error) {
-            return error instanceof WorktreeSaveRefused ? error.message : "The commit could not be made, so nothing was removed.";
+            return notSaved(error);
         }
 
         return undefined;

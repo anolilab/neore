@@ -1334,6 +1334,20 @@ export class AcpManager {
         return false;
     }
 
+    /**
+     * Ends every session of this thread, or that works in this folder, and waits until their processes are gone: what may still write there is then none of this
+     * app's agents. Whether that is so. What is typed or queued in them is not sent.
+     */
+    public async closeSessionsIn(folder: string, threadId: string): Promise<boolean> {
+        const held = Array.from(this.sessions.values(), (session) => session).filter(
+            (session) => holdsFolder(session) && (session.summary().folder === folder || session.threadId === threadId),
+        );
+
+        await Promise.all(held.map(async (session) => await session.close()));
+
+        return !this.hasLiveSession(folder, threadId);
+    }
+
     /** How many sessions still hold their folder: not ended, or ended with the process not yet gone. The cleanup asks again when it drops. */
     public holdingCount(): number {
         let count = 0;

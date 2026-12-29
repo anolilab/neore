@@ -1443,7 +1443,7 @@ describe("telling a coding-agent command from a device tool", () => {
     });
 });
 
-describe.each(["move", "handoff"] as const)("a %s", (kind) => {
+describe.each(["move", "handoff", "retire"] as const)("a %s", (kind) => {
     const MOVE = { agentKey: "claude", folderId: "f1", folderLabel: "neore", folderPath: "/work", kind, mode: "plan", repoKey: "0a".repeat(16), sessionId: "s1" } as unknown as AcpCommand;
     const move = (callId: string, command: AcpCommand = MOVE): string => JSON.stringify({ callId, command, refusal: null, tool: `acp_${kind}` });
     const listOf = (signed: { payload: string }): string | undefined => (JSON.parse(signed.payload) as { list?: string }).list;

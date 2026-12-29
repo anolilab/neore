@@ -21,6 +21,7 @@ import {
     MIN_STEER_PROTOCOL,
     MIN_MOVE_PROTOCOL,
     MIN_WORKTREE_COMMIT_PROTOCOL,
+    MIN_RETIRE_PROTOCOL,
     MIN_START_MODEL_PROTOCOL,
     MIN_WORKTREE_ONLY_PROTOCOL,
     MIN_WORKTREE_PROTOCOL,
@@ -31,6 +32,7 @@ import { COMPUTER_SKILL_FOLDERS, MAX_COMPUTER_SKILLS_PER_READ } from "./computer
 import {
     isAuthCapable,
     isCheckpointCapable,
+    isRetireCapable,
     isStartModelCapable,
     isComputerSkillsCapable,
     isHandoffCapable,
@@ -315,5 +317,13 @@ describe("a start on a chosen model", () => {
         expect(isStartModelCapable({ hostProtocol: MIN_START_MODEL_PROTOCOL })).toBe(true);
         expect(isStartModelCapable({ hostProtocol: MIN_START_MODEL_PROTOCOL - 1 })).toBe(false);
         expect(isStartModelCapable({})).toBe(false);
+    });
+
+    it("asks only a computer that keeps the run of its worktrees to give one of them up", () => {
+        expect(MIN_RETIRE_PROTOCOL).toBeLessThanOrEqual(Number(REPORTED.exec(rust("envelope.rs"))?.[1]));
+        expect(isRetireCapable({ hostProtocol: MIN_RETIRE_PROTOCOL })).toBe(true);
+        expect(isRetireCapable({ hostProtocol: MIN_RETIRE_PROTOCOL - 1 })).toBe(false);
+        expect(isRetireCapable({})).toBe(false);
+        expect(isRetireCapable({ hostProtocol: MIN_RETIRE_PROTOCOL, transport: "ssh" })).toBe(false);
     });
 });

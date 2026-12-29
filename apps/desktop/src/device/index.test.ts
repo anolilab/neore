@@ -592,6 +592,37 @@ describe("relay channels (the site window)", () => {
         });
     });
 
+    describe("a chat that is given up for another one of its message", () => {
+        const command = {
+            folderId: "f1",
+            keptThreadId: "t1",
+            kind: "retire",
+            runId: "11111111-2222-4333-8444-555555555555",
+            threadId: "t2",
+            worktreeId: "0a1b2c3d",
+        };
+        const envelope = JSON.stringify({ tool: "acp_retire" });
+        const deliver = async (callId: string, extra: Record<string, unknown> = {}): Promise<void> => {
+            core.acpPrepare.mockReturnValue(JSON.stringify({ callId, command, expiresAt: Date.now() + 60_000, refusal: null, ...extra }));
+            await invoke(DEVICE_CHANNEL.execute, siteEvent(), { envelope, signature: ACP_SIGNATURE });
+        };
+
+        it("is answered with the closed document, and touches nothing the core does not list", async () => {
+            await deliver("rt1");
+
+            expect(core.acpSignList).toHaveBeenLastCalledWith(envelope, ACP_SIGNATURE, JSON.stringify({ phrase: "stayed", reason: "not_registered" }));
+            expect(core.acpWorktreeUnregister).not.toHaveBeenCalled();
+        });
+
+        it("is not carried out under a pairing that has changed since the call was prepared", async () => {
+            core.guidanceEpoch.mockReturnValue(2);
+            await deliver("rt2", { guidanceEpoch: 1 });
+
+            expect(core.acpSign).toHaveBeenLastCalledWith(envelope, ACP_SIGNATURE, "pairing_changed");
+            expect(core.acpSignList).not.toHaveBeenCalled();
+        });
+    });
+
     describe("a move of a thread's files into a worktree", () => {
         const moveCommand = { agentKey: "alpha", folderId: "f1", folderLabel: "neore", folderPath: "/work", kind: "move", mode: "plan", sessionId: "s1" };
         const prepared = (callId: string, extra: Record<string, unknown> = {}) => JSON.stringify({ callId, command: moveCommand, expiresAt: Date.now() + 60_000, refusal: null, ...extra });

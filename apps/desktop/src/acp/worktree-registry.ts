@@ -22,7 +22,7 @@ export type RemovalOutcome =
 const IN_USE = "A program is running in that worktree, such as a terminal or a development server. Close it first.";
 const REMOVE_FAILED = "Git refused to remove the worktree. It may be locked in git, or something in it changed just then.";
 
-const STILL_REMOVING = "Removing it was interrupted, and git may still be deleting it. The next cleanup looks again.";
+export const STILL_REMOVING = "Removing it was interrupted, and git may still be deleting it. The next cleanup looks again.";
 
 /** What the person is told of a folder that git deleted only a part of. The app deletes nothing by itself, so the rest is theirs. */
 const HALF_REMOVED =
@@ -112,6 +112,12 @@ export interface RemoveRegisteredOptions {
     locks?: WorktreeLocks;
     /** Only finds out what became of a removal that was begun before: a worktree that is whole goes back to the person and is not removed. */
     onlySettle?: boolean;
+
+    /**
+     * Runs inside the lock before anything else is done or looked at, also for a worktree whose removal was begun before: a refusal (its message) ends the
+     * removal. A retire ends the chat's agent here, once it has judged that it may.
+     */
+    prepare?: (worktree: AcpWorktree) => Promise<string | undefined>;
     remove?: Removal;
     /** Whether a session or a commit works in the worktree now. Asked inside the lock, so a start that held it has registered its session. */
     running?: (worktree: AcpWorktree) => boolean;
@@ -141,6 +147,15 @@ const settleBegun = async (core: RegistryCore, worktree: AcpWorktree, request: W
     core.acpWorktreeRemoving(worktree.folderId, worktree.id, false);
 
     return options.onlySettle === true ? { message: "That worktree is whole again.", status: "refused" } : undefined;
+};
+
+/** What holds a whole worktree back before it is looked at: something works there, or the person's own word. */
+const standsInTheWay = async (worktree: AcpWorktree, { kept, running }: RemoveRegisteredOptions): Promise<string | undefined> => {
+    if (running?.(worktree) === true) {
+        return "A coding agent or a commit is running in that worktree. Wait for it, or stop it first.";
+    }
+
+    return (await kept?.(worktree)) === true ? "The person chose to keep that worktree." : undefined;
 };
 
 /**
@@ -177,6 +192,12 @@ export const removeRegistered = async (core: RegistryCore, folderId: string, id:
             return { message: "That worktree is not registered.", status: "refused" };
         }
 
+        const unprepared = await options.prepare?.(worktree);
+
+        if (unprepared !== undefined) {
+            return { message: unprepared, status: "refused" };
+        }
+
         const request = { container: { dev: worktree.containerDev, ino: worktree.containerIno }, folderPath: consent.folderPath, id };
 
         const unsettled = worktree.removing === true ? await settleBegun(core, worktree, request, options) : undefined;
@@ -185,15 +206,7 @@ export const removeRegistered = async (core: RegistryCore, folderId: string, id:
             return unsettled;
         }
 
-        if (options.running?.(worktree) === true) {
-            return { message: "A coding agent or a commit is running in that worktree. Wait for it, or stop it first.", status: "refused" };
-        }
-
-        if ((await options.kept?.(worktree)) === true) {
-            return { message: "The person chose to keep that worktree.", status: "refused" };
-        }
-
-        const refusal = await options.before?.(worktree, consent.folderPath);
+        const refusal = (await standsInTheWay(worktree, options)) ?? (await options.before?.(worktree, consent.folderPath));
 
         if (refusal !== undefined) {
             return { message: refusal, status: "refused" };

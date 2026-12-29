@@ -62,6 +62,7 @@ export const openHostSession = async (
         device,
         folderId: offer.folderId,
         only: fanOutId !== undefined,
+        ...(fanOutId !== undefined && { run: fanOutId }),
         threadId,
     });
 

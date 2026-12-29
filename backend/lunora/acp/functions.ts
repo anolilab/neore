@@ -18,10 +18,11 @@ import { newestHostStream } from "./lib/host-streams";
 import { eraseHandoffsOfThread } from "./lib/handoff-work";
 import { clearMovePlansOf } from "./lib/move-plan";
 import { isHostRunThread } from "./lib/host-thread";
+import { retireViewOf } from "./lib/retire";
 import { deleteSessionRow, isLoadingSaved, reopenableSession } from "./lib/sessions";
 import { currentModelOf, modelProblemOf, type StartModel } from "./lib/start-model";
 import { moveViewOf } from "./move";
-import { vAcpAgentState, vAcpOptionResult, vAcpSessionStatus, vHostEndReason, vMoveReason, vWorktreeState } from "./validators";
+import { vAcpAgentState, vAcpOptionResult, vAcpSessionStatus, vHostEndReason, vMoveReason, vRetireView, vWorktreeState } from "./validators";
 
 const MAX_LISTED_SESSIONS = 50;
 
@@ -96,6 +97,8 @@ const vHostSessionDetail = v.object({
     // Set when the session never opened because the project's own agent settings are not trusted on the computer (`start_failed`): only somebody
     // there can trust it.
     projectUntrusted: v.optional(v.literal(true)),
+    // Another chat of that message was kept (`keep-one.ts`): how giving this one up stands.
+    retire: v.optional(vRetireView),
     // Set when the session never opened because the agent is signed out on the computer (`start_failed`). `locked`: the chat is locked, so the
     // web says only to open the device settings. Only the owner gets this read at all.
     signedOut: v.optional(v.union(v.literal("locked"), v.literal("sign_in"))),
@@ -227,6 +230,7 @@ export const getHostSession = authQuery
             ...(ended && { lastEndStreamId: String(ended._id) }),
             ...(ended?.hostEndReason !== undefined && { lastEndedReason: ended.hostEndReason }),
             ...(row.fanOutId !== undefined && { isOneOfSeveral: true as const }),
+            ...retireViewOf(row, ctx.now),
             ...(live && { liveStreamId: String(live._id) }),
             ...(isLoadingSaved(row) && row.lastEventAt !== undefined && { loadsHistory: true as const }),
             ...(modelProblem !== undefined && row.status === "ended" && { modelNotTaken: modelProblem }),

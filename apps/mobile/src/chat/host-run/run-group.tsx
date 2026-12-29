@@ -5,6 +5,8 @@ import { Pressable, Text, View } from "react-native";
 import { settleQuietly } from "@/offline/quietly";
 
 import type { HostSession } from "./host-session";
+import { KeepOne } from "./keep-one";
+import { retireText } from "./retire-text";
 import type { HostRunText } from "./text";
 import type { RunChat, RunClient } from "./use-run";
 import { runChatName, useRun } from "./use-run";
@@ -28,6 +30,9 @@ const RunRow = ({ chat, isHere, onOpen, text }: Pick<RunProps, "onOpen" | "text"
         working: text.working,
     };
 
+    const words = retireText();
+    const folders = { left: words.stays, removed: words.removed, running: words.running, stayed: words.stays };
+
     return (
         <Pressable
             accessibilityRole="link"
@@ -38,7 +43,7 @@ const RunRow = ({ chat, isHere, onOpen, text }: Pick<RunProps, "onOpen" | "text"
         >
             <Text style={{ flexShrink: 1, fontWeight: isHere ? "600" : "400" }}>{runChatName(chat)}</Text>
             <Text style={{ fontSize: 12 }}>
-                {[states[chat.state], chat.continuesLater && text.continuesLater, chat.archived && text.archived].filter(Boolean).join(" · ")}
+                {[chat.retire === undefined ? states[chat.state] : folders[chat.retire.state], chat.continuesLater && text.continuesLater, chat.archived && text.archived].filter(Boolean).join(" · ")}
             </Text>
         </Pressable>
     );
@@ -52,6 +57,8 @@ const Run = ({ announce, client, isStopDisabled, onOpen, text, threadId }: RunPr
         return null;
     }
 
+    const here = chats.find((chat) => chat.threadId === threadId);
+    const canKeep = here?.retire?.state !== "running" && chats.some((chat) => chat !== here && chat.archived !== true);
     const working = chats.filter(({ liveStreamId }) => liveStreamId !== undefined).length;
     const isDisabled = isStopDisabled || isStopping || chats.every((chat) => !canStopRunChat(chat));
 
@@ -75,6 +82,9 @@ const Run = ({ announce, client, isStopDisabled, onOpen, text, threadId }: RunPr
                     >
                         <Text style={{ fontWeight: "600" }}>{text.stopAll}</Text>
                     </Pressable>
+                    {here !== undefined && canKeep
+                        ? <KeepOne announce={announce} client={client} isDisabled={isStopDisabled} name={runChatName(here)} nameOf={runChatName} threadId={threadId} />
+                        : null}
                 </>
                 )
                 : null}

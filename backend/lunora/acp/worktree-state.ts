@@ -21,6 +21,7 @@ import { internalMutation, internalQuery } from "../_generated/server";
 import { checkRateLimit } from "../lib/rate-limiter";
 import { MAX_LENGTH } from "../lib/validators";
 import { WORKTREE_STATE_MAX_IDS } from "./lib/constants";
+import { onRetiredWorktreeRemoved } from "./lib/retire";
 import { forgetWorktreeGone, worktreeGoneAt } from "./lib/worktree-gone";
 import { verifyDeviceRequest } from "./lib/verify-device";
 
@@ -219,6 +220,13 @@ export const recordWorktreeOutcomes = internalMutation
             }
 
             if (state === "removed") {
+                const [newest] = sessions;
+
+                // A chat that was given up and whose answer never came: the folder is gone all the same (`lib/retire.ts`).
+                if (newest !== undefined) {
+                    await onRetiredWorktreeRemoved(ctx, newest, ctx.now);
+                }
+
                 await forgetWorktreeGone(ctx, device._id as string, id);
             }
         }

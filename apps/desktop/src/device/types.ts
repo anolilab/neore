@@ -354,6 +354,8 @@ export interface DeviceCore {
     acpQuestions: () => string;
     /** Reads a file an agent's reply refers to, in Rust: only inside the folder the agent was approved for, only an allowed type. */
     acpReadMedia: (agentKey: string, folder: string, reference: string) => Promise<MediaRead>;
+    /** Why this worktree may not be retired now, as one fixed word of `acp_retire.rs`, or null when it may. */
+    acpRetireRefusal: (folderId: string, worktreeId: string, threadId: string, runId: string, keptThreadId: string) => string | null;
     /** Closes a session in the core's list of open sessions (it ended, or its start failed). Idempotent. */
     acpSessionClosed: (sessionId: string) => void;
     /** Opens a session a verified `acp_start` announced, once its agent started. `false` for any other id. */

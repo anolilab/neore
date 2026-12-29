@@ -279,6 +279,11 @@ export declare class DeviceCore {
    */
   acpSessionRoot(agentKey: string, folderId: string, worktreeId?: string | undefined | null): string
   /**
+   * Why the worktree may not be retired now, as one fixed word, or `null` when it may (`acp_retire.rs`): judged against the registry, the approvals and
+   * the folder's switch as they are at this call. Asked inside the worktree's lock before each step of a retire.
+   */
+  acpRetireRefusal(folderId: string, worktreeId: string, threadId: string, runId: string, keptThreadId: string): string | null
+  /**
    * Marks a worktree whose folder git is about to delete, or takes the mark back (`false` when none was registered under
    * that folder and id). A marked one runs no session and takes none of the folder's places.
    */

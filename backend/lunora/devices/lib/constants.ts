@@ -34,6 +34,8 @@ export const MAX_OPEN_ACP_RESTORES_PER_DEVICE = 1;
 export const MAX_OPEN_ACP_MOVES_PER_DEVICE = 1;
 /** `acp_handoff` reads a whole folder and pushes a branch: its own budget, one at a time per computer. */
 export const MAX_OPEN_ACP_HANDOFFS_PER_DEVICE = 1;
+/** `acp_retire` ends an agent, commits and deletes a folder: its own budget, for the others of two runs of three agents at once. */
+export const MAX_OPEN_ACP_RETIRES_PER_DEVICE = 4;
 
 /**
  * The sign-in calls another device sends (`devices/auth.ts`) are counted apart as well, so a sign-in that waits for the person never holds one of
@@ -59,6 +61,7 @@ export const ACP_TOOLS: ReadonlyArray<string> = [
     "acp_restore",
     "acp_move",
     "acp_handoff",
+    "acp_retire",
 ];
 
 /** The tools a computer that runs background commands advertises (`jobs.ts`). The stop's presence is that capability. */
@@ -259,6 +262,13 @@ export const MIN_WORKTREE_ONLY_PROTOCOL = 18;
  * agent's default model, so a start that needs one is never sent to it. `constants.test.ts` pins it at or below the Rust constant.
  */
 export const MIN_START_MODEL_PROTOCOL = 19;
+
+/**
+ * The first protocol whose desktop answers `acp_retire`, and keeps the run a worktree is made for (a start's `worktree.run`), which it judges that call by. An
+ * older build never signs a result for the call and refuses a start with a key it does not know, so neither is sent to one. `constants.test.ts` pins it at or
+ * below the Rust constant.
+ */
+export const MIN_RETIRE_PROTOCOL = 20;
 
 /** A sign-in attempt's row is ended by the reaper this long after it started: the desktop's own deadline (10 minutes) and a margin for the last wait. */
 export const AGENT_SIGN_IN_DEADLINE_MS = 11 * 60_000;

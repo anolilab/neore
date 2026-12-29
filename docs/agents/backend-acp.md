@@ -72,6 +72,14 @@ The row names the thread's title only, never the tool, command or target, which 
   in the chat from being sent: the web pauses its queue and takes `heldAt` off (`holdHostQueue`, also for a chat not on screen), the phone gives the message back.
   Without that, a message that waits for the session starts a fresh agent once the chat is stopped. `delivered` says that the stop is queued for the computer;
   `unreachable` that the computer is not online, so work may go on there.
+- **Keep this one** (`acp/keep-one.ts`, `lib/{retire,retire-result,run}.ts`; the computer's half: `docs/agents/device-core.md`, "Retiring a chat of a run"). `fateOf` says what
+  becomes of each other chat, for the question (`getKeepPlan`) and again in the transaction that acts (`keepOnly`): `remove`, `archive` (no worktree), `leave` (this
+  computer cannot do it from here: stopped, archived, the folder is for its own window), `nothing` (locked, offline, busy: not even stopped), `running`. The chat's turn
+  is stopped and its session row ENDS in the transaction that queues the signed `acp_retire` (protocol 20, `MIN_RETIRE_PROTOCOL`), so a send, a switch, a fork and a
+  commit are refused without a gate of their own. `acpSessions.retire` holds how it stands; `settleRetire` writes the end, sets `stoppedBy` so a later message opens a new
+  session (in the worktree, or one made again from its branch), and archives the chat unless it `stayed`. An answer that never came is not one that nothing was done:
+  the computer's own report of the removal (`worktree-state.ts`) turns `stayed` into `removed`. One choice for each run at a time, on both sides.
+  A start carries `worktree.run` (the `fanOutId`), which the computer keeps with the worktree it makes: one made before that is `not_of_run` and stays.
 - **What it is not.** No row stands for the send: `by_userId_fanOutId` finds its chats, each an ordinary one. None of them is recorded as the project's
   runner (`ingest.ts`), since none was picked over the others.
 - **Worktrees left** (`devices.worktreesLeft`) comes with the manifest, which the computer sends again when a worktree is made or goes. It is for the person to

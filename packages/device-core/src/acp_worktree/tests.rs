@@ -160,6 +160,7 @@ fn the_rule_gives_the_answers_the_desktop_reads_it_to_give() {
                 id: "0a1b2c3d".into(),
                 path: "/code/repo.neore-worktrees/0a1b2c3d".into(),
                 removing: row["removing"] == true,
+                run_id: None,
                 thread_id: "t".into(),
             });
         }
@@ -405,6 +406,44 @@ fn another_thread_cannot_take_a_registered_worktree_and_the_same_one_can_registe
 
     value["threadId"] = json!("thread-2");
     assert!(refusal(&world, &value.to_string()).contains("another thread"));
+}
+
+#[test]
+fn the_run_a_worktree_was_made_for_is_kept_and_never_changed() {
+    const RUN: &str = "11111111-2222-4333-8444-555555555555";
+    let world = registered("run");
+    let state = &world.state;
+    let with = |run: Option<&str>| {
+        let mut request: Value = serde_json::from_str(&registration(&world)).unwrap();
+
+        if let Some(run) = run {
+            request["runId"] = json!(run);
+        }
+
+        request.to_string()
+    };
+
+    assert_eq!(
+        state.acp_worktree_register(&with(None)).unwrap().run_id,
+        None
+    );
+    assert!(state
+        .acp_worktree_register(&with(Some("not a run")))
+        .is_err());
+    // The chat started again on an app that keeps it: from now on it is known.
+    state.acp_worktree_register(&with(Some(RUN))).unwrap();
+    assert_eq!(
+        state.settings().acp_worktrees[0].run_id.as_deref(),
+        Some(RUN)
+    );
+
+    for later in [None, Some("99999999-2222-4333-8444-555555555555")] {
+        state.acp_worktree_register(&with(later)).unwrap();
+        assert_eq!(
+            state.settings().acp_worktrees[0].run_id.as_deref(),
+            Some(RUN)
+        );
+    }
 }
 
 #[test]
@@ -1042,6 +1081,7 @@ fn a_worktree_git_is_deleting_takes_no_place_of_the_overall_limit_either() {
                 id: format!("{n:08x}"),
                 path: format!("/code/repo{}.neore-worktrees/{n:08x}", n % 20),
                 removing: n < marked,
+                run_id: None,
                 thread_id: "t".into(),
             });
         }

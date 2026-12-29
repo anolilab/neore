@@ -355,6 +355,97 @@ export const vMoveMarker = v.object({
     worktreeId: v.string().max(8),
 });
 
+/**
+ * Why a chat that was given up keeps its folder, or was left as it is (`lib/retire.ts`): the computer's words first (`REASONS` in `acp_retire.rs`, pinned by a
+ * test), then the backend's own. One closed list, which the web and the phone word in the person's language.
+ */
+export const RETIRE_REASONS = [
+    "not_registered",
+    "other_chat",
+    "not_of_run",
+    "kept_chat",
+    "kept_gone",
+    "not_enabled",
+    "not_approved",
+    "agent_running",
+    "commit_failed",
+    "commit_refused",
+    "detached",
+    "elsewhere",
+    "failed",
+    "git_refused",
+    "half_removed",
+    "ignored_files",
+    "in_progress",
+    "in_use",
+    "other_kept",
+    "pairing_changed",
+    "still_removing",
+    "unreadable",
+    "unsaved",
+    "busy",
+    "interrupted",
+    "locked",
+    "offline",
+    "out_of_scope",
+    "outdated",
+    "timed_out",
+    "unpaired",
+] as const;
+
+/** The same list, written out: the types made from the schema read literals only. */
+export const vRetireReason = v.union(
+    v.literal("not_registered"),
+    v.literal("other_chat"),
+    v.literal("not_of_run"),
+    v.literal("kept_chat"),
+    v.literal("kept_gone"),
+    v.literal("not_enabled"),
+    v.literal("not_approved"),
+    v.literal("agent_running"),
+    v.literal("commit_failed"),
+    v.literal("commit_refused"),
+    v.literal("detached"),
+    v.literal("elsewhere"),
+    v.literal("failed"),
+    v.literal("git_refused"),
+    v.literal("half_removed"),
+    v.literal("ignored_files"),
+    v.literal("in_progress"),
+    v.literal("in_use"),
+    v.literal("other_kept"),
+    v.literal("pairing_changed"),
+    v.literal("still_removing"),
+    v.literal("unreadable"),
+    v.literal("unsaved"),
+    v.literal("busy"),
+    v.literal("interrupted"),
+    v.literal("locked"),
+    v.literal("offline"),
+    v.literal("out_of_scope"),
+    v.literal("outdated"),
+    v.literal("timed_out"),
+    v.literal("unpaired"),
+);
+
+const vRetireState = v.union(v.literal("left"), v.literal("removed"), v.literal("running"), v.literal("stayed"));
+
+/** What became of a chat when the person kept another one of its run: written with the call to its computer, and settled by its answer. */
+export const vRetireMarker = v.object({
+    at: v.number(),
+    // Where its work is.
+    branch: v.optional(v.string().max(100)),
+    callId: v.optional(v.string().max(128)),
+    commit: v.optional(v.string().max(64)),
+    keptThreadId: v.string().max(128),
+    reason: v.optional(vRetireReason),
+    // `left`: the person finishes in the computer's own window. `stayed`: it can be asked for again.
+    state: vRetireState,
+});
+
+/** What of it the owner's clients are shown. */
+export const vRetireView = v.object({ branch: v.optional(v.string()), commit: v.optional(v.string()), reason: v.optional(vRetireReason), state: vRetireState });
+
 /** Where the owner's other computers reach a shared dev server directly: a private address of the computer, and the port it listens on for this share. */
 export const vPreviewPlace = v.object({ address: v.string().max(45), port: v.number() });
 

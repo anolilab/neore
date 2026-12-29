@@ -41,7 +41,7 @@ pub const CONTEXT_OFF: &str = "context_off";
 /// `acp_start` offers at most this many pairs in the manifest.
 pub const MAX_OFFERS: usize = 50;
 
-const TOOLS: [&str; 14] = [
+const TOOLS: [&str; 15] = [
     "acp_answer",
     "acp_auth_start",
     "acp_auth_status",
@@ -53,6 +53,7 @@ const TOOLS: [&str; 14] = [
     "acp_move",
     "acp_permission_answer",
     "acp_restore",
+    "acp_retire",
     "acp_send",
     "acp_set_config",
     "acp_start",
@@ -198,6 +199,15 @@ pub enum AcpCommand {
         selected: Vec<u32>,
         #[serde(skip_serializing_if = "Option::is_none")]
         worktree: Option<CommitWorktree>,
+    },
+    /// Ends the agent of one chat of a run, commits what its worktree holds to the worktree's branch and removes it (`acp_retire.rs`). Ids only: the desktop
+    /// finds the folder and the branch in the core's own list, and asks the core again before each step.
+    Retire {
+        folder_id: String,
+        kept_thread_id: String,
+        run_id: String,
+        thread_id: String,
+        worktree_id: String,
     },
     Send {
         /// Account guidance the backend sends beside the person's prompt, validated here and framed by the desktop.
@@ -538,25 +548,26 @@ impl DeviceState {
     /// Like [`Self::acp_sign`] for an accepted `acp_restore`: the one document a restore answers with (a plan's list of
     /// rows, or a result phrase with counts), checked and re-serialised by [`crate::acp_checkpoint::output`]. Only that
     /// call carries one, an accepted `acp_move` carries its own (a plan, or `ready`), checked by [`crate::acp_move::output`],
-    /// an accepted `acp_handoff` its own ([`crate::acp_handoff::output`]), and a sign-in call
+    /// an accepted `acp_handoff` and `acp_retire` their own ([`crate::acp_handoff::output`], [`crate::acp_retire::output`]), and a sign-in call
     /// (`acp_auth_*`) its closed state document, checked by [`crate::acp_auth::output`]. It rides in the
     /// result's `output` and is never written to the audit log.
     pub fn acp_sign_list(&self, signed: &Signed, body: &str) -> Result<Signed, String> {
         let (call, _) = self.verified_acp_call(signed)?;
 
-        let document = match call.tool.as_str() {
-            "acp_restore" => crate::acp_checkpoint::output(body)?,
-            "acp_handoff" => crate::acp_handoff::output(body)?,
-            "acp_move" => crate::acp_move::output(body)?,
-            "acp_auth_start" | "acp_auth_status" | "acp_auth_step" => {
-                crate::acp_auth::output(body)?
-            }
-            _ => {
-                return Err(
-                    "only a restore, a move, a handoff or a sign-in carries a document".to_owned(),
-                )
-            }
-        };
+        let document =
+            match call.tool.as_str() {
+                "acp_restore" => crate::acp_checkpoint::output(body)?,
+                "acp_handoff" => crate::acp_handoff::output(body)?,
+                "acp_move" => crate::acp_move::output(body)?,
+                "acp_retire" => crate::acp_retire::output(body)?,
+                "acp_auth_start" | "acp_auth_status" | "acp_auth_step" => {
+                    crate::acp_auth::output(body)?
+                }
+                _ => return Err(
+                    "only a restore, a move, a handoff, a retire or a sign-in carries a document"
+                        .to_owned(),
+                ),
+            };
 
         self.acp_sign_result(signed, "accepted", Some(&document))
     }
@@ -628,6 +639,7 @@ impl DeviceState {
             "acp_restore" => self.acp_restore_command(input, host),
             "acp_handoff" => self.acp_handoff_command(input, host),
             "acp_move" => self.acp_move_command(input, host),
+            "acp_retire" => self.acp_retire_command(input, call.thread_id.as_deref(), host),
             "acp_answer" => question_answer_command(input),
             "acp_permission_answer" => {
                 let decline = input.get("decline").and_then(Value::as_bool) == Some(true);
@@ -1251,6 +1263,7 @@ mod tests {
             id: id.into(),
             path: format!("/home/me/neore.neore-worktrees/{id}"),
             removing: false,
+            run_id: None,
             thread_id: thread.into(),
         }
     }
@@ -1451,6 +1464,32 @@ mod tests {
                 .as_deref(),
                 Some(crate::acp_worktree::START_INVALID),
             );
+        }
+    }
+
+    #[test]
+    fn a_start_may_name_the_run_its_worktree_is_kept_under() {
+        let (state, _dir, _) = state_with("worktree-run", with_worktrees_on);
+        let run_of = |run: Value| {
+            let input = start_with_worktree(json!({ "id": "11111111", "only": true, "run": run }));
+
+            match state
+                .acp_prepare(&call("acp_start", input))
+                .unwrap()
+                .command
+            {
+                Some(AcpCommand::Start {
+                    worktree: Some(worktree),
+                    ..
+                }) => worktree.run,
+                _ => None,
+            }
+        };
+
+        assert_eq!(run_of(json!(RUN)).as_deref(), Some(RUN));
+
+        for bad in [json!(null), json!(""), json!("a run"), json!(7)] {
+            assert_eq!(run_of(bad), None);
         }
     }
 
@@ -3880,6 +3919,78 @@ mod tests {
             },
         );
         assert!(state.acp_sessions.opened(session));
+    }
+
+    const RUN: &str = "11111111-2222-4333-8444-555555555555";
+
+    fn retire_input() -> Value {
+        json!({ "folderId": "f1", "keptThreadId": "t9", "runId": RUN, "worktreeId": "0a1b2c3d" })
+    }
+
+    #[test]
+    fn a_retire_is_judged_by_the_registry_and_for_the_chat_its_envelope_names() {
+        let with = |run: Option<&str>, thread: &str| {
+            let mut worktree = registered("0a1b2c3d", thread);
+
+            worktree.run_id = run.map(str::to_owned);
+            worktree
+        };
+        let prepared = |name: &str, worktree: crate::acp_worktree::AcpWorktree, input: Value| {
+            let (state, _dir, _) = state_with(name, |settings| {
+                worktrees_on_for_f1(settings);
+                settings.acp_worktrees.push(worktree);
+
+                let mut kept = registered("0a1b2c3e", "t9");
+
+                kept.run_id = Some(RUN.into());
+                settings.acp_worktrees.push(kept);
+            });
+
+            state.acp_prepare(&call("acp_retire", input)).unwrap()
+        };
+
+        assert_eq!(
+            prepared("retire-ok", with(Some(RUN), "t1"), retire_input()).command,
+            Some(AcpCommand::Retire {
+                folder_id: "f1".into(),
+                kept_thread_id: "t9".into(),
+                run_id: RUN.into(),
+                thread_id: "t1".into(),
+                worktree_id: "0a1b2c3d".into(),
+            })
+        );
+
+        for (name, worktree, reason) in [
+            ("retire-other", with(Some(RUN), "t2"), "other_chat"),
+            ("retire-kept", with(Some(RUN), "t9"), "kept_chat"),
+            ("retire-no-run", with(None, "t1"), "not_of_run"),
+        ] {
+            let refused = prepared(name, worktree, retire_input());
+
+            assert!(refused.command.is_none(), "{name}");
+            assert_eq!(refused.refusal.as_deref(), Some(reason));
+        }
+
+        let mut path = retire_input();
+
+        path["path"] = json!("/home/me/neore");
+        assert!(prepared("retire-path", with(Some(RUN), "t1"), path)
+            .command
+            .is_none());
+    }
+
+    #[test]
+    fn a_retires_answer_is_signed_for_a_retire_alone() {
+        let (state, _dir, _) = state("retire-sign");
+        let answer = r#"{"phrase":"stayed","reason":"in_use"}"#;
+        let signed = state
+            .acp_sign_list(&call("acp_retire", retire_input()), answer)
+            .unwrap();
+
+        assert_eq!(result_of(&signed)["output"], json!(answer));
+        assert!(state
+            .acp_sign_list(&call("acp_move", move_plan()), answer)
+            .is_err());
     }
 
     fn move_plan() -> Value {

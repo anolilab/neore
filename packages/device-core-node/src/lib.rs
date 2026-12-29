@@ -1396,6 +1396,28 @@ impl DeviceCore {
             .map_err(Error::from_reason)
     }
 
+    /// Why the worktree may not be retired now, as one fixed word, or `null` when it may (`acp_retire.rs`): judged against the registry, the approvals and
+    /// the folder's switch as they are at this call. Asked inside the worktree's lock before each step of a retire.
+    #[napi]
+    pub fn acp_retire_refusal(
+        &self,
+        folder_id: String,
+        worktree_id: String,
+        thread_id: String,
+        run_id: String,
+        kept_thread_id: String,
+    ) -> Option<String> {
+        self.state
+            .acp_retire_refusal(&device_core::acp_retire::Retire {
+                folder_id: &folder_id,
+                kept_thread_id: &kept_thread_id,
+                run_id: &run_id,
+                thread_id: &thread_id,
+                worktree_id: &worktree_id,
+            })
+            .map(str::to_owned)
+    }
+
     /// Marks a worktree whose folder git is about to delete, or takes the mark back (`false` when none was registered under
     /// that folder and id). A marked one runs no session and takes none of the folder's places.
     #[napi]

@@ -5,6 +5,7 @@ import { formatMoment } from "@/offline/labels";
 
 import type { HostSession } from "./host-session";
 import { canContinue, isSessionClosed, startFailureOf } from "./host-session";
+import { retireNotice, retireText } from "./retire-text";
 import type { HostRunText } from "./text";
 
 const statusWords = (session: HostSession, isStale: boolean, text: HostRunText): string => {
@@ -44,6 +45,7 @@ const Bar = ({ isContinueDisabled, isStale, onContinue, session, startFailure, t
             {[session.agentLabel, session.modelName, session.folderLabel, session.worktree?.branch, statusWords(session, isStale, text)].filter(Boolean).join(" · ")}
         </Text>
         {startFailure === undefined ? null : <Text style={{ fontSize: 12 }}>{text[startFailure]}</Text>}
+        {session.retire === undefined || session.status !== "ended" ? null : <Text style={{ fontSize: 12 }}>{retireNotice(session.retire, retireText())}</Text>}
         {canContinue(session)
             ? (
             <View style={{ alignItems: "center", flexDirection: "row", flexWrap: "wrap", gap: 8 }}>

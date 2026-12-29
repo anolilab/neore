@@ -26,12 +26,21 @@ export const SAVE_PHRASES = {
 /** The refusals of `commit.ts` that say something the person can act on, and are fixed text. */
 const SHOWN: ReadonlySet<string> = new Set([CANCELLED, GIT_MISSING, NOT_A_REPOSITORY, SETTINGS_REFUSED, TIMED_OUT]);
 
-/** The commit was not made; `message` is one of the fixed phrases above or of `commit.ts`. */
+/** The commit was not made; `message` is one of the fixed phrases above or of `commit.ts`, and `reason` which of the ones above (`other` for the rest). */
 export class WorktreeSaveRefused extends Error {
+    public readonly reason: keyof typeof SAVE_PHRASES;
+
     public constructor(message: string) {
         super(message);
         this.name = "WorktreeSaveRefused";
+        this.reason = (Object.keys(SAVE_PHRASES) as (keyof typeof SAVE_PHRASES)[]).find((key) => SAVE_PHRASES[key] === message) ?? "other";
     }
+}
+
+/** Where the work of a worktree is: the branch it is on, and that branch's commit. */
+export interface WorktreeHead {
+    branch: string;
+    commit: string;
 }
 
 /** The message of the commit: it says what it is, in words that need no thread. */
@@ -49,8 +58,13 @@ export interface SaveRequest {
 
 const STEP_TIMEOUT_MS = 90_000;
 
-/** A tree id as `git write-tree` prints it (SHA-1 or SHA-256). */
-const TREE_ID = /^[\da-f]{40}(?:[\da-f]{24})?$/u;
+/** The longest branch name the core signs in an answer (`BRANCH_MAX_BYTES` in `acp_worktree.rs`). */
+const BRANCH_MAX_BYTES = 100;
+
+const BRANCH_REF = /^refs\/heads\//u;
+
+/** An object id as git prints it (SHA-1 or SHA-256). */
+const OBJECT_ID = /^[\da-f]{40}(?:[\da-f]{24})?$/u;
 
 type Run = (args: ReadonlyArray<string>, options?: { untilDeadline?: boolean }) => Promise<GitResult>;
 
@@ -70,7 +84,7 @@ const stageAndCommit = async (run: Run, branch: string, staging: (originalIndex:
     const original = await run(["write-tree"]);
     const tree = original.stdout.trim();
 
-    if (original.code !== 0 || !TREE_ID.test(tree)) {
+    if (original.code !== 0 || !OBJECT_ID.test(tree)) {
         throw new WorktreeSaveRefused(SAVE_PHRASES.other);
     }
 
@@ -169,4 +183,43 @@ export const saveWork = async (request: SaveRequest, git: Git = runGitCommand, n
 
         throw new WorktreeSaveRefused(error instanceof Error && SHOWN.has(error.message) ? error.message : SAVE_PHRASES.other);
     }
+};
+
+/**
+ * The branch the worktree is on and its commit, to tell the person where the work is before the folder goes. Read under the same checks as the commit.
+ * Refuses a worktree on no branch, and one git cannot say it of.
+ */
+export const headOf = async ({ folderPath, worktreePath }: Pick<SaveRequest, "folderPath" | "worktreePath">, git: Git = runGitCommand): Promise<WorktreeHead> => {
+    const env = isolatedGitEnvironment(process.env, process.platform);
+    const approved = await realpathOrEmpty(folderPath);
+    const folder = await realpathOrEmpty(worktreePath);
+
+    if (approved === "" || folder === "") {
+        throw new WorktreeSaveRefused(SAVE_PHRASES.other);
+    }
+
+    const run = async (args: ReadonlyArray<string>) => await git([...SAFE_FLAGS, ...args], { cwd: folder, env, timeoutMs: STEP_TIMEOUT_MS });
+
+    await requireRepo(run, folder, approved);
+
+    const head = await run(["symbolic-ref", "-q", "HEAD"]);
+    const branch = head.stdout.trim().replace(BRANCH_REF, "");
+
+    if (head.code !== 0 || !BRANCH_REF.test(head.stdout)) {
+        throw new WorktreeSaveRefused(SAVE_PHRASES.detached);
+    }
+
+    // The person could not be told where the work is.
+    if (Buffer.byteLength(branch) > BRANCH_MAX_BYTES) {
+        throw new WorktreeSaveRefused(SAVE_PHRASES.elsewhere);
+    }
+
+    const tip = await run(["rev-parse", "--verify", "HEAD^{commit}"]);
+    const commit = tip.stdout.trim();
+
+    if (tip.code !== 0 || !OBJECT_ID.test(commit)) {
+        throw new WorktreeSaveRefused(SAVE_PHRASES.other);
+    }
+
+    return { branch, commit };
 };

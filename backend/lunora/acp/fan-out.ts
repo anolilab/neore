@@ -22,12 +22,14 @@ import { getUserTier } from "../lib/rate-limiter";
 import { MAX_LENGTH } from "../lib/validators";
 import { HOST_NOT_UNDER_AUTO } from "./lib/organization-cap";
 import { type HostStartRefusal, hostStartError, OUTDATED_NOTICE, startFailureMessage } from "./lib/start";
+import { retireViewOf } from "./lib/retire";
+import { runOf } from "./lib/run";
 import { startHostSessionFor } from "./remote";
 import { MAX_SEND_CHARS, sendToHostFor } from "./send";
-import { reopenableSession, sessionOfThread } from "./lib/sessions";
+import { reopenableSession } from "./lib/sessions";
 import { currentModelOf, reportedModels } from "./lib/start-model";
 import { liveHostStream } from "./lib/waiting-requests";
-import { vStartModelChoice } from "./validators";
+import { vRetireView, vStartModelChoice } from "./validators";
 
 /** What the client makes for one send: a random id, nothing that says who or what. */
 const FAN_OUT_ID = /^[\da-f-]{36}$/u;
@@ -143,9 +145,6 @@ export const listAgentModels = authQuery
         );
     });
 
-/** The first sessions of a run are made together, so its chats are among this many of its oldest, however often one of them went on since. */
-const RUN_ROWS = 20;
-
 /** Where a chat of a run stands: `waiting` for an answer of the person's, `not_started` when its agent never opened, `ready` for one that takes a message. */
 const vRunState = v.union(v.literal("ended"), v.literal("not_started"), v.literal("ready"), v.literal("starting"), v.literal("waiting"), v.literal("working"));
 
@@ -188,54 +187,33 @@ export const getRun = authQuery
                 /** The turn that runs now, so a Stop ends that one and no other. */
                 liveStreamId: v.optional(v.string()),
                 modelName: v.optional(v.string()),
+                /** Another chat of the run was kept: how giving this one up stands. */
+                retire: v.optional(vRetireView),
                 state: vRunState,
                 threadId: v.string(),
             }),
         ),
     )
     .query(async ({ args, ctx }) => {
-        const { userId } = ctx.user;
-        const threadId = ctx.db.normalizeId("threads", args.threadId);
-        const own = threadId ? await sessionOfThread(ctx, threadId) : null;
+        const run = await runOf(ctx, ctx.user.userId, args.threadId);
 
-        if (own?.fanOutId === undefined || own.userId !== userId) {
-            return [];
-        }
-
-        const { page } = await ctx.db.acpSessions.findMany({
-            limit: RUN_ROWS,
-            orderBy: [{ _creationTime: "asc" }],
-            where: { fanOutId: own.fanOutId, userId },
-        });
-        const chats = await Promise.all(
-            [...new Set(page.map((session) => session.threadId))].map(async (id) => {
-                const [thread, session, live] = await Promise.all([
-                    ctx.db.threads.findFirst({ where: { _id: id, userId } }),
-                    sessionOfThread(ctx, id),
-                    liveHostStream(ctx, id),
-                ]);
-
-                if (!thread || !session || thread.deleted === true || thread.deletingAt !== undefined) {
-                    return [];
-                }
-
+        return await Promise.all(
+            (run?.chats ?? []).map(async ({ session, thread }) => {
+                const live = await liveHostStream(ctx, thread._id);
                 const model = currentModelOf(session);
 
-                return [
-                    {
-                        agentLabel: session.agentLabel,
-                        ...(thread.status === "archived" && { archived: true as const }),
-                        // One whose time has passed keeps the mark with the reason it did not go on.
-                        ...(session.limitContinue !== undefined && session.limitContinue.reason === undefined && { continuesLater: true as const }),
-                        ...(session.status === "starting" && { isOpening: true as const }),
-                        ...(live !== null && { liveStreamId: String(live._id) }),
-                        ...(model !== undefined && { modelName: model.name }),
-                        state: await stateOf(ctx, session, live),
-                        threadId: String(id),
-                    },
-                ];
+                return {
+                    agentLabel: session.agentLabel,
+                    ...(thread.status === "archived" && { archived: true as const }),
+                    // One whose time has passed keeps the mark with the reason it did not go on.
+                    ...(session.limitContinue !== undefined && session.limitContinue.reason === undefined && { continuesLater: true as const }),
+                    ...(session.status === "starting" && { isOpening: true as const }),
+                    ...(live !== null && { liveStreamId: String(live._id) }),
+                    ...(model !== undefined && { modelName: model.name }),
+                    ...retireViewOf(session, ctx.now),
+                    state: await stateOf(ctx, session, live),
+                    threadId: String(thread._id),
+                };
             }),
         );
-
-        return chats.flat();
     });
