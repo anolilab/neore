@@ -44254,6 +44254,10 @@ msgstr "L’agent a été informé que les compétences et règles précédentes
 msgid "The agent was working on a message."
 msgstr "L’agent travaillait sur un message."
 
+#: src/features/chat/thread/host-stop-note.tsx
+msgid "The agent's answer did not arrive: its computer could not reach Neore for too long."
+msgstr "La réponse de l'agent n'est pas arrivée : son ordinateur n'a pas pu joindre Neore pendant trop longtemps."
+
 #: src/features/chat/browser-live-view/browser-live-view.tsx
 msgid "The agent's browser closed while the page loaded."
 msgstr "Le navigateur de l'agent s'est fermé pendant le chargement de la page."

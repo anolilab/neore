@@ -2752,6 +2752,18 @@ describe("the chat screen of a chat that runs on a computer", () => {
         expect(content()).not.toContain("Saved in English.");
     });
 
+    it("says that an answer was lost, and shows the saved error for a reason this app is too old to know", async () => {
+        harness.newerMessages = [
+            { _creationTime: 3, error: "Lost, in English.", hostStop: "lost", id: "a2", parts: [], role: "assistant", status: "success" },
+            { _creationTime: 4, error: "Saved in English.", hostStop: "a_newer_word", id: "a3", parts: [], role: "assistant", status: "failed" },
+        ];
+        await open();
+
+        expect(content()).toContain("The agent's answer did not arrive: its computer could not reach Neore for too long.");
+        expect(content()).toContain("Saved in English.");
+        expect(content()).not.toContain("Lost, in English.");
+    });
+
     it("offers Continue after a turn that was cut off, and leaves the typed text alone", async () => {
         await open({ lastEndReason: "timeout" });
         type("My next idea");

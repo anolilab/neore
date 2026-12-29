@@ -51,6 +51,7 @@ const en = {
     silentFor: "No sign from it for {minutes} min. Stop ends its turn.",
     starting: "Starting",
     stop_empty: "The agent ended its turn without an answer.",
+    stop_lost: "The agent's answer did not arrive: its computer could not reach Neore for too long.",
     stop_max_tokens: "The agent stopped at its output limit, so its answer may be cut off.",
     stop_max_turn_requests: "The agent stopped at its limit of steps for one message. Write to it to go on.",
     stop_refusal: "The agent declined to go on with this message.",
@@ -111,6 +112,7 @@ const de: HostRunText = {
     silentFor: "Seit {minutes} Min. kein Lebenszeichen. Mit Stopp beendest du seinen Durchgang.",
     starting: "Startet",
     stop_empty: "Der Agent hat seinen Durchgang ohne Antwort beendet.",
+    stop_lost: "Die Antwort des Agenten ist nicht angekommen: Sein Computer konnte Neore zu lange nicht erreichen.",
     stop_max_tokens: "Der Agent hat an seinem Ausgabelimit angehalten, daher kann seine Antwort abgeschnitten sein.",
     stop_max_turn_requests: "Der Agent hat an seinem Limit an Schritten für eine Nachricht angehalten. Schreib ihm, damit er weitermacht.",
     stop_refusal: "Der Agent hat es abgelehnt, mit dieser Nachricht weiterzumachen.",
@@ -169,6 +171,7 @@ const es: HostRunText = {
     silentFor: "Sin señales de él desde hace {minutes} min. Con Detener terminas su turno.",
     starting: "Iniciando",
     stop_empty: "El agente terminó su turno sin una respuesta.",
+    stop_lost: "La respuesta del agente no llegó: su ordenador no pudo conectar con Neore durante demasiado tiempo.",
     stop_max_tokens: "El agente se detuvo en su límite de salida, así que su respuesta puede estar cortada.",
     stop_max_turn_requests: "El agente se detuvo en su límite de pasos para un mensaje. Escríbele para que continúe.",
     stop_refusal: "El agente se negó a continuar con este mensaje.",
@@ -227,6 +230,7 @@ const fr: HostRunText = {
     silentFor: "Aucun signe de sa part depuis {minutes} min. Arrêter met fin à son tour.",
     starting: "Démarrage",
     stop_empty: "L’agent a terminé son tour sans réponse.",
+    stop_lost: "La réponse de l’agent n’est pas arrivée : son ordinateur n’a pas pu joindre Neore pendant trop longtemps.",
     stop_max_tokens: "L’agent s’est arrêté à sa limite de sortie, sa réponse est peut-être coupée.",
     stop_max_turn_requests: "L’agent s’est arrêté à sa limite d’étapes pour un message. Écrivez-lui pour qu’il continue.",
     stop_refusal: "L’agent a refusé de poursuivre avec ce message.",
@@ -285,6 +289,7 @@ const it: HostRunText = {
     silentFor: "Nessun segnale da {minutes} min. Interrompi termina il suo turno.",
     starting: "Avvio",
     stop_empty: "L’agente ha terminato il suo turno senza una risposta.",
+    stop_lost: "La risposta dell’agente non è arrivata: il suo computer non ha potuto raggiungere Neore per troppo tempo.",
     stop_max_tokens: "L’agente si è fermato al suo limite di output, quindi la risposta potrebbe essere troncata.",
     stop_max_turn_requests: "L’agente si è fermato al suo limite di passaggi per un messaggio. Scrivigli per farlo continuare.",
     stop_refusal: "L’agente ha rifiutato di proseguire con questo messaggio.",
@@ -343,6 +348,7 @@ const ja: HostRunText = {
     silentFor: "{minutes} 分間反応がありません。停止でこのターンを終了します。",
     starting: "開始中",
     stop_empty: "エージェントは回答せずにターンを終了しました。",
+    stop_lost: "エージェントの回答は届きませんでした。コンピューターが長時間 Neore に接続できなかったためです。",
     stop_max_tokens: "エージェントは出力の上限で停止したため、回答が途中で切れている可能性があります。",
     stop_max_turn_requests: "エージェントは 1 件のメッセージで実行できるステップの上限で停止しました。続けるにはメッセージを送ってください。",
     stop_refusal: "エージェントはこのメッセージへの対応を断りました。",
@@ -401,6 +407,7 @@ const pl: HostRunText = {
     silentFor: "Brak oznak życia od {minutes} min. Zatrzymanie kończy jego turę.",
     starting: "Uruchamianie",
     stop_empty: "Agent zakończył turę bez odpowiedzi.",
+    stop_lost: "Odpowiedź agenta nie dotarła: jego komputer zbyt długo nie mógł połączyć się z Neore.",
     stop_max_tokens: "Agent zatrzymał się na limicie danych wyjściowych, więc odpowiedź może być ucięta.",
     stop_max_turn_requests: "Agent zatrzymał się na limicie kroków dla jednej wiadomości. Napisz do niego, aby kontynuował.",
     stop_refusal: "Agent odmówił dalszej pracy nad tą wiadomością.",
@@ -459,6 +466,7 @@ const pt: HostRunText = {
     silentFor: "Sem sinal dele há {minutes} min. Parar termina o turno dele.",
     starting: "A iniciar",
     stop_empty: "O agente terminou o seu turno sem uma resposta.",
+    stop_lost: "A resposta do agente não chegou: o computador dele não conseguiu ligar-se ao Neore durante demasiado tempo.",
     stop_max_tokens: "O agente parou no seu limite de saída, por isso a resposta pode estar cortada.",
     stop_max_turn_requests: "O agente parou no seu limite de passos para uma mensagem. Escreva-lhe para continuar.",
     stop_refusal: "O agente recusou-se a continuar com esta mensagem.",
@@ -517,6 +525,7 @@ const zh: HostRunText = {
     silentFor: "已有 {minutes} 分钟没有任何动静。点击停止可结束这一轮。",
     starting: "正在启动",
     stop_empty: "代理结束了本轮，但没有给出回答。",
+    stop_lost: "代理的回答没有送达：它的电脑太久无法连接到 Neore。",
     stop_max_tokens: "代理达到输出上限而停止，回答可能不完整。",
     stop_max_turn_requests: "代理达到单条消息的步骤上限而停止。发送消息即可让它继续。",
     stop_refusal: "代理拒绝继续处理这条消息。",
@@ -535,3 +544,10 @@ const zh: HostRunText = {
 const TEXT: Readonly<Record<string, HostRunText>> & { en: HostRunText } = { de, en, es, fr, it, ja, pl, pt, zh };
 
 export const hostRunText = (locale: string | undefined = new Intl.DateTimeFormat().resolvedOptions().locale): HostRunText => pickByLocale(TEXT, locale);
+
+/** Why a turn left no whole answer (`HostStop`), or undefined for a word this app is too old to know. */
+export const hostStopText = (stop: string): string | undefined => {
+    const texts: Partial<Record<string, string>> = hostRunText();
+
+    return texts[`stop_${stop}`];
+};

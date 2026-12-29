@@ -44254,6 +44254,10 @@ msgstr "以前のスキルとルールはもう適用されないとエージェ
 msgid "The agent was working on a message."
 msgstr "エージェントがメッセージの処理中でした。"
 
+#: src/features/chat/thread/host-stop-note.tsx
+msgid "The agent's answer did not arrive: its computer could not reach Neore for too long."
+msgstr "エージェントの回答は届きませんでした。コンピューターが長時間 Neore に接続できなかったためです。"
+
 #: src/features/chat/browser-live-view/browser-live-view.tsx
 msgid "The agent's browser closed while the page loaded."
 msgstr "ページの読み込み中にエージェントのブラウザーが閉じられました。"

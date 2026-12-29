@@ -555,7 +555,7 @@ const MessageItem: FC<MessageItemProps> = memo(
                 {message.role === "assistant" && (
                     // Cards, not message text: they keep out of its typography. The wrapper is no box, so they stay items of the row.
                     <div className="not-prose contents">
-                        {message.hostStop && <HostStopNote stop={message.hostStop} />}
+                        {message.hostStop && <HostStopNote error={message.error} stop={message.hostStop} />}
                         {message.usageLimit && <UsageLimitNote resetAt={message.usageLimit.resetAt} />}
                         {message.usageLimit && isLast && <UsageLimitOffer />}
                         {message.hostChanges && <HostChangesOfThread changes={message.hostChanges} messageId={message.id} />}

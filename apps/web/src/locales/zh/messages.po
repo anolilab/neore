@@ -44254,6 +44254,10 @@ msgstr "已告知智能体之前的技能和规则不再适用。它们已被撤
 msgid "The agent was working on a message."
 msgstr "智能体正在处理一条消息。"
 
+#: src/features/chat/thread/host-stop-note.tsx
+msgid "The agent's answer did not arrive: its computer could not reach Neore for too long."
+msgstr "代理的回答没有送达：它的电脑太久无法连接到 Neore。"
+
 #: src/features/chat/browser-live-view/browser-live-view.tsx
 msgid "The agent's browser closed while the page loaded."
 msgstr "页面加载期间，智能体的浏览器已关闭。"
