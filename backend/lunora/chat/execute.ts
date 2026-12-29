@@ -14,6 +14,7 @@
  * continuation into `persistentChunks` exactly like the original run. What the
  * two share lives in `lib/agent-run.ts`.
  */
+import { contextMarksChat } from "../agent/others-words-mark";
 import { isDefaultChatModel } from "@neore/ai/constants";
 import { promptCannotBeQuoted, typedTextOf } from "./lib/attached-text";
 import { estimateTokensFromCharacters, hasActiveFilters, MODEL_LOOKUP, parseCustomModelId, resolveRetiredModelId } from "@neore/ai/models";
@@ -850,12 +851,20 @@ export const runStreamingAgent = internalAction
                             hasSearchMode: false,
                             refusedServers: toolResult.refusedServers !== undefined,
                             skillInstructions: Boolean(invokedSkill?.instructions),
+                            skillsByOthers: skillRun.othersWrote,
                             taskPlan: taskAnalysis !== undefined && taskAnalysis.taskType !== "general",
                         }),
                     ],
                     savedSystemContext,
                     resume !== undefined,
                 );
+
+                // Text the owner did not write in what this run reads reaches the reply with no row of its own: what a session not theirs
+                // wrote (their custom instructions, a bot's) and what another member of their organization wrote (a project they do not own,
+                // team notes, another's skill). The chat is marked before the reply exists, and a failed mark fails the run.
+                if (contextMarksChat(systemContext)) {
+                    await ctx.runMutation(internal.agent.others_words_mark.markOthersWordsOfRun, { threadId: threadId as Id<"threads">, userId });
+                }
 
                 setRunTurn(ctx, { impersonated, promptMessageId: messageId, systemContext });
                 setRunToolSources(ctx, toolResult.permissionKeys);

@@ -19,6 +19,7 @@
  * column unchanged". To REMOVE a column, use `patchById` (`lib/patch.ts`) in
  * this module instead.
  */
+import { wordsMarkStamp } from "./others-words";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { encodeVector } from "../embed";
@@ -71,8 +72,16 @@ export type MessagePatch = Partial<
 export type TemporaryThreadPatch = Partial<Pick<Doc<"temporaryThreads">, "skillDraft">>;
 
 /** A thread created outside the chat start path (group chats, local models, messenger, imports). */
-export const insertThread = async (db: Database, row: NewRow<"threads">): Promise<Id<"threads">> =>
-    await db.insert("threads", { ...row, createdAt: row.createdAt ?? Date.now() });
+/**
+ * Inserts a chat. The stamp that it holds only its owner's words (`agent/others-words.ts`) is never taken from `row`, so a copy of
+ * another chat's row cannot carry it; only a creator of a chat the owner starts by typing asks for it (`typedByOwner`).
+ */
+export const insertThread = async (
+    db: Database,
+    { wordsMarkVersion: _ignored, ...row }: NewRow<"threads">,
+    options: { typedByOwner?: boolean } = {},
+): Promise<Id<"threads">> =>
+    await db.insert("threads", { ...row, createdAt: row.createdAt ?? Date.now(), ...(options.typedByOwner === true && wordsMarkStamp()) });
 
 /**
  * Whether a runner from the thread started at `threadAt` with id `threadId` may replace the one stored with `stored`: a thread
@@ -515,8 +524,10 @@ export const setMemoryVectorScope = async (db: Database, vectorId: Id<"embedding
  * a write that fails between the two leaves new rules under a project that already reads as changed, never under the old mark, and what a
  * coding agent was last told is stamped with that mark (`acp/lib/context-stamp.ts`). A failed rule write only costs a recompose.
  */
-export const markRuleFilesSaving = async (db: Database, projectId: Id<"projects">, now: number): Promise<void> => {
-    await db.patch("projects", projectId, { updatedAt: now });
+export const markRuleFilesSaving = async (db: Database, projectId: Id<"projects">, now: number, { byOthers }: { byOthers?: boolean } = {}): Promise<void> => {
+    // `byOthers`: the save carries another member's words, marked here, before they are written, so a failed write between the two never
+    // leaves their words under a project that reads as the owner's alone.
+    await db.patch("projects", projectId, { updatedAt: now, ...(byOthers === true && { ruleFilesByOthersAt: now }) });
 };
 
 /**

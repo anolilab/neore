@@ -396,6 +396,8 @@ const applySuggestion = async (ctx: MutationCtx, project: Doc<"projects">, propo
         }
 
         await commitRuleFiles(ctx, project, {
+            // The suggester's words: every later run of the project reads its text as another member's.
+            byOthers: true,
             // A suggestion never moves or rewrites a legacy `context`.
             keepContext: true,
             prepare: (current) => {

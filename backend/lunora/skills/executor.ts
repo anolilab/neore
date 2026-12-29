@@ -15,7 +15,7 @@ import { internalQuery } from "../_generated/server";
 import { findRunBot } from "../bots/functions";
 import { type BotSkillSelection, botSkillIds, inSkillSet, withinProjectChoice } from "../bots/skill-selection";
 import type { SkillAccessSubject } from "./access";
-import { canReadSkill } from "./access";
+import { canReadSkill, skillHoldsOthersText } from "./access";
 import { MAX_ENABLED_SKILLS } from "./constants";
 import { findSkillBySlug } from "./find-by-slug";
 import { compareStrings } from "../lib/collections";
@@ -284,6 +284,19 @@ const outsideSetError = (skill: Doc<"skills">, link: Doc<"userSkills"> | null, b
  * Internal query version for use in http.ts.
  */
 export const getEnabledSkillsForSystemPrompt = async (context: QueryContext, userId: string, organizationId?: string | null): Promise<SkillMetadata[]> => {
+    const skills = await readEnabledSkills(context, userId, organizationId);
+
+    return skills.map((skill) => {
+        return {
+            description: skill.description,
+            name: skill.name,
+            slug: skill.slug,
+        };
+    });
+};
+
+/** The rows {@link getEnabledSkillsForSystemPrompt} lists, for a caller that also needs who wrote them. */
+const readEnabledSkills = async (context: QueryContext, userId: string, organizationId?: string | null): Promise<Doc<"skills">[]> => {
     const subject: SkillAccessSubject = { organizationId, userId };
 
     // Only skills the user enabled — an organization-shared skill reaches the
@@ -299,9 +312,7 @@ export const getEnabledSkillsForSystemPrompt = async (context: QueryContext, use
     );
     const seen = new Set<string>();
 
-    // Return metadata only — and only for skills still readable by this user,
-    // which drops a shared skill once the member leaves (or switches away from)
-    // its organization.
+    // Only skills still readable by this user, which drops a shared skill once the member leaves (or switches away from) its organization.
     return skills
         .filter((skill): skill is Doc<"skills"> => {
             if (skill === null || seen.has(skill._id as string) || !canReadSkill(skill, subject)) {
@@ -312,14 +323,7 @@ export const getEnabledSkillsForSystemPrompt = async (context: QueryContext, use
 
             return true;
         })
-        .slice(0, MAX_ENABLED_SKILLS)
-        .map((skill) => {
-            return {
-                description: skill.description,
-                name: skill.name,
-                slug: skill.slug,
-            };
-        });
+        .slice(0, MAX_ENABLED_SKILLS);
 };
 
 /**
@@ -461,80 +465,122 @@ export const resolveSkillsForRun = internalQuery
                     slug: v.string(),
                 }),
             ),
+            /** A listed or invoked skill's text may be someone else's ({@link skillHoldsOthersText}): the run marks its chat. */
+            othersWrote: v.boolean(),
         }),
     )
-    .query(async ({ args: { botThreadId, organizationId, rawArgs, skillSlug, taskId, threadId, userId }, ctx }) => {
-        const bot = botThreadId ? await findRunBot(ctx, { threadId: botThreadId, userId }) : null;
-        const chosen = await readRunSkillChoice(ctx, { taskId, threadId: botThreadId, userId });
-        const selection = chosen ? await selectionWithin(ctx, userId, bot?.skillSelection, chosen) : bot?.skillSelection;
+    .query(async ({ args, ctx }) => {
+        const read: Doc<"skills">[] = [];
+        const resolved = await resolveSkills(ctx, args, read);
 
-        if (selection) {
-            const subject: SkillAccessSubject = { organizationId, userId };
-            const botSkills = await readBotSkills(ctx, subject, selection);
-            const enabledSkills = botSkills.map((botSkill) => {
-                return { description: botSkill.description, name: botSkill.name, slug: botSkill.slug };
-            });
-            let skill = skillSlug ? botSkills.find((candidate) => candidate.slug === skillSlug) : undefined;
+        return { ...resolved, othersWrote: read.some((skill) => skillHoldsOthersText(args.userId, skill)) };
+    });
 
-            if (skillSlug && !skill) {
-                // The list stops at its cap, the set does not: a skill of the set past the cut still runs. A skill outside the set
-                // is refused, never run; a slug naming no skill at all is ordinary text, as in a plain chat.
-                const found = await findSkillBySlug(ctx, userId, skillSlug, organizationId);
+type ResolvedSkills = {
+    enabledSkills: { description: string; name: string; slug: string }[];
+    error?: string;
+    invocation: { config?: SkillConfig; instructions: string; skillId?: Id<"skills">; slug: string } | null;
+};
 
-                if (!found) {
-                    return { enabledSkills, invocation: threadId ? await loadTestDriveDraft(ctx, threadId, userId) : null };
-                }
+/** What {@link resolveSkillsForRun} answers, with every saved skill whose text it lists or invokes put in `read`. */
+const resolveSkills = async (
+    ctx: QueryContext,
+    {
+        botThreadId,
+        organizationId,
+        rawArgs,
+        skillSlug,
+        taskId,
+        threadId,
+        userId,
+    }: { botThreadId?: string; organizationId?: string; rawArgs?: string; skillSlug?: string; taskId?: string; threadId?: string; userId: string },
+    read: Doc<"skills">[],
+): Promise<ResolvedSkills> => {
+    const bot = botThreadId ? await findRunBot(ctx, { threadId: botThreadId, userId }) : null;
+    const chosen = await readRunSkillChoice(ctx, { taskId, threadId: botThreadId, userId });
+    const selection = chosen ? await selectionWithin(ctx, userId, bot?.skillSelection, chosen) : bot?.skillSelection;
 
-                const link = await ctx.db
-                    .query("userSkills")
-                    .withIndex("by_user_and_skill", (query) => query.eq("userId", userId).eq("skillId", found._id))
-                    .first();
+    if (selection) {
+        const subject: SkillAccessSubject = { organizationId, userId };
+        const botSkills = await readBotSkills(ctx, subject, selection);
 
-                if (!link || !inSkillSet(selection, found._id, link.enabled)) {
-                    return { enabledSkills, error: outsideSetError(found, link, bot?.skillSelection), invocation: null };
-                }
+        read.push(...botSkills);
+        const enabledSkills = botSkills.map((botSkill) => {
+            return { description: botSkill.description, name: botSkill.name, slug: botSkill.slug };
+        });
+        let skill = skillSlug ? botSkills.find((candidate) => candidate.slug === skillSlug) : undefined;
 
-                skill = found;
-            }
+        if (skillSlug && !skill) {
+            // The list stops at its cap, the set does not: a skill of the set past the cut still runs. A skill outside the set
+            // is refused, never run; a slug naming no skill at all is ordinary text, as in a plain chat.
+            const found = await findSkillBySlug(ctx, userId, skillSlug, organizationId);
 
-            if (!skill) {
+            if (!found) {
                 return { enabledSkills, invocation: threadId ? await loadTestDriveDraft(ctx, threadId, userId) : null };
             }
 
-            try {
-                const loaded = fillSkillInvocation(skill, slashValues(skill, rawArgs ?? ""));
+            const link = await ctx.db
+                .query("userSkills")
+                .withIndex("by_user_and_skill", (query) => query.eq("userId", userId).eq("skillId", found._id))
+                .first();
 
-                return { enabledSkills, invocation: { config: loaded.config, instructions: loaded.instructions, skillId: loaded.skillId, slug: skill.slug } };
-            } catch (error) {
-                if (error instanceof LunoraError && error.code === "BAD_REQUEST") {
-                    return { enabledSkills, error: error.message, invocation: null };
-                }
-
-                throw error;
+            if (!link || !inSkillSet(selection, found._id, link.enabled)) {
+                return { enabledSkills, error: outsideSetError(found, link, bot?.skillSelection), invocation: null };
             }
+
+            skill = found;
+            read.push(found);
         }
 
-        const enabledSkills = await getEnabledSkillsForSystemPrompt(ctx, userId, organizationId);
-
-        if (!skillSlug) {
+        if (!skill) {
             return { enabledSkills, invocation: threadId ? await loadTestDriveDraft(ctx, threadId, userId) : null };
         }
 
         try {
-            const loaded = await loadSkillForInvocation(ctx, userId, skillSlug, rawArgs ?? "", organizationId);
+            const loaded = fillSkillInvocation(skill, slashValues(skill, rawArgs ?? ""));
 
-            if (loaded) {
-                return { enabledSkills, invocation: { config: loaded.config, instructions: loaded.instructions, skillId: loaded.skillId, slug: skillSlug } };
-            }
-
-            // An explicit `/<slug>` wins; a slug naming no skill falls back to the draft.
-            return { enabledSkills, invocation: threadId ? await loadTestDriveDraft(ctx, threadId, userId) : null };
+            return { enabledSkills, invocation: { config: loaded.config, instructions: loaded.instructions, skillId: loaded.skillId, slug: skill.slug } };
         } catch (error) {
-            // Only our own validation errors are surfaced; anything else is a bug and rethrown.
-            if (error instanceof LunoraError && (error.code === "UNPROCESSABLE" || error.code === "BAD_REQUEST")) {
+            if (error instanceof LunoraError && error.code === "BAD_REQUEST") {
                 return { enabledSkills, error: error.message, invocation: null };
             }
 
             throw error;
         }
+    }
+
+    const enabledRows = await readEnabledSkills(ctx, userId, organizationId);
+    const enabledSkills = enabledRows.map((skill) => {
+        return { description: skill.description, name: skill.name, slug: skill.slug };
     });
+
+    read.push(...enabledRows);
+
+    if (!skillSlug) {
+        return { enabledSkills, invocation: threadId ? await loadTestDriveDraft(ctx, threadId, userId) : null };
+    }
+
+    try {
+        // `loadSkillForInvocation`, with the row kept for who wrote it.
+        const found = await findSkillBySlug(ctx, userId, skillSlug, organizationId);
+        const loaded = found ? await prepareSkillInvocation(ctx, found, userId, slashValues(found, rawArgs ?? "")) : null;
+
+        if (found) {
+            read.push(found);
+        }
+
+        if (loaded) {
+            return { enabledSkills, invocation: { config: loaded.config, instructions: loaded.instructions, skillId: loaded.skillId, slug: skillSlug } };
+        }
+
+        // An explicit `/<slug>` wins; a slug naming no skill falls back to the draft.
+        return { enabledSkills, invocation: threadId ? await loadTestDriveDraft(ctx, threadId, userId) : null };
+    } catch (error) {
+        // Only our own validation errors are surfaced; anything else is a bug and rethrown.
+        if (error instanceof LunoraError && (error.code === "UNPROCESSABLE" || error.code === "BAD_REQUEST")) {
+            return { enabledSkills, error: error.message, invocation: null };
+        }
+
+        throw error;
+    }
+};

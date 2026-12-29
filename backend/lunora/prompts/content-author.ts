@@ -2,11 +2,12 @@
  * Who wrote a saved prompt's current words: its `content` and its variables' defaults (filled into the composer with it).
  * The composer marks a prompt as text the viewer did not type unless they wrote all of it
  * (`apps/web/src/features/chat/core/utils/draft-origin.ts#isOwnPromptContent`), and `userId` cannot say so: an
- * organization member may edit a teammate's prompt, and an admin acting as the user writes under the user's id.
+ * organization member may edit a teammate's prompt, and an admin acting as the user, or a browser extension's grant, writes under the user's id.
  *
  * An edit can leave part of the earlier words in place, and which part cannot be told, so the record only grows:
  * `contentBy` is the last writer, `contentByOthers` is set once anyone else wrote part of the words, and
- * `contentByImpersonator` once any of them was written while impersonated. Nothing but a restore clears them, which
+ * `contentByImpersonator` once any of them was written from a sign-in not the writer's own (`callerSessionNotOwn`: an admin acting as
+ * them, a browser extension's grant, or one that cannot be verified). Nothing but a restore clears them, which
  * puts back a version's words with that version's record; a copy carries the record of the words it copies (unset on a
  * row from before the fields). Changing only a variable's name, description or requirement writes no words.
  */
@@ -14,11 +15,12 @@ import { compareStrings } from "../lib/collections";
 
 export type PromptContentAuthor = { contentBy?: string; contentByImpersonator?: boolean; contentByOthers?: boolean };
 
-type SessionWriter = { impersonatedBy?: string | null; userId: string };
+/** The session's user, and whether the request's sign-in is not their own (`auth/lib/caller-session.ts#callerSessionNotOwn`). */
+type SessionWriter = { signInNotOwn: boolean; userId: string };
 
 /** The session's user as the sole writer of a new prompt's words; every field set, so nothing is read from elsewhere. */
 export const contentAuthorOfSession = (user: SessionWriter): Required<PromptContentAuthor> => {
-    return { contentBy: user.userId, contentByImpersonator: Boolean(user.impersonatedBy), contentByOthers: false };
+    return { contentBy: user.userId, contentByImpersonator: user.signInNotOwn, contentByOthers: false };
 };
 
 /**

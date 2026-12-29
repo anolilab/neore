@@ -156,6 +156,18 @@ afterEach(() => {
 
 const IMPERSONATING = /while impersonating/u;
 
+describe("a guest link", () => {
+    it("marks the chat as holding others' words for good, before any note is sent on", async () => {
+        const mark = async () => ((await harness.run(async (ctx: any) => await ctx.db.get("threads", threadId))) as { othersWordsAt?: number }).othersWordsAt;
+
+        expect(await mark()).toBeUndefined();
+
+        await createLink();
+
+        expect(await mark()).toEqual(expect.any(Number));
+    });
+});
+
 describe("an admin impersonating the owner", () => {
     it("can neither make, withdraw, send on nor dismiss: nothing changes, and the link stays readable", async () => {
         const { id: linkId, linkToken } = await createLink();

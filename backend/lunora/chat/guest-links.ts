@@ -19,6 +19,7 @@ import type { Doc, Id } from "../_generated/dataModel";
 import { internal } from "../_generated/internal";
 import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "../_generated/server";
 import { isHostRunThread } from "../acp/lib/host-thread";
+import { markOthersWords } from "../agent/others-words";
 import { admittedThreadDb } from "../agent/admitted-thread-db";
 import { requireOwnedThread, requireOwnedThreadIgnoringLock } from "../agent/thread-read-access";
 import {
@@ -202,6 +203,9 @@ export const createGuestLink = authMutation
         const expiresAt = context.now + GUEST_LINK_TTL_MS;
 
         const linkId = await context.db.insert("threadGuestLinks", { createdAt: context.now, expiresAt, linkHash, threadId, userId });
+
+        // A guest's notes can be sent on into the chat from here: it is no longer the owner's words alone, for good.
+        await markOthersWords(context, threadId, context.now);
 
         await setShardRoute(context, "guest-link", linkHash, userId);
         // The replaced links' routes go in a job that runs only once this write commits.

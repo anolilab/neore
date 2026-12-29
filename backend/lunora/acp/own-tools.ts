@@ -97,7 +97,7 @@ const OWN_TOOLS: ReadonlyArray<OwnTool> = [
         annotations: READ_ANNOTATIONS,
         // Reading a chat is what listing them is for: the person's Off and Ask for listing chats hold for it too.
         builtin: "listChats",
-        description: `Read what the person typed in one of their chats (an id from list_chats), oldest first: their own prompts only, never the replies, and nothing anyone else wrote. Long prompts are cut; more: true means earlier prompts were left out. ${UNTRUSTED}`,
+        description: `Read one of the person's chats (an id from list_chats), oldest first: what the person typed, and the assistant's replies when replies is true. A chat that ever had someone else's words in it (shared, a guest's note, a teammate's message, a quote, an event, a teammate's project, notes, skill or shared knowledge) comes back with the person's own prompts only and replies false. Nothing anyone else wrote is returned. Long messages are cut; more: true means earlier messages were left out. ${UNTRUSTED}`,
         inputSchema: {
             additionalProperties: false,
             properties: {
@@ -324,8 +324,8 @@ const readChat = async (ctx: ShardContext, scope: CallScope, input: Record<strin
 
     return ran({
         ...rest,
-        prompts: chat.prompts.map(({ cut, ...prompt }) => {
-            return { ...prompt, text: masked(mask, prompt.text, cut, MESSAGE_MAX_CHARS) };
+        messages: chat.messages.map(({ cut, ...message }) => {
+            return { ...message, text: masked(mask, message.text, cut, MESSAGE_MAX_CHARS) };
         }),
         title: maskedTitle(mask, chat.title, titleCut),
     });

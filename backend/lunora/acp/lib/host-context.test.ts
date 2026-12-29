@@ -80,6 +80,12 @@ describe("which skills are sent", () => {
         expect(result.sent.map((entry) => entry.name)).toEqual(["/legacy", "/private"]);
     });
 
+    it("leaves out the caller's own skill someone else wrote into, private again or not", async () => {
+        const result = await compose({ skills: [skill({ othersWroteAt: 1, slug: "edited" }), skill({ slug: "own" })] });
+
+        expect(result.sent.map((entry) => entry.name)).toEqual(["/own"]);
+    });
+
     it("leaves out a switched-off skill", async () => {
         const result = await compose({ skills: [skill({ enabled: false })] });
 

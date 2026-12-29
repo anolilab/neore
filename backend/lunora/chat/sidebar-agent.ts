@@ -12,6 +12,7 @@ import { LunoraError, v } from "lunorash/server";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { internalMutation, internalQuery } from "../_generated/server";
+import { holdsOnlyOwnersWords } from "../agent/others-words";
 import { patchThread, setThreadSnooze } from "../agent/table-writes";
 import { markThreadArchived } from "../agent/threads";
 import { authQuery } from "../lib/crpc";
@@ -86,15 +87,22 @@ const vListedChat = v.object({
     title: v.string(),
 });
 
-const vSidebar = v.object({
+const vSidebarFields = {
     chats: v.array(vListedChat),
     collections: v.array(v.object({ id: v.string(), name: v.string() })),
     /** Older chats, or more that match, were not read. */
     truncated: v.boolean(),
     unavailable: v.optional(v.literal("not_private")),
-});
+};
 
-export type SidebarListing = Infer<typeof vSidebar>;
+/**
+ * The listing with whether a listed title is of a chat that does not hold only the owner's words (`holdsOnlyOwnersWords`): a grantee may
+ * have renamed it, or a model titled it from another person's words; or a listed collection was named by the agent from such a chat. The tool marks its run's chat and hands the model the listing alone.
+ */
+const vSidebarRead = v.object({ ...vSidebarFields, othersTitles: v.optional(v.literal(true)) });
+
+/** What the model is handed: the listing alone. */
+export type SidebarListing = Omit<Infer<typeof vSidebarRead>, "othersTitles">;
 
 export const listSidebarChats = internalQuery
     .input({
@@ -103,7 +111,7 @@ export const listSidebarChats = internalQuery
         titleContains: v.optional(v.string().max(MAX_LENGTH.short)),
         userId: v.string().max(MAX_LENGTH.id),
     })
-    .output(vSidebar)
+    .output(vSidebarRead)
     .query(async ({ args: { archived = false, threadId, titleContains, userId }, ctx }) => {
         const run = await runChatOf(ctx, threadId, userId, ctx.now);
 
@@ -141,9 +149,13 @@ export const listSidebarChats = internalQuery
             listUserCollections(ctx, userId),
         ]);
         const roots = matching.filter((thread) => !children.has(thread._id));
+        const listed = roots.slice(0, MAX_LISTED_CHATS);
 
         return {
-            chats: roots.slice(0, MAX_LISTED_CHATS).map((thread) => {
+            ...((listed.some((thread) => !holdsOnlyOwnersWords(thread)) || collections.some((collection) => collection.nameByOthersAt !== undefined)) && {
+                othersTitles: true as const,
+            }),
+            chats: listed.map((thread) => {
                 const until = thread.snoozedUntil ?? 0;
 
                 return {
@@ -336,11 +348,15 @@ const applyToChat = async (
 /** The collection a `file` move names, or makes. Throws, in words for the person, when there is none to file in. */
 const collectionOf = async (
     ctx: MutationCtx,
+    run: RunChat,
     userId: string,
     { collectionId, newCollection }: ChatMove,
 ): Promise<{ id: Id<"threadCollections">; isNew: boolean }> => {
     if (newCollection !== undefined) {
-        return { id: await insertCollection(ctx, userId, { color: newCollection.color ?? "gray", name: newCollection.name }), isNew: true };
+        // The model named it in this chat, which may have taken in another person's words: a later listing hands the name on as theirs.
+        const byOthers = !holdsOnlyOwnersWords(run);
+
+        return { id: await insertCollection(ctx, userId, { byOthers, color: newCollection.color ?? "gray", name: newCollection.name }), isNew: true };
     }
 
     const id = ctx.db.normalizeId("threadCollections", collectionId ?? "") as Id<"threadCollections"> | null;
@@ -412,7 +428,7 @@ export const arrangeSidebar = internalMutation
                 }
 
                 try {
-                    const target = move === "file" ? await collectionOf(ctx, userId, step) : undefined;
+                    const target = move === "file" ? await collectionOf(ctx, run, userId, step) : undefined;
                     const filed = await fileThreads(ctx, userId, threadIds, target?.id ?? null);
 
                     if (target?.isNew === true) {

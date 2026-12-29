@@ -30,7 +30,7 @@ import { markProjectNotesErasing } from "../project-notes/gdpr";
 import { eraseProjectRepositories, eraseProjectRuleFiles, markProjectRuleFilesErasing } from "../projects/gdpr";
 import { mayEditProject } from "../projects/edit-access";
 import { forViewer } from "../projects/machine-location";
-import type { SubAgentRoles } from "../sub-agents/roles";
+import type { ProjectSubAgentRoles, SubAgentRoleName } from "../sub-agents/roles";
 /**
  * A workflow keeps its images and reference media as chat-file references
  * (`imageFileId`, a file node's `fileId`), and a chat file nothing counts is
@@ -53,9 +53,17 @@ export const publicProject = (project: Doc<"projects">): ProjectDocument =>
     // The column builders generate null|T types in TypeScript only.
     project as unknown as ProjectDocument;
 
-/** Writes a project's sub-agent role overrides; the caller checked it may (`projects/functions.ts:setProjectSubAgentRole`). */
-export const writeProjectSubAgentRoles = async (db: MutationCtx["db"], project: Doc<"projects">, subAgentRoles: SubAgentRoles, now: number): Promise<void> => {
-    await patchRow(db, "projects", project, { subAgentRoles, updatedAt: now });
+/**
+ * Writes a project's sub-agent role overrides and the roles whose instructions a sign-in not the owner's own wrote; the caller checked
+ * it may (`projects/functions.ts:setProjectSubAgentRole`).
+ */
+export const writeProjectSubAgentRoles = async (
+    db: MutationCtx["db"],
+    project: Doc<"projects">,
+    { byOthers, roles }: { byOthers: SubAgentRoleName[]; roles: ProjectSubAgentRoles },
+    now: number,
+): Promise<void> => {
+    await patchRow(db, "projects", project, { subAgentRoles: roles, subAgentRolesByOthers: byOthers.length > 0 ? byOthers : undefined, updatedAt: now });
 };
 
 export const getProject = query
@@ -208,7 +216,8 @@ export const listPinnedProjects = query
     .query(async ({ args, ctx }) => await listPinnedProjectsHandler(ctx, args));
 
 export const createProject = internalMutation
-    .input(vProjectCreateFields)
+    // `ruleFilesByOthersAt`: the `context` it starts with came from a sign-in not the owner's own (`projects.functions.createProject`).
+    .input({ ...vProjectCreateFields, ruleFilesByOthersAt: v.optional(v.number()) })
     .output(v.from(vProjectDocument))
     .mutation(async ({ args, ctx }) => {
         const insertedId = await ctx.db.insert("projects", {
@@ -253,6 +262,8 @@ export type ProjectFieldsSupportingPatch = (typeof projectFieldsSupportingPatch)
 
 export const updateProject = internalMutation
     .input({
+        /** The patch's `context` came from a sign-in not the owner's own: the project reads as another's from now on (`ruleFilesByOthersAt`). */
+        contextByOthers: v.optional(v.boolean()),
         patch: v.object({ ...vProjectPatchFields }),
         projectId: v.id("projects"),
         /**
@@ -273,7 +284,13 @@ export const updateProject = internalMutation
 
         // Absent keys stay as they are; an empty colour or icon is the client's
         // way of saying "remove it", which `patchRow` does for an `undefined`.
-        const changes: Record<string, unknown> = { ...withoutUndefined(args.patch), updatedAt: ctx.now };
+        const changes: Record<string, unknown> = {
+            ...withoutUndefined(args.patch),
+            updatedAt: ctx.now,
+            ...(args.contextByOthers === true &&
+                args.patch.context !== undefined &&
+                project.ruleFilesByOthersAt === undefined && { ruleFilesByOthersAt: ctx.now }),
+        };
 
         for (const key of ["color", "icon"] as const) {
             if (args.patch[key] === "") {

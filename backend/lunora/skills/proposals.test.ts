@@ -305,7 +305,13 @@ describe("deciding", () => {
 
         await expect(decide(OWNER, id, "accept")).resolves.toBe("accepted");
 
-        expect(await stored("skills", skillId)).toMatchObject({ config: { additionalTools: ["webSearch"] }, currentVersion: 2, instructions: "v2" });
+        // The suggester's words: the skill reads as another's from now on, whoever accepted them.
+        expect(await stored("skills", skillId)).toMatchObject({
+            config: { additionalTools: ["webSearch"] },
+            currentVersion: 2,
+            instructions: "v2",
+            othersWroteAt: expect.any(Number),
+        });
         expect(await run(async (ctx) => await ctx.db.query("skillHistory").collect())).toMatchObject([
             { changeType: "suggestion", note: `Suggestion ${id}`, userId: OWNER, version: 2 },
         ]);

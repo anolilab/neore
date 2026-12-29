@@ -35,6 +35,7 @@ import {
 } from "./acp/validators";
 import { vAgentRef } from "./agent/agent-switch-validators";
 import { mergedArchiveTriggers } from "./agent/merged-archive-triggers";
+import { othersWordsMessageTriggers, othersWordsThreadTriggers } from "./agent/others-words";
 import { shareCardTriggers } from "./agent/share-card-triggers";
 import { threadSearchMessageTriggers, threadSearchTriggers } from "./agent/thread-search-triggers";
 import { vGoalRunConfig, vGoalStatus as vThreadGoalStatus, vGoalStopReason, vGoalVerdict, vPinnedGoal } from "./chat/goals/validators";
@@ -97,11 +98,13 @@ import { pullRequestEventTriggers } from "./source-control/pr-event-triggers";
 import { vSkillConfig } from "./skills/validators";
 import {
     vDispatchSource,
+    vSubAgentRoleName,
     vSubAgentRoles,
     vSubAgentRunMode,
     vSubAgentRunner,
     vSubAgentRunRole,
     vSubAgentRunStatus,
+    vUserSubAgentRoles,
     vWorkerPolicy,
 } from "./sub-agents/validators";
 import {
@@ -398,11 +401,11 @@ export const schema = defineSchema({
         contextStamp: v.optional(v.string()),
         createdAt: v.number(),
         deviceId: v.id("devices"),
-        folderId: v.string(),
-        folderLabel: v.string(),
         // The chats one send started together, each with an agent of its own (`acp/fan-out.ts`): the same random id on each. Every later session of such a chat
         // keeps it, and each of them runs in a worktree or not at all. Unset on every other session.
         fanOutId: v.optional(v.string()),
+        folderId: v.string(),
+        folderLabel: v.string(),
         // When a failed fork's fallback (divider, summary, link taken back) was handled: a report sent again later adds nothing.
         forkFallbackAt: v.optional(v.number()),
         // The chat this session is a fork of, while its agent has yet to say whether it forked: the source's turns wait on it, and
@@ -763,13 +766,18 @@ export const schema = defineSchema({
      * pointing at it falls back to the plain assistant (`bots/functions.ts`).
      */
     bots: defineTable({
+        /**
+         * When a run in a chat that did not hold only its owner's words first used the bot's computer (`bots/computers.ts#noteBotComputerUse`):
+         * every chat with the bot shares that computer, so whatever such a run saved there may be read back in any of them. Never cleared.
+         */
+        computerByOthersAt: v.optional(v.number()),
         computerEnabled: v.boolean(),
         createdAt: v.number(),
         description: v.optional(v.string()),
         // A new chat with the bot starts in this project when its owner can still read it (`chat/functions.ts#createThread`).
         homeProjectId: v.optional(v.id("projects")),
         instructions: v.string(),
-        // Set when an admin acting as the owner wrote the name or instructions (both reach the system prompt), and kept:
+        // Set when a sign-in not the owner's own (an admin acting as them, an extension's grant) wrote the name or instructions (both reach the system prompt), and kept:
         // they are not the owner's words, so a run as this bot gets no saved login (`vault/site-login-turn.ts`).
         instructionsByImpersonator: v.optional(v.literal(true)),
         model: v.string(),
@@ -2355,6 +2363,9 @@ export const schema = defineSchema({
         .index("by_organizationId", ["organizationId"]),
 
     knowledgeFiles: defineTable({
+        // Added from a sign-in not the owner's own (`callerSessionNotOwn`, `signInMarks`): not their words, so a run that reads a hit
+        // from it marks its chat (`knowledge/retrieve.ts`). Set by the insert only, never cleared.
+        addedByOthersAt: v.optional(v.number()),
         chunkCount: v.optional(v.number()),
         // Unset = uncategorised. Always one of the owner's own collections.
         collectionId: v.optional(v.id("knowledgeCollections")),
@@ -2392,7 +2403,7 @@ export const schema = defineSchema({
         // One scope: a bot's, a project's, or neither (the user's own). Never both (`saveLearnedSkill`).
         botId: v.optional(v.id("bots")),
         createdAt: v.number(),
-        // An admin acting as the owner changed it: it is not the owner's edit, so it does not lock the procedure.
+        // A sign-in not the owner's own (an admin acting as them, an extension's grant) changed it: not the owner's edit, so it does not lock the procedure.
         editedByImpersonator: v.optional(v.literal(true)),
         // When the run that made it, or the last one that read it, used it: the cap evicts the least recently used.
         lastUsedAt: v.number(),
@@ -2545,6 +2556,9 @@ export const schema = defineSchema({
         // Unset = the person's own memory, usable in every chat. Set = used only in a run in that organization, by a current
         // member: it is never injected, searched, merged, revised or compressed outside it.
         organizationId: v.optional(v.string()),
+        // When a sign-in not the owner's own (an admin acting as them, a browser extension's grant) first wrote its text, or that of a row
+        // compressed, promoted or merged into it. A run that reads it marks its chat (`agent/others-words-mark.ts`). Never cleared.
+        othersWroteAt: v.optional(v.number()),
         // Pinned by the user: nightly reflection never decays, retires or merges it away.
         pinned: v.optional(v.boolean()),
         // Set = the memory of one project, read only in chats that run in it. Never set beside `botId`
@@ -2697,6 +2711,9 @@ export const schema = defineSchema({
         invalid: v.number(),
         // The batch that runs next; only that batch may be claimed.
         nextBatch: v.number(),
+        // The file came from a sign-in not the owner's own (an admin acting as them, a browser extension's grant): every batch's rows are
+        // marked (`memories.othersWroteAt`).
+        othersWrote: v.optional(v.literal(true)),
         status: v.union(v.literal("preparing"), v.literal("queued"), v.literal("running"), v.literal("done"), v.literal("failed")),
         tooLong: v.number(),
         // Entries read from the file: kept, duplicate, too long and invalid.
@@ -2803,7 +2820,9 @@ export const schema = defineSchema({
         .searchIndex("text_search", { field: "text", filterFields: ["userId", "threadId"] })
         .searchIndex("typed_text_search", { field: "typedText", filterFields: ["userId"] })
         // A deleted user turn can drop its thread below the palette search's turn gate (`agent/thread-search-triggers.ts`).
-        .triggers((t) => threadSearchMessageTriggers(t))
+        .triggers((t) => {
+            return { ...threadSearchMessageTriggers(t), ...othersWordsMessageTriggers(t) };
+        })
         .relations((r) => {
             return {
                 thread: r.one("threads", { field: "threadId" }),
@@ -3809,6 +3828,11 @@ export const schema = defineSchema({
          */
         ruleFileOrgAccess: v.optional(v.union(v.literal("none"), v.literal("view"), v.literal("suggest"))),
         // When that level last became `suggest`. A suggestion made before it belongs to an earlier period and is void.
+        /**
+         * When the owner first accepted a rule file another member suggested (`projects/rule-file-proposals.ts`): the project's text then holds
+         * their words, so a run reads it as another's (`getProjectContextForRun`'s `byOthers`). Set before the rules are written, never cleared.
+         */
+        ruleFilesByOthersAt: v.optional(v.number()),
         ruleFileSuggestingSince: v.optional(v.number()),
         // The runner a new thread here starts on by default: the computer, agent and folder id of its last host thread (`acp/lib/project-runner.ts`).
         // Personal projects only; an organization project keeps each person's default on `userSettings.projectRunnerDefaults`. The folder path never leaves the desktop.
@@ -3822,6 +3846,9 @@ export const schema = defineSchema({
         runnerThreadId: v.optional(v.string()),
         // Per-project overrides of the owner's sub-agent roles (`sub-agents/roles.ts`).
         subAgentRoles: v.optional(vSubAgentRoles),
+        // The roles whose instructions a sign-in not the owner's own wrote (`setProjectSubAgentRole`): a run on them marks its lead chat.
+        // Kept once set, dropped with the role. Beside the roles, not in them: no `defineMigration` reaches this `.global()` table.
+        subAgentRolesByOthers: v.optional(v.array(vSubAgentRoleName)),
         title: v.string(),
         updatedAt: v.optional(v.number()),
         userId: v.optional(v.string()),
@@ -3897,8 +3924,8 @@ export const schema = defineSchema({
         // Who wrote the words (`content`, variable defaults), from the session, never from input
         // (`prompts/content-author.ts`): an org member can edit a teammate's prompt and an impersonating admin writes
         // under the user's id, so `userId` does not say whose words it holds. `contentBy` is the last writer;
-        // `contentByOthers` and `contentByImpersonator` are set once anyone else, or anyone impersonated, wrote part of
-        // them, and only a restore clears them. Unset on rows from before them.
+        // `contentByOthers` and `contentByImpersonator` are set once anyone else, or any sign-in not the writer's own (an
+        // impersonating admin, an extension's grant), wrote part of them, and only a restore clears them. Unset on rows from before them.
         contentBy: v.optional(v.string()),
         contentByImpersonator: v.optional(v.boolean()),
         contentByOthers: v.optional(v.boolean()),
@@ -4757,6 +4784,12 @@ export const schema = defineSchema({
          */
         orgAccess: v.optional(v.union(v.literal("none"), v.literal("view"), v.literal("suggest"), v.literal("edit"))),
         organizationId: v.optional(v.string()),
+        /**
+         * When someone other than the owner first wrote any of it: a write by an organization admin or a member at `edit`, an accepted
+         * suggestion, or the fork of another's skill. A run then reads its text as another's (`skills/executor.ts#skillsHoldOthersText`),
+         * whatever its sharing is now. Never cleared.
+         */
+        othersWroteAt: v.optional(v.number()),
         pluginInstallId: v.optional(v.string()),
         pluginMarker: v.optional(v.string()),
         // Set while a plugin update holds the skill aside (its slug moved, not counted toward the free limit) until its removal or restore.
@@ -5340,6 +5373,9 @@ export const schema = defineSchema({
         // A lucide icon's name, drawn in the collection's colour in place of its dot. Unset shows the dot.
         icon: v.optional(v.string()),
         name: v.string(),
+        // When the agent named it from a chat that did not hold only the person's words (`chat/sidebar-agent.ts`): the tools that list
+        // names hand it on as another's. Never cleared.
+        nameByOthersAt: v.optional(v.number()),
         pinnedAt: v.optional(v.number()),
         // The whole section takes a light shade of the colour, not only its mark.
         tinted: v.optional(v.boolean()),
@@ -5757,6 +5793,8 @@ export const schema = defineSchema({
         orgSharedWith: v.optional(v.string()),
         // The marker of the share that set `orgSharedWith`, fresh with every share write and kept in the row (`threadShares.shareId`): a queued clear removes the field only if it still carries the marker it was told to remove, so a share written meanwhile survives it.
         orgShareId: v.optional(v.string()),
+        // When the chat first took in words its owner did not write; set once, never cleared (`agent/others-words.ts`). Server-only.
+        othersWordsAt: v.optional(v.number()),
         parentThreadIds: v.optional(v.array(v.string())),
         // How much of a cloud run the owner leaves unasked (`chat/lib/thread-permission-mode.ts`). Unset = "auto", today's
         // behaviour. Never set on a host thread, whose approvals keep their own rules.
@@ -5831,6 +5869,8 @@ export const schema = defineSchema({
         userId: v.optional(v.string()),
         // User turns on the thread, kept by the messages triggers (`agent/thread-search-triggers.ts`): the palette's turn gate reads it.
         userTurnCount: v.optional(v.number()),
+        // The others-words mark version a chat a person started by typing was created under (`agent/others-words.ts`). Server-only.
+        wordsMarkVersion: v.optional(v.number()),
         // Which sources may dispatch to this lead's workers; unset = the lead and the user.
         workerPolicy: v.optional(vWorkerPolicy),
     })
@@ -5868,7 +5908,13 @@ export const schema = defineSchema({
         .searchIndex("title", { field: "title", filterFields: ["userId"] })
         .searchIndex("summary", { field: "summary", filterFields: ["userId"] })
         .triggers((t) => {
-            return { ...threadSearchTriggers(t), ...groupSkillIndexTriggers(t), ...shareCardTriggers(t), ...mergedArchiveTriggers(t) };
+            return {
+                ...threadSearchTriggers(t),
+                ...groupSkillIndexTriggers(t),
+                ...shareCardTriggers(t),
+                ...mergedArchiveTriggers(t),
+                ...othersWordsThreadTriggers(t),
+            };
         })
         .relations((r) => {
             return {
@@ -6554,7 +6600,7 @@ export const schema = defineSchema({
         newChatsTemporary: v.optional(v.boolean()),
         nickname: v.optional(v.string()),
         onboardingCompleted: v.optional(v.boolean()),
-        // Set when an admin acting as the user wrote a personalization field that reaches the system prompt
+        // Set when a sign-in not the user's own (an admin acting as them, an extension's grant) wrote a personalization field that reaches the system prompt
         // (`auth/lib/personalization.ts`), and kept: a run with it gets no saved login. Server-written only.
         personalizationByImpersonator: v.optional(v.literal(true)),
         profession: v.optional(v.string()),
@@ -6606,7 +6652,7 @@ export const schema = defineSchema({
         // A chat whose reply is paused by a usage limit is snoozed until the reset time. Absent = off.
         snoozeUntilUsageLimitReset: v.optional(v.boolean()),
         // A model and instructions per kind of delegated work (`sub-agents/roles.ts`).
-        subAgentRoles: v.optional(vSubAgentRoles),
+        subAgentRoles: v.optional(vUserSubAgentRoles),
         // Opt-in email when a task or trigger run finishes with a result (`notifications/task-email.ts`). Absent = off.
         taskEmailEnabled: v.optional(v.boolean()),
         // Seconds a teammate's message into this person's running reply waits for their veto: 0 to 60, absent = 8, 0 = never
@@ -6618,6 +6664,9 @@ export const schema = defineSchema({
         // How the user wants thread titles worded; appended to the title prompt (`chat/functions.ts#createTitleChat`). Blank or absent = none.
         threadTitleInstructions: v.optional(v.string().max(MAX_THREAD_TITLE_INSTRUCTIONS_LENGTH)),
         timezone: v.optional(v.string()),
+        // Set when a sign-in not the user's own (an admin acting as them, a browser extension's grant) changed `threadTitleInstructions`,
+        // and kept: a title written with them marks its chat (`agent/others-words.ts`). Server-written only.
+        titleInstructionsByOthersAt: v.optional(v.number()),
         userId: v.string(),
         // Default voice for spoken replies (`voice/speech.ts`); a skill's own voice wins. Absent = the model's default.
         voiceModeVoice: v.optional(v.string()),

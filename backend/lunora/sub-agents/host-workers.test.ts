@@ -340,6 +340,36 @@ describe("creating a worker on a computer", () => {
             expect((await contexts()).filter((context) => context !== undefined)).toHaveLength(1);
         });
 
+        it.each([
+            ["an imported skill, which the person did not write in the editor", "upload", true],
+            ["only the person's own skill", "editor", false],
+        ] as const)("marks the lead chat when the brief's guidance holds %s, and only then", async (_name, source, marked) => {
+            const device = await pairedDevice();
+
+            await sharing(device);
+            await run(async (context) => {
+                const skillId = await context.db.insert("skills", {
+                    category: "general",
+                    description: "How to review",
+                    instructions: "Follow it.",
+                    name: "review",
+                    slug: "review",
+                    source: source === "upload" ? { filename: "review.md", type: "upload", uploadedAt: 0 } : { type: "editor" },
+                    tags: [],
+                    userId: OWNER,
+                    visibility: "private",
+                });
+
+                await context.db.insert("userSkills", { addedAt: 0, autoRun: false, enabled: true, skillId, userId: OWNER });
+            });
+            await dispatchFromLead(undefined as never, "call-guided", { name: "Guided", runner: { ...hostWorker(device).host, kind: "host" } });
+
+            const lead = (await table("threads")).find((row) => row._id === leadId)!;
+
+            expect(await contexts()).toStrictEqual([expect.stringContaining("Follow it.")]);
+            expect(lead.othersWordsAt !== undefined).toBe(marked);
+        });
+
         it("stays home when the computer's owner did not switch sharing on, or an admin acts as the person", async () => {
             const device = await pairedDevice();
 
@@ -879,6 +909,36 @@ describe("the end of a host turn", () => {
         expect(leadText.startsWith("ROLE: review\n")).toBe(true);
         expect(leadText).toContain("Name the file.");
         expect(leadText.indexOf("Name the file.")).toBeLessThan(leadText.indexOf("From the lead"));
+    });
+
+    it.each([
+        ["a project owner's", { instructionsBy: "projectOwner" }, true],
+        ["written from a sign-in not the owner's own", { instructionsByOthers: true }, true],
+        ["the person's own", {}, false],
+    ])("marks the lead chat only when the role's instructions are %s", async (_name, by, marked) => {
+        const device = await pairedDevice();
+        const receipt = await createHostWorker(device);
+
+        // Creating the worker here is a sign-in the harness cannot place, which marks the lead itself: start from a clean lead.
+        await run(async (context) => {
+            const row = (await context.db.get("threads", leadId)) as Row;
+            const lead = Object.fromEntries(Object.entries(row).filter(([key]) => !["_creationTime", "_id", "othersWordsAt"].includes(key)));
+
+            await context.db.replace("threads", leadId as never, lead as never);
+        });
+        // The worker's first run launched with a role; every later run keeps it.
+        await run(
+            async (context) =>
+                await context.db.patch("subAgentRuns", receipt.runId, { role: { instructions: "Name the file.", model: "m", name: "review", ...by } }),
+        );
+        await sessionOpen(device, receipt.workerId);
+        await finishTurn(device, receipt.workerId);
+        await dispatchFromLead(receipt.workerId, "call-lead-role");
+
+        const lead = (await table("threads")).find((row) => row._id === leadId)!;
+
+        expect(await sendCalls()).toHaveLength(2);
+        expect(lead.othersWordsAt !== undefined).toBe(marked);
     });
 
     it("starts the next queued message when the turn ends", async () => {

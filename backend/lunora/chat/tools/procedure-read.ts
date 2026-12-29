@@ -124,6 +124,12 @@ export const procedureReadTool = (ctx: ToolContext, run: ProcedureReadRun) =>
                 return refusal(result.reason);
             }
 
+            // Steps edited from a sign-in not the owner's own are not the owner's words: the run's chat is marked before the model reads them
+            // (`agent/others-words-mark.ts`), a resumed run's too, and a failed mark fails the call.
+            if (result.byOthers) {
+                await context.runMutation(internal.agent.others_words_mark.markOthersWordsOfRun, { threadId: run.threadId, userId: run.userId });
+            }
+
             // Recency and use count keep it from the cap's eviction; the steps are already read, so a failed note only logs.
             await context.runMutation(internal.skills.learned_run.noteRunProcedureUse, { procedureId, userId: run.userId }).catch((error: unknown) => {
                 toolsLogger.warn("[procedure_read] use not noted", { procedureId: found._id, reason: error instanceof Error ? error.name : "unknown" });

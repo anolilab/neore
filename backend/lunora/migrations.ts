@@ -918,6 +918,27 @@ export const addSessionLimitContinue = defineMigration({
 });
 
 /**
+ * A user's stored sub-agent role (`vUserSubAgentRoleConfig`) gained an optional `instructionsByOthers`: its instructions were written from a
+ * sign-in not the owner's own (`sub-agents/roles.ts#storedRoleConfig`). Nothing to fill: a role without it holds the owner's words. A no-op,
+ * so `lunora prepare` records the added optional key in the baseline. A project keeps its mark in a column of its own
+ * (`projects.subAgentRolesByOthers`): no `defineMigration` reaches that `.global()` table.
+ */
+export const addRoleInstructionsByOthersToUserSettings = defineMigration({
+    id: "add-role-instructions-by-others-user-settings",
+    table: "userSettings",
+    // `undefined` leaves every row untouched (`MigrationTransform`).
+    up: () => undefined,
+});
+
+/** The same additive change for the role a run launched with (`vSubAgentRunRole`): an optional `instructionsByOthers`, nothing rewritten. */
+export const addRoleInstructionsByOthersToSubAgentRuns = defineMigration({
+    id: "add-role-instructions-by-others-sub-agent-runs",
+    table: "subAgentRuns",
+    // `undefined` leaves every row untouched (`MigrationTransform`).
+    up: () => undefined,
+});
+
+/**
  * A pull request watch gained a wake reason (no check has started) and the optional keys that tell a check that failed again after a re-run, and a
  * head without checks (`source-control/pr-watch-logic.ts`). Only unions widened and optional keys were added, so every stored row still fits. A
  * no-op, so `lunora prepare` records the wider shape in the baseline.

@@ -235,6 +235,34 @@ describe("steerRun", () => {
     });
 });
 
+describe("a steer into a sub-agent's chat", () => {
+    it("marks the lead chat when the steer is not the owner's typing, and leaves it alone otherwise", async () => {
+        const lead = await harness.run(async (ctx: any) => await ctx.db.insert("threads", { status: "active", title: "Lead", userId: OWNER }));
+
+        await harness.run(
+            async (ctx: any) =>
+                await ctx.db.insert("subAgentRuns", {
+                    childThreadId: threadId,
+                    createdAt: 1,
+                    depth: 1,
+                    parentThreadId: lead,
+                    status: "running",
+                    task: "t",
+                    updatedAt: 1,
+                    userId: OWNER,
+                }),
+        );
+
+        const leadMark = async () => ((await harness.run(async (ctx: any) => await ctx.db.get("threads", lead))) as { othersWordsAt?: number }).othersWordsAt;
+
+        await steer("keep it short");
+        expect(await leadMark()).toBeUndefined();
+
+        await steer("> what a colleague wrote");
+        expect(await leadMark()).toEqual(expect.any(Number));
+    });
+});
+
 describe("deliverSteers and withdrawSteer", () => {
     it("delivers marked a steer the owner did not type: an admin's acting as them, or a draft from a link", async () => {
         impersonation.by = "admin-user";

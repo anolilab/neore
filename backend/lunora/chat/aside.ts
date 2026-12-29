@@ -34,6 +34,7 @@
  *   running, because a row landing after the run's pending row would split the
  *   reply across branches.
  */
+import { carriesQuotedLines } from "./lib/attached-text";
 import { isDefaultChatModel } from "@neore/ai/constants";
 import type { ModelFilterRules } from "@neore/ai/models";
 import { isCustomModelId, MODEL_LOOKUP, parseCustomModelId } from "@neore/ai/models";
@@ -53,6 +54,8 @@ import { maskRowsOnThisShard } from "./sensitive-terms-store";
 import { isContextResetRow } from "../agent/context-reset-shape";
 import { extractText } from "../agent/shared";
 import { patchThread } from "../agent/table-writes";
+import { markOthersWords } from "../agent/others-words";
+import { callerSessionNotOwn } from "../auth/lib/caller-session";
 import { ASIDE_ADD_CLAIM_TTL_MS, ASIDE_ADD_SCOPE, claimOnce } from "../lib/claim-once";
 import { authAction, authMutation, rateLimit } from "../lib/crpc";
 import { chatLogger } from "../lib/logger";
@@ -585,6 +588,11 @@ export const addAsideToThread = authMutation
         }
 
         await patchThread(ctx.db, threadId, { updatedAt: ctx.now });
+
+        // The row reads as the assistant's, but its question is the session's: an admin acting as the owner, or a grant's relay, wrote it.
+        if (carriesQuotedLines(question) || (await callerSessionNotOwn(ctx))) {
+            await markOthersWords(ctx, threadId, ctx.now);
+        }
 
         ctx.log.event("chat.add_aside", { answerChars: answer.length });
 

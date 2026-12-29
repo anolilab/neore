@@ -23,7 +23,7 @@ const deferred = <T>() => {
 };
 
 const NOTES = {
-    foreignOwner: false,
+    byOthers: false,
     instructions: [] as { content: string; description: string; id: string; title: string }[],
     text: "Project notes" as string | null,
 };
@@ -139,6 +139,21 @@ describe(loadRunContext, () => {
         expect(runQuery).toHaveBeenCalledWith(internal.chat.memory_chat.getMemoryChatRefusal, { now: expect.any(Number), threadId: "t1", userId: "u1" });
         expect(result.contextParts[0]).toContain("Likes tea");
         expect(result.retrievedMemories).toStrictEqual([{ memoryId: "m1", score: 0.9 }]);
+    });
+
+    it("records the memories kind of a block that holds a memory a sign-in not the owner's own wrote, and only then", async () => {
+        const kinds = async (cached: unknown[]): Promise<string[]> => {
+            const { ctx } = makeCtx(Promise.resolve({ memoryEnabled: true }), Promise.resolve(null), NOTES, cached);
+
+            const { systemContext } = await loadRunContext(ctx, args);
+
+            return systemContext;
+        };
+        const tea = { category: "preference", confidence: 1, lastConfirmedAt: 0, memory: "Likes tea", memoryId: "m1", score: 0.9 };
+
+        expect(await kinds([tea, { ...tea, memory: "Likes coffee", memoryId: "m2", othersWrote: true }])).toContain("memories-by-others");
+        expect(await kinds([tea])).toStrictEqual(expect.arrayContaining(["memories"]));
+        expect(await kinds([tea])).not.toContain("memories-by-others");
     });
 
     it.each([
@@ -306,11 +321,11 @@ describe(loadRunContext, () => {
     });
 
     it("records the project as the person's own, or as another member's when someone else owns it", async () => {
-        for (const [foreignOwner, kind] of [
+        for (const [byOthers, kind] of [
             [false, "project"],
             [true, "project-shared"],
         ] as const) {
-            const { ctx } = makeCtx(Promise.resolve({ memoryEnabled: false }), Promise.resolve({ projectId: "p1" }), { ...NOTES, foreignOwner });
+            const { ctx } = makeCtx(Promise.resolve({ memoryEnabled: false }), Promise.resolve({ projectId: "p1" }), { ...NOTES, byOthers });
             const result = await loadRunContext(ctx, { ...args, promptText: undefined });
 
             expect(result.systemContext).toContain(kind);
@@ -321,7 +336,7 @@ describe(loadRunContext, () => {
     it("hands back a project's auto files apart from its context, as untrusted context too", async () => {
         const instructions = [{ content: "Run the script.", description: "How to deploy", id: "d", title: "Deploy" }];
         const { ctx } = makeCtx(Promise.resolve({ memoryEnabled: false }), Promise.resolve({ projectId: "p1" }), {
-            foreignOwner: false,
+            byOthers: false,
             instructions,
             text: null,
         });
@@ -364,7 +379,7 @@ describe("learned procedures", () => {
         const made = makeCtx(
             on,
             Promise.resolve({ botId: "bot-1", projectId: "project-1" } as never),
-            { foreignOwner: false, instructions: [], text: null },
+            { byOthers: false, instructions: [], text: null },
             undefined,
             null,
             rows,
@@ -385,6 +400,17 @@ describe("learned procedures", () => {
         expect((listed(made)[0] as unknown[])[1]).toStrictEqual({ scopes: result.procedureScopes, userId: "u1" });
         expect(result.untrustedContext).toBe(true);
         expect(result.systemContext).toContain("learned-procedures");
+        expect(result.systemContext).not.toContain("learned-procedures-by-others");
+    });
+
+    it("names the list by others' words when one listed procedure was edited from a sign-in not the owner's own", async () => {
+        const marked = [...rows, { _id: "p2", editedByImpersonator: true, title: "Pay", whenToUse: "when paying" }];
+        const made = makeCtx(on, Promise.resolve(null), NOTES, undefined, null, marked);
+
+        const result = await loadRunContext(made.ctx, { ...listing, promptText: undefined });
+
+        expect(result.systemContext).toContain("learned-procedures-by-others");
+        expect(result.systemContext).not.toContain("learned-procedures");
     });
 
     it("lists none, and reads none, when the run does not ask", async () => {

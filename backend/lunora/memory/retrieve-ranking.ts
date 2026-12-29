@@ -87,6 +87,8 @@ export interface RankCandidate {
     importance?: number | null;
     lastConfirmedAt: number;
     memory: string;
+    /** A sign-in not the owner's own wrote its text (`memories.othersWroteAt`). */
+    othersWroteAt?: number | null;
     pinned?: boolean;
     type: string;
     validUntil?: string | null;
@@ -104,6 +106,8 @@ export interface RankedMemory {
     memory: string;
     /** Recorded on the reply for the "why was this used" view. */
     memoryId: string;
+    /** A sign-in not the owner's own wrote its text: a chat whose model reads it is marked (`agent/others-words-mark.ts`). Never shown to the model. */
+    othersWrote?: true;
     /**
      * Its relevance to the search alone: the better of its vector cosine and its keyword share, whether or not either
      * cleared its floor (which only decides whether the row is relevant at all). `score` adds the other terms.
@@ -809,6 +813,7 @@ export const rankMemories = (input: {
                     lastConfirmedAt: m.lastConfirmedAt,
                     memory: m.memory,
                     memoryId: m._id,
+                    ...(typeof m.othersWroteAt === "number" && { othersWrote: true as const }),
                     relevance: Math.max(hit ?? 0, keyword, byVector ?? 0, byKeyword ?? 0),
                     relevant: byVector !== undefined || byKeyword !== undefined || byDate !== undefined,
                     score: score + signal,

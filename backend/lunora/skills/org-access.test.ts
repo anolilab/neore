@@ -30,6 +30,11 @@ const { history, impersonation, organizations, race, sessionFrom } = vi.hoisted(
     };
 });
 
+// The test identities carry no sign-in to place: an admin acting as the person is the one session that is not their own here.
+vi.mock("../auth/lib/caller-session", async (importOriginal) => {
+    return { ...(await importOriginal<Record<string, unknown>>()), callerSessionNotOwn: async () => impersonation.by !== undefined };
+});
+
 vi.mock("../lib/crpc-auth-helpers", async (importOriginal) => {
     return {
         ...(await importOriginal<typeof import("../lib/crpc-auth-helpers")>()),
@@ -206,6 +211,50 @@ describe("editing", () => {
 
         expect(await stored(skillId)).toMatchObject({ currentVersion: 2, instructions: "v2" });
         expect(await events()).toMatchObject([{ actorId: MEMBER, kind: "skill.edited_by_other", organizationId: ORG, ownerId: OWNER }]);
+    });
+
+    it("marks the skill as holding another's words once anyone but the owner writes it, a description alone too, and never for the owner", async () => {
+        const skillId = await skill({ orgAccess: "edit" });
+
+        await call(OWNER, updateSkill, { instructions: "v2", skillId });
+        expect(await stored(skillId)).not.toHaveProperty("othersWroteAt");
+
+        await call(MEMBER, updateSkill, { description: "Their words.", skillId });
+        expect(await stored(skillId)).toMatchObject({ othersWroteAt: expect.any(Number) });
+
+        // An admin at no level too.
+        const other = await skill();
+
+        await call(ADMIN, updateSkill, { name: "Renamed", skillId: other });
+        expect(await stored(other)).toMatchObject({ othersWroteAt: expect.any(Number) });
+
+        // An admin acting as the owner writes as the owner, and still not the owner's words.
+        const acted = await skill();
+
+        impersonation.by = "platform-admin";
+        await call(OWNER, updateSkill, { instructions: "An admin's words.", skillId: acted });
+
+        const createdByAdmin = await call(OWNER, createSkill, {
+            description: "d",
+            instructions: "An admin's words.",
+            name: "Made",
+            slug: "made-by-admin",
+            source: { type: "editor" },
+        });
+
+        impersonation.by = undefined;
+
+        const createdByOwner = await call(OWNER, createSkill, {
+            description: "d",
+            instructions: "Mine.",
+            name: "Mine",
+            slug: "mine",
+            source: { type: "editor" },
+        });
+
+        expect(await stored(acted)).toMatchObject({ othersWroteAt: expect.any(Number) });
+        expect(await stored(createdByAdmin)).toMatchObject({ othersWroteAt: expect.any(Number) });
+        expect(await stored(createdByOwner)).not.toHaveProperty("othersWroteAt");
     });
 
     it("neither another organization's owner nor a level change by a member gets through", async () => {

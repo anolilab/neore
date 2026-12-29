@@ -11,6 +11,7 @@ import { isHostRunThread } from "../acp/lib/host-thread";
 import { getFile } from "../agent/client";
 import { ATTACH_WINDOW_EXPIRED_MESSAGE, attachCountWithinCap, attachWindowOpen, isAttachWindowExpired, MAX_ATTACHED_FILES } from "../agent/file-attach-claim";
 import { requestSignIn, requestSignInIsGrant } from "../auth/lib/request-sign-in";
+import { signInMarks } from "./lib/sign-in-marks";
 import { getCurrentUserInternal } from "../auth/lib/helper";
 import type { BetterAuthUser } from "../auth/lib/types";
 import { MAX_CHAT_SEND_BODY_BYTES } from "./lib/body-limits";
@@ -1993,6 +1994,9 @@ const runChatStartOnShard = async (
         // thread at the prompt puts it on the displayed path once it exists.
         await context.runMutation(internal.agent.branches.setActiveLeaf, {
             messageId: prompt._id as Id<"messages">,
+            // A regenerate saves no prompt to carry the session's mark, and the reply follows what it sent (a system prompt): an admin acting
+            // as the owner, an extension's grant or a sign-in that could not be placed marks the chat (`agent/others-words.ts`).
+            ...((placed === undefined || placed.impersonating === true || placed.extension === true) && { notOwn: true }),
             runModel: effectiveModel,
             threadId: validThreadId as Id<"threads">,
         });
@@ -2131,6 +2135,8 @@ const runChatStartOnShard = async (
                 // An impersonating admin's or a grant session's new chat never takes the owner's `full` default: a grant (the browser
                 // extension relays page text into a chat) would otherwise run unasked (`callerRestrictsFull`).
                 ...((placed?.impersonating === true || placed?.extension === true || requestSignInIsGrant(identity)) && { impersonated: true }),
+                // The owner's own sign-in, the desktop and phone apps included: only then is the chat stamped as holding their words alone.
+                ...(placed !== undefined && placed.impersonating !== true && placed.extension !== true && { typedByOwner: true }),
                 reasoningEffort: body.reasoningEffort,
                 statelessMode: body.statelessMode,
                 // Temporary only when the client asked for it; the composer applies the user's default itself.
@@ -2272,30 +2278,6 @@ const runChatStartOnShard = async (
  * `/chat/edit`. The attach's claim is taken after the thread's gate, inside `editMessageAttached`, and released here once the
  * edit has answered, so the claim covers the file reads and the save.
  */
-/**
- * The not-typed marks (`lib/not-typed-text.ts`) of what a request's sign-in writes as `userId`: `impersonated` for an
- * admin acting as them or a sign-in that cannot be confirmed as theirs (no session, or one gone), `extension` for a
- * browser extension's grant or a grant whose app cannot be told (`auth/lib/sign-in-standing.ts`). Only ever restricts.
- */
-const signInMarks = async (context: HttpActionCtx, userId: string): Promise<NotTypedMarks> => {
-    // Never throws: a failed read is a sign-in that cannot be confirmed.
-    const identity = await context.auth.getIdentity().catch(() => null);
-    const signIn = requestSignIn(identity);
-
-    if (signIn === undefined) {
-        return { impersonated: true };
-    }
-
-    const placed = await context
-        .runQuery(internal.auth.session_organization.getSessionOrganizationForCap, { sessionId: signIn, userId, viaGrant: requestSignInIsGrant(identity) })
-        .catch(() => null);
-
-    if (placed === null || placed.impersonating === true) {
-        return { impersonated: true };
-    }
-
-    return placed.extension === true ? { draft: "extension" } : {};
-};
 
 export const editMessageHttpAction = async (context: HttpActionCtx, request: Request) => {
     const holder: { attach?: FileAttach; refundCharge?: () => Promise<void>; threadAttach?: ThreadAttach } = {};
@@ -2720,6 +2702,8 @@ const editMessageAttached = async (
                     : messageContent,
                 role: "user",
             },
+            // The marks ride on the text parts alone: an edit left with only files would save no mark of who sent it.
+            ...(hasNotTypedMarks(notTyped) && { notOwn: true }),
             originalMessageId: messageId as Id<"messages">,
             userId,
         });

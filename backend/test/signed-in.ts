@@ -55,6 +55,26 @@ export const signedIn = (harness: Harness, userId: string) => {
     };
 };
 
+/**
+ * A caller as `userId` from a live sign-in not their own (`lunora/auth/lib/caller-session.ts#callerSessionNotOwn`): a browser extension's
+ * grant, or an admin's session acting as them.
+ */
+export const signedInNotOwn = async (harness: Harness, userId: string, kind: "extension" | "impersonating") => {
+    const signIn = (await harness.run(
+        async (ctx: any) =>
+            await ctx.db.insert("session", {
+                createdAt: 1,
+                expiresAt: FAR,
+                token: `token-${kind}-of-${userId}-${String(Math.random())}`,
+                updatedAt: 1,
+                userId,
+                ...(kind === "extension" ? { clientGrant: "extension" } : { impersonatedBy: "admin-1" }),
+            }),
+    )) as string;
+
+    return harness.withIdentity((kind === "extension" ? { grantSessionId: signIn, userId } : { sessionId: signIn, userId }) as never);
+};
+
 /** `db`, except that a sign-in cannot be read. */
 export const withoutSessions = (db: object): object =>
     new Proxy(db, {

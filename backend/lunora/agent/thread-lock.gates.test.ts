@@ -504,6 +504,17 @@ describe("the remaining writers and readers of a locked chat", () => {
         });
     });
 
+    it("updateDocument from a sign-in that cannot be confirmed as the owner's own marks the chat as holding another's words", async () => {
+        // The harness identity carries no session to place: such a sign-in writes words that are not the owner's (`callerSessionNotOwn`).
+        const documentId = await run(
+            async (ctx) => await ctx.db.insert("documents", { content: "draft", kind: "text", threadId: openId, title: "Draft", userId: OWNER, version: 1 }),
+        );
+
+        await as(OWNER).mutation(updateDocument as never, { content: "changed", documentId } as never);
+
+        expect(((await run(async (ctx) => await ctx.db.get("threads", openId))) as { othersWordsAt?: number }).othersWordsAt).toEqual(expect.any(Number));
+    });
+
     it("updateThreadVariable and deleteThreadVariable refuse the owner's locked variables without a proof", async () => {
         await expect(as(OWNER).mutation(updateThreadVariable as never, { name: "x", threadId: lockedId, value: "y" } as never)).rejects.toMatchObject({
             data: { code: THREAD_LOCKED_CODE },

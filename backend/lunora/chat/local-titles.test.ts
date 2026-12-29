@@ -31,6 +31,14 @@ vi.mock("../lib/crpc-auth-helpers", async (importOriginal) => {
         getSessionUserForQueryLite: sessionFrom,
     };
 });
+/** Whether the caller's sign-in is someone else's (an admin acting as the owner, a browser extension's grant). */
+const notOwn = vi.hoisted(() => {
+    return { value: false };
+});
+
+vi.mock("../auth/lib/caller-session", async (importOriginal) => {
+    return { ...(await importOriginal<Record<string, unknown>>()), callerSessionNotOwn: async () => notOwn.value };
+});
 vi.mock("../lib/rate-limiter", async (importOriginal) => {
     return { ...(await importOriginal<typeof import("../lib/rate-limiter")>()), rateLimitGuard: async () => undefined };
 });
@@ -129,6 +137,77 @@ describe("getLocalTitleNeed", () => {
 });
 
 describe("saveLocalTitle", () => {
+    it("marks the chat as holding another's words when a sign-in that is not the owner's own sends the title, and not for the owner's", async () => {
+        await choose(MODEL);
+
+        const markOf = async (id: string) => ((await run(async (ctx) => await ctx.db.get("threads", id))) as { othersWordsAt?: number }).othersWordsAt;
+        const own = await seedChat();
+        const ownNeed = await need(own);
+
+        await save(own, { expectedTitleDigest: ownNeed?.expectedTitleDigest, title: "Baking" });
+        expect(await markOf(own)).toBeUndefined();
+
+        const sent = await seedChat();
+        const sentNeed = await need(sent);
+
+        notOwn.value = true;
+
+        try {
+            await save(sent, { expectedTitleDigest: sentNeed?.expectedTitleDigest, title: "Their words" });
+        } finally {
+            notOwn.value = false;
+        }
+
+        expect(await markOf(sent)).toEqual(expect.any(Number));
+    });
+
+    it("marks the chat when the owner's title instructions came from a sign-in not their own, though the owner's own sign-in sends the title", async () => {
+        const markOf = async (id: string) => ((await run(async (ctx) => await ctx.db.get("threads", id))) as { othersWordsAt?: number }).othersWordsAt;
+        const settingsId = await run(
+            async (ctx) => await ctx.db.insert("userSettings", { backgroundModel: MODEL, threadTitleInstructions: "Short titles.", userId: OWNER }),
+        );
+        const saveTitle = async () => {
+            const threadId = await seedChat();
+            const titleNeed = await need(threadId);
+
+            await save(threadId, { expectedTitleDigest: titleNeed?.expectedTitleDigest, title: "Baking" });
+
+            return await markOf(threadId);
+        };
+
+        // The owner's own instructions mark nothing.
+        expect(await saveTitle()).toBeUndefined();
+
+        await run(async (ctx) => await ctx.db.patch("userSettings", settingsId, { titleInstructionsByOthersAt: 1 }));
+        expect(await saveTitle()).toEqual(expect.any(Number));
+
+        // A stamp kept after the instructions were cleared: no instructions reach the local model, so the title marks nothing.
+        await run(async (ctx) => await ctx.db.patch("userSettings", settingsId, { threadTitleInstructions: "" }));
+        expect(await saveTitle()).toBeUndefined();
+    });
+
+    it("marks the chat when the owner's language, written from a sign-in not their own, was handed to the local model", async () => {
+        const markOf = async (id: string) => ((await run(async (ctx) => await ctx.db.get("threads", id))) as { othersWordsAt?: number }).othersWordsAt;
+        const settingsId = await run(async (ctx) => await ctx.db.insert("userSettings", { backgroundModel: MODEL, language: "German", userId: OWNER }));
+        const saveTitle = async (thread: Record<string, unknown> = {}) => {
+            const threadId = await seedChat(thread);
+            const titleNeed = await need(threadId);
+
+            await save(threadId, { expectedTitleDigest: titleNeed?.expectedTitleDigest, title: "Baking" });
+
+            return { language: titleNeed?.language, mark: await markOf(threadId) };
+        };
+
+        // The owner's own language marks nothing.
+        expect(await saveTitle()).toStrictEqual({ language: "German", mark: undefined });
+
+        await run(async (ctx) => await ctx.db.patch("userSettings", settingsId, { personalizationByImpersonator: true }));
+        expect(await saveTitle()).toStrictEqual({ language: "German", mark: expect.any(Number) });
+
+        // The chat's own language is handed out instead of the owner's: nothing flagged reached the model.
+        expect(await saveTitle({ language: "English" })).toStrictEqual({ language: "English", mark: undefined });
+    });
+
     it("keeps the model's title on one line, and a name the owner gave meanwhile over it", async () => {
         await choose(MODEL);
 

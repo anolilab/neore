@@ -101,3 +101,4 @@
 - **Reads by API key** (`key-reads.ts`) are narrower than the settings list: own current facts, none from a locked chat.
   Known limit: a merged, promoted or compressed row keeps one source thread and one quote's thread, so locking another
   chat it drew on does not hide its text.
+- **Others' words** (`othersWroteAt`, never cleared): set by `updateMemory` when a sign-in not the owner's own (`callerSessionNotOwn`) changes the text and by an import from one (`signInMarks`; a queued file keeps it on its job row) on the rows it inserts or merges into, and carried to a compression summary, a promoted habit and a merge's or update's survivor from any flagged source. Retrieval returns `othersWrote`; the injected block (`memories-by-others` kind), `search_memory` and `forget` mark the chat before the model reads one.

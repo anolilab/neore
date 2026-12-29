@@ -4,6 +4,7 @@
 import { lunoraTest } from "@lunora/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { signedIn } from "../../test/signed-in";
 import { mcpTrustId } from "../chat/lib/low-risk-trust";
 import { updateAIUserPreferences } from "./functions";
 import { schemaWithShardedTables } from "../lib/test-schema";
@@ -62,7 +63,8 @@ let harness: Harness;
 const URL = "https://files.example/mcp";
 const SERVER = { enabled: true, name: "Files", protocol: "http", url: URL };
 
-const asUser = () => harness.withIdentity({ userId: USER } as never);
+/** The person on a live web sign-in of their own: no other may add or change a server (`preferences-mcp-servers.test.ts`). */
+const asUser = () => signedIn(harness, USER);
 const saveServers = async (mcpServers: unknown[]) => await asUser().mutation(updateAIUserPreferences as never, { mcpServers } as never);
 const trusted = async (): Promise<string[] | undefined> =>
     await harness.run(async (ctx: any) => {

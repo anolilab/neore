@@ -25,6 +25,8 @@
     "add-pull-request-watch-notes",
     "add-pull-request-watch-repeats",
     "add-purchase-look-browser",
+    "add-role-instructions-by-others-sub-agent-runs",
+    "add-role-instructions-by-others-user-settings",
     "add-run-args-impersonated",
     "add-run-args-system-context",
     "add-simulator-tool-kind",
@@ -7001,6 +7003,12 @@
     "bots": {
       "commitOrdered": false,
       "fields": {
+        "computerByOthersAt": {
+          "kind": "number",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
         "computerEnabled": {
           "kind": "boolean",
           "nullable": false,
@@ -15626,6 +15634,12 @@
     "knowledgeFiles": {
       "commitOrdered": false,
       "fields": {
+        "addedByOthersAt": {
+          "kind": "number",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
         "chunkCount": {
           "kind": "number",
           "nullable": false,
@@ -16646,6 +16660,12 @@
           "optional": true,
           "unique": false
         },
+        "othersWroteAt": {
+          "kind": "number",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
         "pinned": {
           "kind": "boolean",
           "nullable": false,
@@ -17387,6 +17407,13 @@
           "nullable": false,
           "optional": false,
           "unique": false
+        },
+        "othersWrote": {
+          "kind": "literal",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "literal": "true"
         },
         "status": {
           "kind": "union",
@@ -31210,6 +31237,12 @@
           "optional": true,
           "unique": false
         },
+        "ruleFilesByOthersAt": {
+          "kind": "number",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
         "runnerAgentKey": {
           "kind": "string",
           "nullable": false,
@@ -31653,6 +31686,76 @@
                 }
               }
             }
+          }
+        },
+        "subAgentRolesByOthers": {
+          "kind": "array",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "of": {
+            "kind": "union",
+            "nullable": false,
+            "optional": false,
+            "unique": false,
+            "members": [
+              {
+                "kind": "literal",
+                "nullable": false,
+                "optional": false,
+                "unique": false,
+                "literal": "\"architecture\""
+              },
+              {
+                "kind": "literal",
+                "nullable": false,
+                "optional": false,
+                "unique": false,
+                "literal": "\"design\""
+              },
+              {
+                "kind": "literal",
+                "nullable": false,
+                "optional": false,
+                "unique": false,
+                "literal": "\"general\""
+              },
+              {
+                "kind": "literal",
+                "nullable": false,
+                "optional": false,
+                "unique": false,
+                "literal": "\"implementation\""
+              },
+              {
+                "kind": "literal",
+                "nullable": false,
+                "optional": false,
+                "unique": false,
+                "literal": "\"research\""
+              },
+              {
+                "kind": "literal",
+                "nullable": false,
+                "optional": false,
+                "unique": false,
+                "literal": "\"review\""
+              },
+              {
+                "kind": "literal",
+                "nullable": false,
+                "optional": false,
+                "unique": false,
+                "literal": "\"security\""
+              },
+              {
+                "kind": "literal",
+                "nullable": false,
+                "optional": false,
+                "unique": false,
+                "literal": "\"test\""
+              }
+            ]
           }
         },
         "title": {
@@ -36278,6 +36381,12 @@
           "optional": true,
           "unique": false
         },
+        "othersWroteAt": {
+          "kind": "number",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
         "pluginInstallId": {
           "kind": "string",
           "nullable": false,
@@ -37335,6 +37444,13 @@
               "optional": true,
               "unique": false,
               "literal": "\"projectOwner\""
+            },
+            "instructionsByOthers": {
+              "kind": "literal",
+              "nullable": false,
+              "optional": true,
+              "unique": false,
+              "literal": "true"
             },
             "model": {
               "kind": "string",
@@ -40022,6 +40138,12 @@
           "optional": false,
           "unique": false
         },
+        "nameByOthersAt": {
+          "kind": "number",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
         "pinnedAt": {
           "kind": "number",
           "nullable": false,
@@ -42418,6 +42540,12 @@
           "optional": true,
           "unique": false
         },
+        "othersWordsAt": {
+          "kind": "number",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
         "parentThreadIds": {
           "kind": "array",
           "nullable": false,
@@ -42835,6 +42963,12 @@
           "unique": false
         },
         "userTurnCount": {
+          "kind": "number",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
+        "wordsMarkVersion": {
           "kind": "number",
           "nullable": false,
           "optional": true,
@@ -47098,6 +47232,13 @@
                   "unique": false,
                   "refined": true
                 },
+                "instructionsByOthers": {
+                  "kind": "literal",
+                  "nullable": false,
+                  "optional": true,
+                  "unique": false,
+                  "literal": "true"
+                },
                 "mode": {
                   "kind": "union",
                   "nullable": false,
@@ -47147,6 +47288,13 @@
                   "optional": true,
                   "unique": false,
                   "refined": true
+                },
+                "instructionsByOthers": {
+                  "kind": "literal",
+                  "nullable": false,
+                  "optional": true,
+                  "unique": false,
+                  "literal": "true"
                 },
                 "mode": {
                   "kind": "union",
@@ -47198,6 +47346,13 @@
                   "unique": false,
                   "refined": true
                 },
+                "instructionsByOthers": {
+                  "kind": "literal",
+                  "nullable": false,
+                  "optional": true,
+                  "unique": false,
+                  "literal": "true"
+                },
                 "mode": {
                   "kind": "union",
                   "nullable": false,
@@ -47247,6 +47402,13 @@
                   "optional": true,
                   "unique": false,
                   "refined": true
+                },
+                "instructionsByOthers": {
+                  "kind": "literal",
+                  "nullable": false,
+                  "optional": true,
+                  "unique": false,
+                  "literal": "true"
                 },
                 "mode": {
                   "kind": "union",
@@ -47298,6 +47460,13 @@
                   "unique": false,
                   "refined": true
                 },
+                "instructionsByOthers": {
+                  "kind": "literal",
+                  "nullable": false,
+                  "optional": true,
+                  "unique": false,
+                  "literal": "true"
+                },
                 "mode": {
                   "kind": "union",
                   "nullable": false,
@@ -47347,6 +47516,13 @@
                   "optional": true,
                   "unique": false,
                   "refined": true
+                },
+                "instructionsByOthers": {
+                  "kind": "literal",
+                  "nullable": false,
+                  "optional": true,
+                  "unique": false,
+                  "literal": "true"
                 },
                 "mode": {
                   "kind": "union",
@@ -47398,6 +47574,13 @@
                   "unique": false,
                   "refined": true
                 },
+                "instructionsByOthers": {
+                  "kind": "literal",
+                  "nullable": false,
+                  "optional": true,
+                  "unique": false,
+                  "literal": "true"
+                },
                 "mode": {
                   "kind": "union",
                   "nullable": false,
@@ -47447,6 +47630,13 @@
                   "optional": true,
                   "unique": false,
                   "refined": true
+                },
+                "instructionsByOthers": {
+                  "kind": "literal",
+                  "nullable": false,
+                  "optional": true,
+                  "unique": false,
+                  "literal": "true"
                 },
                 "mode": {
                   "kind": "union",
@@ -47520,6 +47710,12 @@
         },
         "timezone": {
           "kind": "string",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
+        "titleInstructionsByOthersAt": {
+          "kind": "number",
           "nullable": false,
           "optional": true,
           "unique": false

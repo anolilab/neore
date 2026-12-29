@@ -1,4 +1,5 @@
 import type { PaginationResult } from "lunorash/server";
+import { carriesQuotedLines } from "../chat/lib/attached-text";
 import { LunoraError, v } from "lunorash/server";
 
 import type { Doc, Id } from "../_generated/dataModel";
@@ -31,6 +32,8 @@ import { endActiveGoals } from "../chat/goals/rows";
 import { addMessagesHandler, getMaxMessage } from "./messages";
 import { deleteVectorRow, takeThreadRunSeq } from "./table-writes";
 import { requireOwnedThread } from "./thread-read-access";
+import { markOthersWords } from "./others-words";
+import { callerSessionNotOwn } from "../auth/lib/caller-session";
 import type { VectorTableName } from "./vector/tables";
 import { isLockedWithoutProof } from "./thread-passcode";
 import { type ReplyContent, rewriteReplyText } from "./reply-edit";
@@ -660,7 +663,13 @@ export const getMaxOrder = internalQuery
  * under the prompt instead, so the branch keeps that agent (`regenerateParentOf`).
  */
 export const setActiveLeaf = internalMutation
-    .input({ messageId: v.id("messages"), runModel: v.optional(v.string().max(MAX_LENGTH.short)), threadId: v.id("threads") })
+    .input({
+        messageId: v.id("messages"),
+        /** A regenerate by a session that is not the owner's own: the reply follows what it sent (a system prompt), with no row of its own. */
+        notOwn: v.optional(v.boolean()),
+        runModel: v.optional(v.string().max(MAX_LENGTH.short)),
+        threadId: v.id("threads"),
+    })
     .output(v.null())
     .mutation(async ({ args, ctx }) => {
         await setActiveLeafHandler(ctx, args);
@@ -671,13 +680,17 @@ export const setActiveLeaf = internalMutation
 /** `setActiveLeaf`'s body, so the harness can drive it. */
 export const setActiveLeafHandler = async (
     ctx: MutationContext,
-    args: { messageId: Id<"messages">; runModel?: string; threadId: Id<"threads"> },
+    args: { messageId: Id<"messages">; notOwn?: boolean; runModel?: string; threadId: Id<"threads"> },
 ): Promise<void> => {
     const thread = await ctx.db.get("threads", args.threadId);
     const leafId = thread ? await regenerateParentOf(ctx, thread, args.messageId, args.runModel) : args.messageId;
 
     await ctx.db.patch("threads", args.threadId, { activeLeafMessageId: leafId });
     await syncActiveAgent(ctx, args.threadId, leafId);
+
+    if (args.notOwn === true) {
+        await markOthersWords(ctx, args.threadId, Date.now());
+    }
 };
 
 /**
@@ -690,11 +703,23 @@ export const saveEditedSibling = internalMutation
         /** Whose terms the placeholders in `message` stand for, when it is stored masked (`chat/lib/shared-thread-mask.ts`). */
         maskOwner: v.optional(v.string()),
         message: vMessage,
+        /** The edit carries text the owner did not type, or a session that is not theirs sent it: the chat is marked (`agent/others-words.ts`). */
+        notOwn: v.optional(v.boolean()),
         originalMessageId: v.id("messages"),
         userId: v.string(),
     })
     .output(v.id("messages"))
-    .mutation(async ({ args, ctx }) => await saveEditedSiblingHandler(ctx, args));
+    .mutation(async ({ args: { notOwn, ...args }, ctx }) => {
+        const saved = await saveEditedSiblingHandler(ctx, args);
+
+        const row = notOwn === true ? await ctx.db.get("messages", saved) : null;
+
+        if (row !== null) {
+            await markOthersWords(ctx, row.threadId as Id<"threads">, Date.now());
+        }
+
+        return saved;
+    });
 
 /** `saveEditedSibling`'s body, shared with the local-model path (`chat/local-models.ts`). */
 export const saveEditedSiblingHandler = async (
@@ -761,7 +786,7 @@ export const editAssistantReply = authMutation
     })
     .output(v.null())
     .mutation(async ({ args, ctx }) => {
-        await editAssistantReplyHandler(ctx, { ...args, userId: ctx.user.userId });
+        await editAssistantReplyHandler(ctx, { ...args, notOwn: await callerSessionNotOwn(ctx), userId: ctx.user.userId });
 
         ctx.log.event("agent.edit_assistant_reply", { threadId: args.threadId });
 
@@ -812,7 +837,15 @@ const loadPathTurn = async (context: QueryContext, thread: Doc<"threads">, messa
 /** `editAssistantReply`'s body, with the caller passed in so the harness can drive it. */
 export const editAssistantReplyHandler = async (
     ctx: MutationContext,
-    args: { messageId: string; text: string; threadId: Id<"threads">; unlockProof?: string; userId: string },
+    args: {
+        messageId: string;
+        /** The session is not the owner's own (an admin acting as them, a grant's relay): the reply then holds someone else's words. */
+        notOwn?: boolean;
+        text: string;
+        threadId: Id<"threads">;
+        unlockProof?: string;
+        userId: string;
+    },
 ): Promise<null> => {
     const thread = await ctx.db.get("threads", args.threadId);
 
@@ -885,6 +918,11 @@ export const editAssistantReplyHandler = async (
 
     // A summary covering the edited turns may quote the old text, and a run under way has read it (`thread-summaries.ts`).
     await dropSummariesFromEdit(ctx, args.threadId, Math.min(...reply.map((row) => row.order)));
+
+    // Quoted lines in the new text are someone else's words, as on a prompt (`isOthersUserRow`).
+    if (args.notOwn === true || carriesQuotedLines(text)) {
+        await markOthersWords(ctx, args.threadId, Date.now());
+    }
 
     return null;
 };

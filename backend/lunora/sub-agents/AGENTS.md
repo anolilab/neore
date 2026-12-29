@@ -92,9 +92,10 @@
   every run. The run keeps the resolved role on its row (a worker copies its first run's), and `execute.ts` re-checks
   the model (a worker's thread model too), so a settings change never reaches a running role. A host worker gets the
   role's instructions ahead of the task (`host-runs.ts`). Instructions from another user's project are labelled as
-  its owner's (`instructionsBy`), never the user's. A role below the lead takes the lead's project
-  (`delegationProjectId`). The lead's catalog (`buildRoleCatalog`: names, scopes,
-  modes, never the instructions) is added only when the run has the delegate tool (`chat/execute.ts`);
+  its owner's (`instructionsBy`), never the user's. Instructions saved from a sign-in not the owner's own get
+  `instructionsByOthers` (server-set, sticky; a project's in `subAgentRolesByOthers`); a run on them or a project owner's marks the lead chain
+  (`roleInstructionsByOthers`). A role below the lead takes the lead's project (`delegationProjectId`). The lead's
+  catalog (`buildRoleCatalog`: names, scopes, modes, never the instructions) is added only when the run has the delegate tool (`chat/execute.ts`);
   `loadRunContext` reads it only when asked (`roleCatalog: true`). It leaves out a role `roleModelRefusal` refuses for
   the running user, since `createRun` would refuse it.
 - **What may still start** — `readDelegationRoom` (the `checkLimits` tool) answers from the admission's own checks (`admitDelegator`, `oneShotCaps`,

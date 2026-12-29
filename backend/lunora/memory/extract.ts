@@ -1082,6 +1082,7 @@ ${args.requested ? REQUESTED_RULE : "Extract NEW facts about the user not alread
                             lastConfirmedAt: lastConfirmedOf(row),
                             memory: mergedMemory,
                             organizationId: row.organizationId ?? undefined,
+                            othersWroteAt: row.othersWroteAt,
                             pinned: row.pinned === true,
                             type: row.type,
                             ...factDatesOf(nextDates ?? row),

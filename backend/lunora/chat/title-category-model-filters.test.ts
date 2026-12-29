@@ -81,6 +81,7 @@ const writeCategoryRow = async (ctx: any, rowThreadId: string, patch: Record<str
 
 beforeAll(async () => {
     registerModule(registry, "agent_threads", await import("../agent/threads"));
+    registerModule(registry, "agent_others_words_mark", await import("../agent/others-words-mark"));
     registerModule(registry, "auth_functions", await import("../auth/functions"));
     functionsModule = await import("./functions");
     registerFunctions();
@@ -194,6 +195,57 @@ describe("createTitleChat for an owner whose local model writes titles", () => {
 
         expect(getAgent).not.toHaveBeenCalled();
         await expect(titleOf()).resolves.toBe("Bake bread");
+    });
+});
+
+/** The chat's others-words mark as the title model is set up: `undefined` when the chat is not marked by then. */
+const markWhenModelIsReached = async (settings: Record<string, unknown>): Promise<number | undefined> => {
+    let mark: number | undefined;
+
+    await harness.run(async (ctx: any) => await ctx.db.insert("userSettings", { userId: "user-1", ...settings }));
+    getAgent.mockImplementation(async () => {
+        mark = ((await harness.run(async (ctx: any) => await ctx.db.get("threads", threadId))) as { othersWordsAt?: number }).othersWordsAt;
+
+        throw new Error(REACHED);
+    });
+
+    await expect(runTitle()).rejects.toThrow(REACHED);
+    expect(getAgent).toHaveBeenCalledTimes(1);
+
+    return mark;
+};
+
+describe("createTitleChat for an owner whose title instructions came from a sign-in not their own", () => {
+    it("marks the chat before the model is set up to read them", async () => {
+        await expect(markWhenModelIsReached({ threadTitleInstructions: "Short titles.", titleInstructionsByOthersAt: 1 })).resolves.toEqual(expect.any(Number));
+    });
+
+    it("marks nothing for the owner's own instructions", async () => {
+        await expect(markWhenModelIsReached({ threadTitleInstructions: "Short titles." })).resolves.toBeUndefined();
+    });
+
+    it("marks nothing when the instructions are cleared, though the stamp stays", async () => {
+        await expect(markWhenModelIsReached({ threadTitleInstructions: "", titleInstructionsByOthersAt: 1 })).resolves.toBeUndefined();
+    });
+});
+
+describe("createTitleChat for an owner whose personalization came from a sign-in not their own", () => {
+    it("marks the chat before the model is set up to read their location or language", async () => {
+        await expect(markWhenModelIsReached({ location: "Berlin", personalizationByImpersonator: true })).resolves.toEqual(expect.any(Number));
+    });
+
+    it("marks the chat for their language alone", async () => {
+        await expect(markWhenModelIsReached({ language: "German", personalizationByImpersonator: true })).resolves.toEqual(expect.any(Number));
+    });
+
+    it("marks nothing when the chat's own language stands in for theirs and no location is set", async () => {
+        await harness.run(async (ctx: any) => await ctx.db.patch("threads", threadId, { language: "English" }));
+
+        await expect(markWhenModelIsReached({ aboutMe: "Writes code.", language: "German", personalizationByImpersonator: true })).resolves.toBeUndefined();
+    });
+
+    it("marks nothing for the owner's own location and language", async () => {
+        await expect(markWhenModelIsReached({ language: "German", location: "Berlin" })).resolves.toBeUndefined();
     });
 });
 

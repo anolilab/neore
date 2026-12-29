@@ -68,7 +68,24 @@ export type ForgetResult = {
 /** Newer versions a confirmed memory's supersede chain is followed through to reach the one in effect. */
 const SUCCESSOR_HOPS = 20;
 
-type Found = { memory: string; memoryId: string; relevance: number };
+type Found = { memory: string; memoryId: string; othersWrote?: true; relevance: number };
+
+/**
+ * Marks the run's chat before a candidate whose text a sign-in not the owner's own wrote (`memories.othersWroteAt`) reaches its model,
+ * as `search_memory` does (`agent/others-words-mark.ts`). A failed mark throws.
+ */
+const markOthersWroteCandidates = async (
+    ctx: ActionCtx,
+    requested: RequestedSource,
+    candidates: ReadonlyArray<ForgetCandidate>,
+    othersWrote: ReadonlySet<string>,
+): Promise<void> => {
+    if (candidates.some((candidate) => othersWrote.has(candidate.id))) {
+        await ctx.runMutation(internal.agent.others_words_mark.markOthersWordsOfRun, { threadId: requested.threadId, userId: requested.userId });
+    }
+};
+
+const othersWroteIds = (found: ReadonlyArray<Found>): string[] => found.flatMap((row) => (row.othersWrote === true ? [row.memoryId] : []));
 
 /**
  * The candidates the user is asked to confirm, best first by relevance alone (the better of the vector cosine and the
@@ -165,6 +182,8 @@ export const deleteForgotten = internalMutation
                 // Confirmed ids folded into a compression summary since the user was asked: neither offered nor deleted.
                 folded: v.number(),
                 gone: v.number(),
+                // The offered successors a sign-in not the owner's own wrote (`memories.othersWroteAt`): offering one marks the chat.
+                othersWrote: v.array(v.string()),
                 retired: v.array(v.string()),
                 successors: v.array(vCandidate),
             }),
@@ -269,6 +288,7 @@ export const deleteForgotten = internalMutation
             deleted: rows.map((row) => row.memory),
             folded,
             gone: named.length - rows.length - successors.length - retired.length - folded,
+            othersWrote: changed.flatMap((successor) => (successor.othersWroteAt === undefined ? [] : [successor._id as string])),
             retired,
             successors: [...offered.values()],
         };
@@ -325,6 +345,7 @@ const deleteConfirmed = async (ctx: ActionCtx, requested: RequestedSource, memor
     }
 
     let offered = outcome.successors;
+    const othersWrote = new Set(outcome.othersWrote);
     // Confirmed ids compression retired whose search found no merged row to offer: counted as gone.
     let unresolved = 0;
     // Confirmed ids compression retired that could not be looked up now (the search failed, or the chat's claim was taken).
@@ -346,6 +367,11 @@ const deleteConfirmed = async (ctx: ActionCtx, requested: RequestedSource, memor
 
             // Whether the search matched decides the count; a match another id already offered is shown once.
             unresolved = found.length === 0 ? outcome.retired.length : 0;
+
+            for (const id of othersWroteIds(searched.found)) {
+                othersWrote.add(id);
+            }
+
             offered = [...offered, ...found.filter((candidate) => !known.has(candidate.id))];
         } else if (searched.refused === "unavailable") {
             unchecked = outcome.retired.length;
@@ -370,12 +396,23 @@ const deleteConfirmed = async (ctx: ActionCtx, requested: RequestedSource, memor
         ...(unchecked > 0 && { unchecked }),
     };
 
+    const candidates = offered.slice(0, FORGET_MAX_CANDIDATES);
+
+    // The deletes are committed: a mark that fails withholds every text, as a privacy check that fails does.
+    if (withheld === undefined) {
+        try {
+            await markOthersWroteCandidates(ctx, requested, candidates, othersWrote);
+        } catch (error) {
+            console.warn("[memory/forget] The chat could not be marked before offering a memory others wrote; no text is shown:", error);
+            withheld = "unavailable";
+        }
+    }
+
     // The deletes stand (the user approved them), but a chat no longer theirs alone gets counts only: no deleted or current text.
     if (withheld !== undefined) {
         return { ...counts, deleted: [], ...(outcome.deleted.length > 0 && { deletedCount: outcome.deleted.length }), status: withheld };
     }
 
-    const candidates = offered.slice(0, FORGET_MAX_CANDIDATES);
     let status: ForgetStatus = "nothing_found";
 
     if (outcome.deleted.length > 0) {
@@ -410,6 +447,8 @@ export const forgetFor = async (ctx: ActionCtx, args: ForgetArgs): Promise<Forge
     }
 
     const candidates = forgetCandidates(searched.found);
+
+    await markOthersWroteCandidates(ctx, requested, candidates, new Set(othersWroteIds(searched.found)));
 
     return candidates.length === 0 ? { deleted: [], status: "nothing_found" } : { candidates, deleted: [], status: "needs_confirmation" };
 };

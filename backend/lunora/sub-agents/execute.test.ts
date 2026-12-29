@@ -83,6 +83,7 @@ beforeAll(async () => {
     registerModule(registry, "agent_messages", await import("../agent/messages"));
     registerModule(registry, "skills_executor", await import("../skills/executor"));
     registerModule(registry, "tasks_scope", await import("../tasks/scope"));
+    registerModule(registry, "agent_others_words_mark", await import("../agent/others-words-mark"));
 });
 
 beforeEach(async () => {
@@ -294,6 +295,53 @@ describe("whether a child may pause for its owner", () => {
 
         expect(runs).toHaveLength(0);
         expect(rows.at(-1)).toMatchObject({ error: 'This task does not allow the skill "research".', status: "failed" });
+    });
+
+    it("marks its lead chat for a project owner's role instructions, never for the person's own", async () => {
+        const leadMark = async () => ((await harness.run(async (ctx: any) => await ctx.db.get("threads", leadId))) as { othersWordsAt?: number }).othersWordsAt;
+        const role = { instructions: "Review with care.", model: "anthropic/claude-sonnet-4.5", name: "review" };
+
+        await oneShot({ role });
+        expect(await leadMark()).toBeUndefined();
+
+        await oneShot({ role: { ...role, instructionsBy: "projectOwner" } });
+        expect(await leadMark()).toEqual(expect.any(Number));
+    });
+
+    it("marks its lead chat for role instructions written from a sign-in not the owner's own", async () => {
+        const leadMark = async () => ((await harness.run(async (ctx: any) => await ctx.db.get("threads", leadId))) as { othersWordsAt?: number }).othersWordsAt;
+
+        await oneShot({ role: { instructions: "Review with care.", instructionsByOthers: true, model: "anthropic/claude-sonnet-4.5", name: "review" } });
+        expect(await leadMark()).toEqual(expect.any(Number));
+    });
+
+    it("marks its lead chat for a skill another member wrote, never for the person's own private one", async () => {
+        const leadMark = async () => ((await harness.run(async (ctx: any) => await ctx.db.get("threads", leadId))) as { othersWordsAt?: number }).othersWordsAt;
+        const enabledSkill = async (slug: string, owner: string, visibility: "organization" | "private") =>
+            await harness.run(async (ctx: any) => {
+                const skillId = await ctx.db.insert("skills", {
+                    description: "d",
+                    instructions: `Do ${slug}.`,
+                    name: slug,
+                    organizationId: "org-1",
+                    slug,
+                    source: { type: "editor" },
+                    userId: owner,
+                    visibility,
+                });
+
+                await ctx.db.insert("userSkills", { addedAt: 1, enabled: true, skillId, userId });
+            });
+
+        await enabledSkill("mine", userId, "private");
+        await oneShot({ organizationId: "org-1", skillSlug: "mine" });
+        expect(runs.at(-1)).toMatchObject({ skill: { instructions: "Do mine." } });
+        expect(await leadMark()).toBeUndefined();
+
+        await enabledSkill("theirs", "user-member", "organization");
+        await oneShot({ organizationId: "org-1", skillSlug: "theirs" });
+        expect(runs.at(-1)).toMatchObject({ skill: { instructions: "Do theirs." } });
+        expect(await leadMark()).toEqual(expect.any(Number));
     });
 
     it("never pauses a child of an eval's chain: its `ask` tools are refused as in any headless run", async () => {

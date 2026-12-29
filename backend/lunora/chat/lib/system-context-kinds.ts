@@ -10,7 +10,11 @@ export type SystemContextPieces = {
     knowledge: boolean;
     /** The owner's learned procedures the run listed: text the assistant wrote from earlier chats. */
     learnedProcedures: boolean;
+    /** One of them was edited from a sign-in not the owner's own (`learnedSkills.editedByImpersonator`): an admin's or an extension's. */
+    learnedProceduresByOthers?: boolean;
     memories: boolean;
+    /** One injected memory holds words not the owner's own (`memories.othersWroteAt`). */
+    memoriesByOthers?: boolean;
     personalization: boolean;
     personalizationByImpersonator: boolean;
     project: boolean;
@@ -35,7 +39,7 @@ export const systemContextKinds = (pieces: SystemContextPieces): string[] => {
     }
 
     if (pieces.memories) {
-        kinds.push("memories");
+        kinds.push(pieces.memoriesByOthers === true ? "memories-by-others" : "memories");
     }
 
     if (pieces.knowledge) {
@@ -44,7 +48,7 @@ export const systemContextKinds = (pieces: SystemContextPieces): string[] => {
 
     // Never on the saved-login allowlist: the notes were written by the assistant from chats that may have read outside text.
     if (pieces.learnedProcedures) {
-        kinds.push("learned-procedures");
+        kinds.push(pieces.learnedProceduresByOthers === true ? "learned-procedures-by-others" : "learned-procedures");
     }
 
     // Its own kind: the project's context and rule files can be edited only by its owner, who may be another member of the organization.
@@ -90,6 +94,8 @@ export type AgentPromptPieces = {
     refusedServers: boolean;
     /** An invoked skill's full instructions (Level 2). */
     skillInstructions: boolean;
+    /** A listed or invoked skill's text may be another person's: not the person's own, shared with an organization, or edited by someone else. */
+    skillsByOthers?: boolean;
     /** The complex-task prompt, which quotes the run's own prompt (`getComplexTaskPrompt`). */
     taskPlan: boolean;
 };
@@ -106,6 +112,8 @@ export const agentPromptKinds = (pieces: AgentPromptPieces): string[] => [
     ...(pieces.taskPlan ? ["task-plan"] : []),
     ...(pieces.enabledSkills ? ["skills"] : []),
     ...(pieces.skillInstructions ? ["skill-instructions"] : []),
+    // Beside the kinds above, never in place of them: it is what marks the chat (`agent/others-words-mark.ts`).
+    ...(pieces.skillsByOthers === true && (pieces.enabledSkills || pieces.skillInstructions) ? ["skills-by-others"] : []),
     ...(pieces.fileNote ? ["attached-documents"] : []),
 ];
 

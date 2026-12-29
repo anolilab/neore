@@ -41,6 +41,15 @@ const { acting, generateText, getAgent, getUtilityModel, registry, runAfterOnSha
     };
 });
 
+/** Whether the caller's sign-in is someone else's words (an admin acting as the owner, a browser extension's grant). */
+const session = vi.hoisted(() => {
+    return { notOwn: false };
+});
+
+vi.mock("../auth/lib/caller-session", async (importOriginal) => {
+    return { ...(await importOriginal<Record<string, unknown>>()), callerSessionNotOwn: async () => session.notOwn };
+});
+
 // The test identity has no sign-in session to place: its space is the personal one.
 vi.mock("./lib/session-organization", async (importOriginal) => {
     return {
@@ -772,6 +781,36 @@ describe("addAsideToThread", () => {
         );
 
         await expect(addToThread()).rejects.toThrow("Wait for the reply");
+    });
+
+    it("marks the chat as holding others' words when the session is not the owner's own, and only then", async () => {
+        await finishReply();
+        const mark = async () => ((await harness.run(async (ctx: any) => await ctx.db.get("threads", threadId))) as { othersWordsAt?: number }).othersWordsAt;
+
+        await addToThread();
+        expect(await mark()).toBeUndefined();
+
+        session.notOwn = true;
+
+        try {
+            await addToThread();
+        } finally {
+            session.notOwn = false;
+        }
+
+        expect(await mark()).toEqual(expect.any(Number));
+    });
+
+    it("marks the chat when the owner's own question quotes someone else", async () => {
+        await finishReply();
+        const question = "> What a colleague wrote\n\nWhat do they mean?";
+        const asked = await ask(question);
+
+        await as(OWNER).mutation(addAsideToThread as never, { answer: asked.answer, entryId: lastEntryId(), question, threadId, token: asked.token } as never);
+
+        const thread = (await harness.run(async (ctx: any) => await ctx.db.get("threads", threadId))) as { othersWordsAt?: number };
+
+        expect(thread.othersWordsAt).toEqual(expect.any(Number));
     });
 
     it("is refused for an admin acting as the owner, writes nothing and claims nothing", async () => {

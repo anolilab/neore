@@ -8,7 +8,10 @@ import { LunoraError, v } from "lunorash/server";
 import { internal } from "../_generated/internal";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
+import { internalMutation } from "../_generated/server";
+import { holdsOnlyOwnersWords, markLeadChain, markOthersWords } from "../agent/others-words";
 import { authMutation, authQuery, rateLimit } from "../lib/crpc";
+import { MAX_LENGTH } from "../lib/validators";
 import { retireBotComputersIn } from "../sandbox/functions";
 import { MAX_BOTS_PER_USER } from "./functions";
 
@@ -103,6 +106,36 @@ export const deleteBotComputer = authMutation
 
         await retireBotComputersIn(ctx, bot._id);
         ctx.log.event("bots.delete_bot_computer", {});
+
+        return null;
+    });
+
+/**
+ * A run of `threadId` is about to use the bot's computer, which every chat with the bot shares. A run in a chat that does not hold only its
+ * owner's words (`agent/others-words.ts`) may save another person's words there, so it flags the bot (`computerByOthersAt`); and once the
+ * bot is flagged, every chat that uses the computer is marked before it reads anything back, with the chats above it.
+ */
+export const noteBotComputerUse = internalMutation
+    .input({ botId: v.id("bots"), threadId: v.string().max(MAX_LENGTH.id), userId: v.string().max(MAX_LENGTH.id) })
+    .output(v.null())
+    .mutation(async ({ args, ctx }) => {
+        const bot = await ctx.db.get("bots", args.botId);
+        const threadId = ctx.db.normalizeId("threads", args.threadId);
+        const thread = threadId === null ? null : await ctx.db.get("threads", threadId);
+
+        // The owner's own bot and chat only: the harness shares one database for every shard.
+        if (bot === null || bot.userId !== args.userId || threadId === null || thread === null || thread.userId !== args.userId) {
+            return null;
+        }
+
+        const now = Date.now();
+
+        if (bot.computerByOthersAt === undefined && !holdsOnlyOwnersWords(thread)) {
+            await ctx.db.patch("bots", bot._id, { computerByOthersAt: now });
+        } else if (bot.computerByOthersAt !== undefined) {
+            await markOthersWords(ctx, threadId, now);
+            await markLeadChain(ctx, threadId, now);
+        }
 
         return null;
     });

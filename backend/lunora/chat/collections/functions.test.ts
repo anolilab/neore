@@ -46,6 +46,15 @@ vi.mock("../../auth", async (importOriginal) => {
     };
 });
 
+/** Whether the caller's sign-in is someone else's words (a browser extension's grant). */
+const notOwn = vi.hoisted(() => {
+    return { value: false };
+});
+
+vi.mock("../../auth/lib/caller-session", async (importOriginal) => {
+    return { ...(await importOriginal<Record<string, unknown>>()), callerSessionNotOwn: async () => notOwn.value };
+});
+
 vi.mock("../../lib/rate-limiter", async (importOriginal) => {
     return { ...(await importOriginal<typeof import("../../lib/rate-limiter")>()), rateLimitGuard: guard };
 });
@@ -808,5 +817,30 @@ describe("while an admin impersonates the owner", () => {
 
         expect(list.threadCollections).toMatchObject([{ _id: collectionId, name: "Release" }]);
         expect(list.collectedThreads.map((row) => row._id).toSorted(byId)).toEqual([...ids].toSorted(byId));
+    });
+});
+
+describe("a collection's name from a sign-in that is not the owner's own", () => {
+    it("is kept as another's words when it creates or renames one, and never for the owner's own", async () => {
+        const stored = async (id: string) =>
+            ((await rows("threadCollections")) as { _id: string; name: string; nameByOthersAt?: number }[]).find((row) => row._id === id);
+        const own = await createCollection("Mine");
+
+        notOwn.value = true;
+
+        try {
+            const theirs = await createCollection("Theirs");
+
+            await as(OWNER).mutation(collections.updateThreadCollection as never, { collectionId: own, name: "Renamed" } as never);
+
+            expect(await stored(theirs)).toMatchObject({ nameByOthersAt: expect.any(Number) });
+            expect(await stored(own)).toMatchObject({ name: "Renamed", nameByOthersAt: expect.any(Number) });
+        } finally {
+            notOwn.value = false;
+        }
+
+        const later = await createCollection("Later");
+
+        expect(await stored(later)).not.toHaveProperty("nameByOthersAt");
     });
 });

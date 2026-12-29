@@ -10,9 +10,10 @@ import { queueHostTurn } from "../acp/lib/send-turn";
 import type { DeviceTaintSource } from "../devices/lib/taint";
 import { sessionOfThread } from "../acp/lib/sessions";
 import { hasUndecidedFork } from "../acp/lib/undecided-fork";
+import { markLeadChain } from "../agent/others-words";
 import { isLiveStream } from "../chat/streaming/persistent/host";
 import { buildSubAgentPrompt } from "./logic";
-import { roleSystemText } from "./roles";
+import { roleInstructionsByOthers, roleSystemText } from "./roles";
 
 type RunDoc = Doc<"subAgentRuns">;
 
@@ -118,6 +119,13 @@ export const sendHostRunTurn = async (ctx: MutationCtx, run: RunDoc, now: number
     }
 
     await ctx.db.patch("subAgentRuns", run._id, { hostTurnId: queued.turnId, updatedAt: now });
+
+    // Role instructions not the person's own (a project owner's, or written from a sign-in not theirs), or guidance holding text the
+    // person did not write in the editor (a plugin's or an imported skill, team notes), reach the lead chat through the worker's report:
+    // every chat above the worker's is marked.
+    if (roleInstructionsByOthers(run.role) || context?.tainted === true) {
+        await markLeadChain(ctx, session.threadId, now);
+    }
 
     return { turnId: queued.turnId };
 };

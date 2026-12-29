@@ -28,8 +28,8 @@
       oldest unlocked deleted first. Text loses invisible characters before redaction, and identity and account numbers (an SSN, an IBAN, a
       Luhn-valid card number) are redacted too; a near copy updates the most alike. The write re-reads both opt-ins (`off`).
 - **Owner procedures** (`learned-functions.ts`): list, edit, archive, bring back, delete, each NOT_FOUND on another user's row.
-  An edit is scrubbed and locks the row (an admin acting as the owner sets `editedByImpersonator` instead). Only an active row is edited,
-  and an admin may not edit or delete a locked one. The owner's archive spares its row from the prune and is refused once
+  An edit is scrubbed and locks the row (a sign-in `callerSessionNotOwn` rejects, an admin's or an extension's, sets `editedByImpersonator` instead). Only an active row is edited,
+  and such a sign-in may not edit or delete a locked one. A run listing a marked row records `learned-procedures-by-others`, and `procedure_read` marks the chat before it hands one on. The owner's archive spares its row from the prune and is refused once
   the archive holds its cap of locked rows; a row the cap evicts may be pruned at once. A bring-back past a cap is refused (CONFLICT) and evicts nothing.
 - **Capture** (`learned-capture.ts`, logic in `learned-capture-logic.ts`): scheduled by `afterRun` only for the owner's
   own reply on their shard that ended (`execute.ts` passes `learnedSkills` off for a reply paused on an approval, whose
@@ -72,6 +72,7 @@
   and keeps the rows. They are erased with the account (`gdpr.ts`) and exported (`collectLearnedSkillsForExport`).
 - **A bot's skill set** (`bots/skill-selection.ts`) is applied by `resolveSkillsForRun`; the rules are in
   `chat/AGENTS.md`.
+- **Others' text in a skill** is one predicate, `access.ts#skillHoldsOthersText`: a run reads it (`executor.ts`) and a fork keeps `othersWroteAt` by it, since the fork's source is `official`.
 - **A person's choice of skills for a project** (`projects/skill-choice.ts`, `userSettings.projectSkillChoices`; absent = all, a list of
   ids = only those, empty = none) is built as their choice of servers is (`chat/AGENTS.md`): each member's own, set by them alone, erased
   with the project, only narrowing. It is a CONVENIENCE: no access check may rely on it, so a chat or project that cannot be found leaves

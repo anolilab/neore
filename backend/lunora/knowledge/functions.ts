@@ -12,6 +12,7 @@ import type { Doc, Id } from "../_generated/dataModel";
 import { internalMutation, internalQuery } from "../_generated/server";
 import { patchMessage } from "../agent/table-writes";
 import { requireOwnedThread, requireThreadPermission } from "../agent/thread-read-access";
+import { callerSessionNotOwn } from "../auth/lib/caller-session";
 import { authMutation, authQuery, rateLimit } from "../lib/crpc";
 import { extractKeywordTerms, scoreKeywordCandidates } from "./hybrid";
 import { withoutUndefined } from "../lib/patch";
@@ -101,6 +102,8 @@ export const getChunksByEmbeddingIds = internalQuery
     .output(
         v.array(
             v.object({
+                /** The chunk's file was added from a sign-in not the owner's own (`knowledgeFiles.addedByOthersAt`). */
+                addedByOthers: v.optional(v.literal(true)),
                 chunkId: v.string(),
                 chunkIndex: v.number(),
                 content: v.string(),
@@ -156,6 +159,7 @@ export const getChunksByEmbeddingIds = internalQuery
         });
         const files = new Map(fileRows.map((file) => [file._id as string, file]));
         const results: {
+            addedByOthers?: true;
             chunkId: string;
             chunkIndex: number;
             content: string;
@@ -178,6 +182,7 @@ export const getChunksByEmbeddingIds = internalQuery
             const { pageTo } = chunk;
 
             results.push({
+                ...(file.addedByOthersAt !== undefined && { addedByOthers: true as const }),
                 chunkId: chunk._id as string,
                 chunkIndex: chunk.chunkIndex,
                 content: chunk.content,
@@ -214,6 +219,8 @@ export const keywordSearchChunks = internalQuery
     .output(
         v.array(
             v.object({
+                /** The chunk's file was added from a sign-in not the owner's own (`knowledgeFiles.addedByOthersAt`). */
+                addedByOthers: v.optional(v.literal(true)),
                 chunkId: v.string(),
                 chunkIndex: v.number(),
                 content: v.string(),
@@ -256,8 +263,9 @@ export const keywordSearchChunks = internalQuery
         const corpusSize = indexedFiles.reduce((sum, file) => sum + (file.chunkCount ?? 0), 0);
 
         const fileIdSet = new Set(knowledgeFileIds);
-        const fileNames = new Map<string, string>(indexedFiles.map((file) => [file._id as string, file.name]));
+        const fileRows = new Map<string, Pick<Doc<"knowledgeFiles">, "addedByOthersAt" | "name">>(indexedFiles.map((file) => [file._id as string, file]));
         const results: {
+            addedByOthers?: true;
             chunkId: string;
             chunkIndex: number;
             content: string;
@@ -280,29 +288,30 @@ export const keywordSearchChunks = internalQuery
                 continue;
             }
 
-            let fileName = fileNames.get(fileId);
+            let file = fileRows.get(fileId);
 
-            if (fileName === undefined) {
+            if (file === undefined) {
                 // Explicit fileIds may name a file that is not (or no longer) `indexed`.
-                const file = await ctx.db.get("knowledgeFiles", candidate.chunk.fileId);
+                const row = await ctx.db.get("knowledgeFiles", candidate.chunk.fileId);
 
-                if (!file || file.userId !== userId) {
+                if (!row || row.userId !== userId) {
                     continue;
                 }
 
-                fileName = file.name;
-                fileNames.set(fileId, fileName);
+                file = row;
+                fileRows.set(fileId, row);
             }
 
             const { pageNumber, sectionHeading } = candidate.chunk.metadata ?? {};
             const { pageTo } = candidate.chunk;
 
             results.push({
+                ...(file.addedByOthersAt !== undefined && { addedByOthers: true as const }),
                 chunkId: candidate.id,
                 chunkIndex: candidate.chunk.chunkIndex,
                 content: candidate.content,
                 fileId,
-                fileName,
+                fileName: file.name,
                 ...(pageNumber !== undefined && { pageNumber }),
                 ...(pageTo !== undefined && { pageTo }),
                 score,
@@ -555,7 +564,11 @@ export const addFile = authMutation
         // The vault row's size, not the client's claim.
         await assertKnowledgeQuota(ctx, ctx.user.userId, knowledgeTierOf(ctx.user), { bytes: Math.max(vaultFile.size, input.size, 0), files: 1 });
 
+        // A file a sign-in not the owner's own added (an admin acting as them, a browser extension's grant, an API key, which names no
+        // sign-in) is not their words: a run that reads a hit from it marks its chat (`retrieve.ts`).
+        const othersAdded = await callerSessionNotOwn(ctx);
         const insertedId = await ctx.db.insert("knowledgeFiles", {
+            ...(othersAdded && { addedByOthersAt: ctx.now }),
             collectionId: input.collectionId,
             createdAt: ctx.now,
             mimeType: input.mimeType,

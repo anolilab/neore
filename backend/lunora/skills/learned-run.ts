@@ -43,7 +43,8 @@ export const listRunProcedures = internalQuery
         scopes: v.array(v.object({ botId: v.union(v.id("bots"), v.null()), projectId: v.union(v.id("projects"), v.null()) })),
         userId: v.string().max(MAX_LENGTH.short),
     })
-    .output(v.array(v.object({ _id: v.id("learnedSkills"), title: v.string(), whenToUse: v.string() })))
+    // `editedByImpersonator`: edited from a sign-in not the owner's own, so the list holds words not theirs (`learned-procedures-by-others`).
+    .output(v.array(v.object({ _id: v.id("learnedSkills"), editedByImpersonator: v.optional(v.literal(true)), title: v.string(), whenToUse: v.string() })))
     .query(async ({ args, ctx }) => {
         const perScope = await Promise.all(
             readableScopes(args.scopes).map(
@@ -63,7 +64,7 @@ export const listRunProcedures = internalQuery
             .toSorted((a, b) => b.lastUsedAt - a.lastUsedAt)
             .slice(0, MAX_RUN_PROCEDURES)
             .map((row) => {
-                return { _id: row._id, title: row.title, whenToUse: row.whenToUse };
+                return { _id: row._id, ...(row.editedByImpersonator && { editedByImpersonator: true as const }), title: row.title, whenToUse: row.whenToUse };
             });
     });
 
@@ -84,7 +85,8 @@ export const readRunProcedure = internalQuery
     })
     .output(
         v.union(
-            v.object({ ok: v.literal(true), steps: v.string(), title: v.string() }),
+            // `byOthers`: edited from a sign-in not the owner's own (`editedByImpersonator`); the tool marks the chat before it hands the steps on.
+            v.object({ byOthers: v.boolean(), ok: v.literal(true), steps: v.string(), title: v.string() }),
             v.object({ ok: v.literal(false), reason: v.union(v.literal("not_found"), v.literal("not_private"), v.literal("off")) }),
         ),
     )
@@ -113,7 +115,7 @@ export const readRunProcedure = internalQuery
             return { ok: false as const, reason: "not_found" as const };
         }
 
-        return { ok: true as const, steps: row.steps, title: row.title };
+        return { byOthers: row.editedByImpersonator === true, ok: true as const, steps: row.steps, title: row.title };
     });
 
 /**

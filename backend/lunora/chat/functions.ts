@@ -1,6 +1,9 @@
 import type { ImageModelV2, JSONValue, LanguageModelV3 } from "@ai-sdk/provider";
 import { getUser } from "../auth/lib/better-auth-queries";
 import { isHostRunThread, refuseHostThread } from "../acp/lib/host-thread";
+import { stampWordsMark } from "../agent/others-words";
+import { callerSessionNotOwn } from "../auth/lib/caller-session";
+import { signInMarks } from "./lib/sign-in-marks";
 import { rowsAfterContextReset } from "../agent/context-reset";
 import { type AgentRef, vAgentRef } from "../agent/agent-switch-validators";
 import { withoutSwitchIds } from "../agent/agent-switch-logic";
@@ -88,7 +91,7 @@ import { capSearchTerms, hasCjkPair, matchesPhrases, matchesQueryTerms, phraseTe
 import { callerRestrictsFull, ownerNewChatMode } from "./lib/new-chat-mode";
 import { gateOutcomeOf, lockedAfterCreation, threadGateOutcome, threadRowForList, throwUnlessGranted, type ThreadGateOutcome } from "./lib/thread-gate";
 import { type TypedPromptRow, vMessageDoc, vThreadDoc, vThreadDocFields as vThreadDocumentFields } from "../agent/validators";
-import { type DraftFrom, draftFromOfMarks, notTypedMarksOfMessage } from "../lib/not-typed-text";
+import { type DraftFrom, draftFromOfMarks, hasNotTypedMarks, notTypedMarksOfMessage } from "../lib/not-typed-text";
 import { vDraftFrom, vNotTypedMarks } from "../lib/not-typed-text-validator";
 import { paginatedOf } from "../lib/output-validators";
 import { getAuthUserIdentity } from "../auth";
@@ -679,6 +682,12 @@ export const createThread = authMutation
                 threadId: threadId as Id<"threads">,
             });
 
+            // A chat the person starts here and types into: it holds only their words until a writer marks it. One an admin acting as them, or a
+            // browser extension's grant, made (its system prompt among them) is never stamped.
+            if (!(await callerSessionNotOwn(context))) {
+                await stampWordsMark(context, threadId as Id<"threads">);
+            }
+
             // Create temporary thread record if requested
             if (temporary) {
                 let retentionHoursToUse = retentionHours;
@@ -759,6 +768,8 @@ export const createThreadWithInitialMessage = internalMutation
         temporary: v.optional(v.boolean()),
         /** A title known up front (a media prompt's); otherwise the default, replaced by `createTitleChat`. */
         title: v.optional(v.string()),
+        /** The sign-in is the owner's own (not an admin acting as them, an extension's grant or one that could not be placed): the chat is stamped (`agent/others-words.ts`). */
+        typedByOwner: v.optional(v.boolean()),
         userId: v.string(),
     })
     .mutation(
@@ -781,6 +792,7 @@ export const createThreadWithInitialMessage = internalMutation
                 statelessMode,
                 temporary,
                 title,
+                typedByOwner,
                 userId,
             },
             ctx: context,
@@ -808,21 +820,26 @@ export const createThreadWithInitialMessage = internalMutation
             // mutation, so the default cannot be copied on afterwards.
             const startMode = await ownerNewChatMode(context, userId, async () => impersonated === true);
 
-            const threadId = await insertThread(context.db, {
-                ...withoutUndefined({ customSystemPrompt, enabledFeatures, language, mode, reasoningEffort, statelessMode }),
-                ...(autoModel === true && { autoModel }),
-                ...(startMode && { permissionMode: startMode }),
-                createdAt: context.now,
-                model,
-                // A temporary chat stays untagged, as `createThread` leaves it.
-                ...(organizationId && !temporary && { organizationId }),
-                ...(filedProjectId && { projectId: filedProjectId }),
-                status: "running", // Running from the start: no separate status write
-                tags: ["chat"],
-                title: title ?? DEFAULT_THREAD_TITLE,
-                updatedAt: context.now,
-                userId,
-            });
+            const threadId = await insertThread(
+                context.db,
+                {
+                    ...withoutUndefined({ customSystemPrompt, enabledFeatures, language, mode, reasoningEffort, statelessMode }),
+                    ...(autoModel === true && { autoModel }),
+                    ...(startMode && { permissionMode: startMode }),
+                    createdAt: context.now,
+                    model,
+                    // A temporary chat stays untagged, as `createThread` leaves it.
+                    ...(organizationId && !temporary && { organizationId }),
+                    ...(filedProjectId && { projectId: filedProjectId }),
+                    status: "running", // Running from the start: no separate status write
+                    tags: ["chat"],
+                    title: title ?? DEFAULT_THREAD_TITLE,
+                    updatedAt: context.now,
+                    userId,
+                },
+                // A chat an admin acting as the owner, or an extension's grant, started is never stamped as holding the owner's words alone.
+                { typedByOwner: typedByOwner === true },
+            );
 
             // A composer chat created as temporary gets the same record as the temporary-chat control writes.
             if (temporary) {
@@ -1496,6 +1513,8 @@ export const updateThreadModel = internalMutation
     .input({
         autoModel: v.optional(v.boolean()),
         customSystemPrompt: v.optional(v.string()),
+        /** The caller's sign-in is not the owner's own (`signInMarks`): a system prompt it writes is not the owner's words (`agent/others-words.ts`). */
+        customSystemPromptNotOwn: v.optional(v.boolean()),
         dictationLanguage: v.optional(v.string()),
         enabledFeatures: v.optional(v.array(v.string())),
         model: v.string(),
@@ -1508,7 +1527,19 @@ export const updateThreadModel = internalMutation
     .output(v.null())
     .mutation(
         async ({
-            args: { autoModel, customSystemPrompt, dictationLanguage, enabledFeatures, model, order, reasoningEffort, statelessMode, threadId },
+            args: {
+                autoModel,
+                customSystemPrompt,
+                customSystemPromptNotOwn,
+                dictationLanguage,
+                enabledFeatures,
+                model,
+                order,
+                reasoningEffort,
+                statelessMode,
+                threadId,
+                userId,
+            },
             ctx: context,
         }) => {
             const thread = await context.runQuery(internal.agent.threads.getThreadInternal, {
@@ -1517,6 +1548,11 @@ export const updateThreadModel = internalMutation
 
             if (!thread) {
                 throwThreadNotFound(`Thread ${threadId} not found`);
+            }
+
+            // Committed on its own before the prompt is written: the settings write below is a transaction of its own and stays when this one rolls back.
+            if (customSystemPrompt !== undefined && customSystemPromptNotOwn === true) {
+                await context.runMutation(internal.agent.others_words_mark.markOthersWordsOfRun, { threadId: threadId as Id<"threads">, userId });
             }
 
             // Update settings (model, enabledFeatures, reasoningEffort, statelessMode, customSystemPrompt)
@@ -1669,6 +1705,9 @@ export const updateThread = authAction
                 await context.runMutation(internal.chat.functions.updateThreadModel, {
                     autoModel: autoModelForWrite,
                     customSystemPrompt,
+                    // A system prompt from an admin acting as the owner, a browser extension's grant or a sign-in that cannot be confirmed is not
+                    // the owner's words; read only when one is written, as `/chat/start` reads it (`signInMarks`).
+                    ...(customSystemPrompt !== undefined && hasNotTypedMarks(await signInMarks(context, userId)) && { customSystemPromptNotOwn: true }),
                     enabledFeatures,
                     model: effectiveModel,
                     order,
@@ -1682,6 +1721,13 @@ export const updateThread = authAction
             // The title is the last write that can fail this action: once it is stored, a failure afterwards would tell the caller
             // the rename failed while the title stays. Everything before it can still fail with nothing written.
             if (title !== undefined || summary !== undefined) {
+                // A title or summary written by an admin acting as the owner, a browser extension's grant or a sign-in that cannot be confirmed
+                // is not the owner's words, and the tools that list titles hand it on (`agent/others-words.ts`): marked first, so a failed mark
+                // writes nothing.
+                if (hasNotTypedMarks(await signInMarks(context, userId))) {
+                    await context.runMutation(internal.agent.others_words_mark.markOthersWordsOfRun, { threadId, userId });
+                }
+
                 await context.runMutation(internal.agent.threads.updateThread, {
                     patch: {
                         ...(title !== undefined && { title }),
@@ -1922,6 +1968,15 @@ const writeGeneratedTitle = async (
         location = userPreferences.location;
         timezone = userPreferences.timezone;
         titleInstructions = userPreferences.threadTitleInstructions;
+
+        // Title instructions, or a location or language of the user's, that a sign-in not the owner's own wrote reach the title, which the
+        // tools that list chats hand on: the chat is marked before the model reads them (`agent/others-words.ts`), and a failed mark fails
+        // the title. The chat's own language is not the user's.
+        const personalizationReaches = Boolean(location) || (!threadLanguage && Boolean(userPreferences.language));
+
+        if ((titleInstructions && userPreferences.titleInstructionsByOthers) || (personalizationReaches && userPreferences.personalizationByImpersonator)) {
+            await context.runMutation(internal.agent.others_words_mark.markOthersWordsOfRun, { threadId: arguments_.threadId, userId });
+        }
     } else {
         language = threadLanguage;
     }
@@ -4958,6 +5013,12 @@ export const updateThreadLanguage = authMutation
             throwForbidden("Not allowed");
         }
 
+        // The language is free text the run puts on its system prompt: one an admin acting as the owner, or an extension's grant, set is not
+        // the owner's words (`agent/others-words.ts`). Committed on its own before the write below, which is a transaction of its own too.
+        if (language !== undefined && (await callerSessionNotOwn(context))) {
+            await context.runMutation(internal.agent.others_words_mark.markOthersWordsOfRun, { threadId, userId });
+        }
+
         await context.runMutation(internal.agent.threads.updateThreadSettings, {
             patch: {
                 language,
@@ -5958,7 +6019,14 @@ export const streamAsync = internalAction
         }
 
         // Get user preferences
-        const { language: userLanguage } = await context.runQuery(internal.auth.functions.getUserPreferencesQuery, { userId });
+        const { language: userLanguage, personalizationByImpersonator } = await context.runQuery(internal.auth.functions.getUserPreferencesQuery, { userId });
+
+        // The agent below reads the person's custom instructions: words an admin acting as them wrote reach this reply with no row of their own, so
+        // the chat is marked before the reply exists, as `execute.ts` does for a run (`agent/others-words-mark.ts`).
+        if (personalizationByImpersonator) {
+            await context.runMutation(internal.agent.others_words_mark.markOthersWordsOfRun, { threadId: threadId as Id<"threads">, userId });
+        }
+
         const threadLanguage = thread.language;
         const effectiveLanguage = threadLanguage || userLanguage;
 
@@ -5980,6 +6048,7 @@ export const streamAsync = internalAction
         const threadStatelessMode = appThread?.statelessMode ?? statelessMode;
         const threadCustomSystemPrompt = appThread?.customSystemPrompt ?? customSystemPrompt;
         let projectContext: string | undefined;
+        let projectByOthers = false;
 
         if (appThread?.projectId) {
             // The access `createThread` applied (owner or organization member), not the owner-only read.
@@ -5991,12 +6060,19 @@ export const streamAsync = internalAction
             });
 
             projectContext = project?.textWithoutInstructions ?? project?.text ?? undefined;
+            // Another member's words in the project's text: they own it, or the owner accepted their suggestion (`project-shared` in a chat run).
+            projectByOthers = project !== null && project.byOthers !== false;
         }
 
         // The project's team notes, as a chat run gets them; an edit reads no personal memory.
         const teamNotes = appThread?.projectId
             ? await loadTeamNotes(context, { besideMemory: false, projectId: appThread.projectId, searchText: prompt || (voiceNoteText ?? ""), userId })
             : NO_TEAM_NOTES;
+
+        // Another member's words in this reply's prompt, as a chat run marks them (`agent/others-words-mark.ts#contextMarksChat`).
+        if ((projectByOthers && projectContext !== undefined) || teamNotes.block !== undefined) {
+            await context.runMutation(internal.agent.others_words_mark.markOthersWordsOfRun, { threadId: threadId as Id<"threads">, userId });
+        }
 
         // Get model definition
         const modelDefinition = MODEL_LOOKUP.get(model);
