@@ -31,7 +31,7 @@ describe("tapping twice", () => {
         h.controller.press();
         await settled();
         expect(h.recognizer.transcribed[0]?.length).toBe(62 * 32_000);
-        expect(h.deps.insert).toHaveBeenCalledWith("hi there", expect.any(Boolean));
+        expect(h.deps.insert).toHaveBeenCalledWith("hi there", expect.anything());
         expect(h.deps.openWindow).toHaveBeenCalledOnce();
     });
 
@@ -404,14 +404,34 @@ describe("whether Neore may come to the front with the text", () => {
         ["the person went to another window", speak, (h: Harness) => h.controller.focusLost(), false],
         ["the computer slept or its screen was locked", speakLocked, async (h: Harness) => await h.controller.interrupt(), false],
         ["the microphone went away", speakLocked, (h: Harness) => h.controller.captureFailed("lost"), false],
-        ["the longest hold was over", speak, async () => await vi.advanceTimersByTimeAsync(MAX_RECORDING_MS), false],
+        ["the longest hold was over", speak, async () => await vi.advanceTimersByTimeAsync(MAX_RECORDING_MS), true],
     ])("%s: %s", async (_name, record, end, mayFocus) => {
         const h = harness();
 
         await record(h);
         await end(h);
         await settled();
-        expect(h.deps.insert).toHaveBeenCalledWith("hi there", mayFocus);
+        expect(h.deps.insert).toHaveBeenCalledWith("hi there", expect.objectContaining({ mayFocus }));
+    });
+
+    it("tells since when typing in Neore is not waiting for the text: from the person's own end, else from the start", async () => {
+        const own = harness();
+        const byItself = harness();
+
+        await speakLocked(own);
+
+        const endedAt = Date.now();
+
+        own.controller.finish();
+        await settled();
+        expect(own.deps.insert).toHaveBeenCalledWith("hi there", { mayFocus: true, typingSince: endedAt });
+
+        const startedAt = Date.now();
+
+        await speakLocked(byItself);
+        await byItself.controller.interrupt();
+        await settled();
+        expect(byItself.deps.insert).toHaveBeenCalledWith("hi there", { mayFocus: false, typingSince: startedAt });
     });
 
     it("no longer, once the text took long", async () => {
@@ -423,7 +443,7 @@ describe("whether Neore may come to the front with the text", () => {
         await vi.advanceTimersByTimeAsync(FOCUS_WITHIN_MS + 1);
         held.finish();
         await settled();
-        expect(h.deps.insert).toHaveBeenCalledWith("hi there", false);
+        expect(h.deps.insert).toHaveBeenCalledWith("hi there", expect.objectContaining({ mayFocus: false }));
     });
 });
 
@@ -445,7 +465,7 @@ describe("a speech engine that crashes on a locked recording", () => {
         await settled();
         expect(h.deps.startRecognizer).toHaveBeenCalledTimes(2);
         expect(h.recognizer.transcribed.at(-1)?.length).toBe(64_000);
-        expect(h.deps.insert).toHaveBeenCalledWith("hi there", true);
+        expect(h.deps.insert).toHaveBeenCalledWith("hi there", expect.objectContaining({ mayFocus: true }));
         expect(h.notices).toStrictEqual([]);
     });
 

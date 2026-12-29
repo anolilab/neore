@@ -137,8 +137,8 @@ const start = async (os_: NodeJS.Platform): Promise<Dictation & { probe: NonNull
         handOffDraft: (text) => {
             fake.drafts.push(text);
         },
-        isMainFocused: () => false,
         isSiteUrl: () => false,
+        isTypingInNeore: () => false,
         log: () => {},
         notify: () => {},
         onActivity: () => {},

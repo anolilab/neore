@@ -21,7 +21,7 @@ import type { ModelSpec } from "./catalog.js";
 import { offeredModels, resolveModel, unsupportedReason } from "./catalog.js";
 import type { CaptureFailure } from "./channels.js";
 import { CAPTURE_FAILURES, DICTATION_CHANNEL } from "./channels.js";
-import type { DictationActivity, DictationController } from "./controller.js";
+import type { DictationActivity, DictationController, InsertHow } from "./controller.js";
 import { createDictationController } from "./controller.js";
 import { DICTATION_SHORTCUT, DICTATION_SHORTCUT_LABEL, shortestRepeatDelay } from "./hold.js";
 import { insertDictation } from "./insert.js";
@@ -62,9 +62,10 @@ export interface DictationOptions {
     /** Can the main window put text in its composer right now? */
     canTakeDraft: () => boolean;
     handOffDraft: (text: string, focus: boolean) => void;
-    isMainFocused: () => boolean;
     /** Is this a page of the site, on its trusted origin? */
     isSiteUrl: (url: string | undefined) => boolean;
+    /** Is the person in the main window, and have they typed in it since then? */
+    isTypingInNeore: (since: number) => boolean;
     log: (message: string) => void;
     /** Shows a system notice; clicking it brings Neore forward. */
     notify: (title: string, body: string) => void;
@@ -279,7 +280,7 @@ export const createDictation = (options: DictationOptions): Dictation => {
             confirmDownload,
             enabled: () => settings.get().enabled,
             hasHelper,
-            insert: guarded(async (text: string, mayFocus: boolean) => {
+            insert: guarded(async (text: string, how: InsertHow) => {
                 const before = accountAtStart;
 
                 await insertDictation(
@@ -287,12 +288,12 @@ export const createDictation = (options: DictationOptions): Dictation => {
                         canTakeDraft: options.canTakeDraft,
                         handOffDraft: options.handOffDraft,
                         isSameAccount: async () => await before === await options.account(),
-                        isTypingInNeore: options.isMainFocused,
+                        isTypingInNeore: options.isTypingInNeore,
                         notify: options.notify,
                         writeClipboard: (value) => clipboard.writeText(value),
                     },
                     text,
-                    mayFocus,
+                    how,
                 );
             }),
             log: options.log,

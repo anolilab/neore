@@ -44,6 +44,11 @@ export const isChordPressedAgain = (input: InputLike): boolean => input.type ===
 
 export const isCancel = (input: InputLike): boolean => input.type === "keyDown" && input.key === "Escape";
 
+const MODIFIERS = new Set(["alt", "altgraph", "capslock", "control", "fn", "meta", "shift"]);
+
+/** The person types: not a modifier alone, and not a key held since before, both of which can be left over from the shortcut. */
+export const isTyping = (input: InputLike): boolean => input.type === "keyDown" && input.isAutoRepeat !== true && !MODIFIERS.has(input.key.toLowerCase());
+
 /** Keys that come up sooner than this may be the first of two taps. */
 export const TAP_MS = 500;
 /** How long the recording goes on after such a tap, waiting for the second one: all the keys have to be pressed again. */

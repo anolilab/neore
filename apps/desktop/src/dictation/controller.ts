@@ -50,6 +50,13 @@ export interface CaptureWindow {
     transcribing: () => void;
 }
 
+export interface InsertHow {
+    /** The person ended the recording just now. Else they may be typing somewhere, and Neore stays where it is. */
+    mayFocus: boolean;
+    /** Typing in Neore from this time on is something else than waiting for the text: since the recording ended, or since it began when it ended by itself. */
+    typingSince: number;
+}
+
 export interface ControllerDependencies {
     /** Asks before a large download. Resolves with the answer. */
     confirmDownload: (spec: ModelSpec) => Promise<boolean>;
@@ -57,8 +64,7 @@ export interface ControllerDependencies {
     enabled: () => boolean;
     /** Whether the helper binary exists in this build: dictation refuses cleanly where it was not built. */
     hasHelper: () => boolean;
-    /** `mayFocus`: the person ended the recording just now. Else they may be typing somewhere, and Neore stays where it is. */
-    insert: (text: string, mayFocus: boolean) => void;
+    insert: (text: string, how: InsertHow) => void;
     log: (message: string) => void;
 
     /**
@@ -373,7 +379,7 @@ export const createDictationController = (dependencies: ControllerDependencies):
         clearTimers();
         timers = [
             setTimeout(guarded(finish), left),
-            setTimeout(() => dependencies.notify(TITLE, "One minute left. Then Neore stops listening and puts the text in your message."), left - LIMIT_WARNING_MS),
+            setTimeout(() => dependencies.notify(TITLE, "One minute left. Then Neore stops listening and turns what you said into text."), left - LIMIT_WARNING_MS),
         ];
         secondsWithoutAudio = 0;
         // Counted, not timed: when this process itself stood still, one tick comes and then the audio that waited.
@@ -444,7 +450,8 @@ export const createDictationController = (dependencies: ControllerDependencies):
         if (locked) {
             lock();
         } else {
-            timers = [setTimeout(guarded(finish), MAX_RECORDING_MS)];
+            // The keys are still held: the person is there and waits, as after a release.
+            timers = [setTimeout(guarded(finish), MAX_RECORDING_MS, true)];
         }
 
         // The model is checked while the user speaks; the helper starts as soon as it passes, so it is loading by the time the key is up.
@@ -486,6 +493,8 @@ export const createDictationController = (dependencies: ControllerDependencies):
             return false;
         }
     };
+
+    const howToInsert = (byHand: boolean, endedAt: number): InsertHow => byHand ? { mayFocus: dependencies.now() - endedAt <= FOCUS_WITHIN_MS, typingSince: endedAt } : { mayFocus: false, typingSince: openedAt };
 
     const finish = async (byHand = false): Promise<void> => {
         if (state !== "recording") {
@@ -553,7 +562,7 @@ export const createDictationController = (dependencies: ControllerDependencies):
             }
 
             // Before the window closes: it still tells whether the person is in Neore's main window.
-            dependencies.insert(text, byHand && dependencies.now() - endedAt <= FOCUS_WITHIN_MS);
+            dependencies.insert(text, howToInsert(byHand, endedAt));
             settle("inserted");
         } catch (error) {
             if (mine === generation) {

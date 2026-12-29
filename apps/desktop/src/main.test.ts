@@ -859,6 +859,28 @@ describe("the microphone", () => {
         expect(labels()?.[0]).toBe("Open Neore");
     });
 
+    it("takes a person for typing in Neore by their keys in the main window, not by its focus", () => {
+        const win = mainWindow();
+        const type = win.webContents.handlers.get("before-input-event") as unknown as (event: unknown, input: { key: string; type: string }) => void;
+        const since = Date.now();
+        const isTyping = () => dictation.options?.isTypingInNeore(since);
+        const wasFocused = win.focused;
+
+        win.focused = true;
+        expect(isTyping()).toBe(false);
+
+        type({}, { key: "Shift", type: "keyDown" });
+        expect(isTyping()).toBe(false);
+
+        type({}, { key: "a", type: "keyDown" });
+        expect(isTyping()).toBe(true);
+
+        // They went on to another app.
+        win.focused = false;
+        expect(isTyping()).toBe(false);
+        win.focused = wasFocused;
+    });
+
     it("names it in the quit question, which goes on the main window and not on the dictation's own", async () => {
         const win = mainWindow();
         const wasShown = win.shown;

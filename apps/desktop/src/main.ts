@@ -65,6 +65,7 @@ import { buildContextMenuTemplate } from "./context-menu.js";
 import { createCopyFileHandler, createFileCopier, markAsDownloaded, supportsFileCopy } from "./copy-file.js";
 import { registerDeviceIpc } from "./device/index.js";
 import type { DictationActivity } from "./dictation/controller.js";
+import { isTyping } from "./dictation/hold.js";
 import type { Dictation, DictationProbe } from "./dictation/index.js";
 import { createDictation } from "./dictation/index.js";
 import type { DictationTray } from "./dictation/tray.js";
@@ -141,6 +142,8 @@ interface ShellState {
     simulators?: SimulatorPanel;
     terminals?: TerminalController;
     tray?: Tray;
+    /** When the person last typed in the main window. The keys themselves are not looked at. */
+    typedAt: number;
 }
 
 const origin = siteOrigin();
@@ -198,7 +201,7 @@ const hiddenMenuBar: BrowserWindowConstructorOptions = process.platform === "dar
 // URL schemes are case-insensitive and the parser lowercases them, so the command-line filters compare case-insensitively too.
 const SCHEME_PREFIX = `${SCHEME}://`;
 
-const state: ShellState = { deviceReady: false, isQuitting: false };
+const state: ShellState = { deviceReady: false, isQuitting: false, typedAt: -Infinity };
 const pendingDeepLinks: string[] = [];
 
 /**
@@ -1030,6 +1033,11 @@ const createMainWindow = (): BrowserWindow => {
     win.on("resize", () => stateSaver.call());
 
     guardSiteWindow(win, reveal);
+    win.webContents.on("before-input-event", (_event, input) => {
+        if (isTyping(input)) {
+            state.typedAt = Date.now();
+        }
+    });
 
     win.on("close", (event) => {
         // Saved here too: a hide keeps the window alive, but the next launch should still start where it was left.
@@ -1937,8 +1945,8 @@ const start = (): void => {
         account: async () => await signedInSession(session.defaultSession.cookies, origin),
         canTakeDraft: () => state.mainWindow !== undefined && !state.mainWindow.isDestroyed() && isDraftTarget(origin, state.mainWindow.webContents.getURL()),
         handOffDraft,
-        isMainFocused: () => state.mainWindow?.isFocused() === true,
         isSiteUrl: (url) => isTrustedUrl(origin, url),
+        isTypingInNeore: (since) => state.mainWindow?.isFocused() === true && state.typedAt >= since,
         log,
         notify: notifier.system,
         onActivity: showDictationActivity,

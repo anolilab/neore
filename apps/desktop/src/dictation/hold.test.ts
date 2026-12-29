@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { createShortcutKeys, DICTATION_LETTER, FIRST_REPEAT_MS, isCancel, isChordPressedAgain, isChordRelease, NEXT_REPEAT_MS, SECOND_TAP_MS, shortestRepeatDelay, TAP_MS } from "./hold.js";
+import { createShortcutKeys, DICTATION_LETTER, FIRST_REPEAT_MS, isCancel, isChordPressedAgain, isChordRelease, isTyping, NEXT_REPEAT_MS, SECOND_TAP_MS, shortestRepeatDelay, TAP_MS } from "./hold.js";
 
 const CHORD_KEY = DICTATION_LETTER.toLowerCase();
 
@@ -20,6 +20,14 @@ describe("hold detection", () => {
         expect(isChordPressedAgain({ isAutoRepeat: true, key: "Control", type: "keyDown" })).toBe(false);
         expect(isChordPressedAgain({ isAutoRepeat: false, key: "Control", type: "keyUp" })).toBe(false);
         expect(isChordPressedAgain({ isAutoRepeat: false, key: "a", type: "keyDown" })).toBe(false);
+    });
+
+    it("takes a key for typing unless the shortcut can have left it down", () => {
+        expect(isTyping({ isAutoRepeat: false, key: "a", type: "keyDown" })).toBe(true);
+        expect(isTyping({ isAutoRepeat: false, key: "Enter", type: "keyDown" })).toBe(true);
+        expect(isTyping({ isAutoRepeat: true, key: CHORD_KEY, type: "keyDown" })).toBe(false);
+        expect(isTyping({ isAutoRepeat: false, key: "Shift", type: "keyDown" })).toBe(false);
+        expect(isTyping({ isAutoRepeat: false, key: "a", type: "keyUp" })).toBe(false);
     });
 
     it("cancels on Escape", () => {

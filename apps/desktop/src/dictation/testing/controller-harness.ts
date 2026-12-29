@@ -3,7 +3,7 @@ import type { Mock } from "vitest";
 import { vi } from "vitest";
 
 import type { ModelSpec } from "../catalog.js";
-import type { CaptureWindow, ControllerDependencies, DictationActivity, DictationController } from "../controller.js";
+import type { CaptureWindow, ControllerDependencies, DictationActivity, DictationController, InsertHow } from "../controller.js";
 import { createDictationController } from "../controller.js";
 import type { ModelStatus } from "../model-store.js";
 import type { Recognizer, RecognizerError } from "../recognizer.js";
@@ -16,7 +16,7 @@ const buildDependencies = (window: CaptureWindow, recognizer: Recognizer, notice
         confirmDownload: vi.fn(async (_spec: ModelSpec) => true),
         enabled: vi.fn(() => true),
         hasHelper: vi.fn(() => true),
-        insert: vi.fn((_text: string, _mayFocus: boolean) => {}),
+        insert: vi.fn((_text: string, _how: InsertHow) => {}),
         log: vi.fn((_message: string) => {}),
         microphoneAllowed: vi.fn(async () => true),
         model: () => MODEL,

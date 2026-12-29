@@ -1,4 +1,5 @@
 import { clampText, MAX_COMPOSE_CHARS } from "../site.js";
+import type { InsertHow } from "./controller.js";
 
 export interface InsertDependencies {
     /** Can the main window put text in its composer right now? False when it is closed or on a sign-in screen. */
@@ -11,8 +12,8 @@ export interface InsertDependencies {
     handOffDraft: (text: string, focus: boolean) => void;
     /** Is the account that was signed in when the dictation began still the one that is? */
     isSameAccount: () => Promise<boolean>;
-    /** Does the main window have the focus, so that the person may be typing in it? */
-    isTypingInNeore: () => boolean;
+    /** Is the person in the main window, and have they typed in it since then? The focus alone says nothing: a dictation window that closes gives it back. */
+    isTypingInNeore: (since: number) => boolean;
     notify: (title: string, body: string) => void;
     writeClipboard: (text: string) => Promise<void>;
 }
@@ -31,21 +32,21 @@ const copyAndTell = async ({ notify, writeClipboard }: InsertDependencies, text:
 };
 
 /**
- * The dictated text goes to the composer as a draft; where it cannot, it is copied and the person is told. Without `mayFocus` nothing may change
- * under their hands: Neore stays behind and a notice says where the text is, and when they are in Neore itself the text is copied.
+ * The dictated text goes to the composer as a draft; where it cannot, it is copied and the person is told. Nothing may change under the hands of
+ * a person who types: in Neore itself the text is copied then, and without `mayFocus` Neore stays behind and a notice says where the text is.
  */
-export const insertDictation = async (dependencies: InsertDependencies, text: string, mayFocus: boolean): Promise<void> => {
+export const insertDictation = async (dependencies: InsertDependencies, text: string, { mayFocus, typingSince }: InsertHow): Promise<void> => {
     const clamped = clampText(text, MAX_COMPOSE_CHARS);
     // Asked before anything is waited for: the dictation window closes next, which can give the main window the focus.
-    const isTypingInNeore = dependencies.isTypingInNeore();
+    const isTypingInNeore = dependencies.isTypingInNeore(typingSince);
     const isSameAccount = await dependencies.isSameAccount();
 
     if (!dependencies.canTakeDraft()) {
         await copyAndTell(dependencies, clamped, "Neore has no chat open to put it in");
     } else if (!isSameAccount) {
         await copyAndTell(dependencies, clamped, "Neore did not put it in a chat, because another account is signed in now");
-    } else if (isTypingInNeore && !mayFocus) {
-        await copyAndTell(dependencies, clamped, "Neore did not put it in a chat, because you may be typing in one");
+    } else if (isTypingInNeore) {
+        await copyAndTell(dependencies, clamped, "Neore did not put it in a chat, because you were typing in Neore");
     } else {
         dependencies.handOffDraft(clamped, mayFocus);
 

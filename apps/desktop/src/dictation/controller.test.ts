@@ -32,7 +32,7 @@ describe("a dictation", () => {
         expect(h.window.stopped).toBe(1);
         expect(h.window.closed).toBe(1);
         expect(h.recognizer.transcribed[0]?.length).toBe(64_000);
-        expect(h.deps.insert).toHaveBeenCalledWith("hi there", expect.any(Boolean));
+        expect(h.deps.insert).toHaveBeenCalledWith("hi there", expect.anything());
         expect(h.controller.lastOutcome()).toBe("inserted");
         expect(h.controller.state()).toBe("idle");
     });
@@ -103,7 +103,7 @@ describe("a dictation", () => {
         await vi.advanceTimersByTimeAsync(FIRST_REPEAT_MS + 1);
         h.controller.press();
         await settled();
-        expect(h.deps.insert).toHaveBeenCalledWith("hi there", expect.any(Boolean));
+        expect(h.deps.insert).toHaveBeenCalledWith("hi there", expect.anything());
     });
 
     it("ends after the longest recording even if the release never arrives", async () => {
@@ -112,7 +112,7 @@ describe("a dictation", () => {
         await speak(h);
         await vi.advanceTimersByTimeAsync(MAX_RECORDING_MS + 1);
 
-        expect(h.deps.insert).toHaveBeenCalledWith("hi there", expect.any(Boolean));
+        expect(h.deps.insert).toHaveBeenCalledWith("hi there", expect.anything());
     });
 
     it("drops audio past the cap instead of growing without limit", async () => {
@@ -226,7 +226,7 @@ describe("a failure", () => {
         await speak(h);
         h.controller.release();
         await settled();
-        expect(h.deps.insert).toHaveBeenCalledWith("hi there", expect.any(Boolean));
+        expect(h.deps.insert).toHaveBeenCalledWith("hi there", expect.anything());
     });
 
     it("shows the error when the helper dies while recognising", async () => {

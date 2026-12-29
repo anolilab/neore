@@ -33,8 +33,10 @@ The rules are summarized in `apps/desktop/AGENTS.md`; this is the detail and the
   - **All the keys have to come up between the taps** (the settings page and the window say so). With Ctrl and Shift kept down, X11 gives the letter's
     key-up to the grab of the shortcut and not to the window, so nothing shows that it was released; Windows can lose it too.
   - **Repeats** (`hold.ts#createShortcutKeys`): without a release that was seen, a press is a repeat for as long as repeats can follow each other: up to
-    `FIRST_REPEAT_MS` after a press, then up to `NEXT_REPEAT_MS` after a repeat. So keys held past the end of a dictation start no new one, and a real
-    press works again after a short pause. The unit answers `repeat`, `again` or `new`; the controller asks nothing else about the keyboard.
+    `FIRST_REPEAT_MS` after the last press, and once two repeats have shown how fast they come, twice that pause but at least `NEXT_REPEAT_MS`. The
+    pause counts only the time in which this process ran, because presses wait while it stands still. So keys held past the end of a dictation start
+    no new one, and a real press works again after a short pause. Repeats more than `FIRST_REPEAT_MS` apart (the slowest Filter Keys rates) are not
+    covered. The unit answers `repeat`, `again` or `new`; the controller asks nothing else about the keyboard.
   - **Ends that keep what was said**: the 10 minutes (a notice comes one minute before), sleep, a locked screen or another account (`powerMonitor`), the
     switch turned off in settings, and a microphone that goes away (the track ends, the page dies, or no audio comes for `NO_AUDIO_MS`, counted in
     ticks so that a stall of the process is not taken for one). Quitting cancels. Electron has no lock event on Linux, but `getSystemIdleState` answers `locked` there (Chromium asks the desktop's screen
@@ -54,11 +56,13 @@ The rules are summarized in `apps/desktop/AGENTS.md`; this is the detail and the
     process, the 10-minute end and the buttons included, while the microphone stays on. Every question and message of the shell goes through
     `showNative` (or `askOn`), which puts it on the visible main window while a dictation is recorded or turned into text, or ends the recording first.
     The file pickers do not block. The quit question is never put on the dictation window, which can close under it.
-  - **Where the text goes** (`insert.ts`): Neore comes to the front only within `FOCUS_WITHIN_MS` of the person's own press, release or click. Else the
-    person may be typing, where the next Enter would send the draft. In another app: the text is inserted, Neore stays behind and a notice says so. In
-    Neore's main window: the text goes to the clipboard, because the page would add it to the open chat's composer and then move to a new chat. When
-    another session is signed in than at the start (`sign-in.ts#signedInSession`, a hash of the session cookie) the text goes to the clipboard too. The
-    main process does not know the organization, so a switch of that alone is not seen.
+  - **Where the text goes** (`insert.ts`): Neore comes to the front only within `FOCUS_WITHIN_MS` of the person's own press, release or click, or of
+    the 60 s end of a hold. Else they may be busy in another app, where the next Enter would send the draft: the text is inserted, Neore stays behind
+    and a notice says so. A person who types in Neore's main window gets the text on the clipboard, because the page would add it to the open chat's
+    composer and then move to a new chat. Typing is a key in that window (`hold.ts#isTyping`; only its time is kept) since the recording ended, or
+    since it began when it ended by itself. Never judge by the focus alone: the main window gets it back when the dictation window closes. When another
+    session is signed in than at the start (`sign-in.ts#signedInSession`, a hash of the session cookie) the text goes to the clipboard too. The main
+    process does not know the organization, so a switch of that alone is not seen.
   - **Deleting a model** ends only a held dictation that uses that very model. While a locked recording or its text needs it, the deletion is refused.
   - **Limits that follow the length**: the audio cap, and the time to wait for the text (`recognizer.ts#timeoutFor`: 2 minutes, and 4 times the audio past
     the first minute). That time is counted in steps, so sleep does not use it up. `isNearSilent` judges stretches of 10 s, because the pauses of
