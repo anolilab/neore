@@ -108,6 +108,10 @@ vi.mock(import("expo"), () => ({ Platform: platform }) as never);
 
 // eslint-disable-next-line no-restricted-syntax -- the file system is a native module; no clip is written here
 vi.mock(import("expo-file-system"), () => fileSystem as never);
+// eslint-disable-next-line no-restricted-syntax -- the folder is a native module's
+vi.mock(import("@/offline/no-backup-folder"), () => {
+    return { noBackupFolder: async () => "/no-backup" };
+});
 
 /** Whether the app is in front, and what hears that it moved. */
 const app = vi.hoisted(() => {
@@ -555,10 +559,12 @@ describe(useVoiceInput, () => {
                 sending.calls = [];
                 mounted.root = createRoot(document.createElement("div"));
                 mount("thread-2");
+                await settled();
 
                 expect(hook.phase).toBe("idle");
 
                 mount("thread-1");
+                await settled();
 
                 expect(hook.phase).toBe("failed");
                 expect(hook.error).toContain("not in your message yet");

@@ -249,7 +249,7 @@ change, one write after another from the store as it is by then, and never drops
   background, so the limit is the recorder's own (`record({ forDuration })`; a new one needs a pause first) and its end is heard by its event, not by the 250 ms watch. An ended recorder has no
   length, so it is worked out from when it was last seen. Nothing is sent from the background (`untilInFront`), and a send that leaving cut off goes out once more. After a call iOS
   resumes only when the system says so: `resume` does it on the return. With an app lock that asks every time, leaving ends the recording; the phone's own recognizer always ends (it hears only
-  for the app in front). A finished recording waits under `<cache>/kept-recordings`, named by chat and length (`kept-recordings.ts`), so a chat offers it again after the system ended the
+  for the app in front). A finished recording waits in `kept-recordings` in the no-backup folder (`noBackupFolder`, as the drafts), named by chat and length (`kept-recordings.ts`; Android lets expo-file-system write there only where something is already, so a file is moved into the folder and then renamed; the app's start deletes what is older than a week), so a chat offers it again after the system ended the
   app; one cut off mid-recording cannot be read (its index is written at the end) and is lost.
   Needs a NEW NATIVE BUILD: the runtime version is the native fingerprint, so an update cannot bring it. Google Play asks for a declaration of the microphone foreground service,
   and Apple's review for the reason of the audio background mode. The notification's words ("Recording audio", "Stop") are expo-audio's own, in English. None of this has run on a phone yet.
