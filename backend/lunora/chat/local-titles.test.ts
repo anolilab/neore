@@ -191,4 +191,44 @@ describe("titleFromPrompt", () => {
         await stand(locked);
         expect([await titleOf(named), await titleOf(locked)]).toStrictEqual(["Mine", "New Chat"]);
     });
+
+    it("builds no title from another author's, a guest's, a not-typed or another person's masked row", async () => {
+        await choose(MODEL);
+
+        const refused: Record<string, unknown>[] = [
+            { message: { content: "Their prompt about taxes", role: "user" }, userId: "someone-else" },
+            { message: { content: [{ providerOptions: { neore: { guestText: "n1" } }, text: "Guest taxes", type: "text" }], role: "user" } },
+            { message: { content: [{ providerOptions: { neore: { notTyped: { draft: "promptLink" } } }, text: "Link taxes", type: "text" }], role: "user" } },
+            { maskOwner: "someone-else", message: { content: "Masked taxes", role: "user" } },
+        ];
+
+        for (const fields of refused) {
+            const threadId = await run(async (ctx) => {
+                const id = await ctx.db.insert("threads", { status: "active", title: "New Chat", userId: OWNER });
+
+                await ctx.db.insert("messages", { order: 0, status: "success", stepOrder: 0, threadId: id, tool: false, userId: OWNER, ...fields });
+
+                return id as string;
+            });
+
+            await stand(threadId);
+            expect(await titleOf(threadId)).toBe("New Chat");
+            await expect(need(threadId)).resolves.toBeNull();
+
+            // A later row the owner typed is the one the chat is named after.
+            await run(async (ctx) => {
+                await ctx.db.insert("messages", {
+                    message: { content: "Plan a garden layout", role: "user" },
+                    order: 1,
+                    status: "success",
+                    stepOrder: 0,
+                    threadId,
+                    tool: false,
+                    userId: OWNER,
+                });
+            });
+            await stand(threadId);
+            expect(await titleOf(threadId)).toBe("Plan a garden layout");
+        }
+    });
 });

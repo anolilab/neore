@@ -37,6 +37,7 @@ import { MAX_LENGTH } from "../lib/validators";
 import { resolveLeafRow, walkPath } from "./branch-rows";
 import { getMaxMessage } from "./messages";
 import { DEFAULT_RECENT_MESSAGES } from "./shared";
+import { isOwnersOwnWriting } from "./thread-summary-logic";
 
 type Reader = Pick<QueryContext, "db">;
 
@@ -131,7 +132,15 @@ const leafOf = async (context: Reader, thread: Doc<"threads">): Promise<Doc<"mes
 export const closedToTitles = (thread: Doc<"threads"> | null, hostRun = false): thread is null =>
     !thread || isThreadLocked(thread) || (thread.runner === "host" && !hostRun) || thread.deletedAt !== undefined || thread.deleted === true;
 
-/** The earliest successful user prompt within the active path's last {@link TITLE_READ_WINDOW} rows, or `undefined` when there is none. */
+/**
+ * Whether a row may be a title's prompt: not a user row at all (the reader skips those), or one the thread's owner wrote
+ * ({@link isOwnersOwnWriting}). A title is shown to everyone the chat is shared with and written by a model that reads its prompt, so
+ * another person's, a guest's or a not-typed row never steers it. A thread with no owner has no such row.
+ */
+const isTitleSource = (row: Doc<"messages">, thread: Doc<"threads">): boolean =>
+    (row.message as { role?: string } | undefined)?.role !== "user" || (thread.userId !== undefined && isOwnersOwnWriting(row, thread.userId));
+
+/** The earliest successful user prompt the owner wrote within the active path's last {@link TITLE_READ_WINDOW} rows, or `undefined` when there is none. */
 export const titlePromptIn = async (context: Reader, thread: Doc<"threads">): Promise<{ id: string | undefined; text: string } | undefined> => {
     const leaf = await leafOf(context, thread);
 
@@ -141,9 +150,10 @@ export const titlePromptIn = async (context: Reader, thread: Doc<"threads">): Pr
 
     const { rows } = await walkPath(context, thread._id, leaf, { limit: TITLE_WALK_LIMIT });
     const window = rows.filter((row) => isSuccessful(row)).slice(0, TITLE_READ_WINDOW);
+    const sources = window.filter((row) => isTitleSource(row, thread));
 
     // A stored row's `message` is untyped; the prompt reader takes it as the user/assistant message it is.
-    return firstUserPrompt(window.toReversed() as ContextRow[]);
+    return firstUserPrompt(sources.toReversed() as ContextRow[]);
 };
 
 /**
@@ -155,6 +165,11 @@ export const promptInView = async (context: Reader, thread: Doc<"threads">, prom
     const prompt = await context.db.get("messages", promptId as Id<"messages">);
 
     if (!prompt || prompt.threadId !== thread._id || (prompt.message as { role?: string } | undefined)?.role !== "user" || prompt.status === "failed") {
+        return false;
+    }
+
+    // The automatic title is generated from the text its send carried: the row that send saved must be the owner's own writing.
+    if (!isTitleSource(prompt, thread)) {
         return false;
     }
 
