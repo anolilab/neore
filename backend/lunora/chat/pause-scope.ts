@@ -17,7 +17,7 @@ import { isAccountClosed, isClosedByDirectory } from "../organization-security/a
 import { loadTaskAccount } from "../tasks/account";
 import { patchThread } from "../agent/table-writes";
 import { resolveThreadReadAccess } from "../agent/thread-read-access";
-import { everythingPausedAt, pausedSinceOf, type PauseScope, pauseScopeOf, pauseScopeOfThread } from "./lib/pause-scope";
+import { everythingPausedAt, type PauseScope, pauseScopeOfThread, resolvePauseScope } from "./lib/pause-scope";
 import { notePauseEnded, releasePausedWork } from "./pause-release";
 import { pauseThreadReplies } from "./run-pause";
 
@@ -55,7 +55,13 @@ const holdReplies = async (ctx: MutationCtx, userId: string): Promise<Doc<"persi
 
         const thread = await ctx.db.get("threads", stream.threadId as Id<"threads">);
 
-        if (thread?.userId !== userId || (await pauseScopeOfThread(ctx, stream.threadId, stream.userId)) === undefined) {
+        if (thread?.userId !== userId) {
+            continue;
+        }
+
+        const { scope } = await resolvePauseScope(ctx, { thread, threadId: stream.threadId, userId: stream.userId });
+
+        if (scope === undefined) {
             continue;
         }
 
@@ -248,10 +254,7 @@ export const pauseScopeForSend = internalQuery
     .input({ botId: v.optional(v.string().max(MAX_LENGTH.id)), threadId: v.optional(v.string().max(MAX_LENGTH.id)), userId: v.string() })
     .output(v.object({ ownThread: v.boolean(), scope: v.optional(v.union(v.literal("all"), v.literal("bot"))), since: v.optional(v.number()) }))
     .query(async ({ args: { botId, threadId, userId }, ctx }): Promise<{ ownThread: boolean; scope?: PauseScope; since?: number }> => {
-        const thread = threadId === undefined ? null : await ctx.db.get("threads", threadId as Id<"threads">);
-        const scope = threadId === undefined || thread === null ? await pauseScopeOf(ctx, { botId, userId }) : await pauseScopeOfThread(ctx, threadId, userId);
+        const { ownThread, scope, since } = await resolvePauseScope(ctx, { botId, threadId, userId });
 
-        const since = scope === undefined ? undefined : await pausedSinceOf(ctx, { botId, scope, threadId, userId });
-
-        return { ownThread: thread === null || thread.userId === userId, ...(scope !== undefined && { scope }), ...(since !== undefined && { since }) };
+        return { ownThread, ...(scope !== undefined && { scope }), ...(since !== undefined && { since }) };
     });
