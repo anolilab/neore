@@ -979,3 +979,11 @@ export const widenHandoffReasons = defineMigration({
     // `undefined` leaves every row untouched (`MigrationTransform`).
     up: () => undefined,
 });
+
+/** A session gained an optional `retire` (`acp/lib/retire.ts`). Every stored row still fits. A no-op, so `lunora prepare` records the wider shape in the baseline. */
+export const addSessionRetire = defineMigration({
+    id: "add-acp-session-retire",
+    table: "acpSessions",
+    // `undefined` leaves every row untouched (`MigrationTransform`).
+    up: () => undefined,
+});

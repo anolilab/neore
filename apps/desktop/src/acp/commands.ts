@@ -33,6 +33,7 @@ import { ReplacedNotSyncedError, writeFileAtomic } from "../atomic-file";
 import type { Signed } from "../device/types";
 import type { HandoffRequest } from "./handoff/types";
 import type { HostAnswer } from "./question";
+import type { RetireRequest } from "./retire";
 import type { StartModel } from "./start-model";
 
 /** Receipts outlive their envelope by this much, so clock skew cannot reopen a call. */
@@ -56,6 +57,8 @@ export interface StartWorktree {
     id: string;
     /** The approved folder itself is no answer: with no worktree to be had, no agent starts. For a chat that is one of several with the same task. */
     only?: true;
+    /** The run the chat is one of: kept with the worktree this start makes. */
+    run?: string;
     /** The branch new work starts from in each repository of the project; never with a branch or a handoff. */
     startBranches?: ReadonlyArray<StartBranch>;
 }
@@ -110,6 +113,8 @@ export type AcpCommand =
       /** The person's answer to a form question (`acp_answer`): ids and values only, checked by the core against the question when it is taken. Not replayable and not logged. */
       | { answers: HostAnswer[]; kind: "questionAnswer"; requestId: string; sessionId: string }
       | { kind: "questionDecline"; requestId: string; sessionId: string }
+      /** Ends one chat of a run and takes its worktree away once its work is committed (`retire.ts`). Ids only. */
+      | (RetireRequest & { kind: "retire" })
       | {
           checkpointId: string;
           dryRun: boolean;
@@ -251,11 +256,11 @@ const CLONE_INTERRUPTED = "the app restarted before the clone finished, so the f
 export const RESTORE_INTERRUPTED = "interrupted";
 
 /**
- * The calls that answer with a closed document the core signs (`acpSignList`): a restore's, a move's and a handoff's. A sign-in call's document is
+ * The calls that answer with a closed document the core signs (`acpSignList`): a restore's, a move's, a handoff's and a retire's. A sign-in call's document is
  * held in memory until it is signed like a restore's plan, and no receipt keeps it (it may hold a sign-in link): a redelivery after it
  * was signed answers a bare `accepted`, which the backend cannot read as a document: it ends that attempt (or notes the failed ask) and the person starts again.
  */
-const DOCUMENT_TOOLS: ReadonlySet<string> = new Set(["acp_handoff", "acp_move", "acp_restore"]);
+const DOCUMENT_TOOLS: ReadonlySet<string> = new Set(["acp_handoff", "acp_move", "acp_restore", "acp_retire"]);
 
 /** What a restore whose answer the core would not sign is refused with: the backend reads any word it does not know as a failure. */
 const RESTORE_FAILED = "failed";
@@ -598,7 +603,7 @@ export class HostCommands {
             ...(command.kind === "send" && command.steerTurnId !== undefined && { refusal: STEER_INTERRUPTED }),
             ...(command.kind === "clone" && { refusal: CLONE_INTERRUPTED }),
             ...(command.kind === "commit" && { refusal: COMMIT_INTERRUPTED }),
-            ...(["handoff", "move", "restore"].includes(command.kind) && { refusal: RESTORE_INTERRUPTED }),
+            ...(["handoff", "move", "restore", "retire"].includes(command.kind) && { refusal: RESTORE_INTERRUPTED }),
         };
 
         this.receipts.set(callId, receipt);

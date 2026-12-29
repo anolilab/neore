@@ -69,6 +69,7 @@ import {
     folderFactsOf,
     isHandoffCapable,
     isMoveCapable,
+    isRetireCapable,
     isContextCapable,
     isDeviceOnline,
     isDeviceOutdated,
@@ -796,6 +797,21 @@ const moveRefusalNow = async (ctx: MutationCtx, call: Doc<"deviceCalls">, device
     return undefined;
 };
 
+/** Why a queued retire is not handed out as it stands now, or `undefined`: the computer went back to an app that does not know it, or the chat is not on its way out by this call any more. */
+const retireRefusalNow = async (ctx: MutationCtx, call: Doc<"deviceCalls">, device: Doc<"devices">): Promise<string | undefined> => {
+    if (call.toolName !== "acp_retire" || call.threadId === undefined) {
+        return undefined;
+    }
+
+    if (!isRetireCapable(device)) {
+        return "outdated";
+    }
+
+    const session = await sessionOfThread(ctx, call.threadId);
+
+    return session?.retire?.callId === (call._id as string) && session.retire.state === "running" ? undefined : "failed";
+};
+
 /** Ends a call the computer is not given: failed with `notice`, its payload cleared, its turn told (`onAcpCallEnded`). */
 const refuseClaim = async (ctx: MutationCtx, call: Doc<"deviceCalls">, notice: string, now: number): Promise<void> => {
     // A move's reason is kept as a closed code, however the backend worded it.
@@ -915,6 +931,14 @@ export const claimDeviceCall = authMutation
 
         if (moveRefusal !== undefined) {
             await refuseClaim(ctx, call, moveRefusal, now);
+
+            return { claimed: false };
+        }
+
+        const retireRefusal = call.claimedAt === undefined ? await retireRefusalNow(ctx, call, device) : undefined;
+
+        if (retireRefusal !== undefined) {
+            await refuseClaim(ctx, call, retireRefusal, now);
 
             return { claimed: false };
         }

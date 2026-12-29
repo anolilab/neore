@@ -281,6 +281,23 @@ describe("a session", () => {
         expect(manager.hasLiveSession(scratch.work, "nobody")).toBe(false);
     });
 
+    it("ends the sessions of a thread and of a folder, waits until their agents are gone, and leaves any other alone", async () => {
+        const kept = await start();
+        const gone = await manager.startSession("fake", "Fake", scratch.work, { folderId: "f1", sessionId: "session-9", threadId: "thread-9" });
+
+        await idle(kept);
+        await idle(gone);
+
+        await expect(manager.closeSessionsIn("/somewhere/else", "thread-9")).resolves.toBe(true);
+        expect(snapshot(gone).status).toBe("ended");
+        expect(snapshot(kept).status).toBe("idle");
+        // Nothing is left to end: asked again, it says the same.
+        await expect(manager.closeSessionsIn("/somewhere/else", "thread-9")).resolves.toBe(true);
+
+        await expect(manager.closeSessionsIn(scratch.work, "nobody")).resolves.toBe(true);
+        expect(snapshot(kept).status).toBe("ended");
+    });
+
     it("counts as working while a turn runs, and not once it is stopped", async () => {
         const id = await start();
 

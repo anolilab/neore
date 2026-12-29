@@ -28,6 +28,7 @@ import {
     vHandoffState,
     vLimitContinue,
     vMoveMarker,
+    vRetireMarker,
     vPreviewShare,
     vStartFailure,
     vStartModel,
@@ -467,6 +468,8 @@ export const schema = defineSchema({
         // The app stopped and the chat goes on in the agent session Neore itself had open (`acp_start` with `resumed`): its requests may be allowed from another
         // device, with a word that Neore does not know everything it read. Only for a computer whose core knows the key; never beside `restored`.
         resumed: v.optional(v.boolean()),
+        // The person kept another chat of this one's run (`acp/keep-one.ts`): how giving this one up stands, on the session it ended.
+        retire: v.optional(vRetireMarker),
         // Why the session never opened, when the computer reported a code (`start_failed`); unset otherwise. Never the agent's own words.
         startFailure: v.optional(vStartFailure),
         status: vAcpSessionStatus,

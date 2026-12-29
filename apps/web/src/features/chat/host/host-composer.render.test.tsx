@@ -18,6 +18,9 @@ import { prefillComposer, useComposerTakesPrefill } from "@/features/chat/thread
 import { focusNextArea } from "@/features/keyboard/lib/focus-areas";
 import { holdSendAndNextKey, releaseSendAndNextKey } from "@/features/keyboard/lib/send-and-next-binding";
 
+const BEING_REMOVED = /its work is being committed and its folder removed/u;
+const FOLDER_STAYS = /A program still runs in it.*committed on the branch neore\/x \(0123456\)/u;
+const GIVEN_UP = /You kept another chat/u;
 const SIGNED_OUT_ON = /is signed out on/u;
 const OPENS_LOGIN_HOST = /It opens login\.example\.com/u;
 const SIGN_IN_WITH_ANY = /Sign in with/u;
@@ -1647,6 +1650,26 @@ describe("the coding-agent composer", () => {
 
         expect(await screen.findByRole("button", { name: "Send next" })).toBeTruthy();
         expect(sendCalls()).toHaveLength(0);
+    });
+
+    it("says of a chat that was given up where its work is or why its folder stays, takes a message once that is settled, and says nothing once it goes on", async () => {
+        const givenUp = (retire: Record<string, unknown>, fields: Record<string, unknown> = {}) => session({ retire, status: "ended", ...fields });
+
+        mount(givenUp({ state: "running" }));
+        expect(await screen.findByText(BEING_REMOVED)).toBeTruthy();
+        expect((screen.getByLabelText("Message to the coding agent") as HTMLTextAreaElement).disabled).toBe(true);
+
+        harness.data = {
+            ...harness.data,
+            ...givenUp({ branch: "neore/x", commit: "0123456789abcdef", reason: "in_use", state: "stayed" }, { canReopen: true }),
+        };
+        await act(async () => await harness.client?.invalidateQueries());
+        expect(await screen.findByText(FOLDER_STAYS)).toBeTruthy();
+        expect((screen.getByLabelText("Message to the coding agent") as HTMLTextAreaElement).disabled).toBe(false);
+
+        harness.data = { ...harness.data, ...session() };
+        await act(async () => await harness.client?.invalidateQueries());
+        await waitFor(() => expect(screen.queryByText(GIVEN_UP)).toBeNull());
     });
 
     it("sends a message that was held when the page was loaded again, under its id, once the session is open, also after a turn that was cut off", async () => {

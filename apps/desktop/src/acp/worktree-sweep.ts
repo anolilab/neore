@@ -1,12 +1,18 @@
+import { lstat } from "node:fs/promises";
+
+import type { RetireReason } from "./retire-reasons";
 import type { AcpView, AcpWorktree } from "./types";
-import { bringBack, inspectWorktree, WORKTREE_PHRASES, WorktreeRefused } from "./worktree";
+import type { Inspection, RemoveResult } from "./worktree";
+import { bringBack, inspectWorktree, removeWorktree, WORKTREE_PHRASES, WorktreeRefused } from "./worktree";
 import type { WorktreeKeeps } from "./worktree-keeps";
 import type { WorktreeLocks } from "./worktree-locks";
 import { worktreeKey } from "./worktree-locks";
+import { looseCommit } from "./worktree-loose";
 import type { RegistryCore, Removal, RemovalOutcome, RemoveRegisteredOptions } from "./worktree-registry";
 import { approvalOf, keptMessage, registeredWorktree, removeRegistered } from "./worktree-registry";
-import type { SaveRequest } from "./worktree-save";
-import { saveWork, WorktreeSaveRefused } from "./worktree-save";
+import type { WaitingReport, WorktreeReports } from "./worktree-reports";
+import type { SaveRequest, WorktreeHead } from "./worktree-save";
+import { headOf, SAVE_PHRASES, saveWork, WorktreeSaveRefused } from "./worktree-save";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -60,6 +66,8 @@ export interface SweepOptions {
     fetch?: typeof fetch;
     /** Deletes the file checkpoints of a worktree that is gone. Called inside the worktree's lock. */
     forgetCheckpoints?: (worktree: AcpWorktree) => Promise<void>;
+    /** Reads the branch and the commit a worktree is on. Tests swap it. */
+    head?: typeof headOf;
     /** Looks at what a worktree holds. Tests swap it. */
     inspect?: typeof inspectWorktree;
     /** Whether a session or a commit works in the worktree now. Asked inside the worktree's lock. */
@@ -72,6 +80,8 @@ export interface SweepOptions {
     /** Told when a pass changed what the window shows (`view()`), so a window that read before the pass finished asks again. */
     onChange?: () => void;
     remove?: Removal;
+    /** What the backend still has to be told of worktrees that are gone. */
+    reports: Pick<WorktreeReports, "add" | "drop" | "waiting">;
     /** Commits the work of a worktree to its branch (`worktree-save.ts`). Tests swap it. */
     save?: (request: SaveRequest) => Promise<void>;
     /** Says what became of a removal that was begun before. Tests swap it. */
@@ -94,6 +104,56 @@ export interface CleanupView {
     kept: CleanupItem[];
     /** The backend knows no single chat for them: nothing is removed for them unless the person says so. */
     unlinked: CleanupItem[];
+}
+
+/** Why the work of a worktree was not committed: a sentence for the window, and one word for a retire's answer (`acp_retire.rs`). */
+interface NotSaved {
+    message: string;
+    reason: RetireReason;
+}
+
+const SAVE_REASONS = {
+    commit_failed: "commit_refused",
+    detached: "detached",
+    elsewhere: "elsewhere",
+    other: "commit_failed",
+} as const satisfies Record<WorktreeSaveRefused["reason"], RetireReason>;
+
+const notSaved = (error: unknown, inspection: Extract<Inspection, { status: "unsaved" }>): NotSaved => {
+    if (!(error instanceof WorktreeSaveRefused)) {
+        return { message: SAVE_PHRASES.other, reason: "commit_failed" };
+    }
+
+    // Git stages nothing at all where a repository of its own has no commit yet.
+    return error.message === SAVE_PHRASES.other && inspection.repositories > 0
+        ? { message: keptMessage(inspection), reason: "own_repository" }
+        : { message: error.message, reason: SAVE_REASONS[error.reason] };
+};
+
+/** Whether anything is at this path. What cannot be looked at is taken to be gone from there: nothing is removed for it. */
+const isThere = async (path: string): Promise<boolean> => {
+    try {
+        await lstat(path);
+
+        return true;
+    } catch {
+        return false;
+    }
+};
+
+/** What the backend is told of one worktree: kept, or removed and where its work is, when that was read. */
+type Report = Partial<WorktreeHead> & { id: string; state: "kept" | "removed" };
+
+/** What a retire found out on its way through the removal (`retire.ts`). */
+export interface RetireFinding {
+    /** Where the work is, once it is all committed. */
+    head?: WorktreeHead;
+    /** A commit made in it that is on no branch, with the reason that names it. */
+    loose?: string;
+    outcome: RemovalOutcome;
+    /** Why it was refused, by the caller's own judgement or by the commit. */
+    reason?: RetireReason;
+    result?: RemoveResult;
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
@@ -150,6 +210,8 @@ export class WorktreeSweep {
     private readonly told = new Set<string>();
 
     private running: Promise<void> | undefined;
+
+    private telling: Promise<void> | undefined;
 
     private timer: ReturnType<typeof setInterval> | undefined;
 
@@ -257,7 +319,90 @@ export class WorktreeSweep {
      * inside the worktree's lock.
      */
     public async commitAndRemove(folderId: string, id: string): Promise<RemovalOutcome> {
-        return await this.remove(folderId, id, { before: async (worktree, folderPath) => await this.save(worktree, folderPath) });
+        return await this.remove(folderId, id, {
+            before: async (worktree, folderPath) => {
+                const refused = await this.save(worktree, folderPath);
+
+                return refused?.message;
+            },
+        });
+    }
+
+    /**
+     * Does {@link commitAndRemove} for a chat another one was kept over (`retire.ts`). `prepare` ends the chat's agent, inside the lock; `mayGoOn` is asked again before
+     * the commit, after it, and right before git deletes, and its word ends it there. The branch and the commit the work is on are read before the folder goes.
+     */
+    public async retire(
+        folderId: string,
+        id: string,
+        steps: { mayGoOn: () => RetireReason | undefined; prepare: (worktree: AcpWorktree) => Promise<RetireReason | undefined>; signal: AbortSignal },
+    ): Promise<RetireFinding> {
+        const found: Omit<RetireFinding, "outcome"> = {};
+        const outcome = await this.remove(folderId, id, {
+            before: async (worktree, folderPath) => {
+                found.reason = steps.mayGoOn();
+
+                if (found.reason === undefined) {
+                    Object.assign(found, await this.secure(worktree, folderPath, steps.signal));
+                    // Committing can take minutes.
+                    found.reason ??= steps.mayGoOn();
+                }
+
+                return found.reason;
+            },
+            prepare: async (worktree) => {
+                found.reason = await steps.prepare(worktree);
+
+                return found.reason;
+            },
+            remove: async (request) => {
+                found.result = await (this.options.remove ?? removeWorktree)({
+                    ...request,
+                    // The look before it can take minutes: asked once more right before git deletes, while nothing is marked or gone.
+                    onBegin: () => {
+                        found.reason = steps.mayGoOn();
+
+                        if (found.reason !== undefined) {
+                            throw new WorktreeRefused("cancelled");
+                        }
+
+                        request.onBegin?.();
+                    },
+                });
+
+                return found.result;
+            },
+            work: () => found.head,
+        });
+
+        return { ...found, outcome };
+    }
+
+    /**
+     * Tells the backend again what it has not taken of worktrees that are gone: with each pass, and whenever a call of the backend's shows that it can be reached. Ends
+     * at the first that gets no answer. Never inside a worktree's lock: each one is told under its own, so none is told of a worktree that is being made again.
+     */
+    public async tellWaiting(): Promise<void> {
+        this.telling ??= (async () => {
+            try {
+                const waiting = await this.options.reports.waiting(Date.now());
+
+                for (const report of waiting) {
+                    // eslint-disable-next-line no-await-in-loop -- in turn: the backend's budget is per device
+                    const isAnswered = await this.options.locks.run(worktreeKey(report.folderId, report.id), async () => await this.tell(report));
+
+                    if (!isAnswered) {
+                        return;
+                    }
+                }
+            } catch (error) {
+                this.log(`[neore-desktop] what became of a worktree could not be told: ${error instanceof Error ? error.message : String(error)}`);
+            } finally {
+                this.telling = undefined;
+            }
+        })();
+
+        await this.telling;
     }
 
     /** One pass that never rejects: a failure is logged. */
@@ -273,7 +418,7 @@ export class WorktreeSweep {
     private async remove(
         folderId: string,
         id: string,
-        { automatic = false, ...options }: Pick<RemoveRegisteredOptions, "before" | "onlySettle"> & { automatic?: boolean } = {},
+        { automatic = false, remove = this.options.remove, ...options }: Pick<RemoveRegisteredOptions, "before" | "onlySettle" | "prepare" | "remove" | "work"> & { automatic?: boolean } = {},
     ): Promise<RemovalOutcome> {
         return await removeRegistered(this.options.core(), folderId, id, {
             after: async (outcome, worktree) => {
@@ -281,10 +426,19 @@ export class WorktreeSweep {
                 this.record(worktreeKey(folderId, id), worktree, outcome);
             },
             ...options,
+            gone: async (worktree, outcome) => {
+                const deviceId = this.options.deviceId();
+                // A folder that was gone before was cleaned up by the removal that wrote this down, and nothing can have come after it.
+                const work = options.work?.() ?? (outcome.status === "missing" ? worktree.work : undefined);
+
+                if (deviceId !== undefined) {
+                    await this.options.reports.add({ at: Date.now(), deviceId, folderId, id, ...work });
+                }
+            },
             // Only the cleanup honours a Keep: the person's own Remove or "commit and remove" is a later word than the Keep.
             ...(automatic && { kept: async (worktree: AcpWorktree) => await this.options.keeps.has(worktree.folderId, worktree.id) }),
             locks: this.options.locks,
-            ...(this.options.remove !== undefined && { remove: this.options.remove }),
+            ...(remove !== undefined && { remove }),
             running: this.options.inUse,
             ...(this.options.settle !== undefined && { settle: this.options.settle }),
         });
@@ -298,20 +452,46 @@ export class WorktreeSweep {
         this.options.log?.(message);
     }
 
-    /** Commits the unsaved work of one worktree, when it holds any. The phrase to refuse with, or `undefined` when the folder is ready to be removed. */
-    private async save(worktree: AcpWorktree, folderPath: string): Promise<string | undefined> {
+    /** Has all the work of the worktree on a branch, and finds out which. With the reason when it is not, or when the folder is not where it was made. */
+    private async secure(worktree: AcpWorktree, folderPath: string, signal: AbortSignal): Promise<Pick<RetireFinding, "head" | "loose" | "reason">> {
+        if (!(await isThere(worktree.path))) {
+            // A removal that was begun had looked and deleted it. Any other folder was moved away, with whatever it holds.
+            return worktree.removing === true ? {} : { reason: "not_there" };
+        }
+
+        const unsaved = await this.save(worktree, folderPath, signal);
+
+        if (unsaved !== undefined) {
+            return { reason: unsaved.reason };
+        }
+
+        const request = { folderPath, worktreePath: worktree.path };
+
+        try {
+            const head = await (this.options.head ?? headOf)(request);
+
+            const loose = await looseCommit(request);
+
+            return loose === undefined ? { head } : { head, loose, reason: "loose_commits" };
+        } catch (error) {
+            return { reason: error instanceof WorktreeSaveRefused && error.reason !== "other" ? SAVE_REASONS[error.reason] : "unreadable" };
+        }
+    }
+
+    /** Commits the unsaved work of one worktree, when it holds any. Why it was not, or `undefined` when the folder is ready to be removed. */
+    private async save(worktree: AcpWorktree, folderPath: string, signal?: AbortSignal): Promise<NotSaved | undefined> {
         const request = { container: { dev: worktree.containerDev, ino: worktree.containerIno }, folderPath, id: worktree.id };
 
         try {
             await bringBack(request);
         } catch (error) {
-            return error instanceof WorktreeRefused ? error.message : WORKTREE_PHRASES.git_failed;
+            return { message: error instanceof WorktreeRefused ? error.message : WORKTREE_PHRASES.git_failed, reason: "unreadable" };
         }
 
         const inspection = await (this.options.inspect ?? inspectWorktree)(request);
 
         if (inspection.status === "unreadable") {
-            return keptMessage(inspection);
+            return { message: keptMessage(inspection), reason: "unreadable" };
         }
 
         if (inspection.status !== "unsaved") {
@@ -319,13 +499,13 @@ export class WorktreeSweep {
         }
 
         if (inspection.inProgress) {
-            return "A merge, rebase or similar is in progress in that worktree. Finish or abort it first.";
+            return { message: "A merge, rebase or similar is in progress in that worktree. Finish or abort it first.", reason: "in_progress" };
         }
 
         try {
-            await (this.options.save ?? saveWork)({ branch: worktree.branch, folderPath, worktreePath: worktree.path });
+            await (this.options.save ?? saveWork)({ branch: worktree.branch, folderPath, ...(signal !== undefined && { signal }), worktreePath: worktree.path });
         } catch (error) {
-            return error instanceof WorktreeSaveRefused ? error.message : "The commit could not be made, so nothing was removed.";
+            return notSaved(error, inspection);
         }
 
         return undefined;
@@ -352,6 +532,8 @@ export class WorktreeSweep {
             // eslint-disable-next-line no-await-in-loop -- one worktree at a time, as below
             await this.remove(folderId, id, { onlySettle: true });
         }
+
+        await this.tellWaiting();
 
         const after = JSON.parse(core.acpView()) as AcpView;
         const waiting = approved.filter(({ folderId, id }) => {
@@ -445,8 +627,13 @@ export class WorktreeSweep {
                 this.log(`[neore-desktop] the checkpoints of a removed worktree could not be deleted: ${error instanceof Error ? error.message : String(error)}`);
             }
 
-            await this.report(worktree.id, "removed");
-        } else if (outcome.status === "kept" && !this.told.has(key) && (await this.report(worktree.id, "kept"))) {
+            const reports = await this.options.reports.waiting(Date.now());
+            const report = reports.find(({ id }) => id === worktree.id);
+
+            if (report !== undefined) {
+                await this.tell(report);
+            }
+        } else if (outcome.status === "kept" && !this.told.has(key) && (await this.report({ id: worktree.id, state: "kept" })) === "taken") {
             // Only once the backend has it: a report that did not get through is made again by the next pass.
             this.told.add(key);
         }
@@ -479,7 +666,7 @@ export class WorktreeSweep {
         for (let start = 0; start < ids.length; start += ASK_CHUNK) {
             const chunk = ids.slice(start, start + ASK_CHUNK);
             // eslint-disable-next-line no-await-in-loop -- in turn: the backend's budget is per device
-            const body = await this.post(deviceId, { ids: chunk });
+            const { body } = await this.post(deviceId, { ids: chunk });
             const read = answersOf(body, new Set(chunk));
 
             for (const [id, answer] of read) {
@@ -490,8 +677,8 @@ export class WorktreeSweep {
         return answers;
     }
 
-    /** One signed request to the worktree route. `undefined` for anything but a 200 with a JSON body; nothing here throws. */
-    private async post(deviceId: string, fields: { ids: string[] } | { outcomes: { id: string; state: "kept" | "removed" }[] }): Promise<unknown> {
+    /** One signed request to the worktree route: the JSON body of a 200, or whether anything answered at all; nothing here throws. */
+    private async post(deviceId: string, fields: { ids: string[] } | { outcomes: Report[] }): Promise<{ body?: unknown; status?: number }> {
         try {
             // The signed time is the real one, whatever the cleanup's own clock says: the backend refuses a stale or future request.
             const payload = JSON.stringify({ deviceId, issuedAt: Date.now(), kind: "worktree_state", v: 1, ...fields });
@@ -508,21 +695,61 @@ export class WorktreeSweep {
                 await response.body?.cancel();
                 this.log(`[neore-desktop] the worktree question was not answered (${String(response.status)})`);
 
-                return undefined;
+                return { status: response.status };
             }
 
-            return await response.json();
+            return { body: await response.json(), status: 200 };
         } catch (error) {
             this.log(`[neore-desktop] the worktree question failed: ${error instanceof Error ? error.message : String(error)}`);
 
-            return undefined;
+            return {};
         }
     }
 
-    /** Best effort: what the person sees in the chat's header is not worth a removal that waits on the network. Whether the backend took it. */
-    private async report(id: string, state: "kept" | "removed"): Promise<boolean> {
+    /** Whether the backend took it, refused it as it is, or gave no answer that says so. */
+    private async report(outcome: Report): Promise<"refused" | "taken" | "unanswered"> {
         const deviceId = this.options.deviceId();
 
-        return deviceId !== undefined && (await this.post(deviceId, { outcomes: [{ id, state }] })) !== undefined;
+        if (deviceId === undefined) {
+            return "unanswered";
+        }
+
+        const { body, status = 0 } = await this.post(deviceId, { outcomes: [outcome] });
+
+        if (body !== undefined) {
+            return "taken";
+        }
+
+        return status !== 429 && status >= 400 && status < 500 ? "refused" : "unanswered";
+    }
+
+    /** Tells one removal, inside its worktree's lock, and forgets it once the backend has it. Whether the next one is worth a try. */
+    private async tell({ at, branch, commit, deviceId, folderId, id }: WaitingReport): Promise<boolean> {
+        const current = this.options.deviceId();
+
+        if (current === undefined) {
+            return false;
+        }
+
+        // Made again since: it is not gone any more, and its start has told so. Of another pairing: the backend knows this computer by another name now.
+        const view = JSON.parse(this.options.core().acpView()) as AcpView;
+        const own = registeredWorktree(view, folderId, id);
+        const isMadeAgain =
+            (own !== undefined && own.removing !== true) ||
+            view.worktrees?.some((worktree) => worktree.removing !== true && worktree.id === id && worktree.createdAt > at) === true;
+
+        if (deviceId !== current || isMadeAgain) {
+            await this.options.reports.drop({ at, id });
+
+            return true;
+        }
+
+        const answer = await this.report({ id, state: "removed", ...(branch !== undefined && commit !== undefined && { branch, commit }) });
+
+        if (answer === "taken") {
+            await this.options.reports.drop({ at, id });
+        }
+
+        return answer !== "unanswered";
     }
 }

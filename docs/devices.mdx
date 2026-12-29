@@ -160,6 +160,22 @@ each one stands, to go to another chat, or to show them side by side again. **St
 set to continue later. If one cannot be stopped, or the computer cannot be reached, you are told which, and the others stop all the
 same. A message that still waited in one of them is not sent: it stays there for you to send.
 
+When you have chosen, open that list in the chat you want and press **Keep this one**, on the web, in the desktop app or on the
+phone. Neore first says what happens to each of the others, and does nothing until you agree:
+
+1. Its agent is stopped.
+2. What is not committed is committed to the chat's own branch. Your repository's commit hooks run, and nothing is pushed.
+3. Its worktree is removed. The branch and its commits stay.
+4. The chat is archived, and says the branch and the commit its work is on.
+
+The chat you keep goes on as it is. A worktree stays, and its chat says why, when the commit is refused, when a program such as a
+development server still runs in it, or when it holds something that would be lost, such as an ignored `.env` file, a file hidden from
+git, a repository of its own, or a commit that is on no branch, which the chat names. Fix that, then
+press **Keep this one** again: Neore goes on with the ones that are left. If your computer is not online, nothing happens to the others.
+
+If the Neore app on that computer is older, if **Worktrees** is off for the folder, if the agents were started before the app was
+updated, or if the chat you keep works on another computer now, the others are stopped and archived, but their folders stay. Remove them in the desktop app's device window.
+
 Hands-free voice mode and voice notes are off while agents are chosen. A message you send from the desktop app's Quick Composer
 still goes to the cloud.
 

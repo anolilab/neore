@@ -26,6 +26,7 @@ import {
     MAX_OPEN_ACP_HANDOFFS_PER_DEVICE,
     MAX_OPEN_ACP_MOVES_PER_DEVICE,
     MAX_OPEN_ACP_RESTORES_PER_DEVICE,
+    MAX_OPEN_ACP_RETIRES_PER_DEVICE,
     MAX_OPEN_ACP_SET_CONFIGS_PER_DEVICE,
 } from "./constants";
 import { signDevicePayload, utf8Length } from "./signing";
@@ -42,6 +43,7 @@ import {
     isHandoffCapable,
     isLongRunningAcpCall,
     isMoveCapable,
+    isRetireCapable,
     isSteerCapable,
 } from "./state";
 import type { DeviceTaintSource } from "./taint";
@@ -59,6 +61,7 @@ export type AcpCallKind =
     | "acp_move"
     | "acp_permission_answer"
     | "acp_restore"
+    | "acp_retire"
     | "acp_send"
     | "acp_set_config"
     | "acp_start";
@@ -103,6 +106,9 @@ const openBudgetOf = (kind: AcpCallKind): number => {
         }
         case "acp_restore": {
             return MAX_OPEN_ACP_RESTORES_PER_DEVICE;
+        }
+        case "acp_retire": {
+            return MAX_OPEN_ACP_RETIRES_PER_DEVICE;
         }
         case "acp_set_config": {
             return MAX_OPEN_ACP_SET_CONFIGS_PER_DEVICE;
@@ -177,7 +183,9 @@ export const hasOpenCallRoom = async (ctx: Pick<MutationCtx, "db">, deviceId: Id
             return "auth";
         }
 
-        return ["acp_cancel", "acp_clone", "acp_commit", "acp_handoff", "acp_move", "acp_restore", "acp_set_config"].includes(name) ? name : "other";
+        return ["acp_cancel", "acp_clone", "acp_commit", "acp_handoff", "acp_move", "acp_restore", "acp_retire", "acp_set_config"].includes(name)
+            ? name
+            : "other";
     };
     const open = await countOpenCalls(
         ctx,
@@ -251,6 +259,11 @@ export const createAcpCall = async (
 
     // The same for a handoff's plan, capture and delete.
     if (kind === "acp_handoff" && !isHandoffCapable(device)) {
+        return { error: "outdated" };
+    }
+
+    // The same for a retire, which an older build could not judge by the run either.
+    if (kind === "acp_retire" && !isRetireCapable(device)) {
         return { error: "outdated" };
     }
 

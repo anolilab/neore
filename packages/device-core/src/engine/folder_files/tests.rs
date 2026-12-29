@@ -440,7 +440,9 @@ fn a_worktree_session_is_read_from_its_worktree_and_not_from_the_folder() {
             id: "0a1b2c3d".into(),
             path: worktree_path.to_string_lossy().into_owned(),
             removing: false,
+            run_id: None,
             thread_id: "t1".into(),
+            work: None,
         });
     });
 
@@ -625,7 +627,9 @@ fn a_worktree_session_is_refused_when_its_worktree_is_not_registered_or_its_swit
                 settings.acp_consents[0].folder_path
             ),
             removing: false,
+            run_id: None,
             thread_id: "t1".into(),
+            work: None,
         });
     });
 

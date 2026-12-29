@@ -16,13 +16,27 @@ const RUN: Run = [
     { agentLabel: "Codex", continuesLater: true, state: "ready", threadId: "thread_3" },
 ];
 
-const withRun = (run: Run) => {
+type Plan = ReturnOf<typeof api.acp.keep_one.getKeepPlan>;
+
+const PLAN: Plan = [
+    { agentLabel: "Claude Code", branch: "neore/0a1b2c3d", modelName: "Sonnet 5", threadId: "thread_2", will: "remove" },
+    { agentLabel: "Codex", reason: "outdated", threadId: "thread_3", will: "leave" },
+];
+
+const withRun = (run: Run, plan: Plan = PLAN) => {
     return {
         msw: {
             handlers: {
                 lunora: lunoraHandlers(
                     ...userFixtures(),
                     lunora(api.acp.fan_out.getRun, run),
+                    lunora(api.acp.keep_one.getKeepPlan, plan),
+                    lunora(
+                        api.acp.keep_one.keepOnly,
+                        plan.map(({ reason, threadId, will }) => {
+                            return { threadId, will, ...(reason !== undefined && { reason }) };
+                        }),
+                    ),
                     lunora(api.acp.remote.cancelHostTurn, { cancelled: true, delivered: true }),
                     lunora(api.acp.usage_limit_continue.cancelContinueAtReset, null),
                 ),
@@ -76,5 +90,41 @@ export const NothingRuns: Story = {
     play: async ({ canvasElement }) => {
         await userEvent.click(await within(canvasElement).findByRole("button", { name: "2 agents" }));
         await expect(await screen.findByRole("button", { name: "Stop all" })).toHaveAttribute("aria-disabled", "true");
+    },
+};
+
+export const AsksWhichOneToKeep: Story = {
+    play: async ({ canvasElement }) => {
+        await userEvent.click(await within(canvasElement).findByRole("button", { name: "3 agents, 2 working" }));
+        await userEvent.click(await screen.findByRole("button", { name: "Keep this one" }));
+
+        const dialog = within(await screen.findByRole("alertdialog", { name: "Keep only Claude Code (Opus 5)?" }));
+
+        await expect(await dialog.findByText("Claude Code (Sonnet 5)")).toBeVisible();
+        await expect(dialog.getByText(/committed to its branch neore\/0a1b2c3d/u)).toBeVisible();
+        await expect(dialog.getByText(/The Neore app on that computer is too old/u)).toBeVisible();
+        await expect(dialog.getByRole("button", { name: "Keep this one" })).toBeEnabled();
+    },
+};
+
+export const KeepsOne: Story = {
+    play: async (context) => {
+        await AsksWhichOneToKeep.play?.(context);
+        await userEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Keep this one" }));
+        await lunoraAnswered(api.acp.keep_one.keepOnly);
+        await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    },
+};
+
+export const OneWasKept: Story = {
+    parameters: withRun([
+        { agentLabel: "Claude Code", modelName: "Opus 5", state: "ready", threadId: "thread_1" },
+        { agentLabel: "Claude Code", archived: true, modelName: "Sonnet 5", retire: { state: "removed" }, state: "ready", threadId: "thread_2" },
+        { agentLabel: "Codex", retire: { reason: "ignored_files", state: "stayed" }, state: "ready", threadId: "thread_3" },
+    ]),
+    play: async ({ canvasElement }) => {
+        await userEvent.click(await within(canvasElement).findByRole("button", { name: "3 agents" }));
+        await waitFor(() => expect(screen.getByText("Folder removed · Archived")).toBeVisible());
+        await expect(screen.getByText("Folder stays")).toBeVisible();
     },
 };

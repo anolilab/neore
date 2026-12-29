@@ -75,11 +75,15 @@ vi.mock("@/features/chat/split/desktop-layout", () => {
 vi.mock("@/features/chat/split/use-open-chat-link-props", () => {
     return { useOpenChatLinkProps: () => () => null };
 });
+vi.mock("./keep-one", () => {
+    return { KeepOne: ({ name }: { name: string }) => <button type="button">Keep {name}</button> };
+});
 vi.mock("./open-side-by-side", () => {
     return { openSideBySide: state.openSideBySide };
 });
 
 const TRIGGER = /agents/u;
+const KEEP = /^Keep/u;
 
 const chat = (threadId: string, extra: Record<string, unknown> = {}) => {
     return { agentLabel: threadId, liveStreamId: `turn-${threadId}`, state: "working", threadId, ...extra };
@@ -225,6 +229,32 @@ describe(RunGroup, () => {
         await user.click(screen.getByRole("button", { name: "Show side by side" }));
         await waitFor(() => expect(state.navigate).toHaveBeenCalledOnce());
         expect(state.openSideBySide).toHaveBeenCalledWith(["claude", "codex"]);
+    });
+
+    it("offers to keep the chat it is in while another one is left, and says of the others what became of their folders", async () => {
+        await open(
+            chat("claude", { modelName: "Opus" }),
+            chat("codex", { liveStreamId: undefined, retire: { reason: "in_use", state: "stayed" }, state: "ready" }),
+            chat("gemini", { archived: true, liveStreamId: undefined, retire: { state: "removed" }, state: "ready" }),
+        );
+
+        expect(screen.getByRole("button", { name: "Keep claude (Opus)" })).toBeTruthy();
+        expect(screen.getAllByRole("listitem").map(({ textContent }) => textContent)).toStrictEqual([
+            "claude (Opus)Working",
+            "codexFolder stays",
+            "geminiFolder removed · Archived",
+        ]);
+    });
+
+    it.each([
+        ["the others are archived", {}, { archived: true }],
+        ["the chat it is in is being given up itself", { retire: { state: "running" } }, {}],
+        ["the chat it is in was given up itself", { archived: true, retire: { state: "removed" } }, {}],
+        ["the folder of the chat it is in was left", { archived: true, retire: { reason: "outdated", state: "left" } }, {}],
+    ])("offers no choice once %s", async (_case, here, other) => {
+        await open(chat("claude", here), chat("codex", other));
+
+        expect(screen.queryByRole("button", { name: KEEP })).toBeNull();
     });
 
     it("is not there once the others are gone", () => {

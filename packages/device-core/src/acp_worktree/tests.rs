@@ -160,7 +160,9 @@ fn the_rule_gives_the_answers_the_desktop_reads_it_to_give() {
                 id: "0a1b2c3d".into(),
                 path: "/code/repo.neore-worktrees/0a1b2c3d".into(),
                 removing: row["removing"] == true,
+                run_id: None,
                 thread_id: "t".into(),
+                work: None,
             });
         }
 
@@ -408,6 +410,77 @@ fn another_thread_cannot_take_a_registered_worktree_and_the_same_one_can_registe
 }
 
 #[test]
+fn the_run_a_worktree_was_made_for_is_kept_and_never_changed() {
+    const RUN: &str = "11111111-2222-4333-8444-555555555555";
+    let world = registered("run");
+    let state = &world.state;
+    let with = |run: Option<&str>| {
+        let mut request: Value = serde_json::from_str(&registration(&world)).unwrap();
+
+        if let Some(run) = run {
+            request["runId"] = json!(run);
+        }
+
+        request.to_string()
+    };
+
+    assert_eq!(
+        state.acp_worktree_register(&with(None)).unwrap().run_id,
+        None
+    );
+    assert!(state
+        .acp_worktree_register(&with(Some("not a run")))
+        .is_err());
+    // The chat started again on an app that keeps it: from now on it is known.
+    state.acp_worktree_register(&with(Some(RUN))).unwrap();
+    assert_eq!(
+        state.settings().acp_worktrees[0].run_id.as_deref(),
+        Some(RUN)
+    );
+
+    for later in [None, Some("99999999-2222-4333-8444-555555555555")] {
+        state.acp_worktree_register(&with(later)).unwrap();
+        assert_eq!(
+            state.settings().acp_worktrees[0].run_id.as_deref(),
+            Some(RUN)
+        );
+    }
+}
+
+#[test]
+fn where_the_work_is_comes_and_goes_with_the_mark_of_a_removal() {
+    let world = registered("work");
+    let work = WorktreeWork {
+        branch: "feature/mine".into(),
+        commit: "0123456789abcdef0123456789abcdef01234567".into(),
+    };
+    let mark = |removing: bool, work: Option<WorktreeWork>| {
+        world
+            .state
+            .acp_worktree_removing(&world.folder_id, ID, removing, work)
+    };
+    let kept = || world.state.settings().acp_worktrees[0].work.clone();
+
+    assert_eq!(mark(true, Some(work.clone())), Ok(true));
+    assert_eq!(kept(), Some(work.clone()));
+    // Whole again, the worktree is the person's, and what was on its branch then says nothing any more.
+    assert_eq!(mark(false, Some(work.clone())), Ok(true));
+    assert_eq!(kept(), None);
+
+    for bad in [("", work.commit.as_str()), ("feature/mine", "HEAD")] {
+        assert!(mark(
+            true,
+            Some(WorktreeWork {
+                branch: bad.0.into(),
+                commit: bad.1.into(),
+            })
+        )
+        .is_err());
+        assert!(!world.state.settings().acp_worktrees[0].removing);
+    }
+}
+
+#[test]
 fn unregistering_forgets_the_entry_and_nothing_else() {
     let world = registered("unregister");
 
@@ -432,17 +505,17 @@ fn a_worktree_that_is_being_removed_covers_no_session_until_the_mark_is_taken_ba
     assert!(root(&world.state).is_ok());
     assert!(!world
         .state
-        .acp_worktree_removing(&world.folder_id, "ffffffff", true)
+        .acp_worktree_removing(&world.folder_id, "ffffffff", true, None)
         .unwrap());
     assert!(world
         .state
-        .acp_worktree_removing(&world.folder_id, ID, true)
+        .acp_worktree_removing(&world.folder_id, ID, true, None)
         .unwrap());
     assert!(root(&world.state).is_err());
     assert!(root(&DeviceState::new(&world.dir.join("data"), Box::new(|_| {}))).is_err());
     assert!(world
         .state
-        .acp_worktree_removing(&world.folder_id, ID, false)
+        .acp_worktree_removing(&world.folder_id, ID, false, None)
         .unwrap());
     assert!(root(&world.state).is_ok());
 }
@@ -495,7 +568,7 @@ fn a_folder_holds_at_most_ten_worktrees() {
     // One whose removal stopped halfway takes no place.
     assert!(world
         .state
-        .acp_worktree_removing(&world.folder_id, ID, true)
+        .acp_worktree_removing(&world.folder_id, ID, true, None)
         .unwrap());
     assert!(world
         .state
@@ -1042,7 +1115,9 @@ fn a_worktree_git_is_deleting_takes_no_place_of_the_overall_limit_either() {
                 id: format!("{n:08x}"),
                 path: format!("/code/repo{}.neore-worktrees/{n:08x}", n % 20),
                 removing: n < marked,
+                run_id: None,
                 thread_id: "t".into(),
+                work: None,
             });
         }
 

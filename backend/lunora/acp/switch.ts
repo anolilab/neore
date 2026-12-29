@@ -72,6 +72,7 @@ import { hostOrganizationOf, hostOrganizationRefusal, hostOrganizationRefusalCod
 import { HOST_HANDOFF_MAX_BYTES, pendingHandoffOf } from "./lib/pending-handoff";
 import { isLastPromptUnreceived } from "./lib/unreceived-prompt";
 import { savedSessionFor } from "./lib/reattach";
+import { givenUpError, isGivenUpNow } from "./lib/retire-marker";
 import { STOPPED_NOTICES } from "./lib/stopped-notice";
 import { cancelLimitContinue } from "./lib/limit-continue";
 import { endSessionRow, sessionOfThread } from "./lib/sessions";
@@ -573,6 +574,11 @@ export const commitHostSwitchHandler = async (ctx: MutationCtx, args: HostSwitch
         throw new LunoraError("FORBIDDEN", refused);
     }
 
+    // Its folder is being removed, since another chat of its message was kept.
+    if (fromHost && isGivenUpNow(current.session, now)) {
+        throw givenUpError();
+    }
+
     const target = await resolveTarget(ctx, args, thread, now);
     const to: SwitchAgentRef = target.kind === "host" ? hostRefOf(target.device._id as string, target.offer) : { kind: "model", model: target.model };
 
@@ -939,13 +945,14 @@ export const switchForMove = async (
 };
 
 /**
- * Whether a chat goes on in the very session Neore had open when the app stopped or its agent ended by itself (both close as `app_stopped`), so that another
+ * Whether a chat goes on in the very session Neore had open when the app stopped, its agent ended by itself (both close as `app_stopped`) or the person kept
+ * another chat of its message (`given_up`), so that another
  * device may allow its requests. Not when that session was itself forked, imported or loaded by a switch of agent (`restored`: what it read before Neore held
  * it is not known), or is from before the row kept what it was given (no `taintVersion`), not after an unanswered Stop, and not on a computer whose core
  * would refuse the allow.
  */
 const resumesOwnSession = ({ device, native, session, stoppedBy }: { device: Device; native: NativePlan; session: Session; stoppedBy: StoppedBy }): boolean =>
-    stoppedBy === "app_stopped" &&
+    stoppedBy !== "stop_unanswered" &&
     native.savedId === session._id &&
     session.restored !== true &&
     session.importState === undefined &&
@@ -1057,6 +1064,10 @@ export const clearHostSessionHandler = async (
 
     if (!leaf || !current || current.agent.kind !== "host") {
         throw new LunoraError("BAD_REQUEST", "There is no coding agent session to clear");
+    }
+
+    if (isGivenUpNow(current.session, now)) {
+        throw givenUpError();
     }
 
     if (activeMove(current.session, now) !== undefined) {

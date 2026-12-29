@@ -30,6 +30,7 @@ import {
     vHostEvent,
     vLastRestore,
     vMoveReason,
+    vRetireReason,
     vStoppedBy,
     vWorktreeState,
     vPreviewPlace,
@@ -160,6 +161,10 @@ const vExportSession = v.object({
     // they are what a ticket is made for.
     preview: v.optional(v.object({ openedAt: v.number(), places: v.optional(v.array(vPreviewPlace)), port: v.number(), until: v.optional(v.number()) })),
     reopenInFolder: v.optional(v.boolean()),
+    // Another chat of the same message was kept: how this one's folder ended, why it stayed, and the branch and commit its work is on.
+    retire: v.optional(
+        v.object({ at: v.number(), branch: v.optional(v.string()), commit: v.optional(v.string()), reason: v.optional(vRetireReason), state: v.string() }),
+    ),
     status: vAcpSessionStatus,
     // The app stopped, or the agent did not answer a Stop: the chat goes on in a new session.
     stoppedBy: v.optional(vStoppedBy),
@@ -330,6 +335,7 @@ export const collectAcpSessionsForExport = internalQuery
                     preview,
                     previewUntil,
                     reopenInFolder,
+                    retire,
                     status,
                     stoppedBy,
                     threadId,
@@ -383,6 +389,15 @@ export const collectAcpSessionsForExport = internalQuery
                                 },
                             }),
                         ...(reopenInFolder !== undefined && { reopenInFolder }),
+                        ...(retire !== undefined && {
+                            retire: {
+                                at: retire.at,
+                                ...(retire.branch !== undefined && { branch: retire.branch }),
+                                ...(retire.commit !== undefined && { commit: retire.commit }),
+                                ...(retire.reason !== undefined && { reason: retire.reason }),
+                                state: retire.state,
+                            },
+                        }),
                         ...(stoppedBy !== undefined && { stoppedBy }),
                         ...(worktreeBranch !== undefined && { worktreeBranch }),
                         ...(worktreeId !== undefined && { worktreeId }),

@@ -33,6 +33,8 @@ mod acp_options;
 pub mod acp_permission;
 pub mod acp_question;
 #[cfg(feature = "keychain")]
+pub mod acp_retire;
+#[cfg(feature = "keychain")]
 pub mod acp_sessions;
 #[cfg(feature = "keychain")]
 pub mod acp_terminal;

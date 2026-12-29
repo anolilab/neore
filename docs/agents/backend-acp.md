@@ -72,6 +72,18 @@ The row names the thread's title only, never the tool, command or target, which 
   in the chat from being sent: the web pauses its queue and takes `heldAt` off (`holdHostQueue`, also for a chat not on screen), the phone gives the message back.
   Without that, a message that waits for the session starts a fresh agent once the chat is stopped. `delivered` says that the stop is queued for the computer;
   `unreachable` that the computer is not online, so work may go on there.
+- **Keep this one** (`acp/keep-one.ts`, `lib/{retire,retire-marker,retire-result,run}.ts`; the computer's half: `docs/agents/device-core.md`, "Retiring a chat of a run").
+  `fateOf` says what becomes of each other chat, for the question (`getKeepPlan`) and again in the transaction that acts (`keepOnly`): `remove`, `archive` (no
+  worktree), `leave` (this computer cannot do it from here: stopped, archived, the folder is for its own window), `nothing` (locked, offline, busy: not even stopped),
+  `running`. `keepOnly` takes `shown`, what the person was told of each, and never does more (`agreedFate`): a question can be old by the time they agree.
+  - The chat's turn is stopped and its session row ends in the transaction that queues the signed `acp_retire` (protocol 20, `MIN_RETIRE_PROTOCOL`).
+    `acpSessions.retire` holds how it stands. While it is `running`, an ended session that could be opened again is not: a send, a switch, `/clear` and a fork ask
+    `isGivenUpNow`, and `hasOpenFileWork` counts the call. A session this ended carries `stoppedBy: "given_up"`; one that had ended before keeps what it said.
+  - An answer that never came is not one that nothing was done: the computer's own report of the removal (`worktree-state.ts`) turns `stayed` and `left` into `removed`.
+    What is wrong with the place an answer or a report names never costs what it says of the folder (`retire-result.ts#workPlaceOf`). A branch is named only as the computer said it with its commit, never the one the worktree was made on: the agent may have gone to another.
+  - One choice for each run at a time, on both sides. A chat that was given up itself cannot be kept, or an old question would take away the one the person did keep;
+    one that `stayed`, or went on with a message since, can.
+  - A start carries `worktree.run` (the `fanOutId`), which the computer keeps with the worktree it makes: one made before that is `not_of_run` and stays.
 - **What it is not.** No row stands for the send: `by_userId_fanOutId` finds its chats, each an ordinary one. None of them is recorded as the project's
   runner (`ingest.ts`), since none was picked over the others.
 - **Worktrees left** (`devices.worktreesLeft`) comes with the manifest, which the computer sends again when a worktree is made or goes. It is for the person to

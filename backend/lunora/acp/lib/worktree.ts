@@ -1,6 +1,6 @@
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
-import { isStartBranchCapable, isWorktreeCapable, isWorktreeOnlyCapable } from "../../devices/lib/state";
+import { isRetireCapable, isStartBranchCapable, isWorktreeCapable, isWorktreeOnlyCapable } from "../../devices/lib/state";
 import { sha256Hex } from "../../lib/crypto";
 import { projectStartBranches, readableProject } from "../../projects/functions";
 import { LunoraError } from "lunorash/server";
@@ -23,7 +23,8 @@ export const worktreeIdOf = async (threadId: Id<"threads">): Promise<string> => 
     return digest.slice(0, 8);
 };
 
-const BRANCH_FORBIDDEN = /[\p{Cc}\s~^:?*[\\]/u;
+/** The space alone, not `\s`: git and the computer take the other ones Unicode has. */
+const BRANCH_FORBIDDEN = /[\p{Cc} ~^:?*[\\]/u;
 const BRANCH_EDGE_START = /^[-/.]/u;
 const BRANCH_EDGE_END = /[/.]$/u;
 
@@ -114,6 +115,8 @@ export type WorktreeStart = {
     id: string;
     /** The folder itself is no answer: when no worktree can be made of it, nothing starts. */
     only?: true;
+    /** The run of the chat, which the computer keeps with a worktree it makes: only such a one can be given up from another device (`lib/retire.ts`). */
+    run?: string;
     /** The branch new work starts from in each repository of the project; the computer picks the one of its folder. Never set with another start. */
     startBranches?: StartBranch[];
 };
@@ -218,6 +221,8 @@ export const worktreeStartFor = async (
         device: Pick<Doc<"devices">, "_id" | "hostProtocol" | "transport" | "viaDeviceId">;
         folderId: string;
         only?: boolean;
+        /** The run the chat is one of (`acpSessions.fanOutId`). */
+        run?: string;
         threadId: Id<"threads">;
     },
 ): Promise<WorktreeStart | undefined> => {
@@ -274,6 +279,7 @@ export const worktreeStartFor = async (
         ...(baseBranch !== undefined && { baseBranch }),
         ...(handoff !== undefined && { handoff }),
         ...(isOnly && { only: true as const }),
+        ...(args.run !== undefined && isRetireCapable(args.device) && { run: args.run }),
         ...(startBranches.length > 0 && { startBranches }),
     };
 };

@@ -3,12 +3,17 @@ import type { ContainerIdentity, Inspection, RemovalState, RemoveResult, Unreada
 import { dropEmptyContainer, removeWorktree, settleRemoval, WorktreeRefused } from "./worktree";
 import type { WorktreeLocks } from "./worktree-locks";
 import { folderKey, worktreeKey } from "./worktree-locks";
+import type { WorktreeHead } from "./worktree-save";
 
 /** The part of the core the removal needs. */
 export interface RegistryCore {
     acpView: () => string;
-    /** Marks a worktree whose folder git is about to delete, or takes the mark back: a marked one runs no session and takes none of the folder's ten places. */
-    acpWorktreeRemoving: (folderId: string, id: string, isRemoving: boolean) => boolean;
+
+    /**
+     * Marks a worktree whose folder git is about to delete, or takes the mark back: a marked one runs no session and takes none of the folder's ten places. The
+     * branch and the commit its work is on, when they were read, are kept with the mark and go with it.
+     */
+    acpWorktreeRemoving: (folderId: string, id: string, isRemoving: boolean, branch?: string, commit?: string) => boolean;
     acpWorktreeUnregister: (folderId: string, id: string) => boolean;
 }
 
@@ -22,7 +27,7 @@ export type RemovalOutcome =
 const IN_USE = "A program is running in that worktree, such as a terminal or a development server. Close it first.";
 const REMOVE_FAILED = "Git refused to remove the worktree. It may be locked in git, or something in it changed just then.";
 
-const STILL_REMOVING = "Removing it was interrupted, and git may still be deleting it. The next cleanup looks again.";
+export const STILL_REMOVING = "Removing it was interrupted, and git may still be deleting it. The next cleanup looks again.";
 
 /** What the person is told of a folder that git deleted only a part of. The app deletes nothing by itself, so the rest is theirs. */
 const HALF_REMOVED =
@@ -106,17 +111,31 @@ export interface RemoveRegisteredOptions {
     before?: (worktree: AcpWorktree, folderPath: string) => Promise<string | undefined>;
     /** Takes the empty container of the repository's worktrees away once its last one is gone; tests swap it. */
     dropContainer?: (folderPath: string, recorded: ContainerIdentity) => Promise<void>;
+
+    /**
+     * Runs inside the lock once the folder is gone, before the registry forgets the worktree: the last moment at which what has to be told of it can be written
+     * down with the app going down at any time.
+     */
+    gone?: (worktree: AcpWorktree, outcome: RemovalOutcome) => Promise<void>;
     /** Whether the person chose to keep the worktree. Asked inside the lock, so a Keep that was made while the removal waited for it is seen. Only the cleanup asks; the window's Remove is the person's later word. */
     kept?: (worktree: AcpWorktree) => Promise<boolean>;
     /** The locks of the worktree and of its repository's folder, shared with a start in it; absent only in a test that has no second party. */
     locks?: WorktreeLocks;
     /** Only finds out what became of a removal that was begun before: a worktree that is whole goes back to the person and is not removed. */
     onlySettle?: boolean;
+
+    /**
+     * Runs inside the lock before anything else is done or looked at, also for a worktree whose removal was begun before: a refusal (its message) ends the
+     * removal. A retire ends the chat's agent here, once it has judged that it may.
+     */
+    prepare?: (worktree: AcpWorktree) => Promise<string | undefined>;
     remove?: Removal;
     /** Whether a session or a commit works in the worktree now. Asked inside the lock, so a start that held it has registered its session. */
     running?: (worktree: AcpWorktree) => boolean;
     /** Says what became of a removal that was begun before; tests swap it. */
     settle?: (request: WorktreeRequest) => Promise<RemovalState>;
+    /** The branch and the commit the work is on, once they are known: written down with the mark that git begins to delete. */
+    work?: () => WorktreeHead | undefined;
 }
 
 /**
@@ -141,6 +160,15 @@ const settleBegun = async (core: RegistryCore, worktree: AcpWorktree, request: W
     core.acpWorktreeRemoving(worktree.folderId, worktree.id, false);
 
     return options.onlySettle === true ? { message: "That worktree is whole again.", status: "refused" } : undefined;
+};
+
+/** What holds a whole worktree back before it is looked at: something works there, or the person's own word. */
+const standsInTheWay = async (worktree: AcpWorktree, { kept, running }: RemoveRegisteredOptions): Promise<string | undefined> => {
+    if (running?.(worktree) === true) {
+        return "A coding agent or a commit is running in that worktree. Wait for it, or stop it first.";
+    }
+
+    return (await kept?.(worktree)) === true ? "The person chose to keep that worktree." : undefined;
 };
 
 /**
@@ -177,6 +205,12 @@ export const removeRegistered = async (core: RegistryCore, folderId: string, id:
             return { message: "That worktree is not registered.", status: "refused" };
         }
 
+        const unprepared = await options.prepare?.(worktree);
+
+        if (unprepared !== undefined) {
+            return { message: unprepared, status: "refused" };
+        }
+
         const request = { container: { dev: worktree.containerDev, ino: worktree.containerIno }, folderPath: consent.folderPath, id };
 
         const unsettled = worktree.removing === true ? await settleBegun(core, worktree, request, options) : undefined;
@@ -185,15 +219,7 @@ export const removeRegistered = async (core: RegistryCore, folderId: string, id:
             return unsettled;
         }
 
-        if (options.running?.(worktree) === true) {
-            return { message: "A coding agent or a commit is running in that worktree. Wait for it, or stop it first.", status: "refused" };
-        }
-
-        if ((await options.kept?.(worktree)) === true) {
-            return { message: "The person chose to keep that worktree.", status: "refused" };
-        }
-
-        const refusal = await options.before?.(worktree, consent.folderPath);
+        const refusal = (await standsInTheWay(worktree, options)) ?? (await options.before?.(worktree, consent.folderPath));
 
         if (refusal !== undefined) {
             return { message: refusal, status: "refused" };
@@ -207,7 +233,10 @@ export const removeRegistered = async (core: RegistryCore, folderId: string, id:
                 ...request,
                 onBegin: () => {
                     begun = true;
-                    core.acpWorktreeRemoving(folderId, id, true);
+
+                    const head = options.work?.();
+
+                    core.acpWorktreeRemoving(folderId, id, true, ...(head === undefined ? [] : [head.branch, head.commit]));
                 },
             });
         } catch (error) {
@@ -231,6 +260,7 @@ export const removeRegistered = async (core: RegistryCore, folderId: string, id:
         const outcome = outcomeOf(result);
 
         if (outcome.status === "missing" || outcome.status === "removed") {
+            await options.gone?.(worktree, outcome);
             await forgetWorktree(worktree, consent.folderPath);
         }
 

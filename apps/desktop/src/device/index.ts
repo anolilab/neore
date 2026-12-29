@@ -55,6 +55,7 @@ import { RemoteAuth } from "../acp/remote-auth";
 import { RemoteAgents } from "../acp/remote-process";
 import { RemovedDevices } from "../acp/removed-devices";
 import { runRequestedStart, StartCalledOff } from "../acp/requested-start";
+import { KeptChats, retireWorktree } from "../acp/retire";
 import type { ServerRuntime } from "../acp/servers";
 import { ServerAgents } from "../acp/servers";
 import { beginCommitInRoot, commitFolder, coveredPaths, coveringFor, fetchedFolders } from "../acp/session-root";
@@ -70,7 +71,8 @@ import { isRefusedHere, refusedFiles, trustQuestion } from "../acp/untrusted-pro
 import { findUv } from "../acp/uv-tools";
 import { WorktreeKeeps } from "../acp/worktree-keeps";
 import { folderKey, WorktreeLocks } from "../acp/worktree-locks";
-import { registeredWorktree } from "../acp/worktree-registry";
+import { approvalOf, registeredWorktree } from "../acp/worktree-registry";
+import { WorktreeReports } from "../acp/worktree-reports";
 import { fetchNewBase, fetchWork, startFolderOf } from "../acp/worktree-start";
 import { WorktreeSweep } from "../acp/worktree-sweep";
 import type { NativeQuestion } from "../ask-native";
@@ -1171,7 +1173,8 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
     /** The cleanup of worktrees whose chat was archived or deleted (`acp/worktree-sweep.ts`), asked on launch, when a session ends and every few hours. */
     const requireSweep = (): WorktreeSweep => {
         const core = requireCore();
-        const keepsFile = path.join(app.getPath("userData"), "worktree-keeps.json");
+        const userData = app.getPath("userData");
+        const log = (message: string): void => console.error(message);
 
         state.sweep ??= new WorktreeSweep({
             core: () => requireCore(),
@@ -1182,11 +1185,12 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
                 await requireCheckpoints().forget({ folderId, worktreeId: id });
             },
             inUse: worktreeInUse,
-            keeps: new WorktreeKeeps(keepsFile, (message) => console.error(message)),
+            keeps: new WorktreeKeeps(path.join(userData, "worktree-keeps.json"), log),
             locks: worktreeLocks,
             log: (message) => console.error(message),
             // A pass that ran in the background (launch, the timer, a session's end) changed what the window lists: it asks again.
             onChange: () => send(state.local?.webContents, LOCAL_EVENT.acp),
+            reports: new WorktreeReports(path.join(userData, "worktree-reports.json"), log),
         });
 
         return state.sweep;
@@ -1478,6 +1482,41 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         }
     };
 
+    const keptChats = new KeptChats();
+
+    /** A signed `acp_retire`: one chat of a run is over, its work committed and its worktree removed, or the answer says why the folder stayed (`acp/retire.ts`). */
+    const retireCall = async (command: Extract<AcpCommand, { kind: "retire" }>, call: AppliedCall, forServer: boolean): Promise<Answered> => {
+        if (forServer || pairingMoved(call)) {
+            throw new Error("pairing_changed");
+        }
+
+        // Registered like a commit, so a quit asks first and an unpair or a withdrawn approval stops it. Under the shared folder, not the worktree: there it
+        // would be the very work its own removal waits for.
+        const view = JSON.parse(requireCore().acpView()) as AcpView;
+        const signal = beginRun(call.callId, approvalOf(view, command.folderId)?.folderPath);
+
+        try {
+            const answer = await retireWorktree(
+                command,
+                {
+                    closeSessions: async (worktree) => state.acp === undefined || (await state.acp.closeSessionsIn(worktree.path, worktree.threadId)),
+                    core: requireCore(),
+                    isPairingOver: () => pairingMoved(call),
+                    log: (message) => console.error(message),
+                    signal,
+                    sweep: requireSweep(),
+                },
+                keptChats,
+                call.expiresAt,
+            );
+
+            // Kept in the receipt: asked again for a lost answer, the computer says the same.
+            return { keep: true, list: JSON.stringify(answer) };
+        } finally {
+            cloneRuns.end(call.callId);
+        }
+    };
+
     /** Where a handoff keeps what it makes for one call. */
     const handoffScratch = (): string => path.join(app.getPath("userData"), "handoff");
 
@@ -1598,6 +1637,11 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
 
         // A command made for one of this computer's servers runs against that server's own agents and holds.
         const server = call.deviceId === undefined ? undefined : requireServers().get(call.deviceId);
+
+        if (server === undefined) {
+            // The backend can be reached now. Not awaited on purpose: it never rejects, and the call has its own time.
+            void requireSweep().tellWaiting();
+        }
 
         switch (command.kind) {
             case "authStart":
@@ -1731,6 +1775,9 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             }
             case "restore": {
                 return restoreCall(command, call, server !== undefined);
+            }
+            case "retire": {
+                return retireCall(command, call, server !== undefined);
             }
             case "send": {
                 return sendCommand(command, call, server);

@@ -231,6 +231,18 @@ const tellMade = (note: string | undefined, { onNewCheckout, onStartNote }: Work
     }
 };
 
+/** What the core is told of a checkout this start made, as `WorktreeRegistration` in `acp_worktree.rs` reads it. */
+const registrationOf = ({ branch, container }: Extract<CreateResult, { status: "created" }>, { folderId, threadId, worktree }: WorktreeStartRequest): string =>
+    JSON.stringify({
+        branch,
+        containerDev: container.dev,
+        containerIno: container.ino,
+        folderId,
+        id: worktree.id,
+        ...(worktree.run !== undefined && { runId: worktree.run }),
+        threadId,
+    });
+
 /**
  * Finds or makes the worktree a start asked for, registers it with the core, and returns the folder the agent runs in (the core's own path for
  * it, `acpSessionRoot`, never one built here). A worktree this thread already has is reused when its folder is there, and made again from its
@@ -289,9 +301,7 @@ export const resolveStartFolder = async (request: WorktreeStartRequest, core: Wo
     }
 
     try {
-        core.acpWorktreeRegister(
-            JSON.stringify({ branch: created.branch, containerDev: created.container.dev, containerIno: created.container.ino, folderId, id: worktree.id, threadId }),
-        );
+        core.acpWorktreeRegister(registrationOf(created, request));
     } catch (error) {
         // Made but not registered, so no session may run there: the clean folder is taken away again (best effort; the branch stays).
         try {

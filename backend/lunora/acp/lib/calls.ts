@@ -35,6 +35,7 @@ import { onHandoffEnded } from "./handoff-end";
 import { onMoveEnded, settleFailedMove } from "./move-end";
 import { markReattachFailed } from "./reattach";
 import { onRestoreEnded } from "./restore-end";
+import { onRetireEnded } from "./retire";
 import { endSessionRow } from "./sessions";
 import { CONTEXT_OFF_NOTICE, CONTEXT_SCOPE_NOTICE } from "./start";
 import { modelProblemOf } from "./start-model";
@@ -233,6 +234,12 @@ export const onAcpCallEnded = async (ctx: MutationCtx, call: Call, end: AcpCallE
         const ended = call.toolName === "acp_move" ? onMoveEnded : onHandoffEnded;
 
         await ended(ctx, call, input, { ...end, ...(end.error !== undefined && { error: end.error.replace(REFUSAL_PREFIX, "") }) }, now);
+
+        return;
+    }
+
+    if (call.toolName === "acp_retire") {
+        await onRetireEnded(ctx, call, { ...end, ...(end.error !== undefined && { error: end.error.replace(REFUSAL_PREFIX, "") }) });
 
         return;
     }

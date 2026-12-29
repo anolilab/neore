@@ -3409,6 +3409,10 @@ msgstr "Członek loguje się za pomocą aplikacji uwierzytelniającej, klucza do
 msgid "A menu or a list of choices is open"
 msgstr "Otwarte jest menu lub lista opcji"
 
+#: src/features/chat/fan-out/use-retire-words.ts
+msgid "A merge, a rebase or something similar is in progress there."
+msgstr "Trwa tam scalanie, rebase lub coś podobnego."
+
 #: src/features/marketing/use-cases/visuals/messaging-visual.tsx
 msgid "A message arrives from a chat app, a dot travels down to the agent, and the reply appears in the same chat."
 msgstr "Wiadomość przychodzi z aplikacji czatu, kropka przesuwa się w dół do agenta, a odpowiedź pojawia się w tym samym czacie."
@@ -3517,6 +3521,10 @@ msgstr "Ścieżka leży poza udostępnionym folderem, więc przywracanie został
 #: src/features/workflow/components/nodes/text-node.tsx
 msgid "A placeholder or @mention outside quotes is read as null here, so this error may come from it until a run fills it in"
 msgstr "Symbol zastępczy lub @wzmianka poza cudzysłowami jest tu odczytywana jako null, więc ten błąd może z niej wynikać, dopóki uruchomienie jej nie wypełni"
+
+#: src/features/chat/fan-out/use-retire-words.ts
+msgid "A program still runs in it, such as a terminal or a development server."
+msgstr "Nadal działa w nim program, na przykład terminal lub serwer deweloperski."
 
 #: src/features/settings/components/personalization/learned-procedures-settings.tsx
 msgid "A project"
@@ -5879,6 +5887,10 @@ msgstr "Inny czat w tym folderze pracuje. Spróbuj ponownie, gdy skończy."
 msgid "Another chat in this folder was working."
 msgstr "Inny czat w tym folderze pracował."
 
+#: src/features/chat/fan-out/keep-one.tsx
+msgid "Another chat of this message is being kept right now. Wait until that is done."
+msgstr "Właśnie zachowywany jest inny czat tej wiadomości. Poczekaj, aż to się skończy."
+
 #: src/features/settings/lib/settings-keywords.ts
 msgid "another model"
 msgstr "inny model"
@@ -7582,6 +7594,10 @@ msgstr "Zachowanie"
 #: src/features/develop/components/thread-pull-request-catch-up.tsx
 msgid "Behind {base}"
 msgstr "Za {base}"
+
+#: src/features/chat/fan-out/use-retire-words.ts
+msgid "Being removed"
+msgstr "Usuwanie"
 
 #: src/features/chat/core/utils/language-utilities.ts
 msgid "Belarus"
@@ -16721,6 +16737,7 @@ msgid "End-frame and reference-image conditioning support"
 msgstr "Obsługa warunkowania klatką końcową i obrazem referencyjnym"
 
 #: src/features/chat/fan-out/run-group.tsx
+#: src/features/chat/fan-out/use-retire-words.ts
 msgid "Ended"
 msgstr "Zakończono"
 
@@ -19920,6 +19937,14 @@ msgstr "Folder"
 #: src/features/projects/components/add-project-dialog.tsx
 msgid "Folder path"
 msgstr "Ścieżka folderu"
+
+#: src/features/chat/fan-out/use-retire-words.ts
+msgid "Folder removed"
+msgstr "Folder usunięty"
+
+#: src/features/chat/fan-out/use-retire-words.ts
+msgid "Folder stays"
+msgstr "Folder zostaje"
 
 #: src/features/projects/components/add-project-dialog.tsx
 msgid "Folders"
@@ -23656,6 +23681,30 @@ msgstr "Przed scaleniem trzeba ją zrebase’ować na gałąź bazową."
 msgid "It holds {carried}, saved when the chat went to another computer. Everyone who can read the repository can read it. It stays until you delete it."
 msgstr "Zawiera {carried}, zapisane, gdy czat przeszedł na inny komputer. Każdy, kto może czytać repozytorium, może ją czytać. Zostaje, dopóki jej nie usuniesz."
 
+#: src/features/chat/fan-out/use-retire-words.ts
+msgid "It holds a file that is hidden from git (skip-worktree or assume-unchanged), so it was not committed."
+msgstr "Zawiera plik ukryty przed git (skip-worktree lub assume-unchanged), więc nie został zatwierdzony."
+
+#: src/features/chat/fan-out/use-retire-words.ts
+msgid "It holds a git repository of its own."
+msgstr "Zawiera własne repozytorium git."
+
+#: src/features/chat/fan-out/use-retire-words.ts
+msgid "It holds commits that are on no branch."
+msgstr "Zawiera commity, które nie są w żadnej gałęzi."
+
+#: src/features/chat/fan-out/use-retire-words.ts
+msgid "It holds files that git ignores, such as a .env. They are never committed."
+msgstr "Zawiera pliki ignorowane przez git, na przykład .env. Nigdy nie są zatwierdzane."
+
+#: src/features/chat/fan-out/use-retire-words.ts
+msgid "It holds something that is not committed."
+msgstr "Zawiera coś, co nie jest zatwierdzone."
+
+#: src/features/chat/fan-out/use-retire-words.ts
+msgid "It holds the commit {id}, which is on no branch. Put a branch on it there to keep it (git branch saved-{id} {id})."
+msgstr "Zawiera commit {id}, który nie jest w żadnej gałęzi. Nadaj mu tam gałąź, aby go zachować (git branch saved-{id} {id})."
+
 #. placeholder {0}: formatFileSize(view.size)
 #: src/features/chat/files/host-file-panel.tsx
 msgid "It is {0} and is not text, an image or a PDF, so the files view cannot show it."
@@ -23670,6 +23719,10 @@ msgstr "Ma {0}, czyli więcej, niż otwiera widok plików."
 msgid "It is a link, a device or a file the computer could not read."
 msgstr "To dowiązanie, urządzenie lub plik, którego komputer nie mógł odczytać."
 
+#: src/features/chat/fan-out/keep-one.tsx
+msgid "It is being ended already."
+msgstr "Jest już kończony."
+
 #: src/features/chat/thread/flagged-prompt-note.tsx
 msgid "It is in the added prompt “{label}”."
 msgstr "Znajduje się w dodanym prompcie „{label}”."
@@ -23681,6 +23734,10 @@ msgstr "Jest większa niż 48 KB."
 #: src/features/chat/files/use-files-words.ts
 msgid "It is more than the files view opens."
 msgstr "Jest większy, niż otwiera widok plików."
+
+#: src/features/chat/fan-out/use-retire-words.ts
+msgid "It is not on the branch that was made for it."
+msgstr "Nie jest w gałęzi, którą dla niego utworzono."
 
 #: src/features/develop/components/review-panel.tsx
 msgid "It is on {hostLabel} now."
@@ -23701,6 +23758,22 @@ msgstr "Jest zapisywany w postaci zaszyfrowanej w Twoich ustawieniach i używany
 #: src/features/shared-items/components/shared-items-settings.tsx
 msgid "It is still shared: ending it did not work. Try again in a moment."
 msgstr "Nadal jest udostępnione: nie udało się tego zakończyć. Spróbuj ponownie za chwilę."
+
+#: src/features/chat/fan-out/keep-one.tsx
+msgid "It is stopped and archived. It has no folder of its own."
+msgstr "Zostanie zatrzymany i zarchiwizowany. Nie ma własnego folderu."
+
+#: src/features/chat/fan-out/keep-one.tsx
+msgid "It is stopped and archived. Its folder stays: remove it in the Neore window on that computer."
+msgstr "Zostanie zatrzymany i zarchiwizowany. Jego folder zostaje: usuń go w oknie Neore na tym komputerze."
+
+#: src/features/chat/fan-out/keep-one.tsx
+msgid "It is stopped. What is not committed is committed to its branch {branch}, its folder is removed, and the chat is archived."
+msgstr "Zostanie zatrzymany. To, co niezatwierdzone, zostanie zatwierdzone w jego gałęzi {branch}, folder usunięty, a czat zarchiwizowany."
+
+#: src/features/chat/fan-out/keep-one.tsx
+msgid "It is stopped. What is not committed is committed to its own branch, its folder is removed, and the chat is archived."
+msgstr "Zostanie zatrzymany. To, co niezatwierdzone, zostanie zatwierdzone w jego własnej gałęzi, folder usunięty, a czat zarchiwizowany."
 
 #: src/features/pages/components/page-view.tsx
 msgid "It may have been deleted, or you no longer have access."
@@ -23821,6 +23894,10 @@ msgstr "iteracja"
 msgid "Iterative video creation where live previews help refine results before committing to final generation"
 msgstr "Iteracyjne tworzenie wideo, w którym podglądy na żywo pomagają dopracować wyniki przed ostatecznym generowaniem"
 
+#: src/features/chat/fan-out/use-retire-words.ts
+msgid "Its agent, or a commit, was still running. Try again in a moment."
+msgstr "Agent lub commit jeszcze działał. Spróbuj ponownie za chwilę."
+
 #: src/features/notifications/lib/notification-labels.ts
 msgid "Its base branch moved."
 msgstr "Jej gałąź bazowa się zmieniła."
@@ -23833,9 +23910,17 @@ msgstr "Gałąź nadal istnieje. Następna wiadomość utworzy folder ponownie z
 msgid "Its checks passed on its latest commit."
 msgstr "Kontrole przeszły na jej najnowszym commicie."
 
+#: src/features/chat/fan-out/use-retire-words.ts
+msgid "Its computer is busy with this chat. Try again in a moment."
+msgstr "Komputer jest zajęty tym czatem. Spróbuj ponownie za chwilę."
+
 #: src/features/workflow/utils/validate-workflow.ts
 msgid "Its fields cannot be used: {problem}"
 msgstr "Nie można użyć jego pól: {problem}"
+
+#: src/features/chat/fan-out/use-retire-words.ts
+msgid "Its folder was not removed."
+msgstr "Jego folder nie został usunięty."
 
 #: src/features/settings/components/personalization/learned-procedures-settings.tsx
 msgid "Its owner edited this procedure, so it can't be edited or deleted while you act as them."
@@ -23860,6 +23945,14 @@ msgstr "Harmonogram został wstrzymany lub ponownie włączony. Przed zapisaniem
 #: src/features/skills/components/computer-skills-dialog.tsx
 msgid "Its scripts and other files stay on the computer: only SKILL.md is taken."
 msgstr "Jej skrypty i inne pliki zostają na komputerze: pobierany jest tylko SKILL.md."
+
+#: src/features/chat/fan-out/use-retire-words.ts
+msgid "Its work could not be committed."
+msgstr "Nie udało się zatwierdzić pracy."
+
+#: src/features/chat/fan-out/use-retire-words.ts
+msgid "Its work is committed on the branch {branch} ({id})."
+msgstr "Praca jest zatwierdzona w gałęzi {branch} ({id})."
 
 #: src/features/chat/core/utils/language-utilities.ts
 msgid "Japan"
@@ -24052,6 +24145,10 @@ msgstr "Zachowaj"
 msgid "Keep my text"
 msgstr "Zachowaj mój tekst"
 
+#: src/features/chat/fan-out/keep-one.tsx
+msgid "Keep only {name}?"
+msgstr "Zachować tylko {name}?"
+
 #: src/features/workflow/components/nodes/video-trim-dialog.tsx
 msgid "Keep part of the video. The kept part is re-encoded as MP4 in this browser, which can take a moment."
 msgstr "Zachowaj część filmu. Zachowana część jest ponownie kodowana do MP4 w tej przeglądarce, co może chwilę potrwać."
@@ -24080,6 +24177,10 @@ msgstr "Zachowaj pełną historię"
 #: src/features/chat/sidebar/keep-after-merge.tsx
 msgid "Keep this chat open after the merge"
 msgstr "Pozostaw ten czat otwarty po scaleniu"
+
+#: src/features/chat/fan-out/keep-one.tsx
+msgid "Keep this one"
+msgstr "Zachowaj ten"
 
 #: src/features/chat/core/utils/language-utilities.ts
 msgid "Kenya"
@@ -26041,6 +26142,10 @@ msgstr "Przejrzyj, a potem zaimportuj"
 #: src/features/settings/components/chat/mcp-import-dialog.tsx
 msgid "Look on this computer"
 msgstr "Szukaj na tym komputerze"
+
+#: src/features/chat/fan-out/keep-one.tsx
+msgid "Looking at the other chats…"
+msgstr "Sprawdzanie pozostałych czatów…"
 
 #: src/features/projects/components/repo-rule-file-import.tsx
 msgid "Looking for instruction files..."
@@ -30398,6 +30503,10 @@ msgstr "Nie dostarczono do prowadzącego"
 msgid "Not every archived chat has been searched yet."
 msgstr "Nie przeszukano jeszcze wszystkich zarchiwizowanych czatów."
 
+#: src/features/chat/fan-out/keep-one.tsx
+msgid "Not every chat could be ended. Press Keep this one again to see why."
+msgstr "Nie wszystkie czaty udało się zakończyć. Naciśnij ponownie „Zachowaj ten”, aby zobaczyć dlaczego."
+
 #: src/features/chat/shared/shared-thread-list.tsx
 msgid "Not every shared chat is listed."
 msgstr "Nie wszystkie udostępnione czaty są wyświetlane."
@@ -30564,6 +30673,10 @@ msgstr "Nic"
 #: src/features/chat/thread/composer-tiptap/file-mention-popup.tsx
 msgid "Nothing found"
 msgstr "Nic nie znaleziono"
+
+#: src/features/chat/fan-out/keep-one.tsx
+msgid "Nothing happens to it now."
+msgstr "Na razie nic się z nim nie stanie."
 
 #: src/features/chat/shared/shared-thread-list.tsx
 msgid "Nothing has been shared with you yet."
@@ -36345,6 +36458,10 @@ msgstr "Usuń ikonę"
 msgid "Remove it"
 msgstr "Usuń"
 
+#: src/features/chat/fan-out/use-retire-words.ts
+msgid "Remove it in the Neore window on that computer."
+msgstr "Usuń go w oknie Neore na tym komputerze."
+
 #: src/features/settings/components/chat/custom-providers-settings.tsx
 msgid "Remove key"
 msgstr "Usuń klucz"
@@ -36509,6 +36626,10 @@ msgstr "Usunięto zgłoszenie {removedIssue}."
 #: src/features/skills/components/skill-builder-diff.tsx
 msgid "Removed:"
 msgstr "Usunięto:"
+
+#: src/features/chat/fan-out/use-retire-words.ts
+msgid "Removing it stopped halfway. Everything that was committed is on its branch."
+msgstr "Usuwanie zatrzymało się w połowie. Wszystko, co zatwierdzono, jest w gałęzi."
 
 #: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
 msgid "Removing the host…"
@@ -41381,6 +41502,10 @@ msgstr "Ktoś chce coś dodać do Twojej odpowiedzi"
 msgid "Someone who can edit this skill decides whether your change is applied."
 msgstr "Osoba, która może edytować tę umiejętność, zdecyduje, czy Twoja zmiana zostanie zastosowana."
 
+#: src/features/chat/fan-out/use-retire-words.ts
+msgid "Something changed after you were asked, so it was left."
+msgstr "Po zadaniu pytania coś się zmieniło, więc został zostawiony."
+
 #: src/components/error-boundaries/global-error-boundary-provider.tsx
 #: src/components/error-boundary.tsx
 #: src/components/settings/settings-tab-error.tsx
@@ -44126,6 +44251,14 @@ msgstr "Ten komputer nie może uruchomić tego czatu we własnym worktree. Zaktu
 msgid "That computer could not fetch this chat's work from the remote. Check that git can reach the remote there, then try again."
 msgstr "Ten komputer nie mógł pobrać pracy tego czatu ze zdalnego repozytorium. Sprawdź, czy git ma tam do niego dostęp, i spróbuj ponownie."
 
+#: src/features/chat/fan-out/use-retire-words.ts
+msgid "That computer does not allow it from here any more."
+msgstr "Ten komputer już na to stąd nie pozwala."
+
+#: src/features/chat/fan-out/use-retire-words.ts
+msgid "That computer does not know the folder as one it made for this message."
+msgstr "Ten komputer nie rozpoznaje folderu jako utworzonego dla tej wiadomości."
+
 #: src/features/chat/handoff/handoff-copy.ts
 msgid "That computer has no note of pushing this branch, so it cannot tell if it is this chat's. Look on the remote, and delete it there yourself if you do not need it."
 msgstr "Ten komputer nie ma zapisu o wypchnięciu tej gałęzi, więc nie wie, czy należy ona do tego czatu. Sprawdź w zdalnym repozytorium i usuń ją tam samodzielnie, jeśli jej nie potrzebujesz."
@@ -44153,6 +44286,10 @@ msgstr "Tego komputera można używać tylko w niektórych projektach i żaden z
 #: src/features/chat/header/direct-commit.tsx
 msgid "That computer may only be used in some projects, and this chat is not in one of them. Change this in the computer's settings."
 msgstr "Ten komputer może być używany tylko w niektórych projektach, a ten czat nie należy do żadnego z nich. Zmień to w ustawieniach komputera."
+
+#: src/features/chat/fan-out/keep-one.tsx
+msgid "That did not go through. Look at the other chats, then try again."
+msgstr "Nie udało się. Sprawdź pozostałe czaty, a potem spróbuj ponownie."
 
 #: src/features/auth/components/device-approval.tsx
 msgid "That did not go through. Try again."
@@ -45034,6 +45171,10 @@ msgstr "Commit został anulowany."
 msgid "The commit was made here, but the push was refused or failed, and nothing was forced."
 msgstr "Commit został utworzony tutaj, ale push został odrzucony lub się nie powiódł, a nic nie wymuszono."
 
+#: src/features/chat/fan-out/use-retire-words.ts
+msgid "The commit was refused: a hook of the repository or signing may have stopped it."
+msgstr "Commit został odrzucony: mógł go zatrzymać hook repozytorium lub podpisywanie."
+
 #: src/features/evals/components/model-comparison.tsx
 msgid "The comparison could not be loaded."
 msgstr "Nie udało się wczytać porównania."
@@ -45041,6 +45182,10 @@ msgstr "Nie udało się wczytać porównania."
 #: src/features/chat/thread/composer-input.tsx
 msgid "The composer was locked before the paste was ready, so it was not inserted."
 msgstr "Pole wiadomości zostało zablokowane, zanim wklejenie było gotowe, więc nie zostało wstawione."
+
+#: src/features/chat/fan-out/use-retire-words.ts
+msgid "The computer could not be reached."
+msgstr "Nie udało się połączyć z komputerem."
 
 #: src/features/chat/header/commit-reasons.ts
 msgid "The computer could not commit and push."
@@ -45058,6 +45203,10 @@ msgstr "Komputer nie odpowiedział."
 #: src/features/chat/header/direct-commit.tsx
 msgid "The computer did not answer. Check the repository there before trying again."
 msgstr "Komputer nie odpowiedział. Sprawdź tam repozytorium, zanim spróbujesz ponownie."
+
+#: src/features/chat/fan-out/use-retire-words.ts
+msgid "The computer did not say how it ended."
+msgstr "Komputer nie podał, jak to się skończyło."
 
 #: src/features/chat/files/use-files-words.ts
 msgid "The computer did not show the files"
@@ -45400,6 +45549,10 @@ msgstr "Folder ma już tyle worktree, ile Neore przechowuje."
 msgid "The folder changed since the list was made. Check again."
 msgstr "Folder zmienił się od czasu utworzenia listy. Sprawdź ponownie."
 
+#: src/features/chat/fan-out/use-retire-words.ts
+msgid "The folder could not be checked or removed."
+msgstr "Nie udało się sprawdzić lub usunąć folderu."
+
 #: src/features/chat/host/worktree-reasons.ts
 msgid "The folder for worktrees could not be made."
 msgstr "Nie udało się utworzyć folderu na worktree."
@@ -45427,6 +45580,10 @@ msgstr "Folder nie jest repozytorium git z commitem, więc jego plików nie moż
 #: src/features/chat/move/move-copy.ts
 msgid "The folder is not a git repository with a commit."
 msgstr "Folder nie jest repozytorium git z commitem."
+
+#: src/features/chat/fan-out/use-retire-words.ts
+msgid "The folder is not where it was made. It may have been moved."
+msgstr "Folderu nie ma tam, gdzie go utworzono. Mógł zostać przeniesiony."
 
 #: src/features/chat/host/worktree-reasons.ts
 msgid "The folder next to the repository is not writable."
@@ -45917,6 +46074,10 @@ msgstr "Ta nazwa jest zarezerwowana"
 msgid "The Neore app on that computer is out of date. Update it, then try again."
 msgstr "Aplikacja Neore na tym komputerze jest nieaktualna. Zaktualizuj ją i spróbuj ponownie."
 
+#: src/features/chat/fan-out/use-retire-words.ts
+msgid "The Neore app on that computer is too old for this."
+msgstr "Aplikacja Neore na tym komputerze jest na to zbyt stara."
+
 #. placeholder {0}: data.user.email
 #: src/routes/auth/extension.tsx
 msgid "The Neore app on this device will be signed in as {0}. Only continue if you started signing in from the app just now."
@@ -45978,9 +46139,17 @@ msgstr "Użycie organizacji wchodzi w skład Team"
 msgid "The other chats are in your chat list."
 msgstr "Pozostałe czaty są na liście czatów."
 
+#: src/features/chat/fan-out/keep-one.tsx
+msgid "The other chats could not be read. Try again in a moment."
+msgstr "Nie udało się odczytać pozostałych czatów. Spróbuj ponownie za chwilę."
+
 #: src/features/chat/handoff/handoff-copy.ts
 msgid "The other computer is offline. Open Neore on it and try again."
 msgstr "Drugi komputer jest offline. Otwórz na nim Neore i spróbuj ponownie."
+
+#: src/features/chat/fan-out/keep-one.tsx
+msgid "The others are being ended. Each chat says how it went."
+msgstr "Pozostałe są kończone. W każdym czacie widać, jak poszło."
 
 #: src/features/chat/core/context/chat-context.tsx
 #: src/features/chat/core/hooks/use-comparison-refusal-message.ts
@@ -46282,6 +46451,10 @@ msgstr "Odczytanie listy plików repozytorium trwało zbyt długo. Spróbuj pono
 #: src/features/chat/header/commit-reasons.ts
 msgid "The repository's origin is not an https address this app will push to."
 msgstr "Origin repozytorium nie jest adresem https, do którego ta aplikacja wypycha zmiany."
+
+#: src/features/chat/fan-out/keep-one.tsx
+msgid "The repository's own commit hooks run. Nothing is pushed and no branch is deleted. A folder that holds files git ignores, such as a .env, stays."
+msgstr "Uruchamiane są hooki commitów repozytorium. Nic nie jest wypychane i żadna gałąź nie jest usuwana. Folder z plikami ignorowanymi przez git, na przykład .env, zostaje."
 
 #: src/features/chat/handoff/handoff-copy.ts
 msgid "The repository's remote is not one Neore pushes to. It pushes to GitHub, GitLab, Bitbucket and Codeberg over https or ssh, and to Azure DevOps over https."
@@ -46809,6 +46982,10 @@ msgstr "Nie ma nic więcej do pokazania: to nie jest plik z tekstem."
 msgid "There is no OpenID configuration at this issuer address."
 msgstr "Pod tym adresem wystawcy nie ma konfiguracji OpenID."
 
+#: src/features/chat/fan-out/keep-one.tsx
+msgid "There is no other chat left to end."
+msgstr "Nie ma już innego czatu do zakończenia."
+
 #: src/components/not-found.tsx
 msgid "There is no page here"
 msgstr "Tu nie ma żadnej strony"
@@ -47277,6 +47454,10 @@ msgstr "Nie udało się przenieść tego czatu; zostaje w folderze projektu. Utw
 msgid "This chat did more work than is counted here."
 msgstr "Ten czat wykonał więcej pracy, niż tu policzono."
 
+#: src/features/chat/fan-out/keep-one.tsx
+msgid "This chat goes on as it is. The other agents of this message are ended:"
+msgstr "Ten czat działa dalej bez zmian. Pozostali agenci tej wiadomości zostaną zakończeni:"
+
 #: src/features/chat/handoff/handoff-dialog.tsx
 msgid "This chat goes on with an agent on another computer of yours, in a git worktree of its own with the work you have in progress."
 msgstr "Ten czat będzie kontynuowany z agentem na innym Twoim komputerze, we własnym worktree git z rozpoczętą przez Ciebie pracą."
@@ -47313,6 +47494,10 @@ msgstr "Ten czat przechodzi na Twój drugi komputer. Za chwilę będzie można w
 #: src/features/chat/lock/locked-chat-gate.tsx
 msgid "This chat is locked"
 msgstr "Ten czat jest zablokowany"
+
+#: src/features/chat/fan-out/use-retire-words.ts
+msgid "This chat is locked."
+msgstr "Ten czat jest zablokowany."
 
 #: src/features/chat/sidebar/thread-sidebar.tsx
 msgid "This chat is locked. Unlock it to see its details."
@@ -48854,6 +49039,10 @@ msgstr "Do przejrzenia"
 #: src/features/devices/components/agent-sign-in.tsx
 msgid "To sign in to the coding agents on {0} from here, turn on \"Let my other devices sign in coding agents on this computer\" in the Neore app on that computer."
 msgstr "Aby zalogować stąd agentów programistycznych na {0}, włącz w aplikacji Neore na tym komputerze opcję „Pozwól moim innym urządzeniom logować agentów programistycznych na tym komputerze”."
+
+#: src/features/chat/fan-out/use-retire-words.ts
+msgid "To try again, press Keep this one in the chat you keep."
+msgstr "Aby spróbować ponownie, naciśnij „Zachowaj ten” w czacie, który zachowujesz."
 
 #: src/features/marketing/landing-chat/memory-answer.tsx
 msgid "today"
@@ -52400,6 +52589,10 @@ msgstr "Co mieści się w jednym dniu"
 msgid "What happened?"
 msgstr "Co się stało?"
 
+#: src/features/chat/fan-out/keep-one.tsx
+msgid "What happens to the others has changed. Read it again."
+msgstr "Zmieniło się to, co stanie się z pozostałymi. Przeczytaj to ponownie."
+
 #: src/features/marketing/search-pages/pricing-questions.ts
 msgid "What happens when a day is used up?"
 msgstr "Co się dzieje, gdy dzienny limit się skończy?"
@@ -53176,6 +53369,10 @@ msgstr "Worktree są wyłączone dla tego folderu."
 msgid "Worktrees are off for this folder. Turn on Worktrees for it under Folder features, in the Neore desktop app on that computer."
 msgstr "Worktree są wyłączone dla tego folderu. Włącz Worktree dla niego w sekcji Funkcje folderu, w aplikacji desktopowej Neore na tym komputerze."
 
+#: src/features/chat/fan-out/use-retire-words.ts
+msgid "Worktrees are switched off for that folder."
+msgstr "Worktree są wyłączone dla tego folderu."
+
 #: src/features/marketing/data/models-data.ts
 msgid "world knowledge"
 msgstr "wiedza o świecie"
@@ -53801,6 +53998,18 @@ msgstr "Wykorzystano dzisiejsze wiadomości. Spróbuj ponownie później."
 #: src/features/chat/translation/message-translation.tsx
 msgid "You have used today's translations. Try again later."
 msgstr "Wykorzystano dzisiejszy limit tłumaczeń. Spróbuj ponownie później."
+
+#: src/features/chat/fan-out/use-retire-words.ts
+msgid "You kept another chat of this message, so this one was stopped."
+msgstr "Zachowano inny czat tej wiadomości, więc ten został zatrzymany."
+
+#: src/features/chat/fan-out/use-retire-words.ts
+msgid "You kept another chat of this message, so this one's folder was removed."
+msgstr "Zachowano inny czat tej wiadomości, więc folder tego czatu został usunięty."
+
+#: src/features/chat/fan-out/use-retire-words.ts
+msgid "You kept another chat of this message. This one is stopped; its work is being committed and its folder removed."
+msgstr "Zachowano inny czat tej wiadomości. Ten jest zatrzymany; jego praca jest zatwierdzana, a folder usuwany."
 
 #: src/features/organization-security/components/access-refused-screen.tsx
 msgid "You lose access to what {organizationName} shares with you. An owner has to invite you again to come back."

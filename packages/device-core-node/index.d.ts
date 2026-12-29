@@ -279,10 +279,15 @@ export declare class DeviceCore {
    */
   acpSessionRoot(agentKey: string, folderId: string, worktreeId?: string | undefined | null): string
   /**
-   * Marks a worktree whose folder git is about to delete, or takes the mark back (`false` when none was registered under
-   * that folder and id). A marked one runs no session and takes none of the folder's places.
+   * Why the worktree may not be retired now, as one fixed word, or `null` when it may (`acp_retire.rs`): judged against the registry, the approvals and
+   * the folder's switch as they are at this call. Asked inside the worktree's lock before each step of a retire.
    */
-  acpWorktreeRemoving(folderId: string, id: string, isRemoving: boolean): boolean
+  acpRetireRefusal(folderId: string, worktreeId: string, threadId: string, runId: string, keptThreadId: string): string | null
+  /**
+   * Marks a worktree whose folder git is about to delete, or takes the mark back (`false` when none was registered under
+   * that folder and id). A marked one runs no session and takes none of the folder's places. `branch` and `commit`, both or neither: where its work is.
+   */
+  acpWorktreeRemoving(folderId: string, id: string, isRemoving: boolean, branch?: string | undefined | null, commit?: string | undefined | null): boolean
   /** Forgets a worktree once its folder is gone (`false` when none was registered under that folder and id). */
   acpWorktreeUnregister(folderId: string, id: string): boolean
   /** A fresh folder for one registry download (its path). Only a file inside it can be installed. */

@@ -14,7 +14,7 @@ export type RunClient = Pick<LunoraClient, "mutation" | "query" | "subscribe">;
 export type RunChat = ReturnOf<typeof api.acp.fan_out.getRun>[number];
 
 /** The agent of one chat, with its model when the chat was started on one: two of one agent are told apart. */
-export const runChatName = ({ agentLabel, modelName }: RunChat): string => {
+export const runChatName = ({ agentLabel, modelName }: Pick<RunChat, "agentLabel" | "modelName">): string => {
     if (modelName === undefined) {
         return agentLabel;
     }

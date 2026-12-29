@@ -78,7 +78,28 @@ pub struct AcpWorktree {
     /// Git is deleting the folder, or stopped halfway: no session runs there, and it takes none of the folder's places.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub removing: bool,
+    /// The run of the chat it was made for, when that chat is one of several one message was sent to (`acp_retire.rs`). Unset for any other, and for one
+    /// made before this computer kept it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub run_id: Option<String>,
     pub thread_id: String,
+    /// Where its work is, written with [`Self::removing`] right before git deletes and gone with that mark: once the folder is gone, nothing else says it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub work: Option<WorktreeWork>,
+}
+
+/// The branch the work of a worktree is on, and that branch's commit.
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct WorktreeWork {
+    pub branch: String,
+    pub commit: String,
+}
+
+impl WorktreeWork {
+    pub(crate) fn is_valid(&self) -> bool {
+        valid_branch(&self.branch) && valid_commit(&self.commit)
+    }
 }
 
 /// A folder with worktrees that an update of `agent_key` took the approval of ([`drop_updated_approvals`]).
@@ -107,6 +128,8 @@ pub struct WorktreeRegistration {
     pub container_ino: String,
     pub folder_id: String,
     pub id: String,
+    #[serde(default)]
+    pub run_id: Option<String>,
     pub thread_id: String,
 }
 
@@ -153,6 +176,9 @@ pub struct StartWorktree {
     /// opens in the folder. Set for a chat that is one of several with the same task, so no two of them share a folder.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub only: bool,
+    /// The run the chat is one of, kept with the worktree: only one that has it can be retired when the person keeps another chat of that run.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub run: Option<String>,
     /// The branches the project's repositories start from, for a NEW worktree: the desktop takes the one whose repository is this folder's own
     /// remote, where the folder has that branch, and the folder's own commit otherwise. Never set together with another way to name a start.
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -332,6 +358,33 @@ pub(crate) fn consent_for_id(
     }
 }
 
+/// The worktree registered under this folder and id, whatever its folder's switch and approvals say: for what judges those itself.
+pub(crate) fn registered_as<'a>(
+    settings: &'a Settings,
+    folder_id: &str,
+    id: &str,
+) -> Option<&'a AcpWorktree> {
+    settings
+        .acp_worktrees
+        .iter()
+        .find(|known| known.folder_id == folder_id && known.id == id)
+}
+
+/// Whether the folder has a whole worktree that was made for this chat of this run.
+pub(crate) fn run_holds(
+    settings: &Settings,
+    folder_id: &str,
+    run_id: &str,
+    thread_id: &str,
+) -> bool {
+    settings.acp_worktrees.iter().any(|known| {
+        known.folder_id == folder_id
+            && known.run_id.as_deref() == Some(run_id)
+            && known.thread_id == thread_id
+            && !known.removing
+    })
+}
+
 /// The registered worktree at `canonical` (any agent), with the approval of its folder: what decides whether a terminal
 /// could start there without naming an agent.
 pub(crate) fn worktree_at(settings: &Settings, canonical: &str) -> Option<SessionRoot> {
@@ -346,6 +399,22 @@ pub(crate) fn worktree_at(settings: &Settings, canonical: &str) -> Option<Sessio
 /// Eight lower-case hex digits: the id becomes a folder name and a branch name, so nothing else is taken.
 pub fn valid_id(id: &str) -> bool {
     id.len() == 8 && id.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+}
+
+/// A commit's whole id, SHA-1 or SHA-256.
+pub(crate) fn valid_commit(commit: &str) -> bool {
+    matches!(commit.len(), 40 | 64)
+        && commit
+            .bytes()
+            .all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+}
+
+/// The id of a send to several agents, as the backend checks it: hex digits and dashes, 36 of them.
+pub(crate) fn valid_run(run: &str) -> bool {
+    run.len() == 36
+        && run
+            .bytes()
+            .all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f' | b'-'))
 }
 
 /// A branch name git takes, and a short one: `git check-ref-format` without git.
@@ -452,7 +521,7 @@ pub(crate) fn start_worktree(
     if request.keys().any(|key| {
         !matches!(
             key.as_str(),
-            "id" | "branch" | "baseBranch" | "handoff" | "only" | "startBranches"
+            "id" | "branch" | "baseBranch" | "handoff" | "only" | "run" | "startBranches"
         )
     }) {
         return Err(START_INVALID.into());
@@ -495,6 +564,12 @@ pub(crate) fn start_worktree(
         Some(_) => return Err(START_INVALID.into()),
     };
 
+    let run = match request.get("run") {
+        None => None,
+        Some(Value::String(run)) if valid_run(run) => Some(run.clone()),
+        Some(_) => return Err(START_INVALID.into()),
+    };
+
     if !worktrees_on(settings, folder_id) {
         return Err(START_OFF.into());
     }
@@ -517,6 +592,7 @@ pub(crate) fn start_worktree(
         handoff,
         id: id.to_owned(),
         only,
+        run,
         start_branches,
     }))
 }
@@ -915,6 +991,7 @@ impl DeviceState {
             || !valid_thread_id(&request.thread_id)
             || !valid_number(&request.container_dev)
             || !valid_number(&request.container_ino)
+            || !request.run_id.as_deref().is_none_or(valid_run)
         {
             return Err(REFUSED.into());
         }
@@ -943,7 +1020,9 @@ impl DeviceState {
             id: request.id,
             path: path.to_string_lossy().into_owned(),
             removing: false,
+            run_id: request.run_id,
             thread_id: request.thread_id,
+            work: None,
         };
 
         // Judged again under the lock: the switch or the approval can have gone while the disk was read.
@@ -964,7 +1043,13 @@ impl DeviceState {
                 .iter_mut()
                 .find(|known| known.folder_id == entry.folder_id && known.id == entry.id)
             {
-                Some(known) => *known = entry.clone(),
+                // The run a worktree was made for stays: a later start of the chat may come without it, and none can change it.
+                Some(known) => {
+                    *known = AcpWorktree {
+                        run_id: known.run_id.take().or_else(|| entry.run_id.clone()),
+                        ..entry.clone()
+                    }
+                }
                 None => settings.acp_worktrees.push(entry.clone()),
             }
 
@@ -975,20 +1060,31 @@ impl DeviceState {
     }
 
     /// Marks a worktree whose folder the desktop is about to have git delete, or takes the mark back. It is on disk before
-    /// this returns, so a computer that goes off meanwhile still knows. `false` when there is no such entry.
+    /// this returns, so a computer that goes off meanwhile still knows. `work` is where its work is, when the desktop has looked: it is kept with the
+    /// mark and goes with it. `false` when there is no such entry.
     pub fn acp_worktree_removing(
         &self,
         folder_id: &str,
         id: &str,
         removing: bool,
+        work: Option<WorktreeWork>,
     ) -> Result<bool, String> {
+        if !work.as_ref().is_none_or(WorktreeWork::is_valid) {
+            return Err(REFUSED.into());
+        }
+
         self.change_places(folder_id, |settings| {
             let known = settings
                 .acp_worktrees
                 .iter_mut()
                 .find(|known| known.folder_id == folder_id && known.id == id);
 
-            Ok(known.map(|known| known.removing = removing).is_some())
+            Ok(known
+                .map(|known| {
+                    known.removing = removing;
+                    known.work = work.filter(|_| removing);
+                })
+                .is_some())
         })
     }
 

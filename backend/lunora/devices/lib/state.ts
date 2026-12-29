@@ -22,6 +22,7 @@ import {
     MIN_START_BRANCH_PROTOCOL,
     MIN_START_MODEL_PROTOCOL,
     MIN_RESUMED_ALLOW_PROTOCOL,
+    MIN_RETIRE_PROTOCOL,
     MIN_STEER_EVENT_PROTOCOL,
     MIN_STEER_PROTOCOL,
     MIN_WORKTREE_COMMIT_PROTOCOL,
@@ -31,7 +32,7 @@ import {
 } from "./constants";
 
 /** The calls that answer when their work ends, long after the claim window: they keep their open-call slot until their deadline. */
-const LONG_RUNNING_ACP_TOOLS: ReadonlySet<string> = new Set(["acp_clone", "acp_commit", "acp_handoff", "acp_move", "acp_restore"]);
+const LONG_RUNNING_ACP_TOOLS: ReadonlySet<string> = new Set(["acp_clone", "acp_commit", "acp_handoff", "acp_move", "acp_restore", "acp_retire"]);
 
 export const isLongRunningAcpCall = (toolName: string): boolean => LONG_RUNNING_ACP_TOOLS.has(toolName);
 
@@ -143,6 +144,10 @@ export const isResumedAllowCapable = (device: Pick<DeviceKind, "hostProtocol">):
 /** Whether the computer starts an agent on a chosen model (a start's `model`), for its servers too. Unreported is NOT capable: an older build drops the key and starts on the default model. */
 export const isStartModelCapable = (device: Pick<DeviceKind, "hostProtocol">): boolean =>
     device.hostProtocol !== undefined && device.hostProtocol >= MIN_START_MODEL_PROTOCOL;
+
+/** Whether the computer answers `acp_retire` and keeps the run of a worktree it makes: the desktop app itself, with a protocol that knows both. Unreported is NOT capable. */
+export const isRetireCapable = (device: DeviceKind): boolean =>
+    isDesktopApp(device) && device.hostProtocol !== undefined && device.hostProtocol >= MIN_RETIRE_PROTOCOL;
 
 /** Whether the computer answers the sign-in calls: the desktop app itself, with a protocol that knows them. Unreported is NOT capable. */
 export const isAuthCapable = (device: DeviceKind): boolean =>

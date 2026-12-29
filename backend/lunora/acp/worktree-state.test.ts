@@ -552,6 +552,10 @@ describe("POST /hosts/worktree-state", () => {
         const chat = await worktreeChat(device, "aaaaaaaa");
 
         expect(await post(device, { outcomes: [{ id: "aaaaaaaa", state: "removed" }] })).toEqual({ json: { recorded: true }, status: 200 });
+
+        const place = { branch: "feature/mine", commit: "0123456789abcdef0123456789abcdef01234567" };
+
+        expect(await post(device, { outcomes: [{ id: "aaaaaaaa", state: "removed", ...place }] })).toEqual({ json: { recorded: true }, status: 200 });
         expect(await stateOf(chat.sessionId)).toBe("removed");
     });
 
@@ -580,6 +584,18 @@ describe("POST /hosts/worktree-state", () => {
         );
 
         expect(unsigned.status).toBe(401);
+    });
+
+    it.each([
+        ["a branch with no commit", { branch: "neore/x" }],
+        ["a path for a branch", { branch: "/Users/me/x", commit: "0123456789abcdef0123456789abcdef01234567" }],
+        ["words that are no text", { branch: 7, commit: null }],
+    ])("records a removal without its place when that is %s: the folder is gone all the same", async (_name, place) => {
+        const device = await pairedDevice();
+        const chat = await worktreeChat(device, "aaaaaaaa");
+
+        expect(await post(device, { outcomes: [{ id: "aaaaaaaa", state: "removed", ...place }] })).toEqual({ json: { recorded: true }, status: 200 });
+        expect(await stateOf(chat.sessionId)).toBe("removed");
     });
 
     it.each([

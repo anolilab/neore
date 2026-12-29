@@ -266,7 +266,8 @@ impl NonceSet {
 /// 17: a start's `resumed: true`, a resumed chat whose requests may be allowed from another device, the backend's `MIN_RESUMED_ALLOW_PROTOCOL`.
 /// 18: a start's `worktree.only` and an offer's `worktreesLeft`, the backend's `MIN_WORKTREE_ONLY_PROTOCOL`.
 /// 19: a start's `model`, taken before the first prompt or nothing is sent, the backend's `MIN_START_MODEL_PROTOCOL`.
-pub const BACKEND_PROTOCOL_VERSION: u32 = 19;
+/// 20: `acp_retire` and a start's `worktree.run`, the backend's `MIN_RETIRE_PROTOCOL`.
+pub const BACKEND_PROTOCOL_VERSION: u32 = 20;
 
 /// How far ahead of this computer's clock the backend's signing time must be before the clock is blamed.
 const CLOCK_SKEW_NOTICE_MS: u64 = 2 * 60 * 1000;
