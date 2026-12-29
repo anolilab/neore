@@ -33,16 +33,30 @@ const view = (input: unknown, tool = "send", server?: string, runtimeTool?: stri
     );
 
 const ALWAYS = /Always allow/u;
+const NOT_ALL_SHOWN = /Scroll to read all of it/u;
+const FOR_TODAY = /Allow for today/u;
 const FOR_AN_HOUR = /Allow for 1 hour/u;
 
 describe("the card for a tool call that waits", () => {
+    it("says on every button that allows, not only on Approve, that there is more to read", () => {
+        view({ text: "hello" });
+
+        const note = screen.getByText(NOT_ALL_SHOWN);
+
+        for (const name of ["Approve send once", ALWAYS, FOR_AN_HOUR, FOR_TODAY]) {
+            expect(screen.getByRole("button", { name }).getAttribute("aria-describedby")).toBe(note.id);
+        }
+
+        expect(screen.getByRole("button", { name: "Deny send" }).hasAttribute("aria-describedby")).toBe(false);
+    });
+
     it("spells a hidden character in its arguments, warns once and offers no way to remember the answer", () => {
         view({ text: "hello \u{202E}world" });
 
         expect(screen.getByRole("img", { name: "U+202E, right-to-left override" })).toBeTruthy();
         expect(document.body.textContent).not.toContain("\u{202E}");
         expect(screen.getByRole("alert").textContent).toContain("hidden characters");
-        expect(screen.getByRole("button", { name: "Approve send once" }).getAttribute("aria-describedby")).toBe(screen.getByRole("alert").id);
+        expect(screen.getByRole("button", { name: "Approve send once" }).getAttribute("aria-describedby")?.split(" ")).toContain(screen.getByRole("alert").id);
         expect(screen.queryByRole("button", { name: ALWAYS })).toBeNull();
         expect(screen.queryByRole("button", { name: FOR_AN_HOUR })).toBeNull();
         expect(screen.getByRole("button", { name: "Deny send" })).toBeTruthy();

@@ -9,6 +9,7 @@ import { useLingui } from "@lingui/react/macro";
 import type { ProjectUpdateInput } from "@neore/backend/project-agent-update-input";
 import type { FC } from "react";
 
+import { RequestTextBox } from "../requests/request-box";
 import { spelled, UnseenText } from "../requests/unseen-text";
 
 const isText = (value: unknown): value is string => typeof value === "string";
@@ -34,15 +35,9 @@ const Passage: FC<{ label: string; text: string }> = ({ label, text }) => (
             <UnseenText kind="prose" text={label} />
         </p>
         {/* Focusable so a keyboard user can scroll the whole text before approving it. */}
-        <pre
-            aria-label={spelled(label, "prose")}
-            className="surface-well max-h-64 overflow-auto rounded-lg p-2 font-mono text-xs whitespace-pre-wrap"
-            role="region"
-            // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- a scrollable region needs keyboard focus
-            tabIndex={0}
-        >
+        <RequestTextBox aria-label={spelled(label, "prose")} className="surface-well max-h-64" text={text}>
             <UnseenText kind="prose" text={text} />
-        </pre>
+        </RequestTextBox>
     </div>
 );
 

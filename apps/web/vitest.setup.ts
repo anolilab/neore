@@ -10,6 +10,7 @@ vi.mock("@lingui/core/macro", () => {
 
             return { id: message, message };
         },
+        plural: (count: number, forms: { one: string; other: string }) => (count === 1 ? forms.one : forms.other).split("#").join(String(count)),
     };
 });
 

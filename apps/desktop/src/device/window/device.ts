@@ -24,6 +24,9 @@ import { initMcpCommands } from "./mcp-commands-panel";
 import { initMcpImport } from "./mcp-import-panel";
 import { initPreviewDirect } from "./preview-direct";
 import { noteForRoot } from "./root-note";
+import type { ScrollBox } from "./scroll-box";
+import { describeWith, scrollBox } from "./scroll-box";
+import { confirmOnEnter, isSecretPrompt } from "./secret-field";
 import { serverAgentsSection } from "./server-agents";
 import { defaultServerTier, networkUnrestricted, serverNeedsAttention, serverSandboxText, tierAvailable } from "./server-network";
 import { routeText, serverRoutes } from "./server-routes";
@@ -116,9 +119,21 @@ const guardClicks = (id: number): void => {
 const showHiddenWarning = (isHidden: boolean): void => {
     setHidden("prompt-hidden", !isHidden);
     setText("prompt-hidden", UNSEEN_WARNING);
+    describeWith($("once"), "prompt-hidden", isHidden);
+};
 
-    if (isHidden) {
-        $("once").setAttribute("aria-describedby", "prompt-hidden");
+/** The two texts of a prompt, each with its line for a text that is longer than its block. Made once: a prompt fills the same blocks as the last one. */
+const promptBoxes: ScrollBox[] = [];
+
+const initPromptBoxes = (): void => {
+    for (const [id, label] of [
+        ["prompt-detail", "What will happen"],
+        ["prompt-input", "Exact input"],
+    ] as const) {
+        const box = scrollBox($(id), label, [$("once"), $("always"), $("prompt-touch-id")]);
+
+        $(id).after(box.note);
+        promptBoxes.push(box);
     }
 };
 
@@ -142,7 +157,9 @@ const renderPrompt = (prompt: Prompt | null): void => {
     setHidden("prompt-warning", true);
     setHidden("prompt-hidden", true);
     $("prompt-detail").className = "";
-    $("once").removeAttribute("aria-describedby");
+    describeWith($("once"), "prompt-hidden", false);
+    // Only a call has an exact input.
+    setText("prompt-input", "");
     setHidden("prompt-sandbox", true);
     setHidden("prompt-input-box", true);
     setHidden("prompt-secret-box", true);
@@ -291,6 +308,10 @@ const renderPrompt = (prompt: Prompt | null): void => {
         }
     }
 
+    for (const box of promptBoxes) {
+        box.measure();
+    }
+
     guardClicks(prompt.id);
 
     // The core drops an expired prompt without an event, so a queued one behind it would stay hidden. Ask once
@@ -322,9 +343,6 @@ const renderPrompt = (prompt: Prompt | null): void => {
     // A long command stays at its beginning: its end is what the way to the field leads past.
     $(isSecretPrompt(body.kind) ? "prompt-secret" : "deny").focus({ preventScroll: body.kind === "sudo" });
 };
-
-/** Whether the answer is typed text. */
-const isSecretPrompt = (kind: Prompt["body"]["kind"]): boolean => kind === "passphrase" || kind === "sudo";
 
 const refreshPrompt = async (): Promise<void> => {
     renderPrompt(await globalThis.neoreDevice.promptCurrent());
@@ -410,14 +428,7 @@ const useTouchId = async (): Promise<void> => {
 $("deny").addEventListener("click", () => answer("deny"));
 $("prompt-touch-id").addEventListener("click", () => useTouchId());
 $("once").addEventListener("click", () => confirmPrompt());
-$("prompt-secret").addEventListener("keydown", (event) => {
-    if ((event as KeyboardEvent).key !== "Enter" || $("once").hasAttribute("disabled")) {
-        return;
-    }
-
-    event.preventDefault();
-    confirmPrompt();
-});
+confirmOnEnter($("prompt-secret"), { confirm: confirmPrompt, current: () => state.current, isHeld: () => $("once").hasAttribute("disabled") });
 $("always").addEventListener("click", () => answer("always"));
 
 // ─── Settings ───────────────────────────────────────────────────────────────
@@ -1787,6 +1798,7 @@ globalThis.neoreDevice.onChanged(async () => {
         input.setSelectionRange(focused.start, focused.end);
     }
 });
+initPromptBoxes();
 globalThis.neoreDevice.onPromptQueued(() => refreshPrompt());
 // The dialog for a finger takes the focus and gives it back: what is typed, ticked and said for the question that is still there stays.
 window.addEventListener("focus", async () => {

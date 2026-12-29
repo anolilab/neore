@@ -14,10 +14,6 @@ msgstr ""
 "Plural-Forms: \n"
 "X-Generator: @lingui/cli\n"
 
-#: src/features/develop/components/comment-range.tsx
-msgid "Comment on line {line}"
-msgstr "评论第 {line} 行"
-
 #: src/features/settings/components/chat/usage-settings.tsx
 msgid " · model: {modelFilter}"
 msgstr " · 模型：{modelFilter}"
@@ -39,46 +35,6 @@ msgstr "-- 普通 --"
 #: src/features/notifications/components/notification-list.tsx
 msgid ", unread"
 msgstr "，未读"
-
-#: src/features/notifications/lib/notification-labels.ts
-msgid "Checks are failing on its latest commit."
-msgstr "最新提交的检查未通过。"
-
-#: src/features/notifications/lib/notification-labels.ts
-msgid "It has to be rebased on its base branch before it can merge."
-msgstr "合并前需要先变基到其基础分支。"
-
-#: src/features/notifications/lib/notification-labels.ts
-msgid "It now conflicts with its base branch."
-msgstr "现在与其基础分支存在冲突。"
-
-#: src/features/notifications/lib/notification-labels.ts
-msgid "It was merged."
-msgstr "已合并。"
-
-#: src/features/notifications/lib/notification-labels.ts
-msgid "Its base branch moved."
-msgstr "其基础分支已更新。"
-
-#: src/features/notifications/lib/notification-labels.ts
-msgid "Its checks passed on its latest commit."
-msgstr "最新提交的检查已通过。"
-
-#: src/features/notifications/lib/notification-labels.ts
-msgid "Someone else reviewed it."
-msgstr "其他人审查了它。"
-
-#: src/features/notifications/lib/notification-labels.ts
-msgid "Someone else wrote or edited a comment on it."
-msgstr "其他人撰写或编辑了评论。"
-
-#: src/features/notifications/lib/notification-labels.ts
-msgid "The rest of its checks finished after the failure."
-msgstr "失败后其余检查已完成。"
-
-#: src/features/notifications/lib/notification-labels.ts
-msgid "Who approves it or asks for changes is different now."
-msgstr "批准或请求更改的人已发生变化。"
 
 #: src/features/sub-agents/components/sub-agent-approvals.tsx
 msgid "… ({omitted, plural, one {# more character not shown} other {# more characters not shown}}; approving runs the whole call)"
@@ -1430,6 +1386,10 @@ msgstr "{count} 个字符"
 msgid "{count} characters now."
 msgstr "当前 {count} 个字符。"
 
+#: src/features/develop/components/more-context.tsx
+msgid "{count} lines down"
+msgstr "向下 {count} 行"
+
 #: src/features/chat/thread/composer-prompt-queue.tsx
 msgid "{count} queued"
 msgstr "{count} 条排队中"
@@ -1897,6 +1857,10 @@ msgstr "{left, plural, other {# 个聊天没有打开的{requestNoun}，保持�
 #: src/features/develop/components/issue-parts.tsx
 msgid "{left} more"
 msgstr "还有 {left} 个"
+
+#: src/features/chat/requests/request-box.tsx
+msgid "{lines, plural, one {# line. Scroll to read all of it.} other {# lines. Scroll to read all of it.}}"
+msgstr "{lines, plural, other {共 # 行。请滚动阅读全部内容。}}"
 
 #: src/features/settings/components/chat/archived-retention-control.tsx
 msgid "{locked, plural, one {# of them is locked and not named here.} other {# of them are locked and not named here.}}"
@@ -2432,10 +2396,6 @@ msgstr "{star, plural, other {# 星}}"
 #: src/features/chat/voice-mode/voice-mode-button.tsx
 msgid "{stateLabel} Stop hands-free voice mode"
 msgstr "{stateLabel} 停止免提语音模式"
-
-#: src/features/develop/components/more-context.tsx
-msgid "{count} lines down"
-msgstr "向下 {count} 行"
 
 #: src/features/develop/components/more-context.tsx
 msgid "{STEP} lines up"
@@ -3145,10 +3105,6 @@ msgstr "你电脑上的一个命令需要你操作"
 #: src/features/develop/components/comment-range.tsx
 msgid "A comment covers lines of one block of the diff, and cannot reach over what lies between two."
 msgstr "一条评论只能包含差异中同一个区块的行，不能跨越两个区块之间的内容。"
-
-#: src/features/develop/components/comment-range.tsx
-msgid "These lines cannot share a comment: a removed line can only be followed by removed lines, an added line only by added or unchanged ones."
-msgstr "这些行不能共用一条评论:删除的行之后只能是删除的行，新增的行之后只能是新增或未更改的行。"
 
 #: src/features/chat/header/commit-reasons.ts
 msgid "A commit has a message."
@@ -9375,6 +9331,10 @@ msgstr "正在检查…"
 msgid "Checks"
 msgstr "检查项"
 
+#: src/features/notifications/lib/notification-labels.ts
+msgid "Checks are failing on its latest commit."
+msgstr "最新提交的检查未通过。"
+
 #: src/features/tasks/components/task-check-first.tsx
 msgid "Checks first"
 msgstr "先查看"
@@ -10432,6 +10392,7 @@ msgstr "随桌面应用推出"
 msgid "Comfortable (default)"
 msgstr "舒适（默认）"
 
+#: src/features/chat/host/host-permission-card.tsx
 #: src/features/devices/components/device-tool-call.tsx
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
 #: src/features/skills/components/skill-builder-diff.tsx
@@ -10493,6 +10454,10 @@ msgstr "评论文件"
 #: src/features/chat/thread/host-diff-viewer.tsx
 msgid "Comment on file {0}"
 msgstr "评论文件 {0}"
+
+#: src/features/develop/components/comment-range.tsx
+msgid "Comment on line {line}"
+msgstr "评论第 {line} 行"
 
 #: src/features/develop/components/files-tab.tsx
 msgid "Comment on line {line} of {path}"
@@ -23457,6 +23422,10 @@ msgstr "它不存在，或你的 {label} 账号看不到它。"
 msgid "It has another name elsewhere on the computer, so it is not opened here."
 msgstr "它在这台电脑的其他位置还有另一个名称，因此不会在此处打开。"
 
+#: src/features/notifications/lib/notification-labels.ts
+msgid "It has to be rebased on its base branch before it can merge."
+msgstr "合并前需要先变基到其基础分支。"
+
 #: src/features/chat/handoff/handoff-branch.tsx
 msgid "It holds {carried}, saved when the chat went to another computer. Everyone who can read the repository can read it. It stays until you delete it."
 msgstr "其中包含聊天转到另一台电脑时保存的{carried}。所有能读取该仓库的人都能读取它。它会一直保留，直到你将其删除。"
@@ -23528,6 +23497,10 @@ msgstr "它可以使用此工具一小时，之后会再次询问。"
 msgid "It may use this tool until the end of the day. Then it asks again."
 msgstr "它可以使用此工具到今天结束，之后会再次询问。"
 
+#: src/features/notifications/lib/notification-labels.ts
+msgid "It now conflicts with its base branch."
+msgstr "现在与其基础分支存在冲突。"
+
 #: src/features/chat/thread/agent-switch-divider.tsx
 msgid "It opened a different session than its own, so the conversation was handed over"
 msgstr "它打开的会话与自己的不同，因此已移交对话"
@@ -23559,6 +23532,10 @@ msgstr "其中仍有未提交的工作，因此没有被删除。请在那台电
 #: src/features/chat/handoff/handoff-copy.ts
 msgid "It took too long. This chat stays where it is. Try again."
 msgstr "耗时过长。此聊天保持在原处。请重试。"
+
+#: src/features/notifications/lib/notification-labels.ts
+msgid "It was merged."
+msgstr "已合并。"
 
 #: src/features/chat/thread/request-secret-prompt.tsx
 msgid "It was not saved. Paste it again and save."
@@ -23618,9 +23595,17 @@ msgstr "迭代"
 msgid "Iterative video creation where live previews help refine results before committing to final generation"
 msgstr "借助实时预览在最终生成前优化结果的迭代式视频创作"
 
+#: src/features/notifications/lib/notification-labels.ts
+msgid "Its base branch moved."
+msgstr "其基础分支已更新。"
+
 #: src/features/chat/host/host-worktree.tsx
 msgid "Its branch is still there. The next message makes the folder again from that branch."
 msgstr "分支仍然存在。下一条消息会根据该分支重新创建文件夹。"
+
+#: src/features/notifications/lib/notification-labels.ts
+msgid "Its checks passed on its latest commit."
+msgstr "最新提交的检查已通过。"
 
 #: src/features/workflow/utils/validate-workflow.ts
 msgid "Its fields cannot be used: {problem}"
@@ -35661,6 +35646,7 @@ msgstr "正在优化草稿…"
 #: src/features/admin/components/admin-cleanup-dashboard.tsx
 #: src/features/admin/components/feedback-admin-page.tsx
 #: src/features/develop/components/issue-list.tsx
+#: src/features/develop/components/more-context.tsx
 #: src/features/develop/components/readiness-card.tsx
 msgid "Refresh"
 msgstr "刷新"
@@ -41062,6 +41048,14 @@ msgid "Someone else has to accept your change."
 msgstr "你的修改需要由其他人接受。"
 
 #: src/features/notifications/lib/notification-labels.ts
+msgid "Someone else reviewed it."
+msgstr "其他人审查了它。"
+
+#: src/features/notifications/lib/notification-labels.ts
+msgid "Someone else wrote or edited a comment on it."
+msgstr "其他人撰写或编辑了评论。"
+
+#: src/features/notifications/lib/notification-labels.ts
 msgid "Someone wants to add to your reply"
 msgstr "有人想向您的回复中添加内容"
 
@@ -45941,6 +45935,10 @@ msgstr "请求在到达 {hostLabel} 之前就被拒绝。未做任何更改。"
 msgid "The resource endpoint from Keys and Endpoint — *.openai.azure.com or *.cognitiveservices.azure.com."
 msgstr "“密钥和终结点”中的资源终结点：*.openai.azure.com 或 *.cognitiveservices.azure.com。"
 
+#: src/features/notifications/lib/notification-labels.ts
+msgid "The rest of its checks finished after the failure."
+msgstr "失败后其余检查已完成。"
+
 #: src/features/chat/checkpoints/restore-copy.ts
 msgid "The restore did not run. Try again."
 msgstr "恢复未执行。请重试。"
@@ -46492,6 +46490,10 @@ msgstr "这些评论过长，无法作为一条消息发送。请移除或缩短
 #: src/features/tasks/components/instructions-limit-note.tsx
 msgid "These instructions are {length} characters long, longer than the {INSTRUCTIONS_MAX} a task can hold. Shorten them to save the task."
 msgstr "这些说明有 {length} 个字符，超过了任务可容纳的 {INSTRUCTIONS_MAX} 个。请缩短后再保存任务。"
+
+#: src/features/develop/components/comment-range.tsx
+msgid "These lines cannot share a comment: a removed line can only be followed by removed lines, an added line only by added or unchanged ones."
+msgstr "这些行不能共用一条评论:删除的行之后只能是删除的行，新增的行之后只能是新增或未更改的行。"
 
 #: src/features/chat/thread/memory-usage-action.tsx
 msgid "These memories were added to the AI's context for this reply because they matched your message."
@@ -48603,6 +48605,10 @@ msgstr "过长，无法添加：服务器地址或工具名称过长。"
 #: src/features/workflow/components/nodes/text-node.tsx
 msgid "Too long to check as JSON"
 msgstr "内容过长，无法按 JSON 检查"
+
+#: src/features/chat/requests/request-box.tsx
+msgid "Too long to show at once. Scroll to read all of it."
+msgstr "内容太长，无法一次显示。请滚动阅读全部内容。"
 
 #: src/features/chat/header/direct-commit.tsx
 msgid "Too many {requestNouns} were opened lately. The branch is pushed; try again in a while."
@@ -52370,6 +52376,10 @@ msgstr "{requestNoun}的提交以谁的身份创建"
 msgid "Who answers"
 msgstr "谁来回答"
 
+#: src/features/notifications/lib/notification-labels.ts
+msgid "Who approves it or asks for changes is different now."
+msgstr "批准或请求更改的人已发生变化。"
+
 #: src/features/chat/sharing/snapshot-review.tsx
 msgid "Who can open it"
 msgstr "谁可以打开"
@@ -54128,6 +54138,7 @@ msgstr "你的会话已过期"
 
 #: src/features/auth/lib/error-messages.ts
 #: src/features/develop/components/failure-notice.tsx
+#: src/features/develop/components/more-context.tsx
 #: src/routes/auth/extension.tsx
 msgid "Your session has expired. Reload the page and sign in again."
 msgstr "你的会话已过期。请重新加载页面并重新登录。"

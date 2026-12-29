@@ -10,6 +10,7 @@ import type { AgentInput } from "@neore/backend/agent-creation-input";
 import { Button } from "@neore/ui/components/button";
 import type { FC } from "react";
 
+import { RequestTextBox } from "../requests/request-box";
 import { UnseenText } from "../requests/unseen-text";
 
 const strings = (value: unknown): string[] => (Array.isArray(value) ? value.filter((entry): entry is string => typeof entry === "string") : []);
@@ -117,15 +118,9 @@ const CreateAgentDetails: FC<CreateAgentDetailsProps> = ({ agent, isOwner, onRet
             )}
             <p className="text-muted-foreground">{t`Instructions`}</p>
             {/* Focusable so a keyboard user can scroll the whole text before approving it. */}
-            <pre
-                aria-label={t`Instructions`}
-                className="surface-well max-h-64 overflow-auto rounded-lg p-2 font-mono text-xs whitespace-pre-wrap"
-                role="region"
-                // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- a scrollable region needs keyboard focus
-                tabIndex={0}
-            >
+            <RequestTextBox aria-label={t`Instructions`} className="surface-well max-h-64" text={agent.instructions}>
                 <UnseenText kind="prose" text={agent.instructions} />
-            </pre>
+            </RequestTextBox>
             <p className="text-muted-foreground text-xs">{t`The agent is private to you and starts switched off. Turn it on under Skills to use it; you can edit or delete it there too.`}</p>
         </div>
     );

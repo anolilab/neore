@@ -13,10 +13,6 @@ msgstr ""
 "Language-Team: \n"
 "Plural-Forms: \n"
 
-#: src/features/develop/components/comment-range.tsx
-msgid "Comment on line {line}"
-msgstr "Comment on line {line}"
-
 #: src/features/settings/components/chat/usage-settings.tsx
 msgid " · model: {modelFilter}"
 msgstr " · model: {modelFilter}"
@@ -38,46 +34,6 @@ msgstr "-- NORMAL --"
 #: src/features/notifications/components/notification-list.tsx
 msgid ", unread"
 msgstr ", unread"
-
-#: src/features/notifications/lib/notification-labels.ts
-msgid "Checks are failing on its latest commit."
-msgstr "Checks are failing on its latest commit."
-
-#: src/features/notifications/lib/notification-labels.ts
-msgid "It has to be rebased on its base branch before it can merge."
-msgstr "It has to be rebased on its base branch before it can merge."
-
-#: src/features/notifications/lib/notification-labels.ts
-msgid "It now conflicts with its base branch."
-msgstr "It now conflicts with its base branch."
-
-#: src/features/notifications/lib/notification-labels.ts
-msgid "It was merged."
-msgstr "It was merged."
-
-#: src/features/notifications/lib/notification-labels.ts
-msgid "Its base branch moved."
-msgstr "Its base branch moved."
-
-#: src/features/notifications/lib/notification-labels.ts
-msgid "Its checks passed on its latest commit."
-msgstr "Its checks passed on its latest commit."
-
-#: src/features/notifications/lib/notification-labels.ts
-msgid "Someone else reviewed it."
-msgstr "Someone else reviewed it."
-
-#: src/features/notifications/lib/notification-labels.ts
-msgid "Someone else wrote or edited a comment on it."
-msgstr "Someone else wrote or edited a comment on it."
-
-#: src/features/notifications/lib/notification-labels.ts
-msgid "The rest of its checks finished after the failure."
-msgstr "The rest of its checks finished after the failure."
-
-#: src/features/notifications/lib/notification-labels.ts
-msgid "Who approves it or asks for changes is different now."
-msgstr "Who approves it or asks for changes is different now."
 
 #: src/features/sub-agents/components/sub-agent-approvals.tsx
 msgid "… ({omitted, plural, one {# more character not shown} other {# more characters not shown}}; approving runs the whole call)"
@@ -1434,6 +1390,10 @@ msgstr "{count} characters"
 msgid "{count} characters now."
 msgstr "{count} characters now."
 
+#: src/features/develop/components/more-context.tsx
+msgid "{count} lines down"
+msgstr "{count} lines down"
+
 #: src/features/chat/thread/composer-prompt-queue.tsx
 msgid "{count} queued"
 msgstr "{count} queued"
@@ -1901,6 +1861,10 @@ msgstr "{left, plural, one {# chat has no open {requestNoun} and was left as it 
 #: src/features/develop/components/issue-parts.tsx
 msgid "{left} more"
 msgstr "{left} more"
+
+#: src/features/chat/requests/request-box.tsx
+msgid "{lines, plural, one {# line. Scroll to read all of it.} other {# lines. Scroll to read all of it.}}"
+msgstr "{lines, plural, one {# line. Scroll to read all of it.} other {# lines. Scroll to read all of it.}}"
 
 #: src/features/settings/components/chat/archived-retention-control.tsx
 msgid "{locked, plural, one {# of them is locked and not named here.} other {# of them are locked and not named here.}}"
@@ -2436,10 +2400,6 @@ msgstr "{star, plural, one {# star} other {# stars}}"
 #: src/features/chat/voice-mode/voice-mode-button.tsx
 msgid "{stateLabel} Stop hands-free voice mode"
 msgstr "{stateLabel} Stop hands-free voice mode"
-
-#: src/features/develop/components/more-context.tsx
-msgid "{count} lines down"
-msgstr "{count} lines down"
 
 #: src/features/develop/components/more-context.tsx
 msgid "{STEP} lines up"
@@ -3149,10 +3109,6 @@ msgstr "A command on your computer needs you"
 #: src/features/develop/components/comment-range.tsx
 msgid "A comment covers lines of one block of the diff, and cannot reach over what lies between two."
 msgstr "A comment covers lines of one block of the diff, and cannot reach over what lies between two."
-
-#: src/features/develop/components/comment-range.tsx
-msgid "These lines cannot share a comment: a removed line can only be followed by removed lines, an added line only by added or unchanged ones."
-msgstr "These lines cannot share a comment: a removed line can only be followed by removed lines, an added line only by added or unchanged ones."
 
 #: src/features/chat/header/commit-reasons.ts
 msgid "A commit has a message."
@@ -9379,6 +9335,10 @@ msgstr "Checking…"
 msgid "Checks"
 msgstr "Checks"
 
+#: src/features/notifications/lib/notification-labels.ts
+msgid "Checks are failing on its latest commit."
+msgstr "Checks are failing on its latest commit."
+
 #: src/features/tasks/components/task-check-first.tsx
 msgid "Checks first"
 msgstr "Checks first"
@@ -10436,6 +10396,7 @@ msgstr "Comes with the desktop app"
 msgid "Comfortable (default)"
 msgstr "Comfortable (default)"
 
+#: src/features/chat/host/host-permission-card.tsx
 #: src/features/devices/components/device-tool-call.tsx
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
 #: src/features/skills/components/skill-builder-diff.tsx
@@ -10497,6 +10458,10 @@ msgstr "Comment on file"
 #: src/features/chat/thread/host-diff-viewer.tsx
 msgid "Comment on file {0}"
 msgstr "Comment on file {0}"
+
+#: src/features/develop/components/comment-range.tsx
+msgid "Comment on line {line}"
+msgstr "Comment on line {line}"
 
 #: src/features/develop/components/files-tab.tsx
 msgid "Comment on line {line} of {path}"
@@ -23461,6 +23426,10 @@ msgstr "It does not exist, or your {label} account cannot see it."
 msgid "It has another name elsewhere on the computer, so it is not opened here."
 msgstr "It has another name elsewhere on the computer, so it is not opened here."
 
+#: src/features/notifications/lib/notification-labels.ts
+msgid "It has to be rebased on its base branch before it can merge."
+msgstr "It has to be rebased on its base branch before it can merge."
+
 #: src/features/chat/handoff/handoff-branch.tsx
 msgid "It holds {carried}, saved when the chat went to another computer. Everyone who can read the repository can read it. It stays until you delete it."
 msgstr "It holds {carried}, saved when the chat went to another computer. Everyone who can read the repository can read it. It stays until you delete it."
@@ -23532,6 +23501,10 @@ msgstr "It may use this tool for an hour. Then it asks again."
 msgid "It may use this tool until the end of the day. Then it asks again."
 msgstr "It may use this tool until the end of the day. Then it asks again."
 
+#: src/features/notifications/lib/notification-labels.ts
+msgid "It now conflicts with its base branch."
+msgstr "It now conflicts with its base branch."
+
 #: src/features/chat/thread/agent-switch-divider.tsx
 msgid "It opened a different session than its own, so the conversation was handed over"
 msgstr "It opened a different session than its own, so the conversation was handed over"
@@ -23563,6 +23536,10 @@ msgstr "It still holds work that is not committed, so it was not removed. Open t
 #: src/features/chat/handoff/handoff-copy.ts
 msgid "It took too long. This chat stays where it is. Try again."
 msgstr "It took too long. This chat stays where it is. Try again."
+
+#: src/features/notifications/lib/notification-labels.ts
+msgid "It was merged."
+msgstr "It was merged."
 
 #: src/features/chat/thread/request-secret-prompt.tsx
 msgid "It was not saved. Paste it again and save."
@@ -23622,9 +23599,17 @@ msgstr "iteration"
 msgid "Iterative video creation where live previews help refine results before committing to final generation"
 msgstr "Iterative video creation where live previews help refine results before committing to final generation"
 
+#: src/features/notifications/lib/notification-labels.ts
+msgid "Its base branch moved."
+msgstr "Its base branch moved."
+
 #: src/features/chat/host/host-worktree.tsx
 msgid "Its branch is still there. The next message makes the folder again from that branch."
 msgstr "Its branch is still there. The next message makes the folder again from that branch."
+
+#: src/features/notifications/lib/notification-labels.ts
+msgid "Its checks passed on its latest commit."
+msgstr "Its checks passed on its latest commit."
 
 #: src/features/workflow/utils/validate-workflow.ts
 msgid "Its fields cannot be used: {problem}"
@@ -35665,6 +35650,7 @@ msgstr "Refining the draft…"
 #: src/features/admin/components/admin-cleanup-dashboard.tsx
 #: src/features/admin/components/feedback-admin-page.tsx
 #: src/features/develop/components/issue-list.tsx
+#: src/features/develop/components/more-context.tsx
 #: src/features/develop/components/readiness-card.tsx
 msgid "Refresh"
 msgstr "Refresh"
@@ -41066,6 +41052,14 @@ msgid "Someone else has to accept your change."
 msgstr "Someone else has to accept your change."
 
 #: src/features/notifications/lib/notification-labels.ts
+msgid "Someone else reviewed it."
+msgstr "Someone else reviewed it."
+
+#: src/features/notifications/lib/notification-labels.ts
+msgid "Someone else wrote or edited a comment on it."
+msgstr "Someone else wrote or edited a comment on it."
+
+#: src/features/notifications/lib/notification-labels.ts
 msgid "Someone wants to add to your reply"
 msgstr "Someone wants to add to your reply"
 
@@ -45945,6 +45939,10 @@ msgstr "The request was refused before it reached {hostLabel}. Nothing was chang
 msgid "The resource endpoint from Keys and Endpoint — *.openai.azure.com or *.cognitiveservices.azure.com."
 msgstr "The resource endpoint from Keys and Endpoint — *.openai.azure.com or *.cognitiveservices.azure.com."
 
+#: src/features/notifications/lib/notification-labels.ts
+msgid "The rest of its checks finished after the failure."
+msgstr "The rest of its checks finished after the failure."
+
 #: src/features/chat/checkpoints/restore-copy.ts
 msgid "The restore did not run. Try again."
 msgstr "The restore did not run. Try again."
@@ -46496,6 +46494,10 @@ msgstr "These comments are too long to send as one message. Remove or shorten so
 #: src/features/tasks/components/instructions-limit-note.tsx
 msgid "These instructions are {length} characters long, longer than the {INSTRUCTIONS_MAX} a task can hold. Shorten them to save the task."
 msgstr "These instructions are {length} characters long, longer than the {INSTRUCTIONS_MAX} a task can hold. Shorten them to save the task."
+
+#: src/features/develop/components/comment-range.tsx
+msgid "These lines cannot share a comment: a removed line can only be followed by removed lines, an added line only by added or unchanged ones."
+msgstr "These lines cannot share a comment: a removed line can only be followed by removed lines, an added line only by added or unchanged ones."
 
 #: src/features/chat/thread/memory-usage-action.tsx
 msgid "These memories were added to the AI's context for this reply because they matched your message."
@@ -48607,6 +48609,10 @@ msgstr "Too long to add: the server's address or the tool's name is too long."
 #: src/features/workflow/components/nodes/text-node.tsx
 msgid "Too long to check as JSON"
 msgstr "Too long to check as JSON"
+
+#: src/features/chat/requests/request-box.tsx
+msgid "Too long to show at once. Scroll to read all of it."
+msgstr "Too long to show at once. Scroll to read all of it."
 
 #: src/features/chat/header/direct-commit.tsx
 msgid "Too many {requestNouns} were opened lately. The branch is pushed; try again in a while."
@@ -52374,6 +52380,10 @@ msgstr "Who a {requestNoun}'s commits are made as"
 msgid "Who answers"
 msgstr "Who answers"
 
+#: src/features/notifications/lib/notification-labels.ts
+msgid "Who approves it or asks for changes is different now."
+msgstr "Who approves it or asks for changes is different now."
+
 #: src/features/chat/sharing/snapshot-review.tsx
 msgid "Who can open it"
 msgstr "Who can open it"
@@ -54132,6 +54142,7 @@ msgstr "Your session has expired"
 
 #: src/features/auth/lib/error-messages.ts
 #: src/features/develop/components/failure-notice.tsx
+#: src/features/develop/components/more-context.tsx
 #: src/routes/auth/extension.tsx
 msgid "Your session has expired. Reload the page and sign in again."
 msgstr "Your session has expired. Reload the page and sign in again."
