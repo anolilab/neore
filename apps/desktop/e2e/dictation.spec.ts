@@ -151,6 +151,18 @@ const siteWindow = (app: ElectronApplication): Promise<Page> => findPage(app, (u
 /** The samples of a 16 kHz mono 16-bit WAV, without its header. */
 const pcmOf = (wav: Buffer): Buffer => wav.subarray(wav.indexOf("data") + 8);
 
+/** Sends `pcm` through the capture page's bridge, 1024 samples at a time, as the page's own capture does. */
+const sendAudio = async (page: Page, pcm: Buffer = pcmOf(toneWav())): Promise<void> => {
+    await page.evaluate((encoded) => {
+        const bridge = (globalThis as unknown as { neoreDictation: { audio: (chunk: ArrayBuffer) => void } }).neoreDictation;
+        const bytes = Uint8Array.from(atob(encoded), (character) => character.codePointAt(0) ?? 0);
+
+        for (let offset = 0; offset < bytes.length; offset += 2048) {
+            bridge.audio(bytes.slice(offset, offset + 2048).buffer);
+        }
+    }, pcm.toString("base64"));
+};
+
 /**
  * Starts a dictation and gets `pcm` (two seconds of a tone by default) to the main process. The audio is sent through the capture
  * page's real preload bridge, the channel its microphone code uses, so the suite does not depend on an audio device; with
@@ -175,17 +187,7 @@ const dictate = async (app: ElectronApplication, pcm: Buffer = pcmOf(toneWav()))
         .toBe("recording");
 
     if (!USE_MICROPHONE) {
-        const page = await findPage(app, (url) => DICTATION_PAGE.test(url));
-
-        await page.evaluate((encoded) => {
-            const bridge = (globalThis as unknown as { neoreDictation: { audio: (chunk: ArrayBuffer) => void } }).neoreDictation;
-            const bytes = Uint8Array.from(atob(encoded), (character) => character.codePointAt(0) ?? 0);
-
-            // 1024 samples at a time, as the page's own capture sends them.
-            for (let offset = 0; offset < bytes.length; offset += 2048) {
-                bridge.audio(bytes.slice(offset, offset + 2048).buffer);
-            }
-        }, pcm.toString("base64"));
+        await sendAudio(await findPage(app, (url) => DICTATION_PAGE.test(url)), pcm);
     }
 
     await expect.poll(() => audioBytes(app), { timeout: 15_000 }).toBeGreaterThan(48_000);
@@ -290,8 +292,8 @@ test("with the network blocked, a dictation completes and inserts its text as a 
             expect(result).toContain("ERR_BLOCKED_BY_CLIENT");
         }
 
-        // Its bridge is the preload's four functions, nothing of the site's, and no Node.
-        expect(new Set(await page.evaluate(() => Object.keys((globalThis as { neoreDictation?: object }).neoreDictation ?? {})))).toStrictEqual(new Set(["audio", "ended", "failed", "onStop"]));
+        // Its bridge is the preload's functions, nothing of the site's, and no Node.
+        expect(new Set(await page.evaluate(() => Object.keys((globalThis as { neoreDictation?: object }).neoreDictation ?? {})))).toStrictEqual(new Set(["audio", "cancel", "ended", "failed", "finish", "onLocked", "onStop", "onTranscribing"]));
         expect(await page.evaluate(() => [typeof (globalThis as { neoreNative?: unknown }).neoreNative, typeof (globalThis as { require?: unknown }).require])).toStrictEqual(["undefined", "undefined"]);
 
         await call(app, "end");
@@ -362,6 +364,44 @@ test("Escape cancels: nothing is recognised and the window closes", async () => 
         await call(app, "cancel");
 
         await expect.poll(() => call<string | undefined>(app, "outcome")).toBe("cancelled");
+        await expect.poll(() => app.windows().filter((window) => DICTATION_PAGE.test(window.url())).length).toBe(0);
+    } finally {
+        await app.close();
+    }
+});
+
+test("tapping twice records without the keys: another window can take the focus, and Finish inserts the text", async () => {
+    const { app } = await launch();
+
+    try {
+        const site = await siteWindow(app);
+
+        await useFakeRecogniser(app);
+        // In one step, so that a slow window cannot turn the first tap into a hold.
+        await app.evaluate(() => {
+            const { dictation } = (globalThis as unknown as { neoreShell: { dictation: Probe } }).neoreShell;
+
+            dictation.begin();
+            dictation.end();
+            dictation.begin();
+        });
+
+        const page = await findPage(app, (url) => DICTATION_PAGE.test(url));
+
+        await expect(page.getByRole("button", { name: "Finish" })).toBeVisible();
+        await expect(page.getByRole("status")).toContainText("Recording");
+        await app.evaluate(({ BrowserWindow }) => {
+            BrowserWindow.getAllWindows()
+                .find((window) => !window.webContents.getURL().startsWith("file:"))
+                ?.focus();
+        });
+        await sendAudio(page);
+        await expect.poll(() => audioBytes(app)).toBeGreaterThan(48_000);
+        expect(await call<string>(app, "state")).toBe("recording");
+
+        await page.getByRole("button", { name: "Finish" }).click();
+        await expect.poll(() => call<string | undefined>(app, "outcome")).toBe("inserted");
+        expect(await site.evaluate(() => (globalThis as { neoreNative?: SiteBridge }).neoreNative?.takePendingDraft())).toMatch(FAKE_TRANSCRIPT);
         await expect.poll(() => app.windows().filter((window) => DICTATION_PAGE.test(window.url())).length).toBe(0);
     } finally {
         await app.close();

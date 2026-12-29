@@ -2043,7 +2043,8 @@ const COMMAND_IN_TERMINAL = "A command is running in a terminal.";
 
 /** `undefined` when nothing could be lost, so the quit is not delayed at all. A shell at its prompt is only found out by asking the system. */
 const runningWork = (): Promise<string[]> | string[] | undefined => {
-    const work = state.runningWork?.() ?? [];
+    const dictation = state.dictation?.runningWork();
+    const work = [...state.runningWork?.() ?? [], ...dictation === undefined ? [] : [dictation]];
     const terminal = state.terminals?.runningCommand();
 
     if (terminal === undefined) {
@@ -2070,7 +2071,9 @@ const askToQuit = async (work: string[]): Promise<boolean> => {
     app.focus({ steal: true });
 
     const parent = BrowserWindow.getFocusedWindow();
-    const result = parent === null || parent === state.composer ? await dialog.showMessageBox(options) : await dialog.showMessageBox(parent, options);
+    // The dictation window can close while the question is open, and would take a sheet on it along.
+    const isPassing = parent !== null && (parent === state.composer || state.dictation?.isWindow(parent.webContents, parent.webContents.getURL()) === true);
+    const result = parent === null || isPassing ? await dialog.showMessageBox(options) : await dialog.showMessageBox(parent, options);
 
     return result.response === 1;
 };

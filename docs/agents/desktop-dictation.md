@@ -11,7 +11,7 @@ The rules are summarized in `apps/desktop/AGENTS.md`; this is the detail and the
   Non-obvious: `-f -` prints NOTHING without `-otxt` (upstream turns the output name into stdout and drops the segment
   callback), and the default language is `en`, so pass `-l auto`. **`globalShortcut` reports presses only**, so the
   release is the key-up the focused dictation window sees (`before-input-event`), with blur, a second press (ignored while
-  the OS is repeating a held key), Escape and a 60 s cap as the other ends. The microphone policy is ONE function
+  the OS is repeating a held key), Escape and a 60 s cap as the other ends. Two quick taps lock the recording (below). The microphone policy is ONE function
   (`dictation/permissions.ts`) installed on the default session and on the window's: Chromium asks the check handler
   first WITHOUT a `mediaType`, so a check names no kind and only the request (`mediaTypes` exactly `["audio"]`) is the
   audio gate. The model (574 MB on Apple Silicon, else 488 MB) downloads in the main process after a confirm dialog,
@@ -19,9 +19,32 @@ The rules are summarized in `apps/desktop/AGENTS.md`; this is the detail and the
   hangs in a sandboxed shell and on a Mac without a usable audio service**, so the e2e feeds audio through the page's own
   preload bridge; `NEORE_E2E_MICROPHONE=1` uses the (fake) microphone, and `NEORE_WHISPER_CLI` / `_MODEL` / `_CLIP` run a real recogniser.
 
+**A locked recording** (`controller.ts`): two quick taps record without holding, for up to 10 minutes (`LOCKED_RECORDING_MS`). One more press or
+  Finish inserts the text; Escape in the window, Cancel or closing the window drops it.
+  - **The first tap keeps recording.** A release within `TAP_MS` of the press does not end the recording: it goes on for `SECOND_TAP_MS`, so nothing
+    said from the first tap on is lost. With no second tap it ends as before, and what was heard while waiting is cut off, so a lone tap is still too
+    short and silent.
+  - **What counts as the second tap.** A press while the keys are known to have been up since the last one. The dictation window sees the key-up only
+    once it has the focus, so a very quick first tap can come up unseen. macOS fires a hot key once however long it is held, so there the second press
+    is the proof. Windows and X11 fire it again while it is held (`shortcutRepeats`), and a repeat cannot be told from a press: there the proof is a
+    key-up the window saw, or a Ctrl or Shift that goes down anew in it (`keysWereUp`). Without proof the press is ignored and the recording stays a
+    held one; the next tap then has a release the window saw. Timing is no proof, since the repeat delay is a setting. Lost focus is no proof either.
+  - **Repeats of the locking or the ending press** do nothing for `REPEAT_GUARD_MS` after the last one, also when idle: else holding the last press
+    would start a new dictation.
+  - **Ends that keep what was said**: the 10 minutes (a notice comes one minute before), sleep, a locked screen or another account (`powerMonitor`), the
+    switch turned off in settings, and a microphone that goes away (the track ends, the page dies, or no audio comes for `NO_AUDIO_MS`). Deleting a
+    model and quitting cancel; the quit question names a locked recording first (`runningWork`). Linux reports no screen lock, so there a recording
+    goes on behind the lock screen until its limit.
+  - **The microphone is never on out of sight.** The window stays on top and on every workspace, shows itself again when it is hidden, and keeps
+    the display awake (a display that sleeps locks the screen). While the text is made it stays, to say so and to offer Cancel, but only when the page
+    confirmed that its microphone is off; a page that did not answer is destroyed.
+  - **Limits that follow the length**: the audio cap, and the time to wait for the text (`recognizer.ts#timeoutFor`: 2 minutes, and 4 times the audio past
+    the first minute). That time is counted in steps, so sleep does not use it up. `isNearSilent` judges stretches of 10 s, because the pauses of
+    a long clip would hide a few spoken words.
+
 **Your words** (`words.ts#normalizeWords`, the `words` field): a short list of names and terms (product names, people, functions) the
   recogniser is primed with so it spells them right. They are whisper.cpp's initial prompt, `--prompt "a, b, c"`. Without
-  `--carry-initial-prompt` only the first 30 s window is primed (a dictation ends at 60 s, and later windows see the earlier text, spelled as the
+  `--carry-initial-prompt` only the first 30 s window is primed (later windows see the earlier text, spelled as the
   first window spelled it); carrying it into every window would repeat the prompt where whisper is most likely to say it back. Rules:
   - **Local only.** They live in `settings.json` (0600, in the 0700 dictation folder) and nowhere else: not on the backend, in a log,
     analytics or a crash report. The site page cannot read or change them, as it cannot read any dictation setting: the settings channels
@@ -48,7 +71,7 @@ The rules are summarized in `apps/desktop/AGENTS.md`; this is the detail and the
     be "model file not found" (exit 3; with words, stderr is dropped too). The model's file names are ASCII, so the relative path opens on every
     code page.
   - **The prompt is not speech, but only a silent clip is judged so.** Whisper can say its initial prompt back on silence. When the clip's level
-    is below a hundredth of full scale (`recognizer.ts#isNearSilent`, RMS of the PCM), `startRecognizer` drops a segment that is only the
+    stays below a hundredth of full scale (`recognizer.ts#isNearSilent`, RMS of each 10 s of the PCM), `startRecognizer` drops a segment that is only the
     person's words (compared by letters and digits, case ignored). On a clip with speech such a segment is what was said ("Kubernetes." with
     the word "Kubernetes" in the list) and stays. A partial echo (some of the words, or the words in another order) is not recognised and can
     still get through. The `real-helper` test runs a silent clip with words and expects none of them in the text.

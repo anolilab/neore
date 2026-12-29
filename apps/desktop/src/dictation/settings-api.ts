@@ -51,8 +51,10 @@ export interface SettingsView {
 }
 
 export interface SettingsApiOptions {
-    /** Ends a dictation that is running now (a deleted model, or a switch turned off, must not be used by it) and resolves once its helper has exited. */
+    /** Ends a dictation that is running now (it must not use a deleted model) and resolves once its helper has exited. */
     cancelDictation: () => Promise<void>;
+    /** The switch went off: the microphone goes off, and what was said until then still becomes text. */
+    endRecording: () => void;
     /** Whether the speech helper exists in this build. */
     hasHelper: () => boolean;
     models: Pick<ModelStore, "cancelDownloads" | "download" | "isDownloading" | "remove" | "status">;
@@ -178,7 +180,7 @@ export const createSettingsApi = (options: SettingsApiOptions): SettingsApi => {
             const after = options.settings.update(update);
 
             if (before.enabled && !after.enabled) {
-                await options.cancelDictation();
+                options.endRecording();
                 await options.models.cancelDownloads();
             }
 

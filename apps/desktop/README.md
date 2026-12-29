@@ -116,7 +116,8 @@ Two helpers are built ahead of packaging and shipped as `extraResources`:
 - **Dictation** is opt-in from a local settings window; with the switch off no
   shortcut, window, download or helper starts. The dictation window has no
   network, and the model is downloaded by the main process after a confirm
-  dialog and hashed while streaming. See
+  dialog and hashed while streaming. Hold the shortcut for up to a minute, or
+  tap it twice for up to ten minutes without holding. See
   `desktop-dictation.md` (desktop-dictation.md).
 - **Coding agents on this computer** (`src/acp/`) post turns to the backend from
   the main process, signed with the device secret; the backend origin is the

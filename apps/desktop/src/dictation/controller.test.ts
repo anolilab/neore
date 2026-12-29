@@ -1,8 +1,10 @@
+import type { Mock } from "vitest";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ModelSpec } from "./catalog.js";
+import { LIMIT_WARNING_MS, LOCKED_RECORDING_MS } from "./channels.js";
 import type { CaptureWindow, ControllerDependencies, DictationController } from "./controller.js";
-import { createDictationController, MAX_RECORDING_MS, REPEAT_GUARD_MS } from "./controller.js";
+import { createDictationController, MAX_RECORDING_MS, NO_AUDIO_MS, REPEAT_GUARD_MS, SECOND_TAP_MS, TAP_MS } from "./controller.js";
 import type { ModelStatus } from "./model-store.js";
 import { ModelError } from "./model-store.js";
 import type { Recognizer } from "./recognizer.js";
@@ -29,8 +31,10 @@ const buildDependencies = (window: CaptureWindow, recognizer: Recognizer, notice
         notify: vi.fn((title: string, body: string) => {
             notices.push(`${title}: ${body}`);
         }),
-        now: vi.fn(() => 1_000_000),
+        // The fake clock of the timers.
+        now: () => Date.now(),
         openWindow: vi.fn(() => window),
+        shortcutRepeats: false,
         startRecognizer: vi.fn((_modelPath: string) => recognizer),
     };
 };
@@ -40,7 +44,7 @@ interface Harness {
     deps: ReturnType<typeof buildDependencies>;
     notices: string[];
     recognizer: Recognizer & { early?: (error: RecognizerError) => void; transcribed: Buffer[] };
-    window: CaptureWindow & { closed: number; stopped: number };
+    window: CaptureWindow & { closed: number; lock: Mock; stopped: number; transcribing: Mock };
 }
 
 const harness = (overrides: Partial<ControllerDependencies> = {}, transcribe: (pcm: Buffer) => Promise<{ segments: string[]; text: string }> = async () => {
@@ -52,10 +56,14 @@ const harness = (overrides: Partial<ControllerDependencies> = {}, transcribe: (p
             window.closed += 1;
         }),
         closed: 0,
+        lock: vi.fn(),
         stop: vi.fn(async () => {
             window.stopped += 1;
+
+            return true;
         }),
         stopped: 0,
+        transcribing: vi.fn(),
     };
     const recognizer = {
         early: undefined as ((error: RecognizerError) => void) | undefined,
@@ -84,10 +92,47 @@ const settled = async (): Promise<void> => {
     }
 };
 
+/** Holds the shortcut for a second and speaks. */
 const speak = async (h: Harness, audio: Buffer = ONE_SECOND): Promise<void> => {
     h.controller.press();
-    await settled();
+    await vi.advanceTimersByTimeAsync(1000);
     h.controller.addAudio(audio);
+};
+
+/** A short press whose release the window sees. */
+const tap = async (h: Harness): Promise<void> => {
+    h.controller.press();
+    await vi.advanceTimersByTimeAsync(100);
+    h.controller.release();
+};
+
+/** Taps twice, and speaks a second after that. */
+const speakLocked = async (h: Harness): Promise<void> => {
+    await tap(h);
+    await vi.advanceTimersByTimeAsync(100);
+    await tap(h);
+    await vi.advanceTimersByTimeAsync(1000);
+    h.controller.addAudio(ONE_SECOND);
+};
+
+const speakFor = async (h: Harness, seconds: number): Promise<void> => {
+    for (let second = 0; second < seconds; second += 1) {
+        await vi.advanceTimersByTimeAsync(1000);
+        h.controller.addAudio(ONE_SECOND);
+    }
+};
+
+/** A transcription that ends when the test says so. */
+const heldTranscription = () => {
+    const held: { finish: () => void; transcribe: () => Promise<{ segments: string[]; text: string }> } = {
+        finish: () => {},
+        transcribe: async () =>
+            await new Promise((resolve) => {
+                held.finish = () => resolve({ segments: ["hi"], text: "hi there" });
+            }),
+    };
+
+    return held;
 };
 
 beforeEach(() => {
@@ -103,7 +148,7 @@ describe("a dictation", () => {
         const h = harness();
 
         h.controller.press();
-        await settled();
+        await vi.advanceTimersByTimeAsync(TAP_MS);
 
         expect(h.controller.state()).toBe("recording");
         expect(h.deps.openWindow).toHaveBeenCalledTimes(1);
@@ -127,6 +172,8 @@ describe("a dictation", () => {
 
         vi.mocked(h.window.stop).mockImplementation(async () => {
             expect(h.controller.addAudio(tail)).toBe(true);
+
+            return true;
         });
         await speak(h);
         h.controller.release();
@@ -174,16 +221,15 @@ describe("a dictation", () => {
     });
 
     it("ends on a second press after the repeat guard, not on the keyboard repeating", async () => {
-        let clock = 1_000_000;
-        const h = harness({ now: () => clock });
+        const h = harness({ shortcutRepeats: true });
 
         await speak(h);
-        clock += 40;
+        await vi.advanceTimersByTimeAsync(40);
         h.controller.press();
         await settled();
         expect(h.controller.state()).toBe("recording");
 
-        clock += REPEAT_GUARD_MS + 1;
+        await vi.advanceTimersByTimeAsync(REPEAT_GUARD_MS + 1);
         h.controller.press();
         await settled();
         expect(h.deps.insert).toHaveBeenCalledWith("hi there");
@@ -202,7 +248,7 @@ describe("a dictation", () => {
         const h = harness();
 
         h.controller.press();
-        await settled();
+        await vi.advanceTimersByTimeAsync(TAP_MS);
 
         for (let index = 0; index < 100; index += 1) {
             h.controller.addAudio(Buffer.alloc(100_000));
@@ -214,12 +260,15 @@ describe("a dictation", () => {
         expect(h.recognizer.transcribed[0]?.length).toBeLessThanOrEqual(60 * 32_000);
     });
 
-    it("treats a tap as nothing: no recognition and no message", async () => {
+    it("treats a tap as nothing: no recognition and no message, also with the sound of the wait for a second tap", async () => {
         const h = harness();
 
-        await speak(h, Buffer.alloc(1000));
-        h.controller.release();
-        await settled();
+        await tap(h);
+        h.controller.addAudio(Buffer.alloc(1000));
+        await vi.advanceTimersByTimeAsync(SECOND_TAP_MS - 1);
+        expect(h.controller.state()).toBe("recording");
+        h.controller.addAudio(ONE_SECOND);
+        await vi.advanceTimersByTimeAsync(1);
 
         expect(h.recognizer.transcribe).not.toHaveBeenCalled();
         expect(h.deps.insert).not.toHaveBeenCalled();
@@ -255,13 +304,8 @@ describe("a dictation", () => {
     });
 
     it("cancels while transcribing: the helper is stopped and its late result is dropped", async () => {
-        let finishTranscribing: (value: { segments: string[]; text: string }) => void = () => {};
-        // The tsconfig lib predates Promise.withResolvers.
-        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers
-        const transcription = new Promise<{ segments: string[]; text: string }>((resolve) => {
-            finishTranscribing = resolve;
-        });
-        const h = harness({}, () => transcription);
+        const held = heldTranscription();
+        const h = harness({}, held.transcribe);
 
         await speak(h);
         h.controller.release();
@@ -276,7 +320,7 @@ describe("a dictation", () => {
         expect(h.controller.lastOutcome()).toBe("cancelled");
         expect(h.recognizer.kill).toHaveBeenCalled();
 
-        finishTranscribing({ segments: ["hi"], text: "hi there" });
+        held.finish();
         await settled();
 
         expect(h.deps.insert).not.toHaveBeenCalled();
@@ -292,6 +336,298 @@ describe("a dictation", () => {
 
         expect(h.controller.lastOutcome()).toBe("cancelled");
         expect(h.controller.state()).toBe("idle");
+    });
+});
+
+describe("tapping twice", () => {
+    it("records without the keys, keeps the speech from the first tap on, and one more press inserts it", async () => {
+        const h = harness();
+
+        await tap(h);
+        h.controller.addAudio(ONE_SECOND);
+        await vi.advanceTimersByTimeAsync(SECOND_TAP_MS - 1);
+        await tap(h);
+        expect(h.window.lock).toHaveBeenCalledOnce();
+
+        await speakFor(h, MAX_RECORDING_MS / 1000 + 1);
+        expect(h.controller.state()).toBe("recording");
+
+        h.controller.press();
+        await settled();
+        expect(h.recognizer.transcribed[0]?.length).toBe(62 * 32_000);
+        expect(h.deps.insert).toHaveBeenCalledWith("hi there");
+        expect(h.deps.openWindow).toHaveBeenCalledOnce();
+    });
+
+    it("does not lock when the second tap comes too late: that is a new dictation", async () => {
+        const h = harness();
+
+        await tap(h);
+        await vi.advanceTimersByTimeAsync(SECOND_TAP_MS);
+        expect(h.controller.lastOutcome()).toBe("too-short");
+
+        await tap(h);
+        expect(h.window.lock).not.toHaveBeenCalled();
+        expect(h.deps.openWindow).toHaveBeenCalledTimes(2);
+    });
+
+    it("inserts the words of a short hold once no second tap came, without what was heard while waiting", async () => {
+        const h = harness();
+
+        h.controller.press();
+        await vi.advanceTimersByTimeAsync(TAP_MS - 1);
+        h.controller.addAudio(ONE_SECOND);
+        h.controller.release();
+        h.controller.addAudio(ONE_SECOND);
+        await vi.advanceTimersByTimeAsync(SECOND_TAP_MS);
+        // The 150 ms after a release count, as they do for a long hold.
+        expect(h.recognizer.transcribed[0]?.length).toBe(32_000 + 4800);
+    });
+
+    it("locks when the second press comes while the first is still preparing", async () => {
+        const status: { answer: () => void } = { answer: () => {} };
+        const h = harness();
+
+        h.deps.models.status.mockImplementation(
+            async () =>
+                await new Promise((resolve) => {
+                    status.answer = () => resolve({ bytes: 1, file: "m.bin", state: "present", version: "v1" });
+                }),
+        );
+        h.controller.press();
+        await vi.advanceTimersByTimeAsync(200);
+        h.controller.press();
+        expect(h.controller.state()).toBe("preparing");
+
+        status.answer();
+        await settled();
+        expect(h.window.lock).toHaveBeenCalledOnce();
+        expect(h.deps.openWindow).toHaveBeenCalledOnce();
+    });
+
+    describe("where a held shortcut repeats", () => {
+        it("never takes a repeat for the second tap, while preparing or recording", async () => {
+            const h = harness({ shortcutRepeats: true });
+
+            h.controller.press();
+            h.controller.press();
+            await vi.advanceTimersByTimeAsync(300);
+
+            for (let index = 0; index < 100; index += 1) {
+                h.controller.press();
+                await vi.advanceTimersByTimeAsync(33);
+            }
+
+            expect(h.window.lock).not.toHaveBeenCalled();
+            expect(h.controller.state()).toBe("recording");
+        });
+
+        it("locks once a release was seen, and the repeats of the second press do not end the recording", async () => {
+            const h = harness({ shortcutRepeats: true });
+
+            await tap(h);
+            h.controller.press();
+            // The longest wait before the first repeat, then a few of them.
+            await vi.advanceTimersByTimeAsync(1000);
+            h.controller.press();
+            await vi.advanceTimersByTimeAsync(33);
+            h.controller.press();
+
+            expect(h.window.lock).toHaveBeenCalledOnce();
+            expect(h.controller.state()).toBe("recording");
+
+            h.controller.release();
+            await vi.advanceTimersByTimeAsync(100);
+            h.controller.press();
+            expect(h.controller.state()).toBe("transcribing");
+        });
+
+        it("locks when the release came unseen but a key of the chord went down anew", async () => {
+            const h = harness({ shortcutRepeats: true });
+
+            h.controller.press();
+            await vi.advanceTimersByTimeAsync(200);
+            h.controller.keysWereUp();
+            h.controller.press();
+
+            expect(h.window.lock).toHaveBeenCalledOnce();
+        });
+
+        it("does not take lost focus for a release", async () => {
+            const h = harness({ shortcutRepeats: true });
+
+            h.controller.press();
+            await vi.advanceTimersByTimeAsync(100);
+            h.controller.focusLost();
+            h.controller.press();
+
+            expect(h.window.lock).not.toHaveBeenCalled();
+        });
+
+        it("starts no new dictation from the repeats of the press that ended one", async () => {
+            const h = harness({ shortcutRepeats: true });
+
+            await speakLocked(h);
+            h.controller.press();
+            await vi.advanceTimersByTimeAsync(500);
+            expect(h.controller.lastOutcome()).toBe("inserted");
+
+            h.controller.press();
+            await settled();
+            expect(h.deps.openWindow).toHaveBeenCalledOnce();
+        });
+    });
+});
+
+describe("a locked recording", () => {
+    it("goes on when the focus leaves its window, where a held one ends", async () => {
+        const held = harness();
+        const h = harness();
+
+        await speak(held);
+        held.controller.focusLost();
+        await settled();
+        expect(held.controller.lastOutcome()).toBe("inserted");
+
+        await speakLocked(h);
+        h.controller.focusLost();
+        await settled();
+        expect(h.controller.state()).toBe("recording");
+    });
+
+    it("warns before its limit, then finishes and inserts all of it", async () => {
+        const h = harness();
+
+        // One second of audio, 1.3 seconds after the first tap.
+        await speakLocked(h);
+        await speakFor(h, (LOCKED_RECORDING_MS - LIMIT_WARNING_MS) / 1000 - 2);
+        expect(h.notices).toStrictEqual([]);
+        await speakFor(h, 1);
+        expect(h.notices).toStrictEqual([expect.stringContaining("One minute left")]);
+
+        await speakFor(h, LIMIT_WARNING_MS / 1000 - 1);
+        expect(h.controller.state()).toBe("recording");
+        await vi.advanceTimersByTimeAsync(1000);
+        expect(h.controller.lastOutcome()).toBe("inserted");
+        expect(h.recognizer.transcribed[0]?.length).toBe(599 * 32_000);
+    });
+
+    it("keeps its window to show the transcription, only once the microphone is known to be off", async () => {
+        const held = heldTranscription();
+        const h = harness({}, held.transcribe);
+
+        await speakLocked(h);
+        h.controller.finish();
+        await settled();
+        expect(h.window.transcribing).toHaveBeenCalledOnce();
+        expect(h.window.closed).toBe(0);
+        expect(h.controller.runningWork()).toContain("turned into text");
+
+        held.finish();
+        await settled();
+        expect(h.window.closed).toBe(1);
+        expect(h.controller.runningWork()).toBeUndefined();
+
+        await vi.advanceTimersByTimeAsync(REPEAT_GUARD_MS);
+        vi.mocked(h.window.stop).mockResolvedValue(false);
+        await speakLocked(h);
+        h.controller.finish();
+        await settled();
+        expect(h.window.transcribing).toHaveBeenCalledOnce();
+        expect(h.window.closed).toBe(2);
+    });
+
+    it("can be cancelled while its text is made, and a newer dictation does not get the late result", async () => {
+        const held = heldTranscription();
+        const h = harness({}, held.transcribe);
+
+        await speakLocked(h);
+        h.controller.finish();
+        await settled();
+        h.controller.cancel();
+        await settled();
+        expect(h.recognizer.kill).toHaveBeenCalledOnce();
+        expect(h.window.closed).toBe(1);
+
+        await speak(h);
+        held.finish();
+        await settled();
+        expect(h.deps.insert).not.toHaveBeenCalled();
+        expect(h.controller.state()).toBe("recording");
+        expect(h.window.closed).toBe(1);
+    });
+
+    it("leaves a newer dictation alone when the page of a cancelled one answers late", async () => {
+        const page: { answer: () => void } = { answer: () => {} };
+        const h = harness();
+
+        vi.mocked(h.window.stop).mockImplementationOnce(
+            async () =>
+                await new Promise((resolve) => {
+                    page.answer = () => resolve(true);
+                }),
+        );
+        await speakLocked(h);
+        h.controller.finish();
+        h.controller.cancel();
+        await speakLocked(h);
+        page.answer();
+        await settled();
+
+        expect(h.window.transcribing).not.toHaveBeenCalled();
+        expect(h.controller.addAudio(ONE_SECOND)).toBe(true);
+        expect(h.controller.state()).toBe("recording");
+    });
+
+    it("is cancelled when its window is closed, also while the text is made", async () => {
+        const h = harness({}, heldTranscription().transcribe);
+
+        await speakLocked(h);
+        h.controller.finish();
+        await settled();
+        h.controller.windowClosed();
+        await settled();
+
+        expect(h.controller.lastOutcome()).toBe("cancelled");
+        expect(h.recognizer.kill).toHaveBeenCalled();
+    });
+
+    it("finishes with what was said when the computer sleeps, the screen locks or the switch goes off", async () => {
+        const h = harness();
+
+        await speakLocked(h);
+        expect(h.controller.runningWork()).toContain("being recorded");
+        h.controller.interrupt();
+        expect(h.window.stop).toHaveBeenCalledOnce();
+        await settled();
+        expect(h.controller.lastOutcome()).toBe("inserted");
+    });
+
+    it("opens no window when that comes while it is preparing", async () => {
+        const h = harness();
+
+        h.controller.press();
+        h.controller.interrupt();
+        await settled();
+        expect(h.deps.openWindow).not.toHaveBeenCalled();
+        expect(h.controller.state()).toBe("idle");
+
+        await speak(h);
+        expect(h.controller.state()).toBe("recording");
+    });
+
+    it.each([
+        ["the page says it is gone", (h: Harness) => h.controller.captureFailed("lost")],
+        ["no audio comes any more", async () => await vi.advanceTimersByTimeAsync(NO_AUDIO_MS)],
+    ])("inserts what was heard when the microphone goes away: %s", async (_name, lose) => {
+        const h = harness();
+
+        await speakLocked(h);
+        await lose(h);
+        await settled();
+
+        expect(h.notices).toStrictEqual([expect.stringContaining("The microphone stopped")]);
+        expect(h.controller.lastOutcome()).toBe("inserted");
     });
 });
 
@@ -534,6 +870,7 @@ describe("with the switch off", () => {
         expect(microphoneAllowed).not.toHaveBeenCalled();
         expect(h.deps.openWindow).not.toHaveBeenCalled();
         expect(h.notices).toStrictEqual([]);
+        expect(h.controller.state()).toBe("idle");
     });
 
     it("downloads nothing when the switch went off while the download question was open", async () => {

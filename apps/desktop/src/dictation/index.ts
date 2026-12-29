@@ -13,16 +13,17 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 
 import type { BrowserWindow as BrowserWindowInstance, IpcMainEvent, Session } from "electron";
-import { app, BrowserWindow, clipboard, dialog, globalShortcut, ipcMain, net, Notification, session, systemPreferences } from "electron";
+import { app, BrowserWindow, clipboard, dialog, globalShortcut, ipcMain, net, Notification, powerMonitor, powerSaveBlocker, session, systemPreferences } from "electron";
 
+import { SleepLock } from "../acp/keep-awake.js";
 import { reportLoadFailure } from "../load-failure.js";
 import type { ModelSpec } from "./catalog.js";
 import { offeredModels, resolveModel, unsupportedReason } from "./catalog.js";
-import type { CaptureFailure } from "./channels.js";
+import type { CaptureFailure, LockedView } from "./channels.js";
 import { CAPTURE_FAILURES, DICTATION_CHANNEL, DICTATION_EVENT } from "./channels.js";
 import type { CaptureWindow, DictationController } from "./controller.js";
 import { createDictationController } from "./controller.js";
-import { DICTATION_SHORTCUT, DICTATION_SHORTCUT_LABEL, isCancel, isChordRelease } from "./hold.js";
+import { DICTATION_SHORTCUT, DICTATION_SHORTCUT_LABEL, isCancel, isChordPressedAgain, isChordRelease } from "./hold.js";
 import { insertDictation } from "./insert.js";
 import { createModelStore } from "./model-store.js";
 import type { PermissionPolicy } from "./permissions.js";
@@ -40,6 +41,8 @@ const PRELOAD = path.join(WINDOW_DIR, "preload.cjs");
 const PARTITION = "dictation";
 /** How long to wait for the page to hand over its last chunk after a stop. */
 const STOP_TIMEOUT_MS = 1500;
+/** Room for the time and the buttons of a locked recording. */
+const LOCKED_SIZE = { height: 152, width: 300 };
 const MAX_CHUNK_BYTES = 65_536;
 /** After a cancel, how long a delete waits for the helper to let go of its model file. */
 const HELPER_EXIT_WAIT_MS = 3000;
@@ -81,6 +84,8 @@ export interface Dictation {
     probe: DictationProbe | undefined;
     /** Registers the channels, and the shortcut while the switch is on and the helper was built. */
     register: () => void;
+    /** What a quit would lose now, for the quit question. */
+    runningWork: () => string | undefined;
 }
 
 /** electron-builder's `${os}` for this platform: the folder name `scripts/build-dictation-helper.mjs` writes. */
@@ -128,6 +133,17 @@ export const createDictation = (options: DictationOptions): Dictation => {
     let shortcutRefused = false;
     let capture: BrowserWindowInstance | undefined;
     let ended: (() => void) | undefined;
+    /** While a locked recording runs the display stays on: nobody touches the computer, and a display that sleeps can lock the screen. */
+    const awake = new SleepLock(
+        {
+            isStarted: (id) => powerSaveBlocker.isStarted(id),
+            start: () => powerSaveBlocker.start("prevent-display-sleep"),
+            stop: (id) => {
+                powerSaveBlocker.stop(id);
+            },
+        },
+        options.log,
+    );
     let recognizer: Recognizer | undefined;
     let testEngine: { args: string[]; command: string; modelPath: string } | undefined;
     let controller: DictationController | undefined;
@@ -190,7 +206,11 @@ export const createDictation = (options: DictationOptions): Dictation => {
         secureSession();
         probe.audioBytes = 0;
 
+        const startedAt = Date.now();
+        let locked = false;
         const win = new BrowserWindow({
+            // One click on a button is enough while another app has the focus.
+            acceptFirstMouse: true,
             alwaysOnTop: true,
             center: true,
             frame: false,
@@ -203,6 +223,7 @@ export const createDictation = (options: DictationOptions): Dictation => {
             title: "Neore dictation",
             webPreferences: {
                 autoplayPolicy: "no-user-gesture-required",
+                backgroundThrottling: false,
                 contextIsolation: true,
                 nodeIntegration: false,
                 partition: PARTITION,
@@ -224,21 +245,53 @@ export const createDictation = (options: DictationOptions): Dictation => {
         webContents.on("will-attach-webview", (event) => event.preventDefault());
         // The window has the keyboard focus, so it sees the key come up: that is the release (`globalShortcut` reports presses only).
         webContents.on("before-input-event", (event, input) => {
+            if (capture !== win) {
+                return;
+            }
+
             if (isChordRelease(input)) {
                 controller?.release();
+            } else if (isChordPressedAgain(input)) {
+                controller?.keysWereUp();
             } else if (isCancel(input)) {
                 event.preventDefault();
                 controller?.cancel();
             }
         });
-        // Focus moving elsewhere means the key cannot be seen any more: that ends it too.
-        win.on("blur", () => controller?.release());
+        const showLocked = (): void => {
+            webContents.send(DICTATION_EVENT.locked, { shortcut: DICTATION_SHORTCUT_LABEL, startedAt } satisfies LockedView);
+        };
+
+        // The second tap can come before the page has loaded, which would lose the message.
+        webContents.on("did-finish-load", () => {
+            if (locked) {
+                showLocked();
+            }
+        });
+        webContents.on("render-process-gone", () => {
+            if (capture === win) {
+                controller?.captureFailed("lost");
+            }
+        });
+        win.on("blur", () => {
+            if (capture === win) {
+                controller?.focusLost();
+            }
+        });
+        // Hidden with the rest of the app (⌘H): a microphone that is on must be in sight.
+        win.on("hide", () => {
+            if (locked && !win.isDestroyed()) {
+                win.showInactive();
+            }
+        });
         win.on("closed", () => {
+            awake.report(win, false);
+
+            // Our own `close` has let go of the window first.
             if (capture === win) {
                 capture = undefined;
+                controller?.windowClosed();
             }
-
-            controller?.windowClosed();
         });
         reportLoadFailure(win.loadFile(PAGE), "the dictation window");
 
@@ -251,23 +304,41 @@ export const createDictation = (options: DictationOptions): Dictation => {
 
         return {
             close: () => {
+                if (capture === win) {
+                    capture = undefined;
+                }
+
                 if (!win.isDestroyed()) {
                     win.destroy();
                 }
             },
+            lock: () => {
+                locked = true;
+                awake.report(win, true);
+                win.setSize(LOCKED_SIZE.width, LOCKED_SIZE.height);
+                // Without the option macOS takes Neore out of the Dock for a moment.
+                win.setVisibleOnAllWorkspaces(true, { skipTransformProcessType: true, visibleOnFullScreen: true });
+                showLocked();
+            },
             stop: () =>
-                new Promise<void>((resolve) => {
-                    const timer = setTimeout(resolve, STOP_TIMEOUT_MS);
+                new Promise<boolean>((resolve) => {
+                    const timer = setTimeout(resolve, STOP_TIMEOUT_MS, false);
 
+                    awake.report(win, false);
                     ended = () => {
                         clearTimeout(timer);
-                        resolve();
+                        resolve(true);
                     };
 
                     if (!win.isDestroyed()) {
                         webContents.send(DICTATION_EVENT.stop);
                     }
                 }),
+            transcribing: () => {
+                if (!win.isDestroyed()) {
+                    webContents.send(DICTATION_EVENT.transcribing);
+                }
+            },
         };
     };
 
@@ -343,6 +414,7 @@ export const createDictation = (options: DictationOptions): Dictation => {
     const settingsWindow = createSettingsWindow({
         api: createSettingsApi({
             cancelDictation,
+            endRecording: () => controller?.interrupt(),
             hasHelper,
             models,
             offered,
@@ -396,6 +468,8 @@ export const createDictation = (options: DictationOptions): Dictation => {
             notify,
             now: () => Date.now(),
             openWindow,
+            // A macOS hot key fires once however long it is held.
+            shortcutRepeats: process.platform !== "darwin",
             startRecognizer: (modelPath) => {
                 // The folder is ours (settings, models and, while words are in use, one argument file): if the helper ever wrote a file, this is where it would land.
                 // The person's own words are read now, so a change applies to the next dictation. They go to the helper in a private file, never on its command line.
@@ -429,6 +503,14 @@ export const createDictation = (options: DictationOptions): Dictation => {
         ipcMain.on(
             DICTATION_CHANNEL.ended,
             fromWindow(() => ended?.()),
+        );
+        ipcMain.on(
+            DICTATION_CHANNEL.finish,
+            fromWindow(() => controller?.finish()),
+        );
+        ipcMain.on(
+            DICTATION_CHANNEL.cancel,
+            fromWindow(() => controller?.cancel()),
         );
         ipcMain.on(
             DICTATION_CHANNEL.failed,
@@ -472,6 +554,11 @@ export const createDictation = (options: DictationOptions): Dictation => {
 
         syncShortcut();
 
+        // `lock-screen` exists on macOS and Windows; `user-did-resign-active` is macOS switching to another account.
+        powerMonitor.on("suspend", () => controller?.interrupt());
+        powerMonitor.on("lock-screen", () => controller?.interrupt());
+        powerMonitor.on("user-did-resign-active", () => controller?.interrupt());
+
         app.on("will-quit", () => {
             controller?.cancel();
             recognizer?.kill({ removeNow: true });
@@ -479,5 +566,5 @@ export const createDictation = (options: DictationOptions): Dictation => {
         });
     };
 
-    return { isWindow, openSettings: settingsWindow.open, policy, probe: app.isPackaged ? undefined : probe, register };
+    return { isWindow, openSettings: settingsWindow.open, policy, probe: app.isPackaged ? undefined : probe, register, runningWork: () => controller?.runningWork() };
 };

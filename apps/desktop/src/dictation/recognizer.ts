@@ -10,8 +10,13 @@ import { isLanguage } from "./settings.js";
 import { wavBytes } from "./wav.js";
 import { normalizeWords, WORD_JOINER } from "./words.js";
 
-/** Waiting for text after the audio is in: model load is mostly done by then, so this covers only the decode. */
+/** Waiting for the text of up to a minute of audio: model load is mostly done by then, so this covers only the decode. */
 const TRANSCRIBE_TIMEOUT_MS = 120_000;
+/** What each millisecond of audio past the first minute adds: the large model on a computer without a GPU takes several times the length of the audio. */
+const TIMEOUT_PER_AUDIO_MS = 4;
+/** The waiting time is counted in steps of this, so the hours a computer slept through count as one step. */
+const TIMEOUT_STEP_MS = 1000;
+/** Ten minutes of speech are about 15 KB of text. */
 const MAX_STDOUT_BYTES = 1_048_576;
 const STDERR_TAIL_BYTES = 2000;
 /** Variables the helper needs and nothing else: it gets no credentials and no proxy settings from our environment. */
@@ -175,15 +180,32 @@ const spelled = (text: string): string => text.toLowerCase().replaceAll(NOT_LETT
 /** Below this level (a hundredth of full scale, about -40 dB) a clip is room noise: nobody spoke. */
 const SILENCE_RMS = 0.01 * 32_768;
 
+/** The level is taken over stretches of this many samples (10 s): over a long clip, its pauses would hide a few spoken words. */
+const LEVEL_SAMPLES = SAMPLE_RATE * 10;
+
 const isNearSilent = (pcm: Buffer): boolean => {
     const samples = Math.floor(pcm.length / 2);
-    let energy = 0;
 
-    for (let index = 0; index < samples; index += 1) {
-        energy += pcm.readInt16LE(index * 2) ** 2;
+    for (let start = 0; start < samples; start += LEVEL_SAMPLES) {
+        const end = Math.min(start + LEVEL_SAMPLES, samples);
+        let energy = 0;
+
+        for (let index = start; index < end; index += 1) {
+            energy += pcm.readInt16LE(index * 2) ** 2;
+        }
+
+        if (Math.sqrt(energy / (end - start)) >= SILENCE_RMS) {
+            return false;
+        }
     }
 
-    return samples === 0 || Math.sqrt(energy / samples) < SILENCE_RMS;
+    return true;
+};
+
+const timeoutFor = (pcm: Buffer): number => {
+    const audioMs = pcm.length / 2 / (SAMPLE_RATE / 1000);
+
+    return TRANSCRIBE_TIMEOUT_MS + Math.max(0, audioMs - 60_000) * TIMEOUT_PER_AUDIO_MS;
 };
 
 /**
@@ -220,7 +242,6 @@ export const startRecognizer = (options: RecognizerOptions): Recognizer => {
     }
 
     const spawn = options.spawn ?? nodeSpawn;
-    const timeoutMs = options.timeoutMs ?? TRANSCRIBE_TIMEOUT_MS;
     // `-l`: the default is English, which would turn other languages into English, so it is always given (`auto` detects).
     const helperArguments = ["-m", relativeModelPath(options.cwd, options.modelPath), "-f", "-", ...OUTPUT_ARGUMENTS, "-np", "-l", options.language];
     const words = normalizeWords(options.words);
@@ -339,7 +360,8 @@ export const startRecognizer = (options: RecognizerOptions): Recognizer => {
             throw earlier;
         }
 
-        let timer: ReturnType<typeof setTimeout> | undefined;
+        let left = options.timeoutMs ?? timeoutFor(pcm);
+        let timer: ReturnType<typeof setInterval> | undefined;
         const finished = new Promise<void>((resolve) => {
             endedListeners.push(resolve);
 
@@ -348,7 +370,15 @@ export const startRecognizer = (options: RecognizerOptions): Recognizer => {
             }
         });
         const timedOut = new Promise<"timeout">((resolve) => {
-            timer = setTimeout(resolve, timeoutMs, "timeout");
+            const step = Math.min(TIMEOUT_STEP_MS, left);
+
+            timer = setInterval(() => {
+                left -= step;
+
+                if (left <= 0) {
+                    resolve("timeout");
+                }
+            }, step);
         });
 
         child.stdin?.end(wavBytes(pcm, SAMPLE_RATE));
@@ -360,7 +390,7 @@ export const startRecognizer = (options: RecognizerOptions): Recognizer => {
                 throw new RecognizerError("timeout", "The speech engine took too long", stderrTail);
             }
         } finally {
-            clearTimeout(timer);
+            clearInterval(timer);
         }
 
         const later = failure();

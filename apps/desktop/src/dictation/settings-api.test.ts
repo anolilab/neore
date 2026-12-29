@@ -31,6 +31,7 @@ let models: string;
 let fetched: string[];
 let log: string[];
 let cancelled: number;
+let ended: number;
 let helper: boolean;
 let unsupported: string | undefined;
 let refused: boolean;
@@ -46,6 +47,7 @@ beforeEach(async () => {
     fetched = [];
     log = [];
     cancelled = 0;
+    ended = 0;
     helper = true;
     unsupported = undefined;
     refused = false;
@@ -66,6 +68,9 @@ beforeEach(async () => {
         cancelDictation: async () => {
             cancelled += 1;
             await beforeCancelDone?.();
+        },
+        endRecording: () => {
+            ended += 1;
         },
         hasHelper: () => helper,
         models: store,
@@ -128,6 +133,8 @@ describe("with the switch off", () => {
 
         await api.update({ enabled: false });
 
+        // A recording that runs is finished, not thrown away.
+        expect([ended, cancelled]).toStrictEqual([1, 0]);
         expect(() => api.download("large")).toThrow("turn dictation on");
         expect(fetched).toHaveLength(1);
         expect(shortcut).toStrictEqual([true, false]);
@@ -153,6 +160,7 @@ describe("with the switch off", () => {
         const settings = createSettingsStore(settingsFile, new Set(["large", "small"]));
         const running = createSettingsApi({
             cancelDictation: async () => {},
+            endRecording: () => {},
             hasHelper: () => true,
             models: slow,
             offered: OFFERED,
