@@ -312,6 +312,13 @@ describe("a queued prompt that was refused", () => {
         answers[0]?.();
         await sending;
         expect(drafts.isTyped("s1")).toBe(true);
+
+        // An undo can bring the words back: only in a session that ever held some.
+        drafts.undone();
+        expect(drafts.isTyped("s1")).toBe(false);
+        open("s2");
+        drafts.undone();
+        expect(drafts.isTyped("s2")).toBe(true);
     });
 
     it("does not duplicate text the box already holds", () => {

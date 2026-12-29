@@ -2270,6 +2270,12 @@ export const initAcp = async (): Promise<void> => {
         },
     );
 
+    $("acp-prompt").addEventListener("input", (event) => {
+        if ((event as InputEvent).inputType.startsWith("history")) {
+            promptDrafts.undone();
+        }
+    });
+
     $("acp-prompt-form").addEventListener("submit", (event) => {
         event.preventDefault();
         guarded(() => promptSubmit.submit());

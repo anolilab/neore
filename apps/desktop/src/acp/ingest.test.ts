@@ -669,7 +669,7 @@ describe("a session and turns the backend started", () => {
 
         await open(host);
         host.turnStarted("s1", "t1", "plain");
-        host.turnStarted("s1", "t2", "typed here", true);
+        host.turnStarted("s1", "t2", "typed here", { carriesHandoff: true });
         await settle(POST_INTERVAL_MS);
 
         const plain = backend.posts.find(({ post }) => post.turnId === "t1")?.post;
@@ -686,7 +686,7 @@ describe("a session and turns the backend started", () => {
         const host = poster();
 
         await open(host);
-        host.turnStarted("s1", "t1", "typed here", false, true);
+        host.turnStarted("s1", "t1", "typed here", { typed: true });
         host.text("s1", "t1", "On it.");
         await settle(POST_INTERVAL_MS);
         host.text("s1", "t1", " Done.");

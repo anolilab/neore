@@ -63,9 +63,11 @@ export const startHostChat = authMutation
         model: v.optional(vStartModelChoice),
         projectId: v.optional(v.id("projects")),
         text: v.string().max(100_000),
+        // As `/hosts/send` takes it: the client says the person typed all of the text. Absent (an older page): not typed.
+        typed: v.optional(v.boolean()),
     })
     .output(v.object({ started: v.boolean(), threadId: v.optional(v.string()) }))
-    .mutation(async ({ args: { draftFrom, text: rawText, ...start }, ctx }) => {
+    .mutation(async ({ args: { draftFrom, text: rawText, typed, ...start }, ctx }) => {
         const { text } = stripHiddenText(rawText);
 
         if (text.trim() === "" || text.length > MAX_SEND_CHARS) {
@@ -91,8 +93,7 @@ export const startHostChat = authMutation
             requestId: ctx.newId(),
             text,
             threadId: result.threadId,
-            // The new-chat composer names the origin of everything it was filled with (`draftFrom`), so a send without one was typed.
-            typed: true,
+            typed,
             userId: ctx.user.userId,
         });
 

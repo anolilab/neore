@@ -58,7 +58,7 @@ const setup = async () => {
         const turnId = `turn-${String(turns)}`;
         const prompts = () => agent.written.filter((frame) => frame.method === "session/prompt");
 
-        session.send("go", turnId);
+        session.send("go", { turnId });
         await expect.poll(() => prompts().length).toBe(turns);
 
         for (const piece of pieces) {

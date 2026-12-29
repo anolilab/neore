@@ -18,6 +18,8 @@ export interface ComposerDraft {
     composerAttachments: PendingAttachment[];
     /** The draft's not-typed mark (`chat-ui-store.ts`), parked and stored with it. */
     composerDraftFrom?: DraftFrom;
+    /** Whether the person typed all of it (`chat-ui-store.ts`). Parked with it and not stored: a draft from storage counts as not typed. */
+    composerIsTyped?: boolean;
     composerText: string;
 }
 
@@ -231,12 +233,18 @@ const syncParked = (): void => {
 
 /** Parks a draft. A draft with nothing in it is forgotten. */
 export const saveComposerDraft = (threadId: string, draft: Partial<ComposerDraft>): void => {
-    const { attachedReferences = [], composerAttachments = [], composerDraftFrom, composerText = "" } = draft;
+    const { attachedReferences = [], composerAttachments = [], composerDraftFrom, composerIsTyped, composerText = "" } = draft;
 
     if (composerText === "" && composerAttachments.length === 0 && attachedReferences.length === 0) {
         drafts.delete(threadId);
     } else {
-        drafts.set(threadId, { attachedReferences, composerAttachments, ...(composerDraftFrom !== undefined && { composerDraftFrom }), composerText });
+        drafts.set(threadId, {
+            attachedReferences,
+            composerAttachments,
+            ...(composerDraftFrom !== undefined && { composerDraftFrom }),
+            ...(composerIsTyped === true && { composerIsTyped }),
+            composerText,
+        });
     }
 
     syncParked();

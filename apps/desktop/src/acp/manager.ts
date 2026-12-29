@@ -796,7 +796,7 @@ export class AcpManager {
     public send(sessionId: string, prompt: string, turnId?: string, context?: string): SendResult {
         this.refuseWhileMoving(sessionId);
 
-        return this.require(sessionId).send(prompt, turnId, undefined, undefined, undefined, undefined, context);
+        return this.require(sessionId).send(prompt, { context, turnId });
     }
 
     /**
@@ -1871,7 +1871,7 @@ export class AcpManager {
                 }
             };
 
-            sent = { recorded: recording.recorded, result: this.require(sessionId).send(text, undefined, onTurn, recheck, dropped, handoff, undefined, options.typed) };
+            sent = { recorded: recording.recorded, result: this.require(sessionId).send(text, { beforeRun: recheck, handoff, onDropped: dropped, onTurn, typed: options.typed }) };
 
             return sent;
         } finally {

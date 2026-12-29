@@ -391,17 +391,21 @@ describe("a start that is one of several", () => {
     });
 
     it("keeps the mark of a message the person did not type", async () => {
-        const { threadId } = await several({ draftFrom: "sharedPrompt" });
+        const { threadId } = await several({ draftFrom: "sharedPrompt", typed: true });
         const [message] = await rows("messages", { threadId });
 
         expect(JSON.stringify(message?.message)).toContain('"notTyped":{"draft":"sharedPrompt"}');
         expect(message?.typedHere).toBeUndefined();
     });
 
-    it("is marked as typed by its owner when nothing else filled the composer", async () => {
-        const { threadId } = await several();
+    it.each([
+        ["is marked as typed by its owner when the page says so", true],
+        ["is not when an older page says nothing", undefined],
+    ])("%s", async (_name, typed) => {
+        const { threadId } = await several({ ...(typed && { typed }) });
+        const [message] = await rows("messages", { threadId });
 
-        expect(await rows("messages", { threadId })).toMatchObject([{ typedHere: true }]);
+        expect(message?.typedHere).toBe(typed);
     });
 });
 

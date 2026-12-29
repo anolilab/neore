@@ -22,6 +22,7 @@ import { create } from "zustand";
 
 import { useAuthSession } from "@/features/auth/hooks/use-auth-session";
 import { useChatUIStore } from "@/features/chat/core/stores/chat-ui-store";
+import { isComposerTyped } from "@/features/chat/core/utils/draft-origin";
 import { dropFanOut, useFanOutStore } from "@/features/chat/fan-out/fan-out-store";
 import { startRefusalText } from "@/features/chat/host/start-refusal";
 import { saveWorkerDraft } from "@/features/chat/split/composer-drafts";
@@ -304,7 +305,7 @@ const ComposerRunsOn: FC<{ disabled?: boolean; projectId: string | undefined }> 
                                                 }
 
                                                 // Captured now, before any await: what the copy is made of, whatever is typed later.
-                                                const { composerDraftFrom, composerText } = useChatUIStore.getState();
+                                                const { composerText } = useChatUIStore.getState();
 
                                                 void startHost(
                                                     start.mutateAsync,
@@ -317,7 +318,7 @@ const ComposerRunsOn: FC<{ disabled?: boolean; projectId: string | undefined }> 
                                                     },
                                                     navigate,
                                                     t`The agent could not be started on that computer.`,
-                                                    composerText.trim() === "" ? undefined : { isTyped: composerDraftFrom === undefined, text: composerText },
+                                                    composerText.trim() === "" ? undefined : { isTyped: isComposerTyped(), text: composerText },
                                                     describeError,
                                                 );
                                             }}

@@ -232,7 +232,7 @@ describe("what the agent answers", () => {
     it("keeps the words with a queue that a stop keeps, and drops them with one it drops", async () => {
         const { agent, session } = await open();
 
-        session.send("go right", "turn-1");
+        session.send("go right", { turnId: "turn-1" });
         await frameFor(agent, "session/prompt");
 
         const steering = session.steer("go left");
@@ -433,7 +433,7 @@ describe("words the backend names a turn for", () => {
     const runningAs = async (turnId: string) => {
         const { agent, session, steered } = await open();
 
-        session.send("go right", turnId);
+        session.send("go right", { turnId });
 
         return { agent, prompt: await frameFor(agent, "session/prompt"), session, steered };
     };
@@ -468,7 +468,7 @@ describe("words the backend names a turn for", () => {
         const SECRET = "TOKEN-123456";
         const { agent, session, steered, told } = await open({ ...OFFERING, mask: SECRET });
 
-        session.send("go right", "turn-1");
+        session.send("go right", { turnId: "turn-1" });
         await frameFor(agent, "session/prompt");
 
         const say = (text: string) => agent.say({ method: "session/update", params: { sessionId: "sess_1", update: { content: { text, type: "text" }, sessionUpdate: "agent_message_chunk" } } });
@@ -563,7 +563,7 @@ describe("words the backend names a turn for", () => {
     it("are dropped for a turn a Stop withdrew while it still waited in the queue", async () => {
         const { agent, session } = await runningAs("turn-1");
 
-        session.send("then this", "turn-2");
+        session.send("then this", { turnId: "turn-2" });
         expect(session.cancelTurn("turn-2")).toBe(true);
 
         expect(session.wasStopped("turn-2")).toBe(true);

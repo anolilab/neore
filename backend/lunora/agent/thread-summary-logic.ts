@@ -20,7 +20,7 @@
  * the number of new rows that triggers the next summary.
  */
 import { GOAL_CONTINUATION_AGENT } from "../chat/goals/shared";
-import { messageCarriesGuestText, promptCannotBeQuoted } from "../chat/lib/attached-text";
+import { messageCarriesGuestText, promptCannotBeQuoted, promptIsFromElsewhere } from "../chat/lib/attached-text";
 import { DEFAULT_RECENT_MESSAGES } from "./shared";
 import { cutText } from "../lib/cut-text";
 
@@ -145,11 +145,15 @@ export const quotableTypedText = (row: { agentName?: string; message?: unknown; 
     isOwnersWriting(row, ownerId) ? row.typedText : undefined;
 
 /** Whether no refusal of {@link quotableTypedText} applies to the row: whose words they are, not whether any were typed. */
-const isOwnersWriting = (row: { agentName?: string; message?: unknown; userId?: string }, ownerId: string): boolean => {
+const isOwnersWriting = (
+    row: { agentName?: string; message?: unknown; userId?: string },
+    ownerId: string,
+    isFromElsewhere: typeof promptCannotBeQuoted = promptCannotBeQuoted,
+): boolean => {
     const message = row.message as Parameters<typeof promptCannotBeQuoted>[0];
 
     return !(
-        promptCannotBeQuoted(message) ||
+        isFromElsewhere(message) ||
         messageCarriesGuestText(message) ||
         row.agentName === GOAL_CONTINUATION_AGENT ||
         (row.userId !== undefined && row.userId !== ownerId)
@@ -158,10 +162,15 @@ const isOwnersWriting = (row: { agentName?: string; message?: unknown; userId?: 
 
 /**
  * Whether a user row is the owner's own writing, for a reader that sends it on (a generated title): all of {@link quotableTypedText}'s
- * refusals, and no mask of another person's terms. A row with no `typedText` (a file sent without a question) can pass.
+ * refusals, and no mask of another person's terms. A row with no `typedText` (a file sent without a question) can pass, and so can one of a
+ * chat on a computer (`onComputer`) that nobody said they typed (`promptIsFromElsewhere`).
  */
-export const isOwnersOwnWriting = (row: { agentName?: string; maskOwner?: string; message?: unknown; userId?: string }, ownerId: string): boolean =>
-    isOwnersWriting(row, ownerId) && (row.maskOwner === undefined || row.maskOwner === ownerId);
+export const isOwnersOwnWriting = (
+    row: { agentName?: string; maskOwner?: string; message?: unknown; userId?: string },
+    ownerId: string,
+    { onComputer = false }: { onComputer?: boolean } = {},
+): boolean =>
+    isOwnersWriting(row, ownerId, onComputer ? promptIsFromElsewhere : promptCannotBeQuoted) && (row.maskOwner === undefined || row.maskOwner === ownerId);
 
 const clip = (text: string, max: number): string => (text.length > max ? `${text.slice(0, max)}…` : text);
 

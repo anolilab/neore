@@ -138,7 +138,8 @@ export const closedToTitles = (thread: Doc<"threads"> | null, hostRun = false): 
  * another person's, a guest's or a not-typed row never steers it. A thread with no owner has no such row.
  */
 const isTitleSource = (row: Doc<"messages">, thread: Doc<"threads">): boolean =>
-    (row.message as { role?: string } | undefined)?.role !== "user" || (thread.userId !== undefined && isOwnersOwnWriting(row, thread.userId));
+    (row.message as { role?: string } | undefined)?.role !== "user" ||
+    (thread.userId !== undefined && isOwnersOwnWriting(row, thread.userId, { onComputer: thread.runner === "host" }));
 
 /** The earliest successful user prompt the owner wrote within the active path's last {@link TITLE_READ_WINDOW} rows, or `undefined` when there is none. */
 export const titlePromptIn = async (context: Reader, thread: Doc<"threads">): Promise<{ id: string | undefined; text: string } | undefined> => {

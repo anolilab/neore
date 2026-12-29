@@ -1032,7 +1032,7 @@ describe("importing an agent's saved session", () => {
 });
 
 describe("whether the owner typed a prompt a computer saves", () => {
-    const COMPUTER_MARK = [{ providerOptions: { neore: { notTyped: { draft: "shellLink" } } }, text: "fix the bug", type: "text" }];
+    const COMPUTER_MARK = [{ providerOptions: { neore: { notTyped: { draft: "computer" } } }, text: "fix the bug", type: "text" }];
 
     const promptsOf = async (threadId: string) => {
         const saved = await messagesOf(threadId);
@@ -1061,6 +1061,24 @@ describe("whether the owner typed a prompt a computer saves", () => {
         const threadId = await openSession(device);
 
         await ingest(device, { events: [START()], firstSeq: 0, threadId, turnId: "t1", ...said });
+
+        expect(await promptsOf(threadId)).toEqual([{ content: COMPUTER_MARK, typedHere: undefined }]);
+    });
+
+    it.each([
+        ["a server over SSH", { transport: "ssh" }, true],
+        ["a machine paired by code", { transport: "headless" }, false],
+        ["the person's own browser", { transport: "extension" }, false],
+        ["a device another one speaks for", {}, true],
+    ])("is no from %s, which has no window to type in, whatever it says", async (_name, kind, isVia) => {
+        const desktop = await pair(ownerId);
+        const device = await pair(ownerId);
+
+        await harness.run(async (ctx: any) => await ctx.db.patch("devices", device.deviceId, { ...kind, ...(isVia && { viaDeviceId: desktop.deviceId }) }));
+
+        const threadId = await openSession(device);
+
+        await ingest(device, { events: [START()], firstSeq: 0, threadId, turnId: "t1", typed: true });
 
         expect(await promptsOf(threadId)).toEqual([{ content: COMPUTER_MARK, typedHere: undefined }]);
     });

@@ -8,6 +8,7 @@ import {
     composerDraftFrom,
     draftFromField,
     holdLandingDraft,
+    isComposerTyped,
     isOwnPromptContent,
     markComposerDraft,
     markPrefilledDraft,
@@ -21,6 +22,43 @@ const attachment = { file: new File([], "a.txt"), id: "a1", name: "a.txt", statu
 
 beforeEach(() => {
     ui().reset();
+});
+
+describe("whether the person typed all of the draft", () => {
+    it("is so for their own edits, and not once the app wrote any of it", () => {
+        ui().editComposerText("typed by me");
+        expect(isComposerTyped()).toBe(true);
+
+        ui().appendComposer({ attachments: [], text: "from a panel" });
+        ui().editComposerText("typed by me, and more");
+        expect(isComposerTyped()).toBe(false);
+    });
+
+    it("does not come back when the draft is emptied by hand, though its mark goes, and does with a send", () => {
+        ui().setComposerText("from a link");
+        markComposerDraft("promptLink");
+        ui().editComposerText("");
+        // What undo leaves.
+        ui().editComposerText("from a link");
+
+        expect(composerDraftFrom()).toBeUndefined();
+        expect(isComposerTyped()).toBe(false);
+
+        ui().clearComposer();
+        ui().editComposerText("typed by me");
+        expect(isComposerTyped()).toBe(true);
+    });
+
+    it("is not so for a draft put back from a failed send or from storage, and is kept for a parked one", () => {
+        const draft = { attachedReferences: [], composerAttachments: [], composerText: "words" };
+
+        ui().restoreComposer(draft);
+        expect(isComposerTyped()).toBe(false);
+
+        ui().clearComposer();
+        ui().restoreComposer({ ...draft, composerIsTyped: true });
+        expect(isComposerTyped()).toBe(true);
+    });
 });
 
 describe("the composer draft's not-typed mark", () => {

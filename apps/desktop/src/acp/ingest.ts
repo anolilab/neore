@@ -34,7 +34,7 @@ import { guarded } from "../guarded";
 import { readState as readStateText } from "../state-file";
 import type { CheckpointEvent } from "./checkpoints/types";
 import type { ChildEvent } from "./children";
-import type { AgentUsage, ForkHold, ForkHoldReserved, ForkRenewal, HostEvent, HostSessionInfo, PermissionOutcomeKind, PermissionRequestEvent, PostResult, QuestionRefusedEvent, QuestionRequestEvent, QuestionResolvedEvent, SessionEnd, SessionObserver, SessionStatePatch, SteerOutcomeEvent, ToolReport, TurnSummary } from "./host-events";
+import type { AgentUsage, ForkHold, ForkHoldReserved, ForkRenewal, HostEvent, HostSessionInfo, PermissionOutcomeKind, PermissionRequestEvent, PostResult, QuestionRefusedEvent, QuestionRequestEvent, QuestionResolvedEvent, SessionEnd, SessionObserver, SessionStatePatch, SteerOutcomeEvent, ToolReport, TurnMarks, TurnSummary } from "./host-events";
 import { capExit, capPermissionRequest, capPrompt, capQuestionRefused, capQuestionResolved, capRequestId, CHECKPOINT_POSTING, childHostEvents, endReasonOf, jitteredBackoff, sessionOpenInfo, wirePost } from "./host-events";
 import type { ImportIo } from "./import-post";
 import type { MediaOptions } from "./media";
@@ -618,13 +618,8 @@ export class HostPoster implements SessionObserver {
     }
 
     /** The first call for a turn opens its channel with the user's prompt; a later one (the turn it was queued for now running) finds it open. */
-    public turnStarted(sessionId: string, turnId: string, user: string, carriesHandoff?: boolean, typed?: boolean): void {
-        this.openChannel(sessionId, turnId, {
-            kind: "turn_start",
-            text: capPrompt(user),
-            ...(carriesHandoff === true && { carriesHandoff: true }),
-            ...(typed === true && { typed: true }),
-        });
+    public turnStarted(sessionId: string, turnId: string, user: string, marks: TurnMarks = {}): void {
+        this.openChannel(sessionId, turnId, { ...marks, kind: "turn_start", text: capPrompt(user) });
     }
 
     /** A turn the agent began itself: nobody typed anything, and the backend marks where it began. */

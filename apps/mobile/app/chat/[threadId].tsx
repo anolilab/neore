@@ -1093,10 +1093,10 @@ const Chat = () => {
         // Sending the text of a returned prompt is a resend of it, under its id, so the server saves it once.
         // Typed text is a resend of an item of this very chat (a new chat has its own key) that named the same target: two new chats never share a send.
         // The app's own words are never one: the same words later ask for another turn.
-        const typed = isFixed || files.length > 0 ? undefined : returnedPrompts.withPrompt(chatKey, prompt);
+        const sameText = isFixed || files.length > 0 ? undefined : returnedPrompts.withPrompt(chatKey, prompt);
         // A unique match in this chat's own queue is a resend whatever chat the item first named: it keeps that target (below), so the
         // server binds the id to the request it first saw.
-        const resent = from ?? typed;
+        const resent = from ?? sameText;
 
         // Another screen is already resending this item: its answer settles it, and no second request starts beside it.
         if (resent && returnedPrompts.resending().has(resent.id)) {
@@ -1112,7 +1112,7 @@ const Chat = () => {
         const sender = accountId;
         const clientMessageId = clientMessageIdFor(resent, randomUUID);
         const draftFrom = resent === undefined ? message.draftFrom : resent.draftFrom;
-        const isTyped = composed !== undefined && draftFrom === undefined;
+        const isTyped = composed?.isTyped === true && draftFrom === undefined;
         // The server binds the id to the model as well: a resend names the one its first send did, whatever the app uses by now.
         const model = resent?.model ?? DEFAULT_CHAT_MODEL;
         const fileIds = files.length === 0 ? undefined : files.map(({ id }) => id);

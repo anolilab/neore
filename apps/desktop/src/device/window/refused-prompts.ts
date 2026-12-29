@@ -95,12 +95,12 @@ export class RefusedPrompts {
     }
 
     private restore(sessionId: string, text: string): void {
-        const typed = this.drafts.read(sessionId);
+        const draft = this.drafts.read(sessionId);
 
-        if (typed.trim() === "") {
+        if (draft.trim() === "") {
             this.drafts.write(sessionId, text);
-        } else if (typed !== text) {
-            this.drafts.write(sessionId, `${text}\n\n${typed}`);
+        } else if (draft !== text) {
+            this.drafts.write(sessionId, `${text}\n\n${draft}`);
         }
 
         // Kept for the next opening too: the person may leave the draft unsent, and then it is told about again when they come back.

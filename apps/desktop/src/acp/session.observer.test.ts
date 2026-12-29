@@ -209,7 +209,7 @@ describe("a session's observer", () => {
 
         expect(calls).toEqual([
             ["sessionOpened", OPENED],
-            ["turnStarted", expect.any(String), "say hi"],
+            ["turnStarted", expect.any(String), "say hi", { carriesHandoff: false, typed: false }],
             ["thought", expect.any(String), "thinking"],
             ["text", expect.any(String), "Hi"],
             ["text", expect.any(String), " there"],
@@ -366,13 +366,13 @@ describe("a session and turns the backend sent", () => {
         const { calls, observer } = recorder();
         const { player, session, steps } = await start(refuse, observer);
 
-        session.send("say hi", "turn-1");
+        session.send("say hi", { turnId: "turn-1" });
         await player.play(steps.slice(4));
         await expect.poll(() => session.snapshot().status).toBe("idle");
 
         expect(calls.filter(([name]) => ["turnEnded", "turnReceived", "turnStarted"].includes(name as string))).toEqual([
             ["turnReceived", "turn-1", "say hi"],
-            ["turnStarted", "turn-1", "say hi"],
+            ["turnStarted", "turn-1", "say hi", { carriesHandoff: false, typed: false }],
             ["turnEnded", "turn-1", "end_turn", undefined],
         ]);
         expect(session.snapshot().turns[0]?.id).toBe("turn-1");
@@ -384,7 +384,7 @@ describe("a session and turns the backend sent", () => {
 
         session.send("say hi");
         await player.play(steps.slice(4, 5));
-        expect(session.send("second", "turn-2")).toEqual({ position: 1, status: "queued" });
+        expect(session.send("second", { turnId: "turn-2" })).toEqual({ position: 1, status: "queued" });
         expect(calls.filter(([name]) => name === "turnReceived")).toEqual([["turnReceived", "turn-2", "second"]]);
 
         expect(session.cancelTurn("turn-2")).toBe(true);
@@ -403,8 +403,8 @@ describe("a session and turns the backend sent", () => {
 
         session.send("say hi");
         await player.play(steps.slice(4, 5));
-        session.send("second", "turn-2");
-        session.send("third", "turn-3");
+        session.send("second", { turnId: "turn-2" });
+        session.send("third", { turnId: "turn-3" });
         session.cancel();
 
         const ended = calls.filter(([name]) => name === "turnEnded").map((call) => [call[1], call[2]]);
@@ -422,7 +422,7 @@ describe("a session and turns the backend sent", () => {
 
         session.send("say hi");
         await player.play(steps.slice(4, 5));
-        session.send("second", "turn-2");
+        session.send("second", { turnId: "turn-2" });
         agent.end();
         await expect.poll(() => session.snapshot().status).toBe("ended");
 

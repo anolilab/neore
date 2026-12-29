@@ -271,7 +271,7 @@ export const useAddToTurn = ({
 
         if (outcome.kind === "added") {
             // Only what was sent leaves the box; what was typed since stays.
-            draft.set((current) => withoutAddedWords(current, words));
+            draft.restart(withoutAddedWords(draft.get(), words));
 
             return;
         }
@@ -329,7 +329,7 @@ export const useAddToTurn = ({
             const merged = steerWords.mergeReturned(threadId, draft.get());
 
             if (merged !== undefined) {
-                draft.set(merged.text);
+                draft.put(merged.text);
             }
         },
         returned: returned.length === 0 ? undefined : { reason: returnedText(returned[0] as Steer, text), words: returned.map((steer) => steer.words).join("\n\n") },

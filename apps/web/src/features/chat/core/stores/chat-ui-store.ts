@@ -187,16 +187,25 @@ interface ChatUIStore {
     composerBannedContent: { message: string; words: string[] } | null;
     /** Where text in the draft that the owner did not type came from; its send carries it (`core/utils/draft-origin.ts`). */
     composerDraftFrom: DraftFrom | undefined;
+
     /** Hidden characters (tag block, bidi controls, ...) taken out of the draft since it was last empty; drives the composer's notice. */
     composerHiddenRemoved: number;
+
+    /**
+     * Whether the person typed all of the draft: what a send to an agent on a computer claims (`typed`). Gone once the app wrote any of it, and back
+     * only when a send clears the composer: emptied by hand, the draft loses its `composerDraftFrom`, and undo brings the text back without it.
+     */
+    composerIsTyped: boolean;
     // Composer state
     composerText: string;
     copiedMessageId: string | null;
     editAttachments: PendingAttachment[];
+    /** The draft as the person's own typing, pasting or dictation leaves it. */
+    editComposerText: (text: string) => void;
     // Edit mode state
     editingMessageId: string | null;
-    editText: string;
 
+    editText: string;
     // UI interaction state
     hoveredMessageId: string | null;
     // Scroll state
@@ -204,6 +213,8 @@ interface ChatUIStore {
     isCanvasOpen: boolean;
     // Submission state (to prevent suggestions from opening between submit and streaming)
     isSubmitting: boolean;
+    /** The app wrote some of the draft without `setComposerText`: through the editor, or by an undo that brought it back. */
+    noteComposerFilled: () => void;
     // Composer actions
     noteComposerHiddenRemoved: (count: number) => void;
 
@@ -223,6 +234,8 @@ interface ChatUIStore {
         attachedReferences: ReferenceSelection[];
         composerAttachments: PendingAttachment[];
         composerDraftFrom?: DraftFrom;
+        /** Absent: not typed, as for a send that failed or a stored draft. */
+        composerIsTyped?: boolean;
         composerText: string;
     }) => void;
     setActiveDocumentId: (documentId: string | null) => void;
@@ -242,6 +255,7 @@ interface ChatUIStore {
     setComposerBannedContent: (value: { message: string; words: string[] } | null) => void;
     /** Marks the draft as holding text from `origin`; `undefined` only when that text was replaced as a whole. */
     setComposerDraftFrom: (origin: DraftFrom | undefined) => void;
+    /** The app's own write; the person's is `editComposerText`. */
     setComposerText: (text: string) => void;
 
     setCopiedMessageId: (id: string | null) => void;
@@ -294,6 +308,7 @@ const initialState = {
     composerAttachments: [] as PendingAttachment[],
     composerBannedContent: null as { message: string; words: string[] } | null,
     composerDraftFrom: undefined as DraftFrom | undefined,
+    composerIsTyped: true,
     composerHiddenRemoved: 0,
     composerText: "",
     copiedMessageId: null as string | null,
@@ -364,7 +379,11 @@ export const useChatUIStore = create<ChatUIStore>()(
                     set((state) => {
                         const { removed, ...draft } = draftWithAddition(state, addition);
 
-                        return { ...draft, composerHiddenRemoved: state.composerHiddenRemoved + removed };
+                        return {
+                            ...draft,
+                            composerHiddenRemoved: state.composerHiddenRemoved + removed,
+                            composerIsTyped: state.composerIsTyped && addition.text === "",
+                        };
                     });
                 },
 
@@ -375,6 +394,7 @@ export const useChatUIStore = create<ChatUIStore>()(
                         composerBannedContent: null,
                         composerDraftFrom: undefined,
                         composerHiddenRemoved: 0,
+                        composerIsTyped: true,
                         composerText: "",
                     });
                 },
@@ -475,6 +495,7 @@ export const useChatUIStore = create<ChatUIStore>()(
                             // The draft's own mark comes back with it; an empty composer holds none to keep.
                             composerDraftFrom: draft.composerDraftFrom,
                             composerHiddenRemoved: state.composerHiddenRemoved + removed,
+                            composerIsTyped: clean === "" ? state.composerIsTyped : draft.composerIsTyped === true,
                             composerText: clean,
                         };
                     });
@@ -525,6 +546,18 @@ export const useChatUIStore = create<ChatUIStore>()(
 
                 // Composer actions - synchronous to preserve cursor position
                 setComposerText: (text) => {
+                    get().editComposerText(text);
+
+                    if (text !== "") {
+                        get().noteComposerFilled();
+                    }
+                },
+
+                noteComposerFilled: () => {
+                    set({ composerIsTyped: false });
+                },
+
+                editComposerText: (text) => {
                     // The one way text enters the draft (typing, paste, voice, links), so no path skips the filter. A joiner at the
                     // end waits for the next letter (Persian is typed one character at a time); sending strips it.
                     const { removed, text: clean } = stripHiddenText(text, { keepTrailingJoiner: true });
@@ -541,7 +574,7 @@ export const useChatUIStore = create<ChatUIStore>()(
                 setComposerDraftFrom: (origin) => {
                     // An empty draft holds no mark: set it once the text is in, or it would stick to the next typed draft.
                     set((state) => {
-                        return { composerDraftFrom: keptDraftFrom(state, origin) };
+                        return { composerDraftFrom: keptDraftFrom(state, origin), composerIsTyped: state.composerIsTyped && origin === undefined };
                     });
                 },
 
@@ -670,13 +703,14 @@ export const selectStopEditing = (state: ChatUIStore) => state.stopEditing;
 export const useComposerState = () => {
     const text = useChatUIStore((state) => state.composerText);
     const attachments = useChatUIStore((state) => state.composerAttachments);
+    const editText = useChatUIStore((state) => state.editComposerText);
     const setText = useChatUIStore((state) => state.setComposerText);
     const addAttachment = useChatUIStore((state) => state.addAttachment);
     const updateAttachment = useChatUIStore((state) => state.updateAttachment);
     const removeAttachment = useChatUIStore((state) => state.removeAttachment);
     const clear = useChatUIStore((state) => state.clearComposer);
 
-    return { addAttachment, attachments, clear, removeAttachment, setText, text, updateAttachment };
+    return { addAttachment, attachments, clear, editText, removeAttachment, setText, text, updateAttachment };
 };
 
 export const useEditState = () => {

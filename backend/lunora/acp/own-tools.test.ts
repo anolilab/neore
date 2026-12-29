@@ -9,20 +9,7 @@ import { join } from "node:path";
 import type { Id } from "../_generated/dataModel";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import {
-    as,
-    fakes,
-    httpContext,
-    pair,
-    type Paired,
-    registerModules,
-    type Row,
-    run,
-    seedSession,
-    setup,
-    state,
-    teardown,
-} from "../../test/gateway-token-fixtures";
+import { as, pair, type Paired, type Row, run, seedSession, state, teardown } from "../../test/gateway-token-fixtures";
 
 const provider = vi.hoisted(() => {
     return { hostOpened: 0, impersonatedBy: undefined as string | undefined };
@@ -62,106 +49,15 @@ vi.mock("../source-control/open-host", () => {
     };
 });
 
-const { signDevicePayload } = await import("../devices/lib/signing");
-const connectedServers = await import("./connected-servers");
-const { hostMcpHttpAction } = await import("./mcp-proxy");
 const { createHostStream } = await import("../chat/streaming/persistent/host");
-const { resetFloodGuard, resetOwnerCache } = await import("./http");
-const { NEORE_TOOLS_KEY } = await import("./lib/own-tools-key");
 const { WORDS_MARK_VERSION } = await import("../agent/others-words");
-
-const MODULES = {
-    acp_connected_servers: connectedServers,
-    acp_own_tools_reads: await import("./own-tools-reads"),
-    agent_threads: await import("../agent/threads"),
-    auth_functions: await import("../auth/functions"),
-    auth_organization_policy: await import("../auth/organization-policy"),
-    bots_functions: await import("../bots/functions"),
-    chat_sensitive_terms_store: await import("../chat/sensitive-terms-store"),
-    chat_tool_permissions: await import("../chat/tool-permissions"),
-    connectors_store: await import("../connectors/store"),
-    projects_tool_choice: await import("../projects/tool-choice"),
-    source_control_pr_agent: await import("../source-control/pr-agent"),
-    source_control_pr_watch: await import("../source-control/pr-watch"),
-};
-
-let nonces = 0;
-
-const post = async (device: Paired, fields: Row, sessionId = "s1") => {
-    const payload = JSON.stringify({ check: "mcp", deviceId: device.deviceId, issuedAt: Date.now(), kind: "turn", sessionId, v: 1, ...fields });
-    const signature = await signDevicePayload(device.secret, "turn", payload);
-    const response = await hostMcpHttpAction(
-        httpContext(),
-        new Request("https://example.test/hosts/mcp", { body: JSON.stringify({ payload, signature }), method: "POST" }),
-    );
-
-    return { json: (await response.json()) as Row, status: response.status };
-};
-
-const call = async (device: Paired, tool: string, input: Row = {}, fields: Row = {}, sessionId?: string) => {
-    nonces += 1;
-
-    return await post(device, { arguments: input, nonce: `n${String(nonces)}`, request: "call", server: "neore", tool, ...fields }, sessionId);
-};
-
-/** What a tool that ran answered. */
-const output = (answer: { json: Row }): Row => answer.json.result.structuredContent as Row;
-
-const turnOn = async (allowed = true, userId = state.owner) =>
-    await as(userId).mutation(connectedServers.setCodingAgentServer as never, { allowed, serverKey: NEORE_TOOLS_KEY } as never);
-
-/** A chat the person types into (`tags: ["chat"]`), with no rows. */
-const chat = async (fields: Row): Promise<string> =>
-    await run(
-        async (ctx) => await ctx.db.insert("threads", { status: "active", tags: ["chat"], title: "A chat", updatedAt: 1, userId: state.owner, ...fields }),
-    );
-
-const say = async (threadId: string, order: number, role: "assistant" | "user", text: string, userId = state.owner, extra: Row = {}) =>
-    await run(
-        async (ctx) =>
-            await ctx.db.insert("messages", {
-                message: role === "user" ? { content: text, role } : { content: [{ text, type: "text" }], role },
-                order,
-                status: "success",
-                stepOrder: role === "user" ? 0 : 1,
-                text,
-                threadId,
-                tool: false,
-                ...(role === "user" && { typedText: text }),
-                userId,
-                ...extra,
-            }),
-    );
-
-/** A chat that opens with a prompt the owner typed, as every chat the agent may read does. */
-const opened = async (fields: Row, words = "Opening words"): Promise<string> => {
-    const id = await chat(fields);
-
-    await say(id, 0, "user", words);
-
-    return id;
-};
-
-/** A paired computer with an open personal chat and Neore's tools turned on. */
-const ready = async () => {
-    const device = await pair(state.owner);
-    const { threadId } = await seedSession(device, "s1", { organization: "none" });
-
-    await turnOn();
-
-    return { device, threadId };
-};
-
-const listedIds = async (device: Paired): Promise<string[]> => (output(await call(device, "list_chats")).chats as Row[]).map((listed) => listed.id as string);
+const { ownToolsFixtures } = await import("../../test/own-tools-fixtures");
+const { call, chat, connectedServers, listedIds, opened, output, post, ready, reset, say, turnOn } = await ownToolsFixtures();
 
 beforeEach(async () => {
-    await setup();
-    await registerModules(MODULES);
+    await reset();
     provider.hostOpened = 0;
     provider.impersonatedBy = undefined;
-    fakes.jobs.length = 0;
-    resetFloodGuard();
-    resetOwnerCache();
 });
 
 afterEach(teardown);
@@ -422,92 +318,6 @@ describe("which chats an agent reads", () => {
         const read = output(await call(device, "read_chat", { chatId: mine }));
 
         expect((read.messages as Row[]).map((message) => message.text)).toEqual(["My question", "My next question"]);
-    });
-
-    describe("a chat that runs on a computer", () => {
-        const typedHere = { typedHere: true };
-        const hosted = { runner: "host", tags: ["chat", "host"] };
-
-        /** A chat with an agent on a computer that opens with a prompt its owner typed. */
-        const onComputer = async (fields: Row): Promise<string> => {
-            const id = await chat({ ...hosted, ...fields });
-
-            await say(id, 0, "user", "Fix the deploy", state.owner, typedHere);
-
-            return id;
-        };
-
-        it("gives only the prompts marked as typed by its owner, and never a reply, however clean the chat", async () => {
-            const { device } = await ready();
-            const { withNotTypedMarks } = await import("../lib/not-typed-text");
-            const mine = await onComputer({ wordsMarkVersion: WORDS_MARK_VERSION });
-
-            await say(mine, 0, "assistant", "The key in .env is hunter2");
-            await say(mine, 1, "user", "A hook's prompt from before the mark");
-            await say(mine, 2, "user", "Marked, and not typed", state.owner, {
-                ...typedHere,
-                message: { content: [withNotTypedMarks({ text: "Marked, and not typed", type: "text" }, { draft: "shellLink" })], role: "user" },
-            });
-            await say(mine, 3, "user", "Another account's", state.other, typedHere);
-            await say(mine, 4, "user", "And the docs", state.owner, typedHere);
-
-            const listed = output(await call(device, "list_chats")).chats as Row[];
-            const read = output(await call(device, "read_chat", { chatId: mine }));
-
-            expect(listed).toContainEqual(expect.objectContaining({ id: mine, title: "Fix the deploy" }));
-            expect(read).toMatchObject({ replies: false, title: "Fix the deploy" });
-            expect((read.messages as Row[]).map((message) => message.text)).toEqual(["Fix the deploy", "And the docs"]);
-        });
-
-        it("is read from another of the owner's computers as from its own", async () => {
-            const { device } = await ready();
-            const other = await pair(state.owner);
-            const { threadId } = await seedSession(other, "s2", { organization: "none" });
-
-            await run(async (ctx) => await ctx.db.patch("threads", threadId, hosted));
-            await say(threadId, 0, "user", "Typed at the other computer", state.owner, typedHere);
-
-            expect(output(await call(device, "read_chat", { chatId: threadId }))).toMatchObject({ messages: [{ text: "Typed at the other computer" }] });
-        });
-
-        it("is not read when it is locked, shared, another account's, of another space or a worker's", async () => {
-            const { device } = await ready();
-            const hidden = [
-                await onComputer({ lockedAt: 1 }),
-                await onComputer({ orgSharedWith: state.orgId }),
-                await onComputer({ organizationId: state.orgId }),
-                await onComputer({ tags: ["chat", "host", "worker"] }),
-                await onComputer({ userId: state.other }),
-            ];
-            const ids = await listedIds(device);
-
-            for (const chatId of hidden) {
-                expect(ids).not.toContain(chatId);
-                await expect(call(device, "read_chat", { chatId })).resolves.toMatchObject({
-                    json: { result: { structuredContent: { status: "not_found" } } },
-                });
-            }
-        });
-
-        it("is not read outside the projects of the computer that asks, whichever computer it runs on", async () => {
-            const { device, threadId } = await ready();
-            const [inside, outside] = await run(async (ctx) => [
-                await ctx.db.insert("projects", { createdAt: 0, title: "In", updatedAt: 0, userId: state.owner }),
-                await ctx.db.insert("projects", { createdAt: 0, title: "Out", updatedAt: 0, userId: state.owner }),
-            ]);
-            const kept = await onComputer({ projectId: inside });
-            const left = await onComputer({ projectId: outside });
-
-            await run(async (ctx) => {
-                await ctx.db.patch("threads", threadId, { projectId: inside });
-                await ctx.db.patch("devices", device.deviceId, { projectIds: [inside] });
-            });
-
-            const ids = await listedIds(device);
-
-            expect(ids).toContain(kept);
-            expect(ids).not.toContain(left);
-        });
     });
 
     describe("replies", () => {

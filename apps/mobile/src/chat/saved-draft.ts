@@ -144,7 +144,7 @@ export const keepDraft = ({ canSave, delayMs = DRAFT_SAVE_DELAY_MS, draft, isDup
 
             try {
                 if (saved.draftFrom === undefined) {
-                    draft.set(saved.text);
+                    draft.put(saved.text);
                 } else {
                     draft.fill(saved.text, saved.draftFrom);
                 }

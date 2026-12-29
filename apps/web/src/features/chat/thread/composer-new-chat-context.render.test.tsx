@@ -1104,6 +1104,7 @@ describe("new chat context row", () => {
     it("seeds the host chat with a copy of the text captured at the pick, and leaves the new-chat draft untouched", async () => {
         const user = userEvent.setup();
 
+        useChatUIStore.getState().clearComposer();
         useChatUIStore.setState({ composerAttachments: [{ id: "a1" } as never], composerText: "Fix the flaky test" });
         state.start.mockResolvedValue({ started: true, threadId: "t9" });
         render(<ComposerContext busy={false} textMode />);

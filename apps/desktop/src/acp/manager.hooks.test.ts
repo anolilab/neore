@@ -108,7 +108,7 @@ describe("hooks in a session", () => {
 
         expect(manager.snapshot(id).turns[0]?.user).toMatch(REVIEW_PROMPT);
         // Told without a word of it being typed.
-        expect(observed.turnStarted).toHaveBeenCalledWith(id, expect.any(String), expect.stringMatching(REVIEW_PROMPT));
+        expect(observed.turnStarted).toHaveBeenCalledWith(id, expect.any(String), expect.stringMatching(REVIEW_PROMPT), { carriesHandoff: false, typed: false });
 
         // The agent's reply is over; what the watcher delivers right after it is the agent's own.
         fs.emit("change", "src/a.ts");
@@ -131,7 +131,7 @@ describe("hooks in a session", () => {
         await idle(id);
 
         expect(id).toBe("backend-session");
-        expect(observed.turnStarted).toHaveBeenCalledWith("backend-session", expect.any(String), "[Hook \"Summary\"] Summarise.");
+        expect(observed.turnStarted).toHaveBeenCalledWith("backend-session", expect.any(String), "[Hook \"Summary\"] Summarise.", { carriesHandoff: false, typed: false });
         expect(observed.turnEnded).toHaveBeenCalled();
     });
 

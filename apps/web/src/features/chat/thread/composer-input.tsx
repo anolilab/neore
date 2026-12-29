@@ -78,7 +78,7 @@ import type { ComposerRestoreFile } from "@/features/chat/core/utils/composer-re
 import { loadRestoreFile, onComposerRestore, takenByCloudComposer, textAfterRestore } from "@/features/chat/core/utils/composer-restore";
 import { onComposerAttachRequest, onComposerSubmitRequest, SIGNED_OUT } from "@/features/chat/core/utils/composer-submit";
 import type { DraftOrigin } from "@/features/chat/core/utils/draft-origin";
-import { composerDraftFrom, draftFromField, markComposerDraft } from "@/features/chat/core/utils/draft-origin";
+import { composerDraftFrom, draftFromField, isComposerTyped, markComposerDraft, noteComposerFilled } from "@/features/chat/core/utils/draft-origin";
 import { draftRefusal, sendRoute } from "@/features/chat/core/utils/send-guard";
 import { clearSendStarting, fanOutKeyOf, isSendStarting, markSendStarting } from "@/features/chat/core/utils/send-in-flight";
 import { voiceNoteRefusal } from "@/features/chat/core/utils/voice-note";
@@ -999,7 +999,7 @@ const ComposerInput = ({
     const isSSEStreaming = !!sseStreamState;
 
     // Composer state from store
-    const { addAttachment, attachments, clear, removeAttachment, setText, text, updateAttachment } = useComposerState();
+    const { addAttachment, attachments, clear, editText, removeAttachment, setText, text, updateAttachment } = useComposerState();
 
     // Several coding agents on the person's computer take the new chat's message instead, while some are chosen (`fan-out/`).
     const isTextMode = useModelStore((state) => state.getComposerMode(threadId) === "text");
@@ -1049,7 +1049,7 @@ const ComposerInput = ({
         holdsSend: guardHoldsSend,
         notePaste: noteSecretPaste,
         remove: removeSecret,
-    } = useComposerSecretGuard({ setText, text });
+    } = useComposerSecretGuard({ setText: editText, text });
     const {
         attached: secretAttached,
         closeAttach: closeAttachSecret,
@@ -1064,7 +1064,7 @@ const ComposerInput = ({
         reopenReview: reopenSecretReview,
         review: secretReview,
         settle: settleSecret,
-    } = useComposerSecretReview({ getChatKey, setText, threadId });
+    } = useComposerSecretReview({ getChatKey, setText: editText, threadId });
     // Whether the press being handled is "send and open the next chat", so a held one goes on as that (`sendAndNextThread`).
     const isNextPressRef = useRef(false);
     // A secret held out of the draft is decided first; then the draft itself is checked for one that was typed into it.
@@ -1172,6 +1172,8 @@ const ComposerInput = ({
                 if (!appendedInEditor) {
                     setText(`${draft}${addition}`);
                 }
+
+                noteComposerFilled();
 
                 // A prompt saved as not typed by the person goes out marked again, as an ArrowUp recall does. An admin's writing
                 // (`impersonated`) replaces a weaker mark the draft already has; the person's own prompt keeps the draft's mark.
@@ -1487,7 +1489,7 @@ const ComposerInput = ({
         void moveDraftToFile({
             attach: attachTextAsFile,
             // The chips of the text's secrets stay: the file holds their tokens, and a send has to ask about them.
-            clearDraft: () => setText(secretChipsOf(useChatUIStore.getState().composerText)),
+            clearDraft: () => editText(secretChipsOf(useChatUIStore.getState().composerText)),
             discard: removeAttachment,
             getAttachmentIds: () => useChatUIStore.getState().composerAttachments.map((attachment) => attachment.id),
             getDraft: () => useChatUIStore.getState().composerText,
@@ -1500,7 +1502,7 @@ const ComposerInput = ({
         }).finally(() => {
             attachingDraftRef.current = false;
         });
-    }, [attachTextAsFile, holdDraftSecrets, removeAttachment, setText]);
+    }, [attachTextAsFile, editText, holdDraftSecrets, removeAttachment]);
 
     // The paste position as offsets into the plain draft text (the editor joins blocks with "\n"); the end when unknown.
     // `textBefore` and `textAfter`: whether the caret's line has text on that side of it.
@@ -1559,7 +1561,7 @@ const ComposerInput = ({
                             getDraft: () => useChatUIStore.getState().composerText.replace(chips, ""),
                             pastedText,
                             removeAttachment,
-                            setDraft: setText,
+                            setDraft: editText,
                         });
                     },
                 },
@@ -1568,7 +1570,7 @@ const ComposerInput = ({
 
             trackToast(toastId);
         },
-        [isMounted, removeAttachment, setText, t, trackToast],
+        [editText, isMounted, removeAttachment, t, trackToast],
     );
 
     // Handle paste - auto-convert long text to attachment
@@ -1700,7 +1702,7 @@ const ComposerInput = ({
 
                 // No editor, or one the store's draft has not reached yet (it is rebuilt from that text next): the store takes
                 // it. A draft changed since the paste would otherwise be written over by the stale document's next change.
-                setText(draft === draftAtPaste ? insertPastedText(draft, inserted, selection.start, selection.end) : appended);
+                editText(draft === draftAtPaste ? insertPastedText(draft, inserted, selection.start, selection.end) : appended);
 
                 return;
             }
@@ -1711,7 +1713,7 @@ const ComposerInput = ({
             const chips = secretTokens.length === 0 ? "" : appendPastedText(before, secretTokens.join(" ")).slice(before.length);
 
             if (chips !== "" && inputAreaRef.current?.getEditor()?.appendText(chips) !== true) {
-                setText(before + chips);
+                editText(before + chips);
             }
 
             // Not read, so it stays a file: neither a failed upload nor Undo puts it in the draft.
@@ -1747,7 +1749,7 @@ const ComposerInput = ({
                 },
                 pastedText,
                 selection,
-                setDraft: setText,
+                setDraft: editText,
             });
         },
         [
@@ -1761,7 +1763,7 @@ const ComposerInput = ({
             pasteSelection,
             noteSecretPaste,
             removeAttachment,
-            setText,
+            editText,
             t,
         ],
     );
@@ -1771,14 +1773,14 @@ const ComposerInput = ({
     // to store changes and doesn't need to be recreated when bannedContent changes.
     const handleTextChange = useCallback(
         (value: string) => {
-            setText(value);
+            editText(value);
             promptHistory.onTextChange(value);
 
             if (useChatUIStore.getState().composerBannedContent) {
                 useChatUIStore.getState().setComposerBannedContent(null);
             }
         },
-        [setText, promptHistory],
+        [editText, promptHistory],
     );
 
     // Steer: while a reply streams, send the text INTO it; the run takes it at its
@@ -2136,15 +2138,19 @@ const ComposerInput = ({
             if (fanOut.pick !== undefined) {
                 markSendStarting(threadId);
                 void fanOut
-                    .send(draftText, draftFrom, {
-                        isStillHere: () => composerStateRef.current.mounted && composerStateRef.current.threadId === undefined,
-                        // Words typed meanwhile are another message.
-                        onAllSent: () => {
-                            if (getComposerText() === draftText) {
-                                clear();
-                            }
+                    .send(
+                        draftText,
+                        { draftFrom, isTyped: isComposerTyped() },
+                        {
+                            isStillHere: () => composerStateRef.current.mounted && composerStateRef.current.threadId === undefined,
+                            // Words typed meanwhile are another message.
+                            onAllSent: () => {
+                                if (getComposerText() === draftText) {
+                                    clear();
+                                }
+                            },
                         },
-                    })
+                    )
                     .finally(() => clearSendStarting(threadId));
                 onSubmitProp?.();
 
@@ -2179,7 +2185,7 @@ const ComposerInput = ({
                         if (now === draftText) {
                             clear();
                         } else if (now.startsWith(sentText)) {
-                            setText(now.slice(sentText.length).trimStart());
+                            editText(now.slice(sentText.length).trimStart());
 
                             for (const attachment of draftAttachments) {
                                 useChatUIStore.getState().removeAttachment(attachment.id);
@@ -2272,6 +2278,7 @@ const ComposerInput = ({
             threadId,
             compactThread,
             clearThreadContext,
+            editText,
             setText,
             notifyFailedUpload,
             accountId,
@@ -2888,7 +2895,7 @@ const ComposerInput = ({
             if (useChatUIStore.getState().composerText === converted) {
                 // The chips of its secrets stay: the file holds their tokens, and a send has to ask about them. So does what took the
                 // place of one that was decided during the upload.
-                setText(rest);
+                editText(rest);
             } else {
                 // The draft was edited during the upload: what was typed stays, and a waiting send compares it with the text
                 // it was pressed on, so it ends with the edit notice instead of sending the file without it.
@@ -2898,7 +2905,7 @@ const ComposerInput = ({
 
         conversions.current.delete(conversion);
         setConversionsRunning((running) => running - 1);
-    }, [text, attachGeneratedFile, holdDraftSecrets, setText, t]);
+    }, [text, attachGeneratedFile, editText, holdDraftSecrets, t]);
 
     // "@" a chat: read it through the thread view's own query (so the usual access and lock checks apply), then attach its text.
     // The attachment is added and pending before the read, so a message sent meanwhile waits for it instead of leaving the chat out.

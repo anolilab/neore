@@ -234,6 +234,14 @@ export const wirePost = (events: HostEvent[], now: number): { carriesHandoff?: t
  */
 export const CHECKPOINT_POSTING = true;
 
+/** What the backend is told about the prompt a turn starts with, beside its words. */
+export interface TurnMarks {
+    /** The chat's pending handoff went in front of it (`ForkHoldReserved.pendingHandoff`). */
+    carriesHandoff?: boolean;
+    /** The person typed it in the agent's window on this computer. */
+    typed?: boolean;
+}
+
 export type HostEvent =
     | CheckpointEvent
     | LinkedServerEvent
@@ -252,7 +260,7 @@ export type HostEvent =
     | { exit?: TerminalExit; id: string; kind: "tool_output"; output: string }
     | { id: string; kind: "tool"; status: string; title: string; toolKind: string }
     | { kind: "permission_resolved"; outcome: PermissionOutcomeKind; requestId: string }
-    | { carriesHandoff?: boolean; kind: "turn_start"; own?: boolean; text: string; typed?: boolean }
+    | (TurnMarks & { kind: "turn_start"; own?: boolean; text: string })
     | { kind: "reasoning" | "text"; text: string };
 
 /** An event as it is posted. */
@@ -360,12 +368,7 @@ export interface SessionObserver {
     turnEnded: (sessionId: string, turnId: string, reason: StopReason | "failed", error?: string, summary?: TurnSummary, resetAt?: number) => void;
     /** A prompt the backend queued (`acp_send`) is in this computer's hands, running or waiting its turn: the turn is `received`. */
     turnReceived?: (sessionId: string, turnId: string, user: string) => void;
-
-    /**
-     * `carriesHandoff` is given only for a turn whose prompt had the chat's pending handoff in front of it (`ForkHoldReserved.pendingHandoff`), `typed` only
-     * for one whose prompt the person typed in the agent's window on this computer.
-     */
-    turnStarted: (sessionId: string, turnId: string, user: string, carriesHandoff?: boolean, typed?: boolean) => void;
+    turnStarted: (sessionId: string, turnId: string, user: string, marks?: TurnMarks) => void;
 
     /**
      * Resolves once the backend has recorded the start of this turn (the post that carries `turn_start` was acknowledged), or once that post

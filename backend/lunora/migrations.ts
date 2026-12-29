@@ -334,6 +334,17 @@ export const widenNotTypedSteerCollaborator = defineMigration({
 });
 
 /**
+ * A queued steer's not-typed mark gained `computer`: a prompt a paired computer saved without saying its owner typed it, recalled into a
+ * composer. Only the union widened, so every stored mark still fits. A no-op, so `lunora prepare` records the wider shape in the baseline.
+ */
+export const widenNotTypedSteerComputer = defineMigration({
+    id: "widen-not-typed-steer-computer",
+    table: "persistentStreams",
+    // `undefined` leaves every row untouched (`MigrationTransform`).
+    up: () => undefined,
+});
+
+/**
  * A run's stored arguments (`persistentStreams.runArgs`, and `pause.run`) gained an optional `impersonated`: whether an
  * admin acting as the owner sent the turn (`chat/lib/streaming-run-args.ts`). Nothing to fill: a row without it reads as
  * not known, which gives the turn no saved login. A no-op, so `lunora prepare` records the added optional key.

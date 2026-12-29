@@ -79,7 +79,7 @@ const createTranscriptWriter = () => {
             return;
         }
 
-        const { composerText, setComposerText } = useChatUIStore.getState();
+        const { composerText, editComposerText } = useChatUIStore.getState();
 
         if (added !== "") {
             const at = composerText.lastIndexOf(added);
@@ -88,7 +88,7 @@ const createTranscriptWriter = () => {
                 const next = joinTranscript("", ...committed.slice(from), partial);
                 const replacement = next === "" ? "" : `${lead}${next}`;
 
-                setComposerText(`${composerText.slice(0, at)}${replacement}${composerText.slice(at + added.length)}`);
+                editComposerText(`${composerText.slice(0, at)}${replacement}${composerText.slice(at + added.length)}`);
                 added = replacement;
                 rendered = committed.length;
 
@@ -111,7 +111,7 @@ const createTranscriptWriter = () => {
         added = text.slice(composerText.length);
         lead = added.slice(0, added.length - next.length);
         rendered = committed.length;
-        setComposerText(text);
+        editComposerText(text);
     };
 
     return {
@@ -123,7 +123,7 @@ const createTranscriptWriter = () => {
         /** Takes the transcript out of the composer, and ignores whatever the engine still sends. Text typed around it stays. */
         discard: () => {
             const wrote = added !== "" || rendered > from;
-            const { composerText, setComposerText } = useChatUIStore.getState();
+            const { composerText, editComposerText } = useChatUIStore.getState();
 
             off = true;
 
@@ -134,7 +134,7 @@ const createTranscriptWriter = () => {
             const at = added === "" ? -1 : composerText.lastIndexOf(added);
 
             if (at !== -1) {
-                setComposerText(`${composerText.slice(0, at)}${composerText.slice(at + added.length)}`);
+                editComposerText(`${composerText.slice(0, at)}${composerText.slice(at + added.length)}`);
 
                 return;
             }
@@ -146,7 +146,7 @@ const createTranscriptWriter = () => {
                 left = left.replace(piece.trim(), "");
             }
 
-            setComposerText(left.trim());
+            editComposerText(left.trim());
         },
         /** Keeps whatever partial text is on screen as final — used on stop and on error. */
         finalize: () => {

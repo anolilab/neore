@@ -11,7 +11,7 @@ import { ATTACHED_DOCUMENT_LABEL, DOCUMENT_LABEL_PREFIX, isDocumentLabelLine } f
 import { hasLiveDocumentJob } from "../../lib/document-job-id";
 import { extractionFailureNote } from "../../lib/extraction-reason";
 import { guestNoteIdOf, isGuestTextPart } from "../../lib/guest-text";
-import { hasNotTypedMarks, notTypedMarksOfMessage } from "../../lib/not-typed-text";
+import { hasNotTypedMarks, isUnclaimedByComputer, notTypedMarksOfMessage } from "../../lib/not-typed-text";
 import { PAGE_CONTEXT_LABEL } from "./page-context";
 import { isVoiceTranscriptPart } from "../../lib/voice-transcript";
 
@@ -314,6 +314,16 @@ export const typedTextOf = (message: MessageLike | undefined, options: TypedText
  */
 export const promptCannotBeQuoted = (message: MessageLike | undefined): boolean =>
     messageCarriesOutsideAgentText(message) || messageCarriesAppWrittenText(message) || hasNotTypedMarks(notTypedMarksOfMessage(message));
+
+/**
+ * What {@link promptCannotBeQuoted} says, for the owner's own view of a chat on a computer (its title, the issues it links): a prompt nobody said
+ * they typed, from an imported session or an older app, still names the chat. Never for a reader that quotes the words as the owner's.
+ */
+export const promptIsFromElsewhere = (message: MessageLike | undefined): boolean => {
+    const marks = notTypedMarksOfMessage(message);
+
+    return messageCarriesOutsideAgentText(message) || messageCarriesAppWrittenText(message) || (hasNotTypedMarks(marks) && !isUnclaimedByComputer(marks));
+};
 
 /**
  * Whether one stored part of a user message may hold the person's typing: a text part that is no captured page, no

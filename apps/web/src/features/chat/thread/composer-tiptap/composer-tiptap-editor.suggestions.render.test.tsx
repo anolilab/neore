@@ -237,6 +237,30 @@ describe("ComposerTiptapEditor paste", () => {
         expect(ref.current!.getEditor()!.getText()).toBe(expected);
     });
 
+    it("no longer vouches for a draft that an undo brought back after a send cleared it", async () => {
+        const { useChatUIStore } = await import("@/features/chat/core/stores/chat-ui-store");
+        const { isComposerTyped } = await import("@/features/chat/core/utils/draft-origin");
+        const ref = createRef<ComposerTiptapEditorRef>();
+        const editor = (value: string) => (
+            <ComposerTiptapEditor onChange={useChatUIStore.getState().editComposerText} onSubmit={() => {}} ref={ref} value={value} />
+        );
+        const { rerender } = render(editor("from the app"));
+
+        await waitFor(() => expect(ref.current?.getEditor()?.getText()).toBe("from the app"));
+        act(() => useChatUIStore.getState().clearComposer());
+        // Its own step, as a send some time later is.
+        act(() => ref.current!.getEditor()!.view.dispatch(closeHistory(ref.current!.getEditor()!.state.tr)));
+        rerender(editor(""));
+        expect(isComposerTyped()).toBe(true);
+
+        act(() => {
+            ref.current!.getEditor()!.commands.undo();
+        });
+
+        expect(ref.current!.getEditor()!.getText()).toBe("from the app");
+        expect(isComposerTyped()).toBe(false);
+    });
+
     it("pastes converted text inside a line with its blank lines, as one undo step, and spots Ctrl+Shift+V", async () => {
         const ref = createRef<ComposerTiptapEditorRef>();
         const view = render(<ComposerTiptapEditor onChange={() => {}} onSubmit={() => {}} ref={ref} value="ab" />);

@@ -191,7 +191,7 @@ const useSendQueuedPrompt = () => {
                 return;
             }
 
-            const { attachedReferences, composerAttachments, composerDraftFrom, composerText } = useChatUIStore.getState();
+            const { attachedReferences, composerAttachments, composerDraftFrom, composerIsTyped, composerText } = useChatUIStore.getState();
 
             if (prompt.references) {
                 useChatUIStore.setState({ attachedReferences: prompt.references });
@@ -223,7 +223,7 @@ const useSendQueuedPrompt = () => {
                 return undefined;
             });
 
-            useChatUIStore.setState({ attachedReferences, composerAttachments, composerDraftFrom, composerText });
+            useChatUIStore.setState({ attachedReferences, composerAttachments, composerDraftFrom, composerIsTyped, composerText });
         },
         [chatModel, sendMessage, t, threadId],
     );

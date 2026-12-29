@@ -54,6 +54,7 @@
     "widen-input-needed-notifications",
     "widen-move-reasons",
     "widen-not-typed-steer-collaborator",
+    "widen-not-typed-steer-computer",
     "widen-not-typed-steer-drafts",
     "widen-oauth-client-source-on-connectors",
     "widen-oauth-client-source-on-mcp-grants",
@@ -29146,6 +29147,13 @@
                         "optional": false,
                         "unique": false,
                         "literal": "\"collaborator\""
+                      },
+                      {
+                        "kind": "literal",
+                        "nullable": false,
+                        "optional": false,
+                        "unique": false,
+                        "literal": "\"computer\""
                       },
                       {
                         "kind": "literal",

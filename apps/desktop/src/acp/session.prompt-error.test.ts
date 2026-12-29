@@ -52,7 +52,7 @@ describe("an agent's error to one prompt", () => {
         const turnEnded = vi.fn();
         const { fail, promptFrames, session } = await setup({ turnEnded });
 
-        session.send("first", "turn-1");
+        session.send("first", { turnId: "turn-1" });
         await expect.poll(() => promptFrames().length).toBe(1);
         fail(0, CRASHED);
 
@@ -60,14 +60,14 @@ describe("an agent's error to one prompt", () => {
         expect(session.snapshot().turns[0]).toMatchObject({ stopReason: "failed" });
         expect(turnEnded.mock.calls[0]?.slice(1, 4)).toStrictEqual(["turn-1", "failed", "the tool crashed"]);
 
-        session.send("second", "turn-2");
+        session.send("second", { turnId: "turn-2" });
         await expect.poll(() => promptFrames().length).toBe(2);
     });
 
     it("leaves no tool call running", async () => {
         const { agent, fail, promptFrames, session } = await setup();
 
-        session.send("run it", "turn-1");
+        session.send("run it", { turnId: "turn-1" });
         await expect.poll(() => promptFrames().length).toBe(1);
         agent.say({
             method: "session/update",
@@ -85,10 +85,10 @@ describe("an agent's error to one prompt", () => {
         const { fail, promptFrames, session } = await setup({ turnEnded });
         const dropped = vi.fn();
 
-        session.send("first", "turn-1");
+        session.send("first", { turnId: "turn-1" });
         await expect.poll(() => promptFrames().length).toBe(1);
-        session.send("typed here", undefined, undefined, undefined, dropped);
-        session.send("from the web", "turn-3");
+        session.send("typed here", { onDropped: dropped });
+        session.send("from the web", { turnId: "turn-3" });
         fail(0, CRASHED);
         await expect.poll(() => session.snapshot().status).toBe("idle");
 
@@ -101,9 +101,9 @@ describe("an agent's error to one prompt", () => {
     it("keeps what a Stop kept: the queue runs after a stopped turn the agent answered with an error", async () => {
         const { fail, promptFrames, session } = await setup();
 
-        session.send("first", "turn-1");
+        session.send("first", { turnId: "turn-1" });
         await expect.poll(() => promptFrames().length).toBe(1);
-        session.send("second", "turn-2");
+        session.send("second", { turnId: "turn-2" });
         session.cancel({ keepQueue: true });
         fail(0, CRASHED);
 
@@ -116,11 +116,11 @@ describe("an agent's error to one prompt", () => {
         const chunk = (text: string) =>
             agent.say({ method: "session/update", params: { sessionId: "sess_1", update: { content: { text, type: "text" }, sessionUpdate: "agent_message_chunk" } } });
 
-        session.send("first", "turn-1");
+        session.send("first", { turnId: "turn-1" });
         await expect.poll(() => promptFrames().length).toBe(1);
         fail(0, CRASHED);
         await expect.poll(() => session.snapshot().status).toBe("idle");
-        session.send("second", "turn-2");
+        session.send("second", { turnId: "turn-2" });
         chunk("late");
         await expect.poll(() => promptFrames().length).toBe(2);
         chunk("fresh");
@@ -135,7 +135,7 @@ describe("an agent's error to one prompt", () => {
     ])("ends the session when the agent answers with %s", async (_name, error) => {
         const { fail, promptFrames, session } = await setup();
 
-        session.send("first", "turn-1");
+        session.send("first", { turnId: "turn-1" });
         await expect.poll(() => promptFrames().length).toBe(1);
         fail(0, error);
 

@@ -18,6 +18,9 @@ export class PromptDrafts {
     /** Sessions whose draft holds words that were not typed in this window. */
     private readonly mixed = new Set<string | undefined>();
 
+    /** Sessions whose draft ever held such words: an undo can bring them back, also after a send. */
+    private readonly wasMixed = new Set<string | undefined>();
+
     public constructor(private readonly box: PromptBox) {}
 
     /** The open session (`undefined`: none). */
@@ -64,6 +67,14 @@ export class PromptDrafts {
     /** Words that were not typed in this window went into the session's draft: it counts as not typed until it is sent. */
     public markMixed(sessionId: string): void {
         this.mixed.add(sessionId);
+        this.wasMixed.add(sessionId);
+    }
+
+    /** An undo or a redo changed the open session's draft. */
+    public undone(): void {
+        if (this.wasMixed.has(this.current)) {
+            this.mixed.add(this.current);
+        }
     }
 
     /** Whether everything in the session's draft was typed in this window. */

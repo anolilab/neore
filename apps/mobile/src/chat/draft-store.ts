@@ -12,6 +12,14 @@ export interface DraftStore {
     /** Puts words the person did not type into an empty composer, marked with where they came from. A composer that holds text keeps it. */
     fill: (text: string, from: DraftFrom) => void;
     get: () => string;
+
+    /**
+     * Whether the person typed all of it, which a send to an agent on a computer claims (`typed`). Gone once the app put words in, and back only when
+     * a send empties the box: emptied by hand it loses `draftFrom`, and undo brings the words back without it.
+     */
+    isTyped: () => boolean;
+    /** Puts words back that came from the box once (saved, or not taken by a computer): nothing says any more that they were typed. */
+    put: (text: string) => void;
     /** Starts a new draft with `text`, in one write: the message before it was sent, and its mark ends with it. */
     restart: (text: string) => void;
     set: (update: string | ((current: string) => string)) => void;
@@ -23,6 +31,7 @@ export interface DraftStore {
 export const createDraftStore = (initial = "", from?: DraftFrom): DraftStore => {
     let value = initial;
     let origin = from;
+    let isTyped = initial === "";
     const listeners = new Set<() => void>();
     const write = (next: string) => {
         value = next;
@@ -40,11 +49,18 @@ export const createDraftStore = (initial = "", from?: DraftFrom): DraftStore => 
             }
 
             origin = source;
+            isTyped = false;
             write(text);
         },
         get: () => value,
+        isTyped: () => isTyped,
+        put: (text) => {
+            isTyped = false;
+            write(text);
+        },
         restart: (text) => {
             origin = undefined;
+            isTyped ||= text === "";
 
             if (text !== value) {
                 write(text);

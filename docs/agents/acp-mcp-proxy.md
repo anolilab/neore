@@ -80,10 +80,13 @@ server nor a connected app can produce), answered by the backend alone: no outsi
 - **A chat that runs on a computer**, this one or another of the owner's, gives only prompts with `messages.typedHere`, and never a reply: it can
   repeat whatever its run read there. The mark is positive evidence, set only when the client says `typed` and nothing contradicts it: the desktop for a
   prompt typed in the agent's window (`turn_start` post field `typed`; not a hook's, not words the agent handed back from a steer, not a draft such words were
-  put back into), the web and the phone on `/hosts/send` for a message box the app put nothing into, and a several-agents send with no `draftFrom`. The backend
-  drops it for a not-typed mark, an admin acting as the owner, an extension's grant, the app's own text and an edit of a prompt without it. No mark (an older
+  put back into), the web and the phone on `/hosts/send` for a message box the app put nothing into, and on a several-agents send (`fan-out.ts`). In every box the claim is gone once the app wrote into it and
+  comes back only when a send empties it, never by hand: undo brings the text back (`use-host-box.ts`, `chat-ui-store.ts#composerIsTyped`,
+  `draft-store.ts#isTyped`, `prompt-drafts.ts`); a new write into a box counts as the app's unless it is the person's own edit. The backend
+  drops it for a device that is not the desktop app itself (`isDesktopApp`), a not-typed mark, an admin acting as the owner, an extension's grant, the app's own text and an edit of a prompt without it. No mark (an older
   app, a row from before it, a job's send, an import, a fork's copy) means not typed. `lib/not-typed-text.ts` alone cannot say this: there no mark means typed.
-  A prompt a computer saves without the claim also gets that mark (`shellLink`), so every other reader of typed words, a recall and a re-run treat it as not typed.
+  A prompt a computer saves without the claim also gets that mark (`computer`), so every other reader of typed words, a recall and a re-run treat it as not typed. Two readers let `computer` alone pass, in a chat on a computer only
+  (`attached-text.ts#promptIsFromElsewhere`): the title a local model gives the chat, and the issues its prompts link. Both are the owner's own view of it.
 - **Every tool is a `call`**, so the nonce and the refusal of a turn an admin began apply; a session the backend does not know yet calls
   nothing. The person's Ask and Off for the matching cloud tool (`builtin:readPullRequest`, `builtin:readFailingChecks`, and the
   sidebar's `builtin:listChats` for both chat tools) and the organization's cap hold; `full` lifts nothing.

@@ -35,7 +35,7 @@ import {
     updateHostStream,
 } from "../chat/streaming/persistent/host";
 import { logger } from "../lib/logger";
-import { userTextContent } from "../lib/not-typed-text";
+import { COMPUTER_MARKS, userTextContent } from "../lib/not-typed-text";
 import { patchRow, withoutUndefined } from "../lib/patch";
 import { noteShardDue } from "../lib/shard-housekeeping";
 import { runAfterOnShard } from "../lib/shard-scheduler";
@@ -69,7 +69,7 @@ import { chatOfGoneSession, isSessionOver } from "./lib/session-over";
 import { taintOfHandedOver } from "./lib/session-taint";
 import { endSessionRow, sessionOfThread, touchSession } from "./lib/sessions";
 import { recordWorkCheckpoint } from "./lib/work-checkpoint";
-import { recordFirstSignedUse } from "../devices/lib/state";
+import { isDesktopApp, recordFirstSignedUse } from "../devices/lib/state";
 import { TAINT_VERSION } from "../devices/lib/taint-version";
 import { notifyQuietly } from "../notifications/notify";
 import { HOST_PERMISSION_ALERT_GRACE_MS, hostPermissionKey, markHostPermissionAlertsRead } from "./lib/permission-alert";
@@ -597,11 +597,11 @@ export const pauseAfter = (pending: string[], event: Event, seq: number): PauseS
     return { closed, pending: after };
 };
 
-/** The prompt of a turn that began on the computer, as the person's message. Not `typed`, it is saved with the not-typed mark. */
+/** The prompt of a turn that began on the computer, as the person's message. Not `typed`, it is saved with the `computer` not-typed mark. */
 const savePrompt = async (ctx: MutationCtx, prompt: { text: string; threadId: Id<"threads">; typed: boolean; userId: string }): Promise<string | undefined> => {
     const { messages } = await addMessagesHandler(ctx, {
         fromUser: true,
-        messages: [{ message: { content: userTextContent(prompt.text, prompt.typed ? {} : { draft: "shellLink" }), role: "user" }, status: "success" }],
+        messages: [{ message: { content: userTextContent(prompt.text, prompt.typed ? {} : COMPUTER_MARKS), role: "user" }, status: "success" }],
         threadId: prompt.threadId,
         ...(prompt.typed && { typedHere: true as const }),
         userId: prompt.userId,
@@ -686,7 +686,7 @@ const applyTurnPost = async (
         const carriesHandoff = args.carriesHandoff && (await pendingHandoffOf(ctx, thread)) !== undefined;
         const openerId = args.ownTurn
             ? await appendOwnTurnRow(ctx, thread, session)
-            : await savePrompt(ctx, { text: first.text, threadId, typed: args.typed, userId: device.userId });
+            : await savePrompt(ctx, { text: first.text, threadId, typed: args.typed && isDesktopApp(device), userId: device.userId });
 
         if (!openerId) {
             return REFUSED;
@@ -936,7 +936,8 @@ export const applyHostEvents = internalMutation
         sessionId: v.string().max(MAX_LENGTH.id),
         threadId: v.optional(v.string().max(MAX_LENGTH.id)),
         turnId: v.optional(v.string().max(MAX_LENGTH.id)),
-        // The post starts a turn whose prompt the owner typed in the agent's window. Absent (a hook's prompt, an older desktop): not typed.
+        // The post starts a turn whose prompt the owner typed in the agent's window. Absent (a hook's prompt, an older desktop): not typed. Believed
+        // of the desktop app's own computer alone: a server, a machine paired by code and a browser have no such window.
         typed: v.optional(v.boolean()),
     })
     .output(vApplyResult)

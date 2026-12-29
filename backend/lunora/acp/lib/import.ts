@@ -19,7 +19,7 @@ import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 import { addMessagesHandler } from "../../agent/messages";
 import { insertThread, setThreadHost, threadHostFields } from "../../agent/table-writes";
-import { userTextContent } from "../../lib/not-typed-text";
+import { COMPUTER_MARKS, userTextContent } from "../../lib/not-typed-text";
 import { MAX_LENGTH } from "../../lib/validators";
 import type { vHostEvent } from "../validators";
 import { MAX_IMPORT_TURNS, MAX_IMPORT_TURNS_PER_POST } from "./constants";
@@ -133,7 +133,7 @@ const writeTurn = async (ctx: MutationCtx, session: Doc<"acpSessions">, threadId
             // An old transcript, not a send: what it pasted is not linked.
             linkIssues: false,
             // The transcript is a file on the computer: it does not say who wrote a prompt.
-            messages: [{ message: { content: userTextContent(turn.user, { draft: "shellLink" }), role: "user" }, status: "success" }],
+            messages: [{ message: { content: userTextContent(turn.user, COMPUTER_MARKS), role: "user" }, status: "success" }],
             threadId,
             userId: session.userId,
         });

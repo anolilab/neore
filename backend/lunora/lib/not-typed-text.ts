@@ -12,8 +12,8 @@
  * as a prompt by Generate image or video, the question labels on answers moved out of a dismissed question card),
  * a suggestion (the model's follow-ups, the welcome screen's), the prompt improver's rewrite, a gallery item's stored
  * prompt, an organization's value filled into a prompt (a variable default, its name), and another person's message in a
- * shared chat put back into the composer (Restore to input). The server also sets `shellLink` on a prompt a
- * paired computer saved without saying its owner typed it (a file-event hook's, an imported transcript's, an older app's), and `extension` on whatever a browser
+ * shared chat put back into the composer (Restore to input). `computer` is a prompt a paired computer
+ * saved without saying its owner typed it (a file-event hook's, an imported transcript's, an older app's); the server sets it. The server also sets `extension` on whatever a browser
  * extension's grant sends (it relays page and selection text, `auth/lib/sign-in-standing.ts`); a client may name it too,
  * which only restricts.
  */
@@ -29,6 +29,7 @@ export const NOT_TYPED_DRAFTS = [
     "organizationValue",
     "collaborator",
     "extension",
+    "computer",
 ] as const;
 
 export type NotTypedDraft = (typeof NOT_TYPED_DRAFTS)[number];
@@ -37,6 +38,9 @@ export type NotTypedDraft = (typeof NOT_TYPED_DRAFTS)[number];
 export type DraftFrom = NotTypedDraft | "impersonated";
 
 export type NotTypedMarks = { draft?: NotTypedDraft; impersonated?: true };
+
+/** What a prompt a paired computer saves is marked with, unless it says that its owner typed it. */
+export const COMPUTER_MARKS: NotTypedMarks = { draft: "computer" };
 
 const isNotTypedDraft = (value: unknown): value is NotTypedDraft => (NOT_TYPED_DRAFTS as ReadonlyArray<unknown>).includes(value);
 
@@ -60,6 +64,9 @@ export const notTypedMarksOfDraftFrom = (draftFrom: DraftFrom | undefined): NotT
 
 /** The `draftFrom` that sends a stored prompt's marks again (prompt history, Restore to input): an admin's writing first. */
 export const draftFromOfMarks = (marks: NotTypedMarks): DraftFrom | undefined => (marks.impersonated === true ? "impersonated" : marks.draft);
+
+/** Whether the `computer` mark is all there is: nobody said who typed the prompt, and nothing says that somebody else did. */
+export const isUnclaimedByComputer = (marks: NotTypedMarks): boolean => marks.draft === "computer" && marks.impersonated !== true;
 
 export const hasNotTypedMarks = (marks: NotTypedMarks): boolean => marks.draft !== undefined || marks.impersonated === true;
 

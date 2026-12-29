@@ -19,6 +19,7 @@
 import { useLingui } from "@lingui/react/macro";
 import type { Editor } from "@tiptap/core";
 import PlaceholderExtension from "@tiptap/extension-placeholder";
+import { isHistoryTransaction } from "@tiptap/pm/history";
 import type { EditorState } from "@tiptap/pm/state";
 import { Selection } from "@tiptap/pm/state";
 import { EditorContent, useEditor } from "@tiptap/react";
@@ -29,7 +30,7 @@ import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, u
 import { useUserSettings } from "@/features/auth/hooks/use-user-settings";
 import useFavoriteModels from "@/features/chat/core/hooks/use-favorite-models";
 import { MAX_SECRET_SCAN_CHARS, useHeldSecretsStore } from "@/features/chat/core/stores/held-secrets-store";
-import { composerDraftFrom, markComposerDraft } from "@/features/chat/core/utils/draft-origin";
+import { composerDraftFrom, markComposerDraft, noteComposerFilled } from "@/features/chat/core/utils/draft-origin";
 import type { PromptHistoryDirection } from "@/features/chat/core/utils/prompt-history";
 import {
     holdSendAndNextKey,
@@ -545,13 +546,19 @@ const ComposerTiptapEditor = ({
             WrapSelection,
         ],
         immediatelyRender: false,
-        onUpdate: ({ editor: ed }) => {
+        onUpdate: ({ editor: ed, transaction }) => {
             isInternalUpdate.current = true;
             // Reads the raw text (the store counts what it removes), then cleans the document itself.
             const text = readComposerText(ed);
 
             cleanEditorText(ed);
             onChange(text);
+
+            // Undo can bring back what the app had put in, also after a send cleared it.
+            if (isHistoryTransaction(transaction)) {
+                noteComposerFilled();
+            }
+
             // Reset flag after microtask
             queueMicrotask(() => {
                 isInternalUpdate.current = false;

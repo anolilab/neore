@@ -45,7 +45,7 @@ const setup = async (hadOomKill?: () => boolean) => {
 
     await Promise.all([session.start(), transcriptPlayer(agent).play(steps.slice(0, 4))]);
 
-    session.send("first", "turn-1");
+    session.send("first", { turnId: "turn-1" });
     await expect.poll(() => agent.written.some((frame) => frame.method === "session/prompt")).toBe(true);
 
     return { agent, die, session, sessionEnded, turnEnded };
