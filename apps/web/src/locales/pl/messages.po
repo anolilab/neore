@@ -4821,6 +4821,7 @@ msgstr "Po treści z zewnątrz"
 #: src/features/evals/components/dataset-panel.tsx
 #: src/features/layout/lib/dashboard-page-names.ts
 #: src/features/settings/lib/settings-navigation.ts
+#: src/features/tasks/components/task-changed-note.tsx
 #: src/features/tasks/components/task-form-dialog.tsx
 #: src/features/workflow/types/index.ts
 msgid "Agent"
@@ -6727,6 +6728,7 @@ msgstr "Proporcje"
 msgid "Assertion consumer service (ACS) address"
 msgstr "Adres Assertion consumer service (ACS)"
 
+#: src/features/tasks/components/task-changed-note.tsx
 #: src/features/tasks/components/task-detail-dialog.tsx
 #: src/features/tasks/components/task-form-dialog.tsx
 msgid "Assigned to"
@@ -8805,6 +8807,10 @@ msgstr "Zmieniono od tej tury"
 msgid "Changed there and in Neore"
 msgstr "Zmieniona tam i w Neore"
 
+#: src/features/tasks/components/task-changed-note.tsx
+msgid "Changed: {list}. Look at the newer version before you save. What you typed is kept."
+msgstr "Zmieniono: {list}. Przed zapisaniem obejrzyj nowszą wersję. To, co wpisano, zostanie zachowane."
+
 #: src/features/chat/move/move-dialog.tsx
 msgid "Changes carried over to the worktree"
 msgstr "Zmiany przenoszone do worktree"
@@ -9236,6 +9242,10 @@ msgstr "Sprawdź ponownie"
 #: src/features/settings/components/chat/event-trigger-fields.tsx
 msgid "Check every (minutes)"
 msgstr "Sprawdzaj co (minuty)"
+
+#: src/features/tasks/components/task-changed-note.tsx
+msgid "Check first"
+msgstr "Najpierw sprawdź"
 
 #: src/features/settings/components/chat/precheck-fields.tsx
 msgid "Check first, run only for what changed"
@@ -14614,6 +14624,7 @@ msgstr "Wylot:"
 msgid "Dependencies"
 msgstr "Zależności"
 
+#: src/features/tasks/components/task-changed-note.tsx
 #: src/features/tasks/components/task-form-dialog.tsx
 msgid "Depends on"
 msgstr "Zależy od"
@@ -20810,6 +20821,7 @@ msgstr "Przejdź wyżej do: {parent}"
 
 #: src/features/chat/goal/goal-notes.tsx
 #: src/features/chat/sidebar/thread-context.tsx
+#: src/features/tasks/components/task-changed-note.tsx
 #: src/features/tasks/components/task-form-dialog.tsx
 msgid "Goal"
 msgstr "Cel"
@@ -22997,6 +23009,7 @@ msgstr "instrukcje"
 #: src/features/skills/components/skill-builder-review.tsx
 #: src/features/skills/components/skill-form-dialog.tsx
 #: src/features/skills/components/skill-proposal-review-dialog.tsx
+#: src/features/tasks/components/task-changed-note.tsx
 #: src/features/tasks/components/task-detail-dialog.tsx
 #: src/features/tasks/components/task-form-dialog.tsx
 #: src/features/workflow/components/nodes/agent-node.tsx
@@ -23630,6 +23643,10 @@ msgstr "Właściciele organizacji widzą, że jesteś jej członkiem. Organizacj
 #: src/features/chat/files/use-files-words.ts
 msgid "Its path is not one the files view can read."
 msgstr "Jego ścieżki nie może odczytać widok plików."
+
+#: src/features/tasks/components/task-changed-note.tsx
+msgid "Its schedule was paused or turned back on. Look at the newer version before you save. What you typed is kept."
+msgstr "Harmonogram został wstrzymany lub ponownie włączony. Przed zapisaniem obejrzyj nowszą wersję. To, co wpisano, zostanie zachowane."
 
 #: src/features/skills/components/computer-skills-dialog.tsx
 msgid "Its scripts and other files stay on the computer: only SKILL.md is taken."
@@ -24793,6 +24810,7 @@ msgstr "Ogranicz narzędzia"
 
 #: src/features/chat/thread/widgets/limits-widget.tsx
 #: src/features/settings/components/chat/usage-limits.tsx
+#: src/features/tasks/components/task-changed-note.tsx
 #: src/features/tasks/components/task-scope-fields.tsx
 msgid "Limits"
 msgstr "Ograniczenia"
@@ -27357,6 +27375,7 @@ msgstr "Tryb uprawnień: {0}"
 #: src/features/settings/components/chat/bots-settings.tsx
 #: src/features/settings/components/chat/sub-agent-roles-settings.tsx
 #: src/features/settings/components/chat/usage-settings.tsx
+#: src/features/tasks/components/task-changed-note.tsx
 #: src/features/tasks/components/task-form-dialog.tsx
 #: src/features/workflow/components/nodes/agent-node.tsx
 #: src/features/workflow/components/nodes/ai-node.tsx
@@ -30221,6 +30240,10 @@ msgstr "Niegotowe"
 #: src/features/develop/components/readiness-card.tsx
 msgid "Not ready yet"
 msgstr "Jeszcze niegotowe"
+
+#: src/features/tasks/components/task-form-dialog.tsx
+msgid "Not saved: this task was changed since you opened it."
+msgstr "Nie zapisano: to zadanie zmieniło się od czasu otwarcia."
 
 #: src/features/settings/components/chat/deliver-to-select.tsx
 msgid "Not sent"
@@ -34282,6 +34305,7 @@ msgstr "Postęp: {toolName}"
 #: src/features/projects/components/project-repo-picker.tsx
 #: src/features/settings/components/chat/sub-agent-roles-settings.tsx
 #: src/features/settings/components/chat/usage-project-breakdown.tsx
+#: src/features/tasks/components/task-changed-note.tsx
 #: src/features/tasks/components/task-form-dialog.tsx
 msgid "Project"
 msgstr "Projekt"
@@ -34752,6 +34776,10 @@ msgstr "Umieść w kolekcji, której już nie ma"
 #: src/features/chat/thread/arrange-chats-details.tsx
 msgid "Put in a new collection, “{name}”"
 msgstr "Umieść w nowej kolekcji „{name}”"
+
+#: src/features/tasks/components/task-changed-note.tsx
+msgid "Put my changes back"
+msgstr "Przywróć moje zmiany"
 
 #: src/features/marketing/search-pages/switch-page.tsx
 msgid "Put one question to up to six models, and see who disagrees."
@@ -36291,10 +36319,12 @@ msgstr "Instrukcje poprawki:"
 msgid "repair round"
 msgstr "runda poprawek"
 
+#: src/features/tasks/components/task-changed-note.tsx
 #: src/features/tasks/components/task-form-dialog.tsx
 msgid "Repair rounds"
 msgstr "Rundy poprawek"
 
+#: src/features/tasks/components/task-changed-note.tsx
 #: src/features/tasks/components/task-form-dialog.tsx
 msgid "Repeat"
 msgstr "Powtarzaj"
@@ -39929,6 +39959,10 @@ msgstr "Pokaż źródło"
 msgid "Show the new version"
 msgstr "Pokaż nową wersję"
 
+#: src/features/tasks/components/task-changed-note.tsx
+msgid "Show the newer version"
+msgstr "Pokaż nowszą wersję"
+
 #: src/features/chat/thread/flagged-prompt-note.tsx
 msgid "Show the prompt"
 msgstr "Pokaż prompt"
@@ -42549,6 +42583,7 @@ msgstr "Wykup subskrypcję, aby odblokować wszystkie modele."
 msgid "Substantially improved reasoning, vision, and instruction following"
 msgstr "Znacznie ulepszone rozumowanie, widzenie i wykonywanie instrukcji"
 
+#: src/features/tasks/components/task-changed-note.tsx
 #: src/features/tasks/components/task-form-dialog.tsx
 msgid "Subtask of"
 msgstr "Podzadanie"
@@ -42558,6 +42593,7 @@ msgid "Subtask of {parentTitle}"
 msgstr "Podzadanie {parentTitle}"
 
 #: src/features/tasks/components/goal-form-dialog.tsx
+#: src/features/tasks/components/task-changed-note.tsx
 #: src/features/tasks/components/task-detail-dialog.tsx
 #: src/features/tasks/components/task-form-dialog.tsx
 msgid "Success criteria"
@@ -46000,6 +46036,10 @@ msgstr "Zapisany stan tej tury wygasł."
 msgid "The saved state for this turn is gone."
 msgstr "Zapisany stan tej tury zniknął."
 
+#: src/features/tasks/components/task-changed-note.tsx
+msgid "The schedule is paused: {pausedReason} Saving turns it back on."
+msgstr "Harmonogram jest wstrzymany: {pausedReason} Zapisanie włączy go ponownie."
+
 #: src/features/time-zone/components/schedule-zone-field.tsx
 msgid "The schedule keeps its time of day when your time zone changes. A run whose time has already passed there happens once, right away."
 msgstr "Harmonogram zachowuje swoją godzinę, gdy zmienia się Twoja strefa czasowa. Uruchomienie, którego godzina tam już minęła, odbywa się raz, od razu."
@@ -46490,6 +46530,10 @@ msgstr "Te i inne. Wybierz jeden do każdego czatu i zmień go, gdy chcesz drugi
 #: src/features/chat/host/host-questions.tsx
 msgid "These answers are too long to send together. Shorten them."
 msgstr "Te odpowiedzi są za długie, aby wysłać je razem. Skróć je."
+
+#: src/features/tasks/components/task-changed-note.tsx
+msgid "These are your changes on top of the newer version. Saving keeps both."
+msgstr "To Twoje zmiany naniesione na nowszą wersję. Zapisanie zachowa jedno i drugie."
 
 #: src/features/chat/host/diff-comments-draft.tsx
 msgid "These comments are too long to send as one message. Remove or shorten some."
@@ -47578,6 +47622,10 @@ msgstr "To jest wstrzymane, więc nic nowego nie rusza. Twoja wiadomość nadal 
 msgid "This is the default branch; start a branch for this work first."
 msgstr "To jest gałąź domyślna; najpierw utwórz gałąź dla tej pracy."
 
+#: src/features/tasks/components/task-changed-note.tsx
+msgid "This is the newer version, without your changes. Saving now leaves them out."
+msgstr "To nowsza wersja, bez Twoich zmian. Zapisanie teraz je pominie."
+
 #: src/features/chat/thread/request-secret-prompt.tsx
 msgid "This is too long: up to {valueMax} characters."
 msgstr "To jest zbyt długie: maksymalnie {valueMax} znaków."
@@ -48159,6 +48207,10 @@ msgstr "Ta propozycja wygasła."
 msgid "This task has not run yet."
 msgstr "To zadanie jeszcze nie było uruchamiane."
 
+#: src/features/tasks/components/task-changed-note.tsx
+msgid "This task was changed since you opened it"
+msgstr "To zadanie zmieniło się od czasu otwarcia"
+
 #: src/features/chat/host/host-composer.tsx
 msgid "This text is only hidden characters, so there is nothing to save."
 msgstr "Ten tekst zawiera tylko ukryte znaki, więc nie ma czego zapisać."
@@ -48381,6 +48433,7 @@ msgstr "Zabarw całą sekcję"
 #: src/features/settings/components/personalization/learned-procedure-dialogs.tsx
 #: src/features/slides/components/slide-editor-dialog.tsx
 #: src/features/tasks/components/goal-form-dialog.tsx
+#: src/features/tasks/components/task-changed-note.tsx
 #: src/features/tasks/components/task-form-dialog.tsx
 msgid "Title"
 msgstr "Tytuł"
@@ -52274,6 +52327,7 @@ msgstr "Gdzie otwiera się podagent lub czat boczny"
 msgid "Where can I use it?"
 msgstr "Gdzie mogę tego używać?"
 
+#: src/features/tasks/components/task-changed-note.tsx
 #: src/features/tasks/components/task-form-dialog.tsx
 msgid "Where each run goes"
 msgstr "Dokąd trafia każde uruchomienie"

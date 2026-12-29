@@ -4821,6 +4821,7 @@ msgstr "外部コンテンツ参照後"
 #: src/features/evals/components/dataset-panel.tsx
 #: src/features/layout/lib/dashboard-page-names.ts
 #: src/features/settings/lib/settings-navigation.ts
+#: src/features/tasks/components/task-changed-note.tsx
 #: src/features/tasks/components/task-form-dialog.tsx
 #: src/features/workflow/types/index.ts
 msgid "Agent"
@@ -6727,6 +6728,7 @@ msgstr "アスペクト比"
 msgid "Assertion consumer service (ACS) address"
 msgstr "アサーションコンシューマーサービス (ACS) のアドレス"
 
+#: src/features/tasks/components/task-changed-note.tsx
 #: src/features/tasks/components/task-detail-dialog.tsx
 #: src/features/tasks/components/task-form-dialog.tsx
 msgid "Assigned to"
@@ -8805,6 +8807,10 @@ msgstr "このターン以降に変更あり"
 msgid "Changed there and in Neore"
 msgstr "両方で変更"
 
+#: src/features/tasks/components/task-changed-note.tsx
+msgid "Changed: {list}. Look at the newer version before you save. What you typed is kept."
+msgstr "変更点: {list}。保存する前に新しいバージョンを確認してください。入力した内容は保持されます。"
+
 #: src/features/chat/move/move-dialog.tsx
 msgid "Changes carried over to the worktree"
 msgstr "ワークツリーに引き継ぐ変更"
@@ -9236,6 +9242,10 @@ msgstr "もう一度確認"
 #: src/features/settings/components/chat/event-trigger-fields.tsx
 msgid "Check every (minutes)"
 msgstr "チェック間隔（分）"
+
+#: src/features/tasks/components/task-changed-note.tsx
+msgid "Check first"
+msgstr "先に確認"
 
 #: src/features/settings/components/chat/precheck-fields.tsx
 msgid "Check first, run only for what changed"
@@ -14614,6 +14624,7 @@ msgstr "出発:"
 msgid "Dependencies"
 msgstr "依存関係"
 
+#: src/features/tasks/components/task-changed-note.tsx
 #: src/features/tasks/components/task-form-dialog.tsx
 msgid "Depends on"
 msgstr "依存先"
@@ -20810,6 +20821,7 @@ msgstr "{parent} へ上る"
 
 #: src/features/chat/goal/goal-notes.tsx
 #: src/features/chat/sidebar/thread-context.tsx
+#: src/features/tasks/components/task-changed-note.tsx
 #: src/features/tasks/components/task-form-dialog.tsx
 msgid "Goal"
 msgstr "目標"
@@ -22997,6 +23009,7 @@ msgstr "指示"
 #: src/features/skills/components/skill-builder-review.tsx
 #: src/features/skills/components/skill-form-dialog.tsx
 #: src/features/skills/components/skill-proposal-review-dialog.tsx
+#: src/features/tasks/components/task-changed-note.tsx
 #: src/features/tasks/components/task-detail-dialog.tsx
 #: src/features/tasks/components/task-form-dialog.tsx
 #: src/features/workflow/components/nodes/agent-node.tsx
@@ -23630,6 +23643,10 @@ msgstr "組織のオーナーには、あなたがメンバーであることが
 #: src/features/chat/files/use-files-words.ts
 msgid "Its path is not one the files view can read."
 msgstr "このパスはファイルビューでは読み取れません。"
+
+#: src/features/tasks/components/task-changed-note.tsx
+msgid "Its schedule was paused or turned back on. Look at the newer version before you save. What you typed is kept."
+msgstr "スケジュールが一時停止または再開されました。保存する前に新しいバージョンを確認してください。入力した内容は保持されます。"
 
 #: src/features/skills/components/computer-skills-dialog.tsx
 msgid "Its scripts and other files stay on the computer: only SKILL.md is taken."
@@ -24793,6 +24810,7 @@ msgstr "ツールを制限"
 
 #: src/features/chat/thread/widgets/limits-widget.tsx
 #: src/features/settings/components/chat/usage-limits.tsx
+#: src/features/tasks/components/task-changed-note.tsx
 #: src/features/tasks/components/task-scope-fields.tsx
 msgid "Limits"
 msgstr "制限"
@@ -27357,6 +27375,7 @@ msgstr "モード: {0}"
 #: src/features/settings/components/chat/bots-settings.tsx
 #: src/features/settings/components/chat/sub-agent-roles-settings.tsx
 #: src/features/settings/components/chat/usage-settings.tsx
+#: src/features/tasks/components/task-changed-note.tsx
 #: src/features/tasks/components/task-form-dialog.tsx
 #: src/features/workflow/components/nodes/agent-node.tsx
 #: src/features/workflow/components/nodes/ai-node.tsx
@@ -30221,6 +30240,10 @@ msgstr "準備ができていません"
 #: src/features/develop/components/readiness-card.tsx
 msgid "Not ready yet"
 msgstr "まだ準備ができていません"
+
+#: src/features/tasks/components/task-form-dialog.tsx
+msgid "Not saved: this task was changed since you opened it."
+msgstr "保存されませんでした。開いた後にこのタスクが変更されました。"
 
 #: src/features/settings/components/chat/deliver-to-select.tsx
 msgid "Not sent"
@@ -34282,6 +34305,7 @@ msgstr "{toolName} の進捗"
 #: src/features/projects/components/project-repo-picker.tsx
 #: src/features/settings/components/chat/sub-agent-roles-settings.tsx
 #: src/features/settings/components/chat/usage-project-breakdown.tsx
+#: src/features/tasks/components/task-changed-note.tsx
 #: src/features/tasks/components/task-form-dialog.tsx
 msgid "Project"
 msgstr "プロジェクト"
@@ -34752,6 +34776,10 @@ msgstr "もう存在しないコレクションに入れる"
 #: src/features/chat/thread/arrange-chats-details.tsx
 msgid "Put in a new collection, “{name}”"
 msgstr "新しいコレクション「{name}」に入れる"
+
+#: src/features/tasks/components/task-changed-note.tsx
+msgid "Put my changes back"
+msgstr "自分の変更を戻す"
 
 #: src/features/marketing/search-pages/switch-page.tsx
 msgid "Put one question to up to six models, and see who disagrees."
@@ -36291,10 +36319,12 @@ msgstr "修正の指示："
 msgid "repair round"
 msgstr "修正ラウンド"
 
+#: src/features/tasks/components/task-changed-note.tsx
 #: src/features/tasks/components/task-form-dialog.tsx
 msgid "Repair rounds"
 msgstr "修正ラウンド数"
 
+#: src/features/tasks/components/task-changed-note.tsx
 #: src/features/tasks/components/task-form-dialog.tsx
 msgid "Repeat"
 msgstr "繰り返し"
@@ -39929,6 +39959,10 @@ msgstr "ソースを表示"
 msgid "Show the new version"
 msgstr "新しいバージョンを表示"
 
+#: src/features/tasks/components/task-changed-note.tsx
+msgid "Show the newer version"
+msgstr "新しいバージョンを表示"
+
 #: src/features/chat/thread/flagged-prompt-note.tsx
 msgid "Show the prompt"
 msgstr "プロンプトを表示"
@@ -42549,6 +42583,7 @@ msgstr "登録すると、すべてのモデルを利用できます。"
 msgid "Substantially improved reasoning, vision, and instruction following"
 msgstr "推論、ビジョン、指示追従が大幅に向上"
 
+#: src/features/tasks/components/task-changed-note.tsx
 #: src/features/tasks/components/task-form-dialog.tsx
 msgid "Subtask of"
 msgstr "親タスク"
@@ -42558,6 +42593,7 @@ msgid "Subtask of {parentTitle}"
 msgstr "{parentTitle} のサブタスク"
 
 #: src/features/tasks/components/goal-form-dialog.tsx
+#: src/features/tasks/components/task-changed-note.tsx
 #: src/features/tasks/components/task-detail-dialog.tsx
 #: src/features/tasks/components/task-form-dialog.tsx
 msgid "Success criteria"
@@ -46000,6 +46036,10 @@ msgstr "このターンの保存済みの状態は期限切れです。"
 msgid "The saved state for this turn is gone."
 msgstr "このターンの保存済みの状態は失われました。"
 
+#: src/features/tasks/components/task-changed-note.tsx
+msgid "The schedule is paused: {pausedReason} Saving turns it back on."
+msgstr "スケジュールは一時停止中です: {pausedReason} 保存すると再開します。"
+
 #: src/features/time-zone/components/schedule-zone-field.tsx
 msgid "The schedule keeps its time of day when your time zone changes. A run whose time has already passed there happens once, right away."
 msgstr "タイムゾーンが変わっても、スケジュールの時刻は変わりません。移動先でその時刻をすでに過ぎている実行は、すぐに一度だけ行われます。"
@@ -46490,6 +46530,10 @@ msgstr "このほかにもあります。チャットごとに 1 つ選び、別
 #: src/features/chat/host/host-questions.tsx
 msgid "These answers are too long to send together. Shorten them."
 msgstr "回答が長すぎてまとめて送信できません。短くしてください。"
+
+#: src/features/tasks/components/task-changed-note.tsx
+msgid "These are your changes on top of the newer version. Saving keeps both."
+msgstr "新しいバージョンに自分の変更を重ねたものです。保存すると両方が残ります。"
 
 #: src/features/chat/host/diff-comments-draft.tsx
 msgid "These comments are too long to send as one message. Remove or shorten some."
@@ -47578,6 +47622,10 @@ msgstr "一時停止中のため、新しい処理は始まりません。メッ
 msgid "This is the default branch; start a branch for this work first."
 msgstr "これは既定のブランチです。先にこの作業用のブランチを作成してください。"
 
+#: src/features/tasks/components/task-changed-note.tsx
+msgid "This is the newer version, without your changes. Saving now leaves them out."
+msgstr "自分の変更を含まない新しいバージョンです。今保存すると変更は含まれません。"
+
 #: src/features/chat/thread/request-secret-prompt.tsx
 msgid "This is too long: up to {valueMax} characters."
 msgstr "長すぎます。{valueMax} 文字以内にしてください。"
@@ -48159,6 +48207,10 @@ msgstr "この提案は期限切れです。"
 msgid "This task has not run yet."
 msgstr "このタスクはまだ実行されていません。"
 
+#: src/features/tasks/components/task-changed-note.tsx
+msgid "This task was changed since you opened it"
+msgstr "開いた後にこのタスクが変更されました"
+
 #: src/features/chat/host/host-composer.tsx
 msgid "This text is only hidden characters, so there is nothing to save."
 msgstr "このテキストは非表示の文字だけなので、保存する内容がありません。"
@@ -48381,6 +48433,7 @@ msgstr "セクション全体に色を付ける"
 #: src/features/settings/components/personalization/learned-procedure-dialogs.tsx
 #: src/features/slides/components/slide-editor-dialog.tsx
 #: src/features/tasks/components/goal-form-dialog.tsx
+#: src/features/tasks/components/task-changed-note.tsx
 #: src/features/tasks/components/task-form-dialog.tsx
 msgid "Title"
 msgstr "タイトル"
@@ -52274,6 +52327,7 @@ msgstr "サブエージェントやサイドチャットを開く場所"
 msgid "Where can I use it?"
 msgstr "どこで使えますか？"
 
+#: src/features/tasks/components/task-changed-note.tsx
 #: src/features/tasks/components/task-form-dialog.tsx
 msgid "Where each run goes"
 msgstr "各実行の保存先"

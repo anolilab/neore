@@ -4821,6 +4821,7 @@ msgstr "在外部内容之后"
 #: src/features/evals/components/dataset-panel.tsx
 #: src/features/layout/lib/dashboard-page-names.ts
 #: src/features/settings/lib/settings-navigation.ts
+#: src/features/tasks/components/task-changed-note.tsx
 #: src/features/tasks/components/task-form-dialog.tsx
 #: src/features/workflow/types/index.ts
 msgid "Agent"
@@ -6727,6 +6728,7 @@ msgstr "宽高比"
 msgid "Assertion consumer service (ACS) address"
 msgstr "断言使用者服务 (ACS) 地址"
 
+#: src/features/tasks/components/task-changed-note.tsx
 #: src/features/tasks/components/task-detail-dialog.tsx
 #: src/features/tasks/components/task-form-dialog.tsx
 msgid "Assigned to"
@@ -8805,6 +8807,10 @@ msgstr "自此回合以来已更改"
 msgid "Changed there and in Neore"
 msgstr "两边都有更改"
 
+#: src/features/tasks/components/task-changed-note.tsx
+msgid "Changed: {list}. Look at the newer version before you save. What you typed is kept."
+msgstr "已更改：{list}。保存前请查看较新的版本。你输入的内容会保留。"
+
 #: src/features/chat/move/move-dialog.tsx
 msgid "Changes carried over to the worktree"
 msgstr "带入工作树的更改"
@@ -9236,6 +9242,10 @@ msgstr "再次检查"
 #: src/features/settings/components/chat/event-trigger-fields.tsx
 msgid "Check every (minutes)"
 msgstr "检查间隔（分钟）"
+
+#: src/features/tasks/components/task-changed-note.tsx
+msgid "Check first"
+msgstr "先查看"
 
 #: src/features/settings/components/chat/precheck-fields.tsx
 msgid "Check first, run only for what changed"
@@ -14614,6 +14624,7 @@ msgstr "出发："
 msgid "Dependencies"
 msgstr "依赖"
 
+#: src/features/tasks/components/task-changed-note.tsx
 #: src/features/tasks/components/task-form-dialog.tsx
 msgid "Depends on"
 msgstr "依赖于"
@@ -20810,6 +20821,7 @@ msgstr "返回上一级：{parent}"
 
 #: src/features/chat/goal/goal-notes.tsx
 #: src/features/chat/sidebar/thread-context.tsx
+#: src/features/tasks/components/task-changed-note.tsx
 #: src/features/tasks/components/task-form-dialog.tsx
 msgid "Goal"
 msgstr "目标"
@@ -22997,6 +23009,7 @@ msgstr "指令"
 #: src/features/skills/components/skill-builder-review.tsx
 #: src/features/skills/components/skill-form-dialog.tsx
 #: src/features/skills/components/skill-proposal-review-dialog.tsx
+#: src/features/tasks/components/task-changed-note.tsx
 #: src/features/tasks/components/task-detail-dialog.tsx
 #: src/features/tasks/components/task-form-dialog.tsx
 #: src/features/workflow/components/nodes/agent-node.tsx
@@ -23630,6 +23643,10 @@ msgstr "组织的所有者会看到你是成员。该组织对成员的登录方
 #: src/features/chat/files/use-files-words.ts
 msgid "Its path is not one the files view can read."
 msgstr "文件视图无法读取它的路径。"
+
+#: src/features/tasks/components/task-changed-note.tsx
+msgid "Its schedule was paused or turned back on. Look at the newer version before you save. What you typed is kept."
+msgstr "其计划已暂停或已重新开启。保存前请查看较新的版本。你输入的内容会保留。"
 
 #: src/features/skills/components/computer-skills-dialog.tsx
 msgid "Its scripts and other files stay on the computer: only SKILL.md is taken."
@@ -24793,6 +24810,7 @@ msgstr "限制工具"
 
 #: src/features/chat/thread/widgets/limits-widget.tsx
 #: src/features/settings/components/chat/usage-limits.tsx
+#: src/features/tasks/components/task-changed-note.tsx
 #: src/features/tasks/components/task-scope-fields.tsx
 msgid "Limits"
 msgstr "限制"
@@ -27357,6 +27375,7 @@ msgstr "模式：{0}"
 #: src/features/settings/components/chat/bots-settings.tsx
 #: src/features/settings/components/chat/sub-agent-roles-settings.tsx
 #: src/features/settings/components/chat/usage-settings.tsx
+#: src/features/tasks/components/task-changed-note.tsx
 #: src/features/tasks/components/task-form-dialog.tsx
 #: src/features/workflow/components/nodes/agent-node.tsx
 #: src/features/workflow/components/nodes/ai-node.tsx
@@ -30221,6 +30240,10 @@ msgstr "未就绪"
 #: src/features/develop/components/readiness-card.tsx
 msgid "Not ready yet"
 msgstr "尚未就绪"
+
+#: src/features/tasks/components/task-form-dialog.tsx
+msgid "Not saved: this task was changed since you opened it."
+msgstr "未保存：自你打开后，此任务已被更改。"
 
 #: src/features/settings/components/chat/deliver-to-select.tsx
 msgid "Not sent"
@@ -34282,6 +34305,7 @@ msgstr "{toolName} 的进度"
 #: src/features/projects/components/project-repo-picker.tsx
 #: src/features/settings/components/chat/sub-agent-roles-settings.tsx
 #: src/features/settings/components/chat/usage-project-breakdown.tsx
+#: src/features/tasks/components/task-changed-note.tsx
 #: src/features/tasks/components/task-form-dialog.tsx
 msgid "Project"
 msgstr "项目"
@@ -34752,6 +34776,10 @@ msgstr "放入已不存在的合集"
 #: src/features/chat/thread/arrange-chats-details.tsx
 msgid "Put in a new collection, “{name}”"
 msgstr "放入新合集“{name}”"
+
+#: src/features/tasks/components/task-changed-note.tsx
+msgid "Put my changes back"
+msgstr "恢复我的更改"
 
 #: src/features/marketing/search-pages/switch-page.tsx
 msgid "Put one question to up to six models, and see who disagrees."
@@ -36291,10 +36319,12 @@ msgstr "修复说明："
 msgid "repair round"
 msgstr "修复轮次"
 
+#: src/features/tasks/components/task-changed-note.tsx
 #: src/features/tasks/components/task-form-dialog.tsx
 msgid "Repair rounds"
 msgstr "修复轮数"
 
+#: src/features/tasks/components/task-changed-note.tsx
 #: src/features/tasks/components/task-form-dialog.tsx
 msgid "Repeat"
 msgstr "重复"
@@ -39929,6 +39959,10 @@ msgstr "显示源码"
 msgid "Show the new version"
 msgstr "显示新版本"
 
+#: src/features/tasks/components/task-changed-note.tsx
+msgid "Show the newer version"
+msgstr "显示较新的版本"
+
 #: src/features/chat/thread/flagged-prompt-note.tsx
 msgid "Show the prompt"
 msgstr "显示提示词"
@@ -42549,6 +42583,7 @@ msgstr "订阅即可解锁所有模型。"
 msgid "Substantially improved reasoning, vision, and instruction following"
 msgstr "推理、视觉和指令遵循能力大幅提升"
 
+#: src/features/tasks/components/task-changed-note.tsx
 #: src/features/tasks/components/task-form-dialog.tsx
 msgid "Subtask of"
 msgstr "父任务"
@@ -42558,6 +42593,7 @@ msgid "Subtask of {parentTitle}"
 msgstr "{parentTitle} 的子任务"
 
 #: src/features/tasks/components/goal-form-dialog.tsx
+#: src/features/tasks/components/task-changed-note.tsx
 #: src/features/tasks/components/task-detail-dialog.tsx
 #: src/features/tasks/components/task-form-dialog.tsx
 msgid "Success criteria"
@@ -46000,6 +46036,10 @@ msgstr "此回合的已保存状态已过期。"
 msgid "The saved state for this turn is gone."
 msgstr "此回合的已保存状态已不存在。"
 
+#: src/features/tasks/components/task-changed-note.tsx
+msgid "The schedule is paused: {pausedReason} Saving turns it back on."
+msgstr "计划已暂停：{pausedReason} 保存后会重新开启。"
+
 #: src/features/time-zone/components/schedule-zone-field.tsx
 msgid "The schedule keeps its time of day when your time zone changes. A run whose time has already passed there happens once, right away."
 msgstr "你的时区变化时，计划保持当天的时刻不变。如果该时刻在新时区已过，则会立即运行一次。"
@@ -46490,6 +46530,10 @@ msgstr "这些以及更多。为每个聊天选一个，想听听别的意见时
 #: src/features/chat/host/host-questions.tsx
 msgid "These answers are too long to send together. Shorten them."
 msgstr "这些回答太长，无法一起发送。请缩短。"
+
+#: src/features/tasks/components/task-changed-note.tsx
+msgid "These are your changes on top of the newer version. Saving keeps both."
+msgstr "这是在较新版本上加入你的更改后的内容。保存会保留两者。"
 
 #: src/features/chat/host/diff-comments-draft.tsx
 msgid "These comments are too long to send as one message. Remove or shorten some."
@@ -47578,6 +47622,10 @@ msgstr "当前已暂停，因此不会开始任何新内容。你的消息仍在
 msgid "This is the default branch; start a branch for this work first."
 msgstr "这是默认分支；请先为这项工作创建一个分支。"
 
+#: src/features/tasks/components/task-changed-note.tsx
+msgid "This is the newer version, without your changes. Saving now leaves them out."
+msgstr "这是较新的版本，不含你的更改。现在保存将不包含它们。"
+
 #: src/features/chat/thread/request-secret-prompt.tsx
 msgid "This is too long: up to {valueMax} characters."
 msgstr "内容过长：最多 {valueMax} 个字符。"
@@ -48159,6 +48207,10 @@ msgstr "该建议已过期。"
 msgid "This task has not run yet."
 msgstr "此任务尚未运行。"
 
+#: src/features/tasks/components/task-changed-note.tsx
+msgid "This task was changed since you opened it"
+msgstr "自你打开后，此任务已被更改"
+
 #: src/features/chat/host/host-composer.tsx
 msgid "This text is only hidden characters, so there is nothing to save."
 msgstr "此文本仅包含隐藏字符，因此没有可保存的内容。"
@@ -48381,6 +48433,7 @@ msgstr "为整个分区着色"
 #: src/features/settings/components/personalization/learned-procedure-dialogs.tsx
 #: src/features/slides/components/slide-editor-dialog.tsx
 #: src/features/tasks/components/goal-form-dialog.tsx
+#: src/features/tasks/components/task-changed-note.tsx
 #: src/features/tasks/components/task-form-dialog.tsx
 msgid "Title"
 msgstr "标题"
@@ -52274,6 +52327,7 @@ msgstr "子代理或侧边聊天的打开位置"
 msgid "Where can I use it?"
 msgstr "我可以在哪里使用它？"
 
+#: src/features/tasks/components/task-changed-note.tsx
 #: src/features/tasks/components/task-form-dialog.tsx
 msgid "Where each run goes"
 msgstr "每次运行的去向"
