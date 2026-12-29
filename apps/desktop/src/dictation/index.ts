@@ -10,38 +10,29 @@
 import { existsSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
 import path from "node:path";
-import { pathToFileURL } from "node:url";
 
-import type { BrowserWindow as BrowserWindowInstance, IpcMainEvent, Session } from "electron";
-import { app, BrowserWindow, clipboard, dialog, globalShortcut, ipcMain, net, powerMonitor, powerSaveBlocker, session, systemPreferences } from "electron";
+import type { IpcMainEvent } from "electron";
+import { app, clipboard, dialog, globalShortcut, ipcMain, net, powerMonitor, systemPreferences } from "electron";
 
 import { guarded } from "../guarded.js";
-import { createSleepLock } from "../keep-awake.js";
-import { reportLoadFailure } from "../load-failure.js";
+import { createCaptureWindows } from "./capture-window.js";
 import type { ModelSpec } from "./catalog.js";
 import { offeredModels, resolveModel, unsupportedReason } from "./catalog.js";
-import type { CaptureFailure, LockedView } from "./channels.js";
-import { CAPTURE_FAILURES, DICTATION_CHANNEL, DICTATION_EVENT } from "./channels.js";
-import type { CaptureWindow, DictationActivity, DictationController } from "./controller.js";
+import type { CaptureFailure } from "./channels.js";
+import { CAPTURE_FAILURES, DICTATION_CHANNEL } from "./channels.js";
+import type { DictationActivity, DictationController } from "./controller.js";
 import { createDictationController } from "./controller.js";
-import { DICTATION_SHORTCUT, DICTATION_SHORTCUT_LABEL, isCancel, isChordPressedAgain, isChordRelease, shortestRepeatDelay } from "./hold.js";
+import { DICTATION_SHORTCUT, DICTATION_SHORTCUT_LABEL, shortestRepeatDelay } from "./hold.js";
 import { insertDictation } from "./insert.js";
 import { createModelStore } from "./model-store.js";
 import type { PermissionPolicy } from "./permissions.js";
-import { createPermissionPolicy, isDictationAsset, microphoneAllowed as osAllowsMicrophone, microphoneSettingsPath } from "./permissions.js";
+import { createPermissionPolicy, microphoneAllowed as osAllowsMicrophone, microphoneSettingsPath } from "./permissions.js";
 import type { HelperCommand, Recognizer } from "./recognizer.js";
 import { startRecognizer, sweepLeftoverFiles } from "./recognizer.js";
 import { createSettingsStore } from "./settings.js";
 import { createSettingsApi } from "./settings-api.js";
 import { createSettingsWindow } from "./settings-window.js";
 
-const WINDOW_DIR = path.join(__dirname, "dictation-window");
-const PAGE = path.join(WINDOW_DIR, "dictation.html");
-const PRELOAD = path.join(WINDOW_DIR, "preload.cjs");
-/** An in-memory session (no `persist:` prefix): the page keeps nothing between dictations, and its rules are its own. */
-const PARTITION = "dictation";
-/** How long to wait for the page to hand over its last chunk after a stop. */
-const STOP_TIMEOUT_MS = 1500;
 /** Chromium on Linux knows a locked screen (the desktop's screen saver service, else X11's) but Electron sends no event for it, so it is asked. */
 const SCREEN_LOCK_CHECK_MS = 5000;
 const MAX_CHUNK_BYTES = 65_536;
@@ -126,8 +117,6 @@ const toBuffer = (payload: unknown): Buffer | undefined => {
 };
 
 export const createDictation = (options: DictationOptions): Dictation => {
-    const pageUrl = pathToFileURL(PAGE).href;
-    const assetFolder = `${pathToFileURL(WINDOW_DIR).href}/`;
     const offered = offeredModels(process.platform, process.arch);
     const dictationFolder = path.join(app.getPath("userData"), "dictation");
     const settings = createSettingsStore(path.join(dictationFolder, "settings.json"), new Set(offered.map(({ spec }) => spec.id)));
@@ -136,17 +125,12 @@ export const createDictation = (options: DictationOptions): Dictation => {
     let shortcutHeld = false;
     /** The OS refused the shortcut (another app holds it): settings says so instead of leaving the switch looking healthy. */
     let shortcutRefused = false;
-    let capture: BrowserWindowInstance | undefined;
-    let ended: (() => void) | undefined;
-    /** While a locked recording runs the display stays on: nobody touches the computer, and a display that sleeps can lock the screen. */
-    const awake = createSleepLock(powerSaveBlocker, "prevent-display-sleep", options.log);
     let screenLockCheck: ReturnType<typeof setInterval> | undefined;
     /** Who was signed in when the current dictation opened its window. */
     let accountAtStart: Promise<string | undefined> = Promise.resolve(undefined);
     let recognizer: Recognizer | undefined;
     let testEngine: { args: string[]; command: string; modelPath: string } | undefined;
     let controller: DictationController | undefined;
-    let secured: Session | undefined;
     const probe: DictationProbe = {
         audioBytes: 0,
         helperPid: () => recognizer?.pid,
@@ -164,189 +148,11 @@ export const createDictation = (options: DictationOptions): Dictation => {
     };
 
     const policy = createPermissionPolicy({
-        isDictationWindow: (webContents, url) => isWindow(webContents, url),
+        isDictationWindow: (webContents, url) => windows.isWindow(webContents, url),
         isSiteUrl: options.isSiteUrl,
         sitePermissions: options.sitePermissions,
     });
-    const liveWindow = (): BrowserWindowInstance | undefined => capture !== undefined && !capture.isDestroyed() ? capture : undefined;
-
-    const isWindow = (webContents: unknown, url: string | undefined): boolean => {
-        const win = liveWindow();
-
-        return win !== undefined && webContents === win.webContents && url === pageUrl;
-    };
-
-    /** The frame behind an IPC call is the capture window's own top frame, on its own page. */
-    const isFromWindow = (event: IpcMainEvent): boolean => {
-        const win = liveWindow();
-
-        return win !== undefined && event.sender === win.webContents && event.senderFrame != null && event.senderFrame === win.webContents.mainFrame && event.senderFrame.url === pageUrl;
-    };
-
-    /** Locks the window's session: nothing loads but its own files, and the policy decides every permission. */
-    const secureSession = (): Session => {
-        if (secured !== undefined) {
-            return secured;
-        }
-
-        const ses = session.fromPartition(PARTITION);
-
-        ses.webRequest.onBeforeRequest((details, callback) => {
-            callback({ cancel: !isDictationAsset(assetFolder, details.url) });
-        });
-        ses.setPermissionRequestHandler(policy.request);
-        ses.setPermissionCheckHandler(policy.check);
-        secured = ses;
-
-        return ses;
-    };
-
-    const openWindow = (): CaptureWindow => {
-        secureSession();
-        probe.audioBytes = 0;
-
-        accountAtStart = options.account();
-
-        const startedAt = Date.now();
-        let locked = false;
-        const win = new BrowserWindow({
-            // One click on a button is enough while another app has the focus.
-            acceptFirstMouse: true,
-            alwaysOnTop: true,
-            center: true,
-            frame: false,
-            fullscreenable: false,
-            // Room for a locked recording from the start: a window cannot be resized later on every Linux desktop.
-            height: 152,
-            maximizable: false,
-            minimizable: false,
-            resizable: false,
-            skipTaskbar: true,
-            title: "Neore dictation",
-            // Only a panel is shown over another app's full-screen window, and on every Space.
-            ...process.platform === "darwin" && { type: "panel" },
-            webPreferences: {
-                autoplayPolicy: "no-user-gesture-required",
-                backgroundThrottling: false,
-                contextIsolation: true,
-                nodeIntegration: false,
-                partition: PARTITION,
-                preload: PRELOAD,
-                sandbox: true,
-                spellcheck: false,
-                webSecurity: true,
-                webviewTag: false,
-            },
-            width: 300,
-        });
-        const { webContents } = win;
-
-        webContents.setWindowOpenHandler(() => {
-            return { action: "deny" };
-        });
-        webContents.on("will-navigate", (event) => event.preventDefault());
-        webContents.on("will-redirect", (event) => event.preventDefault());
-        webContents.on("will-attach-webview", (event) => event.preventDefault());
-        // The window has the keyboard focus, so it sees the key come up: that is the release (`globalShortcut` reports presses only).
-        webContents.on("before-input-event", (event, input) => {
-            if (capture !== win) {
-                return;
-            }
-
-            if (isChordRelease(input)) {
-                controller?.release();
-            } else if (isChordPressedAgain(input)) {
-                controller?.keysWereUp();
-            } else if (isCancel(input)) {
-                event.preventDefault();
-                controller?.cancel();
-            }
-        });
-        const showLocked = (): void => {
-            webContents.send(DICTATION_EVENT.locked, { shortcut: DICTATION_SHORTCUT_LABEL, startedAt } satisfies LockedView);
-        };
-
-        // The second tap can come before the page has loaded, which would lose the message.
-        webContents.on("did-finish-load", () => {
-            if (locked) {
-                showLocked();
-            }
-        });
-        webContents.on("render-process-gone", () => {
-            if (capture === win) {
-                controller?.captureFailed("lost");
-            }
-        });
-        win.on("blur", () => {
-            if (capture === win) {
-                controller?.focusLost();
-            }
-        });
-        // Hidden with the rest of the app (⌘H): a microphone that is on must be in sight.
-        win.on("hide", () => {
-            if (locked && !win.isDestroyed()) {
-                win.showInactive();
-            }
-        });
-        win.on("closed", () => {
-            awake.report(win, false);
-
-            // Our own `close` has let go of the window first.
-            if (capture === win) {
-                capture = undefined;
-                controller?.windowClosed();
-            }
-        });
-        reportLoadFailure(win.loadFile(PAGE), "the dictation window");
-
-        if (process.platform === "darwin") {
-            app.focus({ steal: true });
-        }
-
-        win.focus();
-        capture = win;
-
-        return {
-            close: () => {
-                if (capture === win) {
-                    capture = undefined;
-                }
-
-                if (!win.isDestroyed()) {
-                    win.destroy();
-                }
-            },
-            lock: () => {
-                locked = true;
-                awake.report(win, true);
-
-                if (process.platform === "linux") {
-                    win.setVisibleOnAllWorkspaces(true);
-                }
-
-                showLocked();
-            },
-            stop: () =>
-                new Promise<boolean>((resolve) => {
-                    const timer = setTimeout(resolve, STOP_TIMEOUT_MS, false);
-
-                    awake.report(win, false);
-                    ended = () => {
-                        clearTimeout(timer);
-                        resolve(true);
-                    };
-
-                    if (!win.isDestroyed()) {
-                        webContents.send(DICTATION_EVENT.stop);
-                    }
-                }),
-            transcribing: () => {
-                if (!win.isDestroyed()) {
-                    webContents.send(DICTATION_EVENT.transcribing);
-                }
-            },
-        };
-    };
+    const windows = createCaptureWindows({ controller: () => controller, log: options.log, policy });
 
     const helper = (): HelperCommand => testEngine === undefined ? { args: [], command: helperPath() } : { args: testEngine.args, command: testEngine.command };
 
@@ -492,7 +298,12 @@ export const createDictation = (options: DictationOptions): Dictation => {
             },
             notify: options.notify,
             now: () => Date.now(),
-            openWindow,
+            openWindow: () => {
+                probe.audioBytes = 0;
+                accountAtStart = options.account();
+
+                return windows.open();
+            },
             repeatDelayMs: shortestRepeatDelay(process.platform),
             showActivity,
             startRecognizer: (modelPath) => {
@@ -508,7 +319,7 @@ export const createDictation = (options: DictationOptions): Dictation => {
         });
 
         const fromWindow = (handler: (event: IpcMainEvent, payload: unknown) => void) => (event: IpcMainEvent, payload: unknown) => {
-            if (isFromWindow(event)) {
+            if (windows.isFrom(event)) {
                 handler(event, payload);
             } else {
                 options.log("dictation: ignored a message from a sender that is not the capture window");
@@ -527,7 +338,7 @@ export const createDictation = (options: DictationOptions): Dictation => {
         );
         ipcMain.on(
             DICTATION_CHANNEL.ended,
-            fromWindow(() => ended?.()),
+            fromWindow(windows.ended),
         );
         ipcMain.on(
             DICTATION_CHANNEL.finish,
@@ -595,7 +406,7 @@ export const createDictation = (options: DictationOptions): Dictation => {
         cancel: () => controller?.cancel(),
         endRecording: async () => await controller?.endRecording(),
         finish: () => controller?.finish(),
-        isWindow,
+        isWindow: windows.isWindow,
         openSettings: settingsWindow.open,
         policy,
         probe: app.isPackaged ? undefined : probe,
