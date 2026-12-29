@@ -114,9 +114,12 @@ vi.mock("./recognizer.js", () => {
 });
 
 const platform = Object.getOwnPropertyDescriptor(process, "platform") as PropertyDescriptor;
+const arch = Object.getOwnPropertyDescriptor(process, "arch") as PropertyDescriptor;
 
 const start = async (os_: NodeJS.Platform): Promise<Dictation & { probe: NonNullable<Dictation["probe"]> }> => {
     Object.defineProperty(process, "platform", { value: os_ });
+    // The one that is offered dictation on every system: on an x64 runner a Mac would be an Intel Mac, where no window opens.
+    Object.defineProperty(process, "arch", { value: "arm64" });
     vi.resetModules();
 
     const { createDictation } = await import("./index.js");
@@ -179,6 +182,7 @@ beforeEach(() => {
 afterEach(() => {
     vi.useRealTimers();
     Object.defineProperty(process, "platform", platform);
+    Object.defineProperty(process, "arch", arch);
     rmSync(fake.userData, { force: true, recursive: true });
 });
 
