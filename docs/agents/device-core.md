@@ -242,6 +242,7 @@ The rules are summarized in `packages/device-core/AGENTS.md` (and, for Neore's o
   and runs in the approved folder is a folder that is no repository with a commit: the session then opens without a branch and the backend
   records "this thread works in the folder itself, not in a worktree". The fixed phrases a failure may carry are listed in
   `backend/lunora/acp/lib/worktree.ts` and pinned both ways by tests.
+  **What a git step may print** (`commit.ts#runGitCommand`): a step whose output is read as an answer ends git at `MAX_OUTPUT_BYTES`, and a cut listing is a failed step. A step that runs the person's hooks or sends data (`untilDeadline`: `add`, `commit`, `push`, and the commit that saves a worktree) is read to its end and only the last 64 KiB are kept (`git-long-output.ts`), since a hook that runs a test suite prints megabytes; its exit code is the answer, and the deadline bounds it. The output is never shown or sent: it can quote the environment.
   **Committing in a worktree** (`acp_commit_command`, `apps/desktop/src/acp/commit.ts#requireLinkedWorktree`; protocol 7): a commit may carry `worktreeId`;
   the core resolves it with `consent_for_id`, so a key that is there and is not a registered worktree of a folder whose switch is on is refused
   (`not approved on this computer`), never run in the approved folder, whose files are another tree's. The command carries the repository in

@@ -7,7 +7,7 @@ import type { AgentExit, TreeControl } from "./process";
 import { taskkill, unixGroup, windowsTree, withLifeline } from "./process";
 
 /** How long the output of a git that has ended is waited for: a program that left the group can hold it open for good. */
-const DRAIN_MS = 1000;
+export const DRAIN_MS = 1000;
 
 /** How a system holds a git and what it started. */
 interface Hold {
