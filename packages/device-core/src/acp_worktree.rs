@@ -40,7 +40,7 @@ pub(crate) const START_OFF: &str = "worktrees are off for that folder";
 pub(crate) const START_TOO_MANY: &str = "too many worktrees; remove one first";
 pub(crate) const START_OTHER_THREAD: &str = "that worktree belongs to another thread";
 
-/// What the person switched for one approved folder, set in the local window. Every one is off by default, and an
+/// What the person switched on for one approved folder, set in the local window. Every switch is off by default, and an
 /// old settings file has none.
 #[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -55,10 +55,6 @@ pub struct FolderFeatures {
     /// This computer's own window may show the files of an open thread of this folder (`folder_view.rs`, read-only).
     #[serde(default)]
     pub files: bool,
-    /// New worktrees start from what the folder has: the desktop does not fetch their branch first. The one switch that takes something away, so
-    /// that a folder nobody touched, and one of an old settings file, has the fetch on.
-    #[serde(default)]
-    pub start_from_local: bool,
     /// Coding-agent threads of this folder may run in a worktree of their own.
     #[serde(default)]
     pub worktrees: bool,
@@ -692,11 +688,17 @@ pub(crate) fn apply_features(
         return Err("that folder is not approved for any agent".into());
     }
 
-    if update.worktrees.is_some()
-        || update.files.is_some()
-        || update.checkpoints.is_some()
-        || update.start_from_local.is_some()
-    {
+    match update.start_from_local {
+        Some(true) => {
+            settings.start_from_local.insert(update.folder_id.clone());
+        }
+        Some(false) => {
+            settings.start_from_local.remove(&update.folder_id);
+        }
+        None => {}
+    }
+
+    if update.worktrees.is_some() || update.files.is_some() || update.checkpoints.is_some() {
         let features = settings
             .folder_features
             .entry(update.folder_id.clone())
@@ -712,10 +714,6 @@ pub(crate) fn apply_features(
 
         if let Some(on) = update.checkpoints {
             features.checkpoints = on;
-        }
-
-        if let Some(on) = update.start_from_local {
-            features.start_from_local = on;
         }
 
         if *features == FolderFeatures::default() {

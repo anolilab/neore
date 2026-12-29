@@ -412,7 +412,7 @@ describe("the fetch before a new worktree", () => {
         return { agentKey: "claude", folderId: "f1", folderPath: FOLDER, threadId: "t1", ...(worktree !== undefined && { worktree: { id: ID, ...worktree } }) };
     };
     const known: AcpWorktree = { branch: `neore/${ID}`, containerDev: "1", containerIno: "2", createdAt: 1, folderId: "f1", id: ID, path: `${FOLDER}.neore-worktrees/${ID}`, threadId: "t1" };
-    const switchedOff = { ...fakeCore(FOLDER), acpView: () => JSON.stringify({ agents: [], consents: [], envNames: [], folderFeatures: { f1: { startFromLocal: true, worktrees: true } } }) };
+    const switchedOff = { ...fakeCore(FOLDER), acpView: () => JSON.stringify({ agents: [], consents: [], envNames: [], folderFeatures: { f1: { worktrees: true } }, startFromLocal: ["f1"] }) };
 
     it("is of the project's branches, for a start that has nothing of its own to start from", async () => {
         const fetch = vi.fn(async () => undefined);

@@ -3,6 +3,8 @@ import type { Git } from "../commit";
 import { runGitCommand } from "../commit";
 import { gitIn, need, requireMovableRepo } from "../move/enumerate";
 import { MoveRefused } from "../move/types";
+import { approvedFolder } from "../worktree";
+import type { Store } from "./private-git";
 import { openPrivateGit } from "./private-git";
 import { handoffRef, isCommitId, requireOrigin } from "./repo";
 import { sealOf } from "./repo-key";
@@ -55,14 +57,14 @@ const reasonOf = (error: unknown): keyof typeof RECEIVE_PHRASES => {
 
 /**
  * Fetches the branch another computer pushed, and nothing else (no tags, no hook, no other ref), for a branch of the same name here (`place`). The folder
- * must be the same repository by its own remote, and the branch must hold the very commit that was pushed, which is judged before any ref here is written.
+ * must be the same repository by its own remote, and the branch must hold the very commit that was pushed, which is judged before anything here is written.
  * Rejects with one of {@link RECEIVE_PHRASES}.
  */
 export const receiveHandoff = async (
     request: { folderPath: string; handoff: StartHandoff },
-    env: { git?: Git; key: () => Promise<string | undefined>; scratch: string },
+    env: { git?: Git; key: () => Promise<string | undefined>; scratch: string; store: Store },
 ): Promise<Fetched> => {
-    const { folderPath, handoff } = request;
+    const { handoff } = request;
     const git = env.git ?? runGitCommand;
     const signal = AbortSignal.timeout(FETCH_TIMEOUT_MS);
 
@@ -73,6 +75,7 @@ export const receiveHandoff = async (
             throw new ReceiveFailed("fetch_failed");
         }
 
+        const folderPath = await approvedFolder(request.folderPath, process.platform);
         const run = gitIn(folderPath, git, signal);
 
         await requireMovableRepo(run, folderPath);
@@ -80,7 +83,7 @@ export const receiveHandoff = async (
         const address = await requireOrigin(run, key, handoff.repoKey);
         const ref = handoffRef(handoff.id);
         const commit = await withScratch(env, async (scratch) => {
-            const own = await openPrivateGit({ folder: folderPath, git, receives: true, scratch, signal });
+            const own = await openPrivateGit({ folder: folderPath, git, receives: true, scratch, signal, store: env.store });
             const remote = own.remote(address);
             const fetched = await remote(
                 ["fetch", "--quiet", "--no-tags", "--no-recurse-submodules", "--no-write-fetch-head", "--", address.url, [ref, ref].join(":")],
@@ -91,14 +94,17 @@ export const receiveHandoff = async (
                 throw new ReceiveFailed(BRANCH_MISSING.test(fetched.stderr ?? "") ? "branch_missing" : "fetch_failed");
             }
 
-            const tip = await need(remote, ["rev-parse", "--verify", "-q", ref], {});
+            const listed = await need(remote, ["rev-parse", "--verify", "-q", ref], {});
+            const tip = listed.trim();
 
-            return tip.trim();
+            if (!isCommitId(tip) || sealOf(key, tip) !== handoff.seal) {
+                throw new ReceiveFailed("branch_changed");
+            }
+
+            await own.keep();
+
+            return tip;
         });
-
-        if (!isCommitId(commit) || sealOf(key, commit) !== handoff.seal) {
-            throw new ReceiveFailed("branch_changed");
-        }
 
         const here = gitIn(folderPath, git, undefined);
 

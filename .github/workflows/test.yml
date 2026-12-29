@@ -1394,6 +1394,10 @@ jobs:
             - name: "Run the state file tests (Windows)"
               run: "pnpm --filter @neore/desktop exec vitest run src/state-file.test.ts src/atomic-file.test.ts"
 
+            # Git for Windows spells paths its own way, runs ssh through its own shell and has no process groups. The remote is a folder.
+            - name: "Run the tests of the fetch before a worktree (Windows)"
+              run: "pnpm --filter @neore/desktop exec vitest run src/acp/base"
+
             # The host bundle's Windows target: built as the release builds it (no keyring, with the agent), after proving the
             # keyring check would refuse the pairing half, then run once: the shipped binary carries the agent and ends
             # when its input does. The binary is NOT Authenticode signed (the owner's step; `host-bundle.mjs` says so).

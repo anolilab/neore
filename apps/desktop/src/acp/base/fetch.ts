@@ -3,19 +3,18 @@
  * nothing, has a short limit, and never fails a start: whatever goes wrong is a reason the chat is told (`note.ts`).
  *
  * It runs in a git directory of its own (`handoff/private-git.ts`), under the person's settings and none of the repository's, to an address rebuilt from
- * its checked parts. In the repository it writes objects and one ref, `refs/remotes/origin/<branch>`, as the person's own fetch does: what asks whether
+ * its checked parts. What comes stays there until it is whole. In the repository it leaves a pack and one ref, `refs/remotes/origin/<branch>`, as the person's own fetch does: what asks whether
  * work is pushed (`commit.ts`, the agent's `origin/main...HEAD`) reads that ref, and would take the remote's commits for the chat's under any other.
  */
 import type { StartBranch } from "../commands";
 import type { Git } from "../commit";
 import { requireRepo, runGitCommand } from "../commit";
-import type { PrivateGit } from "../handoff/private-git";
+import type { Store } from "../handoff/private-git";
 import { openPrivateGit } from "../handoff/private-git";
 import { gitAddress } from "../handoff/remote";
 import { withScratch } from "../handoff/scratch";
-import type { MoveGit } from "../move/enumerate";
-import { gitIn } from "../move/enumerate";
-import { commitAt, folderBranchOf, projectBranchOf } from "../worktree";
+import { gitIn, need } from "../move/enumerate";
+import { approvedFolder, commitAt, folderBranchOf, projectBranchOf } from "../worktree";
 import type { BaseFetch, BaseReason } from "./note";
 import { BASE_FETCH_MS } from "./note";
 import { hasSilentAgent, silentSignIn } from "./silent";
@@ -39,8 +38,12 @@ export interface BaseEnvironment {
     git?: Git;
     /** The time limit; a test swaps it. */
     limit?: () => AbortSignal;
+    /** The system whose path rules apply; a test swaps it. */
+    platform?: NodeJS.Platform;
     /** A folder under the app's own data. */
     scratch: string;
+    /** The core's `gitReceive`. */
+    store: Store;
 }
 
 class BaseRefused extends Error {
@@ -53,34 +56,16 @@ class BaseRefused extends Error {
     }
 }
 
-/** Records `tip` as what the remote has of the branch, unless somebody else's fetch did meanwhile: theirs is as new. Answers the commit that is recorded. */
-const recordTip = async (run: MoveGit, own: PrivateGit, branch: string, tip: string): Promise<string> => {
-    const ref = `refs/remotes/origin/${branch}`;
-    const before = await commitAt(run, ref);
-
-    if (tip === before) {
-        return tip;
-    }
-
-    await own.recordTracking(branch, tip, before);
-
-    const now = await commitAt(run, ref);
-
-    if (now === undefined || now === before) {
-        throw new BaseRefused("failed");
-    }
-
-    return now;
-};
-
-const fetchTip = async ({ folderPath, startBranches }: BaseRequest, env: BaseEnvironment, signal: AbortSignal): Promise<BaseFetch | undefined> => {
+const fetchTip = async (request: BaseRequest, env: BaseEnvironment, signal: AbortSignal): Promise<BaseFetch | undefined> => {
     const git = env.git ?? runGitCommand;
-    const run = gitIn(folderPath, git, signal);
+    // As git spells it: on Windows the approval's path has a prefix that nothing git prints has.
+    const folder = await approvedFolder(request.folderPath, env.platform ?? process.platform);
+    const run = gitIn(folder, git, signal);
 
     // Judged before the first setting of it is used.
-    await requireRepo(async (args) => await run(args), folderPath);
+    await requireRepo(async (args) => await run(args), folder);
 
-    const branch = (await projectBranchOf(run, startBranches)) ?? (await folderBranchOf(run));
+    const branch = (await projectBranchOf(run, request.startBranches)) ?? (await folderBranchOf(run));
 
     // On no branch, or on one the remote was never told of: there is nothing to be behind of, and the start is what it always was.
     if (branch === undefined) {
@@ -100,25 +85,34 @@ const fetchTip = async ({ folderPath, startBranches }: BaseRequest, env: BaseEnv
 
     return await withScratch(env, async (scratch) => {
         const own = await openPrivateGit({
-            folder: folderPath,
+            folder,
             git,
             receives: true,
             scratch,
             signal,
             signIn: (settings) => {
-                const signIn = silentSignIn(settings, isAgentSilent);
+                const signIn = silentSignIn(settings, { env: process.env, isAgentSilent, platform: process.platform });
 
                 if (signIn === undefined) {
                     throw new BaseRefused("unsupported");
                 }
 
-                return signIn;
+                // What git's own reflog line of a fetch begins with.
+                return { ...signIn, variables: { ...signIn.variables, GIT_REFLOG_ACTION: "fetch origin" } };
             },
+            store: env.store,
         });
         const remote = own.remote(address);
-        const ref = "refs/neore/base";
+        const tracking = `refs/remotes/origin/${branch}`;
+        const before = await commitAt(run, tracking);
+
+        // The ref starts here where it is there, so git writes the reflog line its own fetch would.
+        if (before !== undefined) {
+            await need(remote, ["update-ref", "--create-reflog", tracking, before], {});
+        }
+
         const fetched = await remote(
-            ["fetch", "--quiet", "--no-tags", "--no-recurse-submodules", "--no-write-fetch-head", "--", address.url, `refs/heads/${branch}:${ref}`],
+            ["fetch", "--quiet", "--no-tags", "--no-recurse-submodules", "--no-write-fetch-head", "--", address.url, `+refs/heads/${branch}:${tracking}`],
             { ownGroup: true, stderr: true, timeoutMs: BASE_FETCH_MS },
         );
 
@@ -126,22 +120,39 @@ const fetchTip = async ({ folderPath, startBranches }: BaseRequest, env: BaseEnv
             return { reason: REASON_LINES.find(([, line]) => line.test(fetched.stderr ?? ""))?.[0] ?? "failed" };
         }
 
-        const tip = await commitAt(remote, ref);
+        const tip = await commitAt(remote, tracking);
 
         if (tip === undefined) {
             return { reason: "failed" };
         }
 
-        return { branch, commit: await recordTip(run, own, branch, tip) };
+        if (tip === before || (await own.keep({ before, branch, tip }))) {
+            return { branch, commit: tip };
+        }
+
+        // Somebody else's fetch moved the ref meanwhile: theirs is as new.
+        const theirs = await commitAt(run, tracking);
+
+        return theirs === undefined || theirs === before ? { reason: "failed" } : { branch, commit: theirs };
     });
 };
+
+/** Rejects once the signal is aborted: for what waits on something other than git, which the signal does not end. */
+const endOf = async (signal: AbortSignal): Promise<never> =>
+    await new Promise((_resolve, reject) => {
+        signal.addEventListener("abort", () => {
+            reject(new BaseRefused("slow"));
+        });
+    });
 
 /** Fetches the branch a new worktree of this folder starts from, or says why not. `undefined`: there is no branch to fetch. Never rejects. */
 export const fetchBase = async (request: BaseRequest, env: BaseEnvironment, stop: AbortSignal): Promise<BaseFetch | undefined> => {
     const limit = env.limit?.() ?? AbortSignal.timeout(BASE_FETCH_MS);
 
     try {
-        return await fetchTip(request, env, AbortSignal.any([stop, limit]));
+        const signal = AbortSignal.any([stop, limit]);
+
+        return await Promise.race([fetchTip(request, env, signal), endOf(signal)]);
     } catch (error) {
         if (stop.aborted) {
             return { reason: "stopped" };

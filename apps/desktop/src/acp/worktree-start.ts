@@ -175,7 +175,7 @@ export const fetchNewBase = async (
 
     const view = JSON.parse(core.acpView()) as AcpView;
 
-    if (registeredWorktree(view, folderId, worktree.id) !== undefined || view.folderFeatures?.[folderId]?.startFromLocal === true) {
+    if (registeredWorktree(view, folderId, worktree.id) !== undefined || view.startFromLocal?.includes(folderId) === true) {
         return undefined;
     }
 

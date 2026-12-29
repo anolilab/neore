@@ -287,7 +287,7 @@ const exists = async (target: Buffer | string): Promise<boolean> => {
 };
 
 /** The shared folder as the approval holds it: its canonical path, which must still be that path. */
-const approvedFolder = async (folderPath: string, platform: NodeJS.Platform): Promise<string> => {
+export const approvedFolder = async (folderPath: string, platform: NodeJS.Platform): Promise<string> => {
     const resolved = await realpathOrEmpty(folderPath);
 
     if (resolved === "" || !path.isAbsolute(folderPath) || !isApprovedFolder(resolved, folderPath, platform) || path.basename(resolved) === "") {

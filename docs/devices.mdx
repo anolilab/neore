@@ -402,27 +402,34 @@ repository, or else the branch your folder is on.
   branch as `origin/…`, as after a fetch of your own. If you push with
   `--force-with-lease`, look at that branch first: git compares with the state that
   was fetched last.
-- **It never asks you for anything.** The app gives it 15 seconds. If it does not
-  work, the worktree starts from the commit your computer has, and the chat says
-  which one and why.
+- **It does not hold up the chat.** The app waits for it 15 seconds at most. If it
+  does not work, the worktree starts from the commit your computer has, and the
+  chat says which one and why. A fetch that takes longer goes on for up to two
+  minutes, so that your next chat has it.
 
 It fetches from the remote named `origin`, on GitHub, GitLab, Bitbucket or
 Codeberg over https or ssh, or on Azure DevOps over https. A repository on another
 server, or behind an ssh host alias, starts from what your computer has.
 
-For a private repository it uses only a sign-in that works without a window:
+You did not start this fetch yourself, so for a private repository it uses only a
+sign-in that normally works without asking you:
 
 - over ssh, a key without a passphrase, or a key in the agent that comes with
-  ssh. The agent of a password manager is not used, because it can ask you.
-- over https, GitHub's or GitLab's command line tool, Git Credential Manager, or
-  git's `store` and `cache` helpers. A password in the macOS keychain
-  (`osxkeychain`) is not used, because macOS can ask you.
+  ssh. The agent of a password manager, a security key and a smart card are not
+  used.
+- over https, GitHub's or GitLab's command line tool, Git Credential Manager (on
+  Linux only with its `cache` or `plaintext` store), or git's `store` and `cache`
+  helpers. A password in the macOS keychain (`osxkeychain`) is not used.
+
+In two cases your system can still ask: you locked the keychain in which one of
+these tools keeps its token, or you added an ssh key with `ssh-add -c`.
 
 A chat that continues, a fork, and a chat you move to a worktree or to another
 computer start from their own commit. Nothing newer is fetched for them.
 
 To turn it off for a folder, clear **Fetch before a new worktree** beside
-**Worktrees** in the desktop app's window.
+**Worktrees** in the desktop app's window. It stays off, also after you unpair the
+computer or take the folder's agents away.
 
 ### Keep copies of your files for each turn
 

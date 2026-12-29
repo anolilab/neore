@@ -115,8 +115,6 @@ export interface FolderFeatures {
     checkpoints?: boolean;
     /** This computer's own window may show the files of an open thread of the folder. */
     files?: boolean;
-    /** New worktrees start from what the folder has: the branch is not fetched first (`base/fetch.ts`). Off, so fetching is what happens. */
-    startFromLocal?: boolean;
     worktrees: boolean;
 }
 
@@ -126,6 +124,8 @@ export interface AcpView {
     envNames: string[];
     /** By folder id; a folder with nothing on is absent. The core's view of this computer always has it, a server's has none. */
     folderFeatures?: Record<string, FolderFeatures>;
+    /** The folders, by id, whose new worktrees start from what the folder has: their branch is not fetched first (`base/fetch.ts`). */
+    startFromLocal?: string[];
     /** The worktrees the core registered, which the window lists and removes. */
     worktrees?: AcpWorktree[];
 }

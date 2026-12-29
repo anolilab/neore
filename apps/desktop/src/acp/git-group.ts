@@ -1,8 +1,9 @@
 import { spawn } from "node:child_process";
+import type { Readable } from "node:stream";
 
 import type { GitOptions, GitResult } from "./commit";
 import type { AgentExit } from "./process";
-import { unixGroup, windowsTree } from "./process";
+import { unixGroup, windowsTree, withLifeline } from "./process";
 
 /** How long the output of a git that has ended is waited for: a program that left the group can hold it open for good. */
 const DRAIN_MS = 1000;
@@ -10,15 +11,20 @@ const DRAIN_MS = 1000;
 /**
  * Runs git as the leader of a process group of its own, and ends all of it: at a stop, at the deadline, and what git left behind when it is done. For a step
  * that talks to a remote, where git starts others (ssh, a credential helper) that do not end with it. The group has no terminal, so none of them can ask there.
- * Answers `"late"` or `"stopped"` when it was ended, once it has.
+ * On Windows a crash of the app leaves it running until its own end. Answers `"late"` or `"stopped"` when it was ended, once it has.
  */
 export const runInGroup = async (
     program: string,
     args: ReadonlyArray<string>,
     { cwd, env, maxOutputBytes, signal, timeoutMs }: Pick<GitOptions, "cwd" | "env" | "signal" | "timeoutMs"> & { maxOutputBytes: number },
 ): Promise<GitResult | "late" | "stopped"> => {
-    const tree = process.platform === "win32" ? windowsTree({ graceMs: 0 }) : unixGroup;
-    const child = spawn(program, [...args], { cwd, detached: tree.detached, env, stdio: ["ignore", "pipe", "pipe"], windowsHide: true });
+    const isWindows = process.platform === "win32";
+    const tree = isWindows ? windowsTree({ graceMs: 0 }) : unixGroup;
+    // Off Windows it also ends with this app, however that goes.
+    const launch = isWindows ? { args: [...args], command: program } : withLifeline(program, args);
+    const child = spawn(launch.command, launch.args, { cwd, detached: tree.detached, env, stdio: ["ignore", "pipe", "pipe", "pipe"], windowsHide: true });
+    // Open as asked for above, which the types of a list of four do not say.
+    const streams = { stderr: child.stderr as Readable, stdout: child.stdout as Readable };
     const output = { stderr: "", stdout: "" };
     let ended: "late" | "stopped" | undefined;
     let overflow = false;
@@ -44,8 +50,8 @@ export const runInGroup = async (
     };
 
     for (const name of ["stderr", "stdout"] as const) {
-        child[name].setEncoding("utf8");
-        child[name].on("data", (chunk: string) => {
+        streams[name].setEncoding("utf8");
+        streams[name].on("data", (chunk: string) => {
             output[name] += chunk;
 
             if (!overflow && output[name].length > maxOutputBytes) {
@@ -74,8 +80,8 @@ export const runInGroup = async (
         tree.afterExit(child);
 
         const drain = setTimeout(() => {
-            child.stdout.destroy();
-            child.stderr.destroy();
+            streams.stdout.destroy();
+            streams.stderr.destroy();
         }, DRAIN_MS);
 
         await closed;

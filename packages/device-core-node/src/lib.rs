@@ -68,6 +68,13 @@ pub fn is_secret_path(path: String) -> bool {
     device_core::secret_names::is_secret_path(&path)
 }
 
+/// Puts what the desktop fetched into the person's repository (`device_core::fs::git_store`): the finished pack, and a remote-tracking ref
+/// with its log line. Resolves to `false` when the ref is not where the request says any more. `request` is JSON.
+#[napi]
+pub fn git_receive<'env>(env: &'env Env, request: String) -> Result<PromiseRaw<'env, bool>> {
+    blocking(env, move || device_core::fs::git_store::receive(&request))
+}
+
 /// What a tool file is, for "is this still the file the person confirmed": take it for `node` and `npm` when the
 /// person confirms an npm agent install (in the confirmation, not just before the install runs) and pass the two
 /// values back unchanged as `nodeIdentity` and `npmIdentity` of `acpInstallNpm`, which refuses a tool that is no

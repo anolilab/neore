@@ -131,7 +131,8 @@ export const useMoveHome = (): { home: () => string } => {
 /** A repository `repo` on `main`, its commit holding a small tree, in a temp folder of its own (the worktrees' container goes beside it). */
 export const makeMoveWorld = (): MoveWorld => {
     const base = mkdtempSync(path.join(tmpdir(), "move-"));
-    const parent = realpathSync(base);
+    // As the system spells it: on Windows the temp folder's path can hold a short name.
+    const parent = realpathSync.native(base);
     const folder = path.join(parent, "repo");
 
     made.push(parent);

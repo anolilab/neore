@@ -9,6 +9,7 @@
  * which is a separate BrowserWindow with its own preload and a file: URL. The site cannot reach these,
  * and the device window cannot reach the relay (`isTrusted` rejects its frame).
  */
+import { randomUUID } from "node:crypto";
 import { arch, homedir, networkInterfaces, platform, release, userInfo } from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
@@ -51,7 +52,6 @@ import { AgentRegistry } from "../acp/registry";
 import { RemoteAuth } from "../acp/remote-auth";
 import { RemoteAgents } from "../acp/remote-process";
 import { RemovedDevices } from "../acp/removed-devices";
-import type { StartCommand } from "../acp/requested-start";
 import { runRequestedStart, StartCalledOff } from "../acp/requested-start";
 import type { ServerRuntime } from "../acp/servers";
 import { ServerAgents } from "../acp/servers";
@@ -90,7 +90,7 @@ import type { SimulatorQuestion } from "../simulator/agent-simulators";
 import { backendOrigin, gatewayOrigin, previewDomain, siteOrigin } from "../site";
 import { canGoOnWithout, goOnWithout, lostNote } from "../state-file";
 import type { TerminalOpener } from "../terminal/index";
-import { loadAgentRuns, loadSecretPath } from "./addon";
+import { loadAgentRuns, loadGitReceive, loadSecretPath } from "./addon";
 import { DEVICE_CHANNEL, LOCAL_CHANNEL, LOCAL_EVENT } from "./channels";
 import { interruptedRestores, resumeRestore } from "./checkpoint-resume";
 import { tooLargeFolders } from "./checkpoints-too-large";
@@ -623,6 +623,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
      */
     const endRemovedPairing = async (): Promise<void> => {
         cloneRuns.abortAll();
+        fetchRuns.abortAll();
         state.signIn?.cancelRemote();
         send(state.local?.webContents, LOCAL_EVENT.changed);
 
@@ -1020,14 +1021,25 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         }
     };
 
+    /** Loaded at its use, so a missing addon is a fetch that failed and nothing worse. */
+    const receiveInto = async (request: string): Promise<boolean> => await loadGitReceive()(request);
+    /** Those that go on when no start waits for them any more. Apart from the clones: a quit does not ask about one, and no work in the folder waits for it. */
+    const fetchRuns = new CloneRuns();
     /** The fetches of the branch new worktrees start from (`acp/base/`). */
-    const baseFetches = new BaseFetches(
-        async (request, stop) => await fetchBase(request, { scratch: path.join(app.getPath("userData"), "worktree-fetch") }, stop),
-    );
+    const baseFetches = new BaseFetches(async (request, stop) => {
+        const id = randomUUID();
+        const signal = AbortSignal.any([stop, fetchRuns.begin(id, request.folderPath)]);
+
+        try {
+            return await fetchBase(request, { scratch: path.join(app.getPath("userData"), "worktree-fetch"), store: receiveInto }, signal);
+        } finally {
+            fetchRuns.end(id);
+        }
+    });
 
     /** Fetches the work of another computer for a start that names some (`acp/handoff/receive.ts`). */
     const receiveWork = async (folderPath: string, handoff: StartHandoff): Promise<Fetched> =>
-        await receiveHandoff({ folderPath, handoff }, { key: async () => await requireRepoKeys().key(), scratch: handoffScratch() });
+        await receiveHandoff({ folderPath, handoff }, { key: async () => await requireRepoKeys().key(), scratch: handoffScratch(), store: receiveInto });
 
     /**
      * Opens the session the backend asked for; the command's receipt stays open until it has opened or failed, and the messages held for it follow.
@@ -1071,8 +1083,6 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
                     requireCore(),
                     async (request) => await requireSetup().before(start.sessionId, async (signal) => await baseFetches.run(request, signal)),
                 );
-
-                assertStillWanted(start);
 
                 return await worktreeLocks.run(
                     folderKey(start.folderId),
@@ -1223,6 +1233,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
     /** A commit under way for a folder this view no longer covers (an approval withdrawn, a worktree switched off or removed): its later git steps do not start. */
     const stopUnapprovedCommits = (view: AcpView): void => {
         cloneRuns.abortOutside(coveredPaths(view));
+        fetchRuns.abortOutside(coveredPaths(view));
         void dropUnapprovedSetups(view);
     };
 
@@ -1862,6 +1873,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         }
 
         cloneRuns.abortAll();
+        fetchRuns.abortAll();
         sleepLock.release();
         state.host?.stop();
         state.servers?.stop();
@@ -2367,6 +2379,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
                 unpairing = true;
                 // A clone or a commit asked under the pairing that is going away is stopped: it must not reach its push once the pairing is gone.
                 cloneRuns.abortAll();
+                fetchRuns.abortAll();
             }
 
             try {

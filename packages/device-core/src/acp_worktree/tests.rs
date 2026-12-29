@@ -831,7 +831,7 @@ fn the_fetch_before_a_worktree_is_on_until_it_is_turned_off() {
             .unwrap(),
         )
     };
-    let is_off = || world.state.acp_view().folder_features[&folder].start_from_local;
+    let is_off = || world.state.acp_view().start_from_local.contains(&folder);
 
     assert!(!is_off());
     // Turning it off needs nothing; turning it on again lets the computer reach the remote, so it names the epoch the window read.
@@ -842,6 +842,22 @@ fn the_fetch_before_a_worktree_is_on_until_it_is_turned_off() {
     assert!(is_off());
     update(Some(world.state.settings_view().pairing_epoch), false).unwrap();
     assert!(!is_off());
+
+    // It is no consent: neither the end of the pairing nor of the folder's last approval turns the fetch on again.
+    update(None, true).unwrap();
+    world
+        .state
+        .settings_update(serde_json::from_value(json!({ "unpair": true })).unwrap())
+        .unwrap();
+    assert!(is_off());
+    world
+        .state
+        .acp_update(crate::acp::AcpUpdate::RemoveAgent {
+            key: "agent".into(),
+        })
+        .unwrap();
+    assert!(world.state.acp_view().consents.is_empty());
+    assert!(is_off());
 }
 
 #[test]

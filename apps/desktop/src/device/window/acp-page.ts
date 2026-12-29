@@ -787,7 +787,7 @@ const renderFolders = (): void => {
                 const fetchLabel = document.createElement("label");
 
                 fetchBox.type = "checkbox";
-                fetchBox.checked = view.folderFeatures?.[folder.folderId]?.startFromLocal !== true;
+                fetchBox.checked = view.startFromLocal?.includes(folder.folderId) !== true;
                 fetchBox.addEventListener("change", () => setFetchFirst(folder.folderId, fetchBox.checked));
                 fetchLabel.append(fetchBox, " Fetch before a new worktree");
                 fetchLabel.title = "A new worktree starts from the newest commit of its branch on the remote named origin. Nothing asks you to sign in: when the fetch does not work, it starts from the commit this computer has, and the chat says so.";

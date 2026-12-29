@@ -1,4 +1,5 @@
-import { copyFile, mkdir, mkdtemp, readdir, realpath, rm, stat, symlink, writeFile } from "node:fs/promises";
+import { constants } from "node:fs";
+import { mkdir, mkdtemp, open, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import { guarded } from "../../guarded";
@@ -77,13 +78,36 @@ const settingsVariables = (settings: ReadonlyArray<Setting>, missing: string): N
     return variables;
 };
 
+/** Not there on Windows, which has neither such links nor such pipes in a folder. */
+// eslint-disable-next-line no-bitwise -- open flags are combined with `|`
+const READ_PLAIN = constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0);
+
+/** Copies a plain file. One of the repository's can be a pipe, whose reader waits for good, or a link: anything but a file is refused, without waiting. */
 const copyWhenThere = async (from: string, to: string): Promise<void> => {
+    let file: Awaited<ReturnType<typeof open>>;
+
     try {
-        await copyFile(from, to);
+        file = await open(from, READ_PLAIN);
     } catch (error) {
-        if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
-            throw error;
+        const { code } = error as NodeJS.ErrnoException;
+
+        if (code === "ENOENT") {
+            return;
         }
+
+        throw code === "ELOOP" ? new HandoffRefused("unsafe_state") : error;
+    }
+
+    try {
+        const found = await file.stat();
+
+        if (!found.isFile()) {
+            throw new HandoffRefused("unsafe_state");
+        }
+
+        await writeFile(to, await file.readFile());
+    } finally {
+        await file.close();
     }
 };
 
@@ -122,11 +146,11 @@ export interface PrivateGit {
     history: (address: GitAddress, limit: number, args: ReadonlyArray<string>, options: Parameters<MoveGit>[1]) => Promise<MoveGit | undefined>;
 
     /**
-     * Moves `refs/remotes/origin/<branch>` of the repository to `tip`, only while it still is at `before` (`undefined`: not there). A ref written in the
-     * repository's own git directory fires whatever hook its config names at that moment, so this is written from a directory with none: the folder of
-     * those refs is linked into it, where git takes its usual lock.
+     * Puts the packs git fetched into this directory among the repository's own objects and, with `tracking`, moves `refs/remotes/origin/<branch>` with the
+     * reflog line git wrote here. The core does it (`fs/git_store.rs`): through no link, and with no hook of the repository. Resolves to `false` when
+     * the ref was not at `before` any more, and rejects when the repository cannot take it.
      */
-    recordTracking: (branch: string, tip: string, before: string | undefined) => Promise<void>;
+    keep: (tracking?: { before: string | undefined; branch: string; tip: string }) => Promise<boolean>;
     /** Takes `info/exclude` and `info/attributes` over again, which may have changed since. */
     refresh: () => Promise<void>;
     /** For a step that talks to this address, or reads commits. */
@@ -137,14 +161,19 @@ interface PrivateGitOptions {
     /** The repository's folder, judged (`requireMovableRepo`) before this. */
     folder: string;
     git: Git | undefined;
-    /** What is fetched is written to the repository's own objects. Without it nothing of the repository is ever written. */
+    /** For a fetch: what the repository has is made known to the remote. What comes stays in this directory until `keep`. */
     receives?: boolean;
     /** This call's own folder, which the directory is made in and goes with. */
     scratch: string;
     signal: AbortSignal | undefined;
     /** Narrows how the person's settings let a remote step sign in, for one nobody asked for. Without it they are used as they are. */
     signIn?: (settings: ReadonlyArray<Setting>) => SignIn;
+    /** What `keep` places things with; a caller that keeps nothing leaves it out. */
+    store?: Store;
 }
+
+/** The core's `gitReceive`. */
+export type Store = (request: string) => Promise<boolean>;
 
 /**
  * A git directory of this call's own, under the app's data, that every step after the first checks runs in: the folder is listed and its trees are built from
@@ -152,7 +181,7 @@ interface PrivateGitOptions {
  * repository's config, hooks and replacement refs are not there to be read: whoever writes to them while a long scan runs names no program, no filter and no
  * other address. A `.gitattributes` in the folder still says how lines end; a filter it names has no program here.
  */
-export const openPrivateGit = async ({ folder, git = runGitCommand, receives = false, scratch, signal, signIn }: PrivateGitOptions): Promise<PrivateGit> => {
+export const openPrivateGit = async ({ folder, git = runGitCommand, receives = false, scratch, signal, signIn, store }: PrivateGitOptions): Promise<PrivateGit> => {
     const run = gitIn(folder, git, signal);
     const found = await settingsOf(run);
     const { settings, variables: signInVariables } = signIn?.(found) ?? { settings: found, variables: {} };
@@ -162,11 +191,20 @@ export const openPrivateGit = async ({ folder, git = runGitCommand, receives = f
             "rev-parse",
             "--path-format=absolute",
             "--show-object-format",
-            ...["objects", "shallow", "index", "info/exclude", "info/attributes"].flatMap((name) => ["--git-path", name]),
+            "--git-dir",
+            "--git-common-dir",
         ],
         {},
     );
-    const [format = "", objects = "", shallow = "", index = "", exclude = "", attributes = "", ...rest] = located.replace(NEWLINE_END, "").split("\n");
+    const [format = "", gitDirectory = "", common = "", ...rest] = located.replace(NEWLINE_END, "").split("\n");
+    // Put together here: git would name the target of one that is a link.
+    const [objects, shallow, exclude, attributes] = (["objects", "shallow", "info/exclude", "info/attributes"] as const).map((name) => path.join(common, name)) as [
+        string,
+        string,
+        string,
+        string,
+    ];
+    const index = path.join(gitDirectory, "index");
     const commit = await run(["rev-parse", "--verify", "-q", "HEAD^{commit}"]);
 
     // More lines than were asked for: a path with a line break in it, which cannot be told apart.
@@ -180,20 +218,14 @@ export const openPrivateGit = async ({ folder, git = runGitCommand, receives = f
         throw new HandoffRefused("not_a_repository");
     }
 
-    const make = async (prefix: string): Promise<string> => {
-        const directory = await mkdtemp(path.join(scratch, prefix));
+    const own = await mkdtemp(path.join(scratch, "git-"));
 
-        await Promise.all(["info", "objects", "refs"].map(async (name) => await mkdir(path.join(directory, name))));
-        await writeFile(path.join(directory, "HEAD"), `${head}\n`);
-        await writeFile(
-            path.join(directory, "config"),
-            `[core]\n\tbare = false\n\trepositoryformatversion = ${format === "sha256" ? "1\n[extensions]\n\tobjectformat = sha256" : "0"}\n`,
-        );
-
-        return directory;
-    };
-    const own = await make("git-");
-
+    await Promise.all(["info", "objects", "refs"].map(async (name) => await mkdir(path.join(own, name))));
+    await writeFile(path.join(own, "HEAD"), `${head}\n`);
+    await writeFile(
+        path.join(own, "config"),
+        `[core]\n\tbare = false\n\trepositoryformatversion = ${format === "sha256" ? "1\n[extensions]\n\tobjectformat = sha256" : "0"}\n`,
+    );
     // A clone with a cut history says where; without it git would look for commits the repository does not have.
     await copyWhenThere(shallow, path.join(own, "shallow"));
 
@@ -209,15 +241,18 @@ export const openPrivateGit = async ({ folder, git = runGitCommand, receives = f
         }
     };
 
-    await refresh();
+    // A fetch reads no files of the folder, and has no use for its index.
+    if (!receives) {
+        await refresh();
 
-    // An index that is kept in two parts names the other one, beside it.
-    const besideIndex = await readdir(path.dirname(index));
+        // An index that is kept in two parts names the other one, beside it.
+        const besideIndex = await readdir(path.dirname(index));
 
-    for (const name of besideIndex) {
-        if (name.startsWith("sharedindex.")) {
-            // eslint-disable-next-line no-await-in-loop -- one or two of them, where there are any
-            await copyWhenThere(path.join(path.dirname(index), name), path.join(own, name));
+        for (const name of besideIndex) {
+            if (name.startsWith("sharedindex.")) {
+                // eslint-disable-next-line no-await-in-loop -- one or two of them, where there are any
+                await copyWhenThere(path.join(path.dirname(index), name), path.join(own, name));
+            }
         }
     }
 
@@ -231,9 +266,9 @@ export const openPrivateGit = async ({ folder, git = runGitCommand, receives = f
 
     const variables = {
         ...settingsVariables(settings, path.join(own, "no-config")),
-        GIT_DIR: own,
         // Quoted, so a `:` in the path does not end it.
-        ...(receives ? { GIT_OBJECT_DIRECTORY: objects } : { GIT_ALTERNATE_OBJECT_DIRECTORIES: JSON.stringify(objects) }),
+        GIT_ALTERNATE_OBJECT_DIRECTORIES: JSON.stringify(objects),
+        GIT_DIR: own,
     };
 
     const remoteIn = (directory: string, address: GitAddress, until = signal): MoveGit => {
@@ -247,6 +282,8 @@ export const openPrivateGit = async ({ folder, git = runGitCommand, receives = f
             "maintenance.auto=false",
             "-c",
             "fetch.writeCommitGraph=false",
+            // Whole packs, however few the objects are: `keep` takes nothing else.
+            ...(receives ? ["-c", "fetch.unpackLimit=1"] : []),
             ...NO_OTHER_TIPS,
             ...(address.ssh ? ["-c", "protocol.ssh.allow=always"] : urlScopedFlags(address.url)),
         ];
@@ -286,23 +323,19 @@ export const openPrivateGit = async ({ folder, git = runGitCommand, receives = f
                 clearInterval(watch);
             }
         },
-        recordTracking: async (branch, tip, before) => {
-            const gitFolder = path.join(folder, ".git");
-            const tracked = path.join(gitFolder, "refs", "remotes", "origin");
+        keep: async (tracking) => {
+            const log = tracking === undefined ? "" : await readFile(path.join(own, "logs", "refs", "remotes", "origin", ...tracking.branch.split("/")), "utf8");
+            const keepsLogs = await run(["config", "--get", "core.logallrefupdates"]);
 
-            await mkdir(tracked, { recursive: true });
-
-            // A link on the way would have the ref written somewhere else.
-            if ((await realpath(tracked)) !== path.join(await realpath(gitFolder), "refs", "remotes", "origin")) {
-                throw new HandoffRefused("git_failed");
-            }
-
-            const directory = await make("refs-");
-
-            await mkdir(path.join(directory, "refs", "remotes"));
-            await copyWhenThere(path.join(gitFolder, "packed-refs"), path.join(directory, "packed-refs"));
-            await symlink(tracked, path.join(directory, "refs", "remotes", "origin"), "junction");
-            await gitIn(directory, git, signal, { ...variables, GIT_DIR: directory })(["update-ref", "--no-deref", `refs/remotes/origin/${branch}`, tip, before ?? ""]);
+            return await (store as Store)(
+                JSON.stringify({
+                    gitFolder: path.join(folder, ".git"),
+                    objects: path.join(own, "objects"),
+                    ...(tracking !== undefined && {
+                        reference: { ...tracking, ...(keepsLogs.stdout.trim().toLowerCase() !== "false" && { log: log.trimEnd().split("\n").at(-1) }) },
+                    }),
+                }),
+            );
         },
         refresh,
         remote: (address) => remoteIn(own, address),

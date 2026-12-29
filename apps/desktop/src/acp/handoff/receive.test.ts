@@ -4,6 +4,7 @@ import path from "node:path";
 
 import { describe, expect, it } from "vitest";
 
+import { gitReceive } from "../testing/git-receive";
 import type { HandoffWorld } from "../testing/handoff-world";
 import { HANDOFF_BRANCH, HANDOFF_ID, interrupted, KEY, makeHandoffWorld } from "../testing/handoff-world";
 import { MoveStandIn } from "../testing/move-core";
@@ -15,6 +16,7 @@ import type { HandoffCaptured, HandoffPlan } from "./types";
 
 useMoveHome();
 
+const PACKED = /^in-pack: (\d+)$/mu;
 const expiresAt = (): number => Date.now() + 10 * 60_000;
 
 /** Pushes the first computer's work and gives the seal its answer carried. */
@@ -34,7 +36,7 @@ const start = async (world: HandoffWorld, folder: string, handoff: { repoKey?: s
         request,
         core,
         async (folderPath, named) =>
-            await receiveHandoff({ folderPath, handoff: named }, { git: world.handoff.git, key: async () => KEY, scratch: world.scratch }),
+            await receiveHandoff({ folderPath, handoff: named }, { git: world.handoff.git, key: async () => KEY, scratch: world.scratch, store: gitReceive }),
     );
 
     // Fetched and not placed: whoever holds the folder's lock sees no branch of it yet.
@@ -147,14 +149,19 @@ describe("a repository's config written after it was judged", () => {
         const seal = await saved(world);
         const elsewhere = decoy(world);
         const env = interrupted(world, "fetch", () => git(other, "config", `url.${elsewhere}.insteadOf`, world.served));
-        const before = git(other, "count-objects").split(" ", 1)[0];
+        // Everything comes in packs, the clone's own and this one.
+        const packed = (): number => Number(PACKED.exec(git(other, "count-objects", "-v"))?.[1]);
+
+        git(other, "repack", "-adq");
+
+        const before = packed();
         const handoff = { id: HANDOFF_ID, repoKey: world.repoKey, seal };
-        const work = await receiveHandoff({ folderPath: other, handoff }, { git: env.git, key: async () => KEY, scratch: world.scratch });
+        const work = await receiveHandoff({ folderPath: other, handoff }, { git: env.git, key: async () => KEY, scratch: world.scratch, store: gitReceive });
         const { branch } = await work.place();
 
         expect(git(other, "show", `${branch}:a.txt`)).toBe("in progress\n");
-        // The new file, its folder and the commit: not the history the clone has already.
-        expect(Number(git(other, "count-objects").split(" ", 1)[0]) - Number(before)).toBe(3);
+        // The new file, its folder and the commit, and what one of them came as a change of: not the history the clone has already.
+        expect(packed() - before).toBeLessThanOrEqual(4);
     });
 
     it.each(["ls-remote", "push"])("does not send the %s of a delete to another address", async (step) => {

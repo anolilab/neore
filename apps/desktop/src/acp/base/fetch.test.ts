@@ -1,8 +1,10 @@
 /**
- * The fetch before a new worktree, against real git. The remote is a bare repository of the test's own: `origin` names it as an ssh address, and the `ssh` on
- * the PATH is a script that runs git's own server on it, so nothing here can reach the network.
+ * The fetch before a new worktree, against real git and the built addon. The remote is a bare repository of the test's own: `origin` names it as an ssh
+ * address, and the `ssh` of the person's settings is a script that runs git's own server on it, so nothing here can reach the network.
  */
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { execFileSync, spawn } from "node:child_process";
+import { randomBytes } from "node:crypto";
+import { existsSync, mkdirSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import path from "node:path";
@@ -10,6 +12,8 @@ import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 
 import type { Git } from "../commit";
+import { withLifeline } from "../process";
+import { gitReceive } from "../testing/git-receive";
 import type { MoveWorld } from "../testing/move-world";
 import { git, hermeticGit, makeMoveWorld, useMoveHome } from "../testing/move-world";
 import type { CreateRequest } from "../worktree";
@@ -17,7 +21,7 @@ import { createWorktree } from "../worktree";
 import type { BaseEnvironment, BaseRequest } from "./fetch";
 import { fetchBase } from "./fetch";
 import type { BaseReason } from "./note";
-import { startNote } from "./note";
+import { BASE_WAIT_MS, startNote } from "./note";
 import { BaseFetches } from "./shared";
 
 const { home } = useMoveHome();
@@ -36,6 +40,8 @@ interface BaseWorld extends MoveWorld {
     marker: string;
     /** Replaces what the remote does with these lines of shell. */
     serve: (script: string) => void;
+    /** The script that stands for ssh. */
+    ssh: string;
     /** One line for every time the remote was asked: ssh's arguments. */
     talks: () => string[];
 }
@@ -44,9 +50,11 @@ const makeWorld = (): BaseWorld => {
     const world = makeMoveWorld();
     const bare = path.join(world.parent, "remote.git");
     const bin = path.join(world.parent, "bin");
-    const log = path.join(world.parent, "ssh.log");
+    // As a shell reads it, on Windows too.
+    const ssh = path.join(bin, "ssh").replaceAll("\\", "/");
+    const log = path.join(world.parent, "ssh.log").replaceAll("\\", "/");
     const theirs = path.join(world.parent, "theirs");
-    const serve = (script: string): void => writeFileSync(path.join(bin, "ssh"), `#!/bin/sh\necho "$@" >> "${log}"\n${script}\n`, { mode: 0o755 });
+    const serve = (script: string): void => writeFileSync(ssh, `#!/bin/sh\necho "$@" >> "${log}"\n${script}\n`, { mode: 0o755 });
 
     mkdirSync(bin);
     git(world.parent, "clone", "-q", "--bare", world.folder, bare);
@@ -55,8 +63,8 @@ const makeWorld = (): BaseWorld => {
     git(theirs, "config", "user.email", "colleague@example.com");
     world.git("remote", "add", "origin", REMOTE);
     world.git("update-ref", "refs/remotes/origin/main", "HEAD");
-    serve(`exec git-upload-pack "${bare}"`);
-    vi.stubEnv("PATH", `${bin}:${git(world.parent, "--exec-path").trim()}:${process.env.PATH ?? ""}`);
+    serve(`exec git upload-pack "${bare.replaceAll("\\", "/")}"`);
+    writeFileSync(path.join(home(), ".gitconfig"), `[core]\n\tsshCommand = ${ssh}\n`);
 
     return {
         ...world,
@@ -72,12 +80,13 @@ const makeWorld = (): BaseWorld => {
         env: { ...world.env, scratch: path.join(world.parent, "data") },
         marker: path.join(world.parent, "ran"),
         serve,
+        ssh,
         talks: () => (existsSync(log) ? readFileSync(log, "utf8").trim().split("\n") : []),
     };
 };
 
 const fetchIn = async (world: BaseWorld, request: Partial<BaseRequest> = {}, env: Partial<BaseEnvironment> = {}, stop: AbortSignal = NEVER) =>
-    await fetchBase({ folderPath: world.folder, startBranches: [], ...request }, { git: world.env.git, scratch: world.env.scratch, ...env }, stop);
+    await fetchBase({ folderPath: world.folder, startBranches: [], ...request }, { git: world.env.git, scratch: world.env.scratch, store: gitReceive, ...env }, stop);
 
 /** Fetches, and makes the worktree with what came of it, as a start does. */
 const startIn = async (world: BaseWorld, request: Partial<BaseRequest & CreateRequest> = {}, env: Partial<BaseEnvironment> = {}) => {
@@ -186,6 +195,45 @@ describe("a new worktree of a folder that is behind", () => {
         expect(world.talks()).toStrictEqual([]);
     });
 
+    it("writes the reflog line a fetch writes, and none where the repository keeps no log", async () => {
+        const world = makeWorld();
+        const before = world.git("rev-parse", "refs/remotes/origin/main").trim();
+
+        world.colleague();
+        await fetchIn(world);
+        expect(world.git("reflog", "show", "--format=%gs", "refs/remotes/origin/main").split("\n", 1)[0]).toBe("fetch origin: fast-forward");
+        expect(world.git("rev-parse", "refs/remotes/origin/main@{1}").trim()).toBe(before);
+
+        const log = path.join(world.folder, ".git", "logs", "refs", "remotes", "origin", "main");
+        const lines = readFileSync(log, "utf8");
+
+        world.git("config", "core.logAllRefUpdates", "false");
+        world.colleague();
+        await expect(fetchIn(world)).resolves.toHaveProperty("commit");
+        expect(readFileSync(log, "utf8")).toBe(lines);
+    });
+
+    it("takes a folder whose approval spells it another way than git does", async () => {
+        const world = makeWorld();
+        const newer = world.colleague();
+
+        if (process.platform === "win32") {
+            await expect(fetchIn(world, { folderPath: path.toNamespacedPath(world.folder) })).resolves.toStrictEqual({ branch: "main", commit: newer });
+
+            return;
+        }
+
+        const shouted = path.join(world.parent, "REPO");
+
+        // A disk that tells the two names apart has no such folder yet.
+        if (!existsSync(shouted)) {
+            symlinkSync(world.folder, shouted);
+        }
+
+        // Read by the rules of Windows, where the two are one folder.
+        await expect(fetchIn(world, { folderPath: shouted }, { platform: "win32" })).resolves.toStrictEqual({ branch: "main", commit: newer });
+    });
+
     it("takes what somebody else's fetch wrote meanwhile", async () => {
         const world = makeWorld();
         const first = world.colleague();
@@ -194,15 +242,13 @@ describe("a new worktree of a folder that is behind", () => {
 
         const tree = world.git("rev-parse", [first, "^{tree}"].join("")).trim();
         const other = world.git("commit-tree", "-p", first, "-m", "later", tree).trim();
-        const interrupted: Git = async (args, options) => {
-            if (args.includes("update-ref")) {
-                world.git("update-ref", "refs/remotes/origin/main", other);
-            }
+        const store: typeof gitReceive = async (request) => {
+            world.git("update-ref", "refs/remotes/origin/main", other);
 
-            return await hermeticGit(args, options);
+            return await gitReceive(request);
         };
 
-        await expect(fetchIn(world, {}, { git: interrupted })).resolves.toStrictEqual({ branch: "main", commit: other });
+        await expect(fetchIn(world, {}, { store })).resolves.toStrictEqual({ branch: "main", commit: other });
     });
 });
 
@@ -234,7 +280,56 @@ describe("a fetch that does not work", () => {
         expect(existsSync(world.marker)).toBe(false);
     });
 
-    it.each(["slow", "stopped"] as const)("ends git and all it started when it is %s", async (reason) => {
+    it("leaves nothing of a transfer that was cut off in the repository", async () => {
+        const world = makeWorld();
+        const stalled = path.join(world.parent, "stalled").replaceAll("\\", "/");
+        const over = new AbortController();
+        const bare = path.join(world.parent, "remote.git").replaceAll("\\", "/");
+
+        writeFileSync(path.join(world.parent, "theirs", "large.bin"), randomBytes(2 * 1024 * 1024));
+        world.colleague();
+        // Hands the first megabyte on as it comes, and then nothing more.
+        world.serve(
+            `git upload-pack "${bare}" | perl -e 'my $n = 0; while ($n < 1000000 and my $r = sysread(STDIN, my $b, 4096)) { syswrite(STDOUT, $b); $n += $r } open(F, ">", $ARGV[0]); close(F); sleep 600' "${stalled}"`,
+        );
+
+        const objects = (): string[] => readdirSync(path.join(world.folder, ".git", "objects"), { encoding: "utf8", recursive: true }).toSorted((a, b) => a.localeCompare(b));
+        const before = objects();
+        const fetched = fetchIn(world, {}, { limit: () => over.signal });
+
+        await vi.waitFor(() => expect(existsSync(stalled)).toBe(true), { timeout: 10_000 });
+        over.abort();
+        await expect(fetched).resolves.toStrictEqual({ reason: "slow" });
+        expect(objects()).toStrictEqual(before);
+    });
+
+    it("answers at the limit when what it waits for is not git", async () => {
+        const world = makeWorld();
+        const over = new AbortController();
+        const store = async (): Promise<boolean> => {
+            over.abort();
+
+            return await new Promise(() => {});
+        };
+
+        world.colleague();
+        await expect(fetchIn(world, {}, { limit: () => over.signal, store })).resolves.toStrictEqual({ reason: "slow" });
+    });
+
+    it.skipIf(process.platform === "win32")("ends git when the app is gone", async () => {
+        const { args, command } = withLifeline("/bin/sleep", ["600"]);
+        const child = spawn(command, args, { detached: true, stdio: ["ignore", "ignore", "ignore", "pipe"] });
+        const ended = new Promise((resolve) => {
+            child.once("exit", resolve);
+        });
+
+        // What the system does with it when the app ends, however it ends.
+        child.stdio[3]?.destroy();
+        await ended;
+        expect(child.signalCode).toBe("SIGTERM");
+    });
+
+    it.skipIf(process.platform === "win32").each(["slow", "stopped"] as const)("ends git and all it started when it is %s", async (reason) => {
         const world = makeWorld();
         const pids = path.join(world.parent, "pids");
         const over = new AbortController();
@@ -254,7 +349,7 @@ describe("a fetch that does not work", () => {
         await vi.waitFor(() => expect(started.map((pid) => isAlive(pid))).toStrictEqual([false, false]));
     });
 
-    it("answers at the limit though a program that left git's group still holds its output", async () => {
+    it.skipIf(process.platform === "win32")("answers at the limit though a program that left git's group still holds its output", async () => {
         const world = makeWorld();
         const pid = path.join(world.parent, "pid");
         const over = new AbortController();
@@ -309,7 +404,7 @@ describe("a fetch that does not work", () => {
         const world = makeWorld();
 
         vi.stubEnv("SSH_AUTH_SOCK", path.join(world.parent, "a password manager.sock"));
-        writeFileSync(path.join(home(), ".gitconfig"), '[core]\n\tsshCommand = "ssh -oBatchMode=no -i ~/.ssh/work"\n');
+        writeFileSync(path.join(home(), ".gitconfig"), `[core]\n\tsshCommand = ${world.ssh} -oBatchMode=no -i ~/.ssh/work\n`);
 
         try {
             await fetchIn(world);
@@ -409,9 +504,34 @@ describe("a repository whose config an agent wrote", () => {
     });
 });
 
+describe.skipIf(process.platform === "win32")("a repository whose files an agent replaced", () => {
+    it("writes nothing through a link in the place of a folder of refs", async () => {
+        const world = makeWorld();
+        const outside = path.join(world.parent, "outside");
+        const request = { startBranches: [{ branch: "x/config", repository: "https://github.com/acme/app" }] };
+
+        mkdirSync(outside);
+        world.colleague("x/config");
+        symlinkSync(outside, path.join(world.folder, ".git", "refs", "remotes", "origin", "x"));
+
+        await expect(fetchIn(world, request)).resolves.toStrictEqual({ reason: "failed" });
+        expect(readdirSync(outside)).toStrictEqual([]);
+    });
+
+    it.each(["info/exclude", "info/attributes"])("does not wait for a pipe at %s", async (name) => {
+        const world = makeWorld();
+        const pipe = path.join(world.folder, ".git", name);
+
+        // eslint-disable-next-line sonarjs/no-os-command-from-path -- a pipe in the test's own folder
+        execFileSync("sh", ["-c", 'rm -f "$1"; mkfifo "$1"', "sh", pipe]);
+
+        await expect(fetchIn(world)).resolves.toStrictEqual({ branch: "main", commit: world.git("rev-parse", "HEAD").trim() });
+    });
+});
+
 describe("starts at the same time in one folder", () => {
     const sharedIn = (world: BaseWorld): BaseFetches =>
-        new BaseFetches(async (request, stop) => await fetchBase(request, { git: world.env.git, scratch: world.env.scratch }, stop));
+        new BaseFetches(async (request, stop) => await fetchBase(request, { git: world.env.git, scratch: world.env.scratch, store: gitReceive }, stop));
 
     it("share one fetch and start from the same commit", async () => {
         const world = makeWorld();
@@ -435,7 +555,7 @@ describe("starts at the same time in one folder", () => {
         const go = path.join(world.parent, "go");
         const newer = world.colleague();
 
-        world.serve(`while [ ! -e "${go}" ]; do sleep 0.05; done\nexec git-upload-pack "${path.join(world.parent, "remote.git")}"`);
+        world.serve(`while [ ! -e "${go}" ]; do sleep 0.05; done\nexec git upload-pack "${path.join(world.parent, "remote.git").replaceAll("\\", "/")}"`);
 
         const shared = sharedIn(world);
         const request = { folderPath: world.folder, startBranches: [] };
@@ -459,5 +579,50 @@ describe("starts at the same time in one folder", () => {
         last.abort();
         await expect(lone).resolves.toStrictEqual({ reason: "stopped" });
         expect(ended?.aborted).toBe(true);
+    });
+
+    it("wait fifteen seconds at most, and leave the fetch going for the next one", async () => {
+        vi.useFakeTimers();
+
+        try {
+            let bring: (result: { branch: string; commit: string }) => void = () => {};
+            let ended: AbortSignal | undefined;
+            const fetch = vi.fn(async (_request: BaseRequest, stop: AbortSignal) => {
+                ended = stop;
+
+                // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- this package's `lib` has no `Promise.withResolvers`
+                return await new Promise<{ branch: string; commit: string }>((resolve) => {
+                    bring = resolve;
+                });
+            });
+            const shared = new BaseFetches(fetch);
+            const request = { folderPath: "/code/repo", startBranches: [] };
+            const first = shared.run(request, NEVER);
+
+            await vi.advanceTimersByTimeAsync(BASE_WAIT_MS);
+            await expect(first).resolves.toStrictEqual({ reason: "slow" });
+            expect(ended?.aborted).toBe(false);
+
+            // The next chat finds it under way, and its Stop does not end what the first one left going.
+            const stop = new AbortController();
+            const second = shared.run(request, stop.signal);
+            const third = shared.run(request, NEVER);
+
+            stop.abort();
+            await expect(second).resolves.toStrictEqual({ reason: "stopped" });
+            expect(ended?.aborted).toBe(false);
+            bring({ branch: "main", commit: "a" });
+            await expect(third).resolves.toStrictEqual({ branch: "main", commit: "a" });
+            expect(fetch).toHaveBeenCalledOnce();
+
+            // Once it is over, the one after asks again.
+            const fourth = shared.run(request, NEVER);
+
+            bring({ branch: "main", commit: "b" });
+            await expect(fourth).resolves.toStrictEqual({ branch: "main", commit: "b" });
+            expect(fetch).toHaveBeenCalledTimes(2);
+        } finally {
+            vi.useRealTimers();
+        }
     });
 });

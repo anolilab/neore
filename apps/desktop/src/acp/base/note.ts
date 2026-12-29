@@ -1,5 +1,7 @@
-/** How long the fetch before a new worktree may take. An ordinary one takes one to three seconds; a start that waits much longer looks stuck. */
-export const BASE_FETCH_MS = 15_000;
+/** How long a start waits for the fetch before its worktree. An ordinary one takes one to three seconds; a start that waits much longer looks stuck. */
+export const BASE_WAIT_MS = 15_000;
+/** How long the fetch itself may go on, for the next chat: many days of a large repository over a slow line. */
+export const BASE_FETCH_MS = 2 * 60_000;
 
 /** Why a new worktree starts from the commit this computer has, as the chat says it. No address, branch name or line of git's is in it. */
 const REASONS = {
@@ -10,7 +12,7 @@ const REASONS = {
     no_remote: "the repository has no remote named origin",
     offline: "the remote could not be reached",
     sign_in: "the remote did not accept a sign-in that works without asking you",
-    slow: `the remote did not answer within ${String(BASE_FETCH_MS / 1000)} seconds`,
+    slow: `the fetch did not end within ${String(BASE_WAIT_MS / 1000)} seconds, and goes on for a while for your next chat`,
     stopped: "the fetch was stopped",
     unsupported: "the address of its remote, or the way to sign in there, is not one Neore fetches with",
 } as const;

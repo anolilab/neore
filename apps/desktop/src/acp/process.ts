@@ -168,6 +168,11 @@ export const LIFELINE_FD = 3;
  */
 const LIFELINE = `( ( trap '' TERM; read -r _ <&${String(LIFELINE_FD)}; kill -s TERM 0; /bin/sleep 2 || sleep 2; kill -s KILL 0 ) </dev/null & ) >/dev/null 2>&1; exec ${String(LIFELINE_FD)}<&-`;
 
+/** `command` with the {@link LIFELINE}: the spawn must lead a group of its own and open {@link LIFELINE_FD} as a pipe the app holds. */
+export const withLifeline = (command: string, args: ReadonlyArray<string>): { args: string[]; command: string } => {
+    return { args: ["-c", `${LIFELINE}; exec "$@"`, "sh", command, ...args], command: SH_PATH };
+};
+
 /** Carries a plan's `PWD` past `sh`, which rewrites `PWD` at start; an argument would show it in the world-readable cmdline. */
 // eslint-disable-next-line sonarjs/no-hardcoded-passwords -- the name of an environment variable, not a credential
 const LAUNCH_PWD = "NEORE_LAUNCH_PWD";

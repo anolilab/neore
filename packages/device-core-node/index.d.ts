@@ -529,6 +529,12 @@ export declare function agentRunsKill(): void
 /** The agent `pid` was started with `mark`: what it starts from now on is followed. */
 export declare function agentRunWatch(pid: number, mark: string): void
 
+/**
+ * Puts what the desktop fetched into the person's repository (`device_core::fs::git_store`): the finished pack, and a remote-tracking ref
+ * with its log line. Resolves to `false` when the ref is not where the request says any more. `request` is JSON.
+ */
+export declare function gitReceive(request: string): Promise<boolean>
+
 /** One answer of the files view (`folderFiles`): `meta` is JSON, `bytes` is set only for a read that gave text, an image or a PDF. */
 export interface HostFilesAnswer {
   bytes?: Buffer

@@ -200,7 +200,7 @@ export class WorktreeSetup {
         const session = this.sessions.get(sessionId);
         const signal = this.options.runs.begin(id);
 
-        if (session?.isStopped === true) {
+        if (session?.stoppedTurns !== undefined) {
             this.options.runs.cancel(id);
         }
 
