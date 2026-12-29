@@ -4,11 +4,13 @@ import { describe, expect, it } from "vitest";
 
 import {
     buildUnseenPatterns,
+    concealsText,
     IDEOGRAPH_RANGES,
     inputTexts,
     isFileWrite,
     JOINER_SCRIPT_RANGES,
     markUnseen,
+    MAX_INPUT_DEPTH,
     MAX_UNSEEN_PIECES,
     RTL_SCRIPT_RANGES,
     SPACE_SCRIPT_RANGES,
@@ -334,5 +336,164 @@ describe("the strings of a call's arguments", () => {
 
     it("does not mark the Arabic marks above a number, which draw something", () => {
         expect(markUnseen("\u{627}\u{890} 1\u{891}", { kind: "prose" }).hasMarks).toBe(false);
+    });
+});
+
+/** `levels` arrays, one inside the next, around one string. */
+const nestedArrays = (levels: number): unknown => {
+    let value: unknown = "x";
+
+    for (let level = 0; level < levels; level += 1) {
+        value = [value];
+    }
+
+    return value;
+};
+
+describe("arguments nested too deep to read", () => {
+    it("are read whole up to the limit, and past it end in one mark instead of running out of stack", () => {
+        // The outer object is the first level, so `MAX_INPUT_DEPTH - 1` arrays inside it reach the limit exactly, and one more passes it.
+        expect(inputTexts({ a: nestedArrays(MAX_INPUT_DEPTH - 1) })).toStrictEqual([
+            { kind: "prose", text: "a" },
+            { kind: "prose", text: "x" },
+        ]);
+        expect(inputTexts({ a: nestedArrays(MAX_INPUT_DEPTH) })).toStrictEqual([
+            { kind: "prose", text: "a" },
+            { kind: "prose", text: "", tooDeep: true },
+        ]);
+        expect(inputTexts(nestedArrays(MAX_INPUT_DEPTH))).toStrictEqual([{ kind: "prose", text: "x" }]);
+        expect(inputTexts(nestedArrays(MAX_INPUT_DEPTH + 1))).toStrictEqual([{ kind: "prose", text: "", tooDeep: true }]);
+
+        const deep = inputTexts({ a: nestedArrays(100_000) });
+
+        expect(deep).toContainEqual({ kind: "prose", text: "", tooDeep: true });
+        expect(deep.filter((entry) => entry.tooDeep)).toHaveLength(1);
+    });
+});
+
+describe("the narrower line of characters that hide or reorder text", () => {
+    // Each row: a class that hides or reorders text and one on the other side of the line, then an example of each. The card warns for the first.
+    const rows: [string, string, string, string][] = [
+        ["a right-to-left override", "a soft hyphen", "invoice\u{202E}fdp.exe", "Be\u{AD}richt"],
+        ["a direction isolate", "a line separator", "a\u{2066}b\u{2069}c", "one\u{2028}two"],
+        ["tag characters", "a paragraph separator", "hello\u{E0069}\u{E0067}", "one\u{2029}two"],
+        ["a zero-width space inside a word", "a zero-width space at a word's edge", "pass\u{200B}word", "notes\u{200B}.txt"],
+        ["a joiner between Latin letters", "a lone carriage return", "ad\u{200D}min", "one\rtwo"],
+        ["a byte order mark inside a word", "a byte order mark at the very start", "he\u{FEFF}llo", "\u{FEFF}hello"],
+        ["a zero-width space between digits", "a form feed", "100\u{200B}0", "one\ftwo"],
+        ["a misplaced variation selector", "an escape character", "a\u{FE0F}b", "one\u{1B}[0mtwo"],
+        ["an ideographic selector after a Latin letter", "an Arabic letter mark beside Arabic", "a\u{E0100}", "مرحبا\u{61C} ok"],
+        ["an Arabic letter mark between digits", "a right-to-left mark beside Hebrew", "12\u{61C}34", "שלום\u{200F} ok"],
+        ["a left-to-right mark among Latin letters", "a Hangul filler before a space", "ab\u{200E}cd", "a\u{3164} b"],
+        ["an invisible operator inside a number", "a word joiner after a word", "10\u{2062}00", "end\u{2060} next"],
+        ["a run of blanks inside a word", "a combining grapheme joiner at a word's edge", "pa\u{200B}\u{2060}ss", "word\u{34F}."],
+    ];
+
+    it.each(rows)("counts %s, and not %s", (_hidesLabel, _shownLabel, hides, shown) => {
+        expect(concealsText(hides, { kind: "prose" })).toBe(true);
+        expect(concealsText(shown, { kind: "prose" })).toBe(false);
+        expect(markUnseen(hides, { kind: "prose" }).hasAlarm).toBe(true);
+    });
+
+    it("still has the card warn for the characters it no longer counts", () => {
+        for (const text of [
+            "Be\u{AD}richt",
+            "one\u{2028}two",
+            "one\rtwo",
+            "one\ftwo",
+            "one\u{1B}[0mtwo",
+            "\u{FEFF}hello",
+            "notes\u{200B}.txt",
+            "مرحبا\u{61C} ok",
+        ]) {
+            expect(markUnseen(text, { kind: "prose" }).hasAlarm).toBe(true);
+        }
+    });
+
+    it.each([
+        ["two Arabic letter marks between digits", "12\u{61C}\u{61C}34", "command"],
+        ["a right-to-left mark after a digit with an Arabic mark", "1\u{651}\u{200F}2", "command"],
+        ["a zero-width space beside a soft hyphen", "pass\u{200B}\u{AD}word", "prose"],
+        ["a joiner beside a control character", "ad\u{200D}\u{1}min", "prose"],
+        ["an unassigned character that draws nothing, inside a word", "pass\u{FFF0}word", "prose"],
+        ["a reserved tag-block character inside a word", "pass\u{E0080}word", "prose"],
+        ["a musical format control inside a word", "pass\u{1D173}word", "prose"],
+        ["a hieroglyph format control inside a word", "pass\u{13430}word", "prose"],
+        ["a combining grapheme joiner inside a word", "pa\u{34F}ss", "prose"],
+        ["a Mongolian vowel separator between Latin letters", "pa\u{180E}ss", "prose"],
+        ["a Khmer blank inside a word", "pa\u{17B4}ss", "prose"],
+        ["a Hangul filler inside a word", "pa\u{1160}ss", "prose"],
+        ["a half-width Hangul filler inside a word", "pa\u{FFA0}ss", "prose"],
+        ["an interlinear annotation inside a word", "pa\u{FFF9}ss", "prose"],
+        ["a deprecated format character inside a word", "pa\u{206C}ss", "prose"],
+        ["a shorthand format control inside a word", "pa\u{1BCA0}ss", "prose"],
+        ["a blank after a decomposed accent", "re\u{301}\u{200B}sume", "prose"],
+        ["a right-to-left mark opening a paragraph after Hebrew", "\u{5D0}\u{2029}\u{200F}1 - 2", "prose"],
+        ["a right-to-left mark after Hebrew and a lone carriage return", "\u{5D0}\r\u{200F}1 - 2", "prose"],
+        ["a right-to-left mark closing a paragraph before Hebrew", "1 - 2\u{200F}\u{2029}\u{5D0}", "prose"],
+        ["a right-to-left mark cut off from Hebrew by a Hangul filler", "\u{200F}\u{3164}\u{5D0} x y", "prose"],
+        ["a right-to-left mark cut off from Hebrew by a spacing mark", "\u{5D0}\u{903}\u{200F}1 - 2", "prose"],
+        ["a left-to-right mark cut off from Arabic by a spacing mark", "\u{628}\u{903}\u{200E}1 - 2", "prose"],
+        ["an Arabic letter mark cut off from Hebrew by a spacing vowel sign", "\u{5D0}\u{93E}\u{61C}1 - 2", "prose"],
+        ["a right-to-left mark cut off from Hebrew by a musical spacing mark", "\u{5D0}\u{1D165}\u{200F}1 - 2", "prose"],
+        ["a right-to-left mark cut off from Hebrew by a left-to-right Kannada vowel sign", "\u{5D0}\u{CBF}\u{200F}1 - 2", "prose"],
+        ["an Arabic letter mark cut off from Arabic by a left-to-right Kannada vowel sign", "\u{628}\u{CC6}\u{61C}1 - 2", "file"],
+        ["a right-to-left mark cut off from Hebrew by the Bhaiksuki virama", "1 - 2\u{200F}\u{11C3F}\u{5D0}", "command"],
+        ["a right-to-left mark cut off from Hebrew by a Zanabazar Square vowel sign", "\u{5D0}\u{11A07}\u{200F}1 - 2", "prose"],
+    ] as const)("counts %s", (_name, text, kind) => {
+        expect(concealsText(text, { kind })).toBe(true);
+        expect(markUnseen(text, { kind }).hasAlarm).toBe(true);
+    });
+
+    it("reads a long run of hidden characters in linear time", () => {
+        const run = "\u{200B}\u{AD}\u{FFF0}".repeat(100_000);
+
+        expect(concealsText(`a${run}`, { kind: "prose" })).toBe(false);
+        expect(concealsText(`a${run}b`, { kind: "prose" })).toBe(true);
+    });
+
+    it("counts a right-to-left mark as ordinary by Hebrew across a soft hyphen and combining marks", () => {
+        expect(concealsText("\u{5D0}\u{AD}\u{301}\u{200F} ok", { kind: "command" })).toBe(false);
+    });
+
+    it("draws the same line with the fallback expressions, letters past the basic planes and decomposed accents included", () => {
+        const patterns = buildUnseenPatterns((source, flags) => {
+            if (source.includes(String.raw`\p{`)) {
+                throw new SyntaxError("Invalid property name");
+            }
+
+            return new RegExp(source, flags);
+        });
+
+        for (const text of [
+            "pass\u{200B}word",
+            "re\u{301}\u{200B}sume",
+            "\u{FF50}\u{FF41}\u{200B}\u{FF53}\u{FF53}",
+            "\u{1D41A}\u{200B}\u{1D41B}",
+            "12\u{61C}\u{61C}34",
+        ]) {
+            expect(concealsText(text, { kind: "prose", patterns })).toBe(true);
+        }
+
+        // A symbol of an Arabic block is no letter: in a command, where the card does not quiet it, a right-to-left mark by it still counts.
+        expect(concealsText("12\u{200F}\u{FDCF}", { kind: "command", patterns })).toBe(true);
+
+        for (const text of ["Be\u{AD}richt", "notes\u{200B}.txt", "مرحبا\u{61C} ok", "كتابٌ\u{61C} ok"]) {
+            expect(concealsText(text, { kind: "prose", patterns })).toBe(false);
+        }
+    });
+
+    it("leaves what is ordinary unmarked or quiet: emoji, flags, joiners of their scripts, ideograph selectors", () => {
+        for (const text of [
+            "\u{2764}\u{FE0F}",
+            "\u{1F468}\u{200D}\u{1F469}\u{200D}\u{1F467}",
+            "\u{1F3F4}\u{E0067}\u{E0062}\u{E0065}\u{E006E}\u{E0067}\u{E007F}",
+            "می\u{200C}خواهم",
+            "葛\u{E0100}",
+            "كتابٌ\u{61C} ok",
+            "plain text",
+        ]) {
+            expect(concealsText(text, { kind: "prose" })).toBe(false);
+        }
     });
 });

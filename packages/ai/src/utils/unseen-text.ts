@@ -25,13 +25,21 @@
 /** What the text is: a command or a path (carriage returns and look-alike spaces matter), a file's content, or prose (a plan, instructions). */
 export type UnseenKind = "command" | "file" | "prose";
 
-/** The two expressions the rule reads, and which kind of them is in use. */
-export type UnseenPatterns = { emoji: RegExp; hidden: RegExp; source: "fallback" | "properties" };
+/**
+ * The expressions the rule reads and which kind of them is in use. `concealsText` also reads what a nonspacing or enclosing mark is
+ * (one that takes the direction of what it follows; a spacing mark is left-to-right), what a letter of a right-to-left script is, and
+ * what a letter, digit or mark of a word is.
+ */
+export type UnseenPatterns = { emoji: RegExp; hidden: RegExp; mark: RegExp; rtlLetter: RegExp; source: "fallback" | "properties"; word: RegExp };
 
 type MakeRegExp = (source: string, flags: string) => RegExp;
 
 /** The format characters that draw something stay unmarked (Arabic number signs and the marks above a number, end of ayah, Syriac abbreviation mark ...). */
 const DRAWN_FORMAT = String.raw`\u{600}-\u{605}\u{6DD}\u{70F}\u{890}\u{891}\u{8E2}\u{110BD}\u{110CD}`;
+/** The nonspacing marks that are strongly left-to-right all the same (Kannada vowel signs I and E, Zanabazar Square vowel signs AI and AU, the Bhaiksuki virama): a direction mark's search stops at them. */
+const LEFT_TO_RIGHT_MARKS = String.raw`\u{CBF}\u{CC6}\u{11A07}\u{11A08}\u{11C3F}`;
+/** The blocks of right-to-left scripts, whose letters a direction mark stands beside (`rtlLetter`). */
+const RTL_SCRIPTS = String.raw`\u{590}-\u{8FF}\u{FB1D}-\u{FDFF}\u{FE70}-\u{FEFE}\u{10800}-\u{10FFF}\u{1E800}-\u{1EFFF}`;
 /** Characters marked quietly wherever they stand: look-alikes that draw nothing, private use, unpaired surrogates. */
 const QUIET_CLASS = String.raw`\u{2800}\u{1D159}-\u{1D15A}\u{D800}-\u{DFFF}\u{E000}-\u{F8FF}\u{F0000}-\u{FFFFD}\u{100000}-\u{10FFFD}`;
 
@@ -46,7 +54,10 @@ export const buildUnseenPatterns = (make: MakeRegExp = (source, flags) => new Re
         return {
             emoji: make(String.raw`^[\p{Extended_Pictographic}\p{Emoji_Presentation}]$`, "u"),
             hidden: make(String.raw`(?![${DRAWN_FORMAT}])[\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}\u{2028}\u{2029}${QUIET_CLASS}]`, "u"),
+            mark: make(String.raw`^(?![${LEFT_TO_RIGHT_MARKS}])[\p{Mn}\p{Me}]$`, "u"),
+            rtlLetter: make(String.raw`^(?=\p{L})[${RTL_SCRIPTS}]$`, "u"),
             source: "properties",
+            word: make(String.raw`^[\p{L}\p{M}\p{N}]$`, "u"),
         };
     } catch {
         const controls = String.raw`\u{0}-\u{8}\u{B}-\u{1F}\u{7F}-\u{9F}\u{AD}\u{34F}\u{61C}\u{115F}\u{1160}\u{17B4}\u{17B5}\u{180B}-\u{180F}`;
@@ -58,7 +69,19 @@ export const buildUnseenPatterns = (make: MakeRegExp = (source, flags) => new Re
                 "u",
             ),
             hidden: make(`[${controls}${invisible}${QUIET_CLASS}]`, "u"),
+            mark: make(
+                String.raw`^[\u{300}-\u{36F}\u{483}-\u{489}\u{591}-\u{5BD}\u{5BF}\u{5C1}\u{5C2}\u{5C4}\u{5C5}\u{5C7}\u{610}-\u{61A}\u{64B}-\u{65F}\u{670}\u{6D6}-\u{6DC}\u{6DF}-\u{6E4}\u{6E7}\u{6E8}\u{6EA}-\u{6ED}\u{1AB0}-\u{1AFF}\u{1DC0}-\u{1DFF}\u{20D0}-\u{20FF}\u{FE20}-\u{FE2F}]$`,
+                "u",
+            ),
+            rtlLetter: make(
+                String.raw`^[\u{5D0}-\u{5EA}\u{5EF}-\u{5F2}\u{620}-\u{64A}\u{66E}\u{66F}\u{671}-\u{6D3}\u{6D5}\u{6EE}\u{6EF}\u{6FA}-\u{6FC}\u{6FF}\u{710}-\u{72F}\u{74D}-\u{7A5}\u{7B1}\u{7CA}-\u{7EA}\u{800}-\u{815}\u{840}-\u{858}\u{860}-\u{86A}\u{870}-\u{887}\u{889}-\u{88E}\u{8A0}-\u{8C9}\u{FB1D}\u{FB1F}-\u{FB28}\u{FB2A}-\u{FBB1}\u{FBD3}-\u{FD3D}\u{FD50}-\u{FD8F}\u{FD92}-\u{FDC7}\u{FDF0}-\u{FDFB}\u{FE70}-\u{FEFC}]$`,
+                "u",
+            ),
             source: "fallback",
+            word: make(
+                String.raw`^[\dA-Za-z\u{AA}\u{B2}\u{B3}\u{B5}\u{B9}\u{BA}\u{BC}-\u{BE}\u{C0}-\u{1FFF}\u{2070}-\u{209F}\u{2150}-\u{218F}\u{2C00}-\u{2DFF}\u{3040}-\u{9FFF}\u{A000}-\u{D7FF}\u{F900}-\u{FDFF}\u{FE20}-\u{FE2F}\u{FE70}-\u{FEFE}\u{FF10}-\u{FF19}\u{FF21}-\u{FF3A}\u{FF41}-\u{FF5A}\u{FF66}-\u{FFDC}\u{10000}-\u{1BC9F}\u{1D400}-\u{1D7FF}\u{1E000}-\u{1EFFF}\u{20000}-\u{3FFFF}]$`,
+                "u",
+            ),
         };
     }
 };
@@ -349,6 +372,10 @@ const kindAt = (units: Unit[], index: number, reading: Reading): Kind => {
     return reading.kind !== "command" && units[index + 1]?.character === "\n" ? "plain" : "alarm";
 };
 
+/** Whether a character may be marked at all: a carriage return, a hidden character, or in a command a space that is not one. */
+const isMarkable = ({ character, code }: Unit, { kind, patterns }: Reading): boolean =>
+    code === 0x0d || (!isLayout(character) && (patterns.hidden.test(character) || (kind === "command" && within(SPACE_RANGES, code))));
+
 /** The most pieces (runs of text and marks) a card draws as elements of its own: a text of a million hidden characters must not hang the page. */
 export const MAX_UNSEEN_PIECES = 1000;
 
@@ -389,10 +416,7 @@ export const markUnseen = (text: string, { kind = "command", patterns = PATTERNS
 
     for (const [index, unit] of units.entries()) {
         const { character, code } = unit;
-        const isCarriageReturn = code === 0x0d;
-        const isMarkable =
-            isCarriageReturn || (!isLayout(character) && (patterns.hidden.test(character) || (kind === "command" && within(SPACE_RANGES, code))));
-        const mark: Kind = isMarkable ? kindAt(units, index, reading) : "plain";
+        const mark: Kind = isMarkable(unit, reading) ? kindAt(units, index, reading) : "plain";
 
         if (mark === "plain") {
             run += character;
@@ -424,6 +448,160 @@ export const markUnseen = (text: string, { kind = "command", patterns = PATTERNS
     return { hasAlarm, hasMarks, pieces, plain };
 };
 
+/** Bidirectional embeddings, overrides and isolates: they reorder what is drawn wherever they stand. */
+const BIDI_CONTROL_RANGES: ReadonlyArray<readonly [number, number]> = [
+    [0x20_2a, 0x20_2e],
+    [0x20_66, 0x20_69],
+];
+
+/** Tag characters, which spell text nobody sees (a subdivision flag's own tags are never marked), and variation selectors, which carry a byte each after any character. */
+const PAYLOAD_RANGES: ReadonlyArray<readonly [number, number]> = [
+    [0xfe_00, 0xfe_0f],
+    [0xe_00_00, 0xe_00_7f],
+    [0xe_01_00, 0xe_01_ef],
+];
+
+/** Direction marks (ALM, LRM, RLM): beside digits and neutrals they reorder what is drawn, beside right-to-left letters they are ordinary. */
+const DIRECTION_MARK_RANGES: ReadonlyArray<readonly [number, number]> = [
+    [0x6_1c, 0x6_1c],
+    [0x20_0e, 0x20_0f],
+];
+
+/**
+ * Characters that draw nothing and can split a word into one that looks like another, named here because a fallback expression may miss
+ * them: the zero-width space, non-joiner and joiner, the combining grapheme joiner, the Hangul fillers, the Khmer and Mongolian blanks, the
+ * word joiner and invisible operators, the deprecated format characters, a byte order mark, the interlinear annotation and shorthand format
+ * controls. Any other hidden character splits a word too, unless {@link SEEN_OR_BREAKING_RANGES} names it.
+ */
+const WORD_SPLITTER_RANGES: ReadonlyArray<readonly [number, number]> = [
+    [0x3_4f, 0x3_4f],
+    [0x11_5f, 0x11_60],
+    [0x17_b4, 0x17_b5],
+    [0x18_0b, 0x18_0f],
+    [0x20_0b, 0x20_0d],
+    [0x20_60, 0x20_65],
+    [0x20_6a, 0x20_6f],
+    [0x31_64, 0x31_64],
+    [0xfe_ff, 0xfe_ff],
+    [0xff_a0, 0xff_a0],
+    [0xff_f9, 0xff_fb],
+    [0x1_bc_a0, 0x1_bc_a3],
+];
+
+/** Hidden characters that do not count as splitting a word: control characters (a carriage return, a form feed, an escape), a soft hyphen, which shows where it breaks a line, and the line and paragraph separators. */
+const SEEN_OR_BREAKING_RANGES: ReadonlyArray<readonly [number, number]> = [
+    [0x0, 0x1f],
+    [0x7f, 0x9f],
+    [0xad, 0xad],
+    [0x20_28, 0x20_29],
+];
+
+/** A character a reader does not see: a carriage return or a hidden character. */
+const isUnseen = ({ character, code }: Unit, patterns: UnseenPatterns): boolean => code === 0x0d || (!isLayout(character) && patterns.hidden.test(character));
+
+/**
+ * Hidden characters the bidirectional algorithm takes no direction from (its boundary neutrals, and selectors, which take the direction of
+ * what they follow). A direction mark is ordinary beside a right-to-left letter across these, never across one that ends a paragraph or
+ * a line, a tab, or a hidden character that is itself strongly left-to-right (a Hangul filler, private use). Nonspacing and enclosing
+ * marks are crossed too (`patterns.mark`); a spacing mark, and the few nonspacing ones that are left-to-right, are not.
+ */
+const BOUNDARY_NEUTRAL_RANGES: ReadonlyArray<readonly [number, number]> = [
+    [0x0, 0x8],
+    [0xe, 0x1b],
+    [0x7f, 0x84],
+    [0x86, 0x9f],
+    [0xad, 0xad],
+    [0x18_0b, 0x18_0f],
+    [0x20_0b, 0x20_0d],
+    [0x20_60, 0x20_64],
+    [0x20_6a, 0x20_6f],
+    [0xfe_00, 0xfe_0f],
+    [0xfe_ff, 0xfe_ff],
+    [0xff_f0, 0xff_f8],
+    [0x1_bc_a0, 0x1_bc_a3],
+    [0x1_d1_73, 0x1_d1_7a],
+    [0xe_00_00, 0xe_0f_ff],
+];
+
+/** The nearest unit before and after each index that `skip` does not pass over, in one pass each way, so a long run of hidden characters is read once. */
+type Neighbours = { after: (Unit | undefined)[]; before: (Unit | undefined)[] };
+
+const neighboursOf = (units: Unit[], skip: (unit: Unit) => boolean): Neighbours => {
+    const before: (Unit | undefined)[] = [];
+    const after: (Unit | undefined)[] = Array.from({ length: units.length });
+    let last: Unit | undefined;
+
+    for (const unit of units) {
+        before.push(last);
+        last = skip(unit) ? last : unit;
+    }
+
+    last = undefined;
+
+    for (let index = units.length - 1; index >= 0; index -= 1) {
+        const unit = units[index];
+
+        after[index] = last;
+        last = unit === undefined || skip(unit) ? last : unit;
+    }
+
+    return { after, before };
+};
+
+/** What the narrower rule reads around one alarm: the units past hidden characters (a word's letters), and past boundary neutrals and nonspacing marks (a direction mark's letter). */
+type Surroundings = { direction: Neighbours; word: Neighbours };
+
+/** Whether the alarm at `index` is one that hides or reorders text, by the narrower line {@link concealsText} draws. */
+const concealsAt = (index: number, { character, code }: Unit, patterns: UnseenPatterns, around: Surroundings): boolean => {
+    if (within(BIDI_CONTROL_RANGES, code) || within(PAYLOAD_RANGES, code)) {
+        return true;
+    }
+
+    if (within(DIRECTION_MARK_RANGES, code)) {
+        // Ordinary only by a letter of a right-to-left script: two marks side by side, or a right-to-left mark on a digit, stand by none.
+        const isRtlLetter = (unit: Unit | undefined): boolean => unit !== undefined && patterns.rtlLetter.test(unit.character);
+
+        return !isRtlLetter(around.direction.before[index]) && !isRtlLetter(around.direction.after[index]);
+    }
+
+    if (!within(WORD_SPLITTER_RANGES, code) && (within(SEEN_OR_BREAKING_RANGES, code) || !patterns.hidden.test(character))) {
+        return false;
+    }
+
+    // A byte order mark at the very start is a file's or a paste's own; anywhere else it is a zero-width no-break space.
+    const isWordCharacter = (unit: Unit | undefined): boolean => unit !== undefined && patterns.word.test(unit.character);
+
+    return !(code === BYTE_ORDER_MARK && index === 0) && isWordCharacter(around.word.before[index]) && isWordCharacter(around.word.after[index]);
+};
+
+/**
+ * Whether `text` holds a character that hides or reorders what a person would read: a bidirectional control, a tag character or a
+ * misplaced variation selector anywhere, a direction mark that stands by no right-to-left letter, and a character that draws nothing
+ * where it splits a word (a letter or digit on each side, past any other hidden character). The backend holds a call that would run
+ * unasked to this narrower rule (`inputConcealsText`); every character it counts is an alarm of {@link markUnseen} too, which still shows
+ * and warns for all it marks, soft hyphens, line separators, control characters and a lone carriage return included.
+ */
+export const concealsText = (text: string, { kind = "command", patterns = PATTERNS }: UnseenOptions = {}): boolean => {
+    const units = unitsOf(text);
+    const reading: Reading = { inFlag: flagTags(units), kind, patterns };
+    const alarms = units.flatMap((unit, index) => (isMarkable(unit, reading) && kindAt(units, index, reading) === "alarm" ? [index] : []));
+
+    if (alarms.length === 0) {
+        return false;
+    }
+
+    const around: Surroundings = {
+        direction: neighboursOf(units, (unit) => within(BOUNDARY_NEUTRAL_RANGES, unit.code) || patterns.mark.test(unit.character)),
+        word: neighboursOf(units, (unit) => isUnseen(unit, patterns)),
+    };
+
+    return alarms.some((index) => {
+        const unit = units[index];
+
+        return unit !== undefined && concealsAt(index, unit, patterns, around);
+    });
+};
+
 /**
  * The device tool that writes a file, by the name a run gives it: the core's own `fs_write` (`FILE_WRITE_TOOL` in Rust), or the runtime name
  * the model sees, `device_<tag>__fs_write` with a `_2`, `_3` ... after it when two computers share a tag (`deviceRuntimeToolName` in the
@@ -434,25 +612,39 @@ const FILE_WRITE_TOOL = /^(?:fs_write|device_[\da-z]{0,6}__fs_write(?:_\d+)?)$/u
 /** Whether `toolName` writes a file, so that the top-level `content` of its arguments is a file's. */
 export const isFileWrite = (toolName: string | undefined): boolean => toolName !== undefined && FILE_WRITE_TOOL.test(toolName);
 
+/** How many levels of objects and arrays of a call's arguments are read, the outermost counted. Deeper nesting is not read at all, and says so (`tooDeep`), so a reader fails closed instead of running out of stack. */
+export const MAX_INPUT_DEPTH = 64;
+
+/** One string of a call's arguments and what it is, or, once, the mark that the arguments nest deeper than {@link MAX_INPUT_DEPTH}. */
+export type InputText = { kind: UnseenKind; text: string; tooDeep?: true };
+
 /**
  * Every string of the arguments of a call, the keys too, and what each is: the top-level `content` of a file write (`isFileWrite`) is a
  * file's (a byte order mark at its start is ordinary); everything else is prose, the `content` of any other tool (an MCP server's) too.
  * Judge these, not the arguments written as JSON, where a carriage return or an escape character is already spelled `\\r` or `\\u001b`
  * and so hides nothing. The Rust twin is `unseen::input_alarm`.
  */
-export const inputTexts = (input: unknown, toolName?: string): { kind: UnseenKind; text: string }[] => {
-    const texts: { kind: UnseenKind; text: string }[] = [];
-    const visit = (value: unknown, kind: UnseenKind): void => {
-        if (typeof value === "string") {
+export const inputTexts = (input: unknown, toolName?: string): InputText[] => {
+    const texts: InputText[] = [];
+    let isTooDeep = false;
+    const visit = (value: unknown, kind: UnseenKind, depth: number): void => {
+        if (isTooDeep) {
+            return;
+        }
+
+        if (depth >= MAX_INPUT_DEPTH && value !== null && typeof value === "object") {
+            isTooDeep = true;
+            texts.push({ kind: "prose", text: "", tooDeep: true });
+        } else if (typeof value === "string") {
             texts.push({ kind, text: value });
         } else if (Array.isArray(value)) {
             for (const entry of value) {
-                visit(entry, "prose");
+                visit(entry, "prose", depth + 1);
             }
         } else if (value !== null && typeof value === "object") {
             for (const [key, entry] of Object.entries(value)) {
                 texts.push({ kind: "prose", text: key });
-                visit(entry, "prose");
+                visit(entry, "prose", depth + 1);
             }
         }
     };
@@ -460,10 +652,10 @@ export const inputTexts = (input: unknown, toolName?: string): { kind: UnseenKin
     if (input !== null && typeof input === "object" && !Array.isArray(input)) {
         for (const [key, entry] of Object.entries(input)) {
             texts.push({ kind: "prose", text: key });
-            visit(entry, key === "content" && isFileWrite(toolName) ? "file" : "prose");
+            visit(entry, key === "content" && isFileWrite(toolName) ? "file" : "prose", 1);
         }
     } else {
-        visit(input, "prose");
+        visit(input, "prose", 0);
     }
 
     return texts;

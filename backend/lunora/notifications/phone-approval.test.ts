@@ -25,10 +25,10 @@ const CONFIG = {
     toolNames: [],
 };
 
-const requestMessage = (approvalId: string, toolName: string) => {
+const requestMessage = (approvalId: string, toolName: string, input?: unknown) => {
     return {
         content: [
-            { input: { secret: "do not show" }, toolCallId: `call-${approvalId}`, toolName, type: "tool-call" },
+            { input: input ?? { secret: "do not show" }, toolCallId: `call-${approvalId}`, toolName, type: "tool-call" },
             { approvalId, toolCallId: `call-${approvalId}`, type: "tool-approval-request" },
         ],
         role: "assistant",
@@ -85,7 +85,7 @@ afterEach(() => {
 });
 
 describe("the approval alert on a phone", () => {
-    const message = (approval: { approvalId: string; teammate: string; tool: string | null } | undefined) =>
+    const message = (approval: { approvalId: string; hidesText?: boolean; teammate: string; tool: string | null } | undefined) =>
         phoneMessage(DEVICE, {
             notificationId: "n1",
             threadId: "t1",
@@ -130,6 +130,32 @@ describe("the approval alert on a phone", () => {
         expect(message({ approvalId: APPROVAL_ID, teammate: "Ada", tool: "mergePullRequest" }).categoryId).toBe(TOOL_DENY_ONLY_CATEGORY);
     });
 
+    it("offers Deny alone for a call whose arguments hide text, whose Approve from the phone the server refuses, and Approve for a plain one", async () => {
+        const plain = await names();
+
+        expect(plain?.hidesText).toBe(false);
+        expect(message(plain ?? undefined).categoryId).toBe(TOOL_APPROVAL_CATEGORY);
+
+        // A newer turn asks about a call whose path holds a soft hyphen: shown and warned on the card, refused from the phone's alert.
+        await insertMessage(2, requestMessage("approval-2", "deleteFile", { path: "re\u{AD}port.txt" }), true);
+        await harness.run(
+            async (ctx: any) =>
+                await ctx.db.insert("toolApprovalRuns", {
+                    approvalId: "approval-2",
+                    config: CONFIG,
+                    createdAt: Date.now(),
+                    status: "pending",
+                    threadId,
+                    userId: OWNER,
+                }),
+        );
+
+        const hidden = await names({ approvalId: "approval-2" });
+
+        expect(hidden).toMatchObject({ approvalId: "approval-2", hidesText: true });
+        expect(message(hidden ?? undefined).categoryId).toBe(TOOL_DENY_ONLY_CATEGORY);
+    });
+
     it("leaves a plain notification as it was, with no action set", () => {
         const sent = message(undefined);
 
@@ -159,7 +185,7 @@ describe("the approval alert on a phone", () => {
 
 describe("the names an approval push is built from", () => {
     it("names the tool that is pending and the chat's teammate", async () => {
-        expect(await names()).toStrictEqual({ approvalId: APPROVAL_ID, teammate: "Ada", tool: "deleteFile" });
+        expect(await names()).toStrictEqual({ approvalId: APPROVAL_ID, hidesText: false, teammate: "Ada", tool: "deleteFile" });
     });
 
     it("names another request of the same pause once the one asked is answered, so the push's controls still reach a live request", async () => {
@@ -182,7 +208,7 @@ describe("the names an approval push is built from", () => {
         });
         await insertMessage(2, requestMessage("a2", "webSearch"), true);
 
-        expect(await names()).toStrictEqual({ approvalId: "a2", teammate: "Ada", tool: "webSearch" });
+        expect(await names()).toStrictEqual({ approvalId: "a2", hidesText: false, teammate: "Ada", tool: "webSearch" });
     });
 
     it("refuses an approval the conversation has moved past", async () => {

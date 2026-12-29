@@ -519,6 +519,31 @@ describe("MCP Apps proxy with an OAuth grant", () => {
         expect(plain.status).toBe(200);
     });
 
+    it("runs a call whose text holds only what the card shows and warns for, and refuses one nested too deep to read before connecting", async () => {
+        oauthConfig("fresh");
+        state.overrides = { "connector:notion:create_page": "auto" };
+
+        const softHyphen = await callMCPToolFromAppHttpAction(
+            context,
+            post({ arguments: { title: "Be\u{AD}richt" }, serverName: "Notion", toolName: "create_page" }),
+        );
+
+        expect(softHyphen.status).toBe(200);
+
+        const before = state.connects;
+        // Written by hand: the body is deeper than a recursive stringify or reader could follow.
+        const levels = 100_000;
+        const deep = new Request("https://backend.example.com/mcp/x", {
+            body: `{"threadId":"thread-1","serverName":"Notion","toolName":"create_page","arguments":{"title":${"[".repeat(levels)}${"]".repeat(levels)}}}`,
+            method: "POST",
+        });
+        const refused = await callMCPToolFromAppHttpAction(context, deep);
+
+        expect(refused.status).toBe(403);
+        await expect(refused.json()).resolves.toStrictEqual({ error: APP_HIDDEN_TEXT_REFUSAL });
+        expect(state.connects).toBe(before);
+    });
+
     it("keys a user's own server by its name and address, not a connector slug", async () => {
         oauthConfig("fresh");
 
