@@ -28,7 +28,7 @@ import { internal } from "../_generated/internal";
 import { callOnShard } from "./cross-shard";
 import { runInShard } from "./shard-context";
 import type { ShardRouteKind } from "./shard-routes";
-import { readBodyWithin } from "./sign-request";
+import { readBodyWithin } from "./read-body";
 import { threadShardFor } from "./thread-shard";
 
 /** `context` with its `run*` trio aimed at `shardKey`. Everything else is unchanged. */

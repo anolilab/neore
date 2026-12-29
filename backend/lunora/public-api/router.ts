@@ -22,7 +22,7 @@ import { internal } from "../_generated/internal";
 import { BETTER_AUTH_SECRET, PUBLIC_ORIGIN } from "../env";
 import { inShard } from "../lib/http-shard";
 import { httpLogger } from "../lib/logger";
-import { readTextWithin } from "../lib/sign-request";
+import { readTextWithin } from "../lib/read-body";
 import { errorResponse, fromProcedureError, PublicApiError } from "./errors";
 import type { IdempotencyRecord, IdempotencyStore } from "./idempotency";
 import { IDEMPOTENCY_FAMILY, IDEMPOTENCY_HEADER, IDEMPOTENCY_TTL_MS, parseIdempotencyKey, withIdempotency } from "./idempotency";

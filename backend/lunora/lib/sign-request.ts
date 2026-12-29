@@ -17,6 +17,7 @@
  */
 import { compareStrings } from "./collections";
 import { hmacSha256Hex, isWithinWindow, sha256Hex, timingSafeEqual } from "./crypto";
+import { readBodyWithin } from "./read-body";
 
 /**
  * How far a service request's `X-Timestamp` (ms) may be from now. Tighter than
@@ -57,53 +58,6 @@ const signRequest = async (method: string, url: string, body: ArrayBuffer, secre
     return { "X-Signature": signature, "X-Timestamp": timestamp };
 };
 
-/**
- * The body's bytes, or `null` once it runs past `maxBytes`. Counts as it
- * streams, so a body that lies about (or omits) its Content-Length is cut off at
- * the cap instead of being buffered whole.
- */
-const readBodyWithin = async (body: ReadableStream<Uint8Array> | null, maxBytes: number): Promise<Uint8Array | null> => {
-    const reader = body?.getReader();
-    const chunks: Uint8Array[] = [];
-    let total = 0;
-
-    while (reader) {
-        const { done, value } = await reader.read();
-
-        if (done) {
-            break;
-        }
-
-        total += value.byteLength;
-
-        if (total > maxBytes) {
-            // Not awaited: a body that is one branch of a tee settles its cancel only once the other branch is cancelled too.
-            reader.cancel().catch(() => {});
-
-            return null;
-        }
-
-        chunks.push(value);
-    }
-
-    const bytes = new Uint8Array(total);
-    let offset = 0;
-
-    for (const chunk of chunks) {
-        bytes.set(chunk, offset);
-        offset += chunk.byteLength;
-    }
-
-    return bytes;
-};
-
-/** The body as text, decoded as `Request.text()` decodes it, or `null` past `maxBytes` (see {@link readBodyWithin}). */
-const readTextWithin = async (message: { body: ReadableStream<Uint8Array> | null }, maxBytes: number): Promise<string | null> => {
-    const bytes = await readBodyWithin(message.body, maxBytes);
-
-    return bytes === null ? null : new TextDecoder().decode(bytes);
-};
-
 /** A signed request's body, or why it is refused: `too_large` is the caller's 413, `invalid` its 401. */
 type SignedBody = { body: Uint8Array; status: "ok" } | { status: "invalid" } | { status: "too_large" };
 
@@ -135,4 +89,4 @@ const readSignedBody = async (request: Request, secret: string, maxBytes: number
 };
 
 export default signRequest;
-export { canonicalPathAndQuery, readBodyWithin, readSignedBody, readTextWithin };
+export { canonicalPathAndQuery, readSignedBody };

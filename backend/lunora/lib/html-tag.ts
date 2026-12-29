@@ -74,6 +74,11 @@ export const endOfElement = (html: string, name: string, from: number, note: (ch
 export interface UnclosedQuotes {
     /** Set by `endOfTag` when it met a quote with no closing quote. */
     hasUnclosedQuote: boolean;
+    /**
+     * Read a quote inside an unquoted value (`href=/s?q="a`) as part of it, as a browser does, and not as the start of a quoted one. Left out by
+     * the readers a page watcher compares with: the text of a page nobody edited would change.
+     */
+    hasUnquotedValues?: boolean;
     /** Told how many characters a search looked at, for the readers that count their work. */
     note: (characters: number) => void;
 }
@@ -132,6 +137,10 @@ export const endOfTag = (html: string, from: number, unclosed?: UnclosedQuotes):
                 }
 
                 index = close + 1;
+            } else if (unclosed?.hasUnquotedValues) {
+                while (index < html.length && !isSpace(codeAt(html, index)) && codeAt(html, index) !== 62) {
+                    index += 1;
+                }
             }
         }
     }
