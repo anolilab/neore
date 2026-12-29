@@ -3,43 +3,59 @@ import { describe, expect, it, vi } from "vitest";
 import { MAX_COMPOSE_CHARS } from "../site.js";
 import { insertDictation } from "./insert.js";
 
-const dependencies = (canTakeDraft: boolean) => {
-    return { canTakeDraft: () => canTakeDraft, handOffDraft: vi.fn(), notify: vi.fn(), writeClipboard: vi.fn(async (_text: string) => {}) };
+const dependencies = ({ canTakeDraft = true, isSameAccount = true } = {}) => {
+    return {
+        canTakeDraft: () => canTakeDraft,
+        handOffDraft: vi.fn(),
+        isSameAccount: async () => isSameAccount,
+        notify: vi.fn(),
+        writeClipboard: vi.fn(async (_text: string) => {}),
+    };
 };
 
 describe("insertDictation", () => {
-    it("puts the text in the composer as a draft", () => {
-        const d = dependencies(true);
+    it("puts the text in the composer as a draft", async () => {
+        const d = dependencies();
 
-        expect(insertDictation(d, "  hello world \n")).toBe("composer");
-        expect(d.handOffDraft).toHaveBeenCalledWith("hello world");
+        await insertDictation(d, "  hello world \n", true);
+        expect(d.handOffDraft).toHaveBeenCalledWith("hello world", true);
         expect(d.writeClipboard).not.toHaveBeenCalled();
         expect(d.notify).not.toHaveBeenCalled();
     });
 
-    it("copies the text and says so when the main window cannot take it", async () => {
-        const d = dependencies(false);
+    it("stays behind and says where the text is when it may not take the focus", async () => {
+        const d = dependencies();
 
-        expect(insertDictation(d, "hello world")).toBe("clipboard");
-        await vi.waitFor(() => expect(d.notify).toHaveBeenCalledWith("Dictation", expect.stringContaining("is on your clipboard")));
+        await insertDictation(d, "hello world", false);
+        expect(d.handOffDraft).toHaveBeenCalledWith("hello world", false);
+        expect(d.notify).toHaveBeenCalledWith("Dictation", expect.stringContaining("new chat"));
+    });
+
+    it.each([
+        ["the main window cannot take it", { canTakeDraft: false }, "no chat open"],
+        ["another account is signed in by now", { isSameAccount: false }, "another account"],
+    ])("copies the text and says so when %s", async (_name, state, reason) => {
+        const d = dependencies(state);
+
+        await insertDictation(d, "hello world", true);
+        expect(d.notify).toHaveBeenCalledExactlyOnceWith("Dictation", expect.stringContaining(reason));
+        expect(d.notify).toHaveBeenCalledWith("Dictation", expect.stringContaining("is on your clipboard"));
         expect(d.writeClipboard).toHaveBeenCalledWith("hello world");
         expect(d.handOffDraft).not.toHaveBeenCalled();
     });
 
     it("does not say the text is on the clipboard when the clipboard refused it", async () => {
-        const d = dependencies(false);
+        const d = dependencies({ canTakeDraft: false });
 
         d.writeClipboard.mockRejectedValue(new Error("clipboard busy"));
-        insertDictation(d, "hello world");
-        await vi.waitFor(() => expect(d.notify).toHaveBeenCalledWith("Dictation", expect.stringContaining("could not copy")));
-
-        expect(d.notify).not.toHaveBeenCalledWith("Dictation", expect.stringContaining("is on your clipboard"));
+        await insertDictation(d, "hello world", true);
+        expect(d.notify).toHaveBeenCalledExactlyOnceWith("Dictation", expect.stringContaining("could not copy"));
     });
 
-    it("clamps what it hands over", () => {
-        const d = dependencies(true);
+    it("clamps what it hands over", async () => {
+        const d = dependencies();
 
-        insertDictation(d, "x".repeat(MAX_COMPOSE_CHARS + 500));
+        await insertDictation(d, "x".repeat(MAX_COMPOSE_CHARS + 500), true);
 
         expect(d.handOffDraft.mock.calls[0]?.[0]).toHaveLength(MAX_COMPOSE_CHARS);
     });

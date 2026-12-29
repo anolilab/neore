@@ -102,7 +102,8 @@ const run = async (): Promise<{ inserted: string[]; notices: string[]; windowClo
         },
         now: () => Date.now(),
         openWindow: () => window,
-        shortcutRepeats: false,
+        repeatDelayMs: Infinity,
+        showActivity: () => {},
         startRecognizer: (modelPath) =>
             startRecognizer({ cwd: path.join(appData, "dictation"), helper: { args: [FAKE], command: process.execPath }, language: "auto", modelPath }),
     });
@@ -179,7 +180,8 @@ describe("with the switch off", () => {
 
                 throw new Error("must not open");
             },
-            shortcutRepeats: false,
+            repeatDelayMs: Infinity,
+            showActivity: () => {},
             startRecognizer: () => {
                 throw new Error("must not start");
             },

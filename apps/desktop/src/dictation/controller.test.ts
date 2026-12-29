@@ -3,8 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ModelSpec } from "./catalog.js";
 import { LIMIT_WARNING_MS, LOCKED_RECORDING_MS } from "./channels.js";
-import type { CaptureWindow, ControllerDependencies, DictationController } from "./controller.js";
-import { createDictationController, MAX_RECORDING_MS, NO_AUDIO_MS, REPEAT_GUARD_MS, SECOND_TAP_MS, TAP_MS } from "./controller.js";
+import type { CaptureWindow, ControllerDependencies, DictationActivity, DictationController } from "./controller.js";
+import { createDictationController, FOCUS_WITHIN_MS, MAX_RECORDING_MS, NO_AUDIO_MS, REPEAT_GUARD_MS, SECOND_TAP_MS, TAP_MS } from "./controller.js";
 import type { ModelStatus } from "./model-store.js";
 import { ModelError } from "./model-store.js";
 import type { Recognizer } from "./recognizer.js";
@@ -18,7 +18,7 @@ const buildDependencies = (window: CaptureWindow, recognizer: Recognizer, notice
         confirmDownload: vi.fn(async (_spec: ModelSpec) => true),
         enabled: vi.fn(() => true),
         hasHelper: vi.fn(() => true),
-        insert: vi.fn((_text: string) => {}),
+        insert: vi.fn((_text: string, _mayFocus: boolean) => {}),
         log: vi.fn((_message: string) => {}),
         microphoneAllowed: vi.fn(async () => true),
         model: () => MODEL,
@@ -34,7 +34,9 @@ const buildDependencies = (window: CaptureWindow, recognizer: Recognizer, notice
         // The fake clock of the timers.
         now: () => Date.now(),
         openWindow: vi.fn(() => window),
-        shortcutRepeats: false,
+        // As on macOS: a held shortcut fires once.
+        repeatDelayMs: Infinity,
+        showActivity: vi.fn((_activity: DictationActivity | undefined) => {}),
         startRecognizer: vi.fn((_modelPath: string) => recognizer),
     };
 };
@@ -85,9 +87,9 @@ const harness = (overrides: Partial<ControllerDependencies> = {}, transcribe: (p
     return { controller: createDictationController({ ...dependencies, ...overrides }), deps: dependencies, notices, recognizer, window };
 };
 
-/** Lets the awaits inside `press()` (status, microphone, window) run. */
+/** Lets the awaits inside a step (status, microphone, window; the stop, a helper and the one after it) run. */
 const settled = async (): Promise<void> => {
-    for (let index = 0; index < 10; index += 1) {
+    for (let index = 0; index < 30; index += 1) {
         await Promise.resolve();
     }
 };
@@ -161,7 +163,7 @@ describe("a dictation", () => {
         expect(h.window.stopped).toBe(1);
         expect(h.window.closed).toBe(1);
         expect(h.recognizer.transcribed[0]?.length).toBe(64_000);
-        expect(h.deps.insert).toHaveBeenCalledWith("hi there");
+        expect(h.deps.insert).toHaveBeenCalledWith("hi there", expect.any(Boolean));
         expect(h.controller.lastOutcome()).toBe("inserted");
         expect(h.controller.state()).toBe("idle");
     });
@@ -221,7 +223,7 @@ describe("a dictation", () => {
     });
 
     it("ends on a second press after the repeat guard, not on the keyboard repeating", async () => {
-        const h = harness({ shortcutRepeats: true });
+        const h = harness({ repeatDelayMs: 0 });
 
         await speak(h);
         await vi.advanceTimersByTimeAsync(40);
@@ -232,7 +234,7 @@ describe("a dictation", () => {
         await vi.advanceTimersByTimeAsync(REPEAT_GUARD_MS + 1);
         h.controller.press();
         await settled();
-        expect(h.deps.insert).toHaveBeenCalledWith("hi there");
+        expect(h.deps.insert).toHaveBeenCalledWith("hi there", expect.any(Boolean));
     });
 
     it("ends after the longest recording even if the release never arrives", async () => {
@@ -241,7 +243,7 @@ describe("a dictation", () => {
         await speak(h);
         await vi.advanceTimersByTimeAsync(MAX_RECORDING_MS + 1);
 
-        expect(h.deps.insert).toHaveBeenCalledWith("hi there");
+        expect(h.deps.insert).toHaveBeenCalledWith("hi there", expect.any(Boolean));
     });
 
     it("drops audio past the cap instead of growing without limit", async () => {
@@ -355,7 +357,7 @@ describe("tapping twice", () => {
         h.controller.press();
         await settled();
         expect(h.recognizer.transcribed[0]?.length).toBe(62 * 32_000);
-        expect(h.deps.insert).toHaveBeenCalledWith("hi there");
+        expect(h.deps.insert).toHaveBeenCalledWith("hi there", expect.any(Boolean));
         expect(h.deps.openWindow).toHaveBeenCalledOnce();
     });
 
@@ -407,7 +409,7 @@ describe("tapping twice", () => {
 
     describe("where a held shortcut repeats", () => {
         it("never takes a repeat for the second tap, while preparing or recording", async () => {
-            const h = harness({ shortcutRepeats: true });
+            const h = harness({ repeatDelayMs: 0 });
 
             h.controller.press();
             h.controller.press();
@@ -423,7 +425,7 @@ describe("tapping twice", () => {
         });
 
         it("locks once a release was seen, and the repeats of the second press do not end the recording", async () => {
-            const h = harness({ shortcutRepeats: true });
+            const h = harness({ repeatDelayMs: 0 });
 
             await tap(h);
             h.controller.press();
@@ -443,7 +445,7 @@ describe("tapping twice", () => {
         });
 
         it("locks when the release came unseen but a key of the chord went down anew", async () => {
-            const h = harness({ shortcutRepeats: true });
+            const h = harness({ repeatDelayMs: 0 });
 
             h.controller.press();
             await vi.advanceTimersByTimeAsync(200);
@@ -453,8 +455,25 @@ describe("tapping twice", () => {
             expect(h.window.lock).toHaveBeenCalledOnce();
         });
 
+        it("takes a press that comes sooner than any repeat can for a second tap, but no repeat that follows another", async () => {
+            const h = harness({ repeatDelayMs: 200 });
+            const held = harness({ repeatDelayMs: 200 });
+
+            h.controller.press();
+            await vi.advanceTimersByTimeAsync(199);
+            h.controller.press();
+            expect(h.window.lock).toHaveBeenCalledOnce();
+
+            held.controller.press();
+            await vi.advanceTimersByTimeAsync(200);
+            held.controller.press();
+            await vi.advanceTimersByTimeAsync(33);
+            held.controller.press();
+            expect(held.window.lock).not.toHaveBeenCalled();
+        });
+
         it("does not take lost focus for a release", async () => {
-            const h = harness({ shortcutRepeats: true });
+            const h = harness({ repeatDelayMs: 0 });
 
             h.controller.press();
             await vi.advanceTimersByTimeAsync(100);
@@ -465,7 +484,7 @@ describe("tapping twice", () => {
         });
 
         it("starts no new dictation from the repeats of the press that ended one", async () => {
-            const h = harness({ shortcutRepeats: true });
+            const h = harness({ repeatDelayMs: 0 });
 
             await speakLocked(h);
             h.controller.press();
@@ -521,12 +540,12 @@ describe("a locked recording", () => {
         await settled();
         expect(h.window.transcribing).toHaveBeenCalledOnce();
         expect(h.window.closed).toBe(0);
-        expect(h.controller.runningWork()).toContain("turned into text");
+        expect(h.deps.showActivity.mock.calls).toStrictEqual([["recording"], ["transcribing"]]);
 
         held.finish();
         await settled();
         expect(h.window.closed).toBe(1);
-        expect(h.controller.runningWork()).toBeUndefined();
+        expect(h.deps.showActivity).toHaveBeenLastCalledWith(undefined);
 
         await vi.advanceTimersByTimeAsync(REPEAT_GUARD_MS);
         vi.mocked(h.window.stop).mockResolvedValue(false);
@@ -596,10 +615,32 @@ describe("a locked recording", () => {
         const h = harness();
 
         await speakLocked(h);
-        expect(h.controller.runningWork()).toContain("being recorded");
         h.controller.interrupt();
         expect(h.window.stop).toHaveBeenCalledOnce();
         await settled();
+        expect(h.controller.lastOutcome()).toBe("inserted");
+    });
+
+    it("says that the microphone is off before a question that would stop everything else", async () => {
+        const page: { answer: () => void } = { answer: () => {} };
+        const h = harness();
+        const off = vi.fn();
+
+        vi.mocked(h.window.stop).mockImplementationOnce(
+            async () =>
+                await new Promise((resolve) => {
+                    page.answer = () => resolve(true);
+                }),
+        );
+        await speakLocked(h);
+
+        void h.controller.endRecording().then(off);
+        await settled();
+        expect(off).not.toHaveBeenCalled();
+
+        page.answer();
+        await settled();
+        expect(off).toHaveBeenCalledOnce();
         expect(h.controller.lastOutcome()).toBe("inserted");
     });
 
@@ -631,6 +672,97 @@ describe("a locked recording", () => {
     });
 });
 
+describe("whether Neore may come to the front with the text", () => {
+    it.each([
+        ["the person pressed the shortcut again", speakLocked, (h: Harness) => h.controller.press(), true],
+        ["the person clicked Finish", speakLocked, (h: Harness) => h.controller.finish(), true],
+        ["the person let go of the keys", speak, (h: Harness) => h.controller.release(), true],
+        ["the person went to another window", speak, (h: Harness) => h.controller.focusLost(), false],
+        ["the computer slept or its screen was locked", speakLocked, (h: Harness) => h.controller.interrupt(), false],
+        ["the microphone went away", speakLocked, (h: Harness) => h.controller.captureFailed("lost"), false],
+        ["the longest hold was over", speak, async () => await vi.advanceTimersByTimeAsync(MAX_RECORDING_MS), false],
+    ])("%s: %s", async (_name, record, end, mayFocus) => {
+        const h = harness();
+
+        await record(h);
+        await end(h);
+        await settled();
+        expect(h.deps.insert).toHaveBeenCalledWith("hi there", mayFocus);
+    });
+
+    it("no longer, once the text took long", async () => {
+        const held = heldTranscription();
+        const h = harness({}, held.transcribe);
+
+        await speakLocked(h);
+        h.controller.finish();
+        await vi.advanceTimersByTimeAsync(FOCUS_WITHIN_MS + 1);
+        held.finish();
+        await settled();
+        expect(h.deps.insert).toHaveBeenCalledWith("hi there", false);
+    });
+});
+
+describe("a speech engine that crashes on a locked recording", () => {
+    const CRASH = new RecognizerError("crashed", "The speech engine stopped unexpectedly");
+
+    it("does not end the recording: a new one gets all of the audio at the end", async () => {
+        // As the real one: its early exit is what `transcribe` answers with.
+        const transcribe = vi.fn().mockRejectedValueOnce(CRASH).mockResolvedValue({ segments: ["hi"], text: "hi there" });
+        const h = harness({}, transcribe);
+
+        await speakLocked(h);
+        h.recognizer.early?.(CRASH);
+        await speakFor(h, 1);
+        expect(h.controller.state()).toBe("recording");
+        expect(h.deps.startRecognizer).toHaveBeenCalledOnce();
+
+        h.controller.finish();
+        await settled();
+        expect(h.deps.startRecognizer).toHaveBeenCalledTimes(2);
+        expect(h.recognizer.transcribed.at(-1)?.length).toBe(64_000);
+        expect(h.deps.insert).toHaveBeenCalledWith("hi there", true);
+        expect(h.notices).toStrictEqual([]);
+    });
+
+    it("is replaced once: the second crash is reported", async () => {
+        const h = harness({}, vi.fn().mockRejectedValue(CRASH));
+
+        await speakLocked(h);
+        h.controller.finish();
+        await settled();
+        expect(h.deps.startRecognizer).toHaveBeenCalledTimes(2);
+        expect(h.controller.lastOutcome()).toBe("error");
+        expect(h.notices).toStrictEqual(["Dictation: The speech engine stopped unexpectedly"]);
+    });
+
+    it("is not replaced after a cancel, or when it took too long", async () => {
+        const slow = harness({}, vi.fn().mockRejectedValue(new RecognizerError("timeout", "The speech engine took too long")));
+        const crash: { now: () => void } = { now: () => {} };
+        const cancelled = harness(
+            {},
+            async () =>
+                await new Promise((_resolve, reject) => {
+                    crash.now = () => reject(CRASH);
+                }),
+        );
+
+        await speakLocked(slow);
+        slow.controller.finish();
+        await settled();
+        expect(slow.controller.lastOutcome()).toBe("error");
+        expect(slow.deps.startRecognizer).toHaveBeenCalledOnce();
+
+        await speakLocked(cancelled);
+        cancelled.controller.finish();
+        await settled();
+        cancelled.controller.cancel();
+        crash.now();
+        await settled();
+        expect(cancelled.deps.startRecognizer).toHaveBeenCalledOnce();
+    });
+});
+
 describe("a failure", () => {
     it("shows the error and recovers when the helper dies during the recording", async () => {
         const h = harness();
@@ -647,7 +779,7 @@ describe("a failure", () => {
         await speak(h);
         h.controller.release();
         await settled();
-        expect(h.deps.insert).toHaveBeenCalledWith("hi there");
+        expect(h.deps.insert).toHaveBeenCalledWith("hi there", expect.any(Boolean));
     });
 
     it("shows the error when the helper dies while recognising", async () => {

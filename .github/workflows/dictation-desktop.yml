@@ -34,6 +34,7 @@ on: # yamllint disable-line rule:truthy
             - "apps/desktop/src/guarded.ts"
             - "apps/desktop/src/atomic-file.ts"
             - "apps/desktop/src/load-failure.ts"
+            - "apps/desktop/src/acp/keep-awake.ts"
     push:
         tags:
             - "desktop-v*"
@@ -234,7 +235,7 @@ jobs:
               if: "runner.os == 'Linux'"
               run: |
                   sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-                  bash .github/scripts/apt-retry.sh sudo apt-get install -y xvfb
+                  bash .github/scripts/apt-retry.sh sudo apt-get install -y xvfb xdotool
                   # Electron needs the libraries Chromium does (GTK, NSS, GBM, ALSA); the arm64 image does not carry them all.
                   bash .github/scripts/apt-retry.sh pnpm --filter @neore/desktop exec playwright install-deps chromium
 

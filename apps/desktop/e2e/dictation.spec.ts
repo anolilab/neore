@@ -148,6 +148,9 @@ const findPage = async (app: ElectronApplication, isMatch: (url: string) => bool
 
 const siteWindow = (app: ElectronApplication): Promise<Page> => findPage(app, (url) => url.startsWith(SITE));
 
+/** Takes what the shell holds for the composer, which comes a moment after the outcome. */
+const takeDraft = (site: Page): Promise<string | undefined> => site.evaluate(() => (globalThis as { neoreNative?: SiteBridge }).neoreNative?.takePendingDraft());
+
 /** The samples of a 16 kHz mono 16-bit WAV, without its header. */
 const pcmOf = (wav: Buffer): Buffer => wav.subarray(wav.indexOf("data") + 8);
 
@@ -299,9 +302,7 @@ test("with the network blocked, a dictation completes and inserts its text as a 
         await call(app, "end");
         await expect.poll(() => call<string | undefined>(app, "outcome")).toBe("inserted");
 
-        const draft = await site.evaluate(() => (globalThis as { neoreNative?: SiteBridge }).neoreNative?.takePendingDraft());
-
-        expect(draft).toMatch(FAKE_TRANSCRIPT);
+        await expect.poll(() => takeDraft(site)).toMatch(FAKE_TRANSCRIPT);
         // The window closed on release, and nothing recorded stayed on disk.
         await expect.poll(() => app.windows().filter((window) => DICTATION_PAGE.test(window.url())).length).toBe(0);
     } finally {
@@ -370,25 +371,65 @@ test("Escape cancels: nothing is recognised and the window closes", async () => 
     }
 });
 
-test("tapping twice records without the keys: another window can take the focus, and Finish inserts the text", async () => {
+const SHORTCUT = process.platform === "win32" && process.arch === "arm64" ? "CommandOrControl+Shift+Y" : "CommandOrControl+Shift+D";
+
+/** Whether the app holds the dictation shortcut with the OS right now. */
+const shortcutHeld = (app: ElectronApplication): Promise<boolean> => app.evaluate(({ globalShortcut }, accelerator) => globalShortcut.isRegistered(accelerator), SHORTCUT);
+
+/** macOS lets a program press keys only with a permission a person grants, so there the test calls what the shortcut calls. */
+const HAS_REAL_KEYS = process.platform !== "darwin";
+const LETTER = process.platform === "win32" && process.arch === "arm64" ? "y" : "d";
+
+/** Windows: `keybd_event`, with the virtual key codes of Ctrl, Shift and the letter; 2 is "key up". */
+const WINDOWS_TAPS = `
+Add-Type -Namespace Test -Name Keys -MemberDefinition '[DllImport("user32.dll")] public static extern void keybd_event(byte key, byte scan, uint flags, System.UIntPtr extra);'
+$chord = 0x11, 0x10, ${LETTER.toUpperCase().codePointAt(0) ?? 0}
+foreach ($tap in 1, 2) {
+    foreach ($key in $chord) { [Test.Keys]::keybd_event($key, 0, 0, [System.UIntPtr]::Zero) }
+    Start-Sleep -Milliseconds 60
+    foreach ($key in $chord) { [Test.Keys]::keybd_event($key, 0, 2, [System.UIntPtr]::Zero) }
+    Start-Sleep -Milliseconds 200
+}`;
+const LINUX_TAP = ["keydown", "ctrl", "keydown", "shift", "keydown", LETTER, "sleep", "0.06", "keyup", LETTER, "keyup", "shift", "keyup", "ctrl", "sleep", "0.2"];
+
+/** Presses the shortcut twice, letting go of all of its keys each time. */
+const tapTwice = async (app: ElectronApplication): Promise<void> => {
+    if (process.platform === "linux") {
+        // eslint-disable-next-line sonarjs/no-os-command-from-path -- a test, on the machine's own tools
+        execFileSync("xdotool", [...LINUX_TAP, ...LINUX_TAP]);
+    } else if (process.platform === "win32") {
+        // eslint-disable-next-line sonarjs/no-os-command-from-path -- a test, on the machine's own tools
+        execFileSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", WINDOWS_TAPS]);
+    } else {
+        await call(app, "begin");
+        await call(app, "begin");
+    }
+};
+
+test(`two quick ${HAS_REAL_KEYS ? "taps on the keyboard" : "presses"} lock the recording: it goes on when the main window takes the focus, and Finish inserts the text`, async () => {
     const { app } = await launch();
 
     try {
         const site = await siteWindow(app);
 
         await useFakeRecogniser(app);
-        // In one step, so that a slow window cannot turn the first tap into a hold.
-        await app.evaluate(() => {
-            const { dictation } = (globalThis as unknown as { neoreShell: { dictation: Probe } }).neoreShell;
 
-            dictation.begin();
-            dictation.end();
-            dictation.begin();
-        });
+        if (HAS_REAL_KEYS && !(await shortcutHeld(app))) {
+            test.info().annotations.push({ description: "the system refused the shortcut (another process holds it), so nothing was tapped", type: "skipped" });
+
+            return;
+        }
+
+        const finish = async () => await (await findPage(app, (url) => DICTATION_PAGE.test(url))).getByRole("button", { name: "Finish" }).isVisible();
+
+        // As a person would, again when the first pair was not taken: the keys of a first tap can be up before the window sees them.
+        await expect(async () => {
+            await tapTwice(app);
+            await expect.poll(finish, { timeout: 5000 }).toBe(true);
+        }).toPass({ timeout: 30_000 });
 
         const page = await findPage(app, (url) => DICTATION_PAGE.test(url));
 
-        await expect(page.getByRole("button", { name: "Finish" })).toBeVisible();
         await expect(page.getByRole("status")).toContainText("Recording");
         await app.evaluate(({ BrowserWindow }) => {
             BrowserWindow.getAllWindows()
@@ -401,7 +442,7 @@ test("tapping twice records without the keys: another window can take the focus,
 
         await page.getByRole("button", { name: "Finish" }).click();
         await expect.poll(() => call<string | undefined>(app, "outcome")).toBe("inserted");
-        expect(await site.evaluate(() => (globalThis as { neoreNative?: SiteBridge }).neoreNative?.takePendingDraft())).toMatch(FAKE_TRANSCRIPT);
+        await expect.poll(() => takeDraft(site)).toMatch(FAKE_TRANSCRIPT);
         await expect.poll(() => app.windows().filter((window) => DICTATION_PAGE.test(window.url())).length).toBe(0);
     } finally {
         await app.close();
@@ -455,13 +496,10 @@ test("only the dictation window is given the microphone", async () => {
 
 const SETTINGS_PAGE = /\/dictation-settings-window\/settings\.html$/u;
 const DICTATION_KEY = /dictation|settings/iu;
-const SHORTCUT = process.platform === "win32" && process.arch === "arm64" ? "CommandOrControl+Shift+Y" : "CommandOrControl+Shift+D";
 
 /** Only this runner's OS has been seen refusing the shortcut for a process that is not ours. */
 const OS_MAY_REFUSE_SHORTCUT = process.platform === "win32" && process.arch === "arm64";
 
-/** Whether the app holds the dictation shortcut with the OS right now. */
-const shortcutHeld = (app: ElectronApplication): Promise<boolean> => app.evaluate(({ globalShortcut }, accelerator) => globalShortcut.isRegistered(accelerator), SHORTCUT);
 const shortcutState = (app: ElectronApplication): Promise<ReturnType<Probe["shortcut"]>> =>
     app.evaluate(() => (globalThis as unknown as { neoreShell: { dictation: Probe } }).neoreShell.dictation.shortcut());
 const MODEL_FILES = ["ggml-small.bin", "ggml-large-v3-turbo-q5_0.bin"];
@@ -620,9 +658,7 @@ if (REAL.cli !== undefined && REAL.model !== undefined && REAL.clip !== undefine
             await call(app, "end");
             await expect.poll(() => call<string | undefined>(app, "outcome"), { timeout: 60_000 }).toBe("inserted");
 
-            const draft = await site.evaluate(() => (globalThis as { neoreNative?: SiteBridge }).neoreNative?.takePendingDraft());
-
-            expect(draft?.toLowerCase()).toContain(REAL.expect);
+            await expect.poll(async () => (await takeDraft(site))?.toLowerCase()).toContain(REAL.expect);
         } finally {
             await app.close();
         }

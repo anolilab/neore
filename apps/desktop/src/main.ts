@@ -12,7 +12,7 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 
-import type { BrowserWindowConstructorOptions, IpcMainInvokeEvent, WebContents, WebPreferences } from "electron";
+import type { BrowserWindowConstructorOptions, IpcMainInvokeEvent, MenuItemConstructorOptions, WebContents, WebPreferences } from "electron";
 import {
     app,
     BrowserWindow,
@@ -65,6 +65,7 @@ import { CAPABILITIES_ARG, CHANNEL, SITE_ORIGIN_ARG } from "./channels.js";
 import { buildContextMenuTemplate } from "./context-menu.js";
 import { createCopyFileHandler, createFileCopier, markAsDownloaded, supportsFileCopy } from "./copy-file.js";
 import { registerDeviceIpc } from "./device/index.js";
+import type { DictationActivity } from "./dictation/controller.js";
 import type { Dictation, DictationProbe } from "./dictation/index.js";
 import { createDictation } from "./dictation/index.js";
 import type { DroppedFile } from "./dropped-files.js";
@@ -80,10 +81,10 @@ import { createShellNotifier } from "./notifier.js";
 import type { LocalFolders } from "./open-folder.js";
 import { createOpenFolderHandlers, nodeFolderIo } from "./open-folder.js";
 import { nodeEnvironment, nodeSpawner, openAddress, openFolderPath } from "./open-targets.js";
-import { createQuitGuard, quitOnSignals } from "./quit-guard.js";
+import { createQuitGuard, quitOnSignals, quitQuestionParent } from "./quit-guard.js";
 import { recoveryPageUrl, shouldRecoverFromLoadFailure, shouldRecoverFromRendererGone } from "./recovery.js";
 import type { PendingSignIn, SignInHandoff } from "./sign-in.js";
-import { beginSignIn, completeSignIn, isFlowState, parseSignInCallback } from "./sign-in.js";
+import { beginSignIn, completeSignIn, isFlowState, parseSignInCallback, signedInSession } from "./sign-in.js";
 import type { SimulatorPanel } from "./simulator/index.js";
 import { createSimulatorPanel } from "./simulator/index.js";
 import { backendOrigin, clampText, MAX_COMPOSE_CHARS, newChatUrl, parseDeepLink, previewDomain, SCHEME, siteOrigin } from "./site.js";
@@ -114,6 +115,8 @@ interface ShellState {
     deviceReady: boolean;
     /** Set in `start`: the tray's "Dictation settings…" opens its local window. */
     dictation?: Dictation;
+    /** What a locked recording is doing now, for the tray and the quit question. */
+    dictationActivity?: DictationActivity;
     /** What the shell knows of this computer's shared folders; set once the device core loaded (`open-folder.ts`). */
     folders?: LocalFolders;
     isQuitting: boolean;
@@ -1172,9 +1175,13 @@ const handOffNavigate = (target: string): void => {
 };
 
 /** A deep link's text goes into the composer for the user to read and send. The shell never sends it. */
-const handOffDraft = (text: string): void => {
+const handOffDraft = (text: string, focus = true): void => {
     state.pendingDraft = text;
-    focusMain();
+
+    if (focus) {
+        focusMain();
+    }
+
     state.mainWindow?.webContents.send(CHANNEL.draft);
 };
 
@@ -1408,6 +1415,24 @@ const openTerminalFromTray = async (): Promise<void> => {
     }
 };
 
+/** A locked recording's own controls: its window can be out of sight, on another virtual desktop or behind other windows on Wayland. */
+const dictationMenuItems = (): MenuItemConstructorOptions[] => {
+    if (state.dictationActivity === undefined) {
+        return [];
+    }
+
+    const isRecording = state.dictationActivity === "recording";
+
+    return [
+        { enabled: false, label: isRecording ? "Recording a dictation" : "Turning your speech into text" },
+        ...isRecording ? [{ click: () => state.dictation?.finish(), label: "Finish and insert" }] : [],
+        { click: () => state.dictation?.cancel(), label: "Cancel dictation" },
+        { type: "separator" },
+    ];
+};
+
+const trayIcon = (file: string) => nativeImage.createFromPath(path.join(__dirname, file)).resize({ height: 18 });
+
 const buildTrayMenu = (): Menu => {
     const login = loginItemMenuState({
         isPackaged: app.isPackaged,
@@ -1416,6 +1441,7 @@ const buildTrayMenu = (): Menu => {
     });
 
     return Menu.buildFromTemplate([
+        ...dictationMenuItems(),
         { click: () => focusMain(), label: "Open Neore" },
         { accelerator: QUICK_COMPOSER_SHORTCUT, click: () => toggleQuickComposer(), label: "Quick Composer" },
         { click: () => startBrowserSignIn(), label: "Sign in with browser" },
@@ -1440,10 +1466,16 @@ const toggleLoginItem = (): void => {
     state.tray?.setContextMenu(buildTrayMenu());
 };
 
+const showDictationActivity = (activity: DictationActivity | undefined): void => {
+    state.dictationActivity = activity;
+    state.tray?.setImage(trayIcon(activity === "recording" ? "icon-recording.png" : "icon.png"));
+    state.tray?.setToolTip(activity === "recording" ? "Neore is recording a dictation" : "Neore");
+    state.tray?.setContextMenu(buildTrayMenu());
+};
+
 const createTray = (): void => {
     try {
-        const icon = nativeImage.createFromPath(path.join(__dirname, "icon.png")).resize({ height: 18 });
-        const tray = new Tray(icon);
+        const tray = new Tray(trayIcon("icon.png"));
 
         tray.setToolTip("Neore");
         tray.setContextMenu(buildTrayMenu());
@@ -1910,10 +1942,13 @@ const start = (): void => {
     // Electron grants every permission unless told otherwise. Only the site gets any, and the dictation window its microphone:
     // one policy answers for both sessions (`dictation/permissions.ts`), so they cannot drift apart.
     const dictation = createDictation({
+        account: async () => await signedInSession(session.defaultSession.cookies, origin),
         canTakeDraft: () => state.mainWindow !== undefined && !state.mainWindow.isDestroyed() && isDraftTarget(origin, state.mainWindow.webContents.getURL()),
         handOffDraft,
         isSiteUrl: (url) => isTrustedUrl(origin, url),
         log,
+        notify: notifier.system,
+        onActivity: showDictationActivity,
         sitePermissions: ALLOWED_PERMISSIONS,
     });
     const ses = session.defaultSession;
@@ -2043,8 +2078,12 @@ const COMMAND_IN_TERMINAL = "A command is running in a terminal.";
 
 /** `undefined` when nothing could be lost, so the quit is not delayed at all. A shell at its prompt is only found out by asking the system. */
 const runningWork = (): Promise<string[]> | string[] | undefined => {
-    const work = [state.runningWork?.() ?? [], state.dictation?.runningWork() ?? []].flat();
+    const work = [...state.runningWork?.() ?? []];
     const terminal = state.terminals?.runningCommand();
+
+    if (state.dictationActivity !== undefined) {
+        work.push("A dictation is not finished yet.");
+    }
 
     if (terminal === undefined) {
         return work.length === 0 ? undefined : work;
@@ -2069,10 +2108,17 @@ const askToQuit = async (work: string[]): Promise<boolean> => {
     // Asked from the tray or the dock the app may be behind others. A sheet on a hidden window would not be seen.
     app.focus({ steal: true });
 
-    const parent = BrowserWindow.getFocusedWindow();
+    const focused = BrowserWindow.getFocusedWindow();
     // The dictation window can close while the question is open, and would take a sheet on it along.
-    const isPassing = parent !== null && (parent === state.composer || state.dictation?.isWindow(parent.webContents, parent.webContents.getURL()) === true);
-    const result = parent === null || isPassing ? await dialog.showMessageBox(options) : await dialog.showMessageBox(parent, options);
+    const isPassing = focused === state.composer || (focused !== null && state.dictation?.isWindow(focused.webContents, focused.webContents.getURL()) === true);
+    const parent = await quitQuestionParent({
+        endRecording: async () => await state.dictation?.endRecording(),
+        focused: focused === null || isPassing ? undefined : focused,
+        isRecording: state.dictationActivity !== undefined,
+        main: state.mainWindow?.isVisible() === true ? state.mainWindow : undefined,
+        platform: process.platform,
+    });
+    const result = parent === undefined ? await dialog.showMessageBox(options) : await dialog.showMessageBox(parent, options);
 
     return result.response === 1;
 };

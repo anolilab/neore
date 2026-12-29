@@ -13,17 +13,18 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 
 import type { BrowserWindow as BrowserWindowInstance, IpcMainEvent, Session } from "electron";
-import { app, BrowserWindow, clipboard, dialog, globalShortcut, ipcMain, net, Notification, powerMonitor, powerSaveBlocker, session, systemPreferences } from "electron";
+import { app, BrowserWindow, clipboard, dialog, globalShortcut, ipcMain, net, powerMonitor, powerSaveBlocker, session, systemPreferences } from "electron";
 
 import { SleepLock } from "../acp/keep-awake.js";
+import { guarded } from "../guarded.js";
 import { reportLoadFailure } from "../load-failure.js";
 import type { ModelSpec } from "./catalog.js";
 import { offeredModels, resolveModel, unsupportedReason } from "./catalog.js";
 import type { CaptureFailure, LockedView } from "./channels.js";
 import { CAPTURE_FAILURES, DICTATION_CHANNEL, DICTATION_EVENT } from "./channels.js";
-import type { CaptureWindow, DictationController } from "./controller.js";
+import type { CaptureWindow, DictationActivity, DictationController } from "./controller.js";
 import { createDictationController } from "./controller.js";
-import { DICTATION_SHORTCUT, DICTATION_SHORTCUT_LABEL, isCancel, isChordPressedAgain, isChordRelease } from "./hold.js";
+import { DICTATION_SHORTCUT, DICTATION_SHORTCUT_LABEL, isCancel, isChordPressedAgain, isChordRelease, shortestRepeatDelay } from "./hold.js";
 import { insertDictation } from "./insert.js";
 import { createModelStore } from "./model-store.js";
 import type { PermissionPolicy } from "./permissions.js";
@@ -41,8 +42,8 @@ const PRELOAD = path.join(WINDOW_DIR, "preload.cjs");
 const PARTITION = "dictation";
 /** How long to wait for the page to hand over its last chunk after a stop. */
 const STOP_TIMEOUT_MS = 1500;
-/** Room for the time and the buttons of a locked recording. */
-const LOCKED_SIZE = { height: 152, width: 300 };
+/** Chromium on Linux knows a locked screen (the desktop's screen saver service, else X11's) but Electron sends no event for it, so it is asked. */
+const SCREEN_LOCK_CHECK_MS = 5000;
 const MAX_CHUNK_BYTES = 65_536;
 /** After a cancel, how long a delete waits for the helper to let go of its model file. */
 const HELPER_EXIT_WAIT_MS = 3000;
@@ -64,17 +65,27 @@ export interface DictationProbe {
 }
 
 export interface DictationOptions {
+    /** Something that is another value once another account is signed in on the site; `undefined` when nobody is. */
+    account: () => Promise<string | undefined>;
     /** Can the main window put text in its composer right now? */
     canTakeDraft: () => boolean;
-    handOffDraft: (text: string) => void;
+    handOffDraft: (text: string, focus: boolean) => void;
     /** Is this a page of the site, on its trusted origin? */
     isSiteUrl: (url: string | undefined) => boolean;
     log: (message: string) => void;
+    /** Shows a system notice; clicking it brings Neore forward. */
+    notify: (title: string, body: string) => void;
+    /** A locked recording began, went on to its text, or ended: a sign for when its window is out of sight. */
+    onActivity: (activity: DictationActivity | undefined) => void;
     /** What a site page may be granted. */
     sitePermissions: ReadonlySet<string>;
 }
 
 export interface Dictation {
+    cancel: () => void;
+    /** Ends a recording and resolves once its microphone is off. Its text still comes. */
+    endRecording: () => Promise<void>;
+    finish: () => void;
     /** Is this the live capture window's own contents, asking from its own page? Feeds the permission policy. */
     isWindow: (webContents: unknown, url: string | undefined) => boolean;
     /** Opens the local settings window (the tray's item): the only way in, the site has none. */
@@ -84,8 +95,6 @@ export interface Dictation {
     probe: DictationProbe | undefined;
     /** Registers the channels, and the shortcut while the switch is on and the helper was built. */
     register: () => void;
-    /** What a quit would lose now, for the quit question. */
-    runningWork: () => string | undefined;
 }
 
 /** electron-builder's `${os}` for this platform: the folder name `scripts/build-dictation-helper.mjs` writes. */
@@ -116,10 +125,6 @@ const toBuffer = (payload: unknown): Buffer | undefined => {
     return Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
 };
 
-const notify = (title: string, body: string): void => {
-    new Notification({ body, title }).show();
-};
-
 export const createDictation = (options: DictationOptions): Dictation => {
     const pageUrl = pathToFileURL(PAGE).href;
     const assetFolder = `${pathToFileURL(WINDOW_DIR).href}/`;
@@ -144,6 +149,9 @@ export const createDictation = (options: DictationOptions): Dictation => {
         },
         options.log,
     );
+    let screenLockCheck: ReturnType<typeof setInterval> | undefined;
+    /** Who was signed in when the current dictation opened its window. */
+    let accountAtStart: Promise<string | undefined> = Promise.resolve(undefined);
     let recognizer: Recognizer | undefined;
     let testEngine: { args: string[]; command: string; modelPath: string } | undefined;
     let controller: DictationController | undefined;
@@ -206,6 +214,8 @@ export const createDictation = (options: DictationOptions): Dictation => {
         secureSession();
         probe.audioBytes = 0;
 
+        accountAtStart = options.account();
+
         const startedAt = Date.now();
         let locked = false;
         const win = new BrowserWindow({
@@ -215,12 +225,15 @@ export const createDictation = (options: DictationOptions): Dictation => {
             center: true,
             frame: false,
             fullscreenable: false,
-            height: 96,
+            // Room for a locked recording from the start: a window cannot be resized later on every Linux desktop.
+            height: 152,
             maximizable: false,
             minimizable: false,
             resizable: false,
             skipTaskbar: true,
             title: "Neore dictation",
+            // Only a panel is shown over another app's full-screen window, and on every Space.
+            ...process.platform === "darwin" && { type: "panel" },
             webPreferences: {
                 autoplayPolicy: "no-user-gesture-required",
                 backgroundThrottling: false,
@@ -315,9 +328,11 @@ export const createDictation = (options: DictationOptions): Dictation => {
             lock: () => {
                 locked = true;
                 awake.report(win, true);
-                win.setSize(LOCKED_SIZE.width, LOCKED_SIZE.height);
-                // Without the option macOS takes Neore out of the Dock for a moment.
-                win.setVisibleOnAllWorkspaces(true, { skipTransformProcessType: true, visibleOnFullScreen: true });
+
+                if (process.platform === "linux") {
+                    win.setVisibleOnAllWorkspaces(true);
+                }
+
                 showLocked();
             },
             stop: () =>
@@ -411,6 +426,20 @@ export const createDictation = (options: DictationOptions): Dictation => {
         }
     };
 
+    const showActivity = (activity: DictationActivity | undefined): void => {
+        clearInterval(screenLockCheck);
+
+        if (activity === "recording" && process.platform === "linux") {
+            screenLockCheck = setInterval(() => {
+                if (powerMonitor.getSystemIdleState(1) === "locked") {
+                    controller?.interrupt();
+                }
+            }, SCREEN_LOCK_CHECK_MS);
+        }
+
+        options.onActivity(activity);
+    };
+
     const settingsWindow = createSettingsWindow({
         api: createSettingsApi({
             cancelDictation,
@@ -434,16 +463,21 @@ export const createDictation = (options: DictationOptions): Dictation => {
             confirmDownload,
             enabled: () => settings.get().enabled,
             hasHelper,
-            insert: (text) =>
-                insertDictation(
+            insert: guarded(async (text: string, mayFocus: boolean) => {
+                const before = accountAtStart;
+
+                await insertDictation(
                     {
                         canTakeDraft: options.canTakeDraft,
                         handOffDraft: options.handOffDraft,
-                        notify,
+                        isSameAccount: async () => await before === await options.account(),
+                        notify: options.notify,
                         writeClipboard: (value) => clipboard.writeText(value),
                     },
                     text,
-                ),
+                    mayFocus,
+                );
+            }),
             log: options.log,
             microphoneAllowed,
             microphoneSettings: microphoneSettingsPath(process.platform),
@@ -465,11 +499,11 @@ export const createDictation = (options: DictationOptions): Dictation => {
                 isDownloading: (spec) => models.isDownloading(spec),
                 status: async (spec) => testEngine === undefined ? models.status(spec) : { bytes: 0, file: spec.file, state: "present", version: spec.version },
             },
-            notify,
+            notify: options.notify,
             now: () => Date.now(),
             openWindow,
-            // A macOS hot key fires once however long it is held.
-            shortcutRepeats: process.platform !== "darwin",
+            repeatDelayMs: shortestRepeatDelay(process.platform),
+            showActivity,
             startRecognizer: (modelPath) => {
                 // The folder is ours (settings, models and, while words are in use, one argument file): if the helper ever wrote a file, this is where it would land.
                 // The person's own words are read now, so a change applies to the next dictation. They go to the helper in a private file, never on its command line.
@@ -566,5 +600,14 @@ export const createDictation = (options: DictationOptions): Dictation => {
         });
     };
 
-    return { isWindow, openSettings: settingsWindow.open, policy, probe: app.isPackaged ? undefined : probe, register, runningWork: () => controller?.runningWork() };
+    return {
+        cancel: () => controller?.cancel(),
+        endRecording: async () => await controller?.endRecording(),
+        finish: () => controller?.finish(),
+        isWindow,
+        openSettings: settingsWindow.open,
+        policy,
+        probe: app.isPackaged ? undefined : probe,
+        register,
+    };
 };

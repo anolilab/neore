@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { QuitGuardOptions } from "./quit-guard.js";
-import { createQuitGuard, quitOnSignals, SHUTDOWN_WINDOW_MS } from "./quit-guard.js";
+import { createQuitGuard, quitOnSignals, quitQuestionParent, SHUTDOWN_WINDOW_MS } from "./quit-guard.js";
 
 const setup = (overrides: Partial<QuitGuardOptions> = {}) => {
     const options = {
@@ -147,5 +147,22 @@ describe("quit guard", () => {
         vi.advanceTimersByTime(SHUTDOWN_WINDOW_MS);
 
         expect(attempt()).toBe(true);
+    });
+});
+
+describe("quitQuestionParent", () => {
+    const place = { focused: undefined, isRecording: true, main: "main window", platform: "darwin" as const };
+
+    it.each([
+        ["the focused window takes it", { ...place, focused: "a thread" }, "a thread", 0],
+        ["the main window takes it when only the dictation window has the focus", place, "main window", 0],
+        ["the recording ends first when no window can take it", { ...place, main: undefined }, undefined, 1],
+        ["nothing is recorded", { ...place, isRecording: false }, undefined, 0],
+        ["the question stops nothing on other systems", { ...place, platform: "win32" as const }, undefined, 0],
+    ])("%s", async (_name, state, parent, ended) => {
+        const endRecording = vi.fn(async () => {});
+
+        expect(await quitQuestionParent({ ...state, endRecording })).toBe(parent);
+        expect(endRecording).toHaveBeenCalledTimes(ended);
     });
 });

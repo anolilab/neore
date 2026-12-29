@@ -122,3 +122,20 @@ export const isBlockedOauthUrl = (raw: string): boolean => {
 
     return parsed?.protocol === "https:" && parsed.hostname === "accounts.google.com";
 };
+
+/** The site's session cookie: the prefix is the backend's (`backend/lunora/auth.ts`), and a secure origin adds its own. */
+const SESSION_COOKIE = /^(?:__Secure-)?neore\.session_token$/u;
+
+/**
+ * Tells one sign-in on the site from another: a value that changes when somebody else signs in (and when the same person does again), `undefined`
+ * when nobody is signed in. A hash, since the cookie itself is the credential. The organization a person works in is not in it.
+ */
+export const signedInSession = async (
+    cookies: { get: (filter: { url: string }) => Promise<{ name: string; value: string }[]> },
+    origin: URL,
+): Promise<string | undefined> => {
+    const all = await cookies.get({ url: origin.href });
+    const found = all.find(({ name }) => SESSION_COOKIE.test(name));
+
+    return found === undefined ? undefined : createHash("sha256").update(found.value).digest("hex");
+};

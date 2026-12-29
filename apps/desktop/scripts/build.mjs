@@ -237,4 +237,6 @@ for (const file of ["settings.html", "settings.css"]) {
     copyFileSync(path.join(root, "src/dictation/settings-window", file), path.join(dist, "dictation-settings-window", file));
 }
 
-copyFileSync(path.join(root, "assets/icon.png"), path.join(dist, "icon.png"));
+for (const file of ["icon.png", "icon-recording.png"]) {
+    copyFileSync(path.join(root, "assets", file), path.join(dist, file));
+}

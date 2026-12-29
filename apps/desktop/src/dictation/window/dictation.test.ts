@@ -28,7 +28,7 @@ const fakeElement = (hidden: boolean): FakeElement => {
 /** The page with a microphone that works: its elements, its bridge, and what the main process and the system tell it. */
 const openPage = async () => {
     const elements = Object.fromEntries(
-        ["actions", "cancel", "finish", "hint", "level", "meter", "status", "time"].map((id) => [id, fakeElement(id === "actions" || id === "time")]),
+        ["actions", "cancel", "finish", "hint", "level", "meter", "status", "time", "tip"].map((id) => [id, fakeElement(id === "actions" || id === "time")]),
     );
     const told: { locked: (view: LockedView) => void; stop: () => void; transcribing: () => void } = { locked: () => {}, stop: () => {}, transcribing: () => {} };
     const api = {
@@ -129,6 +129,7 @@ describe("the dictation page", () => {
         expect(elements.time).toMatchObject({ hidden: false, textContent: "1:05 of 10:00" });
         expect(elements.hint?.textContent).toContain("Ctrl Shift D");
         expect(elements.actions?.hidden).toBe(false);
+        expect(elements.tip?.hidden).toBe(true);
 
         elements.finish?.click();
         elements.cancel?.click();

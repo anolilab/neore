@@ -11,6 +11,19 @@ export const DICTATION_SHORTCUT = `CommandOrControl+Shift+${DICTATION_LETTER}`;
 /** The same shortcut as the settings page words it for a person. */
 export const DICTATION_SHORTCUT_LABEL = process.platform === "darwin" ? `⌘ Shift ${DICTATION_LETTER}` : `Ctrl Shift ${DICTATION_LETTER}`;
 
+/**
+ * How soon after a press the system can fire a shortcut that is still held again, in milliseconds: a second press before that shows that the
+ * keys were up in between. A macOS hot key fires once however long it is held. The shortest repeat delay Windows has is "approximately 250 ms"
+ * and varies with the hardware (`SPI_GETKEYBOARDDELAY`), so a fifth is taken off. On Linux the delay can be set to anything.
+ */
+export const shortestRepeatDelay = (platform: NodeJS.Platform): number => {
+    if (platform === "darwin") {
+        return Infinity;
+    }
+
+    return platform === "win32" ? 200 : 0;
+};
+
 /** The keys of the chord, as `KeyboardEvent.key` values lower-cased. Letting go of any of them is the release. */
 const CHORD_KEYS = new Set(["control", DICTATION_LETTER.toLowerCase(), "meta", "shift"]);
 

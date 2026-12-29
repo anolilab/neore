@@ -14,6 +14,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { APPEARANCE_FILE, SHOW_FALLBACK_MS } from "./appearance.js";
 import { CAPABILITIES_ARG } from "./channels.js";
 import { DICTATION_SHORTCUT } from "./dictation/hold.js";
+import type { DictationOptions } from "./dictation/index.js";
 import { MENU_READY_GRACE_MS } from "./menu-delivery.js";
 import { WINDOW_STATE_FILE } from "./window-state.js";
 
@@ -85,11 +86,31 @@ interface Fake {
     themeListeners: string[];
     /** Each theme watch a page was given (`pageThemeChangeScript`), unsettled until a case settles it. */
     themeWatches: { reject: (error: Error) => void; resolve: (dark: boolean) => void; window: number }[];
+    /** The tray's icon file and menu, as they are now. */
+    tray: { icon?: string; menu?: { click?: () => void; label?: string }[] };
     trayFails: boolean;
     trays: number;
     userData: string;
     windows: FakeWindow[];
 }
+
+/** What `main.ts` gave the dictation, which stays the real one but for its two orders. */
+const dictation = vi.hoisted(() => {
+    return { cancel: vi.fn(), finish: vi.fn(), options: undefined as DictationOptions | undefined };
+});
+
+vi.mock("./dictation/index.js", async (importOriginal) => {
+    const original = await importOriginal<typeof import("./dictation/index.js")>();
+
+    return {
+        ...original,
+        createDictation: (options: DictationOptions) => {
+            dictation.options = options;
+
+            return { ...original.createDictation(options), cancel: dictation.cancel, finish: dictation.finish };
+        },
+    };
+});
 
 /** No unit test asks the machine's systemd for scopes. */
 vi.mock("./acp/agent-scope", () => {
@@ -117,6 +138,7 @@ vi.mock("electron", () => {
         systemDark: true,
         themeListeners: [],
         themeWatches: [],
+        tray: {},
         trayFails: false,
         trays: 0,
         // This worker's own: the app writes into it, and the teardown removes it.
@@ -244,7 +266,16 @@ vi.mock("electron", () => {
 
         fakeElectron.trays += 1;
 
-        return { on: () => {}, setContextMenu: () => {}, setToolTip: () => {} };
+        return {
+            on: () => {},
+            setContextMenu: (menu: { template: Fake["tray"]["menu"] }) => {
+                fakeElectron.tray.menu = menu.template;
+            },
+            setImage: (image: { file: string }) => {
+                fakeElectron.tray.icon = path.basename(image.file);
+            },
+            setToolTip: () => {},
+        };
     };
 
     const FakeNotification = function FakeNotification(options: { body?: string; title: string }) {
@@ -312,10 +343,10 @@ vi.mock("electron", () => {
             },
         },
         nativeImage: {
-            createFromPath: () => {
+            createFromPath: (file: string) => {
                 return {
                     resize: () => {
-                        return {};
+                        return { file };
                     },
                 };
             },
@@ -780,6 +811,34 @@ describe("the microphone", () => {
     it("starts no dictation window or shortcut while the switch in settings is off, which is the default", () => {
         expect(fake().shortcuts.has(DICTATION_SHORTCUT)).toBe(false);
         expect(fake().windows.every((win) => win.loaded.every((url) => !url.includes("dictation")))).toBe(true);
+    });
+
+    it("shows a locked recording in the tray, with its controls, until it is over", () => {
+        const labels = () => fake().tray.menu?.map(({ label }) => label);
+        const click = (name: string) => fake().tray.menu?.find(({ label }) => label === name)?.click?.();
+
+        dictation.options?.onActivity("recording");
+        expect(fake().tray.icon).toBe("icon-recording.png");
+        click("Finish and insert");
+        click("Cancel dictation");
+        expect([dictation.finish.mock.calls.length, dictation.cancel.mock.calls.length]).toStrictEqual([1, 1]);
+
+        dictation.options?.onActivity("transcribing");
+        expect(fake().tray.icon).toBe("icon.png");
+        expect(labels()).toContain("Cancel dictation");
+        expect(labels()).not.toContain("Finish and insert");
+
+        dictation.options?.onActivity(undefined);
+        expect(labels()?.[0]).toBe("Open Neore");
+    });
+
+    it("puts a dictation in the main window without bringing it forward when told not to", () => {
+        mainWindow().calls.length = 0;
+        dictation.options?.handOffDraft("words", false);
+
+        expect(mainWindow().sent.at(-1)).toBe("neore:draft");
+        expect(mainWindow().calls).toStrictEqual([]);
+        expect(fake().ipc.get("neore:take-pending-draft")?.(siteSender())).toBe("words");
     });
 
     describe("the dictation settings channels", () => {

@@ -173,6 +173,7 @@ api.onLocked(({ shortcut, startedAt }) => {
     locked.ticking = setInterval(showLocked, 500, startedAt);
     showLocked(startedAt);
     setText("hint", `Press ${shortcut} to finish and insert`);
+    setHidden("tip", true);
     setHidden("time", false);
     setHidden("actions", false);
 });

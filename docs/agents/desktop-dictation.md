@@ -25,19 +25,36 @@ The rules are summarized in `apps/desktop/AGENTS.md`; this is the detail and the
     said from the first tap on is lost. With no second tap it ends as before, and what was heard while waiting is cut off, so a lone tap is still too
     short and silent.
   - **What counts as the second tap.** A press while the keys are known to have been up since the last one. The dictation window sees the key-up only
-    once it has the focus, so a very quick first tap can come up unseen. macOS fires a hot key once however long it is held, so there the second press
-    is the proof. Windows and X11 fire it again while it is held (`shortcutRepeats`), and a repeat cannot be told from a press: there the proof is a
-    key-up the window saw, or a Ctrl or Shift that goes down anew in it (`keysWereUp`). Without proof the press is ignored and the recording stays a
-    held one; the next tap then has a release the window saw. Timing is no proof, since the repeat delay is a setting. Lost focus is no proof either.
+    once it has the focus, so a very quick first tap can come up unseen. A second press sooner than a held shortcut can fire again is proof by itself
+    (`hold.ts#shortestRepeatDelay`): always on macOS, where a hot key fires once; within 200 ms on Windows, whose shortest repeat delay is about
+    250 ms; never on Linux, where the delay can be set to anything. Else the proof is a key-up the window saw, or a key of the chord that goes down
+    anew in it (`keysWereUp`). Lost focus is no proof. Without proof the press is ignored and the recording stays a held one.
+  - **All the keys have to come up between the taps** (the settings page and the window say so). With Ctrl and Shift kept down, X11 gives the letter's
+    key-up to the grab of the shortcut and not to the window, so nothing shows that it was released; Windows can lose it too.
   - **Repeats of the locking or the ending press** do nothing for `REPEAT_GUARD_MS` after the last one, also when idle: else holding the last press
     would start a new dictation.
   - **Ends that keep what was said**: the 10 minutes (a notice comes one minute before), sleep, a locked screen or another account (`powerMonitor`), the
     switch turned off in settings, and a microphone that goes away (the track ends, the page dies, or no audio comes for `NO_AUDIO_MS`). Deleting a
-    model and quitting cancel; the quit question names a locked recording first (`runningWork`). Linux reports no screen lock, so there a recording
-    goes on behind the lock screen until its limit.
-  - **The microphone is never on out of sight.** The window stays on top and on every workspace, shows itself again when it is hidden, and keeps
-    the display awake (a display that sleeps locks the screen). While the text is made it stays, to say so and to offer Cancel, but only when the page
-    confirmed that its microphone is off; a page that did not answer is destroyed.
+    model and quitting cancel. Electron has no lock event on Linux, but `getSystemIdleState` answers `locked` there (Chromium asks the desktop's screen
+    saver service over D-Bus, else X11's), so it is asked every 5 s while a recording is locked. A locker that tells neither (i3lock, swaylock) is not
+    seen: the recording then goes on to its limit.
+  - **A speech engine that crashes** does not end a locked recording: the audio is kept, and one new helper gets it at the end (`recognise`). It is the
+    same single retry when the helper crashes while it makes the text. The second crash is reported and the words are lost, as when the engine takes too
+    long.
+  - **In sight.** On macOS the window is a panel, the only kind that is shown over another app's full screen (a normal window needs Neore out of the Dock
+    for that). It shows itself again when it is hidden, which brings the app back too. On Windows it is not on the other virtual desktops, and on
+    Wayland it cannot stay on top: the tray icon gets a red dot, and its menu Finish and Cancel, while a recording is locked (`onActivity`). A Linux
+    desktop without a tray has only the window. The window has its full size from the start, since it cannot be resized later everywhere. The display is
+    kept awake (a display that sleeps locks the screen).
+  - **While the text is made** the window stays, to say so and to offer Cancel, but only when the page confirmed that its microphone is off; a page that
+    did not answer is destroyed.
+  - **Quit** (`quit-guard.ts#quitQuestionParent`): on macOS a question without a window runs a modal loop that stops the timers and messages of the main
+    process, the 10-minute end and the buttons included, while the microphone stays on. The question goes on the main window, or the recording is
+    ended first. Any other question without a parent does the same: give it one.
+  - **Where the text goes** (`insert.ts`): Neore comes to the front only within `FOCUS_WITHIN_MS` of the person's own press, release or click. Else the
+    person may be typing in another app, where the next Enter would send the draft: the text is inserted, Neore stays behind and a notice says so.
+    When another session is signed in than at the start (`sign-in.ts#signedInSession`, a hash of the session cookie) the text goes to the clipboard.
+    The main process does not know the organization, so a switch of that alone is not seen.
   - **Limits that follow the length**: the audio cap, and the time to wait for the text (`recognizer.ts#timeoutFor`: 2 minutes, and 4 times the audio past
     the first minute). That time is counted in steps, so sleep does not use it up. `isNearSilent` judges stretches of 10 s, because the pauses of
     a long clip would hide a few spoken words.
