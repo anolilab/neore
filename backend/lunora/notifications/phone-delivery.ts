@@ -153,6 +153,8 @@ export type PhoneActionable =
     | {
           /** A tool approval still pending on its chat. The lock screen shows the tool's name and the teammate's name, and nothing else of the request: never its arguments. */
           approvalId: string;
+          /** The call's arguments hide text: the server refuses an Approve from the alert (`respondToToolApproval`), so it offers Deny alone. */
+          hidesText?: boolean;
           kind: "approval";
           teammate: string;
           tool: string | null;
@@ -210,7 +212,10 @@ export const phoneMessage = (
     if (actionable?.kind === "approval") {
         return {
             body: actionable.teammate,
-            categoryId: actionable.tool !== null && APPROVED_IN_THE_CHAT.has(actionable.tool) ? TOOL_DENY_ONLY_CATEGORY : TOOL_APPROVAL_CATEGORY,
+            categoryId:
+                actionable.hidesText === true || (actionable.tool !== null && APPROVED_IN_THE_CHAT.has(actionable.tool))
+                    ? TOOL_DENY_ONLY_CATEGORY
+                    : TOOL_APPROVAL_CATEGORY,
             data: { ...data, approvalId: actionable.approvalId },
             priority: message.urgency,
             sound: "default",
@@ -447,7 +452,7 @@ export const sendPhonePush = internalAction
             // A locked chat still tells the owner a run waits for them, with the generic alert that names nothing.
             if (!("locked" in found)) {
                 // The approval the names belong to: the one asked, or a sibling still pending once that one is answered.
-                actionable = { approvalId: found.approvalId, kind: "approval", teammate: found.teammate, tool: found.tool };
+                actionable = { approvalId: found.approvalId, hidesText: found.hidesText, kind: "approval", teammate: found.teammate, tool: found.tool };
             }
         }
 

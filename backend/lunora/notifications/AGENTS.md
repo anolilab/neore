@@ -57,7 +57,7 @@
     - **Exception: a tool approval** that carries its `approvalId` (`notification.approvalId`) is pushed with the tool's
       name as the title and the teammate's name (the thread's bot, `thread.botId` → `bots.name`, or the app's name without one)
       as the body, plus the `tool_approval` action set
-      (approve, deny) and the approval id in `data`. Never its arguments. Sent only while the approval is still pending
+      (approve, deny) and the approval id in `data`. Never its arguments; a call whose arguments hide text (`inputHidesText`, whose phone Approve the server refuses) gets `tool_approval_deny_only`. Sent only while the approval is still pending
       on its chat (`approvalPushNames`): not for an answered one, a foreign chat, a question or a secret request. A locked
       chat gets the generic alert instead, so the owner still learns a run waits. Its answer goes through
       `respondToToolApproval`, as the in-app card's does.

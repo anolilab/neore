@@ -31,7 +31,7 @@ import type { ToolSet } from "ai";
 import type { MaxThreadMode } from "../../auth/lib/organization-policy";
 import { ASK_USER_TOOL_NAME } from "../tools/ask-user-constants";
 import type { LowRiskCheck } from "./low-risk-approval";
-import { inputHidesText } from "./input-hides-text";
+import { inputConcealsText } from "./input-hides-text";
 import { lowRiskIneligibleReason } from "./low-risk-approval";
 import { mcpPermissionOwner, storedToolMode } from "./mcp-tool-key";
 import { isSendOrPayKey, isSendOrPayTool } from "./send-pay-tools";
@@ -533,7 +533,7 @@ const withLapse = (own: OwnApproval, expiresAt: number, afterLapse: AfterLapse):
 
 /** What a call whose arguments hide text answers, in a run where nobody can approve it. Model-facing, and saved as the call's result. */
 export const HIDDEN_TEXT_REFUSAL =
-    "Not run: the arguments of this call hold hidden or direction-changing characters, so a person must approve it, and nobody can approve a call in this run.";
+    "Not run: the arguments of this call hold characters that hide or reorder text (or nest too deep to be read), so a person must approve it, and nobody can approve a call in this run.";
 
 /**
  * One run's last step, shared by its tools and the step hook of a run that pauses for its owner (`withoutAskToolsOnLastStep`):
@@ -547,7 +547,7 @@ type Callable = (this: unknown, ...args: unknown[]) => unknown;
 
 /**
  * A tool that would run unasked (an `auto` mode, a `full` thread, a timed allow, an inherited consent), held to the
- * hidden-character rule (`input-hides-text.ts`): a call whose arguments hide text asks the person, and where nobody can answer
+ * narrow hidden-character rule (`inputConcealsText`): a call whose arguments hide text asks the person, and where nobody can answer
  * (`refuses`), it asks nothing and is refused when it runs, with a reason the model and the run's rows keep. Every other call is
  * answered by `answer`, as before. A call approved by a person runs `execute` with no `needsApproval` (`approveToolCallFor`),
  * so `refuses` is false wherever an approval can be given.
@@ -557,7 +557,7 @@ const heldToHiddenText = (name: string, tool: ToolSet[string], answer: OwnApprov
     const { execute } = tool as { execute?: Callable };
 
     function needsApprovalUnlessHidden(this: unknown, input: unknown, options: NeedsApprovalOptions): boolean | Promise<boolean> {
-        if (!inputHidesText(input, name)) {
+        if (!inputConcealsText(input, name)) {
             return typeof answer === "function" ? ((answer as Callable).call(this, input, options) as boolean | Promise<boolean>) : answer === true;
         }
 
@@ -580,7 +580,7 @@ const heldToHiddenText = (name: string, tool: ToolSet[string], answer: OwnApprov
     }
 
     function runUnlessHidden(this: unknown, ...args: unknown[]): unknown {
-        if (refuses() && inputHidesText(args[0], name)) {
+        if (refuses() && inputConcealsText(args[0], name)) {
             throw new Error(HIDDEN_TEXT_REFUSAL);
         }
 

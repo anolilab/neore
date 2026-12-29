@@ -4,11 +4,13 @@ import { describe, expect, it } from "vitest";
 
 import {
     buildUnseenPatterns,
+    concealsText,
     IDEOGRAPH_RANGES,
     inputTexts,
     isFileWrite,
     JOINER_SCRIPT_RANGES,
     markUnseen,
+    MAX_INPUT_DEPTH,
     MAX_UNSEEN_PIECES,
     RTL_SCRIPT_RANGES,
     SPACE_SCRIPT_RANGES,
@@ -334,5 +336,83 @@ describe("the strings of a call's arguments", () => {
 
     it("does not mark the Arabic marks above a number, which draw something", () => {
         expect(markUnseen("\u{627}\u{890} 1\u{891}", { kind: "prose" }).hasMarks).toBe(false);
+    });
+});
+
+/** `levels` arrays, one inside the next, around one string. */
+const nestedArrays = (levels: number): unknown => {
+    let value: unknown = "x";
+
+    for (let level = 0; level < levels; level += 1) {
+        value = [value];
+    }
+
+    return value;
+};
+
+describe("arguments nested too deep to read", () => {
+    it("are read whole up to the limit, and past it end in one mark instead of running out of stack", () => {
+        expect(inputTexts({ a: nestedArrays(MAX_INPUT_DEPTH - 1) })).toStrictEqual([
+            { kind: "prose", text: "a" },
+            { kind: "prose", text: "x" },
+        ]);
+
+        const deep = inputTexts({ a: nestedArrays(100_000) });
+
+        expect(deep).toContainEqual({ kind: "prose", text: "", tooDeep: true });
+        expect(deep.filter((entry) => entry.tooDeep)).toHaveLength(1);
+    });
+});
+
+describe("the narrower line of characters that hide or reorder text", () => {
+    // Each row: a class that hides or reorders text and one on the other side of the line, then an example of each. Both stay alarms the card shows and warns for.
+    const rows: [string, string, string, string][] = [
+        ["a right-to-left override", "a soft hyphen", "invoice\u{202E}fdp.exe", "Be\u{AD}richt"],
+        ["a direction isolate", "a line separator", "a\u{2066}b\u{2069}c", "one\u{2028}two"],
+        ["tag characters", "a paragraph separator", "hello\u{E0069}\u{E0067}", "one\u{2029}two"],
+        ["a zero-width space inside a word", "a zero-width space at a word's edge", "pass\u{200B}word", "notes\u{200B}.txt"],
+        ["a joiner between Latin letters", "a lone carriage return", "ad\u{200D}min", "one\rtwo"],
+        ["a byte order mark inside a word", "a byte order mark at the very start", "he\u{FEFF}llo", "\u{FEFF}hello"],
+        ["a zero-width space between digits", "a form feed", "100\u{200B}0", "one\ftwo"],
+        ["a misplaced variation selector", "an escape character", "a\u{FE0F}b", "one\u{1B}[0mtwo"],
+        ["an ideographic selector after a Latin letter", "an Arabic letter mark beside Arabic", "a\u{E0100}", "مرحبا\u{61C} ok"],
+        ["an Arabic letter mark between digits", "a right-to-left mark beside Hebrew", "12\u{61C}34", "שלום\u{200F} ok"],
+        ["a left-to-right mark among Latin letters", "a Hangul filler before a space", "ab\u{200E}cd", "a\u{3164} b"],
+        ["an invisible operator inside a number", "a word joiner after a word", "10\u{2062}00", "end\u{2060} next"],
+        ["a run of blanks inside a word", "a combining grapheme joiner at a word's edge", "pa\u{200B}\u{2060}ss", "word\u{34F}."],
+    ];
+
+    it.each(rows)("counts %s, and not %s", (_hidesLabel, _shownLabel, hides, shown) => {
+        expect(concealsText(hides, { kind: "prose" })).toBe(true);
+        expect(concealsText(shown, { kind: "prose" })).toBe(false);
+        expect(markUnseen(hides, { kind: "prose" }).hasAlarm).toBe(true);
+    });
+
+    it("still has the card warn for the characters it no longer counts", () => {
+        for (const text of [
+            "Be\u{AD}richt",
+            "one\u{2028}two",
+            "one\rtwo",
+            "one\ftwo",
+            "one\u{1B}[0mtwo",
+            "\u{FEFF}hello",
+            "notes\u{200B}.txt",
+            "مرحبا\u{61C} ok",
+        ]) {
+            expect(markUnseen(text, { kind: "prose" }).hasAlarm).toBe(true);
+        }
+    });
+
+    it("leaves what is ordinary unmarked or quiet: emoji, flags, joiners of their scripts, ideograph selectors", () => {
+        for (const text of [
+            "\u{2764}\u{FE0F}",
+            "\u{1F468}\u{200D}\u{1F469}\u{200D}\u{1F467}",
+            "\u{1F3F4}\u{E0067}\u{E0062}\u{E0065}\u{E006E}\u{E0067}\u{E007F}",
+            "می\u{200C}خواهم",
+            "葛\u{E0100}",
+            "plain text",
+        ]) {
+            expect(concealsText(text, { kind: "prose" })).toBe(false);
+        }
     });
 });
