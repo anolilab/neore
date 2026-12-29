@@ -213,8 +213,9 @@ export const archiveClosedLinkChat = internalMutation
     });
 
 /**
- * The owed merge's attempt for a chat whose reply has just ended, or was read a while ago (`merged-archive-triggers.ts`). The same guards as any attempt are read
- * here: a reply that started since, or a request the ended one left waiting on the owner, keeps the chat and the merge stays owed.
+ * The owed merge's attempt for a chat whose reply has just ended or was read (`merged-archive-triggers.ts`). The same guards as any
+ * attempt are read here: a reply that started since, or a request the ended one left waiting on the owner, keeps the chat and the
+ * merge stays owed.
  */
 export const archiveOwedMergesAfterReply = internalMutation
     .input({ threadId: v.id("threads") })
@@ -370,7 +371,8 @@ const runMergedArchive = async (ctx: MutationCtx, args: MergedArchiveArgs): Prom
     if (outcome === "archived") {
         ctx.log.event("chat.auto_archive", { archived: 1, reason: "merged_pull_request" });
     } else {
-        // A kept chat is visible too: busy (a run, a request waiting on the owner, an unread reply, an open link) or declined (a guard or the setting).
+        // A kept chat is visible too: busy (a run, a request waiting on the owner, an unread reply, an open link) or declined (a guard
+        // or the setting).
         ctx.log.event("chat.merged_archive_kept", { outcome });
     }
 
