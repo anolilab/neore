@@ -27,6 +27,8 @@ from the root (the vis target `test:storybook`); CI runs it, and the preview dep
 - A `play` that edits must wait for the data the edit builds on: `await lunoraAnswered(api.x.y.fn)`. axe runs after
   the mock backend has gone quiet (`lunoraIdle`), so it sees the page with its data.
   Lunora answers do not cover better-auth's session read: wait for the control to be enabled (a save needs the account).
+- A read that a click opens queues behind the page's others (three at a time, a poll each) and can take over 5 s to go out: `await lunoraAnswered(...)`
+  it too, before a `find…`.
 - Click a button that starts disabled through `await pressable(canvas, name)` (`play.ts`): `lunoraAnswered` marks the
   answer before the page has rendered it, and a disabled button has `pointer-events: none`, so the click throws.
 - After `lunoraAnswered`, find what the page shows by role and name, never the first match of a broad query. A fade
