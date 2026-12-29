@@ -117,6 +117,25 @@ export const LongPlanCut: Story = {
     },
 };
 
+/** A long code block in a plan is whole, in the plan's own box: no "Show all" button, which has nothing left to show. */
+export const PlanWithALongCodeBlock: Story = {
+    args: {
+        request: {
+            folder: "neore",
+            options: OPTIONS,
+            plan: `Run this:\n\n\`\`\`text\n${Array.from({ length: 40 }, (_, index) => `step-${String(index + 1)}`).join("\n")}\n\`\`\``,
+            requestId: "r10",
+            tool: "Ready to code?",
+        },
+    },
+    play: async ({ canvas }) => {
+        await expect(await canvas.findByText("step-40")).toBeInTheDocument();
+        await expect(canvas.queryByRole("button", { name: /Show all/u })).toBeNull();
+        // The block is drawn after the plan was first measured: the box is measured again as it grows.
+        await expect(await canvas.findByText(NOT_ALL_SHOWN)).toBeVisible();
+    },
+};
+
 /** A command that reads as one thing and runs as another: a right-to-left override and a zero-width space are written out in place. */
 export const HiddenCharacters: Story = {
     args: {

@@ -86,6 +86,14 @@ pre.whole {
     color: var(--warn-fg);
     font-size: 12.5px;
     margin: 4px 0 8px;
+    word-break: normal;
+}
+
+/* What a hook sends, with the line under it: one item of the row its name and button are in. The name and the pattern are the repository's words, so a
+   long one must not leave the text no room. */
+.hook-sends {
+    flex: 1;
+    min-width: 60%;
 }
 
 .warning {
@@ -426,6 +434,11 @@ select {
     display: grid;
     gap: 4px;
     margin: 8px 0;
+}
+
+/* Shown only for a prompt that asks for a secret; `display` above would show it for every one. */
+#prompt-secret-box[hidden] {
+    display: none;
 }
 
 /* A command or a file an agent wrote: its own direction, so a right-to-left letter cannot reorder the words around it. */

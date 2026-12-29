@@ -26,6 +26,7 @@ import { initPreviewDirect } from "./preview-direct";
 import { noteForRoot } from "./root-note";
 import type { ScrollBox } from "./scroll-box";
 import { describeWith, scrollBox } from "./scroll-box";
+import { confirmOnEnter, isSecretPrompt } from "./secret-field";
 import { serverAgentsSection } from "./server-agents";
 import { defaultServerTier, networkUnrestricted, serverNeedsAttention, serverSandboxText, tierAvailable } from "./server-network";
 import { routeText, serverRoutes } from "./server-routes";
@@ -343,9 +344,6 @@ const renderPrompt = (prompt: Prompt | null): void => {
     $(isSecretPrompt(body.kind) ? "prompt-secret" : "deny").focus({ preventScroll: body.kind === "sudo" });
 };
 
-/** Whether the answer is typed text. */
-const isSecretPrompt = (kind: Prompt["body"]["kind"]): boolean => kind === "passphrase" || kind === "sudo";
-
 const refreshPrompt = async (): Promise<void> => {
     renderPrompt(await globalThis.neoreDevice.promptCurrent());
 };
@@ -430,14 +428,7 @@ const useTouchId = async (): Promise<void> => {
 $("deny").addEventListener("click", () => answer("deny"));
 $("prompt-touch-id").addEventListener("click", () => useTouchId());
 $("once").addEventListener("click", () => confirmPrompt());
-$("prompt-secret").addEventListener("keydown", (event) => {
-    if ((event as KeyboardEvent).key !== "Enter" || $("once").hasAttribute("disabled")) {
-        return;
-    }
-
-    event.preventDefault();
-    confirmPrompt();
-});
+confirmOnEnter($("prompt-secret"), { confirm: confirmPrompt, current: () => state.current, isHeld: () => $("once").hasAttribute("disabled") });
 $("always").addEventListener("click", () => answer("always"));
 
 // ─── Settings ───────────────────────────────────────────────────────────────

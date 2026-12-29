@@ -3,6 +3,7 @@
 import { useLingui } from "@lingui/react/macro";
 import { allowSays } from "@neore/ai/utils/permission-options";
 import { markUnseen, REQUEST_KINDS, requestHidesText } from "@neore/ai/utils/unseen-text";
+import { CapCodeBlocksContext } from "@neore/ui/hooks/use-streamdown-appearance";
 import { ShieldWarningIcon } from "@phosphor-icons/react";
 import type { FC } from "react";
 import { useId, useMemo } from "react";
@@ -99,7 +100,9 @@ const PermissionRequestCard: FC<{ busy: boolean; onAnswer: (answer: PermissionAn
                                     <UnseenText kind={REQUEST_KINDS.plan} text={request.plan} />
                                 </pre>
                             ) : (
-                                <HostMarkdown text={request.plan} />
+                                <CapCodeBlocksContext value={false}>
+                                    <HostMarkdown text={request.plan} />
+                                </CapCodeBlocksContext>
                             )}
                         </RequestBox>
                     </div>

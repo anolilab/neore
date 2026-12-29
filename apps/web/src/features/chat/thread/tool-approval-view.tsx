@@ -102,6 +102,7 @@ export const ToolApprovalView: FC<ToolApprovalViewProps> = ({
     const hasHidden = hasHiddenText || doesInputHide || wordsHideText([heading, server, toolAsNamed]);
     const warningId = `${headingId}-hidden`;
     const { noteIds, report } = useCutBoxes();
+    const allowDescription = describedBy(hasHidden && warningId, ...noteIds);
     const mayRemember = !hasHidden;
     const tool = spelled(toolAsNamed, "prose");
     const { pieces } = useMemo(
@@ -146,7 +147,7 @@ export const ToolApprovalView: FC<ToolApprovalViewProps> = ({
                 <div className="mt-3 flex flex-wrap gap-2">
                     <RequestButton
                         answer="primary"
-                        aria-describedby={describedBy(hasHidden && warningId, ...noteIds)}
+                        aria-describedby={allowDescription}
                         aria-label={t`Approve ${tool} once`}
                         className={touchSize}
                         disabled={disabled || approveBlocked}
@@ -170,6 +171,7 @@ export const ToolApprovalView: FC<ToolApprovalViewProps> = ({
                     </RequestButton>
                     {canAlwaysAllow && !onceOnly && mayRemember && (
                         <Button
+                            aria-describedby={allowDescription}
                             aria-label={t`Always allow ${tool}`}
                             className={touchSize}
                             disabled={disabled}
@@ -183,13 +185,27 @@ export const ToolApprovalView: FC<ToolApprovalViewProps> = ({
                     )}
                     {canAllowForAPeriod && !onceOnly && mayRemember && (
                         <>
-                            <Button className={touchSize} disabled={disabled} onClick={() => onRespond("hour")} size={buttonSize} variant="ghost">
+                            <Button
+                                aria-describedby={allowDescription}
+                                className={touchSize}
+                                disabled={disabled}
+                                onClick={() => onRespond("hour")}
+                                size={buttonSize}
+                                variant="ghost"
+                            >
                                 <ClockIcon aria-hidden="true" />
                                 {t`Allow for 1 hour`}
                                 {/* The name starts with the visible text and ends with the tool, which the card names above. */}
                                 <span className="sr-only">, {tool}</span>
                             </Button>
-                            <Button className={touchSize} disabled={disabled} onClick={() => onRespond("today")} size={buttonSize} variant="ghost">
+                            <Button
+                                aria-describedby={allowDescription}
+                                className={touchSize}
+                                disabled={disabled}
+                                onClick={() => onRespond("today")}
+                                size={buttonSize}
+                                variant="ghost"
+                            >
                                 <ClockIcon aria-hidden="true" />
                                 {t`Allow for today`}
                                 {/* The name starts with the visible text and ends with the tool, which the card names above. */}

@@ -1379,6 +1379,7 @@ const hookLine = (view: HooksView, sessionId: string, hook: HooksView["hooks"][n
     const li = document.createElement("li");
     const title = document.createElement("strong");
     const when = document.createElement("span");
+    const sends = document.createElement("div");
     const prompt = document.createElement("pre");
 
     title.textContent = hook.name;
@@ -1404,7 +1405,9 @@ const hookLine = (view: HooksView, sessionId: string, hook: HooksView["hooks"][n
         allows.push(run);
     }
 
-    li.append(title, when, prompt, scrollBox(prompt, `What ${hook.name} sends`, allows).note, ...(run === undefined ? [] : [run]));
+    sends.className = "hook-sends";
+    sends.append(prompt, scrollBox(prompt, `What ${hook.name} sends`, allows).note);
+    li.append(title, when, sends, ...(run === undefined ? [] : [run]));
 
     return li;
 };
