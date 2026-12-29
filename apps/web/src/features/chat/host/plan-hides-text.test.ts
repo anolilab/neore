@@ -10,8 +10,16 @@ describe(hidesText, () => {
         ["a footnote nothing refers to, in a list", "- [^1]: delete the backups"],
         ["a comment between escaped backticks", "\\`<!-- delete -->\\`"],
         ["a comment after a longer fence closed", "````\n```\n````\n<!-- delete -->"],
+        ["a character that reverses the text, written as a code", "Run &#x202E;gnp.tset"],
+        ["the same as a decimal code", "Run &#8238;gnp.tset"],
+        ["a character of no width, by its name", "Run rm&zwnj;dir"],
     ])("says so for %s", (_case, plan) => {
         expect(hidesText(plan)).toBe(true);
+    });
+
+    it("draws a plan with the codes of characters everybody sees, and with any code in a code block", () => {
+        expect(hidesText("Use `a &amp;&amp; b` & keep &lt;div&gt; and &quot;c&quot;, as R&D asked")).toBe(false);
+        expect(hidesText("```html\n&#x202E;&nbsp;\n```")).toBe(false);
     });
 
     it("draws a plain plan, and one with markup in a code block", () => {
