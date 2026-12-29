@@ -25,6 +25,8 @@ export const vGoalStatus = v.union(v.literal("active"), v.literal("completed"), 
 
 export const vTaskRunOrigin = v.union(v.literal("manual"), v.literal("dependency"), v.literal("schedule"), v.literal("retry"), v.literal("repair"));
 
+export type TaskRunOrigin = "dependency" | "manual" | "repair" | "retry" | "schedule";
+
 export const vTaskRunStatus = v.union(v.literal("running"), v.literal("passed"), v.literal("failed"), v.literal("error"), v.literal("cancelled"));
 
 /** Tools a run went without because nobody was there to approve them: the first names, and how many more. */

@@ -996,11 +996,11 @@ export const updateTask = authMutation
             reasoningEffort: definition.reasoningEffort,
             recurring: definition.recurring,
             runDestination: definition.runDestination,
+            runStreak: undefined,
             // Saving starts a paused schedule again (`nextRunAt` above), so what kept it from starting is counted and told afresh.
             schedulePaused: undefined,
             scope: definition.scope,
             skillId: definition.skillId,
-            startRefusals: undefined,
             stuckCheckAt: firstStuckCheckAt(now),
             successCriteria: definition.successCriteria,
             timezone: definition.timezone,
@@ -1138,7 +1138,13 @@ export const resumeTaskSchedule = authMutation
             throw new LunoraError("BAD_REQUEST", "This schedule has no next run. Edit the task and choose another one.");
         }
 
-        await patchById(ctx.db, "tasks", task._id, { nextRunAt, schedulePaused: undefined, startRefusals: undefined });
+        await patchById(ctx.db, "tasks", task._id, {
+            nextRunAt,
+            runStreak: undefined,
+            schedulePaused: undefined,
+            // The pause took it from the sweep for stuck tasks; a failed task that runs again is watched again.
+            ...(task.status === "failed" && { stuckCheckAt: firstStuckCheckAt(ctx.now) }),
+        });
         await noteShardDue(ctx, nextRunAt, userId);
 
         ctx.log.event("tasks.resume_task_schedule", { taskId: task._id });

@@ -606,8 +606,8 @@ describe("a schedule that was paused because its runs could not start", () => {
                     cronExpression: "0 9 * * *",
                     maxRepairRounds: 2,
                     recurring: true,
+                    runStreak: { count: 3, told: "model" },
                     schedulePaused: { at: 1, reason: "The model is gone." },
-                    startRefusals: { count: 3, told: "model" },
                     status: "failed",
                     updatedAt: 1,
                     userId: USER,
@@ -628,7 +628,8 @@ describe("a schedule that was paused because its runs could not start", () => {
 
         expect(task.nextRunAt).toBeGreaterThan(Date.now());
         expect(task).not.toHaveProperty("schedulePaused");
-        expect(task).not.toHaveProperty("startRefusals");
+        expect(task).not.toHaveProperty("runStreak");
+        expect(task.stuckCheckAt).toBeGreaterThan(Date.now());
     });
 
     it("starts again with an edit", async () => {

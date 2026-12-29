@@ -38110,8 +38110,8 @@ msgid "Schedule or webhook"
 msgstr "Programación o webhook"
 
 #: src/features/tasks/components/task-schedule-paused.tsx
-msgid "Schedule paused: its runs could not start"
-msgstr "Programación en pausa: sus ejecuciones no pudieron iniciarse"
+msgid "Schedule paused"
+msgstr "Programación en pausa"
 
 #: src/features/tasks/components/task-schedule-paused.tsx
 msgid "Schedule turned back on"
