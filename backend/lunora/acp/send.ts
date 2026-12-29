@@ -115,6 +115,8 @@ export interface SendToHostInput {
     taintedBy?: ReadonlyArray<DeviceTaintSource>;
     text: string;
     threadId: string;
+    /** The owner typed the text and is sending it now. Never set by a job, a retry or anything the app wrote. */
+    typed?: boolean;
     /** The owner's passcode proof for a locked chat. */
     unlockProof?: string;
     userId: string;
@@ -425,6 +427,8 @@ export const sendToHostFor = async (ctx: MutationCtx, args: SendToHostInput): Pr
             taintedBy: args.taintedBy,
             text,
             threadId,
+            // An edit of a prompt that was not typed can keep any of its words.
+            typed: args.typed === true && (target?.outcome !== "ok" || target.row.typedHere === true),
             userId,
         },
         now,
@@ -475,6 +479,8 @@ export const sendToHost = internalMutation
         steer: v.optional(v.boolean()),
         text: v.string().max(100_000),
         threadId: v.string().max(MAX_LENGTH.id),
+        // The client says the person typed all of the text; the marks above still win.
+        typed: v.optional(v.boolean()),
         // The owner's passcode proof for a locked chat, as every other write into a thread takes it.
         unlockProof: v.optional(v.string().max(MAX_LENGTH.short)),
         userId: v.string().max(MAX_LENGTH.id),
@@ -543,6 +549,7 @@ export const hostSendHttpAction = async (context: HttpActionCtx, request: Reques
         steer,
         text: rawText,
         threadId,
+        typed,
         unlockProof,
     } = (typeof body === "object" && body !== null ? body : {}) as Record<string, unknown>;
     // Hidden characters go before the cap and the empty check, so both apply to the text sent. No client can skip this.
@@ -560,6 +567,7 @@ export const hostSendHttpAction = async (context: HttpActionCtx, request: Reques
         threadId.length > MAX_LENGTH.id ||
         (fromMessageId !== undefined && (typeof fromMessageId !== "string" || fromMessageId.length === 0 || fromMessageId.length > MAX_LENGTH.id)) ||
         (steer !== undefined && (steer !== true || fromMessageId !== undefined)) ||
+        (typed !== undefined && typeof typed !== "boolean") ||
         text.trim() === "" ||
         text.length > MAX_SEND_CHARS ||
         (unlockProof !== undefined && (typeof unlockProof !== "string" || unlockProof.length > MAX_LENGTH.short))
@@ -617,6 +625,7 @@ export const hostSendHttpAction = async (context: HttpActionCtx, request: Reques
         ...(steer === true && { steer }),
         text,
         threadId,
+        ...(typed === true && { typed }),
         unlockProof,
         userId,
     });

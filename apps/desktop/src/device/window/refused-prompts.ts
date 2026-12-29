@@ -87,6 +87,10 @@ export class RefusedPrompts {
             return;
         }
 
+        if (fresh.some((entry) => entry.typed !== true)) {
+            this.drafts.markMixed(sessionId);
+        }
+
         this.restore(sessionId, fresh.map((entry) => entry.text).join("\n\n"));
     }
 

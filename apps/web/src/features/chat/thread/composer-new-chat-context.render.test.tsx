@@ -10,7 +10,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import { useChatUIStore } from "@/features/chat/core/stores/chat-ui-store";
 import { useModelStore } from "@/features/chat/core/stores/model-store";
 import { useFanOutStore } from "@/features/chat/fan-out/fan-out-store";
-import { peekWorkerDraft, saveWorkerDraft } from "@/features/chat/split/composer-drafts";
+import { isWorkerDraftTyped, peekWorkerDraft, saveWorkerDraft } from "@/features/chat/split/composer-drafts";
 
 import ComposerPlace, { ComposerNewChatActions } from "./composer-context";
 import ComposerOptionsOverflow from "./composer-options-overflow";
@@ -1112,10 +1112,26 @@ describe("new chat context row", () => {
         await flush();
 
         expect(peekWorkerDraft("t9")).toBe("Fix the flaky test");
+        expect(isWorkerDraftTyped("t9")).toBe(true);
         // A copy: the new-chat draft, its attachments included, stays exactly as it was.
         expect(useChatUIStore.getState().composerText).toBe("Fix the flaky test");
         expect(useChatUIStore.getState().composerAttachments).toHaveLength(1);
         useChatUIStore.setState({ composerAttachments: [] });
+    });
+
+    it("does not call the copy typed when something else filled the new-chat draft", async () => {
+        const user = userEvent.setup();
+
+        useChatUIStore.setState({ composerDraftFrom: "promptLink", composerText: "From a link" });
+        state.start.mockResolvedValue({ started: true, threadId: "t9" });
+        render(<ComposerContext busy={false} textMode />);
+        await openMenu();
+        await user.click(await screen.findByRole("menuitem", { name: "Start Claude Code in neore" }));
+        await flush();
+
+        expect(peekWorkerDraft("t9")).toBe("From a link");
+        expect(isWorkerDraftTyped("t9")).toBe(false);
+        useChatUIStore.setState({ composerDraftFrom: undefined });
     });
 
     it("does not let text typed after the pick leak into the copy", async () => {

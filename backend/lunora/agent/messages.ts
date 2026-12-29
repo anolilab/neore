@@ -76,7 +76,7 @@ import { capSearchTerms } from "../chat/lib/search-terms";
  */
 export const publicMessage = (message: Doc<"messages">): MessageDoc => {
     // eslint-disable-next-line sonarjs/no-unused-vars -- the rest pattern is the point of this line
-    const { copiedFromMessageId: _copiedFrom, typedText: _typedText, ...visible } = message;
+    const { copiedFromMessageId: _copiedFrom, typedHere: _typedHere, typedText: _typedText, ...visible } = message;
 
     // Optional fields are never null at runtime (only undefined),
     // but the column builders generate null|T types in TypeScript.
@@ -209,6 +209,8 @@ const addMessagesArgs = {
     /** A new chat reply with no stream row (a media reply): it takes the thread's next run number in the same transaction as its rows. */
     takesRunSeq: v.optional(v.literal(true)),
     threadId: v.id("threads"),
+    /** The owner provably typed these user rows of a chat on a computer (`messages.typedHere`). */
+    typedHere: v.optional(v.literal(true)),
     userId: v.optional(v.string()),
 };
 
@@ -242,6 +244,7 @@ export async function addMessagesHandler(context: MutationContext, args: InferAr
         promptMessageId,
         runHold,
         takesRunSeq,
+        typedHere,
         ...rest
     } = args;
 
@@ -385,6 +388,7 @@ export async function addMessagesHandler(context: MutationContext, args: InferAr
             tool: isTool(message.message),
             typedText: typedTextColumn(message.message, text),
             userId,
+            ...(typedHere === true && message.message.role === "user" && { typedHere }),
             ...(args.maskOwner !== undefined && { maskOwner: args.maskOwner }),
             // Not `satisfies Omit<WithoutSystemFields<Doc<"messages">>, …>`.
             //
@@ -976,6 +980,7 @@ export const cloneMessageBatch = internalMutation
                         "embeddingId",
                         "parentMessageId",
                         "copiedFromMessageId",
+                        "typedHere",
                     ]),
                     copiedFromMessageId: m._id,
                     createdAt: m.createdAt ?? m._creationTime,

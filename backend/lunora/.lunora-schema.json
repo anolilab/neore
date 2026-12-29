@@ -18189,6 +18189,12 @@
           "optional": false,
           "unique": false
         },
+        "typedHere": {
+          "kind": "boolean",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
         "typedText": {
           "kind": "string",
           "nullable": false,

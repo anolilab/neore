@@ -91,6 +91,8 @@ export const startHostChat = authMutation
             requestId: ctx.newId(),
             text,
             threadId: result.threadId,
+            // The new-chat composer names the origin of everything it was filled with (`draftFrom`), so a send without one was typed.
+            typed: true,
             userId: ctx.user.userId,
         });
 

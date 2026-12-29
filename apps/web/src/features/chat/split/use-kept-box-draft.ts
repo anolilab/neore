@@ -7,6 +7,8 @@ const STORE_DELAY_MS = 400;
 
 /** What a box needs to keep its draft across a reload. */
 export interface StoredBox {
+    /** Whether the person typed all of what `read` answers. Kept for the next box, not across a reload. */
+    isTyped: () => boolean;
     /** Puts the stored draft into the box. Called only while the box is still empty, so what was typed meanwhile wins. */
     onRestore: (text: string) => void;
     /** Changes whenever what `read` answers can have changed: the stored copy is written after it. */
@@ -28,6 +30,7 @@ export const useKeptBoxDraft = (threadId: string, read: () => string, stored?: S
     const [generation] = useState(() => draftGeneration());
     const readNow = useEffectEvent(read);
     const restoreNow = useEffectEvent((text: string) => stored?.onRestore(text));
+    const isTypedNow = useEffectEvent(() => stored?.isTyped() === true);
     const userId = stored?.userId;
     const revision = stored?.revision;
     const writer = useRef<(() => void) | undefined>(undefined);
@@ -104,7 +107,7 @@ export const useKeptBoxDraft = (threadId: string, read: () => string, stored?: S
     useEffect(
         () => () => {
             if (draftGeneration() === generation) {
-                saveWorkerDraft(threadId, readNow());
+                saveWorkerDraft(threadId, readNow(), isTypedNow());
             }
         },
         [generation, threadId],

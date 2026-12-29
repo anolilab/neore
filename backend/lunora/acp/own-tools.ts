@@ -5,7 +5,7 @@
  * Reads, and one write that is the person's to approve each time. What it reads:
  *
  * - the owner's chats, as `acp/own-tools-reads.ts` allows them (their own chats they type into, unlocked, the agent's space, the
- *   computer's project scope): titles, and what the owner typed, never a reply;
+ *   computer's project scope): titles, what the owner typed, and replies only as told there, never of a chat on a computer;
  * - pull requests LINKED to the agent's chat, through the same code and with the same refusals as a cloud chat's pull request tools
  *   (`source-control/pr-agent-host.ts`).
  *
@@ -81,7 +81,7 @@ const OWN_TOOLS: ReadonlyArray<OwnTool> = [
     {
         annotations: READ_ANNOTATIONS,
         builtin: "listChats",
-        description: `List the person's own chats in Neore, newest first by when each was started: id, when it was started, and a title made from the start of the person's first message. Only chats the person types into, in the same space as this one, that nobody else writes in, that do not run on a computer and that are not locked. A page can be shorter than limit; page on with nextCursor until it is null. ${UNTRUSTED}`,
+        description: `List the person's own chats in Neore, newest first by when each was started: id, when it was started, and a title made from the start of the person's first message. Only chats the person types into, in the same space as this one, that nobody else writes in and that are not locked. Of a chat with a coding agent on a computer, only one that starts with a prompt the person typed themselves is listed. A page can be shorter than limit; page on with nextCursor until it is null. ${UNTRUSTED}`,
         inputSchema: {
             additionalProperties: false,
             properties: {
@@ -97,7 +97,7 @@ const OWN_TOOLS: ReadonlyArray<OwnTool> = [
         annotations: READ_ANNOTATIONS,
         // Reading a chat is what listing them is for: the person's Off and Ask for listing chats hold for it too.
         builtin: "listChats",
-        description: `Read one of the person's chats (an id from list_chats), oldest first: what the person typed, and the assistant's replies when replies is true. A chat that ever had someone else's words in it (shared, a guest's note, a teammate's message, a quote, an event, a teammate's project, notes, skill or shared knowledge) comes back with the person's own prompts only and replies false. Nothing anyone else wrote is returned. Long messages are cut; more: true means earlier messages were left out. ${UNTRUSTED}`,
+        description: `Read one of the person's chats (an id from list_chats), oldest first: what the person typed, and the assistant's replies when replies is true. A chat that ever had someone else's words in it (shared, a guest's note, a teammate's message, a quote, an event, a teammate's project, notes, skill or shared knowledge) comes back with the person's own prompts only and replies false. So does a chat with a coding agent on one of the person's computers: its replies are never returned, since they can repeat anything that agent read there, nor are prompts the person did not type (a hook's, an imported transcript's). Nothing anyone else wrote is returned. Long messages are cut; more: true means earlier messages were left out. ${UNTRUSTED}`,
         inputSchema: {
             additionalProperties: false,
             properties: {

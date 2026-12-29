@@ -2265,7 +2265,7 @@ export const initAcp = async (): Promise<void> => {
                 throw new Error("open a session first");
             }
 
-            await globalThis.neoreDevice.acpSend(sessionId, prompt);
+            await globalThis.neoreDevice.acpSend(sessionId, prompt, promptDrafts.isTyped(sessionId));
             refusedPrompts.sent(sessionId);
         },
     );

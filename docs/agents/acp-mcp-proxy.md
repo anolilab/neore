@@ -71,13 +71,19 @@ server nor a connected app can produce), answered by the backend alone: no outsi
   another person's words reach the owner's rows in too many ways (a chat shared once, guest notes, steers, copies, trigger quotes, an
   admin's text, forwarded quotes) and a reply can repeat any of them. A chat is readable when it is the owner's and nobody else's text
   can be in it now (`isDeviceEligibleThread`), one a person types into (`isTypedChatKind`: no helper-agent, task, trigger, eval, pull
-  request, messenger or untagged chat such as a copy, import, branch or side chat), not run on a computer (a prompt saved there may
-  come from a repository's hook or an imported transcript, stored like a typed one), its first row is a prompt the owner typed, not locked, trashed, temporary or being deleted, in the agent's space (personal: unset or `""`), and in the computer's
+  request, messenger or untagged chat such as a copy, import, branch or side chat), its first row is a prompt the owner typed, not locked, trashed, temporary or being deleted, in the agent's space (personal: unset or `""`), and in the computer's
   project scope; anything else reads as missing. `read_chat` returns only `quotableTypedText` of the owner's own successful user rows,
   never a reply, and names a chat by the start of that first prompt, never by its stored title (a grantee may have renamed it, a
   model may have written it from someone else's words); whether replies may be added is an owner decision in the private plan. Titles and prompts are masked with the person's
   sensitive terms before they are cut: the reads cut `MAX_SENSITIVE_TERM_LENGTH` later and say so, and the action masks, then drops that
   margin (`finishCut`). The PR reads get `agentReadDependenciesFor`, which has no `setWatch`.
+- **A chat that runs on a computer**, this one or another of the owner's, gives only prompts with `messages.typedHere`, and never a reply: it can
+  repeat whatever its run read there. The mark is positive evidence, set only when the client says `typed` and nothing contradicts it: the desktop for a
+  prompt typed in the agent's window (`turn_start` post field `typed`; not a hook's, not words the agent handed back from a steer, not a draft such words were
+  put back into), the web and the phone on `/hosts/send` for a message box the app put nothing into, and a several-agents send with no `draftFrom`. The backend
+  drops it for a not-typed mark, an admin acting as the owner, an extension's grant, the app's own text and an edit of a prompt without it. No mark (an older
+  app, a row from before it, a job's send, an import, a fork's copy) means not typed. `lib/not-typed-text.ts` alone cannot say this: there no mark means typed.
+  A prompt a computer saves without the claim also gets that mark (`shellLink`), so every other reader of typed words, a recall and a re-run treat it as not typed.
 - **Every tool is a `call`**, so the nonce and the refusal of a turn an admin began apply; a session the backend does not know yet calls
   nothing. The person's Ask and Off for the matching cloud tool (`builtin:readPullRequest`, `builtin:readFailingChecks`, and the
   sidebar's `builtin:listChats` for both chat tools) and the organization's cap hold; `full` lifts nothing.
@@ -96,7 +102,8 @@ server nor a connected app can produce), answered by the backend alone: no outsi
 | The MCP server | Attack the agent with its tool descriptions or results | Same exposure as in a chat, and the person chose the server. Descriptions are cut in Neore's own agent; other agents have their own rules |
 | The MCP server | Change a tool after it was approved | The fingerprint |
 | An admin acting as the person | Allow a server or a call, or have an agent read | Refused: the switch, the answer to a question, and every call of a turn they began |
-| The agent, steered by text in a repository | Read the person's other chats with Neore's own tools and send them out | Off until the person turns it on, with the risk stated beside the switch; only what they typed, never a reply or a stored title, of their own unshared, unlocked cloud chats of the same space and project scope |
+| The agent, steered by text in a repository | Read the person's other chats with Neore's own tools and send them out | Off until the person turns it on, with the risk stated beside the switch; only what they typed, and the replies of a cloud chat that holds their words alone, never a stored title, of their own unshared, unlocked chats of the same space and project scope |
+| A repository's hook, an imported transcript or a web page | Have its text read by another agent as the person's own words | In a chat on a computer only prompts with positive evidence of typing are read (`messages.typedHere`), and no reply |
 | The agent | Read another account's chat or pull request through Neore's own tools | Every read is for the verified device's owner, compared explicitly; a pull request must be linked to the agent's own chat by that owner |
 | The agent, steered by text in a repository | Start watches the person did not want, or silence one they did | `watch_pull_request` answers Ask on every call (a stored Always, the chat's mode and `full` never skip it; only Off removes it), is for the verified owner's own chat and a pull request linked to it by that owner, and has no stop: the person stops a watch in the web. The notice it leads to holds only the repository, the number and fixed reason words |
 | Another account on the computer | Take the port of the local server when it is let go | It is kept for as long as the app runs |

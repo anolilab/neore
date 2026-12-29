@@ -237,7 +237,8 @@ describe("a prompt typed on this computer while a fork of its chat is being copi
         // No turn runs, so the words are handed back and started as a prompt typed here, which the held fork refuses.
         await expect(manager.steerRemote(id, "go left instead", "turn-gone")).rejects.toThrow(FORK_HELD_MESSAGE);
 
-        expect(manager.snapshot(id).refused?.map((entry) => entry.text)).toEqual(["go left instead"]);
+        // Not typed in this window: sent again from its box, they must not pass for that.
+        expect(manager.snapshot(id).refused).toEqual([{ at: expect.any(Number), id: expect.any(Number), text: "go left instead" }]);
         expect(manager.snapshot(id).turns).toEqual([]);
     });
 
@@ -900,6 +901,36 @@ describe("a prompt typed here in a chat whose agent is still owed a handoff", ()
         expect(scratch.violations()).toEqual([]);
     });
 
+    it("is told as typed when it was typed in the window, at once and from the queue, with the handoff or without", async () => {
+        const id = await start();
+
+        await manager.sendLocal(id, "slow turn", { typed: true });
+        await manager.sendLocal(id, "queued", { typed: true });
+        await expect.poll(() => manager.snapshot(id).turns.length, { timeout: 8000 }).toBe(2);
+        await expect.poll(() => manager.snapshot(id).status, { timeout: 8000 }).toBe("idle");
+
+        expect(startedTurns).toEqual([
+            [id, expect.any(String), "slow turn", true, true],
+            [id, expect.any(String), "queued", false, true],
+        ]);
+    });
+
+    it("is not told as typed when it came from the web or the phone: sent by the backend, or handed back by the agent", async () => {
+        owed = undefined;
+
+        const id = await start();
+
+        manager.send(id, "from the backend", "turn-1");
+        await manager.steerRemote(id, "go left instead", "turn-gone");
+        await expect.poll(() => manager.snapshot(id).turns.length, { timeout: 8000 }).toBe(2);
+        await expect.poll(() => manager.snapshot(id).status, { timeout: 8000 }).toBe("idle");
+
+        expect(startedTurns).toEqual([
+            [id, "turn-1", "from the backend"],
+            [id, expect.any(String), "go left instead"],
+        ]);
+    });
+
     it("is sent unchanged, with no flag, when the answer owes nothing", async () => {
         owed = undefined;
 
@@ -1126,7 +1157,7 @@ describe("a prompt typed here that waits behind a running turn", () => {
         const id = await start();
 
         manager.send(id, "slow turn");
-        await expect(manager.sendLocal(id, "second")).resolves.toMatchObject({ status: "queued" });
+        await expect(manager.sendLocal(id, "second", { typed: true })).resolves.toMatchObject({ status: "queued" });
         await expect(manager.sendLocal(id, async () => "from a hook")).resolves.toMatchObject({ status: "queued" });
         expect(manager.snapshot(id).queued).toEqual(["second", "from a hook"]);
 
@@ -1137,7 +1168,7 @@ describe("a prompt typed here that waits behind a running turn", () => {
         expect(manager.snapshot(id).queued).toEqual([]);
         expect(manager.snapshot(id).turns.map((turn) => turn.user)).toEqual(["slow turn"]);
         // The typed prompt's text goes back to the window; the hook's prompt is not typed text.
-        expect(manager.snapshot(id).refused).toEqual([{ at: expect.any(Number), id: expect.any(Number), text: "second" }]);
+        expect(manager.snapshot(id).refused).toEqual([{ at: expect.any(Number), id: expect.any(Number), text: "second", typed: true }]);
         // Neither prompt was judged again: only the first question was asked, and its reservations are given back.
         expect(asked).toEqual([id, id]);
         expect(released).toHaveLength(2);

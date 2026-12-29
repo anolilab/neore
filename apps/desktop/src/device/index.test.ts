@@ -2949,6 +2949,18 @@ describe("coding-agent channels", () => {
         invoke(DEVICE_CHANNEL.openSettings, siteEvent());
     });
 
+    it("hand on that a prompt was typed only when the window says exactly that", async () => {
+        const { AcpManager } = await import("../acp/manager");
+        const sent = vi.spyOn(AcpManager.prototype, "sendLocal").mockResolvedValue({ status: "started" });
+
+        await invoke(LOCAL_CHANNEL.acpSend, localEvent(), "s1", "fix it", true);
+        await invoke(LOCAL_CHANNEL.acpSend, localEvent(), "s1", "fix it");
+        await invoke(LOCAL_CHANNEL.acpSend, localEvent(), "s1", "fix it", "true");
+
+        expect(sent.mock.calls.map((args) => args[2]?.typed)).toEqual([true, false, false]);
+        sent.mockRestore();
+    });
+
     it("answer the device window only: the site and foreign frames reach nothing", () => {
         for (const channel of ACP_CHANNELS) {
             expect(() => invoke(channel, siteEvent(), "alpha", "/work")).toThrow("device: not the device window");

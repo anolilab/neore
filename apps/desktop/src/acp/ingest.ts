@@ -618,8 +618,13 @@ export class HostPoster implements SessionObserver {
     }
 
     /** The first call for a turn opens its channel with the user's prompt; a later one (the turn it was queued for now running) finds it open. */
-    public turnStarted(sessionId: string, turnId: string, user: string, carriesHandoff?: boolean): void {
-        this.openChannel(sessionId, turnId, { kind: "turn_start", text: capPrompt(user), ...(carriesHandoff === true && { carriesHandoff: true }) });
+    public turnStarted(sessionId: string, turnId: string, user: string, carriesHandoff?: boolean, typed?: boolean): void {
+        this.openChannel(sessionId, turnId, {
+            kind: "turn_start",
+            text: capPrompt(user),
+            ...(carriesHandoff === true && { carriesHandoff: true }),
+            ...(typed === true && { typed: true }),
+        });
     }
 
     /** A turn the agent began itself: nobody typed anything, and the backend marks where it began. */

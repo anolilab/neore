@@ -199,16 +199,18 @@ export interface PlanEvent {
 
 /**
  * The events of one post, for the wire: a `turn_start` that carries the chat's pending handoff says so once, on the post (`carriesHandoff`), as does one of a
- * turn the agent began itself (`ownTurn`), and the event itself is what the backend stores. A form question says how long it still waits as of `now`, so one held up by an outage does not promise the whole
+ * turn the agent began itself (`ownTurn`) and one whose prompt was typed in the agent's window (`typed`), and the event itself is what the backend stores. A form question says how long it still waits as of `now`, so one held up by an outage does not promise the whole
  * wait. Never changes the events a channel keeps: the backend drops a repeated slot, whatever it says then.
  */
-export const wirePost = (events: HostEvent[], now: number): { carriesHandoff?: true; events: WireEvent[]; ownTurn?: true } => {
+export const wirePost = (events: HostEvent[], now: number): { carriesHandoff?: true; events: WireEvent[]; ownTurn?: true; typed?: true } => {
     const carriesHandoff = events.some((event) => event.kind === "turn_start" && event.carriesHandoff === true);
     const isOwnTurn = events.some((event) => event.kind === "turn_start" && event.own === true);
+    const isTyped = events.some((event) => event.kind === "turn_start" && event.typed === true);
 
     return {
         ...(carriesHandoff && { carriesHandoff: true }),
         ...(isOwnTurn && { ownTurn: true }),
+        ...(isTyped && { typed: true }),
         events: events.map((event): WireEvent => {
             if (event.kind === "turn_start") {
                 return { kind: event.kind, text: event.text };
@@ -250,7 +252,7 @@ export type HostEvent =
     | { exit?: TerminalExit; id: string; kind: "tool_output"; output: string }
     | { id: string; kind: "tool"; status: string; title: string; toolKind: string }
     | { kind: "permission_resolved"; outcome: PermissionOutcomeKind; requestId: string }
-    | { carriesHandoff?: boolean; kind: "turn_start"; own?: boolean; text: string }
+    | { carriesHandoff?: boolean; kind: "turn_start"; own?: boolean; text: string; typed?: boolean }
     | { kind: "reasoning" | "text"; text: string };
 
 /** An event as it is posted. */
@@ -358,8 +360,12 @@ export interface SessionObserver {
     turnEnded: (sessionId: string, turnId: string, reason: StopReason | "failed", error?: string, summary?: TurnSummary, resetAt?: number) => void;
     /** A prompt the backend queued (`acp_send`) is in this computer's hands, running or waiting its turn: the turn is `received`. */
     turnReceived?: (sessionId: string, turnId: string, user: string) => void;
-    /** `carriesHandoff` is given only for a turn whose prompt had the chat's pending handoff in front of it (`ForkHoldReserved.pendingHandoff`). */
-    turnStarted: (sessionId: string, turnId: string, user: string, carriesHandoff?: boolean) => void;
+
+    /**
+     * `carriesHandoff` is given only for a turn whose prompt had the chat's pending handoff in front of it (`ForkHoldReserved.pendingHandoff`), `typed` only
+     * for one whose prompt the person typed in the agent's window on this computer.
+     */
+    turnStarted: (sessionId: string, turnId: string, user: string, carriesHandoff?: boolean, typed?: boolean) => void;
 
     /**
      * Resolves once the backend has recorded the start of this turn (the post that carries `turn_start` was acknowledged), or once that post

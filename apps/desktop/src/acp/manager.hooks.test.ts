@@ -107,6 +107,8 @@ describe("hooks in a session", () => {
         await idle(id);
 
         expect(manager.snapshot(id).turns[0]?.user).toMatch(REVIEW_PROMPT);
+        // Told without a word of it being typed.
+        expect(observed.turnStarted).toHaveBeenCalledWith(id, expect.any(String), expect.stringMatching(REVIEW_PROMPT));
 
         // The agent's reply is over; what the watcher delivers right after it is the agent's own.
         fs.emit("change", "src/a.ts");

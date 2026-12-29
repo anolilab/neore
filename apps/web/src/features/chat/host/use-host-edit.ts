@@ -23,7 +23,7 @@ const useHostEdit = (messageId: string, threadId: string | undefined): ((text: s
             attempt.current = { id: crypto.randomUUID(), text };
         }
 
-        const result = await sendHostMessage({ fromMessageId: messageId, requestId: attempt.current.id, text, threadId });
+        const result = await sendHostMessage({ fromMessageId: messageId, requestId: attempt.current.id, text, threadId, typed: true });
 
         if (!result.ok) {
             showError(messages[result.error]);

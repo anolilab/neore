@@ -291,6 +291,29 @@ describe("a queued prompt that was refused", () => {
         expect(box.value).toBe("Fix the build.\n\nSomething else, typed meanwhile.");
     });
 
+    it("makes the draft count as not typed here when the words came from the web or the phone, until it is sent", async () => {
+        const { answers, box, drafts, open, prompt, refusals } = looked();
+
+        refusals.apply("s1", [{ at: AFTER, id: 1, text: "Typed here.", typed: true }]);
+        expect(drafts.isTyped("s1")).toBe(true);
+
+        refusals.apply("s1", [{ at: AFTER, id: 1, text: "Typed here.", typed: true }, { at: AFTER, id: 2, text: "From the web." }]);
+        box.value += " And more, typed here.";
+        expect(drafts.isTyped("s1")).toBe(false);
+
+        // The mark is the session's own, and stays with its draft while another is open.
+        open("s2");
+        expect(drafts.isTyped("s2")).toBe(true);
+        open("s1");
+        expect(drafts.isTyped("s1")).toBe(false);
+
+        const sending = prompt.submit();
+
+        answers[0]?.();
+        await sending;
+        expect(drafts.isTyped("s1")).toBe(true);
+    });
+
     it("does not duplicate text the box already holds", () => {
         const { box, refusals } = looked();
 

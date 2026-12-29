@@ -198,6 +198,8 @@ describe("continuing a chat when its usage limit resets", () => {
 
         expect(sends).toHaveLength(2);
         expect((JSON.parse(sends[1]?.input as string) as Row).text).toBe("fix the build");
+        // A job sent it, not the person.
+        expect((await rows("messages", { threadId })).filter((message) => message.typedHere !== undefined)).toEqual([]);
         expect((await session(threadId)).limitContinue).toBeUndefined();
 
         const claims = await rows("idempotencyClaims", { scope: "host-send" });

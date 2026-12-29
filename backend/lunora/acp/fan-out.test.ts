@@ -395,6 +395,13 @@ describe("a start that is one of several", () => {
         const [message] = await rows("messages", { threadId });
 
         expect(JSON.stringify(message?.message)).toContain('"notTyped":{"draft":"sharedPrompt"}');
+        expect(message?.typedHere).toBeUndefined();
+    });
+
+    it("is marked as typed by its owner when nothing else filled the composer", async () => {
+        const { threadId } = await several();
+
+        expect(await rows("messages", { threadId })).toMatchObject([{ typedHere: true }]);
     });
 });
 

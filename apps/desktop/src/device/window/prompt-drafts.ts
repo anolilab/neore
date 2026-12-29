@@ -15,6 +15,9 @@ export class PromptDrafts {
 
     private readonly kept = new Map<string | undefined, string>();
 
+    /** Sessions whose draft holds words that were not typed in this window. */
+    private readonly mixed = new Set<string | undefined>();
+
     public constructor(private readonly box: PromptBox) {}
 
     /** The open session (`undefined`: none). */
@@ -55,6 +58,17 @@ export class PromptDrafts {
 
     public clear(sessionId: string | undefined): void {
         this.write(sessionId, "");
+        this.mixed.delete(sessionId);
+    }
+
+    /** Words that were not typed in this window went into the session's draft: it counts as not typed until it is sent. */
+    public markMixed(sessionId: string): void {
+        this.mixed.add(sessionId);
+    }
+
+    /** Whether everything in the session's draft was typed in this window. */
+    public isTyped(sessionId: string): boolean {
+        return !this.mixed.has(sessionId);
     }
 
     private keep(sessionId: string | undefined, text: string): void {

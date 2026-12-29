@@ -344,6 +344,7 @@ const startSend = async ({
     model,
     prompt,
     target,
+    typed,
 }: {
     clientMessageId: string;
     draftFrom: DraftFrom | undefined;
@@ -355,6 +356,8 @@ const startSend = async ({
     model: string;
     prompt: string;
     target: string | undefined;
+    /** The message box's own words, all of them typed; not the app's (Continue, the comments on a diff) nor a prompt that came back. */
+    typed: boolean;
 }): Promise<StartedChat> => {
     const { gatewayUrl, lunoraUrl } = loadConfig();
 
@@ -364,7 +367,7 @@ const startSend = async ({
             throw new ChatError(attachmentText().cloudOnly, { isRefusal: true });
         }
 
-        return await startHostTurn({ backendUrl: lunoraUrl, clientMessageId, draftFrom, fetch, jwt, prompt, text: hostRunText(), threadId: target });
+        return await startHostTurn({ backendUrl: lunoraUrl, clientMessageId, draftFrom, fetch, jwt, prompt, text: hostRunText(), threadId: target, typed });
     }
 
     return await startChat({ body: { clientMessageId, draftFrom, fileIds, model, prompt, threadId: target }, fetch, gatewayUrl, jwt });
@@ -1109,6 +1112,7 @@ const Chat = () => {
         const sender = accountId;
         const clientMessageId = clientMessageIdFor(resent, randomUUID);
         const draftFrom = resent === undefined ? message.draftFrom : resent.draftFrom;
+        const isTyped = composed !== undefined && draftFrom === undefined;
         // The server binds the id to the model as well: a resend names the one its first send did, whatever the app uses by now.
         const model = resent?.model ?? DEFAULT_CHAT_MODEL;
         const fileIds = files.length === 0 ? undefined : files.map(({ id }) => id);
@@ -1189,7 +1193,7 @@ const Chat = () => {
                     progress.stage = "requested";
 
                     try {
-                        return await startSend({ clientMessageId, draftFrom, fileIds, isHostSend, jwt, model, prompt, target });
+                        return await startSend({ clientMessageId, draftFrom, fileIds, isHostSend, jwt, model, prompt, target, typed: isTyped });
                     } catch (attemptError) {
                         showHeld(isSessionStarting(attemptError));
 

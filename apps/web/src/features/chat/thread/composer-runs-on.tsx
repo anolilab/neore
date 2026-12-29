@@ -54,6 +54,12 @@ const useHostStartStore = create<{ account: AccountIdentity | undefined }>()(() 
     return { account: undefined };
 });
 
+/** The new-chat draft's text when the computer was picked, and whether the person typed all of it (`core/utils/draft-origin.ts`). */
+interface CopiedDraft {
+    isTyped: boolean;
+    text: string;
+}
+
 /**
  * Opens the new host chat with a COPY of the new-chat draft's text in its composer. `copied` was captured when the computer was
  * picked, before any await, so it is that text and nothing typed since; it is handed over by the new thread's id before the chat
@@ -61,9 +67,9 @@ const useHostStartStore = create<{ account: AccountIdentity | undefined }>()(() 
  * copy cannot erase a draft, mix up chats, lose what was added during the start, or lose text on a reload, which the stored draft
  * of the new chat still covers.
  */
-const openHostChat = async (threadId: string, navigate: ReturnType<typeof useNavigate>, copied: string | undefined): Promise<void> => {
+const openHostChat = async (threadId: string, navigate: ReturnType<typeof useNavigate>, copied: CopiedDraft | undefined): Promise<void> => {
     if (copied !== undefined) {
-        saveWorkerDraft(threadId, copied);
+        saveWorkerDraft(threadId, copied.text, copied.isTyped);
     }
 
     try {
@@ -84,7 +90,7 @@ const startHost = async (
     input: StartInput,
     navigate: ReturnType<typeof useNavigate>,
     refusal: string,
-    copied: string | undefined,
+    copied: CopiedDraft | undefined,
     describeError: (error: unknown) => string,
 ): Promise<void> => {
     // The account that started it, captured now: after a switch, or any change of the signed-in user, the start finishes on the server,
@@ -298,7 +304,7 @@ const ComposerRunsOn: FC<{ disabled?: boolean; projectId: string | undefined }> 
                                                 }
 
                                                 // Captured now, before any await: what the copy is made of, whatever is typed later.
-                                                const typed = useChatUIStore.getState().composerText;
+                                                const { composerDraftFrom, composerText } = useChatUIStore.getState();
 
                                                 void startHost(
                                                     start.mutateAsync,
@@ -311,7 +317,7 @@ const ComposerRunsOn: FC<{ disabled?: boolean; projectId: string | undefined }> 
                                                     },
                                                     navigate,
                                                     t`The agent could not be started on that computer.`,
-                                                    typed.trim() === "" ? undefined : typed,
+                                                    composerText.trim() === "" ? undefined : { isTyped: composerDraftFrom === undefined, text: composerText },
                                                     describeError,
                                                 );
                                             }}

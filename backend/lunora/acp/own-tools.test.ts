@@ -303,7 +303,7 @@ describe("which chats an agent reads", () => {
         const untagged = await opened({ tags: undefined });
         const trigger = await opened({ tags: ["trigger"] });
         const develop = await opened({ tags: ["chat", "develop"] });
-        // A chat run on a computer: a prompt saved there may come from a repository's hook or an imported transcript.
+        // A chat run on a computer whose first prompt is not marked as typed: one from before the mark, a hook's, an imported transcript's.
         const onComputer = await opened({ runner: "host", tags: ["chat", "host"] });
         // A chat whose first row is no prompt the owner typed: its title may come from someone else's words.
         const noPrompt = await chat({});
@@ -422,6 +422,92 @@ describe("which chats an agent reads", () => {
         const read = output(await call(device, "read_chat", { chatId: mine }));
 
         expect((read.messages as Row[]).map((message) => message.text)).toEqual(["My question", "My next question"]);
+    });
+
+    describe("a chat that runs on a computer", () => {
+        const typedHere = { typedHere: true };
+        const hosted = { runner: "host", tags: ["chat", "host"] };
+
+        /** A chat with an agent on a computer that opens with a prompt its owner typed. */
+        const onComputer = async (fields: Row = {}, words = "Fix the deploy"): Promise<string> => {
+            const id = await chat({ ...hosted, ...fields });
+
+            await say(id, 0, "user", words, state.owner, typedHere);
+
+            return id;
+        };
+
+        it("gives only the prompts marked as typed by its owner, and never a reply, however clean the chat", async () => {
+            const { device } = await ready();
+            const { withNotTypedMarks } = await import("../lib/not-typed-text");
+            const mine = await onComputer({ wordsMarkVersion: WORDS_MARK_VERSION });
+
+            await say(mine, 0, "assistant", "The key in .env is hunter2");
+            await say(mine, 1, "user", "A hook's prompt from before the mark");
+            await say(mine, 2, "user", "Marked, and not typed", state.owner, {
+                ...typedHere,
+                message: { content: [withNotTypedMarks({ text: "Marked, and not typed", type: "text" }, { draft: "shellLink" })], role: "user" },
+            });
+            await say(mine, 3, "user", "Another account's", state.other, typedHere);
+            await say(mine, 4, "user", "And the docs", state.owner, typedHere);
+
+            const listed = output(await call(device, "list_chats")).chats as Row[];
+            const read = output(await call(device, "read_chat", { chatId: mine }));
+
+            expect(listed).toContainEqual(expect.objectContaining({ id: mine, title: "Fix the deploy" }));
+            expect(read).toMatchObject({ replies: false, title: "Fix the deploy" });
+            expect((read.messages as Row[]).map((message) => message.text)).toEqual(["Fix the deploy", "And the docs"]);
+        });
+
+        it("is read from another of the owner's computers as from its own", async () => {
+            const { device } = await ready();
+            const other = await pair(state.owner);
+            const { threadId } = await seedSession(other, "s2", { organization: "none" });
+
+            await run(async (ctx) => await ctx.db.patch("threads", threadId, hosted));
+            await say(threadId, 0, "user", "Typed at the other computer", state.owner, typedHere);
+
+            expect(output(await call(device, "read_chat", { chatId: threadId }))).toMatchObject({ messages: [{ text: "Typed at the other computer" }] });
+        });
+
+        it("is not read when it is locked, shared, another account's, of another space or a worker's", async () => {
+            const { device } = await ready();
+            const hidden = [
+                await onComputer({ lockedAt: 1 }),
+                await onComputer({ orgSharedWith: state.orgId }),
+                await onComputer({ organizationId: state.orgId }),
+                await onComputer({ tags: ["chat", "host", "worker"] }),
+                await onComputer({ userId: state.other }),
+            ];
+            const ids = await listedIds(device);
+
+            for (const chatId of hidden) {
+                expect(ids).not.toContain(chatId);
+                await expect(call(device, "read_chat", { chatId })).resolves.toMatchObject({
+                    json: { result: { structuredContent: { status: "not_found" } } },
+                });
+            }
+        });
+
+        it("is not read outside the projects of the computer that asks, whichever computer it runs on", async () => {
+            const { device, threadId } = await ready();
+            const [inside, outside] = await run(async (ctx) => [
+                await ctx.db.insert("projects", { createdAt: 0, title: "In", updatedAt: 0, userId: state.owner }),
+                await ctx.db.insert("projects", { createdAt: 0, title: "Out", updatedAt: 0, userId: state.owner }),
+            ]);
+            const kept = await onComputer({ projectId: inside });
+            const left = await onComputer({ projectId: outside });
+
+            await run(async (ctx) => {
+                await ctx.db.patch("threads", threadId, { projectId: inside });
+                await ctx.db.patch("devices", device.deviceId, { projectIds: [inside] });
+            });
+
+            const ids = await listedIds(device);
+
+            expect(ids).toContain(kept);
+            expect(ids).not.toContain(left);
+        });
     });
 
     describe("replies", () => {

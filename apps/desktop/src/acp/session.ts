@@ -218,6 +218,8 @@ interface QueuedPrompt {
     onTurn?: (turnId: string | undefined) => void;
     prompt: string;
     turnId?: string;
+    /** Typed in the agent's window on this computer ({@link AgentSession.send}). */
+    typed?: boolean;
 }
 
 /** An update the agent sent while the session opened, with the session it names. */
@@ -968,6 +970,7 @@ export class AgentSession {
      * limit and the backend's record of the turn's text stay the typed prompt alone, and the observer is told the turn carried it.
      * `context` is the account guidance the backend sent beside the prompt: a block of its own in front of the prompt for the agent
      * only (`promptParams`). Like the handoff it is kept out of the turn, the observer and everything the window or the backend is told.
+     * `typed` says the person typed the prompt in the agent's window on this computer; the observer is told so. Every other prompt goes without it.
      */
     public send(
         prompt: string,
@@ -977,6 +980,7 @@ export class AgentSession {
         onDropped?: (reason: StopReason | "failed") => void,
         handoff?: string,
         context?: string,
+        typed?: boolean,
     ): SendResult {
         if (this.status === "ended") {
             throw new Error("this session has ended");
@@ -1005,7 +1009,7 @@ export class AgentSession {
 
         // Right after a cancelled turn the agent may still flush that turn's output: a prompt waits out the pause.
         if (this.status === "busy" || Date.now() < this.settleUntil) {
-            this.queue.push({ beforeRun, context, handoff, onDropped, onTurn, prompt, turnId });
+            this.queue.push({ beforeRun, context, handoff, onDropped, onTurn, prompt, turnId, typed });
 
             // Busy is set before the window is told, so a sleep lock that reads the status sees the queued turn at once.
             if (this.status !== "busy") {
@@ -1018,7 +1022,7 @@ export class AgentSession {
             return { position: this.queue.length, status: "queued" };
         }
 
-        this.run(prompt, turnId, onTurn, handoff, context);
+        this.run(prompt, turnId, onTurn, handoff, context, typed);
 
         return { status: "started" };
     }
@@ -1841,7 +1845,7 @@ export class AgentSession {
         }
 
         this.status = "idle";
-        this.run(next.prompt, next.turnId, next.onTurn, next.handoff, next.context);
+        this.run(next.prompt, next.turnId, next.onTurn, next.handoff, next.context, next.typed);
     }
 
     /** The session's notice, once, as the first words of the first reply: the same path the agent's own text takes, so the window and the backend show it alike. */
@@ -1886,13 +1890,15 @@ export class AgentSession {
         }
     }
 
-    private run(prompt: string, turnId?: string, onTurn?: (turnId: string | undefined) => void, handoff?: string, context?: string): void {
+    private run(prompt: string, turnId?: string, onTurn?: (turnId: string | undefined) => void, handoff?: string, context?: string, typed?: boolean): void {
         const turn = new Turn(prompt, this.options.process.scrub, turnId, handoff, false, this.options.process.secretLength);
 
         this.ownTurnsInARow = 0;
         this.begin(turn);
         this.observe((observer) => {
-            if (handoff === undefined) {
+            if (typed === true) {
+                observer.turnStarted(this.id, turn.id, this.options.process.scrub(prompt), handoff !== undefined, true);
+            } else if (handoff === undefined) {
                 observer.turnStarted(this.id, turn.id, this.options.process.scrub(prompt));
             } else {
                 observer.turnStarted(this.id, turn.id, this.options.process.scrub(prompt), true);
@@ -2486,7 +2492,7 @@ export class AgentSession {
             this.takenOver = undefined;
             this.options.onChange();
         } else {
-            this.run(next.prompt, next.turnId, next.onTurn, next.handoff, next.context);
+            this.run(next.prompt, next.turnId, next.onTurn, next.handoff, next.context, next.typed);
         }
     }
 

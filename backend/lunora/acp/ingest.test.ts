@@ -210,6 +210,7 @@ interface Body {
     sessionId?: string;
     threadId?: string;
     turnId?: string;
+    typed?: boolean;
 }
 
 const signed = async (device: Paired, body: Body, overrides: { secret?: string } = {}) => {
@@ -1027,6 +1028,68 @@ describe("importing an agent's saved session", () => {
         const batch = Array.from({ length: 26 }, () => IMPORT_TURN("a", "b"));
 
         await expect(ingest(device, { events: batch, firstSeq: 0, sessionId: "import-1", threadId: json.threadId })).resolves.toMatchObject({ status: 403 });
+    });
+});
+
+describe("whether the owner typed a prompt a computer saves", () => {
+    const COMPUTER_MARK = [{ providerOptions: { neore: { notTyped: { draft: "shellLink" } } }, text: "fix the bug", type: "text" }];
+
+    const promptsOf = async (threadId: string) => {
+        const saved = await messagesOf(threadId);
+
+        return saved
+            .filter(({ message }) => message.role === "user")
+            .map(({ message, typedHere }) => {
+                return { content: message.content as unknown, typedHere: typedHere as unknown };
+            });
+    };
+
+    it("is what the computer says, on the post that starts the turn", async () => {
+        const device = await pair(ownerId);
+        const threadId = await openSession(device);
+
+        await ingest(device, { events: [START(), TEXT("ok")], firstSeq: 0, threadId, turnId: "t1", typed: true });
+
+        expect(await promptsOf(threadId)).toEqual([{ content: "fix the bug", typedHere: true }]);
+    });
+
+    it.each([
+        ["a hook's prompt, or an older desktop's, which says nothing", {}],
+        ["a prompt it says was not typed", { typed: false }],
+    ])("is no for %s", async (_name, said) => {
+        const device = await pair(ownerId);
+        const threadId = await openSession(device);
+
+        await ingest(device, { events: [START()], firstSeq: 0, threadId, turnId: "t1", ...said });
+
+        expect(await promptsOf(threadId)).toEqual([{ content: COMPUTER_MARK, typedHere: undefined }]);
+    });
+
+    it("is never changed by a later post of the turn", async () => {
+        const device = await pair(ownerId);
+        const threadId = await openSession(device);
+
+        await turn(device, threadId, "t1", 0, [START()]);
+        await ingest(device, { events: [START(), TEXT("ok")], firstSeq: 0, threadId, turnId: "t1", typed: true });
+
+        expect(await promptsOf(threadId)).toEqual([{ content: COMPUTER_MARK, typedHere: undefined }]);
+    });
+
+    it("is refused as anything but a yes or a no", async () => {
+        const device = await pair(ownerId);
+        const threadId = await openSession(device);
+
+        await expect(ingest(device, { events: [START()], firstSeq: 0, threadId, turnId: "t1", typed: "yes" as never })).resolves.toMatchObject({ status: 400 });
+    });
+
+    it("is no for every turn of an imported transcript, whatever the post says", async () => {
+        const device = await pair(ownerId);
+        const opened = await ingest(device, { events: [IMPORT_OPEN], sessionId: "import-1" });
+        const threadId = opened.json.threadId as string;
+
+        await ingest(device, { events: [IMPORT_TURN("fix the bug", "Done."), IMPORT_END], firstSeq: 0, sessionId: "import-1", threadId, typed: true });
+
+        expect(await promptsOf(threadId)).toEqual([{ content: COMPUTER_MARK, typedHere: undefined }]);
     });
 });
 
@@ -4330,7 +4393,7 @@ describe("the fork hold question", () => {
 
     /** The post that starts a turn typed on the computer, which says its prompt had the chat's pending handoff in front of it. */
     const handedOver = async (device: Paired, threadId: string, events: unknown[]) =>
-        await ingest(device, { carriesHandoff: true, events, firstSeq: 0, threadId, turnId: "t1" });
+        await ingest(device, { carriesHandoff: true, events, firstSeq: 0, threadId, turnId: "t1", typed: true });
 
     describe("a chat whose agent is still owed a handoff", () => {
         it("carries it in the clear answer, with the reservation, and nothing in a chat that is owed none", async () => {

@@ -226,6 +226,8 @@ interface Post {
     sessionId: string;
     threadId: string | undefined;
     turnId: string | undefined;
+    /** The post starts a turn whose prompt was typed in the agent's window on the computer. */
+    typed: boolean;
 }
 
 /** The signed payload's fields, or null when they are not the shape of a post. */
@@ -246,6 +248,7 @@ const readPost = (payload: Record<string, unknown>, deviceId: string): Post | nu
         (payload.check !== undefined && typeof payload.check !== "boolean") ||
         (payload.carriesHandoff !== undefined && typeof payload.carriesHandoff !== "boolean") ||
         (payload.ownTurn !== undefined && typeof payload.ownTurn !== "boolean") ||
+        (payload.typed !== undefined && typeof payload.typed !== "boolean") ||
         !Array.isArray(payload.events) ||
         payload.events.length > MAX_EVENTS_PER_POST
     ) {
@@ -289,6 +292,7 @@ const readPost = (payload: Record<string, unknown>, deviceId: string): Post | nu
         sessionId: payload.sessionId,
         threadId,
         turnId,
+        typed: payload.typed === true,
     };
 };
 
@@ -373,6 +377,7 @@ const handleOnShard = async (context: HttpActionCtx, ownerId: string, deviceId: 
         ...(hasUploads && { budgetSpent: true }),
         ...(post.carriesHandoff && { carriesHandoff: true }),
         ...(post.ownTurn && { ownTurn: true }),
+        ...(post.typed && { typed: true }),
         ...(post.reason !== undefined && { reason: post.reason }),
         deviceId,
         events: await resolveMedia(context, ownerId, post),

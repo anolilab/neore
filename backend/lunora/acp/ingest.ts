@@ -35,6 +35,7 @@ import {
     updateHostStream,
 } from "../chat/streaming/persistent/host";
 import { logger } from "../lib/logger";
+import { userTextContent } from "../lib/not-typed-text";
 import { patchRow, withoutUndefined } from "../lib/patch";
 import { noteShardDue } from "../lib/shard-housekeeping";
 import { runAfterOnShard } from "../lib/shard-scheduler";
@@ -596,12 +597,13 @@ export const pauseAfter = (pending: string[], event: Event, seq: number): PauseS
     return { closed, pending: after };
 };
 
-/** The prompt of a turn typed on the computer, as the person's message. */
-const savePrompt = async (ctx: MutationCtx, prompt: { text: string; threadId: Id<"threads">; userId: string }): Promise<string | undefined> => {
+/** The prompt of a turn that began on the computer, as the person's message. Not `typed`, it is saved with the not-typed mark. */
+const savePrompt = async (ctx: MutationCtx, prompt: { text: string; threadId: Id<"threads">; typed: boolean; userId: string }): Promise<string | undefined> => {
     const { messages } = await addMessagesHandler(ctx, {
         fromUser: true,
-        messages: [{ message: { content: prompt.text, role: "user" }, status: "success" }],
+        messages: [{ message: { content: userTextContent(prompt.text, prompt.typed ? {} : { draft: "shellLink" }), role: "user" }, status: "success" }],
         threadId: prompt.threadId,
+        ...(prompt.typed && { typedHere: true as const }),
         userId: prompt.userId,
     });
 
@@ -619,6 +621,7 @@ const applyTurnPost = async (
         ownTurn: boolean;
         threadId: string;
         turnId: string | undefined;
+        typed: boolean;
     },
     now: number,
 ): Promise<ApplyResult> => {
@@ -683,7 +686,7 @@ const applyTurnPost = async (
         const carriesHandoff = args.carriesHandoff && (await pendingHandoffOf(ctx, thread)) !== undefined;
         const openerId = args.ownTurn
             ? await appendOwnTurnRow(ctx, thread, session)
-            : await savePrompt(ctx, { text: first.text, threadId, userId: device.userId });
+            : await savePrompt(ctx, { text: first.text, threadId, typed: args.typed, userId: device.userId });
 
         if (!openerId) {
             return REFUSED;
@@ -933,6 +936,8 @@ export const applyHostEvents = internalMutation
         sessionId: v.string().max(MAX_LENGTH.id),
         threadId: v.optional(v.string().max(MAX_LENGTH.id)),
         turnId: v.optional(v.string().max(MAX_LENGTH.id)),
+        // The post starts a turn whose prompt the owner typed in the agent's window. Absent (a hook's prompt, an older desktop): not typed.
+        typed: v.optional(v.boolean()),
     })
     .output(vApplyResult)
     .mutation(async ({ args, ctx }) => {
@@ -1037,6 +1042,7 @@ export const applyHostEvents = internalMutation
                 ownTurn: args.ownTurn === true,
                 threadId: args.threadId,
                 turnId: args.turnId,
+                typed: args.typed === true,
             },
             now,
         );
