@@ -12911,6 +12911,10 @@ msgstr "このドキュメントの読み取りを停止できませんでした
 msgid "Could not stop sharing. Try again, or stop it on your computer."
 msgstr "共有を停止できませんでした。もう一度試すか、パソコンで停止してください。"
 
+#: src/features/chat/host/host-composer.tsx
+msgid "Could not stop the agent. Try again."
+msgstr "エージェントを停止できませんでした。もう一度お試しください。"
+
 #: src/features/chat/group/group-participant-bar.tsx
 msgid "Could not stop the conversation"
 msgstr "会話を停止できませんでした"
@@ -42020,6 +42024,7 @@ msgstr "株式"
 #: src/features/chat/goal/goal-notes.tsx
 #: src/features/chat/group/group-participant-bar.tsx
 #: src/features/chat/header/direct-commit.tsx
+#: src/features/chat/host/host-composer.tsx
 #: src/features/chat/thread/attachment-extraction-notice.tsx
 #: src/features/chat/thread/composer-tray.tsx
 #: src/features/chat/thread/rate-limit-pause-notice.tsx
@@ -44210,6 +44215,10 @@ msgstr "エージェントはこれを受け取っています。前回の送信
 #: src/features/chat/browser-live-view/browser-live-view.tsx
 msgid "The agent is finishing a browser action, which can take over a minute. Try again shortly."
 msgstr "エージェントがブラウザー操作を終えるところです。1 分以上かかることがあります。少ししてからもう一度お試しください。"
+
+#: src/features/chat/host/host-composer.tsx
+msgid "The agent is loading this chat's history on your computer, which can take minutes for a long chat. A message you send now goes out once it is up."
+msgstr "お使いのコンピュータでエージェントがこのチャットの履歴を読み込んでいます。長いチャットでは数分かかることがあります。今送信したメッセージは、起動後に送信されます。"
 
 #: src/features/chat/host/host-composer.tsx
 msgid "The agent is not available."

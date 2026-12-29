@@ -12911,6 +12911,10 @@ msgstr "Impossibile interrompere la lettura di questo documento. Riprova tra un 
 msgid "Could not stop sharing. Try again, or stop it on your computer."
 msgstr "Impossibile interrompere la condivisione. Riprova o interrompila sul tuo computer."
 
+#: src/features/chat/host/host-composer.tsx
+msgid "Could not stop the agent. Try again."
+msgstr "Impossibile interrompere l’agente. Riprova."
+
 #: src/features/chat/group/group-participant-bar.tsx
 msgid "Could not stop the conversation"
 msgstr "Impossibile interrompere la conversazione"
@@ -42020,6 +42024,7 @@ msgstr "Azioni"
 #: src/features/chat/goal/goal-notes.tsx
 #: src/features/chat/group/group-participant-bar.tsx
 #: src/features/chat/header/direct-commit.tsx
+#: src/features/chat/host/host-composer.tsx
 #: src/features/chat/thread/attachment-extraction-notice.tsx
 #: src/features/chat/thread/composer-tray.tsx
 #: src/features/chat/thread/rate-limit-pause-notice.tsx
@@ -44210,6 +44215,10 @@ msgstr "L’agente ha già questo. Ultimo invio: {deliveredAt}."
 #: src/features/chat/browser-live-view/browser-live-view.tsx
 msgid "The agent is finishing a browser action, which can take over a minute. Try again shortly."
 msgstr "L'agente sta completando un'azione nel browser, che può durare più di un minuto. Riprova tra poco."
+
+#: src/features/chat/host/host-composer.tsx
+msgid "The agent is loading this chat's history on your computer, which can take minutes for a long chat. A message you send now goes out once it is up."
+msgstr "L’agente sta caricando la cronologia di questa chat sul tuo computer: per una chat lunga possono volerci alcuni minuti. Un messaggio che invii ora parte appena è attivo."
 
 #: src/features/chat/host/host-composer.tsx
 msgid "The agent is not available."

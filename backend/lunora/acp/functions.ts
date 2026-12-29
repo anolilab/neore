@@ -18,7 +18,7 @@ import { newestHostStream } from "./lib/host-streams";
 import { eraseHandoffsOfThread } from "./lib/handoff-work";
 import { clearMovePlansOf } from "./lib/move-plan";
 import { isHostRunThread } from "./lib/host-thread";
-import { deleteSessionRow, reopenableSession } from "./lib/sessions";
+import { deleteSessionRow, isLoadingSaved, reopenableSession } from "./lib/sessions";
 import { moveViewOf } from "./move";
 import { vAcpAgentState, vAcpOptionResult, vAcpSessionStatus, vHostEndReason, vMoveReason, vWorktreeState } from "./validators";
 
@@ -68,6 +68,8 @@ const vHostSessionDetail = v.object({
     lastEventAt: v.optional(v.number()),
     // The host turn running now, so a client can stop that turn and no other.
     liveStreamId: v.optional(v.string()),
+    // The computer said that the agent still loads its saved session (`lib/session-over.ts`): a long chat takes minutes. Absent otherwise.
+    loadsHistory: v.optional(v.literal(true)),
     // A move of the chat into its own worktree: under way (`copying`, then `switching` once the computer answered), or ended without a switch with the
     // closed reason (kept until the next plan, apply or turn). Absent otherwise.
     move: v.optional(
@@ -209,6 +211,7 @@ export const getHostSession = authQuery
             ...(ended && { lastEndStreamId: String(ended._id) }),
             ...(ended?.hostEndReason !== undefined && { lastEndedReason: ended.hostEndReason }),
             ...(live && { liveStreamId: String(live._id) }),
+            ...(isLoadingSaved(row) && row.lastEventAt !== undefined && { loadsHistory: true as const }),
             ...(row.optionResult !== undefined && { optionResult: row.optionResult }),
             ...(row.startFailure === "project_untrusted" && row.status === "ended" && { projectUntrusted: true as const }),
             ...(thread && { signedOut: isThreadLocked(thread) ? ("locked" as const) : ("sign_in" as const) }),

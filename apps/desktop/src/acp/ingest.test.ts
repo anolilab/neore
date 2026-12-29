@@ -2943,6 +2943,28 @@ describe("an idle session whose chat is gone", () => {
         expect(over).toEqual(["s1"]);
     });
 
+    it("is asked about while its agent still loads a saved session, before it opened, and ended when the person stopped the load", async () => {
+        const host = poster();
+
+        host.sessionLoading("s1");
+        await settle();
+
+        expect(checks()).toEqual(["s1"]);
+        expect(over).toEqual([]);
+
+        backend.respond = (post) => (post.check === true ? Response.json({ ended: true, next: 0 }) : undefined);
+        host.sessionLoading("s1");
+        await settle();
+
+        expect(over).toEqual(["s1"]);
+
+        paired = undefined;
+        host.sessionLoading("s1");
+        await settle();
+
+        expect(checks()).toHaveLength(2);
+    });
+
     it("is not asked about while a turn runs, while unpaired, or once it ended", async () => {
         const host = poster();
 

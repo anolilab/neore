@@ -42,10 +42,11 @@ import { withdrawSend, withdrawSteersOfThread } from "./lib/withdraw";
 import { isThreadLocked, throwThreadLocked } from "../lib/thread-lock";
 import { isHostRunThread, ownHostThread } from "./lib/host-thread";
 import { forkReplyStamp } from "./lib/fork-reply-stamp";
-import { REFUSAL_PREFIX } from "./lib/calls";
+import { endStartingSession, REFUSAL_PREFIX } from "./lib/calls";
 import { parseCloneRepo, fitsCloneUrlBytes } from "./lib/clone-repo";
 import { hostOrganizationRefusal } from "./lib/organization-cap";
 import { nativeIdFits } from "./lib/reattach";
+import { cancelLimitContinue } from "./lib/limit-continue";
 import { sessionOfThread } from "./lib/sessions";
 import { projectRunnerOf, runnerStillOffered } from "./lib/project-runner";
 import { worktreeOptionFor } from "./lib/worktree-option";
@@ -1264,7 +1265,9 @@ export const getProjectRunnerDefault = authQuery
 export const cancelHostTurn = authMutation
     .use(rateLimit("hosts/answer"))
     // `streamId` names the turn the caller saw. When it is given and another turn is live now, nothing is stopped.
-    .input({ streamId: v.optional(v.id("persistentStreams")), threadId: v.id("threads") })
+    // `start` stops an agent that has not opened its session yet instead (it may be loading a long one): the computer learns it from the answer
+    // to its next question about the session (`lib/session-over.ts`), and the chat goes on with a fresh agent on the next message.
+    .input({ start: v.optional(v.literal(true)), streamId: v.optional(v.id("persistentStreams")), threadId: v.id("threads") })
     // `reason` says why nothing was stopped: no turn was live, or another turn is live (`streamId` named a different one).
     // `delivered` says whether the computer was told to cancel. False means the stream ended but the stop did not reach the
     // computer, so the agent may still be running: the caller keeps its next message held instead of sending it.
@@ -1278,6 +1281,21 @@ export const cancelHostTurn = authMutation
     .mutation(async ({ args, ctx }) => {
         if (!(await ownHostThread(ctx, args.threadId, ctx.user.userId))) {
             throw new LunoraError("NOT_FOUND", "Thread not found");
+        }
+
+        if (args.start === true) {
+            const session = await sessionOfThread(ctx, args.threadId);
+            const isStarting = session?.status === "starting";
+
+            if (isStarting) {
+                await endStartingSession(ctx, session.deviceId, session.hostSessionId, ctx.now);
+                // A chat that began to load because it was set to continue must not go on by itself after a Stop.
+                await cancelLimitContinue(ctx, session);
+            }
+
+            ctx.log.event("acp.cancel_host_start", { cancelled: isStarting });
+
+            return isStarting ? { cancelled: true } : { cancelled: false, reason: "no_turn" as const };
         }
 
         // The turn the caller named is the one to stop when it is still a live host turn of this thread, even if a newer host

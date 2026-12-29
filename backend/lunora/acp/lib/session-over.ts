@@ -3,6 +3,7 @@ import type { MutationCtx } from "../../_generated/server";
 import { claimFence, claimRow, recordClaimResult } from "../../lib/claim-once";
 import { DELETED_AGENT_GRACE_MS } from "./constants";
 import { isHostRunThread } from "./host-thread";
+import { isLoadingSaved, touchSession } from "./sessions";
 
 /**
  * Whether the agent of a session the computer still runs has anything left to run for. The computer asks about each idle session once a minute
@@ -64,6 +65,9 @@ export const chatOfGoneSession = async (
 /**
  * `true` when the agent may end, `false` when the chat can still use it, `undefined` for a session this device's owner has no record of.
  * A chat in the trash whose agent is told to end is marked (`agentStoppedAt`): restored later, its session stays ended (`restoreHostThread`).
+ *
+ * The computer also asks about a session whose agent is loading its saved one: the question is that session's sign of life, so it is not ended as one
+ * that never opened (`calls.ts#endUnopenedSession`), and the answer is how the computer learns that the person stopped the load.
  */
 export const isSessionOver = async (ctx: MutationCtx, device: Doc<"devices">, hostSessionId: string, now: number): Promise<boolean | undefined> => {
     const session = await ctx.db.acpSessions.findFirst({ where: { deviceId: device._id, hostSessionId } });
@@ -85,6 +89,10 @@ export const isSessionOver = async (ctx: MutationCtx, device: Doc<"devices">, ho
     }
 
     if (thread.deleted !== true) {
+        if (isLoadingSaved(session)) {
+            await touchSession(ctx, session, undefined, now);
+        }
+
         // Ended with its chat live: another session took the chat over, on this computer or another.
         return session.status === "ended";
     }

@@ -59,6 +59,14 @@ export const HANDOFF_START_GRACE_MS = 4 * 60_000 + START_GRACE_MS;
  */
 export const WORKTREE_SETUP_MS = 5 * 60_000;
 
+/**
+ * The longest a session may stay `starting` while its computer keeps saying that the agent is loading its saved session
+ * (`lib/session-over.ts`): the longest start before the load, and the longest load the computer allows (`LOAD_MAX_MS` in
+ * `apps/desktop/src/acp/load-watch.ts`, which a test here reads).
+ */
+export const SESSION_LOAD_MAX_MS = 15 * 60_000;
+export const SESSION_OPEN_MAX_MS = HANDOFF_START_GRACE_MS + WORKTREE_SETUP_MS + SESSION_LOAD_MAX_MS;
+
 /** Written on every terminal path of a coding-agent call, beside its status: the prompt does not outlive the call. */
 export const ACP_CLEARED = { envelope: "", input: "" } as const;
 

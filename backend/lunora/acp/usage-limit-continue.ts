@@ -27,7 +27,7 @@ import { isAccountClosed } from "../organization-security/access-rows";
 import { isWorkerThread } from "../sub-agents/worker-thread";
 import { isHostRunThread, ownHostThread } from "./lib/host-thread";
 import { cancelLimitContinue } from "./lib/limit-continue";
-import { reopenDeviceOf, sessionOfThread } from "./lib/sessions";
+import { isLoadingSaved, reopenDeviceOf, sessionOfThread } from "./lib/sessions";
 import { CONTINUE_STALE_MS, continuableResetAt, continueBlockOf, newestTurnRow, promptOfTurn, rerunIdOf } from "./lib/stopped-turn";
 import { sendToHostFor } from "./send";
 import type { vLimitContinueReason } from "./validators";
@@ -129,8 +129,11 @@ export const cancelContinueAtReset = authMutation
         return null;
     });
 
-/** Judges what the send does not, then sends. `undefined` once the prompt is on its way, `"later"` for a refusal that passes, else why nothing was sent. */
-const sendStoppedPrompt = async (ctx: MutationCtx, session: Doc<"acpSessions">, marker: Marker): Promise<Reason | "later" | undefined> => {
+/**
+ * Judges what the send does not, then sends. `undefined` once the prompt is on its way, `"opening"` while the chat's session opens, `"later"` for any other refusal
+ * that passes, else why nothing was sent.
+ */
+const sendStoppedPrompt = async (ctx: MutationCtx, session: Doc<"acpSessions">, marker: Marker): Promise<Reason | "later" | "opening" | undefined> => {
     // Nobody signs in for this send: an account suspended or closed by a directory since gets none.
     if (await isAccountClosed(ctx, session.userId)) {
         return "not_allowed";
@@ -201,8 +204,7 @@ const sendStoppedPrompt = async (ctx: MutationCtx, session: Doc<"acpSessions">, 
         case "busy":
         case "fork_pending":
         case "moving":
-        case "rate_limited":
-        case "session_starting": {
+        case "rate_limited": {
             return "later";
         }
         case "duplicate":
@@ -218,6 +220,9 @@ const sendStoppedPrompt = async (ctx: MutationCtx, session: Doc<"acpSessions">, 
         case "session_ended":
         case "turn_running": {
             return outcome;
+        }
+        case "session_starting": {
+            return "opening";
         }
         default: {
             return "unavailable";
@@ -261,12 +266,15 @@ export const continueAfterReset = internalMutation
             return null;
         }
 
-        const tries = (marker.tries ?? 0) + 1;
+        // A long chat takes minutes to load, which are no tries: the session itself ends when its load takes too long (`SESSION_OPEN_MAX_MS`).
+        const isLoading = result === "opening" && isLoadingSaved(holder);
+        const tries = (marker.tries ?? 0) + (isLoading ? 0 : 1);
+        const passes = result === "later" || result === "opening";
 
-        if (result === "later" && tries <= LIMIT_CONTINUE_RETRIES) {
+        if (passes && tries <= LIMIT_CONTINUE_RETRIES) {
             await scheduleContinue(ctx, holder, { ...marker, tries }, LIMIT_CONTINUE_RETRY_MS);
         } else {
-            await patchById(ctx.db, "acpSessions", holder._id, { limitContinue: { ...marker, reason: result === "later" ? "unavailable" : result } });
+            await patchById(ctx.db, "acpSessions", holder._id, { limitContinue: { ...marker, reason: passes ? "unavailable" : result } });
         }
 
         return null;

@@ -87,6 +87,10 @@ export const reopenableSession = async (ctx: Pick<QueryCtx, "db">, session: Sess
     return thread !== null && isDeviceInScope(device, thread.projectId);
 };
 
+/** Whether a session waits for its agent to load the one it saved, which can take minutes. Its sends are refused meanwhile (`acp/send.ts`), so only its computer moves `lastEventAt`. */
+export const isLoadingSaved = (session: Pick<Session, "nativeSessionId" | "status">): boolean =>
+    session.status === "starting" && session.nativeSessionId !== undefined;
+
 /**
  * Writes the session only when something it shows changed; `lastEventAt` moves at most every {@link SESSION_TOUCH_MS}.
  * A `starting` session is left `starting`: only its agent opening it (`session_open`) or the start failing leaves

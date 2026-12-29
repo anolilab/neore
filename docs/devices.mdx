@@ -140,6 +140,12 @@ session when it can, and otherwise gets the conversation again. It is told that 
 work it had started was stopped. Nothing is sent until you send something. The same holds when an agent exits by itself, and when
 it does not stop after you press Stop. A chat you closed on purpose, a removed computer and a deleted chat do not come back.
 
+Loading a long chat can take minutes. The chat says so meanwhile, on the phone too, and a message you send waits until the agent is
+ready. Neore waits as long as the history still arrives, up to 15 minutes. If the agent says nothing for two
+minutes, or reaches that limit, it starts afresh and gets the conversation again. **Stop** ends the loading. A message that
+waited is kept and not sent; your next one goes to a fresh agent, which gets the conversation again. You can also end it on the computer itself, with **End session** in the
+device window.
+
 ### Files an agent names in its reply
 
 A file name in a coding agent's reply is a link when there is something to

@@ -370,15 +370,7 @@ export class HostPoster implements SessionObserver {
 
         await Promise.all(
             asking.map(async (sessionId) => {
-                try {
-                    const isOver = await this.isOver(sessionId, deviceId);
-
-                    if (isOver && idle.has(sessionId)) {
-                        await sessionOver(sessionId);
-                    }
-                } catch (error) {
-                    this.options.log?.(`[acp-host] could not ask whether a session's chat is gone: ${(error as Error).name}`);
-                }
+                await this.endIfOver(sessionId, deviceId, idle.has(sessionId));
             }),
         );
     }
@@ -470,6 +462,18 @@ export class HostPoster implements SessionObserver {
      */
     public async projectUntrusted(sessionId: string): Promise<void> {
         await this.reportStart(sessionId, { code: "project_untrusted", kind: "start_failed" });
+    }
+
+    /**
+     * Asks about a session whose agent loads its saved one, as {@link checkSessions} does about an idle one: the question keeps it from being ended as one
+     * that never opened, and a clear yes means that the person stopped it or that its chat is gone, so its agent is ended here.
+     */
+    public sessionLoading(sessionId: string): void {
+        const deviceId = this.options.deviceId();
+
+        if (deviceId !== undefined && !this.stopped && !this.isRemoved()) {
+            void this.endIfOver(sessionId, deviceId);
+        }
     }
 
     public sessionOpened(sessionId: string, info: HostSessionInfo, threadId?: string): void {
@@ -1193,6 +1197,19 @@ export class HostPoster implements SessionObserver {
             SESSION_CHECK_MS,
         );
         this.checkTimer.unref();
+    }
+
+    /** Asks whether the session is over, and ends its agent if so (`mayEnd`). Never throws. */
+    private async endIfOver(sessionId: string, deviceId: string, mayEnd = true): Promise<void> {
+        try {
+            const isOver = await this.isOver(sessionId, deviceId);
+
+            if (isOver && mayEnd) {
+                await this.options.sessionOver?.(sessionId);
+            }
+        } catch (error) {
+            this.options.log?.(`[acp-host] could not ask whether a session's chat is gone: ${(error as Error).name}`);
+        }
     }
 
     /**
