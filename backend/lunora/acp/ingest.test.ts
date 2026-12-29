@@ -10,6 +10,7 @@ import { CLOUD_INTERACTIVE_CAPABILITIES, LOCAL_BROWSER_CAPABILITIES } from "@neo
 import { lunoraTest } from "@lunora/testing";
 import type { MockInstance } from "vitest";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { signedIn } from "../../test/signed-in";
 
 const { sessionFrom } = vi.hoisted(() => {
     return {
@@ -188,7 +189,10 @@ interface Paired {
 }
 
 const pair = async (userId: string): Promise<Paired> => {
-    const { deviceId, secret } = (await as(userId).mutation(devices.registerDevice as never, { name: "Laptop", platform: "linux" } as never)) as {
+    const { deviceId, secret } = (await signedIn(harness, userId).mutation(
+        devices.registerDevice as never,
+        { name: "Laptop", platform: "linux" } as never,
+    )) as {
         deviceId: string;
         secret: string;
     };
@@ -1826,7 +1830,7 @@ describe("ingest refusals", () => {
 
     it("takes a server's turn under the server's own device, and only when it is signed with the server's own secret", async () => {
         const desktop = await pair(ownerId);
-        const registered = (await as(ownerId).mutation(
+        const registered = (await signedIn(harness, ownerId).mutation(
             devices.registerDevice as never,
             { name: "build-box", platform: "linux", viaDeviceId: desktop.deviceId } as never,
         )) as { deviceId: string; secret: string };
@@ -2367,7 +2371,7 @@ describe("stopping and revoking", () => {
             ["at its next contact, however late", true],
         ])("is a notice signed with its own secret, %s, and its servers get theirs", async (_case, isRouteForgotten) => {
             const desktop = await pair(ownerId);
-            const server = (await as(ownerId).mutation(
+            const server = (await signedIn(harness, ownerId).mutation(
                 devices.registerDevice as never,
                 { name: "build-box", platform: "linux", viaDeviceId: desktop.deviceId } as never,
             )) as { deviceId: string; secret: string };

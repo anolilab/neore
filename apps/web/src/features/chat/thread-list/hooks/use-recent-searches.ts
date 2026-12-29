@@ -1,5 +1,5 @@
 import type { RecentSearch } from "@neore/client-runtime";
-import { tokenSubject } from "@neore/client-runtime";
+import { tokenUserId } from "@neore/client-runtime";
 import { useEffect, useMemo, useSyncExternalStore } from "react";
 
 import { useImpersonating } from "@/features/admin/hooks/use-is-impersonating";
@@ -41,7 +41,7 @@ const useRecentSearches = (isShared: boolean): RecentSearchesControl => {
         const unsubscribe = client.onAuthTokenChange(() => {
             stop();
 
-            if (tokenSubject(client.getAuthToken()) === userId) {
+            if (tokenUserId(client.getAuthToken()) === userId) {
                 stop = startRecentSearches(userId);
             }
         });

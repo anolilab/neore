@@ -14,6 +14,7 @@ import { v } from "lunorash/server";
 import { internal } from "../_generated/internal";
 import type { Doc } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
+import { requireLiveSignIn } from "../auth/lib/live-sign-in";
 import { encryptKey } from "../lib/encryption";
 import { authAction, authMutation, authQuery, rateLimit } from "../lib/crpc";
 import { patchRow } from "../lib/patch";
@@ -206,6 +207,9 @@ export const enableWatchWebhook = authMutation
         if (webhookScheme === null) {
             return { status: "unsupported" as const };
         }
+
+        // The secret outlives the sign-in.
+        await requireLiveSignIn(ctx);
 
         const rotated = row.webhookSecret !== undefined;
         const secret = [...crypto.getRandomValues(new Uint8Array(32))].map((byte) => byte.toString(16).padStart(2, "0")).join("");

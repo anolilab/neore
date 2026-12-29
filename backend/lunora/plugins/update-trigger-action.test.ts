@@ -12,6 +12,7 @@ import { schemaWithShardedTables } from "../lib/test-schema";
 import { buildBundleMarkdown } from "../skills/bundle-format";
 import { withPluginHeader } from "./export";
 import { bodyHash, confirmationHash } from "./logic";
+import { signedIn } from "../../test/signed-in";
 
 const registry = vi.hoisted(() => new Map<string, unknown>());
 
@@ -51,6 +52,7 @@ vi.mock("../lib/rate-limiter", async (importOriginal) => {
 });
 
 const MODULES = {
+    auth_sign_in_check: async () => await import("../auth/sign-in-check"),
     chat_group_skill_index_backfill: async () => await import("../chat/group/skill-index-backfill"),
     lib_claim_once: async () => await import("../lib/claim-once"),
     plugins_install_action: async () => await import("./install-action"),
@@ -120,7 +122,7 @@ describe("a schedule below an inserted skill, through the action path", () => {
 
         const first = await fileOf(["analyst"], "1.0.0");
 
-        await harness.withIdentity({ userId: OWNER } as never).action(procedureAt("plugins_install_action", "installPlugin"), {
+        await signedIn(harness, OWNER).action(procedureAt("plugins_install_action", "installPlugin"), {
             contentHash: first.contentHash,
             markdown: first.markdown,
         } as never);
@@ -130,7 +132,7 @@ describe("a schedule below an inserted skill, through the action path", () => {
         harness.close();
     });
 
-    const as = () => harness.withIdentity({ userId: OWNER } as never);
+    const as = () => signedIn(harness, OWNER);
     const run = async <T>(callback: (context: any) => Promise<T>): Promise<T> => await harness.run(async (context: any) => await callback(context));
     const schedules = async () => {
         const { page } = await run(async (context) => await context.db.triggers.findMany({ where: { userId: OWNER } }));
@@ -359,7 +361,7 @@ describe("a changed webhook trigger", () => {
 
         const first = await hookFile("Hook", "1.0.0");
 
-        await harness.withIdentity({ userId: OWNER } as never).action(procedureAt("plugins_install_action", "installPlugin"), {
+        await signedIn(harness, OWNER).action(procedureAt("plugins_install_action", "installPlugin"), {
             contentHash: first.contentHash,
             markdown: first.markdown,
         } as never);
@@ -369,7 +371,7 @@ describe("a changed webhook trigger", () => {
         harness.close();
     });
 
-    const as = () => harness.withIdentity({ userId: OWNER } as never);
+    const as = () => signedIn(harness, OWNER);
     const run = async <T>(callback: (context: any) => Promise<T>): Promise<T> => await harness.run(async (context: any) => await callback(context));
     const hooks = async () => {
         const { page } = await run(async (context) => await context.db.triggers.findMany({ where: { userId: OWNER } }));
@@ -473,7 +475,7 @@ describe("a changed trigger that cannot be planned", () => {
 
         const first = await fileOf(["analyst"], "1.0.0");
 
-        await harness.withIdentity({ userId: OWNER } as never).action(procedureAt("plugins_install_action", "installPlugin"), {
+        await signedIn(harness, OWNER).action(procedureAt("plugins_install_action", "installPlugin"), {
             contentHash: first.contentHash,
             markdown: first.markdown,
         } as never);
@@ -484,7 +486,7 @@ describe("a changed trigger that cannot be planned", () => {
     });
 
     it("is refused before anything is written, naming the problem", async () => {
-        const as = () => harness.withIdentity({ userId: OWNER } as never);
+        const as = () => signedIn(harness, OWNER);
         const body = buildBundleMarkdown({
             description: "",
             items: [
@@ -545,7 +547,7 @@ describe("a webhook secret when a later step fails", () => {
 
         const first = await file("timestamped", "1.0.0");
 
-        await harness.withIdentity({ userId: OWNER } as never).action(procedureAt("plugins_install_action", "installPlugin"), {
+        await signedIn(harness, OWNER).action(procedureAt("plugins_install_action", "installPlugin"), {
             contentHash: first.contentHash,
             markdown: first.markdown,
         } as never);
@@ -555,7 +557,7 @@ describe("a webhook secret when a later step fails", () => {
         harness.close();
     });
 
-    const as = () => harness.withIdentity({ userId: OWNER } as never);
+    const as = () => signedIn(harness, OWNER);
 
     it("replaces a webhook only after every other step, so an earlier failure issues no secret", async () => {
         // The webhook's scheme changes (a replacement) and the schedule changes too; the schedule's rewrite fails.

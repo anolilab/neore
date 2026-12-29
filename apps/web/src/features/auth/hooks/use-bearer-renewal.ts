@@ -1,5 +1,5 @@
 import type { LunoraClient } from "@lunora/react";
-import { installBearer, TOKEN_RETRY_DELAY_MS, tokenRefreshDelayMs, tokenSessionId, tokenSubject } from "@neore/client-runtime";
+import { installBearer, namesReplacedSession, TOKEN_RETRY_DELAY_MS, tokenRefreshDelayMs } from "@neore/client-runtime";
 import { useEffect, useRef } from "react";
 
 import { getSessionAuthState } from "@/lib/auth/server-functions";
@@ -24,11 +24,7 @@ const useBearerRenewal = (client: LunoraClient, token: string | null, session: {
         }
 
         const isReplaced =
-            sessionId !== undefined &&
-            renewedForRef.current !== sessionId &&
-            tokenSubject(token) === userId &&
-            tokenSessionId(token) !== undefined &&
-            tokenSessionId(token) !== sessionId;
+            sessionId !== undefined && userId !== undefined && renewedForRef.current !== sessionId && namesReplacedSession(token, { id: sessionId, userId });
         const delay = isReplaced ? 0 : tokenRefreshDelayMs(token);
 
         if (delay === undefined) {

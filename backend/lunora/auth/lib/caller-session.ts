@@ -2,22 +2,40 @@ import { LunoraError } from "lunorash/server";
 
 import type { Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
+import { authLogger } from "../../lib/logger";
 import { hasNotTypedMarks, type NotTypedMarks } from "../../lib/not-typed-text";
 import { requestSignIn, requestSignInIsGrant } from "./request-sign-in";
-import { notTypedMarksOfStanding, type SignInStanding, signInStanding } from "./sign-in-standing";
+import { isLiveSession, notTypedMarksOfStanding, type SignInStanding, signInStanding } from "./sign-in-standing";
 
 type CallerCtx = MutationCtx & { user: { impersonatedBy?: string | null; userId: string } };
 export type StandingCtx = Pick<QueryCtx, "auth" | "db" | "now"> & { user: { impersonatedBy?: string | null; userId: string } };
 
-/** How the sign-in `signIn` stands for `userId` (`sign-in-standing.ts`), read from the primary; `null` when it is gone or its row is unreadable. */
-export const standingOfSignIn = async (
-    ctx: Pick<QueryCtx, "db" | "now">,
-    { signIn, userId, viaGrant }: { signIn: string; userId: string; viaGrant: boolean },
-): Promise<SignInStanding | null> => {
-    // From the primary: a replica can still hold a session just ended, or not yet hold one just made.
-    const session = await ctx.db.session.findFirst({ consistency: "primary", where: { _id: signIn as Id<"session"> } }).catch(() => null);
+type SessionReader = { db: { session: Pick<QueryCtx["db"]["session"], "findFirst"> }; now: number };
 
-    return signInStanding(session, { now: ctx.now, userId, viaGrant });
+/** From the primary: a replica can still hold a session just ended, or not yet hold one just made. A read that fails throws. */
+const readSession = async ({ db }: Pick<SessionReader, "db">, signIn: string) =>
+    await db.session.findFirst({ consistency: "primary", where: { _id: signIn as Id<"session"> } });
+
+/** Whether the sign-in `signIn` is there, `userId`'s, and has not expired. A read that fails throws: it says nothing about the sign-in. */
+export const isSignInLive = async (ctx: SessionReader, { signIn, userId }: { signIn: string; userId: string }): Promise<boolean> =>
+    isLiveSession(await readSession(ctx, signIn), { now: ctx.now, userId });
+
+/** How the sign-in `signIn` stands for `userId` (`sign-in-standing.ts`); `null` when it is gone. Throws as {@link isSignInLive} does. */
+export const standingOfSignIn = async (
+    ctx: SessionReader,
+    { signIn, userId, viaGrant }: { signIn: string; userId: string; viaGrant: boolean },
+): Promise<SignInStanding | null> => signInStanding(await readSession(ctx, signIn), { now: ctx.now, userId, viaGrant });
+
+/** What {@link callerSignInStanding} answers, except that a read that fails throws. */
+export const callerSignInStandingOrThrow = async (ctx: StandingCtx): Promise<SignInStanding | null> => {
+    if (ctx.user.impersonatedBy) {
+        return "impersonated";
+    }
+
+    const identity = await ctx.auth.getIdentity();
+    const signIn = requestSignIn(identity);
+
+    return signIn === undefined ? null : await standingOfSignIn(ctx, { signIn, userId: ctx.user.userId, viaGrant: requestSignInIsGrant(identity) });
 };
 
 /**
@@ -25,15 +43,13 @@ export const standingOfSignIn = async (
  * as them, `null` when the sign-in cannot be verified as theirs (none named, gone, another user's, expired, or its row unreadable). A
  * caller that hands something only the owner's own apps may have asks for `"own"` and nothing else.
  */
-export const callerSignInStanding = async (ctx: StandingCtx): Promise<SignInStanding | null> => {
-    if (ctx.user.impersonatedBy) {
-        return "impersonated";
-    }
+export const callerSignInStanding = async (ctx: StandingCtx): Promise<SignInStanding | null> => await callerSignInStandingOrThrow(ctx).catch(() => null);
 
-    const identity = await ctx.auth.getIdentity().catch(() => null);
-    const signIn = requestSignIn(identity);
+/** For a check that could not read the sign-in: it may be live, so the person is asked to try again, not to sign in again. */
+export const refuseUnreadSignIn = (cause: unknown): never => {
+    authLogger.warn("[auth] could not read the caller's sign-in", { error: cause });
 
-    return signIn === undefined ? null : await standingOfSignIn(ctx, { signIn, userId: ctx.user.userId, viaGrant: requestSignInIsGrant(identity) });
+    throw new LunoraError("SERVICE_UNAVAILABLE", "Your sign-in could not be checked. Try again in a moment");
 };
 
 /**

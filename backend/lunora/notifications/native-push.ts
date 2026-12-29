@@ -8,8 +8,8 @@
  */
 import { v } from "lunorash/server";
 
+import { isSignInLive } from "../auth/lib/caller-session";
 import { isAccountDeletionUnderway } from "../gdpr/deletion-guard";
-import type { Id } from "../_generated/dataModel";
 import { authMutation, authQuery, rateLimit } from "../lib/crpc";
 import { isUniqueViolation } from "../lib/error-helpers";
 import { patchRow, withoutUndefined } from "../lib/patch";
@@ -88,11 +88,8 @@ export const registerPushDevice = authMutation
         const database = systemDb(ctx);
         // An expired session counts as gone: a phone tied to it would never be sent to. Checked before the write too, so
         // a request whose JWT outlived its session never takes a phone from a live registration.
-        const isLive = async (row: { sessionId: string; userId: string }) => {
-            const session = await database.session.findFirst({ consistency: "primary", where: { _id: row.sessionId as Id<"session"> } });
-
-            return session?.userId === row.userId && session.expiresAt > Date.now();
-        };
+        const isLive = async (row: { sessionId: string; userId: string }) =>
+            await isSignInLive({ db: database, now: Date.now() }, { signIn: row.sessionId, userId: row.userId });
 
         if (!(await isLive({ sessionId, userId }))) {
             return refuse("session_ended");

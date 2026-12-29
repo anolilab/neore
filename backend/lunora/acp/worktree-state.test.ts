@@ -7,6 +7,7 @@ import { lunoraTest } from "@lunora/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { MIN_WORKTREE_PROTOCOL } from "../devices/lib/constants";
+import { signedIn } from "../../test/signed-in";
 
 const { sessionFrom } = vi.hoisted(() => {
     return {
@@ -79,7 +80,10 @@ interface Device {
 }
 
 const pairedDevice = async (owner = ownerId): Promise<Device> => {
-    const { deviceId, secret } = (await as(owner).mutation(devices.registerDevice as never, { name: "Laptop", platform: "linux" } as never)) as Device;
+    const { deviceId, secret } = (await signedIn(harness, owner).mutation(
+        devices.registerDevice as never,
+        { name: "Laptop", platform: "linux" } as never,
+    )) as Device;
     const payload = JSON.stringify({
         acpOffers: [OFFER],
         deviceId,
@@ -524,7 +528,10 @@ describe("POST /hosts/worktree-state", () => {
     });
 
     it("is a sign-in: the first signed question of a device that has sent no heartbeat sets its first-use time", async () => {
-        const { deviceId, secret } = (await as(ownerId).mutation(devices.registerDevice as never, { name: "Laptop", platform: "linux" } as never)) as Device;
+        const { deviceId, secret } = (await signedIn(harness, ownerId).mutation(
+            devices.registerDevice as never,
+            { name: "Laptop", platform: "linux" } as never,
+        )) as Device;
         const device = { deviceId, secret };
         const seenAt = async (): Promise<number | undefined> => {
             const [stored] = await rows("devices", { _id: deviceId });

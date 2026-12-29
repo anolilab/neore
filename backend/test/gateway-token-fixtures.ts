@@ -7,6 +7,7 @@
 import { lunoraTest } from "@lunora/testing";
 import type { GatewayTokenSpend } from "@neore/ai/gateway";
 import { vi } from "vitest";
+import { signedIn } from "./signed-in";
 
 export type Harness = ReturnType<typeof lunoraTest>;
 export type Row = Record<string, any>;
@@ -268,7 +269,10 @@ export interface Paired {
 
 export const pair = async (userId: string): Promise<Paired> => {
     const devices = await import("../lunora/devices/functions");
-    const { deviceId, secret } = (await as(userId).mutation(devices.registerDevice as never, { name: "Laptop", platform: "linux" } as never)) as {
+    const { deviceId, secret } = (await signedIn(state.harness, userId).mutation(
+        devices.registerDevice as never,
+        { name: "Laptop", platform: "linux" } as never,
+    )) as {
         deviceId: string;
         secret: string;
     };

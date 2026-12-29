@@ -7,6 +7,7 @@
  */
 import { lunoraTest } from "@lunora/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { signedIn } from "../../test/signed-in";
 
 /** The clock the tests that check a stamp run on. */
 const NOW = 1_800_000_000_000;
@@ -122,7 +123,10 @@ const issueManifest = async (userId: string, device: Device, reported: { acpCont
 const ON: { acpContext?: boolean; protocol?: number } = { acpContext: true, protocol: 4 };
 
 const pairedDevice = async (userId: string, reported: { acpContext?: boolean; protocol?: number } = ON): Promise<Device> => {
-    const { deviceId, secret } = (await as(userId).mutation(devices.registerDevice as never, { name: "Laptop", platform: "linux" } as never)) as Device;
+    const { deviceId, secret } = (await signedIn(harness, userId).mutation(
+        devices.registerDevice as never,
+        { name: "Laptop", platform: "linux" } as never,
+    )) as Device;
     const device = { deviceId, secret };
 
     await issueManifest(userId, device, reported, Date.now());
@@ -1203,7 +1207,7 @@ const insertSession = async (userId: string, impersonatedBy?: string): Promise<s
 const impersonating = async (userId: string) => harness.withIdentity({ sessionId: await insertSession(userId, "admin-1"), userId } as never);
 
 /** The computer's own relay: the owner signed in with a live session that carries no mark. */
-const signedIn = async (userId: string) => harness.withIdentity({ sessionId: await insertSession(userId), userId } as never);
+const ownRelay = async (userId: string) => harness.withIdentity({ sessionId: await insertSession(userId), userId } as never);
 
 const pendingFor = async (identity: ReturnType<typeof as>, deviceId: string) =>
     (await identity.query(devices.listPendingDeviceCalls as never, { deviceId } as never)) as { callId: string; envelope: string }[];
@@ -1219,7 +1223,7 @@ describe("who can read a queued send's guidance", () => {
         await ownSkill({ instructions: "Private team notes." });
         await sendText(threadId);
 
-        const owner = await pendingFor(await signedIn(ownerId), device.deviceId);
+        const owner = await pendingFor(await ownRelay(ownerId), device.deviceId);
 
         expect(owner).toHaveLength(1);
         expect(owner[0]?.envelope).toContain("Private team notes.");
@@ -1351,7 +1355,7 @@ describe("a computer limited to some projects", () => {
         await limitTo(device, [other]);
 
         const call = await lastCall();
-        const claimed = await (await signedIn(ownerId)).mutation(devices.claimDeviceCall as never, { callId: call._id, deviceId: device.deviceId } as never);
+        const claimed = await (await ownRelay(ownerId)).mutation(devices.claimDeviceCall as never, { callId: call._id, deviceId: device.deviceId } as never);
 
         expect(claimed).toEqual({ claimed: false });
 
@@ -1404,7 +1408,7 @@ describe("a queued send's guidance when the computer's scope or the thread's pro
 
         await limitTo(device, [moved]);
 
-        const relay = await signedIn(ownerId);
+        const relay = await ownRelay(ownerId);
         const listed = await pendingFor(relay, device.deviceId);
 
         expect(listed).toEqual([{ callId: call._id, deviceId: device.deviceId, envelope: "", signature: "" }]);
@@ -1422,7 +1426,7 @@ describe("a queued send's guidance when the computer's scope or the thread's pro
 
         await limitTo(device, [original]);
 
-        const [listed] = await pendingFor(await signedIn(ownerId), device.deviceId);
+        const [listed] = await pendingFor(await ownRelay(ownerId), device.deviceId);
 
         expect(listed?.callId).toBe(call._id);
         expect(listed?.envelope).toContain("Original project rules.");
@@ -1434,7 +1438,7 @@ describe("a queued send's guidance when the computer's scope or the thread's pro
         await fileUnder(threadId, { projectId: moved });
         await limitTo(device, [moved]);
 
-        const relay = await signedIn(ownerId);
+        const relay = await ownRelay(ownerId);
 
         expect(await pendingFor(relay, device.deviceId)).toEqual([{ callId: call._id, deviceId: device.deviceId, envelope: "", signature: "" }]);
         expect(await relay.mutation(devices.claimDeviceCall as never, { callId: call._id, deviceId: device.deviceId } as never)).toEqual({ claimed: false });
@@ -1451,7 +1455,7 @@ describe("a queued send's guidance when the computer's scope or the thread's pro
         await fileUnder(threadId, { projectId: moved });
         await limitTo(device, [original, moved]);
 
-        expect(await (await signedIn(ownerId)).mutation(devices.claimDeviceCall as never, { callId: call._id, deviceId: device.deviceId } as never)).toEqual({
+        expect(await (await ownRelay(ownerId)).mutation(devices.claimDeviceCall as never, { callId: call._id, deviceId: device.deviceId } as never)).toEqual({
             claimed: false,
         });
         expect(((await rows("deviceCalls", { _id: call._id }))[0] as Row).error).toBe(CONTEXT_SCOPE_NOTICE);
@@ -1459,7 +1463,7 @@ describe("a queued send's guidance when the computer's scope or the thread's pro
 
     it("refuses at the retry of a claim already taken, when the thread moved in between", async () => {
         const { call, device, moved, threadId } = await queued();
-        const relay = await signedIn(ownerId);
+        const relay = await ownRelay(ownerId);
         const claim = async () =>
             await relay.mutation(devices.claimDeviceCall as never, { callId: call._id, claimId: "window-a", deviceId: device.deviceId } as never);
 
@@ -1475,7 +1479,7 @@ describe("a queued send's guidance when the computer's scope or the thread's pro
         const { call, device } = await queued();
 
         expect(
-            await (await signedIn(ownerId)).mutation(devices.claimDeviceCall as never, { callId: call._id, deviceId: device.deviceId } as never),
+            await (await ownRelay(ownerId)).mutation(devices.claimDeviceCall as never, { callId: call._id, deviceId: device.deviceId } as never),
         ).toMatchObject({
             claimed: true,
         });
@@ -1489,7 +1493,7 @@ describe("a queued send's guidance when the computer's scope or the thread's pro
 
     it("approves, once the scope is restored, a call that was listed blank, with a claim that carries no text, and gives the relay its payload by query", async () => {
         const { call, device, moved, original } = await queued();
-        const relay = await signedIn(ownerId);
+        const relay = await ownRelay(ownerId);
 
         await limitTo(device, [moved]);
         expect(await pendingFor(relay, device.deviceId)).toEqual([{ callId: call._id, deviceId: device.deviceId, envelope: "", signature: "" }]);
@@ -1510,7 +1514,7 @@ describe("a queued send's guidance when the computer's scope or the thread's pro
 
     it("gives the payload of a claimed call only to the owner's verified sign-in, for the window that claimed it, while the computer is still allowed", async () => {
         const { call, device, moved, original } = await queued();
-        const relay = await signedIn(ownerId);
+        const relay = await ownRelay(ownerId);
 
         // Not claimed yet.
         expect(await payloadOf(relay, call, device.deviceId)).toBeNull();
@@ -1538,7 +1542,7 @@ describe("a queued send's guidance when the computer's scope or the thread's pro
         await sendText(threadId);
 
         const call = await lastCall();
-        const relay = await signedIn(ownerId);
+        const relay = await ownRelay(ownerId);
 
         await relay.mutation(devices.claimDeviceCall as never, { callId: call._id, claimId: "window-a", deviceId: device.deviceId } as never);
 
@@ -1556,7 +1560,7 @@ describe("a queued send's guidance when the computer's scope or the thread's pro
 
         expect(((await rows("deviceCalls", { _id: call._id }))[0] as Row).status).toBe("pending");
         expect(
-            await (await signedIn(ownerId)).mutation(devices.claimDeviceCall as never, { callId: call._id, deviceId: device.deviceId } as never),
+            await (await ownRelay(ownerId)).mutation(devices.claimDeviceCall as never, { callId: call._id, deviceId: device.deviceId } as never),
         ).toMatchObject({
             claimed: true,
         });
@@ -1583,7 +1587,7 @@ describe("a queued send's guidance when the computer's scope or the thread's pro
         expect(stream?.hostState).toBe("accepted");
 
         // The owner's own relay still refuses it, and the turn ends with the notice.
-        expect(await (await signedIn(ownerId)).mutation(devices.claimDeviceCall as never, { callId: call._id, deviceId: device.deviceId } as never)).toEqual({
+        expect(await (await ownRelay(ownerId)).mutation(devices.claimDeviceCall as never, { callId: call._id, deviceId: device.deviceId } as never)).toEqual({
             claimed: false,
         });
         expect(((await rows("deviceCalls", { _id: call._id }))[0] as Row).error).toBe(CONTEXT_SCOPE_NOTICE);
@@ -1607,7 +1611,7 @@ describe("a queued send's guidance when the computer's scope or the thread's pro
         expect(context).not.toContain("Rule file");
 
         const call = await lastCall();
-        const claimed = await (await signedIn(ownerId)).mutation(devices.claimDeviceCall as never, { callId: call._id, deviceId: device.deviceId } as never);
+        const claimed = await (await ownRelay(ownerId)).mutation(devices.claimDeviceCall as never, { callId: call._id, deviceId: device.deviceId } as never);
 
         expect(claimed).toMatchObject({ claimed: true });
     });

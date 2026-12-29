@@ -3,6 +3,7 @@
  */
 import { lunoraTest } from "@lunora/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { signedIn } from "../../test/signed-in";
 
 const { impersonation, sessionFrom } = vi.hoisted(() => {
     // Set while a test acts as an admin impersonating the signed-in user.
@@ -49,7 +50,10 @@ const insertUser = async () =>
     )) as string;
 
 const pairedDesktop = async (protocol: null | number = MIN_COMPUTER_SKILLS_PROTOCOL) => {
-    const { deviceId, secret } = (await as(ownerId).mutation(functions.registerDevice as never, { name: "Laptop", platform: "macos" } as never)) as {
+    const { deviceId, secret } = (await signedIn(harness, ownerId).mutation(
+        functions.registerDevice as never,
+        { name: "Laptop", platform: "macos" } as never,
+    )) as {
         deviceId: string;
         secret: string;
     };

@@ -3,6 +3,7 @@ import { LunoraError, v } from "lunorash/server";
 
 import { internal } from "../_generated/internal";
 import { internalMutation } from "../_generated/server";
+import { requireLiveSignIn } from "../auth/lib/live-sign-in";
 import { authAction, rateLimit } from "../lib/crpc";
 import { noteShardActivity } from "../lib/shard-housekeeping";
 import { MAX_LENGTH } from "../lib/validators";
@@ -23,6 +24,7 @@ export const insertOwnBrowser = internalMutation
     .input({ name: v.string().max(80), platform: vDevicePlatform, userId: v.string().max(MAX_LENGTH.id) })
     .output(v.object({ deviceId: v.string(), secret: v.string() }))
     .mutation(async ({ args, ctx }) => {
+        await requireLiveSignIn(ctx);
         await assertMayPair(ctx, args.userId);
         await assertRoomForDevice(ctx, args.userId);
 

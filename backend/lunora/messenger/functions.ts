@@ -28,6 +28,7 @@ import {
     MESSENGER_RUN_TTL_MS,
     MESSENGER_STOP_SCOPE,
 } from "../lib/claim-once";
+import { requireLiveSignIn } from "../auth/lib/live-sign-in";
 import { readUserRunPlan } from "../auth/lib/plan";
 import { timingSafeEqual } from "../lib/crypto";
 import { authMutation, authQuery, rateLimit } from "../lib/crpc";
@@ -181,6 +182,9 @@ export const createConnection = authMutation
             throw new LunoraError("CONFLICT", `You already have an active ${platform} connection. Disconnect it first.`);
         }
 
+        // Whoever sends the pairing code speaks to the agent as the owner, long after this sign-in.
+        await requireLiveSignIn(context);
+
         // If there's a disconnected one, reactivate it
         if (existing) {
             const pairing = existing.platformUserId ? null : await newPairingCode();
@@ -205,15 +209,10 @@ export const createConnection = authMutation
         const pairing = await newPairingCode();
         const insertedId = await context.db.insert("messengerConnections", {
             connectedAt: context.now,
-            displayName: displayName ?? null,
-            lastMessageAt: null,
-            metadata: null,
+            ...(displayName !== undefined && { displayName }),
             pairingCodeExpiresAt: pairing.expiresAt,
             pairingCodeHash: pairing.hash,
             platform,
-            platformChatId: null,
-            platformUserId: null,
-            platformUsername: null,
             status: "active",
             userId,
         });
@@ -241,6 +240,8 @@ export const regeneratePairingCode = authMutation
         if (!connection || connection.userId !== context.user.userId) {
             throw new LunoraError("NOT_FOUND", "Connection not found");
         }
+
+        await requireLiveSignIn(context);
 
         // The last unpairing is still stopping the routines and tasks that named this connection, and a chain of jobs is on it.
         // One that has ended without finishing (it gave up) is not waited for: this unpairing starts the clearing again below, as a

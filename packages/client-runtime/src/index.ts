@@ -41,6 +41,7 @@ export * from "./snooze";
 export * from "./steer-words";
 export * from "./thread-collection-status";
 export * from "./thread-settle";
+export * from "./token-claims";
 export * from "./token-refresh";
 export * from "./travel-zone";
 export * from "./unlock-proofs";

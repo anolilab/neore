@@ -146,6 +146,7 @@ describe("auth hook shard placement", { timeout: 30_000 }, () => {
             database: memoryAdapter({
                 deviceCode: [
                     {
+                        approvedSessionId: "session-a",
                         clientId: "neore-host",
                         deviceCode: "approved-device-code",
                         expiresAt: new Date(now.getTime() + 600_000),
@@ -159,7 +160,7 @@ describe("auth hook shard placement", { timeout: 30_000 }, () => {
                     },
                 ],
                 rateLimit: [],
-                session: [],
+                session: [{ createdAt: now, expiresAt: new Date(now.getTime() + 600_000), id: "session-a", token: "t", updatedAt: now, userId: "user-a" }],
                 user: [{ createdAt: now, email: "a@example.test", emailVerified: true, id: "user-a", name: "A", updatedAt: now }],
                 verification: [],
             }),

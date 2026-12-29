@@ -65,7 +65,7 @@ pub enum PairError {
     Invalid,
     /// The backend refused (a rate limit, a full account, no pairing offered), with its reason.
     Refused(String),
-    /// The answer to a request was lost and the code was refused as used right after: the backend may have registered
+    /// The answer to a request was lost and the code was refused right after: the backend may have registered
     /// this machine, but its secret never arrived.
     PossiblyRegistered,
     /// The pairing succeeded on the backend but this machine could not keep the secret.
@@ -88,7 +88,7 @@ impl fmt::Display for PairError {
             PairError::Invalid => formatter.write_str("the code is not valid, or it was already used; run the command again"),
             PairError::Refused(reason) => write!(formatter, "the backend refused the pairing: {reason}"),
             PairError::PossiblyRegistered => formatter.write_str(
-                "the backend's answer was lost and the code is used up. It may have registered this machine without its secret reaching it: look for it in the web app (Settings, Devices), remove it, and run the command again",
+                "the backend's answer was lost and the code works no more. It may have registered this machine without its secret reaching it: look for it in the web app (Settings, Devices), remove it, and run the command again",
             ),
             PairError::NotStored { device_id, reason } => write!(
                 formatter,
@@ -390,6 +390,10 @@ pub fn pair(
             }
             Some("expired_token") => return Err(PairError::Expired),
             Some("invalid_grant") if after_lost_answer => {
+                return Err(PairError::PossiblyRegistered)
+            }
+            // The lost answer may have been a pairing that is refused now, as when its approver signed out since.
+            Some("access_denied") if after_lost_answer && reply.status == 403 => {
                 return Err(PairError::PossiblyRegistered)
             }
             Some("invalid_grant") => return Err(PairError::Invalid),

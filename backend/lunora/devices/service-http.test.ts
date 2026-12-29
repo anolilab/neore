@@ -4,6 +4,7 @@
  */
 import { lunoraTest } from "@lunora/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { sessionOf, signedIn } from "../../test/signed-in";
 
 const { crossings, impersonation, sessionFrom, switched } = vi.hoisted(() => {
     // Set while a test acts as an admin impersonating the signed-in user.
@@ -107,9 +108,16 @@ let codes = 0;
 const pairMachine = async (userId: string): Promise<Machine> => {
     codes += 1;
 
+    const approvedSessionId = await sessionOf(harness, userId);
     const machine = await inHarness<Machine>(
         async (ctx) =>
-            await ctx.runMutation(internals.registerHeadlessDevice, { codeId: `code-${String(codes)}`, name: "build-box", platform: "linux", userId }),
+            await ctx.runMutation(internals.registerHeadlessDevice, {
+                approvedSessionId,
+                codeId: `code-${String(codes)}`,
+                name: "build-box",
+                platform: "linux",
+                userId,
+            }),
     );
 
     await as(userId).mutation(functions.setDeviceProjectScope as never, { deviceId: machine.deviceId, scope: { kind: "any" } } as never);
@@ -415,7 +423,10 @@ describe("a request that is not the machine's own", () => {
     });
 
     it("is refused from a desktop, whose calls go through its page", async () => {
-        const desktop = (await as(ownerId).mutation(functions.registerDevice as never, { name: "Laptop", platform: "linux" } as never)) as Machine;
+        const desktop = (await signedIn(harness, ownerId).mutation(
+            functions.registerDevice as never,
+            { name: "Laptop", platform: "linux" } as never,
+        )) as Machine;
 
         expect(await post(await bodyOf(desktop, SYNC))).toEqual(refusal());
     });
@@ -458,7 +469,10 @@ describe("who may use a machine nobody sits at", () => {
     });
 
     it("leaves a desktop as it was: its person decides on each call", async () => {
-        const desktop = (await as(ownerId).mutation(functions.registerDevice as never, { name: "Laptop", platform: "linux" } as never)) as Machine;
+        const desktop = (await signedIn(harness, ownerId).mutation(
+            functions.registerDevice as never,
+            { name: "Laptop", platform: "linux" } as never,
+        )) as Machine;
         const threadId = await insertThread(ownerId);
 
         await as(ownerId).mutation(functions.updateDeviceManifest as never, { deviceId: desktop.deviceId, ...(await manifestOf(desktop)) } as never);
