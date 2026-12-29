@@ -4,6 +4,7 @@ import { parseRecentSearches } from "@neore/client-runtime";
 
 import { ATTACHMENT_LABEL } from "../chat/message-parts";
 import { NEW_CHAT_DRAFT_KEY } from "../chat/saved-draft";
+import { attachKept, attachStandIn, letGoOfKept } from "./kept-file";
 import type { SqlDatabase, SqlParameter as SqlParametereter } from "./sql";
 import type { CachedCollection, CachedMessage, CachedStatus, CachedThread, CollectionRow, MessageRow, SavedDraft, StatusRow, StoredPrompt, ThreadRow } from "./types";
 
@@ -67,26 +68,6 @@ CREATE TABLE IF NOT EXISTS cached_statuses (
     last_seen_at INTEGER,
     updated_at INTEGER NOT NULL,
     synced_at INTEGER NOT NULL
-);
-`;
-
-/**
- * What a person typed and only this phone has, in the attached file `kept` (`database.ts`), which the system does not empty. It names its
- * account itself, since the cache beside it can be gone. Its tables are never dropped: a change of them needs a step that keeps the rows.
- */
-const KEPT_SCHEMA = `
-CREATE TABLE IF NOT EXISTS kept.kept_meta (key TEXT PRIMARY KEY NOT NULL, value TEXT NOT NULL);
-CREATE TABLE IF NOT EXISTS kept.chat_drafts (
-    chat_key TEXT PRIMARY KEY NOT NULL,
-    text TEXT NOT NULL,
-    draft_from TEXT,
-    updated_at INTEGER NOT NULL
-);
-CREATE TABLE IF NOT EXISTS kept.unsent_prompts (
-    id TEXT PRIMARY KEY NOT NULL,
-    chat_key TEXT NOT NULL,
-    created_at INTEGER NOT NULL,
-    value TEXT NOT NULL
 );
 `;
 
@@ -298,14 +279,16 @@ export interface OfflineCache {
  * The read-only cache. Every row carries `syncedAt`, a save never replaces a newer row, and a save that omits a
  * row never deletes it. Nothing here is sent later by the app: a draft and a message that did not go out wait for their person.
  *
- * `database` has a second file attached as `kept`, for what is a copy of nothing (`KEPT_SCHEMA`). No transaction writes both files: the
- * system may delete the cache file, and with it the journal that would undo a half-written one in `kept`.
+ * What is a copy of nothing lies in a second file, attached as `kept` (`kept-file.ts`). No transaction writes both files: the system may
+ * delete the cache file, and with it the journal that would undo a half-written one in `kept`.
  */
 export const createOfflineCache = (database: SqlDatabase, { now = Date.now }: { now?: () => number } = {}): OfflineCache => {
     let owner: string | undefined;
     // One operation at a time, in call order, so a clear lands after the saves it follows and before the ones after it.
     let tail: Promise<unknown> = Promise.resolve();
     let ready: Promise<void> | undefined;
+    // Whether `kept` is the file on the phone. Without it the drafts are in memory, or where an earlier version left them in the cache file.
+    let hasKept = false;
 
     const enqueue = <T>(task: () => Promise<T>): Promise<T> => {
         const run = async () => {
@@ -345,12 +328,34 @@ export const createOfflineCache = (database: SqlDatabase, { now = Date.now }: { 
             ]);
         });
 
+        await database.runAsync("DELETE FROM main.cache_meta WHERE key = ?", [RECENT_SEARCHES_KEY]);
+
         for (const [table] of MOVED_TABLES) {
             // eslint-disable-next-line no-await-in-loop -- one statement after the other
             await database.execAsync(`DROP TABLE IF EXISTS main.${table}`);
         }
+    };
 
-        await database.runAsync("DELETE FROM main.cache_meta WHERE key = ?", [RECENT_SEARCHES_KEY]);
+    /** After a step on the second file failed: goes on without that file until the app starts again, and leaves it as it is. */
+    const goWithoutKept = async (error: unknown) => {
+        hasKept = false;
+        await letGoOfKept(database);
+        await attachStandIn(database, error);
+    };
+
+    const openKept = async () => {
+        hasKept = await attachKept(database);
+
+        if (!hasKept) {
+            return;
+        }
+
+        // At every start, not once: an earlier one may have had to go without the second file.
+        try {
+            await moveToKept();
+        } catch (error) {
+            await goWithoutKept(error);
+        }
     };
 
     const setUp = async () => {
@@ -394,11 +399,7 @@ export const createOfflineCache = (database: SqlDatabase, { now = Date.now }: { 
         }
 
         await database.execAsync(SCHEMA);
-        await database.execAsync(KEPT_SCHEMA);
-
-        if (version !== SCHEMA_VERSION) {
-            await moveToKept();
-        }
+        await openKept();
 
         // Last, so a setup that died half-way is run again from the start.
         await database.execAsync(`PRAGMA user_version = ${SCHEMA_VERSION}`);
@@ -426,6 +427,32 @@ export const createOfflineCache = (database: SqlDatabase, { now = Date.now }: { 
         });
     };
 
+    /** Empties the second file, or deletes it when that cannot be done: a sign-out leaves nothing of it. */
+    const emptyKept = async () => {
+        try {
+            await open();
+            await emptyTables(KEPT_TABLES);
+            await database.execAsync("VACUUM kept");
+        } catch {
+            hasKept = false;
+        }
+
+        if (hasKept) {
+            return;
+        }
+
+        // The next use attaches a new one.
+        ready = undefined;
+
+        try {
+            await letGoOfKept(database);
+        } catch {
+            // Nothing is attached when the cache file itself did not open.
+        }
+
+        await database.kept.remove();
+    };
+
     /** Both files, the second one also when the first fails. */
     const wipe = async () => {
         try {
@@ -433,14 +460,6 @@ export const createOfflineCache = (database: SqlDatabase, { now = Date.now }: { 
         } finally {
             await emptyTables(TABLES);
         }
-    };
-
-    /**
-     * A chat the server refuses, locks or deletes keeps no unsent words either. Its messages that did not go out are the store's to drop
-     * (`returned-prompts.ts`), and `unsent-keeper.ts` takes them off the phone then.
-     */
-    const removeDrafts = async (threadIds: ReadonlyArray<string>) => {
-        await database.runAsync(`DELETE FROM chat_drafts WHERE chat_key IN (${threadIds.map(() => "?").join(", ")})`, [...threadIds]);
     };
 
     /**
@@ -467,11 +486,22 @@ export const createOfflineCache = (database: SqlDatabase, { now = Date.now }: { 
         return unlisted.some((row) => row.thread_id === threadId) || unlisted.length < MAX_THREADS_WITH_MESSAGES;
     };
 
-    /** Inside a transaction. */
-    const removeThread = async (threadId: string) => {
-        await database.runAsync("DELETE FROM cached_messages WHERE thread_id = ?", [threadId]);
-        await database.runAsync("DELETE FROM cached_statuses WHERE thread_id = ?", [threadId]);
-        await database.runAsync("DELETE FROM cached_threads WHERE id = ?", [threadId]);
+    /**
+     * A chat the server refuses, locks or deletes keeps no unsent words either. Its messages that did not go out are the store's to drop
+     * (`returned-prompts.ts`), and `unsent-keeper.ts` takes them off the phone then.
+     */
+    const removeThreads = async (threadIds: ReadonlyArray<string>) => {
+        const marks = threadIds.map(() => "?").join(", ");
+
+        try {
+            await database.runAsync(`DELETE FROM chat_drafts WHERE chat_key IN (${marks})`, [...threadIds]);
+        } finally {
+            await database.withTransactionAsync(async () => {
+                await database.runAsync(`DELETE FROM cached_messages WHERE thread_id IN (${marks})`, [...threadIds]);
+                await database.runAsync(`DELETE FROM cached_statuses WHERE thread_id IN (${marks})`, [...threadIds]);
+                await database.runAsync(`DELETE FROM cached_threads WHERE id IN (${marks})`, [...threadIds]);
+            });
+        }
     };
 
     const forOwner = (userId: string): ScopedCache => {
@@ -504,13 +534,7 @@ export const createOfflineCache = (database: SqlDatabase, { now = Date.now }: { 
                 }),
             forgetThreads: (threadIds) =>
                 scoped<undefined>(undefined, async () => {
-                    await removeDrafts(threadIds);
-                    await database.withTransactionAsync(async () => {
-                        for (const threadId of threadIds) {
-                            // eslint-disable-next-line no-await-in-loop -- statements of one transaction run in order
-                            await removeThread(threadId);
-                        }
-                    });
+                    await removeThreads(threadIds);
                 }),
             loadCollections: () =>
                 scoped<CollectionRow[]>([], async () => {
@@ -635,13 +659,7 @@ export const createOfflineCache = (database: SqlDatabase, { now = Date.now }: { 
                         [readStartedAt, ...liveThreadIds],
                     );
 
-                    await removeDrafts(missing.map(({ id }) => id));
-                    await database.withTransactionAsync(async () => {
-                        for (const { id } of missing) {
-                            // eslint-disable-next-line no-await-in-loop -- statements of one transaction run in order
-                            await removeThread(id);
-                        }
-                    });
+                    await removeThreads(missing.map(({ id }) => id));
                 }),
             saveCollections: (collections, options) =>
                 scoped<undefined>(undefined, async () => {
@@ -816,24 +834,36 @@ export const createOfflineCache = (database: SqlDatabase, { now = Date.now }: { 
         };
     };
 
+    /** Names the account in both files, once neither holds another's rows. */
+    const bind = async (userId: string) => {
+        const stored = await database.getAllAsync<{ value: string }>(
+            "SELECT value FROM cache_meta WHERE key = 'owner' UNION SELECT value FROM kept_meta WHERE key = 'owner'",
+        );
+
+        if (stored.some(({ value }) => value !== userId)) {
+            await wipe();
+        }
+
+        for (const table of ["kept_meta", "cache_meta"]) {
+            // eslint-disable-next-line no-await-in-loop -- one statement after the other
+            await database.runAsync(`INSERT INTO ${table} (key, value) VALUES ('owner', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`, [userId]);
+        }
+    };
+
     return {
         bindOwner: (userId) =>
             enqueue(async () => {
                 await open();
 
-                const stored = await database.getAllAsync<{ value: string }>(
-                    "SELECT value FROM cache_meta WHERE key = 'owner' UNION SELECT value FROM kept_meta WHERE key = 'owner'",
-                );
+                try {
+                    await bind(userId);
+                } catch (error) {
+                    if (!hasKept) {
+                        throw error;
+                    }
 
-                if (stored.some(({ value }) => value !== userId)) {
-                    await wipe();
-                }
-
-                for (const table of ["kept_meta", "cache_meta"]) {
-                    // eslint-disable-next-line no-await-in-loop -- one statement after the other
-                    await database.runAsync(`INSERT INTO ${table} (key, value) VALUES ('owner', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`, [
-                        userId,
-                    ]);
+                    await goWithoutKept(error);
+                    await bind(userId);
                 }
 
                 owner = userId;
@@ -845,12 +875,17 @@ export const createOfflineCache = (database: SqlDatabase, { now = Date.now }: { 
             return enqueue(async () => {
                 // Again, in order: a bind queued before this clear has run by now and must not outlive it.
                 owner = undefined;
-                await open();
-                await wipe();
-                // Outside the wipe's transaction (VACUUM cannot run in one): rewrites the files so they keep no page of
-                // the old account.
-                await database.execAsync("VACUUM kept");
-                await database.execAsync("VACUUM");
+
+                try {
+                    await emptyKept();
+                } finally {
+                    await open();
+                    // Both once more: what an earlier version left in the cache file moves to a second file made anew.
+                    await wipe();
+                    // Outside the wipe's transaction (VACUUM cannot run in one): rewrites the file so it keeps no page of
+                    // the old account.
+                    await database.execAsync("VACUUM");
+                }
             });
         },
         forOwner,

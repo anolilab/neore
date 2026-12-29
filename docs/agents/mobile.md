@@ -78,8 +78,12 @@ alert over the open chat, since nothing else on the phone tells of them. A push 
   Backup skips even when a rule includes it, and on iOS `Library/Application Support/no-backup` with `isExcludedFromBackup` on the folder, set again on every
   launch. Apple calls that value guidance to the system, not a guarantee, and offers no other persistent place outside backups. The file names its account itself
   (`kept_meta.owner`), because the cache beside it can be gone when another account binds. No transaction writes both files: SQLite undoes a half-written pair
-  through a journal beside the cache file, which the system may delete. Version eight moves the rows of an older cache file once: copied in one transaction, dropped
-  after, so an app killed in between copies again. A change of `KEPT_SCHEMA` needs a step that keeps the rows, never a drop. `loadSavedIds` names the chats with a
+  through a journal beside the cache file, which the system may delete. Rows an older version left in the cache file move at a start: copied in one transaction, dropped
+  after, so an app killed in between copies again. **When the second file does not open** (`kept-file.ts`), the saved chats and the sign-out must not suffer. It is attached
+  and read through (`quick_check`) in the cache's set-up. One that is no database or has a damaged page is deleted and made anew. Anything else (locked, a full disk, no
+  folder) deletes nothing: an empty `kept` in memory takes its place until the next start, so only the drafts are missing. What an older version left in the cache file
+  is used there meanwhile, since an unqualified table name finds the cache file's first. A sign-out deletes the file when it cannot empty it, also when the cache file
+  itself does not open. A change of `KEPT_SCHEMA` needs a step that keeps the rows, never a drop. `loadSavedIds` names the chats with a
   draft too, so a chat deleted or locked while the cache was empty still takes its draft along. The module needs a native build (`fingerprint`: no OTA).
   **Unsent words** (`chat_drafts`, `saved-draft.ts`, `use-saved-draft.ts`): the message box is kept per chat under its thread id, and a new chat
   has the one slot `new` (a chat reopened from a returned prompt, and a share's box, keep none). Written once per second at most, at once when the box
