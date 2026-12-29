@@ -136,7 +136,7 @@ const answerRetry = async (
 };
 
 /** The most agents one send starts: what the split view shows side by side, and what one computer carries. The owner's choice. */
-export const MAX_FAN_OUT = 3;
+const MAX_FAN_OUT = 3;
 
 const WORKTREE_REFUSALS: Readonly<Record<WorktreeRefusal, string>> = {
     outdated: OUTDATED_NOTICE,

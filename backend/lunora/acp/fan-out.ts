@@ -17,22 +17,24 @@ import { vDraftFrom } from "../lib/not-typed-text-validator";
 import { getUserTier } from "../lib/rate-limiter";
 import { MAX_LENGTH } from "../lib/validators";
 import { HOST_NOT_UNDER_AUTO } from "./lib/organization-cap";
-import { type HostStartRefusal, hostStartError, OUTDATED_NOTICE } from "./lib/start";
+import { type HostStartRefusal, hostStartError, OUTDATED_NOTICE, startFailureMessage } from "./lib/start";
 import { startHostSessionFor } from "./remote";
 import { MAX_SEND_CHARS, sendToHostFor } from "./send";
 
 /** What the client makes for one send: a random id, nothing that says who or what. */
 const FAN_OUT_ID = /^[\da-f-]{36}$/u;
 
+const TOO_LONG = "That message is too long for a coding agent.";
+
 /** The refusals of a first message that a person can do something about, with what each says. Any other is one the chat this start just made cannot give. */
 const SEND_REFUSALS: Readonly<Partial<Record<string, readonly [HostStartRefusal, string]>>> = {
-    busy: ["busy", "That computer is busy. Try again in a moment."],
+    busy: ["busy", startFailureMessage("busy")],
     left_organization: ["left_organization", LEFT_ORGANIZATION_MESSAGE],
     not_allowed: ["not_allowed", HOST_NOT_UNDER_AUTO],
     offline: ["offline", "That computer is not online."],
     outdated: ["outdated", OUTDATED_NOTICE],
     rate_limited: ["rate_limited", "You have sent many messages in a short time. Try again in a minute."],
-    too_large: ["too_large", "That message is too long for a coding agent."],
+    too_large: ["too_large", TOO_LONG],
 };
 
 /**
@@ -56,7 +58,7 @@ export const startHostChat = authMutation
         const { text } = stripHiddenText(rawText);
 
         if (text.trim() === "" || text.length > MAX_SEND_CHARS) {
-            throw hostStartError("too_large", text.trim() === "" ? "The message is empty." : "That message is too long for a coding agent.");
+            throw hostStartError("too_large", text.trim() === "" ? "The message is empty." : TOO_LONG);
         }
 
         const organizationId = ctx.user.activeOrganization?.id;
@@ -83,7 +85,7 @@ export const startHostChat = authMutation
 
         if (sent.outcome !== "sent") {
             // Throwing rolls the chat, its session and both calls back together.
-            throw hostStartError(...(SEND_REFUSALS[sent.outcome] ?? (["failed", "That computer cannot start an agent right now."] as const)));
+            throw hostStartError(...(SEND_REFUSALS[sent.outcome] ?? (["failed", startFailureMessage("ineligible")] as const)));
         }
 
         ctx.log.event("acp.start_host_session", { fanOut: true, started: true });

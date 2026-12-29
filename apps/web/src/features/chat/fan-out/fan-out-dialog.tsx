@@ -69,7 +69,7 @@ const FanOutDialog: FC<{ onClose: () => void; projectId: string | undefined }> =
     }
 
     const confirm = () => {
-        if (at === undefined || !isReady) {
+        if (!isReady) {
             return;
         }
 

@@ -104,38 +104,30 @@ const useFanOutSend = ({ isNewThread, isTextMode }: { isNewThread: boolean; isTe
             return;
         }
 
-        const inList = (): void => {
-            showInfo(t`The other chats are in your chat list.`, { id: "fan-out-open" });
-        };
+        const isDesktop = isDesktopNow();
+        const isSplitViewOn = useUIStateStore.getState().preferences.splitViewEnabled === true;
 
-        if (!isDesktopNow()) {
-            inList();
-        } else if (useUIStateStore.getState().preferences.splitViewEnabled === true) {
-            if (!(await openBeside(threadIds))) {
-                inList();
-            }
-        } else {
-            showInfo(t`The other chats are in your chat list.`, {
-                action: {
-                    label: t`Show side by side`,
-                    onClick: () => {
-                        useUIStateStore.getState().setUserPreferences({ splitViewEnabled: true });
-                        void openBeside(threadIds);
-                    },
-                },
-                duration: LONG_TOAST_MS,
-                id: "fan-out-open",
-            });
-        }
-    };
-
-    const tell = (outcomes: ReadonlyArray<AgentOutcome>): void => {
-        const failed = outcomes.filter((outcome) => outcome.threadId === undefined);
-
-        if (failed.length === 0) {
+        if (isDesktop && isSplitViewOn && (await openBeside(threadIds))) {
             return;
         }
 
+        showInfo(t`The other chats are in your chat list.`, {
+            id: "fan-out-open",
+            ...(isDesktop &&
+                !isSplitViewOn && {
+                    action: {
+                        label: t`Show side by side`,
+                        onClick: () => {
+                            useUIStateStore.getState().setUserPreferences({ splitViewEnabled: true });
+                            void openBeside(threadIds);
+                        },
+                    },
+                    duration: LONG_TOAST_MS,
+                }),
+        });
+    };
+
+    const tell = (failed: ReadonlyArray<AgentOutcome>): void => {
         const reasons = failed.map(({ agent, error }) => `${agent.agentLabel}: ${startRefusalText(error, i18n)}`).join("\n");
 
         showError(
@@ -162,7 +154,7 @@ const useFanOutSend = ({ isNewThread, isTextMode }: { isNewThread: boolean; isTe
             start: async ({ agentKey }) =>
                 await mutateAsync({
                     agentKey,
-                    clientId: clientIds[agentKey] ?? crypto.randomUUID(),
+                    clientId: clientIds[agentKey] as string,
                     deviceId: pick.deviceId as Id<"devices">,
                     fanOutId,
                     folderId: pick.folderId,
@@ -180,15 +172,19 @@ const useFanOutSend = ({ isNewThread, isTextMode }: { isNewThread: boolean; isTe
             return;
         }
 
-        const missing = outcomes.filter((outcome) => outcome.threadId === undefined).map(({ agent }) => agent);
+        const failed = outcomes.filter((outcome) => outcome.threadId === undefined);
 
-        useFanOutStore.setState(missing.length === 0 ? { attempt: undefined, pick: undefined } : { pick: { ...pick, agents: missing } });
-        tell(outcomes);
+        if (failed.length === 0) {
+            useFanOutStore.setState({ attempt: undefined, pick: undefined });
+        } else {
+            useFanOutStore.setState({ pick: { ...pick, agents: failed.map(({ agent }) => agent) } });
+            tell(failed);
+        }
 
         const threadIds = outcomes.flatMap(({ threadId }) => (threadId === undefined ? [] : [threadId]));
 
         if (composer.isStillHere()) {
-            if (missing.length === 0) {
+            if (failed.length === 0) {
                 composer.onAllSent();
             }
 
