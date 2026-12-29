@@ -103,8 +103,18 @@ describe.each(HAND_OUTS)("%s", (_what, handOut, secret) => {
 describe(requireLiveSignIn, () => {
     it("asks to try again when the session cannot be read, and does not call the sign-in ended", async () => {
         const ctx = {
-            auth: { getIdentity: async () => ({ sessionId: "session-1" }) },
-            db: { session: { findFirst: async () => await Promise.reject(new Error("D1 is away")) } },
+            auth: {
+                getIdentity: async () => {
+                    return { sessionId: "session-1" };
+                },
+            },
+            db: {
+                session: {
+                    findFirst: async () => {
+                        throw new Error("D1 is away");
+                    },
+                },
+            },
             now: 1,
             user: { userId: "user-1" },
         };

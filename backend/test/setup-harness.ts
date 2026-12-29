@@ -7,7 +7,7 @@
  *
  * Applied under `vi.mock`, which a setup file applies to every suite.
  */
-import { vi } from "vitest";
+import { expect, vi } from "vitest";
 
 /**
  * **`callOnShard` runs in the harness.** Production reaches another user's
@@ -83,6 +83,17 @@ vi.mock(import("../lunora/organization-security/access-worker"), () => {
         },
     };
 });
+
+/**
+ * The suites that call as a person with no session row: they pair a computer to test what comes after, or predate the check. Every other
+ * suite meets the real one (`auth/lib/live-sign-in.test.ts` covers it), so a new one gives its caller a session.
+ */
+const SUITES_WITHOUT_SESSIONS =
+    /lunora\/(?:acp\/.+|devices\/(?:auth|computer-skills|functions|global-instructions|service-http)|messenger\/(?:delivery-setting|pairing)|notifications\/phone-host-permission|skills\/bundle|source-control\/(?:guide-host|issue-work-host)|sub-agents\/host-workers|triggers\/(?:functions|rotate-secret))\.test\.ts$/u;
+
+vi.mock(import("../lunora/auth/lib/live-sign-in"), async (importOriginal) =>
+    SUITES_WITHOUT_SESSIONS.test(expect.getState().testPath ?? "") ? { requireLiveSignIn: async () => {} } : await importOriginal(),
+);
 
 vi.mock(import("../lunora/lib/cross-shard"), () => {
     return {

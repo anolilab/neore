@@ -758,16 +758,16 @@ export const createTrigger = authMutation
         // `triggers` table declares.
         const triggerType = triggerTypeSchema.parse(args.type);
 
-        if (triggerType === "webhook") {
-            // Its secret outlives the sign-in.
-            await requireLiveSignIn(context);
-        }
-
         const { plaintextSecret, triggerId } = await insertTrigger(
             context,
             { now: context.now, organizationId: context.user.activeOrganization?.id, userId },
             { ...args, type: triggerType },
         );
+
+        if (plaintextSecret !== undefined) {
+            // The secret outlives the sign-in. A refusal rolls the trigger back.
+            await requireLiveSignIn(context);
+        }
 
         // Return the plaintext secret once so the user can configure their webhook sender.
         // It is never returned again — only the encrypted form is stored.

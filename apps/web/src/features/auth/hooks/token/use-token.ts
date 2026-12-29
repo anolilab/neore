@@ -1,3 +1,4 @@
+import { tokenClaims, tokenExpiry } from "@neore/client-runtime";
 import type { AnyUseQueryOptions } from "@tanstack/react-query";
 import { use, useCallback, useEffect, useEffectEvent, useMemo } from "react";
 
@@ -5,19 +6,6 @@ import { AuthQueryContext } from "../../lib/auth-query-provider";
 import type { AnyAuthClient } from "../../types/auth-core-types";
 import { useSession } from "../session-user-management";
 import useAuthQuery from "../shared/use-auth-query";
-
-export const decodeJwt = (token: string) => {
-    const decode = (data: string) => {
-        if (typeof Buffer === "undefined") {
-            return atob(data);
-        }
-
-        return Buffer.from(data, "base64").toString();
-    };
-    const parts = token.split(".").map((part) => decode(part.replaceAll("-", "+").replaceAll("_", "/")));
-
-    return JSON.parse(parts[1]!);
-};
 
 export const useToken = <TAuthClient extends AnyAuthClient>(authClient: TAuthClient, options?: Partial<AnyUseQueryOptions>) => {
     const { data: sessionData } = useSession(authClient, options);
@@ -39,7 +27,7 @@ export const useToken = <TAuthClient extends AnyAuthClient>(authClient: TAuthCli
     });
 
     const { data, refetch, ...rest } = queryResult;
-    const payload = useMemo(() => (data ? decodeJwt(data.token) : null), [data]);
+    const payload = useMemo(() => (data ? tokenClaims(data.token) : undefined), [data]);
 
     const onRefetch = useEffectEvent(() => {
         void refetch();
@@ -50,14 +38,13 @@ export const useToken = <TAuthClient extends AnyAuthClient>(authClient: TAuthCli
             return undefined;
         }
 
-        const decodedPayload = decodeJwt(data.token);
+        const expiry = tokenExpiry(data.token);
 
-        if (!decodedPayload?.exp) {
+        if (!expiry) {
             return undefined;
         }
 
-        const expiresAt = decodedPayload.exp * 1000;
-        const expiresIn = expiresAt - Date.now();
+        const expiresIn = expiry * 1000 - Date.now();
 
         const timeout = setTimeout(onRefetch, expiresIn);
 
@@ -71,13 +58,9 @@ export const useToken = <TAuthClient extends AnyAuthClient>(authClient: TAuthCli
             return true;
         }
 
-        const decodedPayload = decodeJwt(data.token);
+        const expiry = tokenExpiry(data.token);
 
-        if (!decodedPayload?.exp) {
-            return true;
-        }
-
-        return decodedPayload.exp < Date.now() / 1000;
+        return !expiry || expiry < Date.now() / 1000;
     }, [data]);
 
     useEffect(() => {

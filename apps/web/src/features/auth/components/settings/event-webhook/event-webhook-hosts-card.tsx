@@ -2,6 +2,7 @@
 
 import { useLingui } from "@lingui/react/macro";
 import { useAuth as useLunoraIdentity } from "@lunora/react";
+import { tokenUserId } from "@neore/client-runtime";
 import { Button } from "@neore/ui/components/button";
 import { Input } from "@neore/ui/components/input";
 import { useMutation, useQueries, useQueryClient } from "@tanstack/react-query";
@@ -11,7 +12,6 @@ import { useEffect, useId, useRef, useState } from "react";
 import SettingsCard from "@/components/settings/settings-card";
 import { useImpersonationState } from "@/features/admin/hooks/use-is-impersonating";
 import { useAuthSession } from "@/features/auth/hooks/use-auth-session";
-import { tokenSubject } from "@/features/chat/core/hooks/use-pending-send";
 import { errorCode } from "@/features/chat/guest-links/error-code";
 import { useCRPC } from "@/lib/lunora/crpc";
 
@@ -60,7 +60,7 @@ const EventWebhookHostsForAccount = ({ userId, ...properties }: EventWebhookHost
     // Requests go out with Lunora's bearer, which can lag the session during a switch: the list is read and changed only once the
     // bearer is this account's own.
     const { token } = useLunoraIdentity();
-    const bound = userId !== undefined && tokenSubject(token) === userId;
+    const bound = userId !== undefined && tokenUserId(token) === userId;
     // The account each request names, so the server refuses it if its own identity is another. Never sent unbound: reads are disabled
     // and the controls locked until `bound`.
     const requestUserId = userId ?? "";

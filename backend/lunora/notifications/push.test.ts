@@ -155,6 +155,7 @@ describe("which browsers a push goes to", () => {
 
             // The library looks the push service's address up first.
             if (url.pathname === "/dns-query") {
+                // eslint-disable-next-line sonarjs/no-hardcoded-ip -- a public address, which the library's own check lets through
                 return Response.json({ Answer: [{ data: "142.250.0.1", name: url.searchParams.get("name"), TTL: 60, type: 1 }], Status: 0 });
             }
 
@@ -184,7 +185,7 @@ describe("which browsers a push goes to", () => {
     };
 
     beforeEach(async () => {
-        const [{ publicKey: vapidPublicKey, privateKey: vapidPrivateKey }, browser] = await Promise.all([keyPair(), keyPair()]);
+        const [{ privateKey: vapidPrivateKey, publicKey: vapidPublicKey }, browser] = await Promise.all([keyPair(), keyPair()]);
 
         keys = { auth: encode(crypto.getRandomValues(new Uint8Array(16))), p256dh: browser.publicKey };
         ({ push } = createNotify(
