@@ -202,9 +202,13 @@ describe("a page with a certificate the system does not trust", () => {
 
         await tab.open(FIRST, other);
         expect(tab.questions.current()).toBeUndefined();
-        await createTab("person", tab.family).open(FIRST, { byPage: true, url: "https://localhost:9002/" });
         await waiting.open(FIRST, other);
         expect(waiting.questions.current()).toBeUndefined();
+
+        const opened = createTab("person", tab.family);
+
+        await opened.open(FIRST, { byPage: true, url: "https://localhost:9002/" });
+        expect(opened.questions.current()).toBeUndefined();
 
         // The person opens another page in one of them.
         tab.announce("https://a.example/");

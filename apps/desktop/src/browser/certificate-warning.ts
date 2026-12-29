@@ -85,7 +85,6 @@ export const routeCertificates = (contents: WebContents, { endOthers, family, pr
         const { fingerprint } = certificate;
         const { session } = contents;
         const isCurrent = (): boolean => page.refusal === refusal && !contents.isDestroyed();
-        const isSilenced = (): boolean => !isPersons && (family.isSilenced || siteAccess.isCertificateRefused(profile, address, fingerprint));
 
         // Electron does not say that a site has told browsers never to go on, and would go on.
         if (await insistsOnTrust(session, new URL(url).hostname)) {
@@ -100,7 +99,7 @@ export const routeCertificates = (contents: WebContents, { endOthers, family, pr
             return;
         }
 
-        if (isSilenced()) {
+        if (!isPersons && (family.isSilenced || siteAccess.isCertificateRefused(profile, address, fingerprint))) {
             tell(`${address} was not opened: its certificate is not trusted. You said no, so no page can ask again. Reload to decide about this address.`);
 
             return;
