@@ -5234,8 +5234,8 @@ msgid "All actions will be logged for security purposes"
 msgstr "Tutte le azioni verranno registrate per motivi di sicurezza"
 
 #: src/features/chat/fan-out/run-group.tsx
-msgid "All agents of this message were stopped."
-msgstr "Tutti gli agenti di questo messaggio sono stati fermati."
+msgid "All agents of this message were asked to stop."
+msgstr "È stato chiesto a tutti gli agenti di questo messaggio di fermarsi."
 
 #: src/features/chat/thread-list/group-header.tsx
 msgid "all archived"
@@ -6809,6 +6809,10 @@ msgstr "Chiedi al tuo altro assistente di elencare ciò che ricorda, incolla la 
 #: src/features/auth/components/organization/organization-policy-card.tsx
 msgid "Ask: a person approves each tool call"
 msgstr "Chiedi: una persona approva ogni chiamata allo strumento"
+
+#: src/features/chat/fan-out/run-group.tsx
+msgid "Asked to stop, but the computer is not reachable, so work may still go on there: {unreachable}."
+msgstr "Arresto richiesto, ma il computer non è raggiungibile, quindi il lavoro potrebbe continuare lì: {unreachable}."
 
 #: src/features/chat/host/host-clone.tsx
 msgid "Asking your computer to stop the clone…"

@@ -11,6 +11,7 @@ import type { Infer } from "lunorash/server";
 import { v } from "lunorash/server";
 
 import type { Doc } from "../_generated/dataModel";
+import type { QueryCtx } from "../_generated/server";
 import { callerSessionMarks } from "../auth/lib/caller-session";
 import { LEFT_ORGANIZATION_MESSAGE } from "../auth/lib/organization-policy";
 import { isStartModelCapable } from "../devices/lib/state";
@@ -23,7 +24,7 @@ import { HOST_NOT_UNDER_AUTO } from "./lib/organization-cap";
 import { type HostStartRefusal, hostStartError, OUTDATED_NOTICE, startFailureMessage } from "./lib/start";
 import { startHostSessionFor } from "./remote";
 import { MAX_SEND_CHARS, sendToHostFor } from "./send";
-import { sessionOfThread } from "./lib/sessions";
+import { reopenableSession, sessionOfThread } from "./lib/sessions";
 import { currentModelOf, reportedModels } from "./lib/start-model";
 import { liveHostStream } from "./lib/waiting-requests";
 import { vStartModelChoice } from "./validators";
@@ -148,7 +149,7 @@ const RUN_ROWS = 20;
 /** Where a chat of a run stands: `waiting` for an answer of the person's, `not_started` when its agent never opened, `ready` for one that takes a message. */
 const vRunState = v.union(v.literal("ended"), v.literal("not_started"), v.literal("ready"), v.literal("starting"), v.literal("waiting"), v.literal("working"));
 
-const stateOf = (session: Doc<"acpSessions">, live: Doc<"persistentStreams"> | null): Infer<typeof vRunState> => {
+const stateOf = async (ctx: Pick<QueryCtx, "db">, session: Doc<"acpSessions">, live: Doc<"persistentStreams"> | null): Promise<Infer<typeof vRunState>> => {
     if (live !== null) {
         return (live.hostPendingPermissions?.length ?? 0) > 0 ? "waiting" : "working";
     }
@@ -158,6 +159,11 @@ const stateOf = (session: Doc<"acpSessions">, live: Doc<"persistentStreams"> | n
     }
 
     if (session.status !== "ended") {
+        return "ready";
+    }
+
+    // As the chat's own bar says it: the next message opens a fresh session, so the chat is not over, unless a person has to mend something first.
+    if (session.startFailure === undefined && (await reopenableSession(ctx, session))) {
         return "ready";
     }
 
@@ -177,6 +183,8 @@ export const getRun = authQuery
                 archived: v.optional(v.literal(true)),
                 /** The person asked for it to go on when its usage limit resets. */
                 continuesLater: v.optional(v.literal(true)),
+                /** Its agent still opens: the first message may wait for it (`liveStreamId`), and a Stop of that turn alone lets the agent open. */
+                isOpening: v.optional(v.literal(true)),
                 /** The turn that runs now, so a Stop ends that one and no other. */
                 liveStreamId: v.optional(v.string()),
                 modelName: v.optional(v.string()),
@@ -219,9 +227,10 @@ export const getRun = authQuery
                         ...(thread.status === "archived" && { archived: true as const }),
                         // One whose time has passed keeps the mark with the reason it did not go on.
                         ...(session.limitContinue !== undefined && session.limitContinue.reason === undefined && { continuesLater: true as const }),
+                        ...(session.status === "starting" && { isOpening: true as const }),
                         ...(live !== null && { liveStreamId: String(live._id) }),
                         ...(model !== undefined && { modelName: model.name }),
-                        state: stateOf(session, live),
+                        state: await stateOf(ctx, session, live),
                         threadId: String(id),
                     },
                 ];

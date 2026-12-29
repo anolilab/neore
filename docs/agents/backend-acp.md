@@ -66,8 +66,12 @@ The row names the thread's title only, never the tool, command or target, which 
 - **The run, seen from one of its chats** (`getRun`; `isOneOfSeveral` on the session read says that there is one, so no other chat asks). It is found by `fanOutId`
   alone, so runs from before it are found too. It is not a collection: a person has 20 of those with names of their own, and a chat is in one at most, so a
   collection for each send would use them up and take the chats away from where the person files them.
-- **Stop all** is the client's (`stopRun` in `@neore/client-runtime`, web and phone): `cancelHostTurn` for each chat, naming the turn it shows, and
-  `cancelContinueAtReset` for one that would go on later. Separate calls, so one that fails keeps none of the others going, and no right that a single Stop has not.
+- **Stop all** is the client's (`stopRun` in `@neore/client-runtime`, web and phone): `cancelHostTurn` for each chat, naming the turn it shows, then with `start`
+  while its agent still opens (`isOpening`), and `cancelContinueAtReset` for one that would go on later. Separate calls, so one that fails keeps none of the others
+  going, and no right that a single Stop has not. A single Stop and Stop all go through one function on each client (`stopHostChat`), which first keeps what waits
+  in the chat from being sent: the web pauses its queue and takes `heldAt` off (`holdHostQueue`, also for a chat not on screen), the phone gives the message back.
+  Without that, a message that waits for the session starts a fresh agent once the chat is stopped. `delivered` says that the stop is queued for the computer;
+  `unreachable` that the computer is not online, so work may go on there.
 - **What it is not.** No row stands for the send: `by_userId_fanOutId` finds its chats, each an ordinary one. None of them is recorded as the project's
   runner (`ingest.ts`), since none was picked over the others.
 - **Worktrees left** (`devices.worktreesLeft`) comes with the manifest, which the computer sends again when a worktree is made or goes. It is for the person to

@@ -17,6 +17,7 @@ import { diffCommentsText } from "@/chat/agent-changes/comments-text";
 import { agentPatches } from "@/chat/agent-changes/phone-agent-patches";
 import { diffComments } from "@/chat/agent-changes/phone-diff-comments";
 import type { AttachmentList } from "@/chat/attachments/attachment-list";
+import { giveBackWaiting } from "@/chat/host-run/stop-host-chat";
 import { hostRunText } from "@/chat/host-run/text";
 import { HOST_TURN_POLL_MS } from "@/chat/host-run/use-host-turn";
 import { returnedPrompts } from "@/chat/returned-prompts";
@@ -2738,6 +2739,19 @@ describe("the chat screen of a chat that runs on a computer", () => {
             expect(returnedPrompts.list("t1")).toMatchObject([{ prompt: "Fix the build" }]);
         });
 
+        it("gives the message back when another screen stops all agents of its message, so it goes to no fresh agent", async () => {
+            act(() => giveBackWaiting("another chat"));
+            await pause(0);
+            expect(button("Resend")).toBeUndefined();
+
+            act(() => giveBackWaiting("t1"));
+            await until(() => expect(button("Resend")).toBeDefined());
+            await pause(SESSION_STARTING_WAIT_MS);
+
+            expect(posted).toHaveLength(1);
+            expect(returnedPrompts.list("t1")).toMatchObject([{ prompt: "Fix the build", reason: STOPPED_BEFORE_SENDING_MESSAGE }]);
+        });
+
         it("goes on with a message the server took before the cancel reached it", async () => {
             let take: (() => void) | undefined;
 
@@ -2883,12 +2897,33 @@ describe("the chat screen of a chat that runs on a computer", () => {
             await open({ isOneOfSeveral: true });
             answerRun();
             await press("Agents of this message · 3 · Working: 2", () => expect(button("Stop all")).toBeDefined());
-            await press("Stop all", () => expect(content()).toContain("All agents of this message were stopped."));
+            await press("Stop all", () => expect(content()).toContain("All agents of this message were asked to stop."));
 
             expect(harness.mutations.filter(([name]) => name === "cancelHostTurn")).toEqual([
                 ["cancelHostTurn", { streamId: "s1", threadId: "t1" }],
                 ["cancelHostTurn", { streamId: "s2", threadId: "t2" }],
             ]);
+        });
+
+        it("sends one Stop to each for two presses, and says nothing of it any more once an agent works again", async () => {
+            await open({ isOneOfSeveral: true });
+            answerRun();
+            await press("Agents of this message · 3 · Working: 2", () => expect(button("Stop all")).toBeDefined());
+            act(() => {
+                button("Stop all")?.click();
+                button("Stop all")?.click();
+            });
+            await until(() => expect(content()).toContain("All agents of this message were asked to stop."));
+
+            expect(harness.mutations.filter(([name]) => name === "cancelHostTurn")).toHaveLength(2);
+
+            // An answer from before the stop took hold, and one after it.
+            answerRun();
+            push("getRun", [{ ...run[0], liveStreamId: undefined }, { ...run[1], liveStreamId: undefined }, run[2]]);
+            expect(content()).toContain("All agents of this message were asked to stop.");
+
+            push("getRun", [run[0], { ...run[1], liveStreamId: "s3" }, run[2]]);
+            expect(content()).not.toContain("All agents of this message were asked to stop.");
         });
 
         it("is not asked about for a chat that was started alone", async () => {

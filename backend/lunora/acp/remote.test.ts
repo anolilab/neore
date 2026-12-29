@@ -7188,6 +7188,24 @@ describe("cancelHostTurn", () => {
         expect(await sessionStatus()).toBe("idle");
     });
 
+    it("says that the computer is not reachable when it is not online, for a turn and for a start", async () => {
+        const device = await pairedDevice(ownerId);
+        const threadId = await openSession(device);
+
+        await sendText(threadId);
+        await run(async (ctx) => await ctx.db.patch("devices", device.deviceId as never, { lastSeenAt: Date.now() - 60 * 60_000 } as never));
+
+        await expect(cancel(threadId)).resolves.toEqual({ cancelled: true, delivered: true, unreachable: true });
+
+        const [session] = await rows("acpSessions", { threadId });
+
+        await run(async (ctx) => await ctx.db.patch("acpSessions", session?._id as never, { status: "starting" } as never));
+        await expect(as(ownerId).mutation(remote.cancelHostTurn as never, { start: true, threadId } as never)).resolves.toEqual({
+            cancelled: true,
+            unreachable: true,
+        });
+    });
+
     it("stops the turn the caller named, not the newest, when two host turns are live on the thread", async () => {
         const device = await pairedDevice(ownerId);
         const threadId = await openSession(device);

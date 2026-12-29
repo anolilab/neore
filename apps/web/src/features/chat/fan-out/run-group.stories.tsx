@@ -75,6 +75,6 @@ export const NothingRuns: Story = {
     ]),
     play: async ({ canvasElement }) => {
         await userEvent.click(await within(canvasElement).findByRole("button", { name: "2 agents" }));
-        await expect(await screen.findByRole("button", { name: "Stop all" })).toBeDisabled();
+        await expect(await screen.findByRole("button", { name: "Stop all" })).toHaveAttribute("aria-disabled", "true");
     },
 };

@@ -1,12 +1,11 @@
 import type { LunoraClient } from "@lunora/client";
-import { api } from "@neore/backend/api";
-import type { Id } from "@neore/backend/dataModel";
 import { useState } from "react";
 
 import { settleQuietly } from "@/offline/quietly";
 
 import { stopText } from "../stop-text";
 import type { HostSession } from "./host-session";
+import { stopHostChat } from "./stop-host-chat";
 import type { HostRunText } from "./text";
 
 /** While nothing replies: what the row above the message box says of an agent that opens its session, and the way out of the wait. */
@@ -40,11 +39,9 @@ export const useHistoryLoad = ({
     const stopLoad = async (): Promise<void> => {
         setIsStopping(true);
         setHasFailed(false);
-        // First: once the load is over, a message that still waits would go to a fresh agent by itself.
-        cancelHeld?.();
 
         try {
-            await client().mutation(api.acp.remote.cancelHostTurn, { start: true, threadId: threadId as Id<"threads"> }, { onlineOnly: true });
+            await stopHostChat(client(), { start: true, threadId });
         } catch {
             setHasFailed(true);
             announce(text.stopLoadingFailed);

@@ -5234,8 +5234,8 @@ msgid "All actions will be logged for security purposes"
 msgstr "セキュリティのため、すべての操作が記録されます"
 
 #: src/features/chat/fan-out/run-group.tsx
-msgid "All agents of this message were stopped."
-msgstr "このメッセージのすべてのエージェントを停止しました。"
+msgid "All agents of this message were asked to stop."
+msgstr "このメッセージのすべてのエージェントに停止を指示しました。"
 
 #: src/features/chat/thread-list/group-header.tsx
 msgid "all archived"
@@ -6809,6 +6809,10 @@ msgstr "別のアシスタントに覚えていることの一覧を出しても
 #: src/features/auth/components/organization/organization-policy-card.tsx
 msgid "Ask: a person approves each tool call"
 msgstr "確認: ツール呼び出しごとに人が承認"
+
+#: src/features/chat/fan-out/run-group.tsx
+msgid "Asked to stop, but the computer is not reachable, so work may still go on there: {unreachable}."
+msgstr "停止を指示しましたが、コンピューターに接続できないため、作業が続いている可能性があります: {unreachable}。"
 
 #: src/features/chat/host/host-clone.tsx
 msgid "Asking your computer to stop the clone…"

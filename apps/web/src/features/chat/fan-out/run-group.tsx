@@ -13,6 +13,7 @@ import type { FC } from "react";
 import { useState } from "react";
 
 import { agentName } from "@/features/chat/host/agent-name";
+import { holdHostQueue, stopHostChat } from "@/features/chat/host/stop-host-chat";
 import { isDesktopNow } from "@/features/chat/split/desktop-layout";
 import { useOpenChatLinkProps } from "@/features/chat/split/use-open-chat-link-props";
 import { useUIStateStore } from "@/features/layout/stores/ui-state-store";
@@ -33,7 +34,7 @@ const RunGroup: FC<{ threadId: string }> = ({ threadId }) => {
     const navigate = useNavigate();
     const linkProps = useOpenChatLinkProps();
     const [isStopping, setIsStopping] = useState(false);
-    const { data: chats = [] } = useQuery(crpc.acp.fan_out.getRun.queryOptions({ threadId }));
+    const { data: chats = [], refetch } = useQuery(crpc.acp.fan_out.getRun.queryOptions({ threadId }));
     // Never held for a reconnect: a stop that arrives later could end a turn begun long after the press.
     const { mutateAsync: stop } = useMutation(crpc.acp.remote.cancelHostTurn.mutationOptions({ networkMode: "always", retry: 0 }, { onlineOnly: true }));
     const { mutateAsync: stopContinue } = useMutation(
@@ -59,8 +60,14 @@ const RunGroup: FC<{ threadId: string }> = ({ threadId }) => {
         setIsStopping(true);
 
         const outcomes = await stopRun(chats, {
+            hold: holdHostQueue,
+            read: async () => {
+                const { data: now } = await refetch({ throwOnError: true });
+
+                return now ?? [];
+            },
             stop: async ({ start, streamId, threadId: id }) =>
-                await stop({
+                await stopHostChat(stop, {
                     threadId: id as Id<"threads">,
                     ...(start !== undefined && { start }),
                     ...(streamId !== undefined && { streamId: streamId as Id<"persistentStreams"> }),
@@ -75,17 +82,19 @@ const RunGroup: FC<{ threadId: string }> = ({ threadId }) => {
 
             return names.length === 0 ? undefined : new Intl.ListFormat(i18n.locale, { type: "conjunction" }).format(names);
         };
+        const unreachable = namesOf("unreachable");
         const notReached = namesOf("not_reached");
         const wentOn = namesOf("went_on");
         const failed = namesOf("failed");
         const parts = [
+            unreachable !== undefined && t`Asked to stop, but the computer is not reachable, so work may still go on there: ${unreachable}.`,
             notReached !== undefined && t`The stop did not reach the computer for ${notReached}, so work may still go on there.`,
             wentOn !== undefined && t`${wentOn} had already begun something else. Press Stop all again to stop that too.`,
             failed !== undefined && t`Could not stop ${failed}. Try again in a moment.`,
         ].filter((part) => part !== false);
 
         if (parts.length === 0) {
-            showSuccess(t`All agents of this message were stopped.`);
+            showSuccess(t`All agents of this message were asked to stop.`);
         } else {
             showWarning(parts.join(" "), { duration: LONG_TOAST_MS });
         }
@@ -156,7 +165,9 @@ const RunGroup: FC<{ threadId: string }> = ({ threadId }) => {
                         </Button>
                     )}
                     <Button
+                        className="aria-disabled:pointer-events-none aria-disabled:opacity-50"
                         disabled={isStopping || chats.every((chat) => !canStopRunChat(chat))}
+                        focusableWhenDisabled
                         onClick={() => {
                             void stopAll();
                         }}

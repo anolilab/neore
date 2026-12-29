@@ -4,14 +4,17 @@ import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { usePromptQueueStore } from "@/features/chat/core/stores/prompt-queue-store";
+
 import RunGroup from "./run-group";
 
-type Answer = "offline" | { cancelled: boolean; delivered?: boolean; reason?: string };
+type Answer = "offline" | { cancelled: boolean; delivered?: boolean; reason?: string; unreachable?: true };
 
 const state = vi.hoisted(() => {
     return {
         answers: {} as Record<string, Answer>,
         chats: [] as Record<string, unknown>[],
+        chatsNow: undefined as Record<string, unknown>[] | undefined,
         navigate: vi.fn(async () => {}),
         openSideBySide: vi.fn(async () => true),
         showInfo: vi.fn(),
@@ -35,7 +38,12 @@ vi.mock("@tanstack/react-query", () => {
             return { mutateAsync: name === "stop" ? state.stop : state.stopContinue };
         },
         useQuery: () => {
-            return { data: state.chats };
+            return {
+                data: state.chats,
+                refetch: async () => {
+                    return { data: state.chatsNow };
+                },
+            };
         },
     };
 });
@@ -91,6 +99,8 @@ const open = async (...chats: Record<string, unknown>[]) => {
 beforeEach(() => {
     vi.clearAllMocks();
     state.answers = {};
+    state.chatsNow = undefined;
+    usePromptQueueStore.setState({ queues: {} });
     state.stop.mockImplementation(async ({ threadId }: { threadId: string }) => {
         const answer = state.answers[threadId] ?? { cancelled: true, delivered: true };
 
@@ -124,7 +134,7 @@ describe(RunGroup, () => {
         const user = await open(chat("claude"), chat("codex", { continuesLater: true, liveStreamId: undefined, state: "ready" }));
 
         await user.click(screen.getByRole("button", { name: "Stop all" }));
-        await waitFor(() => expect(state.showSuccess).toHaveBeenCalledWith("All agents of this message were stopped."));
+        await waitFor(() => expect(state.showSuccess).toHaveBeenCalledWith("All agents of this message were asked to stop."));
 
         expect(state.stop.mock.calls).toStrictEqual([[{ streamId: "turn-claude", threadId: "claude" }]]);
         expect(state.stopContinue).toHaveBeenCalledWith({ threadId: "codex" });
@@ -145,10 +155,68 @@ describe(RunGroup, () => {
         expect(state.stop).toHaveBeenCalledTimes(3);
     });
 
+    it("says of a computer that is not reachable that work may go on there", async () => {
+        const user = await open(chat("claude"), chat("codex"));
+
+        state.answers = { codex: { cancelled: true, delivered: true, unreachable: true } };
+        await user.click(screen.getByRole("button", { name: "Stop all" }));
+        await waitFor(() =>
+            expect(state.showWarning).toHaveBeenCalledWith(
+                "Asked to stop, but the computer is not reachable, so work may still go on there: codex.",
+                expect.anything(),
+            ),
+        );
+        expect(state.showSuccess).not.toHaveBeenCalled();
+    });
+
+    it("does not say that an agent began something else when it only opened by then", async () => {
+        const user = await open(chat("claude", { isOpening: true, liveStreamId: undefined, state: "starting" }), chat("codex"));
+
+        state.answers = { claude: { cancelled: false, reason: "no_turn" } };
+        state.chatsNow = [chat("claude", { liveStreamId: undefined, state: "ready" }), chat("codex", { liveStreamId: undefined, state: "ready" })];
+        await user.click(screen.getByRole("button", { name: "Stop all" }));
+        await waitFor(() => expect(state.showSuccess).toHaveBeenCalledOnce());
+        expect(state.showWarning).not.toHaveBeenCalled();
+    });
+
+    it("holds what is queued in each chat of the run, also in one that is not on screen and where nothing runs", async () => {
+        for (const id of ["codex", "gemini", "elsewhere"]) {
+            usePromptQueueStore.getState().enqueue(id, { attachments: [], heldAt: Date.now(), text: "carry on" });
+        }
+
+        const user = await open(chat("claude"), chat("codex"), chat("gemini", { liveStreamId: undefined, state: "ready" }));
+
+        await user.click(screen.getByRole("button", { name: "Stop all" }));
+        await waitFor(() => expect(state.showSuccess).toHaveBeenCalledOnce());
+
+        const { queues } = usePromptQueueStore.getState();
+
+        expect(["codex", "gemini"].map((id) => [queues[id]?.paused, queues[id]?.items[0]?.heldAt, queues[id]?.items[0]?.text])).toStrictEqual([
+            [true, undefined, "carry on"],
+            [true, undefined, "carry on"],
+        ]);
+        expect(queues.elsewhere?.paused).toBe(false);
+    });
+
+    it("keeps the focus on the pressed button while it stops", async () => {
+        const user = await open(chat("claude"), chat("codex"));
+
+        // Never answered within the test: the button stays as it is while the stops are out.
+        state.stop.mockImplementation(async () => await new Promise(() => {}));
+        await user.click(screen.getByRole("button", { name: "Stop all" }));
+
+        const button = screen.getByRole("button", { name: "Stop all" });
+
+        expect(button.getAttribute("aria-disabled")).toBe("true");
+        expect(button.matches(":focus")).toBe(true);
+        await user.click(button);
+        expect(state.stop).toHaveBeenCalledTimes(2);
+    });
+
     it("offers no Stop when nothing runs", async () => {
         await open(chat("claude", { liveStreamId: undefined, state: "ready" }), chat("codex", { liveStreamId: undefined, state: "ended" }));
 
-        expect(screen.getByRole("button", { name: "Stop all" }).hasAttribute("disabled")).toBe(true);
+        expect(screen.getByRole("button", { name: "Stop all" }).getAttribute("aria-disabled")).toBe("true");
     });
 
     it("shows those not archived side by side again, on a screen with room for it", async () => {

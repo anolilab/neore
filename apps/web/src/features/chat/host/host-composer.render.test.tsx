@@ -206,6 +206,7 @@ vi.mock("@/lib/lunora/crpc", async () => {
 });
 
 const { default: HostComposer } = await import("./host-composer");
+const { holdHostQueue } = await import("./stop-host-chat");
 const { steerRequestId, steersOf } = await import("./steer-attempts");
 const { STEER_GRACE_MS } = await import("@neore/client-runtime");
 const { usePromptQueueStore } = await import("@/features/chat/core/stores/prompt-queue-store");
@@ -1601,6 +1602,51 @@ describe("the coding-agent composer", () => {
         expect(await screen.findByRole("button", { name: "Send next" })).toBeTruthy();
         expect(sendCalls()).toHaveLength(1);
         expect(usePromptQueueStore.getState().queues["thread-1"]).toMatchObject({ items: [{ text: "carry on" }], paused: true });
+    });
+
+    it("sends nothing after a Stop of all agents of its message: not what waits for the session, nor what a send that was out brings back", async () => {
+        const { promise, release } = gate();
+
+        harness.sendGate = promise;
+        harness.sendResults = [{ error: "session_starting", ok: false }];
+        mount(session());
+
+        const user = userEvent.setup();
+
+        await user.type(await screen.findByLabelText("Message to the coding agent"), "carry on");
+        await user.click(screen.getByRole("button", { name: "Send" }));
+        await waitFor(() => expect(sendCalls()).toHaveLength(1));
+        act(() => holdHostQueue("thread-1"));
+        release();
+
+        await waitFor(() => expect(usePromptQueueStore.getState().queues["thread-1"]).toMatchObject({ items: [{ text: "carry on" }], paused: true }));
+        expect(usePromptQueueStore.getState().queues["thread-1"]?.items[0]?.heldAt).toBeUndefined();
+
+        harness.data = { ...harness.data, ...session({ canReopen: true, status: "ended" }) };
+        await harness.client?.invalidateQueries();
+
+        expect(await screen.findByRole("button", { name: "Send next" })).toBeTruthy();
+        expect(sendCalls()).toHaveLength(1);
+    });
+
+    it("holds a message let go past the pause when all agents of its message are stopped", async () => {
+        const user = userEvent.setup();
+
+        usePromptQueueStore.getState().enqueue("thread-1", { attachments: [], text: "first" });
+        usePromptQueueStore.getState().setPaused("thread-1", true);
+        mount(session({ status: "starting" }));
+        await screen.findByText("first");
+        // Interrupting is the way a message is let go while its turn ends.
+        harness.data = { ...harness.data, ...session(), "chat.streaming.getActiveStreamForThread": { streamId: "stream-1" } };
+        await harness.client?.invalidateQueries();
+        await user.type(await screen.findByLabelText("Message to the coding agent"), "interrupting");
+        await user.click(await screen.findByRole("button", { name: "Interrupt and send" }));
+        await waitFor(() => expect(harness.calls).toContainEqual(["acp.remote.cancelHostTurn", { streamId: "stream-1", threadId: "thread-1" }]));
+        act(() => holdHostQueue("thread-1"));
+        await endTurn("stopped");
+
+        expect(await screen.findByRole("button", { name: "Send next" })).toBeTruthy();
+        expect(sendCalls()).toHaveLength(0);
     });
 
     it("sends a message that was held when the page was loaded again, under its id, once the session is open, also after a turn that was cut off", async () => {

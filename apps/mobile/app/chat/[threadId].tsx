@@ -68,6 +68,7 @@ import { startHostTurn } from "@/chat/host-run/host-start";
 import { HostTurnView } from "@/chat/host-run/host-turn-view";
 import { postAddToTurn } from "@/chat/host-run/post-add";
 import { RunGroup } from "@/chat/host-run/run-group";
+import { registerWaitingSend } from "@/chat/host-run/stop-host-chat";
 import { hostRunText, hostStopText } from "@/chat/host-run/text";
 import { useHistoryLoad } from "@/chat/host-run/use-history-load";
 import type { HostSessionState } from "@/chat/host-run/use-host-session";
@@ -1152,9 +1153,12 @@ const Chat = () => {
         const endTries = () => {
             tries.abort();
         };
+        let stopWaiting: (() => void) | undefined;
         const showHeld = (isHeld: boolean) => {
             // A state setter calls a function it is given, so the callback goes in as the result of one.
             setCancelHeld(isHeld ? () => endTries : undefined);
+            stopWaiting?.();
+            stopWaiting = isHeld && target !== undefined ? registerWaitingSend(target, endTries) : undefined;
         };
 
         controller.signal.addEventListener("abort", endTries, { once: true });
@@ -1205,7 +1209,7 @@ const Chat = () => {
                 },
             }));
 
-            setCancelHeld(undefined);
+            showHeld(false);
 
             // The start answered, so the server has the message: its record is done, even if the screen was left meanwhile.
             returnedPrompts.remove(recordId);
@@ -1403,7 +1407,7 @@ const Chat = () => {
             () => {
                 sendSession.end();
                 returnedPrompts.endSend(recordId);
-                setCancelHeld(undefined);
+                showHeld(false);
                 setSending(false);
             },
         );

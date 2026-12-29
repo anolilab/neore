@@ -4,64 +4,104 @@
 export interface RunChat {
     /** It goes on by itself when its usage limit resets. */
     continuesLater?: true;
-    /** The turn that runs now. */
+    /** Its agent still opens, whether or not a message waits for it. */
+    isOpening?: true;
+    /** The turn that runs now, or waits for the agent to open. */
     liveStreamId?: string;
-    state: string;
     threadId: string;
 }
 
 /**
- * What became of one chat: `stopped`; `not_reached` when its turn was ended and the computer did not hear of it, so the agent may go on; `went_on` when another
- * turn had begun by then; `failed` when nobody answered or the stop was refused.
+ * What became of one chat: `stopped`, or asked to; `unreachable` when its computer is not online, and `not_reached` when the stop could not be handed to it, so
+ * the agent may go on in both; `went_on` when something newer runs; `failed` when nobody answered or the stop was refused.
  */
-export type RunStopOutcome = "failed" | "not_reached" | "stopped" | "went_on";
+export type RunStopOutcome = "failed" | "not_reached" | "stopped" | "unreachable" | "went_on";
 
-interface RunStops {
-    /** The chat's own Stop (`cancelHostTurn`): of the turn named, or with `start` of an agent that has not opened yet. */
-    stop: (input: { start?: true; streamId?: string; threadId: string }) => Promise<{ cancelled: boolean; delivered?: boolean; reason?: string }>;
+interface StopAnswer {
+    cancelled: boolean;
+    delivered?: boolean;
+    reason?: string;
+    unreachable?: true;
+}
+
+interface RunStops<Chat> {
+    /** Keeps what waits in the chat from being sent once it is stopped, as the chat's own Stop does. Called for every chat, first. */
+    hold: (threadId: string) => void;
+    /** The run as it is now. */
+    read: () => Promise<ReadonlyArray<Chat>>;
+    /** The chat's own Stop: of the turn named, or with `start` of an agent that has not opened yet. */
+    stop: (input: { start?: true; streamId?: string; threadId: string }) => Promise<StopAnswer>;
     /** Takes back the wish to go on at the reset (`cancelContinueAtReset`). */
     stopContinue: (threadId: string) => Promise<unknown>;
 }
 
-const isStarting = ({ liveStreamId, state }: RunChat): boolean => liveStreamId === undefined && state === "starting";
-
 /** Whether anything of the chat runs, starts, or will go on by itself. */
-export const canStopRunChat = (chat: RunChat): boolean => chat.liveStreamId !== undefined || isStarting(chat) || chat.continuesLater === true;
+export const canStopRunChat = ({ continuesLater, isOpening, liveStreamId }: RunChat): boolean =>
+    liveStreamId !== undefined || isOpening === true || continuesLater === true;
 
-const stopOne = async (chat: RunChat, { stop, stopContinue }: RunStops): Promise<RunStopOutcome> => {
-    const { liveStreamId, threadId } = chat;
-
+/** `undefined` when there was nothing left to stop by then: what the chat does now decides. */
+const stopOne = async (
+    { continuesLater, isOpening, liveStreamId, threadId }: RunChat,
+    { stop, stopContinue }: Pick<RunStops<RunChat>, "stop" | "stopContinue">,
+): Promise<RunStopOutcome | undefined> => {
     try {
-        if (chat.continuesLater === true) {
+        if (continuesLater === true) {
             await stopContinue(threadId);
         }
 
-        if (liveStreamId === undefined && !isStarting(chat)) {
-            return "stopped";
+        // The turn first: ending the start with its message still waiting would tell the person that the agent failed.
+        const answers = [
+            ...(liveStreamId === undefined ? [] : [await stop({ streamId: liveStreamId, threadId })]),
+            ...(isOpening === true ? [await stop({ start: true, threadId })] : []),
+        ];
+
+        if (answers.some(({ delivered }) => delivered === false)) {
+            return "not_reached";
         }
 
-        const { cancelled, delivered, reason } = await stop({
-            threadId,
-            ...(liveStreamId === undefined ? { start: true as const } : { streamId: liveStreamId }),
-        });
-
-        if (cancelled) {
-            return delivered === false ? "not_reached" : "stopped";
+        if (answers.some(({ unreachable }) => unreachable === true)) {
+            return "unreachable";
         }
 
-        // A turn that had ended by then left nothing to stop. An agent that opened meanwhile is no longer starting, and may be at work.
-        return reason === "other_turn" || liveStreamId === undefined ? "went_on" : "stopped";
+        return answers.every(({ cancelled }) => cancelled) ? "stopped" : undefined;
     } catch {
         return "failed";
     }
 };
 
 /** Stops every chat of a run that does something, each with its own Stop, so one that fails keeps none of the others going. */
-export const stopRun = async <Chat extends RunChat>(chats: ReadonlyArray<Chat>, stops: RunStops): Promise<{ chat: Chat; outcome: RunStopOutcome }[]> =>
-    await Promise.all(
+export const stopRun = async <Chat extends RunChat>(
+    chats: ReadonlyArray<Chat>,
+    { hold, read, ...stops }: RunStops<Chat>,
+): Promise<{ chat: Chat; outcome: RunStopOutcome }[]> => {
+    for (const { threadId } of chats) {
+        hold(threadId);
+    }
+
+    const asked = await Promise.all(
         chats
             .filter((chat) => canStopRunChat(chat))
             .map(async (chat) => {
                 return { chat, outcome: await stopOne(chat, stops) };
             }),
     );
+    let now: ReadonlyArray<Chat> | undefined;
+
+    if (asked.some(({ outcome }) => outcome === undefined)) {
+        now = await read().catch(() => undefined);
+    }
+
+    const judge = ({ liveStreamId, threadId }: Chat): RunStopOutcome => {
+        if (now === undefined) {
+            return "failed";
+        }
+
+        const after = now.find((chat) => chat.threadId === threadId);
+
+        return after?.isOpening === true || (after?.liveStreamId !== undefined && after.liveStreamId !== liveStreamId) ? "went_on" : "stopped";
+    };
+
+    return asked.map(({ chat, outcome }) => {
+        return { chat, outcome: outcome ?? judge(chat) };
+    });
+};
