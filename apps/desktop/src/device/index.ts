@@ -1041,6 +1041,13 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
                     void requireHost(requireCore()).agentSignedOut(sessionId);
                 }
             },
+            // An unpair or another pairing since the call was judged (pairing the same computer again keeps its servers), or a Stop while a start in
+            // a worktree was under way. Not a removal: the manager refuses that with a reason of its own.
+            assertStillWanted: (start) => {
+                if (unpairing || !isStillPaired() || state.setup?.wasStopped(start.sessionId) === true) {
+                    throw new StartCalledOff();
+                }
+            },
             early: () => server?.early ?? requireEarly(),
             finished: async () => await state.commands?.finished(call.callId),
             // The repository's folder is held while a worktree is found or made: the container is shared, and the removal of the last worktree takes it away.
@@ -1065,14 +1072,10 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             // Outside the folder's lock: it can take minutes, and other starts and removals of the repository go on meanwhile.
             ...(server === undefined && {
                 setup: {
-                    // A Stop, an unpair, a removal or another pairing while the start was under way: the agent it was for is not wanted any more.
-                    assertStillWanted: (start) => {
-                        if (unpairing || standing() !== false || !isStillPaired() || requireSetup().wasStopped(start.sessionId)) {
-                            throw new StartCalledOff();
-                        }
-                    },
-                    // An unpair can be over before the run is registered, where it would have stopped it: no script starts for that pairing.
-                    begin: async (start, worktree) => await requireSetup().begin(start.sessionId, start.folderPath, worktree, isStillPaired),
+                    // An unpair can be over before the run is registered, where it would have stopped it: no script starts for that pairing, nor for a
+                    // computer the account removed or may have.
+                    begin: async (start, worktree) =>
+                        await requireSetup().begin(start.sessionId, start.folderPath, worktree, () => isStillPaired() && standing() === false),
                     starting: (start) => requireSetup().starting(start.sessionId, start.threadId),
                 },
             }),

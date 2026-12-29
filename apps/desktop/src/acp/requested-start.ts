@@ -10,8 +10,8 @@ import { WorktreeStartFailed } from "./worktree-start";
 export type StartCommand = Extract<AcpCommand, { kind: "start" }>;
 
 /**
- * A start called off before its agent: a Stop, or the pairing it was asked under going, while its worktree was being made or while it waited for
- * its setup or for the worktree. Neither the worktree nor the agent failed, so its session is closed as one that never opened. The message is
+ * A start called off before its agent: the pairing it was asked under went, or a Stop came while its worktree was being made or while it waited
+ * for its setup or for the worktree. Neither the worktree nor the agent failed, so its session is closed as one that never opened. The message is
  * the app's own.
  */
 export class StartCalledOff extends Error {
@@ -25,6 +25,12 @@ export class StartCalledOff extends Error {
 export interface RequestedStartDependencies {
     /** Tells the backend the agent is signed out here, as a code the chat words itself; the person's own words for it stay on this computer. */
     agentSignedOut: (sessionId: string) => void;
+
+    /**
+     * Asked right before the agent is asked for, once the start has its folder and its setup is over: throws {@link StartCalledOff} when the
+     * start was overtaken (the pairing it was asked under went, or, in a worktree, a Stop), so no agent starts.
+     */
+    assertStillWanted: (command: StartCommand) => void;
     /** Looked up when needed, inside the start: a platform that cannot run agents fails this start, as any other, and its receipt still leaves the log. */
     early: () => {
         expect: (sessionId: string, waitMs: number) => void;
@@ -56,11 +62,6 @@ export interface RequestedStartDependencies {
 
     /** The repository's setup script in this start's worktree (`setup/worktree-setup.ts`). Absent where none is run: a server has no worktrees. */
     setup?: {
-        /**
-         * Asked once a start in a worktree has its folder, and after its setup: throws {@link StartCalledOff} when the start was overtaken
-         * meanwhile (a Stop, or the pairing it was asked under went), so no agent starts.
-         */
-        assertStillWanted: (command: StartCommand) => void;
         /** Runs the script of a checkout this start made, if the person approved it. Never rejects. */
         begin: (command: StartCommand, worktree: string) => Promise<SetupStart | undefined>;
 
@@ -94,16 +95,9 @@ const tellWhenEnded = async (ended: Promise<string | undefined>, threadId: strin
     }
 };
 
-/**
- * Runs the setup of a checkout this start made and owes the thread its note, and asks whether the start is still wanted: its waits can have
- * been overtaken. Throws {@link StartCalledOff} when it was.
- */
-const setUpWorktree = async (
-    command: StartCommand,
-    { folder, isNewCheckout }: { folder: string; isNewCheckout: boolean },
-    dependencies: RequestedStartDependencies,
-): Promise<void> => {
-    const setup = isNewCheckout ? await dependencies.setup?.begin(command, folder) : undefined;
+/** Runs the setup of a checkout this start made and owes the thread its note. */
+const setUpWorktree = async (command: StartCommand, folder: string, dependencies: RequestedStartDependencies): Promise<void> => {
+    const setup = await dependencies.setup?.begin(command, folder);
     let note = setup !== undefined && "note" in setup ? setup.note : undefined;
 
     if (setup !== undefined && "ended" in setup && setup.hold) {
@@ -121,8 +115,6 @@ const setUpWorktree = async (
     if (setup !== undefined && "ended" in setup && !setup.hold) {
         void tellWhenEnded(setup.ended, command.threadId, dependencies);
     }
-
-    dependencies.setup?.assertStillWanted(command);
 };
 
 /**
@@ -146,9 +138,11 @@ export const runRequestedStart = async (command: StartCommand, dependencies: Req
                 isNewCheckout = true;
             });
 
-            if (command.worktree !== undefined) {
-                await setUpWorktree(command, { folder, isNewCheckout }, dependencies);
+            if (isNewCheckout) {
+                await setUpWorktree(command, folder, dependencies);
             }
+
+            dependencies.assertStillWanted(command);
 
             return await dependencies.manager().startSession(command.agentKey, command.agentLabel, folder, {
                 ...(command.forkSessionId !== undefined && { forkSessionId: command.forkSessionId }),

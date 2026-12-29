@@ -35,6 +35,7 @@ const dependenciesFor = (folderOf: (command: StartCommand, onNewCheckout: () => 
         agentSignedOut,
         deps: {
             agentSignedOut,
+            assertStillWanted: vi.fn((_command: StartCommand) => {}),
             early: () => early,
             finished,
             folderOf,
@@ -217,7 +218,7 @@ const pendingNote = () => {
 };
 
 const setupOf = (begin: (command: StartCommand, worktree: string) => Promise<SetupStart | undefined>) => {
-    return { assertStillWanted: vi.fn((_command: StartCommand) => {}), begin: vi.fn(begin), starting: vi.fn((_command: StartCommand) => {}) };
+    return { begin: vi.fn(begin), starting: vi.fn((_command: StartCommand) => {}) };
 };
 
 const givenSetup = (start: SetupStart) => setupOf(async () => start);
@@ -265,12 +266,12 @@ describe("the repository's setup script in a start's worktree", () => {
         const { deps, early, poster, startSession, tellThread, worktreeFailed } = dependenciesFor(newCheckout);
         const setup = givenSetup({ ended: Promise.resolve(SETUP_NOTES.stopped), hold: true });
 
-        setup.assertStillWanted.mockImplementation(() => {
+        deps.assertStillWanted.mockImplementation(() => {
             throw new StartCalledOff();
         });
         await runRequestedStart(WORKTREE_COMMAND, { ...deps, setup });
 
-        expect(setup.assertStillWanted).toHaveBeenCalledExactlyOnceWith(WORKTREE_COMMAND);
+        expect(deps.assertStillWanted).toHaveBeenCalledExactlyOnceWith(WORKTREE_COMMAND);
         expect(startSession).not.toHaveBeenCalled();
         expect(tellThread).toHaveBeenCalledExactlyOnceWith("t1", SETUP_NOTES.stopped, { isForAgent: true });
         // Its worktree is a real one: not reported as failed, so it can still be cleaned up.

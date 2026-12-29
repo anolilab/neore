@@ -267,7 +267,9 @@ The rules are summarized in `packages/device-core/AGENTS.md` (and, for Neore's o
   Stop, or a change of PAIRING (`pairingEpoch`, not the guidance epoch, compared with the one the call was PREPARED under, since its
   receipt is written before it is dispatched), while a start makes its checkout, waits for its script or waits behind another start for
   the worktree starts no agent and closes the session as one that never opened, so the worktree stays cleanable. It is asked once the
-  start has its folder (a reused worktree) or after its setup's note is owed (a new one). A message sent after the Stop takes the mark off
+  start has its folder (a reused worktree) or after its setup's note is owed (a new one). The pairing is asked for every other start too,
+  also on a server (pairing the same computer again keeps its servers). A removed computer, or a list of those that cannot be read, calls
+  nothing off: no script starts, and `AcpManager` refuses the agent in words of its own. A message sent after the Stop takes the mark off
   its session (`WorktreeSetup.wanted`; not the message of a turn the Stop named, which can arrive after it), and a Stop that arrives after
   that message, for its session or for another of the thread, leaves it (`EarlySends.holds`). Known: a chat stopped while it waits for the
   repository's folder lock still makes its checkout and is called off after it, and its next session reuses that worktree without running

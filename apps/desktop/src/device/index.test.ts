@@ -4241,6 +4241,23 @@ describe("the setup script of a start's worktree", () => {
         await vi.waitFor(() => expect(script.spawn).toHaveBeenCalledOnce());
     };
 
+    const pairServer = (): void => {
+        core.settingsGet.mockReturnValue(
+            JSON.stringify({
+                hosts: [
+                    {
+                        acpAgents: [{ args: [], command: "/opt/agent", envNames: [], install: null, key: "claude", label: "Claude" }],
+                        acpConsents: [{ agentKey: "claude", folderId: "f1", folderLabel: "repo", folderPath: FOLDER_PATH }],
+                        deviceId: "srv-1",
+                        name: "build-box",
+                    },
+                ],
+                paired: true,
+                roots: [],
+            }),
+        );
+    };
+
     const agentAskedFor = (): number => core.acpSpawnPlanAsync.mock.calls.length;
 
     /** Whether the receipt log still holds a call's message: a held one stays in it, with its envelope, until it is sent or dropped. */
@@ -4574,8 +4591,15 @@ describe("the setup script of a start's worktree", () => {
         expect(script.spawn).not.toHaveBeenCalled();
     });
 
-    it("does not run for a start whose pairing was replaced while its receipt was written", async () => {
+    const inItsFolder = { ...command("s1"), worktree: undefined };
+
+    it.each([
+        ["in a new worktree", command("s1"), null, [["t1", SETUP_NOTES.notStarted, { isForAgent: true }]]],
+        ["in its own folder", inItsFolder, null, []],
+        ["on a server the computer kept", inItsFolder, "build-box", []],
+    ])("does not run, nor does the agent, for a start %s whose pairing was replaced while its receipt was written", async (_name, start, server, notes) => {
         arrange(false);
+        pairServer();
 
         const log = vi.spyOn(console, "error").mockImplementation(() => {});
         const told = vi.spyOn(manager.AcpManager.prototype, "tellThread");
@@ -4589,11 +4613,39 @@ describe("the setup script of a start's worktree", () => {
         core.acpPrepare.mockImplementationOnce(() => {
             queueMicrotask(() => core.pairingEpoch.mockReturnValue(1));
 
-            return preparedCall(...START_FIRST);
+            return preparedCall("call-s1", start, server);
+        });
+
+        await deliver("call-s1", start, server);
+        await vi.waitFor(() => expect(givenUpFor(log)).toEqual([CALLED_OFF]));
+
+        expect(told.mock.calls).toEqual(notes);
+        expect(agentAskedFor()).toBe(0);
+        expect(core.acpHostSpawnPlan).not.toHaveBeenCalled();
+        expect(script.spawn).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        ["the list of removed computers is damaged", "{ torn", "could not read which computers were removed"],
+        ["the account removed this computer", JSON.stringify({ removed: ["desk-1"] }), "it was removed from your account"],
+    ])("does not run where %s, and the start fails with that reason", async (_name, removed, reason) => {
+        arrange(true);
+
+        const log = vi.spyOn(console, "error").mockImplementation(() => {});
+        const told = vi.spyOn(manager.AcpManager.prototype, "tellThread");
+
+        // The app starts again with this list.
+        writeFileSync(path.join(fake.userData, "acp-removed-devices.json"), removed);
+        fake.handlers.clear();
+        registerDeviceIpc(options);
+        vi.mocked(startFolderOf).mockImplementationOnce(async (_start, _core, dependencies) => {
+            dependencies?.onNewCheckout?.();
+
+            return checkout;
         });
 
         await deliver(...START_FIRST);
-        await vi.waitFor(() => expect(givenUpFor(log)).toEqual([CALLED_OFF]));
+        await vi.waitFor(() => expect(givenUpFor(log)).toEqual([expect.stringContaining(reason)]));
 
         expect(told.mock.calls).toEqual([["t1", SETUP_NOTES.notStarted, { isForAgent: true }]]);
         expect(agentAskedFor()).toBe(0);
@@ -4729,20 +4781,7 @@ describe("the setup script of a start's worktree", () => {
 
     it("is never run for a start on a server", async () => {
         arrange(false);
-        core.settingsGet.mockReturnValue(
-            JSON.stringify({
-                hosts: [
-                    {
-                        acpAgents: [{ args: [], command: "/opt/agent", envNames: [], install: null, key: "claude", label: "Claude" }],
-                        acpConsents: [{ agentKey: "claude", folderId: "f1", folderLabel: "repo", folderPath: FOLDER_PATH }],
-                        deviceId: "srv-1",
-                        name: "build-box",
-                    },
-                ],
-                paired: true,
-                roots: [],
-            }),
-        );
+        pairServer();
         vi.mocked(startFolderOf).mockImplementationOnce(async (_start, _core, dependencies) => {
             dependencies?.onNewCheckout?.();
 
