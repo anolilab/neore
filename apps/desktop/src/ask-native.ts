@@ -18,10 +18,10 @@ export interface RecordingGuard {
     mainWindow: () => BrowserWindow | undefined;
 }
 
-const guarded: { by?: RecordingGuard } = {};
+const recording: { guard?: RecordingGuard } = {};
 
 export const guardRecording = (guard: RecordingGuard): void => {
-    guarded.by = guard;
+    recording.guard = guard;
 };
 
 /**
@@ -29,23 +29,23 @@ export const guardRecording = (guard: RecordingGuard): void => {
  * would go on past its limit, and nothing in its window would work. So it goes on the main window then, or the recording is ended first.
  */
 const placeOf = async (parent: BrowserWindow | null | undefined): Promise<BrowserWindow | undefined> => {
-    const { by } = guarded;
+    const { guard } = recording;
 
     if (parent !== null && parent !== undefined) {
         return parent;
     }
 
-    if (process.platform !== "darwin" || by?.isRecording() !== true) {
+    if (process.platform !== "darwin" || guard?.isRecording() !== true) {
         return undefined;
     }
 
-    const main = by.mainWindow();
+    const main = guard.mainWindow();
 
     if (main?.isVisible() === true) {
         return main;
     }
 
-    await by.interrupt();
+    await guard.interrupt();
 
     return undefined;
 };

@@ -195,9 +195,9 @@ export const createCaptureWindows = ({ controller, log, policy }: CaptureWindowO
 
         return {
             close: () => {
-                whileCurrent(() => {
+                if (current === win) {
                     current = undefined;
-                })();
+                }
 
                 if (!win.isDestroyed()) {
                     win.destroy();
