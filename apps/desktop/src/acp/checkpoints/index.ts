@@ -24,7 +24,7 @@ import type { ApplyResult, Environment, Plan } from "./restore";
 import { applyPlan, finishJournalOps, interruptedJournals, makePlan, supersededIds, undoJournal, unreadableJournals } from "./restore";
 import { CheckpointStore, pin, removeFolderStores, removeStore, removeUnapprovedStores, rootOfStore, storeNames, unpin } from "./store";
 import { listTree } from "./tree";
-import type { CheckpointEvent, CheckpointRecord, CheckpointRoot, Journal, NotRecordedReason, RestorePhrase, StateRecord } from "./types";
+import type { CheckpointEvent, CheckpointRecord, CheckpointRoot, Journal, NotRecordedReason, RestorePhrase, StateRecord, Stopped, StopReason } from "./types";
 import { rootIdOf } from "./types";
 import type { RootIds } from "./upkeep";
 import { StoreUpkeep } from "./upkeep";
@@ -77,7 +77,7 @@ type Blocked = "not_enabled" | "session_running";
 export type PlanResult = { phrase: Refusal; status: "refused" } | { plan: Plan; status: "planned" };
 
 /** `stopped`: a refusal that can pass came up on the way. The restore can be finished or undone in the local window. */
-export type ApplyOutcome = { phrase: Refusal; status: "refused" } | { result: ApplyResult; status: "done" } | { status: "stopped" };
+export type ApplyOutcome = { phrase: Refusal; status: "refused" } | { result: ApplyResult; status: "done" } | { status: "stopped"; why: StopReason };
 
 const newId = (): string => `ckpt_${randomBytes(20).toString("hex")}`;
 
@@ -365,10 +365,6 @@ export class Checkpoints {
                     target: outcome.target,
                 });
 
-                if (result === "stopped") {
-                    return { status: "stopped" };
-                }
-
                 if (typeof result === "string") {
                     // Refused before any file changed: the token and the safety copy go back.
                     await unpin(plain, `pre-${restoreId}`);
@@ -376,6 +372,10 @@ export class Checkpoints {
                     await store.writeIndex(index);
 
                     return { phrase: result, status: "refused" };
+                }
+
+                if ("stopped" in result) {
+                    return { status: "stopped", why: result.stopped };
                 }
 
                 checkpoint.state = "restored";
@@ -421,7 +421,7 @@ export class Checkpoints {
         });
     }
 
-    public async finish(root: CheckpointRoot, restoreId: string): Promise<ApplyResult | "stopped" | undefined> {
+    public async finish(root: CheckpointRoot, restoreId: string): Promise<ApplyResult | Stopped | undefined> {
         return await this.exclusive(root, async () => {
             if (this.blockedFor(root) !== undefined) {
                 return undefined;
@@ -436,7 +436,7 @@ export class Checkpoints {
     }
 
     /** Goes back to the state the folder held just before a restore, for the files that restore changed. */
-    public async undo(root: CheckpointRoot, restoreId: string, states: ReadonlyArray<Journal["state"]> = ["applying", "done", "partly"]): Promise<ApplyResult | "stopped" | undefined> {
+    public async undo(root: CheckpointRoot, restoreId: string, states: ReadonlyArray<Journal["state"]> = ["applying", "done", "partly"]): Promise<ApplyResult | Stopped | undefined> {
         return await this.exclusive(root, async () => {
             if (this.blockedFor(root) !== undefined) {
                 return undefined;
@@ -464,12 +464,8 @@ export class Checkpoints {
         // Judged under the lock `undo` takes: a row drawn while a Finish was still running must not undo the restore that Finish has completed since.
         const result = action === "finish" ? await this.finish(root, restoreId) : await this.undo(root, restoreId, ["applying"]);
 
-        if (result === "stopped") {
-            return { status: "stopped" };
-        }
-
         if (result !== undefined) {
-            return { result, status: "done" };
+            return "stopped" in result ? { status: "stopped", why: result.stopped } : { result, status: "done" };
         }
 
         // Refused inside the lock: say why. A switch or a session that changed since the first look is the reason, or a journal that cannot be read; otherwise there was nothing to resume.

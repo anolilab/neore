@@ -60,7 +60,7 @@ describe("the one document a restore signs", () => {
     });
 
     it("answers that a restore that had to stop is to be finished on the computer", () => {
-        expect(() => answerOf({ status: "stopped" })).toThrow(new RestoreRefused("interrupted"));
+        expect(() => answerOf({ status: "stopped", why: "fault" })).toThrow(new RestoreRefused("interrupted"));
     });
 
     it("answers a finished apply with its phrase and counts, never a path", () => {

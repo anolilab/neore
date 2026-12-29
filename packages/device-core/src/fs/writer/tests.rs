@@ -825,17 +825,30 @@ fn look_of_with_mode(root: &Path, mode: u32) -> SourceLook {
 /// The app stops at `step` of the work: what is on the disk then is what a crash leaves, since nothing of the writer cleans up on the way out.
 fn stopped_at(step: &'static str, work: impl FnOnce()) {
     super::unix::HOOKS.with(|hooks| {
-        hooks.borrow_mut().insert(
-            step,
-            Box::new(|| std::panic::panic_any("the app stopped here")),
-        );
+        hooks
+            .borrow_mut()
+            .insert(step, Box::new(move || std::panic::panic_any(step)));
     });
 
     let stopped = std::panic::catch_unwind(std::panic::AssertUnwindSafe(work));
 
     super::unix::HOOKS.with(|hooks| hooks.borrow_mut().clear());
 
-    assert!(stopped.is_err(), "the step {step} was never reached");
+    // Another panic of the work, a failed `unwrap` in the writer say, is not the stop.
+    let at = stopped
+        .expect_err("the step was never reached")
+        .downcast_ref::<&str>()
+        .copied();
+
+    assert_eq!(at, Some(step));
+}
+
+/// The leftover that holds this text.
+fn aside_of(dir: &Path, text: &str) -> PathBuf {
+    asides(dir)
+        .into_iter()
+        .find(|path| fs::read_to_string(path).unwrap() == text)
+        .unwrap()
 }
 
 fn asides(dir: &Path) -> Vec<PathBuf> {
@@ -1009,27 +1022,81 @@ fn only_a_leftover_of_this_writer_that_is_the_captured_file_is_put_back() {
 }
 
 #[test]
-fn a_file_that_changed_aside_is_told_and_stays() {
-    let (fixture, _, stamp) = cut_off_replace("cut-changed");
-    let left = asides(&fixture.root);
-    let aside = left
-        .iter()
-        .find(|path| fs::read_to_string(path).unwrap() == "old")
-        .unwrap();
+fn a_file_that_changed_aside_goes_back_with_its_newer_text_and_is_told() {
+    // As this version names the two leftovers, and as an earlier one did: with a new time for each.
+    for is_earlier in [false, true] {
+        let (fixture, _, stamp) = cut_off_replace("cut-changed");
+        let target = fixture.root.join("f.txt");
+        let mut aside = aside_of(&fixture.root, "old");
 
-    // By a program that still had it open.
-    fs::write(aside, "old, and more").unwrap();
+        if is_earlier {
+            let name = |name: &str| fixture.root.join(name);
 
-    for is_replaced in [true, false] {
+            fs::rename(
+                aside_of(&fixture.root, "restored"),
+                name(".neore-restore-7-4-111"),
+            )
+            .unwrap();
+            fs::rename(&aside, name(".neore-restore-7-5-222")).unwrap();
+            aside = name(".neore-restore-7-5-222");
+        }
+
+        // By a program that still had it open.
+        fs::write(&aside, "old, and more").unwrap();
+
         assert_eq!(
-            put_back_cut_off(&fixture.root, "f.txt", &stamp, is_replaced),
+            put_back_cut_off(&fixture.root, "f.txt", &stamp, true),
             Err(WriteError::Changed)
         );
+        assert_eq!(fs::read_to_string(&target).unwrap(), "old, and more");
+        assert!(!aside.exists());
+        // Asked again, there is nothing left to put back.
+        assert_eq!(
+            put_back_cut_off(&fixture.root, "f.txt", &stamp, true),
+            Ok(false)
+        );
     }
+}
 
+#[test]
+fn a_file_that_was_to_be_removed_and_changed_aside_is_told_and_stays_there() {
+    let fixture = fixture("cut-remove-changed");
+
+    fs::write(fixture.root.join("f.txt"), "old").unwrap();
+
+    let stamp = stat(&fixture.root, "f.txt").unwrap().unwrap();
+
+    stopped_at("after_aside", || {
+        let _ = remove(&fixture.root, "f.txt", &Expect::Is(stamp.clone()));
+    });
+
+    let aside = aside_of(&fixture.root, "old");
+
+    fs::write(&aside, "old, and more").unwrap();
+
+    assert_eq!(
+        put_back_cut_off(&fixture.root, "f.txt", &stamp, false),
+        Err(WriteError::Changed)
+    );
     assert!(!fixture.root.join("f.txt").exists());
-    assert_eq!(asides(&fixture.root), left);
-    assert_eq!(fs::read_to_string(aside).unwrap(), "old, and more");
+    assert_eq!(fs::read_to_string(&aside).unwrap(), "old, and more");
+}
+
+#[test]
+fn a_file_that_changed_aside_stays_there_when_the_new_one_had_been_in_place() {
+    let (fixture, _, stamp) = cut_off_replace("cut-changed-placed");
+    let aside = aside_of(&fixture.root, "old");
+
+    // What was made ready is gone: it had been put in place, and was taken away since.
+    fs::remove_file(aside_of(&fixture.root, "restored")).unwrap();
+    fs::write(&aside, "old, and more").unwrap();
+
+    assert_eq!(
+        put_back_cut_off(&fixture.root, "f.txt", &stamp, true),
+        Err(WriteError::Changed)
+    );
+    assert!(!fixture.root.join("f.txt").exists());
+    assert_eq!(fs::read_to_string(&aside).unwrap(), "old, and more");
 }
 
 #[test]
@@ -1480,6 +1547,11 @@ fn a_file_is_never_left_under_two_names() {
 
     let fixture = fixture("cut-link-step");
     let target = fixture.root.join("f.txt");
+
+    // Where the file system has no rename that refuses to replace, a hard link is made instead, and a stop right after it leaves two names.
+    if !super::unix::has_rename_new(&fixture.root) {
+        return;
+    }
 
     // Such a file reads as hard-linked, which a capture skips and an undo cannot tell to be the restored one.
     for expect in ["absent", "is"] {
