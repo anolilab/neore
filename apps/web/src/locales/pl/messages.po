@@ -6325,8 +6325,12 @@ msgid "Archive {count, plural, one {# chat} other {# chats}} of {name}? Chats th
 msgstr "Zarchiwizować {count, plural, one {# czat} few {# czaty} many {# czatów} other {# czatu}} z kolekcji {name}? Czaty, które trwają, czekają na ciebie, są zablokowane lub udostępnione przez link dla gościa, zostaną pominięte."
 
 #: src/features/settings/components/chat/chat-lifecycle-settings.tsx
-msgid "Archive a chat when its linked {requestNoun} is merged. Archived chats stay searchable."
-msgstr "Archiwizuj czat, gdy powiązany {requestNoun} zostanie scalony. Zarchiwizowane czaty pozostają dostępne w wyszukiwarce."
+msgid "Archive a chat when its linked {requestNoun} is merged. A chat with a reply you have not read stays until you read it. Archived chats stay searchable."
+msgstr "Archiwizuj czat, gdy powiązany {requestNoun} zostanie scalony. Czat z nieprzeczytaną odpowiedzią zostaje, dopóki jej nie przeczytasz. Zarchiwizowane czaty pozostają dostępne w wyszukiwarce."
+
+#: src/features/settings/components/chat/chat-lifecycle-settings.tsx
+#~ msgid "Archive a chat when its linked {requestNoun} is merged. Archived chats stay searchable."
+#~ msgstr "Archiwizuj czat, gdy powiązany {requestNoun} zostanie scalony. Zarchiwizowane czaty pozostają dostępne w wyszukiwarce."
 
 #: src/features/chat/collections/collection-dialogs.tsx
 #: src/features/chat/collections/collection-menu-items.tsx

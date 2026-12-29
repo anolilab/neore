@@ -1,13 +1,14 @@
 /**
- * Tries a chat's owed merged-pull-request archive when its reply has ended (`auto-archive.ts#archiveOwedMergesAfterReply`). An attempt
- * made while the agent replies answers `busy`; without this, only a later read of the pull request would try again.
+ * Tries a chat's owed merged-pull-request archive when its reply has ended, and again once its owner has read that reply
+ * (`auto-archive.ts#archiveOwedMergesAfterReply`). An attempt made while the agent replies, or while its reply is unread, answers
+ * `busy`; without this, only a later read of the pull request would try again.
  *
  * The `threads` trigger fires when the chat comes to rest (`endsReply`): a finished, failed or stopped reply or edit, a timeout, a
  * goal's or a host turn's end. A rate-limit or a person's pause keeps the chat `running`; an approval pause rests it, and the waiting
- * request keeps it.
+ * request keeps it. It also fires when the owner sees the reply of a chat at rest.
  *
- * Cost: every thread update makes this comparison and reads nothing. A chat that owes a merge (`mergeOwed`) and comes to rest schedules
- * one job, which reads the chat, the owner's settings, the chat's links (every page) and the archive guards.
+ * Cost: every thread update makes this comparison and reads nothing. A chat that owes a merge (`mergeOwed`) and comes to rest, or is
+ * read, schedules one job, which reads the chat, the owner's settings, the chat's links (every page) and the archive guards.
  *
  * Not covered, so the next read of the pull request tries again:
  * - a second reply running beside the one that rested the chat, when it fails (it records no reply and the chat is already at rest);
@@ -18,6 +19,7 @@
  */
 import type { Infer, TriggerBuilder } from "lunorash/server";
 
+import { hasUnreadReply } from "./reply-read";
 import { scheduleOrLog } from "./trigger-schedule";
 import type { vThreadStatus } from "./validators";
 
@@ -49,6 +51,7 @@ export const endsReply = (previous: ReplyState, next: ReplyState): boolean =>
     REPLY_PHASE[next.status] === "rested" && (REPLY_PHASE[previous.status] === "unsettled" || previous.lastReplyAt !== next.lastReplyAt);
 
 interface ThreadRow extends ReplyState {
+    lastViewedAt?: number;
     mergeOwed?: boolean;
     userId?: string;
 }
@@ -58,13 +61,20 @@ export const mergedArchiveTriggers = (t: TriggerBuilder) => {
         mergedArchiveReplyEnd: t.afterUpdate(async (context, event) => {
             const doc = event.doc as unknown as ThreadRow;
 
-            if (doc.mergeOwed !== true || doc.userId === undefined || !endsReply(event.previous as unknown as ThreadRow, doc)) {
+            if (doc.mergeOwed !== true || doc.userId === undefined) {
+                return;
+            }
+
+            const previous = event.previous as unknown as ThreadRow;
+            const wasRead = REPLY_PHASE[doc.status] === "rested" && hasUnreadReply(previous) && !hasUnreadReply(doc);
+
+            if (!wasRead && !endsReply(previous, doc)) {
                 return;
             }
 
             await scheduleOrLog(
                 context,
-                "[agent/merged-archive] Could not schedule the archive of a chat whose reply ended:",
+                "[agent/merged-archive] Could not schedule the archive of a chat whose reply ended or was read:",
                 (internal) => internal.agent.auto_archive.archiveOwedMergesAfterReply,
                 { threadId: event.id },
                 { shardKey: doc.userId },

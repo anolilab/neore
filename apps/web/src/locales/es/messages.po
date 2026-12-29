@@ -6325,8 +6325,12 @@ msgid "Archive {count, plural, one {# chat} other {# chats}} of {name}? Chats th
 msgstr "¿Archivar {count, plural, one {# chat} other {# chats}} de {name}? Se omiten los chats en ejecución, a la espera de tu respuesta, bloqueados o compartidos por enlace de invitado."
 
 #: src/features/settings/components/chat/chat-lifecycle-settings.tsx
-msgid "Archive a chat when its linked {requestNoun} is merged. Archived chats stay searchable."
-msgstr "Archiva un chat cuando se fusiona el {requestNoun} vinculado. Los chats archivados siguen siendo buscables."
+msgid "Archive a chat when its linked {requestNoun} is merged. A chat with a reply you have not read stays until you read it. Archived chats stay searchable."
+msgstr "Archiva un chat cuando se fusiona el {requestNoun} vinculado. Un chat con una respuesta que no has leído se queda hasta que la leas. Los chats archivados siguen siendo buscables."
+
+#: src/features/settings/components/chat/chat-lifecycle-settings.tsx
+#~ msgid "Archive a chat when its linked {requestNoun} is merged. Archived chats stay searchable."
+#~ msgstr "Archiva un chat cuando se fusiona el {requestNoun} vinculado. Los chats archivados siguen siendo buscables."
 
 #: src/features/chat/collections/collection-dialogs.tsx
 #: src/features/chat/collections/collection-menu-items.tsx

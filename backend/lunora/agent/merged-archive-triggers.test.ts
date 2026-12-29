@@ -62,6 +62,20 @@ describe("mergedArchiveTriggers", () => {
         );
     });
 
+    it("schedules the attempt once when the owner reads the reply of a chat at rest", async () => {
+        const context = { scheduler: { runAfter: vi.fn(async () => "job") } };
+        const unread = { lastReplyAt: 2, lastViewedAt: 1, mergeOwed: true, status: "active", userId: "u1" };
+        const read = { ...unread, lastViewedAt: 3 };
+
+        await mergedArchiveReplyEnd(context, { doc: read, id: "t1", previous: unread });
+        await mergedArchiveReplyEnd(context, { doc: { ...read, lastViewedAt: 4 }, id: "t1", previous: read });
+        // Marked as unread, and read while the next reply runs: that one's end tries again.
+        await mergedArchiveReplyEnd(context, { doc: unread, id: "t1", previous: read });
+        await mergedArchiveReplyEnd(context, { doc: { ...read, status: "running" }, id: "t1", previous: { ...unread, status: "running" } });
+
+        expect(context.scheduler.runAfter).toHaveBeenCalledOnce();
+    });
+
     it.each([
         ["owes no merge", { mergeOwed: false }],
         ["has no owner", { userId: undefined }],
