@@ -267,16 +267,17 @@ fn own_sudo(sudo: &Path) -> Command {
     command
 }
 
-/// Marks each time `sudo` asks: it asks again only when it did not take the answer.
+/// What `sudo` asks with, to leave it out of what is passed on. Its successor in Rust knows no such variable, and no option for it.
 const PROMPT: &str = "[neore: password]";
 
 /// Gives `sudo` the password on its standard input, in a run without a command. Only `sudo` has the other end of that pipe.
 fn verify(sudo: &Path, password: Password) -> Result<(), Progress> {
     let failed = |error: io::Error| Progress::Refused(error.to_string());
     let mut child = own_sudo(sudo)
-        .args(["-S", "-p", PROMPT, "-v"])
+        .args(["-S", "-v"])
         // Its own words, by which a wrong password is told from the rest.
         .env("LC_ALL", "C")
+        .env("SUDO_PROMPT", PROMPT)
         .stdin(Stdio::piped())
         .stdout(Stdio::null())
         .stderr(Stdio::piped())
@@ -298,10 +299,9 @@ fn verify(sudo: &Path, password: Password) -> Result<(), Progress> {
     }
 
     let said = String::from_utf8_lossy(&output.stderr);
-    // `sudo` counts the attempts at the end, and its successor in Rust says "Authentication failed, try again".
-    let is_wrong = said.matches(PROMPT).count() > 1
-        || said.contains("incorrect password attempt")
-        || said.contains("try again");
+    // `sudo` counts the attempts at the end, whatever an administrator has it say after each; the one in Rust says the other.
+    let is_wrong =
+        said.contains("incorrect password attempt") || said.contains("Authentication failed");
     let said = said.replace(PROMPT, "").trim().to_owned();
 
     Err(if is_wrong {

@@ -34,7 +34,7 @@ case "$1" in
     -S)
         tries=0
         for try in 1 2 3; do
-            printf '%s' "$3" >&2
+            printf '%s' "$SUDO_PROMPT" >&2
             read -r answer || { printf '\nsudo: no password was provided\nsudo: %s incorrect password attempt\n' "$tries" >&2; exit 1; }
             [ "$answer" = 'right' ] && { : > "$stamp"; exit 0; }
             tries=$((tries + 1))
@@ -193,6 +193,17 @@ fn run(env: &BTreeMap<String, String>, script: &str) -> Output {
     shell(env, script).output().unwrap()
 }
 
+/// `line` as the person sees it: with the file its program is, which a Linux with merged folders has in another one.
+fn shown(line: &str) -> String {
+    let (name, rest) = line.split_once(' ').unwrap();
+    let folder = ["/usr/bin", "/bin"]
+        .into_iter()
+        .find(|folder| Path::new(folder).join(name).exists())
+        .unwrap();
+
+    format!("sudo {folder}/{name} {rest}")
+}
+
 fn text(bytes: &[u8]) -> String {
     String::from_utf8_lossy(bytes).into_owned()
 }
@@ -240,15 +251,9 @@ fn runs_the_command_as_a_terminal_would_and_shows_it_first() {
     let question = fixture.asked().remove(0);
 
     assert_eq!(question.agent, "Codex");
-    // A Linux with merged folders has it in the first of the two.
-    let sh = ["/usr/bin/sh", "/bin/sh"]
-        .into_iter()
-        .find(|file| Path::new(file).exists())
-        .unwrap();
-
     assert_eq!(
         question.command,
-        format!(r#"sudo {sh} -c 'read -r line; echo "$line in $(pwd)"; echo wrong >&2; exit 7'"#)
+        shown(r#"sh -c 'read -r line; echo "$line in $(pwd)"; echo wrong >&2; exit 7'"#)
     );
     assert_eq!(question.folder, format!("'{}'", work.display()));
     assert_eq!(question.shell, None);
@@ -413,10 +418,10 @@ fn asks_each_time_unless_the_person_lets_the_chat_keep_it() {
             .map(|(command, source)| (command.as_str(), *source))
             .collect::<Vec<_>>(),
         [
-            ("sudo /bin/echo 1", Source::Typed),
-            ("sudo /bin/echo 2", Source::Typed),
-            ("sudo /bin/echo 3", Source::Kept),
-            ("sudo /bin/echo 4", Source::Kept)
+            (shown("echo 1").as_str(), Source::Typed),
+            (shown("echo 2").as_str(), Source::Typed),
+            (shown("echo 3").as_str(), Source::Kept),
+            (shown("echo 4").as_str(), Source::Kept)
         ]
     );
 
@@ -740,7 +745,7 @@ fn shows_a_command_whole_or_does_not_ask() {
     run(&env, "sudo echo \"$(printf 'a\\nb\\342\\200\\256c')\"");
     assert_eq!(
         fixture.asked()[0].command,
-        r"sudo /bin/echo $'a\nb\U0000202ec'"
+        shown(r"echo $'a\nb\U0000202ec'")
     );
 
     let long = run(&fixture.agent(), "sudo echo $(printf '%09000d' 1)");
@@ -770,8 +775,8 @@ fn tells_what_sudo_said_of_each_password() {
     assert_eq!(
         *fixture.recorded.lock().unwrap(),
         [
-            ("sudo /bin/echo 1".to_owned(), Source::Finger),
-            ("sudo /bin/echo 2".to_owned(), Source::Kept)
+            (shown("echo 1"), Source::Finger),
+            (shown("echo 2"), Source::Kept)
         ]
     );
 
