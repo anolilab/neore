@@ -29,6 +29,7 @@ import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, u
 
 import { useUserSettings } from "@/features/auth/hooks/use-user-settings";
 import useFavoriteModels from "@/features/chat/core/hooks/use-favorite-models";
+import { useChatUIStore } from "@/features/chat/core/stores/chat-ui-store";
 import { MAX_SECRET_SCAN_CHARS, useHeldSecretsStore } from "@/features/chat/core/stores/held-secrets-store";
 import { composerDraftFrom, markComposerDraft, noteComposerFilled } from "@/features/chat/core/utils/draft-origin";
 import type { PromptHistoryDirection } from "@/features/chat/core/utils/prompt-history";
@@ -554,9 +555,8 @@ const ComposerTiptapEditor = ({
             cleanEditorText(ed);
             onChange(text);
 
-            // Undo can bring back what the app had put in, also after a send cleared it.
             if (isHistoryTransaction(transaction)) {
-                noteComposerFilled();
+                useChatUIStore.getState().noteComposerUndone();
             }
 
             // Reset flag after microtask
@@ -682,7 +682,7 @@ const ComposerTiptapEditor = ({
         editor.commands.setBannedWordMatches(bannedWordMatches);
     }, [bannedWordMatches, editor]);
 
-    // Replace for slash commands, file mentions, variables and emoji shortcodes
+    // What the person typed with a menu's help: an emoji, a menu's next step, or nothing in place of a match. Words of the app's go through `handleInsert`.
     const handleReplace = useCallback(
         (from: number, to: number, replacement: string) => {
             if (!editor) {
@@ -692,6 +692,15 @@ const ComposerTiptapEditor = ({
             editor.chain().focus().deleteRange({ from, to }).insertContent(replacement).run();
         },
         [editor],
+    );
+
+    // The one way the app's own text gets into the draft from a menu (a saved prompt, a skill, a handle, a variable): the person did not type it.
+    const handleInsert = useCallback(
+        (from: number, to: number, text: string) => {
+            handleReplace(from, to, text);
+            noteComposerFilled();
+        },
+        [handleReplace],
     );
 
     const handlePrepend = useCallback(
@@ -713,6 +722,7 @@ const ComposerTiptapEditor = ({
                 .focus()
                 .insertContentAt(start ?? 1, text, { updateSelection: false })
                 .run();
+            noteComposerFilled();
         },
         [editor],
     );
@@ -1089,6 +1099,7 @@ const ComposerTiptapEditor = ({
                 models={models}
                 onDismiss={handleDismissSlash}
                 onFork={onFork}
+                onInsert={handleInsert}
                 onOpenChange={setSlashOpen}
                 onPrepend={handlePrepend}
                 onReplace={handleReplace}
@@ -1103,6 +1114,7 @@ const ComposerTiptapEditor = ({
                 editorRect={editorRect}
                 match={fileMentionMatch}
                 onDismiss={handleDismissFileMention}
+                onInsert={handleInsert}
                 onReplace={handleReplace}
                 onSelectChat={onSelectChat}
                 onSelectFileUpload={onSelectFileUpload}
@@ -1116,7 +1128,7 @@ const ComposerTiptapEditor = ({
                 editorRect={editorRect}
                 match={variableMatch}
                 onDismiss={handleDismissVariable}
-                onReplace={handleReplace}
+                onInsert={handleInsert}
                 sendAndNextOffered={onSendAndNext !== undefined}
             />
 

@@ -1240,6 +1240,27 @@ describe("ComposerInput with several agents chosen for the message", () => {
         expect(harness.sendMessage).not.toHaveBeenCalled();
     });
 
+    it.each([
+        ["typed", (text: string) => useChatUIStore.getState().editComposerText(text), true],
+        ["that the app put in", (text: string) => useChatUIStore.getState().setComposerText(text), undefined],
+    ])("starts each agent with a message %s, and says whether the person typed it", async (_name, write, typed) => {
+        write("fix the bug");
+        renderComposer({ offersAgents: true });
+        await userEvent.click(screen.getByRole("button", { name: "Send" }));
+        await waitFor(() => expect(harness.startSeveral).toHaveBeenCalledTimes(1));
+
+        const [, options] = harness.startSeveral.mock.calls[0] as unknown as [unknown, { start: (agent: unknown) => Promise<unknown> }];
+
+        harness.saves.length = 0;
+        void options.start(agents[0]);
+        await waitFor(() => expect(harness.saves).toHaveLength(1));
+
+        const input = harness.saves.at(-1) as { text: string; typed?: boolean };
+
+        expect(input).toMatchObject({ agentKey: "claude", text: "fix the bug" });
+        expect(input.typed).toBe(typed);
+    });
+
     it("leaves other chats free to send while the agents start, and starts nobody twice", async () => {
         const user = userEvent.setup();
         const starts = deferred();

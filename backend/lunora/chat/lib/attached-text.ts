@@ -304,6 +304,13 @@ export const typedTextOf = (message: MessageLike | undefined, options: TypedText
         .join("\n\n");
 };
 
+/** Whether something says that somebody or something else wrote part of the prompt. A prompt a computer saved without saying who typed it (`computer`) passes. */
+const isFromElsewhere = (message: MessageLike | undefined): boolean => {
+    const marks = notTypedMarksOfMessage(message);
+
+    return messageCarriesOutsideAgentText(message) || messageCarriesAppWrittenText(message) || (hasNotTypedMarks(marks) && !isUnclaimedByComputer(marks));
+};
+
 /**
  * Whether a prompt row cannot back a memory at all: an outside agent or the app wrote part of it, or it carries a not-typed mark
  * (`lib/not-typed-text.ts`: a prompt link, the desktop shell, an extension's relay, an admin acting as the owner). Those words
@@ -313,17 +320,14 @@ export const typedTextOf = (message: MessageLike | undefined, options: TypedText
  * owner typed into the run count.
  */
 export const promptCannotBeQuoted = (message: MessageLike | undefined): boolean =>
-    messageCarriesOutsideAgentText(message) || messageCarriesAppWrittenText(message) || hasNotTypedMarks(notTypedMarksOfMessage(message));
+    isFromElsewhere(message) || isUnclaimedByComputer(notTypedMarksOfMessage(message));
 
 /**
- * What {@link promptCannotBeQuoted} says, for the owner's own view of a chat on a computer (its title, the issues it links): a prompt nobody said
- * they typed, from an imported session or an older app, still names the chat. Never for a reader that quotes the words as the owner's.
+ * What {@link promptCannotBeQuoted} says, for the owner's own view of their chat (its title, the issues it links), never for a reader that quotes the words as
+ * theirs. In a chat on a computer (`onComputer`) a prompt nobody said they typed, from an imported session or an older app, still counts there.
  */
-export const promptIsFromElsewhere = (message: MessageLike | undefined): boolean => {
-    const marks = notTypedMarksOfMessage(message);
-
-    return messageCarriesOutsideAgentText(message) || messageCarriesAppWrittenText(message) || (hasNotTypedMarks(marks) && !isUnclaimedByComputer(marks));
-};
+export const promptCannotNameChat = (message: MessageLike | undefined, { onComputer }: { onComputer: boolean }): boolean =>
+    onComputer ? isFromElsewhere(message) : promptCannotBeQuoted(message);
 
 /**
  * Whether one stored part of a user message may hold the person's typing: a text part that is no captured page, no

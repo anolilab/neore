@@ -24,16 +24,16 @@ export const markComposerDraft = (origin: DraftOrigin): void => {
     useChatUIStore.getState().setComposerDraftFrom(origin);
 };
 
-/** The app put text in the live composer that needs no mark, or an undo may have: the draft no longer counts as typed by the person. */
+/** The app put text in the live composer that needs no mark: the draft no longer counts as typed by the person. */
 export const noteComposerFilled = (): void => {
     useChatUIStore.getState().noteComposerFilled();
 };
 
 /** Whether a send of the live draft may say that the person typed all of it. */
 export const isComposerTyped = (): boolean => {
-    const { composerDraftFrom: origin, composerIsTyped } = useChatUIStore.getState();
+    const { composerBox, composerDraftFrom: origin } = useChatUIStore.getState();
 
-    return composerIsTyped && origin === undefined;
+    return composerBox.isTyped && origin === undefined;
 };
 
 /** The live composer's mark, read when its draft leaves it (a send, the queue, a steer). */

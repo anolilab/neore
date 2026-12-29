@@ -104,6 +104,18 @@ const RunGroup = lazy(() => import("@/features/chat/fan-out/run-group"));
 /** A command of the `/` menu: the agent's own, or the app's `/fork` (`builtin`), which the agent did not list. */
 type MenuCommand = AgentCommand & { builtin?: boolean };
 
+/** One message on its way out, as the box was when it was pressed. A queued one and Continue come from no box and have no `draft`. */
+interface Outgoing {
+    /** The editable text of the box it came from. */
+    draft?: string;
+    /** What the agent gets: the quotes, then the text. */
+    prompt: string;
+    /** The ids of the quote chips it carries: they go with the text. */
+    quotes?: ReadonlyArray<string>;
+    /** The person typed all of it. */
+    typed?: boolean;
+}
+
 /** The keys the open `/` menu takes for itself. */
 const SLASH_KEYS: ReadonlySet<string> = new Set(["ArrowDown", "ArrowUp", "Enter", "Escape", "Tab"]);
 
@@ -536,6 +548,9 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
     const trimmed = cleanPromptText(text);
     // What a send carries: the quotes, then the typed text. The limit and the empty check are on this, not on the box alone.
     const composed = composeHostPrompt(quotes, trimmed);
+    const snapshot = (): Outgoing => {
+        return { draft: text, prompt: composed, quotes: quotes.map((quote) => quote.id), typed: isAllTyped() };
+    };
 
     // Words an "Add to this turn" may have put into the turn keep their request id only while the box still holds them: edited or replaced, the old words are
     // not what a later send of the same text means. Not while a request is out, which still needs its id for a retry.
@@ -723,18 +738,10 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
         return true;
     };
 
-    /** A typed message goes from the box to the queue. `id` is the id of a direct send of it, which is spent: the queued message keeps it. */
+    /** A message goes from the box to the queue. `id` is the id of a direct send of it, which is spent: the queued message keeps it. */
     const moveToQueue = (
-        prompt: string,
-        from: {
-            draft: string | undefined;
-            heldAt?: number;
-            id: string | undefined;
-            prefills?: ReadonlyArray<string>;
-            sentQuotes: ReadonlyArray<string>;
-            tried?: boolean;
-            typed?: boolean;
-        },
+        { draft, prompt, quotes: sentQuotes = [], typed }: Outgoing,
+        from: { heldAt?: number; id: string | undefined; prefills?: ReadonlyArray<string>; tried?: boolean },
     ) => {
         if (from.id !== undefined) {
             settleDirectSend(threadId, from.id);
@@ -746,16 +753,16 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
             id: from.id,
             text: prompt,
             ...(from.tried === true && { tried: true }),
-            ...(from.typed === true && { typed: true }),
+            ...(typed === true && { typed }),
         });
-        clearSentDraft(from.draft, from.prefills);
+        clearSentDraft(draft, from.prefills);
         // The quotes are in the queued text now, so they leave the chips whatever was typed meanwhile.
-        dropQuotes(from.sentQuotes);
+        dropQuotes(sentQuotes);
     };
 
-    // `draft` is the editable text a direct send came from, as it was when the send began: a success clears the box only if
-    // the person has not typed since. `sentQuotes` are the ids of the quote chips the prompt carries: they go with the text. `typed`: the person typed it all.
-    const send = async (prompt: string, queuedId?: string, draft?: string, sentQuotes: ReadonlyArray<string> = [], typed = false) => {
+    // A success clears the box only if the person has not typed since the send began.
+    const send = async (outgoing: Outgoing, queuedId?: string) => {
+        const { draft, prompt, quotes: sentQuotes = [], typed } = outgoing;
         const before = machineRef.current;
 
         dispatch({ itemId: queuedId, type: "send" });
@@ -785,7 +792,7 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
         // What this send carries leaves the stored draft now: a reload before its answer must not bring it back to be sent again.
         keepDraftNow();
 
-        const result = await sendHostMessage({ requestId, text: prompt, threadId, ...(typed && { typed }) });
+        const result = await sendHostMessage({ requestId, text: prompt, threadId, ...(typed === true && { typed }) });
         const prefills = prefillsDuringSend.current ?? [];
 
         directSend.current = undefined;
@@ -840,7 +847,7 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
         // A send that reopened the chat's session is answered "starting" (`acp/lib/session-resume.ts`): the message waits in the queue like one typed while any
         // session opens, so it goes once the session is open without another press.
         if (result.error === "session_starting" && queuedId === undefined) {
-            moveToQueue(prompt, { draft, heldAt: Date.now(), id: requestId, prefills, sentQuotes, typed });
+            moveToQueue(outgoing, { heldAt: Date.now(), id: requestId, prefills });
         }
 
         dispatch({ error: result.error, itemId: queuedId, live: liveNow, type: "refused" });
@@ -918,25 +925,25 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
 
                 return !scope.signal.aborted && !unseenEnd && (freshSession.data?.liveStreamId ?? freshLive.data?.streamId) === undefined && mayDrain(headId);
             },
-            () => send(headText, headId, undefined, [], isHeadTyped),
+            () => send({ prompt: headText, typed: isHeadTyped }, headId),
         );
         // `send` and `mayDrain` read the machine and the store when they run; the head and the gates decide when to look.
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [head, queue.paused, machine, blocked, running, liveStreamId, starting, moving, editing]);
 
     /** A message typed now goes behind the queue while a turn runs, and is sent at once otherwise. */
-    const submit = (prompt: string, draft?: string, sentQuotes: ReadonlyArray<string> = [], typed = false) => {
+    const submit = (outgoing: Outgoing) => {
         if (queueing) {
             // A draft whose direct send failed is retried, not new: the first queued retry keeps that send's id, so a send the
             // backend already took is recognised as the same message. The id is handed over once; a later submission is new.
-            const retry = directSendOf(threadId, prompt);
+            const retry = directSendOf(threadId, outgoing.prompt);
 
-            moveToQueue(prompt, { draft, id: retry?.id, sentQuotes, tried: retry?.mayBeTaken, typed });
+            moveToQueue(outgoing, { id: retry?.id, tried: retry?.mayBeTaken });
 
             return;
         }
 
-        void send(prompt, undefined, draft, sentQuotes, typed);
+        void send(outgoing);
     };
 
     // While a turn runs, a send depends on the interrupt setting: nothing is sent until the setting has loaded. A failed read
@@ -1136,10 +1143,8 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
         // Words an earlier add may have put into the turn, put back beside a draft, go out alone under their own id: the draft is another message.
         const held = heldWords();
         // What this press sends, taken before the wait: text typed while the request is out is not what was sent.
-        const words = held ?? composed;
-        const sentDraft = held ?? text;
-        const isTyped = isAllTyped();
-        const sentQuotes = held === undefined ? quotes.map((quote) => quote.id) : [];
+        const outgoing = held === undefined ? snapshot() : { draft: held, prompt: held, typed: isAllTyped() };
+        const { draft: sentDraft = "", prompt: words, quotes: sentQuotes = [] }: Outgoing = outgoing;
 
         // The words are in flight, not a draft: a box that goes meanwhile must not keep them, or they would be added again when the chat is back.
         directSend.current = { draft: sentDraft, quotes: sentQuotes };
@@ -1179,20 +1184,9 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
 
             dropSteer(threadId, steerId);
 
-            if (held === undefined) {
-                submit(
-                    composed,
-                    text,
-                    quotes.map((quote) => quote.id),
-                    isTyped,
-                );
-
-                return;
-            }
-
-            // Only the held words go the ordinary way, as a direct send of them from the front of the box: they leave it once the send is taken, and stay while it is
-            // refused. The draft after them stays for its own press.
-            submit(held, held, [], isTyped);
+            // Of a box with held words only those go the ordinary way, as a direct send of them from the front of the box: they leave it once the send is taken, and
+            // stay while it is refused. The draft after them stays for its own press.
+            submit(outgoing);
 
             return;
         }
@@ -1235,12 +1229,7 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
             return;
         }
 
-        submit(
-            composed,
-            text,
-            quotes.map((quote) => quote.id),
-            isAllTyped(),
-        );
+        submit(snapshot());
     };
 
     const slash = slashAtCursor(text, cursor);
@@ -1606,7 +1595,7 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
                         <Button
                             disabled={sending}
                             onClick={() => {
-                                submit(t`Continue where you left off.`);
+                                submit({ prompt: t`Continue where you left off.` });
                             }}
                             size="sm"
                             type="button"

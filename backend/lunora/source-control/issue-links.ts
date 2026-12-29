@@ -6,7 +6,7 @@
  */
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
-import { promptCannotBeQuoted, promptIsFromElsewhere } from "../chat/lib/attached-text";
+import { promptCannotNameChat } from "../chat/lib/attached-text";
 import { logger } from "../lib/logger";
 import type { IssueLink } from "./issue-reference";
 import { issueLinksInText } from "./issue-reference";
@@ -24,7 +24,7 @@ export const issueLinksOfThread = async (ctx: Pick<QueryCtx, "db">, userId: stri
 interface SavedPrompt {
     /** What an edited message said before: a link it already held is not pasted now, whoever wrote it, and may have been removed since. */
     editedFrom?: string;
-    message: Parameters<typeof promptCannotBeQuoted>[0];
+    message: Parameters<typeof promptCannotNameChat>[0];
     /** The thread as the message write read it. */
     thread: Pick<Doc<"threads">, "_id" | "deleted" | "isTemporary" | "runner" | "userId">;
     /** The row's `typedText`: no attachment, quote, guest note or app text. */
@@ -91,9 +91,11 @@ export const linkTypedIssues = async (
     ctx: Pick<MutationCtx, "db" | "now">,
     { editedFrom = "", message, thread, typedText, userId }: SavedPrompt,
 ): Promise<void> => {
-    const isFromElsewhere = thread.runner === "host" ? promptIsFromElsewhere(message) : promptCannotBeQuoted(message);
+    if (typedText === undefined || userId === undefined || thread.userId !== userId || thread.isTemporary || thread.deleted) {
+        return;
+    }
 
-    if (typedText === undefined || userId === undefined || thread.userId !== userId || thread.isTemporary || thread.deleted || isFromElsewhere) {
+    if (promptCannotNameChat(message, { onComputer: thread.runner === "host" })) {
         return;
     }
 

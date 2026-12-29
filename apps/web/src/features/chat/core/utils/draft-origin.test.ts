@@ -49,6 +49,17 @@ describe("whether the person typed all of the draft", () => {
         expect(isComposerTyped()).toBe(true);
     });
 
+    it("ends with an undo once the app ever wrote into the composer, also after a send", () => {
+        ui().editComposerText("typed by me");
+        ui().noteComposerUndone();
+        expect(isComposerTyped()).toBe(true);
+
+        ui().setComposerText("from a link");
+        ui().clearComposer();
+        ui().noteComposerUndone();
+        expect(isComposerTyped()).toBe(false);
+    });
+
     it("is not so for a draft put back from a failed send or from storage, and is kept for a parked one", () => {
         const draft = { attachedReferences: [], composerAttachments: [], composerText: "words" };
 

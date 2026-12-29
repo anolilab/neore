@@ -15,6 +15,22 @@ describe("whether the person typed all of the message box", () => {
         expect([typed, filled, putBack, createDraftStore("shared", "shellLink")].map((draft) => draft.isTyped())).toStrictEqual([true, false, false, false]);
     });
 
+    it("ends when an undo brings a stretch of text back into a box that held the app's words, also after a send", () => {
+        const draft = createDraftStore("Plan a trip", "suggestion");
+        const own = createDraftStore();
+
+        draft.restart("");
+        draft.edit("m");
+        draft.edit("my");
+        expect(draft.isTyped()).toBe(true);
+        draft.edit("Plan a trip my");
+        expect(draft.isTyped()).toBe(false);
+
+        // A box the app never wrote into: an undo or a paste there is the person's own.
+        own.edit("Plan a trip");
+        expect(own.isTyped()).toBe(true);
+    });
+
     it("does not come back when the box is emptied by hand and undone, though the mark goes, and does with a send", () => {
         const draft = createDraftStore("shared", "shellLink");
 

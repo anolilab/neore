@@ -9,6 +9,10 @@ export interface PromptBox {
  * typed in one session is never shown in, merged into or sent from another. Reads and writes name the session: they reach the box only
  * while that session is the open one, else its kept draft. What is typed while no session is open goes to the first session opened, if
  * that one has no draft yet.
+ *
+ * Whether a draft was typed here follows the rule of every message box (`packages/client-runtime/src/typed-box.ts`), copied because this window's
+ * bundle takes no package with React in it, and checked with the same cases. The undo history is the one box's and not a session's, so what the
+ * app put into any draft counts for an undo in every one.
  */
 export class PromptDrafts {
     private current: string | undefined;
@@ -18,8 +22,8 @@ export class PromptDrafts {
     /** Sessions whose draft holds words that were not typed in this window. */
     private readonly mixed = new Set<string | undefined>();
 
-    /** Sessions whose draft ever held such words: an undo can bring them back, also after a send. */
-    private readonly wasMixed = new Set<string | undefined>();
+    /** Whether any draft ever held such words. */
+    private wasMixed = false;
 
     public constructor(private readonly box: PromptBox) {}
 
@@ -42,6 +46,8 @@ export class PromptDrafts {
         if (this.current !== undefined || incoming.trim() !== "") {
             this.keep(this.current, this.box.read());
             this.box.write(incoming);
+        } else if (sessionId !== undefined && this.mixed.delete(undefined)) {
+            this.mixed.add(sessionId);
         }
 
         this.current = sessionId;
@@ -67,12 +73,12 @@ export class PromptDrafts {
     /** Words that were not typed in this window went into the session's draft: it counts as not typed until it is sent. */
     public markMixed(sessionId: string): void {
         this.mixed.add(sessionId);
-        this.wasMixed.add(sessionId);
+        this.wasMixed = true;
     }
 
-    /** An undo or a redo changed the open session's draft. */
+    /** An undo or a redo changed the box: it can bring such words back, also after a send and from another session's draft. */
     public undone(): void {
-        if (this.wasMixed.has(this.current)) {
+        if (this.wasMixed) {
             this.mixed.add(this.current);
         }
     }

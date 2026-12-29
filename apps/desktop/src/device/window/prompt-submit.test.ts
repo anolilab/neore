@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 
+import type { TypedBoxStep } from "../../../../../packages/client-runtime/src/typed-box-cases";
+import { TYPED_BOX_CASES } from "../../../../../packages/client-runtime/src/typed-box-cases";
 import { PromptDrafts } from "./prompt-drafts";
 import { PromptSubmit } from "./prompt-submit";
 import { REFUSED_PROMPT_MESSAGE, RefusedPrompts } from "./refused-prompts";
@@ -58,6 +60,53 @@ const setup = () => {
 
     return { answers, box, drafts, failures, onScreen, open, prompt, refusals, sent, sentTo, shown };
 };
+
+describe("whether a draft was typed in this window", () => {
+    it.each(TYPED_BOX_CASES)("follows the rule of every message box: $isTyped after $steps", ({ isTyped, steps }) => {
+        const { drafts, open } = setup();
+        const apply: Record<TypedBoxStep, () => void> = {
+            filled: () => drafts.markMixed("s1"),
+            "sent all": () => drafts.clear("s1"),
+            // What was typed while the send was out stays in the box.
+            "sent some": () => drafts.write("s1", "typed meanwhile"),
+            undone: () => drafts.undone(),
+        };
+
+        open("s1");
+
+        for (const step of steps) {
+            apply[step]();
+        }
+
+        expect(drafts.isTyped("s1")).toBe(isTyped);
+    });
+
+    it("does not count an undo in one session as typed when the app's words went into another: the undo history is the box's", () => {
+        const { drafts, open } = setup();
+
+        open("s1");
+        drafts.markMixed("s1");
+        open("s2");
+        expect(drafts.isTyped("s2")).toBe(true);
+
+        drafts.undone();
+        expect(drafts.isTyped("s2")).toBe(false);
+    });
+
+    it("keeps an undo made with no session open for the session its text goes on into", () => {
+        const { box, drafts, open } = setup();
+
+        open("s1");
+        drafts.markMixed("s1");
+        open(undefined);
+        drafts.undone();
+        box.value = "brought back";
+        open("s2");
+
+        expect(box.value).toBe("brought back");
+        expect(drafts.isTyped("s2")).toBe(false);
+    });
+});
 
 describe("the prompt form's submit", () => {
     it("sends the text and empties the box once the send is answered", async () => {
@@ -312,13 +361,6 @@ describe("a queued prompt that was refused", () => {
         answers[0]?.();
         await sending;
         expect(drafts.isTyped("s1")).toBe(true);
-
-        // An undo can bring the words back: only in a session that ever held some.
-        drafts.undone();
-        expect(drafts.isTyped("s1")).toBe(false);
-        open("s2");
-        drafts.undone();
-        expect(drafts.isTyped("s2")).toBe(true);
     });
 
     it("does not duplicate text the box already holds", () => {

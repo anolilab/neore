@@ -1,3 +1,4 @@
+import { typedBox } from "@neore/client-runtime";
 import { useState } from "react";
 
 /** The one writer of the box: every write says who made it. Stable, so an effect may name it. */
@@ -15,16 +16,12 @@ interface HostBox {
 
 /**
  * The text of the coding agent's message box, and whether the person typed all of it. A send claims so (`typed`), and only such a prompt may be
- * read by the person's other agents.
- *
- * Once the app put text in, the claim is gone until a send empties the box. Emptying it by hand does not bring it back: undo does that to the text. For
- * the same reason an undo ends the claim in a box that ever held the app's text, also after a send.
+ * read by the person's other agents (`typedBox` has the rule).
  */
 export const useHostBox = (seed: { isTyped: boolean; text: string }): { box: HostBox; text: string } => {
     const [text, setText] = useState(seed.text);
     const [box] = useState((): HostBox => {
-        let isTyped = seed.text === "" || seed.isTyped;
-        let wasFilled = !isTyped;
+        let origin = seed.text === "" || seed.isTyped ? typedBox.empty : typedBox.filled();
         let current = seed.text;
 
         const write = (next: string): void => {
@@ -34,18 +31,20 @@ export const useHostBox = (seed: { isTyped: boolean; text: string }): { box: Hos
 
         return {
             edit: (next, isUndo = false) => {
-                isTyped &&= !(isUndo && wasFilled);
+                if (isUndo) {
+                    origin = typedBox.undone(origin);
+                }
+
                 write(next);
             },
-            isTyped: () => isTyped,
+            isTyped: () => origin.isTyped,
             put: (next) => {
-                isTyped = false;
-                wasFilled = true;
+                origin = typedBox.filled();
                 write(next);
             },
             read: () => current,
             sent: (rest) => {
-                isTyped ||= rest === "";
+                origin = typedBox.sent(origin, rest === "");
                 write(rest);
             },
         };
