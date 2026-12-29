@@ -507,7 +507,13 @@ export const findRunBot = async (
 
     for (let step = 0; next !== undefined && step <= SUB_AGENT_MAX_DEPTH; step += 1) {
         const normalized = ctx.db.normalizeId("threads", next);
-        const current = step === 0 && thread !== undefined ? thread : normalized ? await ctx.db.get("threads", normalized) : null;
+        let current: Doc<"threads"> | null;
+
+        if (step === 0 && thread !== undefined) {
+            current = thread;
+        } else {
+            current = normalized ? await ctx.db.get("threads", normalized) : null;
+        }
 
         if (current?.userId !== userId) {
             break;

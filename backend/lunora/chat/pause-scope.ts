@@ -55,7 +55,13 @@ const holdReplies = async (ctx: MutationCtx, userId: string): Promise<Doc<"persi
 
         const thread = await ctx.db.get("threads", stream.threadId as Id<"threads">);
 
-        if (thread?.userId !== userId || (await resolvePauseScope(ctx, { thread, threadId: stream.threadId, userId: stream.userId })).scope === undefined) {
+        if (thread?.userId !== userId) {
+            continue;
+        }
+
+        const { scope } = await resolvePauseScope(ctx, { thread, threadId: stream.threadId, userId: stream.userId });
+
+        if (scope === undefined) {
             continue;
         }
 

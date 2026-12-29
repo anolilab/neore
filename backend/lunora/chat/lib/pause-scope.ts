@@ -76,7 +76,16 @@ export const resolvePauseScope = async (
     { botId, thread: preloadedThread, threadId, userId }: { botId?: string; thread?: Doc<"threads"> | null; threadId?: string; userId: string },
 ): Promise<PauseResolution> => {
     const db = systemDb(ctx) as QueryCtx["db"];
-    const thread = threadId === undefined ? null : preloadedThread === undefined ? await db.get("threads", threadId as Id<"threads">) : preloadedThread;
+    let thread: Doc<"threads"> | null;
+
+    if (threadId === undefined) {
+        thread = null;
+    } else if (preloadedThread === undefined) {
+        thread = await db.get("threads", threadId as Id<"threads">);
+    } else {
+        thread = preloadedThread;
+    }
+
     const ownThread = thread === null || thread.userId === userId;
 
     if (thread === null) {

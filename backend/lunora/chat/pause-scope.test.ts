@@ -352,14 +352,18 @@ describe("what holds a send", () => {
         statements: number;
     }[] = [
         {
-            args: () => ({ threadId: botThread, userId: OWNER }),
+            args: () => {
+                return { threadId: botThread, userId: OWNER };
+            },
             expected: { ownThread: true, scope: "bot", since: 1000 },
             name: "owner, bot thread, bot paused",
             prepare: async () => await pauseBot(1000),
             statements: 3,
         },
         {
-            args: () => ({ threadId: botThread, userId: OWNER }),
+            args: () => {
+                return { threadId: botThread, userId: OWNER };
+            },
             expected: { ownThread: true, scope: "all", since: 2000 },
             name: "owner, bot thread, everything and bot paused: everything wins",
             prepare: async () => {
@@ -369,13 +373,17 @@ describe("what holds a send", () => {
             statements: 2,
         },
         {
-            args: () => ({ threadId: plainThread, userId: OWNER }),
+            args: () => {
+                return { threadId: plainThread, userId: OWNER };
+            },
             expected: { ownThread: true },
             name: "owner, plain thread, unpaused",
             statements: 4,
         },
         {
-            args: () => ({ threadId: botThread, userId: COLLABORATOR }),
+            args: () => {
+                return { threadId: botThread, userId: COLLABORATOR };
+            },
             expected: { ownThread: false, scope: "bot", since: 1000 },
             name: "collaborator, owner's bot thread, owner's everything and bot paused",
             prepare: async () => {
@@ -385,56 +393,72 @@ describe("what holds a send", () => {
             statements: 2,
         },
         {
-            args: () => ({ botId, userId: OWNER }),
+            args: () => {
+                return { botId, userId: OWNER };
+            },
             expected: { ownThread: true, scope: "bot", since: 1000 },
             name: "new chat, bot paused",
             prepare: async () => await pauseBot(1000),
             statements: 2,
         },
         {
-            args: () => ({ botId, userId: COLLABORATOR }),
+            args: () => {
+                return { botId, userId: COLLABORATOR };
+            },
             expected: { ownThread: true },
             name: "new chat, another person's paused bot is not theirs",
             prepare: async () => await pauseBot(1000),
             statements: 2,
         },
         {
-            args: () => ({ userId: OWNER }),
+            args: () => {
+                return { userId: OWNER };
+            },
             expected: { ownThread: true, scope: "all", since: 3000 },
             name: "no chat, everything paused",
             prepare: async () => await pauseEverything(OWNER, 3000),
             statements: 1,
         },
         {
-            args: () => ({ botId, threadId: "missing-thread", userId: OWNER }),
+            args: () => {
+                return { botId, threadId: "missing-thread", userId: OWNER };
+            },
             expected: { ownThread: true, scope: "bot", since: 1000 },
             name: "missing thread, bot paused",
             prepare: async () => await pauseBot(1000),
             statements: 3,
         },
         {
-            args: () => ({ botId, threadId: plainThread, userId: OWNER }),
+            args: () => {
+                return { botId, threadId: plainThread, userId: OWNER };
+            },
             expected: { ownThread: true },
             name: "existing thread ignores the named bot",
             prepare: async () => await pauseBot(1000),
             statements: 4,
         },
         {
-            args: () => ({ threadId: botThread, userId: OWNER }),
+            args: () => {
+                return { threadId: botThread, userId: OWNER };
+            },
             expected: { ownThread: true, scope: "bot", since: 0 },
             name: "bot paused at zero",
             prepare: async () => await pauseBot(0),
             statements: 3,
         },
         {
-            args: () => ({ userId: OWNER }),
+            args: () => {
+                return { userId: OWNER };
+            },
             expected: { ownThread: true, scope: "all", since: 0 },
             name: "everything paused at zero",
             prepare: async () => await pauseEverything(OWNER, 0),
             statements: 1,
         },
         {
-            args: () => ({ botId, userId: OWNER }),
+            args: () => {
+                return { botId, userId: OWNER };
+            },
             expected: { ownThread: true, scope: "all", since: 2000 },
             name: "new chat, everything wins over the bot",
             prepare: async () => {
@@ -444,7 +468,9 @@ describe("what holds a send", () => {
             statements: 1,
         },
         {
-            args: () => ({ threadId: childThread, userId: OWNER }),
+            args: () => {
+                return { threadId: childThread, userId: OWNER };
+            },
             expected: { ownThread: true, scope: "bot", since: 1000 },
             name: "sub-agent chain resolves the lead chat's bot",
             prepare: async () => {
