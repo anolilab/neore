@@ -8,12 +8,10 @@ import { useMemo, useState } from "react";
 
 import { formatDay, formatDayLong, formatPercent, formatValue } from "../lib/format";
 import { usageChartDefinition } from "../lib/usage-chart-definition";
-import type { MakerKey, UsageMetric, UsageSeries } from "../lib/usage-series";
+import type { UsageMetric, UsageSeries } from "../lib/usage-series";
 import { bucketsOf } from "../lib/usage-series";
 
 interface UsageChartProps {
-    /** The name of a maker in the reader's language; `undefined` is "other". */
-    makerName: (key: MakerKey, label: string | undefined) => string;
     metric: UsageMetric;
     series: UsageSeries;
 }
@@ -25,7 +23,7 @@ const MOST_DAY_COLUMNS = 60;
  * The window's total, a column per day (or week), and how it splits between makers. Picking a column turns the numbers to that
  * day; a table with every day follows for screen readers.
  */
-const UsageChart: FC<UsageChartProps> = ({ makerName, metric, series }) => {
+const UsageChart: FC<UsageChartProps> = ({ metric, series }) => {
     const { i18n, t } = useLingui();
     const locale = i18n.locale || "en";
     const count = series.days.length;
@@ -39,7 +37,7 @@ const UsageChart: FC<UsageChartProps> = ({ makerName, metric, series }) => {
     const makers = series.makers.map((maker) => {
         const value = picked ? (picked.parts.find((part) => part.key === maker.key)?.value ?? 0) : maker.value;
 
-        return { ...maker, name: makerName(maker.key, maker.label), share: total > 0 ? value / total : 0, value };
+        return { ...maker, name: maker.label ?? t`Other`, share: total > 0 ? value / total : 0, value };
     });
     /* eslint-disable no-restricted-syntax -- not a conversion to a string: a bare `plural()` compiles to the global i18n, which this app never activates */
     const requests =

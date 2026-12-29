@@ -43,7 +43,6 @@ export interface MakerSummary {
     key: MakerKey;
     /** `undefined` for "other", which the page names in the person's language. */
     label: string | undefined;
-    share: number;
     token: string;
     value: number;
 }
@@ -93,7 +92,7 @@ export const makerKeyOf = (modelId: string, info: ModelInfo): MakerKey => {
     return MAKERS.find((maker) => maker.key === key)?.key ?? OTHER_KEY;
 };
 
-const makerMeta = (key: MakerKey): { label: string | undefined; token: string } => {
+export const makerMeta = (key: MakerKey): { label: string | undefined; token: string } => {
     const maker = MAKERS.find((entry) => entry.key === key);
 
     return { label: maker?.label, token: maker?.token ?? OTHER_TOKEN };
@@ -119,21 +118,6 @@ const axisOf = (rows: UsageDayModel[], today: string, days: number): string[] =>
     }
 
     return axis;
-};
-
-/** What a coding agent's name says of the company behind its plan, for the colour of its limits. */
-const AGENT_MAKERS: ReadonlyArray<[RegExp, MakerKey]> = [
-    [/claude/iu, "anthropic"],
-    [/codex|chatgpt|openai/iu, "openai"],
-    [/gemini/iu, "google"],
-    [/grok/iu, "xai"],
-];
-
-/** The colour of the maker behind a coding agent, or `undefined` for an agent whose name does not say. */
-export const agentToken = (agentLabel: string): string | undefined => {
-    const key = AGENT_MAKERS.find(([name]) => name.test(agentLabel))?.[1];
-
-    return key && makerMeta(key).token;
 };
 
 /** Everything the page draws, from the gateway's rows. Every row is counted once, so the total equals the sum of the rows. */
@@ -170,7 +154,7 @@ export const buildSeries = (rows: UsageDayModel[], options: { days: number; metr
         .map((band) => {
             const value = band.values.reduce((sum, entry) => sum + entry, 0);
 
-            return { ...makerMeta(band.key), key: band.key, share: share(value), value };
+            return { ...makerMeta(band.key), key: band.key, value };
         })
         .toSorted((a, b) => b.value - a.value);
     const models: ModelSummary[] = [...perModel]

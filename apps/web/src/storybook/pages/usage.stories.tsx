@@ -101,6 +101,14 @@ export const Limits: Story = {
 
         await expect(claude.getByRole("meter", { name: "Plan usage · 5-hour limit" })).toHaveAttribute("aria-valuetext", "14% left");
         await expect(claude.getByText("Used faster than time passes", { exact: false })).toBeVisible();
+
+        // The mark stands where 40% of the five hours are still to come.
+        const bar = claude.getByRole("meter", { name: "Plan usage · 5-hour limit" });
+        const mark = bar.parentElement?.querySelector('[data-slot="pace-mark"]')?.getBoundingClientRect();
+        const { left, width } = bar.getBoundingClientRect();
+        const fromStart = document.dir === "rtl" ? left + width - (mark?.right ?? 0) : (mark?.left ?? 0) - left;
+
+        await expect(fromStart / width).toBeCloseTo(0.4, 1);
         await expect(within(canvas.getByRole("region", { name: "Codex on Build server" })).getByText("Limit reached")).toBeVisible();
         await expect(await canvas.findByRole("region", { name: "Daily limits" }, PAGE_WAIT)).toBeVisible();
         await expect(canvas.queryByRole("button", { name: "30 days" })).toBeNull();

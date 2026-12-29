@@ -9,14 +9,15 @@ export interface LimitPace {
     timeLeft: number;
 }
 
-/** Whether a limit is used faster than its window passes, or `undefined` when the window is not known. `left` is 0 to 1. */
-export const paceOf = (left: number, now: number, resetsAt: number | undefined, windowMs: number | undefined): LimitPace | undefined => {
-    if (resetsAt === undefined || windowMs === undefined) {
+/** Whether a limit is used faster than its window passes. `left` is 0 to 1. `undefined` when it or the window is not known, and for a limit that is reached. */
+export const paceOf = (left: number | undefined, now: number, resetsAt: number | undefined, windowMs: number | undefined): LimitPace | undefined => {
+    if (left === undefined || left === 0 || resetsAt === undefined || windowMs === undefined) {
         return undefined;
     }
 
     const timeLeft = Math.max(0, Math.min(1, (resetsAt - now) / windowMs));
-    const ahead = (timeLeft - left) * 100;
+    // In whole points: the shares are fractions, and 5 of them must not come out as 5.000000000000004.
+    const ahead = Math.round((timeLeft - left) * 100);
 
     if (ahead > TOLERANCE) {
         return { pace: "ahead", timeLeft };

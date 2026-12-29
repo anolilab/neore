@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { UsageDayModel } from "./usage-series";
-import { agentToken, bucketsOf, buildSeries, makerKeyOf, niceCeiling } from "./usage-series";
+import { bucketsOf, buildSeries, makerKeyOf, niceCeiling } from "./usage-series";
 
 const row = (overrides: Partial<UsageDayModel> = {}): UsageDayModel => {
     return { completionTokens: 10, costMicrodollars: 1000, date: "2026-12-10", modelId: "anthropic/claude-a", promptTokens: 90, requestCount: 1, ...overrides };
@@ -79,7 +79,6 @@ describe("buildSeries", () => {
 
         expect(series.stack.map((band) => band.key)).toEqual(["anthropic", "openai", "google", "other"]);
         expect(series.makers.map((maker) => maker.key)).toEqual(["anthropic", "openai", "other", "google"]);
-        expect(series.makers[0]?.share).toBeCloseTo(3000 / 4750);
     });
 
     it("measures tokens as input plus output, and names the models", () => {
@@ -91,17 +90,6 @@ describe("buildSeries", () => {
 
     it("is empty and zero without rows", () => {
         expect(buildSeries([], { days: 30, metric: "cost", resolve, today: "2026-12-11" })).toMatchObject({ empty: true, makers: [], total: 0 });
-    });
-});
-
-describe("agentToken", () => {
-    it.each([
-        ["Claude Code", "--chart-2"],
-        ["OpenAI Codex", "--chart-1"],
-        ["Gemini CLI", "--chart-3"],
-        ["My own agent", undefined],
-    ])("gives %s the colour of its maker", (label, token) => {
-        expect(agentToken(label)).toBe(token);
     });
 });
 

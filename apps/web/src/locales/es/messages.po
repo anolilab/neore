@@ -903,8 +903,8 @@ msgstr "{0} de {1} tareas hechas"
 #. placeholder {1}: formatNumber(balance.effectiveCredits, locale)
 #: src/features/settings/components/chat/usage-limits.tsx
 #: src/features/usage/components/usage-limits-tab.tsx
-msgid "{0} of {1} used"
-msgstr "{0} de {1} usados"
+#~ msgid "{0} of {1} used"
+#~ msgstr "{0} de {1} usados"
 
 #. placeholder {0}: parallelSelectedIds.size
 #: src/components/model-picker/model-picker.tsx
@@ -941,8 +941,7 @@ msgstr "{0} de {total} seleccionados"
 #. placeholder {1}: entry.device.name
 #. placeholder {1}: quota.place
 #: src/features/chat/fan-out/fan-out-dialog.tsx
-#: src/features/settings/components/chat/usage-limits.tsx
-#: src/features/usage/components/usage-limits-tab.tsx
+#: src/features/settings/hooks/use-usage-limits.ts
 msgid "{0} on {1}"
 msgstr "{0} en {1}"
 
@@ -2571,8 +2570,7 @@ msgstr "{unresolved, plural, one {# comentario sin resolver hasta ahora} other {
 msgid "{unresolved, plural, one {# comment is unresolved} other {# comments are unresolved}}"
 msgstr "{unresolved, plural, one {# comentario sin resolver} other {# comentarios sin resolver}}"
 
-#: src/features/settings/components/chat/usage-limits.tsx
-#: src/features/usage/components/usage-limits-tab.tsx
+#: src/features/settings/hooks/use-usage-limits.ts
 msgid "{used} of {total} used"
 msgstr "{used} de {total} usados"
 
@@ -5462,8 +5460,7 @@ msgstr "lista de permitidos"
 msgid "Alloy (Neutral)"
 msgstr "Alloy (neutra)"
 
-#: src/features/settings/components/chat/usage-limits.tsx
-#: src/features/usage/components/usage-limits-tab.tsx
+#: src/features/settings/hooks/use-usage-limits.ts
 msgid "Almost reached"
 msgstr "Casi alcanzado"
 
@@ -6607,8 +6604,7 @@ msgstr "Como propietario puedes entrar desde cualquier lugar durante una hora, p
 msgid "As long as it is used"
 msgstr "Mientras se use"
 
-#: src/features/settings/components/chat/usage-limits.tsx
-#: src/features/usage/components/usage-limits-tab.tsx
+#: src/features/settings/hooks/use-usage-limits.ts
 msgid "As the agent said on {at}"
 msgstr "Según el agente el {at}"
 
@@ -13446,14 +13442,12 @@ msgstr "Creadores que quieren generar y editar imágenes con un único modelo de
 
 #: src/features/chat/thread/message-cost-badge.tsx
 #: src/features/chat/thread/widgets/limits-widget.tsx
-#: src/features/settings/components/chat/usage-limits.tsx
-#: src/features/usage/components/usage-limits-tab.tsx
+#: src/features/settings/hooks/use-usage-limits.ts
 msgid "Credits"
 msgstr "Créditos"
 
 #. placeholder {0}: organization.name
-#: src/features/settings/components/chat/usage-limits.tsx
-#: src/features/usage/components/usage-limits-tab.tsx
+#: src/features/settings/hooks/use-usage-limits.ts
 msgid "Credits from {0}"
 msgstr "Créditos de {0}"
 
@@ -13738,13 +13732,11 @@ msgstr "Tendencia de costes diarios"
 msgid "Daily inbox summary"
 msgstr "Resumen diario de la bandeja de entrada"
 
-#: src/features/settings/components/chat/usage-limits.tsx
-#: src/features/usage/components/usage-limits-tab.tsx
+#: src/features/settings/hooks/use-usage-limits.ts
 msgid "Daily limits"
 msgstr "Límites diarios"
 
-#: src/features/settings/components/chat/usage-limits.tsx
-#: src/features/usage/components/usage-limits-tab.tsx
+#: src/features/settings/hooks/use-usage-limits.ts
 msgid "Daily limits reset once a day, at midnight UTC."
 msgstr "Los límites diarios se restablecen una vez al día, a medianoche UTC."
 
@@ -24894,8 +24886,7 @@ msgstr "Limitar archivos"
 msgid "Limit height of long code blocks"
 msgstr "Limitar la altura de los bloques de código largos"
 
-#: src/features/settings/components/chat/usage-limits.tsx
-#: src/features/usage/components/usage-limits-tab.tsx
+#: src/features/settings/hooks/use-usage-limits.ts
 msgid "Limit reached"
 msgstr "Límite alcanzado"
 
@@ -25275,6 +25266,8 @@ msgstr "Cargados {0} de {1, plural, one {# archivo} other {# archivos}}…"
 #: src/features/develop/components/issues-page.tsx
 #: src/features/develop/components/pull-request-view.tsx
 #: src/features/develop/components/watched-repositories.tsx
+#: src/features/usage/components/usage-limits-tab.tsx
+#: src/features/usage/components/usage-page.tsx
 msgid "Loading"
 msgstr "Cargando"
 
@@ -32348,7 +32341,7 @@ msgstr "Prompt de sistema original"
 #: src/features/admin/components/feedback-admin-page.tsx
 #: src/features/feedback/components/send-feedback-dialog.tsx
 #: src/features/settings/components/chat/models-settings.tsx
-#: src/features/usage/components/usage-page.tsx
+#: src/features/usage/components/usage-chart.tsx
 msgid "Other"
 msgstr "Otros"
 
@@ -33493,8 +33486,7 @@ msgstr "Planifica mi semana"
 msgid "Plan two days in Lisbon"
 msgstr "Planea dos días en Lisboa"
 
-#: src/features/settings/components/chat/usage-limits.tsx
-#: src/features/usage/components/usage-limits-tab.tsx
+#: src/features/settings/hooks/use-usage-limits.ts
 msgid "Plan usage"
 msgstr "Uso del plan"
 
@@ -36810,8 +36802,7 @@ msgid "Reset zoom (100%)"
 msgstr "Restablecer zoom (100%)"
 
 #: src/features/chat/thread/widgets/limits-widget.tsx
-#: src/features/settings/components/chat/usage-limits.tsx
-#: src/features/usage/components/usage-limits-tab.tsx
+#: src/features/settings/hooks/use-usage-limits.ts
 msgid "Resets {at}"
 msgstr "Se restablece: {at}"
 
@@ -52813,8 +52804,7 @@ msgstr "¿Retirar esta sugerencia?"
 msgid "Withdrawn"
 msgstr "Retirada"
 
-#: src/features/settings/components/chat/usage-limits.tsx
-#: src/features/usage/components/usage-limits-tab.tsx
+#: src/features/settings/hooks/use-usage-limits.ts
 msgid "Within the limit"
 msgstr "Dentro del límite"
 

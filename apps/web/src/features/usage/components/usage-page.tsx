@@ -17,7 +17,7 @@ import { referenceNow } from "@/lib/reference-time";
 
 import { useUsageByDay } from "../hooks/use-usage-by-day";
 import { formatDay } from "../lib/format";
-import type { MakerKey, ModelInfo, UsageDayModel, UsageMetric } from "../lib/usage-series";
+import type { ModelInfo, UsageDayModel, UsageMetric } from "../lib/usage-series";
 import { buildSeries } from "../lib/usage-series";
 import UsageChart from "./usage-chart";
 import UsageLimitsTab from "./usage-limits-tab";
@@ -40,15 +40,20 @@ const resolveModel = (modelId: string): ModelInfo => {
 /** The oldest day with usage, which can be a day before the period's first full one. */
 const firstDay = (rows: UsageDayModel[]): string | undefined => rows.map((row) => row.date).toSorted((a, b) => a.localeCompare(b))[0];
 
-const Loading: FC = () => (
-    <div role="status">
-        <Skeleton className="h-9 w-32" />
-        <Skeleton className="mt-1 h-5 w-24" />
-        <Skeleton className="mt-11 h-56 w-full" />
-        <Skeleton className="mt-6 h-2 w-full" />
-        <Skeleton className="mt-3.5 h-11 w-full" />
-    </div>
-);
+const Loading: FC = () => {
+    const { t } = useLingui();
+
+    return (
+        <div role="status">
+            <span className="sr-only">{t`Loading`}</span>
+            <Skeleton className="h-9 w-32" />
+            <Skeleton className="mt-1 h-5 w-24" />
+            <Skeleton className="mt-11 h-56 w-full" />
+            <Skeleton className="mt-6 h-2 w-full" />
+            <Skeleton className="mt-3.5 h-11 w-full" />
+        </div>
+    );
+};
 
 interface OverviewProps {
     days: Period;
@@ -71,11 +76,9 @@ const Overview: FC<OverviewProps> = ({ days, metric, rows, today }) => {
         );
     }
 
-    const makerName = (_key: MakerKey, label: string | undefined): string => label ?? t`Other`;
-
     return (
         <div className="grid grid-cols-1 gap-8">
-            <UsageChart makerName={makerName} metric={metric} series={series} />
+            <UsageChart metric={metric} series={series} />
             <UsageModels metric={metric} series={series} />
         </div>
     );

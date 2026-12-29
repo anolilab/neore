@@ -3,65 +3,34 @@
 import { useLingui } from "@lingui/react/macro";
 import { Meter } from "@neore/ui/components/meter";
 import { Skeleton } from "@neore/ui/components/skeleton";
-import { formatDateTime, formatNumber } from "@neore/ui/utils/locale-format";
 import formatTimeAgo from "@neore/ui/utils/relative-time";
-import type { FC, ReactNode } from "react";
+import type { FC } from "react";
 import { useId } from "react";
 
+import type { LimitGroup, LimitRow } from "@/features/settings/hooks/use-usage-limits";
 import { useUsageLimits } from "@/features/settings/hooks/use-usage-limits";
 
+import { agentFill } from "../lib/agent-fill";
 import { formatPercent } from "../lib/format";
-import type { Pace } from "../lib/limit-pace";
+import type { LimitPace, Pace } from "../lib/limit-pace";
 import { paceOf } from "../lib/limit-pace";
-import { MAKER_FILL } from "../lib/maker-fill";
-import { agentToken } from "../lib/usage-series";
 
 /** From this share left on, a bar of ink warns. A maker's colour stays: Anthropic's is too close to the warning's to tell them apart. */
 const ALMOST_EMPTY = 0.2;
 
-/** Daily limits run from midnight to midnight, UTC. */
-const DAY_MS = 24 * 60 * 60 * 1000;
-
-interface LimitProps {
-    /** What the bar counts, in words: "12 of 20 used". */
-    detail?: string;
-    /** The class of the maker's colour; ink without one. */
-    fill?: string;
-    label: string;
-    /** 0 to 1; absent when the source only says whether the limit is reached. */
-    left?: number;
-    now: number;
-    /** Epoch ms; absent when nothing is used yet, or the agent did not say. */
-    resetsAt?: number;
-    /** What to say in place of a share. */
-    state?: string;
-    /** How long the window is that `resetsAt` ends; absent when the agent did not say. */
-    windowMs?: number;
+interface PacedRow extends LimitRow {
+    pace?: LimitPace;
 }
 
-/** One limit: what is left of it in large, the same as a bar, and when it is full again. */
-const Limit: FC<LimitProps> = ({ detail, fill, label, left, now, resetsAt, state, windowMs }) => {
+/** One limit: what is left of it in large, the same as a bar, and when it is full again. `fill` is the class of a maker's colour; ink without one. */
+const Limit: FC<{ fill?: string; now: number; row: PacedRow }> = ({ fill, now, row: { detail, label, left, pace, resets, resetsAt, state } }) => {
     const { i18n, t } = useLingui();
     const locale = i18n.locale || "en";
     const id = useId();
     const percent = formatPercent(left ?? 0, locale);
-    const headline = state ?? (left === 0 ? t`Limit reached` : t`${percent} left`);
-    const notes = detail === undefined ? [] : [detail];
-    // A limit that is reached has no pace any more.
-    const pace = left === undefined || left === 0 ? undefined : paceOf(left, now, resetsAt, windowMs);
+    const headline = state ?? t`${percent} left`;
     const paces: Record<Pace, string> = { ahead: t`Used faster than time passes`, on: t`Used as fast as time passes`, under: t`Used slower than time passes` };
-
-    if (pace) {
-        notes.push(paces[pace.pace]);
-    }
-
-    if (resetsAt !== undefined) {
-        // The day is named only when it is not today.
-        const isToday = new Date(resetsAt).toDateString() === new Date(now).toDateString();
-        const at = formatDateTime(resetsAt, locale, isToday ? { timeStyle: "short" } : { dateStyle: "medium", timeStyle: "short" });
-
-        notes.push(t`Resets ${at}`, formatTimeAgo(resetsAt, locale, now));
-    }
+    const notes = [detail, pace && paces[pace.pace], resets, resetsAt === undefined ? undefined : formatTimeAgo(resetsAt, locale, now)].filter(Boolean);
 
     return (
         <li className="border-border grid items-center gap-x-6 gap-y-2.5 border-t py-4 md:grid-cols-[13rem_minmax(0,1fr)]">
@@ -96,113 +65,65 @@ const Limit: FC<LimitProps> = ({ detail, fill, label, left, now, resetsAt, state
     );
 };
 
-const Group: FC<{ children: ReactNode; note?: string; title: string }> = ({ children, note, title }) => {
+const Group: FC<{ group: LimitGroup & { rows: PacedRow[] }; now: number }> = ({ group, now }) => {
     const id = useId();
 
     return (
         <section aria-labelledby={id}>
             <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-4">
                 <h2 className="text-sm font-medium" id={id}>
-                    {title}
+                    {group.title}
                 </h2>
-                {note !== undefined && <p className="text-muted-foreground text-xs">{note}</p>}
+                {group.note !== undefined && <p className="text-muted-foreground text-xs">{group.note}</p>}
             </div>
-            <ul>{children}</ul>
+            <ul>
+                {group.rows.map((row) => (
+                    <Limit fill={group.agent && agentFill(group.agent)} key={row.key} now={now} row={row} />
+                ))}
+            </ul>
         </section>
     );
 };
 
 /** What is left of every limit a person has: the plans of their coding agents, the messages of today, and an organization's credits. */
 const UsageLimitsTab: FC = () => {
-    const { i18n, t } = useLingui();
-    const locale = i18n.locale || "en";
-    const { agents, balance, daily, hasAgentQuotas, limits, now, organization } = useUsageLimits();
-    const states = { exceeded: t`Limit reached`, ok: t`Within the limit`, warning: t`Almost reached` };
-    const hasMarks =
-        daily.some((limit) => limit.resetsAt !== undefined && limit.remaining > 0) ||
-        agents.data?.some((quota) => quota.pools.some((pool) => pool.meters.some((meter) => meter.resetsAt !== undefined && meter.windowMs !== undefined)));
+    const { t } = useLingui();
+    const { agentsFailed, failed, groups, hasAgentQuotas, isUnlimited, noAgentReport, now, pending } = useUsageLimits();
+    const paced = groups.map((group) => {
+        return {
+            ...group,
+            rows: group.rows.map((row): PacedRow => {
+                return { ...row, pace: paceOf(row.left, now, row.resetsAt, row.windowMs) };
+            }),
+        };
+    });
 
     return (
         <div className="grid gap-8">
-            {agents.isError && (
+            {agentsFailed && (
                 <p className="text-destructive" role="alert">
                     {t`Could not read the limits of your coding agents.`}
                 </p>
             )}
-            {agents.data?.map((quota) => {
-                const at = formatDateTime(quota.at, locale, { dateStyle: "medium", timeStyle: "short" });
-
-                return (
-                    <Group
-                        key={quota.id}
-                        note={t`As the agent said on ${at}`}
-                        title={quota.place === undefined ? quota.agentLabel : t`${quota.agentLabel} on ${quota.place}`}
-                    >
-                        {quota.pools.flatMap((pool, poolIndex) =>
-                            pool.meters.map((meter, meterIndex) => {
-                                // The agent knows best when its limit is reached, whatever the share it rounds to.
-                                const usedPercent = meter.status === "exceeded" ? 100 : meter.usedPercent;
-
-                                return (
-                                    <Limit
-                                        fill={MAKER_FILL[agentToken(quota.agentLabel) ?? ""]}
-                                        // A pool names its windows by label at most, which two can share; their order in one report is fixed.
-                                        key={`${String(poolIndex)}:${String(meterIndex)}`}
-                                        label={[pool.label, meter.label].filter((part) => part !== undefined).join(" · ") || t`Plan usage`}
-                                        left={usedPercent === undefined ? undefined : 1 - usedPercent / 100}
-                                        now={now}
-                                        resetsAt={meter.resetsAt}
-                                        state={usedPercent === undefined ? states[meter.status ?? "ok"] : undefined}
-                                        windowMs={meter.windowMs}
-                                    />
-                                );
-                            }),
-                        )}
-                    </Group>
-                );
-            })}
-
-            {limits.isPending && <Skeleton className="h-64 w-full" />}
-            {limits.isError && (
+            {/* Mounted before it says anything, or it is not announced. */}
+            <p className="sr-only" role="status">
+                {pending && t`Loading`}
+            </p>
+            {pending && <Skeleton className="h-64 w-full" />}
+            {failed && (
                 <p className="text-destructive" role="alert">
                     {t`Could not load your limits.`}
                 </p>
             )}
-            {!limits.isPending && !limits.isError && limits.data === null && <p className="text-muted-foreground">{t`Your account has no daily limits.`}</p>}
-            {daily.length > 0 && (
-                <Group note={t`Daily limits reset once a day, at midnight UTC.`} title={t`Daily limits`}>
-                    {daily.map(({ capacity, label, remaining, resetsAt }) => {
-                        const used = formatNumber(capacity - remaining, locale);
-                        const total = formatNumber(capacity, locale);
+            {isUnlimited && <p className="text-muted-foreground">{t`Your account has no daily limits.`}</p>}
+            {paced.map((group) => (
+                <Group group={group} key={group.id} now={now} />
+            ))}
 
-                        return (
-                            <Limit
-                                detail={t`${used} of ${total} used`}
-                                key={label}
-                                label={label}
-                                left={remaining / capacity}
-                                now={now}
-                                resetsAt={resetsAt}
-                                windowMs={DAY_MS}
-                            />
-                        );
-                    })}
-                </Group>
+            {paced.some((group) => group.rows.some((row) => row.pace)) && (
+                <p className="text-muted-foreground text-xs">{t`The line on a bar is where even use would be by now.`}</p>
             )}
-            {balance && organization && (
-                <Group title={t`Credits from ${organization.name}`}>
-                    <Limit
-                        detail={t`${formatNumber(balance.usedCredits, locale)} of ${formatNumber(balance.effectiveCredits, locale)} used`}
-                        label={t`Credits`}
-                        left={balance.effectiveCredits > 0 ? Math.max(0, 1 - balance.usedCredits / balance.effectiveCredits) : 0}
-                        now={now}
-                        resetsAt={balance.resetAt ?? undefined}
-                    />
-                </Group>
-            )}
-
-            {hasMarks && <p className="text-muted-foreground text-xs">{t`The line on a bar is where even use would be by now.`}</p>}
-            {hasAgentQuotas && agents.data?.length === 0 && (
+            {noAgentReport && (
                 <p className="text-muted-foreground text-xs">
                     {t`A coding agent that reports its plan, such as Claude Code or Codex, shows here after its next reply.`}
                 </p>

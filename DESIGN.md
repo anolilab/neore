@@ -3,154 +3,154 @@ version: alpha
 name: Neore
 description: Ink, paper and light. A black and white product whose only colour is the visible spectrum, kept outside the work.
 colors:
-  primary: "#0e0f11"
-  on-primary: "#ffffff"
-  light:
-    background: "#f4f4f2"
-    surface: "#ffffff"
-    on-surface: "#0e0f11"
-    on-surface-quiet: "#5c5d61"
-    muted: "#e9e9e6"
-    border: "#dcdcd9"
-    input: "#85868a"
-    error: "oklch(0.5 0.22 25)"
-  dark:
-    primary: "#f4f4f2"
-    on-primary: "#0e0f11"
-    background: "#0e0f11"
-    surface: "#16181b"
-    on-surface: "#f4f4f2"
-    on-surface-quiet: "#a6a8ad"
-    muted: "#23262b"
-    error: "oklch(0.78 0.17 25)"
-  spectrum:
-    violet: "#3a14b8"
-    blue: "#2f6df2"
-    cyan: "#4fdcf0"
-    green: "#6df09a"
-    yellow: "#f2e04e"
-    orange: "#f79a2e"
-    red: "#e8365c"
-  chart:
-    light-1: "#2f6df2"
-    light-2: "#d9630a"
-    light-3: "#0f9488"
-    light-4: "#6d3fe0"
-    light-5: "#d92652"
-    dark-1: "#4d86f7"
-    dark-2: "#e07f1f"
-    dark-3: "#17a398"
-    dark-4: "#9474f5"
-    dark-5: "#ee5275"
+    primary: "#0e0f11"
+    on-primary: "#ffffff"
+    light:
+        background: "#f4f4f2"
+        surface: "#ffffff"
+        on-surface: "#0e0f11"
+        on-surface-quiet: "#5c5d61"
+        muted: "#e9e9e6"
+        border: "#dcdcd9"
+        input: "#85868a"
+        error: "oklch(0.5 0.22 25)"
+    dark:
+        primary: "#f4f4f2"
+        on-primary: "#0e0f11"
+        background: "#0e0f11"
+        surface: "#16181b"
+        on-surface: "#f4f4f2"
+        on-surface-quiet: "#a6a8ad"
+        muted: "#23262b"
+        error: "oklch(0.78 0.17 25)"
+    spectrum:
+        violet: "#3a14b8"
+        blue: "#2f6df2"
+        cyan: "#4fdcf0"
+        green: "#6df09a"
+        yellow: "#f2e04e"
+        orange: "#f79a2e"
+        red: "#e8365c"
+    chart:
+        light-1: "#2f6df2"
+        light-2: "#d9630a"
+        light-3: "#0f9488"
+        light-4: "#6d3fe0"
+        light-5: "#d92652"
+        dark-1: "#4d86f7"
+        dark-2: "#e07f1f"
+        dark-3: "#17a398"
+        dark-4: "#9474f5"
+        dark-5: "#ee5275"
 typography:
-  display:
-    fontFamily: Geist
-    fontSize: 7.25rem
-    fontWeight: 600
-    lineHeight: 0.95
-    letterSpacing: -0.06em
-  headline:
-    fontFamily: Geist
-    fontSize: 4.75rem
-    fontWeight: 600
-    lineHeight: 0.98
-    letterSpacing: -0.05em
-  title:
-    fontFamily: Geist
-    fontSize: 1.25rem
-    fontWeight: 600
-    lineHeight: 1.3
-    letterSpacing: -0.02em
-  body:
-    fontFamily: Geist
-    fontSize: 1.0625rem
-    fontWeight: 400
-    lineHeight: 1.55
-  app-body:
-    fontFamily: Geist
-    fontSize: 0.875rem
-    fontWeight: 400
-    lineHeight: 1.5
-  app-label:
-    fontFamily: Geist
-    fontSize: 0.75rem
-    fontWeight: 500
-    lineHeight: 1.625
-  code:
-    fontFamily: Geist Mono
-    fontSize: 0.875rem
-    fontWeight: 400
-    lineHeight: 1.5
+    display:
+        fontFamily: Geist
+        fontSize: 7.25rem
+        fontWeight: 600
+        lineHeight: 0.95
+        letterSpacing: -0.06em
+    headline:
+        fontFamily: Geist
+        fontSize: 4.75rem
+        fontWeight: 600
+        lineHeight: 0.98
+        letterSpacing: -0.05em
+    title:
+        fontFamily: Geist
+        fontSize: 1.25rem
+        fontWeight: 600
+        lineHeight: 1.3
+        letterSpacing: -0.02em
+    body:
+        fontFamily: Geist
+        fontSize: 1.0625rem
+        fontWeight: 400
+        lineHeight: 1.55
+    app-body:
+        fontFamily: Geist
+        fontSize: 0.875rem
+        fontWeight: 400
+        lineHeight: 1.5
+    app-label:
+        fontFamily: Geist
+        fontSize: 0.75rem
+        fontWeight: 500
+        lineHeight: 1.625
+    code:
+        fontFamily: Geist Mono
+        fontSize: 0.875rem
+        fontWeight: 400
+        lineHeight: 1.5
 rounded:
-  sm: 6px
-  md: 8px
-  lg: 10px
-  xl: 14px
-  none: 0px
+    sm: 6px
+    md: 8px
+    lg: 10px
+    xl: 14px
+    none: 0px
 spacing:
-  xs: 4px
-  sm: 8px
-  md: 16px
-  lg: 24px
-  xl: 40px
-  section: 160px
-  content-width: 1200px
+    xs: 4px
+    sm: 8px
+    md: 16px
+    lg: 24px
+    xl: 40px
+    section: 160px
+    content-width: 1200px
 motion:
-  state-change:
-    duration: 120ms
-    delay: 0ms
-    timingFunction: ease
-  band-open:
-    duration: 420ms
-    delay: 0ms
-    timingFunction: cubic-bezier(0.77, 0, 0.175, 1)
-  gate-open:
-    duration: 900ms
-    delay: 0ms
-    timingFunction: cubic-bezier(0.77, 0, 0.175, 1)
+    state-change:
+        duration: 120ms
+        delay: 0ms
+        timingFunction: ease
+    band-open:
+        duration: 420ms
+        delay: 0ms
+        timingFunction: cubic-bezier(0.77, 0, 0.175, 1)
+    gate-open:
+        duration: 900ms
+        delay: 0ms
+        timingFunction: cubic-bezier(0.77, 0, 0.175, 1)
 components:
-  button-primary:
-    backgroundColor: "{colors.primary}"
-    textColor: "{colors.on-primary}"
-    rounded: "{rounded.md}"
-    height: 44px
-  button-primary-dark:
-    backgroundColor: "{colors.dark.primary}"
-    textColor: "{colors.dark.on-primary}"
-    rounded: "{rounded.md}"
-    height: 44px
-  button-app:
-    backgroundColor: "{colors.primary}"
-    textColor: "{colors.on-primary}"
-    typography: "{typography.app-label}"
-    rounded: "{rounded.md}"
-    height: 28px
-  panel:
-    backgroundColor: "{colors.light.surface}"
-    textColor: "{colors.light.on-surface}"
-    rounded: "{rounded.xl}"
-  panel-dark:
-    backgroundColor: "{colors.dark.surface}"
-    textColor: "{colors.dark.on-surface}"
-    rounded: "{rounded.xl}"
-  row-active:
-    backgroundColor: "{colors.light.muted}"
-    textColor: "{colors.light.on-surface}"
-    rounded: "{rounded.md}"
-  row-active-dark:
-    backgroundColor: "{colors.dark.muted}"
-    textColor: "{colors.dark.on-surface}"
-    rounded: "{rounded.md}"
-  meta:
-    backgroundColor: "{colors.light.background}"
-    textColor: "{colors.light.on-surface-quiet}"
-  meta-dark:
-    backgroundColor: "{colors.dark.background}"
-    textColor: "{colors.dark.on-surface-quiet}"
-  poster:
-    backgroundColor: "{colors.spectrum.orange}"
-    textColor: "{colors.primary}"
-    rounded: "{rounded.none}"
+    button-primary:
+        backgroundColor: "{colors.primary}"
+        textColor: "{colors.on-primary}"
+        rounded: "{rounded.md}"
+        height: 44px
+    button-primary-dark:
+        backgroundColor: "{colors.dark.primary}"
+        textColor: "{colors.dark.on-primary}"
+        rounded: "{rounded.md}"
+        height: 44px
+    button-app:
+        backgroundColor: "{colors.primary}"
+        textColor: "{colors.on-primary}"
+        typography: "{typography.app-label}"
+        rounded: "{rounded.md}"
+        height: 28px
+    panel:
+        backgroundColor: "{colors.light.surface}"
+        textColor: "{colors.light.on-surface}"
+        rounded: "{rounded.xl}"
+    panel-dark:
+        backgroundColor: "{colors.dark.surface}"
+        textColor: "{colors.dark.on-surface}"
+        rounded: "{rounded.xl}"
+    row-active:
+        backgroundColor: "{colors.light.muted}"
+        textColor: "{colors.light.on-surface}"
+        rounded: "{rounded.md}"
+    row-active-dark:
+        backgroundColor: "{colors.dark.muted}"
+        textColor: "{colors.dark.on-surface}"
+        rounded: "{rounded.md}"
+    meta:
+        backgroundColor: "{colors.light.background}"
+        textColor: "{colors.light.on-surface-quiet}"
+    meta-dark:
+        backgroundColor: "{colors.dark.background}"
+        textColor: "{colors.dark.on-surface-quiet}"
+    poster:
+        backgroundColor: "{colors.spectrum.orange}"
+        textColor: "{colors.primary}"
+        rounded: "{rounded.none}"
 ---
 
 # Neore
@@ -192,16 +192,16 @@ disagree, `global.css` is what ships: fix one of them.
 
 People can still pick a colour accent in Settings. Design with the ink default, and use the tokens so their choice works.
 
-| Role                        | CSS variable                                 |
-| --------------------------- | -------------------------------------------- |
-| Main action, its label      | `--primary`, `--primary-label`               |
-| Link or icon in the accent  | `--primary-text`                             |
-| Page, panel                 | `--background`, `--surface-panel`            |
-| Text, quiet text            | `--foreground`, `--muted-foreground`         |
-| Hairline, control edge      | `--border`, `--input`                        |
-| Focus                       | `--ring`                                     |
-| Brand art                   | `--spectrum-violet` … `--spectrum-red`       |
-| Charts                      | `--chart-1` … `--chart-5`                    |
+| Role                       | CSS variable                           |
+| -------------------------- | -------------------------------------- |
+| Main action, its label     | `--primary`, `--primary-label`         |
+| Link or icon in the accent | `--primary-text`                       |
+| Page, panel                | `--background`, `--surface-panel`      |
+| Text, quiet text           | `--foreground`, `--muted-foreground`   |
+| Hairline, control edge     | `--border`, `--input`                  |
+| Focus                      | `--ring`                               |
+| Brand art                  | `--spectrum-violet` … `--spectrum-red` |
+| Charts                     | `--chart-1` … `--chart-5`              |
 
 ## Typography
 
@@ -255,7 +255,8 @@ the README, where nobody can press anything: [`docs/brand`](docs/brand/README.md
 - **Icons:** Phosphor, outlined, from `@phosphor-icons/react`. The filled one means "on": the page you are on, a favourite, a pin. An icon is
   hidden from screen readers unless it has a name (`IconDefaults`). 16px beside text, 18px on the rail.
 - **Bar:** a limit, a share or progress: 8px high, one flat colour (`Progress`, `Meter`). Ink, and a state colour only when something runs out.
-  The usage box on the rail stays green while there is plenty.
+  The usage box on the rail stays green while there is plenty. A bar that belongs to a model maker has that maker's chart colour, and says the
+  rest in words.
 - **Primary button:** ink on paper, or paper on ink. One per view. On hover the fill lightens and the label keeps its contrast.
 - **Secondary button:** no fill, with a hairline edge. On brand pages (size `xl`) the edge is at least 3:1.
 - **Link:** the text colour with an underline. Without the underline nobody can see it is a link.
