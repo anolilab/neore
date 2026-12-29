@@ -7,6 +7,7 @@
 import { lunoraTest } from "@lunora/testing";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
+import { measureDb } from "../../test/db-cost";
 import schema from "../schema";
 import { getChunksByEmbeddingIds, keywordSearchChunks, recordKnowledgeSources, saveChunks } from "./functions";
 import { readKnowledgeCitation, toKnowledgeSource } from "./citations";
@@ -55,6 +56,129 @@ describe("knowledge search file ids", () => {
         );
 
         expect(rows).toMatchObject([{ fileId, fileName: "refunds.txt" }]);
+    });
+
+    it("reads more than 25 chunks and files in two shard statements, in embedding-id order", async () => {
+        const seed = await harness.run(async (ctx: any) => {
+            const files = [fileId];
+            const embeddingIds = ["emb-1"];
+
+            for (let index = 2; index <= 30; index += 1) {
+                const id = await ctx.db.insert("knowledgeFiles", {
+                    chunkCount: 1,
+                    createdAt: 1,
+                    mimeType: "text/plain",
+                    name: `file-${String(index)}.txt`,
+                    size: 1,
+                    status: "indexed",
+                    userId: USER,
+                });
+
+                files.push(id);
+                embeddingIds.push(`emb-${String(index)}`);
+                await ctx.db.insert("knowledgeChunks", {
+                    chunkIndex: 0,
+                    content: `content ${String(index)}`,
+                    embeddingId: `emb-${String(index)}`,
+                    fileId: id,
+                    userId: USER,
+                });
+            }
+
+            return { embeddingIds, files };
+        });
+        const requested = seed.embeddingIds.toReversed();
+        const { cost, result } = await measureDb(
+            async () =>
+                await harness.run(
+                    async (ctx: any) => await ctx.runQuery(getChunksByEmbeddingIds, { embeddingIds: requested, knowledgeFileIds: seed.files, userId: USER }),
+                ),
+        );
+
+        expect(result).toHaveLength(30);
+        expect(result.map((row: { embeddingId: string }) => row.embeddingId)).toStrictEqual(requested);
+        expect(cost.byTable).toEqual({ knowledgeChunks: 1, knowledgeFiles: 1 });
+        expect(cost.statements).toBe(2);
+        expect(cost.global).toBe(0);
+        expect(cost.rowsRead).toBe(60);
+    });
+
+    it("reads no rows for an empty id list, and stops at the first 100 embedding ids", async () => {
+        const empty = await measureDb(
+            async () =>
+                await harness.run(
+                    async (ctx: any) => await ctx.runQuery(getChunksByEmbeddingIds, { embeddingIds: [], knowledgeFileIds: [fileId], userId: USER }),
+                ),
+        );
+
+        expect(empty.result).toStrictEqual([]);
+        expect(empty.cost.statements).toBe(0);
+
+        const embeddingIds = ["emb-1"];
+
+        await harness.run(async (ctx: any) => {
+            for (let index = 2; index <= 101; index += 1) {
+                const embeddingId = `emb-${String(index)}`;
+
+                embeddingIds.push(embeddingId);
+                await ctx.db.insert("knowledgeChunks", { chunkIndex: index, content: `content ${String(index)}`, embeddingId, fileId, userId: USER });
+            }
+        });
+
+        const requested = embeddingIds.toReversed();
+        const rows = await harness.run(
+            async (ctx: any) => await ctx.runQuery(getChunksByEmbeddingIds, { embeddingIds: requested, knowledgeFileIds: [fileId], userId: USER }),
+        );
+
+        expect(rows).toHaveLength(100);
+        expect(rows.map((row: { embeddingId: string }) => row.embeddingId)).toStrictEqual(requested.slice(0, 100));
+    });
+
+    it("keeps duplicate input ids, picks the earliest chunk per embedding id, and skips foreign or missing files", async () => {
+        const { foreignFileId, orphanId } = await harness.run(async (ctx: any) => {
+            const insertFile = async (name: string, userId: string) =>
+                await ctx.db.insert("knowledgeFiles", {
+                    chunkCount: 1,
+                    createdAt: 1,
+                    mimeType: "text/plain",
+                    name,
+                    size: 1,
+                    status: "indexed",
+                    userId,
+                });
+            const foreignId = await insertFile("foreign.txt", "user-b");
+            const goneId = await insertFile("gone.txt", USER);
+
+            await ctx.db.insert("knowledgeChunks", {
+                chunkIndex: 0,
+                content: "Foreign file chunk.",
+                embeddingId: "emb-foreign",
+                fileId: foreignId,
+                userId: USER,
+            });
+            await ctx.db.insert("knowledgeChunks", { chunkIndex: 0, content: "Same id first.", embeddingId: "emb-dup", fileId, userId: USER });
+            await ctx.db.insert("knowledgeChunks", { chunkIndex: 0, content: "Same id later.", embeddingId: "emb-dup", fileId, userId: USER });
+            await ctx.db.insert("knowledgeChunks", { chunkIndex: 0, content: "Orphan chunk.", embeddingId: "emb-orphan", fileId: goneId, userId: USER });
+            await ctx.db.delete("knowledgeFiles", goneId);
+
+            return { foreignFileId: foreignId, orphanId: goneId };
+        });
+
+        const rows = await harness.run(
+            async (ctx: any) =>
+                await ctx.runQuery(getChunksByEmbeddingIds, {
+                    embeddingIds: ["emb-dup", "emb-1", "emb-dup", "emb-foreign", "emb-orphan", "emb-missing"],
+                    knowledgeFileIds: [fileId, foreignFileId, orphanId],
+                    userId: USER,
+                }),
+        );
+
+        expect(rows.map((row: { content: string; embeddingId: string }) => [row.embeddingId, row.content])).toStrictEqual([
+            ["emb-dup", "Same id first."],
+            ["emb-1", "Refunds are accepted within thirty days."],
+            ["emb-dup", "Same id first."],
+        ]);
+        expect(rows[0].chunkId).toBe(rows[2].chunkId);
     });
 
     it("returns the vector leg's chunks in embedding-id order, and only the user's own", async () => {
