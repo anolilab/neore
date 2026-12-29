@@ -41,6 +41,57 @@ fn read_trying(mut read: impl FnMut() -> io::Result<Vec<u8>>) -> io::Result<Opti
     }
 }
 
+/// What was found where a state file belongs.
+pub enum State<T> {
+    Absent,
+    /// It said nothing and was set aside as `<file>.damaged`, in the place of an earlier one: now, or in an earlier run that wrote no new one.
+    Damaged,
+    Read(T),
+}
+
+impl<T> State<T> {
+    pub fn value(self) -> Option<T> {
+        match self {
+            State::Read(value) => Some(value),
+            State::Absent | State::Damaged => None,
+        }
+    }
+}
+
+/// Reads a state file; `parse` says why one is damaged. An error means that the file is still there with what it says: it could not be read, or
+/// it is damaged and could not be set aside. Nothing may be saved over it.
+pub fn read<T>(
+    path: &Path,
+    parse: impl FnOnce(&[u8]) -> Result<T, String>,
+) -> Result<State<T>, String> {
+    let mut aside = path.as_os_str().to_owned();
+
+    aside.push(".damaged");
+
+    let aside = PathBuf::from(aside);
+    let Some(bytes) = read_state(path).map_err(|error| error.to_string())? else {
+        return Ok(if aside.exists() {
+            State::Damaged
+        } else {
+            State::Absent
+        });
+    };
+
+    match parse(&bytes) {
+        Ok(value) => Ok(State::Read(value)),
+        Err(reason) => {
+            fs::rename(path, &aside)
+                .map_err(|error| format!("{reason}, and it could not be set aside: {error}"))?;
+            eprintln!(
+                "[device-core] a state file was damaged ({reason}); moved to {}",
+                aside.display()
+            );
+
+            Ok(State::Damaged)
+        }
+    }
+}
+
 /// The temporary files of saves that never ended (the app stopped while one was held). Nothing is saving yet when the settings are opened.
 pub fn remove_temporaries(path: &Path) {
     let (Some(parent), Some(name)) = (
@@ -100,11 +151,13 @@ pub struct Files {
 pub const REAL_FILES: Files = Files {
     rename: |from, to| {
         fs::rename(from, to).map_err(|error| {
-            // Windows says "access denied" of a folder in the file's place too. Nobody holds that, and waiting for it is in vain.
-            if to.is_dir() {
-                io::Error::from(io::ErrorKind::IsADirectory)
-            } else {
-                error
+            // Windows says "access denied" of a folder in the file's place and of a read-only file too. Nobody holds those, and waiting is in vain.
+            match fs::metadata(to) {
+                Ok(target) if target.is_dir() => io::Error::from(io::ErrorKind::IsADirectory),
+                Ok(target) if target.permissions().readonly() => {
+                    io::Error::from(io::ErrorKind::PermissionDenied)
+                }
+                _ => error,
             }
         })
     },
@@ -460,6 +513,41 @@ mod tests {
             assert!(hear.try_recv().is_ok(), "{name}");
             assert!(lost_hear.try_recv().is_err(), "{name}");
         }
+    }
+
+    /// Windows says the same of these as of a held file, and a save that waits for them would be reported as made.
+    #[test]
+    fn a_folder_or_a_read_only_file_is_not_a_held_one() {
+        let (_dir, path) = temp_file("lasting");
+        let folder = path.with_file_name("folder.json");
+
+        fs::create_dir_all(folder.join("x")).unwrap();
+        fs::write(&path, "old").unwrap();
+
+        let mut permissions = fs::metadata(&path).unwrap().permissions();
+
+        permissions.set_readonly(true);
+        fs::set_permissions(&path, permissions).unwrap();
+
+        // The file to move is missing, so the rename is refused on every system.
+        let missing = path.with_file_name("missing");
+        let kind = |to: &Path| (REAL_FILES.rename)(&missing, to).unwrap_err().kind();
+
+        assert_eq!(kind(&folder), io::ErrorKind::IsADirectory);
+        assert_eq!(kind(&path), io::ErrorKind::PermissionDenied);
+
+        #[cfg(windows)]
+        assert!(write_owner_only(
+            &path,
+            || Ok("new".to_owned()),
+            || {},
+            Wait::Behind {
+                landed: Box::new(|| {}),
+                lost: Box::new(|_| {}),
+            },
+            REAL_FILES,
+        )
+        .is_err());
     }
 
     #[test]

@@ -1,4 +1,6 @@
 use super::test_keychain::{self, holds};
+use std::fs;
+use std::io;
 use std::time::Duration;
 
 use super::*;
@@ -293,7 +295,7 @@ fn a_save_that_is_never_replaced_keeps_the_secrets_it_would_have_removed_or_chan
         &path,
         &loaded,
         &after,
-        move |error| told.send(error).unwrap(),
+        move |ended| told.send(ended.unwrap_err()).unwrap(),
         files(always_busy),
     )
     .unwrap()
@@ -391,7 +393,7 @@ fn a_held_save_that_gives_up_leaves_the_secret_of_a_newer_save() {
         &path,
         &loaded,
         &pairing("rc-1", "held-secret"),
-        move |error| told.send(error).unwrap(),
+        move |ended| told.send(ended.unwrap_err()).unwrap(),
         Files {
             rename: always_busy,
             held: busy_with_a_save_before_the_end,
@@ -564,18 +566,27 @@ fn a_file_that_cannot_be_read_stays_and_is_never_saved_over() {
 }
 
 #[test]
-fn a_damaged_file_is_moved_aside_before_the_defaults_are_used() {
+fn a_damaged_file_is_set_aside_once_and_never_saved_over() {
     let (_dir, path) = temp_file("damaged");
+    let copy = path.with_extension("json.damaged");
     fs::create_dir_all(path.parent().unwrap()).unwrap();
-    fs::write(&path, "{ not json").unwrap();
 
-    assert_eq!(load(&path), Settings::default());
-    assert!(!path.exists());
+    for text in ["{ first", "{ second"] {
+        fs::write(&path, text).unwrap();
 
-    let aside = fs::read_dir(path.parent().unwrap())
-        .unwrap()
-        .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
-        .filter(|name| name.starts_with("device.json.corrupt-"))
-        .count();
-    assert_eq!(aside, 1);
+        assert!(matches!(open(&path).unwrap(), State::Damaged));
+        assert_eq!(fs::read_to_string(&copy).unwrap(), text);
+    }
+
+    // One copy, however often it happens.
+    assert_eq!(fs::read_dir(path.parent().unwrap()).unwrap().count(), 1);
+
+    // A folder with something in it: no system moves a file onto that.
+    fs::remove_file(&copy).unwrap();
+    fs::create_dir_all(copy.join("x")).unwrap();
+    fs::write(&path, "{ third").unwrap();
+
+    assert!(open(&path).is_err());
+    assert!(save(&path, &Settings::default()).is_err());
+    assert_eq!(fs::read_to_string(&path).unwrap(), "{ third");
 }

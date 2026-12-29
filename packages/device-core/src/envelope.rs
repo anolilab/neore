@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use super::hmac::{constant_time_eq, hmac_sha256, to_hex};
-use super::state_file;
+use super::state_file::{self, State};
 use super::store;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -123,6 +123,10 @@ pub struct CallEnvelope {
 /// one past its 5-minute deadline; the rest is clock skew.
 pub const MAX_ENVELOPE_AHEAD_MS: u64 = 15 * 60 * 1000;
 
+/// Stands in a history that was damaged for the calls it held, until the last of them has expired: no call is accepted before. No call has an
+/// empty nonce ([`verify_call`]).
+const LOST: &str = "";
+
 /// Nonces seen, kept until their envelope would have expired anyway. A persisted
 /// set reloads them, so a restart cannot replay an envelope still inside its window.
 #[derive(Default)]
@@ -156,15 +160,24 @@ impl NonceSet {
         };
 
         match store::load_nonces(path) {
-            Ok(mut entries) => {
-                entries.retain(|_, expiry| *expiry > now);
-                self.entries = entries;
-                self.unread = false;
+            Ok(State::Damaged) => {
+                self.entries = HashMap::from([(LOST.to_owned(), now + MAX_ENVELOPE_AHEAD_MS)]);
+
+                // Written down, so a restart does not begin the wait anew. This run waits all the same.
+                let _ = store::save_nonces(path, &self.entries);
+            }
+            Ok(state) => {
+                self.entries = state.value().unwrap_or_default();
+                self.entries.retain(|_, expiry| *expiry > now);
             }
             Err(error) => {
                 eprintln!("[device-core] the calls seen before could not be read: {error}");
+
+                return;
             }
         }
+
+        self.unread = false;
     }
 
     /// [`persisted`](Self::persisted) for a caller that must not run on a lost history: a stored file that cannot be
@@ -196,7 +209,7 @@ impl NonceSet {
 
         self.entries.retain(|_, expiry| *expiry > now);
 
-        if self.entries.contains_key(nonce) {
+        if self.entries.contains_key(LOST) || self.entries.contains_key(nonce) {
             return false;
         }
 
@@ -777,6 +790,23 @@ mod tests {
 
         assert!(!nonces.insert(&nonce, 10_000, 1_000));
         assert!(nonces.insert(&fresh_nonce(), 10_000, 1_000));
+    }
+
+    #[test]
+    fn after_a_damaged_history_no_call_is_accepted_until_the_old_ones_expired() {
+        let (_dir, path) = nonce_file("damaged");
+        let over = 1_000 + MAX_ENVELOPE_AHEAD_MS;
+
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(&path, "{ not json").unwrap();
+
+        assert!(!NonceSet::persisted(&path, 1_000).insert(&fresh_nonce(), over, 1_000));
+
+        // Nor after a restart, which does not begin the wait anew.
+        let mut nonces = NonceSet::persisted(&path, 2_000);
+
+        assert!(!nonces.insert(&fresh_nonce(), over, 2_000));
+        assert!(nonces.insert(&fresh_nonce(), over + 10_000, over));
     }
 
     #[test]

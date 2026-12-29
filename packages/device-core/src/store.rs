@@ -10,8 +10,6 @@
 //! pairing — the remote page has no command that changes it.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
-use std::fs;
-use std::io;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
@@ -22,7 +20,7 @@ use super::acp_worktree::{AcpWorktree, FolderFeatures, UpdatedFolder};
 use super::mcp::McpServerConfig;
 use super::sandbox::NetworkTier;
 use super::state_file::{
-    read_state, remove_temporaries, write_owner_only, Files, Wait, REAL_FILES,
+    self, remove_temporaries, write_owner_only, Files, State, Wait, REAL_FILES,
 };
 
 const KEYCHAIN_SERVICE: &str = "dev.neore.device";
@@ -192,44 +190,18 @@ impl Settings {
     }
 }
 
-/// Reads the settings file. A missing file is the first run and gives the defaults. A file that cannot be parsed is moved aside
-/// (not overwritten) before the defaults are used: the next save would otherwise replace the only copy of the pairing,
-/// the folders and the rules. A file that cannot be read is an error, and stays where it is.
-fn read_file(path: &Path) -> Result<Option<Settings>, String> {
-    let Some(bytes) = read_state(path).map_err(|error| error.to_string())? else {
-        return Ok(None);
-    };
-
-    // Line and column only: serde's message can quote a stored value, and the file holds secrets.
-    match serde_json::from_slice(&bytes) {
-        Ok(settings) => Ok(Some(settings)),
-        Err(error) => {
-            move_aside(
-                path,
-                &format!(
-                    "parse error at line {} column {}",
-                    error.line(),
-                    error.column()
-                ),
-            );
-
-            Ok(None)
-        }
-    }
-}
-
-fn move_aside(path: &Path, reason: &str) {
-    let stamp = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|age| age.as_nanos())
-        .unwrap_or_default();
-    let aside = path.with_extension(format!("json.corrupt-{stamp}"));
-
-    eprintln!(
-        "[device-core] device.json could not be read ({reason}); moved to {}",
-        aside.display()
-    );
-    let _ = fs::rename(path, aside);
+/// Reads the settings file. A damaged one is set aside, not overwritten: it may be the only copy of the pairing, the folders and the rules.
+fn read_file(path: &Path) -> Result<State<Settings>, String> {
+    state_file::read(path, |bytes| {
+        // Line and column only: serde's message can quote a stored value, and the file holds secrets.
+        serde_json::from_slice(bytes).map_err(|error| {
+            format!(
+                "parse error at line {} column {}",
+                error.line(),
+                error.column()
+            )
+        })
+    })
 }
 
 fn keychain_set(device_id: &str, secret: &str) -> Result<(), String> {
@@ -278,10 +250,13 @@ fn device_ids(settings: &Settings) -> Vec<&str> {
 /// keychain that cannot be read keeps the pairing with an empty secret (calls
 /// fail closed) and retries on the next load, rather than unpairing. An error means that the file is there and could not be
 /// read: whoever goes on without it must not save over it.
-pub fn open(path: &Path) -> Result<Settings, String> {
+pub fn open(path: &Path) -> Result<State<Settings>, String> {
     remove_temporaries(path);
 
-    let mut settings = read_file(path)?.unwrap_or_default();
+    let mut settings = match read_file(path)? {
+        State::Read(settings) => settings,
+        other => return Ok(other),
+    };
     let mut inline = false;
 
     for (device_id, secret) in secrets_mut(&mut settings) {
@@ -300,30 +275,30 @@ pub fn open(path: &Path) -> Result<Settings, String> {
         let _ = save(path, &settings);
     }
 
-    Ok(settings)
+    Ok(State::Read(settings))
 }
 
 #[cfg(test)]
 pub fn load(path: &Path) -> Settings {
-    open(path).unwrap()
+    open(path).unwrap().value().unwrap_or_default()
 }
 
 pub fn save(path: &Path, settings: &Settings) -> Result<(), String> {
-    let previous = read_file(path)?.unwrap_or_default();
+    let previous = read_file(path)?.value().unwrap_or_default();
 
     save_over(path, &previous, settings, |_| {})
 }
 
 /// Writes the settings over the ones they replace. The engine passes the settings it holds in memory, so a save
-/// does not reread the file. `lost` is told, from another thread, of a save that was let through and then did not reach the file
-/// ([`Wait::Behind`]); by then the secrets it had changed are back as they were.
+/// does not reread the file. `ended` is told once the save is on disk, and of one that was let through and then did not reach the file, from
+/// another thread ([`Wait::Behind`]); by then the secrets it had changed are back as they were. Not of an error that is returned.
 pub fn save_over(
     path: &Path,
     previous: &Settings,
     settings: &Settings,
-    lost: impl FnOnce(String) + Send + 'static,
+    ended: impl Fn(Result<(), String>) + Send + Sync + 'static,
 ) -> Result<(), String> {
-    save_over_with(path, previous, settings, lost, REAL_FILES).map(|_| ())
+    save_over_with(path, previous, settings, ended, REAL_FILES).map(|_| ())
 }
 
 /// [`save_over`] on the given file operations. The thread that finishes a held save, if there is one, is returned.
@@ -331,7 +306,7 @@ fn save_over_with(
     path: &Path,
     previous: &Settings,
     settings: &Settings,
-    lost: impl FnOnce(String) + Send + 'static,
+    ended: impl Fn(Result<(), String>) + Send + Sync + 'static,
     files: Files,
 ) -> Result<Option<std::thread::JoinHandle<()>>, String> {
     let before = device_ids(previous);
@@ -352,15 +327,19 @@ fn save_over_with(
         move || restore_secrets(&overwritten)
     };
     let on_lost = put_back.clone();
+    let ended = Arc::new(ended);
+    let on_landed = Arc::clone(&ended);
     let wait = Wait::Behind {
         landed: Box::new(move || {
             for device_id in &removed {
                 keychain_delete(device_id);
             }
+
+            on_landed(Ok(()));
         }),
         lost: Box::new(move |error| {
             on_lost();
-            lost(error);
+            ended(Err(error));
         }),
     };
     // Under the lock of the file's saves, so no other save's keychain writes or put-backs come between this one's.
@@ -403,21 +382,21 @@ fn restore_secrets(overwritten: &Mutex<Vec<(String, String)>>) {
     }
 }
 
-/// The envelope nonces seen so far, as `nonce → expiresAt`. A damaged file reads as none; one that cannot be read is an error.
-pub fn load_nonces(path: &Path) -> io::Result<HashMap<String, u64>> {
-    Ok(read_state(path)?
-        .and_then(|bytes| serde_json::from_slice(&bytes).ok())
-        .unwrap_or_default())
+/// The envelope nonces seen so far, as `nonce → expiresAt`.
+pub fn load_nonces(path: &Path) -> Result<State<HashMap<String, u64>>, String> {
+    state_file::read(path, |bytes| {
+        serde_json::from_slice(bytes).map_err(|_| "not a list of calls".into())
+    })
 }
 
-/// Like [`load_nonces`], but a file that exists and cannot be read or parsed is an error rather than an empty
-/// history: an empty one would let a call that was already accepted be accepted again. A missing file is a new start.
+/// Like [`load_nonces`], but a damaged file is an error too and stays where it is, so every later start is refused as well: an empty
+/// history would let a call that was already accepted be accepted again. A missing file is a new start.
 pub fn load_nonces_strict(path: &Path) -> Result<HashMap<String, u64>, String> {
-    match fs::read_to_string(path) {
-        Ok(text) => {
-            serde_json::from_str(&text).map_err(|_| format!("{} is damaged", path.display()))
+    match state_file::read_state(path) {
+        Ok(Some(bytes)) => {
+            serde_json::from_slice(&bytes).map_err(|_| format!("{} is damaged", path.display()))
         }
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(HashMap::new()),
+        Ok(None) => Ok(HashMap::new()),
         Err(error) => Err(format!("{} could not be read: {error}", path.display())),
     }
 }
