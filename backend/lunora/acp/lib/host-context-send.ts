@@ -73,7 +73,7 @@ const guidanceSources = async (ctx: MutationCtx | QueryCtx, thread: Doc<"threads
     const owns = project !== null && mayEditProject(project, userId);
     const generation = filed ? "-" : await readGeneration(ctx, SKILLS_CACHE_NAME, userId, now, { primary: true });
     // The sender's own choice of skills for the chat's project: ticking or unticking one moves the stamp.
-    const chosenSkills = filed ? null : await readRunSkillChoice(ctx as QueryCtx, { threadId: thread._id, userId });
+    const chosenSkills = filed ? null : await readRunSkillChoice(ctx, { threadId: thread._id, userId });
     // The sender's own team notes, by their level, for the project's owner and members alike, unlike its rule files; and only to a
     // thread filed under the project's organization, whose cap on coding agents this send has been held to.
     const notes = project && project.organizationId === thread.organizationId ? await hostTeamNotesKey(ctx, project._id, userId) : undefined;

@@ -40,9 +40,9 @@ const readView = async (source: ChoiceSource, projectId: string, userId: string,
     );
 
 /**
- * One of the signed-in person's choices for a project (`source`: its servers and apps, or its skills): read from the server on open and again after each reconnect (`refreshTick`), so a
- * change is built on what the server holds now (choice, saved servers, connected apps; any failed first read is an error with a
- * retry, never "every server"), saved at every change as one online-only call. A change waits for the one before it
+ * One of the signed-in person's choices for a project (`source`: its servers and apps, or its skills): read from the server on open and
+ * again after each reconnect (`refreshTick`), so a change is built on what the server holds now (the choice and what it could name; any
+ * failed first read is an error with a retry, never "everything"), saved at every change as one online-only call. A change waits for the one before it
  * to answer, so it is always built on the list that was saved. Nothing is kept on the phone: a key holds a server's address.
  */
 export const useToolChoice = (projectId: string, source: ChoiceSource): ToolChoiceState => {

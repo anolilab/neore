@@ -53,11 +53,15 @@ export const serverOptionsOf = ({ connectors, mcpServers }: CatalogInput): Serve
     return [...added, ...apps];
 };
 
-/** The keys "Only the ones I switch on" starts from: every server a key can name alone, as the web's choice does, up to what a choice may hold (as many skills as servers). */
-export const choosableKeys = (options: ReadonlyArray<ServerOption>): string[] => options
-    .filter((option) => !option.isShared)
-    .slice(0, MAX_PROJECT_TOOL_KEYS)
-    .map((option) => option.key);
+/**
+ * The keys "Only the ones I switch on" starts from: every server a key can name alone, as the web's choice does, up to what a choice may
+ * hold (as many skills as servers).
+ */
+export const choosableKeys = (options: ReadonlyArray<ServerOption>): string[] =>
+    options
+        .filter((option) => !option.isShared)
+        .slice(0, MAX_PROJECT_TOOL_KEYS)
+        .map((option) => option.key);
 
 /**
  * The list after one switch. Keys the list names that the options no longer offer stay (a server disconnected for now keeps its place),

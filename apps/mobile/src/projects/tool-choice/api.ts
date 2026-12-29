@@ -18,7 +18,7 @@ export interface ChoiceRead {
     saved: string[] | undefined;
 }
 
-/** One of a person's choices for a project: its servers and apps (`TOOL_CHOICE`) or its skills (`skill-choice.ts`). Kept at module level. */
+/** One of a person's choices for a project: its servers and apps (`TOOL_CHOICE`) or its skills (`skill-choice.ts`). A constant: the hook reads again when it changes. */
 export interface ChoiceSource {
     read: (client: ToolChoiceClient, projectId: string, userId: string) => Promise<ChoiceRead>;
     save: (client: ToolChoiceClient, projectId: string, keys: string[] | undefined) => Promise<void>;
