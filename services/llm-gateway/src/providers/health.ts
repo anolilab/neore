@@ -59,7 +59,7 @@ export const countOpenBreakers = async (db: D1Database): Promise<{ open: number;
             .bind(new Date().toISOString())
             .first<{ open: number; total: number }>();
 
-        return row ? { open: row.open, total: row.total } : undefined;
+        return row ?? undefined;
     } catch {
         return undefined;
     }

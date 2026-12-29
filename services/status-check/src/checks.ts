@@ -149,7 +149,7 @@ export const readParts = async (env: StatusEnv, { fetch: send, wait }: Io, now: 
         chats: overNetwork(chats),
         documents: overBinding(documents),
         // Without its index the search still answers, by keywords only: worse, not down.
-        knowledge: knowledge === "silent" ? "slow" : (knowledge as Reading),
+        knowledge: knowledge === "silent" ? "slow" : knowledge,
         models: overNetwork(models),
         site: overNetwork(site),
     };

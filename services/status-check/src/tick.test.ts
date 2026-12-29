@@ -19,7 +19,7 @@ const LEAK = /example|500|secret/u;
 
 /** Made anew for each test, but for the runtime and its database. */
 const world = {} as {
-    /** What each address world.answers; a missing one gives no answer at all. */
+    /** What each address answers; a missing one gives no answer at all. */
     answers: Record<string, () => Response>;
     db: D1Database;
     env: StatusEnv;
