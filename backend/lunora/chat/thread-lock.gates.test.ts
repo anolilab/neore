@@ -252,7 +252,7 @@ describe("the shared gate outcome", () => {
             await context.db.insert("organization", { createdAt: 0, name: "Org", slug: "org" });
             await context.db.insert("member", { createdAt: 0, organizationId: ORG, role: "member", userId: OWNER });
             await context.db.insert("member", { createdAt: 0, organizationId: ORG, role: "member", userId: MEMBER });
-            const botId = await context.db.insert("bots", {
+            const bot = await context.db.insert("bots", {
                 computerEnabled: false,
                 createdAt: 1,
                 instructions: "Be brief.",
@@ -261,13 +261,13 @@ describe("the shared gate outcome", () => {
                 updatedAt: 1,
                 userId: OWNER,
             });
-            const shared = await context.db.insert("threads", {
-                botId,
+            const sharedThread = await context.db.insert("threads", {
+                botId: bot,
                 mode: "text",
                 model: "gpt-4o",
-                orgShareId: SHARE,
-                orgSharedWith: ORG,
                 organizationId: ORG,
+                orgSharedWith: ORG,
+                orgShareId: SHARE,
                 status: "active",
                 title: "Shared",
                 userId: OWNER,
@@ -279,23 +279,23 @@ describe("the shared gate outcome", () => {
                 orgSharedAt: 1,
                 ownerId: OWNER,
                 shareId: SHARE,
-                threadId: shared,
+                threadId: sharedThread,
             });
             await context.db.insert("threadAccess", {
                 grantedAt: 1,
                 grantedBy: OWNER,
                 ownerId: OWNER,
                 permission: "write",
-                threadId: shared,
+                threadId: sharedThread,
                 userId: STRANGER,
             });
-            const hostRun = await context.db.insert("threads", {
-                botId,
+            const hostThread = await context.db.insert("threads", {
+                botId: bot,
                 mode: "text",
                 model: "gpt-4o",
-                orgShareId: HOST_SHARE,
-                orgSharedWith: ORG,
                 organizationId: ORG,
+                orgSharedWith: ORG,
+                orgShareId: HOST_SHARE,
                 runner: "host",
                 status: "active",
                 title: "Host",
@@ -308,18 +308,18 @@ describe("the shared gate outcome", () => {
                 orgSharedAt: 1,
                 ownerId: OWNER,
                 shareId: HOST_SHARE,
-                threadId: hostRun,
+                threadId: hostThread,
             });
             await context.db.insert("threadAccess", {
                 grantedAt: 1,
                 grantedBy: OWNER,
                 ownerId: OWNER,
                 permission: "write",
-                threadId: hostRun,
+                threadId: hostThread,
                 userId: STRANGER,
             });
 
-            return { botId, hostRun, shared };
+            return { botId: bot, hostRun: hostThread, shared: sharedThread };
         });
         const answer = (userId: string, target: string, allowOrganization?: boolean) =>
             harness.run(
