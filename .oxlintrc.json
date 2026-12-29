@@ -70,6 +70,7 @@
         "!/services/llm-gateway/",
         "!/services/nsfw-checker/",
         "!/services/preview-relay/",
+        "!/services/status-check/",
         "/apps/browser-extension/eslint.config.js",
         "/apps/browser-extension/public/**",
         "/apps/cli/eslint.config.js",
@@ -122,7 +123,8 @@
         "/services/llm-gateway/src/__tests__/fixtures/**",
         "/services/llm-gateway/src/models.generated.ts",
         "/services/nsfw-checker/eslint.config.js",
-        "/services/preview-relay/eslint.config.js"
+        "/services/preview-relay/eslint.config.js",
+        "/services/status-check/eslint.config.js"
     ],
     "rules": {
         "eslint-comments/no-aggregating-enable": "error",

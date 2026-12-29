@@ -53,6 +53,7 @@ export default defineConfig({
                     "llm-gateway",
                     "nsfw-checker",
                     "preview-relay",
+                    "status-check",
                 ],
                 syncGitTag: true,
                 tagPattern: "v{version}",

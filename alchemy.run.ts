@@ -985,6 +985,39 @@ const llmGatewayEnv = (siteOrigins: Output.Output<string | undefined>) => ({
     ]),
 });
 
+// Status check – asks each minute whether Neore works, for the public status page (`services/status-check`)
+//
+// Its workers.dev address is public and answers `/status.json` only: not a host of our zone, so the page still hears from it when the zone is
+// in trouble. The page itself is hosted elsewhere.
+const StatusDb = Cloudflare.D1.Database("status-check-db", {
+    jurisdiction: dataJurisdiction,
+    migrations: "./services/status-check/migrations",
+    name: named("status-check"),
+});
+
+/** The index knowledge search asks (`bge-m3`). */
+const knowledgeIndex = embeddingIndexes.find(({ dimensions }) => dimensions === 1024)!.index;
+
+export const StatusCheck = Cloudflare.Worker("status-check", {
+    build: WORKER_BUILD,
+    // `global_fetch_strictly_public`: it asks for our own public addresses as a visitor does (see `Website`).
+    compatibility: { date: COMPATIBILITY_DATE, flags: ["nodejs_compat_v2", "global_fetch_strictly_public"] },
+    // Production only, as the other schedules.
+    crons: stage === "production" ? ["* * * * *"] : [],
+    env: {
+        BACKEND_URL: requireEnv("BACKEND_PUBLIC_ORIGIN"),
+        BROWSER_RENDERER: BrowserRenderer,
+        DB: StatusDb,
+        DOCUMENT_PARSER: DocumentParser,
+        GATEWAY_URL: requireEnv("LLM_GATEWAY_URL"),
+        KNOWLEDGE_INDEX: knowledgeIndex,
+        SITE_URL: requireEnv("SITE_URL"),
+    },
+    main: "./services/status-check/src/index.ts",
+    name: named("status-check"),
+    observability: WORKER_OBSERVABILITY,
+});
+
 // ---------------------------------------------------------------------------
 // The stack
 // ---------------------------------------------------------------------------
@@ -1281,6 +1314,8 @@ export default Alchemy.Stack(
             });
         }
 
+        const statusCheck = yield* StatusCheck;
+
         // documentParser / nsfwChecker / browserRenderer: private (`workersDev: false`) —
         // reached only through the backend's service bindings. embeddings: private and
         // unbound.
@@ -1288,6 +1323,7 @@ export default Alchemy.Stack(
             backend: backend.url,
             llmGateway: gateway.url,
             stage,
+            statusCheck: statusCheck.url,
             storybook: storybook?.url,
             website: website.url,
         };

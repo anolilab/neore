@@ -75,6 +75,7 @@ describe("deployed Worker bundles", () => {
                 "neore-backend",
                 "nsfw-checker",
                 "preview-relay",
+                "status-check",
                 "website",
             ]),
         );
