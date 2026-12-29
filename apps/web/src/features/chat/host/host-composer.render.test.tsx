@@ -2061,6 +2061,20 @@ describe("the coding-agent composer", () => {
         expect((screen.getByLabelText("Message to the coding agent") as HTMLTextAreaElement).disabled).toBe(false);
     });
 
+    it("says when the agent loads the chat's history, and its Stop ends the load and holds what is queued", async () => {
+        const user = userEvent.setup();
+
+        mount(session({ loadsHistory: true, status: "starting" }));
+
+        expect(await screen.findByText("The agent is loading this chat's history on your computer", { exact: false })).toBeTruthy();
+
+        await user.type(screen.getByLabelText("Message to the coding agent"), "carry on{Enter}");
+        await user.click(screen.getByRole("button", { name: "Stop" }));
+
+        await waitFor(() => expect(harness.calls).toContainEqual(["acp.remote.cancelHostTurn", { start: true, threadId: "thread-1" }]));
+        expect(usePromptQueueStore.getState().queues["thread-1"]).toMatchObject({ items: [{ text: "carry on" }], paused: true });
+    });
+
     it("keeps the text and sends nothing while the chat moves to its worktree, and says so", async () => {
         const user = userEvent.setup();
 

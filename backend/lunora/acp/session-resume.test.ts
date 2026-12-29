@@ -4,6 +4,9 @@
  * (`lib/session-resume.ts`): the same agent, computer, folder and worktree, the agent's saved session or the conversation, and the taint of the stopped
  * session. A session a person closed, a removed computer and a deleted chat stay ended. Driven through the real mutations and the ingest.
  */
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
 import { lunoraTest } from "@lunora/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -48,6 +51,8 @@ const { agentSwitchOf } = await import("../agent/agent-switch-logic");
 const { CLAUDE, CODEX, hostChatFixtures, hostFixtures } = await import("../../test/acp-host-fixtures");
 const calls = await import("./calls");
 const remote = await import("./remote");
+const { SESSION_LOAD_MAX_MS, SESSION_OPEN_MAX_MS, START_GRACE_MS } = await import("./lib/constants");
+const LOAD_MINUTES = /export const LOAD_MAX_MS = (\d+) \* 60_000;/u;
 const { HOST_HANDOFF_MAX_BYTES } = await import("./lib/pending-handoff");
 const { webSessionId } = await import("./lib/start");
 const { restoreHostThread } = await import("./lib/thread-removed");
@@ -501,6 +506,82 @@ describe("a stopped session whose agent can load its saved session", () => {
         // The same message sent again while the session opens is still held, not a second session.
         expect(await sendOutcome(threadId, "carry on")).toBe("session_starting");
         expect(await sessionsOf(threadId)).toHaveLength(2);
+    });
+
+    describe("while the agent takes long to load it", () => {
+        beforeEach(() => {
+            vi.useFakeTimers({ toFake: ["Date"] });
+        });
+
+        afterEach(() => {
+            vi.useRealTimers();
+        });
+
+        const startLoading = async () => {
+            const { device, threadId } = await stoppedLoadable();
+
+            await sendOutcome(threadId, "carry on");
+
+            const { hostSessionId } = await newest(threadId);
+
+            return {
+                device,
+                hostSessionId,
+                /** The check at the end of the grace period, `ms` later. */
+                lookAgain: async (ms: number) => {
+                    vi.setSystemTime(Date.now() + ms);
+                    await run(async (ctx) => await ctx.runMutation(calls.endUnopenedSession, { deviceId: device.deviceId, hostSessionId }));
+                },
+                stillLoading: async () => await post(device, hostSessionId, [], { check: true }),
+                threadId,
+            };
+        };
+
+        it("keeps the session starting while the computer says so, and ends it a grace period after it stopped saying so", async () => {
+            const { lookAgain, stillLoading, threadId } = await startLoading();
+
+            for (let minute = 0; minute < 6; minute += 2) {
+                await stillLoading();
+                await lookAgain(START_GRACE_MS - 1000);
+
+                expect((await newest(threadId)).status).toBe("starting");
+            }
+
+            await lookAgain(1000);
+
+            expect(await newest(threadId)).toMatchObject({ openFailed: true, status: "ended" });
+        });
+
+        it("ends it after the longest load all the same", async () => {
+            const { lookAgain, stillLoading, threadId } = await startLoading();
+
+            vi.setSystemTime(Date.now() + SESSION_OPEN_MAX_MS);
+            await stillLoading();
+            await lookAgain(0);
+
+            expect((await newest(threadId)).status).toBe("ended");
+        });
+
+        it("ends it when the person stops the load, tells the computer so, and hands the conversation over with the next message", async () => {
+            const { stillLoading, threadId } = await startLoading();
+            const stop = async () => await as(ownerId).mutation(remote.cancelHostTurn as never, { start: true, threadId } as never);
+
+            expect(await readSession(threadId)).not.toHaveProperty("loadsHistory");
+            expect(await stillLoading()).toMatchObject({ ended: false });
+            expect(await readSession(threadId)).toMatchObject({ loadsHistory: true, status: "starting" });
+            expect(await stop()).toEqual({ cancelled: true });
+            expect(await stillLoading()).toMatchObject({ ended: true });
+            expect(await stop()).toEqual({ cancelled: false, reason: "no_turn" });
+
+            expect(await sendOutcome(threadId, "carry on")).toBe("sent");
+            expect((await sendTexts()).at(-1)).toContain("question 0");
+        });
+
+        it("waits as long as the computer does", () => {
+            const source = readFileSync(join(import.meta.dirname, "../../../apps/desktop/src/acp/load-watch.ts"), "utf8");
+
+            expect(SESSION_LOAD_MAX_MS).toBe(Number(LOAD_MINUTES.exec(source)?.[1]) * 60_000);
+        });
     });
 
     it("sends only the notice and the message once the agent loaded the session", async () => {

@@ -43,6 +43,7 @@ import { cutText } from "@neore/ai/utils";
 
 import { frameContext } from "./context-frame";
 import type { JsonRpcConnection } from "./jsonrpc";
+import { LoadWatch } from "./load-watch";
 import { RpcError } from "./rpc-error";
 import { modelUnavailableOf } from "./saved-model";
 import { AgentSignedOutError } from "./signed-out";
@@ -81,7 +82,7 @@ export const METHOD = {
 const AUTH_REQUIRED = -32_000;
 
 const STARTUP_TIMEOUT_MS = 20_000;
-const LOAD_TIMEOUT_MS = 120_000;
+const FORK_TIMEOUT_MS = 120_000;
 
 /** The app's own refusal of an agent that speaks another ACP version: its text is Neore's, never the agent's. */
 export class AgentVersionError extends Error {}
@@ -448,7 +449,7 @@ export const forkSession = async (
     sessionId: string,
     cwd: string,
     mcpServers: McpServer[] = [],
-    timeoutMs = LOAD_TIMEOUT_MS,
+    timeoutMs = FORK_TIMEOUT_MS,
 ): Promise<{ answer: Record<string, unknown>; sessionId: string }> => {
     const params: ForkSessionRequest = { cwd, mcpServers, sessionId };
     const response = await withTimeout(connection.request(METHOD.forkSession, params), timeoutMs, "the agent did not fork the session");
@@ -527,20 +528,20 @@ export const listSessions = async (connection: JsonRpcConnection, cwd: string, t
 
 /**
  * `session/load`: the agent replays the session's history as `session/update` notifications, then answers. The caller
- * collects the notifications. Call only when the agent advertised `loadSession`. A replay is as long as the session, so
- * the deadline is generous.
+ * collects the notifications. Call only when the agent advertised `loadSession`. A replay is as long as the session: a
+ * caller whose load may take long tells `watch` of each update, and is waited for as long as they come.
  */
 export const loadSession = async (
     connection: JsonRpcConnection,
     sessionId: string,
     cwd: string,
     mcpServers: McpServer[] = [],
-    timeoutMs = LOAD_TIMEOUT_MS,
+    watch = new LoadWatch(),
 ): Promise<unknown> => {
     const params: LoadSessionRequest = { cwd, mcpServers, sessionId };
 
     try {
-        return await withTimeout(connection.request(METHOD.loadSession, params), timeoutMs, "the agent did not finish loading the session");
+        return await watch.wait(connection.request(METHOD.loadSession, params));
     } catch (error) {
         if (error instanceof RpcError && error.code === AUTH_REQUIRED) {
             throw new AgentSignedOutError("the agent needs you to sign in first. Sign in with the agent's own login command on this computer, then import again");
