@@ -86,6 +86,17 @@ describe("who wrote a run's skill text", () => {
         await expect(resolve()).resolves.toMatchObject({ othersWrote: true });
     });
 
+    it.each([
+        ["a file", { filename: "review.md", type: "upload", uploadedAt: 0 }],
+        ["a repository", { repoUrl: "https://github.com/acme/skills", type: "github" }],
+    ])("may be another person's for a skill imported from %s", async (_name, source) => {
+        const id = await skill("imported", { visibility: "private" });
+
+        await run(async (ctx) => await ctx.db.patch("skills", id, { source }));
+
+        await expect(resolve()).resolves.toMatchObject({ othersWrote: true });
+    });
+
     it("may be another person's for a plugin's skill, whose publisher wrote it", async () => {
         const id = await skill("plugin", { visibility: "private" });
 

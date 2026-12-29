@@ -1720,6 +1720,13 @@ export const updateThread = authAction
             // The title is the last write that can fail this action: once it is stored, a failure afterwards would tell the caller
             // the rename failed while the title stays. Everything before it can still fail with nothing written.
             if (title !== undefined || summary !== undefined) {
+                // A title or summary written by an admin acting as the owner, a browser extension's grant or a sign-in that cannot be confirmed
+                // is not the owner's words, and the tools that list titles hand it on (`agent/others-words.ts`): marked first, so a failed mark
+                // writes nothing.
+                if (hasNotTypedMarks(await signInMarks(context, userId))) {
+                    await context.runMutation(internal.agent.others_words_mark.markOthersWordsOfRun, { threadId, userId });
+                }
+
                 await context.runMutation(internal.agent.threads.updateThread, {
                     patch: {
                         ...(title !== undefined && { title }),

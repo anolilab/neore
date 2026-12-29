@@ -1143,14 +1143,20 @@ export type RunContext = Awaited<ReturnType<typeof loadRunContext>>;
 
 /**
  * The `auto` rule files of `projectId`, the project a paused run listed them from, for `userId` (`getProjectContextForRun`,
- * with its access check): none when the run recorded no project, or the user can no longer reach it.
+ * with its access check): none when the run recorded no project, or the user can no longer reach it. Read anew, they may hold another
+ * member's words the paused run never had (an accepted suggestion meanwhile): the run's chat is marked before the tool can read them, and
+ * a failed mark fails the read.
  */
-const readProjectInstructions = async (ctx: ActionCtx, projectId: string | undefined, userId: string): Promise<RunInstruction[]> => {
+const readProjectInstructions = async (ctx: ActionCtx, projectId: string | undefined, run: { threadId: string; userId: string }): Promise<RunInstruction[]> => {
     if (!projectId) {
         return [];
     }
 
-    const project = await ctx.runQuery(internal.projects.functions.getProjectContextForRun, { projectId: projectId as Id<"projects">, userId });
+    const project = await ctx.runQuery(internal.projects.functions.getProjectContextForRun, { projectId: projectId as Id<"projects">, userId: run.userId });
+
+    if (project?.byOthers === true && project.instructions.length > 0) {
+        await ctx.runMutation(internal.agent.others_words_mark.markOthersWordsOfRun, run);
+    }
 
     return project?.instructions ?? [];
 };
@@ -2139,7 +2145,9 @@ export const resumeApprovedRun = async (
     // (`config.projectId`), read anew: never the project the thread was moved to meanwhile. A file removed since, or a
     // project no longer reachable, is answered as not found, never an unknown tool. Built with the other tools, so the
     // permissions that apply now still remove it.
-    const resumeInstructions = config.toolNames.includes(INSTRUCTION_READ_TOOL) ? readProjectInstructions(ctx, config.projectId, userId) : undefined;
+    const resumeInstructions = config.toolNames.includes(INSTRUCTION_READ_TOOL)
+        ? readProjectInstructions(ctx, config.projectId, { threadId, userId })
+        : undefined;
 
     // A run whose tools are all removed never awaits it; a failed read still fails a run that does.
     resumeInstructions?.catch(() => undefined);

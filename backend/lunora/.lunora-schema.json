@@ -39931,6 +39931,12 @@
           "optional": false,
           "unique": false
         },
+        "nameByOthersAt": {
+          "kind": "number",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
         "pinnedAt": {
           "kind": "number",
           "nullable": false,

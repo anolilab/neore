@@ -146,7 +146,18 @@ const vCollectionIcon = v
 export const insertCollection = async (
     context: MutationContext,
     userId: string,
-    { color, icon, name: rawName }: { color: CollectionColor; icon?: string; name: string },
+    {
+        byOthers,
+        color,
+        icon,
+        name: rawName,
+    }: {
+        /** Named from a chat that took in another person's words (`nameByOthersAt`). */
+        byOthers?: boolean;
+        color: CollectionColor;
+        icon?: string;
+        name: string;
+    },
 ): Promise<Id<"threadCollections">> => {
     const name = requireValidName(rawName);
     const existing = await listUserCollections(context, userId);
@@ -165,6 +176,7 @@ export const insertCollection = async (
         createdAt: now,
         ...(icon !== undefined && { icon }),
         name,
+        ...(byOthers === true && { nameByOthersAt: now }),
         updatedAt: now,
         userId,
     });

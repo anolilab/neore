@@ -293,8 +293,8 @@ const readEnabledSkills = async (context: QueryContext, userId: string, organiza
 /**
  * Whether any of `skills` holds text someone other than `userId` may have written: a skill they do not own, one shared with an
  * organization now (its admins, and its members at `edit`, may rewrite it), one someone else wrote into (`othersWroteAt`: a write by
- * another, an accepted suggestion, a fork of another's), and a plugin's, whose text its publisher wrote, who may be a member of the
- * person's organization.
+ * another, an accepted suggestion, a fork of another's), a plugin's, whose text its publisher wrote, and one imported from a file or a
+ * repository (a teammate's bundle is saved as an upload): any of those may be a member of the person's organization.
  */
 const skillsHoldOthersText = (userId: string, skills: ReadonlyArray<Doc<"skills">>): boolean =>
     skills.some(
@@ -303,7 +303,9 @@ const skillsHoldOthersText = (userId: string, skills: ReadonlyArray<Doc<"skills"
             skillVisibility(skill) === "organization" ||
             skill.othersWroteAt !== undefined ||
             skill.pluginInstallId !== undefined ||
-            skill.source.type === "plugin",
+            skill.source.type === "plugin" ||
+            skill.source.type === "upload" ||
+            skill.source.type === "github",
     );
 
 /**

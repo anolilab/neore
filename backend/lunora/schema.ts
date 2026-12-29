@@ -5335,6 +5335,9 @@ export const schema = defineSchema({
         // A lucide icon's name, drawn in the collection's colour in place of its dot. Unset shows the dot.
         icon: v.optional(v.string()),
         name: v.string(),
+        // When the agent named it from a chat that did not hold only the person's words (`chat/sidebar-agent.ts`): the tools that list
+        // names hand it on as another's. Never cleared.
+        nameByOthersAt: v.optional(v.number()),
         pinnedAt: v.optional(v.number()),
         // The whole section takes a light shade of the colour, not only its mark.
         tinted: v.optional(v.boolean()),

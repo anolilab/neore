@@ -163,6 +163,7 @@ describe("claimAskUserAnswer", () => {
         ["the owner's own answer", "Blue", false, false],
         ["a dismissal by a session not the owner's own", null, true, false],
         ["an answer by a session not the owner's own (an admin acting as them, an extension's grant)", "Blue", true, true],
+        ["the owner's answer that quotes someone else", "> what my colleague wrote\n\nBlue", false, true],
     ])("marks the chat as holding others' words only for %s", async (_name, answer, answeredByImpersonator, marked) => {
         await reply(answer, { answeredByImpersonator });
 

@@ -97,7 +97,7 @@ const vSidebarFields = {
 
 /**
  * The listing with whether a listed title is of a chat that does not hold only the owner's words (`holdsOnlyOwnersWords`): a grantee may
- * have renamed it, or a model titled it from another person's words. The tool marks its run's chat and hands the model the listing alone.
+ * have renamed it, or a model titled it from another person's words; or a listed collection was named by the agent from such a chat. The tool marks its run's chat and hands the model the listing alone.
  */
 const vSidebarRead = v.object({ ...vSidebarFields, othersTitles: v.optional(v.literal(true)) });
 
@@ -152,7 +152,9 @@ export const listSidebarChats = internalQuery
         const listed = roots.slice(0, MAX_LISTED_CHATS);
 
         return {
-            ...(listed.some((thread) => !holdsOnlyOwnersWords(thread)) && { othersTitles: true as const }),
+            ...((listed.some((thread) => !holdsOnlyOwnersWords(thread)) || collections.some((collection) => collection.nameByOthersAt !== undefined)) && {
+                othersTitles: true as const,
+            }),
             chats: listed.map((thread) => {
                 const until = thread.snoozedUntil ?? 0;
 
@@ -346,11 +348,15 @@ const applyToChat = async (
 /** The collection a `file` move names, or makes. Throws, in words for the person, when there is none to file in. */
 const collectionOf = async (
     ctx: MutationCtx,
+    run: RunChat,
     userId: string,
     { collectionId, newCollection }: ChatMove,
 ): Promise<{ id: Id<"threadCollections">; isNew: boolean }> => {
     if (newCollection !== undefined) {
-        return { id: await insertCollection(ctx, userId, { color: newCollection.color ?? "gray", name: newCollection.name }), isNew: true };
+        // The model named it in this chat, which may have taken in another person's words: a later listing hands the name on as theirs.
+        const byOthers = !holdsOnlyOwnersWords(run);
+
+        return { id: await insertCollection(ctx, userId, { byOthers, color: newCollection.color ?? "gray", name: newCollection.name }), isNew: true };
     }
 
     const id = ctx.db.normalizeId("threadCollections", collectionId ?? "") as Id<"threadCollections"> | null;
@@ -422,7 +428,7 @@ export const arrangeSidebar = internalMutation
                 }
 
                 try {
-                    const target = move === "file" ? await collectionOf(ctx, userId, step) : undefined;
+                    const target = move === "file" ? await collectionOf(ctx, run, userId, step) : undefined;
                     const filed = await fileThreads(ctx, userId, threadIds, target?.id ?? null);
 
                     if (target?.isNew === true) {
