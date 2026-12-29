@@ -7,12 +7,13 @@ import type { Root } from "react-dom/client";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { SKILL_CHOICE, skillChoiceText } from "./skill-choice";
 import { toolChoiceText } from "./text";
 import { ToolChoiceView } from "./tool-choice-view";
 
-const { mutation, offline, query, reportRead, write } = vi.hoisted(() => {
+const { action, mutation, offline, query, reportRead, write } = vi.hoisted(() => {
     // `reportRead` is stable, as the offline provider's is: a new function each render would restart the hook's read.
-    return { mutation: vi.fn(), offline: { refreshTick: 0 }, query: vi.fn(), reportRead: vi.fn(), write: { disabled: false, reason: undefined as string | undefined } };
+    return { action: vi.fn(), mutation: vi.fn(), offline: { refreshTick: 0 }, query: vi.fn(), reportRead: vi.fn(), write: { disabled: false, reason: undefined as string | undefined } };
 });
 
 // eslint-disable-next-line no-restricted-syntax -- there is nothing to inject: the hook imports the client itself
@@ -21,7 +22,7 @@ vi.mock(
     () =>
         ({
             getClient: () => {
-                return { mutation, query };
+                return { action, mutation, query };
             },
         }) as never,
 );
@@ -332,5 +333,47 @@ describe("a project's servers and apps", () => {
 
         expect((control("Docs") as HTMLInputElement).checked).toBe(true);
         expect(document.body.textContent).not.toContain(text.loadFailed);
+    });
+});
+
+describe("the project's skills on the same screen", () => {
+    const words = skillChoiceText();
+
+    const mountSkills = async (saved: string[] | null) => {
+        const skill = (id: string, fields: { enabled?: boolean; userId?: string }) => {
+            return { _id: id, enabled: true, isInstalled: false, name: id, slug: id, userId: "user-1", ...fields };
+        };
+
+        query.mockResolvedValue(saved);
+        action.mockResolvedValue([skill("draft", { enabled: false }), skill("notes", {}), skill("team", { enabled: false, userId: "colleague" })]);
+
+        const node = document.createElement("div");
+        const root = createRoot(node);
+
+        document.body.append(node);
+        mounted.push(root);
+        await act(async () => {
+            root.render(<ToolChoiceView projectId="project-1" source={SKILL_CHOICE} />);
+        });
+    };
+
+    it("starts a list with every skill the person has added, by id, and says which one is off", async () => {
+        await mountSkills(null);
+        await press(words.only);
+
+        expect(mutation).toHaveBeenCalledWith(api.projects.skill_choice.setProjectSkillChoice, { projectId: "project-1", skillIds: ["notes", "draft"] }, { onlineOnly: true });
+        expect(document.body.textContent).toContain(words.off);
+        expect(document.body.textContent).not.toContain("team");
+    });
+
+    it("saves the list as a skill is switched off, and `null` for every skill again", async () => {
+        await mountSkills(["notes", "elsewhere"]);
+        await press("notes /notes");
+
+        expect(mutation).toHaveBeenLastCalledWith(api.projects.skill_choice.setProjectSkillChoice, { projectId: "project-1", skillIds: ["elsewhere"] }, { onlineOnly: true });
+
+        await press(words.all);
+
+        expect(mutation).toHaveBeenLastCalledWith(api.projects.skill_choice.setProjectSkillChoice, { projectId: "project-1", skillIds: null }, { onlineOnly: true });
     });
 });

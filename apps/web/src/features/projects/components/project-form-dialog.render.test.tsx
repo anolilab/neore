@@ -119,6 +119,11 @@ vi.mock("@/features/projects/components/project-tools-option", () => {
     return { default: () => null };
 });
 
+// So does the choice of skills (`project-skills-option.render.test.tsx`).
+vi.mock("@/features/projects/components/project-skills-option", () => {
+    return { default: () => null };
+});
+
 vi.mock("@/features/chat/model-settings/reasoning-effort-selector", () => {
     return { ReasoningEffortSelector: () => null };
 });

@@ -34,6 +34,21 @@ export const normalizeSkillSelection = <Id extends string>(selection: { exclude:
     return { exclude, include, mode: selection.mode };
 };
 
+/**
+ * What a person's choice of skills for a project (`projects/skill-choice.ts`) leaves of a run's set. It only narrows. `enabledChosen`: the
+ * chosen skills that are switched on, which a plain chat, or a bot that shares them, lists.
+ */
+export const withinProjectChoice = (
+    selection: BotSkillSelection | undefined,
+    chosen: ReadonlyArray<string>,
+    enabledChosen: ReadonlyArray<string>,
+): BotSkillSelection => {
+    const included = (selection?.include ?? []).filter((id) => chosen.includes(id));
+    const shared = selection?.mode === "only" ? [] : enabledChosen.filter((id) => !selection?.exclude.includes(id));
+
+    return { exclude: [], include: [...new Set([...included, ...shared])], mode: "only" };
+};
+
 /** Whether a skill is in the bot's set, whatever the list's cap: `enabled` is the user's `userSkills` row's state. */
 export const inSkillSet = (selection: BotSkillSelection, skillId: string, enabled: boolean): boolean =>
     selection.include.includes(skillId) || (selection.mode === "shared" && enabled && !selection.exclude.includes(skillId));

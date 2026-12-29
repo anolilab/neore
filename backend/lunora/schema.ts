@@ -6564,6 +6564,9 @@ export const schema = defineSchema({
                 }),
             ),
         ),
+        // Which skills the chats of each project use for this person, keyed by project id. Absent = every skill they have switched on; a list = only
+        // those (empty = none). Written by `setProjectSkillChoice` (`projects/skill-choice.ts`).
+        projectSkillChoices: v.optional(v.record(v.string(), v.array(v.string()))),
         // Which MCP servers and connected apps the chats of each project use for this person, keyed by project id; the values are server keys
         // (`bots/tool-selectors.ts`: `mcp=<address>`, `connector=<slug>`), so they can carry an address and are read only by the person's own runs.
         // Absent = every server; a list = only those (empty = none). Written only by `setProjectToolChoice` (`projects/tool-choice.ts`).

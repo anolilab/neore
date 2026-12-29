@@ -3,10 +3,10 @@
  * (`host-context.ts`) is a pure function; this reads the rows it needs and decides, cheaply, whether a send needs it at all.
  *
  * Inert for everyone but a computer whose owner switched sharing on (`isContextCapable`): nothing below that check is read.
- * A session is told the guidance once, and again when it changed: a stamp read from cheap rows (the skills cache token, the
- * project and, where its team notes are on, their revision and the sender's level) decides whether to compose, and the digest of
- * the text decides whether to send. The text is people's own and is never logged or stored: only counts, sizes, the digest and
- * the stamp leave this module.
+ * A session is told the guidance once, and again when it changed: a stamp read from cheap rows (the skills cache token, the sender's
+ * choice of skills for the project, the project and, where its team notes are on, their revision and the sender's level) decides whether
+ * to compose, and the digest of the text decides whether to send. The text is people's own and is never logged or stored: only counts,
+ * sizes, the digest and the stamp leave this module.
  */
 import type { Doc } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
@@ -14,12 +14,14 @@ import { hasRefusedCharacter } from "../../devices/lib/acp-call";
 import { utf8Length } from "../../devices/lib/signing";
 import { isContextCapable } from "../../devices/lib/state";
 import { readGeneration } from "../../lib/action-cache";
+import { sha256Hex } from "../../lib/crypto";
 import { logger } from "../../lib/logger";
 import { isDeviceInScope, resolveThreadProject } from "../../devices/lib/scope";
 import { hostTeamNotes, hostTeamNotesKey } from "../../project-notes/host";
 import { mayEditProject } from "../../projects/edit-access";
 import { readableProject } from "../../projects/functions";
 import { readProjectRuleFiles } from "../../projects/rule-file-rows";
+import { readRunSkillChoice } from "../../projects/run-skill-choice";
 import { SKILLS_CACHE_NAME } from "../../skills/cache";
 import { ownEnabledSkills } from "../../skills/own-enabled";
 import { contextStampOf } from "./context-stamp";
@@ -39,8 +41,8 @@ export interface HostContextForTurn {
  * The composer's view of the caller's own enabled skills: the fields it reads and no others. Each row is a `.global()` read charged
  * whole, so this runs only when the stamp differs, and `null` when the rows read passed their share of the transaction's budget.
  */
-const skillsToTell = async (ctx: MutationCtx | QueryCtx, userId: string): Promise<HostContextSkill[] | null> => {
-    const skills = await ownEnabledSkills(ctx, userId, HOST_CONTEXT_SKILL_READ_BYTES);
+const skillsToTell = async (ctx: MutationCtx | QueryCtx, userId: string, chosen: string[] | null): Promise<HostContextSkill[] | null> => {
+    const skills = await ownEnabledSkills(ctx, userId, HOST_CONTEXT_SKILL_READ_BYTES, chosen);
 
     if (skills === null) {
         return null;
@@ -70,6 +72,8 @@ const guidanceSources = async (ctx: MutationCtx | QueryCtx, thread: Doc<"threads
     // Rule files of an organization's project are its owner's text: sent to the owner alone.
     const owns = project !== null && mayEditProject(project, userId);
     const generation = filed ? "-" : await readGeneration(ctx, SKILLS_CACHE_NAME, userId, now, { primary: true });
+    // The sender's own choice of skills for the chat's project: ticking or unticking one moves the stamp.
+    const chosenSkills = filed ? null : await readRunSkillChoice(ctx, { threadId: thread._id, userId });
     // The sender's own team notes, by their level, for the project's owner and members alike, unlike its rule files; and only to a
     // thread filed under the project's organization, whose cap on coding agents this send has been held to.
     const notes = project && project.organizationId === thread.organizationId ? await hostTeamNotesKey(ctx, project._id, userId) : undefined;
@@ -79,9 +83,10 @@ const guidanceSources = async (ctx: MutationCtx | QueryCtx, thread: Doc<"threads
         owns,
         projectId: project?._id ?? "",
         projectUpdatedAt: project?.updatedAt ?? 0,
+        ...(chosenSkills && { skills: await sha256Hex(chosenSkills.join(" ")) }),
     });
 
-    return { filed, notes, owns, project, stamp };
+    return { chosenSkills, filed, notes, owns, project, stamp };
 };
 
 /** The guidance as it is now, read whole: `null` when the skills are more text than one transaction may read. */
@@ -90,9 +95,9 @@ const composeNow = async (
     sources: Awaited<ReturnType<typeof guidanceSources>>,
     args: { previousDigest?: string; thread: Doc<"threads">; userId: string },
 ): Promise<HostContextResult | null> => {
-    const { filed, notes, owns, project } = sources;
+    const { chosenSkills, filed, notes, owns, project } = sources;
     const { previousDigest, thread, userId } = args;
-    const skills = filed ? [] : await skillsToTell(ctx, userId);
+    const skills = filed ? [] : await skillsToTell(ctx, userId, chosenSkills);
 
     if (skills === null) {
         return null;

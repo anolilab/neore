@@ -46,6 +46,8 @@ const REDACTED_FIELDS = new Set([
     // `userSettings.projectRunnerDefaults`: up to 200 machine-written runner ids, rewritten when a host thread opens, so copying
     // it into both sides of each snapshot would make every settings change's row tens of KB. The export reads it from the live row.
     "projectRunnerDefaults",
+    // `userSettings.projectSkillChoices`: skill ids per project, up to ~256 KB, kept out for the same reason.
+    "projectSkillChoices",
     // `userSettings.projectToolChoices`: the person's server keys per project, which carry the servers' addresses, up to ~512 KB. Copied into
     // both sides of every settings snapshot it would bloat each row and keep addresses in history. The export reads it from the live row.
     "projectToolChoices",

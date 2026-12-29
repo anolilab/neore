@@ -72,6 +72,15 @@
   and keeps the rows. They are erased with the account (`gdpr.ts`) and exported (`collectLearnedSkillsForExport`).
 - **A bot's skill set** (`bots/skill-selection.ts`) is applied by `resolveSkillsForRun`; the rules are in
   `chat/AGENTS.md`.
+- **A person's choice of skills for a project** (`projects/skill-choice.ts`, `userSettings.projectSkillChoices`; absent = all, a list of
+  ids = only those, empty = none) is built as their choice of servers is (`chat/AGENTS.md`): each member's own, set by them alone, erased
+  with the project, only narrowing. It is a CONVENIENCE: no access check may rely on it, so a chat or project that cannot be found leaves
+  every skill, where the servers' choice leaves none. `resolveSkillsForRun` applies it with the bot's set (`withinProjectChoice`: an
+  `include` skill must be chosen too) by the project of `botThreadId`'s lead chat and, for a task's sub-agent, the task's (`taskId`), so
+  every caller that resolves skills has it; a left-out `/<slug>` is refused with a reason, as a bot's is, and never runs as plain text.
+  `acp/lib/host-context-send.ts` applies it to what a coding agent is told, and it is part of the stamp. Outside it, as outside a bot's
+  set: a task's assigned skill and group participants, which the owner named by id. A paused reply resumes with the skills it had.
+  A project's copy takes the copier's list along (`copyProjectSkillChoice`).
 - **The skills list** (`getSkills` → `calculateSkills`, helpers in `listing.ts`): each source is read page by page up to
   `MAX_LISTED_SKILLS` (1000), not cut at one page. A skill is on only with a `userSkills` row switched on, own skill or not,
   because the chat run reads the same rows. `getSkills` caches per viewer for 30 s; `fresh: true` skips the cache, for a read

@@ -27,4 +27,6 @@ Reference for `apps/mobile/AGENTS.md`. Both features are phone-only; the backend
   server on open and again after each reconnect (`refreshTick`; a failed re-read leaves what is shown). Any failed first read is an error with a retry, never "every server". Not connected apps are not offered.
 - Every change is one `setProjectToolChoice` call (`onlineOnly`, write control `manage`). A change waits for the one before it, so
   it is built on the list being saved; keys the catalog no longer offers stay in the list.
+- The project's skills (`/projects/skills/<projectId>`) are the same view and hook with another `ChoiceSource` (`skill-choice.ts`): ids
+  from `getSkills` (an action, so it has a deadline of its own), `setProjectSkillChoice`, and only the words that name skills.
 - Keys hold server addresses: never log them, never put them in the offline cache, crash reports or analytics.

@@ -1,19 +1,21 @@
 import { Pressable, ScrollView, Switch, Text, View } from "react-native";
 
 import { COLORS } from "../../lib/colors";
+import type { ChoiceSource } from "./api";
+import { TOOL_CHOICE } from "./api";
 import { isOptionOn } from "./catalog";
-import { toolChoiceText } from "./text";
 import { useToolChoice } from "./use-tool-choice";
 
 /**
  * Which MCP servers and connected apps the chats of this project use: the signed-in person's own choice, saved as it changes, in a
  * shared project too (no one else sees it). "Every server" is no choice, and a server added later joins it; "Only the ones I switch on"
  * names servers by address or slug, and one added later stays out until it is switched on. It only narrows. A server sharing its
- * address with another is shown with the reason and cannot be switched on: a key cannot name one of two.
+ * address with another is shown with the reason and cannot be switched on: a key cannot name one of two. With `source` the same screen
+ * chooses the project's skills (`skill-choice.ts`).
  */
-export const ToolChoiceView = ({ projectId }: { projectId: string }) => {
-    const text = toolChoiceText();
-    const choice = useToolChoice(projectId);
+export const ToolChoiceView = ({ projectId, source = TOOL_CHOICE }: { projectId: string; source?: ChoiceSource }) => {
+    const text = source.text();
+    const choice = useToolChoice(projectId, source);
 
     if (choice.status === "loading") {
         return <Text accessibilityRole="progressbar" style={{ padding: 16 }}>{text.loading}</Text>;
@@ -66,6 +68,7 @@ export const ToolChoiceView = ({ projectId }: { projectId: string }) => {
                             />
                         </View>
                         {option.isShared ? <Text style={{ color: COLORS.quiet, fontSize: 12 }}>{text.shared}</Text> : null}
+                        {option.isOff ? <Text style={{ color: COLORS.quiet, fontSize: 12 }}>{text.off}</Text> : null}
                     </View>
                 ))
                 : null}

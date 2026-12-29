@@ -59,6 +59,7 @@ const hostContext = await import("./host-context");
 const switchModule = await import("./switch");
 const skillFunctions = await import("../skills/functions");
 const projectFunctions = await import("../projects/functions");
+const { setProjectSkillChoice } = await import("../projects/skill-choice");
 const noteFunctions = await import("../project-notes/functions");
 
 registerModule(registry, "acp_calls", calls);
@@ -293,6 +294,32 @@ describe("the first send and the ones after", () => {
         expect(context?.startsWith(HOST_CONTEXT_REPLACEMENT)).toBe(true);
         expect(context).toContain("Check the tests first.");
         expect(context).not.toContain("Read the diff and list the risks.");
+    });
+
+    it("sends a replacement when the person chooses the skills of the chat's project, without the ones left out", async () => {
+        const device = await pairedDevice(ownerId);
+        const threadId = await hostThread(device);
+        const projectId = await newProject();
+        const keep = await ownSkill({ name: "Keep", slug: "keep" });
+
+        await ownSkill({ name: "Other", slug: "other" });
+        await fileUnder(threadId, { projectId });
+        await sendText(threadId);
+        expect(await lastContext()).toContain("/other");
+        await deliverTurn(device, threadId);
+
+        await as(ownerId).mutation(setProjectSkillChoice as never, { projectId, skillIds: [keep] } as never);
+        await sendText(threadId);
+
+        const chosen = await lastContext();
+
+        expect(chosen?.startsWith(HOST_CONTEXT_REPLACEMENT)).toBe(true);
+        expect(chosen).toContain("/keep");
+        expect(chosen).not.toContain("/other");
+        await deliverTurn(device, threadId);
+
+        await sendText(threadId);
+        expect(Object.hasOwn(inputOf(await lastCall()), "context")).toBe(false);
     });
 
     it("sends a replacement without a skill that was switched off, and again without one that was deleted", async () => {
