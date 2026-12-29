@@ -131,8 +131,11 @@ const REVOKED_AFTER_ATTEMPTS = 5;
 type StartReport = SteerOutcomeEvent | { code: "agent_signed_out" | "project_untrusted"; kind: "start_failed" } | { kind: "worktree_failed"; reason: string };
 
 export interface PosterOptions {
-    /** Stops a turn the backend ended while this computer's agent was still on it (`AcpManager.cancelTurn`). */
-    cancelTurn?: (sessionId: string, turnId: string) => void;
+    /**
+     * Stops a turn the backend ended while this computer's agent was still on it (`AcpManager.cancelTurn`). `isStop`: a Stop ended it, rather
+     * than the reaper, which also ends what runs beside the turn.
+     */
+    cancelTurn?: (sessionId: string, turnId: string, isStop: boolean) => void;
     /** This computer's paired device id; undefined while it is not paired. */
     deviceId: () => string | undefined;
     /** `&lt;backend origin>/hosts/ingest`. */
@@ -304,7 +307,7 @@ export class HostPoster implements SessionObserver {
 
     public constructor(private readonly options: PosterOptions) {
         this.channelHost = {
-            endedByBackend: (channel) => this.options.cancelTurn?.(channel.sessionId, channel.turnId),
+            endedByBackend: (channel, isStop) => this.options.cancelTurn?.(channel.sessionId, channel.turnId, isStop),
             finished: (channel) => {
                 this.channels.delete(channel.turnId);
                 this.texts.delete(channel.turnId);
@@ -537,6 +540,19 @@ export class HostPoster implements SessionObserver {
     /** A start of this session was accepted: one that an earlier run left is alive again, unless the start fails. */
     public startBegins(sessionId: string): void {
         this.owed.startBegins(sessionId);
+    }
+
+    /**
+     * A start was called off before its agent: its session is closed, once what was posted for it has gone out. The backend takes a close of a
+     * session that never opened for a start that failed, and leaves its worktree as one that can be cleaned up.
+     */
+    public startCalledOff(sessionId: string): void {
+        const deviceId = this.options.deviceId();
+
+        if (deviceId !== undefined && !this.stopped) {
+            this.owed.known(sessionId, deviceId);
+            this.closeLeft(sessionId);
+        }
     }
 
     /** The start failed: a session an earlier run left is closed after all. */
@@ -1487,6 +1503,7 @@ export class HostPoster implements SessionObserver {
                 kind: "ok",
                 next: fields.next,
                 ...typeof fields.existing === "boolean" && { existing: fields.existing },
+                ...fields.stopped === true && { stopped: true },
                 ...typeof fields.threadId === "string" && { threadId: fields.threadId },
             };
         }

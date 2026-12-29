@@ -23,6 +23,7 @@ import { internal } from "../_generated/internal";
 import { internalMutation, internalQuery } from "../_generated/server";
 import { addMessagesHandler } from "../agent/messages";
 import { insertThread, patchThread } from "../agent/table-writes";
+import { isWorkerThread } from "../sub-agents/worker-thread";
 import {
     appendHostChunk,
     bumpedExpiry,
@@ -88,8 +89,16 @@ export const verifyHostPost = internalQuery
     });
 
 const vApplyResult = v.union(
-    // `existing`: an import found the agent session already here (imported before, or run here).
-    v.object({ ended: v.boolean(), existing: v.optional(v.boolean()), next: v.number(), outcome: v.literal("applied"), threadId: v.optional(v.string()) }),
+    // `existing`: an import found the agent session already here (imported before, or run here). `stopped`: a turn's post found it ended by a Stop
+    // (not the reaper's, and not in a worker's thread), so the computer also ends what it runs beside the turn (the repository's setup script).
+    v.object({
+        ended: v.boolean(),
+        existing: v.optional(v.boolean()),
+        next: v.number(),
+        outcome: v.literal("applied"),
+        stopped: v.optional(v.boolean()),
+        threadId: v.optional(v.string()),
+    }),
     v.object({ next: v.number(), outcome: v.literal("gap") }),
     v.object({ outcome: v.literal("refused") }),
     v.object({ outcome: v.literal("limited") }),
@@ -709,7 +718,10 @@ const applyTurnPost = async (
         const revived = restarted || firstSeq > next ? undefined : await reviveTimedOutStream(ctx, { now, stream, thread });
 
         if (revived === undefined) {
-            return { ended: true, next, outcome: "applied" };
+            // Not in a worker's thread: a Stop there keeps what is queued on the computer, so nothing beside the turn is to end.
+            const stopped = stream.hostEndReason === "stopped" && !(await isWorkerThread(ctx, threadId));
+
+            return { ended: true, next, outcome: "applied", ...(stopped && { stopped }) };
         }
 
         stream = revived;

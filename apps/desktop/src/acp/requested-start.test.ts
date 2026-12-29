@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { HANDOFF_OPEN_WAIT_MS } from "./early-sends";
 import type { StartCommand } from "./requested-start";
-import { runRequestedStart } from "./requested-start";
+import { runRequestedStart, StartCalledOff } from "./requested-start";
 import type { SetupStart } from "./setup/worktree-setup";
 import { SETUP_NOTES, SETUP_OPEN_WAIT_MS } from "./setup/worktree-setup";
 import { AgentSignedOutError } from "./signed-out";
@@ -27,7 +27,7 @@ const dependenciesFor = (folderOf: (command: StartCommand, onNewCheckout: () => 
     const finished = vi.fn(async () => {});
     const worktreeFailed = vi.fn();
     const agentSignedOut = vi.fn();
-    const poster = { startBegins: vi.fn(), startFailed: vi.fn() };
+    const poster = { startBegins: vi.fn(), startCalledOff: vi.fn(), startFailed: vi.fn() };
     const projectUntrusted = vi.fn();
     const tellThread = vi.fn();
 
@@ -35,6 +35,7 @@ const dependenciesFor = (folderOf: (command: StartCommand, onNewCheckout: () => 
         agentSignedOut,
         deps: {
             agentSignedOut,
+            assertStillWanted: vi.fn((_command: StartCommand) => {}),
             early: () => early,
             finished,
             folderOf,
@@ -49,6 +50,7 @@ const dependenciesFor = (folderOf: (command: StartCommand, onNewCheckout: () => 
         },
         early,
         finished,
+        poster,
         projectUntrusted,
         startSession,
         tellThread,
@@ -77,14 +79,22 @@ describe("a start the backend asked for", () => {
         expect(startSession.mock.calls.flat()).not.toContain("/code/repo");
     });
 
-    it("has the messages wait longer for a start that first fetches the work of another computer, and for no other", async () => {
+    it("has the messages wait longer for every start in a worktree, from before it takes the lock, and for no other", async () => {
         const { deps, early } = dependenciesFor(async () => "/code/repo.neore-worktrees/0a1b2c3d");
+        const worktreeLock = vi.fn(async (_key: string, work: () => Promise<unknown>) => await work());
+
+        await runRequestedStart(COMMAND, deps);
+        expect(early.expect).not.toHaveBeenCalled();
+
+        await runRequestedStart(WORKTREE_COMMAND, { ...deps, worktreeLock } as never);
+        expect(early.expect).toHaveBeenCalledExactlyOnceWith("s1", SETUP_OPEN_WAIT_MS);
+        expect(early.expect.mock.invocationCallOrder[0]).toBeLessThan(worktreeLock.mock.invocationCallOrder[0] as number);
+
+        // A start that first fetches the work of another computer has a wait of its own.
         const handoff = { id: "11223344", repoKey: "0a".repeat(16), seal: "0b".repeat(16) };
 
-        await runRequestedStart(WORKTREE_COMMAND, deps);
-        expect(early.expect).not.toHaveBeenCalled();
         await runRequestedStart({ ...WORKTREE_COMMAND, worktree: { handoff, id: "0a1b2c3d" } }, deps);
-        expect(early.expect).toHaveBeenCalledWith("s1", HANDOFF_OPEN_WAIT_MS);
+        expect(early.expect).toHaveBeenLastCalledWith("s1", HANDOFF_OPEN_WAIT_MS);
     });
 
     it("starts no agent anywhere when the worktree could not be made, tells the backend with the phrase, and fails the held messages with it", async () => {
@@ -208,7 +218,7 @@ const pendingNote = () => {
 };
 
 const setupOf = (begin: (command: StartCommand, worktree: string) => Promise<SetupStart | undefined>) => {
-    return { assertStillWanted: vi.fn((_command: StartCommand) => {}), begin: vi.fn(begin), starting: vi.fn((_command: StartCommand) => {}) };
+    return { begin: vi.fn(begin), starting: vi.fn((_command: StartCommand) => {}) };
 };
 
 const givenSetup = (start: SetupStart) => setupOf(async () => start);
@@ -241,7 +251,8 @@ describe("the repository's setup script in a start's worktree", () => {
         const ended = pendingNote();
         const running = runRequestedStart(WORKTREE_COMMAND, { ...deps, setup: givenSetup({ ended: ended.promise, hold: true }) });
 
-        await vi.waitFor(() => expect(early.expect).toHaveBeenCalledExactlyOnceWith("s1", SETUP_OPEN_WAIT_MS));
+        await vi.waitFor(() => expect(early.expect).toHaveBeenCalledTimes(2));
+        expect(early.expect).toHaveBeenLastCalledWith("s1", SETUP_OPEN_WAIT_MS);
         expect(startSession).not.toHaveBeenCalled();
 
         ended.resolve("it failed");
@@ -251,19 +262,49 @@ describe("the repository's setup script in a start's worktree", () => {
         expect(tellThread.mock.invocationCallOrder[0]).toBeLessThan(early.opened.mock.invocationCallOrder[0] as number);
     });
 
-    it("starts no agent for a held start that was overtaken while its script ran", async () => {
-        const { deps, early, startSession, worktreeFailed } = dependenciesFor(newCheckout);
+    it("starts no agent for a held start that was called off, closes it as never opened, and owes the thread the note", async () => {
+        const { deps, early, poster, startSession, tellThread, worktreeFailed } = dependenciesFor(newCheckout);
         const setup = givenSetup({ ended: Promise.resolve(SETUP_NOTES.stopped), hold: true });
 
-        setup.assertStillWanted.mockImplementation(() => {
-            throw new WorktreeStartFailed("the worktree step was cancelled");
+        deps.assertStillWanted.mockImplementation(() => {
+            throw new StartCalledOff();
         });
         await runRequestedStart(WORKTREE_COMMAND, { ...deps, setup });
 
-        expect(setup.assertStillWanted).toHaveBeenCalledExactlyOnceWith(WORKTREE_COMMAND);
+        expect(deps.assertStillWanted).toHaveBeenCalledExactlyOnceWith(WORKTREE_COMMAND);
         expect(startSession).not.toHaveBeenCalled();
-        expect(worktreeFailed).toHaveBeenCalledExactlyOnceWith("s1", "the worktree step was cancelled");
-        expect(early.failed).toHaveBeenCalledWith("s1", "the worktree step was cancelled");
+        expect(tellThread).toHaveBeenCalledExactlyOnceWith("t1", SETUP_NOTES.stopped, { isForAgent: true });
+        // Its worktree is a real one: not reported as failed, so it can still be cleaned up.
+        expect(worktreeFailed).not.toHaveBeenCalled();
+        expect(poster.startCalledOff).toHaveBeenCalledExactlyOnceWith("s1");
+        expect(early.failed).toHaveBeenCalledWith("s1", "the start was stopped before the agent began");
+    });
+
+    it.each([
+        ["a held", true],
+        ["a not held", false],
+    ])("keeps the note of %s run for the thread when no agent starts", async (_name, hold) => {
+        const { deps, poster, startSession, tellThread } = dependenciesFor(newCheckout);
+        const ended = pendingNote();
+
+        startSession.mockRejectedValueOnce(new AgentSignedOutError("sign in first"));
+
+        const running = runRequestedStart(WORKTREE_COMMAND, { ...deps, setup: givenSetup({ ended: ended.promise, hold }) });
+
+        if (hold) {
+            ended.resolve("it failed");
+        }
+
+        await running;
+        ended.resolve("it failed");
+
+        await vi.waitFor(() => expect(tellThread).toHaveBeenCalledExactlyOnceWith("t1", "it failed", { isForAgent: true }));
+        expect(poster.startCalledOff).not.toHaveBeenCalled();
+
+        // A held run is heard of before the agent is asked for.
+        if (hold) {
+            expect(tellThread.mock.invocationCallOrder[0]).toBeLessThan(startSession.mock.invocationCallOrder[0] as number);
+        }
     });
 
     it("starts the agent beside a script it does not wait for, and tells the session how it went", async () => {
@@ -273,7 +314,8 @@ describe("the repository's setup script in a start's worktree", () => {
         await runRequestedStart(WORKTREE_COMMAND, { ...deps, setup: givenSetup({ ended: ended.promise, hold: false }) });
 
         expect(startSession).toHaveBeenCalledTimes(1);
-        expect(early.expect).not.toHaveBeenCalled();
+        // The start's own wait, and no second one for a script nobody waits for.
+        expect(early.expect).toHaveBeenCalledTimes(1);
         expect(early.opened).toHaveBeenCalledWith("local-1");
         expect(tellThread).not.toHaveBeenCalled();
 
@@ -292,6 +334,6 @@ describe("the repository's setup script in a start's worktree", () => {
 
         await runRequestedStart(WORKTREE_COMMAND, { ...skipped.deps, setup: givenSetup({ note: SETUP_NOTES.notApproved }) });
         expect(skipped.tellThread).toHaveBeenCalledExactlyOnceWith("t1", SETUP_NOTES.notApproved, { isForAgent: false });
-        expect(skipped.early.expect).not.toHaveBeenCalled();
+        expect(skipped.early.expect).toHaveBeenCalledTimes(1);
     });
 });

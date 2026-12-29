@@ -15,6 +15,18 @@ describe("a turn's text", () => {
         expect(turn.toState().truncated).toBe(true);
     });
 
+    it("takes no line of the app's own once the cap closed it, also where what is shown ends below the limit", () => {
+        const turn = new Turn("hi", mask, undefined, undefined, false, SECRET.length);
+
+        turn.append("text", "a".repeat(256_001));
+
+        const { text } = turn.toState();
+
+        expect(text.length).toBeLessThan(256_000 - 5);
+        expect(turn.appendWhole("note")).toBe(false);
+        expect(turn.toState().text).toBe(text);
+    });
+
     it("masks a value that straddles the cut instead of keeping its first half", () => {
         const turn = new Turn("hi", mask);
 

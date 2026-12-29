@@ -10,6 +10,10 @@ session. The close of a session the backend never had is answered "over" as well
 
 The record holds ids and one word: never a prompt, a path, a title or a word of the agent.
 
+A start called off before its agent (a Stop or an unpair while its worktree was being made, or while it waited for its setup script or for the worktree, `HostPoster.startCalledOff`) never sent a
+`session_open`: its record is written then, and closed at once as `app_stopped`. The backend takes it for a start that failed, without
+marking the worktree failed, so the worktree can still be cleaned up.
+
 ## Which word the close carries
 
 | How it ended         | Set by                                                      | Close             | The chat     |

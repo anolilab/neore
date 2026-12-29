@@ -38,7 +38,7 @@ export const readSetupScript = async (folder: string, fs: Pick<HookFs, "readInsi
     let text: string;
 
     try {
-        // The byte order mark is kept, so the text that is judged, shown and run is the whole file.
+        // The byte order mark is kept, so the text that is judged and shown is the whole file, which is what runs.
         text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(read.bytes);
     } catch {
         return { state: "invalid" };

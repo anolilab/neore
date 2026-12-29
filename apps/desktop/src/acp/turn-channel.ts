@@ -70,9 +70,10 @@ interface Inflight {
 export interface ChannelHost {
     /**
      * The backend closed a turn this host has not ended (Stop, the reaper, a revoke), so the agent may still be
-     * running it. A cancel that never arrived (the page was throttled or closed, the call expired) is made good here.
+     * running it. A cancel that never arrived (the page was throttled or closed, the call expired) is made good here. `isStop`: a Stop, as
+     * the backend says it.
      */
-    readonly endedByBackend: (channel: TurnChannel) => void;
+    readonly endedByBackend: (channel: TurnChannel, isStop: boolean) => void;
     readonly finished: (channel: TurnChannel) => void;
     readonly log: (message: string) => void;
     readonly now: () => number;
@@ -422,7 +423,7 @@ export class TurnChannel {
                 }
 
                 if (result.ended && !this.sealed) {
-                    this.host.endedByBackend(this);
+                    this.host.endedByBackend(this, result.stopped === true);
                 }
 
                 if (result.ended || inflight.events.some((event) => event.kind === "turn_end")) {

@@ -665,7 +665,8 @@ export const reportedStopOf = (reason: StopReason | "failed"): ReportedStop | un
 /** What one post came to: the backend's next `seq`, a request to resend from there, a refusal, or a reason to try again. */
 export type PostResult =
     | { kind: "gap"; next: number }
-    | { ended: boolean; existing?: boolean; kind: "ok"; next: number; threadId?: string }
+    /** `stopped`: a turn's post found it ended by a Stop on the Neore side, not by the reaper. */
+    | { ended: boolean; existing?: boolean; kind: "ok"; next: number; stopped?: boolean; threadId?: string }
     | { kind: "refused" }
     | { kind: "retry" };
 

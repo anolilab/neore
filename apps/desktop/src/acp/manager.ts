@@ -61,6 +61,9 @@ import type { AcpApprovals, AcpUpdate, ProbeResult, RefusedPrompt, SessionSnapsh
 /** The window is told about changes at most this often; streamed text would otherwise re-render per chunk. */
 const CHANGE_INTERVAL_MS = 50;
 const MAX_SESSIONS = 8;
+/** How many threads, and lines of each, are kept until a session of the thread has said them. */
+const MAX_OWED_THREADS = 100;
+const MAX_OWED_NOTES = 4;
 
 /** How long a failed handshake waits for the agent process to settle before its stderr is read. */
 const SPAWN_SETTLE_MS = 200;
@@ -300,6 +303,12 @@ const dropPlan = async (plan: SpawnPlan, link: SessionLink | undefined): Promise
     }
 };
 
+/** A line of the app's still owed to a thread: to its chat, to its agent, or to both, each settled by itself. */
+interface OwedNote {
+    note: string;
+    waiting: Set<"agent" | "chat">;
+}
+
 /** Whether a session still holds its folder: not ended, or ended with the agent's process not yet gone. */
 const holdsFolder = (session: AgentSession): boolean => session.summary().status !== "ended" || session.holdsProcess();
 
@@ -364,8 +373,8 @@ export class AcpManager {
 
     private readonly sessions = new Map<string, AgentSession>();
 
-    /** Lines for a thread that had no session when they came ({@link AcpManager.tellThread}), by thread id. */
-    private readonly owedNotes = new Map<string, { isForAgent: boolean; note: string }[]>();
+    /** Lines of a thread that no session has said yet ({@link AcpManager.tellThread}), by thread id; the longest untouched thread first. */
+    private readonly owedNotes = new Map<string, OwedNote[]>();
 
     /** The root (folder and worktree) each host session works in, for the checkpoints of its turns and for judging whether a restore of a root may start. */
     private readonly roots = new WeakMap<AgentSession, CheckpointRoot>();
@@ -650,9 +659,7 @@ export class AcpManager {
 
                 this.sessions.set(created.id, created);
 
-                if (remote !== undefined) {
-                    this.sayOwedNotes(created, remote.threadId);
-                }
+                this.sayOwedTo(created);
 
                 if (root !== undefined) {
                     this.roots.set(created, root);
@@ -913,25 +920,26 @@ export class AcpManager {
     }
 
     /**
-     * Says one of the app's own lines in the thread's session ({@link AgentSession.tell}), whichever that is by now. With none (a switch or a
-     * `/clear` is between two), the next one of the thread says it.
+     * Says one of the app's own lines about a thread ({@link AgentSession.tell}). It is owed until the chat shows it and, with `isForAgent`,
+     * an agent has read it: by the session there is now, else the next (after a start that opened no agent, or between the two of a switch or
+     * a `/clear`). Owed while the app runs: nothing is written down.
      */
-    public tellThread(threadId: string, note: string, options: { isForAgent: boolean }): void {
-        let live: AgentSession | undefined;
+    public tellThread(threadId: string, note: string, { isForAgent }: { isForAgent: boolean }): void {
+        const owed: OwedNote = { note, waiting: new Set(isForAgent ? ["agent", "chat"] : ["chat"]) };
+        const notes = [...(this.owedNotes.get(threadId) ?? []), owed].slice(-MAX_OWED_NOTES);
+
+        this.owedNotes.delete(threadId);
+        this.owedNotes.set(threadId, notes);
+
+        if (this.owedNotes.size > MAX_OWED_THREADS) {
+            this.owedNotes.delete(this.owedNotes.keys().next().value as string);
+        }
 
         for (const session of this.sessions.values()) {
             if (session.threadId === threadId && session.summary().status !== "ended") {
-                live = session;
+                this.sayOwed(session, threadId, owed);
             }
         }
-
-        if (live === undefined) {
-            this.owedNotes.set(threadId, [...(this.owedNotes.get(threadId) ?? []), { ...options, note }]);
-
-            return;
-        }
-
-        live.tell(note, options);
     }
 
     /** Stops the turn the backend named, if that session still runs it. A turn that already ended is not an error. */
@@ -1002,7 +1010,10 @@ export class AcpManager {
     }
 
     public async close(sessionId: string): Promise<void> {
-        await this.require(sessionId).close();
+        const session = this.require(sessionId);
+
+        this.forgetOwedNotes(session);
+        await session.close();
     }
 
     /** Closes a session whose chat is gone, unless a prompt typed here is running or on its way: it is asked about again. */
@@ -1011,6 +1022,7 @@ export class AcpManager {
 
         if (session !== undefined && session.summary().status !== "ended" && !session.takingTurn() && !this.sendReservations.has(sessionId)) {
             this.options.log?.("[acp-host] a session's chat was deleted or taken over, so its agent is ended");
+            // What the thread is owed stays: taken over, it goes on in another session, which may be one of this computer's.
             await session.close();
         }
     }
@@ -1154,6 +1166,7 @@ export class AcpManager {
 
     /** Ends every session, whatever is approved: the server is being removed here, or the account removed this computer or server. */
     public async closeAll(): Promise<void> {
+        this.owedNotes.clear();
         await this.closeUnapproved({ agents: [], consents: [] });
     }
 
@@ -1434,14 +1447,49 @@ export class AcpManager {
         this.killAll();
     }
 
-    private sayOwedNotes(session: AgentSession, threadId: string): void {
-        const owed = this.owedNotes.get(threadId) ?? [];
+    /** What the thread of a session just registered is still owed. */
+    private sayOwedTo(session: AgentSession): void {
+        const { threadId } = session;
 
-        for (const { isForAgent, note } of owed) {
-            session.tell(note, { isForAgent });
+        if (threadId === undefined) {
+            return;
         }
 
-        this.owedNotes.delete(threadId);
+        const owedNotes = this.owedNotes.get(threadId) ?? [];
+
+        for (const owed of owedNotes) {
+            this.sayOwed(session, threadId, owed);
+        }
+    }
+
+    private sayOwed(session: AgentSession, threadId: string, owed: OwedNote): void {
+        const settle = (half: "agent" | "chat"): void => {
+            owed.waiting.delete(half);
+
+            if (owed.waiting.size > 0) {
+                return;
+            }
+
+            const left = (this.owedNotes.get(threadId) ?? []).filter((other) => other !== owed);
+
+            if (left.length === 0) {
+                this.owedNotes.delete(threadId);
+            } else {
+                this.owedNotes.set(threadId, left);
+            }
+        };
+
+        session.tell(owed.note, {
+            ...(owed.waiting.has("chat") && { onSaid: () => settle("chat") }),
+            ...(owed.waiting.has("agent") && { onTold: () => settle("agent") }),
+        });
+    }
+
+    /** The thread's sessions are closed for good: what it was still to hear goes with them. */
+    private forgetOwedNotes(session: AgentSession): void {
+        if (session.threadId !== undefined) {
+            this.owedNotes.delete(session.threadId);
+        }
     }
 
     /** Closes every session this computer still runs for the thread. */

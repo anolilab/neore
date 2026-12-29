@@ -81,11 +81,15 @@ When a chat's coding agent on your computer gets a new git worktree, the desktop
   a worktree. A setup that failed, was skipped or was cut off by quitting the app is not run again for that worktree.
 - **Waiting.** By default the agent starts after setup ends. Turn off **Hold the agent until setup ends** to start it at
   once, with setup running beside it. Stopping the chat stops the setup, also after a switch of agent or `/clear`.
-  A Stop or an unpair while the agent is still waiting for setup starts no agent.
-- **Run from its text.** `bash` is given the text you approved, not the file, so a file changed after your approval was
-  checked is never read. `$0` is `./.neore/setup` as in the cloud, but `BASH_SOURCE` is empty: find the repository with
-  `$0` or `NEORE_REPO_DIR`. A path built from `BASH_SOURCE`, such as `cd "$(dirname "${BASH_SOURCE[0]}")/.."`, ends up
-  outside the worktree, and the card warns about a script that reads it.
+  A Stop or an unpair while the worktree is being made, or while the agent is still waiting for setup, starts no
+  agent. A message you send after the Stop, while the worktree is still being made, starts it after all. While the
+  agent waits for a setup script, a Stop ends the start at once, so a message sent right after may fail: send it
+  again. What the chat and the agent are still to be told about a run is forgotten when the app quits.
+- **Run as a file.** It runs as `bash ./.neore/setup` from the worktree's root, as in the cloud, so `$0` and
+  `BASH_SOURCE` name the script. The file is read and checked against your approval just before `bash` starts, and
+  `bash` reads it as it goes: something that can already write the new worktree as you, such as the agent working there
+  while it is not held, could change it in between or while it runs. That is accepted, because whatever can do that can
+  already run code as you. Keep the agent held if you want nothing writing the worktree while setup runs.
 - **Same as the cloud.** It runs with `bash` from the worktree's root, has 5 minutes, and only the last 1 MiB of its
   output is kept. A failure or timeout does not stop the agent: it is told, with the exit code. Anything setup leaves
   running is stopped.
