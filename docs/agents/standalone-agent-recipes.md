@@ -18,6 +18,9 @@ output that is not a frame that schema accepts.
   like it holds secrets. A client that has no such method, answers with anything but the allow option, or does not
   answer within 300 seconds refuses the call: the tool does not run. A client that answers every request with "allow"
   has made that choice for the person.
+- **Show why a turn ended.** The answer to `session/prompt` names a `stopReason`, and the agent does not write it into its
+  text. Tell the person about `max_turn_requests` (the 50 model calls of one prompt are used; another prompt goes on) and
+  `max_tokens` (the answer was cut off), or the turn looks finished when it is not.
 - **Give the agent a model key**, by one of the two ways below. Names: `ANTHROPIC_API_KEY` (and `ANTHROPIC_BASE_URL`),
   `OPENAI_API_KEY` or `OPENAI_BASE_URL` for an OpenAI-compatible or local server, `NEORE_AGENT_MODEL` for a model id the
   provider does not list.

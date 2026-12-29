@@ -67,7 +67,7 @@ import { HostBar } from "@/chat/host-run/host-bar";
 import { startHostTurn } from "@/chat/host-run/host-start";
 import { HostTurnView } from "@/chat/host-run/host-turn-view";
 import { postAddToTurn } from "@/chat/host-run/post-add";
-import { hostRunText } from "@/chat/host-run/text";
+import { hostRunText, hostStopText } from "@/chat/host-run/text";
 import type { HostSessionState } from "@/chat/host-run/use-host-session";
 import { useHostSession } from "@/chat/host-run/use-host-session";
 import { forgetLastThread, rememberLastThread } from "@/chat/last-thread-store";
@@ -188,8 +188,10 @@ const ERROR_CODE = /^\w+$/u;
 
 /** A failed reply with no words of its own says why: a turn that never reached its computer, for one. A code is for the app, not to read. */
 const withFailure = (text: string, { error, hostStop, status }: { error?: string; hostStop?: HostStop; status: string }): string => {
-    if (text === "" && hostStop !== undefined) {
-        return hostRunText()[`stop_${hostStop}`];
+    const stopText = hostStop === undefined ? undefined : hostStopText(hostStop);
+
+    if (text === "" && stopText !== undefined) {
+        return stopText;
     }
 
     if (text !== "" || status !== "failed" || !error || ERROR_CODE.test(error)) {
@@ -221,6 +223,8 @@ const toRow = (
     const files = filesOf(message.parts, loadConfig().lunoraUrl, message.role);
     const voiceTranscript = voiceTranscriptOf(message.parts);
     const text = displayTextOf(message.parts, isFilePart);
+    // Beside the agent's own words, never in them; with none, the reason is the row's text (`withFailure`).
+    const stopNote = text !== "" && message.hostStop !== undefined ? hostStopText(message.hostStop) ?? message.error : undefined;
 
     return {
         createdAt: message._creationTime,
@@ -235,8 +239,7 @@ const toRow = (
         role: message.role,
         shareText: shareTextOf(message.parts),
         status: message.status,
-        // Beside the agent's own words, never in them; with none, the reason is the row's text.
-        ...message.hostStop !== undefined && text !== "" && { stopNote: hostRunText()[`stop_${message.hostStop}`] },
+        ...stopNote !== undefined && { stopNote },
         syncedAt,
         text: withFailure(text, message),
         threadId,
