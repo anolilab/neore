@@ -75,9 +75,9 @@ export interface DictationOptions {
 
 export interface Dictation {
     cancel: () => void;
-    /** Ends a recording and resolves once its microphone is off. Its text still comes. */
-    endRecording: () => Promise<void>;
     finish: () => void;
+    /** Ends a recording and resolves once its microphone is off. Its text still comes. */
+    interrupt: () => Promise<void>;
     /** Is this the live capture window's own contents, asking from its own page? Feeds the permission policy. */
     isWindow: (webContents: unknown, url: string | undefined) => boolean;
     /** Opens the local settings window (the tray's item): the only way in, the site has none. */
@@ -235,13 +235,17 @@ export const createDictation = (options: DictationOptions): Dictation => {
         return true;
     };
 
+    const interrupt = async (): Promise<void> => {
+        await controller?.interrupt();
+    };
+
     const showActivity = (activity: DictationActivity | undefined): void => {
         clearInterval(screenLockCheck);
 
         if (activity === "recording" && process.platform === "linux") {
             screenLockCheck = setInterval(() => {
                 if (powerMonitor.getSystemIdleState(1) === "locked") {
-                    controller?.interrupt();
+                    void interrupt();
                 }
             }, SCREEN_LOCK_CHECK_MS);
         }
@@ -251,8 +255,8 @@ export const createDictation = (options: DictationOptions): Dictation => {
 
     const settingsWindow = createSettingsWindow({
         api: createSettingsApi({
-            endRecording: () => controller?.interrupt(),
             hasHelper,
+            interruptDictation: interrupt,
             models,
             offered,
             onEnabledChange: syncShortcut,
@@ -404,9 +408,9 @@ export const createDictation = (options: DictationOptions): Dictation => {
         syncShortcut();
 
         // `lock-screen` exists on macOS and Windows; `user-did-resign-active` is macOS switching to another account.
-        powerMonitor.on("suspend", () => controller?.interrupt());
-        powerMonitor.on("lock-screen", () => controller?.interrupt());
-        powerMonitor.on("user-did-resign-active", () => controller?.interrupt());
+        powerMonitor.on("suspend", guarded(interrupt));
+        powerMonitor.on("lock-screen", guarded(interrupt));
+        powerMonitor.on("user-did-resign-active", guarded(interrupt));
 
         app.on("will-quit", () => {
             controller?.cancel();
@@ -417,8 +421,8 @@ export const createDictation = (options: DictationOptions): Dictation => {
 
     return {
         cancel: () => controller?.cancel(),
-        endRecording: async () => await controller?.endRecording(),
         finish: () => controller?.finish(),
+        interrupt,
         isWindow: windows.isWindow,
         openSettings: settingsWindow.open,
         policy,

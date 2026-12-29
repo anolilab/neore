@@ -2106,7 +2106,7 @@ const askToQuit = async (work: string[]): Promise<boolean> => {
     // The dictation window can close while the question is open, and would take a sheet on it along.
     const isPassing = focused === state.composer || (focused !== null && state.dictation?.isWindow(focused.webContents, focused.webContents.getURL()) === true);
     const parent = await quitQuestionParent({
-        endRecording: async () => await state.dictation?.endRecording(),
+        endRecording: async () => await state.dictation?.interrupt(),
         focused: focused === null || isPassing ? undefined : focused,
         isRecording: state.dictationActivity !== undefined,
         main: state.mainWindow?.isVisible() === true ? state.mainWindow : undefined,

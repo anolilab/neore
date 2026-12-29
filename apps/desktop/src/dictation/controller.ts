@@ -87,18 +87,16 @@ export interface DictationController {
     cancel: () => void;
     /** The page reported a capture failure. */
     captureFailed: (failure: CaptureFailure) => void;
-    /** Ends the recording and resolves once the microphone is off. Its text is inserted later. */
-    endRecording: () => Promise<void>;
     /** The person ends the recording: its text is inserted. */
     finish: () => void;
     /** Focus left the dictation window: a release can no longer be seen, so it ends a held recording. A locked one goes on. */
     focusLost: () => void;
 
     /**
-     * The computer sleeps, the screen locks or dictation was switched off: the microphone goes off now. What was said is kept and
-     * inserted; a dictation that has not opened its window yet does not open it.
+     * Ends the recording for a reason that is not the person's own press: sleep, a locked screen, dictation switched off, a question that would stop
+     * this process. Resolves once the microphone is off; what was said is still inserted. A dictation that has not opened its window yet opens none.
      */
-    interrupt: () => void;
+    interrupt: () => Promise<void>;
     /** The keys were up at some time since the last press, though nobody saw them come up. */
     keysWereUp: () => void;
     lastOutcome: () => DictationOutcome | undefined;
@@ -590,17 +588,14 @@ export const createDictationController = (dependencies: ControllerDependencies):
                 fail(captureText[failure]);
             }
         },
-        endRecording: async () => {
-            void finish();
-            await Promise.allSettled([stopping]);
-        },
         finish: () => {
             void finish(true);
         },
         focusLost: () => endHold(false),
-        interrupt: () => {
+        interrupt: async () => {
             interrupted = state === "preparing";
             void finish();
+            await Promise.allSettled([stopping]);
         },
         keysWereUp: keys.wereUp,
         lastOutcome: () => outcome,

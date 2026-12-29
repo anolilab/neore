@@ -32,7 +32,7 @@ let fetched: string[];
 let log: string[];
 let released: string[];
 let isNeeded: boolean;
-let ended: number;
+let interrupted: number;
 let helper: boolean;
 let unsupported: string | undefined;
 let refused: boolean;
@@ -49,7 +49,7 @@ beforeEach(async () => {
     log = [];
     released = [];
     isNeeded = false;
-    ended = 0;
+    interrupted = 0;
     helper = true;
     unsupported = undefined;
     refused = false;
@@ -67,10 +67,10 @@ beforeEach(async () => {
     });
 
     api = createSettingsApi({
-        endRecording: () => {
-            ended += 1;
-        },
         hasHelper: () => helper,
+        interruptDictation: async () => {
+            interrupted += 1;
+        },
         models: store,
         offered: OFFERED,
         onEnabledChange: (enabled) => {
@@ -138,7 +138,7 @@ describe("with the switch off", () => {
         await api.update({ enabled: false });
 
         // A recording that runs is finished, not thrown away.
-        expect(ended).toBe(1);
+        expect(interrupted).toBe(1);
         expect(released).toStrictEqual([]);
         expect(() => api.download("large")).toThrow("turn dictation on");
         expect(fetched).toHaveLength(1);
@@ -164,8 +164,8 @@ describe("with the switch off", () => {
         });
         const settings = createSettingsStore(settingsFile, new Set(["large", "small"]));
         const running = createSettingsApi({
-            endRecording: () => {},
             hasHelper: () => true,
+            interruptDictation: async () => {},
             models: slow,
             offered: OFFERED,
             onEnabledChange: () => {},

@@ -289,7 +289,7 @@ describe("a locked recording", () => {
         const h = harness();
 
         await speakLocked(h);
-        h.controller.interrupt();
+        void h.controller.interrupt();
         expect(h.window.stop).toHaveBeenCalledOnce();
         await settled();
         expect(h.controller.lastOutcome()).toBe("inserted");
@@ -308,7 +308,7 @@ describe("a locked recording", () => {
         );
         await speakLocked(h);
 
-        void h.controller.endRecording().then(off);
+        void h.controller.interrupt().then(off);
         await settled();
         expect(off).not.toHaveBeenCalled();
 
@@ -322,7 +322,7 @@ describe("a locked recording", () => {
         const h = harness();
 
         h.controller.press();
-        h.controller.interrupt();
+        await h.controller.interrupt();
         await settled();
         expect(h.deps.openWindow).not.toHaveBeenCalled();
         expect(h.controller.state()).toBe("idle");
@@ -386,7 +386,7 @@ describe("whether Neore may come to the front with the text", () => {
         ["the person clicked Finish", speakLocked, (h: Harness) => h.controller.finish(), true],
         ["the person let go of the keys", speak, (h: Harness) => h.controller.release(), true],
         ["the person went to another window", speak, (h: Harness) => h.controller.focusLost(), false],
-        ["the computer slept or its screen was locked", speakLocked, (h: Harness) => h.controller.interrupt(), false],
+        ["the computer slept or its screen was locked", speakLocked, async (h: Harness) => await h.controller.interrupt(), false],
         ["the microphone went away", speakLocked, (h: Harness) => h.controller.captureFailed("lost"), false],
         ["the longest hold was over", speak, async () => await vi.advanceTimersByTimeAsync(MAX_RECORDING_MS), false],
     ])("%s: %s", async (_name, record, end, mayFocus) => {

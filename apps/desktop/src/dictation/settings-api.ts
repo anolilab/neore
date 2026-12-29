@@ -51,10 +51,10 @@ export interface SettingsView {
 }
 
 export interface SettingsApiOptions {
-    /** The switch went off: the microphone goes off, and what was said until then still becomes text. */
-    endRecording: () => void;
     /** Whether the speech helper exists in this build. */
     hasHelper: () => boolean;
+    /** The switch went off: resolves once the microphone is off. What was said until then still becomes text. */
+    interruptDictation: () => Promise<void>;
     models: Pick<ModelStore, "cancelDownloads" | "download" | "isDownloading" | "remove" | "status">;
     offered: ReadonlyArray<OfferedModel>;
     /** The switch changed: the shortcut follows it. */
@@ -188,7 +188,7 @@ export const createSettingsApi = (options: SettingsApiOptions): SettingsApi => {
             const after = options.settings.update(update);
 
             if (before.enabled && !after.enabled) {
-                options.endRecording();
+                await options.interruptDictation();
                 await options.models.cancelDownloads();
             }
 
