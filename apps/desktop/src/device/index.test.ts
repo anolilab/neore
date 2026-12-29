@@ -138,6 +138,7 @@ vi.mock("electron", () => {
             handle: (channel: string, handler: (...args: unknown[]) => unknown) => fake.handlers.set(channel, handler),
         },
         Notification: Object.assign(NotificationStub, { isSupported: () => true }),
+        powerSaveBlocker: {},
         safeStorage: { isEncryptionAvailable: () => false },
     };
 });

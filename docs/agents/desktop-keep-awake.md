@@ -1,6 +1,6 @@
 # Keep-awake during host turns
 
-The reasoning behind the rule in `apps/desktop/AGENTS.md` ("Keep-awake during host turns", `acp/keep-awake.ts`).
+The reasoning behind the rule in `apps/desktop/AGENTS.md` ("Keep-awake during host turns", `src/keep-awake.ts`).
 
 One `powerSaveBlocker` of the kind `prevent-app-suspension` is held while any host session of this app is `busy`, on this computer
 and on every SSH server. The system stays awake and the display may sleep, so a long agent turn is not cut off by the computer

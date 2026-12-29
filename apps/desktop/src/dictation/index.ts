@@ -15,8 +15,8 @@ import { pathToFileURL } from "node:url";
 import type { BrowserWindow as BrowserWindowInstance, IpcMainEvent, Session } from "electron";
 import { app, BrowserWindow, clipboard, dialog, globalShortcut, ipcMain, net, powerMonitor, powerSaveBlocker, session, systemPreferences } from "electron";
 
-import { SleepLock } from "../acp/keep-awake.js";
 import { guarded } from "../guarded.js";
+import { createSleepLock } from "../keep-awake.js";
 import { reportLoadFailure } from "../load-failure.js";
 import type { ModelSpec } from "./catalog.js";
 import { offeredModels, resolveModel, unsupportedReason } from "./catalog.js";
@@ -139,16 +139,7 @@ export const createDictation = (options: DictationOptions): Dictation => {
     let capture: BrowserWindowInstance | undefined;
     let ended: (() => void) | undefined;
     /** While a locked recording runs the display stays on: nobody touches the computer, and a display that sleeps can lock the screen. */
-    const awake = new SleepLock(
-        {
-            isStarted: (id) => powerSaveBlocker.isStarted(id),
-            start: () => powerSaveBlocker.start("prevent-display-sleep"),
-            stop: (id) => {
-                powerSaveBlocker.stop(id);
-            },
-        },
-        options.log,
-    );
+    const awake = createSleepLock(powerSaveBlocker, "prevent-display-sleep", options.log);
     let screenLockCheck: ReturnType<typeof setInterval> | undefined;
     /** Who was signed in when the current dictation opened its window. */
     let accountAtStart: Promise<string | undefined> = Promise.resolve(undefined);

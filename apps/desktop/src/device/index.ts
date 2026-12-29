@@ -39,7 +39,6 @@ import { CHECKPOINT_POSTING } from "../acp/host-events";
 import { AcpImporter } from "../acp/import";
 import { HostPoster } from "../acp/ingest";
 import { AgentInstaller } from "../acp/install";
-import { SleepLock } from "../acp/keep-awake";
 import { AcpManager } from "../acp/manager";
 import { MoveRefused, runMove } from "../acp/move";
 import type { MoveRun } from "../acp/move/environment";
@@ -88,6 +87,7 @@ import { RequestLog } from "../inference/log";
 import { InferenceServers } from "../inference/registry";
 import { handleInferenceRequest } from "../inference/requests";
 import { systemVault } from "../inference/vault";
+import { createSleepLock } from "../keep-awake";
 import { reportLoadFailure } from "../load-failure";
 import type { LocalFolders } from "../open-folder";
 import { revealFolder } from "../open-targets";
@@ -820,16 +820,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
     };
 
     /** One sleep lock for every manager on this computer and its servers: a turn anywhere keeps the computer awake. */
-    const sleepLock = new SleepLock(
-        {
-            isStarted: (id) => powerSaveBlocker.isStarted(id),
-            start: () => powerSaveBlocker.start("prevent-app-suspension"),
-            stop: (id) => {
-                powerSaveBlocker.stop(id);
-            },
-        },
-        (message) => console.error(message),
-    );
+    const sleepLock = createSleepLock(powerSaveBlocker, "prevent-app-suspension", (message) => console.error(message));
 
     /** Switches a folder's checkpoints off after what is kept went over its size budget with nothing older left to drop: switching off needs no pairing epoch. Never throws. */
     const switchCheckpointsOff = (folderId: string): void => {
