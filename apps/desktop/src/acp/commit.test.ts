@@ -19,6 +19,7 @@ import {
     detailOf,
     findPosixGit,
     findWindowsGit,
+    GIT_MISSING,
     HOOK_CHANGED_COMMIT,
     isApprovedFolder,
     LOCAL_COMMITS,
@@ -634,14 +635,42 @@ describe(commitAndPush, () => {
         expect(pushes.calls).toHaveLength(0);
     });
 
-    it("reports a hook that prints more than git's output buffer as a failed commit, not a timeout", async () => {
-        const folder = await makeRepo();
-        const hook = path.join(folder, ".git", "hooks", "pre-commit");
+    describe("hooks that print megabytes", () => {
+        const LOUD = "head -c 3000000 /dev/zero | tr '\\0' x\n";
 
-        await writeFile(hook, "#!/bin/sh\nhead -c 2000000 /dev/zero | tr '\\0' x\n", { mode: 0o755 });
-        await writeFile(path.join(folder, "a.txt"), "changed\n");
+        /** The real git for the push too, into a repository on this computer: what differs from the app's own push is the address. */
+        const pushTo =
+            (bare: string): Git =>
+            async (args, options) =>
+                await runGitCommand(args.includes("push") ? ["push", bare, args.at(-1) ?? ""] : args, options);
 
-        await expect(commitAndPush(request(folder), withPush({ calls: [] }))).rejects.toThrow(COMMIT_FAILED);
+        const loudRepo = async (hooks: Record<string, string>) => {
+            const folder = await makeRepo();
+            const bare = path.join(folder, ".git", "pushed-to");
+
+            git(folder, "init", "-q", "--bare", bare);
+            await Promise.all(Object.entries(hooks).map(async ([name, script]) => await writeFile(path.join(folder, ".git", "hooks", name), `#!/bin/sh\n${script}`, { mode: 0o755 })));
+            await writeFile(path.join(folder, "a.txt"), "changed\n");
+
+            return { bare, folder };
+        };
+
+        it("do not stop a commit and its push", async () => {
+            const { bare, folder } = await loudRepo({ "pre-commit": LOUD, "pre-push": `${LOUD}${LOUD.replace("\n", " >&2\n")}` });
+            const { sha } = await commitAndPush(request(folder), pushTo(bare));
+
+            expect(git(bare, "rev-parse", "refs/heads/feature").trim()).toBe(sha);
+        });
+
+        it("still refuse by their exit code", async () => {
+            const refused = await loudRepo({ "pre-commit": `${LOUD}exit 1\n` });
+
+            await expect(commitAndPush(request(refused.folder), pushTo(refused.bare))).rejects.toThrow(COMMIT_FAILED);
+
+            const unpushed = await loudRepo({ "pre-push": `${LOUD}exit 1\n` });
+
+            await expect(commitAndPush(request(unpushed.folder), pushTo(unpushed.bare))).rejects.toThrow(PUSH_FAILED);
+        });
     });
 
     it("is cancelled before git runs when the person has cancelled, and does not start past the call's expiry", async () => {
@@ -1316,6 +1345,64 @@ describe(settingsArePlain, () => {
 });
 
 describe(runGitCommand, () => {
+    describe.skipIf(process.platform === "win32")("a step that keeps only the end of its output", () => {
+        const LIMIT_MS = 3_600_000;
+
+        /** Runs `script` in place of git. */
+        const runScript = async (script: string, use: (step: Promise<GitResult>, folder: string, stop: AbortController) => Promise<void>) => {
+            const folder = await mkdtemp(path.join(tmpdir(), "loud-git-"));
+            const stop = new AbortController();
+
+            try {
+                await writeFile(path.join(folder, "git"), `#!/bin/sh\n${script}`, { mode: 0o755 });
+                await use(runGitCommand([], { cwd: folder, env: { PATH: `${folder}:/usr/bin:/bin` }, keepsEnd: true, signal: stop.signal, timeoutMs: LIMIT_MS }), folder, stop);
+            } finally {
+                await rm(folder, { force: true, maxRetries: 10, recursive: true });
+            }
+        };
+
+        it("reads all of it and gives back a bounded end with the exit code", async () => {
+            await runScript("head -c 3000000 /dev/zero | tr '\\0' x\necho last\necho why >&2\nexit 3\n", async (step) => {
+                const { code, stderr, stdout } = await step;
+
+                expect({ code, stderr }).toEqual({ code: 3, stderr: "why\n" });
+                expect(stdout).toHaveLength(64 * 1024);
+                expect(stdout.endsWith("xlast\n")).toBe(true);
+            });
+        });
+
+        it.each([
+            ["a stop", CANCELLED],
+            ["the deadline", TIMED_OUT],
+        ])("ends at %s", async (by, phrase) => {
+            const timers = vi.spyOn(globalThis, "setTimeout");
+
+            await runScript("echo > started\nwhile :; do echo more; done\n", async (step, folder, stop) => {
+                const runOut = timers.mock.calls.find(([, ms]) => ms === LIMIT_MS)?.[0];
+
+                timers.mockRestore();
+
+                const ended = expect(step).rejects.toThrow(phrase);
+
+                await expect.poll(() => existsSync(path.join(folder, "started")), { timeout: 4000 }).toBe(true);
+
+                if (by === "a stop") {
+                    stop.abort();
+                } else {
+                    runOut?.();
+                }
+
+                await ended;
+            });
+        });
+
+        it("says that git is missing", async () => {
+            const cwd = path.join(tmpdir(), "no-such-folder");
+
+            await expect(runGitCommand(["--version"], { cwd, env: process.env, keepsEnd: true, timeoutMs: 20_000 })).rejects.toThrow(GIT_MISSING);
+        });
+    });
+
     it.skipIf(process.platform === "win32")("reports the signal that ended git, and does not take it for a timeout", async () => {
         const cwd = await mkdtemp(path.join(tmpdir(), "neore-signal-"));
 
