@@ -437,6 +437,19 @@ describe("the fetch before a new worktree", () => {
         expect(fetch).not.toHaveBeenCalled();
     });
 
+    it.each([
+        ["the folder's approval", { consents: [] }, WORKTREE_PHRASES.folder_not_approved],
+        ["the worktrees switch", { folderFeatures: {} }, "worktrees are off for that folder"],
+    ])("is followed by no worktree and no branch when %s went meanwhile", async (_name, gone, phrase) => {
+        const folder = await makeRepo();
+        const core = fakeCore(folder);
+        const taken = { ...core, acpView: () => JSON.stringify({ ...(JSON.parse(core.acpView()) as object), ...gone }) };
+
+        await expect(startFolderOf({ ...startOf({}), folderPath: folder }, taken, { baseFetch: { reason: "stopped" } })).rejects.toMatchObject({ phrase });
+        expect(git(folder, "for-each-ref", "--format=%(refname)", "refs/heads").trim()).toBe("refs/heads/main");
+        expect(existsSync(`${folder}.neore-worktrees`)).toBe(false);
+    });
+
     it("has its line handed on once the worktree is made", async () => {
         const folder = await makeRepo();
         const onStartNote = vi.fn();

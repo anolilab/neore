@@ -122,6 +122,15 @@ mod held {
                 unsafe { libc::unlinkat(self.0.as_raw_fd(), name.as_ptr(), 0) };
             }
         }
+
+        /// Takes away a folder with nothing in it, which a deleted ref below it leaves (`develop/x`, where the ref is now `develop`), as git does.
+        /// Anything else with that name stays, and is judged when it is opened.
+        pub fn remove_empty(&self, name: &str) {
+            if let Ok(name) = c_name(name) {
+                // SAFETY: as above.
+                unsafe { libc::unlinkat(self.0.as_raw_fd(), name.as_ptr(), libc::AT_REMOVEDIR) };
+            }
+        }
     }
 }
 
@@ -211,13 +220,18 @@ mod held {
         pub fn remove(&self, name: &str) {
             let _ = fs::remove_file(self.path.join(name));
         }
+
+        /// As on the other systems: a folder with nothing in it goes, and anything else stays.
+        pub fn remove_empty(&self, name: &str) {
+            let _ = fs::remove_dir(self.path.join(name));
+        }
     }
 }
 
 use held::Folder;
 
-/// The text of the file `name`, or `None` when there is none. A link, a pipe or a folder is refused.
-fn text_of(folder: &Folder, name: &str) -> io::Result<Option<String>> {
+/// The bytes of the file `name`, or `None` when there is none. A link, a pipe or a folder is refused.
+fn bytes_of(folder: &Folder, name: &str) -> io::Result<Option<Vec<u8>>> {
     let file = match folder.open(name, How::Read) {
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
         opened => opened?,
@@ -227,11 +241,11 @@ fn text_of(folder: &Folder, name: &str) -> io::Result<Option<String>> {
         return Err(refused());
     }
 
-    let mut text = String::new();
+    let mut bytes = Vec::new();
 
-    file.take(READ_MAX_BYTES).read_to_string(&mut text)?;
+    file.take(READ_MAX_BYTES).read_to_end(&mut bytes)?;
 
-    Ok(Some(text))
+    Ok(Some(bytes))
 }
 
 /// `pack-<hex>.<ext>`, the only names git gives a finished pack.
@@ -302,14 +316,21 @@ fn place_packs(git: &Path, objects: &Path) -> io::Result<()> {
     Ok(())
 }
 
-/// The commit the packed list has for `name`. A ref in the way, one that is a folder of the other, is refused as git refuses it.
-fn packed(git: &Path, name: &str) -> io::Result<Option<String>> {
-    let listing = text_of(&Folder::root(git)?, "packed-refs")?.unwrap_or_default();
+/// The commit the packed list has for `name`. A ref in the way, one that is a folder of the other, is refused as git refuses it. Read as bytes:
+/// another ref's name need not be text.
+fn packed(git: &Path, name: &str) -> io::Result<Option<Vec<u8>>> {
+    let listing = bytes_of(&Folder::root(git)?, "packed-refs")?.unwrap_or_default();
+    let name = name.as_bytes();
     let mut found = None;
 
-    for (oid, other) in listing.lines().filter_map(|line| line.split_once(' ')) {
+    for line in listing.split(|byte| *byte == b'\n') {
+        let Some(space) = line.iter().position(|byte| *byte == b' ') else {
+            continue;
+        };
+        let (oid, other) = (&line[..space], &line[space + 1..]);
+
         if other == name {
-            found = Some(oid.to_owned());
+            found = Some(oid.to_vec());
         } else if is_below(other, name) || is_below(name, other) {
             return Err(refused());
         }
@@ -318,9 +339,9 @@ fn packed(git: &Path, name: &str) -> io::Result<Option<String>> {
     Ok(found)
 }
 
-fn is_below(name: &str, folder: &str) -> bool {
+fn is_below(name: &[u8], folder: &[u8]) -> bool {
     name.strip_prefix(folder)
-        .is_some_and(|rest| rest.starts_with('/'))
+        .is_some_and(|rest| rest.starts_with(b"/"))
 }
 
 /// The folder of the ref or its log, below `git`, and the ref's last part.
@@ -344,6 +365,9 @@ fn folder_of<'a>(git: &Path, top: &[&str], branch: &'a str) -> io::Result<(Folde
 
 fn append_log(git: &Path, branch: &str, line: &str) -> io::Result<()> {
     let (folder, leaf) = folder_of(git, &["logs"], branch)?;
+
+    folder.remove_empty(leaf);
+
     let mut file = folder.open(leaf, How::Append)?;
 
     // Another name of the file could be one outside the repository.
@@ -365,11 +389,13 @@ fn move_ref(git: &Path, reference: &Reference) -> io::Result<bool> {
         opened => opened?,
     };
     let moved = (|| {
-        let now = text_of(&folder, leaf)?
-            .map(|text| text.trim_end().to_owned())
+        folder.remove_empty(leaf);
+
+        let now = bytes_of(&folder, leaf)?
+            .map(|bytes| bytes.trim_ascii_end().to_vec())
             .or(in_list);
 
-        if now != reference.before {
+        if now.as_deref() != reference.before.as_deref().map(str::as_bytes) {
             return Ok(false);
         }
 

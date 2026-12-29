@@ -199,6 +199,17 @@ const placeWork = async (handoff: StartHandoff | undefined, ownBranch: string | 
     }
 };
 
+/** What the core judged when the start came can have been taken back while something was fetched: then nothing is made, not even a branch. */
+const requireApproved = (view: AcpView, { agentKey, folderId }: WorktreeStartRequest): void => {
+    if (view.consents.every((consent) => !(consent.agentKey === agentKey && consent.folderId === folderId))) {
+        throw new WorktreeStartFailed(WORKTREE_PHRASES.folder_not_approved);
+    }
+
+    if (view.folderFeatures?.[folderId]?.worktrees !== true) {
+        throw new WorktreeStartFailed("worktrees are off for that folder");
+    }
+};
+
 /** Says that this start made a checkout, and what there is to say of the commit it starts from. */
 const tellMade = (note: string | undefined, { onNewCheckout, onStartNote }: WorktreeStartDependencies): void => {
     onNewCheckout?.();
@@ -243,6 +254,8 @@ export const resolveStartFolder = async (request: WorktreeStartRequest, core: Wo
     const received = await placeWork(worktree.handoff, ownBranch, dependencies.work);
     const baseBranch = received?.branch ?? worktree.baseBranch;
     let created: CreateResult;
+
+    requireApproved(view, request);
 
     try {
         created = await (dependencies.create ?? createWorktree)({

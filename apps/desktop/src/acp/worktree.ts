@@ -105,6 +105,7 @@ const CONTROL_OR_SPACE = /[\s\p{Cc}\\]/u;
 const REFUSED_CODES = new Set(["EACCES", "EPERM", "EROFS"]);
 const LFS_FILTER_LINE = /\bfilter=lfs\b/u;
 const NEWLINE_END = /\n$/u;
+const HEADS = "refs/heads/";
 
 /** Every way this module refuses, each with the one phrase that leaves the computer. */
 export const WORKTREE_PHRASES = {
@@ -586,15 +587,17 @@ export const projectBranchOf = async (step: Read, startBranches: ReadonlyArray<S
 
 /** The branch the folder is on, when `origin` has one of the same name as far as this repository knows. */
 export const folderBranchOf = async (step: Read): Promise<string | undefined> => {
-    const head = await step(["symbolic-ref", "--short", "-q", "HEAD"]);
-    const branch = trimmed(head.stdout);
+    // The whole name: the short one of a branch that a tag is named like is `heads/<branch>`.
+    const head = await step(["symbolic-ref", "-q", "HEAD"]);
+    const name = trimmed(head.stdout);
 
-    if (branch === "" || head.code !== 0) {
+    if (head.code !== 0 || !name.startsWith(HEADS)) {
         return undefined;
     }
 
+    const branch = name.slice(HEADS.length);
     const tracking = `refs/remotes/origin/${branch}`;
-    const upstream = await step(["for-each-ref", "--format=%(upstream)", `refs/heads/${branch}`]);
+    const upstream = await step(["for-each-ref", "--format=%(upstream)", name]);
 
     return trimmed(upstream.stdout) === tracking || (await commitAt(step, tracking)) !== undefined ? branch : undefined;
 };

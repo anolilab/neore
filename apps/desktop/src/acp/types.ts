@@ -131,7 +131,7 @@ export interface AcpView {
 }
 
 /** The part of the view that says which folders an agent may work in. */
-export type AcpApprovals = Pick<AcpView, "agents" | "consents" | "folderFeatures" | "worktrees">;
+export type AcpApprovals = Pick<AcpView, "agents" | "consents" | "folderFeatures" | "startFromLocal" | "worktrees">;
 
 export type AcpUpdate
     = | { args: string[]; command: string; key: string; label: string; op: "saveAgent" }

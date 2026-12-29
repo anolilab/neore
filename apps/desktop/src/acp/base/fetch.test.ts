@@ -213,6 +213,33 @@ describe("a new worktree of a folder that is behind", () => {
         expect(readFileSync(log, "utf8")).toBe(lines);
     });
 
+    it("reads the person's wish for no reflog as git does, also for a branch that is new here", async () => {
+        const world = makeWorld();
+        const logs = path.join(world.folder, ".git", "logs", "refs", "remotes", "origin");
+        const develop = world.colleague("develop");
+
+        // The repository's own yes, which `git init` writes, goes before the person's no.
+        git(world.folder, "config", "--global", "core.logAllRefUpdates", "off");
+        await expect(fetchIn(world, { startBranches: PROJECT })).resolves.toStrictEqual({ branch: "develop", commit: develop });
+        expect(existsSync(path.join(logs, "develop"))).toBe(true);
+
+        const other = world.colleague("other");
+
+        world.git("config", "--unset", "core.logAllRefUpdates");
+        await expect(fetchIn(world, { startBranches: [{ branch: "other", repository: "https://github.com/acme/app" }] })).resolves.toStrictEqual({ branch: "other", commit: other });
+        expect(existsSync(path.join(logs, "other"))).toBe(false);
+    });
+
+    it("fetches a branch that a tag has the name of", async () => {
+        const world = makeWorld();
+
+        world.git("tag", "main");
+
+        const newer = world.colleague();
+
+        await expect(startIn(world)).resolves.toMatchObject({ base: newer });
+    });
+
     it("takes a folder whose approval spells it another way than git does", async () => {
         const world = makeWorld();
         const newer = world.colleague();

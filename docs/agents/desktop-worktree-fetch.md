@@ -45,7 +45,9 @@ measurements. A start in that time waits for the one that is under way. The limi
 something that waits for good cannot hold a start.
 
 git leads a process group of its own (`git-group.ts`), so ssh and helpers end with it. On macOS and Linux it has the agents' lifeline and ends when the app is
-gone, also after a crash; on Windows a crash leaves it running until its own end. An unpair, a quit or a withdrawn approval ends a fetch that goes on.
+gone, also after a crash; on Windows a crash leaves it running until its own end. A quit ends the whole tree on every system. So do an unpair, a withdrawn approval and either switch turned off (`session-root.ts#fetchedFolders`),
+also a fetch that goes on without a start. The start itself asks for the pairing, the approval and the switch again after the fetch, before a checkout and its
+branch are made. What an app that stopped was downloading is cleared when it starts (`handoff/scratch.ts#clearScratch`), not on a start's path.
 
 A Stop goes through `WorktreeSetup.before` and ends the wait, and the fetch too when nobody else waits for it. The start then goes on from the commit that is here,
 as a start does through a Stop during its checkout: a message sent meanwhile finds its agent, and without one the start is called off before the agent.

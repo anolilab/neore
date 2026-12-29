@@ -328,7 +328,7 @@ export const taskkillPath = (env: NodeJS.ProcessEnv = process.env): string => pa
 export const taskkillArguments = (pid: number): string[] => ["/T", "/F", "/PID", String(pid)];
 
 /** Runs `taskkill` on `pid` and resolves when it is done; its failure (the process is already gone) is not an error. */
-const taskkill = async (pid: number): Promise<void> => {
+export const taskkill = async (pid: number): Promise<void> => {
     await new Promise<void>((resolve) => {
         const killer = spawn(taskkillPath(), taskkillArguments(pid), { stdio: "ignore", windowsHide: true });
 

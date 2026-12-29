@@ -2,11 +2,20 @@ import { spawn } from "node:child_process";
 import type { Readable } from "node:stream";
 
 import type { GitOptions, GitResult } from "./commit";
-import type { AgentExit } from "./process";
-import { unixGroup, windowsTree, withLifeline } from "./process";
+import type { AgentExit, TreeControl } from "./process";
+import { taskkill, unixGroup, windowsTree, withLifeline } from "./process";
 
 /** How long the output of a git that has ended is waited for: a program that left the group can hold it open for good. */
 const DRAIN_MS = 1000;
+
+/** How a system holds a git and what it started. */
+interface Hold {
+    /** Begins to end the whole tree before it returns, where a stop of `tree` waits first: the app may be quitting. */
+    killTree?: (pid: number) => Promise<void>;
+    tree: TreeControl;
+}
+
+const systemHold = (): Hold => (process.platform === "win32" ? { killTree: taskkill, tree: windowsTree({ graceMs: 0 }) } : { tree: unixGroup });
 
 /**
  * Runs git as the leader of a process group of its own, and ends all of it: at a stop, at the deadline, and what git left behind when it is done. For a step
@@ -17,11 +26,10 @@ export const runInGroup = async (
     program: string,
     args: ReadonlyArray<string>,
     { cwd, env, maxOutputBytes, signal, timeoutMs }: Pick<GitOptions, "cwd" | "env" | "signal" | "timeoutMs"> & { maxOutputBytes: number },
+    { killTree, tree }: Hold = systemHold(),
 ): Promise<GitResult | "late" | "stopped"> => {
-    const isWindows = process.platform === "win32";
-    const tree = isWindows ? windowsTree({ graceMs: 0 }) : unixGroup;
-    // Off Windows it also ends with this app, however that goes.
-    const launch = isWindows ? { args: [...args], command: program } : withLifeline(program, args);
+    // With a group of its own it also ends with this app, however that goes.
+    const launch = tree.detached ? withLifeline(program, args) : { args: [...args], command: program };
     const child = spawn(launch.command, launch.args, { cwd, detached: tree.detached, env, stdio: ["ignore", "pipe", "pipe", "pipe"], windowsHide: true });
     // Open as asked for above, which the types of a list of four do not say.
     const streams = { stderr: child.stderr as Readable, stdout: child.stdout as Readable };
@@ -41,6 +49,10 @@ export const runInGroup = async (
     });
     const end = async (why?: "late" | "stopped"): Promise<void> => {
         ended ??= why;
+
+        if (child.pid !== undefined) {
+            void killTree?.(child.pid);
+        }
 
         try {
             await tree.stop(child, exited);

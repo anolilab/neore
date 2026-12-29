@@ -5,7 +5,7 @@
  * happens to a prompt when its window closes.
  */
 import { createHash } from "node:crypto";
-import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
@@ -4415,6 +4415,61 @@ describe("the setup script of a start's worktree", () => {
         }
     });
 
+    it("makes no checkout when the pairing went during the fetch before it", async () => {
+        arrange(false);
+
+        const log = vi.spyOn(console, "error").mockImplementation(() => {});
+
+        vi.mocked(fetchBase).mockImplementationOnce(async () => {
+            core.pairingEpoch.mockReturnValue(1);
+
+            return undefined;
+        });
+        await deliver(...START_FIRST);
+        await vi.waitFor(() => expect(givenUpFor(log)).toEqual([CALLED_OFF]));
+        expect(startFolderOf).not.toHaveBeenCalled();
+    });
+
+    it("ends a fetch that is under way when the person turns it off for the folder", async () => {
+        arrange(false);
+        invoke(DEVICE_CHANNEL.openSettings, siteEvent());
+
+        const view = {
+            agents: [],
+            consents: [{ agentKey: "claude", folderId: "f1", folderLabel: "repo", folderPath: FOLDER_PATH }],
+            envNames: [],
+            folderFeatures: { f1: { worktrees: true } },
+        };
+        let ended: AbortSignal | undefined;
+
+        core.acpView.mockReturnValue(JSON.stringify(view));
+        vi.mocked(fetchBase).mockImplementationOnce(async (_request, _env, stop) => {
+            ended = stop;
+
+            return await new Promise(() => {});
+        });
+        await deliver(...START_FIRST);
+        await vi.waitFor(() => expect(ended?.aborted).toBe(false));
+
+        core.settingsUpdate.mockReturnValue(JSON.stringify({ acpContext: false, hosts: [], paired: true, roots: [] }));
+        core.acpView.mockReturnValue(JSON.stringify({ ...view, startFromLocal: ["f1"] }));
+        await invoke(LOCAL_CHANNEL.settingsUpdate, localEvent(), { folderFeatures: { folderId: "f1", startFromLocal: true } });
+        expect(ended?.aborted).toBe(true);
+    });
+
+    it("clears what an earlier run of the app was downloading when the app starts", async () => {
+        const left = ["handoff", "worktree-fetch"].map((name) => path.join(fake.userData, name, "handoff-left"));
+
+        for (const folder of left) {
+            mkdirSync(folder, { recursive: true });
+            utimesSync(folder, new Date(0), new Date(0));
+        }
+
+        fake.handlers.clear();
+        registerDeviceIpc(options);
+        await vi.waitFor(() => expect(left.filter((folder) => existsSync(folder))).toEqual([]));
+    });
+
     it("hands what was fetched to the start", async () => {
         arrange(false);
 
@@ -4657,10 +4712,10 @@ describe("the setup script of a start's worktree", () => {
     const inItsFolder = { ...command("s1"), worktree: undefined };
 
     it.each([
-        ["in a new worktree", command("s1"), null, [["t1", SETUP_NOTES.notStarted, { isForAgent: true }]]],
-        ["in its own folder", inItsFolder, null, []],
-        ["on a server the computer kept", inItsFolder, "build-box", []],
-    ])("does not run, nor does the agent, for a start %s whose pairing was replaced while its receipt was written", async (_name, start, server, notes) => {
+        ["in a new worktree", command("s1"), null],
+        ["in its own folder", inItsFolder, null],
+        ["on a server the computer kept", inItsFolder, "build-box"],
+    ])("does not run, nor does the agent, for a start %s whose pairing was replaced while its receipt was written", async (_name, start, server) => {
         arrange(false);
         pairServer();
 
@@ -4682,7 +4737,8 @@ describe("the setup script of a start's worktree", () => {
         await deliver("call-s1", start, server);
         await vi.waitFor(() => expect(givenUpFor(log)).toEqual([CALLED_OFF]));
 
-        expect(told.mock.calls).toEqual(notes);
+        // No checkout was made without its setup, so there is nothing to tell the next session.
+        expect(told).not.toHaveBeenCalled();
         expect(agentAskedFor()).toBe(0);
         expect(core.acpHostSpawnPlan).not.toHaveBeenCalled();
         expect(script.spawn).not.toHaveBeenCalled();

@@ -282,8 +282,8 @@ export const openPrivateGit = async ({ folder, git = runGitCommand, receives, sc
             "maintenance.auto=false",
             "-c",
             "fetch.writeCommitGraph=false",
-            // Whole packs, however few the objects are: `keep` takes nothing else.
-            ...(receives === undefined ? [] : ["-c", "fetch.unpackLimit=1"]),
+            // Whole packs, however few the objects are: `keep` takes nothing else. And its log line, whatever the person's own setting is.
+            ...(receives === undefined ? [] : ["-c", "fetch.unpackLimit=1", "-c", "core.logAllRefUpdates=always"]),
             ...NO_OTHER_TIPS,
             ...(address.ssh ? ["-c", "protocol.ssh.allow=always"] : urlScopedFlags(address.url)),
         ];
@@ -329,14 +329,15 @@ export const openPrivateGit = async ({ folder, git = runGitCommand, receives, sc
             }
 
             const log = tracking === undefined ? "" : await readFile(path.join(own, "logs", "refs", "remotes", "origin", ...tracking.branch.split("/")), "utf8");
-            const keepsLogs = await run(["config", "--get", "core.logallrefupdates"]);
+            // As git reads it. Only a plain no counts: it knows a third value (`always`), and none is a yes here.
+            const keepsLogs = await run(["config", "--type=bool", "--get", "core.logallrefupdates"]);
 
             return await receives(
                 JSON.stringify({
                     gitFolder: path.join(folder, ".git"),
                     objects: path.join(own, "objects"),
                     ...(tracking !== undefined && {
-                        reference: { ...tracking, ...(keepsLogs.stdout.trim().toLowerCase() !== "false" && { log: log.trimEnd().split("\n").at(-1) }) },
+                        reference: { ...tracking, ...(keepsLogs.stdout.trim() !== "false" && { log: log.trimEnd().split("\n").at(-1) }) },
                     }),
                 }),
             );

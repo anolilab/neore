@@ -127,6 +127,34 @@ fn moves_a_ref_only_from_where_it_was_said_to_be() {
 }
 
 #[test]
+fn a_name_in_the_packed_list_need_not_be_text() {
+    let world = World::new();
+    let mut listing = format!("{OLD} refs/tags/caf").into_bytes();
+
+    listing.extend_from_slice(b"\xe9\n");
+    listing.extend_from_slice(format!("{OLD} refs/remotes/origin/main\n").as_bytes());
+    fs::write(world.git("packed-refs"), listing).unwrap();
+    assert_eq!(world.receive("main", Some(OLD)), Ok(true));
+}
+
+#[test]
+fn an_empty_folder_in_the_place_of_the_ref_goes_and_a_full_one_stays() {
+    let world = World::new();
+
+    for top in ["refs", "logs/refs"] {
+        fs::create_dir_all(world.git(top).join("remotes/origin/develop")).unwrap();
+    }
+
+    assert_eq!(world.receive("develop", None), Ok(true));
+    assert!(world.git("refs/remotes/origin/develop").is_file());
+    assert!(world.git("logs/refs/remotes/origin/develop").is_file());
+
+    assert_eq!(world.receive("feature/x", None), Ok(true));
+    assert!(world.receive("feature", None).is_err());
+    assert!(world.git("refs/remotes/origin/feature/x").is_file());
+}
+
+#[test]
 fn takes_no_name_that_leads_elsewhere() {
     let world = World::new();
 
