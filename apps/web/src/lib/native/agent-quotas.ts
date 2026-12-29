@@ -11,6 +11,8 @@ const meterSchema = z.object({
     resetsAt: z.number().optional(),
     status: z.enum(["exceeded", "ok", "warning"]).optional().catch(undefined),
     usedPercent: z.number().min(0).max(100).optional(),
+    /** Absent from a shell that does not send it yet, and from an agent that does not say. */
+    windowMs: z.number().positive().optional().catch(undefined),
 });
 
 const poolSchema = z.object({ label: z.string().optional(), meters: z.array(meterSchema) });

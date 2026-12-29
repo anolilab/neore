@@ -2,16 +2,14 @@
 
 import { plural } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
-import { ToggleGroup, ToggleGroupItem } from "@neore/ui/components/toggle-group";
-import type { FC, KeyboardEvent, PointerEvent } from "react";
-import { useId, useMemo, useRef, useState } from "react";
+import { Chart } from "@tanstack/charts/react";
+import type { FC } from "react";
+import { useMemo, useState } from "react";
 
-import { useDrawDots } from "../hooks/use-draw-dots";
-import { formatAxis, formatDay, formatDayLong, formatPercent, formatValue } from "../lib/format";
+import { formatDay, formatDayLong, formatPercent, formatValue } from "../lib/format";
+import { usageChartDefinition } from "../lib/usage-chart-definition";
 import type { MakerKey, UsageMetric, UsageSeries } from "../lib/usage-series";
-import { niceCeiling, stackHeights } from "../lib/usage-series";
-
-type Mode = "amount" | "share";
+import { bucketsOf } from "../lib/usage-series";
 
 interface UsageChartProps {
     /** The name of a maker in the reader's language; `undefined` is "other". */
@@ -20,214 +18,90 @@ interface UsageChartProps {
     series: UsageSeries;
 }
 
-/** The days labelled under the chart: about five, evenly spread, the first and last always. */
-const labelledDays = (count: number): number[] => {
-    const wanted = Math.min(5, count);
-
-    return Array.from({ length: wanted }, (_, position) => (wanted === 1 ? 0 : Math.round((position * (count - 1)) / (wanted - 1))));
-};
-
-/** Four cents, in microdollars: the lowest scale whose quarters are whole cents. */
-const LOWEST_COST_CEILING = 40_000;
-
-const TICKS = [1, 0.75, 0.5, 0.25, 0];
-
-/** Steps of the keyboard: a day, a week. */
-const KEY_STEPS: Record<string, number> = { ArrowLeft: -1, ArrowRight: 1, PageDown: -7, PageUp: 7 };
-
-/** The day a key moves to from `current`, or `undefined` for a key that does not move. */
-export const dayAfterKey = (key: string, current: number, count: number): number | undefined => {
-    if (key === "Home") {
-        return 0;
-    }
-
-    if (key === "End") {
-        return count - 1;
-    }
-
-    const step = KEY_STEPS[key];
-
-    return step === undefined ? undefined : Math.max(0, Math.min(count - 1, current + step));
-};
+/** More columns than this are too thin to read on a phone: a longer window is drawn in weeks. */
+const MOST_DAY_COLUMNS = 60;
 
 /**
- * The dotted area of how each day splits between makers, with the day's total as bars under it. A pointer or the arrow keys
- * pick a day; a table with the same numbers follows for screen readers.
+ * The window's total, a column per day (or week), and how it splits between makers. Picking a column turns the numbers to that
+ * day; a table with every day follows for screen readers.
  */
 const UsageChart: FC<UsageChartProps> = ({ makerName, metric, series }) => {
     const { i18n, t } = useLingui();
     const locale = i18n.locale || "en";
-    const [mode, setMode] = useState<Mode>("share");
-    const [active, setActive] = useState<number | undefined>();
-    const areaRef = useRef<HTMLCanvasElement>(null);
-    const barsRef = useRef<HTMLCanvasElement>(null);
-    const hintId = useId();
     const count = series.days.length;
-    const ceiling = useMemo(() => niceCeiling(Math.max(metric === "cost" ? LOWEST_COST_CEILING : 0, ...series.totals)), [metric, series.totals]);
+    const weekly = count > MOST_DAY_COLUMNS;
+    const buckets = useMemo(() => bucketsOf(series, weekly ? 7 : 1), [series, weekly]);
+    const definition = useMemo(() => usageChartDefinition(buckets, metric, locale), [buckets, metric, locale]);
+    const [start, setStart] = useState<string | undefined>();
+    const picked = buckets.find((bucket) => bucket.start === start);
 
-    const areaSpec = useMemo(() => {
-        return { bands: stackHeights(series, mode, ceiling), mode: "area" as const };
-    }, [series, mode, ceiling]);
-    const barsSpec = useMemo(() => {
-        return {
-            bands: [{ lower: series.totals.map(() => 0), token: "--muted-foreground", upper: series.totals.map((total) => total / ceiling) }],
-            mode: "bars" as const,
-        };
-    }, [series.totals, ceiling]);
+    const total = picked?.total ?? series.total;
+    const makers = series.makers.map((maker) => {
+        const value = picked ? (picked.parts.find((part) => part.key === maker.key)?.value ?? 0) : maker.value;
 
-    useDrawDots(areaRef, areaSpec);
-    useDrawDots(barsRef, barsSpec);
-
-    const move = (event: PointerEvent<HTMLDivElement>): void => {
-        const box = event.currentTarget.getBoundingClientRect();
-
-        const day = Math.floor(((event.clientX - box.left) / box.width) * count);
-
-        setActive(Math.max(0, Math.min(count - 1, day)));
-    };
-    const dismiss = (event: PointerEvent<HTMLDivElement>): void => {
-        if (event.currentTarget !== document.activeElement) {
-            setActive(undefined);
-        }
-    };
-    const onKey = (event: KeyboardEvent<HTMLDivElement>): void => {
-        const target = dayAfterKey(event.key, active ?? count - 1, count);
-
-        if (target !== undefined) {
-            event.preventDefault();
-            setActive(target);
-        }
-    };
-
-    const makers = series.stack.map((band) => {
-        return { ...band, name: makerName(band.key, series.makers.find((maker) => maker.key === band.key)?.label) };
+        return { ...maker, name: makerName(maker.key, maker.label), share: total > 0 ? value / total : 0, value };
     });
-    const dayText = (day: number): string => {
-        const total = series.totals[day] ?? 0;
-        const parts = makers.map((band) => `${band.name} ${formatValue(band.values[day] ?? 0, metric, locale)}`).join(", ");
+    /* eslint-disable no-restricted-syntax -- not a conversion to a string: a bare `plural()` compiles to the global i18n, which this app never activates */
+    const requests =
+        metric === "cost"
+            ? t`${plural(series.requests, { one: "in # request", other: "in # requests" })}`
+            : t`${plural(series.requests, { one: "tokens in # request", other: "tokens in # requests" })}`;
+    /* eslint-enable no-restricted-syntax */
+    const perDay = metric === "cost" ? t`Cost per day` : t`Tokens per day`;
+    const perWeek = metric === "cost" ? t`Cost per week` : t`Tokens per week`;
+    const title = weekly ? perWeek : perDay;
+    let period: string | undefined;
 
-        return `${formatDayLong(series.days[day] ?? "", locale)}: ${formatValue(total, metric, locale)}${parts && total > 0 ? ` (${parts})` : ""}`;
-    };
-    const shown = active ?? count - 1;
-    const left = ((shown + 0.5) / count) * 100;
+    if (picked) {
+        period = picked.start === picked.end ? formatDayLong(picked.start, locale) : t`${formatDay(picked.start, locale)} to ${formatDay(picked.end, locale)}`;
+    }
 
     return (
-        <div className="min-w-0" dir="ltr">
-            <div className="mb-2 flex min-h-8 items-center justify-between gap-2">
-                <h2 className="text-muted-foreground text-sm font-medium">{t`How each day splits between makers`}</h2>
-                <ToggleGroup
-                    aria-label={t`Show the split as`}
-                    onValueChange={(value) => {
-                        const next = value?.[0];
-
-                        if (next === "amount" || next === "share") {
-                            setMode(next);
-                        }
-                    }}
-                    size="sm"
-                    value={[mode]}
-                    variant="outline"
-                >
-                    <ToggleGroupItem value="share">{t`Share`}</ToggleGroupItem>
-                    <ToggleGroupItem value="amount">{t`Amount`}</ToggleGroupItem>
-                </ToggleGroup>
-            </div>
-
-            <div className="relative ms-15">
-                {TICKS.map((tick) => (
-                    <span
-                        aria-hidden="true"
-                        className="text-muted-foreground absolute end-full -translate-y-1/2 pe-2 font-mono text-xs whitespace-nowrap tabular-nums"
-                        key={tick}
-                        style={{ top: `${(1 - tick) * 210}px` }}
-                    >
-                        {mode === "share" ? formatPercent(tick, locale) : formatAxis(ceiling * tick, metric, locale)}
-                    </span>
-                ))}
-                <span
-                    aria-hidden="true"
-                    className="text-muted-foreground absolute end-full pe-2 font-mono text-xs whitespace-nowrap tabular-nums"
-                    style={{ top: `${210 + 10}px` }}
-                >
-                    {formatAxis(ceiling, metric, locale)}
-                </span>
-
-                {/* One slider over both drawings: the arrow keys and the pointer move through the days. */}
-                <div
-                    aria-describedby={hintId}
-                    aria-label={t`Day`}
-                    aria-orientation="horizontal"
-                    aria-valuemax={Math.max(0, count - 1)}
-                    aria-valuemin={0}
-                    aria-valuenow={shown}
-                    aria-valuetext={dayText(shown)}
-                    className="focus-visible:ring-ring relative cursor-crosshair touch-pan-y rounded-sm outline-none focus-visible:ring-2"
-                    onBlur={() => setActive(undefined)}
-                    onFocus={() => setActive((current) => current ?? count - 1)}
-                    onKeyDown={onKey}
-                    onPointerCancel={dismiss}
-                    onPointerDown={move}
-                    onPointerLeave={(event) => {
-                        // A finger always leaves when it lifts: the day it tapped stays.
-                        if (event.pointerType !== "touch") {
-                            dismiss(event);
-                        }
-                    }}
-                    onPointerMove={move}
-                    role="slider"
-                    tabIndex={0}
-                >
-                    <canvas aria-hidden="true" className="block h-[210px] w-full" ref={areaRef} />
-                    <canvas aria-hidden="true" className="mt-2.5 block h-[52px] w-full" ref={barsRef} />
-                    {active !== undefined && (
-                        <>
-                            <div
-                                aria-hidden="true"
-                                className="bg-foreground/50 pointer-events-none absolute top-0 bottom-0 w-px"
-                                style={{ left: `${left}%` }}
-                            />
-                            <div
-                                aria-hidden="true"
-                                className="bg-popover text-popover-foreground border-border pointer-events-none absolute top-2 z-10 min-w-40 rounded-lg border px-2.5 py-2 text-xs shadow-sm"
-                                style={left > 50 ? { right: `${100 - left + 2}%` } : { left: `${left + 2}%` }}
-                            >
-                                <div className="mb-1 flex justify-between gap-3 font-medium">
-                                    <span>{formatDay(series.days[active] ?? "", locale)}</span>
-                                    <span className="font-mono whitespace-nowrap tabular-nums">{formatValue(series.totals[active] ?? 0, metric, locale)}</span>
-                                </div>
-                                {makers
-                                    .toReversed()
-                                    .filter((band) => (band.values[active] ?? 0) > 0)
-                                    .map((band) => {
-                                        const value = band.values[active] ?? 0;
-
-                                        return (
-                                            <div className="flex justify-between gap-3" key={band.key}>
-                                                <span className="flex items-center gap-1.5">
-                                                    <i className="inline-block size-2 rounded-xs" style={{ background: `var(${band.token})` }} />
-                                                    {band.name}
-                                                </span>
-                                                <span className="font-mono whitespace-nowrap tabular-nums">
-                                                    {formatValue(value, metric, locale)} · {formatPercent(value / (series.totals[active] || 1), locale)}
-                                                </span>
-                                            </div>
-                                        );
-                                    })}
-                            </div>
-                        </>
-                    )}
-                </div>
-            </div>
-
-            <div aria-hidden="true" className="text-muted-foreground ms-15 mt-2 flex justify-between font-mono text-xs">
-                {labelledDays(count).map((day) => (
-                    <span key={day}>{formatDay(series.days[day] ?? "", locale)}</span>
-                ))}
-            </div>
-
-            <p className="sr-only" id={hintId}>
-                {t`Use the left and right arrow keys to move between days.`}
+        <div className="min-w-0">
+            <p className="text-3xl font-semibold tracking-tight tabular-nums">{formatValue(total, metric, locale)}</p>
+            <p className="text-muted-foreground mt-1 text-sm">{period ?? requests}</p>
+            <p className="sr-only" role="status">
+                {period &&
+                    `${period}: ${formatValue(total, metric, locale)} (${makers.map((maker) => `${maker.name} ${formatValue(maker.value, metric, locale)}`).join(", ")})`}
             </p>
+
+            <h2 className="text-muted-foreground mt-6 mb-2 text-xs">{title}</h2>
+            {/* Time runs from left to right in every language. */}
+            <div dir="ltr">
+                <Chart
+                    ariaDescription={t`Use the left and right arrow keys to move through the columns.`}
+                    ariaLabel={title}
+                    className="[&_svg:focus-visible]:outline-ring touch-pan-y tabular-nums [&_svg]:rounded-sm [&_svg]:outline-offset-4 [&_svg:focus-visible]:outline-2 [&_svg:not(:focus-visible)]:outline-none"
+                    definition={definition}
+                    height={224}
+                    initialWidth={960}
+                    onFocusChange={(point) => setStart(point?.xValue)}
+                />
+            </div>
+
+            <div aria-hidden="true" className="mt-6 flex h-2 gap-0.5">
+                {makers
+                    .filter((maker) => maker.value > 0)
+                    .map((maker) => (
+                        <i className="min-w-0.5 basis-0 rounded-[2px]" key={maker.key} style={{ background: `var(${maker.token})`, flexGrow: maker.value }} />
+                    ))}
+                {total === 0 && <i className="bg-foreground/13 grow rounded-[2px]" />}
+            </div>
+            <ul className="mt-3.5 grid grid-cols-[repeat(auto-fit,minmax(8rem,1fr))] gap-x-4 gap-y-3">
+                {makers.map((maker) => (
+                    <li key={maker.key}>
+                        <span className="text-muted-foreground flex items-center gap-2 text-sm">
+                            <i aria-hidden="true" className="size-2 shrink-0 rounded-[2px]" style={{ background: `var(${maker.token})` }} />
+                            <span className="truncate">{maker.name}</span>
+                        </span>
+                        <span className="flex items-baseline gap-1.5 tabular-nums">
+                            <span className="text-base font-medium">{formatValue(maker.value, metric, locale)}</span>
+                            <span className="text-muted-foreground text-xs">{formatPercent(maker.share, locale)}</span>
+                        </span>
+                    </li>
+                ))}
+            </ul>
+
             <table className="sr-only">
                 <caption>
                     {metric === "cost"
@@ -237,9 +111,9 @@ const UsageChart: FC<UsageChartProps> = ({ makerName, metric, series }) => {
                 <thead>
                     <tr>
                         <th scope="col">{t`Day`}</th>
-                        {makers.map((band) => (
+                        {series.stack.map((band) => (
                             <th key={band.key} scope="col">
-                                {band.name}
+                                {makers.find((maker) => maker.key === band.key)?.name}
                             </th>
                         ))}
                         <th scope="col">{t`Total`}</th>
@@ -249,7 +123,7 @@ const UsageChart: FC<UsageChartProps> = ({ makerName, metric, series }) => {
                     {series.days.map((day, position) => (
                         <tr key={day}>
                             <th scope="row">{formatDayLong(day, locale)}</th>
-                            {makers.map((band) => (
+                            {series.stack.map((band) => (
                                 <td key={band.key}>{formatValue(band.values[position] ?? 0, metric, locale)}</td>
                             ))}
                             <td>{formatValue(series.totals[position] ?? 0, metric, locale)}</td>

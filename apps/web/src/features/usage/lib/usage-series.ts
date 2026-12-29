@@ -43,7 +43,6 @@ export interface MakerSummary {
     key: MakerKey;
     /** `undefined` for "other", which the page names in the person's language. */
     label: string | undefined;
-    requests: number;
     share: number;
     token: string;
     value: number;
@@ -52,7 +51,6 @@ export interface MakerSummary {
 export interface ModelSummary {
     cost: number;
     id: string;
-    makerKey: MakerKey;
     name: string;
     requests: number;
     share: number;
@@ -123,21 +121,35 @@ const axisOf = (rows: UsageDayModel[], today: string, days: number): string[] =>
     return axis;
 };
 
+/** What a coding agent's name says of the company behind its plan, for the colour of its limits. */
+const AGENT_MAKERS: ReadonlyArray<[RegExp, MakerKey]> = [
+    [/claude/iu, "anthropic"],
+    [/codex|chatgpt|openai/iu, "openai"],
+    [/gemini/iu, "google"],
+    [/grok/iu, "xai"],
+];
+
+/** The colour of the maker behind a coding agent, or `undefined` for an agent whose name does not say. */
+export const agentToken = (agentLabel: string): string | undefined => {
+    const key = AGENT_MAKERS.find(([name]) => name.test(agentLabel))?.[1];
+
+    return key && makerMeta(key).token;
+};
+
 /** Everything the page draws, from the gateway's rows. Every row is counted once, so the total equals the sum of the rows. */
 export const buildSeries = (rows: UsageDayModel[], options: { days: number; metric: UsageMetric; resolve: ResolveModel; today: string }): UsageSeries => {
     const { days, metric, resolve, today } = options;
     const axis = axisOf(rows, today, days);
     const index = new Map(axis.map((day, position) => [day, position]));
-    const perMaker = new Map<MakerKey, { requests: number; values: number[] }>();
+    const perMaker = new Map<MakerKey, number[]>();
     const perModel = new Map<string, { cost: number; requests: number; tokens: number }>();
 
     for (const row of rows) {
         const key = makerKeyOf(row.modelId, resolve(row.modelId));
-        const maker = perMaker.get(key) ?? { requests: 0, values: filled(axis.length, 0) };
+        const maker = perMaker.get(key) ?? filled(axis.length, 0);
         const position = index.get(row.date) ?? 0;
 
-        maker.values[position] = (maker.values[position] ?? 0) + valueOf(row, metric);
-        maker.requests += row.requestCount;
+        maker[position] = (maker[position] ?? 0) + valueOf(row, metric);
         perMaker.set(key, maker);
 
         const model = perModel.get(row.modelId) ?? { cost: 0, requests: 0, tokens: 0 };
@@ -149,7 +161,7 @@ export const buildSeries = (rows: UsageDayModel[], options: { days: number; metr
     }
 
     const stack: StackBand[] = STACK_ORDER.filter((key) => perMaker.has(key)).map((key) => {
-        return { key, token: makerMeta(key).token, values: perMaker.get(key)?.values ?? [] };
+        return { key, token: makerMeta(key).token, values: perMaker.get(key) ?? [] };
     });
     const totals = axis.map((_day, position) => stack.reduce((sum, band) => sum + (band.values[position] ?? 0), 0));
     const total = totals.reduce((sum, value) => sum + value, 0);
@@ -158,15 +170,14 @@ export const buildSeries = (rows: UsageDayModel[], options: { days: number; metr
         .map((band) => {
             const value = band.values.reduce((sum, entry) => sum + entry, 0);
 
-            return { ...makerMeta(band.key), key: band.key, requests: perMaker.get(band.key)?.requests ?? 0, share: share(value), value };
+            return { ...makerMeta(band.key), key: band.key, share: share(value), value };
         })
         .toSorted((a, b) => b.value - a.value);
     const models: ModelSummary[] = [...perModel]
         .map(([id, stats]) => {
-            const key = makerKeyOf(id, resolve(id));
             const value = metric === "cost" ? stats.cost : stats.tokens;
 
-            return { ...stats, id, makerKey: key, name: resolve(id).name ?? id, share: share(value), token: makerMeta(key).token, value };
+            return { ...stats, id, name: resolve(id).name ?? id, share: share(value), token: makerMeta(makerKeyOf(id, resolve(id))).token, value };
         })
         .toSorted((a, b) => b.value - a.value || a.id.localeCompare(b.id));
 
@@ -182,43 +193,43 @@ export const buildSeries = (rows: UsageDayModel[], options: { days: number; metr
     };
 };
 
-/** The smallest 1, 2 or 5 times a power of ten that is at least `value`: a top for an axis that reads cleanly. */
+/** One column of the chart: a day, or a few in a row. */
+export interface UsageBucket {
+    end: string;
+    parts: { key: MakerKey; token: string; value: number }[];
+    start: string;
+    total: number;
+}
+
+/** The days of a series in groups of `size`, counted back from the last day, so only the oldest group can be shorter. */
+export const bucketsOf = (series: UsageSeries, size: number): UsageBucket[] => {
+    const buckets: UsageBucket[] = [];
+
+    for (let to = series.days.length; to > 0; to -= size) {
+        const from = Math.max(0, to - size);
+        const sum = (values: number[]): number => values.slice(from, to).reduce((total, value) => total + value, 0);
+
+        buckets.push({
+            end: series.days[to - 1] ?? "",
+            parts: series.stack.map((band) => {
+                return { key: band.key, token: band.token, value: sum(band.values) };
+            }),
+            start: series.days[from] ?? "",
+            total: sum(series.totals),
+        });
+    }
+
+    return buckets.toReversed();
+};
+
+/** The smallest 1, 2, 4, 6 or 8 times a power of ten that is at least `value`: a top for an axis whose half reads cleanly too. */
 export const niceCeiling = (value: number): number => {
     if (value <= 0) {
         return 1;
     }
 
     const magnitude = 10 ** Math.floor(Math.log10(value));
-    const step = [1, 2, 4, 8, 10].find((candidate) => candidate * magnitude >= value) ?? 10;
+    const step = [1, 2, 4, 6, 8, 10].find((candidate) => candidate * magnitude >= value) ?? 10;
 
     return step * magnitude;
-};
-
-/** Height of each band from `lower` to `upper` as 0 to 1, per day: against that day's total (share) or against `ceiling` (amount). */
-export const stackHeights = (
-    series: UsageSeries,
-    mode: "amount" | "share",
-    ceiling: number,
-): { key: MakerKey; lower: number[]; token: string; upper: number[] }[] => {
-    const running = series.days.map(() => 0);
-    const fraction = (value: number, day: number): number => {
-        const whole = mode === "share" ? (series.totals[day] ?? 0) : ceiling;
-
-        return whole > 0 ? value / whole : 0;
-    };
-
-    return series.stack.map((band) => {
-        const lower: number[] = [];
-        const upper: number[] = [];
-
-        for (const [day, value] of band.values.entries()) {
-            const base = running[day] ?? 0;
-
-            running[day] = base + value;
-            lower.push(fraction(base, day));
-            upper.push(fraction(base + value, day));
-        }
-
-        return { key: band.key, lower, token: band.token, upper };
-    });
 };

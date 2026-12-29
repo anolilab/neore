@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { createEvent, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -72,7 +72,6 @@ vi.mock("@/lib/reference-time", () => {
 });
 
 const DEC_10_ROW = /Dec 10, 2026 .*\$1\.00.*\$0\.25.*\$1\.25/;
-const DEC_11_TEXT = /^Dec 11, 2026: \$0\.00$/;
 
 const rows = [
     { completionTokens: 100, costMicrodollars: 3_000_000, date: "2026-12-09", modelId: "anthropic/claude-a", promptTokens: 900, requestCount: 4 },
@@ -103,12 +102,12 @@ describe("UsagePage", () => {
         const makers = within(screen.getAllByRole("list")[0] as HTMLElement).getAllByRole("listitem");
 
         expect(makers.map((item) => item.textContent)).toEqual([
-            expect.stringContaining("Anthropic$3.004 requests71%"),
-            expect.stringContaining("OpenAI$1.002 requests24%"),
-            expect.stringContaining("Other$0.251 request6%"),
+            expect.stringContaining("Anthropic$3.0071%"),
+            expect.stringContaining("OpenAI$1.0024%"),
+            expect.stringContaining("Other$0.256%"),
         ]);
 
-        // One slider over the chart, and a table that carries what it draws.
+        // A picture of the chart, and a table that carries what it draws.
         const table = screen.getByRole("table");
 
         expect(within(table).getByRole("row", { name: DEC_10_ROW })).toBeDefined();
@@ -118,55 +117,49 @@ describe("UsagePage", () => {
         expect(screen.getByText("other-maker/model")).toBeDefined();
     });
 
-    it("moves through the days with the arrow keys and shows the same numbers in the tooltip", async () => {
+    it("moves through the days with the arrow keys and turns the numbers to the picked day", async () => {
+        const user = userEvent.setup();
+
+        render(<UsagePage />, { wrapper });
+
+        const chart = await screen.findByRole("img", { name: "Cost per day" });
+
+        chart.focus();
+        await user.keyboard("{End}");
+        expect(screen.getByRole("status").textContent).toBe("Dec 11, 2026: $0.00 (Anthropic $0.00, OpenAI $0.00, Other $0.00)");
+
+        await user.keyboard("{ArrowLeft}");
+        expect(screen.getByRole("status").textContent).toBe("Dec 10, 2026: $1.25 (Anthropic $0.00, OpenAI $1.00, Other $0.25)");
+        // What everybody sees says the same: the day's total, and each maker's amount and share of it.
+        expect(screen.getByText("Dec 10, 2026", { selector: "p" })).toBeDefined();
+        expect(
+            within(screen.getAllByRole("list")[0] as HTMLElement)
+                .getAllByRole("listitem")
+                .map((item) => item.textContent),
+        ).toEqual(["Anthropic$0.000%", "OpenAI$1.0080%", "Other$0.2520%"]);
+
+        await user.keyboard("{Home}");
+        expect(screen.getByRole("status").textContent).toContain("Nov 12, 2026: $0.00");
+
+        // Leaving the chart brings the whole period back.
+        await user.tab();
+        expect(screen.getByRole("status").textContent).toBe("");
+        expect(screen.getByText("$4.25")).toBeDefined();
+    });
+
+    it("draws 90 days in weeks, and keeps every day in the table", async () => {
         const user = userEvent.setup();
 
         render(<UsagePage />, { wrapper });
         await screen.findByText("$4.25");
+        await user.click(screen.getByRole("button", { name: "90 days" }));
 
-        const slider = screen.getByRole("slider", { name: "Day" });
+        const chart = await screen.findByRole("img", { name: "Cost per week" });
 
-        slider.focus();
-
-        // Focus starts on the last day; the left arrow steps back one day, Home goes to the first, End to the last.
-        expect(slider.getAttribute("aria-valuetext")).toMatch(DEC_11_TEXT);
-        await user.keyboard("{ArrowLeft}");
-        expect(slider.getAttribute("aria-valuetext")).toBe("Dec 10, 2026: $1.25 (Anthropic $0.00, OpenAI $1.00, Other $0.25)");
-        // The tooltip says what the label says: the day's total, and each maker's amount and share of it.
-        expect(screen.getByText("$1.00 · 80%")).toBeDefined();
-        expect(screen.getByText("$0.25 · 20%")).toBeDefined();
-        await user.keyboard("{ArrowLeft}");
-        expect(slider.getAttribute("aria-valuenow")).toBe("27");
-        await user.keyboard("{Home}");
-        expect(slider.getAttribute("aria-valuenow")).toBe("0");
-        await user.keyboard("{ArrowLeft}");
-        expect(slider.getAttribute("aria-valuenow")).toBe("0");
+        chart.focus();
         await user.keyboard("{End}");
-        expect(slider.getAttribute("aria-valuenow")).toBe("29");
-        await user.keyboard("a");
-        expect(slider.getAttribute("aria-valuenow")).toBe("29");
-    });
-
-    it("keeps the day a finger tapped, although the finger leaves and the chart takes the focus after it", async () => {
-        render(<UsagePage />, { wrapper });
-
-        const slider = await screen.findByRole("slider", { name: "Day" });
-        const pointer = (type: "pointerDown" | "pointerLeave" | "pointerMove", pointerType: string, clientX = 0): void => {
-            const event = createEvent[type](slider);
-
-            Object.defineProperties(event, { clientX: { value: clientX }, pointerType: { value: pointerType } });
-            fireEvent(slider, event);
-        };
-
-        vi.spyOn(slider, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 300, 270));
-
-        pointer("pointerDown", "touch", 45);
-        pointer("pointerLeave", "touch");
-        fireEvent.focus(slider);
-        expect(slider.getAttribute("aria-valuenow")).toBe("4");
-
-        pointer("pointerDown", "touch", 105);
-        expect(slider.getAttribute("aria-valuenow")).toBe("10");
+        expect(screen.getByRole("status").textContent).toBe("Dec 5 to Dec 11: $4.25 (Anthropic $3.00, OpenAI $1.00, Other $0.25)");
+        expect(within(screen.getByRole("table")).getAllByRole("row")).toHaveLength(1 + 90);
     });
 
     it("reads the chosen period from the gateway again", async () => {
@@ -199,7 +192,7 @@ describe("UsagePage", () => {
         render(<UsagePage />, { wrapper });
 
         expect(await screen.findByText("Nothing yet")).toBeDefined();
-        expect(screen.queryByRole("slider")).toBeNull();
+        expect(screen.queryByRole("img")).toBeNull();
     });
 
     it("says so when the numbers cannot be read, and tries again on request", async () => {

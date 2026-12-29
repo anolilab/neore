@@ -6,20 +6,12 @@ import { Progress, ProgressIndicator, ProgressLabel, ProgressTrack, ProgressValu
 import { Skeleton } from "@neore/ui/components/skeleton";
 import cn from "@neore/ui/utils/cn";
 import { formatDateTime, formatNumber } from "@neore/ui/utils/locale-format";
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import type { FC } from "react";
-import { useEffect, useState } from "react";
 
 import SettingsCard from "@/components/settings/settings-card";
-import { useAuthActiveOrganization, useAuthSession } from "@/features/auth/hooks/use-auth-session";
-import { useCRPC } from "@/lib/lunora/crpc";
 import type { NativeAgentQuota } from "@/lib/native/agent-quotas";
-import { readAgentQuotas } from "@/lib/native/agent-quotas";
-import { useNativeCapability } from "@/lib/native/use-native-capability";
-import { referenceNow } from "@/lib/reference-time";
 
-/** How often an open card reads its times again: a window that resets while it is shown goes back to empty. */
-const REFRESH_MS = 60_000;
+import { useUsageLimits } from "../../hooks/use-usage-limits";
 
 const ALMOST_FULL = 80;
 
@@ -124,41 +116,7 @@ const AgentQuotaRows: FC<{ now: number; quota: NativeAgentQuota }> = ({ now, quo
 const UsageLimits: FC = () => {
     const { i18n, t } = useLingui();
     const locale = i18n.locale || "en";
-    const crpc = useCRPC();
-    const [now, setNow] = useState(referenceNow);
-    const hasAgentQuotas = useNativeCapability("agent-quotas");
-    const { data: organization } = useAuthActiveOrganization();
-    const { data: session } = useAuthSession();
-
-    useEffect(() => {
-        const timer = setInterval(() => setNow(referenceNow()), REFRESH_MS);
-
-        return () => clearInterval(timer);
-    }, []);
-
-    const limits = useQuery({ ...crpc.chat.functions.getMessageRateLimit.queryOptions({ now }, { live: false }), placeholderData: keepPreviousData });
-    const creditsQuery = crpc.auth.billing.getMemberCredits.queryOptions({}, { live: false });
-    // The server answers for the active organization, which the arguments do not name: another one's balance must not show under this name.
-    const credits = useQuery({ ...creditsQuery, queryKey: [...creditsQuery.queryKey, organization?.id ?? null] });
-    const agents = useQuery({
-        enabled: hasAgentQuotas,
-        queryFn: readAgentQuotas,
-        // By account: what one person read here is not shown to the next one before the shell answers.
-        queryKey: ["usage", "agent-quotas", session?.user.id ?? null],
-        refetchInterval: REFRESH_MS,
-        staleTime: 0,
-    });
-
-    const daily = limits.data
-        ? [
-              { ...limits.data.text, label: t`Text messages` },
-              { ...limits.data.image, label: t`Images` },
-              { ...limits.data.video, label: t`Videos` },
-              { ...limits.data.audio, label: t`Audio` },
-          ].filter((limit) => limit.capacity > 0)
-        : [];
-    // Without a record of its own a member is not charged, so there is no balance to show.
-    const balance = credits.data && organization && (credits.data.usedCredits > 0 || credits.data.creditOverride !== null) ? credits.data : undefined;
+    const { agents, balance, daily, hasAgentQuotas, limits, now, organization } = useUsageLimits();
 
     return (
         <SettingsCard description={t`What is left of your limits, and when each one resets`} title={t`Limits`}>

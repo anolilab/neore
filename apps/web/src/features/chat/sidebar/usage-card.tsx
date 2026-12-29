@@ -103,10 +103,7 @@ const UsageCard: FC<{ className?: string }> = ({ className }) => {
                     <span className="text-foreground text-[11px] tracking-tight tabular-nums">{overallPercentage}%</span>
                     <div className="bg-foreground/13 relative h-12 w-2 overflow-hidden rounded-[2px] [@media(max-height:700px)]:hidden">
                         <div
-                            className={clsx(
-                                "fill-dots-up absolute bottom-0 w-full transition-[height] duration-700 ease-out",
-                                getOverallColor(overallPercentage),
-                            )}
+                            className={clsx("absolute bottom-0 w-full transition-[height] duration-700 ease-out", getOverallColor(overallPercentage))}
                             style={{ height: `${overallPercentage}%` }}
                         />
                     </div>

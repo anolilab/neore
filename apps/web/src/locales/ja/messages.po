@@ -589,7 +589,7 @@ msgid "{0, plural, one {Comparing # model} other {Comparing # models}}"
 msgstr "{0, plural, other {# 個のモデルを比較中}}"
 
 #. placeholder {0}: series.requests
-#: src/features/usage/components/usage-summary.tsx
+#: src/features/usage/components/usage-chart.tsx
 msgid "{0, plural, one {in # request} other {in # requests}}"
 msgstr "{0, plural, other {#件のリクエスト中}}"
 
@@ -621,7 +621,7 @@ msgid "{0, plural, one {Show # more video} other {Show # more videos}}"
 msgstr "{0, plural, other {さらに # 件の動画を表示}}"
 
 #. placeholder {0}: series.requests
-#: src/features/usage/components/usage-summary.tsx
+#: src/features/usage/components/usage-chart.tsx
 msgid "{0, plural, one {tokens in # request} other {tokens in # requests}}"
 msgstr "{0, plural, other {#件のリクエストで使ったトークン}}"
 
@@ -902,6 +902,7 @@ msgstr "{1} 件中 {0} 件のタスクが完了"
 #. placeholder {0}: formatNumber(balance.usedCredits, locale)
 #. placeholder {1}: formatNumber(balance.effectiveCredits, locale)
 #: src/features/settings/components/chat/usage-limits.tsx
+#: src/features/usage/components/usage-limits-tab.tsx
 msgid "{0} of {1} used"
 msgstr "{1} 中 {0} を使用"
 
@@ -941,6 +942,7 @@ msgstr "{total} 件中 {0} 件を選択中"
 #. placeholder {1}: quota.place
 #: src/features/chat/fan-out/fan-out-dialog.tsx
 #: src/features/settings/components/chat/usage-limits.tsx
+#: src/features/usage/components/usage-limits-tab.tsx
 msgid "{0} on {1}"
 msgstr "{1} の {0}"
 
@@ -995,7 +997,10 @@ msgid "{0} times"
 msgstr "{0} 回"
 
 #. placeholder {0}: formatDay(firstDay(rows) ?? today, locale)
+#. placeholder {0}: formatDay(picked.start, locale)
+#. placeholder {1}: formatDay(picked.end, locale)
 #. placeholder {1}: formatDay(today, locale)
+#: src/features/usage/components/usage-chart.tsx
 #: src/features/usage/components/usage-page.tsx
 msgid "{0} to {1}"
 msgstr "{0}〜{1}"
@@ -1352,10 +1357,6 @@ msgstr "{count, plural, other {ほか#件の項目も残りますが、名前は
 #: src/features/chat/thread/composer-references-button.tsx
 msgid "{count, plural, one {# of {maxReferenceImages} reference attached} other {# of {maxReferenceImages} references attached}}"
 msgstr "{count, plural, other {参照画像 # / {maxReferenceImages} 枚を添付済み}}"
-
-#: src/features/usage/components/usage-summary.tsx
-msgid "{count, plural, one {# request} other {# requests}}"
-msgstr "{count, plural, other {#件のリクエスト}}"
 
 #: src/features/chat/move/move-copy.ts
 msgid "{count, plural, one {# running command will stop.} other {# running commands will stop.}}"
@@ -2201,6 +2202,10 @@ msgstr "{overflowCount, plural, other {ほか # 人のユーザー}}"
 msgid "{pages, plural, one {# page} other {# pages}}"
 msgstr "{pages, plural, other {# ページ}}"
 
+#: src/features/usage/components/usage-limits-tab.tsx
+msgid "{percent} left"
+msgstr "残り {percent}"
+
 #: src/features/settings/components/chat/usage-limits.tsx
 msgid "{percent} used"
 msgstr "{percent} 使用済み"
@@ -2567,6 +2572,7 @@ msgid "{unresolved, plural, one {# comment is unresolved} other {# comments are 
 msgstr "{unresolved, plural, other {未解決のコメントが # 件}}"
 
 #: src/features/settings/components/chat/usage-limits.tsx
+#: src/features/usage/components/usage-limits-tab.tsx
 msgid "{used} of {total} used"
 msgstr "{total} 中 {used} を使用"
 
@@ -3101,6 +3107,7 @@ msgid "A coding agent on your computer gets them too, if you let Neore share the
 msgstr "コンピューター側で Neore に共有を許可すると、そのコーディングエージェントにも渡されます。"
 
 #: src/features/settings/components/chat/usage-limits.tsx
+#: src/features/usage/components/usage-limits-tab.tsx
 msgid "A coding agent that reports its plan, such as Claude Code or Codex, shows here after its next reply."
 msgstr "Claude Code や Codex など、プランを報告するコーディングエージェントは、次の返信のあとにここに表示されます。"
 
@@ -5456,6 +5463,7 @@ msgid "Alloy (Neutral)"
 msgstr "Alloy（ニュートラル）"
 
 #: src/features/settings/components/chat/usage-limits.tsx
+#: src/features/usage/components/usage-limits-tab.tsx
 msgid "Almost reached"
 msgstr "まもなく上限"
 
@@ -5537,7 +5545,6 @@ msgid "amoled"
 msgstr "amoled"
 
 #: src/features/canvas/canvas-panel.tsx
-#: src/features/usage/components/usage-chart.tsx
 msgid "Amount"
 msgstr "金額"
 
@@ -6601,6 +6608,7 @@ msgid "As long as it is used"
 msgstr "使い続ける限り有効"
 
 #: src/features/settings/components/chat/usage-limits.tsx
+#: src/features/usage/components/usage-limits-tab.tsx
 msgid "As the agent said on {at}"
 msgstr "{at} のエージェントの報告"
 
@@ -6915,7 +6923,7 @@ msgstr "オークランド"
 #: src/components/model-picker/model-picker.tsx
 #: src/features/chat/sidebar/usage-card.tsx
 #: src/features/chat/thread/composer.tsx
-#: src/features/settings/components/chat/usage-limits.tsx
+#: src/features/settings/hooks/use-usage-limits.ts
 #: src/features/workflow/components/canvas/workflow-bottom-toolbar.tsx
 #: src/features/workflow/components/gallery/gallery-card.tsx
 #: src/features/workflow/components/gallery/publish-dialog.tsx
@@ -12097,8 +12105,16 @@ msgid "Cost cap (USD)"
 msgstr "コスト上限（USD）"
 
 #: src/features/usage/components/usage-chart.tsx
+msgid "Cost per day"
+msgstr "1日あたりのコスト"
+
+#: src/features/usage/components/usage-chart.tsx
 msgid "Cost per day by maker, {count, plural, one {# day} other {# days}}"
 msgstr "提供元別の1日あたりのコスト、{count, plural, other {#日間}}"
+
+#: src/features/usage/components/usage-chart.tsx
+msgid "Cost per week"
+msgstr "1週間あたりのコスト"
 
 #. placeholder {0}: formatReportedCost(usage.cost, i18n.locale)
 #: src/features/chat/host/host-composer.tsx
@@ -12575,6 +12591,7 @@ msgid "Could not load your computers."
 msgstr "コンピューターを読み込めませんでした。"
 
 #: src/features/settings/components/chat/usage-limits.tsx
+#: src/features/usage/components/usage-limits-tab.tsx
 msgid "Could not load your limits."
 msgstr "上限を読み込めませんでした。"
 
@@ -12704,6 +12721,7 @@ msgid "Could not read the import's progress."
 msgstr "インポートの進行状況を読み込めませんでした。"
 
 #: src/features/settings/components/chat/usage-limits.tsx
+#: src/features/usage/components/usage-limits-tab.tsx
 msgid "Could not read the limits of your coding agents."
 msgstr "コーディングエージェントの上限を読み取れませんでした。"
 
@@ -13429,11 +13447,13 @@ msgstr "画像の生成と編集の両方を、単一のフロンティア品質
 #: src/features/chat/thread/message-cost-badge.tsx
 #: src/features/chat/thread/widgets/limits-widget.tsx
 #: src/features/settings/components/chat/usage-limits.tsx
+#: src/features/usage/components/usage-limits-tab.tsx
 msgid "Credits"
 msgstr "クレジット"
 
 #. placeholder {0}: organization.name
 #: src/features/settings/components/chat/usage-limits.tsx
+#: src/features/usage/components/usage-limits-tab.tsx
 msgid "Credits from {0}"
 msgstr "{0} のクレジット"
 
@@ -13719,10 +13739,12 @@ msgid "Daily inbox summary"
 msgstr "毎日の受信トレイの要約"
 
 #: src/features/settings/components/chat/usage-limits.tsx
+#: src/features/usage/components/usage-limits-tab.tsx
 msgid "Daily limits"
 msgstr "1日の上限"
 
 #: src/features/settings/components/chat/usage-limits.tsx
+#: src/features/usage/components/usage-limits-tab.tsx
 msgid "Daily limits reset once a day, at midnight UTC."
 msgstr "1日の上限は毎日 UTC の午前0時にリセットされます。"
 
@@ -21933,10 +21955,6 @@ msgstr "{0} は他の{1}モデルと比べてどうですか？"
 #~ msgid "How does smart routing work?"
 #~ msgstr "スマートルーティングはどのように機能しますか？"
 
-#: src/features/usage/components/usage-chart.tsx
-msgid "How each day splits between makers"
-msgstr "各日の提供元ごとの内訳"
-
 #: src/features/marketing/coding-agents/coding-agents-page.tsx
 #: src/features/marketing/search-pages/compare-page.tsx
 #: src/features/marketing/use-cases/use-case-page.tsx
@@ -22339,7 +22357,7 @@ msgstr "画像"
 #: src/features/marketing/landing-chat/make-bands.tsx
 #: src/features/marketing/landing-chat/site-links.ts
 #: src/features/marketing/search-pages/pricing-page.tsx
-#: src/features/settings/components/chat/usage-limits.tsx
+#: src/features/settings/hooks/use-usage-limits.ts
 #: src/features/workflow/components/nodes/node-expand-modal.tsx
 msgid "Images"
 msgstr "画像"
@@ -22767,6 +22785,10 @@ msgstr "ブラウザで"
 #: src/features/marketing/landing-chat/make-bands.tsx
 msgid "In the cloud"
 msgstr "クラウドで"
+
+#: src/features/usage/components/usage-limits-tab.tsx
+msgid "In the desktop app, the plans of your coding agents show here too."
+msgstr "デスクトップアプリでは、コーディングエージェントのプランもここに表示されます。"
 
 #. placeholder {0}: limits.skills
 #. placeholder {1}: triggers.size
@@ -24873,6 +24895,7 @@ msgid "Limit height of long code blocks"
 msgstr "長いコードブロックの高さを制限"
 
 #: src/features/settings/components/chat/usage-limits.tsx
+#: src/features/usage/components/usage-limits-tab.tsx
 msgid "Limit reached"
 msgstr "上限に達しました"
 
@@ -24892,6 +24915,7 @@ msgstr "ツールを制限"
 #: src/features/settings/components/chat/usage-limits.tsx
 #: src/features/tasks/components/task-changed-note.tsx
 #: src/features/tasks/components/task-scope-fields.tsx
+#: src/features/usage/components/usage-page.tsx
 msgid "Limits"
 msgstr "制限"
 
@@ -33470,6 +33494,7 @@ msgid "Plan two days in Lisbon"
 msgstr "リスボンでの 2 日間を計画して"
 
 #: src/features/settings/components/chat/usage-limits.tsx
+#: src/features/usage/components/usage-limits-tab.tsx
 msgid "Plan usage"
 msgstr "プランの使用量"
 
@@ -36786,6 +36811,7 @@ msgstr "ズームをリセット (100%)"
 
 #: src/features/chat/thread/widgets/limits-widget.tsx
 #: src/features/settings/components/chat/usage-limits.tsx
+#: src/features/usage/components/usage-limits-tab.tsx
 msgid "Resets {at}"
 msgstr "リセット: {at}"
 
@@ -39681,7 +39707,6 @@ msgid "share"
 msgstr "共有"
 
 #: src/features/pages/components/page-view.tsx
-#: src/features/usage/components/usage-chart.tsx
 msgid "Share"
 msgstr "共有"
 
@@ -40093,10 +40118,6 @@ msgstr "プロンプトを表示"
 #: src/features/settings/components/chat/mcp/own-client-dialog.tsx
 msgid "Show the secret"
 msgstr "シークレットを表示"
-
-#: src/features/usage/components/usage-chart.tsx
-msgid "Show the split as"
-msgstr "内訳の表示方法"
 
 #: src/features/tasks/components/goal-list.tsx
 msgid "Show this goal's tasks"
@@ -43828,7 +43849,7 @@ msgstr "テキスト生成モデル"
 #~ msgstr "ストリーミング対応のテキスト生成"
 
 #: src/features/chat/thread/widgets/limits-widget.tsx
-#: src/features/settings/components/chat/usage-limits.tsx
+#: src/features/settings/hooks/use-usage-limits.ts
 msgid "Text messages"
 msgstr "テキストメッセージ"
 
@@ -45478,6 +45499,10 @@ msgstr "上限がリセットされました"
 #: src/features/chat/thread/rate-limit-pause-notice.tsx
 msgid "The limit has reset. Waiting for you to resume"
 msgstr "上限がリセットされました。再開はあなたの操作を待っています"
+
+#: src/features/usage/components/usage-limits-tab.tsx
+msgid "The line on a bar is where even use would be by now."
+msgstr "バーの線は、均等に使った場合の現在の位置です。"
 
 #: src/features/chat/guest-links/guest-link-panel.tsx
 msgid "The link could not be copied. Select it and copy it yourself."
@@ -48791,8 +48816,16 @@ msgid "Tokens"
 msgstr "トークン"
 
 #: src/features/usage/components/usage-chart.tsx
+msgid "Tokens per day"
+msgstr "1日あたりのトークン"
+
+#: src/features/usage/components/usage-chart.tsx
 msgid "Tokens per day by maker, {count, plural, one {# day} other {# days}}"
 msgstr "提供元別の1日あたりのトークン、{count, plural, other {#日間}}"
+
+#: src/features/usage/components/usage-chart.tsx
+msgid "Tokens per week"
+msgstr "1週間あたりのトークン"
 
 #: src/features/settings/components/chat/custom-providers-settings.tsx
 msgid "Tokens used on your own endpoint are not charged as credits. Daily message limits still apply."
@@ -50745,8 +50778,8 @@ msgid "Use the latest text"
 msgstr "最新のテキストを使う"
 
 #: src/features/usage/components/usage-chart.tsx
-msgid "Use the left and right arrow keys to move between days."
-msgstr "左右の矢印キーで日を移動できます。"
+msgid "Use the left and right arrow keys to move through the columns."
+msgstr "左右の矢印キーで棒を移動できます。"
 
 #: src/features/auth/components/team/team-settings-dialog.tsx
 msgid "Use the organization's allowed models"
@@ -50797,6 +50830,14 @@ msgstr "{0} を使用しました"
 msgid "Used {toolName}"
 msgstr "{toolName} を使用"
 
+#: src/features/usage/components/usage-limits-tab.tsx
+msgid "Used as fast as time passes"
+msgstr "時間の経過と同じペースで使っています"
+
+#: src/features/usage/components/usage-limits-tab.tsx
+msgid "Used faster than time passes"
+msgstr "時間の経過より速く使っています"
+
 #: src/features/appearance/components/appearance-controls.tsx
 msgid "Used for buttons, highlights and focus rings. Every option keeps text readable in light and dark mode."
 msgstr "ボタン、ハイライト、フォーカスリングに使用されます。どのオプションもライトモードとダークモードでテキストの読みやすさを保ちます。"
@@ -50808,6 +50849,10 @@ msgstr "アシスタントが扱う日付と時刻、およびあなたのタイ
 #: src/features/chat/thread/composer-mcp-selector.tsx
 msgid "Used in this chat"
 msgstr "このチャットで使用中"
+
+#: src/features/usage/components/usage-limits-tab.tsx
+msgid "Used slower than time passes"
+msgstr "時間の経過よりゆっくり使っています"
 
 #: src/features/chat/thread/widgets/limits-widget.tsx
 msgid "Used up"
@@ -51357,7 +51402,7 @@ msgstr "動画認識"
 
 #: src/features/chat/thread/thread-welcome-suggestions.tsx
 #: src/features/chat/thread/widgets/limits-widget.tsx
-#: src/features/settings/components/chat/usage-limits.tsx
+#: src/features/settings/hooks/use-usage-limits.ts
 msgid "Videos"
 msgstr "動画"
 
@@ -52207,6 +52252,7 @@ msgid "What is it about?"
 msgstr "どのような内容ですか？"
 
 #: src/features/settings/components/chat/usage-limits.tsx
+#: src/features/usage/components/usage-page.tsx
 msgid "What is left of your limits, and when each one resets"
 msgstr "上限の残りと、それぞれのリセット時刻"
 
@@ -52768,6 +52814,7 @@ msgid "Withdrawn"
 msgstr "取り下げ済み"
 
 #: src/features/settings/components/chat/usage-limits.tsx
+#: src/features/usage/components/usage-limits-tab.tsx
 msgid "Within the limit"
 msgstr "上限内"
 
@@ -53722,6 +53769,7 @@ msgid "Your account and all associated data are being deleted. This cannot be ca
 msgstr "アカウントと関連するすべてのデータを削除しています。この操作は取り消せません。"
 
 #: src/features/settings/components/chat/usage-limits.tsx
+#: src/features/usage/components/usage-limits-tab.tsx
 msgid "Your account has no daily limits."
 msgstr "このアカウントに1日の上限はありません。"
 

@@ -20,12 +20,16 @@ import { formatDay } from "../lib/format";
 import type { MakerKey, ModelInfo, UsageDayModel, UsageMetric } from "../lib/usage-series";
 import { buildSeries } from "../lib/usage-series";
 import UsageChart from "./usage-chart";
+import UsageLimitsTab from "./usage-limits-tab";
 import UsageModels from "./usage-models";
-import UsageSummary from "./usage-summary";
 
 const PERIODS = [7, 30, 90] as const;
 
 type Period = (typeof PERIODS)[number];
+
+const VIEWS = ["cost", "tokens", "limits"] as const;
+
+type View = (typeof VIEWS)[number];
 
 const resolveModel = (modelId: string): ModelInfo => {
     const definition = MODEL_LOOKUP.get(modelId);
@@ -37,14 +41,12 @@ const resolveModel = (modelId: string): ModelInfo => {
 const firstDay = (rows: UsageDayModel[]): string | undefined => rows.map((row) => row.date).toSorted((a, b) => a.localeCompare(b))[0];
 
 const Loading: FC = () => (
-    <div className="grid grid-cols-1 gap-6 md:grid-cols-[196px_minmax(0,1fr)] md:gap-7" role="status">
-        <div className="grid content-start gap-3">
-            <Skeleton className="h-9 w-32" />
-            <Skeleton className="h-4 w-24" />
-            <Skeleton className="mt-4 h-12 w-full" />
-            <Skeleton className="h-12 w-full" />
-        </div>
-        <Skeleton className="h-72 w-full" />
+    <div role="status">
+        <Skeleton className="h-9 w-32" />
+        <Skeleton className="mt-1 h-5 w-24" />
+        <Skeleton className="mt-11 h-56 w-full" />
+        <Skeleton className="mt-6 h-2 w-full" />
+        <Skeleton className="mt-3.5 h-11 w-full" />
     </div>
 );
 
@@ -73,10 +75,7 @@ const Overview: FC<OverviewProps> = ({ days, metric, rows, today }) => {
 
     return (
         <div className="grid grid-cols-1 gap-8">
-            <div className="grid grid-cols-1 gap-6 md:grid-cols-[196px_minmax(0,1fr)] md:gap-7">
-                <UsageSummary makerName={makerName} metric={metric} series={series} />
-                <UsageChart makerName={makerName} metric={metric} series={series} />
-            </div>
+            <UsageChart makerName={makerName} metric={metric} series={series} />
             <UsageModels metric={metric} series={series} />
         </div>
     );
@@ -86,7 +85,7 @@ const Overview: FC<OverviewProps> = ({ days, metric, rows, today }) => {
 const UsagePage: FC = () => {
     const { i18n, t } = useLingui();
     const locale = i18n.locale || "en";
-    const [metric, setMetric] = useState<UsageMetric>("cost");
+    const [view, setView] = useState<View>("cost");
     const [days, setDays] = useState<Period>(30);
     // Frozen per mount: the window is counted back from the day the page was opened.
     const [now] = useState(referenceNow);
@@ -100,50 +99,58 @@ const UsagePage: FC = () => {
             <header className="flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
                 <div>
                     <h1 className="text-2xl font-semibold tracking-tight">{t`Usage`}</h1>
-                    <p className="text-muted-foreground mt-1 text-sm">{t`Coding agents on your own plan are not in these figures.`}</p>
+                    <p className="text-muted-foreground mt-1 text-sm">
+                        {view === "limits"
+                            ? t`What is left of your limits, and when each one resets`
+                            : t`Coding agents on your own plan are not in these figures.`}
+                    </p>
                 </div>
                 <Link className="text-muted-foreground hover:text-foreground text-sm underline underline-offset-4" to="/dashboard/settings/usage">
                     {t`Budget alerts`}
                 </Link>
             </header>
 
-            <Tabs onValueChange={(value) => setMetric(value === "tokens" ? "tokens" : "cost")} value={metric}>
+            <Tabs onValueChange={(value) => setView(VIEWS.find((candidate) => candidate === value) ?? "cost")} value={view}>
                 <div className="flex flex-wrap items-center justify-between gap-3">
                     <TabsList>
                         <TabsTrigger value="cost">{t`Cost`}</TabsTrigger>
                         <TabsTrigger value="tokens">{t`Tokens`}</TabsTrigger>
+                        <TabsTrigger value="limits">{t`Limits`}</TabsTrigger>
                     </TabsList>
-                    <div className="flex items-center gap-3">
-                        {rows && rows.length > 0 && (
-                            <span className="text-muted-foreground text-xs">
-                                {t`${formatDay(firstDay(rows) ?? today, locale)} to ${formatDay(today, locale)}`}
-                            </span>
-                        )}
-                        <ToggleGroup
-                            aria-label={t`Period`}
-                            onValueChange={(value) => {
-                                const next = PERIODS.find((period) => String(period) === value?.[0]);
+                    {/* Limits are as they are now: they have no period. */}
+                    {view !== "limits" && (
+                        <div className="flex items-center gap-3">
+                            {rows && rows.length > 0 && (
+                                <span className="text-muted-foreground text-xs">
+                                    {t`${formatDay(firstDay(rows) ?? today, locale)} to ${formatDay(today, locale)}`}
+                                </span>
+                            )}
+                            <ToggleGroup
+                                aria-label={t`Period`}
+                                onValueChange={(value) => {
+                                    const next = PERIODS.find((period) => String(period) === value?.[0]);
 
-                                if (next !== undefined) {
-                                    setDays(next);
-                                }
-                            }}
-                            size="sm"
-                            value={[String(days)]}
-                            variant="outline"
-                        >
-                            {PERIODS.map((period) => (
-                                <ToggleGroupItem key={period} value={String(period)}>
-                                    {t`${period} days`}
-                                </ToggleGroupItem>
-                            ))}
-                        </ToggleGroup>
-                    </div>
+                                    if (next !== undefined) {
+                                        setDays(next);
+                                    }
+                                }}
+                                size="sm"
+                                value={[String(days)]}
+                                variant="outline"
+                            >
+                                {PERIODS.map((period) => (
+                                    <ToggleGroupItem key={period} value={String(period)}>
+                                        {t`${period} days`}
+                                    </ToggleGroupItem>
+                                ))}
+                            </ToggleGroup>
+                        </div>
+                    )}
                 </div>
 
                 {(["cost", "tokens"] as const).map((value) => (
                     <TabsContent className="pt-6 text-sm" key={value} value={value}>
-                        {metric === value && (
+                        {view === value && (
                             <>
                                 {query.isPending && <Loading />}
                                 {query.isError && (
@@ -160,15 +167,22 @@ const UsagePage: FC = () => {
                                         </Button>
                                     </div>
                                 )}
-                                {rows && <Overview days={days} metric={metric} rows={rows} today={today} />}
+                                {rows && <Overview days={days} metric={value} rows={rows} today={today} />}
                             </>
                         )}
                     </TabsContent>
                 ))}
+                <TabsContent className="pt-6 text-sm" value="limits">
+                    {view === "limits" && <UsageLimitsTab />}
+                </TabsContent>
             </Tabs>
 
-            <UsageSkillBreakdown backfilling={backfilling} days={days} />
-            <UsageProjectBreakdown backfilling={backfilling} days={days} />
+            {view !== "limits" && (
+                <>
+                    <UsageSkillBreakdown backfilling={backfilling} days={days} />
+                    <UsageProjectBreakdown backfilling={backfilling} days={days} />
+                </>
+            )}
         </div>
     );
 };

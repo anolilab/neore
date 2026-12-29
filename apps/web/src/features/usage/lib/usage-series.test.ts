@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { UsageDayModel } from "./usage-series";
-import { buildSeries, makerKeyOf, niceCeiling, stackHeights } from "./usage-series";
+import { agentToken, bucketsOf, buildSeries, makerKeyOf, niceCeiling } from "./usage-series";
 
 const row = (overrides: Partial<UsageDayModel> = {}): UsageDayModel => {
     return { completionTokens: 10, costMicrodollars: 1000, date: "2026-12-10", modelId: "anthropic/claude-a", promptTokens: 90, requestCount: 1, ...overrides };
@@ -94,28 +94,43 @@ describe("buildSeries", () => {
     });
 });
 
-describe("stackHeights", () => {
-    const series = buildSeries([row({ costMicrodollars: 300 }), row({ costMicrodollars: 100, modelId: "openai/gpt-5" })], {
-        days: 1,
-        metric: "cost",
-        resolve,
-        today: "2026-12-10",
+describe("agentToken", () => {
+    it.each([
+        ["Claude Code", "--chart-2"],
+        ["OpenAI Codex", "--chart-1"],
+        ["Gemini CLI", "--chart-3"],
+        ["My own agent", undefined],
+    ])("gives %s the colour of its maker", (label, token) => {
+        expect(agentToken(label)).toBe(token);
+    });
+});
+
+describe("bucketsOf", () => {
+    const rows = [
+        row({ costMicrodollars: 3000, date: "2026-12-04" }),
+        row({ costMicrodollars: 1000, date: "2026-12-05", modelId: "openai/gpt-5" }),
+        row({ costMicrodollars: 500, date: "2026-12-11" }),
+    ];
+    const series = buildSeries(rows, { days: 7, metric: "cost", resolve, today: "2026-12-11" });
+
+    it("makes a column per day", () => {
+        const buckets = bucketsOf(series, 1);
+
+        expect(buckets.map((bucket) => bucket.start)).toEqual(series.days);
+        expect(buckets.map((bucket) => bucket.total)).toEqual(series.totals);
     });
 
-    it("stacks to the whole height in share mode", () => {
-        const bands = stackHeights(series, "share", 1);
+    it("counts weeks back from the last day, so only the oldest one is short, and loses nothing", () => {
+        const buckets = bucketsOf(series, 7);
 
-        expect(bands[0]?.lower.at(-1)).toBe(0);
-        expect(bands[0]?.upper.at(-1)).toBeCloseTo(0.75);
-        expect(bands[1]?.lower.at(-1)).toBeCloseTo(0.75);
-        expect(bands[1]?.upper.at(-1)).toBe(1);
-    });
-
-    it("measures against the ceiling in amount mode, and leaves an empty day flat", () => {
-        const bands = stackHeights(series, "amount", 800);
-
-        expect(bands[1]?.upper.at(-1)).toBeCloseTo(0.5);
-        expect(stackHeights(buildSeries([], { days: 1, metric: "cost", resolve, today: "2026-12-10" }), "share", 1)).toEqual([]);
+        expect(buckets.map(({ end, start, total }) => [start, end, total])).toEqual([
+            ["2026-12-04", "2026-12-04", 3000],
+            ["2026-12-05", "2026-12-11", 1500],
+        ]);
+        expect(buckets[1]?.parts.map(({ key, value }) => [key, value])).toEqual([
+            ["anthropic", 500],
+            ["openai", 1000],
+        ]);
     });
 });
 
@@ -125,7 +140,8 @@ describe("niceCeiling", () => {
         [0.7, 0.8],
         [1.1, 2],
         [4, 4],
-        [5.1, 8],
+        [5.1, 6],
+        [6.1, 8],
         [230, 400],
         [1000, 1000],
     ])("rounds %d up to %d", (value, expected) => {
