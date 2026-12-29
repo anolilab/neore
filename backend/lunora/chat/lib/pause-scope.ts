@@ -14,23 +14,55 @@ export type PauseScope = "all" | "bot";
 export const pausedMessage = (scope: PauseScope): string =>
     scope === "all" ? "Everything of yours is paused. Resume it to start anything new." : "This bot is paused. Resume it to start anything new.";
 
+/** Reads a sweep shares across rows of the same person: pause of everything by user, and bot rows by bot id. */
+export interface PauseScopeCache {
+    bots: Map<string, Doc<"bots"> | null>;
+    pausedAllAt: Map<string, number | undefined>;
+}
+
+export const createPauseScopeCache = (): PauseScopeCache => {
+    return { bots: new Map(), pausedAllAt: new Map() };
+};
+
 /** The person's pause of everything. It lives on their shard. */
-export const everythingPausedAt = async (ctx: Pick<QueryCtx, "db">, userId: string): Promise<number | undefined> => {
+export const everythingPausedAt = async (ctx: Pick<QueryCtx, "db">, userId: string, cache?: Map<string, number | undefined>): Promise<number | undefined> => {
+    if (cache?.has(userId) === true) {
+        return cache.get(userId);
+    }
+
     const preferences = await ctx.db
         .query("aiUserPreferences")
         .withIndex("by_userId", (q) => q.eq("userId", userId))
         .first();
+    const pausedAt = preferences?.pausedAllAt;
 
-    return preferences?.pausedAllAt;
+    cache?.set(userId, pausedAt);
+
+    return pausedAt;
 };
 
 /** What holds a run of `userId`'s, with `botId` the bot it runs as. */
-export const pauseScopeOf = async (ctx: Pick<QueryCtx, "db">, { botId, userId }: { botId?: string; userId: string }): Promise<PauseScope | undefined> => {
-    if ((await everythingPausedAt(ctx, userId)) !== undefined) {
+export const pauseScopeOf = async (
+    ctx: Pick<QueryCtx, "db">,
+    { botId, userId }: { botId?: string; userId: string },
+    cache?: PauseScopeCache,
+): Promise<PauseScope | undefined> => {
+    if ((await everythingPausedAt(ctx, userId, cache?.pausedAllAt)) !== undefined) {
         return "all";
     }
 
-    const bot = botId === undefined ? null : await ctx.db.get("bots", botId as Id<"bots">);
+    if (botId === undefined) {
+        return undefined;
+    }
+
+    let bot: Doc<"bots"> | null;
+
+    if (cache?.bots.has(botId) === true) {
+        bot = cache.bots.get(botId) ?? null;
+    } else {
+        bot = await ctx.db.get("bots", botId as Id<"bots">);
+        cache?.bots.set(botId, bot);
+    }
 
     return bot?.userId === userId && bot.pausedAt !== undefined ? "bot" : undefined;
 };

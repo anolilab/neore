@@ -11,7 +11,7 @@ import { v } from "lunorash/server";
 import { internal } from "../_generated/internal";
 import { internalMutation } from "../_generated/server";
 import { findNextCronTime, isHourlyOrSlowerCronExpression } from "./cron";
-import { pauseScopeOf } from "../chat/lib/pause-scope";
+import { createPauseScopeCache, pauseScopeOf } from "../chat/lib/pause-scope";
 import { withoutUndefined } from "../lib/patch";
 import { zoneAfterSlot } from "../lib/schedule-zone";
 import { isAccountClosed } from "../organization-security/access-rows";
@@ -65,6 +65,9 @@ export const checkDueTriggers = internalMutation
 
         // Process only the first batch in this run
         const batch = dueTriggers.slice(0, TRIGGER_BATCH_SIZE);
+        const closedByUser = new Map<string, boolean>();
+        const pauseCache = createPauseScopeCache();
+        const personTimeZones = new Map<string, string | undefined>();
 
         for (const trigger of batch) {
             const triggerId = trigger._id;
@@ -76,13 +79,13 @@ export const checkDueTriggers = internalMutation
                 continue;
             }
 
-            const advanced = step.nextTime === undefined ? undefined : await zoneAfterSlot(ctx, trigger, step.nextTime, now);
+            const advanced = step.nextTime === undefined ? undefined : await zoneAfterSlot(ctx, trigger, step.nextTime, now, personTimeZones);
             const advance = advanced && withoutUndefined({ nextTriggerAt: advanced.next, timezone: advanced.timezone });
 
-            const isPaused = (await pauseScopeOf(ctx, { botId: trigger.botId, userId: trigger.userId })) !== undefined;
+            const isPaused = (await pauseScopeOf(ctx, { botId: trigger.botId, userId: trigger.userId }, pauseCache)) !== undefined;
 
             // A slot that falls in a pause or a suspension is skipped, never run later.
-            if (isPaused || (await isAccountClosed(ctx, trigger.userId))) {
+            if (isPaused || (await isAccountClosed(ctx, trigger.userId, closedByUser))) {
                 await ctx.db.patch("triggers", triggerId, {
                     lastError: isPaused ? PAUSED_SKIP_REASON : CLOSED_SKIP_REASON,
                     ...advance,
