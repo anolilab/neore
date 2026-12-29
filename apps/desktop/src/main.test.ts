@@ -79,6 +79,10 @@ interface Fake {
     permissionRequest?: (wc: unknown, permission: string, callback: (isAllowed: boolean) => void, details: { mediaTypes?: string[]; requestingUrl: string }) => void;
     /** The templates of the context menus popped up, and the text copied to the clipboard. */
     popped: { click?: () => void; label?: string; role?: string }[][];
+    /** The native questions shown: the window each is on, and its options. */
+    questions: { detail?: string; on: unknown }[];
+    /** Every `before-quit` listener, in order. */
+    quitHandlers: ((event: { defaultPrevented: boolean; preventDefault: () => void }) => void)[];
     shortcuts: Map<string, () => void>;
     /** `nativeTheme.shouldUseDarkColors`. */
     systemDark: boolean;
@@ -94,9 +98,9 @@ interface Fake {
     windows: FakeWindow[];
 }
 
-/** What `main.ts` gave the dictation, which stays the real one but for its two orders. */
+/** What `main.ts` gave the dictation, which stays the real one but for its orders and what it says of itself. */
 const dictation = vi.hoisted(() => {
-    return { cancel: vi.fn(), finish: vi.fn(), options: undefined as DictationOptions | undefined };
+    return { cancel: vi.fn(), finish: vi.fn(), isRecording: false, options: undefined as DictationOptions | undefined, window: undefined as unknown };
 });
 
 vi.mock("./dictation/index.js", async (importOriginal) => {
@@ -107,7 +111,13 @@ vi.mock("./dictation/index.js", async (importOriginal) => {
         createDictation: (options: DictationOptions) => {
             dictation.options = options;
 
-            return { ...original.createDictation(options), cancel: dictation.cancel, finish: dictation.finish };
+            return {
+                ...original.createDictation(options),
+                cancel: dictation.cancel,
+                finish: dictation.finish,
+                isRecording: () => dictation.isRecording,
+                isWindow: (contents: unknown) => contents === dictation.window,
+            };
         },
     };
 });
@@ -134,6 +144,8 @@ vi.mock("electron", () => {
         pageDark: true,
         payloads: [],
         popped: [],
+        questions: [],
+        quitHandlers: [],
         shortcuts: new Map(),
         systemDark: true,
         themeListeners: [],
@@ -306,7 +318,13 @@ vi.mock("electron", () => {
             isPackaged: false,
             isReady: () => true,
             name: "Neore",
-            on: (event: string, listener: (...args: unknown[]) => void) => fakeElectron.appHandlers.set(event, listener),
+            on: (event: string, listener: (...args: unknown[]) => void) => {
+                fakeElectron.appHandlers.set(event, listener);
+
+                if (event === "before-quit") {
+                    fakeElectron.quitHandlers.push(listener);
+                }
+            },
             quit: () => {},
             requestSingleInstanceLock: () => !fakeElectron.lockHeldElsewhere,
             setAsDefaultProtocolClient: () => true,
@@ -315,6 +333,14 @@ vi.mock("electron", () => {
         clipboard: {
             writeText: async (text: string) => {
                 fakeElectron.copied.push(text);
+            },
+        },
+        dialog: {
+            // "Keep running", the default.
+            showMessageBox: async (...args: unknown[]) => {
+                fakeElectron.questions.push({ detail: (args.at(-1) as { detail?: string }).detail, on: args.length === 2 ? args[0] : undefined });
+
+                return { response: 0 };
             },
         },
         fakeElectron,
@@ -831,6 +857,38 @@ describe("the microphone", () => {
 
         dictation.options?.onActivity(undefined);
         expect(labels()?.[0]).toBe("Open Neore");
+    });
+
+    it("names it in the quit question, which goes on the main window and not on the dictation's own", async () => {
+        const win = mainWindow();
+        const wasShown = win.shown;
+        const own = { webContents: { getURL: () => "file:///dictation.html" } };
+        const platform = Object.getOwnPropertyDescriptor(process, "platform") as PropertyDescriptor;
+        const preventDefault = vi.fn();
+
+        win.shown = true;
+        dictation.options?.onActivity("recording");
+        dictation.isRecording = true;
+        dictation.window = own.webContents;
+        fake().focusedWindow = own as unknown as FakeWindow;
+        fake().questions.length = 0;
+        Object.defineProperty(process, "platform", { value: "darwin" });
+
+        try {
+            // The app's own, registered before every other.
+            fake().quitHandlers[0]?.({ defaultPrevented: false, preventDefault });
+            await vi.waitFor(() => expect(fake().questions).toHaveLength(1));
+        } finally {
+            Object.defineProperty(process, "platform", platform);
+            dictation.options?.onActivity(undefined);
+            Object.assign(dictation, { isRecording: false, window: undefined });
+            win.shown = wasShown;
+            fake().focusedWindow = null;
+        }
+
+        expect(preventDefault).toHaveBeenCalledOnce();
+        expect(fake().questions[0]?.detail).toContain("A dictation is not finished yet.");
+        expect(fake().questions[0]?.on).toBe(win);
     });
 
     it("puts a dictation in the main window without bringing it forward when told not to", () => {

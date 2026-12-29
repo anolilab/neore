@@ -18,7 +18,6 @@ import {
     BrowserWindow,
     clipboard,
     ClipboardItem,
-    dialog,
     globalShortcut,
     ipcMain,
     Menu,
@@ -57,7 +56,7 @@ import {
     windowBackground,
     writeAppearance,
 } from "./appearance.js";
-import { askOn } from "./ask-native.js";
+import { askOn, guardRecording, showNative } from "./ask-native.js";
 import { createSetBadgeHandler } from "./badge.js";
 import type { Browser } from "./browser/index.js";
 import { createBrowser } from "./browser/index.js";
@@ -83,7 +82,7 @@ import { createShellNotifier } from "./notifier.js";
 import type { LocalFolders } from "./open-folder.js";
 import { createOpenFolderHandlers, nodeFolderIo } from "./open-folder.js";
 import { nodeEnvironment, nodeSpawner, openAddress, openFolderPath } from "./open-targets.js";
-import { createQuitGuard, quitOnSignals, quitQuestionParent } from "./quit-guard.js";
+import { createQuitGuard, quitOnSignals } from "./quit-guard.js";
 import { recoveryPageUrl, shouldRecoverFromLoadFailure, shouldRecoverFromRendererGone } from "./recovery.js";
 import type { PendingSignIn, SignInHandoff } from "./sign-in.js";
 import { beginSignIn, completeSignIn, isFlowState, parseSignInCallback, signedInSession } from "./sign-in.js";
@@ -1951,13 +1950,10 @@ const start = (): void => {
     ses.setPermissionCheckHandler(dictation.policy.check);
     shellProbe.dictation = dictation.probe;
     state.dictation = dictation;
+    guardRecording({ interrupt: dictation.interrupt, isRecording: dictation.isRecording, mainWindow: () => state.mainWindow });
 
     state.browser = createBrowser({
-        confirm: async ({ accept, detail, message }) => {
-            const { response } = await dialog.showMessageBox({ buttons: ["Cancel", accept], cancelId: 0, defaultId: 0, detail, message, noLink: true, type: "question" });
-
-            return response === 1;
-        },
+        confirm: async (question) => await askOn(undefined, question),
         focusMain,
         log,
         mainWindow: () => state.mainWindow,
@@ -2105,14 +2101,7 @@ const askToQuit = async (work: string[]): Promise<boolean> => {
     const focused = BrowserWindow.getFocusedWindow();
     // The dictation window can close while the question is open, and would take a sheet on it along.
     const isPassing = focused === state.composer || (focused !== null && state.dictation?.isWindow(focused.webContents, focused.webContents.getURL()) === true);
-    const parent = await quitQuestionParent({
-        endRecording: async () => await state.dictation?.interrupt(),
-        focused: focused === null || isPassing ? undefined : focused,
-        isRecording: state.dictationActivity !== undefined,
-        main: state.mainWindow?.isVisible() === true ? state.mainWindow : undefined,
-        platform: process.platform,
-    });
-    const result = parent === undefined ? await dialog.showMessageBox(options) : await dialog.showMessageBox(parent, options);
+    const result = await showNative(isPassing ? undefined : focused, options);
 
     return result.response === 1;
 };

@@ -131,35 +131,6 @@ export const createQuitGuard = (options: QuitGuardOptions): QuitGuard => {
     };
 };
 
-export interface QuestionPlace<Win> {
-    /** Resolves once the microphone is off. */
-    endRecording: () => Promise<void>;
-    /** The focused window, if a question may be put on it. */
-    focused: Win | undefined;
-    /** A dictation is recorded, or its text is being made. */
-    isRecording: boolean;
-    /** The main window, if it can be seen. */
-    main: Win | undefined;
-    platform: NodeJS.Platform;
-}
-
-/**
- * The window the quit question goes on. On macOS a question without one stops every timer and message of the main process until it is answered
- * (Electron's `runModal`): a recording would go on past its limit, and nothing in its window would work. So it goes on the main window then,
- * or the recording is ended first.
- */
-export const quitQuestionParent = async <Win>({ endRecording, focused, isRecording, main, platform }: QuestionPlace<Win>): Promise<Win | undefined> => {
-    if (focused !== undefined || platform !== "darwin" || !isRecording) {
-        return focused;
-    }
-
-    if (main === undefined) {
-        await endRecording();
-    }
-
-    return main;
-};
-
 /**
  * Electron's own handler for these signals serves one of them and restores the default, so after "Keep running" the next one would
  * kill the app with no cleanup. A Node listener replaces it and stays. Register after `ready`: Electron installs its handler during

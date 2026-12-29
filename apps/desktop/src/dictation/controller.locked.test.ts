@@ -346,6 +346,22 @@ describe("a locked recording", () => {
     });
 });
 
+describe("a stall of the whole process", () => {
+    it("does not pass for a silent microphone", async () => {
+        const h = harness();
+
+        await speakLocked(h);
+        // Nothing ran for a minute; then the timers fire once, before the audio that waited is handed over.
+        vi.setSystemTime(Date.now() + 60_000);
+        await vi.advanceTimersByTimeAsync(1000);
+        h.controller.addAudio(ONE_SECOND);
+        await vi.advanceTimersByTimeAsync(NO_AUDIO_MS - 1000);
+
+        expect(h.controller.state()).toBe("recording");
+        expect(h.notices).toStrictEqual([]);
+    });
+});
+
 describe("deleting a model", () => {
     it("leaves a dictation with another model alone", async () => {
         const h = harness();

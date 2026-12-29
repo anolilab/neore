@@ -156,8 +156,9 @@ export const createDictationController = (dependencies: ControllerDependencies):
     let stopping: Promise<boolean> | undefined;
     /** The end of this recording, and the notice before it. */
     let timers: ReturnType<typeof setTimeout>[] = [];
-    /** Runs out when a locked recording gets no audio. */
-    let audioWatch: ReturnType<typeof setTimeout> | undefined;
+    /** Counts the seconds a locked recording got no audio. */
+    let audioWatch: ReturnType<typeof setInterval> | undefined;
+    let secondsWithoutAudio = 0;
     /** The one the current dictation began with. */
     let dictationModel: ModelSpec | undefined;
     let openedAt = 0;
@@ -172,9 +173,8 @@ export const createDictationController = (dependencies: ControllerDependencies):
             clearTimeout(timer);
         }
 
-        clearTimeout(audioWatch);
+        clearInterval(audioWatch);
         timers = [];
-        audioWatch = undefined;
     };
 
     const settle = (result: DictationOutcome): void => {
@@ -375,7 +375,15 @@ export const createDictationController = (dependencies: ControllerDependencies):
             setTimeout(guarded(finish), left),
             setTimeout(() => dependencies.notify(TITLE, "One minute left. Then Neore stops listening and puts the text in your message."), left - LIMIT_WARNING_MS),
         ];
-        audioWatch = setTimeout(microphoneLost, NO_AUDIO_MS);
+        secondsWithoutAudio = 0;
+        // Counted, not timed: when this process itself stood still, one tick comes and then the audio that waited.
+        audioWatch = setInterval(() => {
+            secondsWithoutAudio += 1;
+
+            if (secondsWithoutAudio * 1000 >= NO_AUDIO_MS) {
+                microphoneLost();
+            }
+        }, 1000);
         window?.lock();
         dependencies.showActivity("recording");
     };
@@ -560,7 +568,7 @@ export const createDictationController = (dependencies: ControllerDependencies):
                 return false;
             }
 
-            audioWatch?.refresh();
+            secondsWithoutAudio = 0;
 
             if (bytes + chunk.length > audioBytes(locked ? LOCKED_RECORDING_MS : MAX_RECORDING_MS)) {
                 return false;

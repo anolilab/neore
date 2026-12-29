@@ -35,6 +35,7 @@ on: # yamllint disable-line rule:truthy
             - "apps/desktop/src/atomic-file.ts"
             - "apps/desktop/src/load-failure.ts"
             - "apps/desktop/src/keep-awake.ts"
+            - "apps/desktop/src/ask-native.ts"
     push:
         tags:
             - "desktop-v*"

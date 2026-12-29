@@ -12,8 +12,9 @@ import { mkdir } from "node:fs/promises";
 import path from "node:path";
 
 import type { IpcMainEvent } from "electron";
-import { app, clipboard, dialog, globalShortcut, ipcMain, net, powerMonitor, systemPreferences } from "electron";
+import { app, clipboard, globalShortcut, ipcMain, net, powerMonitor, systemPreferences } from "electron";
 
+import { showNative } from "../ask-native.js";
 import { guarded } from "../guarded.js";
 import { createCaptureWindows } from "./capture-window.js";
 import type { ModelSpec } from "./catalog.js";
@@ -78,6 +79,8 @@ export interface Dictation {
     finish: () => void;
     /** Ends a recording and resolves once its microphone is off. Its text still comes. */
     interrupt: () => Promise<void>;
+    /** A recording runs, held or locked, or its text is being made. */
+    isRecording: () => boolean;
     /** Is this the live capture window's own contents, asking from its own page? Feeds the permission policy. */
     isWindow: (webContents: unknown, url: string | undefined) => boolean;
     /** Opens the local settings window (the tray's item): the only way in, the site has none. */
@@ -172,7 +175,7 @@ export const createDictation = (options: DictationOptions): Dictation => {
 
     const confirmDownload = async (spec: ModelSpec): Promise<boolean> => {
         const megabytes = Math.round(spec.bytes / 1_000_000);
-        const { response } = await dialog.showMessageBox({
+        const { response } = await showNative(undefined, {
             buttons: ["Download", "Cancel"],
             cancelId: 1,
             defaultId: 0,
@@ -423,6 +426,7 @@ export const createDictation = (options: DictationOptions): Dictation => {
         cancel: () => controller?.cancel(),
         finish: () => controller?.finish(),
         interrupt,
+        isRecording: () => controller?.state() === "recording" || controller?.state() === "transcribing",
         isWindow: windows.isWindow,
         openSettings: settingsWindow.open,
         policy,

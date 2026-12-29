@@ -24,9 +24,14 @@ interface FakeWindow {
 
 const fake = vi.hoisted(() => {
     return {
+        account: "somebody",
+        copied: [] as string[],
+        drafts: [] as string[],
         idleState: "active",
         ipc: new Map<string, (...args: unknown[]) => void>(),
         power: new Map<string, () => void>(),
+        /** What the engine hears, once it is set; it does not answer before. */
+        text: undefined as string | undefined,
         userData: "",
         windows: [] as unknown[],
     };
@@ -86,7 +91,11 @@ vi.mock("electron", () => {
     return {
         app: { focus: () => {}, getPath: () => fake.userData, isPackaged: false, on: () => {} },
         BrowserWindow,
-        clipboard: { writeText: async () => {} },
+        clipboard: {
+            writeText: async (text: string) => {
+                fake.copied.push(text);
+            },
+        },
         dialog: {},
         globalShortcut: { isRegistered: () => false, register: () => true, unregister: () => {} },
         ipcMain: { handle: () => {}, on: (channel: string, listener: Listener) => fake.ipc.set(channel, listener) },
@@ -106,8 +115,7 @@ vi.mock("./recognizer.js", () => {
                 kill: () => {},
                 onEarlyExit: () => {},
                 pid: 1,
-                // Never ready: these tests are about what comes before.
-                transcribe: async () => await new Promise<Transcript>(() => {}),
+                transcribe: async () => fake.text === undefined ? await new Promise<Transcript>(() => {}) : { segments: [fake.text], text: fake.text },
             };
         },
         sweepLeftoverFiles: () => {},
@@ -124,9 +132,11 @@ const start = async (os_: NodeJS.Platform): Promise<Dictation & { probe: NonNull
 
     const { createDictation } = await import("./index.js");
     const dictation = createDictation({
-        account: async () => "somebody",
+        account: async () => fake.account,
         canTakeDraft: () => true,
-        handOffDraft: () => {},
+        handOffDraft: (text) => {
+            fake.drafts.push(text);
+        },
         isMainFocused: () => false,
         isSiteUrl: () => false,
         log: () => {},
@@ -176,8 +186,7 @@ beforeEach(() => {
     fake.userData = mkdtempSync(path.join(os.tmpdir(), "neore-dictation-index-"));
     mkdirSync(path.join(fake.userData, "dictation"));
     writeFileSync(path.join(fake.userData, "dictation", "settings.json"), JSON.stringify({ enabled: true }));
-    fake.idleState = "active";
-    fake.windows.length = 0;
+    Object.assign(fake, { account: "somebody", copied: [], drafts: [], idleState: "active", text: undefined, windows: [] });
 });
 
 afterEach(() => {
@@ -311,5 +320,26 @@ describe("the end of a locked recording", () => {
         expect(silent.destroyed).toBe(true);
         expect(silent.sent).not.toContain(DICTATION_EVENT.transcribing);
         expect(dictation.probe.state()).toBe("transcribing");
+    });
+});
+
+describe("the text of a dictation", () => {
+    it.each([
+        ["goes to the chat of the account it was spoken in", "somebody", ["my words"], []],
+        ["goes to the clipboard when another account signed in meanwhile", "somebody else", [], ["my words"]],
+    ])("%s", async (_name, accountAtEnd, drafts, copied) => {
+        const dictation = await start("darwin");
+
+        fake.text = "my words";
+
+        const window = await lock(dictation);
+
+        fake.account = accountAtEnd;
+        dictation.finish();
+        fake.ipc.get(DICTATION_CHANNEL.ended)?.(senderOf(window));
+        await vi.advanceTimersByTimeAsync(100);
+
+        expect(dictation.probe.outcome()).toBe("inserted");
+        expect([fake.drafts, fake.copied]).toStrictEqual([drafts, copied]);
     });
 });
