@@ -220,7 +220,7 @@ describe("the phones a send goes to", () => {
             for (const [index, sessionId] of sessionIds.entries()) {
                 await ctx.db.insert("pushDevices", {
                     createdAt: 1,
-                    lastSeenAt: 1_000 - index,
+                    lastSeenAt: 1000 - index,
                     platform: "ios",
                     sessionId,
                     token: `ExponentPushToken[phone-${String(index)}]`,
