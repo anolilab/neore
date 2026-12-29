@@ -15140,6 +15140,7 @@ msgstr "Nome do dispositivo"
 
 #: src/features/chat/host/host-context-row.tsx
 #: src/features/chat/sidebar/thread-context.tsx
+#: src/features/chat/thread-list/hooks/use-computers.ts
 #: src/features/devices/components/devices-settings.tsx
 msgid "Device removed"
 msgstr "Dispositivo removido"
@@ -38045,6 +38046,7 @@ msgstr "Executa em"
 msgid "Runs on the schedule {0}{1}, on {2}."
 msgstr "Executa no agendamento {0}{1}, em {2}."
 
+#: src/features/chat/thread-list/hooks/use-computers.ts
 #: src/features/chat/thread-list/thread-node.tsx
 msgid "Runs on your computer"
 msgstr "Executa no seu computador"

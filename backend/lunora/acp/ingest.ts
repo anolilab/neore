@@ -22,7 +22,7 @@ import type { MutationCtx } from "../_generated/server";
 import { internal } from "../_generated/internal";
 import { internalMutation, internalQuery } from "../_generated/server";
 import { addMessagesHandler } from "../agent/messages";
-import { insertThread, patchThread } from "../agent/table-writes";
+import { insertThread, patchThread, threadHostFields } from "../agent/table-writes";
 import { isWorkerThread } from "../sub-agents/worker-thread";
 import {
     appendHostChunk,
@@ -267,6 +267,7 @@ const openSession = async (ctx: MutationCtx, device: Doc<"devices">, hostSession
 
     const threadId = await insertThread(ctx.db, {
         createdBy: device.userId,
+        ...threadHostFields({ agentKey: open.agentKey, agentLabel: open.agentLabel, deviceId: device._id }),
         mode: "text",
         model: open.agentKey,
         runner: "host",

@@ -45,6 +45,7 @@ const { leafRowOf } = await import("../agent/agent-switch");
 const { agentSwitchOf } = await import("../agent/agent-switch-logic");
 const { patchAgentSwitchRow } = await import("../agent/table-writes");
 const { CLAUDE, CODEX, hostChatFixtures, hostFixtures } = await import("../../test/acp-host-fixtures");
+const { openHostSessionOrNone } = await import("./lib/start-session");
 const calls = await import("./calls");
 const remote = await import("./remote");
 const switchModule = await import("./switch");
@@ -387,6 +388,51 @@ describe("the folder mark", () => {
         expect(await sendOutcome(threadId)).toBe("sent");
         expect((await newest(threadId)).worktreeId).toBe("0123abcd");
         expect(JSON.parse(((await startCalls()).at(-1) as Row).input as string).worktree).toMatchObject({ id: "0123abcd" });
+    });
+});
+
+describe("what the chat says of the agent and the computer it runs on", () => {
+    const threadRow = async (threadId: string) => await run(async (ctx) => await ctx.db.threads.findFirst({ where: { _id: threadId as never } }));
+
+    it("names them from the first session on, and the new agent after a switch", async () => {
+        const device = await pairedDevice();
+        const threadId = await hostThread(device);
+
+        await expect(threadRow(threadId)).resolves.toMatchObject({
+            hostAgentKey: CLAUDE.agentKey,
+            hostAgentLabel: CLAUDE.agentLabel,
+            hostDeviceId: device.deviceId,
+        });
+
+        await switchToCodex(device, threadId);
+
+        await expect(threadRow(threadId)).resolves.toMatchObject({
+            hostAgentKey: CODEX.agentKey,
+            hostAgentLabel: CODEX.agentLabel,
+            hostDeviceId: device.deviceId,
+        });
+    });
+
+    it("keeps them when a start is refused and its session is taken back", async () => {
+        const device = await pairedDevice();
+        const threadId = await hostThread(device);
+        const deviceRow = await run(async (ctx) => await ctx.db.devices.findFirst({ where: { _id: device.deviceId as never } }));
+
+        // The app is too old for a call: the start is refused after its row was written.
+        await run(async (ctx) => await ctx.db.patch("devices", device.deviceId as never, { hostProtocol: MIN_DEVICE_PROTOCOL - 1 }));
+
+        const call = await run(
+            async (ctx) =>
+                await openHostSessionOrNone(
+                    ctx,
+                    { device: deviceRow as never, hostSessionId: "refused-1", offer: CODEX as never, threadId: threadId as never, userId: ownerId },
+                    Date.now(),
+                ),
+        );
+
+        expect(call).toStrictEqual({ error: "outdated" });
+        expect(await sessionsOf(threadId)).toHaveLength(1);
+        await expect(threadRow(threadId)).resolves.toMatchObject({ hostAgentKey: CLAUDE.agentKey });
     });
 });
 

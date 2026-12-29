@@ -785,7 +785,14 @@ describe("ThreadNode", () => {
         const renderIn = (node: object, { defaultModels = [DEFAULT], group }: { defaultModels?: string[] | null; group?: string } = {}) =>
             render(
                 <ThreadRowHintsContext
-                    value={{ defaultModels: defaultModels === null ? undefined : new Set(defaultModels), projectTitles: new Map([["p1", "Q1 Launch"]]) }}
+                    value={{
+                        computers: new Map([
+                            ["d-laptop", { isServer: false, name: "MacBook Pro" }],
+                            ["d-server", { isServer: true, name: "nova" }],
+                        ]),
+                        defaultModels: defaultModels === null ? undefined : new Set(defaultModels),
+                        projects: new Map([["p1", { color: "#2f6df2", title: "Q1 Launch" }]]),
+                    }}
                 >
                     <GroupProjectContext value={group}>
                         <ThreadNode {...baseProps} node={{ ...plain, ...node }} />
@@ -833,7 +840,8 @@ describe("ThreadNode", () => {
         it("names the project of a row that sits outside its project's section, with the model when that differs", () => {
             renderIn({ model: OTHER, projectId: "p1" });
 
-            expect(screen.getByText("Q1 Launch · deep-model-2")).toBeTruthy();
+            expect(screen.getByText("Q1 Launch")).toBeTruthy();
+            expect(screen.getByText("deep-model-2")).toBeTruthy();
         });
 
         it("leaves the project out inside its own section, which names it already", () => {
@@ -848,6 +856,47 @@ describe("ThreadNode", () => {
             expect(screen.getByText("Runs on your computer")).toBeTruthy();
             expect(screen.getByText("Q1 Launch")).toBeTruthy();
             expect(screen.queryByText("deep-model-2")).toBeNull();
+        });
+
+        const CLAUDE = { hostAgentKey: "claude", hostAgentLabel: "Claude Code", runner: "host" };
+
+        it("names the computer and the agent of a chat that runs on one", () => {
+            const { unmount } = renderIn({ ...CLAUDE, hostDeviceId: "d-laptop" });
+
+            expect(screen.getByText("MacBook Pro")).toBeTruthy();
+            expect(screen.getByText("Claude Code")).toBeTruthy();
+            expect(screen.queryByText("Runs on your computer")).toBeNull();
+            unmount();
+
+            renderIn({ ...CLAUDE, hostAgentKey: "in-house", hostAgentLabel: "In-house agent", hostDeviceId: "d-server" });
+
+            expect(screen.getByText("nova")).toBeTruthy();
+            expect(screen.getByText("In-house agent")).toBeTruthy();
+        });
+
+        it("says no name while the computer's is on its way, so none shows and goes", () => {
+            renderIn({ ...CLAUDE, hostDeviceId: "d-unknown" });
+
+            expect(screen.queryByText("Runs on your computer")).toBeNull();
+            expect(screen.getByText("Claude Code")).toBeTruthy();
+        });
+
+        it("says when a chat last moved once, on whichever line comes first", () => {
+            const { unmount } = renderIn({ projectId: "p1" });
+
+            expect(screen.getAllByRole("time")).toHaveLength(1);
+            unmount();
+            renderIn({ projectId: "p1" }, { group: "p1" });
+
+            expect(screen.getAllByRole("time")).toHaveLength(1);
+        });
+
+        it("keeps a locked chat on a computer to that", () => {
+            renderIn({ ...CLAUDE, hostDeviceId: "d-laptop", lockedAt: 1, projectId: "p1" });
+
+            expect(screen.getByText("Runs on your computer")).toBeTruthy();
+            expect(screen.queryByText("MacBook Pro")).toBeNull();
+            expect(screen.queryByText("Claude Code")).toBeNull();
         });
 
         it("shows nothing about a locked chat", () => {

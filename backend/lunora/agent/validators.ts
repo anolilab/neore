@@ -755,6 +755,10 @@ export const vThreadDocFields = {
     hasContextReset: v.optional(v.boolean()),
     // Written only by `chat/agent-switch.ts`, when a switch stores a handoff.
     hasHandoff: v.optional(v.boolean()),
+    // Written only by `agent/table-writes.ts#setThreadHost` and the inserts of a chat that begins on a computer, and never on a viewer's read (`OWNER_STATE_KEYS`).
+    hostAgentKey: v.optional(v.string()),
+    hostAgentLabel: v.optional(v.string()),
+    hostDeviceId: v.optional(v.string()),
     // Written only by `agent/table-writes.ts#setInputNeeded`: the owner's own turn marks it, never a client.
     inputNeededUntil: v.optional(v.number()),
     // Written only by `source-control/merge-keep.ts` (the agent's tool, or the owner), and never on a viewer's read (`OWNER_STATE_KEYS`).

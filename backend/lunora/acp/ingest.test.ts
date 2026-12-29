@@ -718,7 +718,13 @@ describe("importing an agent's saved session", () => {
 
         expect(opened.json).toMatchObject({ ended: false, existing: false, next: 0 });
         expect(sent?.json).toMatchObject({ ended: true, next: 2 });
-        await expect(row(threadId)).resolves.toMatchObject({ runner: "host", title: "Fix the bug", userId: ownerId });
+        await expect(row(threadId)).resolves.toMatchObject({
+            hostAgentKey: "claude",
+            hostDeviceId: device.deviceId,
+            runner: "host",
+            title: "Fix the bug",
+            userId: ownerId,
+        });
         await expect(transcriptOf(threadId)).resolves.toEqual([
             ["user", "fix the bug"],
             ["assistant", "Done."],

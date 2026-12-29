@@ -1,5 +1,6 @@
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
+import { setThreadHost } from "../../agent/table-writes";
 import { createAcpCall, type AcpCallResult } from "../../devices/lib/acp-call";
 import { type DeviceTaintSource, mergeTaint } from "../../devices/lib/taint";
 import { isStartModelCapable } from "../../devices/lib/state";
@@ -100,7 +101,7 @@ export const openHostSession = async (
         ...(worktree !== undefined && { worktreeId: worktree.id }),
     });
 
-    return await createAcpCall(
+    const call = await createAcpCall(
         ctx,
         {
             deviceId: device._id,
@@ -124,6 +125,13 @@ export const openHostSession = async (
         },
         now,
     );
+
+    // Only a start that was sent: the row of a refused one may be taken back (`openHostSessionOrNone`), and the chat stays where it was.
+    if (!("error" in call)) {
+        await setThreadHost(ctx.db, threadId, { agentKey: offer.agentKey, agentLabel: offer.agentLabel, deviceId: device._id });
+    }
+
+    return call;
 };
 
 /** Opens a session as {@link openHostSession} does, for a caller that goes on after a refusal: the row of a refused start is taken back, or it would stand as the chat's newest session. */

@@ -45,6 +45,7 @@
     "backfill-memory-retired-at",
     "backfill-message-typed-text",
     "backfill-pull-request-watch-active",
+    "backfill-thread-host",
     "clear-app-written-typed-text",
     "drop-agent-option-fields",
     "drop-thread-is-group-chat",
@@ -42852,6 +42853,25 @@
           "nullable": false,
           "optional": true,
           "unique": false
+        },
+        "hostAgentKey": {
+          "kind": "string",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
+        "hostAgentLabel": {
+          "kind": "string",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
+        "hostDeviceId": {
+          "kind": "id",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "ref": "devices"
         },
         "inputNeededUntil": {
           "kind": "number",

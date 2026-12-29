@@ -163,6 +163,13 @@ vi.mock("@tanstack/react-query", () => {
     };
 });
 
+// No listed chat runs on a computer. One map for every render, as the hook keeps it.
+vi.mock("./hooks/use-computers", () => {
+    const computers = new Map();
+
+    return { useComputers: () => computers };
+});
+
 vi.mock("@/lib/lunora/crpc", () => {
     // Every cRPC path answers with options nothing reads: the rows only build mutations from them.
     const entry: object = new Proxy(

@@ -26,6 +26,10 @@ export interface BranchNode {
     createdAt: number;
     depth: number;
     expiresAt?: number; // Present if thread is temporary
+    /** The coding agent and the computer of a chat with `runner`: its key, its name and the computer's id. Absent on one not known yet, and on a locked chat. */
+    hostAgentKey?: string;
+    hostAgentLabel?: string;
+    hostDeviceId?: string;
     /** A background command of the chat waits for its owner, at the latest until then (`waitOf`). Owned threads only. */
     inputNeededUntil?: number;
     /** A sub-agent's or worker's chat: search lists it after the person's own. */

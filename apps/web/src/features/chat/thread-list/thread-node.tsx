@@ -44,6 +44,7 @@ import {
     GitBranchIcon,
     GitDiffIcon,
     GitPullRequestIcon,
+    HardDrivesIcon,
     HourglassIcon,
     LaptopIcon,
     LockIcon,
@@ -87,6 +88,7 @@ import { createLunoraQueryOptions, useCRPC, useLunora } from "@/lib/lunora/crpc"
 import { openThreadWindow, supportsThreadWindows } from "@/lib/native/bridge";
 import { showWarning } from "@/lib/toast";
 
+import AgentMark from "./agent-mark";
 import ReviewApproval from "./components/review-approval";
 import { useIsKeyboardSelected } from "./contexts/keyboard-selection-context";
 import { useGroupProjectId, useIsInToReview, useThreadRowHints } from "./contexts/thread-row-hints-context";
@@ -102,6 +104,7 @@ import { usePendingAnswerOf } from "./lib/pending-answers";
 import { recordCurrentSearch } from "./lib/recent-searches";
 import { hasUnreadReply, hasUnseenReply, waitOf } from "./lib/thread-state-rules";
 import MessageSearchMatches from "./message-search-matches";
+import ProjectTile from "./project-tile";
 import { SnoozeLabel, SnoozeWakeMark } from "./snooze-marks";
 import SnoozeMenuItems from "./snooze-menu-items";
 import SortableThreadItem from "./sortable-thread-item";
@@ -879,11 +882,14 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
     const hasCategory = node.category !== undefined && node.category !== "" && node.category !== "general";
     const hasMatches = node.relevantMessages !== undefined && node.relevantMessages.length > 0;
     const isHostRun = node.runner === "host";
-    // What tells this thread from the next: its project (unless the section already is that project) and its model (unless it is the
-    // one a new chat starts on, which every other row would only repeat). A locked chat shows nothing about itself.
-    const { defaultModels, projectTitles } = useThreadRowHints();
+    // What tells this thread from the next: its project (unless the section already is that project), the computer and the agent it runs on, and its
+    // model (unless it is the one a new chat starts on, which every other row would only repeat). A locked chat shows nothing about itself.
+    const { computers, defaultModels, projects } = useThreadRowHints();
     const groupProjectId = useGroupProjectId();
-    const projectName = !isLocked && node.projectId && node.projectId !== groupProjectId ? projectTitles.get(node.projectId) : undefined;
+    const project = !isLocked && node.projectId && node.projectId !== groupProjectId ? projects.get(node.projectId) : undefined;
+    // A locked chat, and one whose computer is not known, says only that it runs on one. One whose computer's name is still on its way draws no name.
+    const computer = isLocked || node.hostDeviceId === undefined ? { isServer: false, name: t`Runs on your computer` } : computers.get(node.hostDeviceId);
+    const ComputerIcon = computer?.isServer === true ? HardDrivesIcon : LaptopIcon;
     // After an agent switch the agent's model is the one the thread runs on; a thread on your computer runs the coding agent's own.
     const runModel = node.activeAgent?.model ?? node.model;
     const isAutoModel = node.autoModel === true && node.activeAgent === undefined;
@@ -899,8 +905,6 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
         modelName = isAutoModel ? t`Auto` : (cachedModelName ?? runModel?.split("/").pop() ?? runModel);
     }
 
-    const detail = [projectName, modelName].filter(Boolean).join(" · ");
-    const hasDetail = detail !== "";
     const hasMeta =
         hasChildren ||
         hasTags ||
@@ -917,7 +921,36 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
         !!node.source ||
         hasMatches;
     // Only a row with something to say gets the second line: a plain chat on the default model stays one line.
-    const hasSecondLine = hasMeta || hasDetail;
+    const hasSecondLine = hasMeta || modelName !== undefined;
+
+    // The end of the row's first line, whichever that is: when the chat last moved, and what there is to press.
+    const lineEnd = (
+        <>
+            {/* The time and marks give way to the action strip while the row is hovered, focused or has a menu open. */}
+            <span className="flex shrink-0 items-center gap-1.5 group-focus-within/action-item:invisible group-hover/action-item:invisible group-has-[[data-popup-open]]/action-item:invisible [@media(hover:none)]:group-focus-within/action-item:visible [@media(hover:none)]:group-hover/action-item:visible">
+                {node.participants !== undefined && sharedWith !== undefined && <ThreadParticipantsMark label={sharedWith} participants={node.participants} />}
+                {/* In front of the time, so the times of all rows end on one line. */}
+                {isUnread && (
+                    <>
+                        {!(isInToReview && isRootThread) && <span aria-hidden="true" className="bg-foreground size-1.5 shrink-0 rounded-full" />}
+                        <span className="sr-only">{t`Unread`}</span>
+                    </>
+                )}
+                <time
+                    className={cn("text-xs tabular-nums", needsYou === undefined ? "text-muted-foreground" : NEEDS_YOU_TEXT_CLASS)}
+                    dateTime={new Date(lastActiveAt).toISOString()}
+                >
+                    {timeLabel}
+                </time>
+            </span>
+
+            {/* A touch screen has no hover to reveal the action strip: the options menu shows there by itself, in the row's flow, so it
+                takes room from the title instead of covering it, and the rest of the strip stays hidden. */}
+            {/* A reply in flight keeps its stop button in reach on a touch screen too, beside the options menu. */}
+            {renderStopButton("hidden [@media(hover:none)]:contents")}
+            <ThreadOptionsMenu {...optionsMenuProps} className="hidden [@media(hover:none)]:contents" open={isOptionsMenuOpen && !canHover} />
+        </>
+    );
 
     const content = (
         <div
@@ -993,7 +1026,16 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
                 </div>
             )}
 
-            {/* Line 1: what the thread is called and when it last moved. */}
+            {/* Above the title, only where the section does not name the project itself. */}
+            {project !== undefined && (
+                <div className="text-muted-foreground flex h-[18px] min-w-0 items-center gap-1.5 text-xs">
+                    <ProjectTile className="size-4 rounded-[4px]" color={project.color} icon={project.icon} />
+                    <span className="min-w-0 flex-1 truncate">{project.title}</span>
+                    {lineEnd}
+                </div>
+            )}
+
+            {/* What the thread is called, and when it last moved unless the line above says so. */}
             <div className="flex h-5 min-w-0 items-center gap-1.5">
                 {isSelectionMode && (
                     <Checkbox
@@ -1116,34 +1158,10 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
                     {needsYou !== undefined && (answerWaiting === undefined ? waitingFor : answerWaitingText)}
                 </span>
 
-                {/* The time and marks give way to the action strip while the row is hovered, focused or has a menu open. */}
-                <span className="flex shrink-0 items-center gap-1.5 group-focus-within/action-item:invisible group-hover/action-item:invisible group-has-[[data-popup-open]]/action-item:invisible [@media(hover:none)]:group-focus-within/action-item:visible [@media(hover:none)]:group-hover/action-item:visible">
-                    {node.participants !== undefined && sharedWith !== undefined && (
-                        <ThreadParticipantsMark label={sharedWith} participants={node.participants} />
-                    )}
-                    {/* In front of the time, so the times of all rows end on one line. */}
-                    {isUnread && (
-                        <>
-                            {!(isInToReview && isRootThread) && <span aria-hidden="true" className="bg-foreground size-1.5 shrink-0 rounded-full" />}
-                            <span className="sr-only">{t`Unread`}</span>
-                        </>
-                    )}
-                    <time
-                        className={cn("text-xs tabular-nums", needsYou === undefined ? "text-muted-foreground" : NEEDS_YOU_TEXT_CLASS)}
-                        dateTime={new Date(lastActiveAt).toISOString()}
-                    >
-                        {timeLabel}
-                    </time>
-                </span>
-
-                {/* A touch screen has no hover to reveal the action strip: the options menu shows there by itself, in the row's flow, so it
-                    takes room from the title instead of covering it, and the rest of the strip stays hidden. */}
-                {/* A reply in flight keeps its stop button in reach on a touch screen too, beside the options menu. */}
-                {renderStopButton("hidden [@media(hover:none)]:contents")}
-                <ThreadOptionsMenu {...optionsMenuProps} className="hidden [@media(hover:none)]:contents" open={isOptionsMenuOpen && !canHover} />
+                {project === undefined && lineEnd}
             </div>
 
-            {/* Line 2: what is attached to it. */}
+            {/* Under the title: where it runs and what is attached to it. */}
             {hasSecondLine && (
                 <div className="text-muted-foreground flex h-[18px] min-w-0 items-center gap-1.5 text-xs">
                     {/* First, so it stays in sight on a narrow row: it is why the chat is back. */}
@@ -1166,9 +1184,9 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
                         </button>
                     )}
                     {isHostRun && (
-                        <span className="inline-flex shrink-0 items-center gap-1">
-                            <LaptopIcon aria-hidden="true" className="size-3" />
-                            {t`Runs on your computer`}
+                        <span className="inline-flex min-w-0 items-center gap-1.5">
+                            <ComputerIcon aria-hidden="true" className="size-3 shrink-0" />
+                            <span className="truncate">{computer?.name}</span>
                         </span>
                     )}
                     {hasTags && node.tags && <ThreadTagChips tags={node.tags} />}
@@ -1197,7 +1215,7 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
                         </Tooltip>
                     )}
                     {isArchived && <ArchiveIcon aria-hidden="true" className="size-3 shrink-0" />}
-                    {hasDetail && <span className="min-w-0 truncate">{detail}</span>}
+                    {modelName !== undefined && <span className="min-w-0 truncate">{modelName}</span>}
                     <span className="ml-auto flex shrink-0 items-center gap-1.5">
                         {hasMatches && (
                             <span className="bg-primary/10 text-primary-text shrink-0 rounded-full px-1.5 py-0.5 text-xs">
@@ -1224,6 +1242,10 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
                                 />
                                 <TooltipContent>{t`Messages from ${sourceName}`}</TooltipContent>
                             </Tooltip>
+                        )}
+                        {/* Last, so the agents of all rows stand in one column under the times. */}
+                        {isHostRun && !isLocked && node.hostAgentKey !== undefined && (
+                            <AgentMark agentKey={node.hostAgentKey} label={node.hostAgentLabel ?? node.hostAgentKey} />
                         )}
                     </span>
                 </div>

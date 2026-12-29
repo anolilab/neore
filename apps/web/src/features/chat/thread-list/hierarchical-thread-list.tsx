@@ -46,9 +46,11 @@ import CollectionDropTarget from "./components/collection-drop-target";
 import ThreadGroupRenderer from "./components/thread-group-renderer";
 import { KeyboardSelectionProvider } from "./contexts/keyboard-selection-context";
 import { SearchQueryContext } from "./contexts/search-query-context";
+import type { RowProject } from "./contexts/thread-row-hints-context";
 import { GroupProjectContext, GroupToReviewContext, ThreadRowHintsContext } from "./contexts/thread-row-hints-context";
 import { WaitingDetailsProvider } from "./contexts/waiting-details-context";
 import GroupHeader from "./group-header";
+import { useComputers } from "./hooks/use-computers";
 import useKeyboardNavigation from "./hooks/use-keyboard-navigation";
 import useStableCallback from "./hooks/use-stable-callback";
 import useThreadGroups from "./hooks/use-thread-groups";
@@ -711,30 +713,31 @@ const HierarchicalThreadList: FC<
         return [...ids].slice(0, MAX_UNLISTED_PROJECT_LOOKUPS).join(",");
     }, [expandedThreads, filteredGroups, projectListCut, projectsMap]);
     const unlistedProjectIds = useMemo(() => (unlistedProjectIdsKey ? unlistedProjectIdsKey.split(",") : []), [unlistedProjectIdsKey]);
-    // Serialised, so the hints below change only when a title does, not on every render; JSON keeps any title intact.
-    const unlistedTitlesKey = useQueries({
-        combine: (results) => JSON.stringify(results.map((query) => query.data?.title ?? null)),
+    // Serialised, so the hints below change only when a project does, not on every render; JSON keeps any title intact.
+    const unlistedProjectsKey = useQueries({
+        combine: (results) => JSON.stringify(results.map(({ data }) => (data ? { color: data.color, icon: data.icon, title: data.title } : null))),
         queries: unlistedProjectIds.map((projectId) => crpc.projects.functions.getProject.queryOptions({ projectId: projectId as Id<"projects"> })),
     });
+    const computers = useComputers(allThreadGroups);
     const rowHints = useMemo(() => {
-        const projectTitles = new Map<string, string>();
+        const rowProjects = new Map<string, RowProject>();
 
-        for (const [projectId, project] of projectsMap) {
-            projectTitles.set(projectId, project.title);
+        for (const [projectId, { color, icon, title }] of projectsMap) {
+            rowProjects.set(projectId, { color, icon, title });
         }
 
-        const unlistedTitles = JSON.parse(unlistedTitlesKey) as (string | null)[];
+        const unlistedProjects = JSON.parse(unlistedProjectsKey) as (RowProject | null)[];
 
         unlistedProjectIds.forEach((projectId, index) => {
-            const title = unlistedTitles[index];
+            const project = unlistedProjects[index];
 
-            if (title) {
-                projectTitles.set(projectId, title);
+            if (project?.title) {
+                rowProjects.set(projectId, project);
             }
         });
 
-        return { defaultModels, projectTitles };
-    }, [defaultModels, projectsMap, unlistedProjectIds, unlistedTitlesKey]);
+        return { computers, defaultModels, projects: rowProjects };
+    }, [computers, defaultModels, projectsMap, unlistedProjectIds, unlistedProjectsKey]);
 
     const handleEditProject = useCallback(
         (projectId: string) => {

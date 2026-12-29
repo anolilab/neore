@@ -262,6 +262,9 @@ the README, where nobody can press anything: [`docs/brand`](docs/brand/README.md
 - **Link:** the text colour with an underline. Without the underline nobody can see it is a link.
 - **Focus:** a 2px ring in ink or paper, never a colour. A filled control has a gap between its fill and the ring.
 - **Selected row:** a step of grey and ink text, not a colour.
+- **Chat row:** the title is ink, everything else quiet. Where the section does not name the project, the project stands above the title. Under
+  it stands where the chat runs, by name, with a laptop or a server. The agent's mark is last, in its maker's chart colour or ink
+  (`agent-mark.tsx`).
 - **Composer:** a white card on a grey tray. The card holds what the person says: the text, what is attached, dictate and send. The
   tray holds how it is done. Its top edge shows the one thing that matters now: what to make on a new chat, then what is running
   with its Stop, then the request that waits for an answer. Its bottom edge has the model and the settings used most, each said
