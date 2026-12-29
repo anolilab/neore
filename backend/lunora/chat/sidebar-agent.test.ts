@@ -11,6 +11,7 @@ import { arrangeProblem, MAX_CHATS_PER_MOVE } from "./lib/arrange-chats-input";
 import { withholdOwnerOnlyParts, withholdPrivateReplay } from "./lib/private-tool-results";
 import { SNOOZE_NO_END } from "./lib/thread-state-logic";
 import type { ArrangeResult, SidebarListing } from "./sidebar-agent";
+import { WORDS_MARK_VERSION } from "../agent/others-words";
 import { arrangeSidebar, describeArrangement, listSidebarChats, sidebarToolsOffered } from "./sidebar-agent";
 
 const { sessionFrom } = vi.hoisted(() => {
@@ -103,6 +104,18 @@ describe("the agent and the owner's sidebar", () => {
         expect(await list()).toEqual({ chats: [], collections: [], truncated: false, unavailable: "not_private" });
         expect(await arrange([{ chatIds: [target], move: "pin" }])).toMatchObject({ moved: 0, status: "refused" });
         expect(await rowOf(target)).not.toHaveProperty("pinnedAt");
+    });
+
+    it("says when a listed title may be another person's words: a chat that is not the owner's alone, never one that is", async () => {
+        // The run's own chat is listed too: started by typing, as the other.
+        await run(async (ctx) => await ctx.db.patch("threads", runChat, { wordsMarkVersion: WORDS_MARK_VERSION }));
+        await chat("Own", { wordsMarkVersion: WORDS_MARK_VERSION });
+
+        await expect(list()).resolves.not.toHaveProperty("othersTitles");
+
+        await chat("Renamed by a reader", { othersWordsAt: 1, wordsMarkVersion: WORDS_MARK_VERSION });
+
+        await expect(list()).resolves.toMatchObject({ othersTitles: true });
     });
 
     it("pins, files, snoozes and archives, and undoes each", async () => {

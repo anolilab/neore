@@ -411,6 +411,22 @@ describe("deciding", () => {
         await expect(decide(OWNER, id, "accept")).rejects.toThrow("already decided");
     });
 
+    it("marks the project as holding another member's words once one of their changes is accepted, and not for the owner's own save", async () => {
+        const projectId = await project();
+        const byOthersAt = async () =>
+            ((await harness.run(async (ctx: any) => await ctx.db.projects.findFirst({ where: { _id: projectId } }))) as { ruleFilesByOthersAt?: number })
+                .ruleFilesByOthersAt;
+
+        await save(projectId, [{ ...STYLE, content: "The owner's." }, TESTS]);
+        await expect(byOthersAt()).resolves.toBeUndefined();
+
+        const id = await replace(projectId, "Use spaces.", MEMBER, { ...STYLE, content: "The owner's." });
+
+        await expect(byOthersAt()).resolves.toBeUndefined();
+        await expect(decide(OWNER, id, "accept")).resolves.toBe("accepted");
+        await expect(byOthersAt()).resolves.toEqual(expect.any(Number));
+    });
+
     it("adds and removes a file", async () => {
         const projectId = await project();
         const added = await call(MEMBER, createRuleFileProposal, { file: { ...STYLE, id: "new", title: "New" }, fileId: "new", op: "add", projectId });

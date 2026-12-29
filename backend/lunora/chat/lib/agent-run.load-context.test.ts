@@ -23,7 +23,7 @@ const deferred = <T>() => {
 };
 
 const NOTES = {
-    foreignOwner: false,
+    byOthers: false,
     instructions: [] as { content: string; description: string; id: string; title: string }[],
     text: "Project notes" as string | null,
 };
@@ -306,11 +306,11 @@ describe(loadRunContext, () => {
     });
 
     it("records the project as the person's own, or as another member's when someone else owns it", async () => {
-        for (const [foreignOwner, kind] of [
+        for (const [byOthers, kind] of [
             [false, "project"],
             [true, "project-shared"],
         ] as const) {
-            const { ctx } = makeCtx(Promise.resolve({ memoryEnabled: false }), Promise.resolve({ projectId: "p1" }), { ...NOTES, foreignOwner });
+            const { ctx } = makeCtx(Promise.resolve({ memoryEnabled: false }), Promise.resolve({ projectId: "p1" }), { ...NOTES, byOthers });
             const result = await loadRunContext(ctx, { ...args, promptText: undefined });
 
             expect(result.systemContext).toContain(kind);
@@ -321,7 +321,7 @@ describe(loadRunContext, () => {
     it("hands back a project's auto files apart from its context, as untrusted context too", async () => {
         const instructions = [{ content: "Run the script.", description: "How to deploy", id: "d", title: "Deploy" }];
         const { ctx } = makeCtx(Promise.resolve({ memoryEnabled: false }), Promise.resolve({ projectId: "p1" }), {
-            foreignOwner: false,
+            byOthers: false,
             instructions,
             text: null,
         });
@@ -364,7 +364,7 @@ describe("learned procedures", () => {
         const made = makeCtx(
             on,
             Promise.resolve({ botId: "bot-1", projectId: "project-1" } as never),
-            { foreignOwner: false, instructions: [], text: null },
+            { byOthers: false, instructions: [], text: null },
             undefined,
             null,
             rows,

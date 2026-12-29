@@ -339,6 +339,8 @@ export const forkSkill = authMutation
             icon: skill.icon,
             instructions: skill.instructions,
             name: `${skill.name} (fork)`,
+            // Another person's text, or text another person wrote into the caller's skill: the fork keeps saying so.
+            ...((skill.userId !== userId || skill.othersWroteAt !== undefined) && { othersWroteAt: now }),
             slug: forkSlug(skill.slug, now, MAX_SLUG_LENGTH),
             source: {
                 originalSkillId: skillId as string,

@@ -513,6 +513,9 @@ export const updateSkill = authMutation
                 ...(visibility !== undefined &&
                     visibility !== "organization" &&
                     (existing.visibility === "organization" || existing.orgAccess !== undefined) && { orgAccess: "none" as const }),
+                // Someone other than the owner writes it (an organization admin, a member at `edit`): its text holds their words from now on,
+                // shared or not, and runs read it as another's (`executor.ts#skillsHoldOthersText`).
+                ...(existing.userId !== userId && existing.othersWroteAt === undefined && { othersWroteAt: now }),
                 updatedAt: now,
             };
 

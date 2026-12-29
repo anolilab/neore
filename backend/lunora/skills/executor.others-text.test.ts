@@ -48,10 +48,6 @@ const skill = async (
         return skillId;
     });
 
-const revision = async (skillId: string, userId: string): Promise<void> => {
-    await run(async (ctx) => await ctx.db.insert("skillHistory", { changeType: "edit", createdAt: 1, instructions: "Changed.", skillId, userId, version: 2 }));
-};
-
 const resolve = async (skillSlug?: string): Promise<{ enabledSkills: unknown[]; invocation: unknown; othersWrote: boolean }> =>
     await run(
         async (ctx) => await ctx.runQuery(resolveSkillsForRun as never, { organizationId: ORGANIZATION, userId: OWNER, ...(skillSlug && { skillSlug }) }),
@@ -61,9 +57,7 @@ describe("who wrote a run's skill text", () => {
     it("is the owner alone for their own private skill, edited by nobody else, and for a run with no skill", async () => {
         await expect(resolve()).resolves.toMatchObject({ othersWrote: false });
 
-        const id = await skill("own", { visibility: "private" });
-
-        await revision(id, OWNER);
+        await skill("own", { visibility: "private" });
 
         const listed = await resolve();
 
@@ -84,10 +78,18 @@ describe("who wrote a run's skill text", () => {
         await expect(resolve()).resolves.toMatchObject({ othersWrote: true });
     });
 
-    it("may be another person's for the owner's private skill someone else once edited", async () => {
+    it("may be another person's for the owner's private skill someone else once wrote into", async () => {
         const id = await skill("edited", { visibility: "private" });
 
-        await revision(id, MEMBER);
+        await run(async (ctx) => await ctx.db.patch("skills", id, { othersWroteAt: 1 }));
+
+        await expect(resolve()).resolves.toMatchObject({ othersWrote: true });
+    });
+
+    it("may be another person's for a plugin's skill, whose publisher wrote it", async () => {
+        const id = await skill("plugin", { visibility: "private" });
+
+        await run(async (ctx) => await ctx.db.patch("skills", id, { source: { type: "plugin", version: "1.0.0" } }));
 
         await expect(resolve()).resolves.toMatchObject({ othersWrote: true });
     });

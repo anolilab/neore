@@ -101,4 +101,32 @@ describe("forking a plugin skill", () => {
             harness.withIdentity({ userId: OTHER } as never).mutation(procedureAt("skills_marketplace", "forkSkill"), { skillId } as never),
         ).rejects.toThrow("not found in marketplace");
     });
+
+    it("keeps saying a fork holds another person's words, and not for a fork of the caller's own skill", async () => {
+        const publicSkill = async (userId: string, slug: string) =>
+            (await harness.run(
+                async (context: any) =>
+                    await context.db.insert("skills", {
+                        description: "d",
+                        instructions: "Do it.",
+                        name: slug,
+                        slug,
+                        source: { type: "editor" },
+                        userId,
+                        visibility: "public",
+                    }),
+            )) as string;
+        const fork = async (skillId: string) => {
+            const { forkedSkillId } = (await harness
+                .withIdentity({ userId: OWNER } as never)
+                .mutation(procedureAt("skills_marketplace", "forkSkill"), { skillId } as never)) as { forkedSkillId: string };
+
+            return (await harness.run(async (context: any) => await context.db.skills.findFirst({ where: { _id: forkedSkillId } }))) as {
+                othersWroteAt?: number;
+            };
+        };
+
+        await expect(fork(await publicSkill(OWNER, "mine"))).resolves.not.toHaveProperty("othersWroteAt");
+        await expect(fork(await publicSkill(OTHER, "theirs"))).resolves.toMatchObject({ othersWroteAt: expect.any(Number) });
+    });
 });

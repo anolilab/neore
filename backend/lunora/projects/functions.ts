@@ -334,8 +334,11 @@ export const getProjectContextForRun = internalQuery
         v.union(
             v.null(),
             v.object({
-                // Someone other than the run's user owns the project, so only they could have written its text (`mayEditProject`).
-                foreignOwner: v.boolean(),
+                /**
+                 * Someone other than the run's user may have written the project's text: another member owns it, so only they edit it
+                 * (`mayEditProject`), or its owner accepted a rule file another member suggested (`ruleFilesByOthersAt`).
+                 */
+                byOthers: v.boolean(),
                 instructions: v.array(v.object({ content: v.string(), description: v.string(), id: v.string(), title: v.string() })),
                 text: v.union(v.string(), v.null()),
                 textWithoutInstructions: v.optional(v.string()),
@@ -365,7 +368,10 @@ export const getProjectContextForRun = internalQuery
             }
         }
 
-        return { ...projectRunContext(context, projectId, files, paths), foreignOwner: !mayEditProject(project, userId) };
+        return {
+            ...projectRunContext(context, projectId, files, paths),
+            byOthers: !mayEditProject(project, userId) || project.ruleFilesByOthersAt !== undefined,
+        };
     });
 
 /**

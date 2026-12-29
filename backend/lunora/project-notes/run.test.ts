@@ -297,7 +297,7 @@ const runContext = async (projectId: string, userId: string, chat: { memoryRefus
                         return MEMORIES;
                     }
                     case internal.projects.functions.getProjectContextForRun: {
-                        return { foreignOwner: false, instructions: [], text: "Ship the launch notes." };
+                        return { byOthers: false, instructions: [], text: "Ship the launch notes." };
                     }
                     default: {
                         return null;

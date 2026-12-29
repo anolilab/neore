@@ -15,7 +15,7 @@ const OWNER = "user-owner";
 
 const { project, registry, teamNotes } = vi.hoisted(() => {
     return {
-        project: { foreignOwner: false, text: "Project rules." },
+        project: { byOthers: false, text: "Project rules." },
         registry: new Map<string, unknown>(),
         teamNotes: { block: undefined as string | undefined },
     };
@@ -71,14 +71,14 @@ beforeAll(async () => {
             .input({ fileIds: v.optional(v.array(v.string())), projectId: v.string(), userId: v.string() })
             .output(v.any())
             .query(() => {
-                return { foreignOwner: project.foreignOwner, instructions: [], text: project.text };
+                return { byOthers: project.byOthers, instructions: [], text: project.text };
             }),
     );
 }, 30_000);
 
 beforeEach(() => {
     harness = lunoraTest(schema as never);
-    project.foreignOwner = false;
+    project.byOthers = false;
     teamNotes.block = undefined;
 });
 
@@ -105,7 +105,7 @@ describe("the reply to an edited prompt", () => {
     });
 
     it("marks the chat when the project is another member's", async () => {
-        project.foreignOwner = true;
+        project.byOthers = true;
 
         expect(await editReply()).toEqual(expect.any(Number));
     });

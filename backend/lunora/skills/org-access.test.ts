@@ -208,6 +208,22 @@ describe("editing", () => {
         expect(await events()).toMatchObject([{ actorId: MEMBER, kind: "skill.edited_by_other", organizationId: ORG, ownerId: OWNER }]);
     });
 
+    it("marks the skill as holding another's words once anyone but the owner writes it, a description alone too, and never for the owner", async () => {
+        const skillId = await skill({ orgAccess: "edit" });
+
+        await call(OWNER, updateSkill, { instructions: "v2", skillId });
+        expect(await stored(skillId)).not.toHaveProperty("othersWroteAt");
+
+        await call(MEMBER, updateSkill, { description: "Their words.", skillId });
+        expect(await stored(skillId)).toMatchObject({ othersWroteAt: expect.any(Number) });
+
+        // An admin at no level too.
+        const other = await skill();
+
+        await call(ADMIN, updateSkill, { name: "Renamed", skillId: other });
+        expect(await stored(other)).toMatchObject({ othersWroteAt: expect.any(Number) });
+    });
+
     it("neither another organization's owner nor a level change by a member gets through", async () => {
         const skillId = await skill({ orgAccess: "edit" });
 

@@ -525,8 +525,10 @@ export const setMemoryVectorScope = async (db: Database, vectorId: Id<"embedding
  * a write that fails between the two leaves new rules under a project that already reads as changed, never under the old mark, and what a
  * coding agent was last told is stamped with that mark (`acp/lib/context-stamp.ts`). A failed rule write only costs a recompose.
  */
-export const markRuleFilesSaving = async (db: Database, projectId: Id<"projects">, now: number): Promise<void> => {
-    await db.patch("projects", projectId, { updatedAt: now });
+export const markRuleFilesSaving = async (db: Database, projectId: Id<"projects">, now: number, { byOthers }: { byOthers?: boolean } = {}): Promise<void> => {
+    // `byOthers`: the save carries another member's words, marked here, before they are written, so a failed write between the two never
+    // leaves their words under a project that reads as the owner's alone.
+    await db.patch("projects", projectId, { updatedAt: now, ...(byOthers === true && { ruleFilesByOthersAt: now }) });
 };
 
 /**

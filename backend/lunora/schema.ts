@@ -3800,6 +3800,11 @@ export const schema = defineSchema({
          */
         ruleFileOrgAccess: v.optional(v.union(v.literal("none"), v.literal("view"), v.literal("suggest"))),
         // When that level last became `suggest`. A suggestion made before it belongs to an earlier period and is void.
+        /**
+         * When the owner first accepted a rule file another member suggested (`projects/rule-file-proposals.ts`): the project's text then holds
+         * their words, so a run reads it as another's (`getProjectContextForRun`'s `byOthers`). Set before the rules are written, never cleared.
+         */
+        ruleFilesByOthersAt: v.optional(v.number()),
         ruleFileSuggestingSince: v.optional(v.number()),
         // The runner a new thread here starts on by default: the computer, agent and folder id of its last host thread (`acp/lib/project-runner.ts`).
         // Personal projects only; an organization project keeps each person's default on `userSettings.projectRunnerDefaults`. The folder path never leaves the desktop.
@@ -4741,6 +4746,12 @@ export const schema = defineSchema({
          */
         orgAccess: v.optional(v.union(v.literal("none"), v.literal("view"), v.literal("suggest"), v.literal("edit"))),
         organizationId: v.optional(v.string()),
+        /**
+         * When someone other than the owner first wrote any of it: a write by an organization admin or a member at `edit`, an accepted
+         * suggestion, or the fork of another's skill. A run then reads its text as another's (`skills/executor.ts#skillsHoldOthersText`),
+         * whatever its sharing is now. Never cleared.
+         */
+        othersWroteAt: v.optional(v.number()),
         pluginInstallId: v.optional(v.string()),
         pluginMarker: v.optional(v.string()),
         // Set while a plugin update holds the skill aside (its slug moved, not counted toward the free limit) until its removal or restore.

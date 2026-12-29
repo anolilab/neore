@@ -292,25 +292,19 @@ const readEnabledSkills = async (context: QueryContext, userId: string, organiza
 
 /**
  * Whether any of `skills` holds text someone other than `userId` may have written: a skill they do not own, one shared with an
- * organization (its admins, and its members at `edit`, may rewrite it), or one with a revision by anyone else (`skillHistory`), which
- * keeps an edit made while it was shared after it was made private again. One read for all of them.
+ * organization now (its admins, and its members at `edit`, may rewrite it), one someone else wrote into (`othersWroteAt`: a write by
+ * another, an accepted suggestion, a fork of another's), and a plugin's, whose text its publisher wrote, who may be a member of the
+ * person's organization.
  */
-const skillsHoldOthersText = async (context: QueryContext, userId: string, skills: ReadonlyArray<Doc<"skills">>): Promise<boolean> => {
-    if (skills.some((skill) => skill.userId !== userId || skillVisibility(skill) === "organization")) {
-        return true;
-    }
-
-    if (skills.length === 0) {
-        return false;
-    }
-
-    const revision = await context.db.skillHistory.findFirst({
-        consistency: "primary",
-        where: { skillId: { in: skills.map((skill) => skill._id) }, userId: { ne: userId } },
-    });
-
-    return revision !== null;
-};
+const skillsHoldOthersText = (userId: string, skills: ReadonlyArray<Doc<"skills">>): boolean =>
+    skills.some(
+        (skill) =>
+            skill.userId !== userId ||
+            skillVisibility(skill) === "organization" ||
+            skill.othersWroteAt !== undefined ||
+            skill.pluginInstallId !== undefined ||
+            skill.source.type === "plugin",
+    );
 
 /**
  * Format skills metadata for system prompt injection
@@ -456,7 +450,7 @@ export const resolveSkillsForRun = internalQuery
         const read: Doc<"skills">[] = [];
         const resolved = await resolveSkills(ctx, args, read);
 
-        return { ...resolved, othersWrote: await skillsHoldOthersText(ctx, args.userId, read) };
+        return { ...resolved, othersWrote: skillsHoldOthersText(args.userId, read) };
     });
 
 type ResolvedSkills = {

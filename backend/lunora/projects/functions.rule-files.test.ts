@@ -364,7 +364,7 @@ describe("changing a project's rule files", () => {
         vi.mocked(readProjectRuleFiles).mockClear();
 
         await expect(runFor(projectId)).resolves.toStrictEqual({
-            foreignOwner: false,
+            byOthers: false,
             instructions: [{ content: "Run the script.", description: "How to deploy", id: "d", title: "Deploy" }],
             text: "Be brief.",
         });
@@ -487,12 +487,17 @@ describe("changing a project's rule files", () => {
         const shared = await insert("projects", { createdAt: 0, organizationId: ORG, title: "shared" });
         const runAs = async (userId: string, projectId: string) =>
             (await harness.run(async (ctx: any) => await ctx.runQuery(getProjectContextForRun as never, { projectId, userId }))) as {
-                foreignOwner: boolean;
+                byOthers: boolean;
             } | null;
 
-        await expect(runAs(OWNER, owned)).resolves.toMatchObject({ foreignOwner: false });
-        await expect(runAs(MEMBER, owned)).resolves.toMatchObject({ foreignOwner: true });
-        await expect(runAs(MEMBER, shared)).resolves.toMatchObject({ foreignOwner: true });
+        await expect(runAs(OWNER, owned)).resolves.toMatchObject({ byOthers: false });
+        await expect(runAs(MEMBER, owned)).resolves.toMatchObject({ byOthers: true });
+        await expect(runAs(MEMBER, shared)).resolves.toMatchObject({ byOthers: true });
+
+        // The owner accepted a member's suggestion: the text holds that member's words, for the owner too.
+        const suggested = await insert("projects", { createdAt: 0, organizationId: ORG, ruleFilesByOthersAt: 1, title: "suggested", userId: OWNER });
+
+        await expect(runAs(OWNER, suggested)).resolves.toMatchObject({ byOthers: true });
     });
 
     it("keeps updateProject to the owner: a member is refused on an owned and on an ownerless project", async () => {

@@ -10,10 +10,10 @@ import { queueHostTurn } from "../acp/lib/send-turn";
 import type { DeviceTaintSource } from "../devices/lib/taint";
 import { sessionOfThread } from "../acp/lib/sessions";
 import { hasUndecidedFork } from "../acp/lib/undecided-fork";
+import { markLeadChain } from "../agent/others-words";
 import { isLiveStream } from "../chat/streaming/persistent/host";
 import { buildSubAgentPrompt } from "./logic";
 import { roleSystemText } from "./roles";
-import { markLeadChain } from "../agent/others-words";
 
 type RunDoc = Doc<"subAgentRuns">;
 

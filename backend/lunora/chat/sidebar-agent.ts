@@ -12,6 +12,7 @@ import { LunoraError, v } from "lunorash/server";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { internalMutation, internalQuery } from "../_generated/server";
+import { holdsOnlyOwnersWords } from "../agent/others-words";
 import { patchThread, setThreadSnooze } from "../agent/table-writes";
 import { markThreadArchived } from "../agent/threads";
 import { authQuery } from "../lib/crpc";
@@ -86,15 +87,22 @@ const vListedChat = v.object({
     title: v.string(),
 });
 
-const vSidebar = v.object({
+const vSidebarFields = {
     chats: v.array(vListedChat),
     collections: v.array(v.object({ id: v.string(), name: v.string() })),
     /** Older chats, or more that match, were not read. */
     truncated: v.boolean(),
     unavailable: v.optional(v.literal("not_private")),
-});
+};
 
-export type SidebarListing = Infer<typeof vSidebar>;
+/**
+ * The listing with whether a listed title is of a chat that does not hold only the owner's words (`holdsOnlyOwnersWords`): a grantee may
+ * have renamed it, or a model titled it from another person's words. The tool marks its run's chat and hands the model the listing alone.
+ */
+const vSidebarRead = v.object({ ...vSidebarFields, othersTitles: v.optional(v.literal(true)) });
+
+/** What the model is handed: the listing alone. */
+export type SidebarListing = Omit<Infer<typeof vSidebarRead>, "othersTitles">;
 
 export const listSidebarChats = internalQuery
     .input({
@@ -103,7 +111,7 @@ export const listSidebarChats = internalQuery
         titleContains: v.optional(v.string().max(MAX_LENGTH.short)),
         userId: v.string().max(MAX_LENGTH.id),
     })
-    .output(vSidebar)
+    .output(vSidebarRead)
     .query(async ({ args: { archived = false, threadId, titleContains, userId }, ctx }) => {
         const run = await runChatOf(ctx, threadId, userId, ctx.now);
 
@@ -141,9 +149,11 @@ export const listSidebarChats = internalQuery
             listUserCollections(ctx, userId),
         ]);
         const roots = matching.filter((thread) => !children.has(thread._id));
+        const listed = roots.slice(0, MAX_LISTED_CHATS);
 
         return {
-            chats: roots.slice(0, MAX_LISTED_CHATS).map((thread) => {
+            ...(listed.some((thread) => !holdsOnlyOwnersWords(thread)) && { othersTitles: true as const }),
+            chats: listed.map((thread) => {
                 const until = thread.snoozedUntil ?? 0;
 
                 return {

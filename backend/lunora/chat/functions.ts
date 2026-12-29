@@ -6043,8 +6043,8 @@ export const streamAsync = internalAction
             });
 
             projectContext = project?.textWithoutInstructions ?? project?.text ?? undefined;
-            // A project the owner does not own: only its owner writes its text (`project-shared` in a chat run).
-            projectByOthers = project !== null && project.foreignOwner !== false;
+            // Another member's words in the project's text: they own it, or the owner accepted their suggestion (`project-shared` in a chat run).
+            projectByOthers = project !== null && project.byOthers !== false;
         }
 
         // The project's team notes, as a chat run gets them; an edit reads no personal memory.

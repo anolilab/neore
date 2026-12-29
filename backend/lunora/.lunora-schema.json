@@ -31157,6 +31157,12 @@
           "optional": true,
           "unique": false
         },
+        "ruleFilesByOthersAt": {
+          "kind": "number",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
         "runnerAgentKey": {
           "kind": "string",
           "nullable": false,
@@ -36171,6 +36177,12 @@
         },
         "organizationId": {
           "kind": "string",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
+        "othersWroteAt": {
+          "kind": "number",
           "nullable": false,
           "optional": true,
           "unique": false
