@@ -654,8 +654,8 @@ const MIXED_THREADS = [
 ];
 
 /**
- * The second line tells threads apart instead of repeating the model: a model only when it is not the default, a project where the
- * section does not name it already (Needs you), "Runs on your computer" for a computer thread, and nothing for a plain chat.
+ * A row tells threads apart instead of repeating the model: a model only when it is not the default, a project where the section does not
+ * name it already (Needs you), "Runs on your computer" for a computer thread whose computer is not known, and nothing for a plain chat.
  */
 export const MixedRows: Story = {
     parameters: {
@@ -680,6 +680,86 @@ export const MixedRows: Story = {
         await expect(root.getAllByText("Runs on your computer")).toHaveLength(2);
         // The section header and the needs-you row name the project; the rows inside its own section do not.
         await expect(root.getAllByText("Launch")).toHaveLength(2);
+    },
+};
+
+const COMPUTERS = [
+    { _id: "device_macbook", createdAt: ago(60 * DAY), name: "MacBook Pro", platform: "macos", toolNames: [], updateRequired: false },
+    { _id: "device_nova", createdAt: ago(60 * DAY), name: "nova", platform: "linux", toolNames: [], transport: "ssh", updateRequired: false },
+];
+
+const onComputer = (hostDeviceId: string, hostAgentKey: string, hostAgentLabel: string) => {
+    return { hostAgentKey, hostAgentLabel, hostDeviceId, runner: "host" as const };
+};
+
+/** Chats on two computers with four agents, one of them without a mark of its own, one on a computer that was removed since. */
+const COMPUTER_THREADS = [
+    THREADS.main,
+    thread({
+        ...onComputer("device_nova", "claude", "Claude Code"),
+        _id: "0193c1b2-7d1e-7a3c-9f00-000000000051",
+        awaitingInput: "approval",
+        lastReplyAt: ago(5 * MINUTE),
+        projectId: MIXED_PROJECT._id,
+        title: "Publish the package",
+        updatedAt: ago(5 * MINUTE),
+    }),
+    thread({
+        ...onComputer("device_macbook", "codex", "Codex"),
+        _id: "0193c1b2-7d1e-7a3c-9f00-000000000052",
+        lastReplyAt: ago(MINUTE),
+        projectId: MIXED_PROJECT._id,
+        status: "running",
+        title: "Compare what the agents changed",
+        updatedAt: ago(MINUTE),
+    }),
+    thread({
+        ...onComputer("device_macbook", "claude", "Claude Code"),
+        _id: "0193c1b2-7d1e-7a3c-9f00-000000000053",
+        lastViewedAt: ago(MINUTE),
+        projectId: MIXED_PROJECT._id,
+        title: "Add tab shortcuts",
+    }),
+    thread({
+        ...onComputer("device_nova", "opencode", "OpenCode"),
+        _id: "0193c1b2-7d1e-7a3c-9f00-000000000054",
+        lastViewedAt: ago(MINUTE),
+        title: "Tidy the deploy script",
+    }),
+    thread({
+        ...onComputer("device_gone", "in-house", "In-house agent"),
+        _id: "0193c1b2-7d1e-7a3c-9f00-000000000055",
+        lastViewedAt: ago(MINUTE),
+        title: "Old build triage",
+    }),
+];
+
+/** A chat that runs on a computer names it and shows its agent's mark. Its project stands above the title, only where the section does not name it. */
+export const OnComputers: Story = {
+    parameters: {
+        // The project section's sortable wrapper, as in `MixedRows`.
+        a11y: { test: "todo" },
+        msw: {
+            handlers: {
+                lunora: lunoraHandlers(
+                    ...userFixtures(),
+                    ...shellFixtures(),
+                    ...chatFixtures({ threads: COMPUTER_THREADS }),
+                    lunora(api.projects.functions.listProjects, () => pageOf([{ ...MIXED_PROJECT, color: "#2f6df2", icon: "rocket" }]) as never),
+                    lunora(api.devices.functions.listDevices, COMPUTERS as never),
+                ),
+            },
+        },
+    },
+    play: async ({ canvasElement }) => {
+        const root = await sidebar(canvasElement);
+
+        await expect(await root.findAllByText("MacBook Pro", undefined, PAGE_WAIT)).toHaveLength(2);
+        await expect(root.getAllByText("nova")).toHaveLength(2);
+        await expect(root.getByText("Device removed")).toBeInTheDocument();
+        await expect(root.getAllByText("Claude Code")).toHaveLength(2);
+        // Above the two titles outside the project's section, and in the section's own header.
+        await expect(root.getAllByText("Launch")).toHaveLength(3);
     },
 };
 

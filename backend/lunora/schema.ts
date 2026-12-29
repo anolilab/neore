@@ -5757,6 +5757,12 @@ export const schema = defineSchema({
         // Set once a switch on this thread stores a handoff (`chat/agent-switch.ts`): unset, a reply never
         // walks the path looking for one (`agent/agent-switch.ts#handoffAboveOf`).
         hasHandoff: v.optional(v.boolean()),
+        // The coding agent and the paired computer of the chat's newest session, for its row in the list. A copy: a session row is written on every
+        // report of a running agent, so the list does not read it. Kept by whatever opens a session (`agent/table-writes.ts#setThreadHost`). Unset on a
+        // cloud chat. Owner-only state (`OWNER_STATE_KEYS`).
+        hostAgentKey: v.optional(v.string()),
+        hostAgentLabel: v.optional(v.string()),
+        hostDeviceId: v.optional(v.id("devices")),
         // A command the agent left running on a paired computer waits for the person, at the latest until then: when the last command
         // of the chat will have ended (`devices/person-wait.ts`). Removed once it goes on or ends.
         inputNeededUntil: v.optional(v.number()),

@@ -83,6 +83,16 @@ export const insertThread = async (
 ): Promise<Id<"threads">> =>
     await db.insert("threads", { ...row, createdAt: row.createdAt ?? Date.now(), ...(options.typedByOwner === true && wordsMarkStamp()) });
 
+/** What a chat on a paired computer says of its newest session (`threads.hostDeviceId` and its two companions). */
+export const threadHostFields = (session: { agentKey: string; agentLabel: string; deviceId: Id<"devices"> }) => {
+    return { hostAgentKey: session.agentKey, hostAgentLabel: session.agentLabel, hostDeviceId: session.deviceId };
+};
+
+/** Records the agent and the computer the chat runs on from now on. Leaves `updatedAt` alone. */
+export const setThreadHost = async (db: Database, threadId: Id<"threads">, session: Parameters<typeof threadHostFields>[0]): Promise<void> => {
+    await db.patch("threads", threadId, threadHostFields(session));
+};
+
 /**
  * Whether a runner from the thread started at `threadAt` with id `threadId` may replace the one stored with `stored`: a thread
  * started later, or in the same millisecond, the one with the greater id, so two threads started in one millisecond keep the

@@ -105,6 +105,13 @@ const composite = {
     threads: { page: [{ _creationTime: NOW, _id: "inbox", createdAt: NOW, status: "active", title: "Inbox chat" }] },
 };
 
+// No listed chat runs on a computer. One map for every render, as the hook keeps it.
+vi.mock("./hooks/use-computers", () => {
+    const computers = new Map();
+
+    return { useComputers: () => computers };
+});
+
 vi.mock("@/lib/lunora/crpc", () => {
     /** Asks the server: the test answers or fails the search later. */
     const ask = (args: { organizationId?: string | null; searchQuery: string }) =>

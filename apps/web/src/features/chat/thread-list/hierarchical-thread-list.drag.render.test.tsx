@@ -63,6 +63,13 @@ vi.mock("./contexts/waiting-details-context", () => {
     return { WaitingDetailsProvider: ({ children }: { children: unknown }) => children, useWaitingDetail: (): undefined => undefined };
 });
 
+// No listed chat runs on a computer. One map for every render, as the hook keeps it.
+vi.mock("./hooks/use-computers", () => {
+    const computers = new Map();
+
+    return { useComputers: () => computers };
+});
+
 vi.mock("@/lib/lunora/crpc", () => {
     return {
         useCRPC: () => {

@@ -10,7 +10,6 @@ import {
     CircleNotchIcon,
     DotsSixVerticalIcon,
     DotsThreeVerticalIcon,
-    FolderIcon,
     HammerIcon,
     PushPinIcon,
     WarningCircleIcon,
@@ -21,7 +20,7 @@ import type { FC } from "react";
 import CollectionHeaderMenu from "@/features/chat/collections/collection-header-menu";
 import CollectionIcon from "@/features/chat/collections/collection-icon";
 
-import ProjectIcon from "./project-icon";
+import ProjectTile from "./project-tile";
 import type { ThreadGroup } from "./types";
 import { getGroupType, isGroupFullySelected } from "./utilities";
 
@@ -116,11 +115,7 @@ const GroupHeader: FC<GroupHeaderProperties> = ({
 
         if (group.projectId) {
             // An 18 px tile holds the project's icon, in the project's colour.
-            return (
-                <span aria-hidden="true" className="bg-surface-well flex size-[18px] shrink-0 items-center justify-center rounded-[5px]">
-                    {group.projectIcon ? <ProjectIcon color={group.projectColor || "#6b7280"} name={group.projectIcon} /> : <FolderIcon className="size-3" />}
-                </span>
-            );
+            return <ProjectTile color={group.projectColor} icon={group.projectIcon} />;
         }
 
         // A derived or dated section is its name alone: its rows show the state.

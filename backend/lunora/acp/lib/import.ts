@@ -18,7 +18,7 @@ import type { Infer } from "lunorash/server";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 import { addMessagesHandler } from "../../agent/messages";
-import { insertThread } from "../../agent/table-writes";
+import { insertThread, setThreadHost, threadHostFields } from "../../agent/table-writes";
 import { MAX_LENGTH } from "../../lib/validators";
 import type { vHostEvent } from "../validators";
 import { MAX_IMPORT_TURNS, MAX_IMPORT_TURNS_PER_POST } from "./constants";
@@ -75,6 +75,7 @@ export const openImport = async (ctx: MutationCtx, device: Doc<"devices">, hostS
         // An import begun on one of the user's computers can be finished from another: the hand-over is the open.
         if (found.importState === "importing" && found.deviceId !== device._id) {
             await ctx.db.patch("acpSessions", found._id, { deviceId: device._id, hostSessionId, updatedAt: now });
+            await setThreadHost(ctx.db, found.threadId, { agentKey: found.agentKey, agentLabel: found.agentLabel, deviceId: device._id });
         }
 
         return {
@@ -88,6 +89,7 @@ export const openImport = async (ctx: MutationCtx, device: Doc<"devices">, hostS
 
     const threadId = await insertThread(ctx.db, {
         createdBy: device.userId,
+        ...threadHostFields({ agentKey: open.agentKey, agentLabel: open.agentLabel, deviceId: device._id }),
         mode: "text",
         model: open.agentKey,
         runner: "host",

@@ -987,3 +987,29 @@ export const addSessionRetire = defineMigration({
     // `undefined` leaves every row untouched (`MigrationTransform`).
     up: () => undefined,
 });
+
+/**
+ * A chat on a paired computer names the agent and the computer of its newest session on its own row (`threads.hostDeviceId`), for the list. A chat
+ * begun before that has them only on its session: this copies them from the newest one, as `sessionOfThread` reads it. A chat without a session (its
+ * computer's sessions were erased) is left as it is, and its row says only that it runs on a computer.
+ *
+ * Idempotent: a chat that names a computer is skipped, so one written since is never put back.
+ */
+export const backfillThreadHost = defineMigration({
+    id: "backfill-thread-host",
+    table: "threads",
+    // `undefined` leaves the row untouched (`MigrationTransform`).
+    up: async (document, ctx) => {
+        if (document.runner !== "host" || document.hostDeviceId !== undefined) {
+            return undefined;
+        }
+
+        const session = await ctx.db.findFirst("acpSessions", { orderBy: [{ _creationTime: "desc" }], where: { threadId: document._id } });
+
+        if (session === null) {
+            return undefined;
+        }
+
+        return { ...document, hostAgentKey: session.agentKey, hostAgentLabel: session.agentLabel, hostDeviceId: session.deviceId };
+    },
+});
