@@ -75,12 +75,21 @@ const hasCacheSignature = async (tag: Buffer | string): Promise<boolean> => {
 /** What is asked of a folder: only what holds for all, also what its files hold, or that a tool makes it again, so its files are nothing to lose. */
 type Kind = "counted" | "plain" | "rebuildable";
 
+interface LookOptions {
+    /** What git ignores, a folder that it ignores as a whole by its own name with a `/` at the end. */
+    ignored: ReadonlyArray<string>;
+    /** Whether a rule ignores whatever is in this folder. Git also lists a folder that no rule names when each file in it happens to be ignored by itself. */
+    isRuledOut: (folder: string) => Promise<boolean>;
+    maxEntries: number;
+    platform: NodeJS.Platform;
+}
+
 /**
- * Looks through every folder of the worktree. `ignored` is what git ignores, a folder that it ignores as a whole by its own name with a `/` at the end:
- * in those, a folder named exactly `node_modules` or one with a valid cache tag does not count. Follows no link. Throws {@link LookEnded} for what git
+ * Looks through every folder of the worktree. In the ignored ones, a folder named exactly `node_modules` or one with a valid cache tag does not count,
+ * when a rule ignores all of it. Follows no link. Throws {@link LookEnded} for what git
  * would delete although it is not the worktree's (a disk mounted in it), and for what would stop git half way (a folder that cannot be read or changed).
  */
-export const lookThrough = async (root: string, ignored: ReadonlyArray<string>, maxEntries: number, platform: NodeJS.Platform): Promise<Contents> => {
+export const lookThrough = async (root: string, { ignored, isRuledOut, maxEntries, platform }: LookOptions): Promise<Contents> => {
     if (await isMountedIn(root)) {
         throw new LookEnded("mounted");
     }
@@ -147,7 +156,7 @@ export const lookThrough = async (root: string, ignored: ReadonlyArray<string>, 
         const isMadeAgain =
             folder.slice(folder.lastIndexOf("/") + 1) === DEPENDENCIES || (names.includes(CACHE_TAG) && (await hasCacheSignature(under(root, `${folder}/${CACHE_TAG}`))));
 
-        return isMadeAgain ? "rebuildable" : "counted";
+        return isMadeAgain && (await isRuledOut(Buffer.from(folder, "latin1").toString("utf8"))) ? "rebuildable" : "counted";
     };
 
     const walk = async (folder: string, above: Kind): Promise<void> => {

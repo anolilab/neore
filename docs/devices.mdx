@@ -378,10 +378,12 @@ worktree; close them before you remove one. Also on Windows, a worktree whose
 that were due to go and stayed, and says why.
 
 Do not save files in a worktree while it is being removed: they go with it. If the
-computer goes off meanwhile, or git cannot delete a file, the next cleanup finishes
-the job where it safely can. Otherwise the window says that the removal stopped
-halfway. Everything you committed is still on the branch; open the folder, take out
-what you need and delete it yourself. It does not count as one of the ten.
+app or the computer stops meanwhile, or git cannot delete a file, the next cleanup
+looks again. No chat works in the worktree while git still deletes it. If every
+committed file is still there, it is an ordinary worktree again. Otherwise the
+window says that the removal stopped halfway. Everything you committed is still on
+the branch; open the folder, take out what you need and delete it yourself. It does
+not count as one of the ten.
 
 ### Keep copies of your files for each turn
 

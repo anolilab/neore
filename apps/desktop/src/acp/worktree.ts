@@ -28,7 +28,7 @@ import type { Git, GitResult } from "./commit";
 import { CANCELLED, GIT_MISSING, isApprovedFolder, isolatedGitEnvironment, realpathOrEmpty, requireRepo, runGitCommand, SAFE_FLAGS, SETTINGS_REFUSED, TIMED_OUT } from "./commit";
 import { settingsArePlain, withoutConfigHooks } from "./git-env";
 import { normalisedRemote } from "./handoff/remote";
-import { isWorkedIn } from "./working-folders";
+import { isBeingDeleted, isWorkedIn } from "./working-folders";
 import type { LookReason } from "./worktree-contents";
 import { LookEnded, lookThrough } from "./worktree-contents";
 
@@ -1271,6 +1271,9 @@ const isUnreachable = async (run: Step): Promise<boolean | undefined> => {
     return holders.code === 0 ? trimmed(holders.stdout) === "" : undefined;
 };
 
+/** A name nobody gives a file: a rule that ignores it ignores whatever is beside it. */
+const PROBE = "neore-is-any-name-ignored-here";
+
 const inspectLocated = async (located: Located, context: Context, signal: AbortSignal | undefined): Promise<Inspection> => {
     const run = stepIn(located.root, context, signal);
     // The repository's config is shared by its worktrees: it is held to the same allowlist every time the worktree is touched.
@@ -1284,8 +1287,7 @@ const inspectLocated = async (located: Located, context: Context, signal: AbortS
     const readStatus = async (...listed: string[]): Promise<GitResult> =>
         await run(["status", "--porcelain=v2", "-z", "--ignore-submodules=all", ...listed], { maxOutputBytes: context.limits.outputBytes, timeoutMs: STATUS_TIMEOUT_MS });
     const status = await readStatus("--untracked-files=all");
-    // This way git names a folder that holds nothing but ignored files once, and one with a tracked or a new file in it never: only a folder that is
-    // git's to ignore as a whole can be one that does not count.
+    // This way git names a folder that holds nothing but ignored files once, and one with a tracked or a new file in it never.
     const ignoredStatus = await readStatus("--untracked-files=normal", "--ignored=traditional");
     const hidden = await countHidden(run, located.root, context.limits);
     const unreachable = await isUnreachable(run);
@@ -1297,7 +1299,17 @@ const inspectLocated = async (located: Located, context: Context, signal: AbortS
     }
 
     const counts = countStatus(status.stdout);
-    const { bytes, files, repositories } = await lookThrough(located.root, countStatus(ignoredStatus.stdout).ignored, context.limits.entries, context.platform);
+    const { bytes, files, repositories } = await lookThrough(located.root, {
+        ignored: countStatus(ignoredStatus.stdout).ignored,
+        isRuledOut: async (folder) => {
+            // This command takes no literal paths; none that starts with `./` is read as anything else.
+            const matched = await run(["--no-literal-pathspecs", "check-ignore", "-q", "--", `./${folder}/${PROBE}`]);
+
+            return matched.code === 0;
+        },
+        maxEntries: context.limits.entries,
+        platform: context.platform,
+    });
     const inProgress = await hasInProgressState(located.gitDirectory);
 
     if (!inProgress && !unreachable && hidden === 0 && files === 0 && repositories === 0 && counts.tracked === 0 && counts.untracked === 0) {
@@ -1328,9 +1340,42 @@ export const inspectWorktree = async (request: WorktreeRequest, dependencies: Wo
     return inspection;
 };
 
-/** Whether a worktree whose removal was begun looks like what a git that stopped half way leaves: a tracked file is gone (an edited one is not), or it is no worktree any more. */
-export const isHalfRemoved = (inspection: Inspection): boolean =>
-    (inspection.status === "unreadable" && inspection.reason === "not_a_worktree") || (inspection.status === "unsaved" && inspection.deleted > 0);
+/**
+ * What became of a removal that was begun:
+ * `leftovers`: git deletes no more, and a tracked file is gone (an edited one is not), or it is no worktree any more.
+ * `missing`: the folder is gone.
+ * `waiting`: git still deletes, or that cannot be told now.
+ * `whole`: git deletes no more and every tracked file is there, so the worktree is the person's again.
+ */
+export type RemovalState = "leftovers" | "missing" | "waiting" | "whole";
+
+/** What became of a removal whose end nobody saw. Called inside the worktree's lock. */
+export const settleRemoval = async (request: WorktreeRequest, dependencies: WorktreeDependencies = {}): Promise<RemovalState> => {
+    const context = contextOf(dependencies);
+
+    try {
+        // First: outside this worktree's lock no other git begins to delete it, so what is seen after this stays true.
+        if (await isBeingDeleted(request.id)) {
+            return "waiting";
+        }
+
+        const located = await locate(request, context, (cwd) => stepIn(cwd, context, request.signal));
+
+        if (located === undefined) {
+            return "missing";
+        }
+
+        const gone = await stepIn(located.root, context, request.signal)(["ls-files", "--deleted", "-z"], { maxOutputBytes: context.limits.outputBytes });
+
+        if (gone.code !== 0) {
+            return "waiting";
+        }
+
+        return gone.stdout === "" ? "whole" : "leftovers";
+    } catch (error) {
+        return error instanceof WorktreeRefused && error.reason === "not_a_worktree" ? "leftovers" : "waiting";
+    }
+};
 
 export type RemoveResult =
     // A program works in the folder (a terminal, a development server): the folder is untouched.
