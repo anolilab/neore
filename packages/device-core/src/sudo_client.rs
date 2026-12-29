@@ -39,12 +39,6 @@ const SUDO_PATHS: [&str; 4] = [
     "/usr/local/bin/sudo",
 ];
 
-const KILL_PATHS: [&str; 3] = [
-    "/bin/kill",
-    "/usr/bin/kill",
-    "/run/current-system/sw/bin/kill",
-];
-
 pub fn installed_sudo() -> Option<PathBuf> {
     // The tests' stand-in, in builds that are never shipped.
     #[cfg(any(test, feature = "test-support"))]
@@ -416,6 +410,13 @@ fn start(
         .spawn()
 }
 
+/// Where `kill` is: named by its file, as everything that runs as root here.
+const KILL_PATHS: [&str; 3] = [
+    "/bin/kill",
+    "/usr/bin/kill",
+    "/run/current-system/sw/bin/kill",
+];
+
 /// Waits for the command, and asks it to end when the app closes its side: the caller is gone. The command runs as root, so
 /// only `sudo` may signal it, and the `sudo` in front of it passes the signal on, unless a process of its own group sent it
 /// (so a command cannot kill itself): the one that sends it leads a group of its own.
@@ -431,13 +432,13 @@ fn wait(mut child: Child, mut app: UnixStream, sudo: &Path) -> i32 {
         // Nothing is sent after the start: this ends when the app lets go.
         let _ = app.read(&mut rest);
 
-        // Held while it is signalled, so the id is still this command's.
-        let still = still.lock().unwrap();
-
         let kill = KILL_PATHS
             .into_iter()
             .find(|path| Path::new(path).is_file())
             .unwrap_or(KILL_PATHS[0]);
+
+        // Held while it is signalled, so the id is still this command's.
+        let still = still.lock().unwrap();
 
         if *still {
             let _ = own_sudo(&sudo)
