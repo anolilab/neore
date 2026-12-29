@@ -7,6 +7,7 @@
 import { lunoraTest } from "@lunora/testing";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { measureDb } from "../../test/db-cost";
 import { registeredApi, registerModule } from "../../test/registered-api";
 
 import { getFile } from "../agent/client/files";
@@ -225,6 +226,120 @@ describe("the shared gate outcome", () => {
         expect(await answer(OWNER, proof)).toEqual({ botId, isWorker: false, outcome: "ok", ownerId: OWNER });
         expect(await answer(OWNER)).toEqual({ outcome: "locked" });
         expect(await answer(STRANGER, proof)).toEqual({ outcome: "denied" });
+    });
+
+    it("the owner's unlocked write gate reads the thread once, not twice", async () => {
+        const openId = await harness.run(
+            async (context: any) => await context.db.insert("threads", { mode: "text", model: "gpt-4o", status: "active", title: "Open", userId: OWNER }),
+        );
+        const { cost, result } = await measureDb(
+            async () =>
+                await harness.run(
+                    async (context: any) => await gateThreadActionHandler(context, { level: "write", threadId: openId, unlockProof: undefined, userId: OWNER }),
+                ),
+        );
+
+        expect(result).toEqual({ isWorker: false, outcome: "ok", ownerId: OWNER });
+        expect(cost).toEqual({ byTable: { "(get probe)": 1, subAgentRuns: 1 }, global: 0, rowsRead: 1, statements: 2 });
+    });
+
+    it("projects an organization reader's row: botId stays hidden, and a host-run chat is never admitted", async () => {
+        const ORG = "org-reader";
+        const MEMBER = "user-member";
+        const SHARE = "share-1";
+        const HOST_SHARE = "share-host";
+        const { botId, hostRun, shared } = await harness.run(async (context: any) => {
+            await context.db.insert("organization", { createdAt: 0, name: "Org", slug: "org" });
+            await context.db.insert("member", { createdAt: 0, organizationId: ORG, role: "member", userId: OWNER });
+            await context.db.insert("member", { createdAt: 0, organizationId: ORG, role: "member", userId: MEMBER });
+            const botId = await context.db.insert("bots", {
+                computerEnabled: false,
+                createdAt: 1,
+                instructions: "Be brief.",
+                model: "model-x",
+                name: "Helper",
+                updatedAt: 1,
+                userId: OWNER,
+            });
+            const shared = await context.db.insert("threads", {
+                botId,
+                mode: "text",
+                model: "gpt-4o",
+                orgShareId: SHARE,
+                orgSharedWith: ORG,
+                organizationId: ORG,
+                status: "active",
+                title: "Shared",
+                userId: OWNER,
+            });
+
+            await context.db.insert("threadShares", {
+                organizationId: ORG,
+                orgPermission: "read",
+                orgSharedAt: 1,
+                ownerId: OWNER,
+                shareId: SHARE,
+                threadId: shared,
+            });
+            await context.db.insert("threadAccess", {
+                grantedAt: 1,
+                grantedBy: OWNER,
+                ownerId: OWNER,
+                permission: "write",
+                threadId: shared,
+                userId: STRANGER,
+            });
+            const hostRun = await context.db.insert("threads", {
+                botId,
+                mode: "text",
+                model: "gpt-4o",
+                orgShareId: HOST_SHARE,
+                orgSharedWith: ORG,
+                organizationId: ORG,
+                runner: "host",
+                status: "active",
+                title: "Host",
+                userId: OWNER,
+            });
+
+            await context.db.insert("threadShares", {
+                organizationId: ORG,
+                orgPermission: "read",
+                orgSharedAt: 1,
+                ownerId: OWNER,
+                shareId: HOST_SHARE,
+                threadId: hostRun,
+            });
+            await context.db.insert("threadAccess", {
+                grantedAt: 1,
+                grantedBy: OWNER,
+                ownerId: OWNER,
+                permission: "write",
+                threadId: hostRun,
+                userId: STRANGER,
+            });
+
+            return { botId, hostRun, shared };
+        });
+        const answer = (userId: string, target: string, allowOrganization?: boolean) =>
+            harness.run(
+                async (context: any) =>
+                    await gateThreadActionHandler(context, {
+                        ...(allowOrganization !== undefined && { allowOrganization }),
+                        level: "read",
+                        threadId: target as never,
+                        unlockProof: undefined,
+                        userId,
+                    }),
+            );
+
+        expect(await answer(OWNER, shared)).toEqual({ botId, outcome: "ok", ownerId: OWNER });
+        expect(await answer(STRANGER, shared)).toEqual({ botId, outcome: "ok", ownerId: OWNER });
+        expect(await answer(MEMBER, shared, true)).toEqual({ outcome: "ok", ownerId: OWNER });
+
+        expect(await answer(OWNER, hostRun)).toEqual({ botId, hostRun: true, outcome: "ok", ownerId: OWNER });
+        expect(await answer(STRANGER, hostRun)).toEqual({ botId, hostRun: true, outcome: "ok", ownerId: OWNER });
+        expect(await answer(MEMBER, hostRun, true)).toEqual({ outcome: "denied" });
     });
 
     it("names the thread's owner, never the caller, to a granted collaborator", async () => {
