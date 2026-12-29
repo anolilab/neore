@@ -22081,6 +22081,10 @@ msgstr "如果它将审查保留为待处理状态，请先在那里提交或删
 msgid "If no link comes within about 30 seconds, the sign-in stops by itself."
 msgstr "如果约 30 秒内没有收到链接，登录会自动停止。"
 
+#: src/features/settings/components/chat/mcp-settings.tsx
+msgid "If the change was saved after all, tools you always allowed may ask again. Check Tool Permissions."
+msgstr "如果更改实际上已保存，你始终允许的工具可能会再次询问。请检查“工具权限”。"
+
 #: src/features/organization-security/components/access-limits-card.tsx
 msgid "If the list is wrong one day, an owner can still get in from anywhere for an hour with a two-factor code or a passkey. So you need one of them on your own account first."
 msgstr "如果哪天列表有误，所有者仍可使用双重验证码或通行密钥在任意位置进入一小时。因此，你需要先在自己的账号上设置其中一项。"
@@ -40168,6 +40172,10 @@ msgstr "请重新登录托管服务以保持内容最新。"
 msgid "Sign in to the Neore desktop app"
 msgstr "登录 Neore 桌面应用"
 
+#: src/features/settings/components/chat/mcp-settings.tsx
+msgid "Sign in to the server first."
+msgstr "请先登录该服务器。"
+
 #: src/components/model-picker/model-picker.tsx
 msgid "Sign in to unlock all models"
 msgstr "登录以解锁所有模型"
@@ -42913,6 +42921,10 @@ msgstr "切换模型"
 #: src/features/chat/thread/composer-tiptap/slash-command-popup.tsx
 msgid "Switch Model"
 msgstr "切换模型"
+
+#: src/features/settings/components/chat/mcp-settings.tsx
+msgid "Switch the server on first."
+msgstr "请先开启该服务器。"
 
 #: src/components/language-toggle.tsx
 msgid "Switch to {label}"
@@ -46498,12 +46510,12 @@ msgid "These take the place of your earlier review: what came after it leaves th
 msgstr "这些评论将取代你之前的审查：之后的内容会从聊天中移除。智能体仍会记得这些内容。"
 
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
-#~ msgid "These tools run without asking until the time shown. Revoke one to be asked again from your next message."
-#~ msgstr "这些工具在所示时间之前无需询问即可运行。撤销其中一个后，从你的下一条消息起会再次询问。"
+msgid "These tools run without asking until the time shown. Revoke one to be asked again from your next message."
+msgstr "这些工具在所示时间之前无需询问即可运行。撤销其中一个后，从你的下一条消息起会再次询问。"
 
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
-msgid "These tools run without asking until the time shown. Revoke one to be asked again from your next message. This also ends its allow on other servers of the same name."
-msgstr "这些工具在所示时间之前无需询问即可运行。撤销其中一个后，从你的下一条消息起会再次询问。这也会结束该工具在其他同名服务器上的允许。"
+msgid "These tools run without asking until the time shown. Revoke one to be asked again from your next message. This also ends its time-limited allow on other servers of the same name."
+msgstr "这些工具在所示时间之前无需询问即可运行。撤销其中一个后，从你的下一条消息起会再次询问。这也会结束该工具在其他同名服务器上的限时允许。"
 
 #: src/features/chat/thread-list/thread-list-drop-zone.tsx
 msgid "They are attached; nothing is sent until you send it."

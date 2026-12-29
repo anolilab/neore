@@ -50,7 +50,6 @@ import { closeMCPClients, getMCPTools } from "./mcp-tools";
 import { taskMetaOf } from "./mcp-task-meta";
 import { isSafeToRepeat } from "./repeatable-tools";
 import { type DeferredTool, deferServerTools, deferToCore } from "./tool-discovery";
-import { connectorTrustId, mcpTrustId } from "./low-risk-trust";
 import type { ToolProgressSink } from "./mcp-progress";
 import { clampThreadMode } from "../../auth/lib/thread-mode-ceiling";
 import { readRunThreadOffServers } from "./run-thread-off";
@@ -844,15 +843,7 @@ export const buildAgentTools = async (ctx: ActionCtx, options: BuildAgentToolsOp
             return { key: toolPermissionKey("device", device.toolName, device.deviceId), source: "device" };
         }
 
-        const mcp = mcpResult.descriptors.get(runtimeName);
-
-        if (!mcp) {
-            return undefined;
-        }
-
-        const trustId = mcp.connectorSlug ? connectorTrustId(mcp.connectorSlug) : mcp.url !== undefined && mcpTrustId(mcp.serverName, mcp.url);
-
-        return { annotations: mcp.annotations, key: mcp.key, source: mcp.source, ...(trustId && { trustId }) };
+        return mcpResult.descriptors.get(runtimeName);
     };
 
     // Built per run: the approvals it records belong to this run's tool calls.

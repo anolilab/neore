@@ -33,6 +33,7 @@ import { ASK_USER_TOOL_NAME } from "../tools/ask-user-constants";
 import type { LowRiskCheck } from "./low-risk-approval";
 import { inputHidesText } from "./input-hides-text";
 import { lowRiskIneligibleReason } from "./low-risk-approval";
+import { connectorTrustId, mcpTrustId } from "./low-risk-trust";
 import { mcpPermissionOwner, storedToolMode } from "./mcp-tool-key";
 import { isSendOrPayKey, isSendOrPayTool } from "./send-pay-tools";
 import type { ToolPermissionGrants } from "./tool-permission-grants";
@@ -93,9 +94,10 @@ export const toolPermissionKey = (source: ToolSource, toolName: string, owner?: 
 export const serverToolDescriptors = async (server: { connectorSlug?: string; name: string; url: string }): Promise<(toolName: string) => ToolDescriptor> => {
     const source = server.connectorSlug ? "connector" : "mcp";
     const owner = server.connectorSlug || (await mcpPermissionOwner(server.name, server.url));
+    const trustId = server.connectorSlug ? connectorTrustId(server.connectorSlug) : mcpTrustId(server.name, server.url);
 
     return (toolName) => {
-        return { key: toolPermissionKey(source, toolName, owner), source };
+        return { key: toolPermissionKey(source, toolName, owner), source, trustId };
     };
 };
 

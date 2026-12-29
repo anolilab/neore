@@ -22081,6 +22081,10 @@ msgstr "Se ela manteve a revisão como pendente, envie-a ou exclua-a lá primeir
 msgid "If no link comes within about 30 seconds, the sign-in stops by itself."
 msgstr "Se nenhum link chegar em cerca de 30 segundos, o início de sessão para sozinho."
 
+#: src/features/settings/components/chat/mcp-settings.tsx
+msgid "If the change was saved after all, tools you always allowed may ask again. Check Tool Permissions."
+msgstr "Se a alteração tiver sido salva mesmo assim, as ferramentas que você sempre permitia podem voltar a perguntar. Verifique Permissões de ferramentas."
+
 #: src/features/organization-security/components/access-limits-card.tsx
 msgid "If the list is wrong one day, an owner can still get in from anywhere for an hour with a two-factor code or a passkey. So you need one of them on your own account first."
 msgstr "Se um dia a lista estiver errada, um proprietário ainda pode entrar de qualquer lugar por uma hora com um código de dois fatores ou uma chave de acesso. Por isso, você precisa primeiro ter um deles na sua própria conta."
@@ -40168,6 +40172,10 @@ msgstr "Entre novamente no host para manter isto atualizado."
 msgid "Sign in to the Neore desktop app"
 msgstr "Entre no app Neore para desktop"
 
+#: src/features/settings/components/chat/mcp-settings.tsx
+msgid "Sign in to the server first."
+msgstr "Primeiro, entre no servidor."
+
 #: src/components/model-picker/model-picker.tsx
 msgid "Sign in to unlock all models"
 msgstr "Inicie sessão para desbloquear todos os modelos"
@@ -42913,6 +42921,10 @@ msgstr "trocar modelo"
 #: src/features/chat/thread/composer-tiptap/slash-command-popup.tsx
 msgid "Switch Model"
 msgstr "Trocar modelo"
+
+#: src/features/settings/components/chat/mcp-settings.tsx
+msgid "Switch the server on first."
+msgstr "Primeiro, ative o servidor."
 
 #: src/components/language-toggle.tsx
 msgid "Switch to {label}"
@@ -46498,12 +46510,12 @@ msgid "These take the place of your earlier review: what came after it leaves th
 msgstr "Estes comentários substituem sua revisão anterior: o que veio depois sai do chat. O agente ainda se lembra disso."
 
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
-#~ msgid "These tools run without asking until the time shown. Revoke one to be asked again from your next message."
-#~ msgstr "Estas ferramentas são executadas sem perguntar até o horário exibido. Revogue uma para ser consultado novamente a partir da sua próxima mensagem."
+msgid "These tools run without asking until the time shown. Revoke one to be asked again from your next message."
+msgstr "Estas ferramentas são executadas sem perguntar até o horário exibido. Revogue uma para ser consultado novamente a partir da sua próxima mensagem."
 
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
-msgid "These tools run without asking until the time shown. Revoke one to be asked again from your next message. This also ends its allow on other servers of the same name."
-msgstr "Estas ferramentas são executadas sem perguntar até o horário exibido. Revogue uma para ser consultado novamente a partir da sua próxima mensagem. Isso também encerra a permissão dela em outros servidores com o mesmo nome."
+msgid "These tools run without asking until the time shown. Revoke one to be asked again from your next message. This also ends its time-limited allow on other servers of the same name."
+msgstr "Estas ferramentas são executadas sem perguntar até o horário exibido. Revogue uma para ser consultado novamente a partir da sua próxima mensagem. Isso também encerra a permissão por tempo limitado dela em outros servidores com o mesmo nome."
 
 #: src/features/chat/thread-list/thread-list-drop-zone.tsx
 msgid "They are attached; nothing is sent until you send it."

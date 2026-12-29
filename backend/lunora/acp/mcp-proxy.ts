@@ -194,26 +194,6 @@ const botKeeps = async (ctx: ShardContext, userId: string, thread: ThreadAccess,
     return (toolName) => selectionKeeps(chosen.selection, toolName, { server: key, tool: toolName });
 };
 
-/** A call that was sent and failed. Its words are left behind: `retryOnUnauthorized` would read "401" in them and send the call again. */
-class CallFailedError extends Error {}
-
-/** Whether the server's HTTP answer was 401, so the call never reached a tool. A tool's own error (`McpError`) can carry that number too. */
-const isRefusedAtTheDoor = (error: unknown): boolean => {
-    const { code, name } = (typeof error === "object" && error !== null ? error : {}) as { code?: unknown; name?: unknown };
-
-    return name === "UnauthorizedError" || (code === 401 && name !== "McpError");
-};
-
-const callOnce = async (client: SDKClient, { arguments: input, tool }: Extract<HostMcpRequest, { request: "call" }>) => {
-    try {
-        // The SDK's own deadline is shorter than a slow tool takes.
-        return await callServerTool(client, { arguments: input, name: tool }, { timeout: CALL_DEADLINE_MS });
-    } catch (error: unknown) {
-        // The status is what `isUnauthorizedError` reads first; the SDK keeps it as `code`, which it does not.
-        throw isRefusedAtTheDoor(error) ? Object.assign(new Error("refused"), { status: 401 }) : new CallFailedError("the call failed");
-    }
-};
-
 /** What decides a tool's mode for this request, read once. */
 interface Rules {
     descriptorOf: (toolName: string) => ToolDescriptor;
@@ -465,7 +445,8 @@ const answerOnShard = async (ctx: ShardContext, userId: string, deviceId: string
                 return { fingerprint, outcome: "ask" as const, server: server.name, ...(tool.title && { title: withoutCredentials(tool.title, used) }) };
             }
 
-            const result = await callOnce(client, asked);
+            // The SDK's own deadline is shorter than a slow tool takes.
+            const result = await callServerTool(client, { arguments: asked.arguments, name: asked.tool }, { timeout: CALL_DEADLINE_MS });
             const { content, isError, structuredContent } = result;
 
             return {

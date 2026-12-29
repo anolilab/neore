@@ -15,6 +15,7 @@
  */
 import type { ToolSet } from "ai";
 
+import { CallFailedError } from "./mcp-tool-answer";
 import type { MCPServerConfig, MCPServerOAuth } from "./mcp-tools";
 
 type Tool = ToolSet[string];
@@ -36,6 +37,10 @@ const MAX_CAUSE_DEPTH = 5;
  * down the `cause` chain, since transports wrap what they catch.
  */
 export const isUnauthorizedError = (error: unknown): boolean => {
+    if (error instanceof CallFailedError) {
+        return false;
+    }
+
     let current: unknown = error;
 
     for (let depth = 0; depth < MAX_CAUSE_DEPTH && current; depth += 1) {
@@ -59,6 +64,25 @@ export const isUnauthorizedError = (error: unknown): boolean => {
     return false;
 };
 
+/** How the SDK's SSE transport words a refused request: it keeps no status. */
+const SSE_REFUSED_TEXT = /^Error POSTing to endpoint \(HTTP 401\)/u;
+
+/**
+ * Whether a sent tool call was refused with an HTTP 401, so no tool ran and it may be sent again. Stricter than {@link isUnauthorizedError}: an
+ * error in the server's JSON-RPC answer (`McpError`, or an `MCPClientError` with a `code`) comes from the tool, whatever number or words it has.
+ */
+export const isCallRefused = (error: unknown): boolean => {
+    const { code, message, name, statusCode } = (typeof error === "object" && error !== null ? error : {}) as {
+        code?: unknown;
+        message?: unknown;
+        name?: unknown;
+        statusCode?: unknown;
+    };
+
+    // The SDK's transports throw a plain `Error`; its `code` is the HTTP status.
+    return name === "UnauthorizedError" || statusCode === 401 || (name === "Error" && (code === 401 || SSE_REFUSED_TEXT.test(String(message))));
+};
+
 /** `config` with its `Authorization` header replaced by `Bearer <token>`. */
 export const withBearer = (config: MCPServerConfig, token: string): MCPServerConfig => {
     return {
@@ -75,18 +99,20 @@ export const withBearer = (config: MCPServerConfig, token: string): MCPServerCon
  * came from an OAuth grant, `renew` produces a target with fresh credentials
  * (or `null`: the grant cannot be revived) and `attempt` runs ONCE more. A
  * second 401 marks the grant expired. Either dead end throws the grant's
- * `reconnectHint`; any other error passes through untouched.
+ * `reconnectHint`; any other error passes through untouched. `isRefused` says what counts as a 401: an attempt that sends a tool call
+ * passes {@link isCallRefused}.
  */
 export const retryOnUnauthorized = async <Target, Result>(
     oauth: MCPServerOAuth | undefined,
     target: Target,
     attempt: (target: Target) => Promise<Result>,
     renew: (failed: Target) => Promise<Target | null>,
+    isRefused: (error: unknown) => boolean = isUnauthorizedError,
 ): Promise<Result> => {
     try {
         return await attempt(target);
     } catch (error) {
-        if (!oauth || !isUnauthorizedError(error)) {
+        if (!oauth || !isRefused(error)) {
             throw error;
         }
 
@@ -99,7 +125,7 @@ export const retryOnUnauthorized = async <Target, Result>(
         try {
             return await attempt(renewed);
         } catch (retryError) {
-            if (isUnauthorizedError(retryError)) {
+            if (isRefused(retryError)) {
                 await oauth.markExpired();
 
                 throw new GrantSignedOutError(oauth.reconnectHint, { cause: retryError });
@@ -205,6 +231,7 @@ export const createAuthRetrySession = (
                         return await run(input, options);
                     },
                     renew,
+                    isCallRefused,
                 );
 
             return { ...tool, execute } as Tool;

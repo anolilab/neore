@@ -2,9 +2,11 @@
  * One connection to one MCP server outside a model's run: the MCP App proxy (`mcp-apps.ts`) and the proxy of coding agents on a paired
  * computer (`acp/mcp-proxy.ts`). The server's sign-in is attached by the caller, on this Worker, and never leaves it.
  */
+import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import type { jsonSchemaValidator, JsonSchemaValidatorResult } from "@modelcontextprotocol/sdk/validation";
 
-import { renewBearer, retryOnUnauthorized } from "./mcp-auth-retry";
+import { isCallRefused, renewBearer, retryOnUnauthorized } from "./mcp-auth-retry";
+import { CallFailedError, loadAnswerReader } from "./mcp-tool-answer";
 import type { MCPServerConfig } from "./mcp-tools";
 import { assertSafeMcpUrl, headersToRecord } from "./mcp-tools";
 import { mcpFetch } from "./mcp-transport";
@@ -136,11 +138,26 @@ export const readListedTool = async (client: SDKClient, toolName: string): Promi
 };
 
 /**
- * Calls a tool and returns the server's answer as it is. Not the client's own `callTool`: once the tools were listed, that one refuses an answer
- * without the structured content the tool's output schema promises, after the tool has run, and the caller would try a write again.
+ * Calls a tool once and returns the server's answer. Not the client's own `callTool`: that one refuses an answer that does not fit the
+ * protocol's form or the tool's output schema, after the tool has run, and the caller would try a write again. A failure throws
+ * {@link CallFailedError}, which `withServerClient` never sends again; a call refused with an HTTP 401 reached no tool, and is.
  */
-export const callServerTool = async (client: SDKClient, params: { arguments: Record<string, unknown>; name: string }, options?: { timeout?: number }) => {
-    const { CallToolResultSchema } = await import("@modelcontextprotocol/sdk/types.js");
+export const callServerTool = async (
+    client: SDKClient,
+    params: { arguments: Record<string, unknown>; name: string },
+    options?: { timeout?: number },
+): Promise<CallToolResult> => {
+    const { CallToolResultSchema, ResultSchema } = await import("@modelcontextprotocol/sdk/types.js");
+    const read = await loadAnswerReader();
 
-    return await client.request({ method: "tools/call", params }, CallToolResultSchema, options);
+    try {
+        const answer = await client.request({ method: "tools/call", params }, ResultSchema, options);
+        const checked = CallToolResultSchema.safeParse(answer);
+
+        return checked.success ? checked.data : read(answer);
+    } catch (error: unknown) {
+        const message = error instanceof Error ? error.message : "Failed to call tool";
+
+        throw isCallRefused(error) ? Object.assign(new Error(message, { cause: error }), { status: 401 }) : new CallFailedError(message, { cause: error });
+    }
 };

@@ -18,10 +18,11 @@ import type { ToolProgressSink } from "./mcp-progress";
 import { attachProgressTokens, attachTaskMeta } from "./mcp-progress-transport";
 import type { McpTaskMeta } from "./mcp-task-meta";
 import { fingerprintMcpTool } from "./mcp-tool-fingerprint";
+import { takeEveryAnswer } from "./mcp-tool-answer";
 import { mcpRuntimeToolName } from "./mcp-tool-name";
 import { isMcpToolVisibleTo } from "./mcp-tool-visibility";
 import { mcpTransport } from "./mcp-transport";
-import type { ToolAnnotationHints, ToolDescriptor } from "./tool-permissions";
+import type { ToolDescriptor } from "./tool-permissions";
 import { readMcpAnnotations, serverToolDescriptors } from "./tool-permissions";
 
 /**
@@ -56,10 +57,8 @@ export interface MCPServerOAuth {
     refresh: () => Promise<string | null>;
 }
 
-/** Where an MCP runtime tool came from, and its permission key (`serverToolDescriptors`). The runtime name alone cannot say. */
-export interface MCPToolDescriptor extends Pick<ToolDescriptor, "key" | "source"> {
-    /** Untrusted hints the server declared (`metadata.annotations`). */
-    annotations?: ToolAnnotationHints;
+/** Where an MCP runtime tool came from, with its permission key and trust entry (`serverToolDescriptors`). The runtime name alone cannot say. */
+export interface MCPToolDescriptor extends ToolDescriptor {
     /** The connector this tool came through, if any. */
     connectorSlug?: string;
     /** Where the tool's calls go, a connector's included (`mcpToolOrigin`): unlike `url`, set for every server. */
@@ -151,6 +150,8 @@ const connectOnce = async (config: MCPServerConfig, timeoutMs: number, task?: Mc
     attachTaskMeta(client, task);
 
     try {
+        await takeEveryAnswer(client);
+
         // Get tools with a timeout to avoid hanging on unresponsive servers
         const toolsPromise = client.tools().then(modelToolsOf);
         const timeoutPromise = new Promise<never>((_resolve, reject) => {
