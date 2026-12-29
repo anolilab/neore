@@ -702,7 +702,7 @@ impl Served {
         match read_message(&mut runner.socket) {
             Ok(Progress::Exit(code)) => Outcome::Exit(code),
             Ok(Progress::Refused(reason)) => Outcome::Refused(reason),
-            Ok(_) | Err(_) => Outcome::Refused(UNFINISHED.into()),
+            _ => Outcome::Refused(UNFINISHED.into()),
         }
     }
 
@@ -862,6 +862,7 @@ impl Served {
 
 /// The shell of this user's account, which `sudo -s` runs where the environment names none ([`environment`]).
 fn own_shell() -> String {
+    // SAFETY: an all-zero `passwd` is a valid one: integers and null pointers.
     let mut entry: libc::passwd = unsafe { std::mem::zeroed() };
     let mut found = std::ptr::null_mut();
     let mut buffer = vec![0 as libc::c_char; 16 * 1024];

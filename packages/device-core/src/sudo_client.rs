@@ -10,7 +10,7 @@ use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::fs::File;
 use std::io::{self, Read, Write};
-use std::os::fd::{AsFd, OwnedFd};
+use std::os::fd::{AsFd, AsRawFd, OwnedFd};
 use std::os::unix::net::UnixStream;
 use std::os::unix::process::{CommandExt, ExitStatusExt};
 use std::path::{Path, PathBuf};
@@ -82,6 +82,10 @@ const KEPT_FOR_EDITOR: [&str; 8] = [
     "VISUAL",
 ];
 
+fn is_kept(name: &str, edits: bool) -> bool {
+    KEPT.contains(&name) || name.starts_with("LC_") || edits && KEPT_FOR_EDITOR.contains(&name)
+}
+
 /// The environment of a command, of what its caller sent.
 pub(crate) fn environment(
     line: &sudo_command::Line,
@@ -89,11 +93,7 @@ pub(crate) fn environment(
 ) -> BTreeMap<String, String> {
     let mut env: BTreeMap<_, _> = sent
         .into_iter()
-        .filter(|(name, _)| {
-            KEPT.contains(&name.as_str())
-                || name.starts_with("LC_")
-                || line.edits && KEPT_FOR_EDITOR.contains(&name.as_str())
-        })
+        .filter(|(name, _)| is_kept(name, line.edits))
         .collect();
 
     if !line.edits {
@@ -180,16 +180,16 @@ pub fn run(args: &[OsString]) -> ExitCode {
         return run_itself(args);
     };
 
-    match sudo_command::parse(&words) {
-        Ok(Some(_)) if !needs_no_password() => {}
-        Ok(_) => return run_itself(args),
-        // Without a password it is `sudo`'s own to judge.
-        Err(_) if needs_no_password() => return run_itself(args),
-        Err(reason) => {
-            eprintln!("sudo: {reason}");
+    let parsed = sudo_command::parse(&words);
 
-            return ExitCode::FAILURE;
-        }
+    if parsed == Ok(None) || needs_no_password() {
+        return run_itself(args);
+    }
+
+    if let Err(reason) = parsed {
+        eprintln!("sudo: {reason}");
+
+        return ExitCode::FAILURE;
     }
 
     match ask_to_run(words, &socket, session) {
@@ -218,11 +218,7 @@ fn ask_to_run(args: Vec<String>, socket: &OsString, session: String) -> io::Resu
         env: std::env::vars_os()
             .filter_map(|(name, value)| Some((name.into_string().ok()?, value.into_string().ok()?)))
             // The app chooses again; the rest does not even leave this process.
-            .filter(|(name, _)| {
-                KEPT.contains(&name.as_str())
-                    || KEPT_FOR_EDITOR.contains(&name.as_str())
-                    || name.starts_with("LC_")
-            })
+            .filter(|(name, _)| is_kept(name, true))
             .collect(),
         session,
     };
@@ -245,7 +241,7 @@ fn take_socket() -> io::Result<UnixStream> {
     let null = File::open("/dev/null")?;
 
     // SAFETY: both descriptors are open, and nothing in this process reads standard input.
-    if unsafe { libc::dup2(std::os::fd::AsRawFd::as_raw_fd(&null), 0) } < 0 {
+    if unsafe { libc::dup2(null.as_raw_fd(), 0) } < 0 {
         return Err(io::Error::last_os_error());
     }
 
