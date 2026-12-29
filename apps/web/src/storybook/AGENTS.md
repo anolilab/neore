@@ -27,6 +27,8 @@ from the root (the vis target `test:storybook`); CI runs it, and the preview dep
 - A `play` that edits must wait for the data the edit builds on: `await lunoraAnswered(api.x.y.fn)`. axe runs after
   the mock backend has gone quiet (`lunoraIdle`), so it sees the page with its data.
   Lunora answers do not cover better-auth's session read: wait for the control to be enabled (a save needs the account).
+- A read that a click opens queues behind the page's others (three at a time, a poll each) and can take over 5 s to go out: `await lunoraAnswered(...)`
+  it too, before a `find…`.
 - Click a button that starts disabled through `await pressable(canvas, name)` (`play.ts`): `lunoraAnswered` marks the
   answer before the page has rendered it, and a disabled button has `pointer-events: none`, so the click throws.
 - After `lunoraAnswered`, find what the page shows by role and name, never the first match of a broad query. A fade
@@ -34,6 +36,8 @@ from the root (the vis target `test:storybook`); CI runs it, and the preview dep
   `toBeVisible()`. An alert dialog fades in with a CSS animation, which that does not see: `await animationsEnded(dialog)`.
   A closing dialog stays mounted through its exit animation: `await exitAnimationEnded(popup)`, then
   check it is gone. `lunoraIdle` waits on Lunora calls only, so a play reading a better-auth list waits for its content.
+- Stories share `localStorage`: a draft one story leaves in a chat comes back in the next, with a chunk `lunoraIdle` does not see. A play that
+  empties the message box first waits until `useBoundDraftStore` (`composer-drafts.ts`) holds the chat.
 - The clock is pinned to `STORY_NOW` (5 Nov 2026, 12:00 UTC); `parameters.now` moves it.
 - Server-only modules are swapped by `.storybook/vite.config.ts` (`@tanstack/react-start`, `lib/auth/server-functions`,
   `lib/posthog/client-state`, `next-themes` → `.storybook/mocks/`). Add one there when a story pulls in Start's server

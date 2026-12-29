@@ -5,7 +5,7 @@ import type { FC } from "react";
 import { expect } from "storybook/test";
 
 import { userFixtures } from "@/storybook/fixtures/user";
-import { lunora, lunoraHandlers } from "@/storybook/lunora";
+import { lunora, lunoraAnswered, lunoraHandlers } from "@/storybook/lunora";
 
 import HostSignIn, { useHostSignIn } from "./host-sign-in";
 
@@ -28,6 +28,9 @@ const answered = (fields: Partial<Answer>, agent: Partial<Answer["agents"][numbe
             ...fields,
         };
     });
+
+/** The card asks for the sign-in state last, after the session and the relay flag: three answers in a row, more than a `findBy` waits for on a slow machine. */
+const signInStateRead = async () => await lunoraAnswered(api.devices.auth.getAgentAuth);
 
 /** The card as the composer draws it for a signed-out agent: its sentence, then the flow or the one line of why there is none. */
 const Card: FC<{ deviceId: string; deviceName: string }> = ({ deviceId, deviceName }) => {
@@ -69,6 +72,7 @@ type Story = StoryObj<typeof meta>;
 /** Signed out, and the computer allows a sign-in with a method that sends a link: the sentence and the button, no pointer to the computer. */
 export const SignedOut: Story = {
     play: async ({ canvas }) => {
+        await signInStateRead();
         await expect(await canvas.findByRole("button", { name: "Sign in with Device code" })).toBeVisible();
         await expect(canvas.queryByRole("button", { name: "Sign in with Browser" })).toBeNull();
         await expect(canvas.queryByText(/sign in under Devices/u)).toBeNull();
@@ -101,6 +105,7 @@ export const Waiting: Story = {
         },
     },
     play: async ({ canvas }) => {
+        await signInStateRead();
         await expect(await canvas.findByText(/It opens login\.example\.com/u)).toBeVisible();
         await expect(canvas.getByRole("link", { name: "Open the sign-in page" })).toHaveAttribute("target", "_blank");
         await expect(canvas.getByRole("button", { name: "Cancel" })).toBeVisible();
@@ -113,6 +118,7 @@ export const SwitchOff: Story = {
         msw: { handlers: { lunora: lunoraHandlers(...userFixtures({ relayFlags: { agentSignInRelay: true } }), answered({ remoteAllowed: false })) } },
     },
     play: async ({ canvas }) => {
+        await signInStateRead();
         await expect(await canvas.findByText(/turn on "Let my other devices sign in coding agents on this computer"/u)).toBeVisible();
         await expect(canvas.queryByRole("button", { name: /Sign in with|Check/u })).toBeNull();
     },

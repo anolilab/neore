@@ -11,6 +11,7 @@ import { useChatUIStore } from "@/features/chat/core/stores/chat-ui-store";
 import { useModelStore } from "@/features/chat/core/stores/model-store";
 import { useGoalComposer } from "@/features/chat/goal/goal-store";
 import type { HostWorktreeInfo } from "@/features/chat/host/host-worktree";
+import { useBoundDraftStore } from "@/features/chat/split/composer-drafts";
 import { useDraftTaskStore } from "@/features/chat/thread/draft-task-store";
 import { useThreadListUIStore } from "@/features/chat/thread-list/stores/thread-list-ui-store";
 import { useUIStateStore } from "@/features/layout/stores/ui-state-store";
@@ -1182,7 +1183,9 @@ export const BoxFoldsWhileReading: Story = {
     },
     play: async ({ canvas }) => {
         await settle(canvas);
-        // A chat brings back its draft, another story's here, and a draft keeps the box open, as it should.
+        // A chat brings back its draft, another story's here, and a draft keeps the box open, as it should. It comes with a chunk of its
+        // own, which `settle` does not wait for: emptied before that, the box would get it back and never fold.
+        await waitFor(() => expect(useBoundDraftStore.getState().owners).toContain(THREAD_IDS.main), STATE_WAIT);
         useChatUIStore.setState({ attachedReferences: [], composerAttachments: [], composerText: "" });
 
         const scroller = document.querySelector<HTMLElement>('[data-slot="scroll-area-viewport"]');
