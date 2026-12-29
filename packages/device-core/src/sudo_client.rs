@@ -268,6 +268,15 @@ const PROMPT: &str = "[neore: password]";
 /// How that one begins its own.
 const RUST_PROMPT: &str = "[sudo";
 
+/// Whether this is `sudo` asking. A module of the system asks in its own words where it does not simply say "Password:", such as
+/// `Password for anna@CORP:`. The lecture for a first use speaks of the password too, in a sentence.
+fn asks_for_password(line: &str) -> bool {
+    line.contains(PROMPT)
+        || line
+            .split_once("assword")
+            .is_some_and(|(_, after)| after.contains(':'))
+}
+
 /// Gives `sudo` the password on its standard input, in a run without a command. Only `sudo` has the other end of that pipe.
 fn verify(sudo: &Path, password: Wiped) -> Progress {
     let failed = |error: io::Error| Progress::Refused(error.to_string());
@@ -301,18 +310,20 @@ fn verify(sudo: &Path, password: Wiped) -> Progress {
 
     if output.status.success() {
         return Progress::Verified {
-            asked: said.contains(PROMPT) || said.contains(RUST_PROMPT),
+            asked: said.contains(RUST_PROMPT) || said.lines().any(asks_for_password),
         };
     }
 
-    // `sudo` counts the attempts at the end, whatever an administrator has it say after each; the one in Rust says the others.
-    let is_wrong = [
-        "incorrect password attempt",
-        "incorrect authentication attempt",
-        "Authentication failed",
-    ]
-    .iter()
-    .any(|words| said.contains(words));
+    // It asks again only after a wrong one. Where the prompt is not ours, its words tell: `sudo` counts the attempts at the end,
+    // and the one in Rust says the others. An administrator can have it say something else.
+    let is_wrong = said.matches(PROMPT).count() > 1
+        || [
+            "incorrect password attempt",
+            "incorrect authentication attempt",
+            "Authentication failed",
+        ]
+        .iter()
+        .any(|words| said.contains(words));
     let said = said.replace(PROMPT, "").trim().to_owned();
 
     if is_wrong {
@@ -484,6 +495,21 @@ fn forget(sudo: &Path) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn tells_a_question_for_the_password_from_talk_about_it() {
+        for line in [PROMPT, "Password: ", "Password for anna@CORP: "] {
+            assert!(asks_for_password(line), "{line}");
+        }
+
+        for line in [
+            "Place your finger on the fingerprint reader",
+            "For security reasons, the password you type will not be visible.",
+            "",
+        ] {
+            assert!(!asks_for_password(line), "{line}");
+        }
+    }
 
     #[test]
     fn a_command_gets_nothing_that_picks_a_program_or_its_start_up_files() {

@@ -41,6 +41,7 @@ case "$1" in
             read -r answer || { printf '\nsudo: no password was provided\nsudo: %s incorrect password attempt\n' "$tries" >&2; exit 1; }
             [ "$answer" = 'right' ] && { : > "$stamp"; exit 0; }
             tries=$((tries + 1))
+            [ -f "$state/own-words" ] && { printf 'Nope.\n%s\nNope.\n' "$SUDO_PROMPT" >&2; exit 1; }
             [ -f "$state/one-try" ] && { echo 'sudo: 1 incorrect password attempt' >&2; exit 1; }
             echo 'Sorry, try again.' >&2
         done
@@ -843,6 +844,20 @@ fn only_a_password_that_sudo_judged_is_kept_saved_or_forgotten() {
     assert_eq!(text(&run(&env, "sudo echo 3").stdout), "3\n");
     assert_eq!(*fixture.settled.lock().unwrap(), [(RIGHT.to_owned(), true)]);
     assert_eq!(fixture.broker().keeping(), 1);
+}
+
+/// `authfail_message` and `badpass_message` are the administrator's to change.
+#[test]
+fn a_wrong_password_is_known_whatever_sudo_says_of_it() {
+    let fixture = fixture("sudo-words", &[Some(("wrong", true)), None]);
+
+    fs::write(fixture.state().join("own-words"), "").unwrap();
+    run(&fixture.agent(), "sudo echo 1");
+    assert_eq!(
+        *fixture.settled.lock().unwrap(),
+        [("wrong".to_owned(), false)]
+    );
+    assert!(fixture.asked()[1].refused);
 }
 
 /// The installed `sudo`, which only CI can ask: it needs a user whose password is known.

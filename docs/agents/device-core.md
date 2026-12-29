@@ -1080,7 +1080,8 @@ asks the person in the device window and runs `sudo` itself. The agent's command
   no `HOME`, `SHELL`, `USER` or `EDITOR` of the caller (`sudo_client.rs#environment`). `sudo` sets `HOME` to root's then. Otherwise
   `sudo -s` runs the agent's `$SHELL`, `sudo crontab -e` its `$EDITOR`, and on a Mac, whose sudoers keep `HOME`, any `sudo zsh` its
   `~/.zshenv`, as root and with nothing of it on show. The price: a program that `sudo` starts finds no other program of the user's
-  own by name, and root's settings, not the user's. `sudo -e` keeps them: its editor runs as the user, and the window says that the
+  own by name, and root's settings, not the user's. A folder counts as the system's by who can change it, not by where the links in it
+  lead: an approved root shell that starts one into `/Applications` runs what is there, as with sudo's own `secure_path`. `sudo -e` keeps them: its editor runs as the user, and the window says that the
   agent decides what is written.
 - **After a no** the same agent cannot ask again for 10 s, so it cannot ask until somebody gives in.
 - **Keeping it.** The app keeps the password when the person ticks that, for one agent process: until it ends, the switch goes off,

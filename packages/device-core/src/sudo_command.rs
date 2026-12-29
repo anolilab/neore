@@ -39,14 +39,17 @@ fn is_roots(folder: &Path) -> bool {
     /// Others can add to such a folder, and not touch what is there.
     const STICKY: u32 = 0o1000;
 
-    std::fs::canonicalize(folder).is_ok_and(|folder| {
+    let is_safe = |folder: &Path| {
         folder.ancestors().enumerate().all(|(above, folder)| {
             std::fs::metadata(folder).is_ok_and(|found| {
                 found.uid() == 0
                     && (found.mode() & SHARED == 0 || above > 0 && found.mode() & STICKY != 0)
             })
         })
-    })
+    };
+
+    // As it is written too: whoever can change the folder a link is in can have it lead elsewhere.
+    is_safe(folder) && std::fs::canonicalize(folder).is_ok_and(|folder| is_safe(&folder))
 }
 /// Every long option of `sudo`, with what it is here. `getopt_long` takes any beginning that fits one only.
 const LONG: [(&str, Kind); 28] = [
@@ -613,6 +616,12 @@ mod tests {
         assert!(!is_roots(dir.path()) && !is_roots(Path::new("/no/such")));
         // Anybody can add to it.
         assert!(!is_roots(Path::new("/tmp")));
+
+        // A link of somebody else's leads there only for now.
+        let link = dir.path().join("bin");
+
+        std::os::unix::fs::symlink("/usr/bin", &link).unwrap();
+        assert!(!is_roots(&link));
     }
 
     #[test]
