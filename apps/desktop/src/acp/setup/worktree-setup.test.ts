@@ -69,6 +69,7 @@ const setupWith = (overrides: Partial<WorktreeSetupOptions> = {}) => {
     const spawn = vi.fn(agentSpawner());
     const setup = new WorktreeSetup({
         approvals,
+        awaited: () => false,
         environment: async () => { return { NEORE: "1", NEORE_SETUP: "fresh", PATH: "/usr/bin:/bin" }; },
         logDirectory: path.join(root, "logs"),
         runs: registry,
@@ -262,15 +263,63 @@ describe.skipIf(process.platform === "win32")("the setup script of a new worktre
 
         setup.starting("s1", "t1");
         setup.starting("s2", "t1");
-        setup.stop("s2");
-        setup.stop("early");
-        setup.wanted("s2");
-        setup.wanted("early");
+        setup.stop("s2", "turn-1");
+        setup.stop("early", "turn-1");
+        setup.wanted("s2", "turn-2");
+        setup.wanted("early", "turn-2");
         setup.starting("early", "t2");
 
         expect(setup.wasStopped("s2")).toBe(false);
         expect(setup.wasStopped("early")).toBe(false);
         expect(setup.wasStopped("s1")).toBe(true);
+    });
+
+    it.each([
+        ["after its start", (setup: WorktreeSetup) => {
+            setup.starting("s1", "t1");
+            setup.stop("s1", "turn-1");
+            setup.stop("s1", "turn-2");
+            setup.wanted("s1", "turn-1");
+        }],
+        ["before its start", (setup: WorktreeSetup) => {
+            setup.stop("s1", "turn-1");
+            setup.stop("s1", "turn-2");
+            setup.wanted("s1", "turn-1");
+            setup.starting("s1", "t1");
+        }],
+        ["before its start, its message after it", (setup: WorktreeSetup) => {
+            setup.stop("s1", "turn-1");
+            setup.starting("s1", "t1");
+            setup.wanted("s1", "turn-1");
+        }],
+    ])("keeps the mark of a Stop that came %s when the message it named arrives late", (_name, deliver) => {
+        const { setup } = setupWith();
+
+        deliver(setup);
+        expect(setup.wasStopped("s1")).toBe(true);
+
+        setup.wanted("s1", "turn-3");
+        expect(setup.wasStopped("s1")).toBe(false);
+    });
+
+    it("leaves another session of the thread, and its script, alone while a message waits for it", async () => {
+        const { child, spawn } = stubProcess();
+        const { setup } = await approved("sleep 30\n", { awaited: (sessionId) => sessionId === "s2", spawn });
+
+        setup.starting("s1", "t1");
+        setup.starting("s2", "t1");
+
+        const start = await setup.begin("s2", folder, worktree, paired);
+
+        setup.stop("s1", "turn-1");
+        expect(setup.wasStopped("s1")).toBe(true);
+        expect(setup.wasStopped("s2")).toBe(false);
+        expect(child.killNow).not.toHaveBeenCalled();
+
+        // A Stop that names it holds, whatever waits.
+        setup.stop("s2", "turn-2");
+        expect(setup.wasStopped("s2")).toBe(true);
+        expect(await endOf(start)).toBe(SETUP_NOTES.stopped);
     });
 
     it("is stopped by a Stop of any session of the thread, not only the one whose start runs it", async () => {

@@ -98,6 +98,8 @@ export interface SetupView {
 
 export interface WorktreeSetupOptions {
     approvals: SetupApprovals;
+    /** Whether a message waits for this session to open: its agent is wanted, whatever a Stop of the thread's other sessions says. */
+    awaited: (sessionId: string) => boolean;
     /** The core's environment for a setup script in this worktree (`acpSetupEnvAsync`). */
     environment: (worktree: string) => Promise<Record<string, string>>;
     log?: (message: string) => void;
@@ -133,7 +135,8 @@ const remember = <Value>(map: Map<string, Value>, key: string, value: Value, lim
 
 /** A session a start in a worktree opened, or is opening: a Stop names it, and the run it ends is its thread's. */
 interface Session {
-    isStopped: boolean;
+    /** The turns named by the Stops that stand; absent when none does. */
+    stoppedTurns?: Set<string>;
     threadId: string;
 }
 
@@ -147,8 +150,8 @@ interface Run {
 export class WorktreeSetup {
     private readonly sessions = new Map<string, Session>();
 
-    /** Stops of sessions this has not been told of yet, by when they came: the relay can deliver a Stop ahead of its start. */
-    private readonly earlyStops = new Map<string, number>();
+    /** Stops of sessions this has not been told of yet, with when the last came: the relay can deliver a Stop ahead of its start. */
+    private readonly earlyStops = new Map<string, { at: number; turns: Set<string> }>();
 
     private readonly running = new Map<string, Run>();
 
@@ -163,25 +166,30 @@ export class WorktreeSetup {
      * that comes while the worktree is still being made is not lost.
      */
     public starting(sessionId: string, threadId: string): void {
-        const stoppedAt = this.earlyStops.get(sessionId);
+        const early = this.earlyStops.get(sessionId);
 
         this.earlyStops.delete(sessionId);
-        remember(this.sessions, sessionId, { isStopped: false, threadId }, MAX_SESSIONS);
+        remember(this.sessions, sessionId, { threadId }, MAX_SESSIONS);
 
         // The Stop that overtook this start is a Stop of the thread, which is known only now.
-        if (stoppedAt !== undefined && Date.now() - stoppedAt <= EARLY_CANCEL_MS) {
-            this.stop(sessionId);
+        if (early !== undefined && Date.now() - early.at <= EARLY_CANCEL_MS) {
+            this.stopThread(sessionId, threadId, early.turns);
         }
     }
 
-    /** A message sent to this session after a Stop: the person wants its agent again. The thread's other sessions stay marked. */
-    public wanted(sessionId: string): void {
-        this.earlyStops.delete(sessionId);
+    /**
+     * A message sent to this session after a Stop: the person wants its agent again. The thread's other sessions stay marked. The message of a
+     * turn a Stop named is the stopped one, delivered late: it changes nothing.
+     */
+    public wanted(sessionId: string, turnId: string): void {
+        if (this.earlyStops.get(sessionId)?.turns.has(turnId) !== true) {
+            this.earlyStops.delete(sessionId);
+        }
 
         const session = this.sessions.get(sessionId);
 
-        if (session !== undefined) {
-            session.isStopped = false;
+        if (session?.stoppedTurns?.has(turnId) === false) {
+            delete session.stoppedTurns;
         }
     }
 
@@ -209,7 +217,7 @@ export class WorktreeSetup {
 
             const session = this.sessions.get(sessionId);
 
-            if (session?.isStopped === true) {
+            if (session?.stoppedTurns !== undefined) {
                 return { ended: Promise.resolve(SETUP_NOTES.stopped), hold: approved.hold };
             }
 
@@ -246,31 +254,22 @@ export class WorktreeSetup {
     }
 
     /** A Stop of a session is one of its thread: it ends what runs for it, and none of the thread's sessions waiting to start does. */
-    public stop(sessionId: string): void {
+    public stop(sessionId: string, turnId?: string): void {
         const session = this.sessions.get(sessionId);
+        const turns = turnId === undefined ? [] : [turnId];
 
         if (session === undefined) {
-            remember(this.earlyStops, sessionId, Date.now(), MAX_SESSIONS);
+            const earlier = this.earlyStops.get(sessionId)?.turns ?? [];
+
+            remember(this.earlyStops, sessionId, { at: Date.now(), turns: new Set([...earlier, ...turns]) }, MAX_SESSIONS);
         }
 
-        const threadId = session?.threadId ?? sessionId;
-
-        for (const other of this.sessions.values()) {
-            if (other.threadId === threadId) {
-                other.isStopped = true;
-            }
-        }
-
-        const ofThread = this.runs((run) => run.threadId === threadId);
-
-        for (const [startedBy] of ofThread) {
-            this.options.runs.cancel(runIdOf(startedBy));
-        }
+        this.stopThread(sessionId, session?.threadId ?? sessionId, turns);
     }
 
     /** Whether a Stop of its thread came since this session's start was told of, with no message to it since. */
     public wasStopped(sessionId: string): boolean {
-        return this.sessions.get(sessionId)?.isStopped === true;
+        return this.sessions.get(sessionId)?.stoppedTurns !== undefined;
     }
 
     public async view(folder: string): Promise<SetupView> {
@@ -337,6 +336,23 @@ export class WorktreeSetup {
                 .filter((folder) => !folders.has(folder))
                 .map(async (folder) => await this.revoke(folder)),
         );
+    }
+
+    /** Another session of the thread that a message waits for is left alone, with its run: that message was not the one stopped. */
+    private stopThread(sessionId: string, threadId: string, turns: Iterable<string>): void {
+        const isStopped = (id: string, ofThread: string): boolean => ofThread === threadId && (id === sessionId || !this.options.awaited(id));
+
+        for (const [id, session] of this.sessions) {
+            if (isStopped(id, session.threadId)) {
+                session.stoppedTurns = new Set([...(session.stoppedTurns ?? []), ...turns]);
+            }
+        }
+
+        for (const [startedBy, run] of this.running) {
+            if (isStopped(startedBy, run.threadId)) {
+                this.options.runs.cancel(runIdOf(startedBy));
+            }
+        }
     }
 
     private runs(matches: (run: Run) => boolean): [string, Run][] {

@@ -253,26 +253,30 @@ The rules are summarized in `packages/device-core/AGENTS.md` (and, for Neore's o
   **Setup in a new worktree** (`apps/desktop/src/acp/setup/`): the repository's `.neore/setup` runs only in a checkout this start made
   (`resolveStartFolder`'s `onNewCheckout`), and only the text the person approved in the local window, by its SHA-256 per folder. It runs
   BY PATH (`bash ./.neore/setup`), read and hashed right before the spawn. bash then reads the file as it goes, so whatever can write the
-  new worktree as the person (the agent itself, when not held) could swap or extend it. Accepted: such a process already runs code as
-  the person, while running the text instead (`bash -c`) leaves `BASH_SOURCE` empty, so the common main guard does nothing and reports
+  new worktree as the person (the agent itself, when not held) could swap or extend it. Accepted: such a process already runs code as the
+  person, while running the text instead (`bash -c`) leaves `BASH_SOURCE` empty, so the common main guard does nothing and reports
   success, and `cd "$(dirname "${BASH_SOURCE[0]}")/.."` leaves the worktree. It is spawned before an agent that is not held. A file with
   anything that shows nothing is refused (`shown.ts`'s set; a BOM too). The environment is `acp_setup_env`: the built list, the login
-  `PATH`, the Mac character set default and `NEORE*`, and none of the person's agent variables, since the script is repository code. It
-  is spawned like an agent (`agentSpawner`), registered with the commits (`CloneRuns`: quit, removal, unpair). Runs belong to the
-  THREAD: a Stop of any of its sessions ends them (its command, one that overtook the start, or the backend's `stopped` on a turn's
-  post). As a precaution, a cancel that keeps the queue (every Stop in a sub-agent's thread) leaves them, and the backend says no
-  `stopped` there: what waits behind the setup is still to run. No such thread has a setup today (a sub-agent's session opens with no
-  worktree, and switch, move and handoff refuse its chat). The reaper's `acp_cancel` is not told apart from a Stop's: delivered, it
-  ends them too, and calls off a start of the thread that waits (the reaper's end is never `stopped`). A Stop, or a change of PAIRING
-  (`pairingEpoch`, not the guidance epoch), while a start makes its checkout, waits for its script or waits behind another start for
-  the worktree starts no agent and closes the session as one that never opened, so the worktree stays cleanable. It is asked once
-  the start has its folder (a reused worktree) or after its setup's note is owed (a new one). A message sent after the Stop takes the
-  mark off its session (`WorktreeSetup.wanted`), and a Stop that arrives after that message leaves it (`EarlySends.holds`). A start
-  already called off stays so: a held script ends at the Stop, so a message sent then usually fails. A start in a worktree keeps its
-  messages from the moment it is taken up (`SETUP_OPEN_WAIT_MS`; a handoff, `HANDOFF_OPEN_WAIT_MS`). Notes are fixed and owed to the
-  thread (`tellThread`) until its chat has shown them and, for a failed run, an agent has read them. They are kept only while the app
-  runs. Those for a script that was not run go to the chat alone (an agent told that could run it itself). The approval goes with the folder's last
-  consent. A start in a worktree gets `WORKTREE_SETUP_MS` longer to open, because the backend cannot know whether a script will run.
+  `PATH`, the Mac character set default and `NEORE*`, and none of the person's agent variables, since the script is repository code. It is
+  spawned like an agent (`agentSpawner`), registered with the commits (`CloneRuns`: quit, removal, unpair). Runs belong to the THREAD: a
+  Stop of any of its sessions ends them (its command, one that overtook the start, or the backend's `stopped` on a turn's post), except
+  the run of another session that a message waits for. As a precaution, a cancel that keeps the queue (every Stop in a sub-agent's thread)
+  leaves them, and the backend says no `stopped` there: what waits behind the setup is still to run. No such thread has a setup today (a
+  sub-agent's session opens with no worktree, and switch, move and handoff refuse its chat). The reaper's `acp_cancel` is not told apart
+  from a Stop's: delivered, it ends them too, and calls off a start of the thread that waits (the reaper's end is never `stopped`). A
+  Stop, or a change of PAIRING (`pairingEpoch`, not the guidance epoch, compared with the one the call was PREPARED under, since its
+  receipt is written before it is dispatched), while a start makes its checkout, waits for its script or waits behind another start for
+  the worktree starts no agent and closes the session as one that never opened, so the worktree stays cleanable. It is asked once the
+  start has its folder (a reused worktree) or after its setup's note is owed (a new one). A message sent after the Stop takes the mark off
+  its session (`WorktreeSetup.wanted`; not the message of a turn the Stop named, which can arrive after it), and a Stop that arrives after
+  that message, for its session or for another of the thread, leaves it (`EarlySends.holds`). Known: a chat stopped while it waits for the
+  repository's folder lock still makes its checkout and is called off after it, and its next session reuses that worktree without running
+  setup (the note says so). A start already called off stays so: a held script ends at the Stop, so a message sent then usually fails. A
+  start in a worktree keeps its messages from the moment it is taken up (`SETUP_OPEN_WAIT_MS`; a handoff, `HANDOFF_OPEN_WAIT_MS`). Notes
+  are fixed and owed to the thread (`tellThread`) until its chat has shown them and, for a failed run, an agent has read them. They are
+  kept only while the app runs. Those for a script that was not run go to the chat alone (an agent told that could run it itself). The
+  approval goes with the folder's last consent. A start in a worktree gets `WORKTREE_SETUP_MS` longer to open, because the backend cannot
+  know whether a script will run.
 - **Command servers from other agents' files, in the local window** (`mcp_import/commands.rs`, `engine/mcp_commands.rs`,
   `apps/desktop/src/device/mcp-commands.ts`, `device/window/mcp-commands-panel.ts`). The page's read never carries a command, an argument or a
   variable value, and this path never leaves the computer: it is reached only over `LOCAL_CHANNEL.mcpCommands*`, so the sender check of

@@ -658,7 +658,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
                 // end a Stop, nor one in a sub-agent's thread, whose queued prompts stay.
                 // A message still waiting was sent after that Stop: its agent is wanted.
                 if (isStop && state.early?.holds(sessionId) !== true) {
-                    state.setup?.stop(sessionId);
+                    state.setup?.stop(sessionId, turnId);
                 }
             },
             deviceId: () => (JSON.parse(core.status()) as { deviceId: string | null }).deviceId ?? undefined,
@@ -1030,8 +1030,8 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         call: AppliedCall,
         server?: ServerRuntime,
     ): Promise<void> => {
-        // The pairing the start was taken under, by its own epoch: the account-guidance switch moves a call's guidance epoch too.
-        const pairedAt = state.core?.pairingEpoch();
+        // By the pairing's own epoch, not the guidance one: the account-guidance switch moves that too, and calls no start off.
+        const isStillPaired = (): boolean => state.core?.pairingEpoch() === call.pairingEpoch;
 
         await runRequestedStart(command, {
             agentSignedOut: (sessionId) => {
@@ -1067,13 +1067,12 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
                 setup: {
                     // A Stop, an unpair, a removal or another pairing while the start was under way: the agent it was for is not wanted any more.
                     assertStillWanted: (start) => {
-                        if (unpairing || standing() !== false || state.core?.pairingEpoch() !== pairedAt || requireSetup().wasStopped(start.sessionId)) {
+                        if (unpairing || standing() !== false || !isStillPaired() || requireSetup().wasStopped(start.sessionId)) {
                             throw new StartCalledOff();
                         }
                     },
                     // An unpair can be over before the run is registered, where it would have stopped it: no script starts for that pairing.
-                    begin: async (start, worktree) =>
-                        await requireSetup().begin(start.sessionId, start.folderPath, worktree, () => state.core?.pairingEpoch() === pairedAt),
+                    begin: async (start, worktree) => await requireSetup().begin(start.sessionId, start.folderPath, worktree, isStillPaired),
                     starting: (start) => requireSetup().starting(start.sessionId, start.threadId),
                 },
             }),
@@ -1170,6 +1169,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
 
         state.setup ??= new WorktreeSetup({
             approvals: new SetupApprovals(path.join(userData, "acp-setup-approvals.json")),
+            awaited: (sessionId) => state.early?.holds(sessionId) === true,
             environment: async (worktree) => JSON.parse(await requireCore().acpSetupEnvAsync(worktree)) as Record<string, string>,
             log: (message) => console.error(message),
             logDirectory: path.join(userData, "worktree-setup"),
@@ -1480,7 +1480,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
 
         // Sent after a Stop, as "interrupt and send" does: a start still under way goes on for this message.
         if (server === undefined) {
-            state.setup?.wanted(command.sessionId);
+            state.setup?.wanted(command.sessionId, command.turnId);
         }
 
         return outcome;
@@ -1516,7 +1516,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         // queue leaves it, as a precaution: what waits behind the setup is still to run. So does a Stop that arrives after a later message,
         // which still waits.
         if (command.keepQueue !== true && !requireEarly().holds(command.sessionId)) {
-            requireSetup().stop(command.sessionId);
+            requireSetup().stop(command.sessionId, command.turnId);
         }
     };
 

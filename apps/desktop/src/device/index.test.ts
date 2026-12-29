@@ -4183,6 +4183,10 @@ describe("the setup script of a start's worktree", () => {
     let script: ReturnType<typeof stubProcess>;
     let checkout = "";
 
+    afterEach(() => {
+        vi.restoreAllMocks();
+    });
+
     /** An approved script in the checkout the next start makes; the agent's own plan fails, so only whether it is asked for is seen. */
     const arrange = (hold: boolean): void => {
         checkout = path.join(fake.userData, "checkout");
@@ -4215,10 +4219,11 @@ describe("the setup script of a start's worktree", () => {
         };
     };
 
+    const preparedCall = (callId: string, delivered: object, server: string | null = null): string =>
+        JSON.stringify({ callId, command: delivered, deviceId: server === null ? "desk-1" : "srv-1", expiresAt: Date.now() + 60_000, guidanceEpoch: 0, refusal: null, server });
+
     const deliver = async (callId: string, delivered: object, server: string | null = null): Promise<void> => {
-        core.acpPrepare.mockReturnValue(
-            JSON.stringify({ callId, command: delivered, deviceId: server === null ? "desk-1" : "srv-1", expiresAt: Date.now() + 60_000, guidanceEpoch: 0, refusal: null, server }),
-        );
+        core.acpPrepare.mockReturnValue(preparedCall(callId, delivered, server));
         // The thread the call was made for, as the backend signs it into the envelope.
         const envelope = JSON.stringify({ callId, threadId: "t1", tool: `acp_${(delivered as { kind: string }).kind}` });
 
@@ -4314,20 +4319,53 @@ describe("the setup script of a start's worktree", () => {
         }
     });
 
-    it("starts no agent for a Stop while the worktree is being made with no message after it", async () => {
+    const START_FIRST = ["call-s1", command("s1")] as const;
+    const SEND_FIRST = ["call-first", sendTo("turn-1", "first")] as const;
+    const STOP_FIRST = ["call-stop", stopOfFirst] as const;
+
+    it.each([
+        ["the message it stops", [START_FIRST, SEND_FIRST, STOP_FIRST]],
+        ["its start, ahead of the message it stops", [START_FIRST, STOP_FIRST, SEND_FIRST]],
+        ["nothing, ahead of its start and the message it stops", [STOP_FIRST, START_FIRST, SEND_FIRST]],
+        ["nothing, ahead of the message it stops and then its start", [STOP_FIRST, SEND_FIRST, START_FIRST]],
+    ])("starts no agent for a Stop, with no later message, that is delivered after %s", async (_name, calls) => {
         arrange(false);
 
         const log = vi.spyOn(console, "error").mockImplementation(() => {});
         const checkedOut = slowCheckout();
 
-        await deliver("call-s1", command("s1"));
-        await deliver("call-first", sendTo("turn-1", "first"));
-        await deliver("call-stop", stopOfFirst);
+        for (const [callId, delivered] of calls) {
+            // eslint-disable-next-line no-await-in-loop -- delivered in this order
+            await deliver(callId, delivered);
+        }
+
         checkedOut();
 
         await vi.waitFor(() => expect(givenUpFor(log)).toEqual([CALLED_OFF]));
         expect(agentAskedFor()).toBe(0);
-        log.mockRestore();
+    });
+
+    it("starts the thread's next session for its message when a Stop of the one before arrives late", async () => {
+        arrange(false);
+
+        const { prompts, scratch } = await openableAgent();
+        const log = vi.spyOn(console, "error").mockImplementation(() => {});
+        const checkedOut = slowCheckout();
+
+        try {
+            await deliver(...START_FIRST);
+            await deliver(...SEND_FIRST);
+            vi.mocked(startFolderOf).mockImplementationOnce(async () => checkout);
+            await deliver("call-s2", command("s2"));
+            await deliver("call-later", { ...sendTo("turn-2", "second"), sessionId: "s2" });
+            await deliver(...STOP_FIRST);
+            checkedOut();
+
+            await vi.waitFor(() => expect(prompts()).toEqual(["second"]), { timeout: 8000 });
+            expect(givenUpFor(log)).toEqual([CALLED_OFF]);
+        } finally {
+            scratch.dispose();
+        }
     });
 
     it("delivers a message that waited just under as long as a setup may hold a start", async () => {
@@ -4369,7 +4407,6 @@ describe("the setup script of a start's worktree", () => {
         // Only the chat that made the checkout reaches its agent, which this folder refuses.
         expect(givenUpFor(log)).toEqual(expect.arrayContaining([CALLED_OFF, "that folder is not allowed"]));
         expect(agentAskedFor()).toBe(1);
-        log.mockRestore();
     });
 
     it.each([
@@ -4404,8 +4441,7 @@ describe("the setup script of a start's worktree", () => {
             await vi.waitFor(() => expect(agentAskedFor()).toBe(waiting === undefined ? 1 : 2));
         } finally {
             vi.useRealTimers();
-            log.mockRestore();
-        }
+            }
     });
 
     /** Why each start that gave up did so, as logged. */
@@ -4429,7 +4465,6 @@ describe("the setup script of a start's worktree", () => {
         await vi.waitFor(() => expect(givenUpFor(log)).toHaveLength(2));
         expect(givenUpFor(log)).toEqual([CALLED_OFF, CALLED_OFF]);
         expect(agentAskedFor()).toBe(0);
-        log.mockRestore();
     });
 
     it("starts no agent for any session of the thread when a Stop names the one that waits", async () => {
@@ -4446,7 +4481,6 @@ describe("the setup script of a start's worktree", () => {
         // Both were called off, the one that waited too: neither reached its agent nor failed for another reason.
         expect(givenUpFor(log)).toEqual([CALLED_OFF, CALLED_OFF]);
         expect(agentAskedFor()).toBe(0);
-        log.mockRestore();
     });
 
     it("goes on through a cancel that keeps the queued prompts, as a sub-agent's stopped run sends", async () => {
@@ -4499,7 +4533,6 @@ describe("the setup script of a start's worktree", () => {
         expect(script.child.killNow).toHaveBeenCalled();
         await startGivenUp(log);
         expect(agentAskedFor()).toBe(0);
-        log.mockRestore();
     });
 
     it("starts the held agent when only the account-guidance switch moved meanwhile", async () => {
@@ -4513,12 +4546,18 @@ describe("the setup script of a start's worktree", () => {
         await vi.waitFor(() => expect(agentAskedFor()).toBe(1));
     });
 
-    it("does not run for a start whose pairing went while its worktree was being made", async () => {
+    it.each([
+        ["its worktree was being made", true],
+        ["the worktree it already had was being found", false],
+    ])("does not run for a start whose pairing went while %s", async (_name, isNewCheckout) => {
         arrange(false);
         vi.mocked(startFolderOf).mockImplementationOnce(async (_start, _core, dependencies) => {
             // The whole unpair happened meanwhile: nothing is under way any more, only the pairing is another one.
             core.pairingEpoch.mockReturnValue(1);
-            dependencies?.onNewCheckout?.();
+
+            if (isNewCheckout) {
+                dependencies?.onNewCheckout?.();
+            }
 
             return checkout;
         });
@@ -4528,12 +4567,37 @@ describe("the setup script of a start's worktree", () => {
         await deliver("call-s1", command("s1"));
         await vi.waitFor(() => expect(givenUpFor(log)).toEqual([CALLED_OFF]));
 
-        expect(told).toHaveBeenCalledExactlyOnceWith("t1", SETUP_NOTES.notStarted, { isForAgent: true });
+        // Only a checkout made without its setup is worth a word.
+        expect(told.mock.calls).toEqual(isNewCheckout ? [["t1", SETUP_NOTES.notStarted, { isForAgent: true }]] : []);
         expect(agentAskedFor()).toBe(0);
         expect(core.acpSetupEnvAsync).not.toHaveBeenCalled();
         expect(script.spawn).not.toHaveBeenCalled();
-        told.mockRestore();
-        log.mockRestore();
+    });
+
+    it("does not run for a start whose pairing was replaced while its receipt was written", async () => {
+        arrange(false);
+
+        const log = vi.spyOn(console, "error").mockImplementation(() => {});
+        const told = vi.spyOn(manager.AcpManager.prototype, "tellThread");
+
+        vi.mocked(startFolderOf).mockImplementationOnce(async (_start, _core, dependencies) => {
+            dependencies?.onNewCheckout?.();
+
+            return checkout;
+        });
+        // Judged under one pairing; by the time the receipt is on disk the computer has another.
+        core.acpPrepare.mockImplementationOnce(() => {
+            queueMicrotask(() => core.pairingEpoch.mockReturnValue(1));
+
+            return preparedCall(...START_FIRST);
+        });
+
+        await deliver(...START_FIRST);
+        await vi.waitFor(() => expect(givenUpFor(log)).toEqual([CALLED_OFF]));
+
+        expect(told.mock.calls).toEqual([["t1", SETUP_NOTES.notStarted, { isForAgent: true }]]);
+        expect(agentAskedFor()).toBe(0);
+        expect(script.spawn).not.toHaveBeenCalled();
     });
 
     it("does not run for a start whose Stop was delivered before it", async () => {
@@ -4555,8 +4619,6 @@ describe("the setup script of a start's worktree", () => {
         expect(told).toHaveBeenCalledExactlyOnceWith("t1", SETUP_NOTES.stopped, { isForAgent: true });
         expect(script.spawn).not.toHaveBeenCalled();
         expect(agentAskedFor()).toBe(0);
-        told.mockRestore();
-        log.mockRestore();
     });
 
     it.each([

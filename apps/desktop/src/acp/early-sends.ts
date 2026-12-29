@@ -91,7 +91,7 @@ export class EarlySends {
     }
 
     /** Sends the message now, or holds it. Throws to refuse one for a session that has ended. */
-    public submit(command: { context?: string; sessionId: string; text: string; turnId: string }, call: AppliedCall): Held | typeof ACCEPTED {
+    public submit(command: { context?: string; sessionId: string; text: string; turnId: string }, call: Pick<AppliedCall, "callId" | "expiresAt" | "guidanceEpoch" | "threadId">): Held | typeof ACCEPTED {
         const { context, sessionId, text, turnId } = command;
         const status = this.options.statusOf(sessionId);
 
