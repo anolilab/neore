@@ -43,7 +43,7 @@ import { useRequestWords } from "@/features/develop/lib/use-request-noun";
 import { useCRPC } from "@/lib/lunora/crpc";
 import { showError } from "@/lib/toast";
 
-import { UnseenText, wordsHideText } from "../host/unseen-text";
+import { UnseenText, wordsHideText } from "../requests/unseen-text";
 import ArrangeChatsDetails, { readChatMoves } from "./arrange-chats-details";
 import ConnectorSignInGate from "./connector-sign-in-approval";
 import CreateAgentDetails, { readCreateAgentInput } from "./create-agent-details";

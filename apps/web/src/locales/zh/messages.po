@@ -46396,7 +46396,7 @@ msgstr "没有可显示的项目。"
 msgid "There are too many drafted comments to open this review beside them. Send or discard those first."
 msgstr "草稿评论过多，无法同时打开此审查。请先发送或丢弃这些草稿评论。"
 
-#: src/features/chat/host/unseen-text.tsx
+#: src/features/chat/requests/unseen-text.tsx
 msgid "There are too many hidden characters to mark each one. From here on they are written in the text, like {example}."
 msgstr "隐藏字符过多，无法逐个标记。从这里开始，它们直接写在文本中，例如 {example}。"
 
@@ -47959,7 +47959,7 @@ msgstr "此仓库自身的 git 设置不是此应用会用来运行 git 的设�
 msgid "This request can only be answered in the chat."
 msgstr "此请求只能在聊天中回答。"
 
-#: src/features/chat/host/unseen-text.tsx
+#: src/features/chat/requests/unseen-text.tsx
 msgid "This request contains hidden characters. Where it is shown here, each one is written as its code. Check it before you allow it."
 msgstr "此请求包含隐藏字符。在此处显示的部分中，每个隐藏字符都写成其编码。请在允许之前仔细检查。"
 

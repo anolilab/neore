@@ -22,7 +22,7 @@ use crate::acp_permission::AcpPermissions;
 use crate::acp_worktree::{self, FolderFeaturesUpdate};
 use crate::actions::{
     self, canonical_home, plan_builtin, plan_mcp_launch, platform, refused_root, shareable_roots,
-    Action, McpLaunch, ShellSettings, MAX_ROOTS,
+    Action, McpLaunch, ShellSettings, Worded, MAX_ROOTS,
 };
 use crate::approval::{Answer, By, Given, Prompt, PromptBody, Prompts, SandboxState};
 use crate::browser_call;
@@ -1266,22 +1266,23 @@ impl DeviceState {
                     _ => None,
                 };
 
-                let mut hidden_characters = action.hides_text();
-
-                detail = panel.as_ref().map_or_else(
+                let worded = panel.as_ref().map_or_else(
                     || shell_jobs::detail(&action, &call),
                     |described| {
                         // The panel's words come from the page on screen: spelled like any other text an agent or a site wrote.
                         let spelled = unseen::spell(&described.detail, TextKind::Prose);
 
-                        hidden_characters |= spelled.alarm;
-
-                        spelled.text
+                        Worded {
+                            text: spelled.text,
+                            hidden: spelled.alarm,
+                        }
                     },
                 );
                 let input = unseen::spell_input(&call.tool, &call.input);
 
-                hidden_characters |= input.alarm;
+                let hidden_characters = worded.hidden || input.alarm;
+
+                detail = worded.text;
 
                 // Reading or stopping a command the person already approved asks nothing: it starts nothing.
                 let job_call = matches!(action, Action::Job(_));
@@ -3399,7 +3400,8 @@ mod tests {
                 server: server.clone(),
                 tool: "status".into(),
             }
-            .hides_text()
+            .detail()
+            .hidden
         };
 
         // Written as JSON these are `\r` and `\u001b`, which hide nothing; the server is given the raw characters.
@@ -3524,7 +3526,7 @@ mod tests {
             ),
         ) {
             (sandbox::Support::Available(_), Ok(action)) => {
-                assert!(action.detail().starts_with("Sandboxed ("));
+                assert!(action.detail().text.starts_with("Sandboxed ("));
                 assert!(matches!(
                     action,
                     Action::Shell {
@@ -3537,7 +3539,10 @@ mod tests {
             (sandbox::Support::Unavailable(_), Err(error)) => {
                 assert!(error.contains("Require sandbox for shell commands"));
             }
-            (_, other) => panic!("unexpected plan: {:?}", other.map(|action| action.detail())),
+            (_, other) => panic!(
+                "unexpected plan: {:?}",
+                other.map(|action| action.detail().text)
+            ),
         }
     }
 
@@ -3572,8 +3577,12 @@ mod tests {
                 let off = planned(NetworkTier::Off).unwrap();
                 let on = planned(NetworkTier::On).unwrap();
 
-                assert!(off.detail().starts_with("Sandboxed ("), "{}", off.detail());
-                assert!(off.detail().contains("private folder"));
+                assert!(
+                    off.detail().text.starts_with("Sandboxed ("),
+                    "{}",
+                    off.detail().text
+                );
+                assert!(off.detail().text.contains("private folder"));
                 assert!(
                     matches!(&off, Action::Mcp { sandbox: Some(policy), .. } if policy.network == NetworkTier::Off)
                 );
@@ -3585,14 +3594,19 @@ mod tests {
 
                 #[cfg(any(target_os = "macos", target_os = "linux"))]
                 {
-                    assert!(off.detail().contains("blocked"), "{}", off.detail());
-                    assert!(on.detail().contains("Network access is allowed"));
+                    assert!(
+                        off.detail().text.contains("blocked"),
+                        "{}",
+                        off.detail().text
+                    );
+                    assert!(on.detail().text.contains("Network access is allowed"));
                 }
 
                 #[cfg(target_os = "macos")]
                 assert!(planned(NetworkTier::Dependencies)
                     .unwrap()
                     .detail()
+                    .text
                     .contains("common package registries and source hosts"));
                 #[cfg(target_os = "linux")]
                 assert!(planned(NetworkTier::Dependencies)
@@ -3604,7 +3618,7 @@ mod tests {
                 // Allowed unsandboxed in this test: it runs, and the prompt says it is not confined.
                 let action = planned(NetworkTier::Off).unwrap();
 
-                assert!(action.detail().starts_with("NOT sandboxed"));
+                assert!(action.detail().text.starts_with("NOT sandboxed"));
                 assert!(sandbox_state(&action).is_some_and(|state| !state.confined));
             }
         }

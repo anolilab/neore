@@ -8,8 +8,8 @@ import { CheckIcon, ClockIcon, ShieldCheckIcon, ShieldWarningIcon, XIcon } from 
 import type { FC, ReactNode } from "react";
 import { useId, useMemo } from "react";
 
-import { spelled, UnseenPieces, UnseenText, UnseenWarning, wordsHideText } from "../host/unseen-text";
 import { RequestButton } from "../requests/request-control";
+import { spelled, UnseenPieces, UnseenText, UnseenWarning, wordsHideText } from "../requests/unseen-text";
 
 export type ToolApprovalDecision = "always" | "approve" | "deny" | "hour" | "today";
 

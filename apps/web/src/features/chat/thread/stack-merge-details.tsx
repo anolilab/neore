@@ -6,7 +6,7 @@ import { useId } from "react";
 
 import { useRequestWords } from "@/features/develop/lib/use-request-noun";
 
-import { spelled } from "../host/unseen-text";
+import { spelled } from "../requests/unseen-text";
 
 /** The stack a merge call names, as the person approves it: exactly what the run is held to. */
 export interface StackMergeInput {

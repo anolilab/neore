@@ -26,7 +26,7 @@ import { useRelayFlag } from "@/hooks/use-relay-flags";
 import { useCRPC } from "@/lib/lunora/crpc";
 import { showError } from "@/lib/toast";
 
-import { spelled, UnseenWarning, wordsHideText } from "../host/unseen-text";
+import { spelled, UnseenWarning, wordsHideText } from "../requests/unseen-text";
 import { useConnectorSignIn } from "./use-connector-sign-in";
 
 type Answer = "continue" | "without";

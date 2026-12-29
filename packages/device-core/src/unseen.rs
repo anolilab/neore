@@ -35,8 +35,6 @@ impl TextKind {
 pub struct Spelled {
     /// Some mark has no explanation: the person is told the text holds hidden characters.
     pub alarm: bool,
-    /// How many marks have none.
-    pub alarms: usize,
     /// Any mark at all, quiet or not.
     pub marks: bool,
     /// The text with each mark written `<U+202E>`. A literal `<U+` in it is written so that it cannot pass for a mark.
@@ -81,10 +79,6 @@ fn within(table: &[(u32, u32)], code: u32) -> bool {
             }
         })
         .is_ok()
-}
-
-fn is_emoji(letter: Option<&char>) -> bool {
-    letter.is_some_and(|&letter| within(&EMOJI, letter as u32))
 }
 
 fn is_emoji_selector(code: u32) -> bool {
@@ -168,13 +162,13 @@ fn kind_of(reading: &Reading, at: usize) -> Kind {
             other => other,
         };
 
-        is_emoji(base) && is_emoji(after)
+        is_in(&EMOJI, base) && is_in(&EMOJI, after)
     };
     let selects_emoji = || {
         let keycap = before.is_some_and(|&b| matches!(b, '#' | '*' | '0'..='9'))
             && after.is_some_and(|&a| a as u32 == KEYCAP);
 
-        is_emoji(before) || keycap
+        is_in(&EMOJI, before) || keycap
     };
 
     if reading.in_flag[at]
@@ -290,7 +284,6 @@ fn add(out: &mut Spelled, kind: Kind, written: &str) {
         Kind::Quiet => out.marks = true,
         Kind::Alarm => {
             out.marks = true;
-            out.alarms += 1;
             out.alarm = true;
         }
     }
