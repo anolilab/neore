@@ -17,7 +17,7 @@ const fakeContext = (skills: Record<string, Doc<"skills">> = {}, failure?: strin
     const findMany = vi.fn(async ({ limit, where }: { limit: number; where: { _id: { in: string[] } } }) => {
         const ids = where._id.in;
 
-        if (ids.some((id) => id === failure)) {
+        if (failure !== undefined && ids.includes(failure)) {
             throw new Error("malformed id");
         }
 

@@ -46,17 +46,25 @@ describe("readSkillsByIds", () => {
 
     it("splits past 90 ids, preserves input order and duplicates, and returns null for missing ids", async () => {
         const ids = Array.from({ length: 91 }, (_, index) => `id-${String(index)}`);
+
         ids[0] = "dup";
         ids[1] = "dup";
         ids[2] = "missing";
+
         const skills = Object.fromEntries(ids.map((id) => [id, skillOf(id)]));
+
         delete skills.missing;
+
         const { context, findMany } = fakeContext(skills);
 
         const rows = await readSkillsByIds(context, ids);
 
         expect(findMany).toHaveBeenCalledTimes(2);
-        expect(findMany.mock.calls.map(([args]) => ({ limit: args.limit, size: args.where._id.in.length }))).toStrictEqual([
+        expect(
+            findMany.mock.calls.map(([args]) => {
+                return { limit: args.limit, size: args.where._id.in.length };
+            }),
+        ).toStrictEqual([
             { limit: 90, size: 90 },
             { limit: 1, size: 1 },
         ]);
