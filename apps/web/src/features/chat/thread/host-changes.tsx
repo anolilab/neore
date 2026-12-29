@@ -13,6 +13,7 @@ import DiffCommentsDraft from "@/features/chat/host/diff-comments-draft";
 import { useDiffCommentStore, useDiffDraftFull } from "@/features/chat/host/diff-comments-store";
 import { boxKey, useUnfinishedCommentsStore } from "@/features/chat/host/unfinished-comments-store";
 import type { UIMessage } from "@/lib/agent";
+import { revealHidden } from "@/lib/reveal-hidden";
 
 import HostDiffViewer from "./host-diff-viewer";
 import ReviewPath from "./review-path";
@@ -116,7 +117,7 @@ const HostChanges: FC<HostChangesProps> = ({ changes, messageId, replyId, thread
                                 {commentable && (
                                     <Button
                                         aria-expanded={commenting.includes(file.path)}
-                                        aria-label={t`Comment on ${file.path}`}
+                                        aria-label={t`Comment on ${revealHidden(file.path).text}`}
                                         onClick={() => {
                                             const { boxes, close, open: openBox } = useUnfinishedCommentsStore.getState();
                                             const box = rowBox(file.path);
@@ -148,7 +149,7 @@ const HostChanges: FC<HostChangesProps> = ({ changes, messageId, replyId, thread
                             <DiffCommentForm
                                 box={rowBox(file.path)}
                                 full={full}
-                                label={t`Comment on the whole file ${file.path}`}
+                                label={t`Comment on the whole file ${revealHidden(file.path).text}`}
                                 onCancel={() => closeComment(file.path)}
                                 onSubmit={(text) => {
                                     const stored = useDiffCommentStore.getState().add(threadId, { messageId, path: file.path, text });

@@ -9000,7 +9000,7 @@ msgstr "Changes requested by {reviewers}"
 msgid "Changes since this review"
 msgstr "Changes since this review"
 
-#. placeholder {0}: file.path
+#. placeholder {0}: revealHidden(file.path).text
 #: src/features/chat/thread/host-diff-viewer.tsx
 msgid "Changes to {0}"
 msgstr "Changes to {0}"
@@ -10631,12 +10631,12 @@ msgstr "Comment"
 msgid "Comment color"
 msgstr "Comment color"
 
-#. placeholder {0}: file.path
+#. placeholder {0}: revealHidden(file.path).text
 #: src/features/chat/thread/host-changes.tsx
 msgid "Comment on {0}"
 msgstr "Comment on {0}"
 
-#. placeholder {0}: file.path
+#. placeholder {0}: revealHidden(file.path).text
 #: src/features/chat/thread/host-diff-viewer.tsx
 msgid "Comment on {0}, lines {rangeLabel}"
 msgstr "Comment on {0}, lines {rangeLabel}"
@@ -10645,7 +10645,7 @@ msgstr "Comment on {0}, lines {rangeLabel}"
 msgid "Comment on file"
 msgstr "Comment on file"
 
-#. placeholder {0}: file.path
+#. placeholder {0}: revealHidden(file.path).text
 #: src/features/chat/thread/host-diff-viewer.tsx
 msgid "Comment on file {0}"
 msgstr "Comment on file {0}"
@@ -10674,7 +10674,7 @@ msgstr "Comment on lines {startLine} to {line} of {path}"
 msgid "Comment on several lines"
 msgstr "Comment on several lines"
 
-#. placeholder {0}: file.path
+#. placeholder {0}: revealHidden(file.path).text
 #: src/features/chat/thread/host-changes.tsx
 #: src/features/chat/thread/host-diff-viewer.tsx
 msgid "Comment on the whole file {0}"
@@ -25226,7 +25226,7 @@ msgstr "lines {text}"
 msgid "Lines from {from} on are not shown"
 msgstr "Lines from {from} on are not shown"
 
-#. placeholder {0}: file.path
+#. placeholder {0}: revealHidden(file.path).text
 #: src/features/chat/thread/host-diff-viewer.tsx
 msgid "Lines of {0}"
 msgstr "Lines of {0}"

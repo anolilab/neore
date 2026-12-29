@@ -16,6 +16,7 @@ import { useChatMessages, useChatThread } from "@/features/chat/core/context/cha
 import DiffCommentsDraft from "@/features/chat/host/diff-comments-draft";
 import { handleReviewPartKey } from "@/features/keyboard/lib/review-keys";
 import type { UIMessage } from "@/lib/agent";
+import { revealHidden } from "@/lib/reveal-hidden";
 
 import type { ChangePlace, ChangesSinceReview, FileSinceReview, TurnSinceReview } from "./changes-since-review";
 import { changesSinceReview } from "./changes-since-review";
@@ -194,7 +195,8 @@ const CommentRow: FC<CommentRowProps> = ({ comment, id, onOpen }) => {
     const { t } = useLingui();
     const { change, path, since, text } = comment;
     const range = comment.range && describeRange(comment.range, t`removed`);
-    const place = range === undefined ? path : `${path}:${range}`;
+    const shown = revealHidden(path).text;
+    const place = range === undefined ? shown : `${shown}:${range}`;
 
     return (
         <li
