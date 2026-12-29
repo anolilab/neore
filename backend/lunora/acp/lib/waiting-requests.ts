@@ -3,7 +3,7 @@
  * for a pause (`notifications/phone-content.ts`), so the alert offers exactly what the answer will accept.
  */
 import { answerableOptions, isPlanLike } from "@neore/ai/utils/permission-options";
-import { requestHidesText } from "@neore/ai/utils/unseen-text";
+import { requestHidesText } from "@neore/ai/utils";
 
 import type { SessionTaint } from "./session-taint";
 import { taintOfSession } from "./session-taint";

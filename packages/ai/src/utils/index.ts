@@ -39,6 +39,7 @@ export {
     markUnseen,
     MAX_INPUT_DEPTH,
     MAX_UNSEEN_PIECES,
+    requestHidesText,
     UNSEEN_WARNING,
     unseenName,
 } from "./unseen-text";

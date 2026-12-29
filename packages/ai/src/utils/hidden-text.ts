@@ -16,30 +16,43 @@
  *   Persian words and the ZWJ of Indic conjuncts no longer render;
  * - the tag letters and CANCEL TAG of the three subdivision flags (England, Scotland, Wales: `gbeng`, `gbsct`, `gbwls`)
  *   stay when they directly follow U+1F3F4 and spell exactly one of those codes, then U+E007F; any other tag sequence is text.
+ * Which characters are hidden, and where this cleaner differs from the approval cards, is in `hidden-characters.ts`.
  * The `strict` form treats every joiner and tag as hidden, and every selector but the one U+FE0E or U+FE0F directly after
  * an emoji base (a name or a prompt with a plain emoji, such as a warning sign, still loads; a run or a selector after a letter does not).
  */
 
-// The format characters that RENDER stay (U+0600 to U+0605 Arabic number signs, U+06DD end of ayah, U+070F Syriac abbreviation
-// mark, U+08E2, U+110BD, U+110CD). Variation selectors and the joiners U+200C and U+200D are matched here and kept by `scan`
-// where they belong. `Default_Ignorable_Code_Point` also covers every variation selector and the whole tag block, and adds the other characters that draw nothing (U+034F, the Hangul fillers
-// U+115F, U+1160, U+3164 and U+FFA0, U+17B4 and U+17B5, the Mongolian selectors, U+FFF0 to U+FFF8, the unassigned tag-block
-// ranges); the fillers appear in real Korean only in decomposed jamo sequences, so stripping them is acceptable. Global expressions: `matchAll` clones them, so no state is shared between calls.
-const HIDDEN = /(?![\u{600}-\u{605}\u{6DD}\u{70F}\u{8E2}\u{110BD}\u{110CD}])[\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}\u{2028}\u{2029}]/gu;
-// The strict form also counts the joiners, the visible format characters and every selector and tag: for text nobody wrote to be read in prose (a repository's names and globs).
+import {
+    BLACK_FLAG,
+    CANCEL_TAG,
+    DRAWN_FORMAT,
+    EMOJI_CLASS,
+    HIDDEN_CLASS,
+    IDEOGRAPH_RANGES,
+    isEmojiSelector,
+    KEYCAP,
+    KEYCAP_BASE,
+    SUBDIVISIONS,
+    within,
+    ZWJ,
+    ZWNJ,
+} from "./hidden-characters";
+
+// Variation selectors, tags and joiners are matched here and kept by `scan` where they belong. The Hangul fillers appear in real Korean only in
+// decomposed jamo sequences, so stripping them is acceptable. Global expressions: `matchAll` clones them, so no state is shared between calls.
+const HIDDEN = new RegExp(`(?![${DRAWN_FORMAT}])[${HIDDEN_CLASS}]`, "gu");
 // One hidden character, not global: no `lastIndex` to carry between calls.
 const HIDDEN_ONE = new RegExp(HIDDEN.source, "u");
-const HIDDEN_STRICT = /[\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}\u{2028}\u{2029}]/gu;
-// U+1F3F4 BLACK FLAG, the tags of one of the three RGI subdivision flags (England, Scotland, Wales: `gbeng`, `gbsct`, `gbwls`), CANCEL TAG.
-// Any other code is free text in tag letters, so it is not allowed.
-const SUBDIVISION_FLAG = /\u{1F3F4}\u{E0067}\u{E0062}(?:\u{E0065}\u{E006E}\u{E0067}|\u{E0073}\u{E0063}\u{E0074}|\u{E0077}\u{E006C}\u{E0073})\u{E007F}/gu;
+// The strict form also counts the joiners, the visible format characters and every selector and tag: for text nobody wrote to be read in prose (a repository's names and globs).
+const HIDDEN_STRICT = new RegExp(`[${HIDDEN_CLASS}]`, "gu");
+const inTags = (code: string): string => Array.from(code, (letter) => String.fromCodePoint(0xe_00_00 + (letter.codePointAt(0) ?? 0))).join("");
+const SUBDIVISION_FLAG = new RegExp(
+    `${String.fromCodePoint(BLACK_FLAG)}(?:${SUBDIVISIONS.map((code) => inTags(code)).join("|")})${String.fromCodePoint(CANCEL_TAG)}`,
+    "gu",
+);
 const BLACK_FLAG_UNITS = 2;
 // What each kind of selector can modify. Another selector, a mark, a space or a control is no base for any of them.
-const EMOJI_BASE = /^[\p{Extended_Pictographic}\p{Emoji_Presentation}]$/u;
-const KEYCAP_BASE = /^[0-9#*]$/u;
-const IDEOGRAPH = /^\p{Ideographic}$/u;
+const EMOJI_BASE = new RegExp(`^[${EMOJI_CLASS}]$`, "u");
 const SYMBOL = /^[\p{Sm}\p{So}]$/u;
-const COMBINING_ENCLOSING_KEYCAP = 0x20_e3;
 
 type Range = { index: number; length: number };
 
@@ -61,24 +74,23 @@ const characterBefore = (value: string, index: number): string => {
     return value.slice(pair > 0xff_ff ? index - 2 : Math.max(index - 1, 0), index);
 };
 
-const isJoiner = (codePoint: number): boolean => codePoint === 0x20_0c || codePoint === 0x20_0d;
-
-const isEmojiSelector = (codePoint: number): boolean => codePoint === 0xfe_0e || codePoint === 0xfe_0f;
+const isJoiner = (codePoint: number): boolean => codePoint === ZWNJ || codePoint === ZWJ;
 
 /** Whether the variation selector at `index` selects a variant of the character before it (see the top of the file). */
 const selectorBelongs = (value: string, index: number, codePoint: number): boolean => {
     // A second selector in a run follows a selector, which is no base character for any of the tests below.
     const base = characterBefore(value, index);
+    const isIdeograph = within(IDEOGRAPH_RANGES, base.codePointAt(0));
 
     if (codePoint >= 0xe_01_00) {
-        return IDEOGRAPH.test(base);
+        return isIdeograph;
     }
 
     if (codePoint >= 0xfe_0e) {
-        return EMOJI_BASE.test(base) || (KEYCAP_BASE.test(base) && value.codePointAt(index + 1) === COMBINING_ENCLOSING_KEYCAP);
+        return EMOJI_BASE.test(base) || (KEYCAP_BASE.test(base) && value.codePointAt(index + 1) === KEYCAP);
     }
 
-    return IDEOGRAPH.test(base) || SYMBOL.test(base);
+    return isIdeograph || SYMBOL.test(base);
 };
 
 /**
@@ -111,7 +123,7 @@ const belongsInPlace = (value: string, index: number, codePoint: number, inFlag:
     }
 
     if (isJoiner(codePoint)) {
-        return codePoint === 0x20_0d && joinsEmoji(value, index, keepTrailingJoiner);
+        return codePoint === ZWJ && joinsEmoji(value, index, keepTrailingJoiner);
     }
 
     return isVariationSelector(codePoint) && selectorBelongs(value, index, codePoint);
