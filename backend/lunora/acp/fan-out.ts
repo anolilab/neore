@@ -22,7 +22,7 @@ import { getUserTier } from "../lib/rate-limiter";
 import { MAX_LENGTH } from "../lib/validators";
 import { HOST_NOT_UNDER_AUTO } from "./lib/organization-cap";
 import { type HostStartRefusal, hostStartError, OUTDATED_NOTICE, startFailureMessage } from "./lib/start";
-import { retireViewOf } from "./lib/retire";
+import { retireViewOf } from "./lib/retire-marker";
 import { runOf } from "./lib/run";
 import { startHostSessionFor } from "./remote";
 import { MAX_SEND_CHARS, sendToHostFor } from "./send";

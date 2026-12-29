@@ -552,6 +552,10 @@ describe("POST /hosts/worktree-state", () => {
         const chat = await worktreeChat(device, "aaaaaaaa");
 
         expect(await post(device, { outcomes: [{ id: "aaaaaaaa", state: "removed" }] })).toEqual({ json: { recorded: true }, status: 200 });
+
+        const place = { branch: "feature/mine", commit: "0123456789abcdef0123456789abcdef01234567" };
+
+        expect(await post(device, { outcomes: [{ id: "aaaaaaaa", state: "removed", ...place }] })).toEqual({ json: { recorded: true }, status: 200 });
         expect(await stateOf(chat.sessionId)).toBe("removed");
     });
 
@@ -589,6 +593,15 @@ describe("POST /hosts/worktree-state", () => {
         ["a repeated id", { ids: ["aaaaaaaa", "aaaaaaaa"] }],
         ["more than fifty ids", { ids: Array.from({ length: 51 }, (_unused, index) => index.toString(16).padStart(8, "0")) }],
         ["an empty list", { ids: [] }],
+        ["a branch with no commit", { outcomes: [{ branch: "neore/x", id: "aaaaaaaa", state: "removed" }] }],
+        [
+            "a path for a branch",
+            { outcomes: [{ branch: "/Users/me/x", commit: "0123456789abcdef0123456789abcdef01234567", id: "aaaaaaaa", state: "removed" }] },
+        ],
+        [
+            "a kept one that says where its work is",
+            { outcomes: [{ branch: "neore/x", commit: "0123456789abcdef0123456789abcdef01234567", id: "aaaaaaaa", state: "kept" }] },
+        ],
         ["a state that is not an outcome", { outcomes: [{ id: "aaaaaaaa", state: "active" }] }],
     ])("is a 400 for %s, signed as it is", async (_name, fields) => {
         const device = await pairedDevice();

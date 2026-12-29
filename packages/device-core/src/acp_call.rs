@@ -1265,6 +1265,7 @@ mod tests {
             removing: false,
             run_id: None,
             thread_id: thread.into(),
+            work: None,
         }
     }
 
@@ -1547,7 +1548,7 @@ mod tests {
         };
 
         state
-            .acp_worktree_removing(&folder, "0a1b2c3d", true)
+            .acp_worktree_removing(&folder, "0a1b2c3d", true, None)
             .unwrap();
         assert_eq!(sent(), 1);
 

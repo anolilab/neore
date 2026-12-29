@@ -1,10 +1,12 @@
 import type { LunoraClient, ReturnOf } from "@lunora/client";
 import { api } from "@neore/backend/api";
 import type { Id } from "@neore/backend/dataModel";
-import { useRef, useState } from "react";
-import { Pressable, Text, View } from "react-native";
+import type { ComponentRef } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { AccessibilityInfo, findNodeHandle, Pressable, Text, View } from "react-native";
 
 import { fill } from "@/chat/collections/text";
+import { useIsAppActive } from "@/chat/use-app-active";
 import { settleQuietly } from "@/offline/quietly";
 
 import type { RetireText } from "./retire-text";
@@ -68,6 +70,38 @@ export const KeepOne = ({ announce, client, isDisabled, name, nameOf, threadId }
     const [notice, setNotice] = useState<string>();
     // Answers at the press, so two presses before the next render ask once.
     const isPressed = useRef(false);
+    const heading = useRef<ComponentRef<typeof Text>>(null);
+    const isOpen = plan !== undefined;
+    const isInFront = useIsAppActive();
+    const wasInFront = useRef(isInFront);
+
+    // The question takes the place of the button that was pressed: a screen reader is taken to it, and reads on from there.
+    useEffect(() => {
+        const handle = isOpen ? findNodeHandle(heading.current) : null;
+
+        if (typeof handle === "number") {
+            AccessibilityInfo.setAccessibilityFocus(handle);
+        }
+    }, [isOpen]);
+
+    // The question can have stood here for hours: what it says is read again. The server does no more than it said either way.
+    const readAgain = useEffectEvent(async () => {
+        const others = await client().query(api.acp.keep_one.getKeepPlan, { threadId });
+
+        if (!isPressed.current) {
+            setPlan((shown) => shown && others);
+        }
+    });
+
+    useEffect(() => {
+        const cameBack = isInFront && !wasInFront.current;
+
+        wasInFront.current = isInFront;
+
+        if (cameBack && isOpen) {
+            settleQuietly(readAgain());
+        }
+    }, [isInFront, isOpen]);
 
     const once = async (work: () => Promise<void>, failed: string): Promise<void> => {
         if (isPressed.current) {
@@ -93,11 +127,16 @@ export const KeepOne = ({ announce, client, isDisabled, name, nameOf, threadId }
 
     const ask = async (): Promise<void> => {
         await once(async () => {
+            setNotice(text.looking);
+            announce(text.looking);
+
             const others = await client().query(api.acp.keep_one.getKeepPlan, { threadId });
 
             if (others.length === 0) {
                 setNotice(text.noneLeft);
+                announce(text.noneLeft);
             } else {
+                setNotice(undefined);
                 setPlan(others);
             }
         }, text.unread);
@@ -113,7 +152,10 @@ export const KeepOne = ({ announce, client, isDisabled, name, nameOf, threadId }
             }
 
             // `onlineOnly`: what the person agreed to is what the others hold now.
-            const fates = await client().mutation(api.acp.keep_one.keepOnly, { threadId: threadId as Id<"threads"> }, { onlineOnly: true });
+            const shown = others.map(({ threadId: id, will }) => {
+                return { threadId: id, will };
+            });
+            const fates = await client().mutation(api.acp.keep_one.keepOnly, { shown, threadId: threadId as Id<"threads"> }, { onlineOnly: true });
             const said = fates.some(({ will }) => will === "nothing") ? text.notAll : text.done;
 
             setPlan(undefined);
@@ -128,7 +170,7 @@ export const KeepOne = ({ announce, client, isDisabled, name, nameOf, threadId }
                 ? <Choice isDisabled={isDisabled || isBusy} label={text.keep} onPress={() => settleQuietly(ask())} />
                 : (
                 <>
-                    <Text accessibilityRole="header" style={{ fontWeight: "600" }}>{fill(text.title, { name })}</Text>
+                    <Text accessibilityRole="header" ref={heading} style={{ fontWeight: "600" }}>{fill(text.title, { name })}</Text>
                     <Text style={{ fontSize: 12 }}>{text.description}</Text>
                     {plan.map((other) => (
                         <View key={other.threadId}>

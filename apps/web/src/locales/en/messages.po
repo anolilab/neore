@@ -16736,6 +16736,7 @@ msgid "End-frame and reference-image conditioning support"
 msgstr "End-frame and reference-image conditioning support"
 
 #: src/features/chat/fan-out/run-group.tsx
+#: src/features/chat/fan-out/use-retire-words.ts
 msgid "Ended"
 msgstr "Ended"
 
@@ -23680,6 +23681,18 @@ msgid "It holds {carried}, saved when the chat went to another computer. Everyon
 msgstr "It holds {carried}, saved when the chat went to another computer. Everyone who can read the repository can read it. It stays until you delete it."
 
 #: src/features/chat/fan-out/use-retire-words.ts
+msgid "It holds a file that is hidden from git (skip-worktree or assume-unchanged), so it was not committed."
+msgstr "It holds a file that is hidden from git (skip-worktree or assume-unchanged), so it was not committed."
+
+#: src/features/chat/fan-out/use-retire-words.ts
+msgid "It holds a git repository of its own."
+msgstr "It holds a git repository of its own."
+
+#: src/features/chat/fan-out/use-retire-words.ts
+msgid "It holds commits that are on no branch."
+msgstr "It holds commits that are on no branch."
+
+#: src/features/chat/fan-out/use-retire-words.ts
 msgid "It holds files that git ignores, such as a .env. They are never committed."
 msgstr "It holds files that git ignores, such as a .env. They are never committed."
 
@@ -23900,6 +23913,10 @@ msgstr "Its computer is busy with this chat. Try again in a moment."
 msgid "Its fields cannot be used: {problem}"
 msgstr "Its fields cannot be used: {problem}"
 
+#: src/features/chat/fan-out/use-retire-words.ts
+msgid "Its folder was not removed."
+msgstr "Its folder was not removed."
+
 #: src/features/settings/components/personalization/learned-procedures-settings.tsx
 msgid "Its owner edited this procedure, so it can't be edited or deleted while you act as them."
 msgstr "Its owner edited this procedure, so it can't be edited or deleted while you act as them."
@@ -23931,10 +23948,6 @@ msgstr "Its work could not be committed."
 #: src/features/chat/fan-out/use-retire-words.ts
 msgid "Its work is committed on the branch {branch} ({id})."
 msgstr "Its work is committed on the branch {branch} ({id})."
-
-#: src/features/chat/fan-out/use-retire-words.ts
-msgid "Its work is on the branch {branch}."
-msgstr "Its work is on the branch {branch}."
 
 #: src/features/chat/core/utils/language-utilities.ts
 msgid "Japan"
@@ -41484,6 +41497,10 @@ msgstr "Someone wants to add to your reply"
 msgid "Someone who can edit this skill decides whether your change is applied."
 msgstr "Someone who can edit this skill decides whether your change is applied."
 
+#: src/features/chat/fan-out/use-retire-words.ts
+msgid "Something changed after you were asked, so it was left."
+msgstr "Something changed after you were asked, so it was left."
+
 #: src/components/error-boundaries/global-error-boundary-provider.tsx
 #: src/components/error-boundary.tsx
 #: src/components/settings/settings-tab-error.tsx
@@ -45558,6 +45575,10 @@ msgstr "The folder is not a git repository with a commit, so its files cannot go
 #: src/features/chat/move/move-copy.ts
 msgid "The folder is not a git repository with a commit."
 msgstr "The folder is not a git repository with a commit."
+
+#: src/features/chat/fan-out/use-retire-words.ts
+msgid "The folder is not where it was made. It may have been moved."
+msgstr "The folder is not where it was made. It may have been moved."
 
 #: src/features/chat/host/worktree-reasons.ts
 msgid "The folder next to the repository is not writable."
@@ -53970,8 +53991,8 @@ msgid "You have used today's translations. Try again later."
 msgstr "You have used today's translations. Try again later."
 
 #: src/features/chat/fan-out/use-retire-words.ts
-msgid "You kept another chat of this message, so this one was stopped. Its folder is still on the computer."
-msgstr "You kept another chat of this message, so this one was stopped. Its folder is still on the computer."
+msgid "You kept another chat of this message, so this one was stopped."
+msgstr "You kept another chat of this message, so this one was stopped."
 
 #: src/features/chat/fan-out/use-retire-words.ts
 msgid "You kept another chat of this message, so this one's folder was removed."

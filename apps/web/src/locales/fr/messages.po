@@ -16737,6 +16737,7 @@ msgid "End-frame and reference-image conditioning support"
 msgstr "Prise en charge du conditionnement par image de fin et image de référence"
 
 #: src/features/chat/fan-out/run-group.tsx
+#: src/features/chat/fan-out/use-retire-words.ts
 msgid "Ended"
 msgstr "Terminé"
 
@@ -23681,6 +23682,18 @@ msgid "It holds {carried}, saved when the chat went to another computer. Everyon
 msgstr "Elle contient {carried}, enregistré lorsque le chat est passé sur un autre ordinateur. Toute personne qui peut lire le dépôt peut la lire. Elle reste jusqu'à ce que vous la supprimiez."
 
 #: src/features/chat/fan-out/use-retire-words.ts
+msgid "It holds a file that is hidden from git (skip-worktree or assume-unchanged), so it was not committed."
+msgstr "Il contient un fichier caché à git (skip-worktree ou assume-unchanged), qui n'a donc pas été validé."
+
+#: src/features/chat/fan-out/use-retire-words.ts
+msgid "It holds a git repository of its own."
+msgstr "Il contient un dépôt git à lui."
+
+#: src/features/chat/fan-out/use-retire-words.ts
+msgid "It holds commits that are on no branch."
+msgstr "Il contient des commits qui ne sont sur aucune branche."
+
+#: src/features/chat/fan-out/use-retire-words.ts
 msgid "It holds files that git ignores, such as a .env. They are never committed."
 msgstr "Il contient des fichiers que git ignore, comme un .env. Ils ne sont jamais validés."
 
@@ -23901,6 +23914,10 @@ msgstr "Son ordinateur est occupé avec cette conversation. Réessayez dans un i
 msgid "Its fields cannot be used: {problem}"
 msgstr "Ses champs ne peuvent pas être utilisés : {problem}"
 
+#: src/features/chat/fan-out/use-retire-words.ts
+msgid "Its folder was not removed."
+msgstr "Son dossier n'a pas été supprimé."
+
 #: src/features/settings/components/personalization/learned-procedures-settings.tsx
 msgid "Its owner edited this procedure, so it can't be edited or deleted while you act as them."
 msgstr "Son propriétaire a modifié cette procédure : elle ne peut être ni modifiée ni supprimée tant que vous agissez en son nom."
@@ -23932,10 +23949,6 @@ msgstr "Son travail n'a pas pu être validé."
 #: src/features/chat/fan-out/use-retire-words.ts
 msgid "Its work is committed on the branch {branch} ({id})."
 msgstr "Son travail est validé sur la branche {branch} ({id})."
-
-#: src/features/chat/fan-out/use-retire-words.ts
-msgid "Its work is on the branch {branch}."
-msgstr "Son travail est sur la branche {branch}."
 
 #: src/features/chat/core/utils/language-utilities.ts
 msgid "Japan"
@@ -41485,6 +41498,10 @@ msgstr "Quelqu'un souhaite ajouter un message à votre réponse"
 msgid "Someone who can edit this skill decides whether your change is applied."
 msgstr "Une personne pouvant modifier cette compétence décide si votre modification est appliquée."
 
+#: src/features/chat/fan-out/use-retire-words.ts
+msgid "Something changed after you were asked, so it was left."
+msgstr "Quelque chose a changé après la question, il a donc été laissé."
+
 #: src/components/error-boundaries/global-error-boundary-provider.tsx
 #: src/components/error-boundary.tsx
 #: src/components/settings/settings-tab-error.tsx
@@ -45559,6 +45576,10 @@ msgstr "Le dossier n'est pas un dépôt git avec un commit : ses fichiers ne peu
 #: src/features/chat/move/move-copy.ts
 msgid "The folder is not a git repository with a commit."
 msgstr "Le dossier n’est pas un dépôt git avec un commit."
+
+#: src/features/chat/fan-out/use-retire-words.ts
+msgid "The folder is not where it was made. It may have been moved."
+msgstr "Le dossier n'est plus là où il a été créé. Il a peut-être été déplacé."
 
 #: src/features/chat/host/worktree-reasons.ts
 msgid "The folder next to the repository is not writable."
@@ -53971,8 +53992,8 @@ msgid "You have used today's translations. Try again later."
 msgstr "Vous avez épuisé vos traductions du jour. Réessayez plus tard."
 
 #: src/features/chat/fan-out/use-retire-words.ts
-msgid "You kept another chat of this message, so this one was stopped. Its folder is still on the computer."
-msgstr "Vous avez gardé une autre conversation de ce message, celle-ci a donc été arrêtée. Son dossier est encore sur l'ordinateur."
+msgid "You kept another chat of this message, so this one was stopped."
+msgstr "Vous avez gardé une autre conversation de ce message, celle-ci a donc été arrêtée."
 
 #: src/features/chat/fan-out/use-retire-words.ts
 msgid "You kept another chat of this message, so this one's folder was removed."

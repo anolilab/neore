@@ -53,9 +53,11 @@ const { getRun, startHostChat } = await import("./fan-out");
 const { getHostSession } = await import("./functions");
 const { applyHostEvents, recordOpenedRunner } = await import("./ingest");
 const { getKeepPlan, keepOnly } = await import("./keep-one");
-const { retireOf } = await import("./lib/retire");
+const { retireOf } = await import("./lib/retire-marker");
+const { STOPPED_NOTICES } = await import("./lib/stopped-notice");
 const send = await import("./send");
-const { RETIRE_REASONS, vRetireReason } = await import("./validators");
+const { clearHostSessionHandler, commitHostSwitchHandler } = await import("./switch");
+const { readStoppedBy, RETIRE_REASONS, vRetireReason } = await import("./validators");
 const { recordWorktreeOutcomes } = await import("./worktree-state");
 
 registerModule(registry, "acp_calls", calls);
@@ -193,9 +195,32 @@ const startRun = async (agents = AGENTS): Promise<string[]> => {
     return ids;
 };
 
-const keep = async (threadId: string, client = as()): Promise<Row[]> => (await client.mutation(keepOnly as never, { threadId } as never)) as Row[];
+/** Everything about the other chats was shown and agreed to, unless a test says what was. */
+const keep = async (threadId: string, client = as(), shown?: Row[]): Promise<Row[]> => {
+    const sessions = await rows("acpSessions");
+    const all = Array.from(new Set(sessions.map((session) => session.threadId as string)), (id) => {
+        return { threadId: id, will: "remove" };
+    });
+
+    return (await client.mutation(keepOnly as never, { shown: shown ?? all, threadId } as never)) as Row[];
+};
 const planOf = async (threadId: string, client = as()): Promise<Row[]> => (await client.query(getKeepPlan as never, { threadId } as never)) as Row[];
 const viewOf = async (threadId: string): Promise<Row> => (await as().query(getHostSession as never, { threadId } as never)) as Row;
+
+const sendTo = async (threadId: string): Promise<Row> =>
+    await run(
+        async (ctx) =>
+            await send.sendToHostFor({ ...ctx, now: Date.now() }, {
+                hostContext: false,
+                impersonated: false,
+                notTyped: {},
+                plan: "free",
+                requestId: "r1",
+                text: "wait",
+                threadId,
+                userId: ownerId,
+            } as never),
+    );
 
 const claim = async (call: Row): Promise<Row> => (await as().mutation(devices.claimDeviceCall as never, { callId: call._id, deviceId } as never)) as Row;
 const answer = async (call: Row, fields: Row): Promise<void> => {
@@ -222,10 +247,10 @@ const lapses = async (call: Row): Promise<void> => {
         vi.useRealTimers();
     }
 };
-const reports = async (threadId: string, state: "kept" | "removed"): Promise<void> => {
+const reports = async (threadId: string, state: "kept" | "removed", place: Row = {}): Promise<void> => {
     const { worktreeId } = await sessionOf(threadId);
 
-    await run(async (ctx) => await ctx.runMutation(recordWorktreeOutcomes, { deviceId, outcomes: [{ id: worktreeId, state }] }));
+    await run(async (ctx) => await ctx.runMutation(recordWorktreeOutcomes, { deviceId, outcomes: [{ id: worktreeId, state, ...place }] }));
 };
 
 /** The kept chat goes on as if nothing had happened. */
@@ -405,27 +430,38 @@ describe("what is asked of the computer", () => {
         ]);
     });
 
-    it("lets no message start the chat again while it is given up", async () => {
+    it.each([{ stoppedBy: "given_up" }, { openFailed: true, stoppedBy: null }])("lets nothing start the chat again while it is given up (%o)", async (mark) => {
         const [first, second] = (await startRun()) as [string, string];
 
         await keep(first);
+        // Its ended session could be opened again for either of these, once nothing is on its way.
+        await patchSession(second, mark);
 
-        const sent = await run(
-            async (ctx) =>
-                await send.sendToHostFor({ ...ctx, now: Date.now() }, {
-                    hostContext: false,
-                    impersonated: false,
-                    notTyped: {},
-                    plan: "free",
-                    requestId: "r1",
-                    text: "wait",
-                    threadId: second,
-                    userId: ownerId,
-                } as never),
-        );
+        await expect(viewOf(second)).resolves.not.toHaveProperty("canReopen");
+        await expect(sendTo(second)).resolves.toMatchObject({ outcome: "session_ended" });
 
-        expect(sent).toMatchObject({ outcome: "session_ended" });
+        const args = { clientId: "c1", threadId: second as never, userId: ownerId };
+        const target = { agentKey: "gemini", deviceId, folderId: "f1", kind: "host" };
+        const refused = { code: "CONFLICT", data: { code: "GIVEN_UP" } };
+
+        await expect(run(async (ctx) => await clearHostSessionHandler(ctx, args))).rejects.toMatchObject(refused);
+        await expect(run(async (ctx) => await commitHostSwitchHandler(ctx, { ...args, target } as never))).rejects.toMatchObject(refused);
         await expect(rows("acpSessions", { threadId: second })).resolves.toHaveLength(1);
+    });
+
+    it("opens a new session for a message once the chat is settled, and tells the agent what happened to it", async () => {
+        const [first, second] = (await startRun(["claude", "codex"])) as [string, string];
+
+        await keep(first);
+        await says((await retires())[0] as Row, { phrase: "stayed", reason: "in_use" });
+        await expect(sendTo(second)).resolves.toMatchObject({ outcome: "sent" });
+
+        const [, next] = await rows("acpSessions", { threadId: second });
+
+        expect(next).toMatchObject({ status: "starting" });
+        expect(JSON.stringify(await rows("deviceCalls", { toolName: "acp_send" }))).toContain(STOPPED_NOTICES.given_up.slice(0, 60));
+        // It went on: it says nothing of the choice any more.
+        await expect(viewOf(second)).resolves.not.toHaveProperty("retire");
     });
 
     it("is not handed to a computer once the chat went on without it", async () => {
@@ -472,7 +508,7 @@ describe("what becomes of a chat that was given up", () => {
         await expect(planOf(first)).resolves.toStrictEqual([]);
     });
 
-    it.each(["ignored_files", "commit_refused", "in_use", "agent_running", "half_removed", "interrupted"])(
+    it.each(["not_there", "loose_commits", "ignored_files", "commit_refused", "in_use", "agent_running", "half_removed", "interrupted"])(
         "stays, takes a message and says why when the computer answers %s, and can be asked for again",
         async (reason) => {
             const { call, first, second } = await given();
@@ -498,13 +534,21 @@ describe("what becomes of a chat that was given up", () => {
 
             await expect(threadOf(second)).resolves.toMatchObject({ status: "archived" });
             await expect(viewOf(second)).resolves.toMatchObject({ retire: { reason, state: "left" }, worktree: { state: "active" } });
+
+            // The person removes it in the computer's window, or its cleanup does.
+            await reports(second, "removed");
+            await expect(viewOf(second)).resolves.toMatchObject({ retire: { state: "removed" }, worktree: { state: "removed" } });
         },
     );
 
-    it("keeps nothing of an answer that is not the closed document", async () => {
+    it.each([
+        { path: "/Users/me/secret", phrase: "removed" },
+        { branch: "secret", phrase: "removed" },
+        { branch: "neore/x", commit: "secret", phrase: "stayed", reason: "in_use" },
+    ])("keeps nothing of an answer that is not the closed document (%o)", async (document) => {
         const { call, second } = await given();
 
-        await answer(call, { output: JSON.stringify({ path: "/Users/me/secret", phrase: "removed" }), status: "completed" });
+        await answer(call, { output: JSON.stringify(document), status: "completed" });
 
         await expect(viewOf(second)).resolves.toMatchObject({ retire: { reason: "failed", state: "stayed" } });
         expect(JSON.stringify(await rows("deviceCalls"))).not.toContain("secret");
@@ -526,23 +570,33 @@ describe("what becomes of a chat that was given up", () => {
         await expect(threadOf(second)).resolves.toMatchObject({ status: "active" });
     });
 
-    it.each(["before", "after"])("is archived when the computer reports the removal and its answer is lost, %s the call lapsed", async (order) => {
-        const { call, second } = await given();
+    it.each<[string, Row]>([
+        ["before", { branch: "feature/mine", commit: COMMIT }],
+        ["after", { branch: "feature/mine", commit: COMMIT }],
+        ["before", {}],
+        ["after", {}],
+    ])(
+        "is archived when the computer reports the removal and its answer is lost, %s the call lapsed, and names only the branch it said (%o)",
+        async (order, place) => {
+            const { call, second } = await given();
 
-        await claim(call);
+            await claim(call);
 
-        if (order === "before") {
-            await reports(second, "removed");
-            await expect(viewOf(second)).resolves.toMatchObject({ retire: { state: "running" } });
-            await lapses(call);
-        } else {
-            await lapses(call);
-            await reports(second, "removed");
-        }
+            if (order === "before") {
+                await reports(second, "removed", place);
+                await expect(viewOf(second)).resolves.toMatchObject({ retire: { state: "running" } });
+                await lapses(call);
+            } else {
+                await lapses(call);
+                await reports(second, "removed", place);
+            }
 
-        await expect(viewOf(second)).resolves.toMatchObject({ retire: { branch: expect.stringContaining("neore/"), state: "removed" } });
-        await expect(threadOf(second)).resolves.toMatchObject({ status: "archived" });
-    });
+            const { retire } = await viewOf(second);
+
+            expect(retire).toStrictEqual({ ...place, state: "removed" });
+            await expect(threadOf(second)).resolves.toMatchObject({ status: "archived" });
+        },
+    );
 
     it("is archived when it was given up before the computer had made it a worktree", async () => {
         const [first, second] = (await startRun(["claude", "codex"])) as [string, string];
@@ -556,8 +610,7 @@ describe("what becomes of a chat that was given up", () => {
 
         const view = await viewOf(second);
 
-        expect(view).toMatchObject({ canReopen: true, status: "ended" });
-        expect(view).not.toHaveProperty("retire");
+        expect(view).toMatchObject({ canReopen: true, retire: { state: "archived" }, status: "ended" });
         await expect(threadOf(second)).resolves.toMatchObject({ status: "archived" });
     });
 
@@ -567,6 +620,96 @@ describe("what becomes of a chat that was given up", () => {
 
         expect(retireOf(session as never, Date.now())).toMatchObject({ state: "running" });
         expect(retireOf(session as never, Date.now() + 7 * 60_000)).toMatchObject({ reason: "timed_out", state: "stayed" });
+    });
+});
+
+describe("never more than the person was shown", () => {
+    it.each<[string, Row[], string, Row | undefined]>([
+        ["a chat that was not in the question is left as it is", [], "nothing", undefined],
+        ["one of which it said that nothing happens is left as it is", [{ will: "nothing" }], "nothing", undefined],
+        ["one that was being ended already is not asked for again", [{ will: "running" }], "nothing", undefined],
+        ["one whose folder was to stay keeps it", [{ will: "leave" }], "leave", { reason: "changed", state: "left" }],
+        ["one that had no folder keeps the one it has now", [{ will: "archive" }], "leave", { reason: "changed", state: "left" }],
+    ])("%s", async (_case, shown, will, retire) => {
+        const [first, second] = (await startRun(["claude", "codex"])) as [string, string];
+        const told = shown.map((entry) => {
+            return { ...entry, threadId: second };
+        });
+
+        await expect(keep(first, as(), told)).resolves.toStrictEqual([{ reason: "changed", threadId: second, will }]);
+        await expect(retires()).resolves.toStrictEqual([]);
+
+        if (retire === undefined) {
+            await expectKeptUntouched(second);
+        } else {
+            await expect(viewOf(second)).resolves.toMatchObject({ retire, worktree: { state: "active" } });
+            await expect(threadOf(second)).resolves.toMatchObject({ status: "archived" });
+        }
+    });
+
+    it("refuses a request that does not say what was shown", async () => {
+        const [first] = (await startRun(["claude", "codex"])) as [string];
+
+        await expect(as().mutation(keepOnly as never, { threadId: first } as never)).rejects.toMatchObject({ code: "VALIDATION_ERROR" });
+    });
+});
+
+describe("which chat may be kept", () => {
+    it.each<[string, Row]>([
+        ["its folder is gone", { output: JSON.stringify({ phrase: "removed" }), status: "completed" }],
+        ["its folder was left", { decision: "denied", error: "refused: not_of_run", status: "failed" }],
+    ])("is none that was given up itself when %s: the one the person kept stays", async (_case, end) => {
+        const [first, second] = (await startRun(["claude", "codex"])) as [string, string];
+
+        await keep(first);
+        await answer((await retires())[0] as Row, end);
+        await patchSession(second, { retire: { ...(await sessionOf(second)).retire, at: Date.now() - 60_000 } });
+
+        await expect(keep(second)).rejects.toMatchObject({ code: "CONFLICT", data: { code: "GIVEN_UP" } });
+        await expectKeptUntouched(first);
+    });
+
+    it("is the first of two pressed at the same moment, also when nothing is left under way", async () => {
+        const [first, second, third] = (await startRun()) as [string, string, string];
+
+        await patchDevice({ hostProtocol: MIN_RETIRE_PROTOCOL - 1 });
+        // The second question was asked before the first answer: this chat is locked, so the first press leaves it as it is.
+        await run(async (ctx) => await ctx.db.patch("threads", second as never, { isLocked: true, lockedAt: 1 }));
+        await keep(first);
+        await expect(threadOf(third)).resolves.toMatchObject({ status: "archived" });
+
+        await expect(keep(second)).rejects.toMatchObject({ code: "CONFLICT", data: { code: "OTHER_KEPT" } });
+        await expectKeptUntouched(first);
+    });
+
+    it("may be one that went on with a message since", async () => {
+        const [first, second] = (await startRun(["claude", "codex"])) as [string, string];
+
+        await keep(first);
+        await says((await retires())[0] as Row, { phrase: "stayed", reason: "in_use" });
+        await sendTo(second);
+        await expect(planOf(second)).resolves.toMatchObject([{ threadId: first, will: "remove" }]);
+    });
+});
+
+describe("what a chat keeps of its end", () => {
+    it("is what it said before, for one that had ended already: a chat the person closed stays closed", async () => {
+        const [first, second] = (await startRun(["claude", "codex"])) as [string, string];
+
+        await patchSession(second, { status: "ended" });
+        await keep(first);
+        await says((await retires())[0] as Row, { phrase: "stayed", reason: "in_use" });
+
+        expect((await sessionOf(second)).stoppedBy).toBeUndefined();
+        await expect(viewOf(second)).resolves.not.toHaveProperty("canReopen");
+    });
+
+    it("is a cause of its own, which no computer can name", async () => {
+        const [first, second] = (await startRun(["claude", "codex"])) as [string, string];
+
+        await keep(first);
+        await expect(sessionOf(second)).resolves.toMatchObject({ stoppedBy: "given_up" });
+        expect(readStoppedBy("given_up")).toBeUndefined();
     });
 });
 
@@ -634,6 +777,36 @@ describe("where the computer cannot do it", () => {
 
         await expect(keep(first)).resolves.toStrictEqual([{ reason: "busy", threadId: second, will: "nothing" }]);
         await expectKeptUntouched(second);
+    });
+
+    it("does nothing to a chat without a worktree either while the computer is not online: no stop would reach it", async () => {
+        const [first, second] = (await startRun(["claude", "codex"])) as [string, string];
+
+        await patchSession(second, { worktreeState: "failed" });
+        await patchDevice({ hostProtocol: MIN_RETIRE_PROTOCOL - 1, lastSeenAt: 1 });
+        await expect(keep(first)).resolves.toStrictEqual([{ reason: "offline", threadId: second, will: "nothing" }]);
+        await expect(threadOf(second)).resolves.toMatchObject({ status: "running" });
+    });
+
+    it("asks for the folder of a chat whose newest start failed but whose earlier session worked in it", async () => {
+        const [first, second] = (await startRun(["claude", "codex"])) as [string, string];
+        const { _creationTime, _id, ...worked } = await sessionOf(second);
+
+        await patchSession(second, { status: "ended" });
+        await run(
+            async (ctx) =>
+                await ctx.db.insert("acpSessions", { ...worked, hostSessionId: "again", openFailed: true, status: "ended", worktreeState: "failed" }),
+        );
+
+        await expect(planOf(first)).resolves.toMatchObject([{ threadId: second, will: "remove" }]);
+        await expect(keep(first)).resolves.toStrictEqual([{ threadId: second, will: "remove" }]);
+
+        const [call] = await retires();
+
+        await claim(call as Row);
+        await reports(second, "removed");
+        await lapses(call as Row);
+        await expect(viewOf(second)).resolves.toMatchObject({ retire: { state: "removed" } });
     });
 
     it("stops and archives a chat that has no worktree, and asks the computer nothing", async () => {

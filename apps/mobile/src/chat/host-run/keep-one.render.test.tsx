@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import type { ReactNode } from "react";
+import type { ReactNode, Ref } from "react";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -8,14 +8,35 @@ import { KeepOne } from "./keep-one";
 import { retireNotice, retireText } from "./retire-text";
 import { registerWaitingSend } from "./stop-host-chat";
 
+const { focused, front } = vi.hoisted(() => {
+    return { focused: vi.fn(), front: { onChange: () => {}, state: "active" } };
+});
+
 // eslint-disable-next-line no-restricted-syntax -- react-native's primitives cannot load in Node; there is nothing to inject
 vi.mock(import("react-native"), () => ({
+    // The element itself stands for its native handle.
+    AccessibilityInfo: { setAccessibilityFocus: (handle: number) => focused(handle) },
+    AppState: {
+        addEventListener: (_event: string, onChange: () => void) => {
+            front.onChange = onChange;
+
+            return { remove: () => {} };
+        },
+        get currentState() {
+            return front.state;
+        },
+    },
+    findNodeHandle: (node: unknown) => {
+        const handle = node === null ? null : 7;
+
+        return handle;
+    },
     Pressable: ({ children, disabled, onPress }: { children: ReactNode; disabled?: boolean; onPress?: () => void }) => (
         <button disabled={disabled} onClick={onPress} type="button">
             {children}
         </button>
     ),
-    Text: ({ children }: { children: ReactNode }) => <span>{children}</span>,
+    Text: ({ children, ref }: { children: ReactNode; ref?: Ref<HTMLSpanElement> }) => <span ref={ref}>{children}</span>,
     View: ({ children }: { children: ReactNode }) => <div>{children}</div>,
 }) as never);
 
@@ -82,10 +103,48 @@ describe(KeepOne, () => {
         await press("Keep this one", 2);
         leave();
 
-        expect(client.mutation.mock.calls).toEqual([[expect.anything(), { threadId: "t1" }, { onlineOnly: true }]]);
+        expect(client.mutation.mock.calls).toEqual([[expect.anything(), { shown: [{ threadId: "t2", will: "remove" }], threadId: "t1" }, { onlineOnly: true }]]);
         expect(giveBack).toHaveBeenCalledOnce();
         expect(content()).toContain("The others are being ended. Each chat says how it went.");
-        expect(announce).toHaveBeenCalledExactlyOnceWith("The others are being ended. Each chat says how it went.");
+        expect(announce).toHaveBeenLastCalledWith("The others are being ended. Each chat says how it went.");
+    });
+
+    it("says that it looks, takes a screen reader to the question, and says when there is nothing to ask", async () => {
+        await ask(REMOVE);
+
+        expect(announce.mock.calls).toEqual([["Looking at the other chats…"]]);
+        expect(focused).toHaveBeenCalledExactlyOnceWith(7);
+
+        await press("Cancel");
+        await ask();
+
+        expect(announce).toHaveBeenLastCalledWith("There is no other chat left to end.");
+        expect(focused).toHaveBeenCalledOnce();
+    });
+
+    it("reads the question again when the app comes back to the front, and agrees to what it says then", async () => {
+        const comes = async (state: string) => {
+            await act(async () => {
+                front.state = state;
+                front.onChange();
+                await Promise.resolve();
+            });
+        };
+
+        await comes("background");
+        await comes("active");
+        expect(client.query).not.toHaveBeenCalled();
+
+        await ask({ ...REMOVE, reason: "outdated", will: "leave" });
+        client.query.mockResolvedValue([REMOVE]);
+        await comes("background");
+        expect(client.query).toHaveBeenCalledOnce();
+        await comes("active");
+        expect(client.query).toHaveBeenCalledTimes(2);
+        expect(content()).toContain("its folder is removed");
+
+        await press("Keep this one");
+        expect(client.mutation.mock.calls[0]?.[1]).toEqual({ shown: [{ threadId: "t2", will: "remove" }], threadId: "t1" });
     });
 
     it("cannot be agreed to when nothing would happen", async () => {
@@ -117,7 +176,7 @@ describe(retireNotice, () => {
             "You kept another chat of this message, so this one's folder was removed. Its work is committed on the branch neore/x (0123456).",
         );
         expect(retireNotice({ branch: "neore/x", commit: COMMIT, reason: "ignored_files", state: "stayed" }, text)).toBe(
-            "You kept another chat of this message, so this one was stopped. Its folder is still on the computer. It holds files that git ignores, such as a .env. They are never committed. Its work is committed on the branch neore/x (0123456). To try again, press Keep this one in the chat you keep.",
+            "You kept another chat of this message, so this one was stopped. Its folder was not removed. It holds files that git ignores, such as a .env. They are never committed. Its work is committed on the branch neore/x (0123456). To try again, press Keep this one in the chat you keep.",
         );
         expect(retireNotice({ reason: "outdated", state: "left" }, text)).toContain("Remove it in the Neore window on that computer.");
     });

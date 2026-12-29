@@ -4,7 +4,7 @@
  */
 import { execFileSync, spawn } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
-import { chmod, mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readFile, realpath, rename, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -110,6 +110,7 @@ const world = async (options: Partial<SweepOptions> = {}) => {
 
     const state = { live: true, pairingOver: false, refusal: null as string | null };
     const steps: string[] = [];
+    const reported: unknown[] = [];
     const locks = new WorktreeLocks();
     const sweep = new WorktreeSweep({
         core: () => {
@@ -121,11 +122,12 @@ const world = async (options: Partial<SweepOptions> = {}) => {
                         envNames: [],
                         worktrees: registry,
                     }),
-                acpWorktreeRemoving: (_folderId: string, id: string, isRemoving: boolean) => {
+                acpWorktreeRemoving: (_folderId: string, id: string, isRemoving: boolean, branch?: string, commit?: string) => {
                     const known = registry.find((entry) => entry.id === id);
 
                     if (known !== undefined) {
                         known.removing = isRemoving;
+                        known.work = isRemoving && branch !== undefined && commit !== undefined ? { branch, commit } : undefined;
                     }
 
                     return known !== undefined;
@@ -138,7 +140,13 @@ const world = async (options: Partial<SweepOptions> = {}) => {
 
                     return true;
                 },
-                signWorktreeState: () => "signed",
+                signWorktreeState: (payload: string) => {
+                    const { outcomes } = JSON.parse(payload) as { outcomes?: unknown[] };
+
+                    reported.push(...(outcomes ?? []));
+
+                    return "signed";
+                },
             };
         },
         deviceId: () => "dev1",
@@ -163,11 +171,11 @@ const world = async (options: Partial<SweepOptions> = {}) => {
         sweep,
     };
     const keptChats = new KeptChats();
-    const retire = async (over: Partial<RetireEnvironment> = {}, request = REQUEST): Promise<RetireAnswer> =>
-        await retireWorktree(request, { ...env, ...over }, keptChats, Date.now() + 5 * 60_000);
+    const retire = async (over: Partial<RetireEnvironment> = {}, request = REQUEST, expiresAt = Date.now() + 5 * 60_000): Promise<RetireAnswer> =>
+        await retireWorktree(request, { ...env, ...over }, keptChats, expiresAt);
     const filesOn = (branch: string): string[] => git(folder, "ls-tree", "--name-only", branch).trim().split("\n");
 
-    return { controller, env, filesOn, folder, kept, keptChats, locks, registry, retire, state, steps, sweep, worktree };
+    return { controller, env, filesOn, folder, kept, keptChats, locks, registry, reported, retire, state, steps, sweep, worktree };
 };
 
 /** The kept chat's worktree is as it was, whatever became of the other one. */
@@ -190,6 +198,8 @@ describe(retireWorktree, () => {
         // Nothing reached the folder's own branch.
         expect(here.filesOn("main")).toStrictEqual([".gitignore", "a.txt"]);
         expect(here.registry.map(({ id }) => id)).toStrictEqual([KEPT_ID]);
+        // The report says it too, for an answer that is lost.
+        expect(here.reported).toStrictEqual([{ branch: BRANCH, commit: answer.commit, id: ID, state: "removed" }]);
         await expectKeptUntouched(here);
     });
 
@@ -204,6 +214,26 @@ describe(retireWorktree, () => {
 
         await expect(here.retire()).resolves.toStrictEqual({ branch: "feature/mine", commit: tip, phrase: "removed" });
         expect(existsSync(here.worktree)).toBe(false);
+    });
+
+    it("goes when a commit was amended: the log of its branch holds the one before", async () => {
+        const here = await world();
+
+        git(here.worktree, "add", "-A");
+        git(here.worktree, "commit", "-q", "-m", "first try");
+        git(here.worktree, "commit", "-q", "--amend", "-m", "second try");
+
+        await expect(here.retire()).resolves.toMatchObject({ branch: BRANCH, phrase: "removed" });
+    });
+
+    it("goes when what was staged is deleted again and nothing is left to commit", async () => {
+        const here = await world();
+
+        git(here.worktree, "add", "-A");
+        await rm(path.join(here.worktree, "new.txt"));
+        await writeFile(path.join(here.worktree, "a.txt"), "one\n");
+
+        await expect(here.retire()).resolves.toStrictEqual({ branch: BRANCH, commit: git(here.folder, "rev-parse", "main").trim(), phrase: "removed" });
     });
 
     it("removes installed packages with the folder", async () => {
@@ -248,11 +278,36 @@ describe(retireWorktree, () => {
                 async ({ folder }) => git(folder, "config", "core.fsmonitor", "./evil"),
             ],
             [
-                "the agent made a repository of its own in it",
-                "unsaved",
+                "the agent made a repository of its own in its packages",
+                "own_repository",
                 async ({ worktree }) => {
                     await mkdir(path.join(worktree, "node_modules", "own"), { recursive: true });
                     git(path.join(worktree, "node_modules", "own"), "init", "-q");
+                },
+            ],
+            [
+                "the agent made a repository of its own that has no commit yet",
+                "own_repository",
+                async ({ worktree }) => {
+                    await mkdir(path.join(worktree, "own"));
+                    git(path.join(worktree, "own"), "init", "-q");
+                },
+            ],
+            [
+                "a file is hidden from git",
+                "hidden_files",
+                async ({ worktree }) => {
+                    git(worktree, "update-index", "--skip-worktree", ".gitignore");
+                    await writeFile(path.join(worktree, ".gitignore"), "a password of this computer\n");
+                },
+            ],
+            [
+                "it holds a commit that was made on no branch",
+                "loose_commits",
+                async ({ worktree }) => {
+                    git(worktree, "switch", "-q", "--detach");
+                    git(worktree, "commit", "-q", "--allow-empty", "-m", "tried something");
+                    git(worktree, "switch", "-q", BRANCH);
                 },
             ],
         ])("when %s", async (_case, reason, make) => {
@@ -265,6 +320,38 @@ describe(retireWorktree, () => {
             await expect(readFile(path.join(here.worktree, "new.txt"), "utf8")).resolves.toBe("new\n");
             expect(here.registry).toHaveLength(2);
             await expectKeptUntouched(here);
+        });
+
+        it("never commits what is hidden from git, however often it is asked", async () => {
+            const here = await world();
+
+            git(here.worktree, "update-index", "--skip-worktree", ".gitignore");
+            await writeFile(path.join(here.worktree, ".gitignore"), "a password of this computer\n");
+
+            const hook = path.join(here.folder, ".git", "hooks", "pre-commit");
+
+            await writeFile(hook, "#!/bin/sh\nexit 1\n", { mode: 0o755 });
+            await expect(here.retire()).resolves.toMatchObject({ reason: "commit_refused" });
+            await rm(hook);
+            await expect(here.retire()).resolves.toMatchObject({ reason: "hidden_files" });
+            await expect(here.retire()).resolves.toMatchObject({ reason: "hidden_files" });
+            expect(git(here.folder, "show", `${BRANCH}:.gitignore`)).toBe(".env\nnode_modules\n");
+            await expect(readFile(path.join(here.worktree, ".gitignore"), "utf8")).resolves.toBe("a password of this computer\n");
+        });
+
+        it("when it was moved away: it is not called removed, and git still knows of it", async () => {
+            const here = await world();
+            const elsewhere = path.join(path.dirname(here.folder), "moved");
+
+            await rename(here.worktree, elsewhere);
+
+            await expect(here.retire()).resolves.toStrictEqual({ phrase: "stayed", reason: "not_there" });
+            expect(here.registry.map(({ id }) => id)).toContain(ID);
+            expect(here.reported).toStrictEqual([]);
+            await rename(elsewhere, here.worktree);
+            expect(git(here.worktree, "status", "--porcelain").trim().split("\n")).toHaveLength(2);
+            // Back where it was, it goes like any other.
+            await expect(here.retire()).resolves.toMatchObject({ phrase: "removed" });
         });
 
         it("commits what it can before a .env keeps the folder, and says where", async () => {
@@ -360,6 +447,31 @@ describe(retireWorktree, () => {
             here.state.pairingOver = true;
 
             await expect(here.retire()).resolves.toStrictEqual({ phrase: "stayed", reason: "pairing_changed" });
+            expect(here.steps).toStrictEqual([]);
+            await expectUntouched(here);
+        });
+
+        it("when its time is over by the time it has the worktree's lock: the person may be at work there again", async () => {
+            const here = await world();
+            let opened = (): void => {};
+            const start = here.locks.run(
+                worktreeKey("f1", ID),
+                async () =>
+                    // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- this package's `lib` has no `Promise.withResolvers`
+                    await new Promise<void>((resolve) => {
+                        opened = resolve;
+                    }),
+            );
+            const expiresAt = Date.now() + 60_000;
+            const answer = here.retire({}, REQUEST, expiresAt);
+
+            await vi.waitFor(() => expect(opened).toHaveLength(1));
+            vi.useFakeTimers({ now: expiresAt, toFake: ["Date"] });
+            opened();
+            await start;
+
+            await expect(answer).resolves.toStrictEqual({ phrase: "stayed", reason: "too_late" });
+            vi.useRealTimers();
             expect(here.steps).toStrictEqual([]);
             await expectUntouched(here);
         });
@@ -461,15 +573,19 @@ describe(retireWorktree, () => {
             await expect(here.retire()).resolves.toStrictEqual({ branch: BRANCH, commit: tip, phrase: "removed" });
         });
 
-        it("goes on once the folder is gone and only the registry still names it", async () => {
+        it.each([
+            ["where the work is, as it was written down before git began", { branch: "feature/mine", commit: "0123456789abcdef0123456789abcdef01234567" }],
+            ["no branch when nobody wrote it down", undefined],
+        ])("goes on once the folder is gone and only the registry still names it, and says %s", async (_case, work) => {
             const here = await world();
 
             git(here.worktree, "add", "-A");
             git(here.worktree, "commit", "-q", "-m", "all of it");
-            (here.registry.find(({ id }) => id === ID) as AcpWorktree).removing = true;
+            Object.assign(here.registry.find(({ id }) => id === ID) as AcpWorktree, { removing: true, work });
             git(here.folder, "worktree", "remove", here.worktree);
 
-            await expect(here.retire()).resolves.toStrictEqual({ branch: BRANCH, phrase: "removed" });
+            await expect(here.retire()).resolves.toStrictEqual({ ...work, phrase: "removed" });
+            expect(here.reported).toStrictEqual([{ id: ID, state: "removed", ...work }]);
             expect(here.registry.map(({ id }) => id)).toStrictEqual([KEPT_ID]);
         });
 

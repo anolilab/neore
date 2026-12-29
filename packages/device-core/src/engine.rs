@@ -2269,7 +2269,8 @@ fn worktree_ids_ok(value: &Value) -> bool {
         })
 }
 
-/// One to fifty `{ id, state }` entries, the id as above and the state `kept` or `removed`, nothing else in an entry.
+/// One to fifty `{ id, state }` entries, the id as above and the state `kept` or `removed`; a removed one may say the `branch` and the `commit` its work is on, both or
+/// neither. Nothing else in an entry.
 fn worktree_outcomes_ok(value: &Value) -> bool {
     let Some(entries) = value.as_array() else {
         return false;
@@ -2280,11 +2281,20 @@ fn worktree_outcomes_ok(value: &Value) -> bool {
         && entries.len() <= WORKTREE_STATE_MAX_IDS
         && entries.iter().all(|entry| {
             entry.as_object().is_some_and(|fields| {
-                fields.len() == 2
-                    && matches!(
-                        fields.get("state").and_then(Value::as_str),
-                        Some("kept" | "removed")
-                    )
+                let state = fields.get("state").and_then(Value::as_str);
+                let place_ok = match (fields.get("branch"), fields.get("commit")) {
+                    (None, None) => fields.len() == 2,
+                    (Some(Value::String(branch)), Some(Value::String(commit))) => {
+                        fields.len() == 4
+                            && state == Some("removed")
+                            && acp_worktree::valid_branch(branch)
+                            && acp_worktree::valid_commit(commit)
+                    }
+                    _ => false,
+                };
+
+                place_ok
+                    && matches!(state, Some("kept" | "removed"))
                     && fields
                         .get("id")
                         .and_then(Value::as_str)
@@ -2935,7 +2945,7 @@ mod tests {
     fn only_a_worktree_request_for_this_computer_is_signed_as_one() {
         let (state, _dir, _events) = paired_state("sign-worktree-state");
         let ask = r#"{"v":1,"kind":"worktree_state","deviceId":"dev1","issuedAt":1,"ids":["0a1b2c3d","ffffffff"]}"#;
-        let report = r#"{"v":1,"kind":"worktree_state","deviceId":"dev1","issuedAt":1,"outcomes":[{"id":"0a1b2c3d","state":"kept"},{"id":"ffffffff","state":"removed"}]}"#;
+        let report = r#"{"v":1,"kind":"worktree_state","deviceId":"dev1","issuedAt":1,"outcomes":[{"id":"0a1b2c3d","state":"kept"},{"id":"ffffffff","state":"removed","branch":"neore/x","commit":"0123456789abcdef0123456789abcdef01234567"}]}"#;
 
         assert_eq!(
             state.sign_worktree_state(ask).unwrap(),
@@ -2968,6 +2978,9 @@ mod tests {
             r#"{"v":1,"kind":"worktree_state","deviceId":"dev1","issuedAt":1,"ids":["0a1b2c3d"],"outcomes":[{"id":"0a1b2c3d","state":"kept"}]}"#.to_string(),
             r#"{"v":1,"kind":"worktree_state","deviceId":"dev1","issuedAt":1,"ids":["0a1b2c3d"],"path":"/home"}"#.to_string(),
             r#"{"v":1,"kind":"worktree_state","deviceId":"dev1","issuedAt":1,"outcomes":[{"id":"0a1b2c3d","state":"active"}]}"#.to_string(),
+            r#"{"v":1,"kind":"worktree_state","deviceId":"dev1","issuedAt":1,"outcomes":[{"id":"0a1b2c3d","state":"removed","branch":"neore/x"}]}"#.to_string(),
+            r#"{"v":1,"kind":"worktree_state","deviceId":"dev1","issuedAt":1,"outcomes":[{"id":"0a1b2c3d","state":"removed","branch":"/Users/me","commit":"0123456789abcdef0123456789abcdef01234567"}]}"#.to_string(),
+            r#"{"v":1,"kind":"worktree_state","deviceId":"dev1","issuedAt":1,"outcomes":[{"id":"0a1b2c3d","state":"kept","branch":"neore/x","commit":"0123456789abcdef0123456789abcdef01234567"}]}"#.to_string(),
             r#"{"v":1,"kind":"worktree_state","deviceId":"dev1","issuedAt":1,"outcomes":[{"id":"0a1b2c3d","state":"kept","path":"/home"}]}"#.to_string(),
             "not json".to_string(),
         ];

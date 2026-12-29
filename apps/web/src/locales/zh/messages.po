@@ -16737,6 +16737,7 @@ msgid "End-frame and reference-image conditioning support"
 msgstr "支持尾帧和参考图条件控制"
 
 #: src/features/chat/fan-out/run-group.tsx
+#: src/features/chat/fan-out/use-retire-words.ts
 msgid "Ended"
 msgstr "已结束"
 
@@ -23681,6 +23682,18 @@ msgid "It holds {carried}, saved when the chat went to another computer. Everyon
 msgstr "其中包含聊天转到另一台电脑时保存的{carried}。所有能读取该仓库的人都能读取它。它会一直保留，直到你将其删除。"
 
 #: src/features/chat/fan-out/use-retire-words.ts
+msgid "It holds a file that is hidden from git (skip-worktree or assume-unchanged), so it was not committed."
+msgstr "其中有对 git 隐藏的文件（skip-worktree 或 assume-unchanged），因此未提交。"
+
+#: src/features/chat/fan-out/use-retire-words.ts
+msgid "It holds a git repository of its own."
+msgstr "其中有它自己的 git 仓库。"
+
+#: src/features/chat/fan-out/use-retire-words.ts
+msgid "It holds commits that are on no branch."
+msgstr "其中有不在任何分支上的提交。"
+
+#: src/features/chat/fan-out/use-retire-words.ts
 msgid "It holds files that git ignores, such as a .env. They are never committed."
 msgstr "其中有 git 忽略的文件，例如 .env。这些文件绝不会被提交。"
 
@@ -23901,6 +23914,10 @@ msgstr "其电脑正忙于处理此聊天。请稍后重试。"
 msgid "Its fields cannot be used: {problem}"
 msgstr "无法使用其字段：{problem}"
 
+#: src/features/chat/fan-out/use-retire-words.ts
+msgid "Its folder was not removed."
+msgstr "其文件夹未被删除。"
+
 #: src/features/settings/components/personalization/learned-procedures-settings.tsx
 msgid "Its owner edited this procedure, so it can't be edited or deleted while you act as them."
 msgstr "此流程已由其所有者编辑，因此在你以其身份操作时无法编辑或删除。"
@@ -23932,10 +23949,6 @@ msgstr "无法提交其工作。"
 #: src/features/chat/fan-out/use-retire-words.ts
 msgid "Its work is committed on the branch {branch} ({id})."
 msgstr "其工作已提交到分支 {branch} ({id})。"
-
-#: src/features/chat/fan-out/use-retire-words.ts
-msgid "Its work is on the branch {branch}."
-msgstr "其工作在分支 {branch} 上。"
 
 #: src/features/chat/core/utils/language-utilities.ts
 msgid "Japan"
@@ -41485,6 +41498,10 @@ msgstr "有人想向您的回复中添加内容"
 msgid "Someone who can edit this skill decides whether your change is applied."
 msgstr "由可以编辑此技能的人决定是否应用你的修改。"
 
+#: src/features/chat/fan-out/use-retire-words.ts
+msgid "Something changed after you were asked, so it was left."
+msgstr "提问之后情况发生了变化，因此保留了它。"
+
 #: src/components/error-boundaries/global-error-boundary-provider.tsx
 #: src/components/error-boundary.tsx
 #: src/components/settings/settings-tab-error.tsx
@@ -45559,6 +45576,10 @@ msgstr "该文件夹不是带有提交的 git 仓库，因此其文件无法一�
 #: src/features/chat/move/move-copy.ts
 msgid "The folder is not a git repository with a commit."
 msgstr "该文件夹不是带有提交的 git 仓库。"
+
+#: src/features/chat/fan-out/use-retire-words.ts
+msgid "The folder is not where it was made. It may have been moved."
+msgstr "文件夹不在创建时的位置。它可能已被移动。"
 
 #: src/features/chat/host/worktree-reasons.ts
 msgid "The folder next to the repository is not writable."
@@ -53971,8 +53992,8 @@ msgid "You have used today's translations. Try again later."
 msgstr "今天的翻译次数已用完。请稍后再试。"
 
 #: src/features/chat/fan-out/use-retire-words.ts
-msgid "You kept another chat of this message, so this one was stopped. Its folder is still on the computer."
-msgstr "你保留了此消息的另一个聊天，因此此聊天已停止。其文件夹仍在电脑上。"
+msgid "You kept another chat of this message, so this one was stopped."
+msgstr "你保留了此消息的另一个聊天，因此此聊天已停止。"
 
 #: src/features/chat/fan-out/use-retire-words.ts
 msgid "You kept another chat of this message, so this one's folder was removed."

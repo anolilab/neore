@@ -226,13 +226,18 @@ export const vStartModel = v.object({ ...startModelIds, name: v.string().max(STA
  * update), or the agent did not answer a Stop within its grace period. A closed list the computer's close names; any other word is read as no reason.
  * A person's close, a removed computer, a deleted chat and a revoked approval carry none and stay ended.
  */
-export const vStoppedBy = v.union(v.literal("app_stopped"), v.literal("stop_unanswered"));
+export const vCloseReason = v.union(v.literal("app_stopped"), v.literal("stop_unanswered"));
+
+export type CloseReason = Infer<typeof vCloseReason>;
+
+/** The same, and `given_up`: the person kept another chat of the same message (`keep-one.ts`), which ended this one's session. Only the backend writes it. */
+export const vStoppedBy = v.union(v.literal("app_stopped"), v.literal("given_up"), v.literal("stop_unanswered"));
 
 export type StoppedBy = Infer<typeof vStoppedBy>;
 
 /** The reason a close post names, or `undefined` for a word that is not on the list or is not a string: a newer desktop's close is taken as a plain close, never refused. */
-export const readStoppedBy = (value: unknown): StoppedBy | undefined => {
-    const known = vStoppedBy.safeParse(value);
+export const readStoppedBy = (value: unknown): CloseReason | undefined => {
+    const known = vCloseReason.safeParse(value);
 
     return known.ok ? known.value : undefined;
 };
@@ -375,15 +380,21 @@ export const RETIRE_REASONS = [
     "failed",
     "git_refused",
     "half_removed",
+    "hidden_files",
     "ignored_files",
     "in_progress",
     "in_use",
+    "loose_commits",
+    "not_there",
     "other_kept",
+    "own_repository",
     "pairing_changed",
     "still_removing",
+    "too_late",
     "unreadable",
     "unsaved",
     "busy",
+    "changed",
     "interrupted",
     "locked",
     "offline",
@@ -410,15 +421,21 @@ export const vRetireReason = v.union(
     v.literal("failed"),
     v.literal("git_refused"),
     v.literal("half_removed"),
+    v.literal("hidden_files"),
     v.literal("ignored_files"),
     v.literal("in_progress"),
     v.literal("in_use"),
+    v.literal("loose_commits"),
+    v.literal("not_there"),
     v.literal("other_kept"),
+    v.literal("own_repository"),
     v.literal("pairing_changed"),
     v.literal("still_removing"),
+    v.literal("too_late"),
     v.literal("unreadable"),
     v.literal("unsaved"),
     v.literal("busy"),
+    v.literal("changed"),
     v.literal("interrupted"),
     v.literal("locked"),
     v.literal("offline"),
@@ -428,18 +445,18 @@ export const vRetireReason = v.union(
     v.literal("unpaired"),
 );
 
-const vRetireState = v.union(v.literal("left"), v.literal("removed"), v.literal("running"), v.literal("stayed"));
+const vRetireState = v.union(v.literal("archived"), v.literal("left"), v.literal("removed"), v.literal("running"), v.literal("stayed"));
 
 /** What became of a chat when the person kept another one of its run: written with the call to its computer, and settled by its answer. */
 export const vRetireMarker = v.object({
     at: v.number(),
-    // Where its work is.
+    // Where its work is, with `commit`: only what its computer said, both or neither.
     branch: v.optional(v.string().max(100)),
     callId: v.optional(v.string().max(128)),
     commit: v.optional(v.string().max(64)),
     keptThreadId: v.string().max(128),
     reason: v.optional(vRetireReason),
-    // `left`: the person finishes in the computer's own window. `stayed`: it can be asked for again.
+    // `archived`: it had no worktree. `left`: the person finishes in the computer's own window. `stayed`: it can be asked for again.
     state: vRetireState,
 });
 

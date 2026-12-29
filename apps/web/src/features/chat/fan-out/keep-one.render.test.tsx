@@ -123,7 +123,7 @@ describe(KeepOne, () => {
         await user.click(confirm());
         await waitFor(() => expect(state.showSuccess).toHaveBeenCalledOnce());
 
-        expect(state.keep.mock.calls.map(([args]) => args as unknown)).toStrictEqual([{ threadId: "claude" }]);
+        expect(state.keep.mock.calls.map(([args]) => args as unknown)).toStrictEqual([{ shown: [{ threadId: "codex", will: "remove" }], threadId: "claude" }]);
         expect(usePromptQueueStore.getState().queues.codex).toMatchObject({ items: [{ text: "and then" }], paused: true });
         expect(screen.queryByRole("alertdialog")).toBeNull();
     });

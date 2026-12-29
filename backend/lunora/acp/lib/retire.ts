@@ -2,52 +2,24 @@
  * Keeping one chat of a run (`acp/keep-one.ts`): what becomes of each of the others, decided once for the question the person is asked and for what is then
  * done, and what a computer's answer to `acp_retire` means for its chat.
  *
- * The chat's session row ends in the same transaction that queues the call, so nothing is sent to, switched, forked or committed from a chat that is on its way
- * out: every one of those already refuses an ended session. When the call has ended, the row takes the mark that lets the chat go on (`stoppedBy`), whether its
- * folder went or stayed: a later message opens a new session, in the worktree or in one made again from its branch.
+ * The chat's session row ends in the same transaction that queues the call, so nothing is committed or restored in a chat that is on its way out, and its
+ * marker holds off every way of starting its agent again (`retire-marker.ts`). Once the call has ended, a later message opens a new session, in the worktree or
+ * in one made again from its branch.
  */
-import type { Infer } from "lunorash/server";
-
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { markThreadArchived } from "../../agent/threads";
 import { hasOpenCallRoom } from "../../devices/lib/acp-call";
-import { DEVICE_CALL_DEADLINE_MS } from "../../devices/lib/constants";
 import { isDeviceInScope } from "../../devices/lib/scope";
 import { folderFactsOf, isDeviceOnline, isRetireCapable } from "../../devices/lib/state";
 import { patchRow } from "../../lib/patch";
 import { isThreadLocked } from "../../lib/thread-lock";
-import type { vRetireMarker, vRetireReason } from "../validators";
-import { hasOpenThreadCall } from "./open-calls";
+import { hasOpenFileWork } from "./open-calls";
+import { type RetireMarker, retireOf, type RetireReason } from "./retire-marker";
 import { parseRetireOutput, retireReasonOf } from "./retire-result";
 import { sessionOfThread } from "./sessions";
 
 type Session = Doc<"acpSessions">;
-type RetireMarker = Infer<typeof vRetireMarker>;
-export type RetireReason = Infer<typeof vRetireReason>;
-
-/** The call's own deadline and a minute for the answer to land: past it a chat is no longer on its way out. */
-const RETIRE_BOUND_MS = DEVICE_CALL_DEADLINE_MS + 60_000;
-
-/** The marker as it reads now: one whose call can no longer answer did not get through. Live queries do not run again as time passes, so readers ask this. */
-export const retireOf = (session: Pick<Session, "retire">, now: number): RetireMarker | undefined => {
-    const marker = session.retire;
-
-    return marker?.state === "running" && now >= marker.at + RETIRE_BOUND_MS ? { ...marker, reason: "timed_out", state: "stayed" } : marker;
-};
-
-/** The part of the marker the owner's clients are shown. */
-export const retireViewOf = (session: Pick<Session, "retire">, now: number) => {
-    const marker = retireOf(session, now);
-
-    if (marker === undefined) {
-        return {};
-    }
-
-    const { branch, commit, reason, state } = marker;
-
-    return { retire: { state, ...(branch !== undefined && { branch }), ...(commit !== undefined && { commit }), ...(reason !== undefined && { reason }) } };
-};
 
 /**
  * What becomes of one of the others:
@@ -62,16 +34,29 @@ export interface Fate {
     will: "archive" | "leave" | "nothing" | "remove" | "running";
 }
 
-/** Reasons no later try from another device changes: the person finishes in the computer's own window. */
-const FINISH_THERE: ReadonlySet<RetireReason> = new Set<RetireReason>([
-    "kept_gone",
-    "not_approved",
-    "not_enabled",
-    "not_of_run",
-    "out_of_scope",
-    "outdated",
-    "unpaired",
-]);
+/** How much of a chat each of them takes away. */
+const WEIGHT: Readonly<Record<Fate["will"], number>> = { archive: 1, leave: 1, nothing: 0, remove: 2, running: 0 };
+
+/** The sessions of one chat read for its worktree: it has one for each agent switch, `/clear` and failed start. */
+const SESSIONS_READ = 50;
+
+/**
+ * Whether the chat has a worktree on its computer, or may have. The newest session alone does not say it: one whose start failed says that this start failed
+ * (`failed`), while an earlier one worked in the folder. A removal is written on all of them (`worktree-state.ts`).
+ */
+const mayHaveWorktree = async (ctx: Pick<QueryCtx, "db">, { deviceId, threadId, worktreeId, worktreeState }: Session): Promise<boolean> => {
+    if (worktreeId === undefined || worktreeState === "removed") {
+        return false;
+    }
+
+    if (worktreeState !== "failed") {
+        return true;
+    }
+
+    const { page } = await ctx.db.acpSessions.findMany({ limit: SESSIONS_READ, orderBy: [{ _creationTime: "desc" }], where: { deviceId, worktreeId } });
+
+    return page.some((session) => session.threadId === threadId && (session.worktreeState === "active" || session.worktreeState === "kept"));
+};
 
 export const fateOf = async (ctx: Pick<QueryCtx, "db">, { session, thread }: { session: Session; thread: Doc<"threads"> }, now: number): Promise<Fate> => {
     if (retireOf(session, now)?.state === "running") {
@@ -83,14 +68,20 @@ export const fateOf = async (ctx: Pick<QueryCtx, "db">, { session, thread }: { s
         return { reason: "locked", will: "nothing" };
     }
 
-    if (session.worktreeId === undefined || session.worktreeState === "failed" || session.worktreeState === "removed") {
+    // From the primary: the pairing decides whether the computer is still the caller's.
+    const device = await ctx.db.devices.findFirst({ consistency: "primary", where: { _id: session.deviceId, userId: session.userId } });
+    const isPaired = Boolean(device?.encryptedSecret) && device?.revokedAt === undefined;
+
+    // Before anything else is said of it: a stop would not reach the computer either, and its agent would go on in a chat that reads as ended.
+    if (device && isPaired && !isDeviceOnline(device, now)) {
+        return { reason: "offline", will: "nothing" };
+    }
+
+    if (!(await mayHaveWorktree(ctx, session))) {
         return { will: "archive" };
     }
 
-    // From the primary: the pairing decides whether the computer is still the caller's.
-    const device = await ctx.db.devices.findFirst({ consistency: "primary", where: { _id: session.deviceId, userId: session.userId } });
-
-    if (!device?.encryptedSecret || device.revokedAt !== undefined) {
+    if (!device || !isPaired) {
         return { reason: "unpaired", will: "leave" };
     }
 
@@ -102,11 +93,19 @@ export const fateOf = async (ctx: Pick<QueryCtx, "db">, { session, thread }: { s
         return { reason: "not_enabled", will: "leave" };
     }
 
-    if (!isDeviceInScope(device, thread.projectId)) {
-        return { reason: "out_of_scope", will: "leave" };
+    return isDeviceInScope(device, thread.projectId) ? { will: "remove" } : { reason: "out_of_scope", will: "leave" };
+};
+
+/**
+ * What is done of `fate` when the person was shown `shown`: never more than that. The question can be old by the time they agree: a computer that was away is back,
+ * or its Worktrees switch on. One they were not shown at all counts as `nothing`, and one shown as being ended already is not asked for again.
+ */
+export const agreedFate = (fate: Fate, shown: Fate["will"] | undefined): Fate => {
+    if (WEIGHT[fate.will] <= WEIGHT[shown ?? "nothing"]) {
+        return fate;
     }
 
-    return isDeviceOnline(device, now) ? { will: "remove" } : { reason: "offline", will: "nothing" };
+    return { reason: "changed", will: WEIGHT[shown ?? "nothing"] === 0 ? "nothing" : "leave" };
 };
 
 /** Whether the computer has room for the call and does nothing else with the chat's files: a commit or a restore under way is waited for. */
@@ -114,41 +113,38 @@ export const canQueueRetire = async (
     ctx: Pick<MutationCtx, "db">,
     { deviceId, threadId }: Pick<Session, "deviceId" | "threadId">,
     now: number,
-): Promise<boolean> =>
-    (await hasOpenCallRoom(ctx, deviceId, "acp_retire", now)) &&
-    !(await hasOpenThreadCall(ctx, deviceId, threadId, ["acp_commit", "acp_handoff", "acp_move", "acp_restore"], now));
+): Promise<boolean> => (await hasOpenCallRoom(ctx, deviceId, "acp_retire", now)) && !(await hasOpenFileWork(ctx, deviceId, threadId, now));
 
-/**
- * Writes how it ended on the chat's session, lets the chat go on with a later message, and archives it unless its folder can be asked for again. No marker: there
- * was no worktree to say anything of.
- */
-export const settleRetire = async (ctx: MutationCtx, session: Session, marker: RetireMarker | undefined): Promise<void> => {
-    await patchRow(ctx.db, "acpSessions", session, {
-        retire: marker,
-        ...(session.stoppedBy === undefined && session.openFailed !== true && { stoppedBy: "app_stopped" as const }),
-        ...(marker?.state === "removed" && { worktreeState: "removed" as const }),
-    });
+/** Writes how it ended on the chat's session, and archives the chat unless its folder can be asked for again. */
+export const settleRetire = async (ctx: MutationCtx, session: Session, marker: RetireMarker): Promise<void> => {
+    await patchRow(ctx.db, "acpSessions", session, { retire: marker, ...(marker.state === "removed" && { worktreeState: "removed" as const }) });
 
     const thread = await ctx.db.threads.findFirst({ where: { _id: session.threadId, userId: session.userId } });
 
-    if (marker?.state !== "stayed" && thread !== null && thread.deleted !== true && thread.deletingAt === undefined && thread.status !== "archived") {
+    if (marker.state !== "stayed" && thread !== null && thread.deleted !== true && thread.deletingAt === undefined && thread.status !== "archived") {
         await markThreadArchived(ctx, session.threadId);
     }
 };
 
-const removedMarker = (session: Session, marker: RetireMarker, found: { branch?: string; commit?: string } = {}): RetireMarker => {
-    const branch = found.branch ?? marker.branch ?? session.worktreeBranch;
-    const commit = found.commit ?? marker.commit;
+/** Where the work of a chat is, as its computer said it: both or neither. */
+interface Place {
+    branch?: string;
+    commit?: string;
+}
 
+/** The marker of a chat whose folder is gone. Only what was said of this removal: a branch from before it may not be the one the work is on. */
+const removedMarker = ({ at, callId, keptThreadId }: RetireMarker, { branch, commit }: Place): RetireMarker => {
     return {
-        at: marker.at,
-        ...(branch !== undefined && { branch }),
-        ...(marker.callId !== undefined && { callId: marker.callId }),
-        ...(commit !== undefined && { commit }),
-        keptThreadId: marker.keptThreadId,
+        at,
+        ...(callId !== undefined && { callId }),
+        keptThreadId,
         state: "removed",
+        ...(branch !== undefined && commit !== undefined && { branch, commit }),
     };
 };
+
+/** Reasons no later try from another device changes: the person finishes in the computer's own window. */
+const FINISH_THERE: ReadonlySet<RetireReason> = new Set<RetireReason>(["kept_gone", "not_approved", "not_enabled", "not_of_run", "outdated"]);
 
 /**
  * Run by `onAcpCallEnded` with the call as it was before its terminal write. `end.output` is the computer's signed answer, judged here and nowhere trusted.
@@ -170,7 +166,8 @@ export const onRetireEnded = async (
     const answer = end.status === "completed" ? parseRetireOutput(end.output) : undefined;
 
     if (answer?.phrase === "removed" || session.worktreeState === "removed") {
-        await settleRetire(ctx, session, removedMarker(session, marker, answer));
+        // A report that came before the answer wrote on the marker what it said.
+        await settleRetire(ctx, session, removedMarker(marker, answer?.branch === undefined ? marker : answer));
 
         return;
     }
@@ -188,27 +185,29 @@ export const onRetireEnded = async (
 
     // Given up in its first seconds, before the computer had made a worktree: there is nothing to remove. One it makes after all goes with the archived chat.
     if (reason === "not_registered" && session.worktreeState === undefined) {
-        await settleRetire(ctx, session, undefined);
+        await settleRetire(ctx, session, { ...marker, state: "archived" });
 
         return;
     }
 
-    const { branch = marker.branch, commit = marker.commit } = answer ?? {};
-
     await settleRetire(ctx, session, {
         ...marker,
-        ...(branch !== undefined && { branch }),
-        ...(commit !== undefined && { commit }),
+        ...(answer?.branch !== undefined && { branch: answer.branch, commit: answer.commit }),
         reason,
         state: FINISH_THERE.has(reason) ? "left" : "stayed",
     });
 };
 
-/** The computer reports a worktree removed whose answer was lost or came too late: the chat is told, and archived. One whose answer is still awaited waits for it. */
-export const onRetiredWorktreeRemoved = async (ctx: MutationCtx, session: Session, now: number): Promise<void> => {
+/**
+ * The computer reports a worktree removed: by a call whose answer was lost or came too late, by the person in its window, or by its own cleanup later. The chat
+ * says so and is archived. One whose answer is still awaited keeps what the report says until then.
+ */
+export const onRetiredWorktreeRemoved = async (ctx: MutationCtx, session: Session, place: Place, now: number): Promise<void> => {
     const marker = retireOf(session, now);
 
-    if (marker?.state === "stayed") {
-        await settleRetire(ctx, session, removedMarker(session, marker));
+    if (marker?.state === "running") {
+        await patchRow(ctx.db, "acpSessions", session, { retire: { ...marker, ...place }, worktreeState: "removed" });
+    } else if (marker?.state === "stayed" || marker?.state === "left") {
+        await settleRetire(ctx, session, removedMarker(marker, place));
     }
 };

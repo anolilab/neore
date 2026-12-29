@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
-import { chmod, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readFile, realpath, rename, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -159,6 +159,124 @@ describe("committing the work of a worktree to its branch", () => {
         expect(git(fixture.worktree, "diff", "--cached", "--name-only")).toContain("a.txt");
     });
 
+    it.each<[string, (worktree: string) => Promise<void>]>([
+        [
+            "a new file was staged and deleted again",
+            async (worktree) => {
+                await writeFile(path.join(worktree, "new.txt"), "new\n");
+                git(worktree, "add", "new.txt");
+                await rm(path.join(worktree, "new.txt"));
+            },
+        ],
+        [
+            "a change was staged and taken back in the file",
+            async (worktree) => {
+                await writeFile(path.join(worktree, "a.txt"), "changed\n");
+                git(worktree, "add", "a.txt");
+                await writeFile(path.join(worktree, "a.txt"), "one\n");
+            },
+        ],
+        [
+            "a file was taken out of the index and left where it is",
+            async (worktree) => {
+                git(worktree, "rm", "-q", "--cached", "a.txt");
+            },
+        ],
+        [
+            "the commit was made and the index never brought up to it",
+            async (worktree) => {
+                const index = path.join(git(worktree, "rev-parse", "--absolute-git-dir").trim(), "index");
+                const before = await readFile(index);
+
+                await writeFile(path.join(worktree, "a.txt"), "changed\n");
+                git(worktree, "commit", "-q", "-am", "made before the app went down");
+                await writeFile(index, before);
+            },
+        ],
+    ])("leaves the worktree clean, with no further commit, when staging it all leaves nothing to commit: %s", async (_case, make) => {
+        const fixture = await setup();
+
+        await make(fixture.worktree);
+
+        const before = log(fixture.folder);
+
+        expect(await inspectWorktree({ container: fixture.container, folderPath: fixture.folder, id: ID })).toMatchObject({ status: "unsaved" });
+        await saveWork(request(fixture));
+        expect(log(fixture.folder)).toEqual(before);
+        expect(await inspectWorktree({ container: fixture.container, folderPath: fixture.folder, id: ID })).toEqual({ status: "clean" });
+    });
+
+    it.each(["--skip-worktree", "--assume-unchanged"])("keeps what %s hides from git out of the commit, also after one that was refused", async (mark) => {
+        const fixture = await setup();
+        const hook = path.join(fixture.folder, ".git", "hooks", "pre-commit");
+        const index = path.join(git(fixture.worktree, "rev-parse", "--absolute-git-dir").trim(), "index");
+
+        git(fixture.worktree, "update-index", mark, "a.txt");
+        await writeFile(path.join(fixture.worktree, "a.txt"), "a password of this computer\n");
+        await writeFile(path.join(fixture.worktree, "new.txt"), "new\n");
+        await writeFile(hook, "#!/bin/sh\nexit 1\n", { mode: 0o755 });
+
+        const before = await readFile(index);
+
+        await expect(saveWork(request(fixture))).rejects.toMatchObject({ message: SAVE_PHRASES.commit_failed });
+        await expect(readFile(index)).resolves.toEqual(before);
+
+        await rm(hook);
+        await saveWork(request(fixture));
+        expect(git(fixture.worktree, "show", "HEAD:a.txt")).toBe("one\n");
+        expect(git(fixture.worktree, "show", "HEAD:new.txt")).toBe("new\n");
+        expect(await readFile(path.join(fixture.worktree, "a.txt"), "utf8")).toBe("a password of this computer\n");
+        // Still hidden, so the caller's next look finds it and keeps the folder.
+        expect(await inspectWorktree({ container: fixture.container, folderPath: fixture.folder, id: ID })).toMatchObject({ hidden: 1, status: "unsaved" });
+    });
+
+    it("sees an edit made right after the index was put back", async () => {
+        const fixture = await setup();
+
+        await writeFile(path.join(fixture.folder, ".git", "hooks", "pre-commit"), "#!/bin/sh\nexit 1\n", { mode: 0o755 });
+        await writeFile(path.join(fixture.worktree, "new.txt"), "new\n");
+        await expect(saveWork(request(fixture))).rejects.toMatchObject({ message: SAVE_PHRASES.commit_failed });
+        // The same size, in the same moment.
+        await writeFile(path.join(fixture.worktree, "a.txt"), "two\n");
+
+        expect(git(fixture.worktree, "status", "--porcelain", "a.txt")).toBe(" M a.txt\n");
+    });
+
+    it.skipIf(process.platform === "win32")("leaves the index of a commit that was made when it is stopped while a hook of its end runs", async () => {
+        const fixture = await setup();
+        const controller = new AbortController();
+        const marker = path.join(path.dirname(fixture.folder), "hook-runs");
+
+        await writeFile(path.join(fixture.folder, ".git", "hooks", "post-commit"), `#!/bin/sh\ntouch '${marker}'\nsleep 30\n`, { mode: 0o755 });
+        await writeFile(path.join(fixture.worktree, "a.txt"), "changed\n");
+
+        const saving = saveWork({ ...request(fixture), signal: controller.signal });
+        const settled = expect(saving).rejects.toBeInstanceOf(WorktreeSaveRefused);
+
+        await vi.waitFor(() => expect(existsSync(marker)).toBe(true), { timeout: 10_000 });
+        controller.abort();
+        await settled;
+
+        expect(log(fixture.folder)).toEqual([SAVE_MESSAGE, "first"]);
+        expect(await inspectWorktree({ container: fixture.container, folderPath: fixture.folder, id: ID })).toEqual({ status: "clean" });
+    });
+
+    it.skipIf(process.platform === "win32")("writes nothing through a link in the place of the index", async () => {
+        const fixture = await setup();
+        const index = path.join(git(fixture.worktree, "rev-parse", "--absolute-git-dir").trim(), "index");
+        const elsewhere = path.join(path.dirname(fixture.folder), "elsewhere");
+
+        await rename(index, elsewhere);
+        await symlink(elsewhere, index);
+        await writeFile(path.join(fixture.worktree, "a.txt"), "changed\n");
+
+        const before = await readFile(elsewhere);
+
+        await expect(saveWork(request(fixture))).rejects.toMatchObject({ message: SAVE_PHRASES.other });
+        await expect(readFile(elsewhere)).resolves.toEqual(before);
+        expect(log(fixture.folder)).toEqual(["first"]);
+    });
+
     it("puts the person's own index back exactly when the commit is refused: a file staged in one version and edited again keeps the staged one", async () => {
         const fixture = await setup();
         const hooks = path.join(fixture.folder, ".git", "hooks");
@@ -179,11 +297,12 @@ describe("committing the work of a worktree to its branch", () => {
         expect(await readFile(path.join(fixture.worktree, "new.txt"), "utf8")).toBe("new\n");
     });
 
-    it("refuses when only ignored files are left, and on a detached HEAD", async () => {
+    it("makes no commit when only ignored files are left, and refuses on a detached HEAD", async () => {
         const fixture = await setup();
 
         await writeFile(path.join(fixture.worktree, "ignored.log"), "local\n");
-        await expect(saveWork(request(fixture))).rejects.toMatchObject({ message: SAVE_PHRASES.nothing });
+        await saveWork(request(fixture));
+        expect(log(fixture.folder)).toEqual(["first"]);
 
         git(fixture.worktree, "checkout", "-q", "--detach");
         await writeFile(path.join(fixture.worktree, "a.txt"), "changed\n");
@@ -240,6 +359,8 @@ describe("committing the work of a worktree to its branch", () => {
         const verbs = seen.map((args) => args.find((argument) => ["add", "commit", "diff", "push", "symbolic-ref"].includes(argument)) ?? "").filter(Boolean);
 
         expect(verbs).toContain("commit");
+        // The folder may be deleted next: what the commit is made of is on the disk by then.
+        expect(seen.filter((args) => args.includes("add") || args.includes("commit")).every((args) => args.includes("core.fsync=all"))).toBe(true);
         expect(verbs).not.toContain("push");
         expect(seen.flat()).not.toContain("--no-verify");
         expect(seen.flat()).not.toContain("--force");

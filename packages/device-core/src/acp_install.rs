@@ -1467,6 +1467,7 @@ mod tests {
             removing: false,
             run_id: None,
             thread_id: "t1".into(),
+            work: None,
         };
 
         state

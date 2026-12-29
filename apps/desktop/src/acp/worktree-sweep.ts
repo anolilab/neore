@@ -1,8 +1,8 @@
-import { existsSync } from "node:fs";
+import { lstat } from "node:fs/promises";
 
 import type { RetireReason } from "./retire-reasons";
 import type { AcpView, AcpWorktree } from "./types";
-import type { RemoveResult } from "./worktree";
+import type { Inspection, RemoveResult } from "./worktree";
 import { bringBack, inspectWorktree, removeWorktree, WORKTREE_PHRASES, WorktreeRefused } from "./worktree";
 import type { WorktreeKeeps } from "./worktree-keeps";
 import type { WorktreeLocks } from "./worktree-locks";
@@ -10,7 +10,7 @@ import { worktreeKey } from "./worktree-locks";
 import type { RegistryCore, Removal, RemovalOutcome, RemoveRegisteredOptions } from "./worktree-registry";
 import { approvalOf, keptMessage, registeredWorktree, removeRegistered } from "./worktree-registry";
 import type { SaveRequest, WorktreeHead } from "./worktree-save";
-import { headOf, saveWork, WorktreeSaveRefused } from "./worktree-save";
+import { hasLooseCommits, headOf, SAVE_PHRASES, saveWork, WorktreeSaveRefused } from "./worktree-save";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -112,14 +112,33 @@ const SAVE_REASONS = {
     commit_failed: "commit_refused",
     detached: "detached",
     elsewhere: "elsewhere",
-    nothing: "ignored_files",
     other: "commit_failed",
 } as const satisfies Record<WorktreeSaveRefused["reason"], RetireReason>;
 
-const notSaved = (error: unknown): NotSaved =>
-    error instanceof WorktreeSaveRefused
-        ? { message: error.message, reason: SAVE_REASONS[error.reason] }
-        : { message: "The commit could not be made, so nothing was removed.", reason: "commit_failed" };
+const notSaved = (error: unknown, inspection: Extract<Inspection, { status: "unsaved" }>): NotSaved => {
+    if (!(error instanceof WorktreeSaveRefused)) {
+        return { message: SAVE_PHRASES.other, reason: "commit_failed" };
+    }
+
+    // Git stages nothing at all where a repository of its own has no commit yet.
+    return error.message === SAVE_PHRASES.other && inspection.repositories > 0
+        ? { message: keptMessage(inspection), reason: "own_repository" }
+        : { message: error.message, reason: SAVE_REASONS[error.reason] };
+};
+
+/** Whether anything is at this path. What cannot be looked at is taken to be gone from there: nothing is removed for it. */
+const isThere = async (path: string): Promise<boolean> => {
+    try {
+        await lstat(path);
+
+        return true;
+    } catch {
+        return false;
+    }
+};
+
+/** What the backend is told of one worktree: kept, or removed and where its work is, when that was read. */
+type Report = Partial<WorktreeHead> & { id: string; state: "kept" | "removed" };
 
 /** What a retire found out on its way through the removal (`retire.ts`). */
 export interface RetireFinding {
@@ -313,18 +332,12 @@ export class WorktreeSweep {
         const found: Omit<RetireFinding, "outcome"> = {};
         const outcome = await this.remove(folderId, id, {
             before: async (worktree, folderPath) => {
-                const refused = steps.mayGoOn();
-                const unsaved = refused === undefined ? await this.save(worktree, folderPath, steps.signal) : { reason: refused };
+                found.reason = steps.mayGoOn();
 
-                if (unsaved === undefined) {
-                    try {
-                        found.head = await this.headIn(worktree, folderPath);
-                        found.reason = steps.mayGoOn();
-                    } catch (error) {
-                        found.reason = error instanceof WorktreeSaveRefused && error.reason !== "other" ? SAVE_REASONS[error.reason] : "unreadable";
-                    }
-                } else {
-                    found.reason = unsaved.reason;
+                if (found.reason === undefined) {
+                    Object.assign(found, await this.secure(worktree, folderPath, steps.signal));
+                    // Committing can take minutes.
+                    found.reason ??= steps.mayGoOn();
                 }
 
                 return found.reason;
@@ -351,6 +364,7 @@ export class WorktreeSweep {
 
                 return found.result;
             },
+            work: () => found.head,
         });
 
         return { ...found, outcome };
@@ -369,11 +383,12 @@ export class WorktreeSweep {
     private async remove(
         folderId: string,
         id: string,
-        { automatic = false, remove = this.options.remove, ...options }: Pick<RemoveRegisteredOptions, "before" | "onlySettle" | "prepare" | "remove"> & { automatic?: boolean } = {},
+        { automatic = false, remove = this.options.remove, ...options }: Pick<RemoveRegisteredOptions, "before" | "onlySettle" | "prepare" | "remove" | "work"> & { automatic?: boolean } = {},
     ): Promise<RemovalOutcome> {
         return await removeRegistered(this.options.core(), folderId, id, {
             after: async (outcome, worktree) => {
-                await this.settle(worktree, outcome);
+                // A folder that is gone was cleaned up by the removal that wrote this down, and nothing can have come after it.
+                await this.settle(worktree, outcome, options.work?.() ?? (outcome.status === "missing" ? worktree.work : undefined));
                 this.record(worktreeKey(folderId, id), worktree, outcome);
             },
             ...options,
@@ -394,9 +409,28 @@ export class WorktreeSweep {
         this.options.log?.(message);
     }
 
-    /** Where the work of the worktree is; `undefined` for a folder that is not there any more, whose work is on the branch it was made on. */
-    private async headIn(worktree: AcpWorktree, folderPath: string): Promise<WorktreeHead | undefined> {
-        return existsSync(worktree.path) ? await (this.options.head ?? headOf)({ folderPath, worktreePath: worktree.path }) : undefined;
+    /** Has all the work of the worktree on a branch, and finds out which. With the reason when it is not, or when the folder is not where it was made. */
+    private async secure(worktree: AcpWorktree, folderPath: string, signal: AbortSignal): Promise<Pick<RetireFinding, "head" | "reason">> {
+        if (!(await isThere(worktree.path))) {
+            // A removal that was begun had looked and deleted it. Any other folder was moved away, with whatever it holds.
+            return worktree.removing === true ? {} : { reason: "not_there" };
+        }
+
+        const unsaved = await this.save(worktree, folderPath, signal);
+
+        if (unsaved !== undefined) {
+            return { reason: unsaved.reason };
+        }
+
+        const request = { folderPath, worktreePath: worktree.path };
+
+        try {
+            const head = await (this.options.head ?? headOf)(request);
+
+            return (await hasLooseCommits(request)) ? { head, reason: "loose_commits" } : { head };
+        } catch (error) {
+            return { reason: error instanceof WorktreeSaveRefused && error.reason !== "other" ? SAVE_REASONS[error.reason] : "unreadable" };
+        }
     }
 
     /** Commits the unsaved work of one worktree, when it holds any. Why it was not, or `undefined` when the folder is ready to be removed. */
@@ -426,7 +460,7 @@ export class WorktreeSweep {
         try {
             await (this.options.save ?? saveWork)({ branch: worktree.branch, folderPath, ...(signal !== undefined && { signal }), worktreePath: worktree.path });
         } catch (error) {
-            return notSaved(error);
+            return notSaved(error, inspection);
         }
 
         return undefined;
@@ -533,7 +567,7 @@ export class WorktreeSweep {
     }
 
     /** What the window and the backend are told once a removal has an outcome. Runs inside the worktree's lock. */
-    private async settle(worktree: AcpWorktree, outcome: RemovalOutcome): Promise<void> {
+    private async settle(worktree: AcpWorktree, outcome: RemovalOutcome, work: WorktreeHead | undefined): Promise<void> {
         const key = worktreeKey(worktree.folderId, worktree.id);
 
         if (outcome.status === "removed" || outcome.status === "missing") {
@@ -546,8 +580,8 @@ export class WorktreeSweep {
                 this.log(`[neore-desktop] the checkpoints of a removed worktree could not be deleted: ${error instanceof Error ? error.message : String(error)}`);
             }
 
-            await this.report(worktree.id, "removed");
-        } else if (outcome.status === "kept" && !this.told.has(key) && (await this.report(worktree.id, "kept"))) {
+            await this.report({ id: worktree.id, state: "removed", ...work });
+        } else if (outcome.status === "kept" && !this.told.has(key) && (await this.report({ id: worktree.id, state: "kept" }))) {
             // Only once the backend has it: a report that did not get through is made again by the next pass.
             this.told.add(key);
         }
@@ -592,7 +626,7 @@ export class WorktreeSweep {
     }
 
     /** One signed request to the worktree route. `undefined` for anything but a 200 with a JSON body; nothing here throws. */
-    private async post(deviceId: string, fields: { ids: string[] } | { outcomes: { id: string; state: "kept" | "removed" }[] }): Promise<unknown> {
+    private async post(deviceId: string, fields: { ids: string[] } | { outcomes: Report[] }): Promise<unknown> {
         try {
             // The signed time is the real one, whatever the cleanup's own clock says: the backend refuses a stale or future request.
             const payload = JSON.stringify({ deviceId, issuedAt: Date.now(), kind: "worktree_state", v: 1, ...fields });
@@ -621,9 +655,9 @@ export class WorktreeSweep {
     }
 
     /** Best effort: what the person sees in the chat's header is not worth a removal that waits on the network. Whether the backend took it. */
-    private async report(id: string, state: "kept" | "removed"): Promise<boolean> {
+    private async report(outcome: Report): Promise<boolean> {
         const deviceId = this.options.deviceId();
 
-        return deviceId !== undefined && (await this.post(deviceId, { outcomes: [{ id, state }] })) !== undefined;
+        return deviceId !== undefined && (await this.post(deviceId, { outcomes: [outcome] })) !== undefined;
     }
 }

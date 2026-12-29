@@ -33,6 +33,7 @@ fn settings() -> Settings {
             removing: false,
             run_id: Some(RUN.into()),
             thread_id: thread_id.into(),
+            work: None,
         });
     }
 
@@ -153,7 +154,8 @@ fn only_a_closed_answer_is_signed() {
 
     for body in [
         format!(r#"{{"phrase":"removed","branch":"neore/0a1b2c3d","commit":"{COMMIT}"}}"#),
-        r#"{"phrase":"removed","branch":"neore/0a1b2c3d"}"#.to_owned(),
+        // The folder went and what it was on is not known: no branch is named.
+        r#"{"phrase":"removed"}"#.to_owned(),
         r#"{"phrase":"stayed","reason":"ignored_files"}"#.to_owned(),
         format!(r#"{{"phrase":"stayed","reason":"in_use","branch":"main","commit":"{COMMIT}"}}"#),
     ] {
@@ -163,7 +165,7 @@ fn only_a_closed_answer_is_signed() {
     for body in [
         "",
         "{}",
-        r#"{"phrase":"removed"}"#,
+        r#"{"phrase":"removed","branch":"neore/0a1b2c3d"}"#,
         r#"{"phrase":"removed","branch":"a b"}"#,
         r#"{"phrase":"removed","branch":"main","commit":"abc"}"#,
         r#"{"phrase":"removed","branch":"main","reason":"in_use"}"#,

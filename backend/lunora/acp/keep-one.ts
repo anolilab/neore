@@ -22,7 +22,8 @@ import { MAX_LENGTH } from "../lib/validators";
 import { endStartingSession } from "./lib/calls";
 import { stopHostTurn } from "./lib/finish";
 import { cancelLimitContinue } from "./lib/limit-continue";
-import { canQueueRetire, type Fate, fateOf, retireOf, settleRetire } from "./lib/retire";
+import { agreedFate, canQueueRetire, type Fate, fateOf, settleRetire } from "./lib/retire";
+import { GIVEN_UP_CODE, retireOf } from "./lib/retire-marker";
 import { type RunChat, runOf } from "./lib/run";
 import { endSessionRow, sessionOfThread } from "./lib/sessions";
 import { currentModelOf } from "./lib/start-model";
@@ -31,6 +32,12 @@ import { vRetireReason } from "./validators";
 
 /** `error.data.code`: another chat of this run is being kept right now, on this device or another. */
 const OTHER_KEPT_CODE = "OTHER_KEPT";
+
+/** How long a choice that left nothing to wait for (no chat of the run had a folder to remove) still stands against another one made at the same moment. */
+const CHOICE_STANDS_MS = 30_000;
+
+/** At most the chats of a run beside the one that is kept, and room for a client that names more. */
+const SHOWN_MAX = 10;
 
 const vFate = v.union(v.literal("archive"), v.literal("leave"), v.literal("nothing"), v.literal("remove"), v.literal("running"));
 
@@ -43,15 +50,28 @@ const runToKeep = async (ctx: Pick<QueryCtx, "db" | "now">, userId: string, thre
         throw new LunoraError("NOT_FOUND", "Chat not found");
     }
 
-    // The choice under way stands until it is over, whichever device made it: a chat it keeps is not given up, and one it gives up is not kept.
+    // The choice under way stands until it is over, whichever device made it: a chat it keeps is not given up, and one it gives up is not kept. Of two made at
+    // the same moment the first stands, also where nothing is under way after it.
     const isOtherKept = run.chats.some(({ session }) => {
         const marker = retireOf(session, ctx.now);
 
-        return marker?.state === "running" && marker.keptThreadId !== threadId;
+        return (
+            marker !== undefined &&
+            marker.keptThreadId !== threadId &&
+            (marker.state === "running" || (marker.state !== "stayed" && ctx.now - marker.at < CHOICE_STANDS_MS))
+        );
     });
 
     if (isOtherKept) {
         throw new LunoraError("CONFLICT", "Another of these chats is being kept. Wait until that is done.", { data: { code: OTHER_KEPT_CODE } });
+    }
+
+    // Kept from an old question or an open chat, one that was given up itself would take away the one the person did keep. Its folder stayed, or it went on with
+    // a message since (then its newest session has no marker): it is a chat like the others.
+    const own = retireOf(kept.session, ctx.now);
+
+    if (own !== undefined && own.state !== "stayed") {
+        throw new LunoraError("CONFLICT", "This chat was ended when another one of its message was kept.", { data: { code: GIVEN_UP_CODE } });
     }
 
     // One that was given up already is done, unless its folder stayed and it is still in use.
@@ -117,13 +137,18 @@ const stopChat = async (ctx: MutationCtx, session: Doc<"acpSessions">): Promise<
         await endStartingSession(ctx, session.deviceId, session.hostSessionId, ctx.now);
     } else if (session.status !== "ended") {
         await endSessionRow(ctx, session, ctx.now);
+        // A later message opens a new session. Only here: one that had ended before keeps what it says of its end, so a chat the person closed stays closed.
+        await ctx.db.patch("acpSessions", session._id, { stoppedBy: "given_up" });
     }
 };
 
-/** Gives up one of the others. Judged in the transaction that acts, and what cannot be asked for now changes nothing: not even its agent is stopped. */
-const giveUp = async (ctx: MutationCtx, chat: RunChat, kept: { runId: string; threadId: string }): Promise<Fate> => {
+/**
+ * Gives up one of the others, and never does more with it than the person was shown. Judged in the transaction that acts, and what cannot be asked for now changes
+ * nothing: not even its agent is stopped.
+ */
+const giveUp = async (ctx: MutationCtx, chat: RunChat, kept: { runId: string; shown: Fate["will"] | undefined; threadId: string }): Promise<Fate> => {
     const { session, thread } = chat;
-    const fate = await fateOf(ctx, chat, ctx.now);
+    const fate = agreedFate(await fateOf(ctx, chat, ctx.now), kept.shown);
 
     if (fate.will === "nothing" || fate.will === "running") {
         return fate;
@@ -141,17 +166,13 @@ const giveUp = async (ctx: MutationCtx, chat: RunChat, kept: { runId: string; th
         throw new LunoraError("CONFLICT", "That chat changed. Try again.");
     }
 
+    const marker = { at: ctx.now, keptThreadId: kept.threadId };
+
     if (fate.will === "archive") {
-        await settleRetire(ctx, stopped, undefined);
+        await settleRetire(ctx, stopped, { ...marker, state: "archived" });
 
         return fate;
     }
-
-    const marker = {
-        at: ctx.now,
-        ...(session.worktreeBranch !== undefined && { branch: session.worktreeBranch }),
-        keptThreadId: kept.threadId,
-    };
 
     if (fate.will === "leave") {
         await settleRetire(ctx, stopped, { ...marker, reason: fate.reason, state: "left" });
@@ -182,19 +203,26 @@ const giveUp = async (ctx: MutationCtx, chat: RunChat, kept: { runId: string; th
     return fate;
 };
 
-/** Keeps the chat named and gives up the others of its run. Asked again, it goes on with those that are not done: one whose folder stayed, or that was out of reach. */
+/**
+ * Keeps the chat named and gives up the others of its run. `shown` is what the person was told of each of them (`getKeepPlan`): a chat that is not in it, or that
+ * would now lose more than it says, is left. Asked again, it goes on with those that are not done: one whose folder stayed, or that was out of
+ * reach.
+ */
 export const keepOnly = authMutation
     .use(rateLimit("hosts/start"))
-    .input({ threadId: v.id("threads") })
+    .input({ shown: v.array(v.object({ threadId: v.string().max(MAX_LENGTH.id), will: vFate })).max(SHOWN_MAX), threadId: v.id("threads") })
     .output(v.array(v.object({ reason: v.optional(vRetireReason), threadId: v.string(), will: vFate })))
     .mutation(async ({ args, ctx }) => {
         await refuseOthersThanOwner(ctx);
 
         const { others, runId } = await runToKeep(ctx, ctx.user.userId, args.threadId);
+        const shown = new Map(args.shown.map(({ threadId, will }) => [threadId, will]));
         const fates: { reason?: Fate["reason"]; threadId: string; will: Fate["will"] }[] = [];
 
         for (const chat of others) {
-            fates.push({ ...(await giveUp(ctx, chat, { runId, threadId: args.threadId })), threadId: String(chat.thread._id) });
+            const threadId = String(chat.thread._id);
+
+            fates.push({ ...(await giveUp(ctx, chat, { runId, shown: shown.get(threadId), threadId: args.threadId })), threadId });
         }
 
         ctx.log.event("acp.keep_only", { others: fates.length, removes: fates.filter(({ will }) => will === "remove").length });

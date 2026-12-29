@@ -193,7 +193,17 @@ export const answerWorktreeState = internalMutation
 export const recordWorktreeOutcomes = internalMutation
     .input({
         ...vDeviceArgs,
-        outcomes: v.array(v.object({ id: v.string().max(MAX_LENGTH.id), state: v.union(v.literal("kept"), v.literal("removed")) })).max(WORKTREE_STATE_MAX_IDS),
+        // `branch` and `commit`: where the work of a removed one is, both or neither, already judged by the route.
+        outcomes: v
+            .array(
+                v.object({
+                    branch: v.optional(v.string().max(100)),
+                    commit: v.optional(v.string().max(64)),
+                    id: v.string().max(MAX_LENGTH.id),
+                    state: v.union(v.literal("kept"), v.literal("removed")),
+                }),
+            )
+            .max(WORKTREE_STATE_MAX_IDS),
     })
     .output(v.union(v.object({ outcome: v.literal("recorded") }), v.object({ outcome: v.literal("limited") }), v.object({ outcome: v.literal("refused") })))
     .mutation(async ({ args, ctx }) => {
@@ -203,7 +213,7 @@ export const recordWorktreeOutcomes = internalMutation
             return { outcome: device };
         }
 
-        for (const { id, state } of args.outcomes) {
+        for (const { branch, commit, id, state } of args.outcomes) {
             if (!WORKTREE_ID.test(id)) {
                 continue;
             }
@@ -222,9 +232,11 @@ export const recordWorktreeOutcomes = internalMutation
             if (state === "removed") {
                 const [newest] = sessions;
 
-                // A chat that was given up and whose answer never came: the folder is gone all the same (`lib/retire.ts`).
+                // A chat that was given up says that its folder is gone, whichever way it went (`lib/retire.ts`).
                 if (newest !== undefined) {
-                    await onRetiredWorktreeRemoved(ctx, newest, ctx.now);
+                    const place = { ...(branch !== undefined && { branch }), ...(commit !== undefined && { commit }) };
+
+                    await onRetiredWorktreeRemoved(ctx, newest, place, ctx.now);
                 }
 
                 await forgetWorktreeGone(ctx, device._id as string, id);

@@ -18,7 +18,7 @@ import { newestHostStream } from "./lib/host-streams";
 import { eraseHandoffsOfThread } from "./lib/handoff-work";
 import { clearMovePlansOf } from "./lib/move-plan";
 import { isHostRunThread } from "./lib/host-thread";
-import { retireViewOf } from "./lib/retire";
+import { isGivenUpNow, retireViewOf } from "./lib/retire-marker";
 import { deleteSessionRow, isLoadingSaved, reopenableSession } from "./lib/sessions";
 import { currentModelOf, modelProblemOf, type StartModel } from "./lib/start-model";
 import { moveViewOf } from "./move";
@@ -225,7 +225,7 @@ export const getHostSession = authQuery
                     ...(row.worktreeState !== undefined && { state: row.worktreeState }),
                 },
             }),
-            ...((await reopenableSession(ctx, row)) && { canReopen: true, canResumeFork: true }),
+            ...(!isGivenUpNow(row, ctx.now) && (await reopenableSession(ctx, row)) && { canReopen: true, canResumeFork: true }),
             ...(last?.hostEndReason !== undefined && { lastEndReason: last.hostEndReason }),
             ...(ended && { lastEndStreamId: String(ended._id) }),
             ...(ended?.hostEndReason !== undefined && { lastEndedReason: ended.hostEndReason }),

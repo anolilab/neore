@@ -107,6 +107,8 @@ export interface AcpWorktree {
     /** The run of the chat it was made for, when that is one of several one message was sent to (`acp_retire.rs`). */
     runId?: string;
     threadId: string;
+    /** The branch and the commit its work is on, kept with `removing`. */
+    work?: { branch: string; commit: string };
 }
 
 /** What the person switched on for one approved folder. */

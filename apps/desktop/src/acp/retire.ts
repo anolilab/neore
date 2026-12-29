@@ -4,7 +4,8 @@
  * (`WorktreeSweep.retire`), which looks again after the commit and never forces.
  *
  * The call's word alone removes nothing. The core judges the ids against its own registry (`acp_retire.rs`: the chat the worktree was made for, the run
- * that chat is of, that it is not the kept one, the folder's approval and switch) when the call comes and, through `mayGoOn`, again before each step.
+ * that chat is of, that it is not the kept one, the folder's approval and switch) when the call comes and, through `mayGoOn`, again before each step, as long as
+ * the call's time is not over.
  *
  * Asked again after it was cut off anywhere, it goes on where it stopped: an agent that is gone needs no ending, work that is committed no commit, and a
  * removal that was begun is settled first.
@@ -30,8 +31,8 @@ export interface RetireRequest {
     worktreeId: string;
 }
 
-/** The document the core signs. `branch` and `commit` are where the work is. */
-export type RetireAnswer = Partial<WorktreeHead> & ({ branch: string; phrase: "removed" } | { phrase: "stayed"; reason: RetireReason });
+/** The document the core signs. `branch` and `commit` are where the work is, both or neither: a branch that is only guessed is not named. */
+export type RetireAnswer = Partial<WorktreeHead> & ({ phrase: "removed" } | { phrase: "stayed"; reason: RetireReason });
 
 export interface RetireEnvironment {
     /** Ends every session of the chat or in its worktree, and says whether their processes are all gone. */
@@ -63,10 +64,20 @@ const reasonOfResult = (result: RemoveResult): RetireReason => {
 
     const { hidden, ignoredFiles, inProgress, repositories, tracked, unreachable, untracked } = inspection;
 
-    // What git ignores is never committed, so it is what a commit leaves behind; anything else came after it, or is nothing a commit can hold.
-    const isOnlyIgnored = !inProgress && !unreachable && ignoredFiles > 0 && hidden + repositories + tracked + untracked === 0;
+    // Came after the commit, or is nothing a commit can hold.
+    if (inProgress || unreachable || tracked + untracked > 0) {
+        return "unsaved";
+    }
 
-    return isOnlyIgnored ? "ignored_files" : "unsaved";
+    if (repositories > 0) {
+        return "own_repository";
+    }
+
+    if (hidden > 0) {
+        return "hidden_files";
+    }
+
+    return ignoredFiles > 0 ? "ignored_files" : "unsaved";
 };
 
 const reasonOf = ({ outcome, reason, result }: RetireFinding): RetireReason => {
@@ -121,9 +132,14 @@ const stayed = (reason: RetireReason, head?: WorktreeHead): RetireAnswer => {
 const retireHeld = async (request: RetireRequest, env: RetireEnvironment, expiresAt: number): Promise<RetireAnswer> => {
     const { folderId, keptThreadId, runId, threadId, worktreeId } = request;
     const timeLeft = Math.max(0, expiresAt - Date.now() - ANSWER_MARGIN_MS);
-    let madeOn: string | undefined;
+    let known: AcpWorktree | undefined;
 
     const mayGoOn = (): RetireReason | undefined => {
+        // The person was told that nothing came of it, and may be at work in that chat again, or have kept it.
+        if (Date.now() >= expiresAt) {
+            return "too_late";
+        }
+
         if (env.signal.aborted || env.isPairingOver()) {
             return "pairing_changed";
         }
@@ -140,7 +156,7 @@ const retireHeld = async (request: RetireRequest, env: RetireEnvironment, expire
     const found = await env.sweep.retire(folderId, worktreeId, {
         mayGoOn,
         prepare: async (worktree) => {
-            madeOn = worktree.branch;
+            known = worktree;
 
             const refused = mayGoOn();
 
@@ -155,10 +171,11 @@ const retireHeld = async (request: RetireRequest, env: RetireEnvironment, expire
     const { head, outcome } = found;
 
     if (outcome.status === "removed" || outcome.status === "missing") {
-        return { ...head, branch: head?.branch ?? madeOn ?? "", phrase: "removed" };
+        // Gone before this call: the removal that was cut off wrote down where the work is.
+        return { ...(head ?? known?.work), phrase: "removed" };
     }
 
-    return madeOn === undefined ? stayed("not_registered") : stayed(reasonOf(found), head);
+    return known === undefined ? stayed("not_registered") : stayed(reasonOf(found), head);
 };
 
 /** Never throws, and answers no text of an error: a git line or a file error carries paths. */

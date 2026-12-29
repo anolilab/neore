@@ -3,12 +3,17 @@ import type { ContainerIdentity, Inspection, RemovalState, RemoveResult, Unreada
 import { dropEmptyContainer, removeWorktree, settleRemoval, WorktreeRefused } from "./worktree";
 import type { WorktreeLocks } from "./worktree-locks";
 import { folderKey, worktreeKey } from "./worktree-locks";
+import type { WorktreeHead } from "./worktree-save";
 
 /** The part of the core the removal needs. */
 export interface RegistryCore {
     acpView: () => string;
-    /** Marks a worktree whose folder git is about to delete, or takes the mark back: a marked one runs no session and takes none of the folder's ten places. */
-    acpWorktreeRemoving: (folderId: string, id: string, isRemoving: boolean) => boolean;
+
+    /**
+     * Marks a worktree whose folder git is about to delete, or takes the mark back: a marked one runs no session and takes none of the folder's ten places. The
+     * branch and the commit its work is on, when they were read, are kept with the mark and go with it.
+     */
+    acpWorktreeRemoving: (folderId: string, id: string, isRemoving: boolean, branch?: string, commit?: string) => boolean;
     acpWorktreeUnregister: (folderId: string, id: string) => boolean;
 }
 
@@ -123,6 +128,8 @@ export interface RemoveRegisteredOptions {
     running?: (worktree: AcpWorktree) => boolean;
     /** Says what became of a removal that was begun before; tests swap it. */
     settle?: (request: WorktreeRequest) => Promise<RemovalState>;
+    /** The branch and the commit the work is on, once they are known: written down with the mark that git begins to delete. */
+    work?: () => WorktreeHead | undefined;
 }
 
 /**
@@ -220,7 +227,10 @@ export const removeRegistered = async (core: RegistryCore, folderId: string, id:
                 ...request,
                 onBegin: () => {
                     begun = true;
-                    core.acpWorktreeRemoving(folderId, id, true);
+
+                    const head = options.work?.();
+
+                    core.acpWorktreeRemoving(folderId, id, true, ...(head === undefined ? [] : [head.branch, head.commit]));
                 },
             });
         } catch (error) {

@@ -5577,6 +5577,13 @@
                   "nullable": false,
                   "optional": false,
                   "unique": false,
+                  "literal": "\"changed\""
+                },
+                {
+                  "kind": "literal",
+                  "nullable": false,
+                  "optional": false,
+                  "unique": false,
                   "literal": "\"commit_failed\""
                 },
                 {
@@ -5620,6 +5627,13 @@
                   "optional": false,
                   "unique": false,
                   "literal": "\"half_removed\""
+                },
+                {
+                  "kind": "literal",
+                  "nullable": false,
+                  "optional": false,
+                  "unique": false,
+                  "literal": "\"hidden_files\""
                 },
                 {
                   "kind": "literal",
@@ -5675,6 +5689,13 @@
                   "nullable": false,
                   "optional": false,
                   "unique": false,
+                  "literal": "\"loose_commits\""
+                },
+                {
+                  "kind": "literal",
+                  "nullable": false,
+                  "optional": false,
+                  "unique": false,
                   "literal": "\"not_approved\""
                 },
                 {
@@ -5697,6 +5718,13 @@
                   "optional": false,
                   "unique": false,
                   "literal": "\"not_registered\""
+                },
+                {
+                  "kind": "literal",
+                  "nullable": false,
+                  "optional": false,
+                  "unique": false,
+                  "literal": "\"not_there\""
                 },
                 {
                   "kind": "literal",
@@ -5738,6 +5766,13 @@
                   "nullable": false,
                   "optional": false,
                   "unique": false,
+                  "literal": "\"own_repository\""
+                },
+                {
+                  "kind": "literal",
+                  "nullable": false,
+                  "optional": false,
+                  "unique": false,
                   "literal": "\"pairing_changed\""
                 },
                 {
@@ -5753,6 +5788,13 @@
                   "optional": false,
                   "unique": false,
                   "literal": "\"timed_out\""
+                },
+                {
+                  "kind": "literal",
+                  "nullable": false,
+                  "optional": false,
+                  "unique": false,
+                  "literal": "\"too_late\""
                 },
                 {
                   "kind": "literal",
@@ -5783,6 +5825,13 @@
               "optional": false,
               "unique": false,
               "members": [
+                {
+                  "kind": "literal",
+                  "nullable": false,
+                  "optional": false,
+                  "unique": false,
+                  "literal": "\"archived\""
+                },
                 {
                   "kind": "literal",
                   "nullable": false,
@@ -5927,6 +5976,13 @@
               "optional": false,
               "unique": false,
               "literal": "\"app_stopped\""
+            },
+            {
+              "kind": "literal",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
+              "literal": "\"given_up\""
             },
             {
               "kind": "literal",

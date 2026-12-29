@@ -1419,16 +1419,22 @@ impl DeviceCore {
     }
 
     /// Marks a worktree whose folder git is about to delete, or takes the mark back (`false` when none was registered under
-    /// that folder and id). A marked one runs no session and takes none of the folder's places.
+    /// that folder and id). A marked one runs no session and takes none of the folder's places. `branch` and `commit`, both or neither: where its work is.
     #[napi]
     pub fn acp_worktree_removing(
         &self,
         folder_id: String,
         id: String,
         is_removing: bool,
+        branch: Option<String>,
+        commit: Option<String>,
     ) -> Result<bool> {
+        let work = branch
+            .zip(commit)
+            .map(|(branch, commit)| device_core::acp_worktree::WorktreeWork { branch, commit });
+
         self.state
-            .acp_worktree_removing(&folder_id, &id, is_removing)
+            .acp_worktree_removing(&folder_id, &id, is_removing, work)
             .map_err(Error::from_reason)
     }
 

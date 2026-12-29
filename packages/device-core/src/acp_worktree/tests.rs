@@ -162,6 +162,7 @@ fn the_rule_gives_the_answers_the_desktop_reads_it_to_give() {
                 removing: row["removing"] == true,
                 run_id: None,
                 thread_id: "t".into(),
+                work: None,
             });
         }
 
@@ -447,6 +448,39 @@ fn the_run_a_worktree_was_made_for_is_kept_and_never_changed() {
 }
 
 #[test]
+fn where_the_work_is_comes_and_goes_with_the_mark_of_a_removal() {
+    let world = registered("work");
+    let work = WorktreeWork {
+        branch: "feature/mine".into(),
+        commit: "0123456789abcdef0123456789abcdef01234567".into(),
+    };
+    let mark = |removing: bool, work: Option<WorktreeWork>| {
+        world
+            .state
+            .acp_worktree_removing(&world.folder_id, ID, removing, work)
+    };
+    let kept = || world.state.settings().acp_worktrees[0].work.clone();
+
+    assert_eq!(mark(true, Some(work.clone())), Ok(true));
+    assert_eq!(kept(), Some(work.clone()));
+    // Whole again, the worktree is the person's, and what was on its branch then says nothing any more.
+    assert_eq!(mark(false, Some(work.clone())), Ok(true));
+    assert_eq!(kept(), None);
+
+    for bad in [("", work.commit.as_str()), ("feature/mine", "HEAD")] {
+        assert!(mark(
+            true,
+            Some(WorktreeWork {
+                branch: bad.0.into(),
+                commit: bad.1.into(),
+            })
+        )
+        .is_err());
+        assert!(!world.state.settings().acp_worktrees[0].removing);
+    }
+}
+
+#[test]
 fn unregistering_forgets_the_entry_and_nothing_else() {
     let world = registered("unregister");
 
@@ -471,17 +505,17 @@ fn a_worktree_that_is_being_removed_covers_no_session_until_the_mark_is_taken_ba
     assert!(root(&world.state).is_ok());
     assert!(!world
         .state
-        .acp_worktree_removing(&world.folder_id, "ffffffff", true)
+        .acp_worktree_removing(&world.folder_id, "ffffffff", true, None)
         .unwrap());
     assert!(world
         .state
-        .acp_worktree_removing(&world.folder_id, ID, true)
+        .acp_worktree_removing(&world.folder_id, ID, true, None)
         .unwrap());
     assert!(root(&world.state).is_err());
     assert!(root(&DeviceState::new(&world.dir.join("data"), Box::new(|_| {}))).is_err());
     assert!(world
         .state
-        .acp_worktree_removing(&world.folder_id, ID, false)
+        .acp_worktree_removing(&world.folder_id, ID, false, None)
         .unwrap());
     assert!(root(&world.state).is_ok());
 }
@@ -534,7 +568,7 @@ fn a_folder_holds_at_most_ten_worktrees() {
     // One whose removal stopped halfway takes no place.
     assert!(world
         .state
-        .acp_worktree_removing(&world.folder_id, ID, true)
+        .acp_worktree_removing(&world.folder_id, ID, true, None)
         .unwrap());
     assert!(world
         .state
@@ -1083,6 +1117,7 @@ fn a_worktree_git_is_deleting_takes_no_place_of_the_overall_limit_either() {
                 removing: n < marked,
                 run_id: None,
                 thread_id: "t".into(),
+                work: None,
             });
         }
 

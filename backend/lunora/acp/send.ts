@@ -34,6 +34,7 @@ import { isThreadLocked } from "../lib/thread-lock";
 import { MAX_LENGTH } from "../lib/validators";
 import { isWorkerThread } from "../sub-agents/worker-thread";
 import { readCappedBody } from "./http";
+import { isGivenUpNow } from "./lib/retire-marker";
 import { liveHostStream } from "./lib/waiting-requests";
 import { isHostRunThread } from "./lib/host-thread";
 import { hostContextForTurn } from "./lib/host-context-send";
@@ -303,7 +304,8 @@ export const sendToHostFor = async (ctx: MutationCtx, args: SendToHostInput): Pr
     // refused below as ended.
     const reopens = await reopenableSession(ctx, session);
 
-    if (!session || (session.status === "ended" && !reopens)) {
+    // One whose folder is being removed, since another chat of its message was kept, takes none until that is over, whatever mark it carries.
+    if (!session || (session.status === "ended" && !reopens) || isGivenUpNow(session, now)) {
         return { outcome: "session_ended" as const };
     }
 

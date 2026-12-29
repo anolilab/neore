@@ -16737,6 +16737,7 @@ msgid "End-frame and reference-image conditioning support"
 msgstr "終了フレームと参照画像による条件付けに対応"
 
 #: src/features/chat/fan-out/run-group.tsx
+#: src/features/chat/fan-out/use-retire-words.ts
 msgid "Ended"
 msgstr "終了"
 
@@ -23681,6 +23682,18 @@ msgid "It holds {carried}, saved when the chat went to another computer. Everyon
 msgstr "チャットが別のコンピュータに移ったときに保存された{carried}が入っています。リポジトリを読める人は全員読めます。削除するまで残ります。"
 
 #: src/features/chat/fan-out/use-retire-words.ts
+msgid "It holds a file that is hidden from git (skip-worktree or assume-unchanged), so it was not committed."
+msgstr "git から隠されたファイル (skip-worktree または assume-unchanged) が含まれているため、コミットされませんでした。"
+
+#: src/features/chat/fan-out/use-retire-words.ts
+msgid "It holds a git repository of its own."
+msgstr "独自の git リポジトリが含まれています。"
+
+#: src/features/chat/fan-out/use-retire-words.ts
+msgid "It holds commits that are on no branch."
+msgstr "どのブランチにもないコミットが含まれています。"
+
+#: src/features/chat/fan-out/use-retire-words.ts
 msgid "It holds files that git ignores, such as a .env. They are never committed."
 msgstr ".env など、git が無視するファイルが含まれています。これらはコミットされません。"
 
@@ -23901,6 +23914,10 @@ msgstr "コンピューターがこのチャットの処理中です。しばら
 msgid "Its fields cannot be used: {problem}"
 msgstr "フィールドを使用できません: {problem}"
 
+#: src/features/chat/fan-out/use-retire-words.ts
+msgid "Its folder was not removed."
+msgstr "フォルダーは削除されていません。"
+
 #: src/features/settings/components/personalization/learned-procedures-settings.tsx
 msgid "Its owner edited this procedure, so it can't be edited or deleted while you act as them."
 msgstr "この手順は所有者が編集したため、所有者として操作している間は編集も削除もできません。"
@@ -23932,10 +23949,6 @@ msgstr "作業をコミットできませんでした。"
 #: src/features/chat/fan-out/use-retire-words.ts
 msgid "Its work is committed on the branch {branch} ({id})."
 msgstr "作業はブランチ {branch} にコミットされています ({id})。"
-
-#: src/features/chat/fan-out/use-retire-words.ts
-msgid "Its work is on the branch {branch}."
-msgstr "作業はブランチ {branch} にあります。"
 
 #: src/features/chat/core/utils/language-utilities.ts
 msgid "Japan"
@@ -41485,6 +41498,10 @@ msgstr "あなたの返信に追加したい人がいます"
 msgid "Someone who can edit this skill decides whether your change is applied."
 msgstr "このスキルを編集できる人が、変更を適用するかどうかを決めます。"
 
+#: src/features/chat/fan-out/use-retire-words.ts
+msgid "Something changed after you were asked, so it was left."
+msgstr "確認の後に状況が変わったため、そのままにしました。"
+
 #: src/components/error-boundaries/global-error-boundary-provider.tsx
 #: src/components/error-boundary.tsx
 #: src/components/settings/settings-tab-error.tsx
@@ -45559,6 +45576,10 @@ msgstr "このフォルダーはコミットのある git リポジトリでは�
 #: src/features/chat/move/move-copy.ts
 msgid "The folder is not a git repository with a commit."
 msgstr "このフォルダーはコミットのあるgitリポジトリではありません。"
+
+#: src/features/chat/fan-out/use-retire-words.ts
+msgid "The folder is not where it was made. It may have been moved."
+msgstr "フォルダーが作成された場所にありません。移動された可能性があります。"
 
 #: src/features/chat/host/worktree-reasons.ts
 msgid "The folder next to the repository is not writable."
@@ -53971,8 +53992,8 @@ msgid "You have used today's translations. Try again later."
 msgstr "本日の翻訳の上限に達しました。後でもう一度お試しください。"
 
 #: src/features/chat/fan-out/use-retire-words.ts
-msgid "You kept another chat of this message, so this one was stopped. Its folder is still on the computer."
-msgstr "このメッセージの別のチャットを残したため、このチャットは停止されました。フォルダーはまだコンピューターにあります。"
+msgid "You kept another chat of this message, so this one was stopped."
+msgstr "このメッセージの別のチャットを残したため、このチャットは停止されました。"
 
 #: src/features/chat/fan-out/use-retire-words.ts
 msgid "You kept another chat of this message, so this one's folder was removed."

@@ -60,6 +60,17 @@ export const KeepOne: FC<{ name: string; threadId: string }> = ({ name, threadId
         ),
     );
     const others = plan.data ?? [];
+    let stands: string | undefined;
+
+    if (plan.isPending) {
+        stands = t`Looking at the other chats…`;
+    } else if (plan.isError) {
+        stands = isOtherKept(plan.error)
+            ? t`Another chat of this message is being kept right now. Wait until that is done.`
+            : t`The other chats could not be read. Try again in a moment.`;
+    } else if (others.length === 0) {
+        stands = t`There is no other chat left to end.`;
+    }
 
     const fateText = ({ branch, reason, will }: Fate): string => {
         switch (will) {
@@ -102,21 +113,22 @@ export const KeepOne: FC<{ name: string; threadId: string }> = ({ name, threadId
                         }
                     }
 
-                    keep.mutate({ threadId: threadId as Id<"threads"> });
+                    // What was read here: the server does no more than that, whatever has changed since.
+                    keep.mutate({
+                        shown: others.map(({ threadId: id, will }) => {
+                            return { threadId: id, will };
+                        }),
+                        threadId: threadId as Id<"threads">,
+                    });
                 }}
                 onOpenChange={setIsOpen}
                 open={isOpen}
                 title={t`Keep only ${name}?`}
             >
-                {plan.isPending && <p className="text-muted-foreground text-sm" role="status">{t`Looking at the other chats…`}</p>}
-                {plan.isError && (
-                    <p className="text-destructive text-sm" role="alert">
-                        {isOtherKept(plan.error)
-                            ? t`Another chat of this message is being kept right now. Wait until that is done.`
-                            : t`The other chats could not be read. Try again in a moment.`}
-                    </p>
-                )}
-                {plan.isSuccess && others.length === 0 && <p className="text-sm">{t`There is no other chat left to end.`}</p>}
+                {/* There from the start, so what it says next is read out. */}
+                <p className={plan.isError ? "text-destructive text-sm empty:hidden" : "text-muted-foreground text-sm empty:hidden"} role="status">
+                    {stands}
+                </p>
                 {others.length > 0 && (
                     <>
                         <ul className="max-h-64 space-y-3 overflow-y-auto text-sm">

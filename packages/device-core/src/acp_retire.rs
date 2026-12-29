@@ -13,7 +13,8 @@ use serde_json::Value;
 
 use crate::acp_call::{id_of, refusal, AcpCommand};
 use crate::acp_worktree::{
-    consent_for_id, registered_as, run_holds, valid_branch, valid_id, valid_run, worktrees_on,
+    consent_for_id, registered_as, run_holds, valid_branch, valid_commit, valid_id, valid_run,
+    worktrees_on,
 };
 use crate::engine::DeviceState;
 use crate::store::{Host, Settings};
@@ -30,7 +31,7 @@ pub const NOT_ENABLED: &str = "not_enabled";
 pub const NOT_APPROVED: &str = "not_approved";
 
 /// Why a worktree stayed, as the desktop answers it.
-pub const REASONS: [&str; 23] = [
+pub const REASONS: [&str; 28] = [
     NOT_REGISTERED,
     OTHER_CHAT,
     NOT_OF_RUN,
@@ -46,12 +47,17 @@ pub const REASONS: [&str; 23] = [
     "failed",
     "git_refused",
     "half_removed",
+    "hidden_files",
     "ignored_files",
     "in_progress",
     "in_use",
+    "loose_commits",
+    "not_there",
     "other_kept",
+    "own_repository",
     "pairing_changed",
     "still_removing",
+    "too_late",
     "unreadable",
     "unsaved",
 ];
@@ -119,13 +125,6 @@ struct RetireOutput {
     reason: Option<String>,
 }
 
-fn commit_ok(commit: &str) -> bool {
-    matches!(commit.len(), 40 | 64)
-        && commit
-            .bytes()
-            .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
-}
-
 /// Checks the document the desktop wants signed and returns it as the core will sign it. `Err` is a short phrase, never the document.
 pub fn output(body: &str) -> Result<String, String> {
     const REFUSED: &str = "that result is not one the computer signs";
@@ -136,14 +135,15 @@ pub fn output(body: &str) -> Result<String, String> {
 
     let parsed: RetireOutput = serde_json::from_str(body).map_err(|_| REFUSED.to_owned())?;
     let shape_ok = match (parsed.phrase.as_str(), parsed.reason.as_deref()) {
-        ("removed", None) => parsed.branch.is_some(),
+        // Without them the work is where nobody knows any more, and no branch is named.
+        ("removed", None) => parsed.branch.is_some() == parsed.commit.is_some(),
         ("stayed", Some(reason)) => REASONS.contains(&reason),
         _ => false,
     };
 
     if !shape_ok
         || !parsed.branch.as_deref().is_none_or(valid_branch)
-        || !parsed.commit.as_deref().is_none_or(commit_ok)
+        || !parsed.commit.as_deref().is_none_or(valid_commit)
     {
         return Err(REFUSED.to_owned());
     }

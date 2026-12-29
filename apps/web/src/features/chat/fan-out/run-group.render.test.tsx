@@ -249,6 +249,8 @@ describe(RunGroup, () => {
     it.each([
         ["the others are archived", {}, { archived: true }],
         ["the chat it is in is being given up itself", { retire: { state: "running" } }, {}],
+        ["the chat it is in was given up itself", { archived: true, retire: { state: "removed" } }, {}],
+        ["the folder of the chat it is in was left", { archived: true, retire: { reason: "outdated", state: "left" } }, {}],
     ])("offers no choice once %s", async (_case, here, other) => {
         await open(chat("claude", here), chat("codex", other));
 

@@ -1,4 +1,4 @@
-import { canStopRunChat } from "@neore/client-runtime";
+import { canStopRunChat, mayBeKept } from "@neore/client-runtime";
 import { useState } from "react";
 import { Pressable, Text, View } from "react-native";
 
@@ -31,7 +31,7 @@ const RunRow = ({ chat, isHere, onOpen, text }: Pick<RunProps, "onOpen" | "text"
     };
 
     const words = retireText();
-    const folders = { left: words.stays, removed: words.removed, running: words.running, stayed: words.stays };
+    const folders = { archived: text.ended, left: words.stays, removed: words.removed, running: words.running, stayed: words.stays };
 
     return (
         <Pressable
@@ -58,7 +58,7 @@ const Run = ({ announce, client, isStopDisabled, onOpen, text, threadId }: RunPr
     }
 
     const here = chats.find((chat) => chat.threadId === threadId);
-    const canKeep = here?.retire?.state !== "running" && chats.some((chat) => chat !== here && chat.archived !== true);
+    const canKeep = mayBeKept(here?.retire) && chats.some((chat) => chat !== here && chat.archived !== true);
     const working = chats.filter(({ liveStreamId }) => liveStreamId !== undefined).length;
     const isDisabled = isStopDisabled || isStopping || chats.every((chat) => !canStopRunChat(chat));
 

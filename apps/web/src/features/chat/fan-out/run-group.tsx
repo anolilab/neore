@@ -3,7 +3,7 @@
 import { useLingui } from "@lingui/react/macro";
 import type { Id } from "@neore/backend/dataModel";
 import type { RunStopOutcome } from "@neore/client-runtime";
-import { canStopRunChat, stopRun } from "@neore/client-runtime";
+import { canStopRunChat, mayBeKept, stopRun } from "@neore/client-runtime";
 import { Button } from "@neore/ui/components/button";
 import { Popover, PopoverContent, PopoverDescription, PopoverHeader, PopoverTitle, PopoverTrigger } from "@neore/ui/components/popover";
 import { UsersThreeIcon } from "@phosphor-icons/react";
@@ -186,7 +186,7 @@ const RunGroup: FC<{ threadId: string }> = ({ threadId }) => {
                     >
                         {t`Stop all`}
                     </Button>
-                    {here !== undefined && here.retire?.state !== "running" && chats.some((chat) => chat !== here && chat.archived !== true) && (
+                    {here !== undefined && mayBeKept(here.retire) && chats.some((chat) => chat !== here && chat.archived !== true) && (
                         <KeepOne name={agentName(here.agentLabel, here.modelName)} threadId={threadId} />
                     )}
                 </div>

@@ -48,6 +48,7 @@ import { parseCloneRepo, fitsCloneUrlBytes } from "./lib/clone-repo";
 import { hostOrganizationRefusal } from "./lib/organization-cap";
 import { nativeIdFits } from "./lib/reattach";
 import { cancelLimitContinue } from "./lib/limit-continue";
+import { givenUpError, isGivenUpNow } from "./lib/retire-marker";
 import { sessionOfThread } from "./lib/sessions";
 import { projectRunnerOf, runnerStillOffered } from "./lib/project-runner";
 import { worktreeOptionFor } from "./lib/worktree-option";
@@ -459,6 +460,11 @@ export const beginHostFork = internalMutation
 
         const session = await sessionOfThread(ctx, thread._id);
         const nativeId = session?.nativeSessionId;
+
+        // The branch a fork starts from is being committed to.
+        if (isGivenUpNow(session, ctx.now)) {
+            throw givenUpError();
+        }
 
         // A chat that is being moved into its own worktree is forked once the move has ended: the agent's session it would copy is about to end.
         if (activeMove(session, ctx.now) !== undefined) {
