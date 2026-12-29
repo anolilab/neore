@@ -1490,14 +1490,15 @@ export const getDueScheduleTriggers = internalQuery
     // received untyped rows and read `cronExpression` / `inputTemplate` through
     // `as any` — on real columns, so the casts were noise, but the same shape
     // would have silently read `undefined` off a renamed field.
-    .query(async ({ args: { now }, ctx }): Promise<Doc<"triggers">[]> => {
-        // At most one batch plus the row that says another batch is left. The schedule index keeps due event
-        // watchers from crowding schedules out of the read, and the bound keeps the scan independent of their count.
-        return await ctx.db
-            .query("triggers")
-            .withIndex("by_type_enabled_nextTriggerAt", (q) => q.eq("type", "schedule").eq("enabled", true).lte("nextTriggerAt", now))
-            .take(TRIGGER_BATCH_SIZE + 1);
-    });
+    .query(
+        async ({ args: { now }, ctx }): Promise<Doc<"triggers">[]> =>
+            // At most one batch plus the row that says another batch is left. The schedule index keeps due event
+            // watchers from crowding schedules out of the read, and the bound keeps the scan independent of their count.
+            await ctx.db
+                .query("triggers")
+                .withIndex("by_type_enabled_nextTriggerAt", (q) => q.eq("type", "schedule").eq("enabled", true).lte("nextTriggerAt", now))
+                .take(TRIGGER_BATCH_SIZE + 1),
+    );
 
 export const updateTriggerStats = internalMutation
     .input({

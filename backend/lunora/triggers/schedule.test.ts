@@ -363,16 +363,20 @@ const insertTriggerRow = async (harness: ReturnType<typeof lunoraTest>, override
             }),
     );
 
-const scheduleRow = (nextTriggerAt: number): Record<string, unknown> => ({
-    cronExpression: "0 9 * * *",
-    nextTriggerAt,
-    type: "schedule",
-});
+const scheduleRow = (nextTriggerAt: number): Record<string, unknown> => {
+    return {
+        cronExpression: "0 9 * * *",
+        nextTriggerAt,
+        type: "schedule",
+    };
+};
 
-const eventRow = (nextTriggerAt: number): Record<string, unknown> => ({
-    nextTriggerAt,
-    type: "event",
-});
+const eventRow = (nextTriggerAt: number): Record<string, unknown> => {
+    return {
+        nextTriggerAt,
+        type: "event",
+    };
+};
 
 const followUps = (harness: ReturnType<typeof lunoraTest>) =>
     harness.scheduler.list().filter((job) => job.functionPath === "triggers_schedule:checkDueTriggers");
