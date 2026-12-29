@@ -146,22 +146,22 @@ describe("knowledge search file ids", () => {
                     status: "indexed",
                     userId,
                 });
-            const foreignFileId = await insertFile("foreign.txt", "user-b");
-            const orphanId = await insertFile("gone.txt", USER);
+            const foreignId = await insertFile("foreign.txt", "user-b");
+            const goneId = await insertFile("gone.txt", USER);
 
             await ctx.db.insert("knowledgeChunks", {
                 chunkIndex: 0,
                 content: "Foreign file chunk.",
                 embeddingId: "emb-foreign",
-                fileId: foreignFileId,
+                fileId: foreignId,
                 userId: USER,
             });
             await ctx.db.insert("knowledgeChunks", { chunkIndex: 0, content: "Same id first.", embeddingId: "emb-dup", fileId, userId: USER });
             await ctx.db.insert("knowledgeChunks", { chunkIndex: 0, content: "Same id later.", embeddingId: "emb-dup", fileId, userId: USER });
-            await ctx.db.insert("knowledgeChunks", { chunkIndex: 0, content: "Orphan chunk.", embeddingId: "emb-orphan", fileId: orphanId, userId: USER });
-            await ctx.db.delete("knowledgeFiles", orphanId);
+            await ctx.db.insert("knowledgeChunks", { chunkIndex: 0, content: "Orphan chunk.", embeddingId: "emb-orphan", fileId: goneId, userId: USER });
+            await ctx.db.delete("knowledgeFiles", goneId);
 
-            return { foreignFileId, orphanId };
+            return { foreignFileId: foreignId, orphanId: goneId };
         });
 
         const rows = await harness.run(
@@ -173,7 +173,7 @@ describe("knowledge search file ids", () => {
                 }),
         );
 
-        expect(rows.map((row: { embeddingId: string; content: string }) => [row.embeddingId, row.content])).toStrictEqual([
+        expect(rows.map((row: { content: string; embeddingId: string }) => [row.embeddingId, row.content])).toStrictEqual([
             ["emb-dup", "Same id first."],
             ["emb-1", "Refunds are accepted within thirty days."],
             ["emb-dup", "Same id first."],
