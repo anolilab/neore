@@ -7,6 +7,7 @@ import { LunoraError, type Infer, v } from "lunorash/server";
 
 import type { Doc, Id } from "../_generated/dataModel";
 import { internalMutation, internalQuery } from "../_generated/server";
+import { callerSessionNotOwn } from "../auth/lib/caller-session";
 import { authMutation, query, rateLimit } from "../lib/crpc";
 import { getAuthUserIdentity } from "../auth";
 import { assert } from "../lib/error-helpers";
@@ -16,6 +17,7 @@ import { meetsThreadPermission, resolveThreadReadAccess } from "./thread-read-ac
 import { isLockedWithoutProof } from "./thread-passcode";
 import { throwThreadLocked } from "../lib/thread-lock";
 import { assertJsonWithinLimit, MAX_LENGTH, vJsonValue } from "../lib/validators";
+import { markOthersWords } from "./others-words";
 
 const vDocumentKind = v.union(v.literal("text"), v.literal("code"), v.literal("sheet"), v.literal("image"), v.literal("design"));
 
@@ -268,6 +270,12 @@ export const updateDocument = authMutation
 
         if (access?.kind !== "full" || !meetsThreadPermission(access.permission, "write")) {
             throw new LunoraError("FORBIDDEN", "Forbidden");
+        }
+
+        // A document a session that is not the owner's own edits (an admin acting as them, a browser extension's grant) holds words the chat's
+        // runs read back: the chat is marked in the same write (`agent/others-words.ts`).
+        if (await callerSessionNotOwn(ctx)) {
+            await markOthersWords(ctx, documentRow.threadId, ctx.now);
         }
 
         const patch: Partial<Doc<"documents">> = {};

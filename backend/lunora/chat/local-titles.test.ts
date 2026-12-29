@@ -31,6 +31,14 @@ vi.mock("../lib/crpc-auth-helpers", async (importOriginal) => {
         getSessionUserForQueryLite: sessionFrom,
     };
 });
+/** Whether the caller's sign-in is someone else's (an admin acting as the owner, a browser extension's grant). */
+const notOwn = vi.hoisted(() => {
+    return { value: false };
+});
+
+vi.mock("../auth/lib/caller-session", async (importOriginal) => {
+    return { ...(await importOriginal<Record<string, unknown>>()), callerSessionNotOwn: async () => notOwn.value };
+});
 vi.mock("../lib/rate-limiter", async (importOriginal) => {
     return { ...(await importOriginal<typeof import("../lib/rate-limiter")>()), rateLimitGuard: async () => undefined };
 });
@@ -129,6 +137,30 @@ describe("getLocalTitleNeed", () => {
 });
 
 describe("saveLocalTitle", () => {
+    it("marks the chat as holding another's words when a sign-in that is not the owner's own sends the title, and not for the owner's", async () => {
+        await choose(MODEL);
+
+        const markOf = async (id: string) => ((await run(async (ctx) => await ctx.db.get("threads", id))) as { othersWordsAt?: number }).othersWordsAt;
+        const own = await seedChat();
+        const ownNeed = await need(own);
+
+        await save(own, { expectedTitleDigest: ownNeed?.expectedTitleDigest, title: "Baking" });
+        expect(await markOf(own)).toBeUndefined();
+
+        const sent = await seedChat();
+        const sentNeed = await need(sent);
+
+        notOwn.value = true;
+
+        try {
+            await save(sent, { expectedTitleDigest: sentNeed?.expectedTitleDigest, title: "Their words" });
+        } finally {
+            notOwn.value = false;
+        }
+
+        expect(await markOf(sent)).toEqual(expect.any(Number));
+    });
+
     it("keeps the model's title on one line, and a name the owner gave meanwhile over it", async () => {
         await choose(MODEL);
 

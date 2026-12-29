@@ -17,6 +17,7 @@ import type { MutationCtx as MutationContext, QueryCtx as QueryContext } from ".
 import { threadHasLiveGuestLink, threadHasLiveStream, threadWaitsOnPerson } from "../../agent/auto-archive";
 import { patchThread, setThreadCollection, setThreadSnooze } from "../../agent/table-writes";
 import { markThreadArchived } from "../../agent/threads";
+import { callerSessionNotOwn } from "../../auth/lib/caller-session";
 import { authMutation, rateLimit } from "../../lib/crpc";
 import { patchRow } from "../../lib/patch";
 import { isThreadLocked } from "../../lib/thread-lock";
@@ -197,7 +198,10 @@ export const createThreadCollection = authMutation
     .mutation(async ({ args: { color, icon, name: rawName }, ctx: context }) => {
         refuseImpersonation(context);
 
-        return { collectionId: await insertCollection(context, context.user.userId, { color, icon, name: rawName }) };
+        // A name a session that is not the owner's own gives (a browser extension's grant) is not the owner's words (`nameByOthersAt`).
+        const byOthers = await callerSessionNotOwn(context);
+
+        return { collectionId: await insertCollection(context, context.user.userId, { byOthers, color, icon, name: rawName }) };
     });
 
 export const updateThreadCollection = authMutation
@@ -219,7 +223,9 @@ export const updateThreadCollection = authMutation
         const collection = await requireOwnedCollection(context, collectionId, userId);
         const { now } = context;
         // An absent key leaves the column as it is; `pinnedAt: undefined` removes it (`patchRow`).
-        const changes: Partial<Pick<Doc<"threadCollections">, "color" | "icon" | "name" | "pinnedAt" | "tinted" | "updatedAt">> = { updatedAt: now };
+        const changes: Partial<Pick<Doc<"threadCollections">, "color" | "icon" | "name" | "nameByOthersAt" | "pinnedAt" | "tinted" | "updatedAt">> = {
+            updatedAt: now,
+        };
 
         if (rawName !== undefined) {
             const name = requireValidName(rawName);
@@ -229,6 +235,11 @@ export const updateThreadCollection = authMutation
             }
 
             changes.name = name;
+
+            // A name a session that is not the owner's own gives (a browser extension's grant) is not the owner's words (`nameByOthersAt`).
+            if (collection.nameByOthersAt === undefined && (await callerSessionNotOwn(context))) {
+                changes.nameByOthersAt = now;
+            }
         }
 
         if (color !== undefined) {

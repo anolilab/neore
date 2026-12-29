@@ -9,8 +9,10 @@ import { v } from "lunorash/server";
 
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx as MutationContext, QueryCtx as QueryContext } from "../_generated/server";
+import { markOthersWords } from "../agent/others-words";
 import { requireOwnedThread } from "../agent/thread-read-access";
 import { asTitle, closedToTitles, titlePromptIn, writeTitleIfUnchanged } from "../agent/thread-title";
+import { callerSessionNotOwn } from "../auth/lib/caller-session";
 import { authMutation, authQuery, internalMutation, rateLimit } from "../lib/crpc";
 import { sha256Hex } from "../lib/crypto";
 import { MAX_LENGTH } from "../lib/validators";
@@ -130,6 +132,13 @@ export const saveLocalTitle = authMutation
     .output(v.object({ saved: v.boolean() }))
     .mutation(async ({ args, ctx }) => {
         const thread = await requireOwnedThread(ctx, args.threadId, ctx.user.userId);
+
+        // A title sent by a session that is not the owner's own (an admin acting as them, a browser extension's grant) is not the owner's words,
+        // and the tools that list titles hand it on: the chat is marked in the same write (`agent/others-words.ts`).
+        if (await callerSessionNotOwn(ctx)) {
+            await markOthersWords(ctx, args.threadId, ctx.now);
+        }
+
         const saved = !closedToTitles(thread, true) && (await keepTitle(ctx, thread, args));
 
         ctx.log.event("chat.save_local_title", { saved });
