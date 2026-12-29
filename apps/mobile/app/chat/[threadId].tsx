@@ -108,6 +108,7 @@ import { DEFAULT_CHAT_MODEL } from "@/lib/defaults";
 import { withCatch, withFinally } from "@/lib/guarded";
 import { getClient } from "@/lib/lunora";
 import { streamingFetch } from "@/lib/streaming-fetch";
+import { useChatOnScreen } from "@/notifications/chat-on-screen";
 import { offerPhonePush } from "@/notifications/use-phone-push";
 import { MAX_MESSAGES_PER_THREAD } from "@/offline/cache";
 import { mergeRows } from "@/offline/merge";
@@ -921,6 +922,8 @@ const Chat = () => {
     const stopping = useStopReply({ announce: announceWhenShown, getClient, threadId: readableThreadId });
 
     // Seen on screen with the app in front: the chat's unread reply is marked read, as on the web.
+    // What this chat shows by itself raises no alert over it.
+    useChatOnScreen({ isFocused, isRefused: isChatRefused, threadId: readableThreadId });
     useMarkViewed({ getClient, isAppActive, isFocused, isReplying: stopping.isRunning, isSending: sending, threadId: readableThreadId });
 
     const hostText = hostRunText();

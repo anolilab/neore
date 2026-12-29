@@ -53,7 +53,8 @@
 - **Phone push delivery** (`phone-delivery.ts`, `expo-push.ts`) — **no title
   ever leaves us**: every phone gets the same placeholder (`push-text.ts`,
   in the language the phone reported at registration, English without one; never
-  `userSettings.language`, which is the AI-reply language) with only `notificationId`/`threadId` as data.
+  `userSettings.language`, which is the AI-reply language) with only `notificationId`/`threadId` as data,
+  plus `shownInChat` when the phone's own chat screen shows what it is about (`isShownInChat`): the app then shows no alert over that chat. Mark a type there only once the phone app has a card for it: an unmarked one keeps its alert.
     - **Exception: a tool approval** that carries its `approvalId` (`notification.approvalId`) is pushed with the tool's
       name as the title and the teammate's name (the thread's bot, `thread.botId` → `bots.name`, or the app's name without one)
       as the body, plus the `tool_approval` action set
