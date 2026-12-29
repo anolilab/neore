@@ -8,6 +8,9 @@
 import { lunoraTest } from "@lunora/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+/** The clock the tests that check a stamp run on. */
+const NOW = 1_800_000_000_000;
+
 const registry = vi.hoisted(() => new Map<string, unknown>());
 
 vi.mock("../_generated/internal", async (importOriginal) => {
@@ -233,6 +236,7 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
+    vi.restoreAllMocks();
     harness.close();
 });
 
@@ -387,6 +391,7 @@ describe("the first send and the ones after", () => {
     });
 
     it("composes again after a project update that changed no rule, and sends nothing when the guidance is the same", async () => {
+        vi.spyOn(Date, "now").mockReturnValue(NOW);
         const device = await pairedDevice(ownerId);
         const threadId = await hostThread(device);
         const projectId = await newProject();
@@ -407,7 +412,7 @@ describe("the first send and the ones after", () => {
         const after = await sessionOf(threadId);
 
         expect(Object.hasOwn(inputOf(await lastCall()), "context")).toBe(false);
-        expect(project?.updatedAt).toBeGreaterThan(0);
+        expect(project?.updatedAt).toBe(NOW);
         expect(after.contextStamp).toBe(`${generation}|${String(project?.updatedAt)}|${projectId}|own`);
         expect(after.contextStamp).not.toBe(before.contextStamp);
         expect(after.contextDigest).toBe(before.contextDigest);

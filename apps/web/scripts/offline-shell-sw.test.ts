@@ -3,9 +3,10 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { OFFLINE_SHELL_PATH } from "../src/lib/offline-shell";
+import { readAppShell } from "./sw-app-shell.mjs";
 
 const ELECTRON_UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Neore/1.0.0 Chrome/140.0.0.0 Electron/45.0.0 Safari/537.36";
 const CHROME_UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36";
@@ -522,17 +523,17 @@ describe("offline-shell-sw.js", () => {
     });
 });
 
-describe("generate-sw.mjs", () => {
+describe("the service worker of a build", () => {
     const dirs: string[] = [];
 
-    afterEach(() => {
-        for (const dir of dirs.splice(0)) {
+    afterAll(() => {
+        for (const dir of dirs) {
             rmSync(dir, { force: true, recursive: true });
         }
     });
 
-    /** Runs the generator on a minimal client build whose entry chunk is `entryFile`, and returns sw.js. */
-    const generate = (entryFile: string, { hasPostHogKey = true, withPostHog = true }: { hasPostHogKey?: boolean; withPostHog?: boolean } = {}): string => {
+    /** A minimal client build whose entry chunk is `entryFile`. */
+    const clientBuild = (entryFile: string, { withPostHog = true }: { withPostHog?: boolean } = {}): string => {
         const dir = mkdtempSync(join(tmpdir(), "neore-generate-sw-"));
 
         dirs.push(dir);
@@ -556,62 +557,75 @@ describe("generate-sw.mjs", () => {
         writeFileSync(join(dir, "assets", "messages-Ab12Cd34.js"), "export const messages = {};");
         writeFileSync(join(dir, entryFile), "export {};");
         writeFileSync(join(dir, "offline.html"), "<html>offline</html>");
-        // The environment wins over the `.env` files, as in `vite build`: a key in a local `.env` does not leak in.
-        const postHogEnv = hasPostHogKey
-            ? { VITE_POSTHOG_API_KEY: "phc_test", VITE_POSTHOG_HOST: "https://posthog.invalid" }
-            : { VITE_POSTHOG_API_KEY: "", VITE_POSTHOG_HOST: "" };
 
-        execFileSync(process.execPath, [resolve(import.meta.dirname, "generate-sw.mjs"), dir], { env: { ...process.env, ...postHogEnv }, stdio: "pipe" });
-
-        return readFileSync(join(dir, "sw.js"), "utf8");
+        return dir;
     };
 
-    const config = (sw: string) => JSON.parse(/^self\.__NEORE_OFFLINE_SHELL__ = (.+);$/mu.exec(sw)?.[1] ?? "null") as typeof SHELL | null;
+    describe("what it keeps, read from the manifest", () => {
+        const POSTHOG = { VITE_POSTHOG_API_KEY: "phc_test", VITE_POSTHOG_HOST: "https://posthog.invalid" };
 
-    it("writes the config, with this build's entry chunk and default catalog, before the worker imports offline-shell-sw.js", () => {
-        const sw = generate(ENTRY);
+        it("leaves the PostHog chunk out when the build has none (no PostHog key)", () => {
+            const { files } = readAppShell(clientBuild(ENTRY, { withPostHog: false }), { VITE_POSTHOG_API_KEY: "", VITE_POSTHOG_HOST: "" });
 
-        // The path the server renders for nobody (`src/lib/root-before-load.ts`) is the one the worker keeps.
-        expect(config(sw)).toStrictEqual({ catalog: CATALOG, entry: ENTRY, revision: expect.stringMatching(/^[\da-f]{16}$/u), url: OFFLINE_SHELL_PATH });
-        expect(sw.indexOf("self.__NEORE_OFFLINE_SHELL__ = ")).toBe(0);
-        expect(sw.indexOf("define(")).toBeGreaterThan(0);
-        expect(sw).toMatch(/importScripts\([^)]*"offline-shell-sw\.js"/u);
-        // The desktop's offline screen is lazy on the web, but an offline start needs it: it is precached with the shell.
-        expect(sw).toContain("assets/offline-screen-Ij90Kl12.js");
-        // So is PostHog, whose stored flags gate UI an offline start shows, with the chunks it imports.
-        expect(sw).toContain("assets/posthog-js-Mn34Op56.js");
-        expect(sw).toContain("assets/module-Qr78St90.js");
+            expect(files).toStrictEqual([ENTRY, "assets/offline-screen-Ij90Kl12.js"]);
+        });
+
+        it("fails a build with a PostHog key whose PostHog chunk is gone from the manifest (a renamed module)", () => {
+            expect(() => readAppShell(clientBuild(ENTRY, { withPostHog: false }), POSTHOG)).toThrow(/src\/lib\/analytics\/posthog-js\.ts is not a chunk/u);
+        });
+
+        it("changes the revision with the client manifest", () => {
+            const first = readAppShell(clientBuild(ENTRY), POSTHOG);
+            const second = readAppShell(clientBuild("assets/index-Ef56Gh78.js"), POSTHOG);
+
+            expect(second.revision).not.toBe(first.revision);
+            expect(second.entry).toBe("assets/index-Ef56Gh78.js");
+        });
     });
 
-    it("builds without the PostHog chunk when the build has none (no PostHog key)", () => {
-        const sw = generate(ENTRY, { hasPostHogKey: false, withPostHog: false });
+    describe("generate-sw.mjs", () => {
+        let dir = "";
+        let sw = "";
 
-        expect(sw).toContain("assets/offline-screen-Ij90Kl12.js");
-        expect(sw).not.toContain("assets/posthog-js-Mn34Op56.js");
+        // The real program, once: it loads Workbox with the bundler and the minifier that brings.
+        // repo-rule-disable-next-line test-timeout-override -- runs generate-sw.mjs, a real build, which passed 10 s once in the full run on main (run 52181479908)
+        beforeAll(() => {
+            dir = clientBuild(ENTRY);
+            // The environment wins over the `.env` files, as in `vite build`: a key in a local `.env` does not leak in.
+            execFileSync(process.execPath, [resolve(import.meta.dirname, "generate-sw.mjs"), dir], {
+                env: { ...process.env, VITE_POSTHOG_API_KEY: "phc_test", VITE_POSTHOG_HOST: "https://posthog.invalid" },
+                stdio: "pipe",
+            });
+            sw = readFileSync(join(dir, "sw.js"), "utf8");
+        }, 30_000);
+
+        it("writes the config, with this build's entry chunk and default catalog, before the worker imports offline-shell-sw.js", () => {
+            const config = JSON.parse(/^self\.__NEORE_OFFLINE_SHELL__ = (.+);$/mu.exec(sw)?.[1] ?? "null") as unknown;
+
+            // The path the server renders for nobody (`src/lib/root-before-load.ts`) is the one the worker keeps.
+            expect(config).toStrictEqual({ catalog: CATALOG, entry: ENTRY, revision: expect.stringMatching(/^[\da-f]{16}$/u), url: OFFLINE_SHELL_PATH });
+            expect(sw.indexOf("self.__NEORE_OFFLINE_SHELL__ = ")).toBe(0);
+            expect(sw.indexOf("define(")).toBeGreaterThan(0);
+            expect(sw).toMatch(/importScripts\([^)]*"offline-shell-sw\.js"/u);
+        });
+
+        it("precaches the desktop's offline screen and PostHog with the shell", () => {
+            // The offline screen is lazy on the web, but an offline start needs it.
+            expect(sw).toContain("assets/offline-screen-Ij90Kl12.js");
+            // PostHog's stored flags gate UI an offline start shows; it comes with the chunks it imports.
+            expect(sw).toContain("assets/posthog-js-Mn34Op56.js");
+            expect(sw).toContain("assets/module-Qr78St90.js");
+        });
+
+        it("shifts sw.js.map down one line for the config line put in front of sw.js", () => {
+            const map = JSON.parse(readFileSync(join(dir, "sw.js.map"), "utf8")) as { mappings: string };
+
+            expect(sw.split("\n")[0]).toMatch(/^self\.__NEORE_OFFLINE_SHELL__ = /u);
+            // `;` separates generated lines: the config line maps to nothing, and Workbox's first line keeps its mappings.
+            const [configLine, workboxFirstLine] = map.mappings.split(";");
+
+            expect(configLine).toBe("");
+            expect(workboxFirstLine).not.toBe("");
+        });
     });
-
-    it("fails a build with a PostHog key whose PostHog chunk is gone from the manifest (a renamed module)", () => {
-        expect(() => generate(ENTRY, { hasPostHogKey: true, withPostHog: false })).toThrow(/src\/lib\/analytics\/posthog-js\.ts is not a chunk/u);
-    });
-
-    it("shifts sw.js.map down one line for the config line put in front of sw.js", () => {
-        const sw = generate(ENTRY);
-        const dir = dirs.at(-1) as string;
-        const map = JSON.parse(readFileSync(join(dir, "sw.js.map"), "utf8")) as { mappings: string };
-
-        expect(sw.split("\n")[0]).toMatch(/^self\.__NEORE_OFFLINE_SHELL__ = /u);
-        // `;` separates generated lines: the config line maps to nothing, and Workbox's first line keeps its mappings.
-        const [configLine, workboxFirstLine] = map.mappings.split(";");
-
-        expect(configLine).toBe("");
-        expect(workboxFirstLine).not.toBe("");
-    }, 30_000);
-
-    it("changes the revision with the client manifest", () => {
-        const first = config(generate(ENTRY));
-        const second = config(generate("assets/index-Ef56Gh78.js"));
-
-        expect(second?.revision).not.toBe(first?.revision);
-        expect(second?.entry).toBe("assets/index-Ef56Gh78.js");
-    }, 30_000);
 });

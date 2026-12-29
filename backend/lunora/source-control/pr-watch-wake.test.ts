@@ -13,6 +13,9 @@ import schema from "../schema";
 import { PR_WATCH_MAX_WAKES, PR_WATCH_WAKE_COOLDOWN_MS } from "./pr-watch-logic";
 import { setPullRequestWatch } from "./pr-watch";
 
+/** The clock the tests that check a stamp run on. */
+const NOW = 1_800_000_000_000;
+
 const { enqueued, probe, registry, runs } = vi.hoisted(() => {
     return {
         enqueued: [] as { args: Record<string, any>; options: Record<string, any> }[],
@@ -181,6 +184,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+    vi.restoreAllMocks();
     harness.close();
 });
 
@@ -392,6 +396,7 @@ describe("the job's argument shape", () => {
 
 describe("the job", () => {
     it("runs one turn in the linked thread, then counts the wake once and clears what it delivered", async () => {
+        vi.spyOn(Date, "now").mockReturnValue(NOW);
         const { linkId, threadId } = await seed();
 
         await start(linkId);
@@ -404,7 +409,7 @@ describe("the job", () => {
         expect(runs[0]?.prompt).toBe(wakePrompt({ number: 7, repository: "octo/hello" }, ["checks"]));
         expect(row.watchPending).toEqual([]);
         expect(row.watch).toMatchObject({ wakes: 1 });
-        expect(row.watch.lastWakeAt).toBeGreaterThan(0);
+        expect(row.watch.lastWakeAt).toBe(NOW);
         expect(row.watchWakeLeaseUntil).toBe(0);
     });
 
@@ -515,6 +520,7 @@ describe("a failing wake turn", () => {
     });
 
     it("stops the watch at the third failure in a row, keeping the last failure", async () => {
+        vi.spyOn(Date, "now").mockReturnValue(NOW);
         const { linkId } = await seed({ watchWakeFailure: { at: 1, attempts: PR_WATCH_MAX_WAKE_FAILURES - 1, kind: "retryable", retryAt: 0 } });
 
         await failOnce(linkId);
@@ -522,7 +528,7 @@ describe("a failing wake turn", () => {
         const row = await rowOf(linkId);
 
         expect(row.watchActive).toBe(false);
-        expect(row.watch.stoppedAt).toBeGreaterThan(0);
+        expect(row.watch.stoppedAt).toBe(NOW);
         expect(row.watchWakeFailure).toMatchObject({ attempts: PR_WATCH_MAX_WAKE_FAILURES, kind: "retryable" });
         expect(row.watchPending).toEqual(["checks"]);
     });
@@ -2041,6 +2047,7 @@ describe("a watch in a chat on a computer", () => {
         });
 
     it("tells the person once, settles the wake as a delivered one is, and starts no turn", async () => {
+        vi.spyOn(Date, "now").mockReturnValue(NOW);
         const { linkId, threadId } = await seed({ watchPending: ["checks", "review"] }, { runner: "host" });
 
         // No job is enqueued, so the step answers that nothing was started.
@@ -2060,7 +2067,7 @@ describe("a watch in a chat on a computer", () => {
         expect(notice.body).toBe("checks,review");
         // Counted and cleared like a delivery; no lease, no job, no round, no model, nothing in the chat.
         expect(row.watch.wakes).toBe(1);
-        expect(row.watch.lastWakeAt).toBeGreaterThan(0);
+        expect(row.watch.lastWakeAt).toBe(NOW);
         expect(row.watchPending).toEqual([]);
         expect(row.watchWakeLeaseUntil ?? 0).toBe(0);
         expect(row.watchWakeCompleted).toMatchObject({ done: true, state: "completed" });

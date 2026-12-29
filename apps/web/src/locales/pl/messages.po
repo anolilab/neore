@@ -14,6 +14,10 @@ msgstr ""
 "Plural-Forms: \n"
 "X-Generator: @lingui/cli\n"
 
+#: src/features/develop/components/comment-range.tsx
+msgid "Comment on line {line}"
+msgstr "Komentarz do wiersza {line}"
+
 #: src/features/settings/components/chat/usage-settings.tsx
 msgid " · model: {modelFilter}"
 msgstr " · model: {modelFilter}"
@@ -462,6 +466,11 @@ msgstr "{0, plural, one {# wiadomość} few {# wiadomości} many {# wiadomości}
 msgid "{0, plural, one {# model} other {# models}}"
 msgstr "{0, plural, one {# model} few {# modele} many {# modeli} other {# modelu}}"
 
+#. placeholder {0}: said.count
+#: src/features/develop/components/more-context.tsx
+msgid "{0, plural, one {# more line is shown} other {# more lines are shown}}"
+msgstr "{0, plural, one {Pokazano jeszcze # wiersz} few {Pokazano jeszcze # wiersze} many {Pokazano jeszcze # wierszy} other {Pokazano jeszcze # wiersza}}"
+
 #. placeholder {0}: preview.cut
 #: src/features/settings/components/personalization/memory-import-dialog.tsx
 msgid "{0, plural, one {# more line was past the limit.} other {# more lines were past the limit.}}"
@@ -618,6 +627,11 @@ msgstr "{0, plural, one {Dodaj # wyłączony serwer} few {Dodaj # wyłączone se
 msgid "{0, plural, one {Comparing # model} other {Comparing # models}}"
 msgstr "{0, plural, one {Porównywanie # modelu} few {Porównywanie # modeli} many {Porównywanie # modeli} other {Porównywanie # modelu}}"
 
+#. placeholder {0}: series.requests
+#: src/features/usage/components/usage-summary.tsx
+msgid "{0, plural, one {in # request} other {in # requests}}"
+msgstr "{0, plural, one {w # żądaniu} few {w # żądaniach} many {w # żądaniach} other {w # żądania}}"
+
 #. placeholder {0}: kept.length
 #: src/features/settings/components/personalization/memory-import-dialog.tsx
 msgid "{0, plural, one {Save # memory} other {Save # memories}}"
@@ -644,6 +658,11 @@ msgstr "{0, plural, one {Pokaż # wynik więcej} few {Pokaż # wyniki więcej} m
 #: src/features/chat/thread/widgets/video-search-results.tsx
 msgid "{0, plural, one {Show # more video} other {Show # more videos}}"
 msgstr "{0, plural, one {Pokaż # film więcej} few {Pokaż # filmy więcej} many {Pokaż # filmów więcej} other {Pokaż # filmu więcej}}"
+
+#. placeholder {0}: series.requests
+#: src/features/usage/components/usage-summary.tsx
+msgid "{0, plural, one {tokens in # request} other {tokens in # requests}}"
+msgstr "{0, plural, one {tokeny w # żądaniu} few {tokeny w # żądaniach} many {tokeny w # żądaniach} other {tokeny w # żądania}}"
 
 #. placeholder {0}: threadIds.length
 #: src/features/chat/thread-list/hooks/use-thread-handlers.tsx
@@ -1004,6 +1023,12 @@ msgstr "Ocenione: {0} · błędy: {1} · pominięte: {2} z {3}"
 msgid "{0} times"
 msgstr "Liczba użyć: {0}"
 
+#. placeholder {0}: formatDay(firstDay(rows) ?? today, locale)
+#. placeholder {1}: formatDay(today, locale)
+#: src/features/usage/components/usage-page.tsx
+msgid "{0} to {1}"
+msgstr "{0} do {1}"
+
 #. placeholder {0}: progress.needsReview
 #: src/features/tasks/components/goal-list.tsx
 msgid "{0} to review"
@@ -1064,6 +1089,11 @@ msgstr "{0}, uczestnicy: {1}. Jego uczestnicy są dołączeni jako umiejętnośc
 #: src/features/settings/connectors/git-servers.tsx
 msgid "{0}, as {1}"
 msgstr "{0}, jako {1}"
+
+#. placeholder {0}: model.name
+#: src/features/usage/components/usage-models.tsx
+msgid "{0}: share of the total"
+msgstr "{0}: udział w całości"
 
 #. placeholder {0}: formatTokenCount(usedTokens, i18n.locale)
 #. placeholder {1}: formatTokenCount(contextWindow, i18n.locale)
@@ -1145,8 +1175,12 @@ msgid "{agentName} is signed out on {computerName}. Open Neore on that computer 
 msgstr "{agentName} jest wylogowany na {computerName}. Otwórz Neore na tym komputerze i zaloguj się w sekcji Urządzenia."
 
 #: src/features/chat/thread/usage-limit-offer.tsx
-msgid "{agentName} reached its usage limit. You can continue with another agent or a cloud model; that account is billed."
-msgstr "{agentName} osiągnął limit użycia. Możesz kontynuować z innym agentem lub modelem w chmurze; opłata obciąży tamto konto."
+msgid "{agentName} reached its usage limit. If you switch to another agent or a cloud model, that account is billed."
+msgstr "{agentName} osiągnął limit użycia. Jeśli przełączysz się na innego agenta lub model w chmurze, opłata obciąży tamto konto."
+
+#: src/features/chat/thread/usage-limit-offer.tsx
+#~ msgid "{agentName} reached its usage limit. You can continue with another agent or a cloud model; that account is billed."
+#~ msgstr "{agentName} osiągnął limit użycia. Możesz kontynuować z innym agentem lub modelem w chmurze; opłata obciąży tamto konto."
 
 #: src/features/chat/host/host-composer.tsx
 msgid "{agentName} was not started: this project has agent settings that can run programs (hooks, MCP servers or plugins), and it is not trusted yet. Open Neore on the computer it runs on and trust the project under Coding agents, then send your message again."
@@ -1187,6 +1221,10 @@ msgstr "Źródła dołączone do tego czatu: {attachedCount}"
 #: src/features/settings/components/chat/mcp/own-client-dialog.tsx
 msgid "{authorizationServerHost} does not register apps automatically. Register one there yourself, then enter its client ID here."
 msgstr "{authorizationServerHost} nie rejestruje aplikacji automatycznie. Zarejestruj tam aplikację samodzielnie, a następnie wpisz tutaj jej identyfikator klienta."
+
+#: src/features/develop/components/more-context.tsx
+msgid "{BIG_STEP} of {hidden} lines"
+msgstr "{BIG_STEP} z {hidden} wierszy"
 
 #: src/features/admin/components/user-sessions-dialog.tsx
 msgid "{browser} on {os}"
@@ -1343,6 +1381,10 @@ msgstr "{count, plural, one {Zostaje jeszcze # element: jego nazwy nie można wy
 #: src/features/chat/thread/composer-references-button.tsx
 msgid "{count, plural, one {# of {maxReferenceImages} reference attached} other {# of {maxReferenceImages} references attached}}"
 msgstr "{count, plural, one {Dołączono # z {maxReferenceImages} odniesień} few {Dołączono # z {maxReferenceImages} odniesień} many {Dołączono # z {maxReferenceImages} odniesień} other {Dołączono # z {maxReferenceImages} odniesień}}"
+
+#: src/features/usage/components/usage-summary.tsx
+msgid "{count, plural, one {# request} other {# requests}}"
+msgstr "{count, plural, one {# żądanie} few {# żądania} many {# żądań} other {# żądania}}"
 
 #: src/features/chat/move/move-copy.ts
 msgid "{count, plural, one {# running command will stop.} other {# running commands will stop.}}"
@@ -1561,6 +1603,10 @@ msgstr "{gap} po poprzednim prompcie"
 msgid "{handoff} credits"
 msgstr "{handoff} kredytów"
 
+#: src/features/develop/components/more-context.tsx
+msgid "{hidden, plural, one {Show # more line} other {Show # more lines}}"
+msgstr "{hidden, plural, one {Pokaż jeszcze # wiersz} few {Pokaż jeszcze # wiersze} many {Pokaż jeszcze # wierszy} other {Pokaż jeszcze # wiersza}}"
+
 #: src/features/chat/thread-list/thread-participants.tsx
 msgid "{hidden} more"
 msgstr "jeszcze {hidden}"
@@ -1593,6 +1639,10 @@ msgstr "Aby otworzyć {requestNoun}, trzeba ponownie połączyć {host}. Gałą�
 msgid "{hostLabel} added these to its merge queue. They are not merged yet: the queue merges them once its checks pass."
 msgstr "{hostLabel} dodał je do swojej kolejki scalania. Nie są jeszcze scalone: kolejka scali je, gdy przejdą jej testy."
 
+#: src/features/develop/components/more-context.tsx
+msgid "{hostLabel} could not be asked for more lines. Try again in a moment."
+msgstr "Nie udało się poprosić {hostLabel} o kolejne wiersze. Spróbuj ponownie za chwilę."
+
 #: src/features/develop/components/guide-tab.tsx
 msgid "{hostLabel} could not be reached. Try again in a moment."
 msgstr "Nie udało się połączyć z {hostLabel}. Spróbuj ponownie za chwilę."
@@ -1606,6 +1656,10 @@ msgstr "{hostLabel} nie mógł ich scalić: {0}"
 msgid "{hostLabel} could not merge these."
 msgstr "{hostLabel} nie mógł ich scalić."
 
+#: src/features/develop/components/more-context.tsx
+msgid "{hostLabel} did not find this file, or does not show it to your account."
+msgstr "{hostLabel} nie znajduje tego pliku lub nie pokazuje go Twojemu kontu."
+
 #. placeholder {0}: answer.refusal
 #: src/features/develop/components/pull-request-labels-action.tsx
 msgid "{hostLabel} did not take these: {names}. It says: {0}"
@@ -1614,6 +1668,10 @@ msgstr "{hostLabel} nie przyjął: {names}. Odpowiedź: {0}"
 #: src/features/develop/components/pull-request-labels-action.tsx
 msgid "{hostLabel} did not take these: {names}. What you see now is what it has."
 msgstr "{hostLabel} nie przyjął: {names}. Teraz widzisz to, co jest tam zapisane."
+
+#: src/features/develop/components/more-context.tsx
+msgid "{hostLabel} does not let your account read this file."
+msgstr "{hostLabel} nie pozwala Twojemu kontu czytać tego pliku."
 
 #: src/features/develop/components/stack-merge.tsx
 msgid "{hostLabel} does not list this {requestNoun} in its stack, so it cannot be merged from here."
@@ -1635,9 +1693,17 @@ msgstr "{hostLabel} nie ma zbiorczej recenzji: Twoje komentarze są publikowane 
 msgid "{hostLabel} has rules this {requestNoun} does not meet yet. You can still try: {hostLabel} will say what is missing."
 msgstr "{hostLabel} ma reguły, których ten {requestNoun} jeszcze nie spełnia. Możesz mimo to spróbować: {hostLabel} poda, czego brakuje."
 
+#: src/features/develop/components/more-context.tsx
+msgid "{hostLabel} is limiting requests for this account. Try again in a few minutes."
+msgstr "{hostLabel} ogranicza żądania dla tego konta. Spróbuj ponownie za kilka minut."
+
 #: src/features/develop/components/stack-merge.tsx
 msgid "{hostLabel} is merging these in the background. They are not merged yet."
 msgstr "{hostLabel} scala je w tle. Nie są jeszcze scalone."
+
+#: src/features/develop/components/more-context.tsx
+msgid "{hostLabel} is not connected, so no more lines can be read."
+msgstr "{hostLabel} nie jest połączony, więc nie można odczytać kolejnych wierszy."
 
 #: src/features/develop/components/guide-tab.tsx
 msgid "{hostLabel} is not connected."
@@ -1660,6 +1726,10 @@ msgstr "{hostLabel} pokazuje tylko pierwsze wyniki ({0}). Zawęź filtry, aby do
 #: src/features/develop/components/stack-merge.tsx
 msgid "{hostLabel} no longer has the result of this merge. Check the {requestNoun} on {hostLabel}."
 msgstr "{hostLabel} nie ma już wyniku tego scalania. Sprawdź {requestNoun} na {hostLabel}."
+
+#: src/features/develop/components/more-context.tsx
+msgid "{hostLabel} no longer lists this file as changed."
+msgstr "{hostLabel} nie wymienia już tego pliku jako zmienionego."
 
 #: src/features/develop/components/pull-request-edit-action.tsx
 msgid "{hostLabel} now shortens this description, so your description cannot be saved here. The title can still be saved."
@@ -2156,6 +2226,10 @@ msgstr "{pages, plural, one {# strona} few {# strony} many {# stron} other {# st
 msgid "{percent} used"
 msgstr "Wykorzystano {percent}"
 
+#: src/features/usage/components/usage-page.tsx
+msgid "{period} days"
+msgstr "{period} dni"
+
 #: src/features/workflow/components/nodes/pool-select.tsx
 msgid "{pool} (one at a time)"
 msgstr "{pool} (po jednym)"
@@ -2358,6 +2432,14 @@ msgstr "{star, plural, one {# gwiazdka} few {# gwiazdki} many {# gwiazdek} other
 #: src/features/chat/voice-mode/voice-mode-button.tsx
 msgid "{stateLabel} Stop hands-free voice mode"
 msgstr "{stateLabel} Zatrzymaj tryb głosowy bez użycia rąk"
+
+#: src/features/develop/components/more-context.tsx
+msgid "{count} lines down"
+msgstr "{count} wierszy w dół"
+
+#: src/features/develop/components/more-context.tsx
+msgid "{STEP} lines up"
+msgstr "{STEP} wierszy w górę"
 
 #: src/features/chat/header/thread-cost-breakdown.tsx
 msgid "{subAgents, plural, one {Includes the work of # sub-agent.} other {Includes the work of # sub-agents.}}"
@@ -3059,6 +3141,14 @@ msgstr "Kolekcja może zawierać co najwyżej 25 czatów."
 #: src/features/notifications/lib/notification-labels.ts
 msgid "A command on your computer needs you"
 msgstr "Polecenie na twoim komputerze czeka na ciebie"
+
+#: src/features/develop/components/comment-range.tsx
+msgid "A comment covers lines of one block of the diff, and cannot reach over what lies between two."
+msgstr "Komentarz obejmuje wiersze jednego bloku diffu i nie może sięgać ponad tym, co leży między dwoma blokami."
+
+#: src/features/develop/components/comment-range.tsx
+msgid "These lines cannot share a comment: a removed line can only be followed by removed lines, an added line only by added or unchanged ones."
+msgstr "Te wiersze nie mogą mieć wspólnego komentarza: po usuniętym wierszu mogą następować tylko usunięte, a po dodanym tylko dodane lub niezmienione."
 
 #: src/features/chat/header/commit-reasons.ts
 msgid "A commit has a message."
@@ -5061,6 +5151,10 @@ msgstr "Wszystkie"
 msgid "All ({0})"
 msgstr "Wszystkie ({0})"
 
+#: src/features/develop/components/more-context.tsx
+msgid "All {hidden} lines"
+msgstr "Wszystkie wiersze: {hidden}"
+
 #: src/features/settings/components/chat/models-settings.tsx
 msgid "All {provider} models enabled"
 msgstr "Włączono wszystkie modele {provider}"
@@ -5455,6 +5549,7 @@ msgid "amoled"
 msgstr "amoled"
 
 #: src/features/canvas/canvas-panel.tsx
+#: src/features/usage/components/usage-chart.tsx
 msgid "Amount"
 msgstr "Kwota"
 
@@ -7946,6 +8041,10 @@ msgstr "Utworzono alert budżetowy"
 msgid "Budget alert deleted"
 msgstr "Usunięto alert budżetowy"
 
+#: src/features/usage/components/usage-page.tsx
+msgid "Budget alerts"
+msgstr "Alerty budżetowe"
+
 #: src/features/settings/components/chat/usage-settings.tsx
 #: src/features/settings/lib/settings-keywords.ts
 msgid "Budget Alerts"
@@ -8324,6 +8423,7 @@ msgstr "Kanada"
 #: src/features/chat/thread/generation-model-menu.tsx
 #: src/features/chat/thread/review-secrets-dialog.tsx
 #: src/features/chat/thread/sent-secret-card.tsx
+#: src/features/chat/thread/usage-limit-offer.tsx
 #: src/features/coding-agents/components/coding-agent-run-view.tsx
 #: src/features/coding-agents/components/setup-fix-dialog.tsx
 #: src/features/develop/components/comment-composer.tsx
@@ -8662,6 +8762,10 @@ msgstr "Zaproponowano zmianę"
 #: src/features/organization-security/components/sso-card.tsx
 msgid "Change the connection"
 msgstr "Zmień połączenie"
+
+#: src/features/develop/components/review-diff.tsx
+msgid "Change the lines"
+msgstr "Zmień wiersze"
 
 #. placeholder {0}: pinned.text
 #: src/features/chat/goal/pinned-goal.tsx
@@ -10128,6 +10232,10 @@ msgstr "Agenci programistyczni"
 msgid "Coding agents — Claude Code and Codex in one window"
 msgstr "Agenci programistyczni — Claude Code i Codex w jednym oknie"
 
+#: src/features/usage/components/usage-page.tsx
+msgid "Coding agents on your own plan are not in these figures."
+msgstr "Agenci programistyczni w Twoim własnym abonamencie nie są wliczeni w te dane."
+
 #: src/features/devices/components/devices-settings.tsx
 msgid "Coding agents running on it stop within about a minute if its desktop app is up to date. If it is offline, they go on until it connects again."
 msgstr "Agenci programistyczni działający na nim zatrzymają się w ciągu około minuty, jeśli jego aplikacja komputerowa jest aktualna. Jeśli jest offline, działają dalej, aż połączy się ponownie."
@@ -10386,12 +10494,6 @@ msgstr "Komentarz do pliku"
 msgid "Comment on file {0}"
 msgstr "Komentarz do pliku {0}"
 
-#. placeholder {0}: strandedComposer.line
-#. placeholder {0}: target.line
-#: src/features/develop/components/review-diff.tsx
-msgid "Comment on line {0}"
-msgstr "Komentarz do wiersza {0}"
-
 #: src/features/develop/components/files-tab.tsx
 msgid "Comment on line {line} of {path}"
 msgstr "Komentarz do wiersza {line} w pliku {path}"
@@ -10399,6 +10501,18 @@ msgstr "Komentarz do wiersza {line} w pliku {path}"
 #: src/features/chat/thread/host-diff-viewer.tsx
 msgid "Comment on lines {rangeLabel}"
 msgstr "Komentarz do wierszy {rangeLabel}"
+
+#: src/features/develop/components/comment-range.tsx
+msgid "Comment on lines {startLine} to {line}"
+msgstr "Komentarz do wierszy od {startLine} do {line}"
+
+#: src/features/develop/components/files-tab.tsx
+msgid "Comment on lines {startLine} to {line} of {path}"
+msgstr "Komentarz do wierszy od {startLine} do {line} w pliku {path}"
+
+#: src/features/develop/components/review-diff.tsx
+msgid "Comment on several lines"
+msgstr "Skomentuj kilka wierszy"
 
 #. placeholder {0}: file.path
 #: src/features/chat/thread/host-changes.tsx
@@ -11483,6 +11597,10 @@ msgstr "Kontynuuj w tym samym czacie"
 msgid "Continue to sign-in"
 msgstr "Przejdź do logowania"
 
+#: src/features/chat/thread/usage-limit-offer.tsx
+msgid "Continue when the limit resets"
+msgstr "Kontynuuj po zresetowaniu limitu"
+
 #: src/features/chat/host/host-composer.tsx
 msgid "Continue where you left off."
 msgstr "Kontynuuj od miejsca, w którym skończyłeś."
@@ -11929,6 +12047,7 @@ msgstr "Promień narożnika"
 #: src/features/evals/components/run-comparison.tsx
 #: src/features/evals/components/run-detail.tsx
 #: src/features/settings/components/chat/usage-settings.tsx
+#: src/features/usage/components/usage-page.tsx
 #: src/routes/admin/gateway/index.tsx
 msgid "Cost"
 msgstr "Koszt"
@@ -11949,6 +12068,10 @@ msgstr "Koszt według modelu"
 #: src/features/evals/components/run-dialog.tsx
 msgid "Cost cap (USD)"
 msgstr "Limit kosztów (USD)"
+
+#: src/features/usage/components/usage-chart.tsx
+msgid "Cost per day by maker, {count, plural, one {# day} other {# days}}"
+msgstr "Koszt dziennie według dostawcy, {count, plural, one {# dzień} few {# dni} many {# dni} other {# dnia}}"
 
 #. placeholder {0}: formatReportedCost(usage.cost, i18n.locale)
 #: src/features/chat/host/host-composer.tsx
@@ -12447,6 +12570,10 @@ msgstr "Nie udało się wczytać zapisanych wyborów, więc Pomiń i Wznów są 
 msgid "Could not load your tasks and goals."
 msgstr "Nie udało się wczytać Twoich zadań i celów."
 
+#: src/features/usage/components/usage-page.tsx
+msgid "Could not load your usage."
+msgstr "Nie udało się wczytać Twojego zużycia."
+
 #: src/features/chat/core/hooks/use-link-project.ts
 msgid "Could not look for a project with {shown}. The chat starts outside a project."
 msgstr "Nie udało się wyszukać projektu z {shown}. Czat zaczyna się poza projektem."
@@ -12804,6 +12931,10 @@ msgstr "Nie udało się zatrzymać wiadomości. Zatrzymaj odpowiedź, aby do nie
 #: src/features/chat/core/utils/owner-run-refusal.ts
 msgid "Could not stop the reply. Please try again."
 msgstr "Nie udało się zatrzymać odpowiedzi. Spróbuj ponownie."
+
+#: src/features/devices/components/device-load-warnings.tsx
+msgid "Could not stop the reply. Try again in a moment."
+msgstr "Nie udało się zatrzymać odpowiedzi. Spróbuj ponownie za chwilę."
 
 #: src/features/chat/host/host-composer.tsx
 msgid "Could not stop the reply. Your message is queued; send it next when you are ready."
@@ -13677,6 +13808,7 @@ msgstr "Data i godzina"
 
 #: src/features/admin/components/admin-provider-cache-row.tsx
 #: src/features/settings/components/chat/usage-settings.tsx
+#: src/features/usage/components/usage-chart.tsx
 msgid "Day"
 msgstr "Dzień"
 
@@ -21744,6 +21876,10 @@ msgstr "Jak {0} wypada na tle innych modeli ({1})?"
 #~ msgid "How does smart routing work?"
 #~ msgstr "Jak działa inteligentny routing?"
 
+#: src/features/usage/components/usage-chart.tsx
+msgid "How each day splits between makers"
+msgstr "Jak każdy dzień dzieli się między dostawców"
+
 #: src/features/marketing/coding-agents/coding-agents-page.tsx
 #: src/features/marketing/search-pages/compare-page.tsx
 #: src/features/marketing/use-cases/use-case-page.tsx
@@ -21944,6 +22080,10 @@ msgstr "Jeśli recenzja została zachowana jako oczekująca, najpierw prześlij 
 #: src/features/devices/components/agent-sign-in.tsx
 msgid "If no link comes within about 30 seconds, the sign-in stops by itself."
 msgstr "Jeśli w ciągu około 30 sekund nie pojawi się link, logowanie zatrzyma się samo."
+
+#: src/features/settings/components/chat/mcp-settings.tsx
+msgid "If the change was saved after all, tools you always allowed may ask again. Check Tool Permissions."
+msgstr "Jeśli zmiana mimo to została zapisana, narzędzia zawsze dozwolone mogą znów pytać. Sprawdź sekcję Uprawnienia narzędzi."
 
 #: src/features/organization-security/components/access-limits-card.tsx
 msgid "If the list is wrong one day, an owner can still get in from anywhere for an hour with a two-factor code or a passkey. So you need one of them on your own account first."
@@ -24739,6 +24879,10 @@ msgstr "Liniowy wielokrokowy"
 msgid "lines {text}"
 msgstr "wiersze {text}"
 
+#: src/features/develop/components/more-context.tsx
+msgid "Lines from {from} on are not shown"
+msgstr "Wiersze od {from} nie są pokazane"
+
 #. placeholder {0}: file.path
 #: src/features/chat/thread/host-diff-viewer.tsx
 msgid "Lines of {0}"
@@ -25134,6 +25278,10 @@ msgstr "Wczytywanie obrazów"
 #: src/features/settings/components/personalization/learned-procedures-settings.tsx
 msgid "Loading learned procedures…"
 msgstr "Wczytywanie wyuczonych procedur…"
+
+#: src/features/develop/components/more-context.tsx
+msgid "Loading lines…"
+msgstr "Wczytywanie wierszy…"
 
 #: src/features/settings/components/personalization/memory-settings.tsx
 msgid "Loading memories…"
@@ -27329,6 +27477,7 @@ msgstr "Model: OpenAI Whisper"
 #: src/features/settings/components/chat/models-settings.tsx
 #: src/features/settings/components/chat/native-providers-settings.tsx
 #: src/features/settings/lib/settings-navigation.ts
+#: src/features/usage/components/usage-models.tsx
 msgid "Models"
 msgstr "Modele"
 
@@ -28454,6 +28603,10 @@ msgstr "Nowy plik"
 msgid "New file, line {number}"
 msgstr "Nowy plik, wiersz {number}"
 
+#: src/features/develop/components/comment-range.tsx
+msgid "New file, lines {startLine} to {line}"
+msgstr "Nowy plik, wiersze od {startLine} do {line}"
+
 #: src/components/model-picker/model-picker.tsx
 msgid "New first"
 msgstr "Najnowsze najpierw"
@@ -29327,6 +29480,10 @@ msgstr "Nie znaleziono modeli."
 #: src/features/local-models/components/ollama-model-manager.tsx
 msgid "No models installed yet."
 msgstr "Nie zainstalowano jeszcze modeli."
+
+#: src/features/develop/components/more-context.tsx
+msgid "No more lines can be shown: the file is not UTF-8 text."
+msgstr "Nie można pokazać kolejnych wierszy: plik nie jest tekstem UTF-8."
 
 #: src/features/admin/components/admin-dashboard-stats.tsx
 #: src/features/admin/components/feedback-admin-page.tsx
@@ -30246,6 +30403,10 @@ msgstr "Nic nie zostało zarchiwizowane. Spróbuj ponownie."
 msgid "Nothing was posted. Try again in a moment."
 msgstr "Nic nie zostało opublikowane. Spróbuj ponownie za chwilę."
 
+#: src/features/usage/components/usage-page.tsx
+msgid "Nothing yet"
+msgstr "Jeszcze nic"
+
 #: src/features/marketing/search-pages/switch-questions.ts
 msgid "Nothing. The import is in the free plan, which has 20 messages a day. Pro has 1,000 and every model, for $20 a month."
 msgstr "Nic. Import jest w darmowym planie, który ma 20 wiadomości dziennie. Pro ma ich 1000 i wszystkie modele za 20 $ miesięcznie."
@@ -30307,6 +30468,10 @@ msgstr "teraz"
 #: src/features/marketing/landing-chat/when-control.tsx
 msgid "Now"
 msgstr "Teraz"
+
+#: src/features/develop/components/review-diff.tsx
+msgid "Now press the comment button of the line at the other end."
+msgstr "Teraz naciśnij przycisk komentarza przy wierszu na drugim końcu."
 
 #. placeholder {0}: memory.successor
 #: src/features/settings/components/personalization/retired-memories.tsx
@@ -30493,6 +30658,10 @@ msgstr "stare czaty"
 #: src/features/develop/components/review-diff.tsx
 msgid "Old file, line {number}"
 msgstr "Stary plik, wiersz {number}"
+
+#: src/features/develop/components/comment-range.tsx
+msgid "Old file, lines {startLine} to {line}"
+msgstr "Stary plik, wiersze od {startLine} do {line}"
 
 #: src/lib/model-descriptions.ts
 msgid "Old generation cinematic model with higher consistency"
@@ -32041,6 +32210,7 @@ msgstr "Oryginalny prompt systemowy"
 #: src/features/admin/components/feedback-admin-page.tsx
 #: src/features/feedback/components/send-feedback-dialog.tsx
 #: src/features/settings/components/chat/models-settings.tsx
+#: src/features/usage/components/usage-page.tsx
 msgid "Other"
 msgstr "Inne"
 
@@ -32063,6 +32233,10 @@ msgstr "W tym repozytorium w poczekalni są już inne pliki."
 #: src/features/marketing/components/model-detail-page.tsx
 msgid "Other image models"
 msgstr "Inne modele obrazów"
+
+#: src/features/usage/components/usage-models.tsx
+msgid "Other models"
+msgstr "Inne modele"
 
 #: src/features/settings/components/chat/favorite-models-settings.tsx
 msgid "Other models with a nickname"
@@ -32808,6 +32982,7 @@ msgid "Performance Reviewer"
 msgstr "Recenzent wydajności"
 
 #: src/features/settings/components/chat/usage-settings.tsx
+#: src/features/usage/components/usage-page.tsx
 #: src/routes/admin/gateway/index.tsx
 msgid "Period"
 msgstr "Okres"
@@ -37935,8 +38110,8 @@ msgid "Schedule or webhook"
 msgstr "Harmonogram lub webhook"
 
 #: src/features/tasks/components/task-schedule-paused.tsx
-msgid "Schedule paused: its runs could not start"
-msgstr "Harmonogram wstrzymany: uruchomienia nie mogły się rozpocząć"
+msgid "Schedule paused"
+msgstr "Harmonogram wstrzymany"
 
 #: src/features/tasks/components/task-schedule-paused.tsx
 msgid "Schedule turned back on"
@@ -38477,6 +38652,10 @@ msgstr "Zobacz, co nowego →"
 #: src/features/skills/components/computer-skills-dialog.tsx
 msgid "See which skills your AI tools keep on a computer, and take the ones you want into your account. The computer asks you before it tells or sends anything, and nothing on it is changed."
 msgstr "Zobacz, jakie umiejętności Twoje narzędzia AI trzymają na komputerze, i przenieś wybrane na swoje konto. Komputer pyta Cię, zanim coś przekaże lub wyśle, i nic na nim nie jest zmieniane."
+
+#: src/features/settings/components/chat/usage-settings.tsx
+msgid "See your usage over time"
+msgstr "Zobacz swoje zużycie w czasie"
 
 #: src/features/chat/thread/composer-image-settings.tsx
 #: src/features/workflow/components/nodes/advanced-controls-node.tsx
@@ -39360,6 +39539,7 @@ msgid "share"
 msgstr "udostępnij"
 
 #: src/features/pages/components/page-view.tsx
+#: src/features/usage/components/usage-chart.tsx
 msgid "Share"
 msgstr "Udostępnij"
 
@@ -39764,6 +39944,10 @@ msgstr "Pokaż prompt"
 msgid "Show the secret"
 msgstr "Pokaż sekret"
 
+#: src/features/usage/components/usage-chart.tsx
+msgid "Show the split as"
+msgstr "Pokaż podział jako"
+
 #: src/features/tasks/components/goal-list.tsx
 msgid "Show this goal's tasks"
 msgstr "Pokaż zadania tego celu"
@@ -39987,6 +40171,10 @@ msgstr "Zaloguj się ponownie do hosta, aby to było aktualne."
 #: src/routes/auth/extension.tsx
 msgid "Sign in to the Neore desktop app"
 msgstr "Zaloguj się w aplikacji desktopowej Neore"
+
+#: src/features/settings/components/chat/mcp-settings.tsx
+msgid "Sign in to the server first."
+msgstr "Najpierw zaloguj się na serwerze."
 
 #: src/components/model-picker/model-picker.tsx
 msgid "Sign in to unlock all models"
@@ -40834,6 +41022,10 @@ msgstr "część komentarzy nieodczytana"
 #: ../../packages/chat-ui/src/chat/message-content.tsx
 msgid "Some images from this run could not be saved."
 msgstr "Nie udało się zapisać niektórych obrazów z tego uruchomienia."
+
+#: src/features/develop/components/more-context.tsx
+msgid "Some lines between {from} and {to} are not shown"
+msgstr "Niektóre wiersze między {from} a {to} nie są pokazane"
 
 #: src/features/chat/thread/composer.tsx
 msgid "some settings are changed"
@@ -42730,6 +42922,10 @@ msgstr "zmień model"
 msgid "Switch Model"
 msgstr "Zmień model"
 
+#: src/features/settings/components/chat/mcp-settings.tsx
+msgid "Switch the server on first."
+msgstr "Najpierw włącz serwer."
+
 #: src/components/language-toggle.tsx
 msgid "Switch to {label}"
 msgstr "Przełącz na {label}"
@@ -43625,6 +43821,7 @@ msgid "That did not work with this email address. If you already have an account
 msgstr "Nie udało się to z tym adresem e-mail. Jeśli masz już konto, zaloguj się lub zresetuj hasło."
 
 #: src/features/chat/guest-links/guest-link-panel.tsx
+#: src/features/chat/thread/usage-limit-offer.tsx
 msgid "That did not work. Please try again."
 msgstr "Nie udało się. Spróbuj ponownie."
 
@@ -43756,6 +43953,10 @@ msgstr "Nie udało się odczytać repozytoriów tego projektu, więc zadanie otw
 #: src/features/chat/thread/composer-prompt-search.tsx
 msgid "That prompt is no longer available. Pick another."
 msgstr "Ten prompt nie jest już dostępny. Wybierz inny."
+
+#: src/features/devices/components/device-load-warnings.tsx
+msgid "That reply had already ended, so nothing was stopped."
+msgstr "Ta odpowiedź już się zakończyła, więc nic nie zatrzymano."
 
 #: src/features/develop/components/watched-repositories.tsx
 msgid "That repository is on a server you have not connected. Connect it in the settings first."
@@ -44052,6 +44253,10 @@ msgstr "Agentowi przekazano, że wcześniejsze umiejętności i reguły już nie
 #: src/features/chat/move/move-copy.ts
 msgid "The agent was working on a message."
 msgstr "Agent pracował nad wiadomością."
+
+#: src/features/chat/thread/host-stop-note.tsx
+msgid "The agent's answer did not arrive: its computer could not reach Neore for too long."
+msgstr "Odpowiedź agenta nie dotarła: jego komputer zbyt długo nie mógł połączyć się z Neore."
 
 #: src/features/chat/browser-live-view/browser-live-view.tsx
 msgid "The agent's browser closed while the page loaded."
@@ -44710,6 +44915,10 @@ msgstr "Rozszerzenie będzie mogło czytać i wysyłać czaty jako {0}. Możesz 
 msgid "The fields a run is started with"
 msgstr "Pola, z którymi rozpoczyna się uruchomienie"
 
+#: src/features/develop/components/more-context.tsx
+msgid "The file {hostLabel} has does not match this diff, so no more of it is shown."
+msgstr "Plik w {hostLabel} nie zgadza się z tym diffem, więc nie pokazano go więcej."
+
 #: src/features/projects/components/rule-file-proposal-review-dialog.tsx
 msgid "The file changed since this was suggested, so it can no longer be applied."
 msgstr "Plik zmienił się od czasu tej propozycji, więc nie można jej już zastosować."
@@ -44721,6 +44930,10 @@ msgstr "Plik zmienił się od czasu tej propozycji. Poproś o nową."
 #: src/features/auth/components/organization/organization-policy-document-dialog.tsx
 msgid "The file could not be read."
 msgstr "Nie udało się odczytać pliku."
+
+#: src/features/develop/components/more-context.tsx
+msgid "The file ends here."
+msgstr "Plik kończy się tutaj."
 
 #. placeholder {0}: MAX_BUNDLE_BYTES / 1024
 #: src/features/skills/components/bundle-import-dialog.tsx
@@ -44746,6 +44959,10 @@ msgstr "Plik jest nadal dołączony i zostanie wysłany z twoją wiadomością."
 #: src/features/auth/components/organization/organization-policy-document-dialog.tsx
 msgid "The file is too large for a policy."
 msgstr "Plik jest za duży jak na zasady."
+
+#: src/features/develop/components/more-context.tsx
+msgid "The file is too large to show more of it here."
+msgstr "Plik jest za duży, aby pokazać tu więcej."
 
 #: src/features/evals/components/import-cases-dialog.tsx
 msgid "The file was not imported:"
@@ -45650,6 +45867,7 @@ msgid "The reply is still running. Try again when it finishes."
 msgstr "Odpowiedź nadal trwa. Spróbuj ponownie, gdy się zakończy."
 
 #: src/features/chat/host/host-composer.tsx
+#: src/features/devices/components/device-load-warnings.tsx
 msgid "The reply stopped, but the stop did not reach the computer, so the agent may still be running. Send next once it has stopped."
 msgstr "Odpowiedź została zatrzymana, ale zatrzymanie nie dotarło do komputera, więc agent może nadal działać. Wybierz „Wyślij następną”, gdy się zatrzyma."
 
@@ -46016,7 +46234,7 @@ msgstr "Przycięty film jest większy niż {0} MB. Wybierz krótszy zakres."
 
 #: src/features/chat/host/host-composer.tsx
 msgid "The turn could not take your message, so it runs next as a message."
-msgstr ""
+msgstr "Tura nie mogła przyjąć Twojej wiadomości, więc uruchomi się następnie jako osobna wiadomość."
 
 #: src/features/chat/lock/thread-lock-dialog.tsx
 msgid "The two passcodes do not match."
@@ -46191,6 +46409,10 @@ msgstr "Jest więcej, niż ta lista może pokazać. Zakończ niektóre udostępn
 msgid "There is no finished reply to fork from yet."
 msgstr "Nie ma jeszcze zakończonej odpowiedzi, od której można rozwidlić."
 
+#: src/features/develop/components/more-context.tsx
+msgid "There is no more to show: this is not a file with text."
+msgstr "Nie ma nic więcej do pokazania: to nie jest plik z tekstem."
+
 #: src/features/auth/lib/error-messages.ts
 msgid "There is no OpenID configuration at this issuer address."
 msgstr "Pod tym adresem wystawcy nie ma konfiguracji OpenID."
@@ -46292,12 +46514,12 @@ msgid "These take the place of your earlier review: what came after it leaves th
 msgstr "Te komentarze zastępują Twoją wcześniejszą recenzję: to, co było po niej, znika z czatu. Agent nadal to pamięta."
 
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
-#~ msgid "These tools run without asking until the time shown. Revoke one to be asked again from your next message."
-#~ msgstr "Te narzędzia działają bez pytania do pokazanego czasu. Cofnij jedno, aby od następnej wiadomości znów być pytanym."
+msgid "These tools run without asking until the time shown. Revoke one to be asked again from your next message."
+msgstr "Te narzędzia działają bez pytania do pokazanego czasu. Cofnij jedno, aby od następnej wiadomości znów być pytanym."
 
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
-msgid "These tools run without asking until the time shown. Revoke one to be asked again from your next message. This also ends its allow on other servers of the same name."
-msgstr "Te narzędzia działają bez pytania do pokazanego czasu. Cofnij jedno, aby od następnej wiadomości znów być pytanym. Kończy to także zezwolenie dla tego narzędzia na innych serwerach o tej samej nazwie."
+msgid "These tools run without asking until the time shown. Revoke one to be asked again from your next message. This also ends its time-limited allow on other servers of the same name."
+msgstr "Te narzędzia działają bez pytania do pokazanego czasu. Cofnij jedno, aby od następnej wiadomości znów być pytanym. Kończy to także czasowe zezwolenie dla tego narzędzia na innych serwerach o tej samej nazwie."
 
 #: src/features/chat/thread-list/thread-list-drop-zone.tsx
 msgid "They are attached; nothing is sent until you send it."
@@ -46537,6 +46759,10 @@ msgstr "Tego nie można już zaakceptować."
 msgid "This cannot be added to this chat."
 msgstr "Tego nie można dodać do tego czatu."
 
+#: src/features/develop/components/more-context.tsx
+msgid "This change has been updated since, so no more lines of this version can be shown."
+msgstr "Ta zmiana została w międzyczasie zaktualizowana, więc nie można pokazać kolejnych wierszy tej wersji."
+
 #: src/features/develop/components/guide-tab.tsx
 msgid "This change is too large to write a guide for."
 msgstr "Ta zmiana jest zbyt duża, aby napisać do niej przewodnik."
@@ -46765,6 +46991,46 @@ msgstr "Nie znaleziono tego czatu."
 #: src/features/chat/handoff/handoff-copy.ts
 msgid "This chat went on with another agent before its files were fetched."
 msgstr "Ten czat był kontynuowany z innym agentem, zanim pobrano jego pliki."
+
+#: src/features/chat/thread/usage-limit-offer.tsx
+msgid "This chat will continue by itself at {continueTime}."
+msgstr "Ten czat zostanie wznowiony samoczynnie: {continueTime}."
+
+#: src/features/chat/thread/usage-limit-offer.tsx
+msgid "This chat will not continue by itself while it is archived."
+msgstr "Ten czat nie zostanie wznowiony samoczynnie, dopóki jest zarchiwizowany."
+
+#: src/features/chat/thread/usage-limit-offer.tsx
+msgid "This chat will not continue by itself while it is locked."
+msgstr "Ten czat nie zostanie wznowiony samoczynnie, dopóki jest zablokowany."
+
+#: src/features/chat/thread/usage-limit-offer.tsx
+msgid "This chat will not continue by itself: it was paused."
+msgstr "Ten czat nie zostanie wznowiony samoczynnie: był wstrzymany."
+
+#: src/features/chat/thread/usage-limit-offer.tsx
+msgid "This chat will not continue by itself: the agent was already working."
+msgstr "Ten czat nie zostanie wznowiony samoczynnie: agent już pracował."
+
+#: src/features/chat/thread/usage-limit-offer.tsx
+msgid "This chat will not continue by itself: the agent's session has ended."
+msgstr "Ten czat nie zostanie wznowiony samoczynnie: sesja agenta się zakończyła."
+
+#: src/features/chat/thread/usage-limit-offer.tsx
+msgid "This chat will not continue by itself: the chat was archived."
+msgstr "Ten czat nie zostanie wznowiony samoczynnie: został zarchiwizowany."
+
+#: src/features/chat/thread/usage-limit-offer.tsx
+msgid "This chat will not continue by itself: the chat was locked."
+msgstr "Ten czat nie zostanie wznowiony samoczynnie: został zablokowany."
+
+#: src/features/chat/thread/usage-limit-offer.tsx
+msgid "This chat will not continue by itself: the computer was not reachable."
+msgstr "Ten czat nie zostanie wznowiony samoczynnie: komputer był nieosiągalny."
+
+#: src/features/chat/thread/usage-limit-offer.tsx
+msgid "This chat will not continue by itself."
+msgstr "Ten czat nie zostanie wznowiony samoczynnie."
 
 #: src/features/chat/host/host-worktree.tsx
 msgid "This chat works in its own worktree"
@@ -47441,9 +47707,18 @@ msgstr "Ta wiadomość przekracza limit {limit} znaków. Skróć ją lub załąc
 msgid "This message is over the limit of {limit} characters. Shorten it."
 msgstr "Ta wiadomość przekracza limit {limit} znaków. Skróć ją."
 
+#: src/features/chat/core/context/chat-context.tsx
+#: src/features/chat/thread/composer-prompt-queue.tsx
+msgid "This message is still being sent. Wait a moment, then try again."
+msgstr "Ta wiadomość jest jeszcze wysyłana. Poczekaj chwilę i spróbuj ponownie."
+
 #: src/features/chat/thread/copy-prompt-link-action.tsx
 msgid "This message is too long to copy as a prompt link."
 msgstr "Ta wiadomość jest zbyt długa, aby skopiować ją jako link do promptu."
+
+#: src/features/chat/core/context/chat-context.tsx
+msgid "This message was already sent once and has changed since. Check the chat for it, then send it again as a new message."
+msgstr "Ta wiadomość została już raz wysłana i od tego czasu się zmieniła. Sprawdź czat, a potem wyślij ją ponownie jako nową wiadomość."
 
 #: src/features/chat/host/host-send-errors.ts
 msgid "This message went to an earlier session of the agent, so the chat cannot go on from it. Send it as a new message."
@@ -48272,8 +48547,13 @@ msgstr "Token. Skopiuj go teraz: jest pokazywany tylko raz."
 #: src/features/settings/components/chat/usage-project-breakdown.tsx
 #: src/features/settings/components/chat/usage-settings.tsx
 #: src/features/settings/components/chat/usage-skill-breakdown.tsx
+#: src/features/usage/components/usage-page.tsx
 msgid "Tokens"
 msgstr "Tokeny"
+
+#: src/features/usage/components/usage-chart.tsx
+msgid "Tokens per day by maker, {count, plural, one {# day} other {# days}}"
+msgstr "Tokeny dziennie według dostawcy, {count, plural, one {# dzień} few {# dni} many {# dni} other {# dnia}}"
 
 #: src/features/settings/components/chat/custom-providers-settings.tsx
 msgid "Tokens used on your own endpoint are not charged as credits. Daily message limits still apply."
@@ -48574,6 +48854,7 @@ msgid "Toronto"
 msgstr "Toronto"
 
 #: src/features/chat/header/thread-cost-breakdown.tsx
+#: src/features/usage/components/usage-chart.tsx
 msgid "Total"
 msgstr "Razem"
 
@@ -48886,6 +49167,7 @@ msgstr "Spróbuj zmienić wyszukiwane hasła."
 #: src/features/sharing-history/components/history-list.tsx
 #: src/features/tasks/components/draft-task-dialog.tsx
 #: src/features/tasks/components/task-form-dialog.tsx
+#: src/features/usage/components/usage-page.tsx
 #: src/features/vault/components/site-logins.tsx
 #: src/features/workflow/components/run/run-page.tsx
 msgid "Try again"
@@ -50058,6 +50340,7 @@ msgstr "USA"
 #: src/features/marketing/components/developers-page.tsx
 #: src/features/projects/components/project-usage-summary.tsx
 #: src/features/settings/lib/settings-navigation.ts
+#: src/features/usage/components/usage-page.tsx
 msgid "Usage"
 msgstr "Użycie"
 
@@ -50217,6 +50500,10 @@ msgstr "Użyj aplikacji uwierzytelniającej"
 #: src/features/develop/components/pull-request-edit-action.tsx
 msgid "Use the latest text"
 msgstr "Użyj najnowszego tekstu"
+
+#: src/features/usage/components/usage-chart.tsx
+msgid "Use the left and right arrow keys to move between days."
+msgstr "Strzałkami w lewo i w prawo przechodzisz między dniami."
 
 #: src/features/auth/components/team/team-settings-dialog.tsx
 msgid "Use the organization's allowed models"
@@ -52692,7 +52979,7 @@ msgstr "Ty (inna karta)"
 
 #: src/features/chat/thread/host-steer-divider.tsx
 msgid "You added to the turn"
-msgstr ""
+msgstr "Dodano coś do tury"
 
 #: src/features/settings/components/chat/trigger-settings.tsx
 msgid "You are a helpful assistant that summarizes emails..."
@@ -53136,6 +53423,10 @@ msgstr "Na Twoim koncie {hostLabel} nie ma repozytorium ze zgłoszeniami widoczn
 msgid "Your {hostLabel} account has no repository with issues that this connection can see. A public one works too: type it above as owner/name."
 msgstr "Twoje konto {hostLabel} nie ma repozytorium ze zgłoszeniami widocznego dla tego połączenia. Może być też publiczne: wpisz je powyżej jako owner/name."
 
+#: src/features/develop/components/more-context.tsx
+msgid "Your {hostLabel} sign-in has expired, so no more lines can be read."
+msgstr "Twoje logowanie do {hostLabel} wygasło, więc nie można odczytać kolejnych wierszy."
+
 #: src/features/develop/components/guide-tab.tsx
 msgid "Your {hostLabel} sign-in has expired. Connect it again."
 msgstr "Logowanie do {hostLabel} wygasło. Połącz je ponownie."
@@ -53577,11 +53868,11 @@ msgstr "Twoja wiadomość czeka na właściciela tej rozmowy. Nic się nie stani
 
 #: src/features/chat/host/host-composer.tsx
 msgid "Your message was added to the turn."
-msgstr ""
+msgstr "Twoja wiadomość została dodana do tury."
 
 #: src/features/chat/host/host-composer.tsx
 msgid "Your message was not added to the turn."
-msgstr ""
+msgstr "Twoja wiadomość nie została dodana do tury."
 
 #: src/features/chat/thread/message-author.tsx
 msgid "Your message:"
@@ -53947,6 +54238,14 @@ msgstr "Twój niezapisany komentarz do wiersza {line} w pliku {path} powstał we
 msgid "Your unsaved comment on line {strandedLine} was written on an earlier revision ({strandedCommit}); this diff no longer shows that line"
 msgstr "Twój niezapisany komentarz do wiersza {strandedLine} powstał we wcześniejszej rewizji ({strandedCommit}); ten diff nie pokazuje już tego wiersza"
 
+#: src/features/develop/components/files-tab.tsx
+msgid "Your unsaved comment on lines {startLine} to {line} of {path} was written on an earlier revision ({commit}); this change shows no diff for that file now"
+msgstr "Twój niezapisany komentarz do wierszy od {startLine} do {line} w pliku {path} powstał we wcześniejszej rewizji ({commit}); ta zmiana nie pokazuje już różnic dla tego pliku"
+
+#: src/features/develop/components/review-diff.tsx
+msgid "Your unsaved comment on lines {strandedStart} to {strandedLine} was written on an earlier revision ({strandedCommit}); this diff no longer shows those lines"
+msgstr "Twój niezapisany komentarz do wierszy od {strandedStart} do {strandedLine} powstał we wcześniejszej rewizji ({strandedCommit}); ten diff nie pokazuje już tych wierszy"
+
 #: src/features/pages/components/page-kept-draft.tsx
 msgid "Your unsaved version"
 msgstr "Twoja niezapisana wersja"
@@ -53954,6 +54253,10 @@ msgstr "Twoja niezapisana wersja"
 #: src/features/auth/components/auth/signed-out.tsx
 msgid "Your unsent drafts are gone from this browser. Your chats are safe in your account."
 msgstr "Niewysłane szkice zniknęły z tej przeglądarki. Twoje czaty są bezpieczne na koncie."
+
+#: src/features/usage/components/usage-page.tsx
+msgid "Your usage shows here after your first reply in this period."
+msgstr "Twoje zużycie pojawi się tutaj po pierwszej odpowiedzi w tym okresie."
 
 #: src/features/workflow/components/run/run-step.tsx
 msgid "Your version of the result"
@@ -54091,11 +54394,3 @@ msgstr "Zurych"
 #: src/features/evals/components/run-comparison.tsx
 msgid "Δ points"
 msgstr "Δ punkty"
-
-#: src/features/chat/core/context/chat-context.tsx
-msgid "This message was already sent once and has changed since. Check the chat for it, then send it again as a new message."
-msgstr "Ta wiadomość została już raz wysłana i od tego czasu się zmieniła. Sprawdź czat, a potem wyślij ją ponownie jako nową wiadomość."
-
-#: src/features/chat/core/context/chat-context.tsx
-msgid "This message is still being sent. Wait a moment, then try again."
-msgstr "Ta wiadomość jest jeszcze wysyłana. Poczekaj chwilę i spróbuj ponownie."

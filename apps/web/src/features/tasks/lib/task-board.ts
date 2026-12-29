@@ -5,6 +5,7 @@
  * re-validates everything here; this only keeps the form honest.
  */
 import type { ReturnOf } from "@lunora/react";
+import { cutText } from "@neore/ai/utils/cut-text";
 import type { ApiTypes } from "@neore/backend/api";
 import type { Id } from "@neore/backend/dataModel";
 
@@ -123,7 +124,7 @@ export const isRepeating = (task: Pick<BoardTask, "cronExpression" | "waitAfterR
     Boolean(task.cronExpression) || Boolean(task.waitAfterRunMinutes);
 
 /** The first line of a text, as the title of the task it describes. */
-export const titleFromText = (text: string): string => (text.trim().split("\n", 1)[0] ?? "").slice(0, TITLE_MAX);
+export const titleFromText = (text: string): string => cutText(text.trim().split("\n", 1)[0] ?? "", TITLE_MAX);
 
 /** `personZone`: what a schedule starts in, on a task that has none yet. A schedule stored without a zone runs in UTC, and the form says so. */
 export const getTaskFormDefaults = (

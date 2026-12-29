@@ -26,6 +26,7 @@ import {
     vLastRestore,
     vHandoffReason,
     vHandoffState,
+    vLimitContinue,
     vMoveMarker,
     vPreviewShare,
     vStartFailure,
@@ -417,6 +418,9 @@ export const schema = defineSchema({
         importedTurns: v.optional(v.number()),
         importState: v.optional(v.union(v.literal("importing"), v.literal("done"))),
         lastEventAt: v.optional(v.number()),
+        // The owner asked for this chat to continue when its usage limit resets (`acp/usage-limit-continue.ts`). Removed by the job,
+        // a cancel, the next turn and a switch.
+        limitContinue: v.optional(vLimitContinue),
         // A move of the chat into a worktree of its own is under way, or ended without a switch (`acp/lib/move-marker.ts`). Written on the newest session in
         // the transaction that queues the `acp_move`; the switch itself ends this row, so the marker goes with it. Only the owner's chat has one.
         move: v.optional(vMoveMarker),
@@ -1534,6 +1538,8 @@ export const schema = defineSchema({
         // The coding agent session that used the most when the latest load report raised its memory or processor warning
         // (`devices/lib/load-agents.ts`): replaced or cleared with `loadWarnings`. Display only.
         loadAgents: v.optional(v.object({ highCpu: v.optional(vLoadAgent), lowMemory: v.optional(vLoadAgent) })),
+        // The start of the id of the turn each of those sessions ran when it was measured: the one a Stop may end.
+        loadAgentTurns: v.optional(v.object({ highCpu: v.optional(v.string().max(8)), lowMemory: v.optional(v.string().max(8)) })),
         // Low memory, low disk, busy processor: booleans from the computer's signed load report on its latest heartbeat
         // (`devices/lib/load.ts`), cleared by a beat that raises none. Display only; no agent reads them.
         loadReportedAt: v.optional(v.number()),
@@ -2364,6 +2370,7 @@ export const schema = defineSchema({
         .shardBy("userId")
         .index("by_userId_status", ["userId", "status"])
         .index("by_userId_collectionId", ["userId", "collectionId"])
+        .index("by_userId_storageKey", ["userId", "storageKey"])
         .index("by_vaultFileId", ["vaultFileId"]),
 
     // Procedures the assistant saved after a multi-step or corrected run (`skills/learned.ts`): the user's own, never shared.
@@ -5044,6 +5051,8 @@ export const schema = defineSchema({
         createdBy: v.optional(v.literal("agent")),
         // Recurrence, in the trigger schedule format (5-field cron), read in `timezone`.
         cronExpression: v.optional(v.string()),
+        // What asked for the current cycle, or the last one: a round that waited out a pause goes on as what it was.
+        cycleOrigin: v.optional(vTaskRunOrigin),
         // One of the owner's own paired messenger connections that is told, in generic text and a link, when a run
         // finishes with a result (`notifications/messenger-delivery.ts`). Unset = off.
         deliverTo: v.optional(v.id("messengerConnections")),
@@ -5092,7 +5101,10 @@ export const schema = defineSchema({
         reviewNote: v.optional(v.string()),
         // Where a recurring run goes; unset is a new thread each run.
         runDestination: v.optional(vTaskRunDestination),
-        // Set while the schedule is off because its runs could not start (`nextRunAt` is unset with it), until the owner turns it back on.
+        // The runs in a row that only the owner can cure, until one succeeds (`count`), and since a round last started, the causes that
+        // have a row in the run history (`logged`) and the one the owner was last told of (`tasks/schedule-pause.ts`).
+        runStreak: v.optional(v.object({ count: v.number(), logged: v.optional(v.array(vTaskStartRefusal)), told: v.optional(vTaskStartRefusal) })),
+        // Set while the schedule is off because its runs could not start or failed (`nextRunAt` is unset with it), until the owner turns it back on.
         schedulePaused: v.optional(v.object({ at: v.number(), reason: v.string() })),
         // What the task's runs may use, as limits on what they would get anyway (`tasks/scope.ts`). Unset limits nothing.
         scope: v.optional(vTaskScope),
@@ -5102,7 +5114,7 @@ export const schema = defineSchema({
         // The tool call that created an agent-created task (`createdBy: "agent"`): the durable record that the call was handled,
         // which outlives the once-only claim (`chat/follow-ups.ts`).
         sourceToolCallId: v.optional(v.string()),
-        // The rounds refused in a row since one last started: how many only the owner can cure, and the cause they were last told of.
+        // Replaced by `runStreak`: nothing reads or writes it. Rows of before still hold it, and dropping a column takes a migration.
         startRefusals: v.optional(v.object({ count: v.number(), told: vTaskStartRefusal })),
         status: vTaskStatus,
         // When the stuck sweep next looks at this task; unset once its episode has no notice left (`tasks/AGENTS.md`).

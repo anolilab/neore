@@ -277,6 +277,24 @@ mod command {
                 .map_err(|error| error.phrase().to_owned())
         }
 
+        /// Puts back the file a cut-off step left aside (`writer::put_back_cut_off`); `expect` is the stamp (JSON) the capture read.
+        pub fn checkpoint_put_back(
+            &self,
+            folder_id: &str,
+            worktree_id: Option<&str>,
+            rel: &str,
+            expect: &str,
+            is_replaced: bool,
+        ) -> Result<bool, String> {
+            let root = self.checkpoint_root(folder_id, worktree_id)?;
+
+            match parse_expect(expect)? {
+                Expect::Is(stamp) => writer::put_back_cut_off(&root, rel, &stamp, is_replaced),
+                Expect::Any | Expect::Absent => Err(WriteError::Path),
+            }
+            .map_err(|error| error.phrase().to_owned())
+        }
+
         pub fn checkpoint_remove_empty_dir(
             &self,
             folder_id: &str,

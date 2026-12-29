@@ -331,7 +331,7 @@ beforeAll(async () => {
         "chat_functions:generateFollowupSuggestionsForThread",
         internalQuery.input({ threadId: v.string(), userId: v.string() }).query(async () => null),
     );
-}, 60_000);
+});
 
 beforeEach(async () => {
     jobsQueueMessages.length = 0;
@@ -924,7 +924,7 @@ describe("runStreamingAgent: a reply that spends its step cap", () => {
         expect(calls).toBe(CAP + 1);
         expect(JSON.stringify(state.replies)).not.toContain("Wrap-up a stop must end");
         expect(state.streamStatus).toBe("done");
-    }, 20_000);
+    });
 
     it("leaves no failed row of its own when the wrap-up call is rejected, and the reply stands", async () => {
         const steps = probeSteps(CAP);

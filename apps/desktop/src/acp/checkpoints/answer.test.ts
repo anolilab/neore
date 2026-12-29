@@ -59,6 +59,10 @@ describe("the one document a restore signs", () => {
         });
     });
 
+    it("answers that a restore that had to stop is to be finished on the computer", () => {
+        expect(() => answerOf({ status: "stopped", why: "fault" })).toThrow(new RestoreRefused("interrupted"));
+    });
+
     it("answers a finished apply with its phrase and counts, never a path", () => {
         const whole = JSON.parse(answerOf(done("restored"))) as unknown;
         const partly = JSON.parse(answerOf(done("partly_restored", 1, 2))) as unknown;

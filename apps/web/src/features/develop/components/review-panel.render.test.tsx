@@ -1,6 +1,7 @@
 /** Submitting a review waits for the verdict and summary saves still in flight. */
 
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
 import ReviewPanel from "./review-panel";
@@ -90,6 +91,8 @@ vi.mock("../lib/use-review-messages", () => {
 
 describe("ReviewPanel", () => {
     it("posts the review only after the verdict just chosen is stored", async () => {
+        const user = userEvent.setup();
+
         let storeVerdict: (outcome: { status: string }) => void = () => {};
         // The tsconfig lib predates `Promise.withResolvers`.
         // eslint-disable-next-line unicorn/prefer-promise-with-resolvers
@@ -112,8 +115,8 @@ describe("ReviewPanel", () => {
             />,
         );
 
-        fireEvent.click(screen.getByRole("radio", { name: "Approve" }));
-        fireEvent.click(screen.getByRole("button", { name: "Submit review" }));
+        await user.click(screen.getByRole("radio", { name: "Approve" }));
+        await user.click(screen.getByRole("button", { name: "Submit review" }));
 
         await waitFor(() => {
             expect(setReview).toHaveBeenCalledTimes(1);
@@ -139,6 +142,8 @@ describe("ReviewPanel", () => {
     });
 
     it("does not carry an approval given on an earlier commit to the new head: it shows as unchosen and Submit posts nothing until approved again", async () => {
+        const user = userEvent.setup();
+
         draftState.verdict = "approve";
         draftState.commitId = "b".repeat(40);
         submit.mockClear();
@@ -159,7 +164,7 @@ describe("ReviewPanel", () => {
             expect((screen.getByRole("radio", { name: "Approve" }) as HTMLInputElement).getAttribute("aria-checked")).not.toBe("true");
             expect(screen.getByRole("note").textContent).toContain("earlier version of this change");
 
-            fireEvent.click(screen.getByRole("button", { name: "Submit review" }));
+            await user.click(screen.getByRole("button", { name: "Submit review" }));
 
             const notices = await screen.findAllByText(CHOOSE_APPROVE_AGAIN);
 
@@ -172,6 +177,8 @@ describe("ReviewPanel", () => {
     });
 
     it("saves a summary typed over an approval from an earlier commit without naming a verdict, so a newer verdict is not cleared", async () => {
+        const user = userEvent.setup();
+
         draftState.verdict = "approve";
         draftState.commitId = "b".repeat(40);
         setReview.mockClear();
@@ -190,8 +197,9 @@ describe("ReviewPanel", () => {
                 />,
             );
 
-            fireEvent.change(screen.getByLabelText("Summary"), { target: { value: "Edited summary" } });
-            fireEvent.blur(screen.getByLabelText("Summary"));
+            await user.clear(screen.getByLabelText("Summary"));
+            await user.type(screen.getByLabelText("Summary"), "Edited summary");
+            await user.tab();
 
             await waitFor(() => {
                 expect(setReview).toHaveBeenCalledTimes(1);
@@ -204,9 +212,19 @@ describe("ReviewPanel", () => {
     });
 
     it("posts nothing when the verdict could not be stored", async () => {
-        setReview.mockImplementation(async () => {
-            return { status: "failed" };
-        });
+        const user = userEvent.setup();
+
+        let fail: () => void = () => {};
+
+        // The save is still in flight when Submit is pressed: once it has failed, the panel shows why, and what is stored is what is posted.
+        setReview.mockImplementation(
+            async () =>
+                await new Promise<{ status: string }>((resolve) => {
+                    fail = () => {
+                        resolve({ status: "failed" });
+                    };
+                }),
+        );
         submit.mockClear();
 
         render(
@@ -221,11 +239,14 @@ describe("ReviewPanel", () => {
             />,
         );
 
-        fireEvent.click(screen.getByRole("radio", { name: "Request changes" }));
-        fireEvent.click(screen.getByRole("button", { name: "Submit review" }));
+        await user.click(screen.getByRole("radio", { name: "Request changes" }));
+        await user.click(screen.getByRole("button", { name: "Submit review" }));
 
         await waitFor(() => {
             expect(setReview).toHaveBeenCalled();
+        });
+        await act(async () => {
+            fail();
         });
         await screen.findByRole("alert");
 
@@ -233,6 +254,8 @@ describe("ReviewPanel", () => {
     });
 
     it("posts nothing when an earlier queued save failed, though a later one behind it stored", async () => {
+        const user = userEvent.setup();
+
         const answers: ((outcome: { status: string }) => void)[] = [];
 
         setReview.mockReset();
@@ -257,10 +280,11 @@ describe("ReviewPanel", () => {
         );
 
         // A verdict save that has not answered, a summary save queued behind it by the blur, and the review submitted while both wait.
-        fireEvent.click(screen.getByRole("radio", { name: "Request changes" }));
-        fireEvent.change(screen.getByLabelText("Summary"), { target: { value: "New summary" } });
-        fireEvent.blur(screen.getByLabelText("Summary"));
-        fireEvent.click(screen.getByRole("button", { name: "Submit review" }));
+        await user.click(screen.getByRole("radio", { name: "Request changes" }));
+        await user.clear(screen.getByLabelText("Summary"));
+        await user.type(screen.getByLabelText("Summary"), "New summary");
+        await user.tab();
+        await user.click(screen.getByRole("button", { name: "Submit review" }));
 
         await waitFor(() => {
             expect(answers).toHaveLength(1);
@@ -281,6 +305,8 @@ describe("ReviewPanel", () => {
     });
 
     it("refuses locally, and calls no action, when the page names no base commit", async () => {
+        const user = userEvent.setup();
+
         setReview.mockReset();
         submit.mockClear();
 
@@ -296,7 +322,7 @@ describe("ReviewPanel", () => {
             />,
         );
 
-        fireEvent.click(screen.getByRole("button", { name: "Submit review" }));
+        await user.click(screen.getByRole("button", { name: "Submit review" }));
 
         const alert = await screen.findByRole("alert");
 
@@ -330,6 +356,8 @@ describe("ReviewPanel", () => {
     });
 
     it("holds Submit review and posts nothing while the page it was written on is not confirmed current", async () => {
+        const user = userEvent.setup();
+
         setReview.mockReset();
         submit.mockClear();
 
@@ -352,13 +380,15 @@ describe("ReviewPanel", () => {
         expect(button.getAttribute("aria-disabled")).toBe("true");
         expect(button.getAttribute("aria-describedby")).toBe(line.id);
 
-        fireEvent.click(button);
+        await user.click(button);
         await Promise.resolve();
 
         expect(submit).not.toHaveBeenCalled();
     });
 
     it("posts nothing when a refresh starts while the verdict just chosen is still saving", async () => {
+        const user = userEvent.setup();
+
         let storeVerdict: (outcome: { status: string }) => void = () => {};
         // eslint-disable-next-line unicorn/prefer-promise-with-resolvers
         const stored = new Promise<{ status: string }>((resolve) => {
@@ -383,8 +413,8 @@ describe("ReviewPanel", () => {
         );
         const { rerender } = render(panel(false));
 
-        fireEvent.click(screen.getByRole("radio", { name: "Approve" }));
-        fireEvent.click(screen.getByRole("button", { name: "Submit review" }));
+        await user.click(screen.getByRole("radio", { name: "Approve" }));
+        await user.click(screen.getByRole("button", { name: "Submit review" }));
         await waitFor(() => {
             expect(setReview).toHaveBeenCalledTimes(1);
         });
@@ -403,6 +433,8 @@ describe("ReviewPanel", () => {
     });
 
     it("posts nothing, and asks for a look at the new version, when the head moves on while the verdict just chosen is still saving", async () => {
+        const user = userEvent.setup();
+
         let storeVerdict: (outcome: { status: string }) => void = () => {};
         // eslint-disable-next-line unicorn/prefer-promise-with-resolvers
         const stored = new Promise<{ status: string }>((resolve) => {
@@ -426,8 +458,8 @@ describe("ReviewPanel", () => {
         );
         const { rerender } = render(panel(HEAD_SHA));
 
-        fireEvent.click(screen.getByRole("radio", { name: "Approve" }));
-        fireEvent.click(screen.getByRole("button", { name: "Submit review" }));
+        await user.click(screen.getByRole("radio", { name: "Approve" }));
+        await user.click(screen.getByRole("button", { name: "Submit review" }));
         await waitFor(() => {
             expect(setReview).toHaveBeenCalledTimes(1);
         });
@@ -445,6 +477,8 @@ describe("ReviewPanel", () => {
     });
 
     it("posts nothing when the panel is removed while the verdict just chosen is still saving", async () => {
+        const user = userEvent.setup();
+
         let storeVerdict: (outcome: { status: string }) => void = () => {};
         // eslint-disable-next-line unicorn/prefer-promise-with-resolvers
         const stored = new Promise<{ status: string }>((resolve) => {
@@ -467,8 +501,8 @@ describe("ReviewPanel", () => {
             />,
         );
 
-        fireEvent.click(screen.getByRole("radio", { name: "Approve" }));
-        fireEvent.click(screen.getByRole("button", { name: "Submit review" }));
+        await user.click(screen.getByRole("radio", { name: "Approve" }));
+        await user.click(screen.getByRole("button", { name: "Submit review" }));
         await waitFor(() => {
             expect(setReview).toHaveBeenCalledTimes(1);
         });
@@ -569,6 +603,8 @@ describe("ReviewPanel", () => {
         ["the base branch", { baseBranch: "release", baseSha: "base1" }],
         ["the base commit", { baseBranch: "main", baseSha: "base2" }],
     ])("posts nothing, and asks for a look at the new version, when %s changes under the same head while the verdict is still saving", async (_name, moved) => {
+        const user = userEvent.setup();
+
         let storeVerdict: (outcome: { status: string }) => void = () => {};
         // eslint-disable-next-line unicorn/prefer-promise-with-resolvers
         const stored = new Promise<{ status: string }>((resolve) => {
@@ -592,8 +628,8 @@ describe("ReviewPanel", () => {
         );
         const { rerender } = render(panel({ baseBranch: "main", baseSha: "base1" }));
 
-        fireEvent.click(screen.getByRole("radio", { name: "Approve" }));
-        fireEvent.click(screen.getByRole("button", { name: "Submit review" }));
+        await user.click(screen.getByRole("radio", { name: "Approve" }));
+        await user.click(screen.getByRole("button", { name: "Submit review" }));
         await waitFor(() => {
             expect(setReview).toHaveBeenCalledTimes(1);
         });
@@ -611,6 +647,8 @@ describe("ReviewPanel", () => {
     });
 
     it("does not save the typed summary over another account's draft when the account changes while the first save is in flight", async () => {
+        const user = userEvent.setup();
+
         let storeVerdict: (outcome: { status: string }) => void = () => {};
         // eslint-disable-next-line unicorn/prefer-promise-with-resolvers
         const stored = new Promise<{ status: string }>((resolve) => {
@@ -636,9 +674,10 @@ describe("ReviewPanel", () => {
         const { rerender } = render(panel());
 
         // Typed text the box never lost focus on, then a verdict that starts the first save, then the submit that waits for it.
-        fireEvent.change(screen.getByRole("textbox"), { target: { value: "Typed after the last save" } });
-        fireEvent.click(screen.getByRole("radio", { name: "Approve" }));
-        fireEvent.click(screen.getByRole("button", { name: "Submit review" }));
+        await user.clear(screen.getByRole("textbox"));
+        await user.type(screen.getByRole("textbox"), "Typed after the last save");
+        await user.click(screen.getByRole("radio", { name: "Approve" }));
+        await user.click(screen.getByRole("button", { name: "Submit review" }));
         await waitFor(() => {
             expect(setReview).toHaveBeenCalledTimes(1);
         });
@@ -672,6 +711,8 @@ describe("ReviewPanel", () => {
     );
 
     it("sends no deletion when another account signs in while the discard waits for an earlier save", async () => {
+        const user = userEvent.setup();
+
         let storeVerdict: (outcome: { status: string }) => void = () => {};
         // eslint-disable-next-line unicorn/prefer-promise-with-resolvers
         const stored = new Promise<{ status: string }>((resolve) => {
@@ -686,12 +727,12 @@ describe("ReviewPanel", () => {
         const { rerender } = render(panelOf(7));
 
         // A verdict save is in flight, and the reviewer confirms the discard behind it.
-        fireEvent.click(screen.getByRole("radio", { name: "Approve" }));
+        await user.click(screen.getByRole("radio", { name: "Approve" }));
         await waitFor(() => {
             expect(setReview).toHaveBeenCalledTimes(1);
         });
-        fireEvent.click(screen.getByRole("button", { name: "Discard" }));
-        fireEvent.click(screen.getByRole("button", { name: "Discard the review" }));
+        await user.click(screen.getByRole("button", { name: "Discard" }));
+        await user.click(screen.getByRole("button", { name: "Discard the review" }));
 
         // Another account takes over the session while the discard waits.
         account.userId = "other";
@@ -708,6 +749,8 @@ describe("ReviewPanel", () => {
     });
 
     it("deletes nothing when a discard is confirmed while a save is paused and the browser is offline, and a later reconnect does not delete the draft", async () => {
+        const user = userEvent.setup();
+
         let storeVerdict: (outcome: { status: string }) => void = () => {};
         // eslint-disable-next-line unicorn/prefer-promise-with-resolvers
         const stored = new Promise<{ status: string }>((resolve) => {
@@ -722,7 +765,7 @@ describe("ReviewPanel", () => {
         render(panelOf(8));
 
         // A verdict save is paused (offline), and the reviewer confirms the discard behind it.
-        fireEvent.click(screen.getByRole("radio", { name: "Approve" }));
+        await user.click(screen.getByRole("radio", { name: "Approve" }));
         await waitFor(() => {
             expect(setReview).toHaveBeenCalledTimes(1);
         });
@@ -730,8 +773,8 @@ describe("ReviewPanel", () => {
         const online = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
 
         try {
-            fireEvent.click(screen.getByRole("button", { name: "Discard" }));
-            fireEvent.click(screen.getByRole("button", { name: "Discard the review" }));
+            await user.click(screen.getByRole("button", { name: "Discard" }));
+            await user.click(screen.getByRole("button", { name: "Discard the review" }));
 
             expect(discard).not.toHaveBeenCalled();
 
@@ -749,6 +792,8 @@ describe("ReviewPanel", () => {
     });
 
     it("runs the saves of one pull request in order across panels, so the newer text is the one left when the older save answers last", async () => {
+        const user = userEvent.setup();
+
         let answerOlder: (outcome: { status: string }) => void = () => {};
         // eslint-disable-next-line unicorn/prefer-promise-with-resolvers
         const older = new Promise<{ status: string }>((resolve) => {
@@ -762,16 +807,18 @@ describe("ReviewPanel", () => {
         // The reviewer types, leaves for another pull request while that save is out, comes back, and types again.
         const view = render(panelOf(21));
 
-        fireEvent.change(screen.getByRole("textbox"), { target: { value: "Older text" } });
-        fireEvent.blur(screen.getByRole("textbox"));
+        await user.clear(screen.getByRole("textbox"));
+        await user.type(screen.getByRole("textbox"), "Older text");
+        await user.tab();
         await waitFor(() => {
             expect(setReview).toHaveBeenCalledTimes(1);
         });
         view.unmount();
 
         render(panelOf(21));
-        fireEvent.change(screen.getByRole("textbox"), { target: { value: "Newer text" } });
-        fireEvent.blur(screen.getByRole("textbox"));
+        await user.clear(screen.getByRole("textbox"));
+        await user.type(screen.getByRole("textbox"), "Newer text");
+        await user.tab();
         await act(async () => {
             await Promise.resolve();
         });
@@ -804,14 +851,17 @@ describe("ReviewPanel", () => {
     });
 
     it("tells the reviewer in its own words, not the raw reason, when the post resumed under another account", async () => {
+        const user = userEvent.setup();
+
         setReview.mockReset();
         submit.mockResolvedValueOnce({ reason: "RAW ENGLISH REASON FROM THE ACTION", status: "account_changed" } as never);
 
         const view = render(panelOf(22));
 
-        fireEvent.change(screen.getByRole("textbox"), { target: { value: "Typed" } });
+        await user.clear(screen.getByRole("textbox"));
+        await user.type(screen.getByRole("textbox"), "Typed");
         setReview.mockResolvedValue({ status: "ok" });
-        fireEvent.click(screen.getByRole("button", { name: "Submit review" }));
+        await user.click(screen.getByRole("button", { name: "Submit review" }));
 
         const alert = await screen.findByRole("alert");
 
@@ -822,14 +872,17 @@ describe("ReviewPanel", () => {
     });
 
     it("says the connection ended, not that another account signed in, when the grant of the same account ended before the post", async () => {
+        const user = userEvent.setup();
+
         setReview.mockReset();
         submit.mockResolvedValueOnce({ reason: "RAW ENGLISH REASON FROM THE ACTION", status: "grant_ended" } as never);
 
         const view = render(panelOf(24));
 
-        fireEvent.change(screen.getByRole("textbox"), { target: { value: "Typed" } });
+        await user.clear(screen.getByRole("textbox"));
+        await user.type(screen.getByRole("textbox"), "Typed");
         setReview.mockResolvedValue({ status: "ok" });
-        fireEvent.click(screen.getByRole("button", { name: "Submit review" }));
+        await user.click(screen.getByRole("button", { name: "Submit review" }));
 
         const alert = await screen.findByRole("alert");
 
@@ -841,6 +894,8 @@ describe("ReviewPanel", () => {
     });
 
     it("posts nothing while a save left by an earlier panel of the same pull request is still queued, even though this panel saved nothing", async () => {
+        const user = userEvent.setup();
+
         let answerEarlier: (outcome: { status: string }) => void = () => {};
         // eslint-disable-next-line unicorn/prefer-promise-with-resolvers
         const earlier = new Promise<{ status: string }>((resolve) => {
@@ -854,8 +909,9 @@ describe("ReviewPanel", () => {
 
         const { unmount: leaveEarlier } = render(panelOf(25));
 
-        fireEvent.change(screen.getByRole("textbox"), { target: { value: "Summary typed before leaving" } });
-        fireEvent.blur(screen.getByRole("textbox"));
+        await user.clear(screen.getByRole("textbox"));
+        await user.type(screen.getByRole("textbox"), "Summary typed before leaving");
+        await user.tab();
         await waitFor(() => {
             expect(setReview).toHaveBeenCalledTimes(1);
         });
@@ -864,7 +920,7 @@ describe("ReviewPanel", () => {
         // The same pull request is opened again: the new panel has saved nothing, but the earlier panel's summary is still being stored.
         const { unmount: leaveLater } = render(panelOf(25));
 
-        fireEvent.click(screen.getByRole("button", { name: "Submit review" }));
+        await user.click(screen.getByRole("button", { name: "Submit review" }));
         await act(async () => {
             await Promise.resolve();
         });
@@ -883,6 +939,8 @@ describe("ReviewPanel", () => {
     });
 
     it("does not overwrite a newer summary queued by a reopened panel when a submit abandoned after the reopen resumes", async () => {
+        const user = userEvent.setup();
+
         let answerEarlier: (outcome: { status: string }) => void = () => {};
         // eslint-disable-next-line unicorn/prefer-promise-with-resolvers
         const earlier = new Promise<{ status: string }>((resolve) => {
@@ -896,13 +954,17 @@ describe("ReviewPanel", () => {
 
         const { unmount: leaveFirst } = render(panelOf(27));
 
-        fireEvent.change(screen.getByRole("textbox"), { target: { value: "Typed before leaving" } });
-        fireEvent.blur(screen.getByRole("textbox"));
+        await user.clear(screen.getByRole("textbox"));
+        await user.type(screen.getByRole("textbox"), "Typed before leaving");
+        await user.tab();
         await waitFor(() => {
             expect(setReview).toHaveBeenCalledTimes(1);
         });
         // A submit with newer, unsaved text waits behind that save, and the panel it began in is then left.
-        fireEvent.change(screen.getByRole("textbox"), { target: { value: "Text of the abandoned submit" } });
+        await user.clear(screen.getByRole("textbox"));
+        await user.type(screen.getByRole("textbox"), "Text of the abandoned submit");
+        // The box never lost focus: a click that blurs it would save the text before the submit does, and this is the submit that finds it unsaved.
+        // repo-rule-disable-next-line fire-event-for-user-input -- activation without a focus change
         fireEvent.click(screen.getByRole("button", { name: "Submit review" }));
         await act(async () => {
             await Promise.resolve();
@@ -911,8 +973,9 @@ describe("ReviewPanel", () => {
 
         const { unmount: leaveSecond } = render(panelOf(27));
 
-        fireEvent.change(screen.getByRole("textbox"), { target: { value: "Newer text of the reopened panel" } });
-        fireEvent.blur(screen.getByRole("textbox"));
+        await user.clear(screen.getByRole("textbox"));
+        await user.type(screen.getByRole("textbox"), "Newer text of the reopened panel");
+        await user.tab();
         await act(async () => {
             answerEarlier({ status: "ok" });
             await earlier;
@@ -932,6 +995,8 @@ describe("ReviewPanel", () => {
     });
 
     it("saves typed text without a verdict, so the one stored after the queued saves stays, not the one the render the submit began in held", async () => {
+        const user = userEvent.setup();
+
         let answerEarlier: (outcome: { status: string }) => void = () => {};
         // eslint-disable-next-line unicorn/prefer-promise-with-resolvers
         const earlier = new Promise<{ status: string }>((resolve) => {
@@ -946,8 +1011,9 @@ describe("ReviewPanel", () => {
         try {
             const { unmount: leaveEarlier } = render(panelOf(26));
 
-            fireEvent.change(screen.getByRole("textbox"), { target: { value: "Typed before leaving" } });
-            fireEvent.blur(screen.getByRole("textbox"));
+            await user.clear(screen.getByRole("textbox"));
+            await user.type(screen.getByRole("textbox"), "Typed before leaving");
+            await user.tab();
             await waitFor(() => {
                 expect(setReview).toHaveBeenCalledTimes(1);
             });
@@ -955,7 +1021,10 @@ describe("ReviewPanel", () => {
 
             const { rerender: rerenderLater, unmount: leaveLater } = render(panelOf(26));
 
-            fireEvent.change(screen.getByRole("textbox"), { target: { value: "Typed after returning" } });
+            await user.clear(screen.getByRole("textbox"));
+            await user.type(screen.getByRole("textbox"), "Typed after returning");
+            // The box never lost focus: a click that blurs it would save the text before the submit does, and this is the submit that finds it unsaved.
+            // repo-rule-disable-next-line fire-event-for-user-input -- activation without a focus change
             fireEvent.click(screen.getByRole("button", { name: "Submit review" }));
             await act(async () => {
                 await Promise.resolve();
@@ -982,6 +1051,8 @@ describe("ReviewPanel", () => {
     });
 
     it("sends no verdict with a summary-only blur save, so a verdict stored by another panel is not undone by the one a reopened panel rendered with", async () => {
+        const user = userEvent.setup();
+
         let answerVerdict: (outcome: { status: string }) => void = () => {};
         // eslint-disable-next-line unicorn/prefer-promise-with-resolvers
         const verdictSave = new Promise<{ status: string }>((resolve) => {
@@ -995,7 +1066,7 @@ describe("ReviewPanel", () => {
         try {
             const { unmount: leaveFirst } = render(panelOf(31));
 
-            fireEvent.click(screen.getByRole("radio", { name: "Approve" }));
+            await user.click(screen.getByRole("radio", { name: "Approve" }));
             await waitFor(() => {
                 expect(setReview).toHaveBeenCalledTimes(1);
             });
@@ -1004,8 +1075,9 @@ describe("ReviewPanel", () => {
             // The reopened panel still renders the old verdict and queues a blur save behind the verdict save.
             const { rerender, unmount } = render(panelOf(31));
 
-            fireEvent.change(screen.getByRole("textbox"), { target: { value: "Summary only" } });
-            fireEvent.blur(screen.getByRole("textbox"));
+            await user.clear(screen.getByRole("textbox"));
+            await user.type(screen.getByRole("textbox"), "Summary only");
+            await user.tab();
 
             // The verdict reaches the live query before the queued save runs.
             draftState.verdict = "approve";
@@ -1027,6 +1099,8 @@ describe("ReviewPanel", () => {
     });
 
     it("saves a verdict chosen in a reopened panel with the summary an earlier queued save stored, not the text its own render holds", async () => {
+        const user = userEvent.setup();
+
         let answerSummary: (outcome: { status: string }) => void = () => {};
         // eslint-disable-next-line unicorn/prefer-promise-with-resolvers
         const summarySave = new Promise<{ status: string }>((resolve) => {
@@ -1040,8 +1114,9 @@ describe("ReviewPanel", () => {
         // The reviewer saves a new summary, leaves while it is out, and comes back: the live draft still holds "Looks fine".
         const { unmount: leaveFirst } = render(panelOf(32));
 
-        fireEvent.change(screen.getByRole("textbox"), { target: { value: "New summary" } });
-        fireEvent.blur(screen.getByRole("textbox"));
+        await user.clear(screen.getByRole("textbox"));
+        await user.type(screen.getByRole("textbox"), "New summary");
+        await user.tab();
         await waitFor(() => {
             expect(setReview).toHaveBeenCalledTimes(1);
         });
@@ -1049,7 +1124,7 @@ describe("ReviewPanel", () => {
 
         const { unmount } = render(panelOf(32));
 
-        fireEvent.click(screen.getByRole("radio", { name: "Approve" }));
+        await user.click(screen.getByRole("radio", { name: "Approve" }));
         await act(async () => {
             answerSummary({ status: "ok" });
             await summarySave;
@@ -1063,6 +1138,8 @@ describe("ReviewPanel", () => {
     });
 
     it("does not replace a newer summary saved in another panel when a verdict is chosen in a render that holds an older one", async () => {
+        const user = userEvent.setup();
+
         account.userId = "user";
         setReview.mockReset();
         setReview.mockResolvedValue({ status: "ok" });
@@ -1070,8 +1147,9 @@ describe("ReviewPanel", () => {
         // One panel saves a newer summary, and the save finishes, so the queue is idle.
         const { unmount: leaveFirst } = render(panelOf(33));
 
-        fireEvent.change(screen.getByRole("textbox"), { target: { value: "Newer summary" } });
-        fireEvent.blur(screen.getByRole("textbox"));
+        await user.clear(screen.getByRole("textbox"));
+        await user.type(screen.getByRole("textbox"), "Newer summary");
+        await user.tab();
         await waitFor(() => {
             expect(setReview).toHaveBeenCalledTimes(1);
         });
@@ -1083,7 +1161,7 @@ describe("ReviewPanel", () => {
         // Another panel still renders the older "Looks fine" and a verdict is chosen in it.
         const { unmount } = render(panelOf(33));
 
-        fireEvent.click(screen.getByRole("radio", { name: "Approve" }));
+        await user.click(screen.getByRole("radio", { name: "Approve" }));
         await waitFor(() => {
             expect(setReview).toHaveBeenCalledTimes(2);
         });
@@ -1093,6 +1171,8 @@ describe("ReviewPanel", () => {
     });
 
     it("does not bring back a summary saved here when another tab discarded the draft while the panel was closed", async () => {
+        const user = userEvent.setup();
+
         account.userId = "user";
         setReview.mockReset();
         setReview.mockResolvedValue({ status: "ok" });
@@ -1101,8 +1181,9 @@ describe("ReviewPanel", () => {
             // A summary is saved here, and the live draft catches up with it.
             const { unmount: leaveFirst } = render(panelOf(34));
 
-            fireEvent.change(screen.getByRole("textbox"), { target: { value: "Removed summary" } });
-            fireEvent.blur(screen.getByRole("textbox"));
+            await user.clear(screen.getByRole("textbox"));
+            await user.type(screen.getByRole("textbox"), "Removed summary");
+            await user.tab();
             await waitFor(() => {
                 expect(setReview).toHaveBeenCalledTimes(1);
             });
@@ -1116,7 +1197,7 @@ describe("ReviewPanel", () => {
 
             const { unmount } = render(panelOf(34));
 
-            fireEvent.click(screen.getByRole("radio", { name: "Approve" }));
+            await user.click(screen.getByRole("radio", { name: "Approve" }));
             await waitFor(() => {
                 expect(setReview).toHaveBeenCalledTimes(2);
             });
@@ -1129,6 +1210,8 @@ describe("ReviewPanel", () => {
     });
 
     it("keeps a summary another device restored when a verdict is chosen after a summary saved here", async () => {
+        const user = userEvent.setup();
+
         account.userId = "user";
         setReview.mockReset();
         setReview.mockResolvedValue({ status: "ok" });
@@ -1137,8 +1220,9 @@ describe("ReviewPanel", () => {
             // A summary is saved here, and the live draft catches up with it.
             const { rerender, unmount: leaveFirst } = render(panelOf(36));
 
-            fireEvent.change(screen.getByRole("textbox"), { target: { value: "Saved here" } });
-            fireEvent.blur(screen.getByRole("textbox"));
+            await user.clear(screen.getByRole("textbox"));
+            await user.type(screen.getByRole("textbox"), "Saved here");
+            await user.tab();
             await waitFor(() => {
                 expect(setReview).toHaveBeenCalledTimes(1);
             });
@@ -1154,7 +1238,7 @@ describe("ReviewPanel", () => {
 
             const { unmount } = render(panelOf(36));
 
-            fireEvent.click(screen.getByRole("radio", { name: "Approve" }));
+            await user.click(screen.getByRole("radio", { name: "Approve" }));
             await waitFor(() => {
                 expect(setReview).toHaveBeenCalledTimes(2);
             });
@@ -1167,6 +1251,8 @@ describe("ReviewPanel", () => {
     });
 
     it("keeps the summary typed while a discard waits for its answer, and clears only the text the discard was confirmed with", async () => {
+        const user = userEvent.setup();
+
         let finishDiscard: (outcome: { status: string }) => void = () => {};
         // eslint-disable-next-line unicorn/prefer-promise-with-resolvers
         const discarding = new Promise<{ status: string }>((resolve) => {
@@ -1174,20 +1260,23 @@ describe("ReviewPanel", () => {
         });
 
         account.userId = "user";
-        setReview.mockReset();
+        // Pressing Discard takes the focus off the box, which saves what was typed in it: the save is answered.
+        setReview.mockReset().mockResolvedValue({ status: "ok" });
         discard.mockReset();
         discard.mockImplementationOnce(async () => await discarding);
 
         const { unmount } = render(panelOf(34));
 
-        fireEvent.change(screen.getByRole("textbox"), { target: { value: "Confirmed with this" } });
-        fireEvent.click(screen.getByRole("button", { name: "Discard" }));
-        fireEvent.click(screen.getByRole("button", { name: "Discard the review" }));
+        await user.clear(screen.getByRole("textbox"));
+        await user.type(screen.getByRole("textbox"), "Confirmed with this");
+        await user.click(screen.getByRole("button", { name: "Discard" }));
+        await user.click(screen.getByRole("button", { name: "Discard the review" }));
         await waitFor(() => {
             expect(discard).toHaveBeenCalledTimes(1);
         });
         // Text typed while the deletion is still pending is a newer draft.
-        fireEvent.change(screen.getByRole("textbox"), { target: { value: "Typed while it waited" } });
+        await user.clear(screen.getByRole("textbox"));
+        await user.type(screen.getByRole("textbox"), "Typed while it waited");
 
         await act(async () => {
             finishDiscard({ status: "ok" });
@@ -1203,14 +1292,16 @@ describe("ReviewPanel", () => {
     });
 
     it("sends the account that confirmed the discard with the deletion", async () => {
+        const user = userEvent.setup();
+
         account.userId = "user";
         setReview.mockReset();
         discard.mockClear();
 
         const { unmount } = render(panelOf(33));
 
-        fireEvent.click(screen.getByRole("button", { name: "Discard" }));
-        fireEvent.click(screen.getByRole("button", { name: "Discard the review" }));
+        await user.click(screen.getByRole("button", { name: "Discard" }));
+        await user.click(screen.getByRole("button", { name: "Discard the review" }));
         await waitFor(() => {
             expect(discard).toHaveBeenCalledTimes(1);
         });
@@ -1220,6 +1311,8 @@ describe("ReviewPanel", () => {
     });
 
     it("names the comments on screen when the discard is confirmed, so a comment saved after it survives", async () => {
+        const user = userEvent.setup();
+
         account.userId = "user";
         setReview.mockReset();
         discard.mockClear();
@@ -1227,8 +1320,8 @@ describe("ReviewPanel", () => {
 
         const { unmount } = render(panelOf(35));
 
-        fireEvent.click(screen.getByRole("button", { name: "Discard" }));
-        fireEvent.click(screen.getByRole("button", { name: "Discard the review" }));
+        await user.click(screen.getByRole("button", { name: "Discard" }));
+        await user.click(screen.getByRole("button", { name: "Discard the review" }));
         await waitFor(() => {
             expect(discard).toHaveBeenCalledTimes(1);
         });
@@ -1239,6 +1332,8 @@ describe("ReviewPanel", () => {
     });
 
     it("runs a discard in the save queue, so a save asked for while it waits runs after it and is not deleted by it", async () => {
+        const user = userEvent.setup();
+
         let finishDiscard: (outcome: { status: string }) => void = () => {};
         // eslint-disable-next-line unicorn/prefer-promise-with-resolvers
         const discarding = new Promise<{ status: string }>((resolve) => {
@@ -1254,14 +1349,15 @@ describe("ReviewPanel", () => {
         const { unmount } = render(panelOf(32));
 
         // No save is pending, so the discard is sent at once.
-        fireEvent.click(screen.getByRole("button", { name: "Discard" }));
-        fireEvent.click(screen.getByRole("button", { name: "Discard the review" }));
+        await user.click(screen.getByRole("button", { name: "Discard" }));
+        await user.click(screen.getByRole("button", { name: "Discard the review" }));
         await waitFor(() => {
             expect(discard).toHaveBeenCalledTimes(1);
         });
         // A summary is typed and saved while the discard waits.
-        fireEvent.change(screen.getByRole("textbox"), { target: { value: "Written during the discard" } });
-        fireEvent.blur(screen.getByRole("textbox"));
+        await user.clear(screen.getByRole("textbox"));
+        await user.type(screen.getByRole("textbox"), "Written during the discard");
+        await user.tab();
 
         // The deletion is under way: the newer save is not sent beside it.
         expect(setReview).not.toHaveBeenCalled();
@@ -1284,6 +1380,8 @@ describe("ReviewPanel", () => {
     });
 
     it("saves typed text without a verdict after the verdict just chosen in this panel, so the stored one stays", async () => {
+        const user = userEvent.setup();
+
         let answerVerdict: (outcome: { status: string }) => void = () => {};
         // eslint-disable-next-line unicorn/prefer-promise-with-resolvers
         const verdictSave = new Promise<{ status: string }>((resolve) => {
@@ -1297,11 +1395,14 @@ describe("ReviewPanel", () => {
 
         const { unmount } = render(panelOf(27));
 
-        fireEvent.click(screen.getByRole("radio", { name: "Approve" }));
+        await user.click(screen.getByRole("radio", { name: "Approve" }));
         await waitFor(() => {
             expect(setReview).toHaveBeenCalledTimes(1);
         });
-        fireEvent.change(screen.getByRole("textbox"), { target: { value: "Typed with the verdict" } });
+        await user.clear(screen.getByRole("textbox"));
+        await user.type(screen.getByRole("textbox"), "Typed with the verdict");
+        // The box never lost focus: a click that blurs it would save the text before the submit does, and this is the submit that finds it unsaved.
+        // repo-rule-disable-next-line fire-event-for-user-input -- activation without a focus change
         fireEvent.click(screen.getByRole("button", { name: "Submit review" }));
         await act(async () => {
             await Promise.resolve();
@@ -1323,6 +1424,8 @@ describe("ReviewPanel", () => {
     });
 
     it("posts a draft without comments that sits on an earlier commit as it is stored, on the head the reviewer confirmed, without saving it again", async () => {
+        const user = userEvent.setup();
+
         setReview.mockReset();
         setReview.mockResolvedValue({ status: "ok" });
         submit.mockClear();
@@ -1331,7 +1434,7 @@ describe("ReviewPanel", () => {
         try {
             const view = render(panelOf(23));
 
-            fireEvent.click(screen.getByRole("button", { name: "Submit review" }));
+            await user.click(screen.getByRole("button", { name: "Submit review" }));
 
             await waitFor(() => {
                 expect(submit).toHaveBeenCalledTimes(1);

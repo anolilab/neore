@@ -250,6 +250,39 @@ describe("finishing and undoing a restore the app stopped in", () => {
         expect(JSON.stringify(done)).not.toContain(made.folder);
         expect(JSON.stringify(done)).not.toMatch(FILE_OR_TREE);
     });
+
+    it.each([
+        [{ status: "stopped", why: "fault" }, { message: "The restore could not be carried on. It is still listed here.", status: "refused" }],
+        [
+            { status: "stopped", why: "in_the_way" },
+            {
+                message: "A link is in the way of a file, or the folder of the file cannot be opened. Change that, and try again. The restore is still listed here.",
+                status: "refused",
+            },
+        ],
+        [
+            { status: "stopped", why: "closed" },
+            { message: "The folder cannot be opened now. Connect its drive, or allow this app to open it, and try again. The restore is still listed here.", status: "refused" },
+        ],
+        [
+            { status: "stopped", why: "denied" },
+            { message: "The folder of a file may not be read or changed. Allow it, and try again. The restore is still listed here.", status: "refused" },
+        ],
+        [
+            { status: "stopped", why: "not_enabled" },
+            { message: "Checkpoints were turned off for this folder. Turn them on, and try again. The restore is still listed here.", status: "refused" },
+        ],
+        // Over, and no longer listed.
+        [
+            { result: { phrase: "outside_folder", restored: 0, restoreId: "x", skipped: 2 }, status: "done" },
+            { message: "Restore finished, but some files changed since and were left as they are: 0 files put back, 2 files left as they are.", status: "done" },
+        ],
+    ] as const)("says whether the restore is still listed (%j)", async (outcome, said) => {
+        const made = world();
+        const checkpoints = { blockedNow: () => undefined, removeUnreadable: async () => false, resume: async () => outcome };
+
+        expect(await resumeRestore({ checkpoints, confirm: async () => true, view: () => viewOf(made) }, { action: "finish", folderId: made.root.folderId, restoreId: "x" })).toEqual(said);
+    });
 });
 
 describe("a restore record that cannot be read", () => {

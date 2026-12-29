@@ -5,7 +5,7 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { FC } from "react";
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { useChatUIStore } from "@/features/chat/core/stores/chat-ui-store";
 import { useModelStore } from "@/features/chat/core/stores/model-store";
@@ -231,6 +231,10 @@ beforeAll(async () => {
     await import("./composer-runs-on");
 });
 
+afterEach(() => {
+    vi.useRealTimers();
+});
+
 beforeEach(() => {
     // The menu's positioning needs a constructible observer; the setup's mock is an arrow function.
     vi.stubGlobal(
@@ -350,10 +354,12 @@ describe("new chat context row", () => {
     });
 
     it("starts a host chat on the chosen computer, in the chosen project, and opens it", async () => {
+        const user = userEvent.setup();
+
         state.start.mockResolvedValue({ started: true, threadId: "t9" });
         render(<ComposerContext busy={false} textMode />);
         await openMenu();
-        fireEvent.click(await screen.findByRole("menuitem", { name: "Start Claude Code in neore" }));
+        await user.click(await screen.findByRole("menuitem", { name: "Start Claude Code in neore" }));
 
         await flush();
         expect(state.navigate).toHaveBeenCalledWith({ params: { threadId: "t9" }, to: "/chat/$threadId" });
@@ -361,6 +367,8 @@ describe("new chat context row", () => {
     });
 
     it("still opens the chat when the row unmounts while the start is in flight", async () => {
+        const user = userEvent.setup();
+
         let finish: (value: { started: boolean; threadId: string }) => void = () => {};
 
         state.start.mockReturnValue(
@@ -373,7 +381,7 @@ describe("new chat context row", () => {
         const { unmount } = render(<ComposerContext busy={false} textMode />);
 
         await openMenu();
-        fireEvent.click(await screen.findByRole("menuitem", { name: "Start Claude Code in neore" }));
+        await user.click(await screen.findByRole("menuitem", { name: "Start Claude Code in neore" }));
         unmount();
         await act(async () => {
             finish({ started: true, threadId: "t9" });
@@ -382,10 +390,12 @@ describe("new chat context row", () => {
     });
 
     it("shows the server's refusal as an error", async () => {
+        const user = userEvent.setup();
+
         state.start.mockRejectedValue(new Error("That computer is not online."));
         render(<ComposerContext busy={false} textMode />);
         await openMenu();
-        fireEvent.click(await screen.findByRole("menuitem", { name: "Start Claude Code in neore" }));
+        await user.click(await screen.findByRole("menuitem", { name: "Start Claude Code in neore" }));
 
         await flush();
         expect(state.toastError).toHaveBeenCalledWith("That computer is not online.");
@@ -393,6 +403,8 @@ describe("new chat context row", () => {
     });
 
     it("offers a computer limited to some projects each of its projects, and starts in the one picked", async () => {
+        const user = userEvent.setup();
+
         useModelStore.setState({ pendingSettings: undefined as never });
         state.devices = [
             {
@@ -407,7 +419,7 @@ describe("new chat context row", () => {
         state.start.mockResolvedValue({ started: true, threadId: "t5" });
         render(<ComposerContext busy={false} textMode />);
         await openMenu();
-        fireEvent.click(await screen.findByRole("menuitem", { name: "Start Claude Code in neore for Search" }));
+        await user.click(await screen.findByRole("menuitem", { name: "Start Claude Code in neore for Search" }));
 
         expect(screen.queryByRole("menuitem", { name: "Start Claude Code in neore" })).toBeNull();
         await flush();
@@ -415,6 +427,8 @@ describe("new chat context row", () => {
     });
 
     it("starts a limited computer in the chosen project when it is one of its projects", async () => {
+        const user = userEvent.setup();
+
         state.devices = [
             {
                 ...mac,
@@ -428,17 +442,19 @@ describe("new chat context row", () => {
         state.start.mockResolvedValue({ started: true, threadId: "t5" });
         render(<ComposerContext busy={false} textMode />);
         await openMenu();
-        fireEvent.click(await screen.findByRole("menuitem", { name: "Start Claude Code in neore" }));
+        await user.click(await screen.findByRole("menuitem", { name: "Start Claude Code in neore" }));
 
         await flush();
         expect(state.start).toHaveBeenCalledWith(expect.objectContaining({ projectId: "p1" }));
     });
 
     it("opens the task form with the draft, project and repository, and keeps the draft", async () => {
+        const user = userEvent.setup();
+
         state.repos = [{ defaultBranch: "main", id: "r1", isDefault: true, revision: 1, url: "https://github.com/acme/neore" }];
         useChatUIStore.setState({ composerText: "Fix the flaky upload test\nit fails on CI" });
         render(<ComposerContext busy={false} textMode />);
-        fireEvent.click(screen.getByRole("button", { name: "Add to task" }));
+        await user.click(screen.getByRole("button", { name: "Add to task" }));
 
         const dialog = await screen.findByRole("dialog");
 
@@ -449,11 +465,13 @@ describe("new chat context row", () => {
     });
 
     it("leaves the project, repository and branch out of the task for a temporary chat", async () => {
+        const user = userEvent.setup();
+
         state.settings = { newChatsTemporary: true };
         state.repos = [{ defaultBranch: "main", id: "r1", isDefault: true, revision: 1, url: "https://github.com/acme/neore" }];
         useChatUIStore.setState({ composerText: "Fix it" });
         render(<ComposerContext busy={false} textMode />);
-        fireEvent.click(screen.getByRole("button", { name: "Add to task" }));
+        await user.click(screen.getByRole("button", { name: "Add to task" }));
 
         const dialog = await screen.findByRole("dialog");
 
@@ -463,10 +481,12 @@ describe("new chat context row", () => {
     });
 
     it("opens the task without the project, and says so, when the project cannot be read", async () => {
+        const user = userEvent.setup();
+
         state.reposFail = true;
         useChatUIStore.setState({ composerText: "Fix it" });
         render(<ComposerContext busy={false} textMode />);
-        fireEvent.click(screen.getByRole("button", { name: "Add to task" }));
+        await user.click(screen.getByRole("button", { name: "Add to task" }));
 
         const dialog = await screen.findByRole("dialog");
 
@@ -475,6 +495,8 @@ describe("new chat context row", () => {
     });
 
     it("shows the chip as busy while the repositories are read", async () => {
+        const user = userEvent.setup();
+
         let release: () => void = () => {};
 
         // The project read succeeds; the repository list stays pending until after the busy check.
@@ -486,7 +508,7 @@ describe("new chat context row", () => {
 
         const chip = screen.getByRole("button", { name: "Add to task" });
 
-        fireEvent.click(chip);
+        await user.click(chip);
         await flush();
         expect(chip.getAttribute("aria-busy")).toBe("true");
         expect((chip as HTMLButtonElement).disabled).toBe(true);
@@ -498,11 +520,13 @@ describe("new chat context row", () => {
     });
 
     it("opens the task without a teammate's project, repository or branch, and says so", async () => {
+        const user = userEvent.setup();
+
         state.project = { _id: "p1", userId: "someone-else" };
         state.repos = [{ defaultBranch: "main", id: "r1", isDefault: true, revision: 1, url: "https://github.com/acme/neore" }];
         useChatUIStore.setState({ composerText: "Fix it" });
         render(<ComposerContext busy={false} textMode />);
-        fireEvent.click(screen.getByRole("button", { name: "Add to task" }));
+        await user.click(screen.getByRole("button", { name: "Add to task" }));
 
         const dialog = await screen.findByRole("dialog");
 
@@ -513,10 +537,12 @@ describe("new chat context row", () => {
     });
 
     it("keeps an organization project nobody owns", async () => {
+        const user = userEvent.setup();
+
         state.project = { _id: "p1" };
         useChatUIStore.setState({ composerText: "Fix it" });
         render(<ComposerContext busy={false} textMode />);
-        fireEvent.click(screen.getByRole("button", { name: "Add to task" }));
+        await user.click(screen.getByRole("button", { name: "Add to task" }));
 
         const dialog = await screen.findByRole("dialog");
 
@@ -544,14 +570,16 @@ describe("new chat context row", () => {
         expect((trigger as HTMLButtonElement).disabled).toBe(false);
     });
 
-    it("keeps Add to task unavailable until the signed-in user is known", () => {
+    it("keeps Add to task unavailable until the signed-in user is known", async () => {
+        const user = userEvent.setup();
+
         state.userId = undefined;
         render(<ComposerContext busy={false} textMode />);
 
         const chip = screen.getByRole("button", { name: "Add to task" }) as HTMLButtonElement;
 
         expect(chip.disabled).toBe(true);
-        fireEvent.click(chip);
+        await user.click(chip);
         expect(useDraftTaskStore.getState().entries).toEqual({});
     });
 
@@ -578,6 +606,8 @@ describe("new chat context row", () => {
     });
 
     it("still opens the task form when the row is hidden while the project is read", async () => {
+        const user = userEvent.setup();
+
         let release: () => void = () => {};
 
         // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- `Promise.withResolvers` is not in this project's TypeScript lib
@@ -588,7 +618,7 @@ describe("new chat context row", () => {
 
         const { rerender } = render(<ComposerContext busy={false} textMode />);
 
-        fireEvent.click(screen.getByRole("button", { name: "Add to task" }));
+        await user.click(screen.getByRole("button", { name: "Add to task" }));
         rerender(<ComposerContext busy={false} textMode={false} />);
         expect(screen.queryByRole("button", { name: "Add to task" })).toBeNull();
 
@@ -631,6 +661,8 @@ describe("new chat context row", () => {
     });
 
     it("drops a pending task request when the account switches", async () => {
+        const user = userEvent.setup();
+
         let release: () => void = () => {};
 
         // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- `Promise.withResolvers` is not in this project's TypeScript lib
@@ -638,7 +670,7 @@ describe("new chat context row", () => {
             release = resolve;
         });
         render(<ComposerContext busy={false} textMode />);
-        fireEvent.click(screen.getByRole("button", { name: "Add to task" }));
+        await user.click(screen.getByRole("button", { name: "Add to task" }));
         // What the root does after a successful switch.
         useDraftTaskStore.getState().reset();
         await act(async () => {
@@ -650,9 +682,11 @@ describe("new chat context row", () => {
     });
 
     it("closes an open task form when the account switches", async () => {
+        const user = userEvent.setup();
+
         useChatUIStore.setState({ composerText: "Fix it" });
         render(<ComposerContext busy={false} textMode />);
-        fireEvent.click(screen.getByRole("button", { name: "Add to task" }));
+        await user.click(screen.getByRole("button", { name: "Add to task" }));
         await screen.findByRole("dialog");
 
         act(() => {
@@ -663,6 +697,8 @@ describe("new chat context row", () => {
     });
 
     it("drops a pending task request when the composer is left, and keeps it when only the row hides", async () => {
+        const user = userEvent.setup();
+
         let release: () => void = () => {};
 
         // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- `Promise.withResolvers` is not in this project's TypeScript lib
@@ -672,7 +708,7 @@ describe("new chat context row", () => {
 
         const view = render(<ComposerContext busy={false} textMode />);
 
-        fireEvent.click(screen.getByRole("button", { name: "Add to task" }));
+        await user.click(screen.getByRole("button", { name: "Add to task" }));
         view.unmount();
         // Back in a composer: the old draft's read finishes now, and must not open here.
         render(<ComposerContext busy={false} textMode />);
@@ -684,6 +720,8 @@ describe("new chat context row", () => {
     });
 
     it("shows no toast for a project read that finished after the request was reset", async () => {
+        const user = userEvent.setup();
+
         let release: () => void = () => {};
 
         state.project = { _id: "p1", userId: "someone-else" };
@@ -692,7 +730,7 @@ describe("new chat context row", () => {
             release = resolve;
         });
         render(<ComposerContext busy={false} textMode />);
-        fireEvent.click(screen.getByRole("button", { name: "Add to task" }));
+        await user.click(screen.getByRole("button", { name: "Add to task" }));
         useDraftTaskStore.getState().reset();
         await act(async () => {
             release();
@@ -703,6 +741,8 @@ describe("new chat context row", () => {
     });
 
     it("shows no toast for a failed project read that finished after the request was reset", async () => {
+        const user = userEvent.setup();
+
         let release: () => void = () => {};
 
         state.reposFail = true;
@@ -711,7 +751,7 @@ describe("new chat context row", () => {
             release = resolve;
         });
         render(<ComposerContext busy={false} textMode />);
-        fireEvent.click(screen.getByRole("button", { name: "Add to task" }));
+        await user.click(screen.getByRole("button", { name: "Add to task" }));
         useDraftTaskStore.getState().reset();
         await act(async () => {
             release();
@@ -721,10 +761,12 @@ describe("new chat context row", () => {
     });
 
     it("tells the person when a start comes back without a chat", async () => {
+        const user = userEvent.setup();
+
         state.start.mockResolvedValue({ started: false });
         render(<ComposerContext busy={false} textMode />);
         await openMenu();
-        fireEvent.click(await screen.findByRole("menuitem", { name: "Start Claude Code in neore" }));
+        await user.click(await screen.findByRole("menuitem", { name: "Start Claude Code in neore" }));
         await flush();
 
         expect(state.toastError).toHaveBeenCalledWith("The agent could not be started on that computer.");
@@ -745,6 +787,8 @@ describe("new chat context row", () => {
     });
 
     it("keeps the computer items disabled, and sends one start, when the row remounts mid-start", async () => {
+        const user = userEvent.setup();
+
         let finish: (value: { started: boolean; threadId: string }) => void = () => {};
 
         state.start.mockReturnValue(
@@ -757,7 +801,7 @@ describe("new chat context row", () => {
         const view = render(<ComposerContext busy={false} textMode />);
 
         await openMenu();
-        fireEvent.click(await screen.findByRole("menuitem", { name: "Start Claude Code in neore" }));
+        await user.click(await screen.findByRole("menuitem", { name: "Start Claude Code in neore" }));
         view.unmount();
 
         render(<ComposerContext busy={false} textMode />);
@@ -776,6 +820,8 @@ describe("new chat context row", () => {
     });
 
     it("drops the outcome of a start that finishes after an account switch", async () => {
+        const user = userEvent.setup();
+
         let finish: (value: { started: boolean; threadId: string }) => void = () => {};
 
         state.start.mockReturnValue(
@@ -786,7 +832,7 @@ describe("new chat context row", () => {
         );
         render(<ComposerContext busy={false} textMode />);
         await openMenu();
-        fireEvent.click(await screen.findByRole("menuitem", { name: "Start Claude Code in neore" }));
+        await user.click(await screen.findByRole("menuitem", { name: "Start Claude Code in neore" }));
         // What the root does after a successful switch.
         useDraftTaskStore.getState().reset();
         await act(async () => {
@@ -798,6 +844,8 @@ describe("new chat context row", () => {
     });
 
     it("drops a refusal that arrives after an account switch", async () => {
+        const user = userEvent.setup();
+
         let fail: (error: Error) => void = () => {};
 
         state.start.mockReturnValue(
@@ -808,7 +856,7 @@ describe("new chat context row", () => {
         );
         render(<ComposerContext busy={false} textMode />);
         await openMenu();
-        fireEvent.click(await screen.findByRole("menuitem", { name: "Start Claude Code in neore" }));
+        await user.click(await screen.findByRole("menuitem", { name: "Start Claude Code in neore" }));
         useDraftTaskStore.getState().reset();
         await act(async () => {
             fail(new Error("That computer is not online."));
@@ -818,6 +866,8 @@ describe("new chat context row", () => {
     });
 
     it("keeps a recently seen computer selectable and drops a lapsed one as the menu's clock moves, and stops the timer on close", async () => {
+        const user = userEvent.setup();
+
         vi.useFakeTimers({ now: NOW, toFake: ["Date", "setInterval", "clearInterval"] });
         // Seen 10 s ago: still online 30 s later. Seen 60 s ago: online now (the window is 75 s), offline 30 s later.
         state.devices = [
@@ -853,7 +903,10 @@ describe("new chat context row", () => {
         expect(screen.queryByRole("menuitem", { name: "Start Codex in lapsing" })).toBeNull();
 
         // Closed: the interval is cleared.
-        fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
+        act(() => {
+            screen.getByRole("menu").focus();
+        });
+        await user.keyboard("{Escape}");
         await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
         expect(clearSpy).toHaveBeenCalledWith(timer);
         setSpy.mockRestore();
@@ -867,14 +920,18 @@ describe("new chat context row", () => {
     });
 
     it("reads the project from the primary", async () => {
+        const user = userEvent.setup();
+
         render(<ComposerContext busy={false} textMode />);
-        fireEvent.click(screen.getByRole("button", { name: "Add to task" }));
+        await user.click(screen.getByRole("button", { name: "Add to task" }));
         await screen.findByRole("dialog");
 
         expect(state.projectArgs).toEqual({ primary: true, projectId: "p1" });
     });
 
     it("returns focus to the Add to task button, or to its composer's input once the row is hidden", async () => {
+        const user = userEvent.setup();
+
         const pane = (busy: boolean) => (
             <div>
                 <div aria-label="Message" role="textbox" />
@@ -884,7 +941,7 @@ describe("new chat context row", () => {
         const view = render(pane(false));
         const chip = screen.getByRole("button", { name: "Add to task" });
 
-        fireEvent.click(chip);
+        await user.click(chip);
         await screen.findByRole("dialog");
         expect(state.finalFocus?.current).toBe(chip);
 
@@ -903,6 +960,8 @@ describe("new chat context row", () => {
     });
 
     it("lets the new account start while the earlier account's start is still in flight", async () => {
+        const user = userEvent.setup();
+
         let finishOld: (value: { started: boolean; threadId: string }) => void = () => {};
         let finishNew: (value: { started: boolean; threadId: string }) => void = () => {};
 
@@ -921,7 +980,7 @@ describe("new chat context row", () => {
             );
         render(<ComposerContext busy={false} textMode />);
         await openMenu();
-        fireEvent.click(await screen.findByRole("menuitem", { name: "Start Claude Code in neore" }));
+        await user.click(await screen.findByRole("menuitem", { name: "Start Claude Code in neore" }));
 
         const trigger = () => screen.getByRole("button", { name: "Where it runs: Cloud" }) as HTMLButtonElement;
 
@@ -934,7 +993,7 @@ describe("new chat context row", () => {
         expect(trigger().disabled).toBe(false);
 
         await openMenu();
-        fireEvent.click(await screen.findByRole("menuitem", { name: "Start Claude Code in neore" }));
+        await user.click(await screen.findByRole("menuitem", { name: "Start Claude Code in neore" }));
         expect(state.start).toHaveBeenCalledTimes(2);
 
         // The earlier start settles: it must not release the new account's lock.
@@ -969,18 +1028,27 @@ describe("new chat context row", () => {
     });
 
     it("reads the list under a key of its own for each opening", async () => {
+        const user = userEvent.setup();
+
         render(<ComposerContext busy={false} textMode />);
         await openMenu();
 
         const first = JSON.stringify(state.lastQuery?.queryKey);
 
-        fireEvent.keyDown(await screen.findByRole("menu"), { key: "Escape" });
+        const focusTarget = await screen.findByRole("menu");
+
+        act(() => {
+            focusTarget.focus();
+        });
+        await user.keyboard("{Escape}");
         await openMenu();
 
         expect(JSON.stringify(state.lastQuery?.queryKey)).not.toBe(first);
     });
 
     it("checks the heartbeat again at the click, not only on the menu's clock", async () => {
+        const user = userEvent.setup();
+
         state.devices = [{ ...mac, lastSeenAt: NOW - 60_000 }];
         render(<ComposerContext busy={false} textMode />);
         await openMenu();
@@ -989,18 +1057,20 @@ describe("new chat context row", () => {
 
         // The heartbeat lapses between the menu's ticks.
         vi.setSystemTime(NOW + 30_000);
-        fireEvent.click(item);
+        await user.click(item);
 
         expect(state.start).not.toHaveBeenCalled();
         expect(state.toastError).toHaveBeenCalledWith("The agent could not be started on that computer.");
     });
 
     it("seeds the host chat with a copy of the text captured at the pick, and leaves the new-chat draft untouched", async () => {
+        const user = userEvent.setup();
+
         useChatUIStore.setState({ composerAttachments: [{ id: "a1" } as never], composerText: "Fix the flaky test" });
         state.start.mockResolvedValue({ started: true, threadId: "t9" });
         render(<ComposerContext busy={false} textMode />);
         await openMenu();
-        fireEvent.click(await screen.findByRole("menuitem", { name: "Start Claude Code in neore" }));
+        await user.click(await screen.findByRole("menuitem", { name: "Start Claude Code in neore" }));
         await flush();
 
         expect(peekWorkerDraft("t9")).toBe("Fix the flaky test");
@@ -1011,6 +1081,8 @@ describe("new chat context row", () => {
     });
 
     it("does not let text typed after the pick leak into the copy", async () => {
+        const user = userEvent.setup();
+
         let finish: (value: { started: boolean; threadId: string }) => void = () => {};
 
         useChatUIStore.setState({ composerText: "first words" });
@@ -1022,7 +1094,7 @@ describe("new chat context row", () => {
         );
         render(<ComposerContext busy={false} textMode />);
         await openMenu();
-        fireEvent.click(await screen.findByRole("menuitem", { name: "Start Claude Code in neore" }));
+        await user.click(await screen.findByRole("menuitem", { name: "Start Claude Code in neore" }));
         useChatUIStore.setState({ composerText: "first words and later ones" });
         await act(async () => {
             finish({ started: true, threadId: "t9" });
@@ -1033,6 +1105,8 @@ describe("new chat context row", () => {
     });
 
     it("seeds nothing when the account switches during the start", async () => {
+        const user = userEvent.setup();
+
         let finish: (value: { started: boolean; threadId: string }) => void = () => {};
 
         useChatUIStore.setState({ composerText: "my draft" });
@@ -1044,7 +1118,7 @@ describe("new chat context row", () => {
         );
         render(<ComposerContext busy={false} textMode />);
         await openMenu();
-        fireEvent.click(await screen.findByRole("menuitem", { name: "Start Claude Code in neore" }));
+        await user.click(await screen.findByRole("menuitem", { name: "Start Claude Code in neore" }));
         act(() => {
             useDraftTaskStore.getState().reset();
         });
@@ -1057,11 +1131,13 @@ describe("new chat context row", () => {
     });
 
     it("keeps the draft and seeds nothing when the start is refused", async () => {
+        const user = userEvent.setup();
+
         useChatUIStore.setState({ composerText: "Fix the flaky test" });
         state.start.mockRejectedValue(new Error("That computer is not online."));
         render(<ComposerContext busy={false} textMode />);
         await openMenu();
-        fireEvent.click(await screen.findByRole("menuitem", { name: "Start Claude Code in neore" }));
+        await user.click(await screen.findByRole("menuitem", { name: "Start Claude Code in neore" }));
         await flush();
 
         expect(useChatUIStore.getState().composerText).toBe("Fix the flaky test");
@@ -1069,12 +1145,14 @@ describe("new chat context row", () => {
     });
 
     it("takes the copy back when the host chat cannot be opened", async () => {
+        const user = userEvent.setup();
+
         useChatUIStore.setState({ composerText: "Fix the flaky test" });
         state.start.mockResolvedValue({ started: true, threadId: "t8" });
         state.navigate.mockRejectedValueOnce(new Error("navigation failed"));
         render(<ComposerContext busy={false} textMode />);
         await openMenu();
-        fireEvent.click(await screen.findByRole("menuitem", { name: "Start Claude Code in neore" }));
+        await user.click(await screen.findByRole("menuitem", { name: "Start Claude Code in neore" }));
         await flush();
 
         expect(peekWorkerDraft("t8")).toBeUndefined();
@@ -1082,6 +1160,8 @@ describe("new chat context row", () => {
     });
 
     it("opens one task form, in the pane that asked, when two panes are mounted", async () => {
+        const user = userEvent.setup();
+
         useChatUIStore.setState({ composerText: "Fix it" });
         render(
             <>
@@ -1092,16 +1172,18 @@ describe("new chat context row", () => {
 
         const chips = screen.getAllByRole("button", { name: "Add to task" });
 
-        fireEvent.click(chips[0] as HTMLElement);
+        await user.click(chips[0] as HTMLElement);
         await screen.findByRole("dialog");
 
         expect(screen.getAllByRole("dialog")).toHaveLength(1);
     });
 
     it("opens the task without the project when the repository read says access was lost after the project was confirmed", async () => {
+        const user = userEvent.setup();
+
         state.reposAccessLost = true;
         render(<ComposerContext busy={false} textMode />);
-        fireEvent.click(screen.getByRole("button", { name: "Add to task" }));
+        await user.click(screen.getByRole("button", { name: "Add to task" }));
 
         const dialog = await screen.findByRole("dialog");
 
@@ -1134,10 +1216,12 @@ describe("new chat context row", () => {
     });
 
     it("keeps the project, and drops only the repository, when only the repository list cannot be read", async () => {
+        const user = userEvent.setup();
+
         state.reposOnlyFail = true;
         useChatUIStore.setState({ composerText: "Fix it" });
         render(<ComposerContext busy={false} textMode />);
-        fireEvent.click(screen.getByRole("button", { name: "Add to task" }));
+        await user.click(screen.getByRole("button", { name: "Add to task" }));
 
         const dialog = await screen.findByRole("dialog");
 
@@ -1147,6 +1231,8 @@ describe("new chat context row", () => {
     });
 
     it("returns focus to the pane whose form closes, even after another pane asked for a task", async () => {
+        const user = userEvent.setup();
+
         render(
             <>
                 <ComposerContext busy={false} textMode />
@@ -1157,11 +1243,11 @@ describe("new chat context row", () => {
         const [chipA, chipB] = screen.getAllByRole("button", { name: "Add to task" }) as [HTMLElement, HTMLElement];
 
         useChatUIStore.setState({ composerText: "from A" });
-        fireEvent.click(chipA);
+        await user.click(chipA);
         await screen.findByRole("dialog");
 
         useChatUIStore.setState({ composerText: "from B" });
-        fireEvent.click(chipB);
+        await user.click(chipB);
         await screen.findAllByRole("dialog");
         await flush();
 
@@ -1171,6 +1257,8 @@ describe("new chat context row", () => {
     });
 
     it("falls back to the closing pane's own composer input, never another pane's, and to nothing when it is gone", async () => {
+        const user = userEvent.setup();
+
         const panes = (aInput: boolean, aBusy: boolean) => (
             <>
                 <div>
@@ -1186,7 +1274,7 @@ describe("new chat context row", () => {
         const view = render(panes(true, false));
 
         useChatUIStore.setState({ composerText: "from A" });
-        fireEvent.click(screen.getAllByRole("button", { name: "Add to task" })[0] as HTMLElement);
+        await user.click(screen.getAllByRole("button", { name: "Add to task" })[0] as HTMLElement);
         await screen.findByRole("dialog");
 
         // Pane A's row goes away (its composer is busy): its own input takes the focus back, not B's.
@@ -1199,6 +1287,8 @@ describe("new chat context row", () => {
     });
 
     it("starts a separate device read, under its own key, for each composer whose menu opens", async () => {
+        const user = userEvent.setup();
+
         render(
             <>
                 <ComposerContext busy={false} textMode />
@@ -1211,12 +1301,15 @@ describe("new chat context row", () => {
         // Nothing is read while both menus are closed.
         expect(state.reads.size).toBe(0);
 
-        fireEvent.click(triggers[0] as HTMLElement);
+        await user.click(triggers[0] as HTMLElement);
         await screen.findByRole("menu");
         expect(state.reads.size).toBe(1);
 
-        fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
-        fireEvent.click(triggers[1] as HTMLElement);
+        act(() => {
+            screen.getByRole("menu").focus();
+        });
+        await user.keyboard("{Escape}");
+        await user.click(triggers[1] as HTMLElement);
         await screen.findByRole("menu");
 
         // Both openings are "opening 1" of the same account: only the composer id tells their reads apart.
@@ -1228,6 +1321,8 @@ describe("new chat context row", () => {
     });
 
     it("describes a disabled agent item by the reason item, which arrow keys reach and announce", async () => {
+        const user = userEvent.setup();
+
         state.devices = [{ ...mac, updateRequired: true }];
         render(<ComposerContext busy={false} textMode />);
         await openMenu();
@@ -1243,8 +1338,12 @@ describe("new chat context row", () => {
         const menu = screen.getByRole("menu");
 
         /* eslint-disable testing-library/no-node-access -- focus placement is what this asserts */
+        act(() => {
+            menu.focus();
+        });
+
         for (let step = 0; step < 4 && document.activeElement !== reason; step += 1) {
-            fireEvent.keyDown(menu, { key: "ArrowDown" });
+            await user.keyboard("{ArrowDown}");
         }
 
         expect(document.activeElement).toBe(reason);
@@ -1262,13 +1361,15 @@ describe("new chat context row", () => {
     });
 
     it("sends nothing, and says so, when a computer is picked while the client is offline", async () => {
+        const user = userEvent.setup();
+
         render(<ComposerContext busy={false} textMode />);
         await openMenu();
 
         const item = await screen.findByRole("menuitem", { name: "Start Claude Code in neore" });
 
         state.online = false;
-        fireEvent.click(item);
+        await user.click(item);
         await flush();
 
         // Not queued for a reconnect that could come after an account switch.
@@ -1295,6 +1396,8 @@ describe("new chat context row", () => {
     });
 
     it("drops a host start's outcome when the user changed after the row unmounted, without the switch action", async () => {
+        const user = userEvent.setup();
+
         let finish: (value: { started: boolean; threadId: string }) => void = () => {};
 
         state.start.mockReturnValue(
@@ -1307,7 +1410,7 @@ describe("new chat context row", () => {
         const view = render(<ComposerContext busy={false} textMode />);
 
         await openMenu();
-        fireEvent.click(await screen.findByRole("menuitem", { name: "Start Claude Code in neore" }));
+        await user.click(await screen.findByRole("menuitem", { name: "Start Claude Code in neore" }));
         view.unmount();
 
         // The session user changes while nothing of the row is mounted, and the epoch never moves.
@@ -1322,6 +1425,8 @@ describe("new chat context row", () => {
     });
 
     it("releases the start lock for a new account when the user changes, and the old start cannot clear the new lock", async () => {
+        const user = userEvent.setup();
+
         let finishOld: (value: { started: boolean; threadId: string }) => void = () => {};
         let finishNew: (value: { started: boolean; threadId: string }) => void = () => {};
 
@@ -1342,7 +1447,7 @@ describe("new chat context row", () => {
         const view = render(<ComposerContext busy={false} textMode />);
 
         await openMenu();
-        fireEvent.click(await screen.findByRole("menuitem", { name: "Start Claude Code in neore" }));
+        await user.click(await screen.findByRole("menuitem", { name: "Start Claude Code in neore" }));
 
         const trigger = () => screen.getByRole("button", { name: "Where it runs: Cloud" }) as HTMLButtonElement;
 
@@ -1354,7 +1459,7 @@ describe("new chat context row", () => {
         expect(trigger().disabled).toBe(false);
 
         await openMenu();
-        fireEvent.click(await screen.findByRole("menuitem", { name: "Start Claude Code in neore" }));
+        await user.click(await screen.findByRole("menuitem", { name: "Start Claude Code in neore" }));
         expect(state.start).toHaveBeenCalledTimes(2);
 
         // The first account's start settles: it must not release the new account's lock, and opens nothing.

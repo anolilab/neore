@@ -7,7 +7,8 @@
  */
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { createRef } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -177,6 +178,8 @@ describe("TaskSuggestions", () => {
     });
 
     it("shows an alert with a retry when the list cannot be read, and the list once a retry works", async () => {
+        const user = userEvent.setup();
+
         state.rows = [row("s1", "Weekly notes")];
         calls.failList = true;
         mountList();
@@ -186,7 +189,7 @@ describe("TaskSuggestions", () => {
         expect(alert.textContent).toContain("Failed to load the suggested tasks");
 
         calls.failList = false;
-        fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+        await user.click(screen.getByRole("button", { name: "Retry" }));
 
         expect(await screen.findByRole("button", { name: 'Accept "Weekly notes"' })).toBeTruthy();
         expect(screen.queryByRole("alert")).toBeNull();
@@ -219,6 +222,8 @@ describe("TaskSuggestions", () => {
     });
 
     it("clamps long instructions by default, and a button named after the suggestion shows and hides all of them", async () => {
+        const user = userEvent.setup();
+
         const long = `Check the inbox, then ${"summarise every thread and list the follow-ups. ".repeat(40)}Finish.`;
 
         state.rows = [{ ...row("s1", "Weekly notes"), instructions: long }, row("s2", "Morning plants")];
@@ -236,7 +241,7 @@ describe("TaskSuggestions", () => {
         expect(show.getAttribute("aria-controls")).toBe(instructions.id);
         expect(show.getAttribute("aria-expanded")).toBe("false");
 
-        fireEvent.click(show);
+        await user.click(show);
 
         expect(screen.getByRole("button", { name: 'Show less of the instructions for "Weekly notes"' }).getAttribute("aria-expanded")).toBe("true");
 
@@ -244,18 +249,20 @@ describe("TaskSuggestions", () => {
         expect(screen.getByText(long).className).toContain("whitespace-pre-wrap");
         expect(screen.getByText(long).textContent).toBe(long);
 
-        fireEvent.click(screen.getByRole("button", { name: 'Show less of the instructions for "Weekly notes"' }));
+        await user.click(screen.getByRole("button", { name: 'Show less of the instructions for "Weekly notes"' }));
 
         expect(screen.getByText(long).className).toContain("line-clamp-2");
         expect(screen.getByRole("button", { name: 'Show all instructions for "Weekly notes"' })).toBeTruthy();
     });
 
     it("takes a decided row off the list at once, and frees the buttons, while the live list has not caught up", async () => {
+        const user = userEvent.setup();
+
         state.live = false;
         state.rows = [row("s1", "Weekly notes"), row("s2", "Morning plants")];
         mountList();
 
-        fireEvent.click(await screen.findByRole("button", { name: 'Dismiss "Weekly notes"' }));
+        await user.click(await screen.findByRole("button", { name: 'Dismiss "Weekly notes"' }));
 
         await waitFor(() => expect(screen.queryByRole("button", { name: 'Dismiss "Weekly notes"' })).toBeNull());
         expect(screen.getByRole("status", { name: "Suggestion updates" }).textContent).toBe("Suggestion dismissed: Weekly notes");
@@ -264,17 +271,19 @@ describe("TaskSuggestions", () => {
         const accept = screen.getByRole("button", { name: 'Accept "Morning plants"' });
 
         expect(accept.getAttribute("aria-disabled")).toBe("false");
-        fireEvent.click(accept);
+        await user.click(accept);
         await waitFor(() => expect(calls.accept).toEqual([{ suggestionId: "s2" }]));
         await waitFor(() => expect(screen.queryByRole("list")).toBeNull());
         expect(screen.getByRole("status", { name: "Suggestion updates" }).textContent).toBe("Task created: Morning plants");
     });
 
     it("calls the accept procedure with the row's id, announces the task and refreshes the board", async () => {
+        const user = userEvent.setup();
+
         state.rows = [row("s1", "Weekly notes"), row("s2", "Morning plants")];
         const { client } = mountList();
 
-        fireEvent.click(await screen.findByRole("button", { name: 'Accept "Morning plants"' }));
+        await user.click(await screen.findByRole("button", { name: 'Accept "Morning plants"' }));
 
         await waitFor(() => expect(calls.accept).toEqual([{ suggestionId: "s2" }]));
         expect(calls.dismiss).toEqual([]);
@@ -286,10 +295,12 @@ describe("TaskSuggestions", () => {
     });
 
     it("calls the dismiss procedure with the row's id, and never accepts", async () => {
+        const user = userEvent.setup();
+
         state.rows = [row("s1", "Weekly notes"), row("s2", "Morning plants")];
         mountList();
 
-        fireEvent.click(await screen.findByRole("button", { name: 'Dismiss "Weekly notes"' }));
+        await user.click(await screen.findByRole("button", { name: 'Dismiss "Weekly notes"' }));
 
         await waitFor(() => expect(calls.dismiss).toEqual([{ suggestionId: "s1" }]));
         expect(calls.accept).toEqual([]);
@@ -297,14 +308,16 @@ describe("TaskSuggestions", () => {
     });
 
     it("puts focus on the next row when one leaves, and on the page heading when the last one does", async () => {
+        const user = userEvent.setup();
+
         state.rows = [row("s1", "Weekly notes"), row("s2", "Morning plants")];
         mountList();
 
-        fireEvent.click(await screen.findByRole("button", { name: 'Dismiss "Weekly notes"' }));
+        await user.click(await screen.findByRole("button", { name: 'Dismiss "Weekly notes"' }));
         await waitFor(() => expect(screen.queryByRole("button", { name: 'Dismiss "Weekly notes"' })).toBeNull());
         await waitFor(() => expect(hasFocus(screen.getByRole("listitem"))).toBe(true));
 
-        fireEvent.click(screen.getByRole("button", { name: 'Accept "Morning plants"' }));
+        await user.click(screen.getByRole("button", { name: 'Accept "Morning plants"' }));
         await waitFor(() => expect(screen.queryByRole("list")).toBeNull());
         await waitFor(() => expect(hasFocus(screen.getByRole("heading", { name: "Tasks" }))).toBe(true));
         // The last row's outcome is still announced, with no heading or list left on screen.
@@ -313,6 +326,8 @@ describe("TaskSuggestions", () => {
     });
 
     it("leaves focus where the person put it when the last row leaves after they moved on", async () => {
+        const user = userEvent.setup();
+
         state.rows = [row("s1", "Weekly notes")];
 
         let release: () => void = () => undefined;
@@ -327,7 +342,7 @@ describe("TaskSuggestions", () => {
         const dismiss = await screen.findByRole("button", { name: 'Dismiss "Weekly notes"' });
 
         dismiss.focus();
-        fireEvent.click(dismiss);
+        await user.click(dismiss);
         await waitFor(() => expect(calls.dismiss).toHaveLength(1));
 
         const elsewhere = screen.getByRole("button", { name: "New task" });
@@ -406,10 +421,12 @@ describe("TaskSuggestions", () => {
     });
 
     it("shows nothing of the last account's decisions after an account switch", async () => {
+        const user = userEvent.setup();
+
         state.rows = [row("s1", "Weekly notes")];
         const { rerenderPage } = mountList();
 
-        fireEvent.click(await screen.findByRole("button", { name: 'Dismiss "Weekly notes"' }));
+        await user.click(await screen.findByRole("button", { name: 'Dismiss "Weekly notes"' }));
         await waitFor(() => expect(screen.getByRole("status", { name: "Suggestion updates" }).textContent).toBe("Suggestion dismissed: Weekly notes"));
 
         // The sidebar switches the account; the tasks page stays mounted.
@@ -421,6 +438,8 @@ describe("TaskSuggestions", () => {
     });
 
     it("keeps a pending decision while the same account's session reloads", async () => {
+        const user = userEvent.setup();
+
         state.rows = [row("s1", "Weekly notes"), row("s2", "Morning plants")];
 
         let release: () => void = () => undefined;
@@ -431,7 +450,7 @@ describe("TaskSuggestions", () => {
         });
         const { rerenderPage } = mountList();
 
-        fireEvent.click(await screen.findByRole("button", { name: 'Dismiss "Weekly notes"' }));
+        await user.click(await screen.findByRole("button", { name: 'Dismiss "Weekly notes"' }));
         await waitFor(() => expect(calls.dismiss).toHaveLength(1));
         expect(screen.getByRole("button", { name: 'Accept "Morning plants"' }).getAttribute("aria-disabled")).toBe("true");
 
@@ -444,7 +463,7 @@ describe("TaskSuggestions", () => {
         expect(screen.getByRole("button", { name: 'Accept "Morning plants"' }).getAttribute("aria-disabled")).toBe("true");
 
         // The busy list refuses a second decision, so the same one cannot be submitted twice.
-        fireEvent.click(screen.getByRole("button", { name: 'Dismiss "Weekly notes"' }));
+        await user.click(screen.getByRole("button", { name: 'Dismiss "Weekly notes"' }));
         expect(calls.dismiss).toHaveLength(1);
 
         release();
@@ -452,10 +471,12 @@ describe("TaskSuggestions", () => {
     });
 
     it("keeps the last outcome while the same account's session reloads, and clears it for a different account after that", async () => {
+        const user = userEvent.setup();
+
         state.rows = [row("s1", "Weekly notes")];
         const { rerenderPage } = mountList();
 
-        fireEvent.click(await screen.findByRole("button", { name: 'Dismiss "Weekly notes"' }));
+        await user.click(await screen.findByRole("button", { name: 'Dismiss "Weekly notes"' }));
         await waitFor(() => expect(screen.getByRole("status", { name: "Suggestion updates" }).textContent).toBe("Suggestion dismissed: Weekly notes"));
 
         signedIn.userId = null;
@@ -475,11 +496,13 @@ describe("TaskSuggestions", () => {
     });
 
     it("clears a failure alert after an account switch", async () => {
+        const user = userEvent.setup();
+
         state.rows = [row("s1", "Weekly notes")];
         calls.failNext = true;
         const { rerenderPage } = mountList();
 
-        fireEvent.click(await screen.findByRole("button", { name: 'Accept "Weekly notes"' }));
+        await user.click(await screen.findByRole("button", { name: 'Accept "Weekly notes"' }));
         await screen.findByRole("alert");
 
         signedIn.userId = "user-b";
@@ -489,6 +512,8 @@ describe("TaskSuggestions", () => {
     });
 
     it("shows an alert, keeps the row and leaves focus on its button when the call fails", async () => {
+        const user = userEvent.setup();
+
         state.rows = [row("s1", "Weekly notes")];
         calls.failNext = true;
         mountList();
@@ -496,7 +521,7 @@ describe("TaskSuggestions", () => {
         const accept = await screen.findByRole("button", { name: 'Accept "Weekly notes"' });
 
         accept.focus();
-        fireEvent.click(accept);
+        await user.click(accept);
 
         const alert = await screen.findByRole("alert");
 
@@ -504,7 +529,7 @@ describe("TaskSuggestions", () => {
         expect(hasFocus(screen.getByRole("button", { name: 'Accept "Weekly notes"' }))).toBe(true);
 
         // The next attempt clears the alert.
-        fireEvent.click(screen.getByRole("button", { name: 'Accept "Weekly notes"' }));
+        await user.click(screen.getByRole("button", { name: 'Accept "Weekly notes"' }));
         await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
     });
 });

@@ -65,6 +65,13 @@ describe("parseHooks", () => {
         expect(parsed).toMatchObject({ ok: false });
     });
 
+    it("counts the cap in bytes, so a file of two-byte characters past it is refused", () => {
+        // Half the cap in characters is the whole cap in bytes once each character takes two.
+        const parsed = parseHooks("é".repeat(MAX_FILE_BYTES / 2 + 1));
+
+        expect(parsed).toMatchObject({ error: expect.stringContaining("larger than"), ok: false });
+    });
+
     describe("hidden characters", () => {
         // Each is written as a JSON escape: the character exists only after the file is parsed, as in a real hooks file.
         const hidden: Record<string, string> = {

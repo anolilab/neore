@@ -290,6 +290,49 @@ export const hasNoAnswer = (
     transcript.text.trim() === "" && transcript.children.length === 0 && transcript.media.length === 0 && changes === undefined && questionCount === 0;
 
 /**
+ * What the turn was asked with. `command`: one of the agent's own slash commands, which may end without a word. `nothing`: no prompt waits for an answer
+ * (the agent began the turn itself), or nobody knows how the turn ended (an imported transcript).
+ */
+type HostTurnOpener = "command" | "nothing" | "prompt";
+
+/**
+ * Why a turn has no whole answer. The one place that decides it, for the saved reply and for the lead of a worker alike.
+ *
+ * `error` on a turn that finished is the computer's word that it dropped some of the answer: with no text left the answer is `lost`, whatever else the
+ * turn left (thinking, changed files, a question) and whatever stop reason came with it, and nobody can say that the agent wrote none.
+ */
+export const hostStopOf = (end: {
+    changes?: HostChanges;
+    error?: string;
+    opener: HostTurnOpener;
+    questionCount: number;
+    reason: HostReplyReason;
+    /** The stop reason the computer reported. */
+    stop?: HostStop;
+    transcript: HostTranscript;
+}): HostStop | undefined => {
+    const { changes, error, opener, questionCount, reason, stop, transcript } = end;
+
+    if (reason === "failed") {
+        return stop;
+    }
+
+    if (reason !== "finished") {
+        return undefined;
+    }
+
+    if (transcript.text.trim() !== "" || opener === "nothing") {
+        return stop;
+    }
+
+    if (error?.trim()) {
+        return "lost";
+    }
+
+    return stop ?? (opener === "prompt" && hasNoAnswer(transcript, changes, questionCount) ? "empty" : undefined);
+};
+
+/**
  * `null` when there is nothing to save: a turn that was stopped, or whose emptiness nobody asked about (`quietIfEmpty`), and wrote nothing. A turn that failed, was
  * interrupted, timed out or lost its device is always saved, so the thread says what happened, and so is one that answered a prompt with
  * nothing (`hostStop`): the prompt never stands there without a reason. A turn that changed files is saved too, even with no words, since the
@@ -300,16 +343,17 @@ export const buildHostReply = (input: {
     changes?: HostChanges;
     /** Why the turn failed; on a turn that finished, why its output did not arrive whole. */
     error?: string;
+    /** Why there is no whole answer ({@link hostStopOf}). */
+    hostStop?: HostStop;
     /** The form questions the agent asked this turn (`question-record.ts`): saved on the reply with how each ended. */
     questions?: ReadonlyArray<TurnQuestion>;
     /** An empty turn is not told: one the agent began itself (no prompt waits for it), or one of an imported transcript (nobody knows how it ended). */
     quietIfEmpty?: boolean;
     reason: HostReplyReason;
-    /** The stop reason the computer reported. */
-    stop?: HostStop;
     transcript: HostTranscript;
     usageLimit?: HostUsageLimit;
 }) => {
+    const { hostStop } = input;
     // Only a failure can be one: a Stop that raced the limit is a Stop.
     const usageLimit = input.reason === "failed" ? input.usageLimit : undefined;
     const { children, media, reasoning, text } = input.transcript;
@@ -318,28 +362,16 @@ export const buildHostReply = (input: {
 
     const noAnswer = hasNoAnswer(input.transcript, input.changes, questions.length);
     const wroteNothing = noAnswer && text.length === 0 && reasoning.length === 0;
-    // The computer dropped the answer on its way, so nobody can say that the agent wrote none.
-    const lostAnswer = input.reason === "finished" && noAnswer && input.quietIfEmpty !== true && Boolean(input.error?.trim());
-    let hostStop: HostStop | undefined;
-
-    if (input.reason === "failed") {
-        hostStop = input.stop;
-    } else if (input.reason === "finished") {
-        // A lost answer is told as that: with `hostStop` set the readers hide the error, so the loss would never show beside a refusal.
-        const emptyStop = noAnswer && input.quietIfEmpty !== true ? "empty" : undefined;
-
-        hostStop = lostAnswer ? undefined : (input.stop ?? emptyStop);
-    }
 
     // Words the person added to the turn are drawn on the reply, so a turn with them is saved even when the agent wrote nothing.
     const addedWords = (input.transcript.steers ?? []).length > 0;
 
-    if (wroteNothing && !addedWords && !isFailure(input.reason) && !lostAnswer && (hostStop === undefined || input.quietIfEmpty === true)) {
+    if (wroteNothing && !addedWords && !isFailure(input.reason) && (hostStop === undefined || input.quietIfEmpty === true)) {
         return null;
     }
 
     // A reply with nothing in it but the reason is a failed one, as every reply that only says why there is no answer. One that holds only the person's added words and no reason is not.
-    const failed = isFailure(input.reason) || (wroteNothing && hostStop !== undefined) || lostAnswer;
+    const failed = isFailure(input.reason) || (wroteNothing && hostStop !== undefined) || (noAnswer && hostStop === "lost");
 
     let error: string | undefined;
 
@@ -357,9 +389,9 @@ export const buildHostReply = (input: {
             break;
         }
         default: {
-            if (failed) {
-                error = (input.error?.trim() || (usageLimit ? USAGE_LIMITED : hostStop && HOST_STOP_TEXT[hostStop]) || "The agent stopped with an error").slice(
-                    0,
+            if (failed || hostStop === "lost") {
+                error = cutText(
+                    input.error?.trim() || (usageLimit ? USAGE_LIMITED : hostStop && HOST_STOP_TEXT[hostStop]) || "The agent stopped with an error",
                     MAX_ERROR_CHARS,
                 );
             }

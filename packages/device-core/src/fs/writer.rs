@@ -11,6 +11,9 @@
 //! A write may name what it expects to find at the last component (`Expect`): the identity read when the restore was
 //! planned. It is compared right before the replace, and a file that changed since is left alone (`Changed`).
 //!
+//! A replace or a removal takes two steps: the old file goes aside under a temp name, then its name is used again or stays free. An app
+//! that stops in between leaves the name missing; [`put_back_cut_off`] undoes that first step.
+//!
 //! Unix only; elsewhere every call is refused.
 
 use std::path::Path;
@@ -29,6 +32,10 @@ const MAX_LINK_TARGET: usize = 4096;
 pub enum WriteError {
     /// The leaf is not what the caller expected: it changed since the plan.
     Changed,
+    /// The old file is still aside: neither the new one nor it could take the name. What had been made ready is kept beside it.
+    Aside,
+    /// The permissions of the folder or the file do not allow it. It says something about this path alone, and waiting does not help.
+    Denied,
     /// Something else failed (a full disk, a permission, a folder where a file is).
     Io,
     /// A link, or a file where a folder must be, below the root; or the root itself is not one this can open.
@@ -47,7 +54,10 @@ impl WriteError {
     /// The fixed phrase a caller may pass on.
     pub fn phrase(self) -> &'static str {
         match self {
+            // A fault that can pass, like any other: the caller stops, and `put_back_cut_off` has all it needs.
+            WriteError::Aside => "io",
             WriteError::Changed => "changed",
+            WriteError::Denied => "denied",
             WriteError::Io => "io",
             WriteError::Outside => "outside_folder",
             WriteError::Path => "path",
@@ -135,9 +145,9 @@ mod unix {
         judged, Expect, Observed, SourceLook, Stamp, StampKind, WriteError, COPY_MAX_BYTES,
         MAX_LINK_TARGET,
     };
-    use crate::fs::confined::{open_dir, openat, traverse, SEARCH};
+    use crate::fs::confined::{names_in, open_dir, openat, traverse, SEARCH};
     use sha2::{Digest, Sha256};
-    use std::ffi::{CString, OsStr};
+    use std::ffi::{CStr, CString, OsStr};
     use std::fs::File;
     use std::io::{Read, Write};
     use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
@@ -147,6 +157,30 @@ mod unix {
 
     static COUNTER: AtomicU64 = AtomicU64::new(0);
 
+    /// What a failed step says: that this path may not be changed, or a fault that can pass (a full disk, too many open files).
+    fn fault(error: &std::io::Error) -> WriteError {
+        match error.raw_os_error() {
+            Some(libc::EACCES | libc::EPERM) => WriteError::Denied,
+            _ => WriteError::Io,
+        }
+    }
+
+    /// What a folder on the way that cannot be opened says: it is a link, a file or closed to us (`Outside`), or a fault that can pass.
+    pub(super) fn way_fault(error: &std::io::Error) -> WriteError {
+        match error.raw_os_error() {
+            Some(libc::ELOOP | libc::ENOTDIR | libc::EACCES | libc::EPERM) => WriteError::Outside,
+            _ => WriteError::Io,
+        }
+    }
+
+    /// Whether a failed sync of a folder means its names may be lost. Any other error is a file system that cannot sync a folder.
+    pub(super) fn is_lost(error: &std::io::Error) -> bool {
+        matches!(
+            error.raw_os_error(),
+            Some(libc::EIO | libc::ENOSPC | libc::EDQUOT)
+        )
+    }
+
     fn c_name(name: &str) -> Result<CString, WriteError> {
         CString::new(name).map_err(|_| WriteError::Path)
     }
@@ -154,16 +188,38 @@ mod unix {
     /// The root, then each folder of `segments` below it, none followed if it is a link. A missing folder is made when
     /// `create`; a missing one otherwise ends the walk with `Ok(None)`.
     fn parent(root: &Path, segments: &[&str], create: bool) -> Result<Option<OwnedFd>, WriteError> {
-        parent_with(root, segments, create, &[])
+        parent_with(root, segments, create, &[], false)
+    }
+
+    /// Makes the names in an open folder last through a power cut, so that what is noted down after a change is never ahead of it. A file
+    /// system that cannot do it for a folder is left as it is, and so is a folder that may be written but not read, which cannot be synced.
+    fn sync_names(dir: &OwnedFd) -> Result<(), WriteError> {
+        hook("sync_names");
+
+        let dir = match openat(
+            dir.as_raw_fd(),
+            OsStr::new("."),
+            libc::O_RDONLY | libc::O_DIRECTORY,
+        ) {
+            Ok(dir) => dir,
+            Err(error) if fault(&error) == WriteError::Denied => return Ok(()),
+            Err(_) => return Err(WriteError::Io),
+        };
+
+        match File::from(dir).sync_all() {
+            Err(error) if is_lost(&error) => Err(WriteError::Io),
+            _ => Ok(()),
+        }
     }
 
     /// As [`parent`]; a folder this call makes below the root gets `modes[index]` (its source's bits) when there is one, the owner's
-    /// bits always on so that what goes into it can be written. One that exists is left as it is.
+    /// bits always on so that what goes into it can be written. One that exists is left as it is. With `sync`, a new one lasts through a power cut.
     fn parent_with(
         root: &Path,
         segments: &[&str],
         create: bool,
         modes: &[u32],
+        sync: bool,
     ) -> Result<Option<OwnedFd>, WriteError> {
         let roots = [root.to_path_buf()];
         let mut dir = open_dir(&roots, root, false).map_err(|_| WriteError::Outside)?;
@@ -183,14 +239,21 @@ mod unix {
                     let made = unsafe { libc::mkdirat(dir.as_raw_fd(), cname.as_ptr(), 0o777) };
                     let ours = made == 0;
 
-                    if !ours && std::io::Error::last_os_error().raw_os_error() != Some(libc::EEXIST)
-                    {
-                        return Err(WriteError::Io);
+                    if !ours {
+                        let error = std::io::Error::last_os_error();
+
+                        if error.raw_os_error() != Some(libc::EEXIST) {
+                            return Err(fault(&error));
+                        }
                     }
 
                     // Opened again, never taken as made: a link put there since is refused like any other.
-                    let next =
-                        traverse(dir.as_raw_fd(), name, SEARCH).map_err(|_| WriteError::Outside)?;
+                    let next = traverse(dir.as_raw_fd(), name, SEARCH)
+                        .map_err(|error| way_fault(&error))?;
+
+                    if ours && sync {
+                        sync_names(&dir)?;
+                    }
 
                     if let Some(bits) = modes.get(index).filter(|_| ours) {
                         // `next` may be a search-only handle (`O_PATH` on Linux), which `fchmod` refuses: `.` below it is the very folder it holds,
@@ -212,7 +275,7 @@ mod unix {
 
                     next
                 }
-                Err(_) => return Err(WriteError::Outside),
+                Err(error) => return Err(way_fault(&error)),
             };
         }
 
@@ -269,20 +332,67 @@ mod unix {
             return Ok(Some(stamp_of(&stat)));
         }
 
-        match std::io::Error::last_os_error().raw_os_error() {
-            Some(libc::ENOENT) => Ok(None),
-            _ => Err(WriteError::Io),
+        let error = std::io::Error::last_os_error();
+
+        if error.raw_os_error() == Some(libc::ENOENT) {
+            Ok(None)
+        } else {
+            Err(fault(&error))
+        }
+    }
+
+    const TEMP_PREFIX: &str = ".neore-restore-";
+
+    /// A name of the exact shape of [`temp_name`], taken apart. Within a process a higher count was given out later.
+    struct TempName {
+        process: u32,
+        count: u64,
+        /// The same for what a replacement makes ready and what it moves aside, so that the two are known to belong together.
+        nanos: u32,
+    }
+
+    impl TempName {
+        fn read(name: &CStr) -> Option<TempName> {
+            let mut parts = name.to_str().ok()?.strip_prefix(TEMP_PREFIX)?.split('-');
+            let mut number = || {
+                parts
+                    .next()
+                    .filter(|part| part.bytes().all(|byte| byte.is_ascii_digit()))
+            };
+            let (process, count, nanos) = (number()?, number()?, number()?);
+
+            if parts.next().is_some() {
+                return None;
+            }
+
+            Some(TempName {
+                process: process.parse().ok()?,
+                count: count.parse().ok()?,
+                nanos: nanos.parse().ok()?,
+            })
+        }
+
+        /// An earlier version took a new time for each of the two names; there the counts follow one another.
+        fn is_ready_for(&self, aside: &TempName) -> bool {
+            self.process == aside.process
+                && self.count < aside.count
+                && (self.nanos == aside.nanos || self.count + 1 == aside.count)
         }
     }
 
     fn temp_name() -> CString {
-        let count = COUNTER.fetch_add(1, Ordering::SeqCst);
         let nanos = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map_or(0, |elapsed| elapsed.subsec_nanos());
 
+        temp_name_with(nanos)
+    }
+
+    fn temp_name_with(nanos: u32) -> CString {
+        let count = COUNTER.fetch_add(1, Ordering::SeqCst);
+
         CString::new(format!(
-            ".neore-restore-{}-{count}-{nanos}",
+            "{TEMP_PREFIX}{}-{count}-{nanos}",
             std::process::id()
         ))
         .expect("a temp name holds no NUL")
@@ -327,7 +437,8 @@ mod unix {
 
         match std::io::Error::last_os_error().raw_os_error() {
             Some(libc::ENOENT) => Err(WriteError::Changed),
-            _ => Err(WriteError::Io),
+            Some(code) => Err(fault(&std::io::Error::from_raw_os_error(code))),
+            None => Err(WriteError::Io),
         }
     }
 
@@ -352,10 +463,74 @@ mod unix {
     #[cfg(not(test))]
     fn hook(_step: &str) {}
 
-    /// Makes `temp` the file called `name`, unless something is called that already: `Changed` then, and nothing was replaced. A hard link
-    /// is the one step that refuses to replace on every unix, so a save that lands between the last look and this is never overwritten.
+    /// Renames `from` to `to` in one step that refuses to replace (`EEXIST`). Not every system and file system has it.
+    fn rename_new(dir: &OwnedFd, from: &CString, to: &CString) -> std::io::Result<()> {
+        #[cfg(target_vendor = "apple")]
+        // SAFETY: both names are NUL-terminated and `dir` is open.
+        let done = unsafe {
+            libc::renameatx_np(
+                dir.as_raw_fd(),
+                from.as_ptr(),
+                dir.as_raw_fd(),
+                to.as_ptr(),
+                libc::RENAME_EXCL,
+            )
+        } == 0;
+        #[cfg(any(target_os = "linux", target_os = "android"))]
+        // By number: not every C library this is built against has the function.
+        // SAFETY: both names are NUL-terminated and `dir` is open.
+        let done = unsafe {
+            libc::syscall(
+                libc::SYS_renameat2,
+                dir.as_raw_fd(),
+                from.as_ptr(),
+                dir.as_raw_fd(),
+                to.as_ptr(),
+                libc::RENAME_NOREPLACE,
+            )
+        } == 0;
+        #[cfg(not(any(target_vendor = "apple", target_os = "linux", target_os = "android")))]
+        let done = {
+            let _ = (dir, from, to);
+
+            return Err(std::io::Error::from_raw_os_error(libc::ENOTSUP));
+        };
+
+        if done {
+            Ok(())
+        } else {
+            Err(std::io::Error::last_os_error())
+        }
+    }
+
+    /// Whether this folder's file system has the rename of [`rename_new`].
+    #[cfg(test)]
+    pub(super) fn has_rename_new(root: &Path) -> bool {
+        let dir = parent(root, &[], false).unwrap().unwrap();
+        let (from, to) = (temp_name(), temp_name());
+
+        File::create(root.join(from.to_str().unwrap())).unwrap();
+
+        let has = rename_new(&dir, &from, &to).is_ok();
+        let _ = unlink(&dir, if has { &to } else { &from }, 0);
+
+        has
+    }
+
+    /// Makes `temp` the file called `name`, unless something is called that already: `Changed` then, and nothing was replaced, so a save
+    /// that lands between the last look and this is never overwritten. One rename where the file system has it, so an app that stops here
+    /// never leaves one file under two names; else a hard link, and `temp` is still there afterwards.
     fn link_new(dir: &OwnedFd, temp: &CString, name: &CString) -> Result<(), WriteError> {
         hook("before_link");
+
+        match rename_new(dir, temp, name) {
+            Ok(()) => return Ok(()),
+            Err(error) if error.raw_os_error() == Some(libc::EEXIST) => {
+                return Err(WriteError::Changed)
+            }
+            // Whatever keeps this rename from working, the link says for itself whether it can be done.
+            Err(_) => {}
+        }
 
         // SAFETY: both names are NUL-terminated and `dir` is open.
         let made = unsafe {
@@ -372,7 +547,9 @@ mod unix {
             return Ok(());
         }
 
-        match std::io::Error::last_os_error().raw_os_error() {
+        let error = std::io::Error::last_os_error();
+
+        match error.raw_os_error() {
             Some(libc::EEXIST) => Err(WriteError::Changed),
             // A file system without hard links: the name is looked at once more and the file is renamed in, with the short window that leaves.
             Some(code)
@@ -386,29 +563,51 @@ mod unix {
                     rename(dir, temp, name)
                 }
             }
-            _ => Err(WriteError::Io),
+            _ => Err(fault(&error)),
         }
     }
 
     /// Puts a file moved aside back under its name. When another file took the name meanwhile it stays where the person put it, and the
-    /// moved one is kept under its temporary name rather than lost.
-    fn put_back(dir: &OwnedFd, aside: &CString, name: &CString) -> WriteError {
+    /// moved one is kept under its temporary name rather than lost. `Aside` when the name is still free: the file could not go back.
+    fn put_back(dir: &OwnedFd, aside: &CString, name: &CString) -> Result<(), WriteError> {
         match link_new(dir, aside, name) {
             Ok(()) => {
                 let _ = unlink(dir, aside, 0);
-            }
-            Err(WriteError::Changed) => {}
-            Err(_) => {
-                let _ = rename(dir, aside, name);
-            }
-        }
 
-        WriteError::Changed
+                Ok(())
+            }
+            Err(WriteError::Changed) => Ok(()),
+            Err(_) => rename(dir, aside, name).map_err(|_| {
+                hook("stranded");
+
+                WriteError::Aside
+            }),
+        }
+    }
+
+    /// Looks again at a file that was moved aside. One that is not the captured one, or cannot be looked at, goes back under its name.
+    fn check_aside(
+        dir: &OwnedFd,
+        aside: &CString,
+        name: &CString,
+        wanted: &Stamp,
+    ) -> Result<(), WriteError> {
+        let refusal = match leaf(dir, aside) {
+            Ok(Some(stamp)) if stamp == *wanted => return Ok(()),
+            Ok(_) => WriteError::Changed,
+            Err(error) => error,
+        };
+
+        put_back(dir, aside, name)?;
+
+        Err(refusal)
     }
 
     /// Makes `temp` the file called `name` while the file there is the one that was captured. The old file is moved aside first, so the
     /// identity that is checked is the identity of the file that is replaced, and anything saved after that lands under a free name and is
-    /// kept: a check followed by a rename would let a save in between be overwritten.
+    /// kept: a check followed by a rename would let a save in between be overwritten. A file that is another one already is not moved at
+    /// all: an app that stops while it is aside could not tell it again ([`put_back_cut_off`]). Whatever this answers, no file of the name is
+    /// aside afterwards, but for `Aside`.
     fn install(
         dir: &OwnedFd,
         name: &CString,
@@ -419,22 +618,28 @@ mod unix {
             Expect::Any => rename(dir, temp, name),
             Expect::Absent => {
                 link_new(dir, temp, name)?;
+                hook("after_link");
                 let _ = unlink(dir, temp, 0);
 
                 Ok(())
             }
             Expect::Is(wanted) => {
-                let aside = temp_name();
+                if leaf(dir, name)?.as_ref() != Some(wanted) {
+                    return Err(WriteError::Changed);
+                }
+
+                hook("before_aside");
+
+                let aside = TempName::read(temp)
+                    .map_or_else(temp_name, |ready| temp_name_with(ready.nanos));
 
                 move_aside(dir, name, &aside)?;
                 hook("after_aside");
-
-                if leaf(dir, &aside)?.as_ref() != Some(wanted) {
-                    return Err(put_back(dir, &aside, name));
-                }
+                check_aside(dir, &aside, name, wanted)?;
 
                 match link_new(dir, temp, name) {
                     Ok(()) => {
+                        hook("after_link");
                         let _ = unlink(dir, temp, 0);
                         let _ = unlink(dir, &aside, 0);
 
@@ -447,12 +652,31 @@ mod unix {
                         Err(WriteError::Changed)
                     }
                     Err(error) => {
-                        put_back(dir, &aside, name);
+                        put_back(dir, &aside, name)?;
 
                         Err(error)
                     }
                 }
             }
+        }
+    }
+
+    /// The end of a write: what was made ready goes when it was not put in place. It stays while the old file is aside, because it is the proof
+    /// that the write was cut off ([`put_back_cut_off`]).
+    fn settle(
+        dir: &OwnedFd,
+        temp: &CString,
+        finish: Result<(), WriteError>,
+        sync: bool,
+    ) -> Result<(), WriteError> {
+        match finish {
+            Ok(()) if sync => sync_names(dir),
+            Err(error) if error != WriteError::Aside => {
+                let _ = unlink(dir, temp, 0);
+
+                Err(error)
+            }
+            finish => finish,
         }
     }
 
@@ -550,7 +774,8 @@ mod unix {
     ) -> Result<(), WriteError> {
         let segments = judged(rel)?;
         let (last, folders) = segments.split_last().ok_or(WriteError::Path)?;
-        let dir = parent_with(root, folders, true, how.folder_modes)?.ok_or(WriteError::Io)?;
+        let dir =
+            parent_with(root, folders, true, how.folder_modes, how.sync)?.ok_or(WriteError::Io)?;
         let name = c_name(last)?;
         let temp = temp_name();
         // What the file will be: a file that is replaced keeps its permission bits and changes only its execute bits (a private file
@@ -564,7 +789,7 @@ mod unix {
             OsStr::from_bytes(temp.to_bytes()),
             libc::O_WRONLY | libc::O_CREAT | libc::O_EXCL,
         )
-        .map_err(|_| WriteError::Io)?;
+        .map_err(|error| fault(&error))?;
         // SAFETY: `fd` is an owned, open descriptor that `File` takes over.
         let mut file = unsafe { File::from_raw_fd(std::os::fd::IntoRawFd::into_raw_fd(fd)) };
 
@@ -579,11 +804,7 @@ mod unix {
             .map_err(|_| WriteError::Io)
             .and_then(|()| install(&dir, &name, &temp, expect));
 
-        if finish.is_err() {
-            let _ = unlink(&dir, &temp, 0);
-        }
-
-        finish
+        settle(&dir, &temp, finish, how.sync)
     }
 
     pub fn write_link(
@@ -592,7 +813,7 @@ mod unix {
         target: &str,
         expect: &Expect,
     ) -> Result<(), WriteError> {
-        write_link_with(root, rel, target, expect, &[])
+        write_link_with(root, rel, target, expect, &[], true)
     }
 
     pub fn write_link_with(
@@ -601,6 +822,7 @@ mod unix {
         target: &str,
         expect: &Expect,
         folder_modes: &[u32],
+        sync: bool,
     ) -> Result<(), WriteError> {
         if target.is_empty() || target.len() > MAX_LINK_TARGET || target.contains('\0') {
             return Err(WriteError::Path);
@@ -608,7 +830,7 @@ mod unix {
 
         let segments = judged(rel)?;
         let (last, folders) = segments.split_last().ok_or(WriteError::Path)?;
-        let dir = parent_with(root, folders, true, folder_modes)?.ok_or(WriteError::Io)?;
+        let dir = parent_with(root, folders, true, folder_modes, sync)?.ok_or(WriteError::Io)?;
         let name = c_name(last)?;
         let temp = temp_name();
         let target = c_name(target)?;
@@ -616,16 +838,10 @@ mod unix {
         let made = unsafe { libc::symlinkat(target.as_ptr(), dir.as_raw_fd(), temp.as_ptr()) };
 
         if made != 0 {
-            return Err(WriteError::Io);
+            return Err(fault(&std::io::Error::last_os_error()));
         }
 
-        let finish = install(&dir, &name, &temp, expect);
-
-        if finish.is_err() {
-            let _ = unlink(&dir, &temp, 0);
-        }
-
-        finish
+        settle(&dir, &temp, install(&dir, &name, &temp, expect), sync)
     }
 
     /// Removes a file or a link (the link itself, never what it points to). A folder is refused.
@@ -643,9 +859,11 @@ mod unix {
 
         let found = leaf(&dir, &name)?;
 
-        if found
-            .as_ref()
-            .is_some_and(|stamp| stamp.kind == StampKind::Dir)
+        // Another thing than the one that was captured is a change, a folder too: only without an expectation is it a fault.
+        if *expect == Expect::Any
+            && found
+                .as_ref()
+                .is_some_and(|stamp| stamp.kind == StampKind::Dir)
         {
             return Err(WriteError::Io);
         }
@@ -653,22 +871,133 @@ mod unix {
         match expect {
             Expect::Any => match found {
                 None => Ok(()),
+                // Not synced: only the undoing of a move into a worktree removes without an expectation, file by file, and it notes nothing down.
                 Some(_) => unlink(&dir, &name, 0).map_err(|_| WriteError::Io),
             },
             Expect::Absent => found.map_or(Ok(()), |_| Err(WriteError::Changed)),
             Expect::Is(wanted) => {
-                // Moved aside, and only then looked at: what is deleted is the file that was checked, never one saved in between.
+                if found.as_ref() != Some(wanted) {
+                    return Err(WriteError::Changed);
+                }
+
+                hook("before_aside");
+
+                // Moved aside, and looked at again: what is deleted is the file that was checked, never one saved in between.
                 let aside = temp_name();
 
                 move_aside(&dir, &name, &aside)?;
                 hook("after_aside");
+                check_aside(&dir, &aside, &name, wanted)?;
+                unlink(&dir, &aside, 0).map_err(|_| WriteError::Aside)?;
+                sync_names(&dir)
+            }
+        }
+    }
 
-                if leaf(&dir, &aside)?.as_ref() != Some(wanted) {
-                    return Err(put_back(&dir, &aside, &name));
+    /// The number of the device an open folder is on, as a [`Stamp`] writes it.
+    // `st_dev` is 32 bits wide on macOS, 64 on Linux.
+    #[allow(clippy::unnecessary_cast)]
+    fn device_of(dir: &OwnedFd) -> Result<String, WriteError> {
+        // SAFETY: an all-zero `stat` is a valid out-parameter for `fstat`.
+        let mut stat: libc::stat = unsafe { std::mem::zeroed() };
+
+        // SAFETY: `dir` is open and `stat` is a valid out-parameter.
+        if unsafe { libc::fstat(dir.as_raw_fd(), &mut stat) } != 0 {
+            return Err(WriteError::Io);
+        }
+
+        Ok((stat.st_dev as u64).to_string())
+    }
+
+    pub fn put_back_cut_off(
+        root: &Path,
+        rel: &str,
+        wanted: &Stamp,
+        is_replaced: bool,
+    ) -> Result<bool, WriteError> {
+        let segments = judged(rel)?;
+        let (last, folders) = segments.split_last().ok_or(WriteError::Path)?;
+        let Some(dir) = parent(root, folders, false)? else {
+            return Ok(false);
+        };
+        let name = c_name(last)?;
+
+        if leaf(&dir, &name)?.is_some() || !matches!(wanted.kind, StampKind::File | StampKind::Link)
+        {
+            return Ok(false);
+        }
+
+        let mut names = Vec::new();
+
+        names_in(&dir, |entry| {
+            if let Some(parts) = TempName::read(entry) {
+                names.push((parts, entry.to_owned()));
+            }
+
+            true
+        })
+        .map_err(|error| fault(&error))?;
+
+        // The number of a device can be another one after a restart or a new mount: what counts is that the file is on its folder's.
+        let device = device_of(&dir)?;
+        let mut asides = Vec::new();
+        let mut others = Vec::new();
+
+        for (parts, temp) in names {
+            match leaf(&dir, &temp)? {
+                Some(stamp)
+                    if stamp.ino == wanted.ino
+                        && stamp.kind == wanted.kind
+                        && (stamp.dev == device || stamp.dev == wanted.dev) =>
+                {
+                    asides.push((parts, temp, stamp));
+                }
+                Some(_) => others.push(parts),
+                None => {}
+            }
+        }
+
+        if asides.is_empty() {
+            return Ok(false);
+        }
+
+        // What a replacement makes ready is there until it is put in place. Without it the new file was, and is gone since: not a cut-off step.
+        let is_cut_off =
+            |aside: &TempName| !is_replaced || others.iter().any(|other| other.is_ready_for(aside));
+
+        if !asides.iter().any(|(parts, _, _)| is_cut_off(parts)) {
+            return Err(WriteError::Changed);
+        }
+
+        // Names of one file, whichever goes back. One that is no longer as it was captured holds newer text: it goes back as well, and is told.
+        let is_changed = asides
+            .iter()
+            .any(|(_, _, stamp)| stamp.size != wanted.size || stamp.mtime_ns != wanted.mtime_ns);
+
+        // Only what the write had made ready says that a changed file is the one that was replaced. For a removal there is nothing but the
+        // number, and that can be given out again once a file is deleted.
+        if is_changed && !is_replaced {
+            return Err(WriteError::Changed);
+        }
+
+        match link_new(&dir, &asides[0].1, &name) {
+            Ok(()) => {
+                // The file keeps one name: with two it reads as hard-linked, which a capture skips.
+                for (_, aside, _) in &asides {
+                    let _ = unlink(&dir, aside, 0);
                 }
 
-                unlink(&dir, &aside, 0).map_err(|_| WriteError::Io)
+                sync_names(&dir)?;
+
+                if is_changed {
+                    Err(WriteError::Changed)
+                } else {
+                    Ok(true)
+                }
             }
+            // A file took the name meanwhile: it stays, and so does the one aside.
+            Err(WriteError::Changed) => Ok(false),
+            Err(error) => Err(error),
         }
     }
 
@@ -901,7 +1230,7 @@ mod unix {
             StampKind::Link => {
                 let target = String::from_utf8(bytes).map_err(|_| WriteError::Path)?;
 
-                write_link_with(to, rel, &target, &Expect::Any, &folder_modes)?;
+                write_link_with(to, rel, &target, &Expect::Any, &folder_modes, false)?;
             }
             _ => return Err(WriteError::Changed),
         }
@@ -1002,6 +1331,28 @@ pub fn copy(
     #[cfg(not(unix))]
     {
         let _ = (from, to, rel, expect);
+        Err(WriteError::Unsupported)
+    }
+}
+
+/// Undoes the first step of a [`write_file`], [`write_link`] or [`remove`] the app stopped in: the file or link that went aside goes back
+/// under its name. Only while nothing has the name, and only a file beside it under a name of this writer's shape that is, by its identity on
+/// its folder's device, the captured one. A link is moved itself, never followed. Returns whether it was put back.
+///
+/// `Changed` when the caller must leave the file as it is now. For a replacement (`is_replaced`) that was written to since it went aside, it is
+/// back, with that newer text. Nothing is touched when the new file had been put in place and is gone since, or when a file that was to be
+/// removed is not as it was captured. Any other leftover stays as it is. Every other error says nothing about the file: it may still be there.
+pub fn put_back_cut_off(
+    root: &Path,
+    rel: &str,
+    wanted: &Stamp,
+    is_replaced: bool,
+) -> Result<bool, WriteError> {
+    #[cfg(unix)]
+    return unix::put_back_cut_off(root, rel, wanted, is_replaced);
+    #[cfg(not(unix))]
+    {
+        let _ = (root, rel, wanted, is_replaced);
         Err(WriteError::Unsupported)
     }
 }

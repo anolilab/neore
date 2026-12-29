@@ -115,8 +115,9 @@ const grantWrite = async () =>
 
 const pinsOf = async () => (await as(OWNER).query(getThreadPins as never, { threadId } as never)) as Record<string, unknown>[];
 
-beforeEach(async () => {
-    harness = lunoraTest(schema as never);
+/** A fresh harness with the account rows and the owner's thread; `now` pins `ctx.now` to a time far from the wall clock. */
+const seed = async (options: { now?: number } = {}) => {
+    harness = lunoraTest(schema as never, options);
 
     // A pin write checks its account row at its last step (`lib/account-moves.ts#refusesPinWrite`), so each writing account needs one.
     // The harness assigns the id of a row it inserts, so the suite reads the ids back and uses them as the accounts.
@@ -144,6 +145,10 @@ beforeEach(async () => {
                 userId: OWNER,
             }),
     );
+};
+
+beforeEach(async () => {
+    await seed();
 });
 
 describe(isPinShapeValid, () => {
@@ -1626,5 +1631,73 @@ describe("a deleted thread's routes and owed restores drain within one budget pe
         expect(hasMore).toBe(false);
         expect(calls).toBeGreaterThan(1);
         expect(left).toBe(0);
+    });
+});
+
+describe("the clock of a transaction", () => {
+    // Years before the wall clock: a read of `Date.now()` instead of `ctx.now` gives the opposite answer in each test below.
+    const FIXED = 1_700_000_000_000;
+    const MINUTE = 60_000;
+
+    beforeEach(async () => {
+        await seed({ now: FIXED });
+    });
+
+    const insertRoute = async () =>
+        await harness.run(async (context: any) => await context.db.insert("sharedPinRoutes", { createdAt: 1, ownerId: OWNER, threadId, userId: COLLABORATOR }));
+    const routeCount = async () => {
+        const { page } = await harness.run(async (context: any) => await context.db.sharedPinRoutes.findMany({ where: { userId: COLLABORATOR } }));
+
+        return page.length;
+    };
+    const mergeStartedAt = async (createdAt: number, userId: string) =>
+        await harness.run(async (context: any) => await context.db.insert("accountMoves", { createdAt, kind: "merging", userId }));
+
+    it("the cron pass sends an owed row by the transaction's clock and stamps its dispatch with it", async () => {
+        const owed = (dispatchedAt: number) => {
+            return { dispatchedAt, ownerId: OWNER, routeCreatedAt: 1, threadId, until: FIXED + MINUTE, userId: COLLABORATOR };
+        };
+        const [stale, fresh] = await harness.run(async (context: any) => [
+            await context.db.insert("pendingPinRestores", owed(FIXED - 2 * MINUTE)),
+            await context.db.insert("pendingPinRestores", owed(FIXED)),
+        ]);
+        const sent: string[] = [];
+
+        await harness.run(async (context: any) => {
+            const scheduler = {
+                runAfter: async (_delay: number, _target: unknown, args: { owedId: string }) => {
+                    sent.push(args.owedId);
+
+                    return "job";
+                },
+            };
+
+            await dispatchPendingPinRestores({ ...context, scheduler });
+        });
+
+        expect(sent).toStrictEqual([stale]);
+
+        const rows = await harness.run(async (context: any) => await context.db.pendingPinRestores.findMany({ where: { userId: COLLABORATOR } }));
+
+        expect(Object.fromEntries(rows.page.map((row: { _id: string; dispatchedAt: number }) => [row._id, row.dispatchedAt]))).toStrictEqual({
+            [fresh]: FIXED,
+            [stale]: FIXED,
+        });
+    });
+
+    it("a route waits for a merge that began minutes ago by the transaction's clock", async () => {
+        await insertRoute();
+        await mergeStartedAt(FIXED - 10 * MINUTE, COLLABORATOR);
+        await harness.run(async (context: any) => await dropRoutesWithoutPins(context, threadId, COLLABORATOR));
+
+        expect(await routeCount()).toBe(1);
+    });
+
+    it("a cleanup waits while the thread's owner is merging, a merge that began minutes ago by the transaction's clock", async () => {
+        await insertRoute();
+        await mergeStartedAt(FIXED - 10 * MINUTE, OWNER);
+        await harness.run(async (context: any) => await finishRouteCleanup(context, threadId, COLLABORATOR));
+
+        expect(await routeCount()).toBe(1);
     });
 });

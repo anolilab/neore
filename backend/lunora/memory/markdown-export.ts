@@ -23,6 +23,7 @@ import {
     formatMemoryMarkdown,
     MEMORY_DIGEST_SOURCE_CHECKS,
     MEMORY_EXPORT_MAX_ROWS,
+    MEMORY_EXPORT_PAGE_ROWS,
     MEMORY_EXPORT_SCAN_ROWS,
 } from "./export-format";
 import { vImportApp } from "./import-logic";
@@ -60,9 +61,6 @@ const toExportRow = (m: Doc<"memories">): ExportMemoryRow => {
         ...(m.validUntil !== undefined && { validUntil: m.validUntil }),
     };
 };
-
-/** Rows one `readMemoryExportPage` call reads at most: six of them cover the scan and the row past it. */
-export const MEMORY_EXPORT_PAGE_ROWS = 1000;
 
 /** One page of the user's active memories, newest first. */
 export const readMemoryExportPage = internalQuery

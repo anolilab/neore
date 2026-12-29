@@ -120,6 +120,7 @@ const findGlobalGets = (): string[] => {
 };
 
 describe("global-table gets", () => {
+    // repo-rule-disable-next-line test-timeout-override -- type-checks the whole backend; 10.6 s on CI (scripts/vitest/timings/backend.json), more in the full run with coverage
     it("reads .global() rows by id through findFirst, never get", () => {
         expect(globalTables().has("user")).toBe(true);
         expect(findGlobalGets()).toEqual([]);

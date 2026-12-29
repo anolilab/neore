@@ -97,7 +97,7 @@ const NewCommentCard = ({
         return null;
     }
 
-    const { line, side } = session;
+    const { line, side, startLine } = session;
 
     return (
         <>
@@ -146,7 +146,7 @@ const NewCommentCard = ({
                                 return t`This comment was written against another base branch, so its line may not be in the current diff and it cannot be added here. Copy its text and comment again on the current diff.`;
                             }
 
-                            const outcome = await saveComment({ ...address, body, commitId, line, path, side, startLine: null });
+                            const outcome = await saveComment({ ...address, body, commitId, line, path, side, startLine });
 
                             if (outcome.status !== "ok") {
                                 return messages.edit(outcome.status);

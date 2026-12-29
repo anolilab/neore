@@ -65,6 +65,7 @@ export const ROUTE_SECTIONS: ReadonlySet<string> = new Set([
     "tasks",
     "thread",
     "tutorials",
+    "usage",
     "use-cases",
     "vault",
     "workflow",

@@ -36,7 +36,7 @@ const BATCH = 200;
  */
 const MAX_DELETE_PAGES = 500;
 
-const LIVE_STATES: ReadonlySet<string> = new Set(["active", "past_due", "paused", "trialing"]);
+export const LIVE_STATES: ReadonlySet<string> = new Set(["active", "past_due", "paused", "trialing"]);
 
 /** Whether `subscription` still bills at Creem, so ending its subject must cancel it. */
 export const isCancellable = (subscription: { provider: string; state: string }): boolean =>
@@ -87,7 +87,7 @@ export const deleteBillingRows = internalMutation
     .output(v.object({ hasMore: v.boolean() }))
     .mutation(async ({ args: { erase, referenceId }, ctx }) => {
         if (erase && !(await ctx.db.billingErasures.findFirst({ where: { referenceId } }))) {
-            await ctx.db.insert("billingErasures", { erasedAt: Date.now(), referenceId });
+            await ctx.db.insert("billingErasures", { erasedAt: ctx.now, referenceId });
         }
 
         // `payment_referenceRevisions` holds a counter per reference only under `singleSubscriptionPerReference`, which

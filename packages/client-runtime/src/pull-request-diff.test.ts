@@ -99,7 +99,7 @@ describe("pairDiffLines", () => {
 
 describe("pairPatchLines", () => {
     it("pairs an agent's patch, with its headers across both sides", () => {
-        const patch = ["diff --git a/a b/a", "@@ -1,2 +1,2 @@", " same", "-old", "\\ No newline at end of file", "+new"].join("\n");
+        const patch = ["diff --git a/a b/a", "@@ -1,2 +1,2 @@", " same", "-old", String.raw`\ No newline at end of file`, "+new"].join("\n");
 
         expect(pairPatchLines(classifyPatch(patch))).toEqual([{ full: 0 }, { full: 1 }, { new: 2, old: 2 }, { new: 5, old: 3 }, { new: null, old: 4 }]);
     });

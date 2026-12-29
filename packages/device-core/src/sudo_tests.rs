@@ -8,7 +8,6 @@ fn broker(dir: &TestDir) -> Broker {
         dir.path(),
         Programs {
             host: "/opt/it's here/neore-host".into(),
-            is_root: runs_as_root,
             sudo: "/usr/bin/sudo".into(),
         },
         Arc::new(|_, _| panic!("nobody is asked")),
@@ -54,65 +53,12 @@ fn a_kept_password_is_wiped_by_the_clock_and_not_only_when_it_is_wanted() {
     }
 }
 
-/// The answer to a question goes to the child of a root process that the app's own process started: every other one that knows
-/// the question's id gets nothing, and does not use it up.
 #[test]
-fn an_answer_is_for_the_sudo_of_the_apps_own_process_only() {
-    let state = Arc::<State>::default();
-    let served = |is_root: fn(u32) -> bool| Served {
-        ask: Arc::new(|_, _| None),
-        programs: Programs {
-            host: PathBuf::new(),
-            is_root,
-            sudo: PathBuf::new(),
-        },
-        record: Arc::new(|_, _| {}),
-        socket: PathBuf::new(),
-        state: Arc::downgrade(&state),
-    };
-    let own = std::process::id();
-    let above = sudo_process::info(std::os::unix::process::parent_id())
-        .unwrap()
-        .parent;
-    let check = |runner| {
-        state.checks.lock().unwrap().insert(
-            "id".into(),
-            Check {
-                answer: Some(Zeroizing::new("mine".into())),
-                refused: false,
-                runner,
-            },
-        );
-    };
-
-    // Not root in between, another runner, one that is not started yet, another question.
-    check(Some(above));
-    assert_eq!(served(|_| false).answer("id", own), None);
-    check(Some(own));
-    assert_eq!(served(|_| true).answer("id", own), None);
-    check(None);
-    assert_eq!(served(|_| true).answer("id", own), None);
-    check(Some(above));
-    assert_eq!(served(|_| true).answer("other", own), None);
-
-    // Once.
-    let sudo = served(|_| true);
-
-    assert_eq!(
-        sudo.answer("id", own).as_deref().map(String::as_str),
-        Some("mine")
-    );
-    assert!(!state.checks.lock().unwrap()["id"].refused);
-    assert_eq!(sudo.answer("id", own), None);
-    assert!(state.checks.lock().unwrap()["id"].refused);
-}
-
-#[test]
-fn points_the_agents_environment_at_private_programs_and_puts_them_right_again() {
+fn points_the_agents_environment_at_private_programs_of_its_own() {
     let dir = TestDir::new("sudo-programs");
     let broker = broker(&dir);
-    let scripts = dir.path().join("sudo/bin");
     let env = open(&broker);
+    let scripts = dir.path().join("sudo/bin").join(&env[SESSION_ENV]);
 
     assert_eq!(
         env["PATH"],
@@ -134,11 +80,19 @@ fn points_the_agents_environment_at_private_programs_and_puts_them_right_again()
         assert_eq!(mode & 0o777, 0o700);
     }
 
-    fs::write(scripts.join("sudo"), "changed by an agent").unwrap();
-    open(&broker);
     assert!(fs::read_to_string(scripts.join("sudo"))
         .unwrap()
         .contains(r#"exec '/opt/it'\''s here/neore-host' sudo-run "$@""#));
+
+    // What one agent changes is not what another one starts, and goes with it.
+    fs::write(scripts.join("sudo"), "changed by an agent").unwrap();
+
+    let other = open(&broker);
+    let theirs = dir.path().join("sudo/bin").join(&other[SESSION_ENV]);
+
+    assert!(fs::read_to_string(theirs.join("sudo"))
+        .unwrap()
+        .contains("sudo-run"));
 
     // The name an agent gives itself is one line in the window.
     assert_eq!(
@@ -148,6 +102,14 @@ fn points_the_agents_environment_at_private_programs_and_puts_them_right_again()
             .as_deref(),
         Some("Codex CLI")
     );
+
+    broker.close_session(&env[SESSION_ENV]);
+    assert!(!scripts.exists() && theirs.exists());
+    // Not the name of a session, so not the name of a folder.
+    broker.close_session("..");
+    assert!(theirs.exists());
+    drop(broker);
+    assert!(!theirs.exists());
 }
 
 #[test]

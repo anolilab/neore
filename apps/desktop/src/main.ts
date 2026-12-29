@@ -1097,7 +1097,7 @@ const linkHandler =
           });
 
 /** Changes who opens `neore://` links and shows it in the menu. A computer without the xdg tools keeps what it has. */
-const updateLinks = guarded(async (change: () => LinkState | Promise<LinkState>): Promise<void> => {
+const updateLinks = guarded(async (change: () => Promise<LinkState>): Promise<void> => {
     try {
         state.links = await change();
     } catch (error) {
@@ -1122,7 +1122,7 @@ const installAppMenu = (): void => {
                     links: {
                         isEnabled: canChoose,
                         isOurs: links === "ours",
-                        toggle: () => updateLinks(async () => (state.links === "ours" ? linkHandler.remove() : await linkHandler.register(true))),
+                        toggle: () => updateLinks(async () => await (state.links === "ours" ? linkHandler.remove() : linkHandler.register(true))),
                     },
                 },
                 ...panel,
@@ -1826,6 +1826,14 @@ const checkForUpdates = async (): Promise<void> => {
             rememberDownloadedUpdate(info.version);
             // Applied on the next launch; a restart mid-reply would lose the stream.
             notifier.system("Neore update installed", `Version ${info.version} will be used after you restart Neore.`);
+        });
+        autoUpdater.on("appimage-filename-updated", (file) => {
+            try {
+                linkHandler?.moved(file);
+            } catch (error) {
+                // The update itself goes on.
+                log(`${SCHEME_PREFIX} links still open the old AppImage: ${String(error)}`);
+            }
         });
         autoUpdater.on("error", (error) => {
             log(`update failed: ${error.message}`);

@@ -208,7 +208,7 @@ export const readSettingsUpdate = (value: unknown): string => {
 
     const json = JSON.stringify(value);
 
-    if (json.length > MAX_SETTINGS_BYTES) {
+    if (Buffer.byteLength(json) > MAX_SETTINGS_BYTES) {
         throw new Error("device: settings update is too large");
     }
 
@@ -243,7 +243,7 @@ export const readAcpUpdate = (value: unknown): string => {
     // A variable's value is in here: nothing quotes it back in an error.
     const json = JSON.stringify(value);
 
-    if (json.length > MAX_SETTINGS_BYTES) {
+    if (Buffer.byteLength(json) > MAX_SETTINGS_BYTES) {
         throw new Error("device: agent update is too large");
     }
 

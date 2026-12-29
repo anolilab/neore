@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -95,6 +96,8 @@ beforeEach(() => {
 
 describe("ProjectRepoPicker", () => {
     it("preselects the picked project's default repository with its default branch", async () => {
+        const user = userEvent.setup();
+
         const onPick = vi.fn();
 
         render(
@@ -104,12 +107,19 @@ describe("ProjectRepoPicker", () => {
         );
 
         fireEvent.click(screen.getByRole("combobox", { name: "Project" }));
-        fireEvent.keyDown(await screen.findByRole("option", { name: "Web" }), { key: "Enter" });
+        const focusTarget = await screen.findByRole("option", { name: "Web" });
+
+        act(() => {
+            focusTarget.focus();
+        });
+        await user.keyboard("{Enter}");
 
         await waitFor(() => expect(onPick).toHaveBeenCalledWith(repositories[1]));
     });
 
     it("never preselects into a form that no longer shows the picker", async () => {
+        const user = userEvent.setup();
+
         let release: () => void = () => undefined;
 
         // eslint-disable-next-line unicorn/prefer-promise-with-resolvers
@@ -125,7 +135,12 @@ describe("ProjectRepoPicker", () => {
         );
 
         fireEvent.click(screen.getByRole("combobox", { name: "Project" }));
-        fireEvent.keyDown(await screen.findByRole("option", { name: "Web" }), { key: "Enter" });
+        const focusTarget = await screen.findByRole("option", { name: "Web" });
+
+        act(() => {
+            focusTarget.focus();
+        });
+        await user.keyboard("{Enter}");
         // The run's assignee changes before the project's repositories arrive: the picker is gone.
         unmount();
         release();
@@ -168,6 +183,8 @@ describe("ProjectRepoPicker", () => {
     });
 
     it("keeps the project found for a reopened run when another of its repositories is picked", async () => {
+        const user = userEvent.setup();
+
         const client = new QueryClient();
         // The task form writes the picked repository into the run, as `task-form-dialog.tsx` does.
         const Form = () => {
@@ -189,7 +206,12 @@ describe("ProjectRepoPicker", () => {
         await waitFor(() => expect(screen.getByRole("combobox", { name: "Project" }).textContent).toContain("Far"));
 
         fireEvent.click(await screen.findByRole("combobox", { name: "Project repository" }));
-        fireEvent.keyDown(await screen.findByRole("option", { name: "acme/web" }), { key: "Enter" });
+        const focusTarget = await screen.findByRole("option", { name: "acme/web" });
+
+        act(() => {
+            focusTarget.focus();
+        });
+        await user.keyboard("{Enter}");
 
         await waitFor(() => expect(screen.getByRole("combobox", { name: "Project repository" }).textContent).toContain("acme/web"));
         expect(screen.getByRole("combobox", { name: "Project" }).textContent).toContain("Far");

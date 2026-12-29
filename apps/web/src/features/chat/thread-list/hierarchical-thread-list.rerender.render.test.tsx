@@ -6,6 +6,7 @@
  */
 // eslint-disable-next-line testing-library/no-manual-cleanup -- vitest runs without globals, so nothing else cleans up between tests
 import { act, cleanup, fireEvent, render } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { useMemo, useSyncExternalStore } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -629,23 +630,27 @@ describe("the sidebar thread list", () => {
         expect(updatedRows).toStrictEqual([first, second]);
     });
 
-    it("re-renders only the row the arrow key leaves and the row it reaches", () => {
+    it("re-renders only the row the arrow key leaves and the row it reaches", async () => {
+        const user = userEvent.setup();
+
         render(<HierarchicalThreadList {...listProps} currentThreadId={first} />);
 
         // The first press starts keyboard navigation on the first row.
-        fireEvent.keyDown(document.body, { key: "ArrowDown" });
+        await user.keyboard("{ArrowDown}");
 
         expect(rowsUpdatedBy(() => fireEvent.keyDown(document.body, { key: "ArrowDown" }))).toStrictEqual([first, second]);
         expect(rowsUpdatedBy(() => fireEvent.keyDown(document.body, { key: "ArrowDown" }))).toStrictEqual([second, third]);
     });
 
-    it("highlights the row the arrow keys select, by its thread, and no other", () => {
+    it("highlights the row the arrow keys select, by its thread, and no other", async () => {
+        const user = userEvent.setup();
+
         const { container } = render(<HierarchicalThreadList {...listProps} currentThreadId={first} />);
         // eslint-disable-next-line testing-library/no-container, testing-library/no-node-access -- the highlight is only a class
         const highlighted = () => [...container.querySelectorAll<HTMLElement>("[data-thread-id]")].filter((row) => row.classList.contains("ring-2"));
 
-        fireEvent.keyDown(document.body, { key: "ArrowDown" });
-        fireEvent.keyDown(document.body, { key: "ArrowDown" });
+        await user.keyboard("{ArrowDown}");
+        await user.keyboard("{ArrowDown}");
 
         expect(highlighted().map((row) => row.dataset.threadId)).toStrictEqual([second]);
     });
@@ -730,11 +735,13 @@ describe("the sidebar thread list", () => {
             expect(classesOf(container, plainId)).not.toContain("bg-surface-row-active");
         });
 
-        it("moves the arrow keys' highlight from the parent onto its branch, re-rendering only those two rows", () => {
+        it("moves the arrow keys' highlight from the parent onto its branch, re-rendering only those two rows", async () => {
+            const user = userEvent.setup();
+
             const { container } = render(<HierarchicalThreadList {...nestedProps} currentThreadId={plainId} />);
 
             // The first press selects the parent; the next one reaches the branch under it.
-            fireEvent.keyDown(document.body, { key: "ArrowDown" });
+            await user.keyboard("{ArrowDown}");
 
             expect(rowsUpdatedBy(() => fireEvent.keyDown(document.body, { key: "ArrowDown" }), nestedIds)).toStrictEqual([parentId, childId]);
             expect(classesOf(container, childId)).toContain("ring-2");

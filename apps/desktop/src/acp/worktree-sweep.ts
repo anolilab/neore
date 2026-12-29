@@ -1,10 +1,10 @@
 import type { AcpView, AcpWorktree } from "./types";
-import { bringBack, inspectWorktree, isHalfRemoved, WORKTREE_PHRASES, WorktreeRefused } from "./worktree";
+import { bringBack, inspectWorktree, WORKTREE_PHRASES, WorktreeRefused } from "./worktree";
 import type { WorktreeKeeps } from "./worktree-keeps";
 import type { WorktreeLocks } from "./worktree-locks";
 import { worktreeKey } from "./worktree-locks";
-import type { RegistryCore, Removal, RemovalOutcome } from "./worktree-registry";
-import { approvalOf, HALF_REMOVED, keptMessage, registeredWorktree, removeRegistered } from "./worktree-registry";
+import type { RegistryCore, Removal, RemovalOutcome, RemoveRegisteredOptions } from "./worktree-registry";
+import { approvalOf, keptMessage, registeredWorktree, removeRegistered } from "./worktree-registry";
 import type { SaveRequest } from "./worktree-save";
 import { saveWork, WorktreeSaveRefused } from "./worktree-save";
 
@@ -74,6 +74,8 @@ export interface SweepOptions {
     remove?: Removal;
     /** Commits the work of a worktree to its branch (`worktree-save.ts`). Tests swap it. */
     save?: (request: SaveRequest) => Promise<void>;
+    /** Says what became of a removal that was begun before. Tests swap it. */
+    settle?: RemoveRegisteredOptions["settle"];
 }
 
 /** One worktree the window lists under "kept" or "not linked to a thread". Never a path. */
@@ -255,7 +257,7 @@ export class WorktreeSweep {
      * inside the worktree's lock.
      */
     public async commitAndRemove(folderId: string, id: string): Promise<RemovalOutcome> {
-        return await this.remove(folderId, id, async (worktree, folderPath) => await this.save(worktree, folderPath));
+        return await this.remove(folderId, id, { before: async (worktree, folderPath) => await this.save(worktree, folderPath) });
     }
 
     /** One pass that never rejects: a failure is logged. */
@@ -271,20 +273,20 @@ export class WorktreeSweep {
     private async remove(
         folderId: string,
         id: string,
-        before?: (worktree: AcpWorktree, folderPath: string) => Promise<string | undefined>,
-        automatic = false,
+        { automatic = false, ...options }: Pick<RemoveRegisteredOptions, "before" | "onlySettle"> & { automatic?: boolean } = {},
     ): Promise<RemovalOutcome> {
         return await removeRegistered(this.options.core(), folderId, id, {
             after: async (outcome, worktree) => {
                 await this.settle(worktree, outcome);
                 this.record(worktreeKey(folderId, id), worktree, outcome);
             },
-            ...(before !== undefined && { before }),
+            ...options,
             // Only the cleanup honours a Keep: the person's own Remove or "commit and remove" is a later word than the Keep.
             ...(automatic && { kept: async (worktree: AcpWorktree) => await this.options.keeps.has(worktree.folderId, worktree.id) }),
             locks: this.options.locks,
             ...(this.options.remove !== undefined && { remove: this.options.remove }),
             running: this.options.inUse,
+            ...(this.options.settle !== undefined && { settle: this.options.settle }),
         });
     }
 
@@ -307,11 +309,6 @@ export class WorktreeSweep {
         }
 
         const inspection = await (this.options.inspect ?? inspectWorktree)(request);
-
-        // A commit of it would take the files that git deleted off the branch.
-        if (worktree.removing === true && isHalfRemoved(inspection)) {
-            return HALF_REMOVED;
-        }
 
         if (inspection.status === "unreadable") {
             return keptMessage(inspection);
@@ -347,15 +344,21 @@ export class WorktreeSweep {
         await this.options.keeps.prune(registered);
         this.forgetGone(registered);
 
-        // A removal that was begun is ended, whatever became of the chat meanwhile, or shown for what it left.
+        // What became of a removal that was begun comes first: a worktree that is whole is judged like any other below, by its chat and the person's Keep.
         const begun = approved.filter(({ removing }) => removing === true);
 
-        for (const worktree of begun) {
+        for (const { folderId, id } of begun) {
+            this.keptNow.delete(worktreeKey(folderId, id));
             // eslint-disable-next-line no-await-in-loop -- one worktree at a time, as below
-            await this.remove(worktree.folderId, worktree.id);
+            await this.remove(folderId, id, { onlySettle: true });
         }
 
-        const waiting = approved.filter(({ removing }) => removing !== true);
+        const after = JSON.parse(core.acpView()) as AcpView;
+        const waiting = approved.filter(({ folderId, id }) => {
+            const known = registeredWorktree(after, folderId, id);
+
+            return known !== undefined && known.removing !== true;
+        });
         const answers = await this.ask([...new Set(waiting.map((worktree) => worktree.id))]);
 
         if (answers === undefined) {
@@ -396,7 +399,7 @@ export class WorktreeSweep {
                 break;
             }
             case "remove": {
-                await this.remove(worktree.folderId, worktree.id, undefined, true);
+                await this.remove(worktree.folderId, worktree.id, { automatic: true });
                 break;
             }
             case "unlinked": {

@@ -144,9 +144,7 @@ const pairKinds = (kinds: ReadonlyArray<DiffLineKind>): DiffPair[] => {
             }
 
             removed.push(index);
-        } else if (kind === "add") {
-            added.push(index);
-        } else if (kind === "meta" && added.length > 0) {
+        } else if (kind === "add" || (kind === "meta" && added.length > 0)) {
             added.push(index);
         } else if (kind === "meta" && removed.length > 0) {
             removed.push(index);

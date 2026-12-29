@@ -703,7 +703,7 @@ describe("any split of a chat into pages", () => {
             expect(ids(screen.history.rows), `seed ${seed}: the whole chat`).toStrictEqual(ids(run(1, last)));
         }
         // 400 seeds take a few seconds alone, and several times that beside the other test files.
-    }, 60_000);
+    });
 });
 
 describe("saved rows the server no longer holds", () => {
@@ -790,7 +790,7 @@ describe("saved rows the server no longer holds", () => {
             expect(lowest, `seed ${seed}: read to ${String(lowest)}, needed ${String(needed)}`).toBeGreaterThanOrEqual(Math.max(1, needed - 25));
             expect(ids(screen.history.rows).filter((id) => deleted.has(id)), `seed ${seed}: deleted rows left on screen`).toStrictEqual([]);
         }
-    }, 60_000);
+    });
 });
 
 describe("an empty newest page that is not the chat's end", () => {

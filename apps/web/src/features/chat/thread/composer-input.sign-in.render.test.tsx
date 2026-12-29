@@ -5,6 +5,7 @@
  */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { Editor } from "@tiptap/core";
 import { StarterKit } from "@tiptap/starter-kit";
 import type { ReactNode, Ref } from "react";
@@ -326,11 +327,13 @@ describe("ComposerInput under invite-only", () => {
         vi.clearAllMocks();
     });
 
-    it("holds a guest's comparison fan-out for sign-in instead of sending it", () => {
+    it("holds a guest's comparison fan-out for sign-in instead of sending it", async () => {
+        const user = userEvent.setup();
+
         const onSubmitOverride = vi.fn(async () => undefined);
 
         renderComposer({ onSubmitOverride });
-        fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+        await user.click(screen.getByRole("button", { name: "Send message" }));
 
         expect(onSubmitOverride).not.toHaveBeenCalled();
         expect(useLoginPromptStore.getState().isOpen).toBe(true);
@@ -338,13 +341,15 @@ describe("ComposerInput under invite-only", () => {
         expect(JSON.parse(sessionStorage.getItem("neore:pending-send") ?? "{}")).toMatchObject({ text: "compare these" });
     });
 
-    it("sends a comparison fan-out for an account", () => {
+    it("sends a comparison fan-out for an account", async () => {
+        const user = userEvent.setup();
+
         harness.mustSignIn = false;
 
         const onSubmitOverride = vi.fn(async () => undefined);
 
         renderComposer({ onSubmitOverride });
-        fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+        await user.click(screen.getByRole("button", { name: "Send message" }));
 
         expect(onSubmitOverride).toHaveBeenCalledWith("compare these", [], undefined);
         expect(useLoginPromptStore.getState().isOpen).toBe(false);
@@ -532,30 +537,36 @@ describe("ComposerInput while the connection is down", () => {
         vi.clearAllMocks();
     });
 
-    it("keeps the draft when the browser is offline", () => {
+    it("keeps the draft when the browser is offline", async () => {
+        const user = userEvent.setup();
+
         harness.view = "offline";
         renderComposer();
-        fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+        await user.click(screen.getByRole("button", { name: "Send message" }));
 
         expect(harness.sendMessage).not.toHaveBeenCalled();
         expect(useChatUIStore.getState().composerText).toBe("a follow-up");
     });
 
-    it("sends while only the live socket reconnects: messages go over HTTP", () => {
+    it("sends while only the live socket reconnects: messages go over HTTP", async () => {
+        const user = userEvent.setup();
+
         harness.view = "reconnecting";
         renderComposer();
-        fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+        await user.click(screen.getByRole("button", { name: "Send message" }));
 
         expect(harness.sendMessage).toHaveBeenCalledWith("a follow-up", [], { draftFrom: undefined });
     });
 
-    it("queues a follow-up while another send in the thread has begun, and does not send it beside that one", () => {
+    it("queues a follow-up while another send in the thread has begun, and does not send it beside that one", async () => {
+        const user = userEvent.setup();
+
         harness.threadId = "thread-1";
         markSendStarting("thread-1");
 
         try {
             renderComposer();
-            fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+            await user.click(screen.getByRole("button", { name: "Send message" }));
         } finally {
             clearSendStarting("thread-1");
         }
@@ -564,12 +575,14 @@ describe("ComposerInput while the connection is down", () => {
         expect(usePromptQueueStore.getState().queues["thread-1"]?.items.map((item: QueuedChatPrompt) => item.text)).toStrictEqual(["a follow-up"]);
     });
 
-    it("queues a follow-up offline while a reply streams", () => {
+    it("queues a follow-up offline while a reply streams", async () => {
+        const user = userEvent.setup();
+
         harness.view = "offline";
         harness.isStreaming = true;
         harness.threadId = "thread-1";
         renderComposer();
-        fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+        await user.click(screen.getByRole("button", { name: "Send message" }));
 
         expect(harness.sendMessage).not.toHaveBeenCalled();
         expect(usePromptQueueStore.getState().queues["thread-1"]?.items.map((item: QueuedChatPrompt) => item.text)).toStrictEqual(["a follow-up"]);
@@ -598,11 +611,15 @@ describe("ComposerInput follow-up steer default", () => {
         vi.clearAllMocks();
     });
 
-    it("steers a text-only follow-up into the reply when the person's default is on", () => {
+    it("steers a text-only follow-up into the reply when the person's default is on", async () => {
+        const user = userEvent.setup();
+
         harness.followUpSteer = true;
+        // The run answers a steer after network time; once it has, the mark is no longer pending.
+        harness.mutate.mockImplementationOnce(() => new Promise(() => {}));
 
         renderComposer();
-        fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+        await user.click(screen.getByRole("button", { name: "Send message" }));
 
         expect(harness.sendMessage).not.toHaveBeenCalled();
 
@@ -612,21 +629,25 @@ describe("ComposerInput follow-up steer default", () => {
         expect(items[0]).toMatchObject({ steer: { pending: true, streamId: "stream-1" }, text: "a follow-up" });
     });
 
-    it("proposes a follow-up to the owner of someone else's reply instead of steering it", () => {
+    it("proposes a follow-up to the owner of someone else's reply instead of steering it", async () => {
+        const user = userEvent.setup();
+
         harness.followUpSteer = true;
         harness.takesTeammates = true;
 
         renderComposer();
-        fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+        await user.click(screen.getByRole("button", { name: "Send message" }));
 
         expect(harness.propose).toHaveBeenCalledWith(expect.objectContaining({ streamId: "stream-1", text: "a follow-up" }));
         expect(harness.mutate).not.toHaveBeenCalled();
         expect(usePromptQueueStore.getState().queues["thread-1"]?.items[0]).toMatchObject({ steer: { teammate: true } });
     });
 
-    it("queues the follow-up as before when the person's default is off", () => {
+    it("queues the follow-up as before when the person's default is off", async () => {
+        const user = userEvent.setup();
+
         renderComposer();
-        fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+        await user.click(screen.getByRole("button", { name: "Send message" }));
 
         expect(harness.sendMessage).not.toHaveBeenCalled();
 
@@ -637,11 +658,13 @@ describe("ComposerInput follow-up steer default", () => {
         expect(items[0]?.text).toBe("a follow-up");
     });
 
-    it("keeps the queue button a queue even when the person's default is on", () => {
+    it("keeps the queue button a queue even when the person's default is on", async () => {
+        const user = userEvent.setup();
+
         harness.followUpSteer = true;
 
         renderComposer();
-        fireEvent.click(screen.getByRole("button", { name: "Queue message" }));
+        await user.click(screen.getByRole("button", { name: "Queue message" }));
 
         const items = usePromptQueueStore.getState().queues["thread-1"]?.items ?? [];
 
@@ -650,12 +673,14 @@ describe("ComposerInput follow-up steer default", () => {
         expect(items[0]?.text).toBe("a follow-up");
     });
 
-    it("queues a follow-up that carries a reference, so the reference is not dropped by a steer", () => {
+    it("queues a follow-up that carries a reference, so the reference is not dropped by a steer", async () => {
+        const user = userEvent.setup();
+
         harness.followUpSteer = true;
         useChatUIStore.setState({ attachedReferences: [{ id: "ref-1" }] as never });
 
         renderComposer();
-        fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+        await user.click(screen.getByRole("button", { name: "Send message" }));
 
         const items = usePromptQueueStore.getState().queues["thread-1"]?.items ?? [];
 
@@ -665,12 +690,14 @@ describe("ComposerInput follow-up steer default", () => {
         useChatUIStore.setState({ attachedReferences: [] });
     });
 
-    it("queues a guest's follow-up under invite-only, even when the default is on", () => {
+    it("queues a guest's follow-up under invite-only, even when the default is on", async () => {
+        const user = userEvent.setup();
+
         harness.followUpSteer = true;
         harness.mustSignIn = true;
 
         renderComposer();
-        fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+        await user.click(screen.getByRole("button", { name: "Send message" }));
 
         const items = usePromptQueueStore.getState().queues["thread-1"]?.items ?? [];
 
@@ -753,6 +780,8 @@ describe("ComposerInput fix prompts from the pull request chip", () => {
     });
 
     it("keeps a fix prompt that arrived while a comparison send ran, and drops only the sent text", async () => {
+        const user = userEvent.setup();
+
         let finish: () => void = () => {};
         const onSubmitOverride = vi.fn(
             async () =>
@@ -763,7 +792,7 @@ describe("ComposerInput fix prompts from the pull request chip", () => {
 
         useChatUIStore.getState().setComposerText("compare these");
         renderComposer({ onSubmitOverride });
-        fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+        await user.click(screen.getByRole("button", { name: "Send message" }));
 
         expect(onSubmitOverride).toHaveBeenCalledWith("compare these", [], undefined);
 
@@ -778,6 +807,8 @@ describe("ComposerInput fix prompts from the pull request chip", () => {
     });
 
     it("drops the sent text and files when the sent text ended in a space and a fix prompt arrived", async () => {
+        const user = userEvent.setup();
+
         let finish: () => void = () => {};
         const onSubmitOverride = vi.fn(
             async () =>
@@ -791,7 +822,7 @@ describe("ComposerInput fix prompts from the pull request chip", () => {
             composerAttachments: [{ file: new File(["x"], "notes.txt"), id: "file-1", name: "notes.txt", status: "complete", type: "document" }],
         });
         renderComposer({ onSubmitOverride });
-        fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+        await user.click(screen.getByRole("button", { name: "Send message" }));
 
         expect(onSubmitOverride).toHaveBeenCalledWith("compare these ", expect.any(Array), undefined);
 
@@ -807,6 +838,8 @@ describe("ComposerInput fix prompts from the pull request chip", () => {
     });
 
     it("adds a moved answer only once a comparison send has ended, so editing the draft meanwhile does not drop it", async () => {
+        const user = userEvent.setup();
+
         let finish: () => void = () => {};
         const onSubmitOverride = vi.fn(
             async () =>
@@ -818,7 +851,7 @@ describe("ComposerInput fix prompts from the pull request chip", () => {
         useModelStore.setState({ selectedModelThreadId: "thread-1" });
         useChatUIStore.getState().setComposerText("compare these");
         renderComposer({ onSubmitOverride });
-        fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+        await user.click(screen.getByRole("button", { name: "Send message" }));
 
         appendToComposerFor(
             "thread-1",
@@ -845,6 +878,8 @@ describe("ComposerInput fix prompts from the pull request chip", () => {
     });
 
     it("counts a first comparison send as starting until it ends", async () => {
+        const user = userEvent.setup();
+
         let finish: () => void = () => {};
 
         harness.sendComparisonMessage.mockImplementationOnce(
@@ -856,7 +891,7 @@ describe("ComposerInput fix prompts from the pull request chip", () => {
         useModelStore.setState({ comparisonMode: true, selectedModelsForComparison: ["model-a", "model-b"] as never });
         useChatUIStore.getState().setComposerText("compare these");
         renderComposer();
-        fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+        await user.click(screen.getByRole("button", { name: "Send message" }));
 
         expect(harness.sendComparisonMessage).toHaveBeenCalledOnce();
         expect(isSendStarting("thread-1")).toBe(true);
@@ -869,6 +904,8 @@ describe("ComposerInput fix prompts from the pull request chip", () => {
     });
 
     it("keeps the whole draft when a comparison send did not reach every model, and clears it once one does", async () => {
+        const user = userEvent.setup();
+
         const file = { file: new File(["x"], "notes.txt"), fileId: "file-1", id: "file-1", name: "notes.txt", status: "complete", type: "document" } as const;
         const reference = { id: "ref-1", mimeType: "image/png", url: "https://example.test/ref.png" };
         const onSubmitOverride = vi.fn(async () => true).mockResolvedValueOnce(false);
@@ -876,7 +913,7 @@ describe("ComposerInput fix prompts from the pull request chip", () => {
         useChatUIStore.getState().setComposerText("compare these");
         useChatUIStore.setState({ attachedReferences: [reference], composerAttachments: [file] });
         renderComposer({ onSubmitOverride });
-        fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+        await user.click(screen.getByRole("button", { name: "Send message" }));
         // The refused send has settled once the starting mark is gone.
         await waitFor(() => {
             expect(isSendStarting(fanOutKeyOf("thread-1"))).toBe(false);
@@ -889,7 +926,7 @@ describe("ComposerInput fix prompts from the pull request chip", () => {
         expect(useChatUIStore.getState().isSubmitting).toBe(false);
 
         // Nothing holds the next press back, and a send every model took clears the draft.
-        fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+        await user.click(screen.getByRole("button", { name: "Send message" }));
         await waitFor(() => {
             expect(useChatUIStore.getState().composerText).toBe("");
         });
@@ -910,6 +947,8 @@ describe("ComposerInput fix prompts from the pull request chip", () => {
     });
 
     it("empties a draft edited while its comparison send ran, so the sent message does not stay to go out twice", async () => {
+        const user = userEvent.setup();
+
         let finish: () => void = () => {};
         const onSubmitOverride = vi.fn(
             async () =>
@@ -920,7 +959,7 @@ describe("ComposerInput fix prompts from the pull request chip", () => {
 
         useChatUIStore.getState().setComposerText("compare these");
         renderComposer({ onSubmitOverride });
-        fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+        await user.click(screen.getByRole("button", { name: "Send message" }));
         act(() => {
             useChatUIStore.getState().setComposerText("compare those");
         });
@@ -932,6 +971,8 @@ describe("ComposerInput fix prompts from the pull request chip", () => {
     });
 
     it("keeps a fix prompt that arrived after the draft was edited during its comparison send, and drops the edit", async () => {
+        const user = userEvent.setup();
+
         let finish: () => void = () => {};
         const onSubmitOverride = vi.fn(
             async () =>
@@ -942,7 +983,7 @@ describe("ComposerInput fix prompts from the pull request chip", () => {
 
         useChatUIStore.getState().setComposerText("compare these");
         renderComposer({ onSubmitOverride });
-        fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+        await user.click(screen.getByRole("button", { name: "Send message" }));
         act(() => {
             useChatUIStore.getState().setComposerText("compare those");
         });
@@ -958,11 +999,13 @@ describe("ComposerInput fix prompts from the pull request chip", () => {
     });
 
     it("still empties the draft after a comparison send when nothing joined it", async () => {
+        const user = userEvent.setup();
+
         const onSubmitOverride = vi.fn(async () => undefined);
 
         useChatUIStore.getState().setComposerText("compare these");
         renderComposer({ onSubmitOverride });
-        fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+        await user.click(screen.getByRole("button", { name: "Send message" }));
 
         await waitFor(() => {
             expect(useChatUIStore.getState().composerText).toBe("");
@@ -987,28 +1030,34 @@ describe("ComposerInput and the draft's not-typed mark", () => {
         vi.clearAllMocks();
     });
 
-    it("sends a marked draft with its mark, also once edited", () => {
+    it("sends a marked draft with its mark, also once edited", async () => {
+        const user = userEvent.setup();
+
         useChatUIStore.getState().setComposerText("ok");
         useChatUIStore.getState().setComposerDraftFrom("promptLink");
         useChatUIStore.getState().setComposerText("ok, and book it");
         renderComposer();
-        fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+        await user.click(screen.getByRole("button", { name: "Send message" }));
 
         expect(harness.sendMessage).toHaveBeenCalledWith("ok, and book it", [], { draftFrom: "promptLink" });
     });
 
-    it("queues a marked draft with its mark", () => {
+    it("queues a marked draft with its mark", async () => {
+        const user = userEvent.setup();
+
         harness.isStreaming = true;
         harness.threadId = "thread-1";
         useChatUIStore.getState().setComposerText("a colleague's prompt");
         useChatUIStore.getState().setComposerDraftFrom("sharedPrompt");
         renderComposer();
-        fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+        await user.click(screen.getByRole("button", { name: "Send message" }));
 
         expect(usePromptQueueStore.getState().queues["thread-1"]?.items[0]).toMatchObject({ draftFrom: "sharedPrompt", text: "a colleague's prompt" });
     });
 
     it("steers the running reply with the draft's mark, an admin's recalled prompt too", async () => {
+        const user = userEvent.setup();
+
         harness.isStreaming = true;
         harness.runner = { groups: { turns: { followUp: { kind: "steer" } } } };
         harness.sseStreamState = "stream-1";
@@ -1016,7 +1065,7 @@ describe("ComposerInput and the draft's not-typed mark", () => {
         useChatUIStore.getState().setComposerText("and pay the bill");
         useChatUIStore.getState().setComposerDraftFrom("impersonated");
         renderComposer();
-        fireEvent.click(screen.getByRole("button", { name: "Steer" }));
+        await user.click(screen.getByRole("button", { name: "Steer" }));
 
         await waitFor(() => {
             expect(harness.mutate).toHaveBeenCalledWith(
@@ -2011,6 +2060,8 @@ describe("ComposerInput send and next thread", () => {
     });
 
     it("does not advance when an ordinary send queues a follow-up before the first send was acknowledged", async () => {
+        const user = userEvent.setup();
+
         const send = deferredSend();
 
         harness.sendMessage.mockReturnValueOnce(send.promise as never);
@@ -2022,7 +2073,7 @@ describe("ComposerInput send and next thread", () => {
 
         try {
             // The person types a second message and presses plain Enter (the send button): the send is still starting, so it queues.
-            fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+            await user.click(screen.getByRole("button", { name: "Send message" }));
             expect(usePromptQueueStore.getState().queues["thread-b"]?.items[0]).toMatchObject({ text: "second message" });
             await act(async () => {
                 send.resolve({ refused: false, started: true });

@@ -8,6 +8,7 @@ import { HOST_STREAM_IDLE_MS, HOST_TURN_MAX_MS } from "../../../acp/lib/constant
 import { markHostPermissionAlertsRead } from "../../../acp/lib/permission-alert";
 import { sessionOfThread } from "../../../acp/lib/sessions";
 import { dropWorkCheckpoint } from "../../../acp/lib/drop-work-checkpoint";
+import { cancelLimitContinue } from "../../../acp/lib/limit-continue";
 import type { Doc, Id } from "../../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../../_generated/server";
 import { patchThread, takeThreadRunSeq } from "../../../agent/table-writes";
@@ -32,7 +33,7 @@ export const isLiveStream = (stream: Pick<Stream, "status">): boolean => stream.
  * sibling of the earlier one. The reaper window starts now.
  */
 export const createHostStream = async (
-    ctx: Pick<MutationCtx, "db">,
+    ctx: Pick<MutationCtx, "db" | "scheduler">,
     stream: {
         carriesHandoff?: boolean;
         carriesRestoreNotice?: boolean;
@@ -74,8 +75,12 @@ export const createHostStream = async (
 
     await noteShardDue(ctx, expiresAt);
     await patchThread(ctx.db, threadId, { status: "running", updatedAt: now }, { keepArchived });
-    // Every host turn begins here. What the session held is about the turn before; only this turn's own end writes the next.
-    await dropWorkCheckpoint(ctx, await sessionOfThread(ctx, threadId));
+    // Every host turn begins here. What the session held is about the turn before; only this turn's own end writes the next,
+    // and a chat that has a newer turn is not continued by itself from an older one.
+    const session = await sessionOfThread(ctx, threadId);
+
+    await dropWorkCheckpoint(ctx, session);
+    await cancelLimitContinue(ctx, session);
 
     return streamId;
 };

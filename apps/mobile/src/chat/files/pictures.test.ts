@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { createPictures } from "./pictures";
 
@@ -29,6 +29,10 @@ const phone = () => {
 const picture = (url: string, threadId = "t1") => {
     return { mediaType: "image/png", threadId, url };
 };
+
+afterEach(() => {
+    vi.useRealTimers();
+});
 
 describe(createPictures, () => {
     it("fetches a picture once, whatever its signature says by then", async () => {

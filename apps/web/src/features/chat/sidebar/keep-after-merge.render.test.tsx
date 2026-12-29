@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 
-import { fireEvent, render, screen } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import KeepAfterMerge from "./keep-after-merge";
@@ -54,13 +55,15 @@ beforeEach(() => {
 });
 
 describe(KeepAfterMerge, () => {
-    it("shows the agent's mark, says who set it, and lets the owner undo it", () => {
+    it("shows the agent's mark, says who set it, and lets the owner undo it", async () => {
+        const user = userEvent.setup();
+
         const { rerender } = render(<KeepAfterMerge mark={{ by: "agent", keep: true }} threadId="t1" />);
         const toggle = screen.getByRole("switch", { description: "The assistant turned this on because work is left to do here.", name: NAME });
 
         expect(toggle.getAttribute("aria-checked")).toBe("true");
 
-        fireEvent.click(toggle);
+        await user.click(toggle);
 
         expect(state.mutate).toHaveBeenCalledWith({ keep: false, threadId: "t1" });
 

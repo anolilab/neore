@@ -4,7 +4,7 @@
  * `.neore/hooks.json`, versioned and strict. The file is repository content: nothing in it is believed until
  * the person has approved this exact file in the device window (`approvals.ts`).
  */
-import { hasHiddenText } from "@neore/ai/utils";
+import { cutText, hasHiddenText } from "@neore/ai/utils";
 import * as z from "zod";
 
 import { globProblem } from "./glob";
@@ -67,7 +67,7 @@ const MAX_ERROR_CHARS = 300;
 
 /** Parses the file's text. Never throws: an unreadable or unknown file is a reason, and fires nothing. */
 export const parseHooks = (text: string): ParsedHooks => {
-    if (text.length > MAX_FILE_BYTES) {
+    if (Buffer.byteLength(text) > MAX_FILE_BYTES) {
         return { error: `the file is larger than ${String(MAX_FILE_BYTES)} bytes`, ok: false };
     }
 
@@ -88,5 +88,5 @@ export const parseHooks = (text: string): ParsedHooks => {
     const [issue] = result.error.issues;
     const where = issue === undefined || issue.path.length === 0 ? "" : `${issue.path.join(".")}: `;
 
-    return { error: `${where}${issue?.message ?? "invalid"}`.slice(0, MAX_ERROR_CHARS), ok: false };
+    return { error: cutText(`${where}${issue?.message ?? "invalid"}`, MAX_ERROR_CHARS), ok: false };
 };

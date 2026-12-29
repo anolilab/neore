@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { DictationEngine, DictationPath } from "./dictation";
 import { createDictationRouter, createDictationSetting, SETTING_UNREADABLE_MESSAGE, TAP_MS } from "./dictation";
@@ -66,6 +66,10 @@ const routed = (readOnDevice: () => Promise<boolean>, engines: Record<DictationP
 
     return { clock, errors, handsFree, router };
 };
+
+afterEach(() => {
+    vi.useRealTimers();
+});
 
 describe(createDictationRouter, () => {
     it.each([
@@ -190,7 +194,6 @@ describe(createDictationRouter, () => {
 
         await vi.advanceTimersByTimeAsync(100);
         await Promise.all([saving, pressing]);
-        vi.useRealTimers();
 
         expect(engines["on-device"].start).toHaveBeenCalledOnce();
         expect(engines.cloud.start).not.toHaveBeenCalled();

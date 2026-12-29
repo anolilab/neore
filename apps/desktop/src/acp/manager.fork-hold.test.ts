@@ -12,7 +12,7 @@ import { HookApprovals } from "./hooks/approvals";
 import type { ForkHold, ForkHoldReserved, ForkRenewal, SessionObserver } from "./host-events";
 import { AcpManager, FORK_HELD_MESSAGE } from "./manager";
 import { spawnAgent } from "./process";
-import { Scratch } from "./testing/harness";
+import { CANCEL_ANSWERED_MS, Scratch } from "./testing/harness";
 import { FakeFs } from "./testing/hook-fs";
 
 let scratch: Scratch;
@@ -150,7 +150,7 @@ const startWithDeadline = async (forkPrepareMs: number, now?: () => number, fork
     manager.killAll();
     manager = new AcpManager({
         appVersion: "9.9.9",
-        cancelGraceMs: 400,
+        cancelGraceMs: CANCEL_ANSWERED_MS,
         forkPrepareMs,
         ...(forkTurnPostMs !== undefined && { forkTurnPostMs }),
         ...(forkRenewMs !== undefined && { forkRenewMs }),
@@ -194,7 +194,7 @@ beforeEach(() => {
     startPosted = undefined;
     manager = new AcpManager({
         appVersion: "9.9.9",
-        cancelGraceMs: 400,
+        cancelGraceMs: CANCEL_ANSWERED_MS,
         hooks: { approvals: new HookApprovals(path.join(stateFolder, "approvals.json")), forkRetryMs: 100, fs },
         hostInfo: () => {
             return { folderId: "folder-1", folderLabel: "project" };
@@ -782,7 +782,7 @@ describe("a prompt typed on this computer while a fork of its chat is being copi
         manager.killAll();
         manager = new AcpManager({
             appVersion: "9.9.9",
-            cancelGraceMs: 400,
+            cancelGraceMs: CANCEL_ANSWERED_MS,
             onChange: () => {},
             plan: (_key, folder) => scratch.plan({}, folder),
             spawn: spawnAgent,

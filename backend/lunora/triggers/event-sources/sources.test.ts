@@ -5,8 +5,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { HttpError } from "../../lib/fetch-timeout";
+import { PAGE_MAX_BYTES } from "../../lib/html-page";
 import { EventCheckError, isOwnerFixableCheckFailure } from "./check-failure";
-import { PAGE_MAX_BYTES, fetchWatchedPage } from "./fetch-page";
+import { fetchWatchedPage } from "./fetch-page";
 import { buildEventPayload, checkEvent, eventInputMessage, normalizeEventSource, watchesSomethingElse } from "./index";
 import { pageComparableText, parsePageSelector, selectElementHtml } from "./page-extract";
 import { scanThreadRows } from "./thread-scan";
@@ -344,7 +345,13 @@ describe("a hostile page", () => {
         expect(pageComparableText(html, parsePageSelector("a.x")!)).toBeUndefined();
         expect(pageComparableText(html)).toBeTypeOf("string");
         expect(Date.now() - started).toBeLessThan(2000);
-    }, 20_000);
+    });
+
+    it("keeps the text an older baseline was taken from, on a page with a quote inside an unquoted value", () => {
+        const html = '<main><a href=/s?q="a>One</a><p class="b">Two</p></main><p>Three</p>';
+
+        expect(pageComparableText(html, parsePageSelector("a")!)).toBe("Two Three");
+    });
 
     it("reads a stray apostrophe in an unquoted value as part of the value, not as an open quote", () => {
         const html = "<p title=don't>x</p><div id=price>10</div>";
@@ -421,6 +428,22 @@ describe("which failed checks the owner can fix", () => {
 
         expect(page.truncated).toBe(true);
         expect(page.text).toHaveLength(PAGE_MAX_BYTES);
+    });
+
+    it("fails the check of a page that stops half way, and never compares the half", async () => {
+        vi.useFakeTimers({ now: NOW });
+        vi.stubGlobal("fetch", async () => {
+            const body = new ReadableStream<Uint8Array>({ start: (controller) => controller.enqueue(new TextEncoder().encode("<p>half")) });
+
+            return new Response(body, { headers: { "content-type": "text/html" } });
+        });
+
+        const failure = fetchWatchedPage("https://example.com/").catch((error: unknown) => error);
+
+        await vi.advanceTimersByTimeAsync(15_000);
+        vi.useRealTimers();
+
+        await expect(failure).resolves.toMatchObject({ message: "Request timeout after 15000ms" });
     });
 
     it("counts a redirect to an address that cannot be read against the owner, like one that names none", async () => {

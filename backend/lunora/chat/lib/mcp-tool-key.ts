@@ -53,11 +53,26 @@ export const withToolMode = <Mode extends string>(
     return mode === null ? kept : { ...kept, [mode === "auto" ? key : nameKey]: mode };
 };
 
-/** The tool an address-bound key is of, by its server's own name for it; `undefined` for any other key. */
-export const boundToolName = (key: string): string | undefined => {
-    const [server] = BOUND_KEY_RE.exec(key) ?? [];
+/**
+ * The names a person reads in a key: `mcp:<server>@<address hash>:<tool>`, `connector:<slug>:<tool>` or `builtin:<tool>`. A server's and a tool's
+ * name can each hold a colon. In an `mcp:` key without an address nothing marks where the server's name ends: the last colon is taken.
+ */
+export const describeToolKey = (key: string): { server?: string; tool: string } => {
+    const [source = "", ...rest] = key.split(":");
+    const [bound, owner] = BOUND_KEY_RE.exec(key) ?? [];
 
-    return server === undefined ? undefined : key.slice(server.length + 1);
+    if (bound !== undefined && owner !== undefined) {
+        return { server: owner.slice("mcp:".length), tool: key.slice(bound.length + 1) };
+    }
+
+    if (source === "builtin" || rest.length < 2) {
+        return { tool: rest.join(":") || key };
+    }
+
+    // A connector's slug holds no colon.
+    const split = source === "connector" ? 1 : -1;
+
+    return { server: rest.slice(0, split).join(":"), tool: rest.slice(split).join(":") };
 };
 
 /** Whether `key` is that of a server in `saved`, by its name and address. True for every key that is not of an added server. */

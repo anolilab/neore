@@ -8,6 +8,9 @@
 import { lunoraTest } from "@lunora/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+/** The clock the tests that check a stamp run on. */
+const NOW = 1_800_000_000_000;
+
 const { activeSpace, sessionFrom } = vi.hoisted(() => {
     // The caller's verified active organization; `null` is the personal space.
     const space = { organizationId: null as string | null };
@@ -254,6 +257,7 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
+    vi.restoreAllMocks();
     vi.useRealTimers();
     harness.close();
 });
@@ -668,8 +672,25 @@ describe("the end of a host turn", () => {
         expect(error).toContain("declined");
         expect(error).toContain("It changed a file.");
         expect(error.length).toBeLessThan(1000);
-        expect(result).toBe(`${longText}\n\nIt changed a file: \`src/kept.ts\`.`);
+        expect(result).toBe(`It changed a file: \`src/kept.ts\`.\n\n${longText}`);
         expect((await leadMessages()).join(",")).toContain("END-OF-ANSWER");
+    });
+
+    it("names the changed files to the lead also when the words of a refused turn are too long for a result", async () => {
+        const device = await pairedDevice();
+        const receipt = await dispatchWithLead(device);
+
+        await sessionOpen(device, receipt.workerId);
+        await hostTurn(device, receipt.workerId, [
+            { kind: "turn_start", text: "x" },
+            { kind: "text", text: "a".repeat(13_000) },
+            { kind: "turn_end", reason: "finished", stop: "refusal", summary: { files: [{ added: 1, path: "src/kept.ts", removed: 0 }] } },
+        ]);
+
+        const { result } = await runRow(receipt.runId);
+
+        expect(result).toContain("`src/kept.ts`");
+        expect(result.endsWith("…")).toBe(true);
     });
 
     it("keeps the error short and gives the lead every changed file by name when an agent with many long paths refuses", async () => {
@@ -748,6 +769,11 @@ describe("the end of a host turn", () => {
         ],
         ["many changed files", { summary: { files: changed(22) } }, "`src/file-20.ts` and 2 more."],
         ["an answer the computer lost", { error: "The answer was lost." }, "The answer was lost."],
+        [
+            "an answer the computer lost and changed files",
+            { error: "The answer was lost.", summary: { files: changed(1) } },
+            "The answer was lost. It changed a file: `src/file-1.ts`.",
+        ],
     ])("tells the lead what happened when the agent ends without a word, with %s", async (_case, end, told) => {
         const device = await pairedDevice();
         const receipt = await dispatchWithLead(device);
@@ -763,6 +789,23 @@ describe("the end of a host turn", () => {
         expect(ended.status).toBe("succeeded");
         expect(ended.result).toContain(told);
         expect((await leadMessages()).join(",")).not.toContain("returned no text");
+    });
+
+    it("tells the lead of a form question as something the agent did, not as an end without an answer", async () => {
+        const device = await pairedDevice();
+        const receipt = await dispatchWithLead(device);
+
+        await sessionOpen(device, receipt.workerId);
+        await hostTurn(device, receipt.workerId, [
+            { kind: "turn_start", text: "x" },
+            { kind: "question_refused", message: "Which key?", reason: "secret" },
+            { kind: "turn_end", reason: "finished" },
+        ]);
+
+        const { result } = await runRow(receipt.runId);
+
+        expect(result).toContain("in its thread");
+        expect(result).not.toContain("without an answer");
     });
 
     it("is a no-op for a turn nobody dispatched", async () => {
@@ -1067,6 +1110,7 @@ describe("a worker the lead created on a computer", () => {
 
 describe("activity and waiting on a person", () => {
     it("reads a host run's activity from its host events, and pauses the clock while it waits on a permission", async () => {
+        vi.spyOn(Date, "now").mockReturnValue(NOW);
         const device = await pairedDevice();
         const receipt = await createHostWorker(device);
 
@@ -1078,7 +1122,7 @@ describe("activity and waiting on a person", () => {
 
         const view = (await as(OWNER).query(functions.getWorker as never, { workerId: receipt.workerId } as never)) as Row;
 
-        expect(view.lastActivityAt).toBeGreaterThan(0);
+        expect(view.lastActivityAt).toBe(NOW);
 
         // Quiet since before the window, but the agent has just written: not stale.
         const started = await runRow(receipt.runId);

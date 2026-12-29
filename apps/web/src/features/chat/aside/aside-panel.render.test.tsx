@@ -4,6 +4,7 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ASIDE_FIND_EVENT } from "@/features/keyboard/lib/aside-find-target";
+import { exactClockUser } from "@/lib/exact-clock-user-test-kit";
 
 import AsidePanel from "./aside-panel";
 import { useAsideStore } from "./aside-store";
@@ -155,6 +156,8 @@ describe("AsidePanel", () => {
     });
 
     it("works while a reply streams, but adds to the thread only once it has finished", async () => {
+        const user = exactClockUser();
+
         chat.isRunning = true;
         askAside.mockResolvedValue({ answer: "Because.", token: "tok-2", withThread: true });
         const { rerender } = render(<AsidePanel threadId="thread-1" />);
@@ -168,7 +171,7 @@ describe("AsidePanel", () => {
         chat.isRunning = false;
         rerender(<AsidePanel threadId="thread-1" />);
         addAside.mockResolvedValue({ messageId: "m1" });
-        fireEvent.click(screen.getByRole("button", { name: "Add to chat" }));
+        await user.click(screen.getByRole("button", { name: "Add to chat" }));
 
         await waitFor(() => expect(screen.getByRole("status").textContent).toBe("Added to the chat"));
         expect(addAside).toHaveBeenCalledOnce();
@@ -183,6 +186,8 @@ describe("AsidePanel", () => {
     });
 
     it("posts once however often Add to chat is pressed, and waits while it is on its way", async () => {
+        const user = exactClockUser();
+
         askAside.mockResolvedValue({ answer: "Because.", token: "tok-3", withThread: true });
         const pending = deferred();
 
@@ -192,8 +197,8 @@ describe("AsidePanel", () => {
 
         const button = (await screen.findByRole("button", { name: "Add to chat" })) as HTMLButtonElement;
 
-        fireEvent.click(button);
-        fireEvent.click(button);
+        await user.click(button);
+        await user.click(button);
 
         expect(addAside).toHaveBeenCalledOnce();
         expect((screen.getByRole("button", { name: "Adding…" }) as HTMLButtonElement).disabled).toBe(true);
@@ -203,23 +208,27 @@ describe("AsidePanel", () => {
     });
 
     it("reads an add that the server says already happened as added", async () => {
+        const user = exactClockUser();
+
         askAside.mockResolvedValue({ answer: "Because.", token: "tok-4", withThread: true });
         addAside.mockRejectedValue({ data: { code: "ASIDE_ALREADY_ADDED" } });
         render(<AsidePanel threadId="thread-1" />);
         ask("Why?");
-        fireEvent.click(await screen.findByRole("button", { name: "Add to chat" }));
+        await user.click(await screen.findByRole("button", { name: "Add to chat" }));
 
         expect(await screen.findByText("Added to the chat")).toBeTruthy();
         expect(screen.queryByRole("alert")).toBeNull();
     });
 
     it("does not announce an answer to a question that was hidden meanwhile", async () => {
+        const user = exactClockUser();
+
         const pending = deferred();
 
         askAside.mockReturnValue(pending.promise);
         render(<AsidePanel threadId="thread-1" />);
         ask("Hidden?");
-        fireEvent.click(screen.getByRole("button", { name: HIDE_NAME }));
+        await user.click(screen.getByRole("button", { name: HIDE_NAME }));
         pending.resolve({ answer: "Late.", token: "tok-5", withThread: true });
 
         await waitFor(() => expect(askAside).toHaveBeenCalledOnce());
@@ -253,7 +262,9 @@ describe("AsidePanel", () => {
         expect(screen.queryByLabelText("Your side question")).toBeNull();
     });
 
-    it("finds the word in the questions and answers, and steps through the hits", () => {
+    it("finds the word in the questions and answers, and steps through the hits", async () => {
+        const user = exactClockUser();
+
         useAsideStore.setState({
             byThread: {
                 "thread-1": [
@@ -274,18 +285,20 @@ describe("AsidePanel", () => {
         // eslint-disable-next-line testing-library/no-node-access -- focus placement is what this assertion checks
         expect(document.activeElement).toBe(input);
 
-        fireEvent.change(input, { target: { value: "idempotent" } });
+        await user.type(input, "idempotent");
         expect(screen.getByText("1 of 3")).toBeTruthy();
 
-        fireEvent.click(screen.getByRole("button", { name: "Next match" }));
+        await user.click(screen.getByRole("button", { name: "Next match" }));
         expect(screen.getByText("2 of 3")).toBeTruthy();
 
-        fireEvent.click(screen.getByRole("button", { name: "Previous match" }));
-        fireEvent.click(screen.getByRole("button", { name: "Previous match" }));
+        await user.click(screen.getByRole("button", { name: "Previous match" }));
+        await user.click(screen.getByRole("button", { name: "Previous match" }));
         expect(screen.getByText("3 of 3")).toBeTruthy();
     });
 
-    it("does not step to another match for an Enter that only commits an IME candidate", () => {
+    it("does not step to another match for an Enter that only commits an IME candidate", async () => {
+        const user = exactClockUser();
+
         useAsideStore.setState({
             byThread: {
                 "thread-1": [{ answer: "Safe to repeat: idempotent calls.", id: "a", question: "What is idempotent?", status: "answered", token: "tok" }],
@@ -298,7 +311,7 @@ describe("AsidePanel", () => {
         });
         const input = screen.getByRole("textbox", { name: "Find in side questions" });
 
-        fireEvent.change(input, { target: { value: "idempotent" } });
+        await user.type(input, "idempotent");
         expect(screen.getByText("1 of 2")).toBeTruthy();
 
         // fireEvent does not run the browser's implicit form submit, so the cancelled event is what shows the submit is blocked.
@@ -311,11 +324,16 @@ describe("AsidePanel", () => {
         expect(screen.getByText("1 of 2")).toBeTruthy();
 
         // Shift+Enter still steps, so the no-step above is not just a dead handler.
-        fireEvent.keyDown(input, { key: "Enter", shiftKey: true });
+        act(() => {
+            input.focus();
+        });
+        await user.keyboard("{Shift>}{Enter}{/Shift}");
         expect(screen.getByText("2 of 2")).toBeTruthy();
     });
 
-    it("does not close the bar for an Escape that only cancels an IME candidate", () => {
+    it("does not close the bar for an Escape that only cancels an IME candidate", async () => {
+        const user = exactClockUser();
+
         useAsideStore.setState({
             byThread: {
                 "thread-1": [{ answer: "Safe to repeat: idempotent calls.", id: "a", question: "What is idempotent?", status: "answered", token: "tok" }],
@@ -336,11 +354,16 @@ describe("AsidePanel", () => {
         expect(screen.getByRole("textbox", { name: "Find in side questions" })).toBeTruthy();
 
         // A plain Escape still closes the bar, so the no-close above is not just a dead handler.
-        fireEvent.keyDown(input, { key: "Escape" });
+        act(() => {
+            input.focus();
+        });
+        await user.keyboard("{Escape}");
         expect(screen.queryByRole("textbox", { name: "Find in side questions" })).toBeNull();
     });
 
-    it("brings the current hit into view once the layout has settled, and not for a query that changed first", () => {
+    it("brings the current hit into view once the layout has settled, and not for a query that changed first", async () => {
+        const user = exactClockUser();
+
         vi.useFakeTimers();
 
         try {
@@ -356,7 +379,7 @@ describe("AsidePanel", () => {
             });
             const input = screen.getByRole("textbox", { name: "Find in side questions" });
 
-            fireEvent.change(input, { target: { value: "cat" } });
+            await user.type(input, "cat");
             act(() => {
                 vi.advanceTimersByTime(149);
             });
@@ -368,8 +391,10 @@ describe("AsidePanel", () => {
             expect(scroll).toHaveBeenCalledTimes(1);
 
             scroll.mockClear();
-            fireEvent.change(input, { target: { value: "cat" } });
-            fireEvent.change(input, { target: { value: "dog" } });
+            await user.clear(input);
+            await user.type(input, "cat");
+            await user.clear(input);
+            await user.type(input, "dog");
             act(() => {
                 vi.advanceTimersByTime(150);
             });
@@ -380,6 +405,8 @@ describe("AsidePanel", () => {
         }
     });
     it("brings a hit that arrives with a later answer into view", async () => {
+        const user = exactClockUser();
+
         vi.useFakeTimers({ toFake: [...REVEAL_TIMERS] });
         useAsideStore.setState({ byThread: { "thread-1": [{ id: "a", question: "Why?", status: "pending" }] } });
         render(<AsidePanel threadId="thread-1" />);
@@ -393,7 +420,7 @@ describe("AsidePanel", () => {
             act(() => {
                 globalThis.dispatchEvent(new CustomEvent(ASIDE_FIND_EVENT));
             });
-            fireEvent.change(screen.getByRole("textbox", { name: "Find in side questions" }), { target: { value: "cat" } });
+            await user.type(screen.getByRole("textbox", { name: "Find in side questions" }), "cat");
 
             // The first reveal runs with no hit yet: nothing to bring into view.
             await settleReveal();
@@ -415,6 +442,8 @@ describe("AsidePanel", () => {
     });
 
     it("brings the current hit into view again when an earlier answer pushes it along the panel", async () => {
+        const user = exactClockUser();
+
         vi.useFakeTimers({ toFake: [...REVEAL_TIMERS] });
         // jsdom has no layout: place the hit by hand, so that an answer above it can move it without changing its text.
         // Under the sticky find bar, so the first reveal scrolls it.
@@ -447,7 +476,7 @@ describe("AsidePanel", () => {
             act(() => {
                 globalThis.dispatchEvent(new CustomEvent(ASIDE_FIND_EVENT));
             });
-            fireEvent.change(screen.getByRole("textbox", { name: "Find in side questions" }), { target: { value: "cat" } });
+            await user.type(screen.getByRole("textbox", { name: "Find in side questions" }), "cat");
             await settleReveal();
             expect(scroll).toHaveBeenCalled();
             scroll.mockClear();
@@ -485,6 +514,8 @@ describe("AsidePanel", () => {
     });
 
     it("brings the current hit into view when an image above it loads and pushes it out of sight", async () => {
+        const user = exactClockUser();
+
         vi.useFakeTimers({ toFake: [...REVEAL_TIMERS] });
         // Under the sticky find bar, so the first reveal scrolls it.
         let hitTop = 20;
@@ -506,7 +537,7 @@ describe("AsidePanel", () => {
             act(() => {
                 globalThis.dispatchEvent(new CustomEvent(ASIDE_FIND_EVENT));
             });
-            fireEvent.change(screen.getByRole("textbox", { name: "Find in side questions" }), { target: { value: "cat" } });
+            await user.type(screen.getByRole("textbox", { name: "Find in side questions" }), "cat");
             await settleReveal();
             expect(scroll).toHaveBeenCalled();
             scroll.mockClear();
@@ -525,6 +556,8 @@ describe("AsidePanel", () => {
     });
 
     it("scrolls the panel the rest of the way when centring a block taller than the panel leaves the hit below it", async () => {
+        const user = exactClockUser();
+
         vi.useFakeTimers({ toFake: [...REVEAL_TIMERS] });
 
         let hitTop = 900;
@@ -548,7 +581,7 @@ describe("AsidePanel", () => {
             act(() => {
                 globalThis.dispatchEvent(new CustomEvent(ASIDE_FIND_EVENT));
             });
-            fireEvent.change(screen.getByRole("textbox", { name: "Find in side questions" }), { target: { value: "cat" } });
+            await user.type(screen.getByRole("textbox", { name: "Find in side questions" }), "cat");
             await settleReveal();
 
             expect(scroll).toHaveBeenCalledTimes(1);
@@ -563,6 +596,8 @@ describe("AsidePanel", () => {
     });
 
     it("scrolls the panel back down when a scroll box inside it moves the hit under the sticky bar", async () => {
+        const user = exactClockUser();
+
         vi.useFakeTimers({ toFake: [...REVEAL_TIMERS] });
 
         let hitTop = 900;
@@ -600,7 +635,7 @@ describe("AsidePanel", () => {
             act(() => {
                 globalThis.dispatchEvent(new CustomEvent(ASIDE_FIND_EVENT));
             });
-            fireEvent.change(screen.getByRole("textbox", { name: "Find in side questions" }), { target: { value: "cat" } });
+            await user.type(screen.getByRole("textbox", { name: "Find in side questions" }), "cat");
             await settleReveal();
 
             expect(scroll).toHaveBeenCalledTimes(1);
@@ -616,6 +651,8 @@ describe("AsidePanel", () => {
     });
 
     it("brings the current hit into view again when resizing the panel leaves it out of sight", async () => {
+        const user = exactClockUser();
+
         vi.useFakeTimers({ toFake: [...REVEAL_TIMERS] });
         // Under the sticky find bar, so the first reveal scrolls it.
         let hitTop = 20;
@@ -639,7 +676,7 @@ describe("AsidePanel", () => {
             act(() => {
                 globalThis.dispatchEvent(new CustomEvent(ASIDE_FIND_EVENT));
             });
-            fireEvent.change(screen.getByRole("textbox", { name: "Find in side questions" }), { target: { value: "cat" } });
+            await user.type(screen.getByRole("textbox", { name: "Find in side questions" }), "cat");
             await settleReveal();
             scroll.mockClear();
 
@@ -662,6 +699,8 @@ describe("AsidePanel", () => {
     });
 
     it("brings the current hit into view again when the window resizes and leaves it out of sight", async () => {
+        const user = exactClockUser();
+
         vi.useFakeTimers({ toFake: [...REVEAL_TIMERS] });
         // Under the sticky find bar, so the first reveal scrolls it.
         let hitTop = 20;
@@ -677,7 +716,7 @@ describe("AsidePanel", () => {
             act(() => {
                 globalThis.dispatchEvent(new CustomEvent(ASIDE_FIND_EVENT));
             });
-            fireEvent.change(screen.getByRole("textbox", { name: "Find in side questions" }), { target: { value: "cat" } });
+            await user.type(screen.getByRole("textbox", { name: "Find in side questions" }), "cat");
             await settleReveal();
             scroll.mockClear();
 
@@ -696,6 +735,8 @@ describe("AsidePanel", () => {
     });
 
     it("brings the current hit into view again when an image above it loads and moves it sideways out of a box", async () => {
+        const user = exactClockUser();
+
         vi.useFakeTimers({ toFake: [...REVEAL_TIMERS] });
         // A hit that starts well inside a box which scrolls sideways.
         let hit = { bottom: 120, left: 10, right: 30, top: 100 };
@@ -725,7 +766,7 @@ describe("AsidePanel", () => {
             act(() => {
                 globalThis.dispatchEvent(new CustomEvent(ASIDE_FIND_EVENT));
             });
-            fireEvent.change(screen.getByRole("textbox", { name: "Find in side questions" }), { target: { value: "cat" } });
+            await user.type(screen.getByRole("textbox", { name: "Find in side questions" }), "cat");
             await settleReveal();
             expect(scroll).not.toHaveBeenCalled();
 
@@ -748,6 +789,8 @@ describe("AsidePanel", () => {
     });
 
     it("brings a hit that runs past the panel's right edge into view", async () => {
+        const user = exactClockUser();
+
         vi.useFakeTimers({ toFake: [...REVEAL_TIMERS] });
         const scroll = vi.fn();
 
@@ -767,7 +810,7 @@ describe("AsidePanel", () => {
             act(() => {
                 globalThis.dispatchEvent(new CustomEvent(ASIDE_FIND_EVENT));
             });
-            fireEvent.change(screen.getByRole("textbox", { name: "Find in side questions" }), { target: { value: "cat" } });
+            await user.type(screen.getByRole("textbox", { name: "Find in side questions" }), "cat");
             await settleReveal();
             expect(scroll).toHaveBeenCalled();
             // The panel is shifted left by the part of the hit that runs past the window's right edge, not left to the browser.
@@ -780,6 +823,8 @@ describe("AsidePanel", () => {
     });
 
     it("keeps the selected match in place when an earlier answer adds a match above it", async () => {
+        const user = exactClockUser();
+
         vi.useFakeTimers({ toFake: [...REVEAL_TIMERS] });
         // Under the sticky find bar, so the first reveal scrolls it.
         const hitTop = 20;
@@ -797,7 +842,7 @@ describe("AsidePanel", () => {
             act(() => {
                 globalThis.dispatchEvent(new CustomEvent(ASIDE_FIND_EVENT));
             });
-            fireEvent.change(screen.getByRole("textbox", { name: "Find in side questions" }), { target: { value: "cat" } });
+            await user.type(screen.getByRole("textbox", { name: "Find in side questions" }), "cat");
             await settleReveal();
             expect(within(screen.getByRole("search")).getByRole("status").textContent).toBe("1 of 1");
             scroll.mockClear();
@@ -819,6 +864,8 @@ describe("AsidePanel", () => {
     });
 
     it("does not scroll when the selected entry is dismissed and the hit that takes its place is out of view", async () => {
+        const user = exactClockUser();
+
         vi.useFakeTimers({ toFake: [...REVEAL_TIMERS] });
         const hitTop = 20;
         const scroll = vi.fn();
@@ -834,7 +881,7 @@ describe("AsidePanel", () => {
             act(() => {
                 globalThis.dispatchEvent(new CustomEvent(ASIDE_FIND_EVENT));
             });
-            fireEvent.change(screen.getByRole("textbox", { name: "Find in side questions" }), { target: { value: "cat" } });
+            await user.type(screen.getByRole("textbox", { name: "Find in side questions" }), "cat");
             await settleReveal();
             scroll.mockClear();
 
@@ -855,6 +902,8 @@ describe("AsidePanel", () => {
     });
 
     it("does not scroll to the hit that replaces a dismissed selection when the dismissal lands inside the reveal delay", async () => {
+        const user = exactClockUser();
+
         vi.useFakeTimers({ toFake: [...REVEAL_TIMERS] });
         const hitTop = 20;
         const scroll = vi.fn();
@@ -870,7 +919,7 @@ describe("AsidePanel", () => {
             act(() => {
                 globalThis.dispatchEvent(new CustomEvent(ASIDE_FIND_EVENT));
             });
-            fireEvent.change(screen.getByRole("textbox", { name: "Find in side questions" }), { target: { value: "cat" } });
+            await user.type(screen.getByRole("textbox", { name: "Find in side questions" }), "cat");
             // The reveal is due in 150 ms. The dismissal lands 5 ms before it, so the rescan frame, 16 ms on, comes too late.
             act(() => {
                 vi.advanceTimersByTime(145);
@@ -890,6 +939,8 @@ describe("AsidePanel", () => {
     });
 
     it("keeps revealing the selected hit when a streamed answer replaces the text node the hit sits in", async () => {
+        const user = exactClockUser();
+
         vi.useFakeTimers({ toFake: [...REVEAL_TIMERS] });
         // Under the sticky find bar, so the first reveal scrolls it.
         let hitTop = 20;
@@ -905,7 +956,7 @@ describe("AsidePanel", () => {
             act(() => {
                 globalThis.dispatchEvent(new CustomEvent(ASIDE_FIND_EVENT));
             });
-            fireEvent.change(screen.getByRole("textbox", { name: "Find in side questions" }), { target: { value: "cat" } });
+            await user.type(screen.getByRole("textbox", { name: "Find in side questions" }), "cat");
             await settleReveal();
             expect(scroll).toHaveBeenCalled();
             scroll.mockClear();
@@ -925,6 +976,8 @@ describe("AsidePanel", () => {
     });
 
     it("keeps the selected hit when a streamed answer adds a match before it, and reveals only that hit", async () => {
+        const user = exactClockUser();
+
         vi.useFakeTimers({ toFake: [...REVEAL_TIMERS] });
         const scroll = vi.fn();
 
@@ -945,8 +998,8 @@ describe("AsidePanel", () => {
             act(() => {
                 globalThis.dispatchEvent(new CustomEvent(ASIDE_FIND_EVENT));
             });
-            fireEvent.change(screen.getByRole("textbox", { name: "Find in side questions" }), { target: { value: "cat" } });
-            fireEvent.click(screen.getByRole("button", { name: "Next match" }));
+            await user.type(screen.getByRole("textbox", { name: "Find in side questions" }), "cat");
+            await user.click(screen.getByRole("button", { name: "Next match" }));
             await settleReveal();
             expect(scroll).toHaveBeenCalled();
             scroll.mockClear();
@@ -966,7 +1019,9 @@ describe("AsidePanel", () => {
         }
     });
 
-    it("moves focus to the panel when Escape closes the bar after the control that opened it was dismissed", () => {
+    it("moves focus to the panel when Escape closes the bar after the control that opened it was dismissed", async () => {
+        const user = exactClockUser();
+
         useAsideStore.setState({
             byThread: { "thread-1": [{ answer: "A cat.", id: "a", question: "Why?", status: "answered", token: "tok" }] },
         });
@@ -978,10 +1033,13 @@ describe("AsidePanel", () => {
             globalThis.dispatchEvent(new CustomEvent(ASIDE_FIND_EVENT));
         });
         // Dismissing the row removes the button the bar would otherwise return focus to.
-        fireEvent.click(dismiss);
+        await user.click(dismiss);
         expect(dismiss.isConnected).toBe(false);
 
-        fireEvent.keyDown(screen.getByRole("textbox", { name: "Find in side questions" }), { key: "Escape" });
+        act(() => {
+            screen.getByRole("textbox", { name: "Find in side questions" }).focus();
+        });
+        await user.keyboard("{Escape}");
 
         expect(screen.queryByRole("textbox", { name: "Find in side questions" })).toBeNull();
         // eslint-disable-next-line testing-library/no-node-access -- focus placement (document.activeElement) is what this test asserts
@@ -989,6 +1047,8 @@ describe("AsidePanel", () => {
     });
 
     it("does not scroll to the hit that replaces a dismissed selection while its reveal is still pending", async () => {
+        const user = exactClockUser();
+
         vi.useFakeTimers({ toFake: [...REVEAL_TIMERS] });
         const hitTop = 20;
         const scroll = vi.fn();
@@ -1011,7 +1071,7 @@ describe("AsidePanel", () => {
                 globalThis.dispatchEvent(new CustomEvent(ASIDE_FIND_EVENT));
             });
             // The query schedules a reveal for the hit in "a", which is out of sight, and it has not run yet.
-            fireEvent.change(screen.getByRole("textbox", { name: "Find in side questions" }), { target: { value: "cat" } });
+            await user.type(screen.getByRole("textbox", { name: "Find in side questions" }), "cat");
 
             // Before that reveal runs, the entry is dismissed and its place is taken by a hit far below.
             await act(async () => {
@@ -1029,6 +1089,8 @@ describe("AsidePanel", () => {
     });
 
     it("keeps the selected hit when the bar is reopened after an earlier entry gains a hit", async () => {
+        const user = exactClockUser();
+
         vi.useFakeTimers({ toFake: [...REVEAL_TIMERS] });
         const b = { answer: "A cat.", id: "b", question: "First", status: "answered", token: "tok-b" } as const;
         const c = { answer: "A cat.", id: "c", question: "Second", status: "answered", token: "tok-c" } as const;
@@ -1045,8 +1107,8 @@ describe("AsidePanel", () => {
             });
             const input = screen.getByRole("textbox", { name: "Find in side questions" });
 
-            fireEvent.change(input, { target: { value: "cat" } });
-            fireEvent.click(screen.getByRole("button", { name: "Next match" }));
+            await user.type(input, "cat");
+            await user.click(screen.getByRole("button", { name: "Next match" }));
             await settleReveal();
             expect(within(screen.getByRole("search")).getByRole("status").textContent).toBe("2 of 2");
 
@@ -1058,7 +1120,10 @@ describe("AsidePanel", () => {
             });
             await settleReveal();
 
-            fireEvent.keyDown(input, { key: "Escape" });
+            act(() => {
+                input.focus();
+            });
+            await user.keyboard("{Escape}");
             act(() => {
                 globalThis.dispatchEvent(new CustomEvent(ASIDE_FIND_EVENT));
             });
@@ -1073,6 +1138,8 @@ describe("AsidePanel", () => {
     });
 
     it("selects the hit that follows a dismissed selection, not the hit at its old index", async () => {
+        const user = exactClockUser();
+
         vi.useFakeTimers({ toFake: [...REVEAL_TIMERS] });
         const b = { answer: "A cat.", id: "b", question: "First", status: "answered", token: "tok-b" } as const;
         const c = { answer: "A cat.", id: "c", question: "Second", status: "answered", token: "tok-c" } as const;
@@ -1089,8 +1156,8 @@ describe("AsidePanel", () => {
             act(() => {
                 globalThis.dispatchEvent(new CustomEvent(ASIDE_FIND_EVENT));
             });
-            fireEvent.change(screen.getByRole("textbox", { name: "Find in side questions" }), { target: { value: "cat" } });
-            fireEvent.click(screen.getByRole("button", { name: "Next match" }));
+            await user.type(screen.getByRole("textbox", { name: "Find in side questions" }), "cat");
+            await user.click(screen.getByRole("button", { name: "Next match" }));
             await settleReveal();
 
             // An earlier entry gains a hit above the selected one, which moves the selection to third of four.

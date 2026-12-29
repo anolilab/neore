@@ -70,6 +70,7 @@ export interface RelayClock {
 
 const REAL_CLOCK: RelayClock = {
     now: () => Date.now(),
+    // eslint-disable-next-line sonarjs/pseudo-random -- spreads retries apart; nothing depends on it being unpredictable
     random: () => Math.random(),
     sleep: async (ms) => {
         await new Promise((resolve) => {

@@ -124,10 +124,10 @@ pub enum PromptBody {
         /// It writes files with what an editor of the agent's choice makes of them (`sudo -e`).
         edits: bool,
         folder: String,
-        /// The file the program is, when the line names it without a folder.
-        program: Option<String>,
         /// `sudo` did not take the last password.
         refused: bool,
+        /// The shell that runs, when the line only asks for one (`sudo -s`).
+        shell: Option<String>,
         /// What Touch ID can do for this question. `None` where the person did not switch it on, or it does not work now.
         touch_id: Option<TouchId>,
     },

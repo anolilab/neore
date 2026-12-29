@@ -11,6 +11,7 @@ import type { Id } from "../_generated/dataModel";
 import { internalAction, internalMutation, internalQuery, type MutationCtx as MutationContext, type QueryCtx } from "../_generated/server";
 import { internal } from "../_generated/internal";
 import { claimFence, releaseClaim } from "../lib/claim-once";
+import { inBatches } from "../lib/id-batches";
 import { isThreadLocked } from "../lib/thread-lock";
 import { FILE_ATTACH_SCOPE, FILE_ATTACH_TTL_MS } from "./file-attach-claim";
 import { checkThreadAccessBatchHandler } from "./threads";
@@ -679,14 +680,35 @@ export const threadHasDocumentText = internalQuery
         return false;
     });
 
-/** `fileId → storage key` for a batch of files (`agent/stored-media.ts`). Missing files are omitted. */
+/**
+ * `fileId → storage key` for a batch of files (`agent/stored-media.ts`), read in one `.global()` statement per
+ * 90 unique ids. Missing files are omitted; a row marked for discard or with any status is still returned.
+ */
 export const getStorageKeys = internalQuery
     .input({ fileIds: v.array(v.id("chatFiles")) })
     .output(v.record(v.string(), v.string()))
     .query(async ({ args, ctx }) => {
-        const files = await Promise.all(args.fileIds.map(async (fileId) => await ctx.db.chatFiles.findFirst({ where: { _id: fileId } })));
+        const fileIds = [...new Set(args.fileIds)];
 
-        return Object.fromEntries(files.filter((file) => file !== null).map((file) => [file._id as string, file.storageId]));
+        if (fileIds.length === 0) {
+            return {};
+        }
+
+        const pages = await Promise.all(
+            inBatches(fileIds).map(async (batch) => await ctx.db.chatFiles.findMany({ limit: batch.length, where: { _id: { in: batch } } })),
+        );
+        const storageIds = new Map(pages.flatMap(({ page }) => page.map((file) => [file._id as string, file.storageId] as const)));
+        const entries: [string, string][] = [];
+
+        for (const fileId of fileIds) {
+            const storageId = storageIds.get(fileId);
+
+            if (storageId !== undefined) {
+                entries.push([fileId, storageId]);
+            }
+        }
+
+        return Object.fromEntries(entries);
     });
 
 /**

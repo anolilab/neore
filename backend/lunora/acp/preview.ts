@@ -103,7 +103,7 @@ export const recordShare = internalMutation
             return { outcome: "refused" as const, reason: "replayed" as const };
         }
 
-        const now = Date.now();
+        const { now } = ctx;
         const { page: shared } = await ctx.db.acpSessions.findMany({ where: { previewUntil: { gt: 0 }, userId } });
         let others = 0;
 
@@ -146,7 +146,7 @@ export const holdsShare = internalQuery
     .query(async ({ args, ctx }) => {
         const { session } = await namedSession(ctx, args);
 
-        return livePreview(session, Date.now())?.previewId === args.previewId;
+        return livePreview(session, ctx.now)?.previewId === args.previewId;
     });
 
 /**
@@ -170,7 +170,7 @@ export const beatShare = internalMutation
         }
 
         const { device, session } = await namedSession(ctx, args);
-        const now = Date.now();
+        const { now } = ctx;
         const preview = livePreview(session, now);
 
         if (session === null || session.preview?.previewId !== args.previewId) {
@@ -290,7 +290,7 @@ export const getPreviewShare = authQuery
         const { impersonatedBy, userId } = ctx.user;
         const thread = impersonatedBy || previewConfig() === undefined ? null : await ownHostThread(ctx, args.threadId, userId);
         const session = thread && !isThreadLocked(thread) ? await sessionOfThread(ctx, args.threadId) : null;
-        const preview = livePreview(session, Date.now());
+        const preview = livePreview(session, ctx.now);
 
         if (session?.previewUntil === undefined || preview === undefined) {
             return null;
@@ -342,7 +342,7 @@ export const openPreviewView = authMutation
     .mutation(async ({ args, ctx }) => {
         const session = await ownShare(ctx, ctx.user, args.threadId);
         const config = previewConfig();
-        const now = Date.now();
+        const { now } = ctx;
         const preview = livePreview(session, now);
         const device = await ctx.db.devices.findFirst({ consistency: "primary", where: { _id: session.deviceId, userId: ctx.user.userId } });
 

@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 
 import type { HostQuestionField } from "@neore/backend/acp/question-answers";
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
 import type { HostQuestionView } from "./host-question-card";
@@ -68,11 +69,14 @@ describe("HostQuestionCard", () => {
         expect(branch.getAttribute("aria-describedby")).toContain(screen.getByText("No spaces").id);
     });
 
-    it("shows an inline error for each bad field and puts focus on the first, sending nothing", () => {
+    it("shows an inline error for each bad field and puts focus on the first, sending nothing", async () => {
+        const user = userEvent.setup();
+
         const { onAnswer } = setup();
 
-        fireEvent.change(screen.getByLabelText(RETRIES), { target: { value: "9" } });
-        fireEvent.click(screen.getByRole("button", { name: "Send answer" }));
+        await user.clear(screen.getByLabelText(RETRIES));
+        await user.type(screen.getByLabelText(RETRIES), "9");
+        await user.click(screen.getByRole("button", { name: "Send answer" }));
 
         expect(onAnswer).not.toHaveBeenCalled();
         expect(screen.getAllByRole("alert").map((alert) => alert.textContent)).toEqual([
@@ -83,16 +87,20 @@ describe("HostQuestionCard", () => {
         expect(screen.getByLabelText(BRANCH).matches(":focus")).toBe(true);
     });
 
-    it("sends the answers as ids and values", () => {
+    it("sends the answers as ids and values", async () => {
+        const user = userEvent.setup();
+
         const { onAnswer } = setup();
 
-        fireEvent.change(screen.getByLabelText(BRANCH), { target: { value: "feature/x" } });
-        fireEvent.click(screen.getByLabelText("Safe"));
-        fireEvent.click(screen.getByLabelText("Yes"));
-        fireEvent.click(screen.getByLabelText("a"));
-        fireEvent.click(screen.getByLabelText("c"));
-        fireEvent.change(screen.getByLabelText(RETRIES), { target: { value: "3" } });
-        fireEvent.click(screen.getByRole("button", { name: "Send answer" }));
+        await user.clear(screen.getByLabelText(BRANCH));
+        await user.type(screen.getByLabelText(BRANCH), "feature/x");
+        await user.click(screen.getByLabelText("Safe"));
+        await user.click(screen.getByLabelText("Yes"));
+        await user.click(screen.getByLabelText("a"));
+        await user.click(screen.getByLabelText("c"));
+        await user.clear(screen.getByLabelText(RETRIES));
+        await user.type(screen.getByLabelText(RETRIES), "3");
+        await user.click(screen.getByRole("button", { name: "Send answer" }));
 
         expect(onAnswer).toHaveBeenCalledWith([
             { id: "f0", value: "feature/x" },
@@ -103,18 +111,23 @@ describe("HostQuestionCard", () => {
         ]);
     });
 
-    it("declines without an answer", () => {
+    it("declines without an answer", async () => {
+        const user = userEvent.setup();
+
         const { onDecline } = setup();
 
-        fireEvent.click(screen.getByRole("button", { name: "Decline" }));
+        await user.click(screen.getByRole("button", { name: "Decline" }));
 
         expect(onDecline).toHaveBeenCalledOnce();
     });
 
-    it("keeps what was typed when the question re-renders and when a send fails", () => {
+    it("keeps what was typed when the question re-renders and when a send fails", async () => {
+        const user = userEvent.setup();
+
         const { view } = setup();
 
-        fireEvent.change(screen.getByLabelText(BRANCH), { target: { value: "feature/x" } });
+        await user.clear(screen.getByLabelText(BRANCH));
+        await user.type(screen.getByLabelText(BRANCH), "feature/x");
         view.rerender(
             <HostQuestionCard
                 agent="Claude Code"
@@ -148,7 +161,9 @@ describe("HostQuestionCard", () => {
         expect(screen.getByText("Answer sent — continuing")).toBeTruthy();
     });
 
-    it("marks a group of radios and each checkbox as wrong until it is answered", () => {
+    it("marks a group of radios and each checkbox as wrong until it is answered", async () => {
+        const user = userEvent.setup();
+
         const fields: HostQuestionView["fields"] = [
             { choices: ["Fast", "Safe"], id: "f0", kind: "choice", label: "Speed", required: true },
             { id: "f1", kind: "boolean", label: "Push", required: true },
@@ -160,19 +175,21 @@ describe("HostQuestionCard", () => {
         const wrong = () => [...screen.getAllByRole("radiogroup"), ...screen.getAllByRole("checkbox")].map((node) => node.getAttribute("aria-invalid"));
 
         expect(wrong()).toEqual([null, null, null, null]);
-        fireEvent.click(screen.getByRole("button", { name: "Send answer" }));
+        await user.click(screen.getByRole("button", { name: "Send answer" }));
         expect(wrong()).toEqual(["true", "true", "true", "true"]);
         expect(screen.getAllByRole("checkbox")[0]?.getAttribute("aria-describedby")).toBeTruthy();
 
-        fireEvent.click(screen.getByRole("radio", { name: "Safe" }));
-        fireEvent.click(screen.getByRole("checkbox", { name: "a" }));
+        await user.click(screen.getByRole("radio", { name: "Safe" }));
+        await user.click(screen.getByRole("checkbox", { name: "a" }));
         expect(wrong()).toEqual([null, "true", null, null]);
     });
 
-    it("puts no aria-required or aria-invalid on a plain group, and the card is a group inside a plain list item", () => {
+    it("puts no aria-required or aria-invalid on a plain group, and the card is a group inside a plain list item", async () => {
+        const user = userEvent.setup();
+
         setup();
 
-        fireEvent.click(screen.getByRole("button", { name: "Send answer" }));
+        await user.click(screen.getByRole("button", { name: "Send answer" }));
 
         for (const group of screen.getAllByRole("group")) {
             expect(group.hasAttribute("aria-required")).toBe(false);
@@ -206,7 +223,9 @@ describe("HostQuestionCard", () => {
         }
     });
 
-    it("treats a half-typed date as an error, not as unanswered", () => {
+    it("treats a half-typed date as an error, not as unanswered", async () => {
+        const user = userEvent.setup();
+
         const { onAnswer } = setup({
             question: { fields: [{ format: "date", id: "f0", kind: "text", label: "Release date", required: false }], message: "When?", requestId: "q9" },
         });
@@ -214,32 +233,37 @@ describe("HostQuestionCard", () => {
 
         // A native box with an incomplete date reads "" and reports bad input.
         Object.defineProperty(box, "validity", { configurable: true, value: { badInput: true } });
-        fireEvent.click(screen.getByRole("button", { name: "Send answer" }));
+        await user.click(screen.getByRole("button", { name: "Send answer" }));
 
         expect(onAnswer).not.toHaveBeenCalled();
         expect(screen.getByRole("alert").textContent).toBe("Enter a date.");
 
         Object.defineProperty(box, "validity", { configurable: true, value: { badInput: false } });
-        fireEvent.change(box, { target: { value: "2026-12-24" } });
-        fireEvent.click(screen.getByRole("button", { name: "Send answer" }));
+        await user.clear(box);
+        await user.type(box, "2026-12-24");
+        await user.click(screen.getByRole("button", { name: "Send answer" }));
 
         expect(onAnswer).toHaveBeenCalledWith([{ id: "f0", value: "2026-12-24" }]);
     });
 
-    it("reads a decimal comma in German and refuses a dot there", () => {
+    it("reads a decimal comma in German and refuses a dot there", async () => {
+        const user = userEvent.setup();
+
         lingui.locale = "de";
 
         const { onAnswer } = setup({
             question: { fields: [{ id: "f0", kind: "number", label: "Factor", required: true }], message: "How much?", requestId: "q8" },
         });
 
-        fireEvent.change(screen.getByLabelText(FACTOR), { target: { value: "1.5" } });
-        fireEvent.click(screen.getByRole("button", { name: "Send answer" }));
+        await user.clear(screen.getByLabelText(FACTOR));
+        await user.type(screen.getByLabelText(FACTOR), "1.5");
+        await user.click(screen.getByRole("button", { name: "Send answer" }));
         expect(onAnswer).not.toHaveBeenCalled();
         expect(screen.getByRole("alert").textContent).toBe("Enter a number.");
 
-        fireEvent.change(screen.getByLabelText(FACTOR), { target: { value: "1,5" } });
-        fireEvent.click(screen.getByRole("button", { name: "Send answer" }));
+        await user.clear(screen.getByLabelText(FACTOR));
+        await user.type(screen.getByLabelText(FACTOR), "1,5");
+        await user.click(screen.getByRole("button", { name: "Send answer" }));
         expect(onAnswer).toHaveBeenCalledWith([{ id: "f0", value: 1.5 }]);
         lingui.locale = "en";
     });

@@ -30,6 +30,15 @@ const vNotificationRule = v.object({
     userId: v.string(),
 });
 
+const vUserUsageDayModel = v.object({
+    completionTokens: v.number(),
+    costMicrodollars: v.number(),
+    date: v.string(),
+    modelId: v.string(),
+    promptTokens: v.number(),
+    requestCount: v.number(),
+});
+
 const vUserUsageSummary = v.object({
     byModel: v.record(v.string(), v.object({ cost: v.number(), requests: v.number(), tokens: v.number() })),
     dailyBreakdown: v.array(
@@ -70,11 +79,41 @@ export const getMyUsage = authAction
     .action(async ({ args: input, ctx }) => {
         const days = Math.min(90, Math.max(1, Math.trunc(input.days ?? DEFAULT_USAGE_DAYS)));
 
+        // The per-model-and-day rows are `getMyUsageByDay`'s; this answer keeps its shape.
         const usage = await getUserUsageFromGateway(ctx, ctx.user.userId, days);
 
         ctx.log.event("saas.get_my_usage", { days });
 
-        return usage;
+        return {
+            byModel: usage.byModel,
+            dailyBreakdown: usage.dailyBreakdown,
+            period: usage.period,
+            totalCompletionTokens: usage.totalCompletionTokens,
+            totalCostMicrodollars: usage.totalCostMicrodollars,
+            totalPromptTokens: usage.totalPromptTokens,
+            totalRequests: usage.totalRequests,
+        };
+    });
+
+/**
+ * The same window as `getMyUsage`, per UTC day and model, for the usage page: cost, input and
+ * output tokens and requests. It reads the same gateway answer, so its totals equal `getMyUsage`'s
+ * for the same `days`. Same access rule (the caller's own usage) and rate limit.
+ */
+export const getMyUsageByDay = authAction
+    .use(rateLimit("library/read"))
+    .input({
+        days: v.optional(v.number()),
+    })
+    .output(v.object({ days: v.number(), rows: v.array(vUserUsageDayModel) }))
+    .action(async ({ args: input, ctx }) => {
+        const days = Math.min(90, Math.max(1, Math.trunc(input.days ?? DEFAULT_USAGE_DAYS)));
+
+        const { byDayModel } = await getUserUsageFromGateway(ctx, ctx.user.userId, days);
+
+        ctx.log.event("saas.get_my_usage_by_day", { days });
+
+        return { days, rows: byDayModel };
     });
 
 // ── Notification Rules ────────────────────────────────────────────────────────

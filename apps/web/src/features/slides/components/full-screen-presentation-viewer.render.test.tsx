@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 /* eslint-disable testing-library/no-node-access -- focus placement (document.activeElement) is what these tests assert */
 
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -90,7 +91,9 @@ describe("full-screen presentation viewer focus management", () => {
         expect(fireEvent.keyDown(close, { key: " " })).toBe(true);
     });
 
-    it("leaves ArrowDown on the export trigger to the menu but still turns the slide elsewhere", () => {
+    it("leaves ArrowDown on the export trigger to the menu but still turns the slide elsewhere", async () => {
+        const user = userEvent.setup();
+
         // The trigger really opens its menu on ArrowDown here, and the popup positions itself with a ResizeObserver.
         vi.stubGlobal(
             "ResizeObserver",
@@ -107,17 +110,23 @@ describe("full-screen presentation viewer focus management", () => {
         const dialog = screen.getByRole("dialog");
         const trigger = screen.getByRole("button", { name: "Export presentation" });
 
-        trigger.focus();
-        fireEvent.keyDown(trigger, { key: "ArrowDown" });
+        act(() => {
+            trigger.focus();
+        });
+        await user.keyboard("{ArrowDown}");
         expect(dialog.textContent).toContain("Slide 1 of 2");
 
         // Focus on the viewer itself keeps arrow-key navigation.
-        dialog.focus();
-        fireEvent.keyDown(dialog, { key: "ArrowDown" });
+        act(() => {
+            dialog.focus();
+        });
+        await user.keyboard("{ArrowDown}");
         expect(dialog.textContent).toContain("Slide 2 of 2");
     });
 
-    it("restores focus to the opener on Escape", () => {
+    it("restores focus to the opener on Escape", async () => {
+        const user = userEvent.setup();
+
         render(<Harness />);
         const opener = screen.getByRole("button", { name: "Open slides" });
 
@@ -125,7 +134,7 @@ describe("full-screen presentation viewer focus management", () => {
         fireEvent.click(opener);
         expect(screen.getByRole("dialog")).toBeTruthy();
 
-        fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
+        await user.keyboard("{Escape}");
 
         expect(screen.queryByRole("dialog")).toBeNull();
         expect(document.activeElement).toBe(opener);

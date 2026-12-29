@@ -2,6 +2,7 @@
 
 // eslint-disable-next-line testing-library/no-manual-cleanup -- vitest runs without globals, so nothing else cleans up between tests
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -75,23 +76,28 @@ describe("a step of a run", () => {
         expect(screen.getByText(label)).toBeTruthy();
     });
 
-    it("shows its question without opening it, and sends a choice with the note", () => {
+    it("shows its question without opening it, and sends a choice with the note", async () => {
+        const user = userEvent.setup();
+
         const { onAnswer } = show({ question: { allowText: true, choices: ["Yes", "No"], text: "Send it?" }, status: "waiting" });
 
         expect(screen.getByText("Send it?")).toBeTruthy();
 
-        fireEvent.change(screen.getByRole("textbox", { name: "Your answer" }), { target: { value: "after lunch" } });
-        fireEvent.click(button("Yes"));
+        await user.clear(screen.getByRole("textbox", { name: "Your answer" }));
+        await user.type(screen.getByRole("textbox", { name: "Your answer" }), "after lunch");
+        await user.click(button("Yes"));
 
         expect(onAnswer).toHaveBeenCalledWith({ choice: "Yes", text: "after lunch" });
     });
 
-    it("cuts a large result until it is asked for", () => {
+    it("cuts a large result until it is asked for", async () => {
+        const user = userEvent.setup();
+
         show({ output: { rows: Array.from({ length: 1000 }, (_, index) => `row-${String(index)}`) } });
         open();
 
         expect(screen.queryByText(LAST_ROW)).toBeNull();
-        fireEvent.click(button("Show all"));
+        await user.click(button("Show all"));
         expect(screen.getByText(LAST_ROW)).toBeTruthy();
     });
 
@@ -122,24 +128,28 @@ describe("a step of a run", () => {
         expect(screen.queryByRole("button", { name: "Edit the result" })).toBeNull();
     });
 
-    it("starts a new run from the step, or from the person's version of its result", () => {
+    it("starts a new run from the step, or from the person's version of its result", async () => {
+        const user = userEvent.setup();
+
         const { onRepeat } = show({ output: { count: 1 } }, true);
 
         open();
-        fireEvent.click(button("Run again from here"));
+        await user.click(button("Run again from here"));
         expect(onRepeat).toHaveBeenLastCalledWith();
 
-        fireEvent.click(button("Edit the result"));
+        await user.click(button("Edit the result"));
 
         const editor = screen.getByRole("textbox", { name: "Your version of the result" });
 
-        fireEvent.change(editor, { target: { value: "{" } });
-        fireEvent.click(button("Go on from here in a new run"));
+        await user.clear(editor);
+        await user.type(editor, "{{");
+        await user.click(button("Go on from here in a new run"));
         expect(screen.getByRole("alert")).toBeTruthy();
         expect(onRepeat).toHaveBeenCalledTimes(1);
 
-        fireEvent.change(editor, { target: { value: '{"count":2}' } });
-        fireEvent.click(button("Go on from here in a new run"));
+        await user.clear(editor);
+        await user.type(editor, '{{"count":2}');
+        await user.click(button("Go on from here in a new run"));
         expect(onRepeat).toHaveBeenLastCalledWith({ count: 2 });
     });
 });

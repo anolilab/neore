@@ -15,6 +15,7 @@ import { createHash } from "node:crypto";
 
 import type { CapabilityReport } from "@neore/ai/capabilities";
 import { capabilityOf, isAvailable } from "@neore/ai/capabilities";
+import { cutText } from "@neore/ai/utils";
 
 import { capSessionInfo } from "./host-events";
 import type { ImportIo } from "./import-post";
@@ -58,7 +59,7 @@ export class AcpImporter {
                 const sessions = await listSessions(connection, plan.cwd);
 
                 return sessions.map((session) => {
-                    return { sessionId: session.sessionId, title: session.title.slice(0, MAX_TITLE_CHARS), updatedAt: session.updatedAt };
+                    return { sessionId: session.sessionId, title: cutText(session.title, MAX_TITLE_CHARS), updatedAt: session.updatedAt };
                 });
             }));
     }
@@ -115,7 +116,7 @@ export class AcpImporter {
                     throw new Error("approve this folder for the agent first");
                 }
 
-                const target = { ...capSessionInfo({ agentKey, agentLabel: label, capabilities: report, ...stillApproved, nativeSessionId }), nativeSessionId, title: scrub(name).slice(0, MAX_TITLE_CHARS) };
+                const target = { ...capSessionInfo({ agentKey, agentLabel: label, capabilities: report, ...stillApproved, nativeSessionId }), nativeSessionId, title: cutText(scrub(name), MAX_TITLE_CHARS) };
                 const outcome = await postImport(this.options.io, hostSessionIdOf(agentKey, nativeSessionId), target, replay.turns);
 
                 return outcome.status === "already"

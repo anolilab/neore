@@ -6,7 +6,8 @@
  * id, asks again about the notes waiting now when one waits they did not see, and is declined when they move to another chat.
  */
 import { notifyManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
+import { act, render, renderHook, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import type { ComponentProps, ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -221,11 +222,13 @@ describe("GuestLinkPanel's Send and Dismiss", () => {
     });
 
     it("sends a waiting note's own text with its id through the ordinary send", async () => {
+        const user = userEvent.setup();
+
         const onSendNote = vi.fn(started);
 
         readLink.mockResolvedValue(WAITING);
         showHost(WAITING, onSendNote);
-        fireEvent.click(screen.getByRole("button", { name: SEND }));
+        await user.click(screen.getByRole("button", { name: SEND }));
 
         await waitFor(() => expect(onSendNote).toHaveBeenCalledWith("please call me back", "note-1"));
     });
@@ -268,23 +271,27 @@ describe("GuestLinkPanel's Send and Dismiss", () => {
     });
 
     it("says a note held after a move to another chat waits in its own chat, not that a reply is running", async () => {
+        const user = userEvent.setup();
+
         showPanel(WAITING, {
             sendNote: async () => {
                 return { kind: "moved" as const };
             },
         });
-        fireEvent.click(screen.getByRole("button", { name: SEND }));
+        await user.click(screen.getByRole("button", { name: SEND }));
 
         await waitFor(() => expect(toastInfo).toHaveBeenCalledWith("This note waits in its own chat. Open that chat to send it."));
         expect(screen.getByRole("button", { name: SEND })).toBeTruthy();
     });
 
     it("does not count a refused send as delivered: it says why, and the note stays waiting", async () => {
+        const user = userEvent.setup();
+
         readLink.mockResolvedValue(WAITING);
         showHost(WAITING, async () => {
             return { failure: "That guest link has ended.", refused: false, started: false };
         });
-        fireEvent.click(screen.getByRole("button", { name: SEND }));
+        await user.click(screen.getByRole("button", { name: SEND }));
 
         await waitFor(() => expect(toastError).toHaveBeenCalledWith("That guest link has ended."));
         expect(screen.getByRole("status").textContent).toBe("");
@@ -292,17 +299,21 @@ describe("GuestLinkPanel's Send and Dismiss", () => {
     });
 
     it("holds a note while another send in the thread has begun and its reply does not stream yet", async () => {
+        const user = userEvent.setup();
+
         const onSendNote = vi.fn(started);
 
         markSendStarting("thread-1");
         showHost(WAITING, onSendNote);
-        fireEvent.click(screen.getByRole("button", { name: SEND }));
+        await user.click(screen.getByRole("button", { name: SEND }));
 
         await waitFor(() => expect(toastInfo).toHaveBeenCalledWith("A reply is running. Send a message once it has finished."));
         expect(onSendNote).not.toHaveBeenCalled();
     });
 
     it("still sends a note when the menu closes mid-check, and keeps its Dismiss off when the menu opens again", async () => {
+        const user = userEvent.setup();
+
         const onSendNote = vi.fn(started);
         let answer: (value: { status: "ready"; text: string; threadId: string }) => void = () => {};
         // The tsconfig lib predates `Promise.withResolvers`.
@@ -316,7 +327,7 @@ describe("GuestLinkPanel's Send and Dismiss", () => {
 
         const setOpen = showHost(WAITING, onSendNote);
 
-        fireEvent.click(screen.getByRole("button", { name: SEND }));
+        await user.click(screen.getByRole("button", { name: SEND }));
         setOpen(false);
         setOpen(true);
 
@@ -330,17 +341,21 @@ describe("GuestLinkPanel's Send and Dismiss", () => {
     });
 
     it("says Sent once the note reads as sent, and moves focus to the next note's Send", async () => {
+        const user = userEvent.setup();
+
         const second = { createdAt: 1, id: "note-2", status: "held", text: "and the invoice" };
 
         readLink.mockResolvedValue({ ...WAITING, messages: [{ ...NOTE, status: "sent" }, second] });
         showHost({ ...WAITING, messages: [...WAITING.messages, second] }, started);
-        fireEvent.click(screen.getByRole("button", { name: SEND }));
+        await user.click(screen.getByRole("button", { name: SEND }));
 
         await waitFor(() => expect(screen.getByRole("status").textContent).toBe("Sent"));
         expect(screen.getByRole("button", { name: SEND_SECOND }).matches(":focus")).toBe(true);
     });
 
     it("announces every send, a second one in the open panel included", async () => {
+        const user = userEvent.setup();
+
         const second = { createdAt: 1, id: "note-2", status: "held", text: "and the invoice" };
 
         readLink.mockResolvedValueOnce({ ...WAITING, messages: [{ ...NOTE, status: "sent" }, second] }).mockResolvedValueOnce({
@@ -350,29 +365,50 @@ describe("GuestLinkPanel's Send and Dismiss", () => {
                 { ...second, status: "sent" },
             ],
         });
-        showHost({ ...WAITING, messages: [NOTE, second] }, started);
-        fireEvent.click(screen.getByRole("button", { name: SEND }));
+        let release!: () => void;
+        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- the web package's TS lib has no Promise.withResolvers
+        const secondGoes = new Promise<void>((resolve) => {
+            release = resolve;
+        });
+        let sends = 0;
+
+        // The second send stays open until the region has been seen empty, as it is for the time the gateway takes.
+        showHost({ ...WAITING, messages: [NOTE, second] }, async () => {
+            sends += 1;
+
+            if (sends === 2) {
+                await secondGoes;
+            }
+
+            return { refused: false, started: true };
+        });
+        await user.click(screen.getByRole("button", { name: SEND }));
         await waitFor(() => expect(screen.getByRole("status").textContent).toBe("Sent"));
 
-        fireEvent.click(screen.getByRole("button", { name: SEND_SECOND }));
+        await user.click(screen.getByRole("button", { name: SEND_SECOND }));
 
         // Emptied while the second goes, so its "Sent" is a change the region announces.
         expect(screen.getByRole("status").textContent).toBe("");
+        release();
         await waitFor(() => expect(screen.getByRole("status").textContent).toBe("Sent"));
     });
 
     it("moves focus forward to the note after the one sent, not back to an earlier one still waiting", async () => {
+        const user = userEvent.setup();
+
         const first = { createdAt: 0, id: "note-0", status: "held", text: "an earlier note" };
         const last = { createdAt: 2, id: "note-2", status: "held", text: "and the invoice" };
 
         readLink.mockResolvedValue({ ...WAITING, messages: [first, { ...NOTE, status: "sent" }, last] });
         showHost({ ...WAITING, messages: [first, NOTE, last] }, started);
-        fireEvent.click(screen.getByRole("button", { name: SEND }));
+        await user.click(screen.getByRole("button", { name: SEND }));
 
         await waitFor(() => expect(screen.getByRole("button", { name: SEND_SECOND }).matches(":focus")).toBe(true));
     });
 
     it("moves focus to the list when the next note's Send is off because the sent note's reply is running", async () => {
+        const user = userEvent.setup();
+
         const second = { createdAt: 1, id: "note-2", status: "held", text: "and the invoice" };
         let answer: (value: unknown) => void = () => {};
         // The tsconfig lib predates `Promise.withResolvers`.
@@ -385,7 +421,7 @@ describe("GuestLinkPanel's Send and Dismiss", () => {
 
         const setView = showHost({ ...WAITING, messages: [NOTE, second] }, started);
 
-        fireEvent.click(screen.getByRole("button", { name: SEND }));
+        await user.click(screen.getByRole("button", { name: SEND }));
         await waitFor(() => expect(readLink).toHaveBeenCalled());
         // The note's reply starts before the fresh read answers.
         setView(true, true);
@@ -398,6 +434,8 @@ describe("GuestLinkPanel's Send and Dismiss", () => {
     });
 
     it("says Sent and moves focus once the live read shows the note sent, though the fresh read answered with what it held", async () => {
+        const user = userEvent.setup();
+
         const second = { createdAt: 1, id: "note-2", status: "held", text: "and the invoice" };
         const before = { ...WAITING, messages: [NOTE, second] };
 
@@ -406,7 +444,7 @@ describe("GuestLinkPanel's Send and Dismiss", () => {
 
         const view = showHost(before, started);
 
-        fireEvent.click(screen.getByRole("button", { name: SEND }));
+        await user.click(screen.getByRole("button", { name: SEND }));
         await waitFor(() => expect(readLink).toHaveBeenCalled());
 
         expect(screen.getByRole("status").textContent).toBe("");
@@ -418,50 +456,60 @@ describe("GuestLinkPanel's Send and Dismiss", () => {
     });
 
     it("keeps Send on while a local reply streams in another chat: only a reply in this thread holds it", async () => {
+        const user = userEvent.setup();
+
         const onSendNote = vi.fn(started);
 
         streaming.isStreaming = true;
         readLink.mockResolvedValue(WAITING);
         showHost(WAITING, onSendNote);
-        fireEvent.click(screen.getByRole("button", { name: SEND }));
+        await user.click(screen.getByRole("button", { name: SEND }));
 
         await waitFor(() => expect(onSendNote).toHaveBeenCalledWith("please call me back", "note-1"));
     });
 
     it("reads the link afresh after a Send finds the note already sent, so it no longer shows as waiting", async () => {
+        const user = userEvent.setup();
+
         reviewSend.mockResolvedValueOnce({ status: "sent" } as never);
         readLink.mockResolvedValue({ ...WAITING, messages: [{ ...NOTE, status: "sent" }] });
         showHost(WAITING, started);
-        fireEvent.click(screen.getByRole("button", { name: SEND }));
+        await user.click(screen.getByRole("button", { name: SEND }));
 
         await waitFor(() => expect(toastInfo).toHaveBeenCalledWith("That message was already sent."));
         await waitFor(() => expect(screen.queryByRole("button", { name: SEND })).toBeNull());
     });
 
     it("moves focus to the next waiting note's Send once a dismissed note is gone, so it is not left behind", async () => {
+        const user = userEvent.setup();
+
         const second = { createdAt: 1, id: "note-2", status: "held", text: "and the invoice" };
 
         readLink.mockResolvedValue({ ...WAITING, messages: [second] });
         showPanel({ ...WAITING, messages: [NOTE, second] });
-        fireEvent.click(screen.getByRole("button", { name: DISMISS }));
+        await user.click(screen.getByRole("button", { name: DISMISS }));
 
         await waitFor(() => expect(screen.getByRole("button", { name: SEND_SECOND }).matches(":focus")).toBe(true));
         expect(screen.getByRole("status").textContent).toBe("");
     });
 
     it("moves focus to the panel's intro once the last note is dismissed and the list itself is gone", async () => {
+        const user = userEvent.setup();
+
         readLink.mockResolvedValue({ ...WAITING, messages: [] });
         showPanel(WAITING);
-        fireEvent.click(screen.getByRole("button", { name: DISMISS }));
+        await user.click(screen.getByRole("button", { name: DISMISS }));
 
         await waitFor(() => expect(screen.queryByRole("list", { name: "Guest messages" })).toBeNull());
         expect(screen.getByText(INTRO).matches(":focus")).toBe(true);
     });
 
     it("reads the link afresh after a Dismiss, so the dismissed note no longer shows", async () => {
+        const user = userEvent.setup();
+
         readLink.mockResolvedValue({ ...WAITING, messages: [] });
         showPanel(WAITING);
-        fireEvent.click(screen.getByRole("button", { name: DISMISS }));
+        await user.click(screen.getByRole("button", { name: DISMISS }));
 
         await waitFor(() => expect(screen.queryByRole("button", { name: DISMISS })).toBeNull());
     });
@@ -471,9 +519,11 @@ describe("GuestLinkPanel's Send and Dismiss", () => {
         ["GUEST_LINK_ENDED", toastError, "The guest link was replaced or has ended."],
         ["GUEST_NOTE_BEING_SENT", toastInfo, "That message is being sent."],
     ] as const)("says why a Dismiss was refused (%s), in the app's words", async (code, toast, message) => {
+        const user = userEvent.setup();
+
         dismissNote.mockRejectedValueOnce({ code: "BAD_REQUEST", data: { code } });
         showPanel(WAITING);
-        fireEvent.click(screen.getByRole("button", { name: DISMISS }));
+        await user.click(screen.getByRole("button", { name: DISMISS }));
 
         await waitFor(() => expect(toast).toHaveBeenCalledWith(message));
     });
@@ -481,11 +531,13 @@ describe("GuestLinkPanel's Send and Dismiss", () => {
 
 describe("GuestLinkPanel", () => {
     it("shows a made address only while the live read holds that link, not once it is replaced or revoked elsewhere", async () => {
+        const user = userEvent.setup();
+
         const readNow = showPanel({ link: null, messages: [] });
 
         // The panel reads the link again after making it (a live read can fall back to one-shot): that read holds it.
         readLink.mockResolvedValueOnce({ link: { bound: false, expiresAt: Date.now() + DAY, id: "link-1" }, messages: [] });
-        fireEvent.click(screen.getByRole("button", { name: "Create guest link" }));
+        await user.click(screen.getByRole("button", { name: "Create guest link" }));
         expect(await screen.findByRole("textbox", { name: "Guest link" })).toBeTruthy();
 
         // Another tab made a new link (same end time is possible): the address made here is not the live one any more.
@@ -510,12 +562,16 @@ describe("GuestLinkPanel", () => {
     });
 
     it("tells the owner to copy the address by hand where the browser has no Clipboard API", async () => {
+        const user = userEvent.setup();
+
+        // user-event brings a clipboard of its own: this browser has none.
+        Object.defineProperty(navigator, "clipboard", { configurable: true, value: undefined });
         showPanel({ link: null, messages: [] });
         readLink.mockResolvedValueOnce({ link: { bound: false, expiresAt: Date.now() + DAY, id: "link-1" }, messages: [] });
-        fireEvent.click(screen.getByRole("button", { name: "Create guest link" }));
+        await user.click(screen.getByRole("button", { name: "Create guest link" }));
         await screen.findByRole("textbox", { name: "Guest link" });
 
-        fireEvent.click(screen.getByRole("button", { name: "Copy" }));
+        await user.click(screen.getByRole("button", { name: "Copy" }));
 
         expect(toastError).toHaveBeenCalledWith("The link could not be copied. Select it and copy it yourself.");
     });

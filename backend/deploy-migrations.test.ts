@@ -33,8 +33,8 @@ const workflow = readFileSync(join(REPO_ROOT, ".github/workflows/deploy.yml"), "
 const smokeAt = workflow.indexOf('- name: "Smoke test the deployment"');
 const start = workflow.indexOf(`- name: "Run the backend's data migrations"`);
 /** The staging-only memory scope check: the one step after the migrations (`scripts/run-memory-scope-check.ts`). */
-const scopeCheckAt = workflow.indexOf('- name: "Check the memory scope filter (staging)"');
-const step = workflow.slice(start, scopeCheckAt === -1 ? undefined : scopeCheckAt);
+const scopeCheckIndex = workflow.indexOf('- name: "Check the memory scope filter (staging)"');
+const step = workflow.slice(start, scopeCheckIndex === -1 ? undefined : scopeCheckIndex);
 const runner = readFileSync(join(REPO_ROOT, "scripts/run-data-migrations.ts"), "utf8");
 /** The refusal of a definition whose `id` or `table` the runner cannot read. */
 /** A check's digest or a row id in printed output. */
@@ -84,8 +84,8 @@ describe("the post-deploy data migrations", () => {
         expect(step).toContain("steps.smoke.conclusion == 'success'");
         expect(workflow.slice(smokeAt, start)).toContain('id: "smoke"');
         expect(step.slice(step.indexOf("\n") + 1)).not.toContain("- name:");
-        expect(scopeCheckAt).toBeGreaterThan(start);
-        expect(workflow.slice(scopeCheckAt).slice(workflow.slice(scopeCheckAt).indexOf("\n") + 1)).not.toContain("- name:");
+        expect(scopeCheckIndex).toBeGreaterThan(start);
+        expect(workflow.slice(scopeCheckIndex).slice(workflow.slice(scopeCheckIndex).indexOf("\n") + 1)).not.toContain("- name:");
     });
 
     it("target the deployed backend, with the admin token only in the step's environment", () => {

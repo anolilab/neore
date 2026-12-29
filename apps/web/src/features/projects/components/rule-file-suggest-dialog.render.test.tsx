@@ -1,5 +1,6 @@
 /** A member's suggestion dialog: what a change, a new file and a removal send. */
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import RuleFileSuggestDialog from "./rule-file-suggest-dialog";
@@ -55,11 +56,15 @@ describe("suggesting a rule-file change", () => {
         calls.create.mockReset().mockResolvedValue("proposal-1");
     });
 
-    it("sends the whole changed file and why", () => {
+    it("sends the whole changed file and why", async () => {
+        const user = userEvent.setup();
+
         render(<RuleFileSuggestDialog onClose={vi.fn()} projectId="p1" target={{ file, op: "replace" }} />);
-        fireEvent.change(screen.getByLabelText("Instructions"), { target: { value: "Use spaces." } });
-        fireEvent.change(screen.getByLabelText("Why this change?"), { target: { value: " readability " } });
-        fireEvent.click(screen.getByRole("button", { name: "Send suggestion" }));
+        await user.clear(screen.getByLabelText("Instructions"));
+        await user.type(screen.getByLabelText("Instructions"), "Use spaces.");
+        await user.clear(screen.getByLabelText("Why this change?"));
+        await user.type(screen.getByLabelText("Why this change?"), " readability ");
+        await user.click(screen.getByRole("button", { name: "Send suggestion" }));
 
         expect(calls.create).toHaveBeenCalledWith({
             base: file,
@@ -71,20 +76,25 @@ describe("suggesting a rule-file change", () => {
         });
     });
 
-    it("sends no file for a removal", () => {
+    it("sends no file for a removal", async () => {
+        const user = userEvent.setup();
+
         render(<RuleFileSuggestDialog onClose={vi.fn()} projectId="p1" target={{ file, op: "remove" }} />);
 
         expect(screen.queryByLabelText("Instructions")).toBeNull();
 
-        fireEvent.click(screen.getByRole("button", { name: "Send suggestion" }));
+        await user.click(screen.getByRole("button", { name: "Send suggestion" }));
 
         expect(calls.create).toHaveBeenCalledWith({ base: file, fileId: "style", op: "remove", projectId: "p1" });
     });
 
-    it("gives a new file an id of its own", () => {
+    it("gives a new file an id of its own", async () => {
+        const user = userEvent.setup();
+
         render(<RuleFileSuggestDialog onClose={vi.fn()} projectId="p1" target={{ op: "add" }} />);
-        fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Tests" } });
-        fireEvent.click(screen.getByRole("button", { name: "Send suggestion" }));
+        await user.clear(screen.getByLabelText("Name"));
+        await user.type(screen.getByLabelText("Name"), "Tests");
+        await user.click(screen.getByRole("button", { name: "Send suggestion" }));
 
         const [sent] = calls.create.mock.calls[0] as [{ file: { id: string }; fileId: string; op: string }];
 
@@ -94,6 +104,8 @@ describe("suggesting a rule-file change", () => {
     });
 
     it("closes nothing when its suggestion arrives after it was closed", async () => {
+        const user = userEvent.setup();
+
         const sent: { resolve?: (id: string) => void } = {};
         const onClose = vi.fn();
 
@@ -104,7 +116,7 @@ describe("suggesting a rule-file change", () => {
         );
         const { unmount } = render(<RuleFileSuggestDialog onClose={onClose} projectId="p1" target={{ file, op: "remove" }} />);
 
-        fireEvent.click(screen.getByRole("button", { name: "Send suggestion" }));
+        await user.click(screen.getByRole("button", { name: "Send suggestion" }));
         unmount();
         await act(async () => {
             sent.resolve?.("proposal-1");

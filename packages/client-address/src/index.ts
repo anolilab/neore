@@ -11,6 +11,7 @@ export const CLIENT_ADDRESS_HEADER = "x-neore-client-address";
 export const CLIENT_ADDRESS_WINDOW_MS = 60_000;
 
 /** What Cloudflare writes in `cf-connecting-ip` for a request any Worker of another zone makes, whoever's Worker it is. It names nobody. */
+// eslint-disable-next-line sonarjs/no-hardcoded-ip -- the one address Cloudflare writes for a request between zones; it is compared with, never connected to
 export const WORKERS_ADDRESS = "2a06:98c0:3600::103";
 
 /** Where Cloudflare writes the address it was called from. */
@@ -88,6 +89,7 @@ export const readClientAddress = async (
 
     const [, sentAt, address, signature] = HEADER.exec(header) ?? [];
 
+    // eslint-disable-next-line sonarjs/no-inverted-boolean-check, unicorn/no-negated-comparison -- written `!(a <= b)` so that a `sentAt` that is not a number (NaN) is refused, which `a > b` would let through
     if (sentAt === undefined || address === undefined || signature === undefined || !(Math.abs(now - Number(sentAt)) <= CLIENT_ADDRESS_WINDOW_MS)) {
         return null;
     }

@@ -5,7 +5,7 @@
  * sheet has no top bar, so its header also carries the one search field and New chat.
  */
 // eslint-disable-next-line testing-library/no-manual-cleanup -- vitest runs without globals, so nothing else cleans up between tests
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -158,7 +158,9 @@ describe("ThreadListHeader", () => {
         }
     });
 
-    it("carries the search field, at 16px, and New chat on a phone, bound to the thread list's own query", () => {
+    it("carries the search field, at 16px, and New chat on a phone, bound to the thread list's own query", async () => {
+        const user = userEvent.setup();
+
         viewport.isMobile = true;
         session.activeOrganization = undefined;
         session.organizations = [];
@@ -170,12 +172,15 @@ describe("ThreadListHeader", () => {
         expect(field.className).toContain("text-base");
         expect(screen.getByRole("button", { name: "New chat" })).toBeTruthy();
 
-        fireEvent.change(field, { target: { value: "budget" } });
+        await user.clear(field);
+        await user.type(field, "budget");
 
         expect(useThreadListUIStore.getState().searchQuery).toBe("budget");
     });
 
-    it("carries the filter menu and Add project beside New chat on a phone", () => {
+    it("carries the filter menu and Add project beside New chat on a phone", async () => {
+        const user = userEvent.setup();
+
         viewport.isMobile = true;
         session.activeOrganization = undefined;
         session.organizations = [];
@@ -183,7 +188,7 @@ describe("ThreadListHeader", () => {
 
         expect(screen.getByRole("button", { name: "Search filters" })).toBeTruthy();
 
-        fireEvent.click(screen.getByRole("button", { name: "Add project" }));
+        await user.click(screen.getByRole("button", { name: "Add project" }));
 
         expect(useThreadListUIStore.getState().showProjectFormDialog).toBe(true);
     });

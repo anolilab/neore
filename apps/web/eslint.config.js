@@ -500,9 +500,10 @@ export default createConfig(
     {
         /**
          * `import/no-extraneous-dependencies` wants runtime imports to come
-         * from `dependencies`. These four files are not runtime:
+         * from `dependencies`. These files are not runtime:
          * `vitest.setup.ts` is the test bootstrap, `e2e/**` drives a browser by
-         * hand, and `react-scan.tsx` is a dev-only profiler component that is
+         * hand, `*-test-kit.ts` files are helpers only tests import, and
+         * `react-scan.tsx` is a dev-only profiler component that is
          * tree-shaken out of production. Their imports are devDependencies
          * correctly.
          *
@@ -512,7 +513,7 @@ export default createConfig(
          * hoisting and would break on a clean install or a pnpm layout change.
          * It is now a dependency of this app.
          */
-        files: ["**/vitest.setup.ts", "**/e2e/**", "**/src/components/debug/**"],
+        files: ["**/vitest.setup.ts", "**/e2e/**", "**/src/components/debug/**", "**/*-test-kit.ts"],
         rules: {
             "import/no-extraneous-dependencies": "off",
         },

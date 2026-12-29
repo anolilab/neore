@@ -33,6 +33,12 @@ const { idle, review } = vi.hoisted(() => {
     };
 });
 
+vi.mock("../lib/use-file-text", () => {
+    const reader = { read: vi.fn(), refresh: vi.fn(), userId: "user-a" };
+
+    return { useFileText: () => reader };
+});
+
 vi.mock("../lib/use-develop", () => {
     const file = (path: string) => {
         return { additions: 1, deletions: 0, patch: null, patchState: "host_omitted", path, previousPath: null, status: "modified" };

@@ -95,6 +95,7 @@ export const resetShardRegistry = (): void => {
     resolvedThreads.clear();
     resolvedPages.clear();
     failedThreadLookups.clear();
+    // eslint-disable-next-line unicorn/no-top-level-assignment-in-function -- the registry is module state, and this function is what resets it
     registryGeneration += 1;
 };
 

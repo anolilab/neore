@@ -25,6 +25,7 @@ vi.mock("node:fs/promises", async (original) => {
 });
 
 let root = "";
+const options = { ignored: ["node_modules/"], isRuledOut: async () => true, maxEntries: 100, platform: process.platform };
 
 afterEach(() => {
     disk.at = "";
@@ -39,9 +40,9 @@ it.each(["node_modules", "node_modules/data", "src/disk"])("ends at a disk that 
     mkdirSync(path.join(root, "node_modules", "a"), { recursive: true });
     writeFileSync(path.join(root, "node_modules", "a", "index.js"), "x\n");
 
-    await expect(lookThrough(root, ["node_modules/"], 100, process.platform)).resolves.toEqual({ bytes: 0, files: 0, repositories: 0 });
+    await expect(lookThrough(root, options)).resolves.toEqual({ bytes: 0, files: 0, repositories: 0 });
 
     disk.at = path.join(path.sep, at);
 
-    await expect(lookThrough(root, ["node_modules/"], 100, process.platform)).rejects.toMatchObject({ reason: "mounted" });
+    await expect(lookThrough(root, options)).rejects.toMatchObject({ reason: "mounted" });
 });

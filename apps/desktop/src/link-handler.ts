@@ -2,7 +2,7 @@
  * Who opens `neore://` links on Linux when the app runs as an AppImage. A .deb registers itself as it is installed; nothing installs an AppImage, so
  * a sign-in in the browser had no way back to the app. The app registers itself, for this person alone: a desktop entry in their own data folder
  * that starts the AppImage, made the default with `xdg-mime`. It never takes the links from a .deb or from another program the person chose, unless they
- * ask for it in the menu, and it can be switched off there.
+ * ask for it in the menu. Switched off there, it gives them back to the program it took them from.
  */
 import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import path from "node:path";
@@ -21,6 +21,14 @@ export const LINKS_OFF_FILE = "links-off";
 /** A path that ends the line, or that has a `%`: GLib does not find such a program, doubled or not. */
 const UNUSABLE = /[\p{Cc}%]/u;
 const PLAIN = /^[\w./+,@:-]+$/u;
+
+/** In our entry: the program the links were taken from. */
+const PREVIOUS = /^X-Neore-Previous=(.+)$/mu;
+const DEFAULTS = /^\[Default Applications\]\s*$([^[]*)/mu;
+const LINK_DEFAULT = new RegExp(String.raw`^${LINK_TYPE}\s*=\s*([^;\s]+)`, "mu");
+
+/** How `xdg-mime` ends when it finds nothing on KDE Plasma 5 and LXQt. Elsewhere it prints nothing and ends well. */
+const NOTHING_FOUND = 4;
 
 export interface LinkHandlerOptions {
     /** The AppImage itself, not the folder it is mounted in, which is another one each time. */
@@ -48,8 +56,8 @@ export const canChooseLinks = (state: LinkState | undefined): boolean => state !
 const programOf = (appImage: string): string =>
     PLAIN.test(appImage) ? appImage : `"${appImage.replaceAll(/["$\\`]/gu, String.raw`\$&`).replaceAll("\\", String.raw`\\`)}"`;
 
-/** The desktop entry that starts `appImage` with a link, or undefined for a path no entry can hold. */
-export const desktopEntry = (appImage: string): string | undefined => {
+/** The desktop entry that starts `appImage` with a link, or undefined for a path no entry can hold. `previous` had the links before. */
+export const desktopEntry = (appImage: string, previous?: string): string | undefined => {
     if (UNUSABLE.test(appImage)) {
         return undefined;
     }
@@ -64,6 +72,7 @@ export const desktopEntry = (appImage: string): string | undefined => {
         "NoDisplay=true",
         "Terminal=false",
         `MimeType=${LINK_TYPE};`,
+        ...previous === undefined ? [] : [`X-Neore-Previous=${previous}`],
         "",
     ].join("\n");
 };
@@ -77,29 +86,63 @@ const read = (file: string): string | undefined => {
 };
 
 export const createLinkHandler = ({ appImage, env, home, log, run, userData }: LinkHandlerOptions) => {
-    const dataHome = env.XDG_DATA_HOME !== undefined && path.isAbsolute(env.XDG_DATA_HOME) ? env.XDG_DATA_HOME : path.join(home, ".local", "share");
+    const folderOf = (value: string | undefined, usual: string): string => (value !== undefined && path.isAbsolute(value) ? value : path.join(home, usual));
+    const configHome = folderOf(env.XDG_CONFIG_HOME, ".config");
+    const dataHome = folderOf(env.XDG_DATA_HOME, ".local/share");
+    const systemFolders = (env.XDG_DATA_DIRS ?? "/usr/local/share:/usr/share").split(":");
+    // Electron names another desktop to itself, and keeps the person's in the first one.
+    const desktops = (env.ORIGINAL_XDG_CURRENT_DESKTOP ?? env.XDG_CURRENT_DESKTOP ?? "").toLowerCase().split(":").filter((name) => name !== "");
     const file = path.join(dataHome, "applications", ENTRY);
     const offFile = path.join(userData, LINKS_OFF_FILE);
 
-    const isDebInstalled = (): boolean =>
-        (env.XDG_DATA_DIRS ?? "/usr/local/share:/usr/share").split(":").some((folder) => path.isAbsolute(folder) && existsSync(path.join(folder, "applications", DEB_ENTRY)));
+    const isInstalled = (entry: string, folders: string[]): boolean =>
+        entry !== "" && folders.some((folder) => path.isAbsolute(folder) && existsSync(path.join(folder, "applications", entry)));
 
-    /** The entry the system opens the links with, or an empty text. */
-    const chosenEntry = async (): Promise<string> => {
-        const printed = await run("xdg-mime", ["query", "default", LINK_TYPE]);
+    /**
+     * The program the person's own settings name, or an empty text. The system goes by these. `xdg-mime query` does not say whether that is us: it passes over
+     * a program that was moved or whose path needs quotes, and it finds an entry that was never made the default.
+     */
+    const storedDefault = (): string => {
+        const lists = [...desktops.map((name) => `${name}-mimeapps.list`), "mimeapps.list"].map((name) => read(path.join(configHome, name)) ?? "");
 
-        return printed.trim();
+        return lists.map((list) => LINK_DEFAULT.exec(DEFAULTS.exec(list)?.[1] ?? "")?.[1] ?? "").find((entry) => entry !== "") ?? "";
     };
+
+    /** The entry the system finds for the links, or an empty text. */
+    const findEntry = async (): Promise<string> => {
+        try {
+            const printed = await run("xdg-mime", ["query", "default", LINK_TYPE]);
+
+            return printed.trim();
+        } catch (error) {
+            if ((error as { code?: unknown }).code === NOTHING_FOUND) {
+                return "";
+            }
+
+            throw error;
+        }
+    };
+
+    /** Whether another program has the links: one that `stored` names, or else one the system finds. */
+    const isTaken = async (stored: string): Promise<boolean> => {
+        const found = await findEntry();
+
+        return isInstalled(stored, [dataHome, ...systemFolders]) || (found !== "" && found !== ENTRY);
+    };
+
+    const recordedPrevious = (): string | undefined => PREVIOUS.exec(read(file) ?? "")?.[1];
 
     /** `isAsked`: the person asked for it now, which is stronger than what they chose before. */
     const register = async (isAsked: boolean): Promise<LinkState> => {
-        if (isDebInstalled()) {
-            rmSync(file, { force: true });
+        const stored = storedDefault();
 
+        if (isInstalled(DEB_ENTRY, systemFolders)) {
             // Installed after this app had the links.
-            if (await chosenEntry() === ENTRY) {
+            if (stored === ENTRY) {
                 await run("xdg-mime", ["default", DEB_ENTRY, LINK_TYPE]);
             }
+
+            rmSync(file, { force: true });
 
             return "deb";
         }
@@ -110,38 +153,58 @@ export const createLinkHandler = ({ appImage, env, home, log, run, userData }: L
             return "off";
         }
 
-        const entry = desktopEntry(appImage);
-
         // Not "other": no click can ever take the links, so the menu item is off.
-        if (entry === undefined) {
+        if (desktopEntry(appImage) === undefined) {
             log?.(`${LINK_TYPE} links are not registered: the AppImage's path has a % or a control character, which no desktop entry can start`);
 
             return "unusable";
         }
 
-        const chosen = await chosenEntry();
+        // Asked for in any case: without the xdg tools this fails before anything is written.
+        const hasOther = stored !== ENTRY && await isTaken(stored);
 
-        if (chosen !== "" && chosen !== ENTRY && !isAsked) {
+        if (hasOther && !isAsked) {
             return "other";
         }
 
+        const entry = desktopEntry(appImage, stored === ENTRY ? recordedPrevious() : stored || undefined);
+
         // Written again when the AppImage was moved or renamed.
-        if (read(file) !== entry) {
+        if (entry !== undefined && read(file) !== entry) {
             mkdirSync(path.dirname(file), { recursive: true });
             writeFileAtomicSync(file, entry);
         }
 
-        if (chosen !== ENTRY) {
+        if (stored !== ENTRY) {
             await run("xdg-mime", ["default", ENTRY, LINK_TYPE]);
+
+            // It ends well also when it could not write.
+            if (storedDefault() !== ENTRY) {
+                throw new Error("xdg-mime did not keep the new default");
+            }
         }
 
         return "ours";
     };
 
     return {
+        /** The updater gave the AppImage another name, as the app quits: until the next start only the entry can say so. */
+        moved: (to: string): void => {
+            const entry = desktopEntry(to, recordedPrevious());
+
+            if (entry !== undefined && existsSync(file) && storedDefault() === ENTRY) {
+                writeFileAtomicSync(file, entry);
+            }
+        },
         register,
-        /** Gives the links up until the person asks again. A default that names a missing entry counts for nothing. */
-        remove: (): LinkState => {
+        /** Gives the links up until the person asks again, to the program that had them. A default that names a missing entry counts for nothing. */
+        remove: async (): Promise<LinkState> => {
+            const previous = recordedPrevious();
+
+            if (previous !== undefined && storedDefault() === ENTRY) {
+                await run("xdg-mime", ["default", previous, LINK_TYPE]);
+            }
+
             writeFileAtomicSync(offFile, "");
             rmSync(file, { force: true });
 

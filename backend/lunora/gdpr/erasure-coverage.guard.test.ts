@@ -274,15 +274,18 @@ const ACCOUNT_KEPT: Record<string, string> = {
 };
 
 /** Known gaps: not decided yet. Remove the entry when the table is covered. */
-const ACCOUNT_PENDING: Record<string, string> = {
-    organization: "the account's member row is removed, but an organization it was the only member of stays, with its name and settings",
-};
+const ACCOUNT_PENDING: Record<string, string> = {};
+
+/** The removal of an organization's own rows. */
+const ORGANIZATION_REMOVAL = /^queueOrganizationErasure$/;
 
 /** Every table deleted by a function of the erasure files, or by anything such a function calls. */
 const deletedByAccountErasure = (): Set<string> => {
     const roots = ERASURE_FILES.flatMap((file) => functionsOf(file).map((info) => info.name));
 
-    return new Set(tablesReachedFrom(functionIndex(files), roots).keys());
+    // The removal of an organization's own rows is queued from the account's erasure only when the organization goes: it does not make the
+    // tables it removes covered for an account whose organization stays (`organization-of-erased-member.ts`).
+    return new Set(tablesReachedFrom(functionIndex(files), roots, "deletes", ORGANIZATION_REMOVAL).keys());
 };
 
 describe("account erasure covers every table", { timeout: SCAN_TIMEOUT_MS }, () => {
@@ -478,10 +481,7 @@ const NOT_EXPORTED: Record<string, string> = {
 };
 
 /** Holds a person's data, and the export does not carry it. Known gaps: remove the entry when the export covers the table. */
-const EXPORT_PENDING: Record<string, string> = {
-    auditLog: "the admin audit log lines that name the person as the target",
-    projectNoteGrants: "what the person lets each member do with a project's team notes",
-};
+const EXPORT_PENDING: Record<string, string> = {};
 
 describe("the data export covers every table", { timeout: SCAN_TIMEOUT_MS }, () => {
     const columns = schemaColumns();

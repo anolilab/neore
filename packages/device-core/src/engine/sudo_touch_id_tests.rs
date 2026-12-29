@@ -220,7 +220,7 @@ impl Mac {
                         command: "sudo id".into(),
                         edits: false,
                         folder: "/work".into(),
-                        program: None,
+                        shell: None,
                         refused: false,
                         summary: "id".into(),
                     },

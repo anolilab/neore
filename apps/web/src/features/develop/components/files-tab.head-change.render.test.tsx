@@ -5,6 +5,7 @@
  */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { endDevelopGrant } from "../lib/use-develop";
@@ -223,6 +224,8 @@ describe("FilesTab: the head changes while the list is on screen", () => {
     });
 
     it("keeps the loaded list, and a comment being typed, while the new head's files load", async () => {
+        const user = userEvent.setup();
+
         const second: { asked?: () => void; resolve?: (value: unknown) => void } = {};
         const secondAsked = new Promise<void>((resolve) => {
             second.asked = resolve;
@@ -243,8 +246,8 @@ describe("FilesTab: the head changes while the list is on screen", () => {
 
         const { rerenderAt } = await openOnHeadA();
 
-        fireEvent.click(await screen.findByRole("button", { name: "Comment on line 1" }));
-        fireEvent.change(screen.getByRole("textbox"), { target: { value: "half a thought" } });
+        await user.click(await screen.findByRole("button", { name: "Comment on line 1" }));
+        await user.type(screen.getByRole("textbox"), "half a thought");
 
         expect(screen.queryByText(EARLIER_REVISION)).toBeNull();
 
@@ -285,6 +288,8 @@ describe("FilesTab: the head changes while the list is on screen", () => {
     });
 
     it("keeps a comment being typed when the new head's files are answered as rate limited, also while the retry runs", async () => {
+        const user = userEvent.setup();
+
         getFiles
             .mockResolvedValueOnce(read([file]))
             .mockResolvedValueOnce({ status: "rate_limited" })
@@ -293,8 +298,8 @@ describe("FilesTab: the head changes while the list is on screen", () => {
 
         const { rerenderAt } = await openOnHeadA();
 
-        fireEvent.click(await screen.findByRole("button", { name: "Comment on line 1" }));
-        fireEvent.change(screen.getByRole("textbox"), { target: { value: "half a thought" } });
+        await user.click(await screen.findByRole("button", { name: "Comment on line 1" }));
+        await user.type(screen.getByRole("textbox"), "half a thought");
         rerenderAt(HEAD_B);
 
         const retry = await screen.findByRole("button", { name: "Try again" });
@@ -302,7 +307,7 @@ describe("FilesTab: the head changes while the list is on screen", () => {
         expect(screen.getByRole("alert").textContent).toContain("Rate limited");
         expect((screen.getByRole("textbox") as HTMLTextAreaElement).value).toBe("half a thought");
 
-        fireEvent.click(retry);
+        await user.click(retry);
         await waitFor(() => expect(getFiles).toHaveBeenCalledTimes(3));
 
         expect((screen.getByRole("textbox") as HTMLTextAreaElement).value).toBe("half a thought");
@@ -333,6 +338,8 @@ describe("FilesTab: the head changes while the list is on screen", () => {
     it.each([true, false])(
         "offers no line link for the earlier head's patch still on screen, and links to the files page once the new head's patch is in (reviewable: %s)",
         async (reviewable) => {
+            const user = userEvent.setup();
+
             const writeText = vi.fn(async () => {});
             const second: { resolve?: (value: unknown) => void } = {};
 
@@ -361,7 +368,7 @@ describe("FilesTab: the head changes while the list is on screen", () => {
             });
 
             // The write starts inside the click.
-            fireEvent.click(await screen.findByTitle(copy));
+            await user.click(await screen.findByTitle(copy));
 
             expect(writeText).toHaveBeenCalledTimes(1);
             expect(writeText).toHaveBeenCalledWith(`${PULL}/files#${FILE_ANCHOR}R1`);
@@ -389,12 +396,14 @@ describe("FilesTab: the head changes while the list is on screen", () => {
     });
 
     it("offers a kept-apart comment to cancel, and hands focus to the list, when the files read failed and left no file rows", async () => {
+        const user = userEvent.setup();
+
         getFiles.mockResolvedValueOnce(read([file]));
 
         const { rerenderAt } = await openOnHeadA();
 
-        fireEvent.click(await screen.findByRole("button", { name: "Comment on line 1" }));
-        fireEvent.change(screen.getByRole("textbox"), { target: { value: "half a thought" } });
+        await user.click(await screen.findByRole("button", { name: "Comment on line 1" }));
+        await user.type(screen.getByRole("textbox"), "half a thought");
         getFiles.mockResolvedValueOnce({ status: "forbidden" });
         rerenderAt(HEAD_B);
         await screen.findByRole("button", { name: "Try again" });
@@ -402,13 +411,15 @@ describe("FilesTab: the head changes while the list is on screen", () => {
         const cancel = screen.getByRole("button", { name: "Cancel" });
 
         cancel.focus();
-        fireEvent.click(cancel);
+        await user.click(cancel);
 
         // eslint-disable-next-line testing-library/no-node-access -- focus placement is what this test asserts
         expect(document.activeElement).not.toBe(document.body);
     });
 
     it("offers no copy link and no new comment on the retained diff once the pull request on screen is stale", async () => {
+        const user = userEvent.setup();
+
         getFiles.mockResolvedValueOnce(read([file]));
         asked.head = HEAD_A;
         asked.base = "main";
@@ -434,7 +445,7 @@ describe("FilesTab: the head changes while the list is on screen", () => {
         );
         const view = render(stale(false));
 
-        fireEvent.click(await screen.findByRole("button", { name: FILE_ROW }));
+        await user.click(await screen.findByRole("button", { name: FILE_ROW }));
         await screen.findByTitle("Copy link to the new file, line 1");
         expect(screen.getByRole("button", { name: "Comment on line 1" })).toBeTruthy();
 
@@ -446,6 +457,8 @@ describe("FilesTab: the head changes while the list is on screen", () => {
     });
 
     it("offers no copy link and no new comment while the header refresh is running or paused, and keeps the text being typed", async () => {
+        const user = userEvent.setup();
+
         getFiles.mockResolvedValueOnce(read([file]));
         asked.head = HEAD_A;
         asked.base = "main";
@@ -471,10 +484,10 @@ describe("FilesTab: the head changes while the list is on screen", () => {
         );
         const { rerender } = render(view(false));
 
-        fireEvent.click(await screen.findByRole("button", { name: FILE_ROW }));
+        await user.click(await screen.findByRole("button", { name: FILE_ROW }));
         await screen.findByTitle("Copy link to the new file, line 1");
-        fireEvent.click(screen.getByRole("button", { name: "Comment on line 1" }));
-        fireEvent.change(screen.getByRole("textbox"), { target: { value: "half a thought" } });
+        await user.click(screen.getByRole("button", { name: "Comment on line 1" }));
+        await user.type(screen.getByRole("textbox"), "half a thought");
 
         rerender(view(true));
 
@@ -484,6 +497,8 @@ describe("FilesTab: the head changes while the list is on screen", () => {
     });
 
     it("keeps the viewed mark off while the pull request on screen is stale, though head and base match", async () => {
+        const user = userEvent.setup();
+
         viewed.on = true;
         setViewed.mockResolvedValue({ status: "ok" });
         getFiles.mockResolvedValueOnce(read([file]));
@@ -499,7 +514,7 @@ describe("FilesTab: the head changes while the list is on screen", () => {
         expect(checkbox.getAttribute("aria-disabled")).not.toBe("true");
 
         rerender(view(true));
-        fireEvent.click(screen.getByRole("checkbox", { name: "Viewed" }));
+        await user.click(screen.getByRole("checkbox", { name: "Viewed" }));
 
         expect(screen.getByRole("checkbox", { name: "Viewed" }).getAttribute("aria-disabled")).toBe("true");
         expect(setViewed).not.toHaveBeenCalled();
@@ -553,6 +568,8 @@ describe("FilesTab: the head changes while the list is on screen", () => {
         ["base commit", { baseBranch: "main", baseSha: "other", headSha: HEAD_A }],
         ["base branch", { baseBranch: "release", baseSha: "s", headSha: HEAD_A }],
     ])("offers no copy link and no comment while the files read reports another %s than the header, until the header names it", async (_name, reported) => {
+        const user = userEvent.setup();
+
         getFiles.mockResolvedValueOnce({ ...read([file]), comparison: reported });
         asked.head = HEAD_A;
         asked.base = "main";
@@ -577,7 +594,7 @@ describe("FilesTab: the head changes while the list is on screen", () => {
         );
         const { rerender } = render(tabFor("main", "s", HEAD_A));
 
-        fireEvent.click(await screen.findByRole("button", { name: FILE_ROW }));
+        await user.click(await screen.findByRole("button", { name: FILE_ROW }));
         await screen.findByText("+fresh", { exact: true });
 
         expect(screen.queryByTitle("Copy link to the new file, line 1")).toBeNull();
@@ -591,6 +608,8 @@ describe("FilesTab: the head changes while the list is on screen", () => {
     });
 
     it("offers no Viewed mark, copy link or comment when neither the header nor the files response names a base commit", async () => {
+        const user = userEvent.setup();
+
         viewed.on = true;
         setViewed.mockResolvedValue({ status: "ok" });
         // A response with no comparison, for a header with no base commit.
@@ -619,13 +638,13 @@ describe("FilesTab: the head changes while the list is on screen", () => {
             </QueryClientProvider>,
         );
 
-        fireEvent.click(await screen.findByRole("button", { name: FILE_ROW }));
+        await user.click(await screen.findByRole("button", { name: FILE_ROW }));
         await screen.findByText("+fresh", { exact: true });
 
         const checkbox = screen.getByRole("checkbox", { name: "Viewed" });
 
         expect(checkbox.getAttribute("aria-disabled")).toBe("true");
-        fireEvent.click(checkbox);
+        await user.click(checkbox);
         expect(setViewed).not.toHaveBeenCalled();
         expect(screen.queryByTitle("Copy link to the new file, line 1")).toBeNull();
         expect(screen.queryByRole("button", { name: "Comment on line 1" })).toBeNull();
@@ -635,6 +654,8 @@ describe("FilesTab: the head changes while the list is on screen", () => {
         ["names no base commit", undefined],
         ["names an empty base commit", ""],
     ])("shows the patches with no earlier-revision note when the files response %s and the header has none", async (_name, reportedBaseSha) => {
+        const user = userEvent.setup();
+
         asked.head = HEAD_A;
         asked.base = "main";
         getFiles.mockResolvedValueOnce({ ...read([file]), comparison: { baseBranch: "main", baseSha: reportedBaseSha, headSha: HEAD_A } });
@@ -656,7 +677,7 @@ describe("FilesTab: the head changes while the list is on screen", () => {
             </QueryClientProvider>,
         );
 
-        fireEvent.click(await screen.findByRole("button", { name: FILE_ROW }));
+        await user.click(await screen.findByRole("button", { name: FILE_ROW }));
         await screen.findByText("+fresh", { exact: true });
 
         expect(screen.queryByText("An earlier revision is shown; the latest could not be loaded.")).toBeNull();
@@ -665,6 +686,8 @@ describe("FilesTab: the head changes while the list is on screen", () => {
     });
 
     it("keeps keyboard focus in the Files panel when Try again for a comparison mismatch is activated and its button goes", async () => {
+        const user = userEvent.setup();
+
         const other = { ...read([file]), comparison: { baseBranch: "main", baseSha: "s", headSha: "z".repeat(40) } };
 
         getFiles
@@ -676,7 +699,7 @@ describe("FilesTab: the head changes while the list is on screen", () => {
         const retry = await screen.findByRole("button", { name: "Try again" });
 
         retry.focus();
-        fireEvent.click(retry);
+        await user.click(retry);
         await waitFor(() => expect(screen.queryByRole("button", { name: "Try again" })).toBeNull());
 
         // eslint-disable-next-line testing-library/no-node-access -- the panel is the container around the list
@@ -688,6 +711,8 @@ describe("FilesTab: the head changes while the list is on screen", () => {
     });
 
     it("keeps keyboard focus in the Files panel when Try again after a later page failed over a first page read at another comparison starts the list over", async () => {
+        const user = userEvent.setup();
+
         const other = { ...read([file], true, 1), comparison: { baseBranch: "main", baseSha: "s", headSha: "z".repeat(40) } };
 
         getFiles
@@ -699,7 +724,7 @@ describe("FilesTab: the head changes while the list is on screen", () => {
         const retry = await screen.findByRole("button", { name: "Try again" });
 
         retry.focus();
-        fireEvent.click(retry);
+        await user.click(retry);
         await waitFor(() => expect(screen.queryByRole("button", { name: "Try again" })).toBeNull());
 
         // The button is gone with the notice: the panel that holds the file list has focus, not the document.
@@ -707,6 +732,8 @@ describe("FilesTab: the head changes while the list is on screen", () => {
     });
 
     it("keeps keyboard focus in the Files panel when Try again for a rate limited second page removes the notice and its button", async () => {
+        const user = userEvent.setup();
+
         getFiles
             .mockResolvedValueOnce(read([file], true, 1))
             .mockResolvedValueOnce({ status: "rate_limited" })
@@ -720,7 +747,7 @@ describe("FilesTab: the head changes while the list is on screen", () => {
         expect(screen.getByText("src/a.ts")).toBeTruthy();
 
         retry.focus();
-        fireEvent.click(retry);
+        await user.click(retry);
         await waitFor(() => expect(screen.queryByRole("button", { name: "Try again" })).toBeNull());
 
         expect(screen.getByText("src/a.ts")).toBeTruthy();
@@ -734,6 +761,8 @@ describe("FilesTab: the head changes while the list is on screen", () => {
     });
 
     it("keeps the viewed mark off while the header refresh is running or paused", async () => {
+        const user = userEvent.setup();
+
         viewed.on = true;
         setViewed.mockResolvedValue({ status: "ok" });
         getFiles.mockResolvedValueOnce(read([file]));
@@ -771,13 +800,15 @@ describe("FilesTab: the head changes while the list is on screen", () => {
         expect(checkbox.getAttribute("aria-disabled")).not.toBe("true");
 
         rerender(view(true));
-        fireEvent.click(screen.getByRole("checkbox", { name: "Viewed" }));
+        await user.click(screen.getByRole("checkbox", { name: "Viewed" }));
 
         expect(screen.getByRole("checkbox", { name: "Viewed" }).getAttribute("aria-disabled")).toBe("true");
         expect(setViewed).not.toHaveBeenCalled();
     });
 
     it("keeps the viewed mark off, and unwritten, while the patch on screen was compared with another base branch, and on again once the new one is in", async () => {
+        const user = userEvent.setup();
+
         const second: { resolve?: (value: unknown) => void } = {};
 
         viewed.on = true;
@@ -798,7 +829,7 @@ describe("FilesTab: the head changes while the list is on screen", () => {
 
         rerenderAt(HEAD_A, "release");
 
-        fireEvent.click(screen.getByRole("checkbox", checkbox));
+        await user.click(screen.getByRole("checkbox", checkbox));
 
         expect(screen.getByRole("checkbox", checkbox).getAttribute("aria-disabled")).toBe("true");
         expect(setViewed).not.toHaveBeenCalled();
@@ -807,7 +838,7 @@ describe("FilesTab: the head changes while the list is on screen", () => {
             second.resolve?.(read([file]));
         });
         await waitFor(() => expect(screen.getByRole("checkbox", checkbox).getAttribute("aria-disabled")).not.toBe("true"));
-        fireEvent.click(screen.getByRole("checkbox", checkbox));
+        await user.click(screen.getByRole("checkbox", checkbox));
 
         expect(setViewed).toHaveBeenCalledTimes(1);
         // The mark names the comparison the box was shown for, so the host can refuse it once the pull request has left it.
@@ -833,6 +864,8 @@ describe("FilesTab: the head changes while the list is on screen", () => {
     });
 
     it("lists an old-side comment saved from the base it was written on apart when a retarget lands before the saved comment arrives", async () => {
+        const user = userEvent.setup();
+
         const withRemoval = { ...file, patch: "@@ -1,1 +1,1 @@\n-gone\n+fresh\n" };
 
         saveComment.mockResolvedValue({ commentId: "c1", status: "ok" });
@@ -843,9 +876,9 @@ describe("FilesTab: the head changes while the list is on screen", () => {
         // The removed line is first: the comment is on the old side, against base `main`.
         const [oldSide] = await screen.findAllByRole("button", { name: "Comment on line 1" });
 
-        fireEvent.click(oldSide as HTMLElement);
-        fireEvent.change(screen.getByRole("textbox"), { target: { value: "old note" } });
-        fireEvent.click(screen.getByRole("button", { name: "Add to review" }));
+        await user.click(oldSide as HTMLElement);
+        await user.type(screen.getByRole("textbox"), "old note");
+        await user.click(screen.getByRole("button", { name: "Add to review" }));
         await waitFor(() => expect(saveComment).toHaveBeenCalledTimes(1));
 
         // A retarget replaces the patch before the saved comment reaches this view.
@@ -915,14 +948,17 @@ describe("FilesTab: the head changes while the list is on screen", () => {
     });
 
     it("keeps an edit of a pending comment in progress when the head changes, and saves it against the draft's own commit", async () => {
+        const user = userEvent.setup();
+
         saveComment.mockResolvedValue({ status: "ok" });
         draft.data = { comments: [{ body: "old", id: "c1", line: 1, path: "src/a.ts", side: "new", startLine: null }], commitId: HEAD_A, submitting: false };
         getFiles.mockResolvedValueOnce(read([file])).mockResolvedValueOnce(read([{ ...file, patch: "@@ -1,1 +1,1 @@\n+newer\n" }]));
 
         const { rerenderAt } = await openOnHeadA();
 
-        fireEvent.click(await screen.findByRole("button", { name: "Edit" }));
-        fireEvent.change(screen.getByLabelText("Edit comment"), { target: { value: "half an edit" } });
+        await user.click(await screen.findByRole("button", { name: "Edit" }));
+        await user.clear(screen.getByLabelText("Edit comment"));
+        await user.type(screen.getByLabelText("Edit comment"), "half an edit");
 
         // The new head's files arrive: the draft's line numbers no longer fit the patch, so its card moves to the earlier-revision list.
         rerenderAt(HEAD_B);
@@ -930,7 +966,7 @@ describe("FilesTab: the head changes while the list is on screen", () => {
 
         expect((screen.getByLabelText("Edit comment") as HTMLTextAreaElement).value).toBe("half an edit");
 
-        fireEvent.click(screen.getByRole("button", { name: "Save" }));
+        await user.click(screen.getByRole("button", { name: "Save" }));
         await screen.findByRole("button", { name: "Edit" });
 
         expect(saveComment).toHaveBeenCalledWith(expect.objectContaining({ body: "half an edit", commentId: "c1", commitId: HEAD_A }));
@@ -968,10 +1004,12 @@ describe("FilesTab: the head changes while the list is on screen", () => {
         };
 
         it("keeps the editor disabled while the save the earlier card started is running, then shows its refusal with the text kept", async () => {
+            const user = userEvent.setup();
+
             const held = hold();
             const { rerenderAt } = await editThenMove(async () => await held.promise);
 
-            fireEvent.click(screen.getByRole("button", { name: "Save" }));
+            await user.click(screen.getByRole("button", { name: "Save" }));
             rerenderAt(HEAD_B);
             await screen.findByRole("region", { name: EARLIER_REVISION_LIST });
 
@@ -989,10 +1027,12 @@ describe("FilesTab: the head changes while the list is on screen", () => {
         });
 
         it("closes the moved editor when the save the earlier card started succeeds", async () => {
+            const user = userEvent.setup();
+
             const held = hold();
             const { rerenderAt } = await editThenMove(async () => await held.promise);
 
-            fireEvent.click(screen.getByRole("button", { name: "Save" }));
+            await user.click(screen.getByRole("button", { name: "Save" }));
             rerenderAt(HEAD_B);
             await screen.findByRole("region", { name: EARLIER_REVISION_LIST });
             await act(async () => {
@@ -1183,6 +1223,8 @@ describe("FilesTab: the head changes while the list is on screen", () => {
             ["the changed files no longer list the file", [] as unknown[]],
             ["the file comes back without a patch", [{ ...file, patch: null, patchState: "host_omitted" }]],
         ])("keeps it, apart from the file rows, where it can be saved or discarded, when %s", async (_name, files) => {
+            const user = userEvent.setup();
+
             saveComment.mockResolvedValue({ status: "ok" });
             const { rerenderAt } = await typeOnHeadA();
 
@@ -1193,7 +1235,7 @@ describe("FilesTab: the head changes while the list is on screen", () => {
             expect((screen.getByRole("textbox", { name: "Comment on line 1 of src/a.ts" }) as HTMLTextAreaElement).value).toBe("half a thought");
 
             // It saves for the line and revision it was opened on, not another one.
-            fireEvent.click(screen.getByRole("button", { name: "Add to review" }));
+            await user.click(screen.getByRole("button", { name: "Add to review" }));
 
             await waitFor(() => expect(saveComment).toHaveBeenCalledTimes(1));
             expect(saveComment).toHaveBeenCalledWith(
@@ -1202,6 +1244,8 @@ describe("FilesTab: the head changes while the list is on screen", () => {
         });
 
         it("stays apart, not under a line, when the file comes back in a later revision", async () => {
+            const user = userEvent.setup();
+
             const { rerenderAt } = await typeOnHeadA();
 
             getFiles.mockResolvedValueOnce(read([])).mockResolvedValueOnce(read([{ ...file, patch: "@@ -1,1 +1,1 @@\n+unrelated\n" }]));
@@ -1209,7 +1253,7 @@ describe("FilesTab: the head changes while the list is on screen", () => {
             await screen.findByText(FALLBACK_NOTE);
             rerenderAt("c".repeat(40));
             // The row came back closed.
-            fireEvent.click(await screen.findByRole("button", { name: FILE_ROW }));
+            await user.click(await screen.findByRole("button", { name: FILE_ROW }));
             await screen.findByText("+unrelated", { exact: false });
 
             // Still the comment written on A, shown inside the file below its diff, not on the new line 1.
@@ -1218,6 +1262,8 @@ describe("FilesTab: the head changes while the list is on screen", () => {
         });
 
         it("is offered apart, to edit, save or cancel, when the new revision's listing stopped on a failed page without the file", async () => {
+            const user = userEvent.setup();
+
             const { rerenderAt } = await typeOnHeadA();
 
             getFiles.mockResolvedValueOnce(read([{ ...file, path: "src/b.ts" }], true, 1)).mockRejectedValueOnce(new Error("page 2 failed"));
@@ -1227,12 +1273,14 @@ describe("FilesTab: the head changes while the list is on screen", () => {
             expect(screen.getByText(FALLBACK_NOTE)).toBeTruthy();
             expect((screen.getByRole("textbox", { name: "Comment on line 1 of src/a.ts" }) as HTMLTextAreaElement).value).toBe("half a thought");
 
-            fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+            await user.click(screen.getByRole("button", { name: "Cancel" }));
 
             expect(screen.queryByRole("textbox")).toBeNull();
         });
 
         it("hands keyboard focus to the list when the kept-apart comment is saved and its editor, which held focus, goes", async () => {
+            const user = userEvent.setup();
+
             saveComment.mockResolvedValue({ commentId: "n1", status: "ok" });
 
             const { rerenderAt } = await typeOnHeadA();
@@ -1242,7 +1290,7 @@ describe("FilesTab: the head changes while the list is on screen", () => {
             rerenderAt(HEAD_B);
             await screen.findByText(FALLBACK_NOTE);
             screen.getByRole("textbox").focus();
-            fireEvent.click(screen.getByRole("button", { name: "Add to review" }));
+            await user.click(screen.getByRole("button", { name: "Add to review" }));
             await act(async () => {
                 await Promise.resolve();
             });
@@ -1253,6 +1301,8 @@ describe("FilesTab: the head changes while the list is on screen", () => {
         });
 
         it("does not move focus when the editor goes after a save while focus was somewhere else", async () => {
+            const user = userEvent.setup();
+
             saveComment.mockResolvedValue({ commentId: "n1", status: "ok" });
 
             const { rerenderAt } = await typeOnHeadA();
@@ -1261,7 +1311,7 @@ describe("FilesTab: the head changes while the list is on screen", () => {
             rerenderAt(HEAD_B);
             await screen.findByText(FALLBACK_NOTE);
             screen.getByRole("textbox").focus();
-            fireEvent.click(screen.getByRole("button", { name: "Add to review" }));
+            await user.click(screen.getByRole("button", { name: "Add to review" }));
             // The reviewer clicks on plain content while the save runs: focus goes to the page.
             // eslint-disable-next-line testing-library/no-node-access -- focus placement is what this test asserts
             (document.activeElement as HTMLElement).blur();
@@ -1275,6 +1325,8 @@ describe("FilesTab: the head changes while the list is on screen", () => {
         });
 
         it("keeps the comment on its line, not apart, when the new read starts with no listing yet and then loads", async () => {
+            const user = userEvent.setup();
+
             const { rerenderAt } = await typeOnHeadA();
 
             // The new head is denied, then the retry is read from scratch: for a moment there is no listing at all.
@@ -1282,13 +1334,15 @@ describe("FilesTab: the head changes while the list is on screen", () => {
             rerenderAt(HEAD_B);
             await screen.findByRole("button", { name: "Try again" });
             getFiles.mockResolvedValueOnce(read([file]));
-            fireEvent.click(screen.getByRole("button", { name: "Try again" }));
-            fireEvent.click(await screen.findByRole("button", { name: FILE_ROW }));
+            await user.click(screen.getByRole("button", { name: "Try again" }));
+            await user.click(await screen.findByRole("button", { name: FILE_ROW }));
 
             expect(screen.queryByText(FALLBACK_NOTE)).toBeNull();
         });
 
         it("saves nothing from a kept-apart composer while the files read is refused for access", async () => {
+            const user = userEvent.setup();
+
             saveComment.mockClear();
 
             const { rerenderAt } = await typeOnHeadA();
@@ -1296,13 +1350,15 @@ describe("FilesTab: the head changes while the list is on screen", () => {
             getFiles.mockResolvedValueOnce({ status: "forbidden" });
             rerenderAt(HEAD_B);
             await screen.findByText(FALLBACK_NOTE);
-            fireEvent.click(screen.getByRole("button", { name: "Add to review" }));
+            await user.click(screen.getByRole("button", { name: "Add to review" }));
 
             expect(await screen.findByText(COMMENT_NOT_ADDED)).toBeTruthy();
             expect(saveComment).not.toHaveBeenCalled();
         });
 
         it("keeps a kept-apart composer from saving while a denial is unresolved, though a later notice replaced its message", async () => {
+            const user = userEvent.setup();
+
             saveComment.mockClear();
 
             const { rerenderAt } = await typeOnHeadA();
@@ -1310,15 +1366,17 @@ describe("FilesTab: the head changes while the list is on screen", () => {
             getFiles.mockResolvedValueOnce({ status: "forbidden" }).mockResolvedValueOnce({ status: "rate_limited" });
             rerenderAt(HEAD_B);
             await screen.findByText(FALLBACK_NOTE);
-            fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+            await user.click(screen.getByRole("button", { name: "Try again" }));
             await screen.findByText("Rate limited");
-            fireEvent.click(screen.getByRole("button", { name: "Add to review" }));
+            await user.click(screen.getByRole("button", { name: "Add to review" }));
 
             expect(await screen.findByText(COMMENT_NOT_ADDED)).toBeTruthy();
             expect(saveComment).not.toHaveBeenCalled();
         });
 
         it("keeps a kept-apart composer from saving when Files is left and opened again after a denial and a rate-limited retry", async () => {
+            const user = userEvent.setup();
+
             saveComment.mockClear();
             kept.stores = { draftEdits: createDraftEditStore(), newComments: createNewCommentStore() };
 
@@ -1327,18 +1385,20 @@ describe("FilesTab: the head changes while the list is on screen", () => {
             getFiles.mockResolvedValueOnce({ status: "forbidden" }).mockResolvedValueOnce({ status: "rate_limited" });
             rerenderAt(HEAD_B);
             await screen.findByText(FALLBACK_NOTE);
-            fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+            await user.click(screen.getByRole("button", { name: "Try again" }));
             await screen.findByText("Rate limited");
 
             leaveAndReturnAt(HEAD_B);
             await screen.findByText(FALLBACK_NOTE);
-            fireEvent.click(screen.getByRole("button", { name: "Add to review" }));
+            await user.click(screen.getByRole("button", { name: "Add to review" }));
 
             expect(await screen.findByText(COMMENT_NOT_ADDED)).toBeTruthy();
             expect(saveComment).not.toHaveBeenCalled();
         });
 
         it("does not let a review row with no comments in it fix the review to the earlier revision", async () => {
+            const user = userEvent.setup();
+
             saveComment.mockClear();
             getFiles.mockResolvedValueOnce(read([file]));
             // A draft row exists at head A, but holds no comment: it does not hold a new comment to head A.
@@ -1346,12 +1406,12 @@ describe("FilesTab: the head changes while the list is on screen", () => {
 
             const { rerenderAt } = await openOnHeadA();
 
-            fireEvent.click(await screen.findByRole("button", { name: "Comment on line 1" }));
-            fireEvent.change(screen.getByRole("textbox"), { target: { value: "half a thought" } });
+            await user.click(await screen.findByRole("button", { name: "Comment on line 1" }));
+            await user.type(screen.getByRole("textbox"), "half a thought");
             getFiles.mockResolvedValueOnce(read([]));
             rerenderAt(HEAD_B);
             await screen.findByText(FALLBACK_NOTE);
-            fireEvent.click(screen.getByRole("button", { name: "Add to review" }));
+            await user.click(screen.getByRole("button", { name: "Add to review" }));
 
             const alert = await screen.findByRole("alert");
 
@@ -1360,6 +1420,8 @@ describe("FilesTab: the head changes while the list is on screen", () => {
         });
 
         it("hands keyboard focus to the list when the kept-apart comment that held it is cancelled", async () => {
+            const user = userEvent.setup();
+
             const { rerenderAt } = await typeOnHeadA();
 
             getFiles.mockResolvedValueOnce(read([]));
@@ -1369,19 +1431,21 @@ describe("FilesTab: the head changes while the list is on screen", () => {
             const cancel = screen.getByRole("button", { name: "Cancel" });
 
             cancel.focus();
-            fireEvent.click(cancel);
+            await user.click(cancel);
 
             // eslint-disable-next-line testing-library/no-node-access -- focus placement is what this test asserts
             expect(document.activeElement).not.toBe(document.body);
         });
 
         it("can be discarded from the place it was kept in", async () => {
+            const user = userEvent.setup();
+
             const { rerenderAt } = await typeOnHeadA();
 
             getFiles.mockResolvedValueOnce(read([]));
             rerenderAt(HEAD_B);
             await screen.findByText(FALLBACK_NOTE);
-            fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+            await user.click(screen.getByRole("button", { name: "Cancel" }));
 
             expect(screen.queryByRole("textbox")).toBeNull();
             expect(screen.queryByText(FALLBACK_NOTE)).toBeNull();

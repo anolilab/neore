@@ -18,15 +18,17 @@ import type { Id } from "../../_generated/dataModel";
 import type { ToolCtx as ToolContext } from "../../agent/client";
 import { createTool } from "../../agent/client";
 import { EXA_API_KEY, TAVILY_API_KEY } from "../../env";
-import { readHtmlPage } from "../../lib/html-page";
 import { toolsLogger } from "../../lib/logger";
 import { callModelFor } from "../lib/sensitive-terms-read";
+import { readPage } from "./read-page";
 import { EXA_MAX_DOMAINS, filterBlockedResults, mergeExcludeDomains, TAVILY_MAX_EXCLUDE_DOMAINS } from "./search-domains";
-import { deduplicateByDomainAndUrl, fetchWithTimeout, isSafeUrl, readPageText, truncateText, withRetry } from "./utilities";
+import { deduplicateByDomainAndUrl, fetchWithTimeout, isSafeUrl, truncateText, withRetry } from "./utilities";
 import type { WebSearchResult } from "./web-search";
 
 /** The time one source has to answer, its body included. */
 const PAGE_TIMEOUT_MS = 10_000;
+/** The most of one source the report is written from. */
+const SOURCE_MAX_CHARS = 4000;
 
 const TRAILING_PERIOD_RE = /\.$/;
 
@@ -60,11 +62,11 @@ const fetchResearchResults = async (query: string, maxResults: number, blocklist
             });
 
             if (response.ok) {
-                const data = (await response.json()) as { results: { content: string; published_date?: string; title: string; url: string }[] };
+                const data = (await response.json()) as { results: { content?: string; published_date?: string; title: string; url: string }[] };
 
                 return data.results.map((r) => {
                     return {
-                        content: r.content,
+                        content: r.content ?? "",
                         publishedDate: r.published_date,
                         title: r.title,
                         url: r.url,
@@ -175,17 +177,24 @@ export const retrieveContent = async (url: string): Promise<{ content: string; n
             return null;
         }
 
-        const { note, text: html } = await readPageText(response, startedAt, PAGE_TIMEOUT_MS);
-        const { text, title = "" } = readHtmlPage(html, ["nav", "footer", "header"]);
+        const page = await readPage(response, startedAt, PAGE_TIMEOUT_MS, ["nav", "footer", "header"]);
 
-        return {
-            content: truncateText(text, 8000),
-            ...(note && { note }),
-            title,
-        };
+        return page && { content: truncateText(page.text, 8000), ...(page.note && { note: page.note }), title: page.title ?? "" };
     } catch {
         return null;
     }
+};
+
+/**
+ * What the report is written from: the page itself, or the search provider's excerpt when the page gave nothing, or was cut before it gave
+ * as much as the excerpt or as a report takes. `note` goes with the text of a cut page only.
+ */
+export const pickSourceText = (excerpt: string, page: { content: string; note?: string } | null | undefined): { note?: string; text: string } => {
+    if (!page?.content || (page.note && page.content.length < Math.min(excerpt.length, SOURCE_MAX_CHARS))) {
+        return { text: excerpt };
+    }
+
+    return { ...(page.note && { note: page.note }), text: page.content };
 };
 
 /**
@@ -333,16 +342,14 @@ Requirements:
             }
 
             const retrieved = retrievedContents[i];
-            // Of a page that was cut we hold only the start; the search provider's text was taken from all of it.
-            const cutNote = source.content ? undefined : retrieved?.note;
-            const content = retrieved?.note && source.content ? source.content : retrieved?.content || source.content;
+            const { note, text } = pickSourceText(source.content, retrieved);
 
-            if (content && content.length > 50) {
+            if (text.length > 50) {
                 const sourceIndex = citedSources.length + 1;
 
                 citedSources.push({ title: source.title || retrieved?.title || source.url, url: source.url });
                 sourceMaterials.push(
-                    `[Source ${sourceIndex}] ${source.title}\nURL: ${source.url}\n${truncateText(content, 4000)}${cutNote ? `\n(${cutNote})` : ""}`,
+                    `[Source ${sourceIndex}] ${source.title}\nURL: ${source.url}\n${truncateText(text, SOURCE_MAX_CHARS)}${note ? `\n(${note})` : ""}`,
                 );
             }
         }

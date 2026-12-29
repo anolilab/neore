@@ -131,7 +131,10 @@ describe("mcpTransport", () => {
             .filter((file) => {
                 const source = readFileSync(file, "utf8");
 
-                return source.split("createMCPClient(").length !== source.split("createMCPClient({ transport: mcpTransport(").length;
+                return (
+                    source.split("createMCPClient(").length !== source.split("createMCPClient({ transport: mcpTransport(").length ||
+                    source.split("ClientTransport(").length !== source.split("ClientTransport(url, { fetch: mcpFetch,").length
+                );
             });
 
         expect(without).toStrictEqual([]);

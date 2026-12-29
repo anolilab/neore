@@ -6,6 +6,7 @@
  */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 type EraseResult = { cursor?: string | null; deleted: number; done: boolean; left: number | null };
@@ -245,6 +246,8 @@ describe("MemorySettings under an organization policy", () => {
     });
 
     it("says the list could not be loaded, not that it is empty, and reads it again on Retry", async () => {
+        const user = userEvent.setup();
+
         harness.listFail = true;
         harness.stats = { ...harness.stats, total: 4 };
         renderSettings();
@@ -253,7 +256,7 @@ describe("MemorySettings under an organization policy", () => {
         expect(screen.queryByText(NO_MEMORIES_YET)).toBeNull();
 
         harness.listFail = false;
-        fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+        await user.click(screen.getByRole("button", { name: "Retry" }));
 
         expect(await screen.findByText(NO_MEMORIES_YET)).toBeTruthy();
     });
@@ -313,19 +316,21 @@ describe("MemorySettings with memory off", () => {
     });
 
     it("shows a failed stats read as an error with Try again, and keeps Clear all available", async () => {
+        const user = userEvent.setup();
+
         harness.statsFail = true;
         renderSettings();
 
         expect(await screen.findByText("Memory counts could not be loaded.")).toBeTruthy();
 
         // Clear all is still offered, and its confirmation names no count it could not read.
-        fireEvent.click(screen.getByRole("button", { name: "Clear All Memories" }));
+        await user.click(screen.getByRole("button", { name: "Clear All Memories" }));
 
         expect(await screen.findByText(NO_COUNT_CONFIRMATION)).toBeTruthy();
         // Memory is off: clearing turns nothing on, so nothing is said about learning again.
         expect(screen.queryByText(LEARNING_RESUMES)).toBeNull();
 
-        fireEvent.click(screen.getByRole("button", { name: "Delete All" }));
+        await user.click(screen.getByRole("button", { name: "Delete All" }));
 
         await waitFor(() => {
             expect(harness.clear).toHaveBeenCalledTimes(1);
@@ -340,24 +345,26 @@ describe("MemorySettings with memory off", () => {
         harness.stats = { ...harness.stats, retired: 2 };
 
         // Found once the confirmation has closed.
-        fireEvent.click(await screen.findByRole("button", { name: "Try again" }));
+        await user.click(await screen.findByRole("button", { name: "Try again" }));
 
         await waitFor(() => {
             expect(screen.queryByText("Memory counts could not be loaded.")).toBeNull();
         });
         expect(harness.statsReads).toBe(3);
 
-        fireEvent.click(screen.getByRole("button", { name: "Clear All Memories" }));
+        await user.click(screen.getByRole("button", { name: "Clear All Memories" }));
 
         expect(await screen.findByText(TWO_MEMORIES_CONFIRMATION)).toBeTruthy();
     });
 
     it("keeps the confirmation closed when the list empties while it is open and something is stored again", async () => {
+        const user = userEvent.setup();
+
         harness.stats = { ...harness.stats, retired: 1 };
 
         const { client } = renderSettings();
 
-        fireEvent.click(await screen.findByRole("button", { name: "Clear All Memories" }));
+        await user.click(await screen.findByRole("button", { name: "Clear All Memories" }));
         await screen.findByRole("button", { name: "Delete All" });
 
         // Cleared elsewhere: the next read finds nothing, and Clear all goes with its open confirmation.
@@ -383,6 +390,8 @@ describe("MemorySettings with memory off", () => {
     });
 
     it("reads the counts again when the page opens, so a count cached before memories were added elsewhere is not shown", async () => {
+        const user = userEvent.setup();
+
         // A client that keeps every answer fresh, as a cached zero from an earlier visit would be.
         const client = new QueryClient({ defaultOptions: { mutations: { retry: false }, queries: { retry: false, staleTime: Infinity } } });
 
@@ -396,7 +405,7 @@ describe("MemorySettings with memory off", () => {
             </QueryClientProvider>,
         );
 
-        fireEvent.click(await screen.findByRole("button", { name: "Clear All Memories" }));
+        await user.click(await screen.findByRole("button", { name: "Clear All Memories" }));
 
         expect(await screen.findByText(TWO_MEMORIES_CONFIRMATION)).toBeTruthy();
     });
@@ -412,15 +421,17 @@ describe("MemorySettings with memory off", () => {
 
 describe("erasing retired memories", () => {
     it("is offered while retired memories are stored, names their count, and erases only them", async () => {
+        const user = userEvent.setup();
+
         harness.stats = { ...harness.stats, retired: 4, total: 2 };
         harness.erase.mockResolvedValue({ deleted: 4, done: true, left: 0 });
         renderSettings();
 
-        fireEvent.click(await screen.findByRole("button", { name: "Erase Retired Memories" }));
+        await user.click(await screen.findByRole("button", { name: "Erase Retired Memories" }));
 
         expect(await screen.findByText(FOUR_RETIRED_CONFIRMATION)).toBeTruthy();
 
-        fireEvent.click(screen.getByRole("button", { name: "Erase" }));
+        await user.click(screen.getByRole("button", { name: "Erase" }));
 
         await waitFor(() => {
             expect(toast.success).toHaveBeenCalledWith("Erased 4 retired memories");
@@ -430,12 +441,14 @@ describe("erasing retired memories", () => {
     });
 
     it("offers to try again from where the erase stopped", async () => {
+        const user = userEvent.setup();
+
         harness.stats = { ...harness.stats, retired: 1 };
         harness.erase.mockResolvedValueOnce({ cursor: "stopped-here", deleted: 0, done: false, left: 1 });
         renderSettings();
 
-        fireEvent.click(await screen.findByRole("button", { name: "Erase Retired Memories" }));
-        fireEvent.click(await screen.findByRole("button", { name: "Erase" }));
+        await user.click(await screen.findByRole("button", { name: "Erase Retired Memories" }));
+        await user.click(await screen.findByRole("button", { name: "Erase" }));
 
         await waitFor(() => {
             expect(toast.error).toHaveBeenCalledWith("Failed to erase retired memories", { action: { label: "Try again", onClick: expect.any(Function) } });
@@ -478,25 +491,29 @@ describe("erasing retired memories", () => {
     });
 
     it("stays offered when the counts could not be read, and names no count", async () => {
+        const user = userEvent.setup();
+
         harness.statsFail = true;
         renderSettings();
 
         expect(await screen.findByText("Memory counts could not be loaded.")).toBeTruthy();
 
-        fireEvent.click(screen.getByRole("button", { name: "Erase Retired Memories" }));
+        await user.click(screen.getByRole("button", { name: "Erase Retired Memories" }));
 
         expect(await screen.findByText(ALL_RETIRED_CONFIRMATION)).toBeTruthy();
     });
 
     it("keeps where a stopped erase goes on: a failed retry offers it again, and so does the button", async () => {
+        const user = userEvent.setup();
+
         harness.stats = { ...harness.stats, retired: 1 };
         harness.erase.mockResolvedValueOnce({ cursor: "stopped-here", deleted: 0, done: false, left: 1 });
         harness.erase.mockRejectedValueOnce(new Error("offline"));
         harness.erase.mockResolvedValueOnce({ cursor: "further-on", deleted: 1, done: false, left: 1 });
         renderSettings();
 
-        fireEvent.click(await screen.findByRole("button", { name: "Erase Retired Memories" }));
-        fireEvent.click(await screen.findByRole("button", { name: "Erase" }));
+        await user.click(await screen.findByRole("button", { name: "Erase Retired Memories" }));
+        await user.click(await screen.findByRole("button", { name: "Erase" }));
 
         await waitFor(() => {
             expect(toast.error).toHaveBeenCalledTimes(1);
@@ -516,8 +533,8 @@ describe("erasing retired memories", () => {
         });
 
         // The button goes on from where the last erase stopped.
-        fireEvent.click(await screen.findByRole("button", { name: "Erase Retired Memories" }));
-        fireEvent.click(await screen.findByRole("button", { name: "Erase" }));
+        await user.click(await screen.findByRole("button", { name: "Erase Retired Memories" }));
+        await user.click(await screen.findByRole("button", { name: "Erase" }));
 
         await waitFor(() => {
             expect(harness.erase).toHaveBeenCalledTimes(4);
@@ -531,6 +548,8 @@ describe("erasing retired memories", () => {
     });
 
     it("runs one erase at a time: a Try again pressed while one runs does nothing", async () => {
+        const user = userEvent.setup();
+
         harness.stats = { ...harness.stats, retired: 1 };
         harness.erase.mockResolvedValueOnce({ cursor: "first-stop", deleted: 0, done: false, left: 1 });
 
@@ -539,8 +558,8 @@ describe("erasing retired memories", () => {
         harness.erase.mockImplementationOnce(async () => await running.promise);
         renderSettings();
 
-        fireEvent.click(await screen.findByRole("button", { name: "Erase Retired Memories" }));
-        fireEvent.click(await screen.findByRole("button", { name: "Erase" }));
+        await user.click(await screen.findByRole("button", { name: "Erase Retired Memories" }));
+        await user.click(await screen.findByRole("button", { name: "Erase" }));
 
         await waitFor(() => {
             expect(toast.error).toHaveBeenCalledTimes(1);
@@ -568,14 +587,16 @@ describe("erasing retired memories", () => {
     });
 
     it("drops a cursor that failed twice in a row, so the next erase starts from the first row", async () => {
+        const user = userEvent.setup();
+
         harness.stats = { ...harness.stats, retired: 1 };
         harness.erase.mockResolvedValueOnce({ cursor: "stuck-here", deleted: 0, done: false, left: 1 });
         harness.erase.mockRejectedValueOnce(new Error("refused"));
         harness.erase.mockRejectedValueOnce(new Error("refused"));
         renderSettings();
 
-        fireEvent.click(await screen.findByRole("button", { name: "Erase Retired Memories" }));
-        fireEvent.click(await screen.findByRole("button", { name: "Erase" }));
+        await user.click(await screen.findByRole("button", { name: "Erase Retired Memories" }));
+        await user.click(await screen.findByRole("button", { name: "Erase" }));
 
         const retryFrom = async (toastIndex: number, calls: number): Promise<void> => {
             await waitFor(() => {
@@ -593,8 +614,8 @@ describe("erasing retired memories", () => {
         await retryFrom(2, 4);
 
         // So does the button.
-        fireEvent.click(await screen.findByRole("button", { name: "Erase Retired Memories" }));
-        fireEvent.click(await screen.findByRole("button", { name: "Erase" }));
+        await user.click(await screen.findByRole("button", { name: "Erase Retired Memories" }));
+        await user.click(await screen.findByRole("button", { name: "Erase" }));
 
         await waitFor(() => {
             expect(harness.erase).toHaveBeenCalledTimes(5);
@@ -609,20 +630,22 @@ describe("erasing retired memories", () => {
     });
 
     it("leaves an earlier stop's Try again inert once a later erase finished, and dismisses its toast", async () => {
+        const user = userEvent.setup();
+
         harness.stats = { ...harness.stats, retired: 1 };
         harness.erase.mockResolvedValueOnce({ cursor: "old-stop", deleted: 0, done: false, left: 1 });
         renderSettings();
 
-        fireEvent.click(await screen.findByRole("button", { name: "Erase Retired Memories" }));
-        fireEvent.click(await screen.findByRole("button", { name: "Erase" }));
+        await user.click(await screen.findByRole("button", { name: "Erase Retired Memories" }));
+        await user.click(await screen.findByRole("button", { name: "Erase" }));
 
         await waitFor(() => {
             expect(toast.error).toHaveBeenCalledTimes(1);
         });
 
         // A second erase, from the button, finishes.
-        fireEvent.click(await screen.findByRole("button", { name: "Erase Retired Memories" }));
-        fireEvent.click(await screen.findByRole("button", { name: "Erase" }));
+        await user.click(await screen.findByRole("button", { name: "Erase Retired Memories" }));
+        await user.click(await screen.findByRole("button", { name: "Erase" }));
 
         await waitFor(() => {
             expect(toast.success).toHaveBeenCalledTimes(1);
@@ -635,6 +658,8 @@ describe("erasing retired memories", () => {
         expect(harness.erase).toHaveBeenCalledTimes(2);
     });
     it("gives the buttons and the confirmation's actions a 44 px hit area on a touch screen", async () => {
+        const user = userEvent.setup();
+
         harness.stats = { ...harness.stats, retired: 1 };
         renderSettings();
 
@@ -642,7 +667,7 @@ describe("erasing retired memories", () => {
         // Read before the confirmation opens, which hides the rest of the page from the accessibility tree.
         const clearTrigger = screen.getByRole("button", { name: "Clear All Memories" });
 
-        fireEvent.click(trigger);
+        await user.click(trigger);
 
         for (const button of [trigger, clearTrigger, await screen.findByRole("button", { name: "Erase" }), screen.getByRole("button", { name: "Cancel" })]) {
             expect(button.className).toContain("any-pointer-coarse:min-h-11");
@@ -779,10 +804,12 @@ describe("erasing retired memories", () => {
     });
 
     it("names the retired count without a + when only the current memories' read was capped", async () => {
+        const user = userEvent.setup();
+
         harness.stats = { ...harness.stats, capped: true, retired: 4, retiredCapped: false, total: 2000 };
         renderSettings();
 
-        fireEvent.click(await screen.findByRole("button", { name: "Erase Retired Memories" }));
+        await user.click(await screen.findByRole("button", { name: "Erase Retired Memories" }));
 
         expect(await screen.findByText(FOUR_RETIRED_CONFIRMATION)).toBeTruthy();
     });

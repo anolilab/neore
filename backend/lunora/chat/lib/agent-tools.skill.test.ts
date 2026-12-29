@@ -12,6 +12,7 @@ import { internal } from "../../_generated/internal";
 import type { ActionCtx } from "../../_generated/server";
 import { buildAgentTools } from "./agent-tools";
 import { mcpTrustId } from "./low-risk-trust";
+import { serverToolDescriptors } from "./tool-permissions";
 
 const fakeTool = (name: string) => ({ description: name, execute: async () => name, inputSchema: {} }) as unknown as ToolSet[string];
 
@@ -73,13 +74,15 @@ vi.mock("./mcp-tools", () => {
             requestedServers = servers;
             requestedOptions = options;
 
-            // Named by server and tool, as the real one but for the address in an added server's key.
             const descriptors = new Map(
-                [...mcpTools.descriptors].map(([name, descriptor]) => {
-                    const source = descriptor.connectorSlug ? "connector" : "mcp";
+                await Promise.all(
+                    [...mcpTools.descriptors].map(async ([name, descriptor]) => {
+                        const { connectorSlug, serverName, toolName, url = `https://${serverName}.example/mcp` } = descriptor;
+                        const descriptorOf = await serverToolDescriptors({ connectorSlug, name: serverName, url });
 
-                    return [name, { ...descriptor, key: `${source}:${descriptor.connectorSlug ?? descriptor.serverName}:${descriptor.toolName}`, source }];
-                }),
+                        return [name, { ...descriptor, ...descriptorOf(toolName) }] as const;
+                    }),
+                ),
             );
 
             return { clients: [], errors: [], ...mcpTools, descriptors };
@@ -375,13 +378,16 @@ describe("buildAgentTools with a skill", () => {
 });
 
 describe("buildAgentTools MCP permission keys", () => {
+    const SPACED = { name: "my server", url: "https://a.example/mcp" };
+    const UNDERSCORED = { name: "my_server", url: "https://b.example/mcp" };
+
     // "my server" and "my_server" both sanitise to `my_server`; getMCPTools
     // disambiguates the runtime names and says which server each one is.
     beforeEach(() => {
         mcpTools = {
             descriptors: new Map([
-                ["mcp_my_server__delete", { serverName: "my server", toolName: "delete" }],
-                ["mcp_my_server__delete_2", { annotations: { readOnlyHint: true }, serverName: "my_server", toolName: "delete" }],
+                ["mcp_my_server__delete", { serverName: SPACED.name, toolName: "delete", url: SPACED.url }],
+                ["mcp_my_server__delete_2", { annotations: { readOnlyHint: true }, serverName: UNDERSCORED.name, toolName: "delete", url: UNDERSCORED.url }],
             ]),
             tools: { mcp_my_server__delete: fakeTool("a delete"), mcp_my_server__delete_2: fakeTool("b delete") },
         };
@@ -393,8 +399,8 @@ describe("buildAgentTools MCP permission keys", () => {
         const { permissionKeys } = await build();
 
         expect(permissionKeys).toStrictEqual({
-            mcp_my_server__delete: "mcp:my server:delete",
-            mcp_my_server__delete_2: "mcp:my_server:delete",
+            mcp_my_server__delete: (await serverToolDescriptors(SPACED))("delete").key,
+            mcp_my_server__delete_2: (await serverToolDescriptors(UNDERSCORED))("delete").key,
             webSearch: "builtin:webSearch",
         });
     });

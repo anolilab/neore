@@ -2,7 +2,8 @@
  * While feedback is sending, what it sends cannot change, the dialog does not close and the send is announced; a failed
  * send says why; a drop of text is left to the text box; every preview URL made is given back.
  */
-import { createEvent, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, createEvent, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -93,6 +94,8 @@ afterEach(() => {
 
 describe("send feedback dialog", () => {
     it("locks the images and the page choice while sending, announces the send, and stays open on Escape", async () => {
+        const user = userEvent.setup();
+
         submit.mockReturnValue(
             new Promise(() => {
                 // Never settles: the send stays in flight.
@@ -110,7 +113,10 @@ describe("send feedback dialog", () => {
         expect(screen.getByRole("checkbox").getAttribute("aria-disabled")).toBe("true");
         expect(screen.getByRole("status").textContent).toBe("Sending…");
 
-        fireEvent.keyDown(screen.getByLabelText("Your feedback"), { key: "Escape" });
+        act(() => {
+            screen.getByLabelText("Your feedback").focus();
+        });
+        await user.keyboard("{Escape}");
 
         expect(onOpenChange).not.toHaveBeenCalledWith(false);
     });

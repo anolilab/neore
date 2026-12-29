@@ -14,6 +14,7 @@ import { useReviewActions } from "../lib/use-review";
 import { useReviewMessages } from "../lib/use-review-messages";
 import CommentComposer from "./comment-composer";
 import CommentItem from "./comment-item";
+import { CommentLines } from "./comment-range";
 
 /** One conversation on a line: its comments as text, a reply, and resolve or reopen. */
 const ReviewThread = ({
@@ -46,6 +47,7 @@ const ReviewThread = ({
                     {thread.isOutdated && <Badge variant="outline">{t`Outdated`}</Badge>}
                 </div>
             )}
+            <CommentLines line={thread.line} side={thread.side} startLine={thread.startLine} />
             <ul className="divide-border/50 divide-y">
                 {thread.comments.map((comment) => (
                     <li className="py-2 first:pt-0 last:pb-0" key={comment.id}>

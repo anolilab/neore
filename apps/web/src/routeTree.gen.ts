@@ -29,6 +29,7 @@ import { Route as ShortcutPagesRouteImport } from './routes/_shortcut/pages'
 import { Route as ShortcutPromptsRouteImport } from './routes/_shortcut/prompts'
 import { Route as ShortcutSkillsRouteImport } from './routes/_shortcut/skills'
 import { Route as ShortcutTasksRouteImport } from './routes/_shortcut/tasks'
+import { Route as ShortcutUsageRouteImport } from './routes/_shortcut/usage'
 import { Route as ShortcutVaultRouteImport } from './routes/_shortcut/vault'
 import { Route as AdminIndexRouteImport } from './routes/admin/index'
 import { Route as AdminAuditLogRouteImport } from './routes/admin/audit-log'
@@ -187,6 +188,11 @@ const ShortcutSkillsRoute = ShortcutSkillsRouteImport.update({
 const ShortcutTasksRoute = ShortcutTasksRouteImport.update({
   id: '/tasks',
   path: '/tasks',
+  getParentRoute: () => ShortcutRoute,
+} as any)
+const ShortcutUsageRoute = ShortcutUsageRouteImport.update({
+  id: '/usage',
+  path: '/usage',
   getParentRoute: () => ShortcutRoute,
 } as any)
 const ShortcutVaultRoute = ShortcutVaultRouteImport.update({
@@ -520,6 +526,7 @@ export interface FileRoutesByFullPath {
   '/prompts': typeof ShortcutPromptsRoute
   '/skills': typeof ShortcutSkillsRoute
   '/tasks': typeof ShortcutTasksRoute
+  '/usage': typeof ShortcutUsageRoute
   '/vault': typeof ShortcutVaultRoute
   '/admin/audit-log': typeof AdminAuditLogRoute
   '/admin/cleanup': typeof AdminCleanupRoute
@@ -596,6 +603,7 @@ export interface FileRoutesByTo {
   '/prompts': typeof ShortcutPromptsRoute
   '/skills': typeof ShortcutSkillsRoute
   '/tasks': typeof ShortcutTasksRoute
+  '/usage': typeof ShortcutUsageRoute
   '/vault': typeof ShortcutVaultRoute
   '/admin/audit-log': typeof AdminAuditLogRoute
   '/admin/cleanup': typeof AdminCleanupRoute
@@ -678,6 +686,7 @@ export interface FileRoutesById {
   '/_shortcut/prompts': typeof ShortcutPromptsRoute
   '/_shortcut/skills': typeof ShortcutSkillsRoute
   '/_shortcut/tasks': typeof ShortcutTasksRoute
+  '/_shortcut/usage': typeof ShortcutUsageRoute
   '/_shortcut/vault': typeof ShortcutVaultRoute
   '/admin/audit-log': typeof AdminAuditLogRoute
   '/admin/cleanup': typeof AdminCleanupRoute
@@ -762,6 +771,7 @@ export interface FileRouteTypes {
     | '/prompts'
     | '/skills'
     | '/tasks'
+    | '/usage'
     | '/vault'
     | '/admin/audit-log'
     | '/admin/cleanup'
@@ -838,6 +848,7 @@ export interface FileRouteTypes {
     | '/prompts'
     | '/skills'
     | '/tasks'
+    | '/usage'
     | '/vault'
     | '/admin/audit-log'
     | '/admin/cleanup'
@@ -919,6 +930,7 @@ export interface FileRouteTypes {
     | '/_shortcut/prompts'
     | '/_shortcut/skills'
     | '/_shortcut/tasks'
+    | '/_shortcut/usage'
     | '/_shortcut/vault'
     | '/admin/audit-log'
     | '/admin/cleanup'
@@ -1159,6 +1171,13 @@ declare module '@tanstack/react-router' {
       path: '/tasks'
       fullPath: '/tasks'
       preLoaderRoute: typeof ShortcutTasksRouteImport
+      parentRoute: typeof ShortcutRoute
+    }
+    '/_shortcut/usage': {
+      id: '/_shortcut/usage'
+      path: '/usage'
+      fullPath: '/usage'
+      preLoaderRoute: typeof ShortcutUsageRouteImport
       parentRoute: typeof ShortcutRoute
     }
     '/_shortcut/vault': {
@@ -1756,6 +1775,7 @@ interface ShortcutRouteChildren {
   ShortcutPromptsRoute: typeof ShortcutPromptsRoute
   ShortcutSkillsRoute: typeof ShortcutSkillsRoute
   ShortcutTasksRoute: typeof ShortcutTasksRoute
+  ShortcutUsageRoute: typeof ShortcutUsageRoute
   ShortcutVaultRoute: typeof ShortcutVaultRoute
   ShortcutDevelopIssuesRoute: typeof ShortcutDevelopIssuesRoute
   ShortcutCodeIndexRoute: typeof ShortcutCodeIndexRoute
@@ -1768,6 +1788,7 @@ const ShortcutRouteChildren: ShortcutRouteChildren = {
   ShortcutPromptsRoute: ShortcutPromptsRoute,
   ShortcutSkillsRoute: ShortcutSkillsRoute,
   ShortcutTasksRoute: ShortcutTasksRoute,
+  ShortcutUsageRoute: ShortcutUsageRoute,
   ShortcutVaultRoute: ShortcutVaultRoute,
   ShortcutDevelopIssuesRoute: ShortcutDevelopIssuesRoute,
   ShortcutCodeIndexRoute: ShortcutCodeIndexRoute,

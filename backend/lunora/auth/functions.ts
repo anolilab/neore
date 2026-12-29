@@ -25,7 +25,6 @@ import { assertSettingsWritable } from "./lib/preference-writes";
 import { forgetGoneServers } from "../acp/lib/coding-agent-server-rows";
 import { pruneMcpOAuthClients } from "../connectors/lib/mcp-oauth-client-rows";
 import { mcpServersWithSecretHeaders } from "./lib/mcp-secret-headers";
-import { newCredentialedMcpServerNames } from "./lib/mcp-url-credentials";
 import { columnsFollowingServers } from "./lib/saved-server-columns";
 import { KEY_ENTRY_FIELDS, type KeyEntryInput, mergeKeyEntries, redactPreferences, type StoredKeyEntry } from "./lib/byok-keys";
 import { getMembersByUserId, getOrganization, getUser } from "./lib/better-auth-queries";
@@ -267,27 +266,6 @@ const settingsUpsert = async (tableName: SettingsTable, { args: inputArguments, 
         }
     }
 
-    let endedAllows: string[] = [];
-
-    // What is kept per saved server follows the list when the Settings page sends one.
-    if (tableName === "aiUserPreferences" && Array.isArray(toStore.mcpServers)) {
-        const servers = toStore.mcpServers as { headers?: { key: string; value: string }[]; name: string; url: string }[];
-        const credentialed = newCredentialedMcpServerNames(servers, (settings as { mcpServers?: { name: string; url: string }[] } | null)?.mcpServers);
-
-        if (credentialed.length > 0) {
-            throw new LunoraError("BAD_REQUEST", `Put credentials in a header, not in the address of an MCP server: ${credentialed.join(", ")}`);
-        }
-
-        const following = await columnsFollowingServers(
-            { ...settings, ...toStore } as Partial<Doc<"aiUserPreferences">>,
-            servers,
-            (settings as { mcpServers?: { name: string; url: string }[] } | null)?.mcpServers,
-        );
-
-        Object.assign(toStore, following.columns);
-        ({ endedAllows } = following);
-    }
-
     const savedKeyPurposes = Object.keys(inputArguments).filter((k) => KEY_INPUT_FIELDS.has(k));
 
     if (savedKeyPurposes.length > 0) {
@@ -397,8 +375,6 @@ const settingsUpsert = async (tableName: SettingsTable, { args: inputArguments, 
     if (tableName === "userSettings" && (ideasTurnedOff || memoryTurnedOff)) {
         await runAfterOnShard(context.scheduler, 0, internal.tasks.suggestions.eraseUserTaskSuggestions, { before: now, userId }, userId);
     }
-
-    return { endedAllows };
 };
 
 // Generic over the table, so `getAIUserPreferences` returns
@@ -1254,11 +1230,18 @@ export const updateAIUserPreferences = authMutation
     .output(v.object({ endedAllows: v.array(v.string()) }))
     .mutation(async (options) => {
         const { ctx } = options;
-        const result = await settingsUpsert("aiUserPreferences", options);
+        const stored = await ctx.db
+            .query("aiUserPreferences")
+            .withIndex("by_userId", (q) => q.eq("userId", ctx.user.userId))
+            .unique();
+        // What is kept per saved server follows the list when the settings page sends one.
+        const { columns, endedAllows } = await columnsFollowingServers(stored, options.args);
+
+        await settingsUpsert("aiUserPreferences", { args: { ...options.args, ...columns }, ctx });
 
         ctx.log.event("auth.update_ai_user_preferences", { fieldCount: Object.keys(options.args).length });
 
-        return result;
+        return { endedAllows };
     });
 
 export const getAIUserPreferences = query.input({}).query(async (options) => await settingsGet("aiUserPreferences", options));

@@ -329,7 +329,11 @@ beforeEach(async () => {
     });
 });
 
+/** The clock the tests that check a stamp run on: `Date.now` only, since `vi.waitFor` moves a faked clock on. */
+const NOW = 1_800_000_000_000;
+
 afterEach(() => {
+    vi.restoreAllMocks();
     harness.close();
 });
 
@@ -434,13 +438,14 @@ const startRunThatDiesInStepTwo = async () => {
 
 describe("a run whose worker dies mid-step", () => {
     it("registers its job arguments and beat on the stream while it generates", async () => {
+        vi.spyOn(Date, "now").mockReturnValue(NOW);
         await startRunThatDiesInStepTwo();
 
         const stream = await readStream();
 
         expect(stream.runArgs).toMatchObject({ messageId: ids.messageId, streamId: ids.streamId, userId: OWNER });
         expect(stream.runArgs).not.toHaveProperty("resume");
-        expect(stream.beatAt).toBeGreaterThan(0);
+        expect(stream.beatAt).toBe(NOW);
         expect(stream.toolsInFlight).toBeUndefined();
     });
 
@@ -781,12 +786,13 @@ describe("the beat and the tool marks", () => {
     });
 
     it("beatRun moves the beat of a live, unpaused stream", async () => {
+        vi.spyOn(Date, "now").mockReturnValue(NOW);
         await patchStream({ beatAt: 1, runClaimedAt: 1 });
         await harness.run(async (ctx: any) => await ctx.runMutation(beatRun, { epoch: 0, streamId: ids.streamId as never }));
 
         const beaten = await readStream();
 
-        expect(beaten.beatAt).toBeGreaterThan(1);
+        expect(beaten.beatAt).toBe(NOW);
     });
 
     it("markToolRun counts open tools, never below zero, and refuses to start one on a stream that ended", async () => {
@@ -915,6 +921,7 @@ describe("a run the watchdog reads wrongly", () => {
     });
 
     it("gives a recovered reply the rest of its end: memory, activity, tool names; usage once", async () => {
+        vi.spyOn(Date, "now").mockReturnValue(NOW);
         modelState.memory = true;
         modelState.mcpLabels = { echo: { serverName: "srv", toolName: "echo" } };
         await dieAfterSavingFinalRow([{ text: "All done.", type: "text" }]);
@@ -938,7 +945,7 @@ describe("a run the watchdog reads wrongly", () => {
         // The thread carries the reply stamp a normal finish leaves.
         const thread = await harness.run(async (ctx: any) => await ctx.db.get("threads", ids.threadId as never));
 
-        expect(thread.lastReplyAt).toBeGreaterThan(0);
+        expect(thread.lastReplyAt).toBe(NOW);
         // The usage record is the close's, once.
         expect(scheduleReplyUsage).toHaveBeenCalledOnce();
 
@@ -1098,6 +1105,8 @@ describe("a run the watchdog reads wrongly", () => {
     });
 
     it("stamps the reply and queues the follow-up suggestions of a recovered reply exactly once", async () => {
+        vi.spyOn(Date, "now").mockReturnValue(NOW);
+
         const { internal } = await import("../_generated/internal");
         const { recoverFinishedReply } = await import("./lib/recover-finished-reply");
 
@@ -1123,7 +1132,7 @@ describe("a run the watchdog reads wrongly", () => {
 
         const thread = await harness.run(async (ctx: any) => await ctx.db.get("threads", ids.threadId as never));
 
-        expect(thread.lastReplyAt).toBeGreaterThan(0);
+        expect(thread.lastReplyAt).toBe(NOW);
         expect(queued.filter((target) => target === internal.chat.functions.generateFollowupSuggestionsForThread)).toHaveLength(1);
 
         // The close is the claim: the stream is done, so another look recovers nothing.
@@ -1522,6 +1531,7 @@ describe("a run whose registration for resuming fails", () => {
     });
 
     it("still runs the model and finishes the reply, and keeps beating in case the registration did land", async () => {
+        vi.spyOn(Date, "now").mockReturnValue(NOW);
         failWith(new Error("shard blip"));
 
         await run();
@@ -1535,7 +1545,7 @@ describe("a run whose registration for resuming fails", () => {
         expect(state.threadStatus).toBe("active");
         expect(stream.runArgs).toBeUndefined();
         // The answer may have been lost after the registration committed, and a watchdog would then be looking: the run beats.
-        expect(stream.beatAt).toBeGreaterThan(0);
+        expect(stream.beatAt).toBe(NOW);
     });
 
     it("never lets a RESUMED run run a tool without a confirmed mark, even if the person opted out meanwhile", async () => {

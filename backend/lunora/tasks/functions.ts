@@ -29,6 +29,7 @@ import { noteShardDue } from "../lib/shard-housekeeping";
 import type { SkillAccessSubject } from "../skills/access";
 import { canReadSkill } from "../skills/access";
 import { MAX_ENABLED_SKILLS } from "../skills/constants";
+import { readSkillsByIds } from "../skills/read-by-ids";
 import { deleteRowsOfTask } from "./gdpr";
 import { isAnnouncedTask } from "./delivery";
 import type { TaskRunDestination, TaskStatus } from "./logic";
@@ -766,7 +767,10 @@ export const listTaskSkillOptions = authQuery
             .query("userSkills")
             .withIndex("by_user_and_enabled", (q) => q.eq("userId", userId).eq("enabled", true))
             .take(MAX_ENABLED_SKILLS);
-        const skills = await Promise.all(enabled.map((row) => ctx.db.skills.findFirst({ where: { _id: row.skillId } })));
+        const skills = await readSkillsByIds(
+            ctx,
+            enabled.map((row) => row.skillId),
+        );
         const seen = new Set<string>();
 
         return skills.flatMap((skill) => {
@@ -992,11 +996,11 @@ export const updateTask = authMutation
             reasoningEffort: definition.reasoningEffort,
             recurring: definition.recurring,
             runDestination: definition.runDestination,
+            runStreak: undefined,
             // Saving starts a paused schedule again (`nextRunAt` above), so what kept it from starting is counted and told afresh.
             schedulePaused: undefined,
             scope: definition.scope,
             skillId: definition.skillId,
-            startRefusals: undefined,
             stuckCheckAt: firstStuckCheckAt(now),
             successCriteria: definition.successCriteria,
             timezone: definition.timezone,
@@ -1134,7 +1138,13 @@ export const resumeTaskSchedule = authMutation
             throw new LunoraError("BAD_REQUEST", "This schedule has no next run. Edit the task and choose another one.");
         }
 
-        await patchById(ctx.db, "tasks", task._id, { nextRunAt, schedulePaused: undefined, startRefusals: undefined });
+        await patchById(ctx.db, "tasks", task._id, {
+            nextRunAt,
+            runStreak: undefined,
+            schedulePaused: undefined,
+            // The pause took it from the sweep for stuck tasks; a failed task that runs again is watched again.
+            ...(task.status === "failed" && { stuckCheckAt: firstStuckCheckAt(ctx.now) }),
+        });
         await noteShardDue(ctx, nextRunAt, userId);
 
         ctx.log.event("tasks.resume_task_schedule", { taskId: task._id });

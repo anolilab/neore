@@ -27,6 +27,7 @@ import { noteForRoot } from "./root-note";
 import { serverAgentsSection } from "./server-agents";
 import { defaultServerTier, networkUnrestricted, serverNeedsAttention, serverSandboxText, tierAvailable } from "./server-network";
 import { routeText, serverRoutes } from "./server-routes";
+import { sudoDetail } from "./sudo-prompt";
 import { touchIdStatus } from "./touch-id-text";
 
 /** Buttons stay disabled this long after a prompt appears, so a click meant for another window cannot land on "Allow". */
@@ -140,6 +141,7 @@ const renderPrompt = (prompt: Prompt | null): void => {
 
     setHidden("prompt-warning", true);
     setHidden("prompt-hidden", true);
+    $("prompt-detail").className = "";
     $("once").removeAttribute("aria-describedby");
     setHidden("prompt-sandbox", true);
     setHidden("prompt-input-box", true);
@@ -249,16 +251,8 @@ const renderPrompt = (prompt: Prompt | null): void => {
             );
             setHidden("prompt-warning", !body.refused);
             setText("prompt-warning", "sudo did not accept the last password.");
-            setText(
-                "prompt-detail",
-                [
-                    body.command,
-                    `in ${body.folder}`,
-                    // Where the administrator gave sudo folders of its own to look in, it may find another file of that name there.
-                    ...body.program === null ? [] : [`found as ${body.program}`],
-                    ...body.edits ? ["The agent chooses the editor, so it decides what is written to these files."] : [],
-                ].join("\n"),
-            );
+            setText("prompt-detail", sudoDetail(body));
+            $("prompt-detail").className = "whole";
             setHidden("prompt-secret-box", false);
             setText("prompt-secret-label", "Your password on this computer");
             setHidden("prompt-keep-box", false);
@@ -325,7 +319,8 @@ const renderPrompt = (prompt: Prompt | null): void => {
 
     tick();
     state.expiryTimer = setInterval(tick, 1000);
-    $(isSecretPrompt(body.kind) ? "prompt-secret" : "deny").focus();
+    // A long command stays at its beginning: its end is what the way to the field leads past.
+    $(isSecretPrompt(body.kind) ? "prompt-secret" : "deny").focus({ preventScroll: body.kind === "sudo" });
 };
 
 /** Whether the answer is typed text. */

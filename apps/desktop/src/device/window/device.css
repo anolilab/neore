@@ -73,6 +73,14 @@ pre {
     font-size: 12.5px;
 }
 
+/* A command to decide on: never behind a scrollbar of its own, so the way to the password leads past its end, and every
+   character in the order it is in, also where letters are written from right to left. */
+pre.whole {
+    max-height: none;
+    direction: ltr;
+    unicode-bidi: bidi-override;
+}
+
 .warning {
     background: var(--warn-bg);
     color: var(--warn-fg);

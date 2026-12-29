@@ -14,18 +14,6 @@ import { cronsLogger } from "./lib/logger";
 
 export const crons = cronJobs();
 
-// Keep-alive to prevent cold starts - runs every 10 minutes
-export const keepAlive = internalMutation
-    .input({})
-    .output(v.null())
-    .mutation(async ({ ctx: context }) => {
-        // Simple read to keep the backend warm
-        // Query a table that exists in the main schema
-        await context.db.query("files").first();
-
-        return null;
-    });
-
 export const deleteUnusedFiles = internalMutation
     .input({ cursor: v.optional(v.string()) })
     .output(v.null())
@@ -238,8 +226,6 @@ const EVERY_MINUTE_JOBS: ReadonlyArray<CronJob> = [
 
 /** Run when due. The schedules reproduce the expressions they replaced (noted per job). */
 export const PERIODIC_JOBS: ReadonlyArray<CronJob & PeriodicJob> = [
-    // */10 * * * *
-    { name: "keepAlive", ref: internal.crons.keepAlive, schedule: { everyMinutes: 10, kind: "interval" } },
     // The per-user cleanup sweeps, on each shard that needs them (`lib/shard-housekeeping.ts`).
     { name: "dispatchShardHousekeeping", ref: internal.lib.shard_housekeeping.dispatchShardHousekeeping, schedule: { everyMinutes: 10, kind: "interval" } },
     // 0 */1 * * *
@@ -352,6 +338,20 @@ export const PERIODIC_JOBS: ReadonlyArray<CronJob & PeriodicJob> = [
         ref: internal.agent.org_share_jobs.sweepOrphanedOrganizationShares,
         schedule: { hourUTC: 4, kind: "daily", minuteUTC: 20 },
     },
+    // The next shards of the census go to the backfill of rows that outlived their parent: counts, and deletes only while its switch is on (`lib/orphan-backfill.ts`).
+    { name: "dispatchOrphanBackfill", ref: internal.lib.orphan_backfill.dispatchOrphanBackfill, schedule: { everyMinutes: 10, kind: "interval" } },
+    // Organizations with no member left: counts what the look of an erased account would do with each, and queues it only while its own switch is on (`auth/organizations-without-member-sweep.ts`).
+    {
+        name: "sweepOrganizationsWithoutMember",
+        ref: internal.auth.organizations_without_member_sweep.sweepOrganizationsWithoutMember,
+        schedule: { hourUTC: 5, kind: "daily", minuteUTC: 10 },
+    },
+    // The teams of an organization that is gone, and the settings of a team that is gone: counts, and deletes only while its switch is on (`auth/organization-teams-sweep.ts`).
+    {
+        name: "sweepOrphanedOrganizationTeams",
+        ref: internal.auth.organization_teams_sweep.sweepOrphanedOrganizationTeams,
+        schedule: { hourUTC: 4, kind: "daily", minuteUTC: 40 },
+    },
     // Team notes of a project that is gone, of a member who left, and replacements half written (`project-notes/sweep.ts`).
     {
         name: "sweepProjectNotes",
@@ -384,16 +384,17 @@ export const claimDueCronJobs = internalMutation
     .input({ now: v.number() })
     .output(v.array(v.string()))
     .mutation(async ({ args: { now }, ctx }) => {
-        const rows = await Promise.all(
-            PERIODIC_JOBS.map(
-                async (job) =>
-                    await ctx.db
-                        .query("cronRuns")
-                        .withIndex("by_name", (q) => q.eq("name", job.name))
-                        .first(),
-            ),
-        );
-        const byName = new Map(rows.flatMap((row) => (row ? [[row.name, row] as const] : [])));
+        const names = PERIODIC_JOBS.map((job) => job.name);
+        const { page: rows } = await ctx.db.cronRuns.findMany({ limit: names.length, where: { name: { in: names } } });
+        const byName = new Map<string, (typeof rows)[number]>();
+
+        for (const row of rows) {
+            // First row wins if duplicate slot rows ever exist, as the per-job `.first()` did.
+            if (!byName.has(row.name)) {
+                byName.set(row.name, row);
+            }
+        }
+
         const due = dueJobs(PERIODIC_JOBS, Object.fromEntries([...byName].map(([name, row]) => [name, row.lastSlot])), now);
 
         for (const { name, slot } of due) {

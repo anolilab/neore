@@ -1,6 +1,7 @@
 /** A failed refresh keeps the page a write was made on; only a page that never loaded is replaced by the failure notice. */
 
-import { fireEvent, render, screen } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import PullRequestView from "./pull-request-view";
@@ -238,7 +239,9 @@ describe("PullRequestView: the text in progress in the Files tab", () => {
         expect(lastStores()).toBe(first);
     });
 
-    it("reads the header again from Try again beside the out-of-date note, and keeps the text typed in the tab", () => {
+    it("reads the header again from Try again beside the out-of-date note, and keeps the text typed in the tab", async () => {
+        const user = userEvent.setup();
+
         const refetch = vi.fn();
         const element = () => (
             <PullRequestView
@@ -255,8 +258,9 @@ describe("PullRequestView: the text in progress in the Files tab", () => {
         const view = render(element());
         const draft = screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Draft comment" });
 
-        fireEvent.change(draft, { target: { value: "unsaved text" } });
-        fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+        await user.clear(draft);
+        await user.type(draft, "unsaved text");
+        await user.click(screen.getByRole("button", { name: "Try again" }));
 
         expect(refetch).toHaveBeenCalledTimes(1);
 
@@ -285,7 +289,9 @@ describe("PullRequestView: the text in progress in the Files tab", () => {
         expect(screen.getByText("Retrying…").getAttribute("aria-live")).toBe("polite");
     });
 
-    it("moves focus to the header when a successful refresh takes the focused Try again button away, and leaves it where the reader put it", () => {
+    it("moves focus to the header when a successful refresh takes the focused Try again button away, and leaves it where the reader put it", async () => {
+        const user = userEvent.setup();
+
         const refetch = vi.fn();
         const element = () => (
             <PullRequestView
@@ -305,7 +311,7 @@ describe("PullRequestView: the text in progress in the Files tab", () => {
         const retry = screen.getByRole("button", { name: "Try again" });
 
         retry.focus();
-        fireEvent.click(retry);
+        await user.click(retry);
         pull.current = worked;
         view.rerender(element());
 
@@ -392,11 +398,15 @@ describe("PullRequestView: the text in progress in the Files tab", () => {
         expect(draftEdits.get("c1")?.text).toBe("unsaved text");
     });
 
-    it("keeps the title edit and the review summary through a denial for the same account and grant, and drops them for another account or grant", () => {
+    it("keeps the title edit and the review summary through a denial for the same account and grant, and drops them for another account or grant", async () => {
+        const user = userEvent.setup();
+
         const view = renderOnTab(undefined, "files");
 
-        fireEvent.change(screen.getByRole("textbox", { name: "Edit title" }), { target: { value: "My new title" } });
-        fireEvent.change(screen.getByRole("textbox", { name: "Review summary" }), { target: { value: "My summary" } });
+        await user.clear(screen.getByRole("textbox", { name: "Edit title" }));
+        await user.type(screen.getByRole("textbox", { name: "Edit title" }), "My new title");
+        await user.clear(screen.getByRole("textbox", { name: "Review summary" }));
+        await user.type(screen.getByRole("textbox", { name: "Review summary" }), "My summary");
 
         pull.current = { data: { status: "forbidden" }, isError: false };
         renderAgain(view);
@@ -539,7 +549,9 @@ describe("PullRequestView refresh failure", () => {
         expect(screen.queryByText("Saved title")).toBeNull();
     });
 
-    it("offers Try again on the denial notice, so the header can be read again in place once access is back", () => {
+    it("offers Try again on the denial notice, so the header can be read again in place once access is back", async () => {
+        const user = userEvent.setup();
+
         const refetch = vi.fn();
 
         // A thrown denial, a remembered one, and a refusal that left no page: each leaves only the notice, which carries the button.
@@ -548,7 +560,7 @@ describe("PullRequestView refresh failure", () => {
         const view = renderView();
 
         expect(screen.getByText("Failure notice")).toBeTruthy();
-        fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+        await user.click(screen.getByRole("button", { name: "Try again" }));
 
         expect(refetch).toHaveBeenCalledTimes(1);
 
@@ -556,7 +568,7 @@ describe("PullRequestView refresh failure", () => {
         renderAgain(view);
 
         expect(screen.getByText("Failure notice")).toBeTruthy();
-        fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+        await user.click(screen.getByRole("button", { name: "Try again" }));
 
         expect(refetch).toHaveBeenCalledTimes(2);
 
@@ -569,7 +581,7 @@ describe("PullRequestView refresh failure", () => {
         retry.focus();
         // eslint-disable-next-line testing-library/no-node-access -- focus placement is what this test asserts
         expect(document.activeElement).toBe(retry);
-        fireEvent.click(retry);
+        await user.click(retry);
 
         expect(refetch).toHaveBeenCalledTimes(2);
 
@@ -602,14 +614,16 @@ describe("PullRequestView refresh failure", () => {
         expect(document.activeElement).toBe(screen.getByRole("button", { name: "Try again" }));
     });
 
-    it("offers Try again on the notice of a refusal that left no page, as the cached header marked refused is, with no denial remembered before", () => {
+    it("offers Try again on the notice of a refusal that left no page, as the cached header marked refused is, with no denial remembered before", async () => {
+        const user = userEvent.setup();
+
         const refetch = vi.fn();
 
         pull.current = { data: { status: "forbidden" }, isError: false, isFetching: false, refetch };
         renderView();
 
         expect(screen.getByText("Failure notice")).toBeTruthy();
-        fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+        await user.click(screen.getByRole("button", { name: "Try again" }));
 
         expect(refetch).toHaveBeenCalledTimes(1);
     });
@@ -837,7 +851,9 @@ describe("PullRequestView: a host that names no base commit", () => {
 });
 
 describe("PullRequestView: a readiness row that leads to a tab", () => {
-    it("moves the keyboard and the page to the panel of the tab, with its ring showing", () => {
+    it("moves the keyboard and the page to the panel of the tab, with its ring showing", async () => {
+        const user = userEvent.setup();
+
         capability.on = true;
         stubResizeObserver();
         Element.prototype.scrollIntoView = vi.fn();
@@ -848,7 +864,7 @@ describe("PullRequestView: a readiness row that leads to a tab", () => {
 
         const view = renderView();
 
-        fireEvent.click(screen.getByRole("button", { name: "Open checks" }));
+        await user.click(screen.getByRole("button", { name: "Open checks" }));
         // The page answers with the tab: only then is its panel there to go to.
         renderAgain(view, "checks");
 

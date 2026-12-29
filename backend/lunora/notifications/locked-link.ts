@@ -4,10 +4,14 @@
  * time too. The thread is found by the `/chat/<threadId>` link every chat-linked
  * writer uses.
  */
-import type { Id } from "../_generated/dataModel";
+import type { Doc, Id } from "../_generated/dataModel";
+import type { QueryCtx } from "../_generated/server";
 import { isThreadLocked, LOCKED_THREAD_TITLE } from "../lib/thread-lock";
 
 const CHAT_LINK = /^\/chat\/([^/?#]+)/;
+
+/** The guarded database read a set of links needs: one `threads.findMany` batch. */
+export type LockedLinkDb = Pick<QueryCtx["db"], "threads">;
 
 /** The chat a `/chat/<threadId>` link names, or `undefined` for any other link. */
 export const threadIdOfLink = (link: string | undefined): string | undefined => link?.match(CHAT_LINK)?.[1];
@@ -26,6 +30,37 @@ export const linksToLockedThread = async (
     const thread = await db.get("threads", threadId as Id<"threads">);
 
     return thread !== null && isThreadLocked(thread);
+};
+
+/**
+ * The ids in `links` that name a locked chat, read in one guarded `findMany`.
+ * A missing or RLS-hidden thread is absent, so it is not locked here — the same
+ * answer as {@link linksToLockedThread}. No chat links means no query.
+ */
+export const lockedThreadIdsForLinks = async (db: LockedLinkDb, links: ReadonlyArray<string | undefined>): Promise<Set<string>> => {
+    const threadIds = [
+        ...new Set(
+            links.flatMap((link) => {
+                const threadId = threadIdOfLink(link);
+
+                return threadId === undefined ? [] : [threadId as Id<"threads">];
+            }),
+        ),
+    ];
+
+    if (threadIds.length === 0) {
+        return new Set();
+    }
+
+    const { page } = await db.threads.findMany({
+        limit: threadIds.length,
+        select: ["_id", "lockedAt"],
+        where: { _id: { in: threadIds } },
+    });
+    // The selection's own type keeps one of several columns at a time.
+    const threads = page as unknown as Pick<Doc<"threads">, "_id" | "lockedAt">[];
+
+    return new Set(threads.flatMap((thread) => (isThreadLocked(thread) ? [String(thread._id)] : [])));
 };
 
 /** The notification's fields with the subject and the body replaced. */

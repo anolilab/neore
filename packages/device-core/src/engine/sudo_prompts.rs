@@ -83,8 +83,8 @@ fn ask_person(
         command,
         edits,
         folder,
-        program,
         refused,
+        shell,
         ..
     } = question;
     let Given { by, keep, secret } = prompts.ask_kept_secret(
@@ -93,8 +93,8 @@ fn ask_person(
             command,
             edits,
             folder,
-            program,
             refused,
+            shell,
             touch_id,
         },
         now_ms() + PAIRING_WAIT.as_millis() as u64,

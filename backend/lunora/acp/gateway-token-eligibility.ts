@@ -54,7 +54,7 @@ export const revokeIneligibleHostTokens = internalMutation
             (await hostOrganizationRefusalCode(ctx, args.organizationId, args.userId)) === null &&
             account.status === "ok";
 
-        return { revoked: eligible ? 0 : await revokeTokensOfMember(ctx, args.userId, args.organizationId, Date.now()) };
+        return { revoked: eligible ? 0 : await revokeTokensOfMember(ctx, args.userId, args.organizationId, ctx.now) };
     });
 
 /**

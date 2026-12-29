@@ -20,7 +20,7 @@ describe("isSettledThread", () => {
     });
 
     it("settles nothing while the setting is off or holds a value it does not offer", () => {
-        for (const value of [undefined, null, 0, 1, 5, -3, 3.5, "7", Number.NaN]) {
+        for (const value of [undefined, null, 0, 1, 5, -3, 3.5, "7", NaN]) {
             expect(isSettledThread(quiet(), settleDaysOf(value), NOW), String(value)).toBe(false);
         }
     });

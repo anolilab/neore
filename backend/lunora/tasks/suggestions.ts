@@ -31,6 +31,7 @@ import {
     TASK_INSTRUCTIONS_MAX,
     TASK_TITLE_MAX,
 } from "./logic";
+import { cutText } from "../lib/cut-text";
 
 /** Rows removed per erase call; a full batch queues the next. */
 const ERASE_BATCH = 100;
@@ -229,7 +230,7 @@ export const insertTaskSuggestions = internalMutation
                 continue;
             }
 
-            const title = fullTitle.slice(0, TASK_TITLE_MAX);
+            const title = cutText(fullTitle, TASK_TITLE_MAX);
             const instructions = fullInstructions.slice(0, TASK_INSTRUCTIONS_MAX);
 
             const cronExpression = normalizeTaskText(suggestion.cronExpression);

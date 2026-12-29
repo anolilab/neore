@@ -5,6 +5,7 @@ import { HoverCard, HoverCardContent, HoverCardTrigger } from "@neore/ui/compone
 import { Progress, ProgressIndicator, ProgressLabel, ProgressTrack, ProgressValue } from "@neore/ui/components/progress";
 import { FileTextIcon, ImageIcon, MicrophoneIcon, VideoCameraIcon } from "@phosphor-icons/react";
 import { skipToken, useQuery } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import { clsx } from "clsx";
 import type { FC, ReactNode } from "react";
 import { useState } from "react";
@@ -90,11 +91,13 @@ const UsageCard: FC<{ className?: string }> = ({ className }) => {
 
     return (
         <HoverCard>
+            {/* The box is the way to the usage page; its hover card keeps showing what is left today. */}
             <HoverCardTrigger
                 className={clsx(
-                    "group border-surface-edge relative flex w-10 shrink-0 cursor-help flex-col items-center overflow-hidden rounded-lg border",
+                    "group border-surface-edge relative flex w-10 shrink-0 cursor-pointer flex-col items-center overflow-hidden rounded-lg border",
                     className,
                 )}
+                render={<Link to="/usage" />}
             >
                 <div className="z-1 flex w-full flex-col items-center gap-2.5 rounded-xl px-1.5 py-3 transition-colors [@media(max-height:700px)]:py-2">
                     <span className="text-foreground text-[11px] tracking-tight tabular-nums">{overallPercentage}%</span>

@@ -104,6 +104,9 @@ const ORIGIN_HEADS_PREFIX = "refs/remotes/origin/";
 const HEADS_PREFIX = "refs/heads/";
 const TRAILING_DOT_GIT = /\.git$/u;
 const TRAILING_NEWLINE = /\n$/u;
+
+/** How long a stopped git step waits for git and what it started (`GitOptions.stopsWhole`), before it ends git by force. */
+export const STOP_WAIT_MS = 10_000;
 /** The longest branch name, in bytes: the signed detail (branch, commit id, address) must fit `acp_commit.rs#DETAIL_MAX`. */
 const BRANCH_MAX_BYTES = 200;
 
@@ -128,8 +131,15 @@ export interface GitOptions {
     /** The most output read before git is stopped and the step reads as failed; defaults to {@link MAX_OUTPUT_BYTES}. */
     maxOutputBytes?: number;
     signal?: AbortSignal;
+
     /** Give back what git wrote to its error output too (`GitResult.stderr`). */
     stderr?: boolean;
+
+    /**
+     * After a stop or a timeout, wait until the programs git started have ended too, {@link STOP_WAIT_MS} at most. For a step whose folder is deleted next: the one
+     * that stores what a fetch brings outlives the fetch, and makes the folder again.
+     */
+    stopsWhole?: boolean;
     timeoutMs: number;
 }
 
@@ -273,7 +283,7 @@ export const urlScopedFlags = (remote: string): string[] =>
     [path.posix.dirname(remote.replace(TRAILING_DOT_GIT, "")), remote].flatMap((prefix) => ["-c", `http.${prefix}.sslVerify=true`, "-c", `http.${prefix}.followRedirects=false`]);
 
 /** The real git, run with `execFile` (no shell): the arguments are fixed flags and values this file checked. */
-export const runGitCommand: Git = async (args, { bytes = false, cwd, env, input, maxOutputBytes = MAX_OUTPUT_BYTES, signal, stderr: wantStderr = false, timeoutMs }) =>
+export const runGitCommand: Git = async (args, { bytes = false, cwd, env, input, maxOutputBytes = MAX_OUTPUT_BYTES, signal, stderr: wantStderr = false, stopsWhole = false, timeoutMs }) =>
     await new Promise<GitResult>((resolve, reject) => {
         // `git` is the person's own, found on their PATH like the agents they run, and run by its absolute path, never by a bare name.
         const program = process.platform === "win32" ? findWindowsGit(env.PATH ?? env.Path, existsSync) : findPosixGit(env.PATH, isExecutableFile);
@@ -288,7 +298,7 @@ export const runGitCommand: Git = async (args, { bytes = false, cwd, env, input,
         const child = execFile(
             program,
             [...args],
-            { cwd, encoding: bytes ? "latin1" : "utf8", env, killSignal: "SIGTERM", maxBuffer: maxOutputBytes, signal, timeout: timeoutMs, windowsHide: true },
+            { cwd, encoding: bytes ? "latin1" : "utf8", env, killSignal: "SIGTERM", maxBuffer: maxOutputBytes, ...(!stopsWhole && { signal, timeout: timeoutMs }), windowsHide: true },
             (error, stdout, stderr) => {
                 const errors = wantStderr ? { stderr: typeof stderr === "string" ? stderr : "" } : {};
 
@@ -329,6 +339,36 @@ export const runGitCommand: Git = async (args, { bytes = false, cwd, env, input,
                 resolve({ code: typeof code === "number" ? code : 1, stdout: typeof stdout === "string" ? stdout : "", ...errors, ...killedBy });
             },
         );
+
+        if (stopsWhole) {
+            // `execFile` answers a signal and a timeout of its own at once. Without them, it answers when the last program that holds git's output has let go of it.
+            const stop = (): void => {
+                child.kill("SIGTERM");
+
+                const late = setTimeout(() => {
+                    // One that does not listen to SIGTERM would keep this step waiting for good.
+                    child.kill("SIGKILL");
+                    child.stdout?.destroy();
+                    child.stderr?.destroy();
+                }, STOP_WAIT_MS);
+
+                child.once("close", () => {
+                    clearTimeout(late);
+                });
+            };
+
+            if (signal?.aborted === true) {
+                stop();
+            }
+
+            const limit = setTimeout(stop, timeoutMs);
+
+            signal?.addEventListener("abort", stop, { once: true });
+            child.once("close", () => {
+                clearTimeout(limit);
+                signal?.removeEventListener("abort", stop);
+            });
+        }
 
         if (input !== undefined) {
             // A git that ends before it reads everything (a bad argument) closes the pipe: its exit code says so, the write error is not news.

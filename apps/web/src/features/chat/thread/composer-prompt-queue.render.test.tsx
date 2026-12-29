@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { useChatUIStore } from "@/features/chat/core/stores/chat-ui-store";
@@ -450,6 +451,8 @@ describe("composer prompt queue", () => {
         });
 
         it("keeps a transient failure (the prompt check unavailable) retryable: Send next sends the same run again", async () => {
+            const user = userEvent.setup();
+
             chat.error = undefined;
             chat.sendMessage
                 .mockResolvedValueOnce({ failure: "We could not check your prompt right now.", refused: false, started: false })
@@ -461,7 +464,7 @@ describe("composer prompt queue", () => {
             });
             await waitFor(() => expect(usePromptQueueStore.getState().queues[chat.threadId]?.paused).toBe(true));
 
-            fireEvent.click(screen.getByRole("button", { name: "Send next" }));
+            await user.click(screen.getByRole("button", { name: "Send next" }));
 
             await waitFor(() => expect(chat.sendMessage).toHaveBeenCalledTimes(2));
             expect(chat.sendMessage.mock.calls[1]).toEqual(["a lighthouse", undefined, { draftFrom: undefined, media }]);
@@ -652,6 +655,8 @@ describe("composer prompt queue", () => {
     });
 
     it("sends a Send next clicked offline once the network is back, though a steer withdrawal still held the queue then", async () => {
+        const user = userEvent.setup();
+
         chat.error = undefined;
 
         let finish: (value: { outcome: "withdrawn" }) => void = () => {};
@@ -676,7 +681,7 @@ describe("composer prompt queue", () => {
 
         chat.view = "offline";
         view.rerender(<ComposerPromptQueue />);
-        fireEvent.click(screen.getByRole("button", { name: "Send next" }));
+        await user.click(screen.getByRole("button", { name: "Send next" }));
         expect(toast.showInfo).toHaveBeenCalledWith(expect.stringContaining("You are offline"), { id: "composer-offline-send" });
 
         // Back online while the withdrawal still holds the queue: the held send waits for it, it is not dropped.
@@ -752,13 +757,15 @@ describe("composer prompt queue", () => {
     });
 
     it("keeps a Send next asked for offline while a reply streams on reconnect, and sends it when that reply ends, even in an error", async () => {
+        const user = userEvent.setup();
+
         chat.error = undefined;
         chat.view = "offline";
         usePromptQueueStore.getState().enqueue(chat.threadId, { attachments: [], text: "queued" });
 
         const view = render(<ComposerPromptQueue />);
 
-        fireEvent.click(screen.getByRole("button", { name: "Send next" }));
+        await user.click(screen.getByRole("button", { name: "Send next" }));
 
         // A reply is streaming when the network comes back: the request is kept for its end, not dropped.
         chat.isStreaming = true;
@@ -784,13 +791,15 @@ describe("composer prompt queue", () => {
     });
 
     it("does not send a held Send next into a queue paused since, when the reply ends", async () => {
+        const user = userEvent.setup();
+
         chat.error = undefined;
         chat.view = "offline";
         usePromptQueueStore.getState().enqueue(chat.threadId, { attachments: [], text: "queued" });
 
         const view = render(<ComposerPromptQueue />);
 
-        fireEvent.click(screen.getByRole("button", { name: "Send next" }));
+        await user.click(screen.getByRole("button", { name: "Send next" }));
         chat.isStreaming = true;
         view.rerender(<ComposerPromptQueue />);
         chat.view = "online";
@@ -810,13 +819,15 @@ describe("composer prompt queue", () => {
     });
 
     it("sends a prompt held offline when its thread's composer mounts again online", async () => {
+        const user = userEvent.setup();
+
         chat.error = undefined;
         chat.view = "offline";
         usePromptQueueStore.getState().enqueue(chat.threadId, { attachments: [], text: "queued" });
 
         const view = render(<ComposerPromptQueue />);
 
-        fireEvent.click(screen.getByRole("button", { name: "Send next" }));
+        await user.click(screen.getByRole("button", { name: "Send next" }));
         view.unmount();
         expect(chat.sendMessage).not.toHaveBeenCalled();
 
@@ -911,6 +922,8 @@ describe("composer prompt queue", () => {
     });
 
     it("sends on Send next clicked while a chip removal settles, though the reply ended in an error", async () => {
+        const user = userEvent.setup();
+
         let finish: (value: { outcome: "withdrawn" }) => void = () => {};
 
         // The lib target has no `Promise.withResolvers` yet.
@@ -929,8 +942,8 @@ describe("composer prompt queue", () => {
 
         render(<ComposerPromptQueue />);
 
-        fireEvent.click(screen.getByLabelText("Remove queued message 1"));
-        fireEvent.click(screen.getByRole("button", { name: "Send next" }));
+        await user.click(screen.getByLabelText("Remove queued message 1"));
+        await user.click(screen.getByRole("button", { name: "Send next" }));
         expect(chat.sendMessage).not.toHaveBeenCalled();
 
         await act(async () => {
@@ -942,6 +955,8 @@ describe("composer prompt queue", () => {
     });
 
     it("does not repeat a move's announcement in a later queue of the same thread", async () => {
+        const user = userEvent.setup();
+
         const { enqueue, remove, setPaused } = usePromptQueueStore.getState();
 
         for (const text of ["one", "two"]) {
@@ -950,7 +965,7 @@ describe("composer prompt queue", () => {
 
         setPaused(chat.threadId, true);
         render(<ComposerPromptQueue />);
-        fireEvent.click(screen.getByLabelText("Move queued message 2 up"));
+        await user.click(screen.getByLabelText("Move queued message 2 up"));
         await nextFrame();
         expect(screen.getByText("Moved to position 1")).toBeTruthy();
 
@@ -968,6 +983,8 @@ describe("composer prompt queue", () => {
     });
 
     it("does not read a move's announcement again when the person returns to its thread", async () => {
+        const user = userEvent.setup();
+
         const { enqueue, setPaused } = usePromptQueueStore.getState();
 
         for (const threadId of ["thread-1", "thread-2"]) {
@@ -980,7 +997,7 @@ describe("composer prompt queue", () => {
 
         const { rerender } = render(<ComposerPromptQueue />);
 
-        fireEvent.click(screen.getByLabelText("Move queued message 2 up"));
+        await user.click(screen.getByLabelText("Move queued message 2 up"));
         await nextFrame();
         expect(screen.getByText("Moved to position 1")).toBeTruthy();
 
@@ -993,7 +1010,9 @@ describe("composer prompt queue", () => {
         expect(screen.queryByText("Moved to position 1")).toBeNull();
     });
 
-    it("keeps keyboard focus on the moved message's button, so the next move needs no mouse", () => {
+    it("keeps keyboard focus on the moved message's button, so the next move needs no mouse", async () => {
+        const user = userEvent.setup();
+
         const { enqueue, setPaused } = usePromptQueueStore.getState();
 
         for (const text of ["one", "two", "three"]) {
@@ -1007,7 +1026,7 @@ describe("composer prompt queue", () => {
         const up = screen.getByLabelText("Move queued message 3 up");
 
         act(() => up.focus());
-        fireEvent.click(up);
+        await user.click(up);
 
         // Focus has no Testing Library query: the active element is the only way to read where focus landed.
         // eslint-disable-next-line testing-library/no-node-access
@@ -1015,6 +1034,8 @@ describe("composer prompt queue", () => {
     });
 
     it("moves a queued message up and down with its buttons, and sends the moved one first", async () => {
+        const user = userEvent.setup();
+
         const { enqueue, setPaused } = usePromptQueueStore.getState();
 
         for (const text of ["one", "two", "three"]) {
@@ -1027,20 +1048,22 @@ describe("composer prompt queue", () => {
         expect((screen.getByLabelText("Move queued message 1 up") as HTMLButtonElement).disabled).toBe(true);
         expect((screen.getByLabelText("Move queued message 3 down") as HTMLButtonElement).disabled).toBe(true);
 
-        fireEvent.click(screen.getByLabelText("Move queued message 3 up"));
-        fireEvent.click(screen.getByLabelText("Move queued message 2 up"));
+        await user.click(screen.getByLabelText("Move queued message 3 up"));
+        await user.click(screen.getByLabelText("Move queued message 2 up"));
 
         const order = () => usePromptQueueStore.getState().queues[chat.threadId]?.items.map((item) => item.text);
 
         expect(order()).toEqual(["three", "one", "two"]);
 
-        fireEvent.click(screen.getByRole("button", { name: "Send next" }));
+        await user.click(screen.getByRole("button", { name: "Send next" }));
         await vi.waitFor(() =>
             expect(chat.sendMessage).toHaveBeenCalledWith("three", [], { clientMessageId: expect.any(String), keepWhenInProgress: true, draftFrom: undefined }),
         );
     });
 
-    it("edits a queued message in place, keeps its place, and leaves it unchanged on Escape or an empty text", () => {
+    it("edits a queued message in place, keeps its place, and leaves it unchanged on Escape or an empty text", async () => {
+        const user = userEvent.setup();
+
         const { enqueue, setPaused } = usePromptQueueStore.getState();
 
         for (const text of ["one", "two", "three"]) {
@@ -1052,54 +1075,65 @@ describe("composer prompt queue", () => {
 
         const texts = () => usePromptQueueStore.getState().queues[chat.threadId]?.items.map((item) => item.text);
 
-        fireEvent.click(screen.getByLabelText("Edit queued message 2"));
-        fireEvent.change(screen.getByLabelText("Edit queued message 2"), { target: { value: "two, edited" } });
-        fireEvent.click(screen.getByRole("button", { name: "Save" }));
+        await user.click(screen.getByLabelText("Edit queued message 2"));
+        await user.clear(screen.getByLabelText("Edit queued message 2"));
+        await user.type(screen.getByLabelText("Edit queued message 2"), "two, edited");
+        await user.click(screen.getByRole("button", { name: "Save" }));
 
         expect(texts()).toEqual(["one", "two, edited", "three"]);
 
-        fireEvent.click(screen.getByLabelText("Edit queued message 1"));
-        fireEvent.change(screen.getByLabelText("Edit queued message 1"), { target: { value: "dropped" } });
-        fireEvent.keyDown(screen.getByLabelText("Edit queued message 1"), { key: "Escape" });
+        await user.click(screen.getByLabelText("Edit queued message 1"));
+        await user.clear(screen.getByLabelText("Edit queued message 1"));
+        await user.type(screen.getByLabelText("Edit queued message 1"), "dropped");
+        act(() => {
+            screen.getByLabelText("Edit queued message 1").focus();
+        });
+        await user.keyboard("{Escape}");
 
         expect(texts()).toEqual(["one", "two, edited", "three"]);
 
-        fireEvent.click(screen.getByLabelText("Edit queued message 3"));
+        await user.click(screen.getByLabelText("Edit queued message 3"));
         fireEvent.change(screen.getByLabelText("Edit queued message 3"), { target: { value: " ".repeat(3) } });
 
         expect((screen.getByRole("button", { name: "Save" }) as HTMLButtonElement).disabled).toBe(true);
 
-        fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+        await user.click(screen.getByRole("button", { name: "Cancel" }));
 
         expect(texts()).toEqual(["one", "two, edited", "three"]);
     });
 
-    it("refuses to save a queued message edited into /fork: it says why and the editor stays open with the typed text", () => {
+    it("refuses to save a queued message edited into /fork: it says why and the editor stays open with the typed text", async () => {
+        const user = userEvent.setup();
+
         const { enqueue, setPaused } = usePromptQueueStore.getState();
 
         enqueue(chat.threadId, { attachments: [], text: "one" });
         setPaused(chat.threadId, true);
         render(<ComposerPromptQueue />);
 
-        fireEvent.click(screen.getByLabelText("Edit queued message 1"));
-        fireEvent.change(screen.getByLabelText("Edit queued message 1"), { target: { value: "/fork" } });
-        fireEvent.click(screen.getByRole("button", { name: "Save" }));
+        await user.click(screen.getByLabelText("Edit queued message 1"));
+        await user.clear(screen.getByLabelText("Edit queued message 1"));
+        await user.type(screen.getByLabelText("Edit queued message 1"), "/fork");
+        await user.click(screen.getByRole("button", { name: "Save" }));
 
         expect(toast.showInfo).toHaveBeenCalledWith("/fork cannot be queued. Remove it from the message to save your edit.", expect.anything());
         expect(usePromptQueueStore.getState().queues[chat.threadId]?.items.map((item) => item.text)).toEqual(["one"]);
         expect((screen.getByLabelText("Edit queued message 1") as HTMLTextAreaElement).value).toBe("/fork");
     });
 
-    it("refuses a queued message edited into /fork behind invisible characters, which are cleaned when it is saved", () => {
+    it("refuses a queued message edited into /fork behind invisible characters, which are cleaned when it is saved", async () => {
+        const user = userEvent.setup();
+
         const { enqueue, setPaused } = usePromptQueueStore.getState();
 
         enqueue(chat.threadId, { attachments: [], text: "one" });
         setPaused(chat.threadId, true);
         render(<ComposerPromptQueue />);
 
-        fireEvent.click(screen.getByLabelText("Edit queued message 1"));
-        fireEvent.change(screen.getByLabelText("Edit queued message 1"), { target: { value: "\u{200B}/fork" } });
-        fireEvent.click(screen.getByRole("button", { name: "Save" }));
+        await user.click(screen.getByLabelText("Edit queued message 1"));
+        await user.clear(screen.getByLabelText("Edit queued message 1"));
+        await user.type(screen.getByLabelText("Edit queued message 1"), "​/fork");
+        await user.click(screen.getByRole("button", { name: "Save" }));
 
         expect(toast.showInfo).toHaveBeenCalledWith("/fork cannot be queued. Remove it from the message to save your edit.", expect.anything());
         expect(usePromptQueueStore.getState().queues[chat.threadId]?.items.map((item) => item.text)).toEqual(["one"]);
@@ -1107,6 +1141,8 @@ describe("composer prompt queue", () => {
     });
 
     it("saves a model and search mode picked in the editor, sends them with that message, and drops them on Cancel", async () => {
+        const user = userEvent.setup();
+
         const { enqueue, setPaused } = usePromptQueueStore.getState();
 
         enqueue(chat.threadId, { attachments: [], text: "one" });
@@ -1117,20 +1153,20 @@ describe("composer prompt queue", () => {
         const items = () => usePromptQueueStore.getState().queues[chat.threadId]?.items ?? [];
 
         // Cancel: the picks go with the draft.
-        fireEvent.click(screen.getByLabelText("Edit queued message 2"));
-        fireEvent.click(screen.getByRole("button", { name: "Pick other" }));
+        await user.click(screen.getByLabelText("Edit queued message 2"));
+        await user.click(screen.getByRole("button", { name: "Pick other" }));
         expect(screen.getByTestId("picked").textContent).toBe("other/model / academic");
-        fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+        await user.click(screen.getByRole("button", { name: "Cancel" }));
 
         expect(items().map((item) => item.model)).toEqual([undefined, undefined]);
 
         // Save with the text unchanged: the message is saved, as a new one in the same place.
         const before = items()[0]?.id;
 
-        fireEvent.click(screen.getByLabelText("Edit queued message 1"));
+        await user.click(screen.getByLabelText("Edit queued message 1"));
         expect(screen.getByTestId("picked").textContent).toBe("no model / no mode");
-        fireEvent.click(screen.getByRole("button", { name: "Pick other" }));
-        fireEvent.click(screen.getByRole("button", { name: "Save" }));
+        await user.click(screen.getByRole("button", { name: "Pick other" }));
+        await user.click(screen.getByRole("button", { name: "Save" }));
 
         expect(items().map((item) => item.text)).toEqual(["one", "two"]);
         expect(items()[0]).toMatchObject({ model: "other/model", searchMode: "academic" });
@@ -1138,11 +1174,11 @@ describe("composer prompt queue", () => {
         expect(items()[1]).not.toHaveProperty("model");
 
         // Opened again, the editor starts from the saved picks.
-        fireEvent.click(screen.getByLabelText("Edit queued message 1"));
+        await user.click(screen.getByLabelText("Edit queued message 1"));
         expect(screen.getByTestId("picked").textContent).toBe("other/model / academic");
-        fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+        await user.click(screen.getByRole("button", { name: "Cancel" }));
 
-        fireEvent.click(screen.getByRole("button", { name: "Send next" }));
+        await user.click(screen.getByRole("button", { name: "Send next" }));
         await vi.waitFor(() =>
             expect(chat.sendMessage).toHaveBeenCalledWith("one", [], {
                 clientMessageId: expect.any(String),
@@ -1155,6 +1191,8 @@ describe("composer prompt queue", () => {
     });
 
     it("sends a saved model and search mode under the composer's own rules once Auto or a media mode is on", async () => {
+        const user = userEvent.setup();
+
         const { enqueue, setPaused } = usePromptQueueStore.getState();
 
         enqueue(chat.threadId, { attachments: [], text: "one" });
@@ -1162,26 +1200,28 @@ describe("composer prompt queue", () => {
         render(<ComposerPromptQueue />);
 
         // Saved while the thread still took picks.
-        fireEvent.click(screen.getByLabelText("Edit queued message 1"));
-        fireEvent.click(screen.getByRole("button", { name: "Pick other" }));
-        fireEvent.click(screen.getByRole("button", { name: "Save" }));
+        await user.click(screen.getByLabelText("Edit queued message 1"));
+        await user.click(screen.getByRole("button", { name: "Pick other" }));
+        await user.click(screen.getByRole("button", { name: "Save" }));
         expect(usePromptQueueStore.getState().queues[chat.threadId]?.items[0]).toMatchObject({ model: "other/model", searchMode: "academic" });
 
         // Auto (or image mode) came on while the queue was paused: the pick is not sent, and the message still goes.
         choice.allowed = false;
-        fireEvent.click(screen.getByRole("button", { name: "Send next" }));
+        await user.click(screen.getByRole("button", { name: "Send next" }));
         await vi.waitFor(() =>
             expect(chat.sendMessage).toHaveBeenCalledWith("one", [], { clientMessageId: expect.any(String), keepWhenInProgress: true, draftFrom: undefined }),
         );
     });
 
     it("sends a message saved on a model that cannot call tools in Chat, whatever search mode was saved with it", async () => {
+        const user = userEvent.setup();
+
         const { enqueue, setPaused } = usePromptQueueStore.getState();
 
         enqueue(chat.threadId, { attachments: [], model: "kimi-k2-instruct", searchMode: "web", text: "one" });
         setPaused(chat.threadId, true);
         render(<ComposerPromptQueue />);
-        fireEvent.click(screen.getByRole("button", { name: "Send next" }));
+        await user.click(screen.getByRole("button", { name: "Send next" }));
 
         await vi.waitFor(() =>
             expect(chat.sendMessage).toHaveBeenCalledWith("one", [], {
@@ -1195,13 +1235,15 @@ describe("composer prompt queue", () => {
     });
 
     it("sends a saved search mode in Chat when the chat's own model, which the message follows, cannot call tools", async () => {
+        const user = userEvent.setup();
+
         const { enqueue, setPaused } = usePromptQueueStore.getState();
 
         chat.model = "kimi-k2-instruct";
         enqueue(chat.threadId, { attachments: [], searchMode: "web", text: "one" });
         setPaused(chat.threadId, true);
         render(<ComposerPromptQueue />);
-        fireEvent.click(screen.getByRole("button", { name: "Send next" }));
+        await user.click(screen.getByRole("button", { name: "Send next" }));
 
         await vi.waitFor(() =>
             expect(chat.sendMessage).toHaveBeenCalledWith("one", [], {
@@ -1215,6 +1257,8 @@ describe("composer prompt queue", () => {
     });
 
     it("keeps a message with saved picks queued while the custom endpoint list has not answered, and replays that send once it has", async () => {
+        const user = userEvent.setup();
+
         const { enqueue, setPaused } = usePromptQueueStore.getState();
 
         choice.pending = true;
@@ -1223,7 +1267,7 @@ describe("composer prompt queue", () => {
 
         const view = render(<ComposerPromptQueue />);
 
-        fireEvent.click(screen.getByRole("button", { name: "Send next" }));
+        await user.click(screen.getByRole("button", { name: "Send next" }));
         await drain();
 
         expect(chat.sendMessage).not.toHaveBeenCalled();
@@ -1260,6 +1304,8 @@ describe("composer prompt queue", () => {
     });
 
     it("does not replay a deferred send onto a different message that heads the queue by then", async () => {
+        const user = userEvent.setup();
+
         const { enqueue, remove, setPaused } = usePromptQueueStore.getState();
 
         choice.pending = true;
@@ -1268,7 +1314,7 @@ describe("composer prompt queue", () => {
 
         const view = render(<ComposerPromptQueue />);
 
-        fireEvent.click(screen.getByRole("button", { name: "Send next" }));
+        await user.click(screen.getByRole("button", { name: "Send next" }));
         await drain();
         act(() => {
             remove(chat.threadId, "first");
@@ -1282,6 +1328,8 @@ describe("composer prompt queue", () => {
     });
 
     it("keeps the draft queued when the custom endpoint list could not be read, tells the user, and lets Send next send it on the chat's own model", async () => {
+        const user = userEvent.setup();
+
         const { enqueue } = usePromptQueueStore.getState();
 
         chat.error = undefined;
@@ -1301,14 +1349,16 @@ describe("composer prompt queue", () => {
         expect(usePromptQueueStore.getState().queues[chat.threadId]?.items).toHaveLength(1);
 
         // Not blocked for good: Send next sends it, without the picks, and says so.
-        fireEvent.click(screen.getByRole("button", { name: "Send next" }));
+        await user.click(screen.getByRole("button", { name: "Send next" }));
         await drain();
 
         expect(chat.sendMessage).toHaveBeenCalledWith("one", [], { clientMessageId: expect.any(String), keepWhenInProgress: true, draftFrom: undefined });
         expect(toast.showInfo).toHaveBeenCalled();
     });
 
-    it("returns focus to the message's Edit button when its editor closes, on Escape and after a save", () => {
+    it("returns focus to the message's Edit button when its editor closes, on Escape and after a save", async () => {
+        const user = userEvent.setup();
+
         const { enqueue, setPaused } = usePromptQueueStore.getState();
 
         for (const text of ["one", "two"]) {
@@ -1318,57 +1368,70 @@ describe("composer prompt queue", () => {
         setPaused(chat.threadId, true);
         render(<ComposerPromptQueue />);
 
-        fireEvent.click(screen.getByLabelText("Edit queued message 1"));
-        fireEvent.keyDown(screen.getByLabelText("Edit queued message 1"), { key: "Escape" });
+        await user.click(screen.getByLabelText("Edit queued message 1"));
+        act(() => {
+            screen.getByLabelText("Edit queued message 1").focus();
+        });
+        await user.keyboard("{Escape}");
 
         // Focus placement (document.activeElement) is what this test asserts.
         // eslint-disable-next-line testing-library/no-node-access
         expect(document.activeElement).toBe(screen.getByLabelText("Edit queued message 1"));
 
-        fireEvent.click(screen.getByLabelText("Edit queued message 2"));
-        fireEvent.change(screen.getByLabelText("Edit queued message 2"), { target: { value: "two, changed" } });
-        fireEvent.click(screen.getByRole("button", { name: "Save" }));
+        await user.click(screen.getByLabelText("Edit queued message 2"));
+        await user.clear(screen.getByLabelText("Edit queued message 2"));
+        await user.type(screen.getByLabelText("Edit queued message 2"), "two, changed");
+        await user.click(screen.getByRole("button", { name: "Save" }));
 
         // eslint-disable-next-line testing-library/no-node-access
         expect(document.activeElement).toBe(screen.getByLabelText("Edit queued message 2"));
     });
 
-    it("refuses to save a draft that is only hidden characters, and keeps the old text", () => {
+    it("refuses to save a draft that is only hidden characters, and keeps the old text", async () => {
+        const user = userEvent.setup();
+
         const { enqueue, setPaused } = usePromptQueueStore.getState();
 
         enqueue(chat.threadId, { attachments: [], text: "kept" });
         setPaused(chat.threadId, true);
         render(<ComposerPromptQueue />);
 
-        fireEvent.click(screen.getByLabelText("Edit queued message 1"));
-        fireEvent.change(screen.getByLabelText("Edit queued message 1"), { target: { value: "​" } });
+        await user.click(screen.getByLabelText("Edit queued message 1"));
+        await user.clear(screen.getByLabelText("Edit queued message 1"));
+        await user.type(screen.getByLabelText("Edit queued message 1"), "​");
 
         expect((screen.getByRole("button", { name: "Save" }) as HTMLButtonElement).disabled).toBe(true);
 
         // The keyboard save is refused the same way: the editor stays open, and the queued text is kept.
-        fireEvent.keyDown(screen.getByLabelText("Edit queued message 1"), { ctrlKey: true, key: "Enter" });
+        act(() => {
+            screen.getByLabelText("Edit queued message 1").focus();
+        });
+        await user.keyboard("{Control>}{Enter}{/Control}");
 
         expect(screen.getByLabelText("Edit queued message 1")).toBeTruthy();
         expect(usePromptQueueStore.getState().queues[chat.threadId]?.items.map((item) => item.text)).toEqual(["kept"]);
     });
 
     it("holds the head's send while its text is open, and sends the edited text once the edit closes", async () => {
+        const user = userEvent.setup();
+
         const { enqueue, setPaused } = usePromptQueueStore.getState();
 
         enqueue(chat.threadId, { attachments: [], text: "one" });
         setPaused(chat.threadId, true);
         render(<ComposerPromptQueue />);
 
-        fireEvent.click(screen.getByLabelText("Edit queued message 1"));
-        fireEvent.change(screen.getByLabelText("Edit queued message 1"), { target: { value: "one, fixed" } });
+        await user.click(screen.getByLabelText("Edit queued message 1"));
+        await user.clear(screen.getByLabelText("Edit queued message 1"));
+        await user.type(screen.getByLabelText("Edit queued message 1"), "one, fixed");
 
         expect((screen.getByRole("button", { name: "Send next" }) as HTMLButtonElement).disabled).toBe(true);
 
-        fireEvent.click(screen.getByRole("button", { name: "Save" }));
+        await user.click(screen.getByRole("button", { name: "Save" }));
 
         expect(usePromptQueueStore.getState().queues[chat.threadId]?.items.map((item) => item.text)).toEqual(["one, fixed"]);
 
-        fireEvent.click(screen.getByRole("button", { name: "Send next" }));
+        await user.click(screen.getByRole("button", { name: "Send next" }));
         await vi.waitFor(() =>
             expect(chat.sendMessage).toHaveBeenCalledWith("one, fixed", [], {
                 clientMessageId: expect.any(String),
@@ -1378,7 +1441,9 @@ describe("composer prompt queue", () => {
         );
     });
 
-    it("keeps an unsaved draft when its chip remounts", () => {
+    it("keeps an unsaved draft when its chip remounts", async () => {
+        const user = userEvent.setup();
+
         const { enqueue, setPaused } = usePromptQueueStore.getState();
 
         enqueue(chat.threadId, { attachments: [], text: "draft me" });
@@ -1386,8 +1451,9 @@ describe("composer prompt queue", () => {
 
         const { unmount } = render(<ComposerPromptQueue />);
 
-        fireEvent.click(screen.getByLabelText("Edit queued message 1"));
-        fireEvent.change(screen.getByLabelText("Edit queued message 1"), { target: { value: "typed, not saved" } });
+        await user.click(screen.getByLabelText("Edit queued message 1"));
+        await user.clear(screen.getByLabelText("Edit queued message 1"));
+        await user.type(screen.getByLabelText("Edit queued message 1"), "typed, not saved");
         unmount();
 
         render(<ComposerPromptQueue />);
@@ -1395,7 +1461,9 @@ describe("composer prompt queue", () => {
         expect((screen.getByLabelText("Edit queued message 1") as HTMLTextAreaElement).value).toBe("typed, not saved");
     });
 
-    it("keeps one open editor per thread: another message's Edit waits, and the open draft is not replaced", () => {
+    it("keeps one open editor per thread: another message's Edit waits, and the open draft is not replaced", async () => {
+        const user = userEvent.setup();
+
         const { enqueue, setPaused } = usePromptQueueStore.getState();
 
         for (const text of ["one", "two"]) {
@@ -1405,8 +1473,9 @@ describe("composer prompt queue", () => {
         setPaused(chat.threadId, true);
         render(<ComposerPromptQueue />);
 
-        fireEvent.click(screen.getByLabelText("Edit queued message 1"));
-        fireEvent.change(screen.getByLabelText("Edit queued message 1"), { target: { value: "one, typed" } });
+        await user.click(screen.getByLabelText("Edit queued message 1"));
+        await user.clear(screen.getByLabelText("Edit queued message 1"));
+        await user.type(screen.getByLabelText("Edit queued message 1"), "one, typed");
 
         expect((screen.getByLabelText("Edit queued message 2") as HTMLButtonElement).disabled).toBe(true);
 
@@ -1417,6 +1486,8 @@ describe("composer prompt queue", () => {
     });
 
     it("does not send another thread's head when the chat switches while this thread's head is being edited", async () => {
+        const user = userEvent.setup();
+
         chat.error = undefined;
 
         const { enqueue, setPaused } = usePromptQueueStore.getState();
@@ -1429,7 +1500,7 @@ describe("composer prompt queue", () => {
 
         const { rerender } = render(<ComposerPromptQueue />);
 
-        fireEvent.click(screen.getByLabelText("Edit queued message 1"));
+        await user.click(screen.getByLabelText("Edit queued message 1"));
 
         chat.threadId = "thread-2";
         rerender(<ComposerPromptQueue />);
@@ -1441,7 +1512,9 @@ describe("composer prompt queue", () => {
         expect(chat.sendMessage).not.toHaveBeenCalled();
     });
 
-    it("drops an open editor with the queues when the session ends, so the thread's next message can be edited", () => {
+    it("drops an open editor with the queues when the session ends, so the thread's next message can be edited", async () => {
+        const user = userEvent.setup();
+
         const { enqueue, setPaused } = usePromptQueueStore.getState();
 
         enqueue(chat.threadId, { attachments: [], text: "one" });
@@ -1449,7 +1522,7 @@ describe("composer prompt queue", () => {
 
         const { rerender } = render(<ComposerPromptQueue />);
 
-        fireEvent.click(screen.getByLabelText("Edit queued message 1"));
+        await user.click(screen.getByLabelText("Edit queued message 1"));
 
         clearPromptQueues();
 
@@ -1461,6 +1534,8 @@ describe("composer prompt queue", () => {
     });
 
     it("saving an edit does not count as a new arrival: an idle, unpaused queue left unsent stays unsent", async () => {
+        const user = userEvent.setup();
+
         chat.error = undefined;
 
         const { enqueue } = usePromptQueueStore.getState();
@@ -1470,9 +1545,10 @@ describe("composer prompt queue", () => {
         enqueue(chat.threadId, { attachments: [], text: "two" });
         render(<ComposerPromptQueue />);
 
-        fireEvent.click(screen.getByLabelText("Edit queued message 2"));
-        fireEvent.change(screen.getByLabelText("Edit queued message 2"), { target: { value: "two, edited" } });
-        fireEvent.click(screen.getByRole("button", { name: "Save" }));
+        await user.click(screen.getByLabelText("Edit queued message 2"));
+        await user.clear(screen.getByLabelText("Edit queued message 2"));
+        await user.type(screen.getByLabelText("Edit queued message 2"), "two, edited");
+        await user.click(screen.getByRole("button", { name: "Save" }));
 
         await act(async () => {
             await Promise.resolve();
@@ -1482,14 +1558,16 @@ describe("composer prompt queue", () => {
     });
 
     it("sends nothing when an edit of a paused head is cancelled", async () => {
+        const user = userEvent.setup();
+
         const { enqueue, setPaused } = usePromptQueueStore.getState();
 
         enqueue(chat.threadId, { attachments: [], text: "one" });
         setPaused(chat.threadId, true);
         render(<ComposerPromptQueue />);
 
-        fireEvent.click(screen.getByLabelText("Edit queued message 1"));
-        fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+        await user.click(screen.getByLabelText("Edit queued message 1"));
+        await user.click(screen.getByRole("button", { name: "Cancel" }));
 
         await act(async () => {
             await Promise.resolve();
@@ -1499,6 +1577,8 @@ describe("composer prompt queue", () => {
     });
 
     it("busy send retry: a send requested during a busy send runs once, when the busy send sent nothing", async () => {
+        const user = userEvent.setup();
+
         chat.error = undefined;
 
         let finish: (value: { outcome: "withdrawn" }) => void = () => {};
@@ -1521,7 +1601,7 @@ describe("composer prompt queue", () => {
         // The reply fails meanwhile, so the arrival's call may not send; Send next asks for one during that call.
         chat.error = new Error("the reply failed");
         view.rerender(<ComposerPromptQueue />);
-        fireEvent.click(screen.getByRole("button", { name: "Send next" }));
+        await user.click(screen.getByRole("button", { name: "Send next" }));
 
         await act(async () => {
             finish({ outcome: "withdrawn" });
@@ -1533,6 +1613,8 @@ describe("composer prompt queue", () => {
     });
 
     it("busy send retry: a send requested during a busy send is dropped when the busy send sends, so nothing goes twice", async () => {
+        const user = userEvent.setup();
+
         chat.error = undefined;
 
         let finish: (value: { outcome: "withdrawn" }) => void = () => {};
@@ -1551,7 +1633,7 @@ describe("composer prompt queue", () => {
             usePromptQueueStore.getState().enqueue(chat.threadId, { attachments: [], steer: { id: "steer-1", streamId: "stream-1" }, text: "steered" });
         });
 
-        fireEvent.click(screen.getByRole("button", { name: "Send next" }));
+        await user.click(screen.getByRole("button", { name: "Send next" }));
 
         await act(async () => {
             finish({ outcome: "withdrawn" });
@@ -1587,6 +1669,8 @@ describe("composer prompt queue", () => {
     });
 
     it("moving another message ahead of an open head edit does not release the edit's held send", async () => {
+        const user = userEvent.setup();
+
         chat.error = undefined;
 
         const { enqueue } = usePromptQueueStore.getState();
@@ -1598,11 +1682,11 @@ describe("composer prompt queue", () => {
 
         render(<ComposerPromptQueue />);
 
-        fireEvent.click(screen.getByLabelText("Edit queued message 1"));
+        await user.click(screen.getByLabelText("Edit queued message 1"));
         useQueueEditStore.getState().holdSend(chat.threadId, false, headId);
 
         // "two" moves ahead of the edited head: the head changes, but the edit is still open.
-        fireEvent.click(screen.getByLabelText("Move queued message 2 up"));
+        await user.click(screen.getByLabelText("Move queued message 2 up"));
 
         await act(async () => {
             await Promise.resolve();
@@ -1631,6 +1715,8 @@ describe("composer prompt queue", () => {
     });
 
     it("an explicit held send does not clear a pause a failed permission-mode save set", async () => {
+        const user = userEvent.setup();
+
         const { enqueue, setPaused } = usePromptQueueStore.getState();
 
         enqueue(chat.threadId, { attachments: [], text: "one" });
@@ -1638,9 +1724,9 @@ describe("composer prompt queue", () => {
         useQueueEditStore.getState().markFailedSave(chat.threadId, true);
         render(<ComposerPromptQueue />);
 
-        fireEvent.click(screen.getByLabelText("Edit queued message 1"));
+        await user.click(screen.getByLabelText("Edit queued message 1"));
         useQueueEditStore.getState().holdSend(chat.threadId, true);
-        fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+        await user.click(screen.getByRole("button", { name: "Cancel" }));
 
         await act(async () => {
             await Promise.resolve();
@@ -1651,6 +1737,8 @@ describe("composer prompt queue", () => {
     });
 
     it("an explicit held send does not lift a Stop's pause when no chat error is set", async () => {
+        const user = userEvent.setup();
+
         chat.error = undefined;
 
         const { enqueue, setPaused } = usePromptQueueStore.getState();
@@ -1659,9 +1747,9 @@ describe("composer prompt queue", () => {
         setPaused(chat.threadId, true);
         render(<ComposerPromptQueue />);
 
-        fireEvent.click(screen.getByLabelText("Edit queued message 1"));
+        await user.click(screen.getByLabelText("Edit queued message 1"));
         useQueueEditStore.getState().holdSend(chat.threadId, true);
-        fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+        await user.click(screen.getByRole("button", { name: "Cancel" }));
 
         await act(async () => {
             await Promise.resolve();
@@ -1695,6 +1783,8 @@ describe("composer prompt queue", () => {
     });
 
     it("an explicit held send does not lift a manual Stop's pause, even with a chat error set", async () => {
+        const user = userEvent.setup();
+
         chat.error = new Error("the reply failed");
 
         const { enqueue, setPaused } = usePromptQueueStore.getState();
@@ -1704,9 +1794,9 @@ describe("composer prompt queue", () => {
         setPaused(chat.threadId, true);
         render(<ComposerPromptQueue />);
 
-        fireEvent.click(screen.getByLabelText("Edit queued message 1"));
+        await user.click(screen.getByLabelText("Edit queued message 1"));
         useQueueEditStore.getState().holdSend(chat.threadId, true);
-        fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+        await user.click(screen.getByRole("button", { name: "Cancel" }));
 
         await act(async () => {
             await Promise.resolve();
@@ -1717,6 +1807,8 @@ describe("composer prompt queue", () => {
     });
 
     it("Send next replaces a hold the queue left, so a later error cannot send it unasked", async () => {
+        const user = userEvent.setup();
+
         const { enqueue, setPaused } = usePromptQueueStore.getState();
 
         enqueue(chat.threadId, { attachments: [], text: "one" });
@@ -1724,7 +1816,7 @@ describe("composer prompt queue", () => {
         useQueueEditStore.getState().holdSend(chat.threadId, true);
         render(<ComposerPromptQueue />);
 
-        fireEvent.click(screen.getByRole("button", { name: "Send next" }));
+        await user.click(screen.getByRole("button", { name: "Send next" }));
 
         await waitFor(() =>
             expect(chat.sendMessage).toHaveBeenCalledWith("one", [], { clientMessageId: expect.any(String), keepWhenInProgress: true, draftFrom: undefined }),
@@ -1733,6 +1825,8 @@ describe("composer prompt queue", () => {
     });
 
     it("a hold for an edited message moves to the message's new id on save, so its send fulfils it", async () => {
+        const user = userEvent.setup();
+
         const { enqueue, setPaused } = usePromptQueueStore.getState();
 
         enqueue(chat.threadId, { attachments: [], text: "one" });
@@ -1741,11 +1835,12 @@ describe("composer prompt queue", () => {
 
         const oldId = usePromptQueueStore.getState().queues[chat.threadId]?.items[0]?.id;
 
-        fireEvent.click(screen.getByLabelText("Edit queued message 1"));
+        await user.click(screen.getByLabelText("Edit queued message 1"));
         useQueueEditStore.getState().holdSend(chat.threadId, true, oldId);
-        fireEvent.change(screen.getByLabelText("Edit queued message 1"), { target: { value: "one, edited" } });
-        fireEvent.click(screen.getByRole("button", { name: "Save" }));
-        fireEvent.click(screen.getByRole("button", { name: "Send next" }));
+        await user.clear(screen.getByLabelText("Edit queued message 1"));
+        await user.type(screen.getByLabelText("Edit queued message 1"), "one, edited");
+        await user.click(screen.getByRole("button", { name: "Save" }));
+        await user.click(screen.getByRole("button", { name: "Send next" }));
 
         await waitFor(() =>
             expect(chat.sendMessage).toHaveBeenCalledWith("one, edited", [], {
@@ -1758,6 +1853,8 @@ describe("composer prompt queue", () => {
     });
 
     it("closing an edit after another message moved ahead of it sends nothing: the hold names the edited message", async () => {
+        const user = userEvent.setup();
+
         chat.error = undefined;
 
         const { enqueue } = usePromptQueueStore.getState();
@@ -1769,12 +1866,12 @@ describe("composer prompt queue", () => {
 
         render(<ComposerPromptQueue />);
 
-        fireEvent.click(screen.getByLabelText("Edit queued message 1"));
+        await user.click(screen.getByLabelText("Edit queued message 1"));
         useQueueEditStore.getState().holdSend(chat.threadId, true, headId);
 
         // "two" moves ahead of the edited "one", then the edit is cancelled.
-        fireEvent.click(screen.getByLabelText("Move queued message 2 up"));
-        fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+        await user.click(screen.getByLabelText("Move queued message 2 up"));
+        await user.click(screen.getByRole("button", { name: "Cancel" }));
 
         await act(async () => {
             await Promise.resolve();

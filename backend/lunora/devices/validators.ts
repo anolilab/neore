@@ -76,11 +76,15 @@ const vAcpOfferView = v.object({
  */
 export const vLoadAgent = v.object({ agentName: v.string(), amount: v.number(), threadId: v.id("threads") });
 
-/** The same as `listDevices` returns it, with the chat's title; unset for a chat that has none yet, and for a locked one. */
+/**
+ * The same as `listDevices` returns it, with the chat's title (unset for a chat that has none yet, and for a locked one)
+ * and the reply that ran when the computer reported, while it still runs: the one a Stop may end.
+ */
 const vLoadAgentView = v.object({
     agentName: v.string(),
     amount: v.number(),
     isLocked: v.optional(v.literal(true)),
+    streamId: v.optional(v.id("persistentStreams")),
     threadId: v.id("threads"),
     title: v.optional(v.string()),
 });

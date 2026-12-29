@@ -36,8 +36,8 @@ describe(restoreInBatches, () => {
 describe(textsToRetry, () => {
     it("keeps the failed texts asked fewer than the allowed times, and drops the rest", () => {
         const attempts = new Map([
-            ["once", 1],
             ["last", RESTORE_MAX_ATTEMPTS - 1],
+            ["once", 1],
             ["spent", RESTORE_MAX_ATTEMPTS],
         ]);
 

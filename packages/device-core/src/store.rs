@@ -516,7 +516,16 @@ struct Files {
 }
 
 const REAL_FILES: Files = Files {
-    rename: |from, to| fs::rename(from, to),
+    rename: |from, to| {
+        fs::rename(from, to).map_err(|error| {
+            // Windows says "access denied" of a folder in the file's place too. Nobody holds that, and waiting for it is in vain.
+            if to.is_dir() {
+                io::Error::from(io::ErrorKind::IsADirectory)
+            } else {
+                error
+            }
+        })
+    },
     held: is_held,
     pause: RENAME_PAUSE,
 };
