@@ -12,6 +12,7 @@ import { lunoraTest } from "@lunora/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { MIN_WORKTREE_PROTOCOL } from "../devices/lib/constants";
+import { signedIn } from "../../test/signed-in";
 
 const registry = vi.hoisted(() => new Map<string, unknown>());
 
@@ -133,7 +134,10 @@ let manifestAt = 0;
 
 /** A paired, online computer that offers `offers`. */
 const pairedDevice = async (userId: string, offers: unknown[] = [CLAUDE, CODEX]): Promise<Device> => {
-    const { deviceId, secret } = (await as(userId).mutation(devices.registerDevice as never, { name: "Laptop", platform: "linux" } as never)) as Device;
+    const { deviceId, secret } = (await signedIn(harness, userId).mutation(
+        devices.registerDevice as never,
+        { name: "Laptop", platform: "linux" } as never,
+    )) as Device;
 
     manifestAt += 1;
 

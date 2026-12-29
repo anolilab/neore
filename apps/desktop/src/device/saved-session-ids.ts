@@ -37,21 +37,18 @@ const lists = (value: unknown): Record<string, string[]> => {
     return Object.fromEntries(Object.entries(value).flatMap(([place, ids]) => (Array.isArray(ids) ? [[place, [...new Set(ids.filter(plausible))].slice(-MAX_PER_PLACE)]] : [])));
 };
 
+/** Both lists of every place, without an id twice. */
+const joined = (stored: Record<string, string[]>, known: Record<string, string[]>): Record<string, string[]> =>
+    Object.fromEntries([...Object.keys(stored), ...Object.keys(known)].map((place) => [place, [...new Set([...stored[place] ?? [], ...known[place] ?? []])]]));
+
 export class SavedSessionIds {
-    private readonly file: StateFile;
+    private file: StateFile;
 
     private stored: Stored = { ids: {}, pending: {}, version: 1 };
 
-    public constructor(file: string) {
-        this.file = new StateFile(file);
-
-        try {
-            const read = JSON.parse(this.file.text ?? "") as Partial<Stored>;
-
-            this.stored = { ids: lists(read.ids), pending: lists(read.pending), version: 1 };
-        } catch {
-            // No file yet, or one that cannot be read: nothing is listed, and a delete then says so rather than guessing.
-        }
+    /** With no file yet, or one that cannot be read, nothing is listed, and a delete then says so rather than guessing. */
+    public constructor(private readonly path: string) {
+        this.file = this.read();
     }
 
     /** The ids listed for a place, oldest first. */
@@ -61,7 +58,7 @@ export class SavedSessionIds {
 
     /** Whether the place has a list: this app has been recording its sessions, so an empty list means none are left. */
     public listed(place: string): boolean {
-        return !this.file.isUnreadable && this.stored.ids[place] !== undefined;
+        return !this.file.isLost && this.stored.ids[place] !== undefined;
     }
 
     public record(place: string, id: string): void {
@@ -151,9 +148,23 @@ export class SavedSessionIds {
 
         this.stored = stored;
 
-        // The ids it holds are not known here: written over, they would be lost, and their records never deleted.
-        if (!this.file.isUnreadable) {
-            this.file.write(JSON.stringify(stored));
+        // The ids a file that could not be read holds are needed too, or their records are never deleted: it is read again before it is written.
+        if (this.file.isUnreadable) {
+            this.file = this.read();
         }
+
+        if (!this.file.isUnreadable) {
+            this.file.write(JSON.stringify(this.stored));
+        }
+    }
+
+    /** Reads the file and adds what it lists to what this run has listed. */
+    private read(): StateFile {
+        const file = new StateFile(this.path, { isPartial: true });
+        const { ids, pending } = JSON.parse(file.text ?? "{}") as Partial<Stored>;
+
+        this.stored = { ids: joined(lists(ids), this.stored.ids), pending: joined(lists(pending), this.stored.pending), version: 1 };
+
+        return file;
     }
 }

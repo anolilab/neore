@@ -502,7 +502,14 @@ export const addAsideToThread = authMutation
     })
     .output(v.object({ messageId: v.string() }))
     .mutation(async ({ args: { answer, entryId, question: rawQuestion, threadId, token, unlockProof }, ctx }) => {
-        const { userId } = ctx.user;
+        const { impersonatedBy, userId } = ctx.user;
+
+        // The row reads as the assistant's own, so an admin acting as the owner must not put their question into the owner's chat.
+        // First, before the gate, a read or a claim: a refused add leaves nothing behind.
+        if (impersonatedBy) {
+            throw new LunoraError("FORBIDDEN", "A side question cannot be added to a chat while impersonating");
+        }
+
         // `askAside` signed and answered the question without hidden characters; what is written into the thread is that one.
         const question = normalizeAsideQuestion(rawQuestion);
 

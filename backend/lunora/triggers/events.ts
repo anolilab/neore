@@ -25,7 +25,7 @@ import { grantOwnerForThread } from "../agent/sharing";
 import { resolveThreadReadAccess } from "../agent/thread-read-access";
 import { STREAM_TTL_MS } from "../chat/streaming/persistent/library";
 import { readGmailInbox } from "../connectors/gmail-feed";
-import { pauseScopeOf } from "../chat/lib/pause-scope";
+import { createPauseScopeCache, pauseScopeOf } from "../chat/lib/pause-scope";
 import { claimOnce } from "../lib/claim-once";
 import { callOnShard } from "../lib/cross-shard";
 import { enqueueJob } from "../lib/job-queue";
@@ -341,6 +341,8 @@ export const dispatchDueEventTriggers = internalMutation
             .withIndex("by_type_enabled_nextTriggerAt", (q) => q.eq("type", "event").eq("enabled", true).gt("nextTriggerAt", 0).lte("nextTriggerAt", now))
             .take(EVENT_DISPATCH_BATCH + 1);
         let dispatched = 0;
+        const closedByUser = new Map<string, boolean>();
+        const pauseCache = createPauseScopeCache();
 
         for (const trigger of due.slice(0, EVENT_DISPATCH_BATCH)) {
             if (!trigger.eventSource) {
@@ -356,7 +358,10 @@ export const dispatchDueEventTriggers = internalMutation
             }
 
             // Paused, or its owner suspended: not checked. Its baseline stays, so the first check afterwards reports the change once.
-            if ((await pauseScopeOf(ctx, { botId: trigger.botId, userId: trigger.userId })) !== undefined || (await isAccountClosed(ctx, trigger.userId))) {
+            if (
+                (await pauseScopeOf(ctx, { botId: trigger.botId, userId: trigger.userId }, pauseCache)) !== undefined ||
+                (await isAccountClosed(ctx, trigger.userId, closedByUser))
+            ) {
                 await ctx.db.patch("triggers", trigger._id, { nextTriggerAt: now + EVENT_CHECK_LEASE_MS });
                 await noteShardDue(ctx, now + EVENT_CHECK_LEASE_MS, trigger.userId);
 

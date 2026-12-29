@@ -64,6 +64,7 @@ const fakeCore = (prepared: Record<string, unknown>) => {
                 payload: JSON.stringify({ callId: (JSON.parse(envelope) as { callId: string }).callId, list: body, outcome: "accepted" }),
                 signature: "signed",
             }),
+        pairingEpoch: () => 0,
     };
 };
 
@@ -380,18 +381,33 @@ describe("a command held until its session opens", () => {
         expect(await deliverHeld(restarted, "c1", steer)).toMatch(INTERRUPTED_REFUSAL);
     });
 
-    it("tells apply the call's id, thread and expiry", async () => {
+    it("tells apply the call's id, thread and expiry, and the pairing it was judged under", async () => {
         const seen: AppliedCall[] = [];
-        const commands = make([], {
+        const core = fakeCore({});
+        let pairing = 3;
+        const commands = new HostCommands({
             apply: (_command, call) => {
                 seen.push(call);
 
                 return "accepted";
             },
+            core: {
+                ...core,
+                acpPrepare: (envelope) => {
+                    // Another pairing while the receipt is written.
+                    queueMicrotask(() => {
+                        pairing = 4;
+                    });
+
+                    return core.acpPrepare(envelope);
+                },
+                pairingEpoch: () => pairing,
+            },
+            receiptFile,
         });
 
         await commands.execute(heldEnvelope("c1", SEND, 4_000_000_000_000), "sig");
-        expect(seen).toEqual([{ callId: "c1", expiresAt: 4_000_000_000_000, threadId: "t1" }]);
+        expect(seen).toEqual([{ callId: "c1", expiresAt: 4_000_000_000_000, pairingEpoch: 3, threadId: "t1" }]);
     });
 
     it("drops the envelope as soon as the command was acted on, so a prompt that was sent does not stay on disk", async () => {
@@ -501,6 +517,7 @@ describe("a command held until its session opens", () => {
                 acpSign: fakeCore({}).acpSign,
                 acpSignDetail: fakeCore({}).acpSignDetail,
                 acpSignList: fakeCore({}).acpSignList,
+                pairingEpoch: fakeCore({}).pairingEpoch,
             },
             log: (message) => {
                 logs.push(message);
@@ -582,6 +599,7 @@ describe("a command held until its session opens", () => {
                 acpSign: fakeCore({}).acpSign,
                 acpSignDetail: fakeCore({}).acpSignDetail,
                 acpSignList: fakeCore({}).acpSignList,
+                pairingEpoch: fakeCore({}).pairingEpoch,
             },
             log: () => undefined,
             receiptFile,
@@ -900,6 +918,7 @@ describe("a send with account guidance", () => {
                 acpSign: fakeCore({}).acpSign,
                 acpSignDetail: fakeCore({}).acpSignDetail,
                 acpSignList: fakeCore({}).acpSignList,
+                pairingEpoch: fakeCore({}).pairingEpoch,
             },
             log: () => undefined,
             receiptFile,
@@ -930,6 +949,7 @@ describe("a send with account guidance", () => {
                 acpSign: fakeCore({}).acpSign,
                 acpSignDetail: fakeCore({}).acpSignDetail,
                 acpSignList: fakeCore({}).acpSignList,
+                pairingEpoch: fakeCore({}).pairingEpoch,
             },
             log: () => undefined,
             receiptFile,
@@ -971,6 +991,7 @@ describe("a send with account guidance", () => {
                 acpSign: fakeCore({}).acpSign,
                 acpSignDetail: fakeCore({}).acpSignDetail,
                 acpSignList: fakeCore({}).acpSignList,
+                pairingEpoch: fakeCore({}).pairingEpoch,
             },
             log: () => undefined,
             receiptFile,

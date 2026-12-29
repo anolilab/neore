@@ -23,6 +23,7 @@ const BASE_URL = "http://localhost:3000";
 const SECRET = "a".repeat(64);
 
 interface Registration {
+    approvedSessionId: string;
     codeId: string;
     name: string;
     platform: string;
@@ -88,6 +89,7 @@ const build = (
                         },
                     },
                 }),
+                isAccountClosed: async () => false,
                 mintApiKey: async ({ expiresInSeconds, name, userId }): Promise<MintedCliKey> =>
                     await (auth.api as unknown as ApiKeyAuthApi).createApiKey({
                         body: { expiresIn: expiresInSeconds, name, permissions: DEFAULT_API_SCOPES as Record<string, string[]>, userId },
@@ -228,7 +230,9 @@ describe("pairing a headless machine by code", () => {
             secret: SECRET,
             token_type: "device_secret",
         });
-        expect(harness.registrations).toEqual([{ codeId: expect.any(String), name: "build-box.lan", platform: "linux", userId: owner.userId }]);
+        expect(harness.registrations).toEqual([
+            { approvedSessionId: expect.any(String), codeId: expect.any(String), name: "build-box.lan", platform: "linux", userId: owner.userId },
+        ]);
     });
 
     it("hands a later poll the same device after a success, so a reply lost on its way does not strand the machine", async () => {
@@ -248,6 +252,25 @@ describe("pairing a headless machine by code", () => {
         expect(first.response.status).toBe(200);
         expect(again.response.status).toBe(200);
         expect(again.body).toMatchObject({ device_id: first.body["device_id"], secret: SECRET });
+        expect(harness.registrations).toHaveLength(1);
+    });
+
+    it("pairs nothing once the sign-in that approved the code has ended, not even a machine that asks again", async () => {
+        const harness = build();
+        const owner = await signUp(harness);
+        const unused = await requestHostCode(harness);
+        const paired = await requestHostCode(harness);
+
+        await approve(harness, owner.cookie, unused.user_code);
+        await approve(harness, owner.cookie, paired.user_code);
+        vi.setSystemTime(Date.now() + 6000);
+        expect(await statusOf(harness, paired.device_code)).toBe(200);
+
+        await call(harness, "/sign-out", { body: {}, cookie: owner.cookie });
+        vi.setSystemTime(Date.now() + 6000);
+
+        expect(await errorOf(harness, unused.device_code)).toBe("access_denied");
+        expect(await errorOf(harness, paired.device_code)).toBe("access_denied");
         expect(harness.registrations).toHaveLength(1);
     });
 

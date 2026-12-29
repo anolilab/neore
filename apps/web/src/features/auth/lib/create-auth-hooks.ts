@@ -14,7 +14,6 @@ import { useSession, useUpdateUser } from "../hooks/session-user-management";
 import useAuthMutation from "../hooks/shared/use-auth-mutation";
 import type { BetterFetchRequest } from "../hooks/shared/use-auth-query";
 import useAuthQuery from "../hooks/shared/use-auth-query";
-import { useToken } from "../hooks/token/use-token";
 import type { AuthQueryOptions } from "./auth-query-provider";
 import { AuthQueryContext } from "./auth-query-provider";
 import prefetchSession from "./prefetch-session";
@@ -60,7 +59,6 @@ const createAuthHooks = (authClient: AuthClient) => {
         useRevokeSessions: (options?: Partial<AuthQueryOptions>) => useRevokeSessions(authClient, options),
         useSession: (options?: Partial<AnyUseQueryOptions>) => useSession(authClient, options),
         useSetActiveSession: (options?: Partial<AuthQueryOptions>) => useSetActiveSession(authClient, options),
-        useToken: (options?: Partial<AnyUseQueryOptions>) => useToken(authClient, options),
         useUnlinkAccount: () => useUnlinkAccount(authClient),
         useUpdateUser: (options?: Partial<AuthQueryOptions>) => useUpdateUser(authClient, options),
     };

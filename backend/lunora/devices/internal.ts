@@ -11,12 +11,15 @@ import { internalMutation, internalQuery } from "../_generated/server";
 import { ACP_CLEARED } from "../acp/lib/constants";
 import { HOST_DID_NOT_ANSWER, onAcpCallEnded } from "../acp/lib/calls";
 import { internal } from "../_generated/internal";
+import { isSignInLive } from "../auth/lib/caller-session";
 import { isAccountDeletionUnderway } from "../gdpr/deletion-guard";
+import { isAccountClosed } from "../organization-security/access-rows";
 import { threadHandoffTaint, threadSummaryTaint, threadUnattendedTaint } from "../agent/thread-summary-taint";
 import { checkRateLimit } from "../lib/rate-limiter";
 import { MAX_LENGTH } from "../lib/validators";
 import {
     DEVICE_CALL_RETENTION_MS,
+    ENDED_APPROVAL_MESSAGE,
     isSettingsTool,
     MAX_DEVICE_INPUT_BYTES,
     MAX_DEVICES_PER_USER,
@@ -411,12 +414,16 @@ const findDeviceForCode = async (ctx: Pick<QueryCtx, "db">, userId: string, code
     return page.find((device) => device.pairedByCode === codeId && device.encryptedSecret !== undefined);
 };
 
-/** The account must be a real one and not being deleted: checked before anything is handed out, a retry included. */
+/** The account must be a real one that may act, and not being deleted: checked before anything is handed out, a retry included. */
 const assertAccountMayPair = async (ctx: QueryCtx, userId: string): Promise<void> => {
     const account = await ctx.db.user.findFirst({ consistency: "primary", where: { _id: ctx.db.asId("user", userId) } });
 
     if (!account || account.isAnonymous === true) {
         throw new LunoraError("FORBIDDEN", "Pairing a device requires an account");
+    }
+
+    if (await isAccountClosed(ctx, userId)) {
+        throw new LunoraError("FORBIDDEN", "This account cannot be used now");
     }
 
     if (await isAccountDeletionUnderway(ctx, userId)) {
@@ -485,6 +492,7 @@ export const checkHeadlessPairing = internalQuery
  */
 export const registerHeadlessDevice = internalMutation
     .input({
+        approvedSessionId: v.string().max(MAX_LENGTH.id),
         codeId: v.string().max(MAX_LENGTH.id),
         name: v.string().max(MAX_LENGTH.short),
         platform: vDevicePlatform,
@@ -493,6 +501,12 @@ export const registerHeadlessDevice = internalMutation
     .output(v.object({ deviceId: v.string(), secret: v.string() }))
     .mutation(async ({ args, ctx }) => {
         await assertAccountMayPair(ctx, args.userId);
+
+        // Asked again here, after the redemption's own check: nothing comes between this read and the device.
+        if (!(await isSignInLive(ctx, { signIn: args.approvedSessionId, userId: args.userId }))) {
+            throw new LunoraError("FORBIDDEN", ENDED_APPROVAL_MESSAGE);
+        }
+
         // Checked in this mutation, on the shard `revokeDevice` writes to: a revocation and a registration of the same
         // code cannot interleave, so a revoked device is never made again under its code.
         await assertPairingNotRevoked(ctx, args.userId, args.codeId);

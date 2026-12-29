@@ -53,6 +53,8 @@ export interface PermissionView {
     details: string;
     detailsComplete: boolean;
     folder: string;
+    /** Something the agent wrote in it holds a hidden character that nothing explains, as the core judged it. */
+    hidesText: boolean;
     id: number;
     /** The agent's own allow-once options; no "always" option is ever listed. */
     options: { kind: string; name: string; optionId: string }[];
@@ -122,12 +124,14 @@ export interface AcpView {
     envNames: string[];
     /** By folder id; a folder with nothing on is absent. The core's view of this computer always has it, a server's has none. */
     folderFeatures?: Record<string, FolderFeatures>;
+    /** The folders, by id, whose new worktrees start from what the folder has: their branch is not fetched first (`base/fetch.ts`). */
+    startFromLocal?: string[];
     /** The worktrees the core registered, which the window lists and removes. */
     worktrees?: AcpWorktree[];
 }
 
 /** The part of the view that says which folders an agent may work in. */
-export type AcpApprovals = Pick<AcpView, "agents" | "consents" | "folderFeatures" | "worktrees">;
+export type AcpApprovals = Pick<AcpView, "agents" | "consents" | "folderFeatures" | "startFromLocal" | "worktrees">;
 
 export type AcpUpdate
     = | { args: string[]; command: string; key: string; label: string; op: "saveAgent" }

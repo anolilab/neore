@@ -7347,6 +7347,28 @@ describe("answerHostPermission", () => {
         expect(pending).toHaveLength(1);
         expect(pending[0]?.options.map((option: Row) => option.kind)).toEqual(["allow_once", "reject_once"]);
         expect(JSON.stringify(pending)).not.toContain("always");
+        expect(pending[0]?.hidesText).toBe(false);
+    });
+
+    it("says that a request hides something, from a computer that sends no word on it", async () => {
+        const { stream, threadId } = await waiting();
+
+        await run(async (ctx) => {
+            await ctx.db.persistentChunks.insert({
+                event: { command: "ls \u{202E}evil", kind: "permission_request", options: [], requestId: "r2", tool: "Run a command" },
+                seq: 1,
+                streamId: stream._id,
+                text: "",
+            } as never);
+            await ctx.db.patch("persistentStreams", stream._id as never, { hostPendingPermissions: ["r1", "r2"] });
+        });
+
+        const pending = (await as(ownerId).query(remote.getHostPendingPermissions as never, { threadId } as never)) as Row[];
+
+        expect(pending.map((request) => [request.requestId, request.hidesText])).toEqual([
+            ["r1", false],
+            ["r2", true],
+        ]);
     });
 
     it("takes a decline from an admin acting as the person, and never an allow", async () => {

@@ -83,9 +83,19 @@ export const listPushDevicesForUser = internalQuery
             sessionId: string;
             token: string;
         }[] = [];
+        const uniqueSessionIds = [...new Set(page.map((row) => row.sessionId))];
+        const { page: sessions } =
+            uniqueSessionIds.length === 0
+                ? { page: [] }
+                : await ctx.db.session.findMany({
+                      consistency: "primary",
+                      limit: uniqueSessionIds.length,
+                      where: { _id: { in: uniqueSessionIds as Id<"session">[] } },
+                  });
+        const sessionOf = new Map(sessions.map((session) => [session._id as string, session]));
 
         for (const row of page) {
-            const session = await ctx.db.session.findFirst({ consistency: "primary", where: { _id: row.sessionId as Id<"session"> } });
+            const session = sessionOf.get(row.sessionId);
 
             if (session?.userId === args.userId && session.expiresAt > now) {
                 live.push({
@@ -114,11 +124,28 @@ export const recordPushDeliveries = internalMutation
     .input({ gone: v.array(v.object({ id: v.id("pushDevices"), sentAt: v.number(), sessionId: v.string(), userId: v.string() })) })
     .output(v.null())
     .mutation(async ({ args, ctx }) => {
+        const uniqueIds = [...new Set(args.gone.map(({ id }) => id))];
+        const { page: rows } =
+            uniqueIds.length === 0
+                ? { page: [] }
+                : await ctx.db.pushDevices.findMany({
+                      consistency: "primary",
+                      limit: uniqueIds.length,
+                      where: { _id: { in: uniqueIds } },
+                  });
+        const rowOf = new Map(rows.map((row) => [row._id, row]));
+        const deleted = new Set<Id<"pushDevices">>();
+
         for (const { id, sentAt, sessionId, userId } of args.gone) {
-            const row = await ctx.db.pushDevices.findFirst({ consistency: "primary", where: { _id: id } });
+            if (deleted.has(id)) {
+                continue;
+            }
+
+            const row = rowOf.get(id);
 
             // The same sign-in too: a registration in the same millisecond as the send carries a new session.
             if (row?.userId === userId && row.sessionId === sessionId && row.lastSeenAt <= sentAt) {
+                deleted.add(id);
                 await ctx.db.delete("pushDevices", id);
             }
         }
@@ -154,6 +181,8 @@ export type PhoneActionable =
     | {
           /** A tool approval still pending on its chat. The lock screen shows the tool's name and the teammate's name, and nothing else of the request: never its arguments. */
           approvalId: string;
+          /** The call's arguments hide text: the server refuses an Approve from the alert (`respondToToolApproval`), so it offers Deny alone. */
+          hidesText?: boolean;
           kind: "approval";
           teammate: string;
           tool: string | null;
@@ -211,7 +240,10 @@ export const phoneMessage = (
     if (actionable?.kind === "approval") {
         return {
             body: actionable.teammate,
-            categoryId: actionable.tool !== null && APPROVED_IN_THE_CHAT.has(actionable.tool) ? TOOL_DENY_ONLY_CATEGORY : TOOL_APPROVAL_CATEGORY,
+            categoryId:
+                actionable.hidesText === true || (actionable.tool !== null && APPROVED_IN_THE_CHAT.has(actionable.tool))
+                    ? TOOL_DENY_ONLY_CATEGORY
+                    : TOOL_APPROVAL_CATEGORY,
             data: { ...data, approvalId: actionable.approvalId },
             priority: message.urgency,
             sound: "default",
@@ -448,7 +480,7 @@ export const sendPhonePush = internalAction
             // A locked chat still tells the owner a run waits for them, with the generic alert that names nothing.
             if (!("locked" in found)) {
                 // The approval the names belong to: the one asked, or a sibling still pending once that one is answered.
-                actionable = { approvalId: found.approvalId, kind: "approval", teammate: found.teammate, tool: found.tool };
+                actionable = { approvalId: found.approvalId, hidesText: found.hidesText, kind: "approval", teammate: found.teammate, tool: found.tool };
             }
         }
 

@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -48,7 +48,7 @@ describe("the worktrees the person chose to keep", () => {
         expect(JSON.parse(await readFile(file, "utf8"))).toEqual({ keeps: ["f1/ffeeddcc"] });
     });
 
-    it.each([["not json"], ['{"keeps":"f1/0a1b2c3d"}'], ['{"keeps":[1,null,{}]}'], [`{"keeps":["${"x".repeat(200)}"]}`]])(
+    it.each([['{"keeps":"f1/0a1b2c3d"}'], ['{"keeps":[1,null,{}]}'], [`{"keeps":["${"x".repeat(200)}"]}`]])(
         "keeps nothing from a file that is not ours (%s)",
         async (content) => {
             const file = await fileIn();
@@ -79,8 +79,12 @@ describe("the worktrees the person chose to keep", () => {
 
     it("holds a keep that could not be written until the app quits, and says so", async () => {
         const log = vi.fn();
-        const keeps = new WorktreeKeeps(path.join(await fileIn(), "no-such-folder", "keeps.json"), log);
+        const file = await fileIn();
+        const keeps = new WorktreeKeeps(file, log);
 
+        await keeps.has("f1", "0a1b2c3d");
+        // Something in its place that no file replaces, once it was read.
+        await mkdir(path.join(file, "x"), { recursive: true });
         await keeps.add("f1", "0a1b2c3d");
 
         expect(await keeps.has("f1", "0a1b2c3d")).toBe(true);

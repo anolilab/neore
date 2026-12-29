@@ -1,4 +1,4 @@
-import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -87,6 +87,83 @@ describe("replacing a state file", () => {
 
         expect(await readFile(file, "utf8")).toBe("newer");
         expect(new Set(await readdir(folder))).toEqual(new Set(["other.json", "state.json"]));
+    });
+
+    it("uses the temporary file a crash left again, so they never pile up", async () => {
+        const file = path.join(folder, "state.json");
+        const names: string[] = [];
+        const crash: AtomicSyncFs = {
+            closeSync: () => {},
+            fsyncSync: () => {},
+            openSync: (name) => {
+                names.push(name);
+
+                return 7;
+            },
+            renameSync: () => {},
+            rmSync: () => {},
+            writeFileSync: () => {},
+        };
+
+        for (let start = 0; start < 3; start += 1) {
+            writeFileAtomicSync(file, "x", { platform: "win32" }, crash);
+        }
+
+        expect(new Set(names).size).toBe(1);
+    });
+
+    it("takes the next name when something is in the way of the first, and when what it left there could not be removed", async () => {
+        const file = path.join(folder, "state.json");
+
+        await mkdir(`${file}.1.tmp`);
+        await writeFileAtomic(file, "async");
+        expect(await readFile(file, "utf8")).toBe("async");
+        writeFileAtomicSync(file, "sync");
+        expect(await readFile(file, "utf8")).toBe("sync");
+
+        const names: string[] = [];
+        const refuse = (): never => {
+            throw Object.assign(new Error("EBUSY"), { code: "EBUSY" });
+        };
+        const stuck: AtomicSyncFs = {
+            closeSync: () => {},
+            fsyncSync: () => {},
+            openSync: (name) => {
+                names.push(name);
+
+                return 7;
+            },
+            renameSync: refuse,
+            rmSync: refuse,
+            writeFileSync: () => {},
+        };
+        const other = path.join(folder, "other.json");
+
+        for (let write = 0; write < 2; write += 1) {
+            expect(() => {
+                writeFileAtomicSync(other, "x", { platform: "linux" }, stuck);
+            }).toThrow("EBUSY");
+        }
+
+        expect(names).toEqual([`${other}.1.tmp`, `${other}.2.tmp`]);
+
+        const opened: string[] = [];
+        const stuckAsync: AtomicFs = {
+            open: async (name) => {
+                opened.push(name);
+
+                return { close: async () => {}, sync: async () => {}, writeFile: async () => {} };
+            },
+            rename: async () => refuse(),
+            rm: async () => refuse(),
+        };
+
+        for (let write = 0; write < 2; write += 1) {
+            // eslint-disable-next-line no-await-in-loop -- one write after the other
+            await expect(writeFileAtomic(other, "x", { platform: "linux" }, stuckAsync)).rejects.toThrow("EBUSY");
+        }
+
+        expect(opened).toEqual([`${other}.3.tmp`, `${other}.4.tmp`]);
     });
 
     it("does the same steps in the same order when it is synchronous", () => {
@@ -215,12 +292,47 @@ describe("a file that another program holds, on Windows", () => {
         writeFileAtomicSync(target, "first", windows, sync);
         writeFileAtomicSync(target, "second", windows, sync);
         expect(disk.file).toBe("old");
-        expect(disk.temporary.size).toBe(1);
+        expect(disk.temporary.size).toBe(2);
 
         await vi.advanceTimersByTimeAsync(100);
         expect(disk).toMatchObject({ file: "second", temporary: new Map() });
         await vi.advanceTimersByTimeAsync(5000);
         expect(disk.renames).toBe(4);
+    });
+
+    it("lets a waiting write land when the newer one could not be written", async () => {
+        const { disk, sync } = heldDisk([heldBy("EBUSY")]);
+
+        writeFileAtomicSync(target, "first", windows, sync);
+        expect(() => {
+            writeFileAtomicSync(target, "second", windows, {
+                ...sync,
+                renameSync: () => {
+                    throw heldBy("ENOSPC");
+                },
+            });
+        }).toThrow("ENOSPC");
+
+        await vi.advanceTimersByTimeAsync(100);
+        expect(disk).toMatchObject({ file: "first", temporary: new Map() });
+    });
+
+    it.each(["a folder", "a read-only file"])("is not taken for %s, which no waiting changes", async (kind) => {
+        const lasting = path.join(folder, "state.json");
+
+        if (kind === "a folder") {
+            await mkdir(lasting);
+        } else {
+            await writeFile(lasting, "old", { mode: 0o444 });
+        }
+
+        const { async, disk, sync } = heldDisk([heldBy("EPERM"), heldBy("EPERM")]);
+
+        expect(() => {
+            writeFileAtomicSync(lasting, "new", windows, sync);
+        }).toThrow("EPERM");
+        await expect(writeFileAtomic(lasting, "new", windows, async)).rejects.toThrow("EPERM");
+        expect(disk).toMatchObject({ renames: 2, temporary: new Map() });
     });
 
     it("says so when a synchronous write never landed, and leaves no temporary file", async () => {

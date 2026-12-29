@@ -43,7 +43,7 @@ import { useRequestWords } from "@/features/develop/lib/use-request-noun";
 import { useCRPC } from "@/lib/lunora/crpc";
 import { showError } from "@/lib/toast";
 
-import { hasUnseenAlarm, UnseenText } from "../host/unseen-text";
+import { UnseenText, wordsHideText } from "../requests/unseen-text";
 import ArrangeChatsDetails, { readChatMoves } from "./arrange-chats-details";
 import ConnectorSignInGate from "./connector-sign-in-approval";
 import CreateAgentDetails, { readCreateAgentInput } from "./create-agent-details";
@@ -188,10 +188,7 @@ const ArrangeChatsApproval: FC<ArrangeChatsApprovalProps> = ({ approvalId, input
             approveBlocked={data === undefined}
             canAllowForAPeriod={false}
             details={<ArrangeChatsDetails isOwner={isOwner} moves={moves} names={data} onRetry={isError ? retry : undefined} />}
-            hasHiddenText={hasUnseenAlarm(
-                [],
-                [...(data?.chats.map((chat) => chat.title) ?? []), ...(data?.collections.map((collection) => collection.name) ?? [])],
-            )}
+            hasHiddenText={wordsHideText([...(data?.chats ?? []).map((chat) => chat.title), ...(data?.collections ?? []).map((collection) => collection.name)])}
             heading={t`Arrange your chats?`}
             input={input}
             isOwner={isOwner}

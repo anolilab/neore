@@ -59,6 +59,7 @@ import {
 } from "./precheck";
 import { findNextCronTime } from "./schedule";
 import { longestWebhookPrompt, MAX_PAYLOAD_LENGTH, MAX_RENDERED_PROMPT_LENGTH } from "./webhook-template";
+import { signedIn } from "../../test/signed-in";
 
 // `user` is a `.global()` (D1) table the in-memory harness cannot write, so the
 // session is read straight off the harness identity.
@@ -258,7 +259,7 @@ describe("the quiet window reservation", () => {
 });
 
 describe("trigger schedules", () => {
-    const as = () => harness.withIdentity({ userId: "user-a" } as never);
+    const as = () => signedIn(harness, "user-a");
     const schedule = (cronExpression?: string) => {
         return { cronExpression, model: "m", name: "Daily", type: "schedule" };
     };
@@ -544,7 +545,7 @@ describe("a routine's quiet flag", () => {
 describe("event triggers", () => {
     const NOW = 1_800_000_000_000;
     const PAGE = { kind: "page", url: "https://example.com/pricing" } as const;
-    const as = () => harness.withIdentity({ userId: "user-a" } as never);
+    const as = () => signedIn(harness, "user-a");
     const create = async (eventSource: unknown): Promise<string> => {
         const created = (await as().mutation(createTrigger as never, { eventSource, model: "m", name: "Watch", type: "event" } as never)) as {
             triggerId: string;
@@ -822,7 +823,7 @@ describe("testRunTrigger", () => {
     // The run reads the trigger when it starts, after this action returned. Enabling the
     // trigger only for the action's length meant a disabled trigger never ran.
     it("runs a disabled trigger without enabling it", async () => {
-        const as = harness.withIdentity({ userId: "user-a" } as never);
+        const as = signedIn(harness, "user-a");
         const { triggerId } = (await as.mutation(
             createTrigger as never,
             { cronExpression: "0 9 * * 1", model: "m", name: "Daily", type: "schedule" } as never,
@@ -843,7 +844,7 @@ describe("testRunTrigger", () => {
     });
 
     it("passes a test payload the user typed to a disabled schedule's manual run", async () => {
-        const as = harness.withIdentity({ userId: "user-a" } as never);
+        const as = signedIn(harness, "user-a");
         const { triggerId } = (await as.mutation(
             createTrigger as never,
             { cronExpression: "0 9 * * 1", model: "m", name: "Daily", type: "schedule" } as never,
@@ -906,7 +907,7 @@ describe("updateTrigger on a new schedule", () => {
     });
 
     it("refuses a schedule that never fires on an enabled trigger, and clears the time on a disabled one", async () => {
-        const as = harness.withIdentity({ userId: "user-a" } as never);
+        const as = signedIn(harness, "user-a");
         const enabledId = await insertSchedule(true);
 
         await expect(as.mutation(updateTrigger as never, { cronExpression: "0 9 30 2 *", triggerId: enabledId } as never)).rejects.toThrow("never fires");
@@ -919,7 +920,7 @@ describe("updateTrigger on a new schedule", () => {
     });
 });
 
-const asOwner = () => harness.withIdentity({ userId: "user-a" } as never);
+const asOwner = () => signedIn(harness, "user-a");
 const webhook = { model: "m", name: "Hook", type: "webhook" };
 const dailySchedule = { cronExpression: "0 9 * * 1", model: "m", name: "Daily", type: "schedule" };
 
@@ -1212,7 +1213,7 @@ describe("webhook provider presets", () => {
 });
 
 describe("getTriggerExecutions", () => {
-    const as = () => harness.withIdentity({ userId: "user-a" } as never);
+    const as = () => signedIn(harness, "user-a");
 
     const seed = async (completed: number) => {
         const { triggerId } = (await as().mutation(createTrigger as never, { model: "m", name: "Hook", type: "webhook" } as never)) as { triggerId: string };
@@ -1271,7 +1272,7 @@ describe("getTriggerExecutions", () => {
 });
 
 describe("run prompts", () => {
-    const as = () => harness.withIdentity({ userId: "user-a" } as never);
+    const as = () => signedIn(harness, "user-a");
 
     it("keeps the prompt of a run whose first settlement is a failure", async () => {
         const { triggerId } = (await as().mutation(createTrigger as never, { model: "m", name: "Hook", type: "webhook" } as never)) as { triggerId: string };
@@ -1619,7 +1620,7 @@ describe("run prompts", () => {
 });
 
 describe("deleteTrigger", () => {
-    const as = () => harness.withIdentity({ userId: "user-a" } as never);
+    const as = () => signedIn(harness, "user-a");
 
     const seed = async (deliveries: number) => {
         const { triggerId } = (await as().mutation(createTrigger as never, { model: "m", name: "Hook", type: "webhook" } as never)) as { triggerId: string };
@@ -1784,7 +1785,7 @@ describe("a routine that checks first", () => {
     const NOW = 1_800_000_000_000;
     const PAGE = { kind: "page", url: "https://example.com/invoices" } as const;
     const TOKEN = "run-token-a";
-    const as = () => harness.withIdentity({ userId: "user-a" } as never);
+    const as = () => signedIn(harness, "user-a");
     const create = async (extra: Record<string, unknown> = {}): Promise<string> => {
         const created = (await as().mutation(
             createTrigger as never,
@@ -3064,7 +3065,7 @@ describe("a routine that checks first", () => {
 });
 
 describe("a mail watcher's account", () => {
-    const as = () => harness.withIdentity({ userId: "user-a" } as never);
+    const as = () => signedIn(harness, "user-a");
     const create = async (eventSource: unknown): Promise<string> => {
         const created = (await as().mutation(createTrigger as never, { eventSource, model: "m", name: "Mail", type: "event" } as never)) as {
             triggerId: string;
@@ -3221,7 +3222,7 @@ describe("the run log of a mail watcher", () => {
     });
 
     it("starts a new baseline when the account or the search it watches is edited", async () => {
-        const as = harness.withIdentity({ userId: "user-a" } as never);
+        const as = signedIn(harness, "user-a");
         const connectionId = await harness.run(async (ctx: any) => {
             const seed = CONNECTOR_CATALOG.find((entry) => entry.slug === "gmail")!;
             const definition = await ctx.db.get("connectorDefinitions", await ctx.db.insert("connectorDefinitions", seed));

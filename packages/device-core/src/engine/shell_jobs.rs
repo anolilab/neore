@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 use serde_json::{json, Value};
 
 use super::{DeviceState, Outcome};
-use crate::actions::{self, cap_utf8, Action, JobCall, MAX_OUTPUT_BYTES};
+use crate::actions::{self, cap_utf8, Action, JobCall, Worded, MAX_OUTPUT_BYTES};
 use crate::envelope::CallEnvelope;
 use crate::jobs::Start;
 
@@ -75,7 +75,7 @@ fn in_background(input: &Value) -> bool {
 }
 
 /// The prompt's text for a `shell_run` that may stay running.
-pub(super) fn detail(action: &Action, call: &CallEnvelope) -> String {
+pub(super) fn detail(action: &Action, call: &CallEnvelope) -> Worded {
     Some(call)
         .filter(|call| call.shell_jobs && call.thread_id.is_some())
         .and_then(|call| action.background_detail(in_background(&call.input)))

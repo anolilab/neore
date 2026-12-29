@@ -22,6 +22,27 @@ export const clientGrantKindOf = (redirectUri: string): ClientGrantKind => {
  */
 const OWNER_APP_GRANTS: ReadonlySet<unknown> = new Set<ClientGrantKind>(["desktop", "mobile"]);
 
+/** The adapter answers a `Date`, `ctx.db` epoch milliseconds. */
+type StoredTime = Date | number | string;
+
+const timeOf = (value: StoredTime): number => (typeof value === "number" ? value : new Date(value).getTime());
+
+/** Whether a session row is there, `userId`'s, and has not expired: what "this session is live" means, whichever reader the row came from. */
+export const isLiveSession = <T extends { expiresAt: StoredTime; userId: string }>(
+    session: T | null | undefined,
+    { now, userId }: { now: number; userId: string },
+): session is T => session?.userId === userId && timeOf(session.expiresAt) > now;
+
+/** Asks {@link isLiveSession} through better-auth's adapter, for its own routes, which have no `ctx.db`. A read that fails throws. */
+export const isAdapterSessionLive = async (
+    adapter: { findOne: <T>(input: { model: string; where: { field: string; value: string }[] }) => Promise<T | null> },
+    { now, signIn, userId }: { now: number; signIn: string; userId: string },
+): Promise<boolean> =>
+    isLiveSession(await adapter.findOne<{ expiresAt: StoredTime; userId: string }>({ model: "session", where: [{ field: "id", value: signIn }] }), {
+        now,
+        userId,
+    });
+
 /**
  * How a sign-in's session row stands for `userId`: `null` when it cannot be read as theirs (none, gone, another user's,
  * expired); `impersonated` for an admin acting as them; `extension` for a browser extension's grant, and for any grant
@@ -34,7 +55,7 @@ export const signInStanding = (
     session: { clientGrant?: unknown; expiresAt: number; impersonatedBy?: null | string; userId: string } | null | undefined,
     input: { now: number; userId: string; viaGrant: boolean },
 ): SignInStanding | null => {
-    if (!session || session.userId !== input.userId || session.expiresAt <= input.now) {
+    if (!isLiveSession(session, input)) {
         return null;
     }
 

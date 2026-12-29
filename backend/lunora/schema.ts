@@ -1474,6 +1474,8 @@ export const schema = defineSchema({
      * requesting machine calls itself, reduced to host-name characters).
      */
     deviceCode: defineTable({
+        // The web sign-in that approved the code, which the code dies with.
+        approvedSessionId: v.optional(v.string()),
         clientId: v.optional(v.string()),
         deviceCode: v.string(),
         expiresAt: v.number(),

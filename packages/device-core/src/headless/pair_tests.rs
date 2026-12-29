@@ -299,13 +299,17 @@ fn a_few_transport_failures_are_ridden_out_but_not_forever() {
 
 #[test]
 fn a_used_code_after_a_lost_answer_says_the_machine_may_be_registered() {
-    let backend = FakeBackend::new(vec![
-        Err("timed out".into()),
-        Ok(reply(400, json!({ "error": "invalid_grant" }))),
-    ]);
-    let (outcome, _, _) = run(&backend, &FakeKeychain::default(), "lost-answer");
+    // Used up, or refused because the sign-in that approved it has ended since.
+    for (status, error) in [(400, "invalid_grant"), (403, "access_denied")] {
+        let backend = FakeBackend::new(vec![
+            Err("timed out".into()),
+            Ok(reply(status, json!({ "error": error }))),
+        ]);
+        let (outcome, _, _) = run(&backend, &FakeKeychain::default(), "lost-answer");
 
-    assert_eq!(outcome, Err(PairError::PossiblyRegistered));
+        assert_eq!(outcome, Err(PairError::PossiblyRegistered), "{error}");
+    }
+
     assert!(PairError::PossiblyRegistered
         .to_string()
         .contains("Settings, Devices"));

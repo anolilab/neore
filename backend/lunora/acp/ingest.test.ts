@@ -10,6 +10,7 @@ import { CLOUD_INTERACTIVE_CAPABILITIES, LOCAL_BROWSER_CAPABILITIES } from "@neo
 import { lunoraTest } from "@lunora/testing";
 import type { MockInstance } from "vitest";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { signedIn } from "../../test/signed-in";
 
 const { sessionFrom } = vi.hoisted(() => {
     return {
@@ -188,7 +189,10 @@ interface Paired {
 }
 
 const pair = async (userId: string): Promise<Paired> => {
-    const { deviceId, secret } = (await as(userId).mutation(devices.registerDevice as never, { name: "Laptop", platform: "linux" } as never)) as {
+    const { deviceId, secret } = (await signedIn(harness, userId).mutation(
+        devices.registerDevice as never,
+        { name: "Laptop", platform: "linux" } as never,
+    )) as {
         deviceId: string;
         secret: string;
     };
@@ -1826,7 +1830,7 @@ describe("ingest refusals", () => {
 
     it("takes a server's turn under the server's own device, and only when it is signed with the server's own secret", async () => {
         const desktop = await pair(ownerId);
-        const registered = (await as(ownerId).mutation(
+        const registered = (await signedIn(harness, ownerId).mutation(
             devices.registerDevice as never,
             { name: "build-box", platform: "linux", viaDeviceId: desktop.deviceId } as never,
         )) as { deviceId: string; secret: string };
@@ -2197,7 +2201,11 @@ describe("the reaper", () => {
             vi.setSystemTime(Date.now() + HOST_TURN_MAX_MS + 1000);
 
             try {
-                await expect(turn(device, threadId, "t1", 2, [TEXT("late")])).resolves.toMatchObject({ json: { ended: true } });
+                const late = await turn(device, threadId, "t1", 2, [TEXT("late")]);
+
+                expect(late).toMatchObject({ json: { ended: true } });
+                // Nobody pressed Stop.
+                expect(late.json).not.toHaveProperty("stopped");
             } finally {
                 vi.useRealTimers();
             }
@@ -2212,8 +2220,39 @@ describe("the reaper", () => {
             await turn(device, threadId, "t1", 0, [START(), TEXT("working")]);
             await harness.run(async (ctx: any) => await ctx.runMutation(library.stopActiveForThread, { threadId }));
 
-            await expect(turn(device, threadId, "t1", 2, [TEXT("late")])).resolves.toMatchObject({ json: { ended: true } });
+            // Told apart from the reaper's end, so the computer can also end what runs beside the turn.
+            await expect(turn(device, threadId, "t1", 2, [TEXT("late")])).resolves.toMatchObject({ json: { ended: true, stopped: true } });
             expect(await streamField("t1", "hostEndReason")).toBe("stopped");
+        });
+
+        it("says no Stop to the computer of a worker's thread, whose queued prompts stay", async () => {
+            const device = await pair(ownerId);
+            const threadId = await openSession(device);
+
+            await turn(device, threadId, "t1", 0, [START(), TEXT("working")]);
+            await harness.run(
+                async (ctx: any) =>
+                    await ctx.db.insert("subAgentRuns", {
+                        childThreadId: threadId,
+                        createdAt: 1,
+                        depth: 1,
+                        hostTurnId: "t1",
+                        mode: "worker",
+                        name: "Coder",
+                        parentThreadId: threadId,
+                        runner: { deviceId: device.deviceId, kind: "host" },
+                        status: "running",
+                        task: "t",
+                        updatedAt: 1,
+                        userId: ownerId,
+                    }),
+            );
+            await harness.run(async (ctx: any) => await ctx.runMutation(library.stopActiveForThread, { threadId }));
+
+            const late = await turn(device, threadId, "t1", 2, [TEXT("late")]);
+
+            expect(late.json).toMatchObject({ ended: true });
+            expect(late.json).not.toHaveProperty("stopped");
         });
     });
 
@@ -2367,7 +2406,7 @@ describe("stopping and revoking", () => {
             ["at its next contact, however late", true],
         ])("is a notice signed with its own secret, %s, and its servers get theirs", async (_case, isRouteForgotten) => {
             const desktop = await pair(ownerId);
-            const server = (await as(ownerId).mutation(
+            const server = (await signedIn(harness, ownerId).mutation(
                 devices.registerDevice as never,
                 { name: "build-box", platform: "linux", viaDeviceId: desktop.deviceId } as never,
             )) as { deviceId: string; secret: string };

@@ -12,9 +12,9 @@ import {
     LiveQueryManager,
     MAX_CONCURRENT_SEEDS,
     SEED_SLOT_TIMEOUT_MS,
-    tokenSubject,
 } from "./live-queries";
 import { createQueryClient } from "./query-client";
+import { tokenSubject } from "./token-claims";
 import { currentUnlockProof, rememberUnlockProof } from "./unlock-proofs";
 
 type OnData = (value: unknown) => void;
@@ -912,16 +912,5 @@ describe(LiveQueryManager, () => {
         ).queryKey;
 
         expect(JSON.stringify(real)).toContain("locked-chat");
-    });
-});
-
-describe(tokenSubject, () => {
-    it("reads the JWT subject", () => {
-        expect(tokenSubject(jwt("abc"))).toBe("abc");
-    });
-
-    it("falls back to the token for a non-JWT and null for none", () => {
-        expect(tokenSubject("opaque")).toBe("opaque");
-        expect(tokenSubject(null)).toBeNull();
     });
 });

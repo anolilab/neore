@@ -151,7 +151,7 @@ const UsagePage: FC = () => {
                                         <p>{t`Could not load your usage.`}</p>
                                         <Button
                                             onClick={() => {
-                                                query.refetch();
+                                                void query.refetch();
                                             }}
                                             size="sm"
                                             variant="outline"

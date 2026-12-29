@@ -61,14 +61,19 @@ export interface SettingsStore {
 export const createSettingsStore = (file: string): SettingsStore => {
     const stored = new StateFile(file);
     // One that could not be read still says whose the profiles are, so they stay signed in; the panel is off until it can be.
-    let current = stored.text === undefined ? DEFAULT_SETTINGS : parseSettings(stored.text);
+    const unknown = stored.isLost && !stored.isUnreadable ? DAMAGED : DEFAULT_SETTINGS;
+    let current = stored.text === undefined ? unknown : parseSettings(stored.text);
 
     return {
         get: () => current,
         update: (update) => {
             const next = { ...current, ...update };
 
-            stored.write(`${JSON.stringify(next, null, 2)}\n`);
+            // A sign-out that is owed holds without the file too, so an unpair does not fail for it: after a quit the old pairing the file names stands for it.
+            if (!stored.isUnreadable || next.enabled) {
+                stored.write(`${JSON.stringify(next, null, 2)}\n`);
+            }
+
             current = next;
 
             return current;

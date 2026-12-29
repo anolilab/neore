@@ -1,4 +1,4 @@
-import { tokenSubject } from "@neore/client-runtime";
+import { tokenUserId } from "@neore/client-runtime";
 import { useEffect, useMemo, useRef, useSyncExternalStore } from "react";
 
 import { useCRPCClient } from "@/lib/lunora/crpc";
@@ -17,13 +17,6 @@ const WRITE_DEBOUNCE_MS = 1000;
 
 const getServerSubject = (): null => null;
 
-const userIdOf = (token: string | null): string | undefined => {
-    const subject = tokenSubject(token);
-
-    // `tokenSubject` falls back to the raw token when it cannot read a `sub`; that is no user id and must never become a storage key.
-    return subject && subject !== token ? subject : undefined;
-};
-
 /**
  * The signed-in user's id, or `undefined` before there is one. The server
  * snapshot is `null`, so neither the server render nor the hydration render
@@ -37,7 +30,7 @@ export const useCacheUserId = (): string | undefined => {
         getServerSubject,
     );
 
-    return userIdOf(token);
+    return tokenUserId(token);
 };
 
 /** The stored thread list for the signed-in user, shaped like the query result — for `placeholderData` only. */
@@ -94,7 +87,7 @@ export const usePersistThreadList = (data: unknown, isPlaceholderData: boolean):
             data && !isPlaceholderData && userId && !isFromPreviousUser
                 ? setTimeout(() => {
                       // A sign-out cleared the store while this write waited; writing now would put the list back.
-                      if (generation !== getThreadListClearGeneration() || clearedElsewhere.current || userIdOf(client.getAuthToken()) !== userId) {
+                      if (generation !== getThreadListClearGeneration() || clearedElsewhere.current || tokenUserId(client.getAuthToken()) !== userId) {
                           return;
                       }
 

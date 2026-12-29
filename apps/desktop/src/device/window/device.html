@@ -18,7 +18,7 @@
                 <div id="prompt-warning" class="warning" role="alert" hidden></div>
                 <div id="prompt-hidden" class="warning" role="alert" hidden></div>
                 <p id="prompt-sandbox" hidden></p>
-                <pre id="prompt-detail" tabindex="0" aria-label="What will happen"></pre>
+                <pre id="prompt-detail"></pre>
                 <!-- A key passphrase or the password for sudo: typed here and handed to ssh or sudo. Only a password for sudo that is ticked to be saved is written, by the core. -->
                 <div id="prompt-secret-box" hidden>
                     <label for="prompt-secret" id="prompt-secret-label">Passphrase</label>
@@ -34,7 +34,7 @@
                 </div>
                 <details id="prompt-input-box">
                     <summary>Exact input</summary>
-                    <pre id="prompt-input" tabindex="0"></pre>
+                    <pre id="prompt-input"></pre>
                 </details>
                 <p id="prompt-expiry" class="muted" role="status" aria-live="polite"></p>
                 <div class="actions">
@@ -72,6 +72,7 @@
             <section id="settings" aria-labelledby="settings-heading">
                 <h1 id="settings-heading">This computer</h1>
                 <p id="storage-note" class="warning" role="alert" hidden></p>
+                <button type="button" id="go-on-without" hidden>Go on without these files</button>
                 <p id="pairing" class="muted"></p>
                 <button type="button" id="unpair" hidden>Unpair this computer</button>
                 <button type="button" id="copy-diagnostics">Copy diagnostics</button>

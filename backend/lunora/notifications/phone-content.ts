@@ -4,6 +4,7 @@
  */
 import { v } from "lunorash/server";
 
+import { inputHidesText } from "../chat/lib/input-hides-text";
 import { findPendingRequestOnLatestTurn } from "../chat/lib/tool-approval-claim";
 import { ASK_USER_TOOL_NAME } from "../chat/tools/ask-user-constants";
 import { REQUEST_SECRET_TOOL_NAME } from "../chat/tools/request-secret-constants";
@@ -89,7 +90,7 @@ export const readThreadLockState = internalQuery
 export const approvalPushNames = async (
     ctx: Pick<QueryCtx, "db">,
     args: { approvalId: string; threadId: string; userId: string },
-): Promise<{ approvalId: string; teammate: string; tool: string | null } | null> => {
+): Promise<{ approvalId: string; hidesText: boolean; teammate: string; tool: string | null } | null> => {
     const thread = await ctx.db.get("threads", args.threadId as Id<"threads">);
 
     if (!thread || thread.userId !== args.userId || thread.deleted === true || isThreadLocked(thread) || thread.status === "archived") {
@@ -115,7 +116,7 @@ export const approvalPushNames = async (
         return null;
     }
 
-    return { approvalId: answerable.approvalId, teammate: await teammateOf(ctx, thread), tool: answerable.tool };
+    return { ...answerable, teammate: await teammateOf(ctx, thread) };
 };
 
 /** The teammate is the thread's bot, when it has one; a plain chat is named for the app. */
@@ -205,7 +206,7 @@ const answerableOfPause = async (
     ctx: Pick<QueryCtx, "db">,
     thread: { _id: Id<"threads">; status?: string },
     run: { approvalId: string; pauseId?: string; status: string; threadId: string },
-): Promise<{ approvalId: string; tool: string | null } | undefined> => {
+): Promise<{ approvalId: string; hidesText: boolean; tool: string | null } | undefined> => {
     const pending =
         run.pauseId === undefined
             ? []
@@ -220,7 +221,12 @@ const answerableOfPause = async (
         const request = await findPendingRequestOnLatestTurn(ctx, thread._id, candidate.approvalId);
 
         if (request && request.toolName !== ASK_USER_TOOL_NAME && request.toolName !== REQUEST_SECRET_TOOL_NAME) {
-            return { approvalId: candidate.approvalId, tool: request.toolName ?? null };
+            // `respondToToolApproval` refuses the phone's Approve for a call whose arguments hide text, so its alert offers Deny alone.
+            return {
+                approvalId: candidate.approvalId,
+                hidesText: inputHidesText(request.input, request.toolName ?? undefined),
+                tool: request.toolName ?? null,
+            };
         }
     }
 
@@ -261,7 +267,7 @@ export const loadApprovalForPush = internalQuery
         v.union(
             v.null(),
             v.object({ locked: v.literal(true) }),
-            v.object({ approvalId: v.string(), teammate: v.string(), tool: v.union(v.string(), v.null()) }),
+            v.object({ approvalId: v.string(), hidesText: v.boolean(), teammate: v.string(), tool: v.union(v.string(), v.null()) }),
         ),
     )
     .query(async ({ args, ctx }) => {

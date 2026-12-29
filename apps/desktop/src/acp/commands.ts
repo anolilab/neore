@@ -148,6 +148,7 @@ interface Prepared {
     expiresAt: number;
     /** The core's guidance epoch when the call was prepared; absent for a core that does not say. */
     guidanceEpoch?: number;
+    pairingEpoch: number;
     refusal: string | null;
     /** The server's name when the command is for a server; null for this computer. */
     server?: string | null;
@@ -161,6 +162,8 @@ export interface CommandCore {
     acpSignDetail: (envelope: string, signature: string, detail: string) => string;
     /** The signed result of an `acp_restore`: the one closed document (a plan's rows, or a phrase with counts) the core checks before it signs. */
     acpSignList: (envelope: string, signature: string, body: string) => string;
+    /** Moves with a pairing or an unpair, and with nothing else. */
+    pairingEpoch: () => number;
 }
 
 /** What a command's `apply` is told about its call. */
@@ -171,6 +174,8 @@ export interface AppliedCall {
     expiresAt: number;
     /** The core's guidance epoch when the call was prepared: a command that carries guidance is dropped at dispatch if it has moved. */
     guidanceEpoch?: number;
+    /** The core's pairing epoch when the call was prepared: a start in a worktree is called off once it has moved. */
+    pairingEpoch: number;
     /** The server's name, with `deviceId`. */
     server?: string;
     /** The thread the backend made the call for; absent only for an envelope that carried none. */
@@ -314,6 +319,13 @@ const threadOf = (envelope: string): string | undefined => {
     return typeof threadId === "string" && threadId !== "" ? threadId : undefined;
 };
 
+/** The core's verdict on a call, with the pairing it was judged under: read at once, since writing the receipt takes a while. */
+const prepare = (core: CommandCore, envelope: string, signature: string): Prepared => {
+    const prepared = JSON.parse(core.acpPrepare(envelope, signature)) as Omit<Prepared, "pairingEpoch">;
+
+    return { ...prepared, pairingEpoch: core.pairingEpoch() };
+};
+
 /** What `apply` is told about a prepared call; a command for a server also names the server. */
 const appliedOf = (prepared: Prepared, envelope: string): AppliedCall => {
     return {
@@ -321,6 +333,7 @@ const appliedOf = (prepared: Prepared, envelope: string): AppliedCall => {
         ...(prepared.server != null && prepared.deviceId !== undefined && { deviceId: prepared.deviceId, server: prepared.server }),
         expiresAt: prepared.expiresAt,
         ...(prepared.guidanceEpoch !== undefined && { guidanceEpoch: prepared.guidanceEpoch }),
+        pairingEpoch: prepared.pairingEpoch,
         threadId: threadOf(envelope),
     };
 };
@@ -398,7 +411,7 @@ export class HostCommands {
         await this.replaying;
 
         const { core } = this.options;
-        const prepared = JSON.parse(core.acpPrepare(envelope, signature)) as Prepared;
+        const prepared = prepare(core, envelope, signature);
         const outcome = await this.outcomeOf(prepared, envelope, signature);
         const detail = detailOf(outcome);
         const list = outcome === ACCEPTED ? this.takeList(prepared.callId) : undefined;
@@ -762,7 +775,7 @@ export class HostCommands {
 
         try {
             // The core checks again what it checked the first time, and consent too: the user may have revoked it since.
-            prepared = JSON.parse(this.options.core.acpPrepare(envelope, signature)) as Prepared;
+            prepared = prepare(this.options.core, envelope, signature);
         } catch (error) {
             const reason = (error as Error).message;
 

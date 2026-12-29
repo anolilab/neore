@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 /** The permission card of a coding agent's turn: what it offers, that it answers once, and what a failed answer leaves. */
-import { MAX_UNSEEN_PIECES } from "@neore/ai/utils/unseen-text";
+import { markUnseen, MAX_UNSEEN_PIECES, requestHidesText } from "@neore/ai/utils/unseen-text";
 import type { ReactNode } from "react";
 import { act, createElement } from "react";
 import type { Root } from "react-dom/client";
@@ -10,6 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { HostPermission } from "./api";
 import { HostPermissionList } from "./host-permissions-list";
+import { planBlocks } from "./plan-blocks";
 import { hostPermissionText } from "./text";
 import { SENT_PATIENCE_MS } from "./use-host-permissions";
 
@@ -31,7 +32,7 @@ vi.mock(import("react-native"), () => ({
 const text = hostPermissionText("en");
 
 const request = (over: Partial<HostPermission> = {}): HostPermission => {
-    return {
+    const values = {
         command: "rm -rf build",
         folder: "/work/app",
         options: [
@@ -43,6 +44,9 @@ const request = (over: Partial<HostPermission> = {}): HostPermission => {
         toolKind: "execute",
         ...over,
     };
+
+    // The word the server sends on the request.
+    return { hidesText: requestHidesText(values), ...values };
 };
 
 describe("the permission requests of a coding agent", () => {
@@ -138,12 +142,65 @@ describe("the permission requests of a coding agent", () => {
         expect(mounted.container.textContent).toContain(text.hidden);
     });
 
-    it("draws a bounded number of marks, writes the rest as text where each stands, and warns", () => {
+    it("draws a bounded number of marks, writes the rest as text where each stands, and says so without a warning", () => {
         render();
-        show(request({ command: `${"\u{200B}".repeat(MAX_UNSEEN_PIECES * 2)}; rm a\u{200B}b\u{200B}c` }));
+        show(request({ command: `${"\u{A0}".repeat(MAX_UNSEEN_PIECES * 2)}; rm a\u{A0}b\u{A0}c` }));
 
-        expect(mounted.container.textContent).toContain("; rm a<U+200B>b<U+200B>c");
+        expect(mounted.container.textContent).toContain("; rm a<U+00A0>b<U+00A0>c");
+        expect(mounted.container.textContent).toContain(text.folded);
+        expect(mounted.container.textContent).not.toContain(text.hidden);
+    });
+
+    it("takes the server's word on a request, and judges it itself when the server does not say", () => {
+        render();
+        show(request({ hidesText: true }));
+
         expect(mounted.container.textContent).toContain(text.hidden);
+
+        show(request({ command: "ls \u{202E}evil", hidesText: undefined }));
+
+        expect(mounted.container.textContent).toContain(text.hidden);
+    });
+
+    it("draws a long plan with Windows line ends whole, with no mark at a cut and no warning", () => {
+        const lines = Array.from({ length: 90 }, (_, index) => `${String(index + 1)}. Step`);
+
+        render();
+        show(request({ command: undefined, plan: lines.join("\r\n"), toolKind: "switch_mode" }));
+
+        expect(mounted.container.textContent).toContain("90. Step");
+        expect(mounted.container.textContent).not.toContain("U+000D");
+        expect(mounted.container.textContent).not.toContain(text.hidden);
+    });
+
+    it("never breaks a line that fits in a block, marks in it or not", () => {
+        const command = "rm -rf ./build\u{A0}/srv/data";
+        // 1,980 characters come before it: the first block has room for the words before the mark, and not for the mark.
+        const lines = ["x".repeat(989), "x".repeat(989), command, "done"];
+        const blocks = planBlocks(markUnseen(lines.join("\n"), { kind: "command" }).pieces);
+        const texts = blocks.map((block) => {
+            let shown = "";
+
+            for (const piece of block) {
+                shown += piece.kind === "mark" ? piece.character : piece.text;
+            }
+
+            return shown;
+        });
+
+        expect(blocks.length).toBeGreaterThan(1);
+        expect(texts.join("\n")).toBe(lines.join("\n"));
+        expect(texts.some((block) => block.split("\n").includes(command))).toBe(true);
+    });
+
+    it.each([
+        ["marks", "a\u{200B}".repeat(20_000)],
+        ["empty lines", "\n".repeat(40_000)],
+    ])("draws a plan of 40,000 characters of %s with a bounded number of elements", (_case, plan) => {
+        render();
+        show(request({ command: undefined, plan, toolKind: "switch_mode" }));
+
+        expect(mounted.container.querySelectorAll("span").length).toBeLessThan(MAX_UNSEEN_PIECES * 3);
     });
 
     it("shows the whole request, says it, and allows it once with the agent's own option, online only", async () => {

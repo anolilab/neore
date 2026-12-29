@@ -14,6 +14,7 @@ import { buildBundleMarkdown } from "../skills/bundle-format";
 import { withPluginHeader } from "./export";
 import { triggerRowHash } from "./entry-hash";
 import { bodyHash, confirmationHash } from "./logic";
+import { signedIn } from "../../test/signed-in";
 
 const registry = vi.hoisted(() => new Map<string, unknown>());
 
@@ -53,6 +54,7 @@ vi.mock("../lib/rate-limiter", async (importOriginal) => {
 });
 
 const MODULES = {
+    auth_sign_in_check: async () => await import("../auth/sign-in-check"),
     lib_claim_once: async () => await import("../lib/claim-once"),
     plugins_install_action: async () => await import("./install-action"),
     plugins_install_steps: async () => await import("./install-steps"),
@@ -102,7 +104,7 @@ describe("repair through the action", () => {
         harness.close();
     });
 
-    const as = () => harness.withIdentity({ userId: OWNER } as never);
+    const as = () => signedIn(harness, OWNER);
     const run = async <T>(function_: (context: any) => Promise<T>): Promise<T> => await harness.run(async (context: any) => await function_(context));
 
     it("creates back a child that was lost, and finishes the install", async () => {

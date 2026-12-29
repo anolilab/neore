@@ -328,114 +328,111 @@ export const updatePrompt = authMutation
     .input({
         changeType: v.optional(v.union(v.literal("manual"), v.literal("optimized"), v.literal("restored"))),
         content: v.optional(v.string().max(MAX_LENGTH.document)),
-        description: v.optional(v.string().max(MAX_LENGTH.long)),
-        enabledFeatures: v.optional(v.array(v.string().max(MAX_LENGTH.short))),
+        // Absent leaves a field as it is; `null` is one the person emptied.
+        description: v.optional(v.union(v.string().max(MAX_LENGTH.long), v.null())),
+        enabledFeatures: v.optional(v.union(v.array(v.string().max(MAX_LENGTH.short)), v.null())),
         isFavorite: v.optional(v.boolean()),
-        model: v.optional(v.string().max(MAX_LENGTH.short)),
+        model: v.optional(v.union(v.string().max(MAX_LENGTH.short), v.null())),
         name: v.optional(v.string().max(MAX_LENGTH.short)),
         note: v.optional(v.string().max(MAX_LENGTH.long)),
         promptId: v.id("prompts"),
-        reasoningEffort: v.optional(v.number()),
-        tags: v.optional(v.array(v.string().max(MAX_LENGTH.short))),
+        reasoningEffort: v.optional(v.union(v.number(), v.null())),
+        tags: v.optional(v.union(v.array(v.string().max(MAX_LENGTH.short)), v.null())),
         variables: v.optional(
-            v.array(
-                v.object({
-                    defaultValue: v.optional(v.string().max(MAX_LENGTH.document)),
-                    description: v.optional(v.string().max(MAX_LENGTH.long)),
-                    name: v.string().check((s) => s.length > 0, { message: "Variable name is required", schema: { minLength: 1 } }),
-                    required: v.optional(v.boolean()),
-                }),
+            v.union(
+                v.array(
+                    v.object({
+                        defaultValue: v.optional(v.string().max(MAX_LENGTH.document)),
+                        description: v.optional(v.string().max(MAX_LENGTH.long)),
+                        name: v.string().check((s) => s.length > 0, { message: "Variable name is required", schema: { minLength: 1 } }),
+                        required: v.optional(v.boolean()),
+                    }),
+                ),
+                v.null(),
             ),
         ),
     })
     .output(v.id("prompts"))
-    .mutation(
-        async ({
-            args: { changeType, content, description, enabledFeatures, isFavorite, model, name, note, promptId, reasoningEffort, tags, variables },
-            ctx,
-        }) => {
-            const { userId } = ctx.user;
-            const organizationId = ctx.user.activeOrganization?.id;
-            const { now } = ctx;
+    .mutation(async ({ args: { changeType, note, promptId, ...edited }, ctx }) => {
+        const { userId } = ctx.user;
+        const organizationId = ctx.user.activeOrganization?.id;
+        const { now } = ctx;
 
-            const existing = await ctx.db.prompts.findFirst({ where: { _id: promptId as Id<"prompts"> } });
+        const existing = await ctx.db.prompts.findFirst({ where: { _id: promptId as Id<"prompts"> } });
 
-            if (!existing) {
-                throw new LunoraError("NOT_FOUND", "Prompt not found");
-            }
+        if (!existing) {
+            throw new LunoraError("NOT_FOUND", "Prompt not found");
+        }
 
-            // Check ownership - user owns it or it belongs to their organization
-            const hasAccess = existing.userId === userId || (organizationId && existing.organizationId === organizationId);
+        // Check ownership - user owns it or it belongs to their organization
+        const hasAccess = existing.userId === userId || (organizationId && existing.organizationId === organizationId);
 
-            if (!hasAccess) {
-                throw new LunoraError("FORBIDDEN", "Not authorized to update this prompt");
-            }
+        if (!hasAccess) {
+            throw new LunoraError("FORBIDDEN", "Not authorized to update this prompt");
+        }
 
-            // Only save history if content, variables, or settings are changing
-            const isContentChanged = content !== undefined && content !== existing.content;
-            const isVariablesChanged = variables !== undefined && JSON.stringify(variables) !== JSON.stringify(existing.variables);
-            const isModelChanged = model !== undefined && model !== existing.model;
-            const isReasoningEffortChanged = reasoningEffort !== undefined && reasoningEffort !== existing.reasoningEffort;
-            const isEnabledFeaturesChanged = enabledFeatures !== undefined && JSON.stringify(enabledFeatures) !== JSON.stringify(existing.enabledFeatures);
-            const shouldSaveHistory = isContentChanged || isVariablesChanged || isModelChanged || isReasoningEffortChanged || isEnabledFeaturesChanged;
-            const newVersion = (existing.currentVersion || 1) + (shouldSaveHistory ? 1 : 0);
-            // New words add the editor to their writers, whoever owns the prompt (`content-author.ts`). A variable's
-            // default is words too, put into the composer with the content; its name, description or requirement is not.
-            const isDefaultsChanged =
-                variables !== undefined && JSON.stringify(variableDefaults(variables)) !== JSON.stringify(variableDefaults(existing.variables));
-            const isWordsChanged = isContentChanged || isDefaultsChanged;
-            const author = isWordsChanged
-                ? contentAuthorAfterEdit(existing, { signInNotOwn: await callerSessionNotOwn(ctx), userId: ctx.user.userId })
-                : copiedContentAuthor(existing);
+        // Only what was sent, so an edit of another field at the same time stays; an emptied field is removed.
+        const changes: Partial<Doc<"prompts">> = Object.fromEntries(
+            Object.entries(edited).flatMap(([field, value]) => (value === undefined ? [] : [[field, value ?? undefined]])),
+        );
+        const next = { ...existing, ...changes };
 
-            // Save history entry if content, variables, or settings changed
-            if (shouldSaveHistory) {
-                await ctx.db.insert("promptHistory", {
-                    changeType: changeType || "manual",
-                    content: content === undefined ? existing.content : content,
-                    ...author,
-                    createdAt: now,
-                    description: description === undefined ? existing.description : description,
-                    enabledFeatures: enabledFeatures === undefined ? existing.enabledFeatures : enabledFeatures,
-                    model: model === undefined ? existing.model : model,
-                    note,
-                    promptId,
-                    reasoningEffort: reasoningEffort === undefined ? existing.reasoningEffort : reasoningEffort,
-                    tags: tags === undefined ? existing.tags : tags,
-                    userId,
-                    variables: variables === undefined ? existing.variables : variables,
-                    version: newVersion,
-                });
-            }
+        // Only save history if content, variables, or settings are changing
+        const isContentChanged = next.content !== existing.content;
+        const shouldSaveHistory =
+            isContentChanged ||
+            next.model !== existing.model ||
+            next.reasoningEffort !== existing.reasoningEffort ||
+            JSON.stringify(next.variables) !== JSON.stringify(existing.variables) ||
+            JSON.stringify(next.enabledFeatures) !== JSON.stringify(existing.enabledFeatures);
+        const newVersion = (existing.currentVersion || 1) + (shouldSaveHistory ? 1 : 0);
+        // New words add the editor to their writers, whoever owns the prompt (`content-author.ts`). A variable's
+        // default is words too, put into the composer with the content; its name, description or requirement is not.
+        const isDefaultsChanged = JSON.stringify(variableDefaults(next.variables)) !== JSON.stringify(variableDefaults(existing.variables));
+        const isWordsChanged = isContentChanged || isDefaultsChanged;
+        const author = isWordsChanged
+            ? contentAuthorAfterEdit(existing, { signInNotOwn: await callerSessionNotOwn(ctx), userId: ctx.user.userId })
+            : copiedContentAuthor(existing);
 
-            await ctx.db.patch("prompts", promptId, {
-                ...(content !== undefined && { content }),
-                ...(isWordsChanged && withoutUndefined(author)),
-                ...(shouldSaveHistory && { currentVersion: newVersion }),
-                ...(description !== undefined && { description }),
-                ...(enabledFeatures !== undefined && { enabledFeatures }),
-                ...(isFavorite !== undefined && { isFavorite }),
-                ...(model !== undefined && { model }),
-                ...(name !== undefined && { name }),
-                ...(reasoningEffort !== undefined && { reasoningEffort }),
-                ...(tags !== undefined && { tags }),
-                ...(variables !== undefined && { variables }),
-                updatedAt: now,
+        // Save history entry if content, variables, or settings changed
+        if (shouldSaveHistory) {
+            await ctx.db.insert("promptHistory", {
+                changeType: changeType || "manual",
+                content: next.content,
+                ...author,
+                createdAt: now,
+                description: next.description,
+                enabledFeatures: next.enabledFeatures,
+                model: next.model,
+                note,
+                promptId,
+                reasoningEffort: next.reasoningEffort,
+                tags: next.tags,
+                userId,
+                variables: next.variables,
+                version: newVersion,
             });
+        }
 
-            // Invalidate tags cache if tags changed
-            if (tags !== undefined) {
-                await invalidatePromptTagsCache(ctx, userId, organizationId);
-            }
+        await patchRow(ctx.db, "prompts", existing, {
+            ...changes,
+            ...(isWordsChanged && withoutUndefined(author)),
+            ...(shouldSaveHistory && { currentVersion: newVersion }),
+            updatedAt: now,
+        });
 
-            // Invalidate prompts list cache (prompt was updated)
-            await invalidatePromptsCache(ctx, userId, organizationId);
+        // Invalidate tags cache if tags changed
+        if (edited.tags !== undefined) {
+            await invalidatePromptTagsCache(ctx, userId, organizationId);
+        }
 
-            ctx.log.event("prompts.update", { changeType: changeType ?? null, promptId, tagsChanged: tags !== undefined });
+        // Invalidate prompts list cache (prompt was updated)
+        await invalidatePromptsCache(ctx, userId, organizationId);
 
-            return promptId;
-        },
-    );
+        ctx.log.event("prompts.update", { changeType: changeType ?? null, promptId, tagsChanged: edited.tags !== undefined });
+
+        return promptId;
+    });
 
 /**
  * Delete a prompt

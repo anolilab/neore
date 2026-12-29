@@ -884,7 +884,8 @@ export const gateThreadActionHandler = async (
     context: Pick<QueryContext, "db">,
     args: { allowOrganization?: boolean; level: ThreadPermission; threadId: Id<"threads">; unlockProof: string | null | undefined; userId: string },
 ): Promise<{ activeAgent?: AgentRef; botId?: Id<"bots">; hostRun?: boolean; isWorker?: boolean; outcome: ThreadGateOutcome; ownerId?: string }> => {
-    const outcome = await threadGateOutcome(context, args);
+    const access = await resolveThreadReadAccess(context, args.threadId, args.userId, args.unlockProof);
+    const outcome = gateOutcomeOf(access, args.level, args.allowOrganization === true);
 
     if (outcome !== "ok") {
         return { outcome };
@@ -893,7 +894,7 @@ export const gateThreadActionHandler = async (
     // A bot thread runs on its bot's model, so a granted caller also learns which bot, if any. A host-run thread
     // runs on a paired device, never on a cloud model: `runChatStart` refuses it. A switched thread runs on its
     // path's agent (`agent/agent-switch.ts`); the send only looks that up for one that was.
-    const thread = await context.db.get("threads", args.threadId);
+    const thread = access?.kind === "full" ? access.thread : undefined;
 
     // A worker's thread takes a turn only through `dispatchToWorker`; the chat entry points refuse it.
     return {

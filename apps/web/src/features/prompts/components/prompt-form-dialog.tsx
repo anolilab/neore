@@ -36,21 +36,24 @@ const EXAMPLE_PLACEHOLDER = "{{username}}";
 
 ("use client");
 
+/** What the form holds; `null` is a field left or made empty. */
+export interface PromptFormData {
+    content: string;
+    description: string | null;
+    enabledFeatures: string[] | null;
+    isFavorite: boolean;
+    model: string | null;
+    name: string;
+    promptId?: Id<"prompts">;
+    reasoningEffort: number | null;
+    tags: string[] | null;
+    variables: PromptVariable[] | null;
+}
+
 interface PromptFormDialogProps {
     editingPrompt?: Doc<"prompts"> | null;
     onClose: () => void;
-    onSubmit: (data: {
-        content: string;
-        description?: string;
-        enabledFeatures?: string[];
-        isFavorite?: boolean;
-        model?: string;
-        name: string;
-        promptId?: Id<"prompts">;
-        reasoningEffort?: number;
-        tags?: string[];
-        variables?: PromptVariable[];
-    }) => Promise<void>;
+    onSubmit: (data: PromptFormData) => Promise<void>;
     open: boolean;
 }
 
@@ -127,19 +130,18 @@ const PromptFormDialogBody = ({ editingPrompt, onClose, onSubmit }: PromptFormDi
 
             // Sync variables with content to ensure we only save variables that are actually used
             const syncedVariables = syncVariablesWithContent(value.content, value.variables);
-            const finalVariables = syncedVariables.length > 0 ? syncedVariables : undefined;
 
-            const data = {
+            const data: PromptFormData = {
                 content: value.content.trim(),
-                description: value.description.trim() || undefined,
-                enabledFeatures: value.enabledFeatures.length > 0 ? value.enabledFeatures : undefined,
+                description: value.description.trim() || null,
+                enabledFeatures: value.enabledFeatures.length > 0 ? value.enabledFeatures : null,
                 isFavorite: value.isFavorite,
-                model: value.model,
+                model: value.model ?? null,
                 name: value.name.trim(),
                 promptId: editingPrompt?._id,
-                reasoningEffort: value.reasoningEffort,
-                tags: tagsArray.length > 0 ? tagsArray : undefined,
-                variables: finalVariables,
+                reasoningEffort: value.reasoningEffort ?? null,
+                tags: tagsArray.length > 0 ? tagsArray : null,
+                variables: syncedVariables.length > 0 ? syncedVariables : null,
             };
 
             try {

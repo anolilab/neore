@@ -119,6 +119,8 @@ pub struct PendingView {
     pub details: String,
     pub details_complete: bool,
     pub folder: String,
+    /// Something the person reads in it holds a hidden character that nothing explains: the window warns.
+    pub hides_text: bool,
     pub id: u64,
     /// The agent's allow-once options. "Always" options are not listed, and a reject is the window's own button. Empty for
     /// a plan that was cut.
@@ -137,6 +139,8 @@ pub struct Waiting {
 }
 
 struct Pending {
+    /// Judged once: a request never changes while it waits.
+    hides_text: bool,
     id: u64,
     request: PermissionRequest,
     sender: Sender<Outcome>,
@@ -223,9 +227,11 @@ fn hides_text(request: &PermissionRequest) -> bool {
 }
 
 /// `tainted`: the request's session was handed untrusted content, so each of its requests is decided on its own.
-fn is_batchable(request: &PermissionRequest, tainted: &TaintedSessions) -> bool {
+fn is_batchable(pending: &Pending, tainted: &TaintedSessions) -> bool {
+    let request = &pending.request;
+
     request.details_complete
-        && !hides_text(request)
+        && !pending.hides_text
         && !request.local_only
         && !proposes_plan(request)
         && allow_option(request).is_some()
@@ -314,7 +320,7 @@ impl AcpPermissions {
         let batchable = |tainted: &TaintedSessions| {
             queue
                 .iter()
-                .filter(|pending| is_batchable(&pending.request, tainted))
+                .filter(|pending| is_batchable(pending, tainted))
                 .count()
         };
         let before = batchable(&tainted);
@@ -384,6 +390,7 @@ impl AcpPermissions {
             tool: limited(request.tool, MAX_TEXT),
             tool_kind: limited(request.tool_kind, 40),
         };
+        let hides_text = hides_text(&request);
         let (sender, receiver) = channel();
         let id = {
             let mut queue = self.queue.lock().unwrap();
@@ -400,6 +407,7 @@ impl AcpPermissions {
             let mut next = self.next_id.lock().unwrap();
             *next += 1;
             queue.push(Pending {
+                hides_text,
                 id: *next,
                 request,
                 sender,
@@ -435,11 +443,12 @@ impl AcpPermissions {
 
                 PendingView {
                     agent_label: request.agent_label.clone(),
-                    batchable: is_batchable(request, &tainted),
+                    batchable: is_batchable(pending, &tainted),
                     command: request.command.clone(),
                     details: request.details.clone(),
                     details_complete: request.details_complete,
                     folder: request.folder.clone(),
+                    hides_text: pending.hides_text,
                     id: pending.id,
                     options: request
                         .options
@@ -579,7 +588,7 @@ impl AcpPermissions {
 
             if named
                 .iter()
-                .any(|index| !is_batchable(&queue[*index].request, &tainted))
+                .any(|index| !is_batchable(&queue[*index], &tainted))
             {
                 return Err(
                     "not every request can be approved together; answer them one by one".into(),
@@ -1117,8 +1126,8 @@ mod tests {
         let (_, second) = queue(&permissions, request("s1", "b"));
         let view = permissions.view();
 
-        assert!(!view[0].batchable);
-        assert!(view[1].batchable);
+        assert!(!view[0].batchable && view[0].hides_text);
+        assert!(view[1].batchable && !view[1].hides_text);
         assert!(permissions.answer_batch(&[view[0].id, view[1].id]).is_err());
         permissions.cancel_session("s1");
         first.join().unwrap();
@@ -1137,8 +1146,8 @@ mod tests {
         let (_, second) = queue(&permissions, request("s1", "b"));
         let view = permissions.view();
 
-        assert!(!view[0].batchable);
-        assert!(view[1].batchable);
+        assert!(!view[0].batchable && view[0].hides_text);
+        assert!(view[1].batchable && !view[1].hides_text);
         assert!(permissions.answer_batch(&[view[0].id, view[1].id]).is_err());
         permissions.cancel_session("s1");
         first.join().unwrap();

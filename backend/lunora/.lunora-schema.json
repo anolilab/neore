@@ -10585,6 +10585,12 @@
     "deviceCode": {
       "commitOrdered": false,
       "fields": {
+        "approvedSessionId": {
+          "kind": "string",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
         "clientId": {
           "kind": "string",
           "nullable": false,

@@ -241,6 +241,8 @@ export interface SettingsView {
     auditPath: string;
     /** Whether agents may use the browser panel, each action after a prompt. Off until the person turns it on here. */
     browserTools: boolean;
+    /** Some of them were damaged or cannot be read, and the person has not said yet to go on without them (`state-file.ts#goOnWithout`). */
+    canGoOnWithout?: boolean;
     /** Why "Common dependencies only" cannot be enforced on this computer; `null` when it can. */
     dependenciesUnavailable: string | null;
     hosts: HostView[];
@@ -264,7 +266,7 @@ export interface SettingsView {
     shellNetwork: NetworkTier;
     /** The same for the simulators and emulators of this computer. */
     simulatorTools: boolean;
-    /** What the person has to know of the settings file: it could not be read, or a change did not reach it. */
+    /** What the person has to know of the files that hold what they set here: one could not be read or was damaged, or a change did not reach it. */
     storageNote: string | null;
     /** Whether `sudo` in a coding agent's command asks for the person's password in this window. Off until the person turns it on here. */
     sudoPrompts: boolean;

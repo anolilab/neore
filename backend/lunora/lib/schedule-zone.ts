@@ -28,14 +28,21 @@ export const assertTimeZone = (timeZone: string): void => {
 };
 
 /** The person's own zone (Settings, Account), or `undefined` when none is saved or the runtime does not know it. */
-export const readPersonTimeZone = async (ctx: Pick<QueryCtx, "db">, userId: string): Promise<string | undefined> => {
+export const readPersonTimeZone = async (ctx: Pick<QueryCtx, "db">, userId: string, cache?: Map<string, string | undefined>): Promise<string | undefined> => {
+    if (cache?.has(userId) === true) {
+        return cache.get(userId);
+    }
+
     const settings = await ctx.db
         .query("userSettings")
         .withIndex("by_userId", (q) => q.eq("userId", userId))
         .unique();
     const zone = settings?.timezone;
+    const resolved = zone && isKnownTimeZone(zone) ? zone : undefined;
 
-    return zone && isKnownTimeZone(zone) ? zone : undefined;
+    cache?.set(userId, resolved);
+
+    return resolved;
 };
 
 interface ScheduleZone {
@@ -102,8 +109,9 @@ export const zoneAfterSlot = async (
     row: ScheduleZone & { cronExpression?: string; userId: string },
     next: number,
     now: number,
+    cache?: Map<string, string | undefined>,
 ): Promise<{ next: number; timezone?: string }> => {
-    const zone = row.timezoneMode === "follow" ? await readPersonTimeZone(ctx, row.userId) : undefined;
+    const zone = row.timezoneMode === "follow" ? await readPersonTimeZone(ctx, row.userId, cache) : undefined;
 
     if (zone === undefined || zone === row.timezone || !row.cronExpression) {
         return { next };

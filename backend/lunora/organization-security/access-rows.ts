@@ -69,7 +69,17 @@ export const accountClosure = async (ctx: Pick<QueryCtx, "db" | "now">, userId: 
  * Whether the account may do nothing at all any more: suspended, or closed by an organization's directory. For work that runs without the
  * person (a schedule, a trigger, a run that goes on by itself). A sign-in rule is not asked: nobody signs in for that work.
  */
-export const isAccountClosed = async (ctx: Pick<QueryCtx, "db" | "now">, userId: string): Promise<boolean> => (await accountClosure(ctx, userId)) !== undefined;
+export const isAccountClosed = async (ctx: Pick<QueryCtx, "db" | "now">, userId: string, cache?: Map<string, boolean>): Promise<boolean> => {
+    if (cache?.has(userId) === true) {
+        return cache.get(userId) === true;
+    }
+
+    const closed = (await accountClosure(ctx, userId)) !== undefined;
+
+    cache?.set(userId, closed);
+
+    return closed;
+};
 
 /** Whether a directory keeps the account closed now, by every condition the access check has. What takes credentials down asks this first. */
 export const isClosedByDirectory = async (ctx: Pick<QueryCtx, "db">, userId: string): Promise<boolean> => {

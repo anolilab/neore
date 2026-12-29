@@ -1,5 +1,4 @@
-import { writeFileAtomic } from "../atomic-file";
-import { readState } from "../state-file";
+import { StateFile } from "../state-file";
 import { worktreeKey } from "./worktree-locks";
 
 /** The keys the file holds: only strings of a sane length. */
@@ -24,8 +23,7 @@ export class WorktreeKeeps {
     /** The end of the queue of changes. `add` and `prune` (with their writes) run one after the other, so two writes never share the temporary file. */
     private tail: Promise<void> = Promise.resolve();
 
-    /** The file is there and could not be read: nothing is written over it. */
-    private isUnreadable = false;
+    private stored: StateFile | undefined;
 
     public constructor(
         private readonly file: string,
@@ -35,12 +33,17 @@ export class WorktreeKeeps {
     public async has(folderId: string, id: string): Promise<boolean> {
         await this.load();
 
-        return this.isUnreadable || this.keys.has(worktreeKey(folderId, id));
+        return this.stored?.isLost === true || this.keys.has(worktreeKey(folderId, id));
     }
 
     public async add(folderId: string, id: string): Promise<void> {
         await this.enqueue(async () => {
             await this.load();
+
+            if (this.stored?.isUnreadable === true) {
+                throw new Error("the worktrees you keep could not be read, so this one cannot be added: all of them are kept until you quit Neore and start it again, or go on without that file in this computer's window");
+            }
+
             this.keys.add(worktreeKey(folderId, id));
             await this.save();
         });
@@ -85,25 +88,12 @@ export class WorktreeKeeps {
 
     private async load(): Promise<void> {
         this.loading ??= (async () => {
-            let text: string | undefined;
+            this.stored = await StateFile.open(this.file, { isPartial: true });
 
-            try {
-                text = await readState(this.file);
-            } catch (error) {
-                this.isUnreadable = true;
-                this.log(`[neore-desktop] the kept worktrees could not be read: ${error instanceof Error ? error.message : String(error)}`);
+            const stored = keysOf(JSON.parse(this.stored.text ?? "{}"));
 
-                return;
-            }
-
-            try {
-                const stored = keysOf(JSON.parse(text ?? "{}"));
-
-                for (const key of stored) {
-                    this.keys.add(key);
-                }
-            } catch {
-                // Not ours: nothing is kept.
+            for (const key of stored) {
+                this.keys.add(key);
             }
         })();
 
@@ -111,12 +101,8 @@ export class WorktreeKeeps {
     }
 
     private async save(): Promise<void> {
-        if (this.isUnreadable) {
-            return;
-        }
-
         try {
-            await writeFileAtomic(this.file, JSON.stringify({ keeps: [...this.keys].toSorted((a, b) => a.localeCompare(b)) }), { mode: 0o600 });
+            await this.stored?.replace(JSON.stringify({ keeps: [...this.keys].toSorted((a, b) => a.localeCompare(b)) }));
         } catch (error) {
             // The choice holds until the app quits; the next one that can be written writes it all.
             this.log(`[neore-desktop] the kept worktrees could not be saved: ${error instanceof Error ? error.message : String(error)}`);

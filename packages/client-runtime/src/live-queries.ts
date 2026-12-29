@@ -37,6 +37,7 @@ import { hydratedAuthTokenOf } from "./hydrate-auth-token";
 import { Entry, NO_VALUE } from "./live-query-entry";
 import { resetShardRegistry } from "./shard-routing";
 import { THREAD_QUERY_PATHS } from "./thread-queries";
+import { tokenSubject } from "./token-claims";
 import { forgetAllUnlockProofs, onUnlockExpired } from "./unlock-proofs";
 import type { WsTicketMinter } from "./ws-ticket";
 
@@ -133,30 +134,6 @@ export const installBearer = (client: Pick<LunoraClient, "setAuthToken">, token:
     client.setAuthToken(token, subject);
 
     return subject;
-};
-
-/**
- * The JWT subject, or the token itself when it is not a JWT. Only compared, never
- * trusted — the backend verifies the token on upgrade.
- */
-export const tokenSubject = (token: string | null): string | null => {
-    if (!token) {
-        return null;
-    }
-
-    const payload = token.split(".", 3)[1];
-
-    if (!payload) {
-        return token;
-    }
-
-    try {
-        const json = JSON.parse(atob(payload.replaceAll("-", "+").replaceAll("_", "/"))) as { sub?: unknown };
-
-        return typeof json.sub === "string" ? json.sub : token;
-    } catch {
-        return token;
-    }
 };
 
 export class LiveQueryManager {

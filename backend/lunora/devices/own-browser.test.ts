@@ -6,6 +6,7 @@ import { lunoraTest } from "@lunora/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { registeredApi, registerModule } from "../../test/registered-api";
+import { signedIn } from "../../test/signed-in";
 
 const state = vi.hoisted(() => {
     return { asked: [] as string[], impersonatedBy: undefined as string | undefined, isOn: false, registry: new Map<string, unknown>() };
@@ -48,7 +49,7 @@ registerModule(state.registry, "devices_internal", internals);
 let harness: ReturnType<typeof lunoraTest>;
 let owner: string;
 
-const as = (userId: string) => harness.withIdentity({ userId } as never);
+const as = (userId: string) => signedIn(harness, userId);
 const run = async <T>(work: (ctx: any) => Promise<T>): Promise<T> => (await harness.run(work as never)) as T;
 
 const insertUser = async (fields: object = {}): Promise<string> =>

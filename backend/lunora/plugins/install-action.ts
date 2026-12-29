@@ -8,10 +8,12 @@
 import { LunoraError, v } from "lunorash/server";
 
 import { internal } from "../_generated/internal";
+import type { ActionCtx } from "../_generated/server";
 import { authAction, rateLimit } from "../lib/crpc";
 import { MAX_LENGTH } from "../lib/validators";
 import { parseBundleMarkdown } from "../skills/bundle-format";
 import { planFor } from "../skills/bundle";
+import type { PlanEntry } from "../skills/bundle-plan";
 import { assertSelectionImportable, BundleImportError, runBundleImport } from "../skills/bundle-plan";
 import { entryHash } from "./entry-hash";
 import { requirePluginFeature } from "./gate";
@@ -47,6 +49,20 @@ export const assertNoToolConfig = (entries: ReadonlyArray<{ plan?: { create?: un
 
     if (offender) {
         throw new LunoraError("BAD_REQUEST", `"${offender.title}" sets tools. A plugin skill cannot add or remove tools.`);
+    }
+};
+
+/**
+ * Refuses, before anything is written, to make a webhook for a sign-in that may not have its secret. The mutations that make one ask again
+ * (`createPluginTrigger`, `updateTriggerChild`); this keeps a plugin from being left half done.
+ */
+export const assertMayMakeWebhooks = async (
+    ctx: Pick<ActionCtx, "runQuery">,
+    entries: ReadonlyArray<Pick<PlanEntry, "key" | "plan">>,
+    keys: ReadonlySet<string>,
+): Promise<void> => {
+    if (entries.some(({ key, plan }) => keys.has(key) && plan?.kind === "trigger" && plan.create.type === "webhook")) {
+        await ctx.runQuery(internal.auth.sign_in_check.checkLiveSignIn, {});
     }
 };
 
@@ -213,6 +229,7 @@ export const installPlugin = authAction
             const hashByKey = new Map(await Promise.all(entries.map(async (entry) => [entry.key, await entryHash(entry)] as const)));
 
             assertSelectionImportable(entries, selected);
+            await assertMayMakeWebhooks(ctx, entries, selected);
 
             const { generation, installId } = await ctx.runMutation(internal.plugins.install_steps.createInstallRow, {
                 contentHash: hash,

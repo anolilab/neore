@@ -48,6 +48,11 @@ export interface PushSubscriptionPayload {
     userAgent?: string;
 }
 
+/** What a registration of this browser carries. */
+const payloadOf = ({ endpoint, keys }: Pick<PushSubscriptionPayload, "endpoint" | "keys">): PushSubscriptionPayload => {
+    return { endpoint, keys, userAgent: navigator.userAgent.slice(0, 200) };
+};
+
 /**
  * Asks for permission (a user gesture must be on the stack) and subscribes this
  * browser through `@lunora/notify/web`. Returns the payload to store, or the
@@ -81,12 +86,7 @@ export const subscribeBrowser = async (publicKey: string): Promise<{ payload: Pu
     const { replacedEndpoint, subscription } = result;
 
     return {
-        payload: {
-            endpoint: subscription.endpoint,
-            keys: subscription.keys,
-            userAgent: navigator.userAgent.slice(0, 200),
-            ...(replacedEndpoint !== undefined && { replacedEndpoint }),
-        },
+        payload: { ...payloadOf(subscription), ...(replacedEndpoint !== undefined && { replacedEndpoint }) },
     };
 };
 
@@ -110,7 +110,7 @@ export const renewBrowserPush = async (
     const { current, subscribed } = await readStatus(endpoint);
 
     if (subscribed && !current) {
-        await register({ endpoint, keys: { auth, p256dh }, userAgent: navigator.userAgent.slice(0, 200) });
+        await register(payloadOf({ endpoint, keys: { auth, p256dh } }));
     }
 };
 

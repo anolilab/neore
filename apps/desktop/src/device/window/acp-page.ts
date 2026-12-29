@@ -5,7 +5,7 @@
  */
 import type { CapabilityReport } from "@neore/ai/capabilities";
 import { allowSays } from "@neore/ai/utils/permission-options";
-import { markUnseen, UNSEEN_WARNING } from "@neore/ai/utils/unseen-text";
+import { markUnseen, REQUEST_KINDS, UNSEEN_WARNING } from "@neore/ai/utils/unseen-text";
 
 import type { HooksView } from "../../acp/hooks/types";
 import type { PortRow } from "../../acp/preview/controller";
@@ -32,8 +32,9 @@ import { PromptSubmit } from "./prompt-submit";
 import type { QuestionBar } from "./question-card";
 import { questionBar } from "./question-card";
 import { REFUSED_PROMPT_MESSAGE, RefusedPrompts } from "./refused-prompts";
+import { describeWith, scrollBox } from "./scroll-box";
 import { openSetupPanel } from "./setup-panel";
-import { fillUnseen, fillUnseenParts } from "./unseen-dom";
+import { fillUnseen } from "./unseen-dom";
 
 const TOOL_LABELS: Record<ToolStatus, string> = {
     cancelled: "stopped",
@@ -630,6 +631,20 @@ const setFolderFeature = (feature: "checkpoints" | "files" | "worktrees", folder
     });
 };
 
+/** Fetches the branch of new worktrees first, or not. No question: the fetch is on for every folder until it is turned off here. */
+const setFetchFirst = (folderId: string, on: boolean): void => {
+    guarded(async () => {
+        try {
+            const { pairingEpoch } = await globalThis.neoreDevice.settingsGet();
+
+            await globalThis.neoreDevice.settingsUpdate({ ...(on && { expectPairingEpoch: pairingEpoch }), folderFeatures: { folderId, startFromLocal: !on } });
+        } finally {
+            state.view = await globalThis.neoreDevice.acpView();
+            renderAgents();
+        }
+    });
+};
+
 /** Trusts what a project tells coding agents to run by itself, or takes it back. The question is the main process's own, not this page's. */
 const trustProject = (folderId: string, trusted: boolean): void => {
     guarded(async () => {
@@ -768,6 +783,16 @@ const renderFolders = (): void => {
                 label.append(box, " Worktrees");
                 label.setAttribute("aria-label", `Worktrees for ${folder.folderPath}`);
 
+                const fetchBox = document.createElement("input");
+                const fetchLabel = document.createElement("label");
+
+                fetchBox.type = "checkbox";
+                fetchBox.checked = view.startFromLocal?.includes(folder.folderId) !== true;
+                fetchBox.addEventListener("change", () => setFetchFirst(folder.folderId, fetchBox.checked));
+                fetchLabel.append(fetchBox, " Fetch before a new worktree");
+                fetchLabel.title = "A new worktree starts from the newest commit of its branch on the remote named origin. Nothing asks you to sign in: when the fetch does not work, it starts from the commit this computer has, and the chat says so.";
+                fetchLabel.setAttribute("aria-label", `Fetch before a new worktree of ${folder.folderPath}`);
+
                 const filesBox = document.createElement("input");
                 const filesLabel = document.createElement("label");
                 const filesOn = view.folderFeatures?.[folder.folderId]?.files === true;
@@ -809,6 +834,7 @@ const renderFolders = (): void => {
                 row.append(
                     trustLabel,
                     label,
+                    ...on ? [fetchLabel] : [],
                     filesLabel,
                     checkpointsLabel,
                     button("Setup script", `Show the setup script of ${folder.folderPath}`, () => openSetupPanel(folder, guarded)),
@@ -1083,20 +1109,16 @@ const answerRequests = (action: () => Promise<unknown>) =>
     });
 
 /** The agent's plan as it was written: Markdown is not drawn, so nothing in it can hide. A hidden character in it is spelled out. */
-const planBlock = (text: string): { alarm: boolean; block: HTMLElement } => {
+const planBlock = (text: string, allows: ReadonlyArray<HTMLElement>): HTMLElement => {
     const block = document.createElement("section");
     const title = document.createElement("h3");
     const plan = document.createElement("pre");
 
     title.textContent = "Proposed plan";
-    block.setAttribute("aria-label", "Proposed plan");
-    plan.tabIndex = 0;
+    fillUnseen(plan, { kind: REQUEST_KINDS.plan, text });
+    block.append(title, plan, scrollBox(plan, "Proposed plan", allows).note);
 
-    const alarm = fillUnseen(plan, text, { kind: "prose" });
-
-    block.append(title, plan);
-
-    return { alarm, block };
+    return block;
 };
 
 /** The card's own warning: its `id` is what the Allow buttons point at as their description. */
@@ -1111,18 +1133,11 @@ const unseenWarning = (request: PermissionView): HTMLElement => {
     return warning;
 };
 
-/** The first line and the full text of a request, each hidden character of the agent's words spelled out in place. `true` when one has no explanation. */
-const fillRequestText = (request: PermissionView, line: HTMLElement, full: HTMLElement): boolean => {
-    const first = fillUnseen(line, [request.tool, request.target, request.folder].filter(Boolean).join(" · "));
-    const parts = [...(request.command === null ? [] : [{ text: request.command }]), { kind: "prose" as const, text: request.details }];
-
-    return fillUnseenParts(full, parts) || first;
-};
-
 /** The command is shown without a click, and so is the details of a request to leave the plan mode that brought no plan. */
 const isOpenByDefault = (request: PermissionView): boolean => request.command !== null || (request.toolKind === "switch_mode" && request.plan === null);
 
-const requestLine = (request: PermissionView): HTMLElement => {
+/** `allowsWithOthers`: the button that allows this request together with others, if one does. */
+const requestLine = (request: PermissionView, allowsWithOthers: ReadonlyArray<HTMLElement>): HTMLElement => {
     const box = document.createElement("div");
     const line = document.createElement("div");
     const details = document.createElement("details");
@@ -1133,21 +1148,15 @@ const requestLine = (request: PermissionView): HTMLElement => {
     box.className = "request";
     line.className = "line";
     summary.textContent = request.command === null ? "Full details" : "Full command and details";
-    full.tabIndex = 0;
     // Everything the agent wrote is shown with its hidden characters spelled out in place, and the card says once that there are some.
-    let hidden = fillRequestText(request, line, full);
-
-    details.append(summary, full);
+    fillUnseen(line, { kind: "command", text: [request.tool, request.target, request.folder].filter(Boolean).join(" · ") });
+    fillUnseen(full, ...(request.command === null ? [] : [{ kind: REQUEST_KINDS.command, text: request.command }]), { kind: "prose", text: request.details });
     // The command is what the person is allowing: it is shown without a click, not folded behind the summary. So is a plan, in a block of its
     // own; a request to leave the plan mode that brought none has nothing else to show than its details.
     details.open = isOpenByDefault(request);
     actions.className = "row";
 
-    const plan = request.plan === null ? undefined : planBlock(request.plan);
     const warning = unseenWarning(request);
-
-    // The names of the agent's options are its words too: spelled where they are written on a button, and counted for the warning.
-    hidden ||= plan?.alarm === true || request.options.some((option) => markUnseen(option.name, { kind: "prose" }).hasAlarm);
 
     // Allow once stays on offer here: the person may know what the agent is doing. The card must not look like it told them.
     const unsaid = document.createElement("div");
@@ -1157,20 +1166,21 @@ const requestLine = (request: PermissionView): HTMLElement => {
 
     const says = allowSays(request.options, { command: request.command ?? undefined, kind: request.toolKind, plan: request.plan ?? undefined });
 
-    const toolName = markUnseen(request.tool).plain;
+    const toolName = markUnseen(request.tool, { kind: REQUEST_KINDS.tool }).plain;
+    const allows: HTMLElement[] = [...allowsWithOthers];
 
     for (const option of request.options) {
-        const label = says !== undefined || request.options.length > 1 ? `Allow once: ${markUnseen(option.name, { kind: "prose" }).plain}` : "Allow once";
+        const label = says !== undefined || request.options.length > 1 ? `Allow once: ${markUnseen(option.name, { kind: REQUEST_KINDS.options }).plain}` : "Allow once";
 
         const allow = button(label, `${label}: ${toolName}`, () => answerRequests(() => globalThis.neoreDevice.acpPermissionAnswer(request.id, option.optionId)));
 
         // A screen reader reads the warning when the button is reached, not only when the card appeared.
-        if (hidden) {
-            allow.setAttribute("aria-describedby", warning.id);
-        }
-
+        describeWith(allow, warning.id, request.hidesText);
         actions.append(allow);
+        allows.push(allow);
     }
+
+    details.append(summary, full, scrollBox(full, summary.textContent, allows).note);
 
     actions.append(button("Deny", `Deny: ${toolName}`, () => answerRequests(() => globalThis.neoreDevice.acpPermissionDecline(request.id))));
 
@@ -1185,7 +1195,7 @@ const requestLine = (request: PermissionView): HTMLElement => {
         unsaid.textContent = "This agent offers no safe way to allow this once, so it can only be denied.";
     }
 
-    box.append(line, ...(hidden ? [warning] : []), ...(!isBypassOnly && request.detailsComplete ? [] : [unsaid]), ...(plan === undefined ? [] : [plan.block]), details, actions);
+    box.append(line, ...(request.hidesText ? [warning] : []), ...(!isBypassOnly && request.detailsComplete ? [] : [unsaid]), ...(request.plan === null ? [] : [planBlock(request.plan, allows)]), details, actions);
 
     return box;
 };
@@ -1209,14 +1219,18 @@ const renderRequests = (): void => {
             const heading = document.createElement("h2");
             const ids = approveAllIds(group);
 
-            fillUnseen(heading, `${group.agentLabel} asks (${String(group.requests.length)})`);
-            section.append(heading, ...group.requests.map((request) => requestLine(request)));
+            fillUnseen(heading, { kind: "prose", text: `${group.agentLabel} asks (${String(group.requests.length)})` });
 
             // The ids are the ones drawn here. A request that arrives later redraws the bar, and answers only itself until the user presses again.
-            if (ids !== undefined) {
-                const all = button(`Approve all (${String(ids.length)})`, `Allow once each of the ${String(ids.length)} requests from ${group.agentLabel}`, () =>
-                    answerRequests(() => globalThis.neoreDevice.acpPermissionAnswerBatch(ids)));
+            const all
+                = ids === undefined
+                    ? undefined
+                    : button(`Approve all (${String(ids.length)})`, `Allow once each of the ${String(ids.length)} requests from ${group.agentLabel}`, () =>
+                        answerRequests(() => globalThis.neoreDevice.acpPermissionAnswerBatch(ids)));
 
+            section.append(heading, ...group.requests.map((request) => requestLine(request, all !== undefined && ids?.includes(request.id) ? [all] : [])));
+
+            if (all !== undefined) {
                 all.classList.add("primary");
                 section.append(all);
             }
@@ -1385,22 +1399,26 @@ const hookStateText = (phase: HooksView["state"], agent: string): string => {
 
 const hookWhen = (hook: HooksView["hooks"][number]): string => hook.event === "manual" ? "Run by a button" : `When a file matching ${hook.glob ?? ""} is ${hook.event}`;
 
-const hookLine = (view: HooksView, sessionId: string, hook: HooksView["hooks"][number]): HTMLLIElement => {
+/** `approve`: the button that approves the whole file, if it waits for that. */
+const hookLine = (view: HooksView, sessionId: string, hook: HooksView["hooks"][number], approve: HTMLElement | undefined): HTMLLIElement => {
     const li = document.createElement("li");
     const title = document.createElement("strong");
     const when = document.createElement("span");
+    const sends = document.createElement("div");
     const prompt = document.createElement("pre");
 
     title.textContent = hook.name;
     when.className = "muted";
     when.textContent = ` — ${hookWhen(hook)}. Sends:`;
     prompt.textContent = hook.prompt;
-    li.append(title, when, prompt);
+
+    const allows: HTMLElement[] = approve === undefined ? [] : [approve];
+    let run: HTMLElement | undefined;
 
     if (hook.event === "manual" && view.state === "approved" && view.hash !== undefined) {
         const { hash } = view;
 
-        li.append(button("Run", `Run the hook ${hook.name}`, () => guarded(async () => {
+        run = button("Run", `Run the hook ${hook.name}`, () => guarded(async () => {
             // A button drawn for another session than the one on show never sends anything.
             if (!hooksPanel.model.canAct(sessionId, state.selected)) {
                 return;
@@ -1408,8 +1426,13 @@ const hookLine = (view: HooksView, sessionId: string, hook: HooksView["hooks"][n
 
             await globalThis.neoreDevice.acpHookRun(sessionId, hook.id, hash);
             $("acp-notice").textContent = `${hook.name} sent to the agent.`;
-        })));
+        }));
+        allows.push(run);
     }
+
+    sends.className = "hook-sends";
+    sends.append(prompt, scrollBox(prompt, `What ${hook.name} sends`, allows).note);
+    li.append(title, when, sends, ...(run === undefined ? [] : [run]));
 
     return li;
 };
@@ -1455,9 +1478,9 @@ const drawHooks = (snapshot: SessionSnapshot, view: HooksView, approveDelayMs: n
     const unwatched = view.state !== "invalid" && !view.watching ? " The folder is not being watched, so file hooks cannot fire; manual hooks still work." : "";
 
     $("acp-hooks-state").textContent = `${view.state === "invalid" ? `${hookStateText("invalid", snapshot.agentLabel)} ${view.error ?? ""}` : hookStateText(view.state, snapshot.agentLabel)}${unwatched}`;
-    $("acp-hooks-list").replaceChildren(...view.hooks.map((hook) => hookLine(view, snapshot.id, hook)));
 
     const actions: HTMLElement[] = [];
+    let approval: HTMLElement | undefined;
     const { hash } = view;
 
     if (hash !== undefined && (view.state === "unapproved" || view.state === "changed")) {
@@ -1481,8 +1504,11 @@ const drawHooks = (snapshot: SessionSnapshot, view: HooksView, approveDelayMs: n
             }, approveDelayMs);
         }
 
+        approval = approve;
         actions.push(approve);
     }
+
+    $("acp-hooks-list").replaceChildren(...view.hooks.map((hook) => hookLine(view, snapshot.id, hook, approval)));
 
     if (view.state === "approved" || view.state === "changed") {
         actions.push(button("Revoke approval", "Revoke the approval of this hooks file", () => guarded(async () => {

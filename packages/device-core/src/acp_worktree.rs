@@ -117,13 +117,17 @@ pub struct FolderFeaturesUpdate {
     pub checkpoints: Option<bool>,
     pub files: Option<bool>,
     pub folder_id: String,
+    pub start_from_local: Option<bool>,
     pub worktrees: Option<bool>,
 }
 
 impl FolderFeaturesUpdate {
     /// Whether this update turns something on, which is what the epoch rule guards.
     pub(crate) fn enables(&self) -> bool {
-        self.worktrees == Some(true) || self.files == Some(true) || self.checkpoints == Some(true)
+        self.worktrees == Some(true)
+            || self.files == Some(true)
+            || self.checkpoints == Some(true)
+            || self.start_from_local == Some(false)
     }
 }
 
@@ -682,6 +686,16 @@ pub(crate) fn apply_features(
         .any(|consent| consent.folder_id == update.folder_id)
     {
         return Err("that folder is not approved for any agent".into());
+    }
+
+    match update.start_from_local {
+        Some(true) => {
+            settings.start_from_local.insert(update.folder_id.clone());
+        }
+        Some(false) => {
+            settings.start_from_local.remove(&update.folder_id);
+        }
+        None => {}
     }
 
     if update.worktrees.is_some() || update.files.is_some() || update.checkpoints.is_some() {

@@ -91,7 +91,7 @@ export class EarlySends {
     }
 
     /** Sends the message now, or holds it. Throws to refuse one for a session that has ended. */
-    public submit(command: { context?: string; sessionId: string; text: string; turnId: string }, call: AppliedCall): Held | typeof ACCEPTED {
+    public submit(command: { context?: string; sessionId: string; text: string; turnId: string }, call: Pick<AppliedCall, "callId" | "expiresAt" | "guidanceEpoch" | "threadId">): Held | typeof ACCEPTED {
         const { context, sessionId, text, turnId } = command;
         const status = this.options.statusOf(sessionId);
 
@@ -208,6 +208,11 @@ export class EarlySends {
             clearTimeout(entry.timer);
             void this.end(entry, `the agent did not start, so the message was not sent: ${reason}`);
         }
+    }
+
+    /** Whether a message waits for this session. */
+    public holds(sessionId: string): boolean {
+        return this.held.has(sessionId);
     }
 
     /** Stop for a turn still held: it is withdrawn and its stream told it was cancelled. */

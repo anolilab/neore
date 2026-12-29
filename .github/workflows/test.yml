@@ -1390,6 +1390,14 @@ jobs:
                   NEORE_REQUIRE_AGENT_BIN: "1"
               run: "pnpm --filter @neore/desktop exec vitest run src/acp/agent-binary.test.ts src/acp/agent-platform.test.ts src/acp/process.tree.test.ts src/acp/process.secrets.test.ts src/acp/shell-policy.test.ts"
 
+            # What Windows says of a folder, a read-only file or a file in the way differs from every other system.
+            - name: "Run the state file tests (Windows)"
+              run: "pnpm --filter @neore/desktop exec vitest run src/state-file.test.ts src/atomic-file.test.ts"
+
+            # Git for Windows spells paths its own way, runs ssh through its own shell and has no process groups. The remote is a folder.
+            - name: "Run the tests of the fetch before a worktree (Windows)"
+              run: "pnpm --filter @neore/desktop exec vitest run src/acp/base src/acp/git-group.test.ts src/acp/handoff/scratch.test.ts"
+
             # The host bundle's Windows target: built as the release builds it (no keyring, with the agent), after proving the
             # keyring check would refuse the pairing half, then run once: the shipped binary carries the agent and ends
             # when its input does. The binary is NOT Authenticode signed (the owner's step; `host-bundle.mjs` says so).

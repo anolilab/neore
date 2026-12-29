@@ -5,6 +5,7 @@
  */
 import { lunoraTest } from "@lunora/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { sessionOf, signedIn } from "../../test/signed-in";
 
 const { sessionFrom } = vi.hoisted(() => {
     return {
@@ -85,7 +86,10 @@ const insertThread = async (owner: string, fields: Record<string, unknown> = {})
     (await harness.run(async (ctx: any) => await ctx.db.insert("threads", { status: "active", title: "Build", userId: owner, ...fields }))) as string;
 
 const register = async (userId: string) =>
-    (await as(userId).mutation(functions.registerDevice as never, { name: "Laptop", platform: "linux" } as never)) as { deviceId: string; secret: string };
+    (await signedIn(harness, userId).mutation(functions.registerDevice as never, { name: "Laptop", platform: "linux" } as never)) as {
+        deviceId: string;
+        secret: string;
+    };
 
 const TOOLS = [
     { description: "Read a file", inputSchema: { properties: { path: { type: "string" } }, type: "object" }, kind: "fs", name: "fs_read", readOnly: true },
@@ -974,7 +978,7 @@ describe("a device's project scope", () => {
 
     it("scopes a server a desktop holds the same way", async () => {
         const desktop = await register(ownerId);
-        const server = (await as(ownerId).mutation(
+        const server = (await signedIn(harness, ownerId).mutation(
             functions.registerDevice as never,
             { name: "Box", platform: "linux", viaDeviceId: desktop.deviceId } as never,
         )) as { deviceId: string };
@@ -1642,7 +1646,7 @@ describe("servers reached over SSH", () => {
     const byId = (a: string, b: string) => a.localeCompare(b);
 
     const registerHost = async (userId: string, viaDeviceId: string, name = "build-box") =>
-        (await as(userId).mutation(functions.registerDevice as never, { name, platform: "linux", viaDeviceId } as never)) as {
+        (await signedIn(harness, userId).mutation(functions.registerDevice as never, { name, platform: "linux", viaDeviceId } as never)) as {
             deviceId: string;
             secret: string;
         };
@@ -1812,11 +1816,13 @@ describe("a headless machine paired by code", () => {
 
         return `code-${String(codeCounter)}`;
     };
-    const pairHeadless = async (userId: string, name = "build-box", codeId = nextCode()) =>
-        (await harness.run(async (ctx: any) => await ctx.runMutation(internals.registerHeadlessDevice, { codeId, name, platform: "linux", userId }))) as {
-            deviceId: string;
-            secret: string;
-        };
+    const pairHeadless = async (userId: string, name = "build-box", codeId = nextCode()) => {
+        const approvedSessionId = await sessionOf(harness, userId);
+
+        return (await harness.run(
+            async (ctx: any) => await ctx.runMutation(internals.registerHeadlessDevice, { approvedSessionId, codeId, name, platform: "linux", userId }),
+        )) as { deviceId: string; secret: string };
+    };
 
     it("is a device of the approving account with its own secret, which the list never carries", async () => {
         const headless = await pairHeadless(ownerId);
@@ -1907,7 +1913,7 @@ describe("a headless machine paired by code", () => {
         expect(isDeviceInScope({ projectIds: row?.projectIds as never }, undefined)).toBe(false);
 
         // A desktop keeps today's default: unset, offered in any chat.
-        const desktop = await as(ownerId).mutation(functions.registerDevice as never, { name: "Mac", platform: "macos" } as never);
+        const desktop = await signedIn(harness, ownerId).mutation(functions.registerDevice as never, { name: "Mac", platform: "macos" } as never);
 
         const rows = await deviceRows();
 
@@ -2023,7 +2029,7 @@ describe("a headless machine paired by code", () => {
         const headless = await pairHeadless(ownerId);
 
         await expect(
-            as(ownerId).mutation(functions.registerDevice as never, { name: "Box", platform: "linux", viaDeviceId: headless.deviceId } as never),
+            signedIn(harness, ownerId).mutation(functions.registerDevice as never, { name: "Box", platform: "linux", viaDeviceId: headless.deviceId } as never),
         ).rejects.toThrow("The desktop is not paired");
 
         const list = (await as(ownerId).query(functions.listDevices as never, {} as never)) as { _id: string }[];
@@ -2081,6 +2087,22 @@ describe("a headless machine paired by code", () => {
             as(stranger).mutation(functions.updateDeviceManifest as never, (await signManifest(headless.deviceId, headless.secret)) as never),
         ).rejects.toThrow(NOT_FOUND_ERROR);
         expect(await as(stranger).query(functions.listDevices as never, {} as never)).toEqual([]);
+    });
+
+    it.each<[string, (userId: string, sessionId: string) => Promise<void>]>([
+        [
+            "the sign-in that approved it has ended",
+            async (_userId, sessionId) => await harness.run(async (ctx: any) => await ctx.db.delete("session", sessionId)),
+        ],
+        ["the account is suspended", async (userId) => await harness.run(async (ctx: any) => await ctx.db.patch("user", userId, { banned: true }))],
+    ])("is not registered once %s, not even for a machine that asks again", async (_what, end) => {
+        const paired = nextCode();
+
+        await pairHeadless(ownerId, "build-box", paired);
+        await end(ownerId, await sessionOf(harness, ownerId));
+
+        await expect(pairHeadless(ownerId, "build-box", paired)).rejects.toMatchObject({ code: "FORBIDDEN" });
+        await expect(pairHeadless(ownerId)).rejects.toMatchObject({ code: "FORBIDDEN" });
     });
 
     it("is refused for a guest, and once the account holds its device limit, before the code is spent", async () => {
@@ -2145,10 +2167,17 @@ describe("the new-device alert", () => {
 
     it("is sent once for a machine paired by code, through its announcement, and a redemption retry adds none", async () => {
         const owner = await insertUser();
+        const approvedSessionId = await sessionOf(harness, owner);
         const redeem = async () =>
             (await harness.run(
                 async (ctx: any) =>
-                    await ctx.runMutation(internals.registerHeadlessDevice, { codeId: "code-alert", name: "build-box", platform: "linux", userId: owner }),
+                    await ctx.runMutation(internals.registerHeadlessDevice, {
+                        approvedSessionId,
+                        codeId: "code-alert",
+                        name: "build-box",
+                        platform: "linux",
+                        userId: owner,
+                    }),
             )) as { deviceId: string };
         const announce = async (deviceId: string) =>
             await harness.run(async (ctx: any) => await ctx.runMutation(internals.announceDeviceAlert, { deviceId, userId: owner }));
@@ -2205,12 +2234,14 @@ describe("the pending device alert sweep", () => {
 
     it("tells the owner of a signed-in device revoked before its announcement, and not of one cancelled before it signed in", async () => {
         const owner = await insertUser();
-        const signedIn = await register(owner);
+        const used = await register(owner);
 
-        await as(owner).mutation(functions.heartbeatDevice as never, { deviceId: signedIn.deviceId } as never);
-        const cancelled = (await as(owner).mutation(functions.registerDevice as never, { name: "Phone", platform: "linux" } as never)) as { deviceId: string };
+        await as(owner).mutation(functions.heartbeatDevice as never, { deviceId: used.deviceId } as never);
+        const cancelled = (await signedIn(harness, owner).mutation(functions.registerDevice as never, { name: "Phone", platform: "linux" } as never)) as {
+            deviceId: string;
+        };
 
-        await as(owner).mutation(functions.revokeDevice as never, { deviceId: signedIn.deviceId } as never);
+        await as(owner).mutation(functions.revokeDevice as never, { deviceId: used.deviceId } as never);
         await as(owner).mutation(functions.revokeDevice as never, { deviceId: cancelled.deviceId } as never);
         await runQueuedAlerts();
 
@@ -2245,9 +2276,16 @@ describe("the pending device alert sweep", () => {
 
     it("tells the owner of a machine paired by code that is revoked before its alert job runs", async () => {
         const owner = await insertUser();
+        const approvedSessionId = await sessionOf(harness, owner);
         const { deviceId } = (await harness.run(
             async (ctx: any) =>
-                await ctx.runMutation(internals.registerHeadlessDevice, { codeId: "code-revoked-early", name: "build-box", platform: "linux", userId: owner }),
+                await ctx.runMutation(internals.registerHeadlessDevice, {
+                    approvedSessionId,
+                    codeId: "code-revoked-early",
+                    name: "build-box",
+                    platform: "linux",
+                    userId: owner,
+                }),
         )) as { deviceId: string };
 
         // No heartbeat: a code-paired machine is confirmed when its code is redeemed, not when it first signs in.

@@ -14,6 +14,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use super::hmac::{constant_time_eq, hmac_sha256, to_hex};
+use super::state_file::{self, State};
 use super::store;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -122,6 +123,10 @@ pub struct CallEnvelope {
 /// one past its 5-minute deadline; the rest is clock skew.
 pub const MAX_ENVELOPE_AHEAD_MS: u64 = 15 * 60 * 1000;
 
+/// Stands in a history that was damaged for the calls it held, until the last of them has expired: no call is accepted before. No call has an
+/// empty nonce ([`verify_call`]).
+const LOST: &str = "";
+
 /// Nonces seen, kept until their envelope would have expired anyway. A persisted
 /// set reloads them, so a restart cannot replay an envelope still inside its window.
 #[derive(Default)]
@@ -149,21 +154,49 @@ impl NonceSet {
         set
     }
 
+    /// How long no call is accepted yet, since one that already ran could be among those a damaged history held. The end is limited to what it can
+    /// be from now on: it was written by this computer's clock, which may have run ahead then.
+    pub fn wait_left(&mut self, now: u64) -> Option<u64> {
+        let until = self.entries.get_mut(LOST)?;
+
+        *until = (*until).min(now + MAX_ENVELOPE_AHEAD_MS);
+
+        Some(until.saturating_sub(now)).filter(|left| *left > 0)
+    }
+
     fn read(&mut self, now: u64) {
         let Some(path) = &self.path else {
             return;
         };
 
         match store::load_nonces(path) {
-            Ok(mut entries) => {
-                entries.retain(|_, expiry| *expiry > now);
-                self.entries = entries;
-                self.unread = false;
+            Ok(State::Damaged) => {
+                self.entries = HashMap::from([(LOST.to_owned(), now + MAX_ENVELOPE_AHEAD_MS)]);
+
+                // Written down, so a restart does not begin the wait anew. This run waits all the same.
+                let _ = store::save_nonces(path, &self.entries);
+            }
+            Ok(state) => {
+                self.entries = state.value().unwrap_or_default();
+                self.entries.retain(|_, expiry| *expiry > now);
+
+                let written = self.entries.get(LOST).copied();
+
+                // Limited for the next start as well, which would begin the wait anew otherwise.
+                if self.wait_left(now).is_some() && self.entries.get(LOST).copied() != written {
+                    if let Some(path) = &self.path {
+                        let _ = store::save_nonces(path, &self.entries);
+                    }
+                }
             }
             Err(error) => {
                 eprintln!("[device-core] the calls seen before could not be read: {error}");
+
+                return;
             }
         }
+
+        self.unread = false;
     }
 
     /// [`persisted`](Self::persisted) for a caller that must not run on a lost history: a stored file that cannot be
@@ -195,7 +228,7 @@ impl NonceSet {
 
         self.entries.retain(|_, expiry| *expiry > now);
 
-        if self.entries.contains_key(nonce) {
+        if self.wait_left(now).is_some() || self.entries.contains_key(nonce) {
             return false;
         }
 
@@ -204,7 +237,7 @@ impl NonceSet {
         if let Some(path) = &self.path {
             let saved = store::save_nonces(path, &self.entries).and_then(|()| {
                 if self.sync_folder {
-                    store::sync_folder_of(path)
+                    state_file::sync_folder_of(path)
                 } else {
                     Ok(())
                 }
@@ -250,6 +283,14 @@ pub fn clock_hint(issued_at: u64, now: u64) -> String {
     )
 }
 
+/// Why no call is accepted yet, and for about how long.
+pub fn wait_words(left: u64) -> String {
+    let minutes = left.div_ceil(60_000);
+    let unit = if minutes == 1 { "minute" } else { "minutes" };
+
+    format!("the list of requests this computer already ran was damaged, so it accepts none for about {minutes} {unit}: one of them could run a second time")
+}
+
 pub fn verify_call(
     secret: &str,
     device_id: &str,
@@ -260,7 +301,10 @@ pub fn verify_call(
     let call = verify_call_unrecorded(secret, device_id, signed, now)?;
 
     if call.nonce.is_empty() || !nonces.insert(&call.nonce, call.expires_at, now) {
-        return Err("the request was already used or could not be recorded".into());
+        return Err(nonces.wait_left(now).map_or_else(
+            || "the request was already used or could not be recorded".into(),
+            wait_words,
+        ));
     }
 
     Ok(call)
@@ -776,6 +820,69 @@ mod tests {
 
         assert!(!nonces.insert(&nonce, 10_000, 1_000));
         assert!(nonces.insert(&fresh_nonce(), 10_000, 1_000));
+    }
+
+    #[test]
+    fn after_a_damaged_history_no_call_is_accepted_until_the_old_ones_expired() {
+        let (_dir, path) = nonce_file("damaged");
+        let over = 1_000 + MAX_ENVELOPE_AHEAD_MS;
+
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(&path, "{ not json").unwrap();
+
+        assert!(!NonceSet::persisted(&path, 1_000).insert(&fresh_nonce(), over, 1_000));
+
+        // Nor after a restart, which does not begin the wait anew.
+        let mut nonces = NonceSet::persisted(&path, 2_000);
+
+        assert!(!nonces.insert(&fresh_nonce(), over, 2_000));
+        assert!(nonces.insert(&fresh_nonce(), over + 10_000, over));
+    }
+
+    #[test]
+    fn a_wait_written_by_a_clock_that_ran_ahead_is_no_longer_than_any_other() {
+        let day = 24 * 60 * 60 * 1000;
+        let start = 10 * day;
+
+        // Corrected before the next start, and corrected while the app runs.
+        for restarts in [true, false] {
+            let (_dir, path) = nonce_file(&format!("ahead-{restarts}"));
+
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(&path, "{ not json").unwrap();
+
+            let mut nonces = NonceSet::persisted(&path, start + day);
+
+            if restarts {
+                nonces = NonceSet::persisted(&path, start);
+            }
+
+            assert!(!nonces.insert(&fresh_nonce(), start + 1, start));
+
+            // A later start does not begin it anew either.
+            if restarts {
+                nonces = NonceSet::persisted(&path, start + MAX_ENVELOPE_AHEAD_MS - 1);
+            }
+
+            let over = start + MAX_ENVELOPE_AHEAD_MS;
+
+            assert!(!nonces.insert(&fresh_nonce(), over + 1, over - 1));
+            assert!(nonces.insert(&fresh_nonce(), over + 1, over));
+        }
+    }
+
+    #[test]
+    fn a_refusal_during_the_wait_says_why_and_for_how_long() {
+        let (_dir, path) = nonce_file("wait-words");
+
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(&path, "{ not json").unwrap();
+
+        let mut nonces = NonceSet::persisted(&path, 1_000);
+        let left = nonces.wait_left(1_000 + 60_000).unwrap();
+
+        assert!(wait_words(left).contains("was damaged, so it accepts none for about 14 minutes"));
+        assert_eq!(nonces.wait_left(1_000 + MAX_ENVELOPE_AHEAD_MS), None);
     }
 
     #[test]

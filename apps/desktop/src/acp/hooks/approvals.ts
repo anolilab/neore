@@ -35,6 +35,7 @@ export class HookApprovals {
 
     private approvals = new Map<string, string>();
 
+    /** A lost file approves nothing, and neither does one that is missing after it. */
     public constructor(file: string) {
         this.file = new StateFile(file);
         this.approvals = HookApprovals.parse(this.file.text);
@@ -47,40 +48,22 @@ export class HookApprovals {
 
     public approve(agentKey: string, folder: string, hash: string): void {
         const key = keyOf(agentKey, folder);
+        const others = [...this.approvals].filter(([approved]) => approved !== key);
 
-        this.approvals.delete(key);
-        this.approvals.set(key, hash);
-
-        while (this.approvals.size > MAX_FOLDERS) {
-            const [oldest] = this.approvals.keys();
-
-            this.approvals.delete(oldest as string);
-        }
-
-        this.save();
+        this.save([...others, [key, hash] as const].slice(-MAX_FOLDERS));
     }
 
     public revoke(agentKey: string, folder: string): void {
         const key = keyOf(agentKey, folder);
-        const hash = this.approvals.get(key);
 
-        if (hash === undefined) {
-            return;
-        }
-
-        this.approvals.delete(key);
-
-        try {
-            this.save();
-        } catch (error) {
-            // Still approved on disk, so still approved here: a retry must find it and save the revoke.
-            this.approvals.set(key, hash);
-
-            throw error;
+        if (this.approvals.has(key)) {
+            this.save([...this.approvals].filter(([approved]) => approved !== key));
         }
     }
 
-    private save(): void {
-        this.file.write(JSON.stringify({ approvals: Object.fromEntries(this.approvals), version: VERSION }));
+    /** Nothing changes here when it cannot be saved: a refused approval is none, and a retry finds the one to revoke. */
+    private save(entries: ReadonlyArray<readonly [string, string]>): void {
+        this.file.write(JSON.stringify({ approvals: Object.fromEntries(entries), version: VERSION }));
+        this.approvals = new Map(entries);
     }
 }

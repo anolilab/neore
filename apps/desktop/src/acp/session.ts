@@ -452,6 +452,10 @@ const advancedWindow = (span: DeltaWindow, raw: string, scrubbed: string, scrub:
     return { ...span, base: span.base + behind, from, sent: span.sent - behind };
 };
 
+/** What the agent is given: the notes it has not heard, the chat's pending handoff and the typed text. A command stays first, so it stays one. */
+const promptText = (turn: Turn, notes: ReadonlyArray<{ note: string }>): string =>
+    [...notes.map(({ note }) => note), ...(turn.handoff === undefined ? [] : [turn.handoff]), turn.user].join("\n\n");
+
 /**
  * Where in the window's masked text the raw position `rawAt` stands: the length of the text before it, once masked. A value that straddles that position makes the
  * masked prefix differ from the start of the whole, so the place moves on to the first position where it does not (the end of that value). `undefined` while the text that
@@ -556,9 +560,9 @@ export class AgentSession {
     private noticeSaid = false;
 
     /** The app's own lines ({@link tell}) still to be said: in the reply, and those for the agent in front of its next prompt. */
-    private readonly unsaidNotes: string[] = [];
+    private readonly unsaidNotes: { note: string; onSaid: () => void }[] = [];
 
-    private readonly untoldNotes: string[] = [];
+    private readonly untoldNotes: { note: string; onTold: () => void }[] = [];
 
     /** What loading the saved session changed, in the app's words (`saved-model.ts`): said once with the options' `notice`. */
     private modelNotice: string | undefined;
@@ -717,19 +721,24 @@ export class AgentSession {
     }
 
     /**
-     * One of the app's own lines about this session, such as how the repository's setup went: the chat shows it, in the running turn or at the
-     * start of the next, and, with `isForAgent`, the agent reads it in front of its next prompt. The app's words: never the agent's or a file's.
+     * One of the app's own lines about this session, such as how the repository's setup went. With `onSaid` the chat shows it, in the running
+     * turn or at the start of the next; with `onTold` the agent reads it in front of its next prompt. Each is called once that one has it: a
+     * session that ends before then never says or tells it. The app's words: never the agent's or a file's.
      */
-    public tell(note: string, { isForAgent }: { isForAgent: boolean }): void {
+    public tell(note: string, { onSaid, onTold }: { onSaid?: () => void; onTold?: () => void }): void {
         if (this.status === "ended") {
             return;
         }
 
-        this.unsaidNotes.push(note);
-
-        if (isForAgent) {
-            this.untoldNotes.push(note);
+        if (onTold !== undefined) {
+            this.untoldNotes.push({ note, onTold });
         }
+
+        if (onSaid === undefined) {
+            return;
+        }
+
+        this.unsaidNotes.push({ note, onSaid });
 
         if (this.current !== undefined) {
             this.sayNotes(this.current);
@@ -1804,17 +1813,27 @@ export class AgentSession {
         }
 
         // On lines of its own also in the middle of what the agent is saying.
-        turn.append("text", `${turn.text === "" ? "" : "\n\n"}${this.unsaidNotes.join("\n\n")}\n\n`);
+        const lines = `${turn.text === "" ? "" : "\n\n"}${this.unsaidNotes.map(({ note }) => note).join("\n\n")}\n\n`;
+
+        // A reply near its limit would show them cut: a later turn's says them.
+        if (!turn.appendWhole(lines)) {
+            return;
+        }
+
+        for (const { onSaid } of this.unsaidNotes) {
+            onSaid();
+        }
+
         this.unsaidNotes.length = 0;
     }
 
-    /** What the agent is given: the notes it has not heard, the chat's pending handoff and the typed text. A command stays first, so it stays one. */
-    private promptText(turn: Turn): string {
-        const notes = turn.user.startsWith("/") ? [] : [...this.untoldNotes];
+    /** The agent answered a prompt that held these, the oldest untold ones: it has heard them. */
+    private settleNotes(notes: ReadonlyArray<{ onTold: () => void }>): void {
+        this.untoldNotes.splice(0, notes.length);
 
-        this.untoldNotes.length -= notes.length;
-
-        return [...notes, ...(turn.handoff === undefined ? [] : [turn.handoff]), turn.user].join("\n\n");
+        for (const { onTold } of notes) {
+            onTold();
+        }
     }
 
     private run(prompt: string, turnId?: string, onTurn?: (turnId: string | undefined) => void, handoff?: string, context?: string): void {
@@ -1869,10 +1888,15 @@ export class AgentSession {
         }
 
         try {
+            // Settled only once the agent answered: a prompt that failed, or a session that ended under it, leaves them owed.
+            const notes = turn.user.startsWith("/") ? [] : [...this.untoldNotes];
             const response = await this.connection.request(
                 METHOD.prompt,
-                promptParams(this.agentSessionId, this.promptText(turn), context),
+                promptParams(this.agentSessionId, promptText(turn, notes), context),
             );
+
+            this.settleNotes(notes);
+
             const reason = isRecord(response) ? response.stopReason : undefined;
 
             // The agent answered, so a cancel's grace period is over: its timer must not end a stopped agent while the killed

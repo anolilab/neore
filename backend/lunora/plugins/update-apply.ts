@@ -14,6 +14,7 @@
 import { LunoraError, v } from "lunorash/server";
 
 import { internal } from "../_generated/internal";
+import { requireLiveSignIn } from "../auth/lib/live-sign-in";
 import { normalizeGroupOptions, validateParticipantIds } from "../chat/group/logic";
 import { vGroupChatMode } from "../chat/group/validators";
 import { watchesSomethingElse } from "../triggers/event-sources";
@@ -482,6 +483,11 @@ export const updateTriggerChild = internalMutation
         const schemeChanged = type === "webhook" && (trigger.webhookSignatureScheme ?? "timestamped") !== webhookSignatureScheme;
 
         if (trigger.type !== type || schemeChanged) {
+            if (type === "webhook") {
+                // A new webhook's secret outlives the sign-in.
+                await requireLiveSignIn(ctx);
+            }
+
             // Pending first, as for any rewrite. The new trigger is made before the old one goes.
             await ctx.db.patch("pluginItems", linkId, { pendingHash: contentHash });
 

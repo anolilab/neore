@@ -271,6 +271,9 @@ export const DEVICE_LIMIT_CODE = "DEVICE_LIMIT";
 /** The `data.code` of the refusal for a pairing code whose device was revoked: final, the code never pairs again. */
 export const PAIRING_REVOKED_CODE = "PAIRING_REVOKED";
 
+/** The refusal of a code, of a machine or of the CLI, whose approving sign-in has ended. */
+export const ENDED_APPROVAL_MESSAGE = "The sign-in that approved this code has ended. Start again with a new code.";
+
 /**
  * How long a revoked pairing code is remembered. A code lives 30 minutes (`auth/cli-device-auth.ts`), and a restored
  * code keeps its expiry, so after this no poll can present it again; the margin covers clock skew between stores.

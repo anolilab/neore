@@ -2,7 +2,7 @@ import { chmod, mkdir, readdir, readFile, realpath, rm, stat } from "node:fs/pro
 import path from "node:path";
 
 import { ReplacedNotSyncedError, writeFileAtomic } from "../../atomic-file";
-import { readState } from "../../state-file";
+import { readState, readStateAsIs } from "../../state-file";
 import { isInside } from "../clone";
 import type { RunGit } from "./git";
 import { createGit, storeEnvironment } from "./git";
@@ -21,6 +21,8 @@ const STORE_NAME = /^([\da-f]{16})(?:-([\da-f]{8}))?$/u;
 
 export interface StoreIndex {
     checkpoints: CheckpointRecord[];
+    /** What the store kept alive when its index was found damaged, by ref name, and when that index was last written. No record names these. */
+    orphans?: { names: string[]; since: number };
     /** Plan tokens an apply has used: a token is good for one apply. */
     used: string[];
     v: 1;
@@ -132,17 +134,28 @@ export class CheckpointStore {
         return createGit({ env, gitDir: this.gitDir, workTree });
     }
 
-    /** Throws when the index is there and cannot be read: an empty one in its place would be written back, and every checkpoint lost. */
+    /**
+     * Throws when the index is there and cannot be read: an empty one in its place would be written back, and every checkpoint lost. After a damaged one the
+     * store begins anew, and what it kept alive until then is written down as {@link StoreIndex.orphans}.
+     */
     public async readIndex(): Promise<StoreIndex> {
         const text = await readState(this.indexPath);
+        const since = text === undefined ? await this.lastDamaged() : undefined;
 
-        try {
-            const parsed = JSON.parse(text ?? "{}") as Partial<StoreIndex>;
-
-            return { checkpoints: Array.isArray(parsed.checkpoints) ? parsed.checkpoints : [], used: Array.isArray(parsed.used) ? parsed.used : [], v: 1 };
-        } catch {
-            return { checkpoints: [], used: [], v: 1 };
+        if (since !== undefined) {
+            return { checkpoints: [], orphans: { names: await pinned(this.gitFor(undefined)), since }, used: [], v: 1 };
         }
+
+        const { checkpoints, orphans, used } = JSON.parse(text ?? "{}") as Partial<StoreIndex>;
+
+        return { checkpoints: Array.isArray(checkpoints) ? checkpoints : [], ...(orphans && { orphans }), used: Array.isArray(used) ? used : [], v: 1 };
+    }
+
+    /** When the damaged index that was set aside was last written, if there is one: no checkpoint it named is newer. */
+    public async lastDamaged(): Promise<number | undefined> {
+        const copy = await orUndefined(async () => await stat(`${this.indexPath}.damaged`));
+
+        return copy?.mtimeMs;
     }
 
     /** The index for a step that deletes what it does not name: `undefined` when there is none, and it throws when there is one that cannot be read. */
@@ -159,7 +172,7 @@ export class CheckpointStore {
             throw new TypeError("not an index of checkpoints");
         }
 
-        return { checkpoints: parsed.checkpoints, used: Array.isArray(parsed.used) ? parsed.used : [], v: 1 };
+        return { checkpoints: parsed.checkpoints, ...(parsed.orphans && { orphans: parsed.orphans }), used: Array.isArray(parsed.used) ? parsed.used : [], v: 1 };
     }
 
     public async readUpkeep(): Promise<Upkeep> {
@@ -199,9 +212,9 @@ export class CheckpointStore {
         return names.flatMap((name) => JOURNAL_FILE.exec(name)?.[1] ?? []);
     }
 
-    /** `undefined` when there is none or it is damaged. It throws when the journal is there and cannot be read: that is not "none", see {@link readJournalOrUnreadable}. */
+    /** `undefined` when there is none or it is damaged; a damaged one keeps its name, which holds on to the safety copy of its restore. It throws when the journal is there and cannot be read: that is not "none", see {@link readJournalOrUnreadable}. */
     public async readJournal(restoreId: string): Promise<Journal | undefined> {
-        const text = await readState(this.journalPath(restoreId));
+        const text = await readStateAsIs(this.journalPath(restoreId));
 
         try {
             return JSON.parse(text ?? "") as Journal;

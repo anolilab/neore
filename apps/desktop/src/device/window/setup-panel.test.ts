@@ -47,6 +47,14 @@ class Node {
         this.attributes.set(name, value);
     }
 
+    public getAttribute(name: string): string | null {
+        return this.attributes.get(name) ?? null;
+    }
+
+    public removeAttribute(name: string): void {
+        this.attributes.delete(name);
+    }
+
     /** As a browser: a disabled control hears nothing. */
     public fire(name: string): void {
         if (!this.disabled) {
@@ -98,6 +106,14 @@ beforeEach(() => {
     card = new Node("div");
     vi.stubGlobal("document", { createElement: (tag: string) => new Node(tag), querySelector: () => card });
     vi.stubGlobal("neoreDevice", api);
+    vi.stubGlobal(
+        "ResizeObserver",
+        // eslint-disable-next-line prefer-arrow-callback -- a constructor mock must be a `function`
+        vi.fn(function ResizeObserverStub() {
+            return { observe: vi.fn() };
+        }),
+    );
+    vi.stubGlobal("requestAnimationFrame", () => 0);
 });
 
 afterEach(() => {
@@ -163,18 +179,5 @@ describe("the setup-script card", () => {
 
         expect(box().checked).toBe(true);
         expect(failures).toHaveLength(1);
-    });
-
-    it("warns about a script that reads BASH_SOURCE, which is empty when it runs", async () => {
-        openSetupPanel(folder, guarded);
-        await settle();
-        expect(textOf()).not.toContain("BASH_SOURCE");
-
-        // eslint-disable-next-line no-template-curly-in-string -- a shell's variable
-        api.acpSetup.mockResolvedValue(view({ script: 'cd "$(dirname "${BASH_SOURCE[0]}")/.."\n' }));
-        openSetupPanel(folder, guarded);
-        await settle();
-
-        expect(textOf()).toContain("Use $0 instead.");
     });
 });

@@ -190,8 +190,13 @@ export class InferenceServers {
 
     public constructor(options: InferenceServersOptions) {
         this.#options = options;
-        this.#stored = new StateFile(options.file);
+        this.#stored = new StateFile(options.file, { isPartial: true });
         this.#registry = parseRegistry(this.#stored.text);
+    }
+
+    /** What was registered is not known, or not all of it. */
+    public get isLost(): boolean {
+        return this.#stored.isLost;
     }
 
     public get isEnabled(): boolean {

@@ -5,6 +5,7 @@
 import { lunoraTest } from "@lunora/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { measureDb } from "../../test/db-cost";
 import { registeredApi } from "../../test/registered-api";
 import schema from "../schema";
 import { claimQueuedRun } from "../sub-agents/functions";
@@ -41,7 +42,7 @@ vi.mock("../lib/job-queue", () => {
     };
 });
 
-const { getPauseState, pauseClosedAccount, setBotPaused, setEverythingPaused, stopSuspendedAccount } = await import("./pause-scope");
+const { getPauseState, pauseClosedAccount, pauseScopeForSend, setBotPaused, setEverythingPaused, stopSuspendedAccount } = await import("./pause-scope");
 const { claimRound } = await import("../tasks/internal");
 
 let OWNER: string;
@@ -328,6 +329,190 @@ describe("who else a pause of a bot reaches", () => {
             harness.run(async (ctx: any) => await ctx.runMutation(claimRound, { cycle: "c1", origin: "manual", round: 0, taskId })),
         ).resolves.toBeNull();
         await expect(harness.run(async (ctx: any) => await ctx.db.get("tasks", taskId as never))).resolves.toMatchObject({ status: "queued" });
+    });
+});
+
+describe("what holds a send", () => {
+    const COLLABORATOR = "collaborator-1";
+    const pauseBot = async (pausedAt: number): Promise<void> => {
+        await harness.run(async (ctx: any) => await ctx.db.patch("bots", botId as never, { pausedAt } as never));
+    };
+    const pauseEverything = async (userId: string, pausedAllAt: number): Promise<void> => {
+        await insert("aiUserPreferences", { pausedAllAt, userId });
+    };
+    const send = async (args: { botId?: string; threadId?: string; userId: string }) =>
+        await harness.run(async (ctx: any) => await ctx.runQuery(pauseScopeForSend, args));
+    let childThread = "";
+
+    const cases: {
+        args: () => { botId?: string; threadId?: string; userId: string };
+        expected: { ownThread: boolean; scope?: "all" | "bot"; since?: number };
+        name: string;
+        prepare?: () => Promise<void>;
+        statements: number;
+    }[] = [
+        {
+            args: () => {
+                return { threadId: botThread, userId: OWNER };
+            },
+            expected: { ownThread: true, scope: "bot", since: 1000 },
+            name: "owner, bot thread, bot paused",
+            prepare: async () => await pauseBot(1000),
+            statements: 3,
+        },
+        {
+            args: () => {
+                return { threadId: botThread, userId: OWNER };
+            },
+            expected: { ownThread: true, scope: "all", since: 2000 },
+            name: "owner, bot thread, everything and bot paused: everything wins",
+            prepare: async () => {
+                await pauseBot(1000);
+                await pauseEverything(OWNER, 2000);
+            },
+            statements: 2,
+        },
+        {
+            args: () => {
+                return { threadId: plainThread, userId: OWNER };
+            },
+            expected: { ownThread: true },
+            name: "owner, plain thread, unpaused",
+            statements: 4,
+        },
+        {
+            args: () => {
+                return { threadId: botThread, userId: COLLABORATOR };
+            },
+            expected: { ownThread: false, scope: "bot", since: 1000 },
+            name: "collaborator, owner's bot thread, owner's everything and bot paused",
+            prepare: async () => {
+                await pauseBot(1000);
+                await pauseEverything(OWNER, 2000);
+            },
+            statements: 2,
+        },
+        {
+            args: () => {
+                return { botId, userId: OWNER };
+            },
+            expected: { ownThread: true, scope: "bot", since: 1000 },
+            name: "new chat, bot paused",
+            prepare: async () => await pauseBot(1000),
+            statements: 2,
+        },
+        {
+            args: () => {
+                return { botId, userId: COLLABORATOR };
+            },
+            expected: { ownThread: true },
+            name: "new chat, another person's paused bot is not theirs",
+            prepare: async () => await pauseBot(1000),
+            statements: 2,
+        },
+        {
+            args: () => {
+                return { userId: OWNER };
+            },
+            expected: { ownThread: true, scope: "all", since: 3000 },
+            name: "no chat, everything paused",
+            prepare: async () => await pauseEverything(OWNER, 3000),
+            statements: 1,
+        },
+        {
+            args: () => {
+                return { botId, threadId: "missing-thread", userId: OWNER };
+            },
+            expected: { ownThread: true, scope: "bot", since: 1000 },
+            name: "missing thread, bot paused",
+            prepare: async () => await pauseBot(1000),
+            statements: 3,
+        },
+        {
+            args: () => {
+                return { botId, threadId: plainThread, userId: OWNER };
+            },
+            expected: { ownThread: true },
+            name: "existing thread ignores the named bot",
+            prepare: async () => await pauseBot(1000),
+            statements: 4,
+        },
+        {
+            args: () => {
+                return { threadId: botThread, userId: OWNER };
+            },
+            expected: { ownThread: true, scope: "bot", since: 0 },
+            name: "bot paused at zero",
+            prepare: async () => await pauseBot(0),
+            statements: 3,
+        },
+        {
+            args: () => {
+                return { userId: OWNER };
+            },
+            expected: { ownThread: true, scope: "all", since: 0 },
+            name: "everything paused at zero",
+            prepare: async () => await pauseEverything(OWNER, 0),
+            statements: 1,
+        },
+        {
+            args: () => {
+                return { botId, userId: OWNER };
+            },
+            expected: { ownThread: true, scope: "all", since: 2000 },
+            name: "new chat, everything wins over the bot",
+            prepare: async () => {
+                await pauseBot(1000);
+                await pauseEverything(OWNER, 2000);
+            },
+            statements: 1,
+        },
+        {
+            args: () => {
+                return { threadId: childThread, userId: OWNER };
+            },
+            expected: { ownThread: true, scope: "bot", since: 1000 },
+            name: "sub-agent chain resolves the lead chat's bot",
+            prepare: async () => {
+                childThread = await insert("threads", { status: "active", title: "Child", userId: OWNER });
+                await insert("subAgentRuns", {
+                    childThreadId: childThread,
+                    createdAt: Date.now(),
+                    depth: 1,
+                    mode: "worker",
+                    parentThreadId: botThread,
+                    status: "queued",
+                    task: "T",
+                    updatedAt: Date.now(),
+                    userId: OWNER,
+                });
+                await pauseBot(1000);
+            },
+            statements: 5,
+        },
+    ];
+
+    it.each(cases)("$name", async ({ args, expected, prepare, statements }) => {
+        await prepare?.();
+
+        const { cost } = await measureDb(async () => {
+            await expect(send(args())).resolves.toStrictEqual(expected);
+        });
+
+        expect(cost.statements).toBe(statements);
+    });
+});
+
+describe("holding a paused reply", () => {
+    it("reads its thread once", async () => {
+        await stream(botThread);
+
+        const { cost } = await measureDb(async () => {
+            await asOwner().mutation(setBotPaused as never, { botId, paused: true } as never);
+        });
+
+        expect(cost.byTable.threads).toBe(1);
+        expect(cost.statements).toBe(26);
     });
 });
 

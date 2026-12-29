@@ -73,9 +73,10 @@ can have a **default branch**, for a team that starts its work from `develop`
 while the repository's own default is `main`. It is used when
 
 - a coding agent in the cloud runs in that repository,
-- a chat on your computer starts in its own worktree: it starts from that
-  branch if the folder has it (nothing is fetched), and from the folder's last
-  commit otherwise,
+- a chat on your computer starts in its own worktree: the desktop app fetches
+  that branch first and starts from it. If neither the remote nor the folder has
+  it, the chat starts from the folder's last commit. See
+  [where a new worktree starts](/docs/devices#where-a-new-worktree-starts),
 - you open a pull request from a chat: it goes into that branch.
 
 Leave the branch empty to follow the repository's own default.

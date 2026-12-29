@@ -1,7 +1,7 @@
 import { MODEL_LOOKUP } from "@neore/ai/models";
 import { LunoraError, v } from "lunorash/server";
 
-import type { Id } from "../_generated/dataModel";
+import type { Doc, Id } from "../_generated/dataModel";
 import { internal } from "../_generated/internal";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { internalQuery } from "../_generated/server";
@@ -506,19 +506,28 @@ export const getBotForRun = internalQuery
  * chat), or `null` when neither leads to a bot of the caller's. A sub-agent child's thread names no bot, so the chain is followed
  * up to its lead, at most one step per nesting level.
  */
-export const findRunBot = async (ctx: QueryCtx, { botId, threadId, userId }: { botId?: string; threadId?: string; userId: string }) => {
+export const findRunBot = async (
+    ctx: QueryCtx,
+    { botId, thread, threadId, userId }: { botId?: string; thread?: Doc<"threads"> | null; threadId?: string; userId: string },
+) => {
     let id = botId;
     let next = id === undefined ? threadId : undefined;
 
     for (let step = 0; next !== undefined && step <= SUB_AGENT_MAX_DEPTH; step += 1) {
         const normalized = ctx.db.normalizeId("threads", next);
-        const thread = normalized ? await ctx.db.get("threads", normalized) : null;
+        let current: Doc<"threads"> | null;
 
-        if (thread?.userId !== userId) {
+        if (step === 0 && thread !== undefined) {
+            current = thread;
+        } else {
+            current = normalized ? await ctx.db.get("threads", normalized) : null;
+        }
+
+        if (current?.userId !== userId) {
             break;
         }
 
-        id = thread.botId;
+        id = current.botId;
 
         if (id !== undefined) {
             break;
@@ -534,7 +543,7 @@ export const findRunBot = async (ctx: QueryCtx, { botId, threadId, userId }: { b
             next = run.userId === userId ? run.parentThreadId : undefined;
         } else {
             // A finished run's row is pruned after a while; the child's `subagent` link to its parent stays, so the chain is still followed.
-            next = await subAgentParentOf(ctx, thread._id);
+            next = await subAgentParentOf(ctx, current._id);
         }
     }
 

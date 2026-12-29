@@ -7,6 +7,7 @@ import type { SetupView } from "../../acp/setup/worktree-setup";
 import type { AcpConsent } from "../../acp/types";
 import { $, element } from "./dom";
 import { APPROVE_GUARD_MS } from "./hooks-panel";
+import { scrollBox } from "./scroll-box";
 
 type Folder = Pick<AcpConsent, "folderId" | "folderPath">;
 
@@ -44,14 +45,12 @@ const block = (label: string, content: string): HTMLPreElement => {
     return pre;
 };
 
-/** A script run from its text has no `BASH_SOURCE`, so a path built from it points somewhere else than it would as a file. */
-const BASH_SOURCE_WARNING
-    = "This script uses BASH_SOURCE, which is empty here: a path built from it, such as one a folder up from the script, points outside the worktree. Use $0 instead.";
+/** A script to approve, with the line that says when it goes on below its block: `approve` is the button that carries it. */
+const scriptBlock = (label: string, script: string, approve: HTMLElement | undefined): HTMLElement[] => {
+    const pre = element("pre", script);
 
-const scriptBlock = (label: string, script: string): HTMLElement[] => [
-    block(label, script),
-    ...(script.includes("BASH_SOURCE") ? [element("p", BASH_SOURCE_WARNING, "error")] : []),
-];
+    return [pre, scrollBox(pre, label, approve === undefined ? [] : [approve]).note];
+};
 
 /** Counts the cards opened or closed, and the draws: a read or a button of an older one does nothing. */
 const shown = { card: 0, drawn: 0 };
@@ -109,20 +108,24 @@ export const openSetupPanel = (folder: Folder, guarded: Guarded): void => {
         ];
         const actions: HTMLElement[] = [];
 
+        const approveScript = view.hash !== undefined && view.state !== "approved" ? approve("Approve this script", view.hash) : undefined;
+
         if (view.script !== undefined) {
-            parts.push(...scriptBlock("The setup script in this folder", view.script));
+            parts.push(...scriptBlock("The setup script in this folder", view.script, approveScript));
         }
 
-        if (view.hash !== undefined && view.state !== "approved") {
-            actions.push(approve("Approve this script", view.hash));
+        if (approveScript !== undefined) {
+            actions.push(approveScript);
         }
 
         if (view.worktree !== undefined && !view.worktree.approved) {
+            const approveWorktree = approve("Approve the worktree's version", view.worktree.hash);
+
             parts.push(
                 element("p", "The last new worktree had another version, which was not run:", "muted"),
-                ...scriptBlock("The setup script of the last new worktree", view.worktree.script),
+                ...scriptBlock("The setup script of the last new worktree", view.worktree.script, approveWorktree),
             );
-            actions.push(approve("Approve the worktree's version", view.worktree.hash));
+            actions.push(approveWorktree);
         }
 
         if (view.approved) {

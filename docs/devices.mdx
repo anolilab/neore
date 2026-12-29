@@ -387,6 +387,51 @@ window says that the removal stopped halfway. Everything you committed is still 
 the branch; open the folder, take out what you need and delete it yourself. It does
 not count as one of the ten.
 
+#### Where a new worktree starts
+
+Before it makes a new worktree, the desktop app fetches the branch the chat
+starts from, so the agent does not work on old code. That is the project's
+[default branch](/docs/projects#repositories-and-their-default-branch) for the
+repository, or else the branch your folder is on.
+
+- **Your own commits always count.** If your branch has commits that the remote
+  does not have, the worktree starts from your branch. Otherwise it starts from
+  the newest commit on the remote.
+- **Only that branch is fetched.** Your branches, files, staged changes and
+  stashes stay as they are. Your git then shows the newer state of that one
+  branch as `origin/…`, as after a fetch of your own. If you push with
+  `--force-with-lease`, look at that branch first: git compares with the state that
+  was fetched last.
+- **It does not hold up the chat.** The app waits for it 15 seconds at most. If it
+  does not work, the worktree starts from the commit your computer has, and the
+  chat says which one and why. A fetch that takes longer goes on for up to two
+  minutes, so that your next chat has it.
+
+It fetches from the remote named `origin`, on GitHub, GitLab, Bitbucket or
+Codeberg over https or ssh, or on Azure DevOps over https. A repository on another
+server, or behind an ssh host alias, starts from what your computer has.
+
+You did not start this fetch yourself, so for a private repository it uses only a
+sign-in that normally works without asking you:
+
+- over ssh, a key without a passphrase, or on macOS and Linux a key in the agent
+  that comes with ssh. The agent of a password manager, a security key and a smart
+  card are not used. On Windows no agent is used, because the app cannot tell the
+  one of ssh from a password manager's.
+- over https, GitHub's or GitLab's command line tool, Git Credential Manager (on
+  Linux only with its `cache` or `plaintext` store), or git's `store` and `cache`
+  helpers. A password in the macOS keychain (`osxkeychain`) is not used.
+
+In two cases your system can still ask: you locked the keychain in which one of
+these tools keeps its token, or you added an ssh key with `ssh-add -c`.
+
+A chat that continues, a fork, and a chat you move to a worktree or to another
+computer start from their own commit. Nothing newer is fetched for them.
+
+To turn it off for a folder, clear **Fetch before a new worktree** beside
+**Worktrees** in the desktop app's window. It stays off, also after you unpair the
+computer or take the folder's agents away.
+
 ### Keep copies of your files for each turn
 
 With **Checkpoints** on for a folder, the desktop app copies the folder's files
@@ -489,25 +534,40 @@ hyphen, a carriage return. In a command they can make the text on the
 screen read differently from what runs.
 
 The window therefore shows each such character where it stands, as its
-code (for example `<U+202E>`), and a line says that the text contains
-hidden characters. The command that runs is never changed. Letters with
-accents, right-to-left words, a joiner between emoji, and a joiner inside a
-word of a script that needs it are not a warning; the joiner is still
-shown as a code. So are characters that look like nothing but are not
-spaces (the braille blank, private-use characters), and, in a command or
-a path only, look-alike spaces such as the no-break space; and a byte
-order mark at the very start of a file. In words and in files a no-break
-space is left as it is: French and Japanese need it. In words (not in a
-command or a path) a joiner or non-joiner beside a letter of Persian, Indic
-and similar scripts, a zero-width space between Thai, Lao, Burmese or Khmer
-letters, and a direction mark beside Hebrew or Arabic letters are shown
-without a warning too. A very long text with many such characters is drawn
-with the first part as codes in place and the rest as plain text with each
-one written out as `<U+200B>`; the warning is then always shown.
+code (for example `<U+202E>`), and a line says that the request contains
+hidden characters. The command that runs is never changed.
+
+Ordinary writing is not a warning:
+
+- **Accents and right-to-left words** are left as they are.
+- **Marks a language needs** are shown as their code, without a warning: a
+  joiner in a Persian or Indic word, a zero-width space between Thai or
+  Khmer words, a direction mark beside a Hebrew or Arabic letter or on a
+  line that starts with one, a byte order mark at the very start of a file.
+- **Spaces such as the no-break space** are left as they are in words and in
+  files, where French and Japanese need them.
+
+A command or a path is read more strictly. There a no-break space and the
+invisible parts of an emoji are shown too, without a warning, and a direction
+mark, a zero-width space or a `\r\n` line end always warns. In the
+arguments of a tool a command or a path warns for the same things as words do,
+but a direction mark needs a Hebrew or Arabic letter right beside it.
+
+If a text has more than about a thousand such marks, the window shows the rest
+of it as one text with the codes written in it, and says so. That alone is not
+a warning.
 
 A request with hidden characters never offers **Always allow**, it asks
 **even if you already always-allowed the tool**, and a coding agent's
 request with them is never part of "Approve all".
+
+### A request longer than its box
+
+A long command, plan or set of arguments scrolls inside its box, and macOS
+may draw no scroll bar. When something is out of view, a line under the box
+says so, for example _"40 lines. Scroll to read all of it."_ A screen reader
+reads the same line with the Allow button. You see it in the app, on the web
+and in the approval window. On the phone the whole card scrolls and nothing in it is cut.
 
 If a file is longer than the window shows, the start and the end are shown
 with a line saying how many bytes lie between them. Hidden characters in
@@ -826,6 +886,18 @@ read
 - **Solution:** Your pairing, folders and servers are still in the file, and Neore
   saves nothing over it. Quit Neore and start it again. If the message stays, check
   that no backup or virus scanner holds `device.json` in Neore's data folder.
+
+**Issue:** The desktop app says that some of its files could not be read or were
+damaged, and a coding agent does not start
+- **Solution:** Neore cannot tell whether that agent was linked to a server of your own,
+  or whether this computer was removed from your account, so it starts nothing on a guess.
+  The message names each file, where it is and why it cannot be used. A file that could
+  not be read is still whole: quit Neore and start it again. A copy of a damaged one is
+  kept with the ending `.damaged`.
+  What you set again, such as the link of one agent, works at once. For everything else
+  the file may have held, Neore keeps refusing until you choose **Go on without these
+  files** in the device window. It then treats what was lost as never set: an agent you
+  had linked to your own server and did not link again starts on its own account.
 
 **Issue:** The assistant does not use my computer
 - **Solution:** Check that the device shows **Online** — the desktop

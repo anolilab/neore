@@ -9,6 +9,7 @@
 import { lunoraTest } from "@lunora/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { signedIn, withoutSessions } from "../../test/signed-in";
 import schema from "../schema";
 
 const createApiKey = vi.hoisted(() => vi.fn());
@@ -41,14 +42,14 @@ vi.mock("../lib/rate-limiter", async (importOriginal) => {
     return { ...(await importOriginal<typeof import("../lib/rate-limiter")>()), rateLimitGuard: async () => undefined };
 });
 
-const { ALLOWED_EXPIRY_DAYS, createScopedApiKey, getApiKeyCreationState, MAX_API_KEYS_PER_USER } = await import("./api-keys");
+const { ALLOWED_EXPIRY_DAYS, createScopedApiKey, getApiKeyCreationState, MAX_API_KEYS_PER_USER, withdrawApiKey } = await import("./api-keys");
+const { checkLiveSignIn } = await import("./sign-in-check");
 
 const USER = "user-1";
 
 interface State {
     existingKeys: number;
     isAnonymous: boolean;
-    standing: "extension" | "impersonated" | "own" | null;
 }
 
 describe("createScopedApiKey", () => {
@@ -71,7 +72,7 @@ describe("createScopedApiKey", () => {
         await (createScopedApiKey as unknown as { handler: (ctx: object, args: object) => Promise<unknown> }).handler(context(), args);
 
     beforeEach(() => {
-        state = { existingKeys: 0, isAnonymous: false, standing: "own" };
+        state = { existingKeys: 0, isAnonymous: false };
         identity = { sessionId: "session-1", userId: USER };
         runQuery.mockClear();
         session.current = { activeOrganization: null, email: "u@example.com", id: USER, isAdmin: false, name: "U", userId: USER };
@@ -153,7 +154,7 @@ describe("createScopedApiKey", () => {
     });
 
     it("refuses a guest account", async () => {
-        state = { existingKeys: 0, isAnonymous: true, standing: "own" };
+        state = { existingKeys: 0, isAnonymous: true };
 
         await expect(create({ name: "CI", scopes: ["threads:read"] })).rejects.toMatchObject({ code: "FORBIDDEN" });
 
@@ -163,7 +164,7 @@ describe("createScopedApiKey", () => {
     it("reads the creation state of the authenticated user, not of anyone else", async () => {
         await create({ name: "CI", scopes: ["threads:read"] });
 
-        expect(runQuery).toHaveBeenCalledExactlyOnceWith(expect.anything(), { signIn: "session-1", userId: USER, viaGrant: false });
+        expect(runQuery).toHaveBeenNthCalledWith(1, expect.anything(), { userId: USER });
     });
 
     it("refuses a key minted by an API key", async () => {
@@ -182,23 +183,12 @@ describe("createScopedApiKey", () => {
         expect(createApiKey).not.toHaveBeenCalled();
     });
 
-    it.each([
-        ["has ended", null, "UNAUTHORIZED"],
-        ["was an admin's", "impersonated", "FORBIDDEN"],
-    ] as const)("refuses a key from a sign-in that %s, though the request still passed the door", async (_case, standing, code) => {
-        state = { existingKeys: 0, isAnonymous: false, standing };
-
-        await expect(create({ name: "CI", scopes: ["threads:read"] })).rejects.toMatchObject({ code });
-
-        expect(createApiKey).not.toHaveBeenCalled();
-    });
-
     it("allows the last free slot and refuses the one after", async () => {
-        state = { existingKeys: MAX_API_KEYS_PER_USER - 1, isAnonymous: false, standing: "own" };
+        state = { existingKeys: MAX_API_KEYS_PER_USER - 1, isAnonymous: false };
 
         await expect(create({ name: "CI", scopes: ["threads:read"] })).resolves.toBeDefined();
 
-        state = { existingKeys: MAX_API_KEYS_PER_USER, isAnonymous: false, standing: "own" };
+        state = { existingKeys: MAX_API_KEYS_PER_USER, isAnonymous: false };
 
         await expect(create({ name: "CI", scopes: ["threads:read"] })).rejects.toMatchObject({ code: "BAD_REQUEST" });
         expect(createApiKey).toHaveBeenCalledOnce();
@@ -216,12 +206,11 @@ describe("getApiKeyCreationState", () => {
         harness.close();
     });
 
-    const stateOf = async (seed: (ctx: any) => Promise<string>): Promise<State> =>
-        (await harness.run(async (ctx: any) => {
-            const userId = await seed(ctx);
+    const stateOf = async (seed: (ctx: any) => Promise<string>): Promise<State> => {
+        const userId = await harness.run(seed);
 
-            return await ctx.runQuery(getApiKeyCreationState, { userId, viaGrant: false });
-        })) as State;
+        return await signedIn(harness, userId).run(async (ctx) => (await ctx.runQuery(getApiKeyCreationState, { userId })) as State);
+    };
 
     const insertUser = async (ctx: any, overrides: object = {}): Promise<string> =>
         await ctx.db.insert("user", { createdAt: 1, email: `${Math.random()}@example.com`, emailVerified: true, name: "U", updatedAt: 1, ...overrides });
@@ -243,29 +232,13 @@ describe("getApiKeyCreationState", () => {
             return me;
         });
 
-        expect(result).toStrictEqual({ existingKeys: 2, isAnonymous: false, standing: null });
+        expect(result).toStrictEqual({ existingKeys: 2, isAnonymous: false });
     });
 
     it("reports a guest account", async () => {
         const result = await stateOf(async (ctx) => await insertUser(ctx, { isAnonymous: true }));
 
-        expect(result).toStrictEqual({ existingKeys: 0, isAnonymous: true, standing: null });
-    });
-
-    it("tells a live sign-in of the caller from one that is gone", async () => {
-        const standings = await harness.run(async (ctx: any) => {
-            const userId = await insertUser(ctx);
-            const signIn = await ctx.db.insert("session", { createdAt: 1, expiresAt: Date.now() + 60_000, token: "t", updatedAt: 1, userId });
-            const live = await ctx.runQuery(getApiKeyCreationState, { signIn, userId, viaGrant: false });
-
-            await ctx.db.delete("session", signIn);
-
-            const gone = await ctx.runQuery(getApiKeyCreationState, { signIn, userId, viaGrant: false });
-
-            return [live.standing, gone.standing];
-        });
-
-        expect(standings).toStrictEqual(["own", null]);
+        expect(result).toStrictEqual({ existingKeys: 0, isAnonymous: true });
     });
 
     it("stops counting one past the limit, which is all the limit check needs", async () => {
@@ -290,5 +263,106 @@ describe("getApiKeyCreationState", () => {
         });
 
         expect(result.existingKeys).toBe(MAX_API_KEYS_PER_USER);
+    });
+});
+
+describe("a key and the sign-in it is made from", () => {
+    let harness: ReturnType<typeof lunoraTest>;
+    let userId: string;
+    let sessionId: string;
+    let isUnreadable: boolean;
+
+    beforeEach(async () => {
+        harness = lunoraTest(schema as never);
+        isUnreadable = false;
+        ({ sessionId, userId } = await harness.run(async (ctx: any) => {
+            const user = await ctx.db.insert("user", { createdAt: 1, email: "u@example.com", emailVerified: true, name: "U", updatedAt: 1 });
+
+            return {
+                sessionId: await ctx.db.insert("session", { createdAt: 1, expiresAt: Date.now() + 60_000, token: "t", updatedAt: 1, userId: user }),
+                userId: user,
+            };
+        }));
+        session.current = { activeOrganization: null, email: "u@example.com", id: userId, isAdmin: false, name: "U", userId };
+    });
+
+    afterEach(() => {
+        harness.close();
+    });
+
+    const patchSession = async (fields: object): Promise<void> => {
+        await harness.run(async (ctx: any) => await ctx.db.patch("session", sessionId, fields));
+    };
+    const endSession = async (): Promise<void> => {
+        await harness.run(async (ctx: any) => await ctx.db.delete("session", sessionId));
+    };
+    const storedKeys = async (): Promise<unknown[]> => {
+        const { page } = await harness.run(async (ctx: any) => await ctx.db.apikey.findMany({}));
+
+        return page;
+    };
+
+    /** The real action over the real internal functions; `duringMint` is what happens while better-auth writes the key. */
+    const create = async (duringMint?: () => Promise<void> | void): Promise<unknown> => {
+        const functions: Record<string, { handler: (ctx: object, args: object) => Promise<unknown> }> = {
+            "auth_api_keys:getApiKeyCreationState": getApiKeyCreationState as never,
+            "auth_api_keys:withdrawApiKey": withdrawApiKey as never,
+            "auth_sign_in_check:checkLiveSignIn": checkLiveSignIn as never,
+        };
+        const as = harness.withIdentity({ sessionId, userId } as never);
+        const run = async ({ __lunoraRef: name }: { __lunoraRef: string }, args: object): Promise<unknown> =>
+            await as.run(async (ctx: any) => await functions[name]?.handler({ ...ctx, ...(isUnreadable && { db: withoutSessions(ctx.db) }) }, args));
+
+        createApiKey.mockReset();
+        createApiKey.mockImplementation(async ({ body }: { body: { name: string; userId: string } }) => {
+            const id = await harness.run(
+                async (ctx: any) => await ctx.db.insert("apikey", { configId: "default", createdAt: 1, key: "hash", referenceId: body.userId, updatedAt: 1 }),
+            );
+
+            await duringMint?.();
+
+            return { expiresAt: null, id, key: "neore_secret", name: body.name, start: "neore_" };
+        });
+
+        return await (createScopedApiKey as unknown as { handler: (ctx: object, args: object) => Promise<unknown> }).handler(
+            {
+                auth: {
+                    getIdentity: async () => {
+                        return { sessionId };
+                    },
+                    userId,
+                },
+                db: {},
+                log: { event: vi.fn() },
+                runMutation: run,
+                runQuery: run,
+            },
+            { name: "CI", scopes: ["threads:read"] },
+        );
+    };
+
+    it("is made from a live one", async () => {
+        await expect(create()).resolves.toMatchObject({ key: "neore_secret" });
+        expect(await storedKeys()).toHaveLength(1);
+    });
+
+    it.each<[string, () => Promise<void> | void, string]>([
+        ["has ended", endSession, "UNAUTHORIZED"],
+        ["has expired", async () => await patchSession({ expiresAt: 1 }), "UNAUTHORIZED"],
+        ["is an admin's", async () => await patchSession({ impersonatedBy: "admin-1" }), "FORBIDDEN"],
+        [
+            "cannot be read",
+            () => {
+                isUnreadable = true;
+            },
+            "SERVICE_UNAVAILABLE",
+        ],
+    ])("is not made, and not kept when half made, from one that %s", async (_case, change, code) => {
+        await expect(create(change)).rejects.toMatchObject({ code });
+        expect(createApiKey).toHaveBeenCalledOnce();
+        expect(await storedKeys()).toHaveLength(0);
+
+        await expect(create()).rejects.toMatchObject({ code });
+        expect(createApiKey).not.toHaveBeenCalled();
     });
 });

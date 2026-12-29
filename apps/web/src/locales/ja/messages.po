@@ -14,10 +14,6 @@ msgstr ""
 "Plural-Forms: \n"
 "X-Generator: @lingui/cli\n"
 
-#: src/features/develop/components/comment-range.tsx
-msgid "Comment on line {line}"
-msgstr "{line} 行目にコメント"
-
 #: src/features/settings/components/chat/usage-settings.tsx
 msgid " · model: {modelFilter}"
 msgstr " · モデル: {modelFilter}"
@@ -39,46 +35,6 @@ msgstr "-- ノーマル --"
 #: src/features/notifications/components/notification-list.tsx
 msgid ", unread"
 msgstr "、未読"
-
-#: src/features/notifications/lib/notification-labels.ts
-msgid "Checks are failing on its latest commit."
-msgstr "最新のコミットでチェックが失敗しています。"
-
-#: src/features/notifications/lib/notification-labels.ts
-msgid "It has to be rebased on its base branch before it can merge."
-msgstr "マージする前にベースブランチへリベースする必要があります。"
-
-#: src/features/notifications/lib/notification-labels.ts
-msgid "It now conflicts with its base branch."
-msgstr "ベースブランチと競合しています。"
-
-#: src/features/notifications/lib/notification-labels.ts
-msgid "It was merged."
-msgstr "マージされました。"
-
-#: src/features/notifications/lib/notification-labels.ts
-msgid "Its base branch moved."
-msgstr "ベースブランチが更新されました。"
-
-#: src/features/notifications/lib/notification-labels.ts
-msgid "Its checks passed on its latest commit."
-msgstr "最新のコミットでチェックが成功しました。"
-
-#: src/features/notifications/lib/notification-labels.ts
-msgid "Someone else reviewed it."
-msgstr "他の人がレビューしました。"
-
-#: src/features/notifications/lib/notification-labels.ts
-msgid "Someone else wrote or edited a comment on it."
-msgstr "他の人がコメントを書いたか編集しました。"
-
-#: src/features/notifications/lib/notification-labels.ts
-msgid "The rest of its checks finished after the failure."
-msgstr "失敗後に残りのチェックが完了しました。"
-
-#: src/features/notifications/lib/notification-labels.ts
-msgid "Who approves it or asks for changes is different now."
-msgstr "承認した人や変更を求めた人が変わりました。"
 
 #: src/features/sub-agents/components/sub-agent-approvals.tsx
 msgid "… ({omitted, plural, one {# more character not shown} other {# more characters not shown}}; approving runs the whole call)"
@@ -1430,6 +1386,10 @@ msgstr "{count} 文字"
 msgid "{count} characters now."
 msgstr "現在 {count} 文字です。"
 
+#: src/features/develop/components/more-context.tsx
+msgid "{count} lines down"
+msgstr "下へ {count} 行"
+
 #: src/features/chat/thread/composer-prompt-queue.tsx
 msgid "{count} queued"
 msgstr "{count} 件待機中"
@@ -1897,6 +1857,10 @@ msgstr "{left, plural, other {オープンな{requestNoun}がないチャット 
 #: src/features/develop/components/issue-parts.tsx
 msgid "{left} more"
 msgstr "他 {left} 件"
+
+#: src/features/chat/requests/request-box.tsx
+msgid "{lines, plural, one {# line. Scroll to read all of it.} other {# lines. Scroll to read all of it.}}"
+msgstr "{lines, plural, other {# 行あります。スクロールしてすべてを読んでください。}}"
 
 #: src/features/settings/components/chat/archived-retention-control.tsx
 msgid "{locked, plural, one {# of them is locked and not named here.} other {# of them are locked and not named here.}}"
@@ -2432,10 +2396,6 @@ msgstr "{star, plural, other {星 # つ}}"
 #: src/features/chat/voice-mode/voice-mode-button.tsx
 msgid "{stateLabel} Stop hands-free voice mode"
 msgstr "{stateLabel} ハンズフリー音声モードを停止"
-
-#: src/features/develop/components/more-context.tsx
-msgid "{count} lines down"
-msgstr "下へ {count} 行"
 
 #: src/features/develop/components/more-context.tsx
 msgid "{STEP} lines up"
@@ -3145,10 +3105,6 @@ msgstr "パソコンで実行中のコマンドがあなたの操作を待って
 #: src/features/develop/components/comment-range.tsx
 msgid "A comment covers lines of one block of the diff, and cannot reach over what lies between two."
 msgstr "コメントの対象は差分の 1 つのブロック内の行です。ブロックの間にある部分をまたぐことはできません。"
-
-#: src/features/develop/components/comment-range.tsx
-msgid "These lines cannot share a comment: a removed line can only be followed by removed lines, an added line only by added or unchanged ones."
-msgstr "これらの行を 1 つのコメントにまとめることはできません。削除された行の後には削除された行だけ、追加された行の後には追加された行か変更のない行だけを続けられます。"
 
 #: src/features/chat/header/commit-reasons.ts
 msgid "A commit has a message."
@@ -9375,6 +9331,10 @@ msgstr "確認中…"
 msgid "Checks"
 msgstr "チェック"
 
+#: src/features/notifications/lib/notification-labels.ts
+msgid "Checks are failing on its latest commit."
+msgstr "最新のコミットでチェックが失敗しています。"
+
 #: src/features/tasks/components/task-check-first.tsx
 msgid "Checks first"
 msgstr "先に確認"
@@ -10432,6 +10392,7 @@ msgstr "デスクトップアプリで使えるようになります"
 msgid "Comfortable (default)"
 msgstr "ゆったり（デフォルト）"
 
+#: src/features/chat/host/host-permission-card.tsx
 #: src/features/devices/components/device-tool-call.tsx
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
 #: src/features/skills/components/skill-builder-diff.tsx
@@ -10493,6 +10454,10 @@ msgstr "ファイルにコメント"
 #: src/features/chat/thread/host-diff-viewer.tsx
 msgid "Comment on file {0}"
 msgstr "ファイルにコメント: {0}"
+
+#: src/features/develop/components/comment-range.tsx
+msgid "Comment on line {line}"
+msgstr "{line} 行目にコメント"
 
 #: src/features/develop/components/files-tab.tsx
 msgid "Comment on line {line} of {path}"
@@ -22638,7 +22603,7 @@ msgstr "改善しています..."
 msgid "in {0, plural, one {# file} other {# files}}"
 msgstr "{0, plural, other {# 個のファイル}}内"
 
-#. placeholder {0}: spelled(request.folder)
+#. placeholder {0}: spelled(request.folder, REQUEST_KINDS.folder)
 #: src/features/chat/host/host-permission-card.tsx
 msgid "In {0}"
 msgstr "{0} 内"
@@ -23457,6 +23422,10 @@ msgstr "存在しないか、お使いの {label} アカウントでは表示で
 msgid "It has another name elsewhere on the computer, so it is not opened here."
 msgstr "コンピューター上の別の場所に別名があるため、ここでは開きません。"
 
+#: src/features/notifications/lib/notification-labels.ts
+msgid "It has to be rebased on its base branch before it can merge."
+msgstr "マージする前にベースブランチへリベースする必要があります。"
+
 #: src/features/chat/handoff/handoff-branch.tsx
 msgid "It holds {carried}, saved when the chat went to another computer. Everyone who can read the repository can read it. It stays until you delete it."
 msgstr "チャットが別のコンピュータに移ったときに保存された{carried}が入っています。リポジトリを読める人は全員読めます。削除するまで残ります。"
@@ -23528,6 +23497,10 @@ msgstr "このツールを 1 時間使えます。その後は再び確認しま
 msgid "It may use this tool until the end of the day. Then it asks again."
 msgstr "このツールを今日の終わりまで使えます。その後は再び確認します。"
 
+#: src/features/notifications/lib/notification-labels.ts
+msgid "It now conflicts with its base branch."
+msgstr "ベースブランチと競合しています。"
+
 #: src/features/chat/thread/agent-switch-divider.tsx
 msgid "It opened a different session than its own, so the conversation was handed over"
 msgstr "自身のセッションとは別のセッションを開いたため、会話を引き継ぎました"
@@ -23559,6 +23532,10 @@ msgstr "コミットされていない作業が残っているため、削除さ
 #: src/features/chat/handoff/handoff-copy.ts
 msgid "It took too long. This chat stays where it is. Try again."
 msgstr "時間がかかりすぎました。このチャットは今の場所に残ります。もう一度お試しください。"
+
+#: src/features/notifications/lib/notification-labels.ts
+msgid "It was merged."
+msgstr "マージされました。"
 
 #: src/features/chat/thread/request-secret-prompt.tsx
 msgid "It was not saved. Paste it again and save."
@@ -23618,9 +23595,17 @@ msgstr "反復"
 msgid "Iterative video creation where live previews help refine results before committing to final generation"
 msgstr "最終生成の前にライブプレビューで結果を磨き上げる、反復的な動画制作"
 
+#: src/features/notifications/lib/notification-labels.ts
+msgid "Its base branch moved."
+msgstr "ベースブランチが更新されました。"
+
 #: src/features/chat/host/host-worktree.tsx
 msgid "Its branch is still there. The next message makes the folder again from that branch."
 msgstr "ブランチは残っています。次のメッセージで、そのブランチからフォルダーが再び作られます。"
+
+#: src/features/notifications/lib/notification-labels.ts
+msgid "Its checks passed on its latest commit."
+msgstr "最新のコミットでチェックが成功しました。"
 
 #: src/features/workflow/utils/validate-workflow.ts
 msgid "Its fields cannot be used: {problem}"
@@ -35661,6 +35646,7 @@ msgstr "下書きを改善しています…"
 #: src/features/admin/components/admin-cleanup-dashboard.tsx
 #: src/features/admin/components/feedback-admin-page.tsx
 #: src/features/develop/components/issue-list.tsx
+#: src/features/develop/components/more-context.tsx
 #: src/features/develop/components/readiness-card.tsx
 msgid "Refresh"
 msgstr "更新"
@@ -41062,6 +41048,14 @@ msgid "Someone else has to accept your change."
 msgstr "あなたの変更は、ほかの人の承認が必要です。"
 
 #: src/features/notifications/lib/notification-labels.ts
+msgid "Someone else reviewed it."
+msgstr "他の人がレビューしました。"
+
+#: src/features/notifications/lib/notification-labels.ts
+msgid "Someone else wrote or edited a comment on it."
+msgstr "他の人がコメントを書いたか編集しました。"
+
+#: src/features/notifications/lib/notification-labels.ts
 msgid "Someone wants to add to your reply"
 msgstr "あなたの返信に追加したい人がいます"
 
@@ -45941,6 +45935,10 @@ msgstr "リクエストは {hostLabel} に届く前に拒否されました。�
 msgid "The resource endpoint from Keys and Endpoint — *.openai.azure.com or *.cognitiveservices.azure.com."
 msgstr "「キーとエンドポイント」に表示されるリソースのエンドポイント（*.openai.azure.com または *.cognitiveservices.azure.com）。"
 
+#: src/features/notifications/lib/notification-labels.ts
+msgid "The rest of its checks finished after the failure."
+msgstr "失敗後に残りのチェックが完了しました。"
+
 #: src/features/chat/checkpoints/restore-copy.ts
 msgid "The restore did not run. Try again."
 msgstr "復元は実行されませんでした。もう一度お試しください。"
@@ -46396,6 +46394,10 @@ msgstr "表示するアイテムがありません。"
 msgid "There are too many drafted comments to open this review beside them. Send or discard those first."
 msgstr "下書きのコメントが多すぎるため、このレビューを一緒に開けません。先にそれらを送信または破棄してください。"
 
+#: src/features/chat/requests/unseen-text.tsx
+msgid "There are too many hidden characters to mark each one. From here on they are written in the text, like {example}."
+msgstr "非表示の文字が多すぎるため、一つずつ印を付けられません。ここから先は {example} のように本文中に書かれています。"
+
 #: src/features/chat/host/worktree-reasons.ts
 msgid "There are too many worktrees; remove one first."
 msgstr "ワークツリーが多すぎます。先に1つ削除してください。"
@@ -46488,6 +46490,10 @@ msgstr "これらのコメントは長すぎて、1 つのメッセージとし�
 #: src/features/tasks/components/instructions-limit-note.tsx
 msgid "These instructions are {length} characters long, longer than the {INSTRUCTIONS_MAX} a task can hold. Shorten them to save the task."
 msgstr "この指示は {length} 文字あり、タスクが保持できる {INSTRUCTIONS_MAX} 文字を超えています。タスクを保存するには短くしてください。"
+
+#: src/features/develop/components/comment-range.tsx
+msgid "These lines cannot share a comment: a removed line can only be followed by removed lines, an added line only by added or unchanged ones."
+msgstr "これらの行を 1 つのコメントにまとめることはできません。削除された行の後には削除された行だけ、追加された行の後には追加された行か変更のない行だけを続けられます。"
 
 #: src/features/chat/thread/memory-usage-action.tsx
 msgid "These memories were added to the AI's context for this reply because they matched your message."
@@ -46607,7 +46613,7 @@ msgstr "この{requestNoun}には、保持できる上限までチャットが�
 msgid "This {requestNoun} is in a stack, which cannot be merged from here. Merge it on {hostLabel}."
 msgstr "この{requestNoun}はスタック内にあり、ここからはマージできません。{hostLabel}でマージしてください。"
 
-#. placeholder {0}: spelled(stack.baseBranch)
+#. placeholder {0}: spelled(stack.baseBranch, "command")
 #. placeholder {1}: stack.baseSha.slice(0, 7)
 #: src/features/chat/thread/stack-merge-details.tsx
 msgid "This {requestNoun} is in a stack: merging it also merges every open one below it. All of these land in {0} (at {1}), from the bottom up:"
@@ -47955,6 +47961,10 @@ msgstr "このリポジトリ独自の git 設定は、このアプリが git �
 msgid "This request can only be answered in the chat."
 msgstr "このリクエストには、チャットでのみ回答できます。"
 
+#: src/features/chat/requests/unseen-text.tsx
+msgid "This request contains hidden characters. Where it is shown here, each one is written as its code. Check it before you allow it."
+msgstr "このリクエストには非表示の文字が含まれています。ここに表示されている部分では、それぞれがコードで書かれています。許可する前に確認してください。"
+
 #: src/features/chat/thread-list/components/review-approval.tsx
 msgid "This request was answered or has changed. Open the chat to see what is waiting."
 msgstr "このリクエストはすでに回答されたか、内容が変わりました。チャットを開いて、待機中の内容を確認してください。"
@@ -48136,10 +48146,6 @@ msgstr "この提案は期限切れです。"
 #: src/features/tasks/components/task-detail-dialog.tsx
 msgid "This task has not run yet."
 msgstr "このタスクはまだ実行されていません。"
-
-#: src/features/chat/host/unseen-text.tsx
-msgid "This text contains hidden characters. Each one is shown as its code, where it stands. Check it before you allow it."
-msgstr "このテキストには非表示の文字が含まれています。それぞれ、その位置にコードとして表示されます。許可する前に確認してください。"
 
 #: src/features/chat/host/host-composer.tsx
 msgid "This text is only hidden characters, so there is nothing to save."
@@ -48599,6 +48605,10 @@ msgstr "長すぎるため追加できません。サーバーのアドレスま
 #: src/features/workflow/components/nodes/text-node.tsx
 msgid "Too long to check as JSON"
 msgstr "JSON として確認するには長すぎます"
+
+#: src/features/chat/requests/request-box.tsx
+msgid "Too long to show at once. Scroll to read all of it."
+msgstr "長いため一度に表示できません。スクロールしてすべてを読んでください。"
 
 #: src/features/chat/header/direct-commit.tsx
 msgid "Too many {requestNouns} were opened lately. The branch is pushed; try again in a while."
@@ -52366,6 +52376,10 @@ msgstr "{requestNoun}のコミットの作成者"
 msgid "Who answers"
 msgstr "回答者"
 
+#: src/features/notifications/lib/notification-labels.ts
+msgid "Who approves it or asks for changes is different now."
+msgstr "承認した人や変更を求めた人が変わりました。"
+
 #: src/features/chat/sharing/snapshot-review.tsx
 msgid "Who can open it"
 msgstr "開ける人"
@@ -54124,6 +54138,7 @@ msgstr "セッションの有効期限が切れました"
 
 #: src/features/auth/lib/error-messages.ts
 #: src/features/develop/components/failure-notice.tsx
+#: src/features/develop/components/more-context.tsx
 #: src/routes/auth/extension.tsx
 msgid "Your session has expired. Reload the page and sign in again."
 msgstr "セッションの有効期限が切れました。ページを再読み込みして、もう一度サインインしてください。"
