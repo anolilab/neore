@@ -7,6 +7,7 @@ import path from "node:path";
 
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
+import type { BaseFetch } from "./base/note";
 import type { AcpView, AcpWorktree } from "./types";
 import type { CreateRequest, CreateResult } from "./worktree";
 import { createWorktree, WORKTREE_PHRASES, WorktreeRefused } from "./worktree";
@@ -324,6 +325,43 @@ describe("a start that asked for a worktree and cannot have one", () => {
         const empty = await makeRepo({ commit: false });
 
         expect(await resolveStartFolder(requestOf(empty), fakeCore(empty), { create: withRoom })).toEqual({ folder: empty, kind: "folder", reason: "no_commits" });
+    });
+
+    it("starts nowhere for such a folder when the start takes nothing but a worktree, and leaves nothing behind", async () => {
+        const empty = await makeRepo({ commit: false });
+        const core = fakeCore(empty);
+
+        await expect(resolveStartFolder(requestOf(empty, { id: ID, only: true }), core, { create: withRoom })).rejects.toMatchObject({
+            phrase: WORKTREE_PHRASES.no_repository,
+        });
+        expect(core.registered).toHaveLength(0);
+        expect(existsSync(`${empty}.neore-worktrees`)).toBe(false);
+    });
+
+    it("names the commit such a start begins from, unless there is more to say of it or the thread goes on from its own branch", async () => {
+        const folder = await makeRepo();
+        const commit = git(folder, "rev-parse", "HEAD").trim().slice(0, 10);
+        const noteOf = async (worktree: WorktreeStartRequest["worktree"], baseFetch?: BaseFetch): Promise<unknown[]> => {
+            const onStartNote = vi.fn();
+            const create = async (request: CreateRequest): Promise<CreateResult> => {
+                const made = await withRoom(request);
+
+                await rm(`${folder}.neore-worktrees`, { force: true, recursive: true });
+
+                return made;
+            };
+
+            await resolveStartFolder(requestOf(folder, worktree), fakeCore(folder), { create, onStartNote, ...(baseFetch !== undefined && { baseFetch }) });
+
+            return onStartNote.mock.calls.flat();
+        };
+
+        await expect(noteOf({ id: ID, only: true })).resolves.toStrictEqual([`Neore: this worktree starts from commit ${commit}.`]);
+        await expect(noteOf({ id: OTHER_ID, only: true }, { reason: "offline" })).resolves.toStrictEqual([
+            expect.stringMatching(new RegExp(`from commit ${commit} .*could not be reached`, "u")),
+        ]);
+        await expect(noteOf({ branch: `neore/${ID}`, id: ID, only: true })).resolves.toStrictEqual([]);
+        await expect(noteOf({ id: "aaaaaaaa" })).resolves.toStrictEqual([]);
     });
 });
 

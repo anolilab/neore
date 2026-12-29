@@ -115,6 +115,43 @@ A coding agent runs on a paired computer, not in the web app. Install one in the
 
 The coding setup checklist at the top of that page tracks the three steps: pair a computer, add an SSH server, and install a coding agent. A step completes by itself once your devices show it, and you can skip a step and resume it later.
 
+### Send one message to several agents
+
+From a new chat, one message can go to two or three coding agents on your computer, so you can compare what they do.
+
+1. In the new chat's **More** menu, open **Where it runs** and choose **Several agents…**
+2. Choose a folder and two or three of the agents you approved for it, then **Use these agents**. A line above the message
+   box says where the message goes. **Change agents** opens the choice again, and the cross sends to the cloud instead.
+3. Write the message and send it. Each agent gets a chat of its own with the message in it. The chats open side by side when
+   [split view](/docs/settings) is on; otherwise the first one opens and the others are in your chat list.
+
+What to know before you send:
+
+- **Each agent works in a git worktree of its own**, whatever the project's option says. **Worktrees** must be on for the
+  folder ([Give each chat its own copy of the repository](#give-each-chat-its-own-copy-of-the-repository)), and the desktop
+  app must be up to date. An agent never starts in the folder itself: when the folder is not a git repository with a commit,
+  its chat says so and nothing runs.
+- **Each agent uses its own account or plan**, so the message and the work count for each of them.
+- **A folder holds ten worktrees.** The dialog says how many are left, as the computer last reported it.
+- **They work at the same time.** They share one download of the newest commit when they start together, but a setup script
+  you approved runs once for each of them. The dialog shows a warning when the computer is already low on memory or busy.
+- **Each chat says which commit it starts from.** They can differ when somebody pushes between two starts. Changes in your
+  folder that are not committed are in none of them.
+- **No files.** Attachments and chats linked with `@` cannot go to an agent on your computer. Quoted text goes along. A
+  secret is handled as in any message: you are asked before it is sent. A command such as `/name` reaches the agent as
+  text, and does not run a skill of your Neore account.
+
+An agent that cannot start keeps none of the others back. If the start is refused, no chat is made for it: you are told why,
+and your message stays in the new chat with only that agent chosen, so you can send it again. If no answer came, for example
+because your connection dropped, Neore says so. Sending the same message again then starts no agent twice. If the computer
+accepted the start and the agent then could not run, for example because it is signed out, its chat says so. Permissions,
+questions and **Stop** work in each chat as usual, and every agent needs the same approvals as one you start alone.
+
+Hands-free voice mode and voice notes are off while agents are chosen. A message you send from the desktop app's Quick Composer
+still goes to the cloud.
+
+On the phone these are ordinary chats in your list. You cannot start several agents from there.
+
 ### When a message gets no answer
 
 An agent can decline a message, reach a limit of its own, or end its turn
@@ -139,6 +176,12 @@ send, or **Continue**, goes on in the same chat with the same agent, computer, f
 session when it can, and otherwise gets the conversation again. It is told that its last turn was cut off and that background
 work it had started was stopped. Nothing is sent until you send something. The same holds when an agent exits by itself, and when
 it does not stop after you press Stop. A chat you closed on purpose, a removed computer and a deleted chat do not come back.
+
+Loading a long chat can take minutes. The chat says so meanwhile, on the phone too, and a message you send waits until the agent is
+ready. Neore waits as long as the history still arrives, up to 15 minutes. If the agent says nothing for two
+minutes, or reaches that limit, it starts afresh and gets the conversation again. **Stop** ends the loading. A message that
+waited is kept and not sent; your next one goes to a fresh agent, which gets the conversation again. You can also end it on the computer itself, with **End session** in the
+device window.
 
 ### Files an agent names in its reply
 
@@ -192,7 +235,8 @@ sheet. It is being rolled out, so you may not see it yet.
    to write the text.
 3. Press **Commit and push**. Your computer makes the commit and pushes the branch. It
    says the branch was pushed only when the computer says so. **Stop** asks the computer to
-   stop; a commit already made or a push already sent is not undone.
+   stop; a commit already made or a push already sent is not undone. Your repository's own
+   hooks run as always, however much they print. All of it may take four minutes.
 4. Enter a title and a description, then press **Open the pull request**. It is opened with
    your own sign-in on the Git host, and a link to it is shown. If that sign-in is missing
    or has expired, it names the host to connect again in Settings; the branch stays
@@ -209,9 +253,23 @@ the chat.
 
 A coding agent can go on with a session it had saved, for example when you switch
 back to it or after the app on that computer was restarted. Neore does not know
-everything such a session has read. Its requests for permission can therefore be
-allowed only in Neore on that computer. On the web and on the phone you can
-decline them.
+everything such a session has read, so the request says that it comes from a
+resumed session.
+
+- **When the app was restarted, or the agent ended by itself**, and the agent goes
+  on with its own session, you can allow the requests on the computer, on the web
+  and in the phone app, one at a time. The phone's notification offers only
+  **Deny**: open the chat to allow.
+- **In every other case** the requests can be allowed only in Neore on that
+  computer, and you can decline them on the web and on the phone. This is so when
+  Neore knows that the session was given content from outside your own words, when
+  the agent could not load its session and was given the conversation instead,
+  when you switched back to the agent, when the chat was forked or its session was
+  imported, when the agent was started again because it did not answer Stop, and
+  when Neore kept no record of what an older session was given.
+
+The app on the computer has to be up to date for this. With an older one, you
+allow the requests of a resumed chat on the computer.
 
 A message you send while the agent starts again waits, and goes out by itself
 once the agent is ready. To take it back, remove it from the queue on the web, or
@@ -752,6 +810,22 @@ machine only connects out to Neore; it opens no port.
 
 If you remove the machine in the web app, it stops by itself. Run
 `neore-host unpair` on it to erase its secret and its rules.
+
+## A page with an untrusted certificate in the browser panel
+
+The desktop app's browser panel does not open an `https` page whose certificate your computer does not trust. The server on your own
+computer often has such a certificate. The panel then says what is wrong, for which address, and whose the certificate says it is:
+
+- **Don't open** leaves the page closed. A web page cannot bring the question up again; you can, with **Reload** or by entering the address.
+- **Open anyway** opens this one address (host and port) with this one certificate. If the server shows another certificate later, the
+  panel asks again.
+
+While such a page is open, the address row says **Not secure**. **Take back** closes the page in all tabs. The panel also forgets your
+choice when you quit Neore or clear the browser profile.
+
+You cannot go on when the certificate was withdrawn or is too weak, or when the site has asked browsers never to open it without a
+trusted one. A page that another page redirects you to is not opened either: enter its address yourself. Agents cannot open such pages, also
+not one you have opened.
 
 ## Limits
 

@@ -23,6 +23,7 @@
     "add-project-runner-thread-at",
     "add-project-runner-thread-id",
     "add-pull-request-watch-notes",
+    "add-pull-request-watch-repeats",
     "add-purchase-look-browser",
     "add-role-instructions-by-others-sub-agent-runs",
     "add-role-instructions-by-others-user-settings",
@@ -4766,6 +4767,12 @@
           "unique": false,
           "ref": "devices"
         },
+        "fanOutId": {
+          "kind": "string",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
         "folderId": {
           "kind": "string",
           "nullable": false,
@@ -5452,6 +5459,12 @@
           "optional": true,
           "unique": false
         },
+        "resumed": {
+          "kind": "boolean",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
         "startFailure": {
           "kind": "union",
           "nullable": false,
@@ -5700,6 +5713,13 @@
             "userId",
             "agentKey",
             "nativeSessionId"
+          ],
+          "unique": false
+        },
+        "by_userId_fanOutId": {
+          "fields": [
+            "userId",
+            "fanOutId"
           ],
           "unique": false
         },
@@ -11314,6 +11334,33 @@
             "optional": false,
             "unique": false,
             "refined": true
+          }
+        },
+        "worktreesLeft": {
+          "kind": "array",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "of": {
+            "kind": "object",
+            "nullable": false,
+            "optional": false,
+            "unique": false,
+            "fields": {
+              "folderId": {
+                "kind": "string",
+                "nullable": false,
+                "optional": false,
+                "unique": false,
+                "refined": true
+              },
+              "left": {
+                "kind": "number",
+                "nullable": false,
+                "optional": false,
+                "unique": false
+              }
+            }
           }
         }
       },
@@ -33235,6 +33282,12 @@
               "optional": true,
               "unique": false
             },
+            "checksRepeats": {
+              "kind": "number",
+              "nullable": false,
+              "optional": true,
+              "unique": false
+            },
             "conflictHeadSha": {
               "kind": "string",
               "nullable": false,
@@ -33246,6 +33299,18 @@
               "nullable": false,
               "optional": true,
               "unique": false
+            },
+            "failedChecks": {
+              "kind": "array",
+              "nullable": false,
+              "optional": true,
+              "unique": false,
+              "of": {
+                "kind": "string",
+                "nullable": false,
+                "optional": false,
+                "unique": false
+              }
             },
             "headSha": {
               "kind": "string",
@@ -33261,6 +33326,12 @@
             },
             "merged": {
               "kind": "boolean",
+              "nullable": false,
+              "optional": true,
+              "unique": false
+            },
+            "noChecksSince": {
+              "kind": "number",
               "nullable": false,
               "optional": true,
               "unique": false
@@ -33303,6 +33374,12 @@
             },
             "stoppedAt": {
               "kind": "number",
+              "nullable": false,
+              "optional": true,
+              "unique": false
+            },
+            "uncheckedHeadSha": {
+              "kind": "string",
               "nullable": false,
               "optional": true,
               "unique": false
@@ -33413,6 +33490,13 @@
                 "optional": false,
                 "unique": false,
                 "literal": "\"settled\""
+              },
+              {
+                "kind": "literal",
+                "nullable": false,
+                "optional": false,
+                "unique": false,
+                "literal": "\"unchecked\""
               }
             ]
           }
@@ -33582,6 +33666,12 @@
                   "nullable": false,
                   "optional": true,
                   "unique": false
+                },
+                "unchecked": {
+                  "kind": "string",
+                  "nullable": false,
+                  "optional": true,
+                  "unique": false
                 }
               }
             },
@@ -33671,6 +33761,13 @@
                     "optional": false,
                     "unique": false,
                     "literal": "\"settled\""
+                  },
+                  {
+                    "kind": "literal",
+                    "nullable": false,
+                    "optional": false,
+                    "unique": false,
+                    "literal": "\"unchecked\""
                   }
                 ]
               }
@@ -46957,6 +47054,30 @@
                 "optional": true,
                 "unique": false
               }
+            }
+          }
+        },
+        "projectSkillChoices": {
+          "kind": "record",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "key": {
+            "kind": "string",
+            "nullable": false,
+            "optional": false,
+            "unique": false
+          },
+          "of": {
+            "kind": "array",
+            "nullable": false,
+            "optional": false,
+            "unique": false,
+            "of": {
+              "kind": "string",
+              "nullable": false,
+              "optional": false,
+              "unique": false
             }
           }
         },

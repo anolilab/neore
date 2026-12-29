@@ -30,6 +30,7 @@ import useFeatureFlaggedModels from "@/hooks/use-feature-flagged-models";
 import { useCRPC } from "@/lib/lunora/crpc";
 
 import useTaskProjects from "../hooks/use-task-projects";
+import { changedFields, isTaskChangedRefusal, withOwnChanges } from "../lib/newer-version";
 import type { BoardGoal, BoardTask, SchedulePresetKey, TaskAssignee, TaskFormErrorKey, TaskFormValues, TaskRunDestination } from "../lib/task-board";
 import {
     CRITERIA_MAX,
@@ -52,10 +53,13 @@ import {
 import { DEFAULT_WAIT_MINUTES, MIN_WAIT_MINUTES } from "../lib/wait-after-run";
 import InstructionsLimitNote from "./instructions-limit-note";
 import ScheduleFields from "./schedule-fields";
+import TaskChangedNote from "./task-changed-note";
 import TaskScopeFields from "./task-scope-fields";
 import WaitAfterRunField from "./wait-after-run-field";
 
 const NONE = "__none__";
+
+type TaskSubmission = ReturnType<typeof toTaskPayload> & { revision?: string };
 
 interface TaskFormDialogProps {
     /** Pre-selects this goal for a new task. */
@@ -67,7 +71,8 @@ interface TaskFormDialogProps {
     /** Why the prefill left something out (the project, the repository): shown beside the project field while that prefill is in use. */
     notice?: string;
     onClose: () => void;
-    onSubmit: (payload: ReturnType<typeof toTaskPayload>) => Promise<void>;
+    /** `revision` names the version of the task the edit was made on. */
+    onSubmit: (payload: TaskSubmission) => Promise<void>;
     open: boolean;
     /** Values a new task starts with, over the defaults (a task started from a chat draft). */
     prefill?: Partial<TaskFormValues>;
@@ -76,7 +81,7 @@ interface TaskFormDialogProps {
 
 /** Sends the task. One that follows the person's zone needs one saved first (`usePersonZone`). A module-level helper: the compiler bails on a condition in `try`. */
 const submitTask = async (
-    payload: ReturnType<typeof toTaskPayload>,
+    payload: TaskSubmission,
     { ensureSaved, onSubmit }: Pick<TaskFormDialogProps, "onSubmit"> & { ensureSaved: () => Promise<void> },
 ): Promise<void> => {
     if (payload.timezoneMode === "follow") {
@@ -88,6 +93,9 @@ const submitTask = async (
 
 type BodyProps = Omit<TaskFormDialogProps, "open">;
 
+const presetOf = ({ cronExpression, waitAfterRunMinutes }: TaskFormValues): SchedulePresetKey =>
+    waitAfterRunMinutes === undefined ? presetForCron(cronExpression) : "afterRun";
+
 const TaskFormDialogBody = ({ defaultGoalId, editingTask, finalFocus, goals, notice, onClose, onSubmit, prefill, tasks }: BodyProps) => {
     const { t } = useLingui();
     const { requestNoun } = useRequestWords();
@@ -97,9 +105,15 @@ const TaskFormDialogBody = ({ defaultGoalId, editingTask, finalFocus, goals, not
     // The preview is worked out from when the form opened: it says which day and hour, not a countdown.
     const [openedAt] = useState(() => Date.now());
     const [values, setValues] = useState<TaskFormValues>(() => getTaskFormDefaults(editingTask, personZone.zone, defaultGoalId, prefill));
-    const [preset, setPreset] = useState<SchedulePresetKey>(() =>
-        values.waitAfterRunMinutes === undefined ? presetForCron(values.cronExpression) : "afterRun",
-    );
+    const [preset, setPreset] = useState<SchedulePresetKey>(() => presetOf(values));
+    // The version of the task the form stands on, and its values: what the person changed is told from these.
+    const [base, setBase] = useState(() => {
+        return { task: editingTask, values };
+    });
+    // Set once a newer version was brought in: the form shows it or the person's own, and the other one waits here.
+    const [versions, setVersions] = useState<{ isNewerShown: boolean; other: TaskFormValues }>();
+    // The schedule's fields keep what is being typed: another version starts them anew.
+    const [shown, setShown] = useState(0);
     // A text over the limit (a long chat draft) shows its error on open: it is never cut, and the person sees at once why it cannot be saved.
     const [submitted, setSubmitted] = useState(() => exceedsInstructionsLimit(prefill?.instructions));
     const [isSubmitting, setIsSubmitting] = useState(false);
@@ -127,6 +141,9 @@ const TaskFormDialogBody = ({ defaultGoalId, editingTask, finalFocus, goals, not
     const errors = validateTaskForm(values);
     const hasErrors = Object.keys(errors).length > 0;
     const relatives = useMemo(() => selectableRelatives(tasks, editingTask?._id), [tasks, editingTask?._id]);
+    const latest = editingTask ? tasks.find((task) => task._id === editingTask._id) : undefined;
+    const isOutdated = base.task?.revision !== undefined && latest !== undefined && latest.revision !== base.task.revision;
+    const newer = isOutdated ? getTaskFormDefaults(latest, personZone.zone) : undefined;
 
     const messageFor = (key: TaskFormErrorKey | undefined): string | undefined => {
         switch (key) {
@@ -181,6 +198,41 @@ const TaskFormDialogBody = ({ defaultGoalId, editingTask, finalFocus, goals, not
         setValues((previous) => {
             return { ...previous, model, reasoningEffort: model === previous.model ? previous.reasoningEffort : undefined };
         });
+
+    // Without a change of their own the two are one, and there is nothing to switch to.
+    const hasOwnVersion = versions !== undefined && changedFields(values, versions.other).size > 0;
+    let shownVersion: "newer" | "own" | undefined;
+
+    if (hasOwnVersion) {
+        shownVersion = versions.isNewerShown ? "newer" : "own";
+    }
+
+    const show = (next: TaskFormValues) => {
+        setValues(next);
+        setPreset(presetOf(next));
+        setShown((count) => count + 1);
+    };
+
+    const showNewer = () => {
+        if (newer === undefined) {
+            return;
+        }
+
+        const earlier = versions === undefined ? newer : withOwnChanges(newer, base.values, versions.other);
+
+        setVersions({ isNewerShown: true, other: withOwnChanges(earlier, base.values, values) });
+        setBase({ task: latest, values: newer });
+        show(newer);
+    };
+
+    const switchVersion = () => {
+        if (versions === undefined) {
+            return;
+        }
+
+        setVersions({ isNewerShown: !versions.isNewerShown, other: values });
+        show(versions.other);
+    };
 
     const presetLabels: Record<SchedulePresetKey, string> = {
         afterRun: t`A set time after the last run ends`,
@@ -261,13 +313,20 @@ const TaskFormDialogBody = ({ defaultGoalId, editingTask, finalFocus, goals, not
         setIsSubmitting(true);
 
         try {
-            await submitTask(toTaskPayload(values, { effortApplies: effortAppliesTo(values.model, exactModel), saved: editingTask }), {
-                ensureSaved: personZone.ensureSaved,
-                onSubmit,
-            });
+            await submitTask(
+                {
+                    ...toTaskPayload(values, { effortApplies: effortAppliesTo(values.model, exactModel), saved: base.task }),
+                    ...(base.task?.revision !== undefined && { revision: base.task.revision }),
+                },
+                { ensureSaved: personZone.ensureSaved, onSubmit },
+            );
             onClose();
         } catch (error) {
-            toast.error(error instanceof Error && error.message ? error.message : t`Failed to save task`);
+            if (isTaskChangedRefusal(error)) {
+                toast.error(t`Not saved: this task was changed since you opened it.`);
+            } else {
+                toast.error(error instanceof Error && error.message ? error.message : t`Failed to save task`);
+            }
         } finally {
             setIsSubmitting(false);
         }
@@ -293,6 +352,15 @@ const TaskFormDialogBody = ({ defaultGoalId, editingTask, finalFocus, goals, not
                     void handleSubmit();
                 }}
             >
+                {editingTask && (
+                    <TaskChangedNote
+                        changed={newer && changedFields(base.values, newer)}
+                        onShowNewer={showNewer}
+                        onSwitch={switchVersion}
+                        pausedReason={preset === "none" ? undefined : (base.task?.schedulePausedReason ?? undefined)}
+                        shown={shownVersion}
+                    />
+                )}
                 <DialogPanel className="max-h-[65vh] min-h-0 flex-1 overflow-y-auto">
                     <div className="divide-border/50 divide-y *:py-3 *:first:pt-0 *:last:pb-0">
                         <div className="space-y-2">
@@ -704,11 +772,12 @@ const TaskFormDialogBody = ({ defaultGoalId, editingTask, finalFocus, goals, not
                                     </div>
                                 )}
                                 {(preset === "monthly" || preset === "window") && (
-                                    <ScheduleFields cron={values.cronExpression} onChange={(cron) => set("cronExpression", cron)} />
+                                    <ScheduleFields cron={values.cronExpression} key={shown} onChange={(cron) => set("cronExpression", cron)} />
                                 )}
                                 {preset === "afterRun" && values.waitAfterRunMinutes !== undefined && (
                                     <WaitAfterRunField
                                         error={fieldError("waitAfterRunMinutes")}
+                                        key={shown}
                                         minutes={values.waitAfterRunMinutes}
                                         onChange={(minutes) => set("waitAfterRunMinutes", minutes)}
                                     />

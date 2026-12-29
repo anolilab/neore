@@ -341,6 +341,8 @@ export interface SessionObserver {
     questionResolved?: (sessionId: string, turnId: string, event: QuestionResolvedEvent) => void;
     /** The local session is over. */
     sessionEnded: (sessionId: string, end: SessionEnd) => void;
+    /** The agent still loads its saved session, told again and again until it has: a session the backend started is ended there when it hears nothing of it. */
+    sessionLoading?: (sessionId: string) => void;
     /** `threadId` is known when the backend started the session (`acp_start`); otherwise opening it makes the thread. */
     sessionOpened: (sessionId: string, info: HostSessionInfo, threadId?: string) => void;
     /** The agent reported something about itself outside a turn (its usage now, or its advertised commands). Coalesced by the poster. */

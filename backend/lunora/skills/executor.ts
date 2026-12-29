@@ -13,12 +13,13 @@ import type { Doc, Id } from "../_generated/dataModel";
 import type { QueryCtx as QueryContext } from "../_generated/server";
 import { internalQuery } from "../_generated/server";
 import { findRunBot } from "../bots/functions";
-import { type BotSkillSelection, botSkillIds, inSkillSet } from "../bots/skill-selection";
+import { type BotSkillSelection, botSkillIds, inSkillSet, withinProjectChoice } from "../bots/skill-selection";
 import type { SkillAccessSubject } from "./access";
 import { canReadSkill, skillHoldsOthersText } from "./access";
 import { MAX_ENABLED_SKILLS } from "./constants";
 import { findSkillBySlug } from "./find-by-slug";
 import { compareStrings } from "../lib/collections";
+import { readRunSkillChoice } from "../projects/run-skill-choice";
 import { readSkillsByIds } from "./read-by-ids";
 import type { SkillConfig } from "./validators";
 import { vSkillConfig } from "./validators";
@@ -99,6 +100,8 @@ const parseSlashCommandArgs = (rawArgs: string, variableNames: string[]): Record
     return values;
 };
 
+const notEnabledError = (skill: Doc<"skills">): string => `Skill '${skill.slug}' is not enabled. Turn it on under Skills to use it.`;
+
 /**
  * Level 2 for a skill already found and access-checked: requires the caller's
  * enabled row, fills variables (`values` over each variable's default), rejects
@@ -122,7 +125,7 @@ export const prepareSkillInvocation = async (
     // Every skill needs an enabled row — organization-shared ones included, which
     // a member opts into rather than out of.
     if (!userSkill?.enabled) {
-        throw new LunoraError("UNPROCESSABLE", `Skill '${skill.slug}' is not enabled. Turn it on under Skills to use it.`);
+        throw new LunoraError("UNPROCESSABLE", notEnabledError(skill));
     }
 
     return fillSkillInvocation(skill, values);
@@ -240,6 +243,39 @@ const readBotSkills = async (context: QueryContext, subject: SkillAccessSubject,
 
         return true;
     });
+};
+
+/** The run's set under the person's choice for its project: `selection` (absent for a plain chat) narrowed to the `chosen` skills. */
+const selectionWithin = async (
+    context: QueryContext,
+    userId: string,
+    selection: BotSkillSelection | undefined,
+    chosen: ReadonlyArray<string>,
+): Promise<BotSkillSelection> => {
+    const links = await Promise.all(
+        chosen.map(
+            async (skillId) =>
+                await context.db
+                    .query("userSkills")
+                    .withIndex("by_user_and_skill", (query) => query.eq("userId", userId).eq("skillId", skillId as Id<"skills">))
+                    .first(),
+        ),
+    );
+
+    return withinProjectChoice(
+        selection,
+        chosen,
+        links.flatMap((link) => (link?.enabled ? [link.skillId as string] : [])),
+    );
+};
+
+/** Why `/<slug>` is refused in a run with a set of its own: the bot leaves the skill out, it is switched off, or the project's choice does. */
+const outsideSetError = (skill: Doc<"skills">, link: Doc<"userSkills"> | null, botSelection: BotSkillSelection | undefined): string => {
+    if (botSelection && !(link && inSkillSet(botSelection, skill._id, link.enabled))) {
+        return `/${skill.slug} is not one of this bot's skills.`;
+    }
+
+    return botSelection || link?.enabled ? `/${skill.slug} is not one of the skills you chose for this project.` : notEnabledError(skill);
 };
 
 /**
@@ -401,13 +437,16 @@ export const resolveSkillsForRun = internalQuery
     .input({
         /**
          * The thread whose bot narrows the skills: the chat's own, or a sub-agent's parent (its chain's lead). Only a bot the
-         * user owns does (`findRunBot`); a bot with a skill set lists that set, and `/<slug>` runs only a skill in it.
+         * user owns does (`findRunBot`); a bot with a skill set lists that set, and `/<slug>` runs only a skill in it. The person's
+         * own choice of skills for the thread's project narrows the run the same way (`projects/run-skill-choice.ts`).
          */
         botThreadId: v.optional(v.string()),
         /** The caller's ACTIVE organization — resolved server-side, never a client value. */
         organizationId: v.optional(v.string()),
         rawArgs: v.optional(v.string()),
         skillSlug: v.optional(v.string()),
+        /** The task whose sub-agent chain the run is: its project's choice of skills narrows the run too. */
+        taskId: v.optional(v.string()),
         /** The run's thread — an Agent Builder test-drive thread carries an unsaved draft to run against. */
         threadId: v.optional(v.string()),
         userId: v.string(),
@@ -451,13 +490,15 @@ const resolveSkills = async (
         organizationId,
         rawArgs,
         skillSlug,
+        taskId,
         threadId,
         userId,
-    }: { botThreadId?: string; organizationId?: string; rawArgs?: string; skillSlug?: string; threadId?: string; userId: string },
+    }: { botThreadId?: string; organizationId?: string; rawArgs?: string; skillSlug?: string; taskId?: string; threadId?: string; userId: string },
     read: Doc<"skills">[],
 ): Promise<ResolvedSkills> => {
     const bot = botThreadId ? await findRunBot(ctx, { threadId: botThreadId, userId }) : null;
-    const selection = bot?.skillSelection;
+    const chosen = await readRunSkillChoice(ctx, { taskId, threadId: botThreadId, userId });
+    const selection = chosen ? await selectionWithin(ctx, userId, bot?.skillSelection, chosen) : bot?.skillSelection;
 
     if (selection) {
         const subject: SkillAccessSubject = { organizationId, userId };
@@ -484,7 +525,7 @@ const resolveSkills = async (
                 .first();
 
             if (!link || !inSkillSet(selection, found._id, link.enabled)) {
-                return { enabledSkills, error: `/${skillSlug} is not one of this bot's skills.`, invocation: null };
+                return { enabledSkills, error: outsideSetError(found, link, bot?.skillSelection), invocation: null };
             }
 
             skill = found;

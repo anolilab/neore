@@ -9,6 +9,8 @@ export interface BrowserControlsApi {
     answer: (tabId: string, questionId: string, answer: SiteAnswer) => Promise<void>;
     closePanel: () => Promise<void>;
     closeTab: (id: string) => Promise<void>;
+    /** Takes back that the address in this tab may be opened in spite of its certificate. */
+    distrust: (id: string) => Promise<void>;
     /** Searches the page; an empty text ends the search. */
     find: (id: string, text: string, forward: boolean) => Promise<void>;
     go: (id: string, action: GoAction) => Promise<void>;

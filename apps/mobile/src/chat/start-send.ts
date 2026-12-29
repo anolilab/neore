@@ -13,7 +13,8 @@ export const START_IN_PROGRESS_WAIT_MS = 150_000;
 
 /**
  * How long a send whose chat's agent is still opening (409 `session_starting`) is waited for: past the minute a computer has to take a start and the two its
- * agent then has to open. A try after that is told what became of the session.
+ * agent then has to open. A try after that is told what became of the session. The time an agent takes to load a long chat does not count (`isLoading`): the server
+ * ends a load that takes too long.
  */
 export const SESSION_STARTING_WAIT_MS = 200_000;
 
@@ -60,11 +61,14 @@ const retryDelay = (error: unknown, { elapsedMs, unknownRetries }: { elapsedMs: 
  */
 export const startWithRetries = async ({
     attempt,
+    isLoading = () => false,
     now = Date.now,
     signal,
     sleep,
 }: {
     attempt: () => Promise<StartedChat>;
+    /** Whether the chat's agent loads its saved session right now. */
+    isLoading?: () => boolean;
     now?: () => number;
     signal?: AbortSignal;
     sleep: (ms: number) => Promise<void>;
@@ -74,11 +78,15 @@ export const startWithRetries = async ({
         throw new ChatError("The send was stopped.");
     }
 
-    const startedAt = now();
+    let startedAt = now();
     const tryFrom = async (unknownRetries: number): Promise<StartedChat> => {
         try {
             return await attempt();
         } catch (error) {
+            if (isSessionStarting(error) && isLoading()) {
+                startedAt = now();
+            }
+
             const delay = signal?.aborted ? undefined : retryDelay(error, { elapsedMs: now() - startedAt, unknownRetries });
 
             if (delay === undefined) {

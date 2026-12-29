@@ -32,6 +32,7 @@ import { questionFitsOnePost } from "./host-events";
 import type { HostSessionInfo, SessionObserver } from "./ingest";
 import { JsonRpcConnection } from "./jsonrpc";
 import { KnownCalls } from "./known-calls";
+import { LoadWatch } from "./load-watch";
 import type { OwnTurnTimes } from "./own-turn";
 import { isAct, isChunk, MAX_HELD_ACTS, MAX_KEPT_OWN_TURNS, MAX_OWN_TURN_MS, OWN_TURN_TIMES, quietMs } from "./own-turn";
 import type { PermissionGate, PermissionOutcome } from "./permission";
@@ -667,6 +668,9 @@ export class AgentSession {
 
     /** Whether the startup updates are the saved session's (while it loads) or a fresh session's (once it is opened). */
     private startupPhase: "loading" | "opening" = "opening";
+
+    /** Waits for the saved session to load, for as long as the agent sends of it, and says so meanwhile. */
+    private readonly loadWatch = new LoadWatch(() => this.observe((observer) => observer.sessionLoading?.(this.id)));
 
     /** The newest usage report sent before the session answered, reported once it has opened. */
     private startupUsage: StartupUpdate | undefined;
@@ -1606,7 +1610,7 @@ export class AgentSession {
             try {
                 // The answer is the agent's current state. What it sent while the session loaded is the history it replayed, so it
                 // is not carried over: an option the answer does not name is not offered.
-                const answer = await loadSession(this.connection, resumeSessionId, folder, this.mcpServers);
+                const answer = await loadSession(this.connection, resumeSessionId, folder, this.mcpServers, this.loadWatch);
 
                 this.offered = optionsOf(answer, this.options.process.scrub);
                 // The answer's options already show the model the session runs on now (reported to the backend with the rest); the person is told once.
@@ -2915,6 +2919,8 @@ export class AgentSession {
             return;
         }
 
+        this.loadWatch.alive();
+
         if (STARTUP_READ_UPDATES.has(String((params.update as Record<string, unknown>).sessionUpdate))) {
             this.takeStartupUpdate(params);
         } else {
@@ -3546,6 +3552,8 @@ export class AgentSession {
         const request = {
             agentLabel: this.options.agentLabel,
             folder: this.options.folder,
+            // The backend's next signed call says so too; until then the core knows it only from here.
+            isHandedOver: this.reattach?.loaded === false,
             localOnly,
             params: described,
             // The id the backend and the phone know this request by, so a remote answer can find it here.

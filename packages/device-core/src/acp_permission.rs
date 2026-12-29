@@ -12,7 +12,8 @@
 //! A session that was handed untrusted content (a signed `acp_send` or `acp_start` with a `taintedBy`, see
 //! [`AcpPermissions::mark_tainted`]) stays marked for as long as this process runs. Its requests are never approved in
 //! a batch, and another device cannot allow one (a decline still works): each is allowed only by a click in this
-//! computer's window, on the request it shows.
+//! computer's window, on the request it shows. A chat Neore resumed itself ([`AcpPermissions::mark_resumed`])
+//! is decided one request at a time too, but another device may allow one.
 
 use std::collections::HashSet;
 use std::sync::mpsc::{channel, Receiver, Sender};
@@ -38,9 +39,9 @@ const MAX_DETAILS: usize = 16 * 1024;
 const MAX_PLAN: usize = 256 * 1024;
 /// ACP's kind of a request to leave the agent's plan mode.
 const SWITCH_MODE: &str = "switch_mode";
-/// Tainted sessions remembered. An id is at most 128 bytes, so this is well under a megabyte. Once it is full every
-/// session counts as tainted, rather than one being forgotten: the mark is sticky, so the safe overflow is "all".
-const MAX_TAINTED_SESSIONS: usize = 4096;
+/// Sessions remembered for each mark. An id is at most 128 bytes, so this is well under a megabyte. Once it is full every
+/// session counts as marked, rather than one being forgotten: the mark is sticky, so the safe overflow is "all".
+const MAX_MARKED_SESSIONS: usize = 4096;
 
 pub const ALLOW_ONCE: &str = "allow_once";
 pub const REJECT_ONCE: &str = "reject_once";
@@ -155,15 +156,23 @@ impl Pending {
     }
 }
 
-/// The sessions that were handed untrusted content. Never shrinks while the process runs: the agent's context keeps
-/// what it was given for the life of the session, and the agent dies with this process.
+/// Sessions with a mark. Never shrinks while the process runs: the agent's context keeps what it was given for the life of
+/// the session, and the agent dies with this process.
 #[derive(Default)]
-struct TaintedSessions {
+struct MarkedSessions {
     full: bool,
     ids: HashSet<String>,
 }
 
-impl TaintedSessions {
+impl MarkedSessions {
+    fn mark(&mut self, session_id: &str) {
+        if self.ids.len() >= MAX_MARKED_SESSIONS {
+            self.full = true;
+        } else {
+            self.ids.insert(session_id.to_owned());
+        }
+    }
+
     fn contains(&self, session_id: &str) -> bool {
         self.full || self.ids.contains(session_id)
     }
@@ -174,7 +183,9 @@ pub struct AcpPermissions {
     next_id: Mutex<u64>,
     /// Locked after `queue` when both are needed, never before it.
     queue: Mutex<Vec<Pending>>,
-    tainted: Mutex<TaintedSessions>,
+    /// Chats Neore resumed itself ([`AcpPermissions::mark_resumed`]). Locked after `tainted` when both are needed.
+    resumed: Mutex<MarkedSessions>,
+    tainted: Mutex<MarkedSessions>,
 }
 
 fn allow_option(request: &PermissionRequest) -> Option<&OfferedOption> {
@@ -226,8 +237,9 @@ fn hides_text(request: &PermissionRequest) -> bool {
             .any(|option| alarm(&option.name, TextKind::Prose))
 }
 
-/// `tainted`: the request's session was handed untrusted content, so each of its requests is decided on its own.
-fn is_batchable(pending: &Pending, tainted: &TaintedSessions) -> bool {
+/// `tainted`: the request's session was handed untrusted content, and `resumed`: Neore does not know everything it read, so each of
+/// its requests is decided on its own.
+fn is_batchable(pending: &Pending, tainted: &MarkedSessions, resumed: &MarkedSessions) -> bool {
     let request = &pending.request;
 
     request.details_complete
@@ -236,6 +248,7 @@ fn is_batchable(pending: &Pending, tainted: &TaintedSessions) -> bool {
         && !proposes_plan(request)
         && allow_option(request).is_some()
         && !tainted.contains(&request.session_id)
+        && !resumed.contains(&request.session_id)
 }
 
 fn answered(pending: &Pending, decision: &'static str) -> Answered {
@@ -317,21 +330,26 @@ impl AcpPermissions {
             return false;
         }
 
-        let batchable = |tainted: &TaintedSessions| {
+        let resumed = self.resumed.lock().unwrap();
+        let batchable = |tainted: &MarkedSessions| {
             queue
                 .iter()
-                .filter(|pending| is_batchable(pending, tainted))
+                .filter(|pending| is_batchable(pending, tainted, &resumed))
                 .count()
         };
         let before = batchable(&tainted);
 
-        if tainted.ids.len() >= MAX_TAINTED_SESSIONS {
-            tainted.full = true;
-        } else {
-            tainted.ids.insert(session_id.to_owned());
-        }
+        tainted.mark(session_id);
 
         before != batchable(&tainted)
+    }
+
+    /// Remembers that this session goes on in the agent session Neore itself had open before it stopped. Its requests are
+    /// decided one at a time, as a tainted one's are, and another device may allow one: it tells the person that Neore does not know
+    /// everything the session read. A taint of the same session still keeps every allow in this window. Set at the start, before
+    /// the agent can ask anything.
+    pub fn mark_resumed(&self, session_id: &str) {
+        self.resumed.lock().unwrap().mark(session_id);
     }
 
     /// Queues a request and blocks until it is answered, cancelled, or `WAIT` passes (which cancels it).
@@ -435,6 +453,7 @@ impl AcpPermissions {
     pub fn view(&self) -> Vec<PendingView> {
         let queue = self.queue.lock().unwrap();
         let tainted = self.tainted.lock().unwrap();
+        let resumed = self.resumed.lock().unwrap();
 
         queue
             .iter()
@@ -443,7 +462,7 @@ impl AcpPermissions {
 
                 PendingView {
                     agent_label: request.agent_label.clone(),
-                    batchable: is_batchable(pending, &tainted),
+                    batchable: is_batchable(pending, &tainted, &resumed),
                     command: request.command.clone(),
                     details: request.details.clone(),
                     details_complete: request.details_complete,
@@ -569,6 +588,7 @@ impl AcpPermissions {
 
         let mut queue = self.queue.lock().unwrap();
         let tainted = self.tainted.lock().unwrap();
+        let resumed = self.resumed.lock().unwrap();
         let named: Vec<usize> = queue
             .iter()
             .enumerate()
@@ -588,7 +608,7 @@ impl AcpPermissions {
 
             if named
                 .iter()
-                .any(|index| !is_batchable(&queue[*index], &tainted))
+                .any(|index| !is_batchable(&queue[*index], &tainted, &resumed))
             {
                 return Err(
                     "not every request can be approved together; answer them one by one".into(),
@@ -1445,7 +1465,7 @@ mod tests {
     fn a_full_list_of_marks_counts_every_session_as_tainted() {
         let permissions = Arc::new(AcpPermissions::default());
 
-        for number in 0..MAX_TAINTED_SESSIONS {
+        for number in 0..MAX_MARKED_SESSIONS {
             permissions.mark_tainted(&format!("t{number}"));
         }
 

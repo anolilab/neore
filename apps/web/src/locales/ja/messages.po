@@ -301,6 +301,11 @@ msgstr "{0, plural, =0 {ツールなし} other {一覧のツール # 件}}"
 msgid "{0, plural, one {# active day} other {# active days}}"
 msgstr "{0, plural, other {アクティブな # 日}}"
 
+#. placeholder {0}: refused.length
+#: src/features/chat/fan-out/use-fan-out-send.ts
+msgid "{0, plural, one {# agent was not started.} other {# agents were not started.}} {reasons}"
+msgstr "{0, plural, other {#個のエージェントを開始できませんでした。}} {reasons}"
+
 #. placeholder {0}: node.children.length
 #: src/features/chat/thread-list/thread-node.tsx
 msgid "{0, plural, one {# branch} other {# branches}}"
@@ -930,11 +935,21 @@ msgstr "{total, plural, other {# 件の Issue}}中 {0} 件"
 msgid "{0} of {total} selected"
 msgstr "{total} 件中 {0} 件を選択中"
 
+#. placeholder {0}: entry.folderLabel
 #. placeholder {0}: quota.agentLabel
+#. placeholder {1}: entry.device.name
 #. placeholder {1}: quota.place
+#: src/features/chat/fan-out/fan-out-dialog.tsx
 #: src/features/settings/components/chat/usage-limits.tsx
 msgid "{0} on {1}"
 msgstr "{1} の {0}"
+
+#. placeholder {0}: entry.folderLabel
+#. placeholder {1}: entry.device.name
+#. placeholder {2}: entry.projectTitle
+#: src/features/chat/fan-out/fan-out-dialog.tsx
+msgid "{0} on {1}, for {2}"
+msgstr "{1} の {0}（{2} 用）"
 
 #. placeholder {0}: offer.agentLabel
 #. placeholder {1}: offer.deviceName
@@ -3453,6 +3468,10 @@ msgstr "プロジェクト"
 msgid "A project administrator adds this under the project's service hooks, as a web hook for each pull request event. Any user name works; the secret goes in the password field. Without it a new review request waits for the next poll, up to 30 minutes. The secret is shown once."
 msgstr "プロジェクト管理者が、プロジェクトの Service Hooks で各プルリクエストイベント用の Web フックとしてこれを追加します。ユーザー名は何でもかまいません。シークレットはパスワード欄に入力します。設定しない場合、新しいレビュー依頼は次の定期確認まで、最大 30 分待つことになります。シークレットは一度だけ表示されます。"
 
+#: src/features/projects/components/project-skills-option.tsx
+msgid "A project can list at most {MAX_PROJECT_SKILLS} skills here."
+msgstr "プロジェクトがここに追加できるスキルは最大 {MAX_PROJECT_SKILLS} 個です。"
+
 #: src/features/projects/components/project-repositories.tsx
 msgid "A project can list at most {MAX_REPOSITORIES} repositories."
 msgstr "1 つのプロジェクトに登録できるリポジトリは最大 {MAX_REPOSITORIES} 件です。"
@@ -3607,6 +3626,10 @@ msgstr "スキル"
 #: src/features/skills/components/skill-form-dialog.tsx
 msgid "A skill is a reusable set of instructions you can run with a slash command."
 msgstr "スキルとは、スラッシュコマンドで実行できる再利用可能な指示のセットです。"
+
+#: src/features/projects/components/project-skills-option.tsx
+msgid "A skill you add later is left out until you tick it here."
+msgstr "あとから追加したスキルは、ここでチェックするまで除外されたままです。"
 
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "A slot that cannot start (still running, waiting for review, blocked) is shown on the task and is not run later."
@@ -4821,6 +4844,7 @@ msgstr "外部コンテンツ参照後"
 #: src/features/evals/components/dataset-panel.tsx
 #: src/features/layout/lib/dashboard-page-names.ts
 #: src/features/settings/lib/settings-navigation.ts
+#: src/features/tasks/components/task-changed-note.tsx
 #: src/features/tasks/components/task-form-dialog.tsx
 #: src/features/workflow/types/index.ts
 msgid "Agent"
@@ -4872,9 +4896,17 @@ msgstr "エージェント"
 msgid "Agents on your other computers"
 msgstr "他のコンピュータのエージェント"
 
+#: src/features/chat/fan-out/fan-out-bar.tsx
+msgid "Agents this message goes to"
+msgstr "このメッセージの送信先エージェント"
+
 #: src/features/tasks/components/tasks-page.tsx
 msgid "Agents work your tasks on their own. A verifier checks each result against its success criteria, and anything it will not pass comes back to you."
 msgstr "エージェントがタスクを自律的に処理します。検証役が各結果を成功基準と照らし合わせ、合格しなかったものはあなたに戻されます。"
+
+#: src/features/chat/fan-out/fan-out-dialog.tsx
+msgid "Agents, two or three"
+msgstr "エージェント（2つまたは3つ）"
 
 #: src/features/evals/components/run-comparison.tsx
 msgid "Aggregate scores of both runs"
@@ -6324,8 +6356,12 @@ msgid "Archive {count, plural, one {# chat} other {# chats}} of {name}? Chats th
 msgstr "{name} の {count, plural, other {# 件のチャット}}をアーカイブしますか？実行中、あなたの対応待ち、ロック中、またはゲストリンクで共有中のチャットはスキップされます。"
 
 #: src/features/settings/components/chat/chat-lifecycle-settings.tsx
-msgid "Archive a chat when its linked {requestNoun} is merged. Archived chats stay searchable."
-msgstr "リンクされた{requestNoun}がマージされたら、そのチャットをアーカイブします。アーカイブされたチャットも検索できます。"
+msgid "Archive a chat when its linked {requestNoun} is merged. A chat with a reply you have not read stays until you read it. Archived chats stay searchable."
+msgstr "リンクされた{requestNoun}がマージされたら、そのチャットをアーカイブします。まだ読んでいない返信があるチャットは、読むまで残ります。アーカイブされたチャットも検索できます。"
+
+#: src/features/settings/components/chat/chat-lifecycle-settings.tsx
+#~ msgid "Archive a chat when its linked {requestNoun} is merged. Archived chats stay searchable."
+#~ msgstr "リンクされた{requestNoun}がマージされたら、そのチャットをアーカイブします。アーカイブされたチャットも検索できます。"
 
 #: src/features/chat/collections/collection-dialogs.tsx
 #: src/features/chat/collections/collection-menu-items.tsx
@@ -6727,6 +6763,7 @@ msgstr "アスペクト比"
 msgid "Assertion consumer service (ACS) address"
 msgstr "アサーションコンシューマーサービス (ACS) のアドレス"
 
+#: src/features/tasks/components/task-changed-note.tsx
 #: src/features/tasks/components/task-detail-dialog.tsx
 #: src/features/tasks/components/task-form-dialog.tsx
 msgid "Assigned to"
@@ -8356,6 +8393,7 @@ msgstr "カナダ"
 #: src/features/chat/checkpoints/restore-files-dialog.tsx
 #: src/features/chat/collections/collection-form-dialog.tsx
 #: src/features/chat/components/reference-picker/reference-picker-dialog.tsx
+#: src/features/chat/fan-out/fan-out-dialog.tsx
 #: src/features/chat/forward/forward-dialog.tsx
 #: src/features/chat/forward/forward-selection-bar.tsx
 #: src/features/chat/group/create-group-chat-button.tsx
@@ -8690,6 +8728,10 @@ msgstr "変更"
 msgid "Change (points)"
 msgstr "変化（ポイント）"
 
+#: src/features/chat/fan-out/fan-out-bar.tsx
+msgid "Change agents"
+msgstr "エージェントを変更"
+
 #: src/features/canvas/components/canvas-toolbar.tsx
 msgid "Change colors"
 msgstr "色を変更"
@@ -8805,6 +8847,10 @@ msgstr "このターン以降に変更あり"
 msgid "Changed there and in Neore"
 msgstr "両方で変更"
 
+#: src/features/tasks/components/task-changed-note.tsx
+msgid "Changed: {list}. Look at the newer version before you save. What you typed is kept."
+msgstr "変更点: {list}。保存する前に新しいバージョンを確認してください。入力した内容は保持されます。"
+
 #: src/features/chat/move/move-dialog.tsx
 msgid "Changes carried over to the worktree"
 msgstr "ワークツリーに引き継ぐ変更"
@@ -8812,6 +8858,10 @@ msgstr "ワークツリーに引き継ぐ変更"
 #: src/features/skills/components/skill-builder-diff.tsx
 msgid "Changes from the last refinement"
 msgstr "前回の改善からの変更点"
+
+#: src/features/chat/fan-out/fan-out-dialog.tsx
+msgid "Changes in the folder that are not committed are not in the worktrees."
+msgstr "フォルダー内のコミットされていない変更は、ワークツリーには含まれません。"
 
 #: src/features/chat/thread/host-changes.tsx
 msgid "Changes in this turn"
@@ -9237,6 +9287,10 @@ msgstr "もう一度確認"
 msgid "Check every (minutes)"
 msgstr "チェック間隔（分）"
 
+#: src/features/tasks/components/task-changed-note.tsx
+msgid "Check first"
+msgstr "先に確認"
+
 #: src/features/settings/components/chat/precheck-fields.tsx
 msgid "Check first, run only for what changed"
 msgstr "先に確認し、変更があったときだけ実行"
@@ -9516,6 +9570,10 @@ msgstr "表示するファイルと追加先を選びます。新しくアップ
 #: src/features/projects/components/project-tools-option.tsx
 msgid "Choose which of your MCP servers and connected apps the chats in this project can use. This is your own choice, and no one else sees it. It can only narrow what a chat uses."
 msgstr "このプロジェクトのチャットが使える MCP サーバーと連携アプリを選びます。これはあなた自身の選択で、ほかの人には見えません。チャットが使うものを絞り込むことしかできません。"
+
+#: src/features/projects/components/project-skills-option.tsx
+msgid "Choose which of your skills the chats in this project can use. This is your own choice, and no one else sees it. It can only narrow what a chat uses."
+msgstr "このプロジェクトのチャットが使えるスキルを選びます。これはあなた自身の選択で、ほかの人には見えません。チャットが使うものを絞り込むことしかできません。"
 
 #: src/features/local-models/components/local-setup-guide.tsx
 msgid "Chrome and Edge may ask to allow this site to access devices on your local network. Choose Allow, or the requests fail."
@@ -10191,6 +10249,10 @@ msgstr "コーディングエージェント"
 #: src/routes/(public)/coding-agents/index.tsx
 msgid "Coding agents — Claude Code and Codex in one window"
 msgstr "コーディングエージェント — Claude Code と Codex をひとつのウィンドウで"
+
+#: src/features/chat/fan-out/use-fan-out-send.ts
+msgid "Coding agents on your computer take no files or linked chats from here. Remove them, or send to the cloud."
+msgstr "コンピューター上のコーディングエージェントは、ここからファイルやリンクしたチャットを受け取れません。削除するか、クラウドに送信してください。"
 
 #: src/features/usage/components/usage-page.tsx
 msgid "Coding agents on your own plan are not in these figures."
@@ -12507,6 +12569,7 @@ msgstr "アカウントを読み込めませんでした"
 msgid "Could not load your activity."
 msgstr "アクティビティを読み込めませんでした。"
 
+#: src/features/chat/fan-out/fan-out-dialog.tsx
 #: src/features/chat/thread/composer-runs-on.tsx
 msgid "Could not load your computers."
 msgstr "コンピューターを読み込めませんでした。"
@@ -12884,6 +12947,10 @@ msgstr "このドキュメントの読み取りを停止できませんでした
 #: src/features/chat/host/host-preview.tsx
 msgid "Could not stop sharing. Try again, or stop it on your computer."
 msgstr "共有を停止できませんでした。もう一度試すか、パソコンで停止してください。"
+
+#: src/features/chat/host/host-composer.tsx
+msgid "Could not stop the agent. Try again."
+msgstr "エージェントを停止できませんでした。もう一度お試しください。"
 
 #: src/features/chat/group/group-participant-bar.tsx
 msgid "Could not stop the conversation"
@@ -14614,6 +14681,7 @@ msgstr "出発:"
 msgid "Dependencies"
 msgstr "依存関係"
 
+#: src/features/tasks/components/task-changed-note.tsx
 #: src/features/tasks/components/task-form-dialog.tsx
 msgid "Depends on"
 msgstr "依存先"
@@ -15759,6 +15827,14 @@ msgstr "1 人あたり"
 #: src/features/develop/components/pull-request-fixes.tsx
 msgid "Each action puts a prompt into this chat's message box. Read it, then send it yourself."
 msgstr "各アクションは、このチャットのメッセージ欄にプロンプトを入力します。内容を読んでから、ご自身で送信してください。"
+
+#: src/features/chat/fan-out/fan-out-dialog.tsx
+msgid "Each agent takes one worktree. This folder has room for {left, plural, one {# more} other {# more}}."
+msgstr "エージェントごとにワークツリーを1つ使います。このフォルダーにはあと{left, plural, other {#個}}作れます。"
+
+#: src/features/chat/fan-out/fan-out-dialog.tsx
+msgid "Each agent uses its own account or plan, so each of them counts this message and its work."
+msgstr "エージェントはそれぞれ自分のアカウントやプランを使うため、このメッセージとその作業はそれぞれで計上されます。"
 
 #: src/features/evals/components/run-dialog.tsx
 msgid "Each case runs once, one after another. Every case counts toward your daily message and task limits, and the run stops when it reaches its cost cap."
@@ -17302,6 +17378,10 @@ msgstr "このタスクのすべての実行、修正ラウンド、サブエー
 #: src/features/projects/components/project-tools-option.tsx
 msgid "Every server and app, including ones I add later"
 msgstr "あとから追加するものを含め、すべてのサーバーとアプリ"
+
+#: src/features/projects/components/project-skills-option.tsx
+msgid "Every skill I have switched on, including ones I add later"
+msgstr "あとから追加するものを含め、オンにしているすべてのスキル"
 
 #: src/features/settings/components/chat/trigger-settings.tsx
 msgid "Every Sunday at midnight"
@@ -19702,6 +19782,7 @@ msgstr "検索にフォーカス"
 msgid "folder"
 msgstr "フォルダ"
 
+#: src/features/chat/fan-out/fan-out-dialog.tsx
 #: src/features/chat/host/host-folder-chip.tsx
 msgid "Folder"
 msgstr "フォルダー"
@@ -20810,6 +20891,7 @@ msgstr "{parent} へ上る"
 
 #: src/features/chat/goal/goal-notes.tsx
 #: src/features/chat/sidebar/thread-context.tsx
+#: src/features/tasks/components/task-changed-note.tsx
 #: src/features/tasks/components/task-form-dialog.tsx
 msgid "Goal"
 msgstr "目標"
@@ -20839,6 +20921,12 @@ msgstr "目標：{goalTitle}"
 #: src/features/tasks/components/tasks-page.tsx
 msgid "Goals"
 msgstr "目標"
+
+#. placeholder {0}: pick.folderLabel
+#. placeholder {1}: pick.deviceName
+#: src/features/chat/fan-out/fan-out-bar.tsx
+msgid "Goes to {names}, each in a worktree of its own of {0} on {1}."
+msgstr "{names} に送信します。それぞれ {1} の {0} の専用ワークツリーで作業します。"
 
 #: src/features/chat/host/host-guidance.tsx
 msgid "Goes to the agent with your next message."
@@ -21314,6 +21402,10 @@ msgstr "高度なクリエイティブコンセプトにも対応"
 #: src/features/chat/voice-mode/voice-mode-button.tsx
 msgid "Hands-free mode off"
 msgstr "ハンズフリーモードをオフにしました"
+
+#: src/features/chat/thread/composer-input.tsx
+msgid "Hands-free mode sends to the cloud, so it is off while your message goes to agents on your computer."
+msgstr "ハンズフリーモードはクラウドに送信するため、メッセージの送信先がコンピューター上のエージェントの間はオフになります。"
 
 #. placeholder {0}: value.message
 #: src/features/chat/voice-mode/voice-mode-button.tsx
@@ -22997,6 +23089,7 @@ msgstr "指示"
 #: src/features/skills/components/skill-builder-review.tsx
 #: src/features/skills/components/skill-form-dialog.tsx
 #: src/features/skills/components/skill-proposal-review-dialog.tsx
+#: src/features/tasks/components/task-changed-note.tsx
 #: src/features/tasks/components/task-detail-dialog.tsx
 #: src/features/tasks/components/task-form-dialog.tsx
 #: src/features/workflow/components/nodes/agent-node.tsx
@@ -23405,6 +23498,10 @@ msgstr "すでに専用のワークツリーで動作しています。"
 msgid "It can send or pay, so it cannot be set to Auto."
 msgstr "送信や支払いができるため、「自動」には設定できません。"
 
+#: src/features/notifications/lib/notification-labels.ts
+msgid "It conflicts with its base branch."
+msgstr "ベースブランチと競合しています。"
+
 #: src/features/skills/components/computer-skills-dialog.tsx
 msgid "It did not fit beside the others. Import it again on its own."
 msgstr "他のスキルと一緒には収まりませんでした。単独でもう一度インポートしてください。"
@@ -23498,8 +23595,8 @@ msgid "It may use this tool until the end of the day. Then it asks again."
 msgstr "このツールを今日の終わりまで使えます。その後は再び確認します。"
 
 #: src/features/notifications/lib/notification-labels.ts
-msgid "It now conflicts with its base branch."
-msgstr "ベースブランチと競合しています。"
+#~ msgid "It now conflicts with its base branch."
+#~ msgstr "ベースブランチと競合しています。"
 
 #: src/features/chat/thread/agent-switch-divider.tsx
 msgid "It opened a different session than its own, so the conversation was handed over"
@@ -23626,6 +23723,10 @@ msgstr "組織のオーナーには、あなたがメンバーであることが
 #: src/features/chat/files/use-files-words.ts
 msgid "Its path is not one the files view can read."
 msgstr "このパスはファイルビューでは読み取れません。"
+
+#: src/features/tasks/components/task-changed-note.tsx
+msgid "Its schedule was paused or turned back on. Look at the newer version before you save. What you typed is kept."
+msgstr "スケジュールが一時停止または再開されました。保存する前に新しいバージョンを確認してください。入力した内容は保持されます。"
 
 #: src/features/skills/components/computer-skills-dialog.tsx
 msgid "Its scripts and other files stay on the computer: only SKILL.md is taken."
@@ -24789,6 +24890,7 @@ msgstr "ツールを制限"
 
 #: src/features/chat/thread/widgets/limits-widget.tsx
 #: src/features/settings/components/chat/usage-limits.tsx
+#: src/features/tasks/components/task-changed-note.tsx
 #: src/features/tasks/components/task-scope-fields.tsx
 msgid "Limits"
 msgstr "制限"
@@ -25820,6 +25922,7 @@ msgstr "コンピューターを検索しています…"
 msgid "Looking for Ollama at {baseUrl}…"
 msgstr "{baseUrl} で Ollama を探しています…"
 
+#: src/features/chat/fan-out/fan-out-dialog.tsx
 #: src/features/chat/thread/composer-runs-on.tsx
 msgid "Looking for your computers…"
 msgstr "コンピューターを探しています…"
@@ -27353,6 +27456,7 @@ msgstr "モード: {0}"
 #: src/features/settings/components/chat/bots-settings.tsx
 #: src/features/settings/components/chat/sub-agent-roles-settings.tsx
 #: src/features/settings/components/chat/usage-settings.tsx
+#: src/features/tasks/components/task-changed-note.tsx
 #: src/features/tasks/components/task-form-dialog.tsx
 #: src/features/workflow/components/nodes/agent-node.tsx
 #: src/features/workflow/components/nodes/ai-node.tsx
@@ -28371,6 +28475,7 @@ msgid "Neore on your computer is out of date."
 msgstr "お使いのコンピュータの Neore が古くなっています。"
 
 #: src/features/chat/host/host-send-errors.ts
+#: src/features/chat/host/start-refusal.ts
 #: src/features/chat/move/move-copy.ts
 msgid "Neore on your computer is out of date. Update it, then try again."
 msgstr "お使いのコンピュータの Neore が古くなっています。更新してから、もう一度お試しください。"
@@ -28932,6 +29037,10 @@ msgstr "アクティブなセッションが見つかりません。もう一度
 msgid "No additional users have access to this chat."
 msgstr "このチャットにアクセスできる他のユーザーはいません。"
 
+#: src/features/chat/fan-out/use-fan-out-send.ts
+msgid "No answer came about {names}, so it is not known whether the start went through. Sending again starts nobody twice."
+msgstr "{names} については応答がなく、開始されたかどうかわかりません。もう一度送信しても、二重に開始されることはありません。"
+
 #: src/features/chat/host/host-options.tsx
 msgid "No answer came for the change to {changeName}. Check the agent before changing it again."
 msgstr "{changeName} の変更に対する回答がありませんでした。再度変更する前にエージェントを確認してください。"
@@ -29069,6 +29178,10 @@ msgstr "チャットはまだありません"
 msgid "No chats yet. Start one above."
 msgstr "まだチャットはありません。上から始めましょう。"
 
+#: src/features/notifications/lib/notification-labels.ts
+msgid "No check has started on its latest commit, so there may be none to wait for."
+msgstr "最新のコミットでチェックが開始されていません。待つべきチェックがない可能性があります。"
+
 #: src/features/develop/components/checks-tab.tsx
 #: src/features/develop/components/readiness-card.tsx
 msgid "No checks have run for this commit."
@@ -29081,6 +29194,10 @@ msgstr "クリーンアップの実行履歴はまだありません"
 #: src/features/chat/thread/copy-last-code-block.tsx
 msgid "No code block in the latest reply"
 msgstr "最新の返信にコードブロックがありません"
+
+#: src/features/chat/fan-out/fan-out-dialog.tsx
+msgid "No coding agent is approved on an online computer. Approve one in the Neore desktop app."
+msgstr "オンラインのコンピューターに承認済みのコーディングエージェントがありません。Neore デスクトップアプリで承認してください。"
 
 #: src/features/chat/thread/composer-runs-on.tsx
 msgid "No coding agent is approved on your online computers. Approve one in the Neore desktop app."
@@ -30214,6 +30331,10 @@ msgstr "準備ができていません"
 msgid "Not ready yet"
 msgstr "まだ準備ができていません"
 
+#: src/features/tasks/components/task-form-dialog.tsx
+msgid "Not saved: this task was changed since you opened it."
+msgstr "保存されませんでした。開いた後にこのタスクが変更されました。"
+
 #: src/features/settings/components/chat/deliver-to-select.tsx
 msgid "Not sent"
 msgstr "送信しない"
@@ -30852,6 +30973,10 @@ msgstr "1 行に 1 ドメインを入力します（例: example.com）。これ
 msgid "One key gives a script, your terminal or another agent the chats, skills, tasks and documents you have in the app."
 msgstr "キー 1 つで、スクリプト、ターミナル、別のエージェントから、アプリにあるチャット、スキル、タスク、ドキュメントを使えます。"
 
+#: src/features/chat/host/start-refusal.ts
+msgid "One message can go to three agents at most."
+msgstr "1つのメッセージを送信できるエージェントは最大3つです。"
+
 #: src/features/settings/components/chat/native-providers-settings.tsx
 msgid "One model id per line — or fetch the list with your key."
 msgstr "モデル ID を 1 行に 1 つ入力するか、キーを使って一覧を取得してください。"
@@ -30965,6 +31090,10 @@ msgstr "一覧のツールのみ"
 msgid "Only mail matching (optional)"
 msgstr "一致するメールのみ（任意）"
 
+#: src/features/chat/fan-out/fan-out-dialog.tsx
+msgid "Only one coding agent is approved for this folder. Approve another one in the Neore desktop app on that computer."
+msgstr "このフォルダーで承認されているコーディングエージェントは1つだけです。そのコンピューターの Neore デスクトップアプリで、もう1つ承認してください。"
+
 #: src/features/auth/components/organization/billing-settings-card.tsx
 msgid "Only organization owners can manage billing settings"
 msgstr "請求設定を管理できるのは組織のオーナーのみです"
@@ -31047,7 +31176,7 @@ msgstr "新しい項目のみ表示しています。"
 msgid "Only the newest runs were scanned, so an older model may be missing."
 msgstr "最新の実行だけを確認したため、古いモデルが含まれていない場合があります。"
 
-#: src/features/projects/components/project-tools-option.tsx
+#: src/features/projects/components/project-choice-fieldset.tsx
 msgid "Only the ones I tick below"
 msgstr "下でチェックしたものだけ"
 
@@ -34274,6 +34403,7 @@ msgstr "{toolName} の進捗"
 #: src/features/projects/components/project-repo-picker.tsx
 #: src/features/settings/components/chat/sub-agent-roles-settings.tsx
 #: src/features/settings/components/chat/usage-project-breakdown.tsx
+#: src/features/tasks/components/task-changed-note.tsx
 #: src/features/tasks/components/task-form-dialog.tsx
 msgid "Project"
 msgstr "プロジェクト"
@@ -34744,6 +34874,10 @@ msgstr "もう存在しないコレクションに入れる"
 #: src/features/chat/thread/arrange-chats-details.tsx
 msgid "Put in a new collection, “{name}”"
 msgstr "新しいコレクション「{name}」に入れる"
+
+#: src/features/tasks/components/task-changed-note.tsx
+msgid "Put my changes back"
+msgstr "自分の変更を戻す"
 
 #: src/features/marketing/search-pages/switch-page.tsx
 msgid "Put one question to up to six models, and see who disagrees."
@@ -36283,10 +36417,12 @@ msgstr "修正の指示："
 msgid "repair round"
 msgstr "修正ラウンド"
 
+#: src/features/tasks/components/task-changed-note.tsx
 #: src/features/tasks/components/task-form-dialog.tsx
 msgid "Repair rounds"
 msgstr "修正ラウンド数"
 
+#: src/features/tasks/components/task-changed-note.tsx
 #: src/features/tasks/components/task-form-dialog.tsx
 msgid "Repeat"
 msgstr "繰り返し"
@@ -39113,6 +39249,14 @@ msgstr "自分のアカウントからボットにこれを送信してくださ
 msgid "Send to agent"
 msgstr "エージェントに送信"
 
+#: src/features/chat/fan-out/fan-out-dialog.tsx
+msgid "Send to several agents"
+msgstr "複数のエージェントに送信"
+
+#: src/features/chat/fan-out/fan-out-bar.tsx
+msgid "Send to the cloud instead"
+msgstr "代わりにクラウドに送信"
+
 #: src/features/chat/guest-links/guest-page.tsx
 msgid "Send to the owner"
 msgstr "オーナーに送信"
@@ -39478,9 +39622,21 @@ msgstr "自分のパソコンで 17 のエージェント"
 msgid "Seventeen agents. Claude and Codex can use the plan you already pay for, and the login stays on that computer. For macOS and Linux."
 msgstr "17 のエージェント。Claude と Codex は、すでに払っているプランで使えます。ログイン情報はそのパソコンに残ります。macOS と Linux に対応。"
 
+#: src/features/chat/thread/composer-runs-on.tsx
+msgid "Several agents"
+msgstr "複数のエージェント"
+
+#: src/features/chat/host/start-refusal.ts
+msgid "Several agents can only be started on a computer with the Neore desktop app, not on a server."
+msgstr "複数のエージェントは、Neore デスクトップアプリのあるコンピューターでのみ開始できます。サーバーでは開始できません。"
+
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "Several agents in one chat"
 msgstr "1 つのチャットに複数のエージェント"
+
+#: src/features/chat/thread/composer-runs-on.tsx
+msgid "Several agents…"
+msgstr "複数のエージェント…"
 
 #: src/features/marketing/landing-chat/make-bands.tsx
 msgid "Several image models are in the free plan, with a small daily limit. The others need Pro."
@@ -39913,12 +40069,20 @@ msgstr "解決済みを表示"
 msgid "Show run history"
 msgstr "実行履歴を表示"
 
+#: src/features/chat/fan-out/use-fan-out-send.ts
+msgid "Show side by side"
+msgstr "並べて表示"
+
 #: ../../packages/ui/src/components/file-renderers/mermaid-preview.tsx
 msgid "Show source"
 msgstr "ソースを表示"
 
 #: src/features/chat/files/host-file-panel.tsx
 msgid "Show the new version"
+msgstr "新しいバージョンを表示"
+
+#: src/features/tasks/components/task-changed-note.tsx
+msgid "Show the newer version"
 msgstr "新しいバージョンを表示"
 
 #: src/features/chat/thread/flagged-prompt-note.tsx
@@ -40596,6 +40760,10 @@ msgstr "スキルを読み込めませんでした。スキルなしで転送す
 #: src/features/settings/components/chat/bots-settings.tsx
 msgid "Skills for {0}"
 msgstr "{0} のスキル"
+
+#: src/features/projects/components/project-skills-option.tsx
+msgid "Skills for this project"
+msgstr "このプロジェクトのスキル"
 
 #: src/features/skills/components/computer-skills-dialog.tsx
 msgid "Skills on my computers"
@@ -41768,6 +41936,13 @@ msgstr "依存タスクの完了時に開始"
 msgid "Starting"
 msgstr "開始中"
 
+#. placeholder {0}: active.agentLabel
+#. placeholder {1}: active.at
+#. placeholder {2}: active.of
+#: src/features/chat/fan-out/fan-out-bar.tsx
+msgid "Starting {0}, {1} of {2}…"
+msgstr "{0} を開始しています（{1}/{2}）…"
+
 #. placeholder {0}: pull.name
 #: src/features/local-models/components/ollama-model-manager.tsx
 msgid "Starting {0}…"
@@ -41954,6 +42129,7 @@ msgstr "株式"
 #: src/features/chat/goal/goal-notes.tsx
 #: src/features/chat/group/group-participant-bar.tsx
 #: src/features/chat/header/direct-commit.tsx
+#: src/features/chat/host/host-composer.tsx
 #: src/features/chat/thread/attachment-extraction-notice.tsx
 #: src/features/chat/thread/composer-tray.tsx
 #: src/features/chat/thread/rate-limit-pause-notice.tsx
@@ -42541,6 +42717,7 @@ msgstr "登録すると、すべてのモデルを利用できます。"
 msgid "Substantially improved reasoning, vision, and instruction following"
 msgstr "推論、ビジョン、指示追従が大幅に向上"
 
+#: src/features/tasks/components/task-changed-note.tsx
 #: src/features/tasks/components/task-form-dialog.tsx
 msgid "Subtask of"
 msgstr "親タスク"
@@ -42550,6 +42727,7 @@ msgid "Subtask of {parentTitle}"
 msgstr "{parentTitle} のサブタスク"
 
 #: src/features/tasks/components/goal-form-dialog.tsx
+#: src/features/tasks/components/task-changed-note.tsx
 #: src/features/tasks/components/task-detail-dialog.tsx
 #: src/features/tasks/components/task-form-dialog.tsx
 msgid "Success criteria"
@@ -42953,6 +43131,10 @@ msgstr "ワークスペースを切り替え: 現在"
 #: src/features/chat/thread/agent-switch-divider.tsx
 msgid "Switched from {0} to {1}"
 msgstr "{0} から {1} に切り替えました"
+
+#: src/features/projects/components/project-skills-option.tsx
+msgid "Switched off. Only a bot that has this skill can use it."
+msgstr "オフになっています。このスキルを持つボットだけが使えます。"
 
 #: src/features/auth/components/team/team-switcher.tsx
 msgid "Switched to organization view"
@@ -43742,6 +43924,10 @@ msgstr "評価ありがとうございます"
 msgid "Thanks! Your feedback was sent."
 msgstr "ありがとうございます！フィードバックを送信しました。"
 
+#: src/features/chat/host/start-refusal.ts
+msgid "That agent is not approved for that folder. Approve it in the Neore desktop app on that computer first."
+msgstr "そのエージェントはそのフォルダーで承認されていません。先に、そのコンピューターの Neore デスクトップアプリで承認してください。"
+
 #: src/features/chat/handoff/handoff-copy.ts
 msgid "That agent is not available for that folder on the other computer. Approve it in the desktop app there, then try again."
 msgstr "そのエージェントは、もう一方のコンピュータのそのフォルダーでは使えません。そこのデスクトップアプリで承認してから、もう一度お試しください。"
@@ -43798,6 +43984,10 @@ msgstr "そのコンピューターはペアリングされていません。"
 msgid "That computer is not online."
 msgstr "そのコンピュータはオンラインではありません。"
 
+#: src/features/chat/host/start-refusal.ts
+msgid "That computer may not be used for this project. Change which projects it may be used in, in its settings."
+msgstr "そのコンピューターはこのプロジェクトでは使えません。使用できるプロジェクトは、そのコンピューターの設定で変更してください。"
+
 #: src/features/develop/lib/use-computer-refusals.ts
 msgid "That computer may only be used in some projects, and none of them lists this repository. Add the repository to one of them, or change where the computer is offered in its settings."
 msgstr "このコンピューターは一部のプロジェクトでのみ使用でき、そのいずれにもこのリポジトリが含まれていません。いずれかのプロジェクトにリポジトリを追加するか、コンピューターの設定で提供先を変更してください。"
@@ -43831,6 +44021,10 @@ msgstr "そのエディターはインストールされていません"
 #: src/features/projects/components/add-project-dialog.tsx
 msgid "That folder is already shared with this server."
 msgstr "そのフォルダーは、このサーバーとすでに共有されています。"
+
+#: src/features/chat/host/worktree-reasons.ts
+msgid "That folder is not a git repository with a commit, so there is no worktree to work in. The agent was not started."
+msgstr "そのフォルダーはコミットのある git リポジトリではないため、作業できるワークツリーがありません。エージェントは開始されませんでした。"
 
 #: src/features/chat/host/worktree-reasons.ts
 msgid "That folder is not a worktree of this repository."
@@ -43905,7 +44099,9 @@ msgstr "そのメッセージは送信中です。"
 msgid "That message is no longer waiting."
 msgstr "そのメッセージはもう保留中ではありません。"
 
+#: src/features/chat/fan-out/use-fan-out-send.ts
 #: src/features/chat/host/host-send-errors.ts
+#: src/features/chat/host/start-refusal.ts
 #: src/features/chat/thread/edit-composer.tsx
 msgid "That message is too long to send from here."
 msgstr "そのメッセージは長すぎて、ここから送信できません。"
@@ -44138,6 +44334,10 @@ msgstr "エージェントはこれを受け取っています。前回の送信
 #: src/features/chat/browser-live-view/browser-live-view.tsx
 msgid "The agent is finishing a browser action, which can take over a minute. Try again shortly."
 msgstr "エージェントがブラウザー操作を終えるところです。1 分以上かかることがあります。少ししてからもう一度お試しください。"
+
+#: src/features/chat/host/host-composer.tsx
+msgid "The agent is loading this chat's history on your computer, which can take minutes for a long chat. A message you send now goes out once it is up."
+msgstr "お使いのコンピュータでエージェントがこのチャットの履歴を読み込んでいます。長いチャットでは数分かかることがあります。今送信したメッセージは、起動後に送信されます。"
 
 #: src/features/chat/host/host-composer.tsx
 msgid "The agent is not available."
@@ -44490,7 +44690,7 @@ msgstr "このレビューを開始してから、変更に新しいコミット
 msgid "The change is too large to show in full."
 msgstr "変更が大きすぎるため、すべてを表示できません。"
 
-#: src/features/projects/components/project-tools-option.tsx
+#: src/features/projects/components/project-choice-fieldset.tsx
 #: src/features/projects/components/project-worktree-option.tsx
 msgid "The change was not saved. Try again."
 msgstr "変更は保存されませんでした。もう一度お試しください。"
@@ -45596,6 +45796,10 @@ msgstr "保存された組織のポリシーを読み取れないため、チャ
 msgid "The organization's usage comes with Team"
 msgstr "組織の利用状況は Team に含まれます"
 
+#: src/features/chat/fan-out/use-fan-out-send.ts
+msgid "The other chats are in your chat list."
+msgstr "ほかのチャットはチャット一覧にあります。"
+
 #: src/features/chat/handoff/handoff-copy.ts
 msgid "The other computer is offline. Open Neore on it and try again."
 msgstr "もう一方のコンピュータはオフラインです。そこで Neore を開いて、もう一度お試しください。"
@@ -45991,6 +46195,10 @@ msgstr "このターンの保存済みの状態は期限切れです。"
 #: src/features/chat/checkpoints/restore-copy.ts
 msgid "The saved state for this turn is gone."
 msgstr "このターンの保存済みの状態は失われました。"
+
+#: src/features/tasks/components/task-changed-note.tsx
+msgid "The schedule is paused: {pausedReason} Saving turns it back on."
+msgstr "スケジュールは一時停止中です: {pausedReason} 保存すると再開します。"
 
 #: src/features/time-zone/components/schedule-zone-field.tsx
 msgid "The schedule keeps its time of day when your time zone changes. A run whose time has already passed there happens once, right away."
@@ -46483,6 +46691,10 @@ msgstr "このほかにもあります。チャットごとに 1 つ選び、別
 msgid "These answers are too long to send together. Shorten them."
 msgstr "回答が長すぎてまとめて送信できません。短くしてください。"
 
+#: src/features/tasks/components/task-changed-note.tsx
+msgid "These are your changes on top of the newer version. Saving keeps both."
+msgstr "新しいバージョンに自分の変更を重ねたものです。保存すると両方が残ります。"
+
 #: src/features/chat/host/diff-comments-draft.tsx
 msgid "These comments are too long to send as one message. Remove or shorten some."
 msgstr "これらのコメントは長すぎて、1 つのメッセージとして送信できません。削除するか短くしてください。"
@@ -46530,6 +46742,10 @@ msgstr "これらのツールは、表示されている時刻まで確認なし
 #: src/features/chat/thread-list/thread-list-drop-zone.tsx
 msgid "They are attached; nothing is sent until you send it."
 msgstr "ファイルは添付されます。送信するまで何も送られません。"
+
+#: src/features/chat/fan-out/fan-out-dialog.tsx
+msgid "They work at the same time. A setup script you approved for the folder runs once for each of them."
+msgstr "エージェントは同時に作業します。フォルダーで承認済みのセットアップスクリプトは、それぞれに1回ずつ実行されます。"
 
 #: src/features/chat/thread/composer-draw-dialog.tsx
 msgid "Thick"
@@ -47443,6 +47659,10 @@ msgstr "このフォルダーは読み取れません。"
 msgid "This folder could not be read"
 msgstr "このフォルダーを読み取れませんでした"
 
+#: src/features/chat/fan-out/fan-out-dialog.tsx
+msgid "This folder has room for {left, plural, one {# more worktree} other {# more worktrees}}. Archive chats that are done, or remove worktrees in the Neore desktop app on that computer."
+msgstr "このフォルダーに作れるワークツリーはあと{left, plural, other {#個}}です。終わったチャットをアーカイブするか、そのコンピューターの Neore デスクトップアプリでワークツリーを削除してください。"
+
 #: src/features/chat/move/move-copy.ts
 msgid "This folder is not a git repository with a commit, so it cannot get a worktree."
 msgstr "このフォルダーはコミットのあるgitリポジトリではないため、ワークツリーを作成できません。"
@@ -47569,6 +47789,10 @@ msgstr "一時停止中のため、新しい処理は始まりません。メッ
 #: src/features/chat/header/commit-reasons.ts
 msgid "This is the default branch; start a branch for this work first."
 msgstr "これは既定のブランチです。先にこの作業用のブランチを作成してください。"
+
+#: src/features/tasks/components/task-changed-note.tsx
+msgid "This is the newer version, without your changes. Saving now leaves them out."
+msgstr "自分の変更を含まない新しいバージョンです。今保存すると変更は含まれません。"
 
 #: src/features/chat/thread/request-secret-prompt.tsx
 msgid "This is too long: up to {valueMax} characters."
@@ -48063,6 +48287,10 @@ msgstr "このセッションには、あなた自身の言葉以外の内容が
 msgid "This session was resumed from an earlier one, so what it already knows is not known here. You can decline this request here; to allow it, answer on your computer."
 msgstr "このセッションは以前のセッションから再開されたため、すでに何を知っているかここでは分かりません。このリクエストはここで拒否できます。許可するには、お使いのコンピュータで回答してください。"
 
+#: src/features/chat/host/host-permission-card.tsx
+msgid "This session was resumed on your computer. Neore does not know everything it read before."
+msgstr "このセッションは、コンピューターで再開されました。それ以前に読み取った内容のすべてを Neore が把握しているわけではありません。"
+
 #: ../../packages/ui/src/components/spreadsheet/xlsx-renderer.tsx
 msgid "This sheet appears to be empty."
 msgstr "このシートは空のようです。"
@@ -48146,6 +48374,10 @@ msgstr "この提案は期限切れです。"
 #: src/features/tasks/components/task-detail-dialog.tsx
 msgid "This task has not run yet."
 msgstr "このタスクはまだ実行されていません。"
+
+#: src/features/tasks/components/task-changed-note.tsx
+msgid "This task was changed since you opened it"
+msgstr "開いた後にこのタスクが変更されました"
 
 #: src/features/chat/host/host-composer.tsx
 msgid "This text is only hidden characters, so there is nothing to save."
@@ -48369,6 +48601,7 @@ msgstr "セクション全体に色を付ける"
 #: src/features/settings/components/personalization/learned-procedure-dialogs.tsx
 #: src/features/slides/components/slide-editor-dialog.tsx
 #: src/features/tasks/components/goal-form-dialog.tsx
+#: src/features/tasks/components/task-changed-note.tsx
 #: src/features/tasks/components/task-form-dialog.tsx
 msgid "Title"
 msgstr "タイトル"
@@ -48667,7 +48900,7 @@ msgstr "メッセージが多すぎます。後でもう一度お試しくださ
 msgid "Too many new contexts in a short while. Try again in a minute."
 msgstr "短時間に新しいコンテキストを開始しすぎました。1分後にもう一度お試しください。"
 
-#: src/features/projects/components/project-tools-option.tsx
+#: src/features/projects/components/project-choice-fieldset.tsx
 msgid "Too many projects have a choice. Reset it in one first."
 msgstr "選択を持つプロジェクトが多すぎます。先にどれかひとつをリセットしてください。"
 
@@ -49164,9 +49397,9 @@ msgstr "検索キーワードを変えてみてください。"
 #: src/features/organization-security/components/audit-log-list.tsx
 #: src/features/organization-security/components/card-read-error.tsx
 #: src/features/projects/components/computer-rule-file-import.tsx
+#: src/features/projects/components/project-choice-fieldset.tsx
 #: src/features/projects/components/project-repo-picker.tsx
 #: src/features/projects/components/project-repositories.tsx
-#: src/features/projects/components/project-tools-option.tsx
 #: src/features/projects/components/repo-rule-file-import.tsx
 #: src/features/settings/components/chat/default-models-settings.tsx
 #: src/features/settings/components/personalization/learned-procedures-settings.tsx
@@ -50518,6 +50751,10 @@ msgstr "左右の矢印キーで日を移動できます。"
 #: src/features/auth/components/team/team-settings-dialog.tsx
 msgid "Use the organization's allowed models"
 msgstr "組織で許可されたモデルを使用"
+
+#: src/features/chat/fan-out/fan-out-dialog.tsx
+msgid "Use these agents"
+msgstr "これらのエージェントを使う"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-keyboard-shortcuts.tsx
 msgid "Use these keyboard shortcuts to navigate and interact with the data grid more efficiently."
@@ -52262,6 +52499,7 @@ msgstr "サブエージェントやサイドチャットを開く場所"
 msgid "Where can I use it?"
 msgstr "どこで使えますか？"
 
+#: src/features/tasks/components/task-changed-note.tsx
 #: src/features/tasks/components/task-form-dialog.tsx
 msgid "Where each run goes"
 msgstr "各実行の保存先"
@@ -52280,8 +52518,12 @@ msgid "Where it runs"
 msgstr "実行場所"
 
 #: src/features/chat/thread/composer-runs-on.tsx
-msgid "Where it runs: Cloud"
-msgstr "実行場所：クラウド"
+msgid "Where it runs: {place}"
+msgstr "実行場所：{place}"
+
+#: src/features/chat/thread/composer-runs-on.tsx
+#~ msgid "Where it runs: Cloud"
+#~ msgstr "実行場所：クラウド"
 
 #: src/features/develop/components/guide-tab.tsx
 msgid "Where the guide is written"
@@ -52695,6 +52937,10 @@ msgstr "そのフォルダーではワークツリーがオフになっていま
 msgid "Worktrees are off for that folder. Turn on Worktrees for it under Folder features, in the Neore desktop app on the other computer."
 msgstr "そのフォルダーではワークツリーがオフです。もう一方のコンピュータの Neore デスクトップアプリで、フォルダー機能からそのフォルダーのワークツリーをオンにしてください。"
 
+#: src/features/chat/host/start-refusal.ts
+msgid "Worktrees are off for that folder. Turn them on under Folder features, in the Neore desktop app on that computer."
+msgstr "そのフォルダーではワークツリーがオフです。そのコンピューターの Neore デスクトップアプリで、フォルダー機能からオンにしてください。"
+
 #: src/features/chat/move/move-copy.ts
 msgid "Worktrees are off for this folder."
 msgstr "このフォルダーではワークツリーがオフになっています。"
@@ -53044,6 +53290,10 @@ msgstr "現在ユーザーになりすましています"
 msgid "You are invited to a chat"
 msgstr "チャットに招待されています"
 
+#: src/features/chat/host/start-refusal.ts
+msgid "You are no longer a member of that organization, so no agent can run for it."
+msgstr "その組織のメンバーではなくなったため、その組織でエージェントを実行できません。"
+
 #: src/features/chat/context-reset/use-clear-context.ts
 #: src/features/chat/host/host-send-errors.ts
 msgid "You are no longer a member of this chat's organization, so its agent cannot run."
@@ -53077,6 +53327,7 @@ msgstr "オフラインです。接続が戻ると、続きのホストを読み
 msgid "You are offline. Neore will reconnect when the network is back."
 msgstr "オフラインです。ネットワークが戻ると Neore が再接続します。"
 
+#: src/features/chat/host/start-refusal.ts
 #: src/features/chat/thread/composer-runs-on.tsx
 #: src/features/projects/components/computer-rule-file-import.tsx
 #: src/features/skills/components/computer-skills-dialog.tsx
@@ -53102,6 +53353,7 @@ msgid "You are offline. Your message stays here; send it once you are back onlin
 msgstr "オフラインです。メッセージはここに残ります。オンラインに戻ったら送信してください。"
 
 #: src/features/chat/host/host-send-errors.ts
+#: src/features/chat/host/start-refusal.ts
 msgid "You are sending too fast. Wait a moment."
 msgstr "送信が速すぎます。少し待ってください。"
 
@@ -53285,6 +53537,10 @@ msgstr "有効なスキルがありません。"
 #: src/features/settings/components/chat/bot-skills-dialog.tsx
 msgid "You have no skills yet."
 msgstr "スキルはまだありません。"
+
+#: src/features/projects/components/project-skills-option.tsx
+msgid "You have no skills yet. Chats in this project use none."
+msgstr "スキルはまだありません。このプロジェクトのチャットは何も使いません。"
 
 #: src/features/chat/tags/manage-thread-tags-dialog.tsx
 msgid "You have no tags yet."
@@ -53481,6 +53737,10 @@ msgstr "アカウントは {savedZone} を使用しています。切り替え�
 msgid "Your address belongs to this organization, so you can join it without an invitation."
 msgstr "あなたのアドレスはこの組織のものなので、招待なしで参加できます。"
 
+#: src/features/chat/fan-out/use-fan-out-send.ts
+msgid "Your agents were started. Their chats are in your chat list."
+msgstr "エージェントを開始しました。それぞれのチャットはチャット一覧にあります。"
+
 #: src/features/chat/thread/ask-user-prompt.tsx
 #: src/features/workflow/components/run/question-card.tsx
 msgid "Your answer"
@@ -53573,7 +53833,7 @@ msgstr "自分のチャットと {0}"
 msgid "Your chats and the bots you chose"
 msgstr "自分のチャットと選択したボット"
 
-#: src/features/projects/components/project-tools-option.tsx
+#: src/features/projects/components/project-choice-fieldset.tsx
 msgid "Your choice for this project could not be loaded."
 msgstr "このプロジェクトの選択内容を読み込めませんでした。"
 
@@ -53663,6 +53923,7 @@ msgstr "お使いのコンピュータはすでにリポジトリをクローン
 
 #: src/features/chat/handoff/handoff-copy.ts
 #: src/features/chat/host/host-send-errors.ts
+#: src/features/chat/host/start-refusal.ts
 #: src/features/chat/move/move-copy.ts
 msgid "Your computer is busy. Try again in a moment."
 msgstr "お使いのコンピュータはビジー状態です。しばらくしてからもう一度お試しください。"
@@ -53673,6 +53934,7 @@ msgstr "お使いのコンピュータはオフラインです。"
 
 #: src/features/chat/handoff/handoff-copy.ts
 #: src/features/chat/host/host-send-errors.ts
+#: src/features/chat/host/start-refusal.ts
 #: src/features/chat/move/move-copy.ts
 msgid "Your computer is offline. Open Neore on it and try again."
 msgstr "お使いのコンピュータはオフラインです。そこで Neore を開いて、もう一度お試しください。"
@@ -53872,6 +54134,10 @@ msgstr "アップロード中にメッセージが変更されたため、送信
 msgid "Your message contains inappropriate content that cannot be sent."
 msgstr "メッセージに不適切なコンテンツが含まれているため、送信できません。"
 
+#: src/features/chat/fan-out/use-fan-out-send.ts
+msgid "Your message is still in the new chat, for these agents alone."
+msgstr "メッセージは、これらのエージェントだけに宛てて新しいチャットに残っています。"
+
 #: src/features/chat/thread/composer-input.tsx
 msgid "Your message is too long to add to someone else's reply. It will be sent after it."
 msgstr "メッセージが長すぎて、他の人の返信には追加できません。返信の後に送信されます。"
@@ -53908,6 +54174,10 @@ msgstr "モデルサーバーに時間内の空きがありませんでした。
 msgid "Your next chat is temporary. Turn this off in Settings to keep it."
 msgstr "次のチャットは一時チャットです。保持するには、設定でこれをオフにしてください。"
 
+#: src/features/chat/fan-out/fan-out-dialog.tsx
+msgid "Your next message goes to each of them, in a chat and a git worktree of its own, so you can compare what they do."
+msgstr "次のメッセージが、それぞれ専用のチャットと git ワークツリーで各エージェントに送られるので、作業を比較できます。"
+
 #: src/features/chat/goal/composer-goal.tsx
 msgid "Your next message is a goal. The agent keeps working until a review confirms it is met."
 msgstr "次のメッセージは目標になります。レビューで達成が確認されるまで、エージェントは作業を続けます。"
@@ -53942,6 +54212,7 @@ msgstr "組織に属するアーカイブ済みチャットは {organizationDays
 
 #: src/features/chat/context-reset/use-clear-context.ts
 #: src/features/chat/host/host-send-errors.ts
+#: src/features/chat/host/start-refusal.ts
 #: src/features/develop/lib/use-computer-refusals.ts
 msgid "Your organization does not allow agents on your computer."
 msgstr "組織では、お使いのコンピューター上でのエージェントの使用が許可されていません。"

@@ -29,6 +29,7 @@ import { wokenThreadFields } from "../chat/lib/snooze-wake";
 import { agentSwitchRowContent } from "./agent-switch-logic";
 import { contextResetRowContent } from "./context-reset-shape";
 import type { AgentSwitchPart } from "./agent-switch-validators";
+import { hasUnreadReply } from "./reply-read";
 import { findVectorTable, type VectorTableName } from "./vector/tables";
 import { typedTextColumn } from "./shared";
 import type { Message, MessageStatus } from "./validators";
@@ -288,9 +289,7 @@ export const setInputNeeded = async (db: Database, threadId: Id<"threads">, unti
  * sort by it) and writes nothing when there is neither. Returns whether it wrote.
  */
 export const markThreadViewedAt = async (db: Database, thread: Doc<"threads">, now: number): Promise<boolean> => {
-    const hasUnseenReply = thread.lastReplyAt !== undefined && (thread.lastViewedAt === undefined || thread.lastViewedAt < thread.lastReplyAt);
-
-    if (!hasUnseenReply && thread.snoozeWake === undefined) {
+    if (!hasUnreadReply(thread) && thread.snoozeWake === undefined) {
         return false;
     }
 
@@ -304,7 +303,7 @@ export const markThreadViewedAt = async (db: Database, thread: Doc<"threads">, n
  * writes nothing when there is no reply, or when it is unseen already. Returns whether it wrote.
  */
 export const markThreadUnreadAt = async (db: Database, thread: Doc<"threads">): Promise<boolean> => {
-    if (thread.lastReplyAt === undefined || thread.lastReplyAt > (thread.lastViewedAt ?? 0)) {
+    if (thread.lastReplyAt === undefined || hasUnreadReply(thread)) {
         return false;
     }
 

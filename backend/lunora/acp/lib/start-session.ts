@@ -16,6 +16,8 @@ export const openHostSession = async (
     ctx: MutationCtx,
     args: {
         device: Doc<"devices">;
+        /** The send to several agents this chat is one of (`acpSessions.fanOutId`). A later session of the thread keeps it, whatever is passed here. */
+        fanOutId?: string;
         /** The chat the fork is of, recorded on the session until its agent says whether it forked (`acpSessions.forkSourceThreadId`). */
         forkOfThreadId?: Id<"threads">;
         /** The agent's own session id this session asks the computer to fork (a new session that continues it); the source is left as it is. */
@@ -24,6 +26,8 @@ export const openHostSession = async (
         /** The agent's own session id this one asks the computer to load again (harness switch S4). */
         nativeSessionId?: string;
         offer: NonNullable<Doc<"devices">["acpOffers"]>[number];
+        /** With `nativeSessionId`: the session to load is the one Neore itself had open when the app stopped (`session-resume.ts`), on a computer that knows the key. */
+        resumed?: boolean;
         /** What the agent is handed when it takes over, kept on the session for every prompt it is sent. */
         taintedBy?: ReadonlyArray<DeviceTaintSource>;
         threadId: Id<"threads">;
@@ -37,17 +41,20 @@ export const openHostSession = async (
     now: number,
 ): Promise<AcpCallResult> => {
     const { device, forkOfThreadId, forkSessionId, hostSessionId, nativeSessionId, offer, threadId, userId } = args;
+    const resumed = args.resumed === true && nativeSessionId !== undefined && forkSessionId === undefined;
     const taintedBy = mergeTaint(args.taintedBy);
+    const previous = await sessionOfThread(ctx, threadId);
+    const fanOutId = previous?.fanOutId ?? args.fanOutId;
     // Before the row: a refusal leaves nothing behind, and a start that needs a worktree is never sent without its key.
     const worktree = await worktreeStartFor(ctx, {
         ...(args.worktree !== undefined && { ask: args.worktree }),
         device,
         folderId: offer.folderId,
+        only: fanOutId !== undefined,
         threadId,
     });
 
     // The thread's files were restored since its agent last took a prompt: the next session of the same thread (a switch of agent, a clear) is owed the notice too.
-    const previous = await sessionOfThread(ctx, threadId);
     const restoreNoticeOwed = previous?.restoreNoticePending === true;
 
     // lunora-advisor-exempt owner_field_from_args_not_auth -- a helper, not a procedure: `userId` is the owner each caller checked the device and thread against (`startHostSessionFor` takes `ctx.user.userId`)
@@ -58,6 +65,7 @@ export const openHostSession = async (
         ...(forkSessionId !== undefined && { awaitingForkResult: true }),
         createdAt: now,
         deviceId: device._id,
+        ...(fanOutId !== undefined && { fanOutId }),
         folderId: offer.folderId,
         folderLabel: offer.folderLabel,
         ...(forkSessionId !== undefined && forkOfThreadId !== undefined && { forkSourceThreadId: forkOfThreadId }),
@@ -67,7 +75,8 @@ export const openHostSession = async (
         ...(nativeSessionId !== undefined && { nativeSessionId }),
         // The computer marks a session it restores or forks as one whose requests only its own window may allow (`device-core`
         // `acp_prepare`): the row says so too, so the web and the phone are not offered an allow it would refuse.
-        ...((forkSessionId !== undefined || nativeSessionId !== undefined) && { restored: true }),
+        // A chat that goes on in its own session is told apart, on both sides: its requests may be allowed from another device too.
+        ...((forkSessionId !== undefined || nativeSessionId !== undefined) && (resumed ? { resumed: true } : { restored: true })),
         ...(restoreNoticeOwed && { restoreNoticePending: true }),
         status: "starting",
         ...(taintedBy.length > 0 && { taintedBy }),
@@ -88,6 +97,7 @@ export const openHostSession = async (
                 // Not kept on the row: a fork opens under an id of its own, and the row's `nativeSessionId` is the id a load must come back as.
                 ...(forkSessionId !== undefined && { forkSessionId }),
                 ...(nativeSessionId !== undefined && { nativeSessionId }),
+                ...(resumed && { resumed: true }),
                 sessionId: hostSessionId,
                 threadId: threadId as string,
                 ...(worktree !== undefined && { worktree }),

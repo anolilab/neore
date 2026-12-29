@@ -8,7 +8,7 @@ import type { Pluggable, PluggableList } from "unified";
 import { unified } from "unified";
 import { describe, expect, it } from "vitest";
 
-import { loadHeavyStreamdownPlugins, needsHeavyStreamdownPlugins, streamdownRehypePlugins } from "./use-streamdown-plugins";
+import { BASIC_STREAMDOWN_PLUGINS, loadHeavyStreamdownPlugins, needsHeavyStreamdownPlugins, streamdownRehypePlugins } from "./use-streamdown-plugins";
 
 const RAW_HTML = defaultRehypePlugins.raw as Pluggable;
 
@@ -62,6 +62,30 @@ describe("mhchem formulas", () => {
 
         expect(html).toContain("CO");
         expect(() => katex.renderToString(String.raw`\pu{123 kJ/mol}`, { throwOnError: true })).not.toThrow();
+    });
+});
+
+const STRUCK_RANGE = /5~10, <del[^>]*>15~20<\/del>, 25~30/u;
+const STRUCK_JAPANESE = /これは<del[^>]*>消す<\/del>。/u;
+
+describe("tildes", () => {
+    const render = (text: string, mode: "static" | "streaming"): string =>
+        renderToStaticMarkup(createElement(Streamdown, { mode, plugins: BASIC_STREAMDOWN_PLUGINS }, text));
+
+    it.each([
+        ["static", "It takes 5~10 minutes, or 15~20"],
+        ["static", "1~3月 と 4~9月"],
+        ["streaming", "~5 minutes or 10~"],
+    ] as const)("keeps one tilde as text in %s text: %s", (mode, text) => {
+        const html = render(text, mode);
+
+        expect(html).not.toContain("<del");
+        expect(html).toContain(text);
+    });
+
+    it("strikes out text between two tildes, next to a range and in Japanese", () => {
+        expect(render("5~10, ~~15~20~~, 25~30", "static")).toMatch(STRUCK_RANGE);
+        expect(render("これは~~消す~~。", "static")).toMatch(STRUCK_JAPANESE);
     });
 });
 

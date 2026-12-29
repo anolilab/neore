@@ -49,6 +49,8 @@ const SCAN_PAGES = 4;
 /** Failing check names kept in an observation, and their length: the names are text the host sent. */
 const MAX_FAILING_NAMES = 10;
 const MAX_NAME_LENGTH = 200;
+/** Failing checks told apart from their next run. A head with more is reported as failing once. */
+const MAX_FAILING_CHECKS = 100;
 /** Reviews kept when no seen review bounds the list. The host lists newest first and the cut keeps the head: only the oldest are dropped, which the decision never needs. */
 const MAX_REVIEWS = 100;
 /**
@@ -82,8 +84,10 @@ export const vObservation = v.object({
     checksSettled: v.optional(v.boolean()),
     endedAt: v.optional(v.number()),
     failingCheckNames: v.array(v.string()),
+    failingChecks: v.optional(v.array(v.string())),
     headSha: v.string(),
     mergeable: v.union(v.literal("clean"), v.literal("conflicting"), v.literal("unknown")),
+    noChecks: v.optional(v.boolean()),
     noteAt: v.optional(v.number()),
     rebaseNeeded: v.optional(v.boolean()),
     reviews: v.array(v.object({ authorLogin: v.string(), id: v.string(), submittedAt: v.optional(v.number()) })),
@@ -99,9 +103,10 @@ export const vObservation = v.object({
  * required (or unknown) check failed, "pending" while one is running or a required check has not reported yet (or the host
  * holds more checks than were listed), "passing" only when every required check reported and passed. A check the rules do not
  * require never counts, so a pass does not wait for one that still runs (a pipeline passes before one it started and does not wait
- * for): only where no check counts at all must every one have finished.
+ * for): only where no check counts at all must every one have finished. `none` is a head without any check, which is not settled:
+ * whether it has none or none yet, only time tells (`PR_WATCH_NO_CHECKS_MS`).
  */
-export const checksOf = (summary: CheckSummary): { failing: CheckRun[]; settled: boolean; status: PullRequestObservation["checks"] } => {
+export const checksOf = (summary: CheckSummary): { failing: CheckRun[]; none: boolean; settled: boolean; status: PullRequestObservation["checks"] } => {
     const failing = summary.checks.filter((check) => NOT_PASSING.has(check.state) && check.required !== false);
     const rollup = rollupOf(summary.checks, summary.total, summary.required);
     const allFinished =
@@ -111,7 +116,7 @@ export const checksOf = (summary: CheckSummary): { failing: CheckRun[]; settled:
         summary.checks.every((check) => check.state !== "pending");
 
     if (rollup.state === "failing") {
-        return { failing, settled: allFinished, status: "failing" };
+        return { failing, none: false, settled: allFinished, status: "failing" };
     }
 
     const settled = rollup.state === "none" || rollup.state === "passing";
@@ -120,6 +125,7 @@ export const checksOf = (summary: CheckSummary): { failing: CheckRun[]; settled:
 
     return {
         failing,
+        none: rollup.state === "none" && rollup.complete,
         settled: allFinished || (passing && summary.checks.some((check) => check.required !== false)),
         status: passing ? "passing" : "pending",
     };
@@ -625,7 +631,7 @@ export const observeWatched = async (
         target.noteAt === undefined ? startedAt : readNoteAt(dependencies, request, ref, target.noteAt),
     ]);
     const watcherLogin = login.name;
-    const { failing, settled, status } = checksOf(summary);
+    const { failing, none, settled, status } = checksOf(summary);
     const { items, total } = reviews;
     // The watcher's own reviews leave before the bound is applied, so a run of them cannot crowd out another reviewer's; the seen
     // review stays whoever wrote it, so the decision can still compare against it.
@@ -648,8 +654,12 @@ export const observeWatched = async (
             ...(summary.finishedAt !== undefined && { checksFinishedAt: summary.finishedAt }),
             checksSettled: settled,
             failingCheckNames: failing.slice(0, MAX_FAILING_NAMES).map((check) => cutText(check.name, MAX_NAME_LENGTH)),
+            ...(failing.length <= MAX_FAILING_CHECKS && {
+                failingChecks: [...new Set(failing.map((check) => check.id ?? cutText(check.name, MAX_NAME_LENGTH)))],
+            }),
             headSha: detail.headSha,
             mergeable: mergeableOf(detail.mergeState),
+            noChecks: none,
             ...(noteAt !== undefined && { noteAt }),
             ...(detail.mergeState !== undefined && detail.mergeState !== "unknown" && { rebaseNeeded: detail.mergeState === "behind" }),
             reviews: kept.map((review) => {

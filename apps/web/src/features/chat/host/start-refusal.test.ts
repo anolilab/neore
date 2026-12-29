@@ -4,7 +4,7 @@ import path from "node:path";
 import type { I18n } from "@lingui/core";
 import { describe, expect, it, vi } from "vitest";
 
-import { startRefusalText, WORKTREE_UNAVAILABLE_CODE } from "./start-refusal";
+import { startRefusalText, WORDED_START_CODES, WORKTREE_UNAVAILABLE_CODE } from "./start-refusal";
 
 // The unit-test transform does not compile Lingui macros: a message keeps its text as its id.
 vi.mock("@lingui/core/macro", () => {
@@ -41,5 +41,15 @@ describe("the error codes this app matches", () => {
     it("are the ones the backend throws", () => {
         expect(backendFile("lib/worktree.ts")).toContain(`export const WORKTREE_UNAVAILABLE_CODE = "${WORKTREE_UNAVAILABLE_CODE}";`);
         expect(backendFile("worktree-option.ts")).toContain('export const WORKTREE_OPTION_FULL = "WORKTREE_OPTION_FULL";');
+    });
+});
+
+describe("the refusals of a start", () => {
+    it("all have words here, and no code is worded that the backend does not throw", () => {
+        const source = backendFile("lib/start.ts");
+        const thrown = [...new Set(Array.from(source.matchAll(/"(HOST_START_[A-Z_]+)"/gu), (match) => match[1] as string))];
+
+        expect(thrown.length).toBeGreaterThan(5);
+        expect(new Set(WORDED_START_CODES.filter((code) => code.startsWith("HOST_START_")))).toStrictEqual(new Set(thrown));
     });
 });

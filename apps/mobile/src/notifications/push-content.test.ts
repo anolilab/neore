@@ -126,6 +126,7 @@ const runTask = async (
     fetched: PushText | typeof NOT_THIS_ACCOUNT | typeof WITHHELD | undefined,
     sessions: (string | undefined)[] = ["u1", "u1", "u1"],
     payload: unknown = PUSH,
+    onScreen?: string,
 ) => {
     const reads = [...sessions];
     const fetchContent = vi.fn(async () => fetched);
@@ -133,6 +134,7 @@ const runTask = async (
     const retract = vi.fn(async () => undefined);
     const result = await showDataOnlyPush(payload, {
         fetchContent,
+        isOnScreen: (threadId) => threadId === onScreen,
         locale: "de-DE",
         retract,
         session: async () => {
@@ -179,6 +181,21 @@ describe("showDataOnlyPush", () => {
         expect(show).toHaveBeenCalledWith(pushPlaceholder("de-DE"), { notificationId: "n1" });
     });
 
+    it("shows nothing when the person has what it is about on screen, and the alert for another chat or for what the chat does not show", async () => {
+        const seen = { ...PUSH, shownInChat: "true" };
+        const { fetchContent, result, show } = await runTask({ body: "b", title: "t" }, undefined, seen, "t1");
+
+        expect(result).toBe(false);
+        expect(fetchContent).not.toHaveBeenCalled();
+        expect(show).not.toHaveBeenCalled();
+
+        const other = await runTask({ body: "b", title: "t" }, undefined, seen, "t2");
+        const unseen = await runTask({ body: "b", title: "t" }, undefined, PUSH, "t1");
+
+        expect(other.show).toHaveBeenCalledWith({ body: "b", title: "t" }, seen);
+        expect(unseen.show).toHaveBeenCalledWith({ body: "b", title: "t" }, PUSH);
+    });
+
     it("shows nothing for another account's notification", async () => {
         const { result, show } = await runTask(NOT_THIS_ACCOUNT);
 
@@ -211,6 +228,7 @@ describe("showDataOnlyPush", () => {
         const show = vi.fn(async () => undefined);
         const result = await showDataOnlyPush(PUSH, {
             fetchContent: vi.fn(async () => { return { body: "Release run", title: "Approval" }; }),
+            isOnScreen: () => false,
             locale: "de-DE",
             prepare: () => Promise.reject(new Error("no channel")),
             retract: vi.fn(async () => undefined),
@@ -235,6 +253,7 @@ describe("showDataOnlyPush", () => {
             fetchContent: vi.fn(async () => {
                 return { body: "Release run", title: "Approval" };
             }),
+            isOnScreen: () => false,
             locale: "de-DE",
             retract,
             session: async () => reads.shift(),
@@ -263,6 +282,7 @@ describe("showDataOnlyPush", () => {
         await expect(
             showDataOnlyPush(PUSH, {
                 fetchContent: vi.fn(async () => undefined),
+                isOnScreen: () => false,
                 locale: "de-DE",
                 retract: vi.fn(async () => undefined),
                 session: async () => grantOf("u1"),
@@ -278,6 +298,7 @@ describe("showDataOnlyPush", () => {
         const payload = { data: { approvalId: "a1", notificationId: "n1" }, notification: { body: "Mira", title: "shell" } };
         const result = await showDataOnlyPush(payload, {
             fetchContent,
+            isOnScreen: () => false,
             locale: "de-DE",
             retract: vi.fn(async () => undefined),
             session: async () => grantOf("u1"),
@@ -309,6 +330,7 @@ describe("showDataOnlyPush when the account cannot be read after posting", () =>
             fetchContent: vi.fn(async () => {
                 return { body: "Release run", title: "Approval" };
             }),
+            isOnScreen: () => false,
             locale: "de-DE",
             retract,
             session: () => {

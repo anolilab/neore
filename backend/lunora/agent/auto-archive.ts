@@ -29,6 +29,7 @@ import {
     selectAutoArchiveDue,
 } from "./auto-archive-logic";
 import { noteMergeAttemptRow, settleMergedLinkRow, settleOwedMergesOf, someLinkOfThread } from "../source-control/pr-thread-links";
+import { hasUnreadReply, READ_GRACE_MS } from "./reply-read";
 import { markThreadArchived } from "./threads";
 
 /** Threads archived per pass. The rest wait for the next pass, which is idempotent. */
@@ -212,8 +213,9 @@ export const archiveClosedLinkChat = internalMutation
     });
 
 /**
- * The owed merge's attempt for a chat whose reply has just ended (`merged-archive-triggers.ts`). The same guards as any attempt are read
- * here: a reply that started since, or a request the ended one left waiting on the owner, keeps the chat and the merge stays owed.
+ * The owed merge's attempt for a chat whose reply has just ended or was read (`merged-archive-triggers.ts`). The same guards as any
+ * attempt are read here: a reply that started since, or a request the ended one left waiting on the owner, keeps the chat and the
+ * merge stays owed.
  */
 export const archiveOwedMergesAfterReply = internalMutation
     .input({ threadId: v.id("threads") })
@@ -312,6 +314,24 @@ const attemptMergedArchive = async (ctx: MutationCtx, args: MergedArchiveArgs): 
         return "declined";
     }
 
+    // The last reply may ask the owner something or say what is left to do: it keeps the chat until they have seen it.
+    if (hasUnreadReply(thread)) {
+        return "busy";
+    }
+
+    // And a little longer: opening the chat also reads the pull request, and that must not archive the chat in front of them. The first
+    // attempt after they read it schedules the one that counts; no other event would come.
+    const { lastViewedAt = 0 } = thread;
+    const graceLeft = lastViewedAt + READ_GRACE_MS - ctx.now;
+
+    if (graceLeft > 0) {
+        if ((link.mergeAttemptedAt ?? 0) < lastViewedAt) {
+            await ctx.scheduler.runAfter(graceLeft, internal.agent.auto_archive.archiveOwedMergesAfterReply, { threadId: args.threadId });
+        }
+
+        return "busy";
+    }
+
     // The same open-pull-request rule as the idle archive: a chat with another open link stays. The merge stays owed (busy):
     // when that link closes, the close handler tries again (`archiveClosedLinkChat`).
     if (keepsOpenPullRequestChats(settings?.keepOpenPullRequestChats) && (await threadHasOpenLink(ctx, thread.userId, args.threadId))) {
@@ -351,7 +371,8 @@ const runMergedArchive = async (ctx: MutationCtx, args: MergedArchiveArgs): Prom
     if (outcome === "archived") {
         ctx.log.event("chat.auto_archive", { archived: 1, reason: "merged_pull_request" });
     } else {
-        // A kept chat is visible too: busy (a run, a request waiting on the owner, an open link) or declined (a guard or the setting).
+        // A kept chat is visible too: busy (a run, a request waiting on the owner, an unread reply, an open link) or declined (a guard
+        // or the setting).
         ctx.log.event("chat.merged_archive_kept", { outcome });
     }
 
@@ -400,8 +421,8 @@ const archiveOwedMergesOf = async (ctx: MutationCtx, userId: string, threadId: I
  * Called by `source-control` for each link the merge owes (`recordMergedPullRequest`), so a chat the person reopens later
  * is not archived again. The same guards as the idle archive keep the thread, re-read here. The answer says what to do
  * with the owed link: `archived` and `declined` are final, and settle the link in this transaction; `busy` (a run, a
- * request waiting on the owner, or a live guest link) is not, so it is tried again when the chat's reply ends
- * (`archiveOwedMergesAfterReply`) and on the next read.
+ * request waiting on the owner, a reply they have not read, or a live guest link) is not, so it is tried again when the chat's
+ * reply ends or is read (`archiveOwedMergesAfterReply`) and on the next read of the pull request.
  */
 export const archiveMergedThread = internalMutation
     .input({ linkId: v.id("pullRequestThreads"), number: v.number(), repository: v.string().max(MAX_LENGTH.short), threadId: v.id("threads") })

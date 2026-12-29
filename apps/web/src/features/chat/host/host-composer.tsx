@@ -1036,15 +1036,28 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
         stopFor(itemId, wasPaused);
     };
 
-    /** Stop keeps what is queued behind the reply: the queue pauses first, so nothing starts once the reply is stopped. */
-    const stop = () => {
+    /** Pauses the queue for a Stop. A message that waits for the session to open passes a pause, so it is taken out of that wait first. */
+    const holdQueue = () => {
         setHeld(
             threadId,
             queue.items.map((item) => item.id),
             false,
         );
         dispatch({ type: "stopped" });
+    };
+
+    /** Stop keeps what is queued behind the reply: the queue pauses first, so nothing starts once the reply is stopped. */
+    const stop = () => {
+        holdQueue();
         cancel.mutate({ threadId: id });
+    };
+
+    const loadsHistory = session?.loadsHistory === true;
+
+    /** Ends the load. What is queued waits for the person, as after any Stop: sent then, it goes to a fresh agent. */
+    const stopLoading = () => {
+        holdQueue();
+        cancel.mutate({ start: true, threadId: id }, { onError: () => toast.error(t`Could not stop the agent. Try again.`) });
     };
 
     // With the setting on, a message during a turn interrupts it, unless a stop is already pending: a second stop would
@@ -1458,8 +1471,14 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
 
     const answerRequest = (request: PendingRequest, choice: PermissionAnswer) => {
         answer.mutate(
-            // The card shows the plan whole, which the server asks of whoever allows it.
-            { ...choice, ...(request.plan !== undefined && { planShown: true as const }), requestId: request.requestId, threadId: id },
+            // The card shows the plan whole and says that a session was resumed, which the server asks of whoever allows it.
+            {
+                ...choice,
+                ...(request.plan !== undefined && { planShown: true as const }),
+                ...(request.resumed === true && { resumedShown: true as const }),
+                requestId: request.requestId,
+                threadId: id,
+            },
             {
                 onError: () => toast.error(t`Could not send your answer.`),
                 onSuccess: (result) => {
@@ -1479,10 +1498,19 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
         <div className={cn("not-prose relative flex w-full flex-col gap-2", className)}>
             <DiffCommentsDraft takesFocus threadId={threadId} />
             {starting && (
-                <p aria-live="polite" className="text-muted-foreground flex items-center gap-2 text-sm" role="status">
-                    <CircleNotchIcon aria-hidden="true" className="size-4 animate-spin motion-reduce:animate-none" />
-                    {t`Starting the agent on your computer. A message you send now goes out once it is up.`}
-                </p>
+                <div className="text-muted-foreground flex items-center gap-2 text-sm">
+                    <p aria-live="polite" className="flex items-center gap-2" role="status">
+                        <CircleNotchIcon aria-hidden="true" className="size-4 shrink-0 animate-spin motion-reduce:animate-none" />
+                        {loadsHistory
+                            ? t`The agent is loading this chat's history on your computer, which can take minutes for a long chat. A message you send now goes out once it is up.`
+                            : t`Starting the agent on your computer. A message you send now goes out once it is up.`}
+                    </p>
+                    {loadsHistory && (
+                        <Button disabled={cancel.isPending} onClick={stopLoading} size="sm" type="button" variant="outline">
+                            {t`Stop`}
+                        </Button>
+                    )}
+                </div>
             )}
             {moving && (
                 <p aria-live="polite" className="text-muted-foreground flex items-center gap-2 text-sm" role="status">

@@ -18,6 +18,10 @@ const statusWords = (session: HostSession, isStale: boolean, text: HostRunText):
         return text.ready;
     }
 
+    if (session.loadsHistory === true) {
+        return text.loading;
+    }
+
     return { busy: text.working, ended: text.ended, idle: text.ready, offline: text.offlineStatus, starting: text.starting }[session.status];
 };
 

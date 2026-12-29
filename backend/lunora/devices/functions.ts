@@ -74,6 +74,7 @@ import {
     isDeviceOutdated,
     isForwardPhase,
     isLongRunningAcpCall,
+    worktreeRefusalOf,
 } from "./lib/state";
 import { capUtf8, clockSkewData, clockSkewMessage, isFreshTimestamp, parseSignedPayload, utf8Length, verifyDevicePayload } from "./lib/signing";
 import { vDeviceCallView, vDevicePlatform, vDeviceView, vDeviceCallStatusView } from "./validators";
@@ -235,9 +236,15 @@ export const listDevices = authQuery
                 ...(device.acpOffers !== undefined &&
                     device.acpOffers.length > 0 && {
                         acpOffers: device.acpOffers.map((offer) => {
-                            const { repoKey } = folderFactsOf(device, offer.folderId);
+                            const { repoKey, worktreesLeft } = folderFactsOf(device, offer.folderId);
+                            const worktreeRefusal = worktreeRefusalOf(device, offer.folderId);
 
-                            return { ...offer, ...(repoKey !== undefined && { repoKey }) };
+                            return {
+                                ...offer,
+                                ...(repoKey !== undefined && { repoKey }),
+                                ...(worktreeRefusal !== undefined && { worktreeRefusal }),
+                                ...(worktreesLeft !== undefined && { worktreesLeft }),
+                            };
                         }),
                     }),
                 ...(device.appVersion !== undefined && { appVersion: device.appVersion }),
@@ -498,7 +505,7 @@ export const storeSignedManifest = async (
     const contextPush = parseAcpContext(facts.acpContext);
     const remoteSignIn = parseAcpSignIn(facts.acpSignIn);
     const filesFolders = parseFilesFolders(facts.filesFolders);
-    const { folderRepoKeys, worktreeFolders } = parseFolderFacts(facts.acpOffers, offers);
+    const { folderRepoKeys, worktreeFolders, worktreesLeft } = parseFolderFacts(facts.acpOffers, offers);
     // Not covered by the signature: display-only, so a value that is not shaped like a version is ignored, never an error.
     const appVersion = args.appVersion !== undefined && isAppVersion(args.appVersion) ? args.appVersion : undefined;
 
@@ -519,6 +526,7 @@ export const storeSignedManifest = async (
         manifest: tools,
         manifestIssuedAt: issuedAt,
         worktreeFolders: worktreeFolders.length > 0 ? worktreeFolders : undefined,
+        worktreesLeft: worktreesLeft.length > 0 ? worktreesLeft : undefined,
         ...(appVersion !== undefined && { appVersion }),
     });
 

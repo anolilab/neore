@@ -133,6 +133,16 @@ describe("committing the work of a worktree to its branch", () => {
         expect(git(fixture.worktree, "diff", "--cached", "--name-only")).toBe("");
     });
 
+    it("goes through with a hook that prints megabytes", async () => {
+        const fixture = await setup();
+
+        await writeFile(path.join(fixture.folder, ".git", "hooks", "pre-commit"), "#!/bin/sh\nhead -c 3000000 /dev/zero | tr '\\0' x\n", { mode: 0o755 });
+        await writeFile(path.join(fixture.worktree, "a.txt"), "changed\n");
+        await saveWork(request(fixture));
+
+        expect(git(fixture.worktree, "status", "--porcelain")).toBe("");
+    });
+
     it("leaves what the person had staged before as it was when the commit is refused", async () => {
         const fixture = await setup();
         const hooks = path.join(fixture.folder, ".git", "hooks");

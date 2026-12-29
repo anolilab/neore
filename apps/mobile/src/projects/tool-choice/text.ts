@@ -22,7 +22,8 @@ const en = {
     title: "Servers and apps",
 };
 
-export type ToolChoiceText = typeof en;
+/** `off`: what the skills screen says of a skill that is switched off (`skill-choice.ts`). */
+export type ToolChoiceText = typeof en & { off?: string };
 
 const de: ToolChoiceText = {
     all: "Jeder Server und jede App, auch später hinzugefügte",

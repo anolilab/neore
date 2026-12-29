@@ -16,10 +16,12 @@ import {
     MIN_FILES_PROTOCOL,
     MIN_HANDOFF_PROTOCOL,
     MIN_START_BRANCH_PROTOCOL,
+    MIN_RESUMED_ALLOW_PROTOCOL,
     MIN_STEER_EVENT_PROTOCOL,
     MIN_STEER_PROTOCOL,
     MIN_MOVE_PROTOCOL,
     MIN_WORKTREE_COMMIT_PROTOCOL,
+    MIN_WORKTREE_ONLY_PROTOCOL,
     MIN_WORKTREE_PROTOCOL,
     NO_SUCH_JOB_ERROR,
 } from "./constants";
@@ -31,11 +33,13 @@ import {
     isComputerSkillsCapable,
     isHandoffCapable,
     isStartBranchCapable,
+    isResumedAllowCapable,
     isSteerCapable,
     isSteerReporting,
     isMoveCapable,
     isWorktreeCapable,
     isWorktreeCommitCapable,
+    worktreeRefusalOf,
 } from "./state";
 
 const REPORTED = /pub const BACKEND_PROTOCOL_VERSION: u32 = (\d+);/;
@@ -273,5 +277,32 @@ describe("the report of what became of words added to a turn", () => {
         expect(isSteerReporting({ hostProtocol: MIN_STEER_EVENT_PROTOCOL - 1 })).toBe(false);
         expect(isSteerReporting({})).toBe(false);
         expect(isSteerReporting({ hostProtocol: MIN_STEER_EVENT_PROTOCOL, transport: "ssh" })).toBe(false);
+    });
+});
+
+describe("the allow of a resumed chat's request from another device", () => {
+    it("is offered only for a computer whose core takes it, a server over SSH too, and that is the protocol the desktop reports", () => {
+        const reported = Number(REPORTED.exec(readFileSync(join(import.meta.dirname, "../../../../packages/device-core/src/envelope.rs"), "utf8"))?.[1]);
+
+        expect(MIN_RESUMED_ALLOW_PROTOCOL).toBeLessThanOrEqual(reported);
+        expect(MIN_RESUMED_ALLOW_PROTOCOL).toBeGreaterThan(MIN_STEER_EVENT_PROTOCOL);
+        expect(isResumedAllowCapable({ hostProtocol: MIN_RESUMED_ALLOW_PROTOCOL })).toBe(true);
+        expect(isResumedAllowCapable({ hostProtocol: MIN_RESUMED_ALLOW_PROTOCOL - 1 })).toBe(false);
+        expect(isResumedAllowCapable({})).toBe(false);
+    });
+});
+
+describe("several agents with one task", () => {
+    it("are started only where each has a worktree: the desktop app itself, at the protocol the desktop reports, with the folder's switch on", () => {
+        const reported = Number(REPORTED.exec(rust("envelope.rs"))?.[1]);
+        const ready = { hostProtocol: MIN_WORKTREE_ONLY_PROTOCOL, worktreeFolders: ["f1"] };
+
+        expect(MIN_WORKTREE_ONLY_PROTOCOL).toBeLessThanOrEqual(reported);
+        expect(worktreeRefusalOf(ready, "f1")).toBeUndefined();
+        expect(worktreeRefusalOf(ready, "f2")).toBe("worktrees_off");
+        expect(worktreeRefusalOf({ ...ready, hostProtocol: MIN_WORKTREE_ONLY_PROTOCOL - 1 }, "f1")).toBe("outdated");
+        expect(worktreeRefusalOf({ worktreeFolders: ["f1"] }, "f1")).toBe("outdated");
+        expect(worktreeRefusalOf({ ...ready, transport: "ssh" }, "f1")).toBe("unsupported");
+        expect(worktreeRefusalOf({ ...ready, transport: "headless" }, "f1")).toBe("unsupported");
     });
 });

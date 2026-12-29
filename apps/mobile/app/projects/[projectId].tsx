@@ -7,6 +7,7 @@ import { withFinally } from "@/lib/guarded";
 import { getClient } from "@/lib/lunora";
 import { useOffline, useWriteControl } from "@/offline/offline-context";
 import { isWriteBlocked, startProjectThread, writeErrorMessage } from "@/projects/projects-api";
+import { skillChoiceText } from "@/projects/tool-choice/skill-choice";
 import { toolChoiceText } from "@/projects/tool-choice/text";
 import { useProject, useProjectConfirm, useProjectThreads } from "@/projects/use-projects";
 
@@ -89,6 +90,11 @@ const ProjectScreen = () => {
                         <Link asChild href={`/projects/tools/${projectId}`}>
                             <Pressable accessibilityRole="link" style={{ padding: 16 }}>
                                 <Text style={{ fontWeight: "600" }}>{toolChoiceText().entry}</Text>
+                            </Pressable>
+                        </Link>
+                        <Link asChild href={`/projects/skills/${projectId}`}>
+                            <Pressable accessibilityRole="link" style={{ padding: 16 }}>
+                                <Text style={{ fontWeight: "600" }}>{skillChoiceText().entry}</Text>
                             </Pressable>
                         </Link>
                         {isOffline ? <Text accessibilityRole="alert" style={{ paddingHorizontal: 16 }}>You are offline. Starting a chat needs a connection.</Text> : null}

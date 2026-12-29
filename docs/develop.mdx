@@ -211,7 +211,11 @@ there.
 Ask your agent to watch a change that is linked to the chat. It is woken
 once for each of these:
 
-- its checks fail, pass, or the rest of them finish after a failure
+- its checks fail, pass, or the rest of them finish after a failure; checks
+  that are run again and fail again are told too, at most twice for each
+  commit
+- no check has started on its latest commit after ten minutes, so there may be
+  none to wait for; a repository without checks is told of once
 - it conflicts with its base branch, or has to be rebased before it can
   merge (Azure DevOps never asks for that)
 - its base branch moves
@@ -219,7 +223,9 @@ once for each of these:
 - someone writes or edits a comment; a bot's comments do not count
 - it is merged
 
-A watch wakes the chat at most five times, ten minutes apart or more.
+A watch wakes the chat at most five times, ten minutes apart or more. What is
+already so when it starts is not told, except a conflict: the host may start
+no checks until that is solved.
 
 In a chat with an agent on your own computer, a watch does not wake the
 agent: it tells you instead, in your inbox and on your phone, with the

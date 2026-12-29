@@ -1,5 +1,6 @@
-import type { Doc } from "../_generated/dataModel";
+import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
+import { inBatches } from "../lib/id-batches";
 import { MAX_ENABLED_SKILLS } from "./constants";
 
 /**
@@ -19,9 +20,27 @@ const encoder = new TextEncoder();
  * rows are read a batch at a time and counted by their stored size: once `budgetBytes` is passed the read stops and returns `null`
  * (the caller then goes without guidance), so what is left is for the rest of the transaction. Rows and links come from the primary: the
  * caller decides what an agent is told from them, and a replica that has not seen a skill's last edit must not make it look unchanged.
+ *
+ * `chosen` narrows them to the person's choice for the chat's project (`projects/run-skill-choice.ts`); `null` = no choice.
  */
-export const ownEnabledSkills = async (ctx: MutationCtx | QueryCtx, userId: string, budgetBytes: number): Promise<Doc<"skills">[] | null> => {
-    const { page: links } = await ctx.db.userSkills.findMany({ consistency: "primary", limit: MAX_ENABLED_SKILLS, where: { enabled: true, userId } });
+export const ownEnabledSkills = async (
+    ctx: MutationCtx | QueryCtx,
+    userId: string,
+    budgetBytes: number,
+    chosen: string[] | null = null,
+): Promise<Doc<"skills">[] | null> => {
+    // A choice can hold more ids than one statement binds.
+    const pages = await Promise.all(
+        (chosen ? inBatches(chosen as Id<"skills">[]) : [undefined]).map(
+            async (ids) =>
+                await ctx.db.userSkills.findMany({
+                    consistency: "primary",
+                    limit: MAX_ENABLED_SKILLS,
+                    where: { enabled: true, userId, ...(ids && { skillId: { in: ids } }) },
+                }),
+        ),
+    );
+    const links = pages.flatMap(({ page }) => page).slice(0, MAX_ENABLED_SKILLS);
     const found: Doc<"skills">[] = [];
     let read = 0;
 

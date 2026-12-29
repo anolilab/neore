@@ -77,12 +77,14 @@ export const runSubAgent = internalAction.input({ runId: v.id("subAgentRuns") })
     }, RUN_BEAT_MS);
 
     try {
+        const taskId = taskIdOfChainSource(claim.chainSource);
         const skillRun = claim.skillSlug
             ? await ctx.runQuery(internal.skills.executor.resolveSkillsForRun, {
                   // The chain's lead bot narrows the skills a delegated run may take, as in its own chat.
                   botThreadId: claim.parentThreadId,
                   organizationId: claim.organizationId,
                   skillSlug: claim.skillSlug,
+                  taskId,
                   userId,
               })
             : undefined;
@@ -94,8 +96,6 @@ export const runSubAgent = internalAction.input({ runId: v.id("subAgentRuns") })
         if (claim.skillSlug && !skillRun?.invocation) {
             throw new SubAgentRunError(`Skill "${claim.skillSlug}" was not found or is not enabled.`);
         }
-
-        const taskId = taskIdOfChainSource(claim.chainSource);
 
         // A task may name the skills its sub-agents run as. Read now, not when the run was admitted: the task can change while it waits.
         if (claim.skillSlug && taskId !== undefined) {

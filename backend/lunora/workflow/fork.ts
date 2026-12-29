@@ -9,6 +9,7 @@ import { grantOwnedChatFiles } from "../lib/storage-ownership";
 import { ownedStorageRefsInUrlFields, storageKeysInUrlFields } from "../lib/stored-url-fields";
 import { throwForbidden, throwNotFound } from "../lib/error-helpers";
 import { MAX_LENGTH } from "../lib/validators";
+import { copyProjectSkillChoice } from "../projects/skill-choice";
 import { grantWorkflowFiles } from "./images";
 import { findOwnedVaultRows, insertVaultCopies, rewriteStorageKeys, scheduleVaultObjectCopies, vVaultRowToCopy, type VaultRowToCopy } from "../vault/fork-copy";
 /**
@@ -141,6 +142,7 @@ export const completeFork = internalMutation
             workflowContent: await ownedStorageRefsInUrlFields(context, userId, workflowContent),
         });
 
+        await copyProjectSkillChoice(context, userId, sourceProjectId, forkedProject._id);
         await scheduleVaultObjectCopies(context, vaultCopies);
 
         // The count is recomputed from the forks that exist, not incremented: an

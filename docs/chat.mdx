@@ -369,7 +369,7 @@ tool results are sent to that model in addition to the one you picked.
 ### Rich Text Formatting
 
 **Markdown Support:**
-- Full Markdown formatting
+- Full Markdown formatting. Text between two tildes (`~~like this~~`) is struck through; a single tilde stays as it is, so `5~10 minutes` reads as a range
 - Headers, lists, links, emphasis
 - Code blocks and inline code
 - Tables and more
@@ -466,6 +466,10 @@ A message you send while a reply is running waits above the message box and goes
 - Each tab sends only its own queue. A tab that comes back after another took its messages over leaves them there, so no message goes out twice
 - They are kept on this device for your account, for up to 30 days. They are removed when you sign out or lock the chat
 - A message that quotes lines of a file on your computer is not kept, and neither is an attachment that had not finished uploading
+
+### Unsent Messages on the Phone
+
+The phone app keeps what you typed and did not send, and a message that did not go out (for 30 days). They are there again when you reopen the chat, also after the system or **Clear cache** in Android's settings emptied the app's cache. They stay on your phone: they are marked to be left out of iCloud and Android backups, a secret you pasted is never saved with them, and signing out deletes them.
 
 ### Message Editing
 

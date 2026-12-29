@@ -7,6 +7,7 @@ export const BROWSER_CHANNEL = {
     answer: "neore:browser:answer",
     closePanel: "neore:browser:close-panel",
     closeTab: "neore:browser:close-tab",
+    distrust: "neore:browser:distrust",
     find: "neore:browser:find",
     go: "neore:browser:go",
     height: "neore:browser:height",

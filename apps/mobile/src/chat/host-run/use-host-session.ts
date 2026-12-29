@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import type { HostSession, HostSessionClient } from "./host-session";
 import { isHostChat, isMoving, isSessionClosed, startFailureOf, watchHostSession } from "./host-session";
@@ -26,6 +26,8 @@ export interface HostSessionState {
     block: string | undefined;
     /** Whether a message naming `target` goes to a computer. Asks the server unless the live answer is in for that very chat. */
     isHostSend: (target: string | undefined) => Promise<boolean>;
+    /** Whether the agent loads its saved session right now, for a send that waits for it across renders. */
+    isLoadingHistory: () => boolean;
     /** `null` for a chat that runs in the cloud, `undefined` until the server says which. */
     session: HostSession | null | undefined;
     /** The session, once the screen may show it. */
@@ -50,13 +52,22 @@ export const useHostSession = ({
     const [live, setLive] = useState<{ session: HostSession | null; threadId: string }>();
     // Another chat's session never shows here.
     const session = live !== undefined && live.threadId === threadId ? live.session : undefined;
+    const loadsHistory = useRef(false);
 
     useEffect(() => {
         if (threadId === undefined) {
             return undefined;
         }
 
-        return watchHostSession(client(), threadId, (next) => setLive({ session: next, threadId }));
+        const stop = watchHostSession(client(), threadId, (next) => {
+            loadsHistory.current = next?.loadsHistory === true;
+            setLive({ session: next, threadId });
+        });
+
+        return () => {
+            loadsHistory.current = false;
+            stop();
+        };
         // `client` answers the one client of the app.
     }, [threadId]);
 
@@ -68,5 +79,5 @@ export const useHostSession = ({
         return target === threadId && session !== undefined ? session !== null : await isHostChat(client(), target);
     };
 
-    return { block: sessionBlock(session, text) ?? (isTurnRunning ? text.turn_running : undefined), isHostSend, session, shown: isShown ? session ?? undefined : undefined };
+    return { block: sessionBlock(session, text) ?? (isTurnRunning ? text.turn_running : undefined), isHostSend, isLoadingHistory: () => loadsHistory.current, session, shown: isShown ? session ?? undefined : undefined };
 };

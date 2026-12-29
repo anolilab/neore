@@ -401,6 +401,9 @@ export const schema = defineSchema({
         contextStamp: v.optional(v.string()),
         createdAt: v.number(),
         deviceId: v.id("devices"),
+        // The chats one send started together, each with an agent of its own (`acp/fan-out.ts`): the same random id on each. Every later session of such a chat
+        // keeps it, and each of them runs in a worktree or not at all. Unset on every other session.
+        fanOutId: v.optional(v.string()),
         folderId: v.string(),
         folderLabel: v.string(),
         // When a failed fork's fallback (divider, summary, link taken back) was handled: a report sent again later adds nothing.
@@ -451,12 +454,15 @@ export const schema = defineSchema({
         // every later session of the thread follows it. Written only by a later change that moves a thread; unset: the reopen goes where any later session would.
         reopenInFolder: v.optional(v.boolean()),
         // The session was opened from an agent session saved earlier or forked from one (`acp_start` with a saved or forked id): the
-        // computer cannot know what that context holds, so it allows the session's requests only in its own window. Unset: a fresh one.
+        // computer cannot know what that context holds, so it allows the session's requests only in its own window. Unset: a fresh one, or `resumed`.
         restored: v.optional(v.boolean()),
         // Files were put back from a checkpoint and the agent has not been told yet: the next prompt sent from the app carries the one fixed notice
         // (`acp/lib/restore-notice.ts`), and the turn's `turn_start` clears this (`carriesRestoreNotice`). Set by a restore that ended `restored` or
         // `partly_restored`; a restore cannot end while a turn is live, so no turn is in flight when it is set.
         restoreNoticePending: v.optional(v.boolean()),
+        // The app stopped and the chat goes on in the agent session Neore itself had open (`acp_start` with `resumed`): its requests may be allowed from another
+        // device, with a word that Neore does not know everything it read. Only for a computer whose core knows the key; never beside `restored`.
+        resumed: v.optional(v.boolean()),
         // Why the session never opened, when the computer reported a code (`start_failed`); unset otherwise. Never the agent's own words.
         startFailure: v.optional(vStartFailure),
         status: vAcpSessionStatus,
@@ -486,6 +492,8 @@ export const schema = defineSchema({
         // The forks of a chat that are still waiting for their agent's report: only those rows carry the field.
         .index("by_forkSourceThreadId", ["forkSourceThreadId"])
         .index("by_userId_status", ["userId", "status"])
+        // The chats of one send to several agents (`acp/fan-out.ts`).
+        .index("by_userId_fanOutId", ["userId", "fanOutId"])
         // The sessions of one person that share a dev server now (`acp/preview.ts`).
         .index("by_userId_previewUntil", ["userId", "previewUntil"])
         // Also serves "every session of a device" (a revoke reads the prefix).
@@ -1569,6 +1577,8 @@ export const schema = defineSchema({
         viaDeviceId: v.optional(v.id("devices")),
         // The approved folders whose worktrees switch the computer's own window has on, from the signed manifest (ids only). Read through `folderFactsOf`.
         worktreeFolders: v.optional(v.array(v.string().max(128))),
+        // How many more worktrees each of those folders takes, from the same manifest: for a person to see before several agents start, never to decide a start.
+        worktreesLeft: v.optional(v.array(v.object({ folderId: v.string().max(128), left: v.number() }))),
     })
         .shardBy("userId")
         .index("by_userId", ["userId"])
@@ -4080,11 +4090,14 @@ export const schema = defineSchema({
                 baseKey: v.optional(v.string()),
                 baselined: v.optional(v.boolean()),
                 checksHeadSha: v.optional(v.string()),
+                checksRepeats: v.optional(v.number()),
                 conflictHeadSha: v.optional(v.string()),
                 extended: v.optional(v.boolean()),
+                failedChecks: v.optional(v.array(v.string())),
                 headSha: v.optional(v.string()),
                 lastWakeAt: v.optional(v.number()),
                 merged: v.optional(v.boolean()),
+                noChecksSince: v.optional(v.number()),
                 noteAt: v.optional(v.number()),
                 passedHeadSha: v.optional(v.string()),
                 rebaseHeadSha: v.optional(v.string()),
@@ -4093,6 +4106,7 @@ export const schema = defineSchema({
                 startedAt: v.number(),
                 // Set when the person stopped the watch, or the pull request ended it. A stopped watch is kept, not removed.
                 stoppedAt: v.optional(v.number()),
+                uncheckedHeadSha: v.optional(v.string()),
                 wakes: v.optional(v.number()),
             }),
         ),
@@ -4117,6 +4131,7 @@ export const schema = defineSchema({
                     v.literal("rebase"),
                     v.literal("review"),
                     v.literal("settled"),
+                    v.literal("unchecked"),
                 ),
             ),
         ),
@@ -4158,6 +4173,7 @@ export const schema = defineSchema({
                     rebase: v.optional(v.string()),
                     review: v.optional(v.string()),
                     settled: v.optional(v.string()),
+                    unchecked: v.optional(v.string()),
                 }),
                 // The order of the chat's newest message when the turn started: a turn that fails or is fenced is rolled back to it, so its prompt
                 // and any partial reply leave no trace and a retry does not repeat them in the chat.
@@ -4177,6 +4193,7 @@ export const schema = defineSchema({
                         v.literal("rebase"),
                         v.literal("review"),
                         v.literal("settled"),
+                        v.literal("unchecked"),
                     ),
                 ),
                 run: v.optional(v.string()),
@@ -6600,6 +6617,9 @@ export const schema = defineSchema({
                 }),
             ),
         ),
+        // Which skills the chats of each project use for this person, keyed by project id. Absent = every skill they have switched on; a list = only
+        // those (empty = none). Written by `setProjectSkillChoice` (`projects/skill-choice.ts`).
+        projectSkillChoices: v.optional(v.record(v.string(), v.array(v.string()))),
         // Which MCP servers and connected apps the chats of each project use for this person, keyed by project id; the values are server keys
         // (`bots/tool-selectors.ts`: `mcp=<address>`, `connector=<slug>`), so they can carry an address and are read only by the person's own runs.
         // Absent = every server; a list = only those (empty = none). Written only by `setProjectToolChoice` (`projects/tool-choice.ts`).

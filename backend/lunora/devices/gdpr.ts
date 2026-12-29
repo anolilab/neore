@@ -77,6 +77,7 @@ export const collectDevicesForExport = internalQuery
                     projectIds,
                     transport,
                     worktreeFolders,
+                    worktreesLeft,
                 }) => {
                     return {
                         acpOffers,
@@ -98,6 +99,7 @@ export const collectDevicesForExport = internalQuery
                         transport,
                         // `folderRepoKeys` is left out: a hash under the account's own key that says nothing without it.
                         worktreeFolders,
+                        worktreesLeft,
                     };
                 },
             ),

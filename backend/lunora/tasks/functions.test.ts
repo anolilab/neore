@@ -595,6 +595,13 @@ describe("cancelling a failed task", () => {
     });
 });
 
+/** The version of the only task, as its form reads it. */
+const revisionNow = async (): Promise<string> => {
+    const board: any = await as(USER).query(getTaskBoard as never, {} as never);
+
+    return board.tasks[0].revision;
+};
+
 describe("a schedule that was paused because its runs could not start", () => {
     const pausedTask = async (): Promise<string> =>
         await harness.run(
@@ -641,5 +648,68 @@ describe("a schedule that was paused because its runs could not start", () => {
 
         expect(task.nextRunAt).toBeGreaterThan(Date.now());
         expect(task).not.toHaveProperty("schedulePaused");
+    });
+
+    it("stays paused when it was paused after the form was opened, and starts again with an edit made on the paused task", async () => {
+        const taskId = await pausedTask();
+        const { schedulePaused: paused } = await read(taskId);
+        const pause = async (schedulePaused: unknown) =>
+            await harness.run(async (ctx: any) => await ctx.db.patch("tasks", taskId as never, { schedulePaused }));
+        const save = async (revision: string) =>
+            await as(USER).mutation(updateTask as never, definition({ cronExpression: "0 9 * * *", revision, taskId, title: "Mine" }) as never);
+
+        await pause(null);
+
+        const opened = await revisionNow();
+
+        await pause(paused);
+
+        await expect(save(opened)).rejects.toMatchObject({ data: { code: "TASK_CHANGED" } });
+        expect(await read(taskId)).toMatchObject({ schedulePaused: paused, title: definition().title });
+
+        await save(await revisionNow());
+
+        expect(await read(taskId)).not.toHaveProperty("schedulePaused");
+    });
+});
+
+describe("an edit made on an older version of a task", () => {
+    it("is refused once the task was changed elsewhere, and leaves that change", async () => {
+        const { taskId } = (await as(USER).mutation(createTask as never, definition() as never)) as { taskId: string };
+        const revision = await revisionNow();
+
+        // Without a version, as a client from before it sends it.
+        await as(USER).mutation(updateTask as never, definition({ instructions: "Newer words", taskId }) as never);
+
+        await expect(as(USER).mutation(updateTask as never, definition({ revision, taskId, title: "Mine" }) as never)).rejects.toMatchObject({
+            data: { code: "TASK_CHANGED" },
+        });
+
+        const row: any = await harness.run(async (ctx: any) => await ctx.db.get("tasks", taskId as never));
+
+        expect(row).toMatchObject({ instructions: "Newer words", title: definition().title });
+    });
+
+    it("is saved when only runs, the delivery or a followed zone moved on", async () => {
+        const { taskId } = (await as(USER).mutation(createTask as never, definition({ cronExpression: "0 9 * * *" }) as never)) as { taskId: string };
+
+        await harness.run(async (ctx: any) => await ctx.db.patch("tasks", taskId as never, { timezone: "Europe/Berlin", timezoneMode: "follow" }));
+
+        const revision = await revisionNow();
+
+        await harness.run(
+            async (ctx: any) =>
+                await ctx.db.patch("tasks", taskId as never, {
+                    attemptCount: 3,
+                    lastError: "No.",
+                    status: "failed",
+                    timezone: "Asia/Tokyo",
+                    updatedAt: Date.now(),
+                }),
+        );
+
+        await expect(
+            as(USER).mutation(updateTask as never, definition({ cronExpression: "0 9 * * *", revision, taskId, title: "Mine" }) as never),
+        ).resolves.toBeNull();
     });
 });

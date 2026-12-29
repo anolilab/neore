@@ -228,6 +228,8 @@ const ComposerInputWrapper: FC<{
     improveStyle?: UserOptimizerStyle;
     inputRef?: RefObject<ComposerInputRef | null>;
     leading?: ReactNode;
+    /** Whether the message may go to coding agents on a computer (`offersContext`). */
+    offersAgents: boolean;
     onOpenDraw?: () => void;
     onSubmit: () => void;
     onSubmitOverride?: (text: string, attachments: PendingAttachment[], draftFrom?: DraftOrigin) => Promise<boolean | undefined>;
@@ -243,6 +245,7 @@ const ComposerInputWrapper: FC<{
     improveStyle,
     inputRef,
     leading,
+    offersAgents,
     onOpenDraw,
     onSubmit,
     onSubmitOverride,
@@ -259,6 +262,7 @@ const ComposerInputWrapper: FC<{
         improveStyle={improveStyle}
         leading={leading}
         maxRows={5}
+        offersAgents={offersAgents}
         onOpenDraw={onOpenDraw}
         onSubmit={onSubmit}
         onSubmitOverride={onSubmitOverride}
@@ -798,6 +802,7 @@ const Composer: FC<ComposerProps> = ({
                                 </Suspense>
                             ) : undefined
                         }
+                        offersAgents={offersContext && !compact}
                         onOpenDraw={compact ? undefined : () => setIsDrawOpen(true)}
                         onSubmit={() => {}}
                         onSubmitOverride={onSubmitOverride}

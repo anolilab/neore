@@ -16,7 +16,7 @@ const READER_MS = 1000;
 /** The keys that page through a chat. With a modifier they are a shortcut, and a jump is not reading. */
 const PAGING_KEYS: ReadonlySet<string> = new Set([" ", "ArrowDown", "ArrowUp", "End", "Home", "PageDown", "PageUp"]);
 
-/** How long the parts of the box take to open or fold (`FoldAway`), and a frame more. */
+/** How long the parts of the box take to open or fold (`FoldAway`), and a frame more, on a machine that draws every frame in time. */
 const FOLD_MS = 220;
 
 /** The message field of either box: the cloud chat's editor, or the text field of an agent on the person's computer. */
@@ -27,6 +27,12 @@ const MESSAGE_FIELD = '[data-focus-area="composer"]';
  * waits for an answer, an open menu.
  */
 const KEEPS_OPEN = "[data-keeps-open], [data-request-card], [aria-expanded='true']";
+
+/** The parts of the box still opening (`FoldAway`): their transition starts with the next frame drawn, which a busy machine can draw late. */
+const openingParts = (place: HTMLElement | null): Animation[] =>
+    (place?.getAnimations?.({ subtree: true }) ?? []).filter(
+        (animation) => "transitionProperty" in animation && animation.transitionProperty === "grid-template-rows",
+    );
 
 interface ComposerFold {
     /** Whether the box shows as one line. */
@@ -186,9 +192,28 @@ export const ComposerFoldPlace: FC<ComposerFoldPlaceProps> = ({ chatId, children
             return undefined;
         }
 
-        const timer = setTimeout(setReserved, FOLD_MS, undefined);
+        let isCurrent = true;
+        const release = () => {
+            if (isCurrent) {
+                setReserved(undefined);
+            }
+        };
+        const timer = setTimeout(() => {
+            const opening = openingParts(placeRef.current);
 
-        return () => clearTimeout(timer);
+            if (opening.length === 0) {
+                release();
+
+                return;
+            }
+
+            void Promise.allSettled(opening.map(async (transition) => await transition.finished)).then(release);
+        }, FOLD_MS);
+
+        return () => {
+            isCurrent = false;
+            clearTimeout(timer);
+        };
     }, [isFolded, reserved]);
 
     const fold = useMemo(() => {

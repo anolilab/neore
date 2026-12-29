@@ -11,6 +11,7 @@ import { writableProject } from "../../projects/functions";
 import { forkFallbackTaint, planForkFallback, settleForkFallback } from "./fork-fallback";
 import { reopenDeviceOf, reopenDeviceUsable } from "./sessions";
 import { markReattachFailed } from "./reattach";
+import { taintOfHandedOver } from "./session-taint";
 import { resumeStoppedSession, START_REFUSALS } from "./session-resume";
 import { offerOf, webSessionId } from "./start";
 import { openHostSessionOrNone } from "./start-session";
@@ -110,7 +111,9 @@ export const reopenEndedSession = async (
                 device,
                 hostSessionId,
                 offer,
-                taintedBy: forkFallbackTaint(session, plan),
+                // A start that was to load the agent's saved session and never did hands the conversation over instead. Any session that opened has an id of
+                // the agent's own too: one stopped before its first message has nothing to hand over.
+                taintedBy: session.openFailed === true && session.nativeSessionId !== undefined ? taintOfHandedOver(session) : forkFallbackTaint(session, plan),
                 threadId: thread._id,
                 userId,
             },

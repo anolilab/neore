@@ -20,9 +20,11 @@ import {
     MIN_HANDOFF_PROTOCOL,
     MIN_MOVE_PROTOCOL,
     MIN_START_BRANCH_PROTOCOL,
+    MIN_RESUMED_ALLOW_PROTOCOL,
     MIN_STEER_EVENT_PROTOCOL,
     MIN_STEER_PROTOCOL,
     MIN_WORKTREE_COMMIT_PROTOCOL,
+    MIN_WORKTREE_ONLY_PROTOCOL,
     MIN_WORKTREE_PROTOCOL,
     SHELL_JOB_STOP_TOOL,
 } from "./constants";
@@ -63,6 +65,28 @@ export const isWorktreeCapable = (device: DeviceKind): boolean =>
  */
 export const isWorktreeCommitCapable = (device: DeviceKind): boolean => isWorktreeCapable(device) && (device.hostProtocol ?? 0) >= MIN_WORKTREE_COMMIT_PROTOCOL;
 
+/** Whether the computer takes a start that is to run in a worktree or not at all (`worktree.only`). Unreported is NOT capable: an older build refuses the key. */
+export const isWorktreeOnlyCapable = (device: DeviceKind): boolean => isWorktreeCapable(device) && (device.hostProtocol ?? 0) >= MIN_WORKTREE_ONLY_PROTOCOL;
+
+/** Why several agents with one task cannot be started in a folder: a server has no worktrees, the app is too old, or the folder's switch is off. */
+export type WorktreeRefusal = "outdated" | "unsupported" | "worktrees_off";
+
+/**
+ * Why each of several agents with one task could not have a worktree of its own in this folder, as far as the computer has reported it. The one rule for the start
+ * and for what the device list tells the picker.
+ */
+export const worktreeRefusalOf = (device: DeviceKind & Pick<Doc<"devices">, "worktreeFolders">, folderId: string): WorktreeRefusal | undefined => {
+    if (!isDesktopApp(device)) {
+        return "unsupported";
+    }
+
+    if (!isWorktreeOnlyCapable(device)) {
+        return "outdated";
+    }
+
+    return device.worktreeFolders?.includes(folderId) === true ? undefined : "worktrees_off";
+};
+
 /**
  * Whether file checkpoints may be used on this computer: the desktop app itself (not a server over SSH, not a machine paired by code: neither has a window
  * for the folder's switch) that reported a protocol which answers `acp_restore`. Unreported is NOT capable: an older build never signs a result for it.
@@ -93,15 +117,27 @@ export const isSteerCapable = (device: DeviceKind): boolean =>
 export const isSteerReporting = (device: DeviceKind): boolean =>
     isDesktopApp(device) && device.hostProtocol !== undefined && device.hostProtocol >= MIN_STEER_EVENT_PROTOCOL;
 
-/** What the computer's signed manifest said of an approved folder: what stands for its repository, and whether work may be checked out beside it. */
+/** What the computer's signed manifest said of an approved folder: what stands for its repository, whether work may be checked out beside it, and how often still. */
 export const folderFactsOf = (
-    device: Pick<Doc<"devices">, "folderRepoKeys" | "worktreeFolders">,
+    device: Pick<Doc<"devices">, "folderRepoKeys" | "worktreeFolders" | "worktreesLeft">,
     folderId: string,
-): { repoKey?: string; worktrees: boolean } => {
+): { repoKey?: string; worktrees: boolean; worktreesLeft?: number } => {
     const repoKey = device.folderRepoKeys?.find((entry) => entry.folderId === folderId)?.key;
+    const left = device.worktreesLeft?.find((entry) => entry.folderId === folderId)?.left;
 
-    return { worktrees: device.worktreeFolders?.includes(folderId) === true, ...(repoKey !== undefined && { repoKey }) };
+    return {
+        worktrees: device.worktreeFolders?.includes(folderId) === true,
+        ...(repoKey !== undefined && { repoKey }),
+        ...(left !== undefined && { worktreesLeft: left }),
+    };
 };
+
+/**
+ * Whether the computer's core lets another device allow the requests of a resumed chat (a start's `resumed: true`). A server over SSH too: the
+ * desktop app that speaks for it holds its requests and reports its own protocol for it. Unreported is NOT capable: an older core refuses such an allow.
+ */
+export const isResumedAllowCapable = (device: Pick<DeviceKind, "hostProtocol">): boolean =>
+    device.hostProtocol !== undefined && device.hostProtocol >= MIN_RESUMED_ALLOW_PROTOCOL;
 
 /** Whether the computer answers the sign-in calls: the desktop app itself, with a protocol that knows them. Unreported is NOT capable. */
 export const isAuthCapable = (device: DeviceKind): boolean =>

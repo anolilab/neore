@@ -139,6 +139,7 @@ export const saveWork = async (request: SaveRequest, git: Git = runGitCommand, n
         return await git([...SAFE_FLAGS, ...args], {
             cwd: folder,
             env,
+            keepsEnd: untilDeadline,
             signal: request.signal,
             timeoutMs: untilDeadline ? remaining : Math.min(STEP_TIMEOUT_MS, remaining),
         });

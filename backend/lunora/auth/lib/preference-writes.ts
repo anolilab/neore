@@ -52,6 +52,7 @@ export type UserSettingsPatch = Partial<
         | "dailyBriefEnabled"
         | "dailyBriefOfferDismissedAt"
         | "projectRunnerDefaults"
+        | "projectSkillChoices"
         | "projectToolChoices"
         | "projectWorktrees"
         | "pushFailedEnabled"

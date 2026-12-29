@@ -240,6 +240,20 @@ export const MIN_STEER_PROTOCOL = 15;
  */
 export const MIN_STEER_EVENT_PROTOCOL = 16;
 
+/**
+ * The first protocol whose core reads a start's `resumed: true`: the chat goes on in the agent session Neore itself had open before it stopped, so its
+ * requests may be allowed from another device. An older core drops the key and refuses every remote allow of a session that loads a saved one, so the
+ * backend signs the key, and offers the allow, only at this protocol or above. `constants.test.ts` pins it at or below the Rust constant.
+ */
+export const MIN_RESUMED_ALLOW_PROTOCOL = 17;
+
+/**
+ * The first protocol whose desktop takes a start's `worktree.only` (the approved folder itself is no answer) and reports how many worktrees a folder still
+ * takes. An older build refuses a start with a key it does not know, and without the key it would open the agent in the folder itself when that is no
+ * repository with a commit, so several agents with one task are never sent to it. `constants.test.ts` pins it at or below the Rust constant.
+ */
+export const MIN_WORKTREE_ONLY_PROTOCOL = 18;
+
 /** A sign-in attempt's row is ended by the reaper this long after it started: the desktop's own deadline (10 minutes) and a margin for the last wait. */
 export const AGENT_SIGN_IN_DEADLINE_MS = 11 * 60_000;
 

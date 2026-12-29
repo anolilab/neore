@@ -1580,6 +1580,29 @@ describe("the coding-agent composer", () => {
         expect(usePromptQueueStore.getState().queues["thread-1"]?.paused).not.toBe(true);
     });
 
+    it("does not send the message that reopened the session once the person stops its load", async () => {
+        harness.sendResults = [{ error: "session_starting", ok: false }];
+        mount(session());
+
+        const user = userEvent.setup();
+
+        await user.type(await screen.findByLabelText("Message to the coding agent"), "carry on");
+        await user.click(screen.getByRole("button", { name: "Send" }));
+        await waitFor(() => expect(usePromptQueueStore.getState().queues["thread-1"]?.items[0]?.heldAt).toBeDefined());
+
+        harness.data = { ...harness.data, ...session({ loadsHistory: true, status: "starting" }) };
+        await harness.client?.invalidateQueries();
+        await user.click(await screen.findByRole("button", { name: "Stop" }));
+
+        // The load is over, and the chat would take a message again.
+        harness.data = { ...harness.data, ...session({ canReopen: true, status: "ended" }) };
+        await harness.client?.invalidateQueries();
+
+        expect(await screen.findByRole("button", { name: "Send next" })).toBeTruthy();
+        expect(sendCalls()).toHaveLength(1);
+        expect(usePromptQueueStore.getState().queues["thread-1"]).toMatchObject({ items: [{ text: "carry on" }], paused: true });
+    });
+
     it("sends a message that was held when the page was loaded again, under its id, once the session is open, also after a turn that was cut off", async () => {
         const starting = session({ lastEndReason: "interrupted" });
 
@@ -2059,6 +2082,20 @@ describe("the coding-agent composer", () => {
 
         expect(await screen.findByText("Starting the agent on your computer. A message you send now goes out once it is up.")).toBeTruthy();
         expect((screen.getByLabelText("Message to the coding agent") as HTMLTextAreaElement).disabled).toBe(false);
+    });
+
+    it("says when the agent loads the chat's history, and its Stop ends the load and holds what is queued", async () => {
+        const user = userEvent.setup();
+
+        mount(session({ loadsHistory: true, status: "starting" }));
+
+        expect(await screen.findByText("The agent is loading this chat's history on your computer", { exact: false })).toBeTruthy();
+
+        await user.type(screen.getByLabelText("Message to the coding agent"), "carry on{Enter}");
+        await user.click(screen.getByRole("button", { name: "Stop" }));
+
+        await waitFor(() => expect(harness.calls).toContainEqual(["acp.remote.cancelHostTurn", { start: true, threadId: "thread-1" }]));
+        expect(usePromptQueueStore.getState().queues["thread-1"]).toMatchObject({ items: [{ text: "carry on" }], paused: true });
     });
 
     it("keeps the text and sends nothing while the chat moves to its worktree, and says so", async () => {
@@ -3734,6 +3771,29 @@ describe("a permission request from the agent", () => {
 
         await waitFor(() =>
             expect(harness.calls).toContainEqual(["acp.remote.answerHostPermission", { optionId: "allow", requestId: "r1", threadId: "thread-1" }]),
+        );
+    });
+
+    it("allows a request of a chat resumed after a restart, says what Neore does not know, and tells the server that it did", async () => {
+        const user = userEvent.setup();
+
+        mount({
+            ...withRequest(),
+            "acp.remote.getHostPendingPermissions": [{ command: "pnpm test", options: OPTIONS, requestId: "r1", resumed: true, tool: "Run tests" }],
+        });
+
+        const note = await screen.findByRole("note");
+        const allow = screen.getByRole("button", { name: "Allow once" });
+
+        expect(note.textContent).toContain("Neore does not know everything it read before");
+        expect(allow.getAttribute("aria-describedby")?.split(" ")).toContain(note.id);
+        await user.click(allow);
+
+        await waitFor(() =>
+            expect(harness.calls).toContainEqual([
+                "acp.remote.answerHostPermission",
+                { optionId: "r1-allow", requestId: "r1", resumedShown: true, threadId: "thread-1" },
+            ]),
         );
     });
 

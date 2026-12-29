@@ -1,15 +1,18 @@
 /**
- * What a page needs the person for: its camera or microphone, a user name and password, a dialog of its own, a file to save. The
- * panel's controls ask, never a dialog of the system's, and every question names the site as the browser knows it, not as the page
- * calls itself. A question waits for its tab to be on screen, and goes with the page that asked it.
+ * What a page needs the person for: its camera or microphone, a user name and password, a dialog of its own, a file to save, a
+ * certificate the system does not trust. The panel's controls ask, never a dialog of the system's, and every question names the site
+ * as the browser knows it, not as the page calls itself. A question waits for its tab to be on screen, and goes with the page that asked it.
  */
 import { randomUUID } from "node:crypto";
 
 import { cutText } from "@neore/ai/utils";
 
+import type { UntrustedCertificate } from "./certificate.js";
+
 export type SiteQuestion =
+    | (UntrustedCertificate & { kind: "certificate"; site: string })
     | { camera: boolean; kind: "media"; microphone: boolean; site: string }
-    /** `encrypted` is false where the password would cross the network as plain text; `retry` after a refused one. */
+    /** `encrypted` is false where others on the network could read the password: plain text, or a certificate nobody vouches for; `retry` after a refused one. */
     | { encrypted: boolean; kind: "login"; proxy: boolean; realm: string; retry: boolean; site: string }
     | { kind: "dialog"; message: string; site: string; type: "alert" | "confirm" }
     /** `from` is the server the file comes from, where that is not the page's own. */

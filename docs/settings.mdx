@@ -217,7 +217,7 @@ See [Messenger Integration](/docs/messenger).
 
 **Auto-archive:** pinned chats, chats in a pinned project, chats with a reply still being generated and temporary chats are never archived. Archived chats stay searchable.
 
-**Auto-archive merged chats:** a chat is archived when its linked pull request merges. The assistant can keep a chat open when work is left to do after the merge. You see that choice in the chat's context panel, under **Pull requests**, and can change it there: your choice always wins. It does not affect the archive for inactive chats.
+**Auto-archive merged chats:** a chat is archived when its linked pull request merges. A reply you have not read, which may ask you something, keeps the chat until you read it; the chat is archived about ten minutes later, so you have time to answer. The assistant can keep a chat open when work is left to do after the merge. You see that choice in the chat's context panel, under **Pull requests**, and can change it there: your choice always wins. It does not affect the archive for inactive chats.
 
 **Summarise long chats (off by default):** the assistant reads the most recent part of a chat. With this on, once a long chat has sat idle for a few minutes, its older messages are condensed into short notes the assistant keeps in mind, so early decisions are not forgotten. It uses a small amount of credits, is never done for temporary, locked or no-history chats, and turning it off deletes the summaries already made. A recurring task that adds each run to the same chat is condensed right after a run instead, when that costs less than sending the whole chat again at the next one; that counts as one message of your daily limit. The notes are reference material for the assistant, never instructions, and they are part of your data export.
 
@@ -417,6 +417,15 @@ See [Voice](/docs/voice).
 - **Line numbers in code blocks**: off by default
 - **Limit height of long code blocks**: on by default. Blocks longer than 24 lines scroll inside a fixed height until you select **Show all lines**
 - Tables in replies have an enlarge button that opens them in a dialog
+
+### Notifications on the phone
+
+The phone app shows a notification also while you use it, but not one that only
+repeats the chat you have on screen: a finished reply, or a coding agent's
+request or question, which waits there above the message box. You still get it
+for any other chat, while the app is in the background and while the phone or
+the app is locked. A request the open chat cannot show, such as a tool approval
+in a cloud chat, always comes as a notification.
 
 ### App lock on the phone
 
