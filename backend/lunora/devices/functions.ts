@@ -145,14 +145,16 @@ export const registerDevice = authMutation
     .input({ name: vDeviceName, platform: vDevicePlatform, viaDeviceId: vViaDeviceId })
     .output(v.object({ deviceId: v.string(), secret: v.string() }))
     .mutation(async ({ args, ctx }) => {
-        const { impersonatedBy, userId } = ctx.user;
-
-        if (impersonatedBy) {
-            throw new LunoraError("FORBIDDEN", "A device cannot be paired while impersonating");
-        }
+        const { userId } = ctx.user;
 
         // The pairing outlives the sign-in, so the sign-in must be live now.
         await requireLiveSignIn(ctx);
+
+        // Its name is in every tool description of the device, and its secret answers the device's calls as the person's own computer:
+        // only the owner's own sign-in pairs one, never an admin acting as them or a browser extension's grant.
+        if (await callerSessionNotOwn(ctx)) {
+            throw new LunoraError("FORBIDDEN", "A device cannot be paired while impersonating or from a browser extension");
+        }
 
         await assertMayPair(ctx, userId);
         await assertRoomForDevice(ctx, userId);

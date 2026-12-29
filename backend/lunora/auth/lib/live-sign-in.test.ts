@@ -105,7 +105,6 @@ const WATCHED = (userId: string) => {
 
 /** Everything a mutation hands out that goes on working after the sign-in. */
 const HAND_OUTS: [string, (caller: Caller) => Promise<unknown>, string][] = [
-    ["a paired computer", async ({ call }) => await call(registerDevice, { name: "Laptop", platform: "linux" }), "secret"],
     [
         "the person's own browser",
         async ({ callInternal, userId }) => await callInternal(insertOwnBrowser, { name: "Chrome", platform: "linux", userId }),
@@ -157,6 +156,35 @@ const HAND_OUTS: [string, (caller: Caller) => Promise<unknown>, string][] = [
         "secret",
     ],
 ];
+
+// Its name reaches the device's tool descriptions and its secret answers as the person's own computer: the owner's own sign-in pairs one,
+// never a browser extension's grant (`devices/functions.ts#registerDevice`).
+describe("a paired computer", () => {
+    const pair = async (caller: Caller) => await caller.call(registerDevice, { name: "Laptop", platform: "linux" });
+
+    it.each<[string, SignIn]>([
+        ["a live sign-in", {}],
+        ["the desktop app", { claim: "grantSessionId", row: { clientGrant: "desktop" } }],
+        ["the phone app", { claim: "grantSessionId", row: { clientGrant: "mobile" } }],
+        ["an account whose suspension is over", { user: { banExpires: 1, banned: true } }],
+    ])("is handed to %s", async (_case, signIn) => {
+        await expect(pair(await callerWith(signIn))).resolves.toMatchObject({ secret: expect.any(String) });
+    });
+
+    it.each<[string, SignIn, string]>([
+        ["the browser extension", { claim: "grantSessionId", row: { clientGrant: "extension" } }, "FORBIDDEN"],
+        ["a sign-in that was signed out or replaced", { row: null }, "UNAUTHORIZED"],
+        ["a sign-in that has expired", { row: { expiresAt: 1 } }, "UNAUTHORIZED"],
+        ["an app that was signed out", { claim: "grantSessionId", row: null }, "UNAUTHORIZED"],
+        ["an admin acting as the person", { row: { impersonatedBy: "admin-1" } }, "FORBIDDEN"],
+        ["a suspended account whose sign-ins are not ended yet", { user: { banned: true } }, "FORBIDDEN"],
+    ])("is not handed to %s, and leaves no route behind", async (_case, signIn, code) => {
+        await expect(pair(await callerWith(signIn))).rejects.toMatchObject({ code });
+
+        // A route is a global write: no refusal takes it back.
+        expect(await harness.run(async (ctx: any) => await ctx.db.shardRoutes.findMany({}))).toMatchObject({ page: [] });
+    });
+});
 
 describe.each(HAND_OUTS)("%s", (_what, handOut, secret) => {
     it.each<[string, SignIn]>([
