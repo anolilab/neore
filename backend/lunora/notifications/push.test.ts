@@ -15,7 +15,6 @@ import {
     listLivePushSubscriptions,
     loadPushNotification,
     MAX_PUSH_SUBSCRIPTIONS_PER_USER,
-    PUSH_RETRY_DELAYS_MS,
     sendPushForNotification,
     subscribePush,
     unsubscribePush,
@@ -130,10 +129,10 @@ const encode = (bytes: Uint8Array): string => Buffer.from(bytes).toString("base6
 
 /** A P-256 pair in the form VAPID keys and a browser's subscription have: the raw public point and the raw private scalar. */
 const keyPair = async (): Promise<{ privateKey: string; publicKey: string }> => {
-    const pair = await crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, true, ["deriveBits"]);
-    const { d } = await crypto.subtle.exportKey("jwk", pair.privateKey);
+    const pair = (await crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, true, ["deriveBits"])) as CryptoKeyPair;
+    const [jwk, point] = await Promise.all([crypto.subtle.exportKey("jwk", pair.privateKey), crypto.subtle.exportKey("raw", pair.publicKey)]);
 
-    return { privateKey: d ?? "", publicKey: encode(new Uint8Array(await crypto.subtle.exportKey("raw", pair.publicKey))) };
+    return { privateKey: (jwk as JsonWebKey).d ?? "", publicKey: encode(new Uint8Array(point as ArrayBuffer)) };
 };
 
 describe("which browsers a push goes to", () => {
@@ -150,9 +149,7 @@ describe("which browsers a push goes to", () => {
     };
 
     /** The endpoints a push was posted to. */
-    const send = async (runAfter = vi.fn(), attempt?: number): Promise<string[]> => {
-        const posted: string[] = [];
-
+    const send = async (posted: string[] = []): Promise<string[]> => {
         vi.stubGlobal("fetch", async (input: string | URL) => {
             const url = new URL(input);
 
@@ -176,11 +173,10 @@ describe("which browsers a push goes to", () => {
                     {
                         ...ctx,
                         push,
-                        scheduler: { runAfter },
                         runQuery: async (_reference: unknown, args: Record<string, unknown>) =>
                             await ("notificationId" in args ? (loadPushNotification as unknown as Handler<unknown>) : listLive).handler({ ...ctx, push }, args),
                     },
-                    { attempt, notificationId, userId: USER },
+                    { notificationId, userId: USER },
                 ),
         );
 
@@ -222,19 +218,16 @@ describe("which browsers a push goes to", () => {
         expect(await send()).toStrictEqual([`${ENDPOINT}-ended`, `${ENDPOINT}-live`]);
     });
 
-    it("tries again later, a few times, when the sign-ins cannot be read", async () => {
+    it("fails before it sends anything when the sign-ins cannot be read, so that the scheduler tries it again", async () => {
         await subscribe(ENDPOINT, await startSession());
 
-        const list = vi.spyOn(push, "list").mockRejectedValue(new Error("D1 is away"));
-        const runAfter = vi.fn();
+        const posted: string[] = [];
 
-        expect(await send(runAfter)).toStrictEqual([]);
-        expect(runAfter).toHaveBeenCalledExactlyOnceWith(PUSH_RETRY_DELAYS_MS[0], expect.anything(), expect.objectContaining({ attempt: 1, userId: USER }));
+        vi.spyOn(push, "list").mockRejectedValueOnce(new Error("D1 is away"));
 
-        runAfter.mockClear();
-        expect(await send(runAfter, PUSH_RETRY_DELAYS_MS.length)).toStrictEqual([]);
-        expect(runAfter).not.toHaveBeenCalled();
-        list.mockRestore();
+        await expect(send(posted)).rejects.toThrow("D1 is away");
+        expect(posted).toStrictEqual([]);
+        await expect(send(posted)).resolves.toStrictEqual([ENDPOINT]);
     });
 });
 

@@ -8,10 +8,10 @@
  */
 import { v } from "lunorash/server";
 
-import type { Id } from "../_generated/dataModel";
 import { internal } from "../_generated/internal";
 import type { ActionCtx } from "../_generated/server";
 import { internalAction, internalMutation, internalQuery } from "../_generated/server";
+import { isSignInLive } from "../auth/lib/caller-session";
 import { parseHostPermissionKey } from "../acp/lib/host-permission-key";
 import { APPROVED_IN_THE_CHAT } from "../chat/lib/approved-in-the-chat";
 import type { ExpoMessage, ExpoOutcome } from "./expo-push";
@@ -85,9 +85,7 @@ export const listPushDevicesForUser = internalQuery
         }[] = [];
 
         for (const row of page) {
-            const session = await ctx.db.session.findFirst({ consistency: "primary", where: { _id: row.sessionId as Id<"session"> } });
-
-            if (session?.userId === args.userId && session.expiresAt > now) {
+            if (await isSignInLive({ db: ctx.db, now }, { signIn: row.sessionId, userId: args.userId })) {
                 live.push({
                     id: row._id,
                     platform: row.platform,

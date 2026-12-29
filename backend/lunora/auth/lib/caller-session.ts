@@ -10,18 +10,26 @@ import { notTypedMarksOfStanding, type SignInStanding, signInStanding } from "./
 type CallerCtx = MutationCtx & { user: { impersonatedBy?: string | null; userId: string } };
 export type StandingCtx = Pick<QueryCtx, "auth" | "db" | "now"> & { user: { impersonatedBy?: string | null; userId: string } };
 
-/** How the sign-in `signIn` stands for `userId` (`sign-in-standing.ts`), read from the primary; `null` when it is gone. A read that fails throws: it says nothing about the sign-in. */
-export const standingOfSignIn = async (
-    ctx: Pick<QueryCtx, "db" | "now">,
-    { signIn, userId, viaGrant }: { signIn: string; userId: string; viaGrant: boolean },
-): Promise<SignInStanding | null> => {
-    // From the primary: a replica can still hold a session just ended, or not yet hold one just made.
-    const session = await ctx.db.session.findFirst({ consistency: "primary", where: { _id: signIn as Id<"session"> } });
+type SessionReader = { db: { session: Pick<QueryCtx["db"]["session"], "findFirst"> }; now: number };
 
-    return signInStanding(session, { now: ctx.now, userId, viaGrant });
+/** From the primary: a replica can still hold a session just ended, or not yet hold one just made. A read that fails throws. */
+const readSession = async ({ db }: Pick<SessionReader, "db">, signIn: string) =>
+    await db.session.findFirst({ consistency: "primary", where: { _id: signIn as Id<"session"> } });
+
+/** Whether the sign-in `signIn` is there, `userId`'s, and has not expired. A read that fails throws: it says nothing about the sign-in. */
+export const isSignInLive = async (ctx: SessionReader, { signIn, userId }: { signIn: string; userId: string }): Promise<boolean> => {
+    const session = await readSession(ctx, signIn);
+
+    return session?.userId === userId && session.expiresAt > ctx.now;
 };
 
-/** {@link callerSignInStanding}, except that a read that fails throws. */
+/** How the sign-in `signIn` stands for `userId` (`sign-in-standing.ts`); `null` when it is gone. Throws as {@link isSignInLive} does. */
+export const standingOfSignIn = async (
+    ctx: SessionReader,
+    { signIn, userId, viaGrant }: { signIn: string; userId: string; viaGrant: boolean },
+): Promise<SignInStanding | null> => signInStanding(await readSession(ctx, signIn), { now: ctx.now, userId, viaGrant });
+
+/** What {@link callerSignInStanding} answers, except that a read that fails throws. */
 export const readCallerSignIn = async (ctx: StandingCtx): Promise<SignInStanding | null> => {
     if (ctx.user.impersonatedBy) {
         return "impersonated";

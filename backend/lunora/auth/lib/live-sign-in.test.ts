@@ -8,9 +8,6 @@ import schema from "../../schema";
 import { createTrigger, rotateWebhookSecret } from "../../triggers/functions";
 import { requireLiveSignIn } from "./live-sign-in";
 
-// The setup file lets every suite do without a session; this one is about the check.
-vi.unmock("./live-sign-in");
-
 vi.mock("../../lib/crpc-auth-helpers", async (importOriginal) => {
     const sessionFrom = async (context: { auth: { userId?: string | null } }) => {
         return { activeOrganization: null, id: context.auth.userId, isAdmin: false, userId: context.auth.userId };

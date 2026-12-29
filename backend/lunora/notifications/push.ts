@@ -14,7 +14,7 @@ import { LunoraError, v } from "lunorash/server";
 
 import { internal } from "../_generated/internal";
 import { internalAction, internalQuery } from "../_generated/server";
-import { standingOfSignIn } from "../auth/lib/caller-session";
+import { isSignInLive } from "../auth/lib/caller-session";
 import { requestSignIn } from "../auth/lib/request-sign-in";
 import { isAccountDeletionUnderway } from "../gdpr/deletion-guard";
 import { authMutation, authQuery, rateLimit } from "../lib/crpc";
@@ -199,9 +199,6 @@ export const loadPushNotification = internalQuery
         };
     });
 
-/** When the sign-ins of a user's browsers could not be read, the push is tried again after these delays. That says nothing about them. */
-export const PUSH_RETRY_DELAYS_MS: ReadonlyArray<number> = [5000, 30_000, 120_000];
-
 /**
  * The user's subscriptions to send to: those whose sign-in is still there, as for a phone (`phone-delivery.ts`). One ended from elsewhere
  * (a password reset, a session revoked on another computer) never ran this browser's own sign-out, which is what removes the row. The row
@@ -212,19 +209,19 @@ export const listLivePushSubscriptions = internalQuery
     .output(v.array(v.string()))
     .query(async ({ args: { userId }, ctx }) => {
         const devices = await ctx.push.list({ limit: MAX_PUSH_SUBSCRIPTIONS_PER_USER, userId });
-        const standings = await Promise.all(
+        const live = await Promise.all(
             devices.map(async (device) => {
                 const signIn = signInOf(device);
 
-                return signIn === undefined ? null : await standingOfSignIn(ctx, { signIn, userId, viaGrant: false });
+                return signIn !== undefined && (await isSignInLive(ctx, { signIn, userId }));
             }),
         );
 
-        return devices.flatMap(({ id }, index) => (standings[index] === null ? [] : [id]));
+        return devices.flatMap(({ id }, index) => (live[index] ? [id] : []));
     });
 
 export const sendPushForNotification = internalAction
-    .input({ attempt: v.optional(v.number()), notificationId: v.id("notifications"), userId: v.string() })
+    .input({ notificationId: v.id("notifications"), userId: v.string() })
     .output(v.null())
     .action(async ({ args, ctx }) => {
         if (!webPushConfig(process.env)) {
@@ -243,23 +240,8 @@ export const sendPushForNotification = internalAction
             data: { link: notification.link ?? "/dashboard", tag: args.notificationId },
             urgency: pushUrgency(notification.type),
         };
-        let live: string[];
-
-        try {
-            live = await ctx.runQuery(internal.notifications.push.listLivePushSubscriptions, { userId: args.userId });
-        } catch (error) {
-            const attempt = args.attempt ?? 0;
-            const delay = PUSH_RETRY_DELAYS_MS[attempt];
-
-            console.warn("[notifications] Could not read which browsers are still signed in:", error);
-
-            if (delay !== undefined) {
-                await ctx.scheduler.runAfter(delay, internal.notifications.push.sendPushForNotification, { ...args, attempt: attempt + 1 });
-            }
-
-            return null;
-        }
-
+        // Before anything is sent, so a sign-in that could not be read throws and the scheduler tries the job again.
+        const live = await ctx.runQuery(internal.notifications.push.listLivePushSubscriptions, { userId: args.userId });
         const receipts = await Promise.allSettled(live.map(async (id) => await ctx.push.send(id, payload)));
         const delivered = receipts.filter((receipt) => receipt.status === "fulfilled" && receipt.value.successful).length;
 
