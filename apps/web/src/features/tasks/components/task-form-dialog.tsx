@@ -29,8 +29,9 @@ import { usePersonZone } from "@/features/time-zone/hooks/use-person-zone";
 import useFeatureFlaggedModels from "@/hooks/use-feature-flagged-models";
 import { useCRPC } from "@/lib/lunora/crpc";
 
+import useNewerVersion from "../hooks/use-newer-version";
 import useTaskProjects from "../hooks/use-task-projects";
-import { changedFields, isTaskChangedRefusal, withOwnChanges } from "../lib/newer-version";
+import { isChangedRefusal } from "../lib/newer-version";
 import type { BoardGoal, BoardTask, SchedulePresetKey, TaskAssignee, TaskFormErrorKey, TaskFormValues, TaskRunDestination } from "../lib/task-board";
 import {
     CRITERIA_MAX,
@@ -106,12 +107,6 @@ const TaskFormDialogBody = ({ defaultGoalId, editingTask, finalFocus, goals, not
     const [openedAt] = useState(() => Date.now());
     const [values, setValues] = useState<TaskFormValues>(() => getTaskFormDefaults(editingTask, personZone.zone, defaultGoalId, prefill));
     const [preset, setPreset] = useState<SchedulePresetKey>(() => presetOf(values));
-    // The version of the task the form stands on, and its values: what the person changed is told from these.
-    const [base, setBase] = useState(() => {
-        return { task: editingTask, values };
-    });
-    // Set once a newer version was brought in: the form shows it or the person's own, and the other one waits here.
-    const [versions, setVersions] = useState<{ isNewerShown: boolean; other: TaskFormValues }>();
     // The schedule's fields keep what is being typed: another version starts them anew.
     const [shown, setShown] = useState(0);
     // A text over the limit (a long chat draft) shows its error on open: it is never cut, and the person sees at once why it cannot be saved.
@@ -141,9 +136,24 @@ const TaskFormDialogBody = ({ defaultGoalId, editingTask, finalFocus, goals, not
     const errors = validateTaskForm(values);
     const hasErrors = Object.keys(errors).length > 0;
     const relatives = useMemo(() => selectableRelatives(tasks, editingTask?._id), [tasks, editingTask?._id]);
-    const latest = editingTask ? tasks.find((task) => task._id === editingTask._id) : undefined;
-    const isOutdated = base.task?.revision !== undefined && latest !== undefined && latest.revision !== base.task.revision;
-    const newer = isOutdated ? getTaskFormDefaults(latest, personZone.zone) : undefined;
+
+    const {
+        base,
+        changed,
+        showNewer,
+        shown: shownVersion,
+        switchVersion,
+    } = useNewerVersion({
+        latest: editingTask ? tasks.find((task) => task._id === editingTask._id) : undefined,
+        opened: editingTask,
+        show: (next: TaskFormValues) => {
+            setValues(next);
+            setPreset(presetOf(next));
+            setShown((count) => count + 1);
+        },
+        toValues: (task: BoardTask) => getTaskFormDefaults(task, personZone.zone),
+        values,
+    });
 
     const messageFor = (key: TaskFormErrorKey | undefined): string | undefined => {
         switch (key) {
@@ -198,41 +208,6 @@ const TaskFormDialogBody = ({ defaultGoalId, editingTask, finalFocus, goals, not
         setValues((previous) => {
             return { ...previous, model, reasoningEffort: model === previous.model ? previous.reasoningEffort : undefined };
         });
-
-    // Without a change of their own the two are one, and there is nothing to switch to.
-    const hasOwnVersion = versions !== undefined && changedFields(values, versions.other).size > 0;
-    let shownVersion: "newer" | "own" | undefined;
-
-    if (hasOwnVersion) {
-        shownVersion = versions.isNewerShown ? "newer" : "own";
-    }
-
-    const show = (next: TaskFormValues) => {
-        setValues(next);
-        setPreset(presetOf(next));
-        setShown((count) => count + 1);
-    };
-
-    const showNewer = () => {
-        if (newer === undefined) {
-            return;
-        }
-
-        const earlier = versions === undefined ? newer : withOwnChanges(newer, base.values, versions.other);
-
-        setVersions({ isNewerShown: true, other: withOwnChanges(earlier, base.values, values) });
-        setBase({ task: latest, values: newer });
-        show(newer);
-    };
-
-    const switchVersion = () => {
-        if (versions === undefined) {
-            return;
-        }
-
-        setVersions({ isNewerShown: !versions.isNewerShown, other: values });
-        show(versions.other);
-    };
 
     const presetLabels: Record<SchedulePresetKey, string> = {
         afterRun: t`A set time after the last run ends`,
@@ -315,14 +290,14 @@ const TaskFormDialogBody = ({ defaultGoalId, editingTask, finalFocus, goals, not
         try {
             await submitTask(
                 {
-                    ...toTaskPayload(values, { effortApplies: effortAppliesTo(values.model, exactModel), saved: base.task }),
-                    ...(base.task?.revision !== undefined && { revision: base.task.revision }),
+                    ...toTaskPayload(values, { effortApplies: effortAppliesTo(values.model, exactModel), saved: base }),
+                    ...(base?.revision !== undefined && { revision: base.revision }),
                 },
                 { ensureSaved: personZone.ensureSaved, onSubmit },
             );
             onClose();
         } catch (error) {
-            if (isTaskChangedRefusal(error)) {
+            if (isChangedRefusal(error)) {
                 toast.error(t`Not saved: this task was changed since you opened it.`);
             } else {
                 toast.error(error instanceof Error && error.message ? error.message : t`Failed to save task`);
@@ -354,11 +329,12 @@ const TaskFormDialogBody = ({ defaultGoalId, editingTask, finalFocus, goals, not
             >
                 {editingTask && (
                     <TaskChangedNote
-                        changed={newer && changedFields(base.values, newer)}
+                        changed={changed}
                         onShowNewer={showNewer}
                         onSwitch={switchVersion}
-                        pausedReason={preset === "none" ? undefined : (base.task?.schedulePausedReason ?? undefined)}
+                        pausedReason={preset === "none" ? undefined : (base?.schedulePausedReason ?? undefined)}
                         shown={shownVersion}
+                        subject="task"
                     />
                 )}
                 <DialogPanel className="max-h-[65vh] min-h-0 flex-1 overflow-y-auto">

@@ -14975,6 +14975,7 @@ msgstr "Opisz swój przepływ pracy... np. „Wygeneruj obraz z tekstu, powięks
 #: src/features/skills/components/skill-builder-review.tsx
 #: src/features/skills/components/skill-form-dialog.tsx
 #: src/features/tasks/components/goal-form-dialog.tsx
+#: src/features/tasks/components/task-changed-note.tsx
 #: src/features/workflow/components/gallery/publish-dialog.tsx
 msgid "Description"
 msgstr "Opis"
@@ -23674,6 +23675,10 @@ msgstr "Zgłoszenia w {repo}"
 msgid "It already works in its own worktree."
 msgstr "Już działa we własnym worktree."
 
+#: src/features/tasks/components/task-changed-note.tsx
+msgid "It can no longer be saved. What you typed stays here until you close the form, so you can copy it."
+msgstr "Nie można go już zapisać. To, co wpisano, pozostanie tutaj do zamknięcia formularza, więc można to skopiować."
+
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
 msgid "It can send or pay, so it cannot be set to Auto."
 msgstr "Może coś wysłać lub zapłacić, więc nie można ustawić trybu Auto."
@@ -30633,6 +30638,10 @@ msgstr "Niegotowe"
 #: src/features/develop/components/readiness-card.tsx
 msgid "Not ready yet"
 msgstr "Jeszcze niegotowe"
+
+#: src/features/tasks/components/goal-form-dialog.tsx
+msgid "Not saved: this goal was changed since you opened it."
+msgstr "Nie zapisano: ten cel zmienił się od czasu otwarcia."
 
 #: src/features/tasks/components/task-form-dialog.tsx
 msgid "Not saved: this task was changed since you opened it."
@@ -42383,6 +42392,7 @@ msgstr "Tryb bezstanowy"
 #: src/features/code/components/host-details.tsx
 #: src/features/evals/components/dataset-panel.tsx
 #: src/features/tasks/components/goal-form-dialog.tsx
+#: src/features/tasks/components/task-changed-note.tsx
 #: src/routes/admin/gateway/index.tsx
 msgid "Status"
 msgstr "Status"
@@ -48116,6 +48126,15 @@ msgstr "W tym folderze jest miejsce na jeszcze {left, plural, one {# worktree} f
 #: src/features/chat/move/move-copy.ts
 msgid "This folder is not a git repository with a commit, so it cannot get a worktree."
 msgstr "Ten folder nie jest repozytorium git z commitem, więc nie może mieć worktree."
+
+#: src/features/tasks/components/task-changed-note.tsx
+msgid "This goal was changed since you opened it"
+msgstr "Ten cel zmienił się od czasu otwarcia"
+
+#: src/features/tasks/components/goal-form-dialog.tsx
+#: src/features/tasks/components/task-changed-note.tsx
+msgid "This goal was deleted since you opened it"
+msgstr "Ten cel został usunięty od czasu otwarcia"
 
 #: src/features/develop/components/guide-tab.tsx
 msgid "This guide was written for an earlier commit. The {requestNoun} has changed since: write it again to see the change as it is now."

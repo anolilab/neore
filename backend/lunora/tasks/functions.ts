@@ -32,7 +32,7 @@ import { MAX_ENABLED_SKILLS } from "../skills/constants";
 import { readSkillsByIds } from "../skills/read-by-ids";
 import { deleteRowsOfTask } from "./gdpr";
 import { isAnnouncedTask } from "./delivery";
-import { TASK_CHANGED, taskRevision } from "./revision";
+import { goalRevision, requireCurrentRevision, taskRevision } from "./revision";
 import type { TaskRunDestination, TaskStatus } from "./logic";
 import {
     areDependenciesDone,
@@ -119,6 +119,8 @@ const vTaskBoard = v.object({
                 percent: v.number(),
                 total: v.number(),
             }),
+            // What an edit sends back, so one made on an older version is refused (`tasks/revision.ts`).
+            revision: v.string(),
             status: vGoalStatus,
             successCriteria: v.union(v.string(), v.null()),
             title: v.string(),
@@ -668,15 +670,19 @@ export const getTaskBoard = authQuery
                 .take(MAX_GOALS_PER_USER),
             loadUserTasks(ctx, userId),
         ]);
-        const revisions = await Promise.all(tasks.map(async (task) => await taskRevision(task)));
+        const [goalRevisions, revisions] = await Promise.all([
+            Promise.all(goals.map(async (goal) => await goalRevision(goal))),
+            Promise.all(tasks.map(async (task) => await taskRevision(task))),
+        ]);
 
         return {
-            goals: goals.map((goal) => {
+            goals: goals.map((goal, index) => {
                 return {
                     _id: goal._id,
                     createdAt: goal.createdAt,
                     description: goal.description ?? null,
                     progress: computeGoalProgress(tasks.filter((task) => task.goalId === goal._id).map((task) => task.status)),
+                    revision: goalRevisions[index] ?? "",
                     status: goal.status,
                     successCriteria: goal.successCriteria ?? null,
                     title: goal.title,
@@ -826,18 +832,23 @@ export const createGoal = authMutation
         return { goalId };
     });
 
+/** Replaces what a goal says. Refused, for a caller that names the version it read, once the goal is another: it would undo what was changed since. */
 export const updateGoal = authMutation
     .use(rateLimit("tasks/update"))
     .input({
         description: v.optional(v.string().max(MAX_LENGTH.long)),
         goalId: v.id("goals"),
+        // The version the edit was made on (`getTaskBoard`). Absent: saved over whatever is there.
+        revision: v.optional(v.string().max(MAX_LENGTH.short)),
         status: v.union(v.literal("active"), v.literal("completed"), v.literal("archived")),
         successCriteria: v.optional(v.string().max(MAX_LENGTH.text)),
         title: v.string().max(MAX_LENGTH.long),
     })
     .output(v.null())
     .mutation(async ({ args, ctx }) => {
-        await requireOwnedGoal(ctx, args.goalId, ctx.user.userId);
+        const goal = await requireOwnedGoal(ctx, args.goalId, ctx.user.userId);
+
+        requireCurrentRevision("goal", args.revision, await goalRevision(goal));
 
         await patchById(ctx.db, "goals", args.goalId, {
             description: optionalText(args.description, TASK_INSTRUCTIONS_MAX, "Description"),
@@ -957,11 +968,7 @@ export const updateTask = authMutation
             throw new LunoraError("CONFLICT", "Cancel the running task before editing it");
         }
 
-        if (args.revision !== undefined && args.revision !== (await taskRevision(task))) {
-            throw new LunoraError("CONFLICT", "This task was changed since you opened it. Look at the newer version, then save again.", {
-                data: { code: TASK_CHANGED },
-            });
-        }
+        requireCurrentRevision("task", args.revision, await taskRevision(task));
 
         const tasks = await loadUserTasks(ctx, userId);
         // The task keeps the organization it was created under, so an edit from another space cannot move its skill scope or

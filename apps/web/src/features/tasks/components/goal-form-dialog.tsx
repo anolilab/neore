@@ -1,6 +1,7 @@
 "use client";
 
 import { useLingui } from "@lingui/react/macro";
+import { getErrorCode } from "@lunora/react";
 import { Button } from "@neore/ui/components/button";
 import { DialogAction } from "@neore/ui/components/dialog-action";
 import { Input } from "@neore/ui/components/input";
@@ -11,36 +12,38 @@ import { Textarea } from "@neore/ui/components/textarea";
 import { useId, useState } from "react";
 import { toast } from "sonner";
 
-import type { BoardGoal } from "../lib/task-board";
-import { CRITERIA_MAX, TITLE_MAX } from "../lib/task-board";
+import useNewerVersion from "../hooks/use-newer-version";
+import { isChangedRefusal } from "../lib/newer-version";
+import type { BoardGoal, GoalFormValues } from "../lib/task-board";
+import { CRITERIA_MAX, getGoalFormDefaults, TITLE_MAX } from "../lib/task-board";
+import TaskChangedNote from "./task-changed-note";
 
 type GoalStatus = BoardGoal["status"];
 
-export interface GoalFormValues {
-    description: string;
-    status: GoalStatus;
-    successCriteria: string;
-    title: string;
-}
-
 interface GoalFormDialogProps {
     editingGoal?: BoardGoal | null;
+    /** The goals as they are now; absent while they are not known. */
+    goals?: ReadonlyArray<BoardGoal>;
     onClose: () => void;
-    onSubmit: (values: GoalFormValues) => Promise<void>;
+    /** `revision` names the version of the goal the edit was made on. */
+    onSubmit: (values: GoalFormValues, revision?: string) => Promise<void>;
     open: boolean;
 }
 
-const GoalFormDialogBody = ({ editingGoal, onClose, onSubmit }: Omit<GoalFormDialogProps, "open">) => {
+const GoalFormDialogBody = ({ editingGoal, goals, onClose, onSubmit }: Omit<GoalFormDialogProps, "open">) => {
     const { t } = useLingui();
     const baseId = useId();
-    const [values, setValues] = useState<GoalFormValues>({
-        description: editingGoal?.description ?? "",
-        status: editingGoal?.status ?? "active",
-        successCriteria: editingGoal?.successCriteria ?? "",
-        title: editingGoal?.title ?? "",
-    });
+    const [values, setValues] = useState<GoalFormValues>(() => getGoalFormDefaults(editingGoal));
     const [submitted, setSubmitted] = useState(false);
     const [isSubmitting, setIsSubmitting] = useState(false);
+    const latest = editingGoal ? goals?.find((goal) => goal._id === editingGoal._id) : undefined;
+    const { base, changed, showNewer, shown, switchVersion } = useNewerVersion({
+        latest,
+        opened: editingGoal,
+        show: setValues,
+        toValues: getGoalFormDefaults,
+        values,
+    });
     const titleError = submitted && !values.title.trim() ? t`Title is required` : undefined;
 
     const statusLabels: Record<GoalStatus, string> = {
@@ -59,10 +62,16 @@ const GoalFormDialogBody = ({ editingGoal, onClose, onSubmit }: Omit<GoalFormDia
         setIsSubmitting(true);
 
         try {
-            await onSubmit(values);
+            await onSubmit(values, base?.revision);
             onClose();
         } catch (error) {
-            toast.error(error instanceof Error && error.message ? error.message : t`Failed to save goal`);
+            if (isChangedRefusal(error)) {
+                toast.error(t`Not saved: this goal was changed since you opened it.`);
+            } else if (editingGoal && getErrorCode(error) === "NOT_FOUND") {
+                toast.error(t`This goal was deleted since you opened it`);
+            } else {
+                toast.error(error instanceof Error && error.message ? error.message : t`Failed to save goal`);
+            }
         } finally {
             setIsSubmitting(false);
         }
@@ -83,6 +92,16 @@ const GoalFormDialogBody = ({ editingGoal, onClose, onSubmit }: Omit<GoalFormDia
                     void handleSubmit();
                 }}
             >
+                {editingGoal && (
+                    <TaskChangedNote
+                        changed={changed}
+                        isDeleted={goals !== undefined && latest === undefined}
+                        onShowNewer={showNewer}
+                        onSwitch={switchVersion}
+                        shown={shown}
+                        subject="goal"
+                    />
+                )}
                 <DialogPanel>
                     <div className="divide-border/50 divide-y *:py-3 *:first:pt-0 *:last:pb-0">
                         <div className="space-y-2">
