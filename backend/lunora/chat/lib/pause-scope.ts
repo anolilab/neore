@@ -20,7 +20,9 @@ export interface PauseScopeCache {
     pausedAllAt: Map<string, number | undefined>;
 }
 
-export const createPauseScopeCache = (): PauseScopeCache => ({ bots: new Map(), pausedAllAt: new Map() });
+export const createPauseScopeCache = (): PauseScopeCache => {
+    return { bots: new Map(), pausedAllAt: new Map() };
+};
 
 /** The person's pause of everything. It lives on their shard. */
 export const everythingPausedAt = async (ctx: Pick<QueryCtx, "db">, userId: string, cache?: Map<string, number | undefined>): Promise<number | undefined> => {

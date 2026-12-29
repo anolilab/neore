@@ -990,8 +990,11 @@ describe("dispatching due watchers", () => {
         expect(cost.byTable.aiUserPreferences).toBe(1);
         expect(cost.global).toBe(2);
         expect(harness.scheduler.list().map((job) => job.args)).toEqual([{ triggerId: runningId }]);
-        expect(await readTrigger(pausedId)).toMatchObject({ nextTriggerAt: NOW + EVENT_CHECK_LEASE_MS });
-        expect((await readTrigger(pausedId)).eventState.leasedAt).toBeUndefined();
+
+        const paused = await readTrigger(pausedId);
+
+        expect(paused).toMatchObject({ nextTriggerAt: NOW + EVENT_CHECK_LEASE_MS });
+        expect(paused.eventState.leasedAt).toBeUndefined();
         expect(await readTrigger(runningId)).toMatchObject({ eventState: { leasedAt: NOW }, nextTriggerAt: NOW + EVENT_CHECK_LEASE_MS });
     });
 
@@ -1009,8 +1012,11 @@ describe("dispatching due watchers", () => {
         });
         expect(await dispatch()).toEqual({ dispatched: 0 });
         expect(harness.scheduler.list()).toHaveLength(1);
-        expect(await readTrigger(id)).toMatchObject({ nextTriggerAt: NOW + EVENT_CHECK_LEASE_MS });
-        expect((await readTrigger(id)).eventState.leasedAt).toBeUndefined();
+
+        const suspended = await readTrigger(id);
+
+        expect(suspended).toMatchObject({ nextTriggerAt: NOW + EVENT_CHECK_LEASE_MS });
+        expect(suspended.eventState.leasedAt).toBeUndefined();
 
         await harness.run(async (ctx: any) => {
             await ctx.db.patch("user", USER, { banned: false });
@@ -1019,8 +1025,11 @@ describe("dispatching due watchers", () => {
         });
         expect(await dispatch()).toEqual({ dispatched: 0 });
         expect(harness.scheduler.list()).toHaveLength(1);
-        expect(await readTrigger(id)).toMatchObject({ nextTriggerAt: NOW + EVENT_CHECK_LEASE_MS });
-        expect((await readTrigger(id)).eventState.leasedAt).toBeUndefined();
+
+        const paused = await readTrigger(id);
+
+        expect(paused).toMatchObject({ nextTriggerAt: NOW + EVENT_CHECK_LEASE_MS });
+        expect(paused.eventState.leasedAt).toBeUndefined();
     });
 
     it("does not dispatch a moment that has fired and is waiting for its run, however long that takes", async () => {

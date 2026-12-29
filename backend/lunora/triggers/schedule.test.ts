@@ -349,10 +349,11 @@ describe(movePendingSlot, () => {
 });
 
 describe("checkDueTriggers", () => {
+    type SweepHarness = ReturnType<typeof lunoraTest>;
+
     const SWEEP_NOW = Date.parse("2026-07-01T10:30:00Z");
     const CLOSED_REASON = "Skipped: your account is closed";
     const PAUSED_REASON = "Skipped: paused";
-    type SweepHarness = ReturnType<typeof lunoraTest>;
 
     const sweep = async (harness: SweepHarness): Promise<void> => await harness.run(async (ctx: any) => await ctx.runMutation(checkDueTriggers, {}));
 
@@ -441,7 +442,9 @@ describe("checkDueTriggers", () => {
             async (harness) => {
                 const userId = await insertUser(harness);
                 const botId = await insertBot(harness, userId);
+
                 await insert(harness, "userSettings", { timezone: "Europe/Berlin", userId });
+
                 const triggerIds: string[] = [];
 
                 for (let index = 0; index < 5; index += 1) {
@@ -513,7 +516,9 @@ describe("checkDueTriggers", () => {
         await withHarness(
             async (harness) => {
                 const userId = await insertUser(harness);
+
                 await insert(harness, "userSettings", { timezone: "Europe/Berlin", userId });
+
                 const newYorkId = await insertTrigger(harness, userId, { timezone: "America/New_York", timezoneMode: "follow" });
                 const tokyoId = await insertTrigger(harness, userId, { timezone: "Asia/Tokyo", timezoneMode: "follow" });
                 const expected = (storedZone: string): number =>
@@ -528,8 +533,8 @@ describe("checkDueTriggers", () => {
                 const newYork = await readTrigger(harness, newYorkId);
                 const tokyo = await readTrigger(harness, tokyoId);
 
-                expect(newYork).toMatchObject({ timezone: "Europe/Berlin", nextTriggerAt: expected("America/New_York") });
-                expect(tokyo).toMatchObject({ timezone: "Europe/Berlin", nextTriggerAt: expected("Asia/Tokyo") });
+                expect(newYork).toMatchObject({ nextTriggerAt: expected("America/New_York"), timezone: "Europe/Berlin" });
+                expect(tokyo).toMatchObject({ nextTriggerAt: expected("Asia/Tokyo"), timezone: "Europe/Berlin" });
                 expect(newYork.nextTriggerAt).not.toBe(tokyo.nextTriggerAt);
                 expect(harness.scheduler.list().filter((job) => job.args.triggerId !== undefined)).toHaveLength(2);
             },
