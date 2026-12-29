@@ -698,8 +698,9 @@ const HierarchicalThreadList: FC<
     const rowHints = useMemo(() => {
         const rowProjects = new Map<string, RowProject>();
 
-        for (const [projectId, { color, icon, title }] of projectsMap) {
-            rowProjects.set(projectId, { color, icon, title });
+        // One name for the project, not its parts: the React compiler skips a component with a pattern in a loop's head.
+        for (const [projectId, project] of projectsMap) {
+            rowProjects.set(projectId, { color: project.color, icon: project.icon, title: project.title });
         }
 
         const unlistedProjects = JSON.parse(unlistedProjectsKey) as (RowProject | null)[];
