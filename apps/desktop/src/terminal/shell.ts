@@ -105,8 +105,9 @@ const hasLocale = (name: string): boolean => existsSync(path.join("/usr/share/lo
  * An app started from the Dock has none, and programs then take every letter beyond ASCII for unknown bytes.
  */
 export const systemLang = (locale: string, has: (name: string) => boolean = hasLocale): string | undefined => {
-    // `zh-Hans-CN` is `zh_CN`.
-    const [language = "", ...rest] = locale.split("-");
+    // `zh-Hans-CN` is `zh_CN`. What the person set apart from their language follows an `@` (`de-DE@rg=chzzzz`).
+    const [tag = ""] = locale.split("@", 1);
+    const [language = "", ...rest] = tag.split("-");
     const region = rest.find((part) => REGION.test(part)) ?? "";
 
     return [`${language}_${region}.UTF-8`, "en_US.UTF-8"].find((name) => has(name));
