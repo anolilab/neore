@@ -12,7 +12,7 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 
-import type { BrowserWindowConstructorOptions, IpcMainInvokeEvent, MenuItemConstructorOptions, WebContents, WebPreferences } from "electron";
+import type { BrowserWindowConstructorOptions, IpcMainInvokeEvent, WebContents, WebPreferences } from "electron";
 import {
     app,
     BrowserWindow,
@@ -68,6 +68,8 @@ import { registerDeviceIpc } from "./device/index.js";
 import type { DictationActivity } from "./dictation/controller.js";
 import type { Dictation, DictationProbe } from "./dictation/index.js";
 import { createDictation } from "./dictation/index.js";
+import type { DictationTray } from "./dictation/tray.js";
+import { dictationTray } from "./dictation/tray.js";
 import type { DroppedFile } from "./dropped-files.js";
 import { queueDroppedFiles, readDroppedFiles } from "./dropped-files.js";
 import { surviveGpuCrashes } from "./gpu-crashes.js";
@@ -1415,21 +1417,8 @@ const openTerminalFromTray = async (): Promise<void> => {
     }
 };
 
-/** A locked recording's own controls: its window can be out of sight, on another virtual desktop or behind other windows on Wayland. */
-const dictationMenuItems = (): MenuItemConstructorOptions[] => {
-    if (state.dictationActivity === undefined) {
-        return [];
-    }
-
-    const isRecording = state.dictationActivity === "recording";
-
-    return [
-        { enabled: false, label: isRecording ? "Recording a dictation" : "Turning your speech into text" },
-        ...isRecording ? [{ click: () => state.dictation?.finish(), label: "Finish and insert" }] : [],
-        { click: () => state.dictation?.cancel(), label: "Cancel dictation" },
-        { type: "separator" },
-    ];
-};
+const trayNow = (): DictationTray =>
+    dictationTray(state.dictationActivity, { cancel: () => state.dictation?.cancel(), finish: () => state.dictation?.finish() });
 
 const trayIcon = (file: string) => nativeImage.createFromPath(path.join(__dirname, file)).resize({ height: 18 });
 
@@ -1441,7 +1430,7 @@ const buildTrayMenu = (): Menu => {
     });
 
     return Menu.buildFromTemplate([
-        ...dictationMenuItems(),
+        ...trayNow().items,
         { click: () => focusMain(), label: "Open Neore" },
         { accelerator: QUICK_COMPOSER_SHORTCUT, click: () => toggleQuickComposer(), label: "Quick Composer" },
         { click: () => startBrowserSignIn(), label: "Sign in with browser" },
@@ -1468,16 +1457,20 @@ const toggleLoginItem = (): void => {
 
 const showDictationActivity = (activity: DictationActivity | undefined): void => {
     state.dictationActivity = activity;
-    state.tray?.setImage(trayIcon(activity === "recording" ? "icon-recording.png" : "icon.png"));
-    state.tray?.setToolTip(activity === "recording" ? "Neore is recording a dictation" : "Neore");
+
+    const { icon, toolTip } = trayNow();
+
+    state.tray?.setImage(trayIcon(icon));
+    state.tray?.setToolTip(toolTip);
     state.tray?.setContextMenu(buildTrayMenu());
 };
 
 const createTray = (): void => {
     try {
-        const tray = new Tray(trayIcon("icon.png"));
+        const { icon, toolTip } = trayNow();
+        const tray = new Tray(trayIcon(icon));
 
-        tray.setToolTip("Neore");
+        tray.setToolTip(toolTip);
         tray.setContextMenu(buildTrayMenu());
         tray.on("click", () => focusMain());
 
