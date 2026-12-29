@@ -14,8 +14,12 @@ import { internal } from "../_generated/internal";
 import { internalQuery } from "../_generated/server";
 import { MODEL_FILTER_RULES_UNAVAILABLE_MESSAGE } from "./lib/model-filter-rules";
 
-const { generateText, getAgent, getUtilityModel, registry, runAfterOnShard, sessionFrom, users } = vi.hoisted(() => {
+const { acting, generateText, getAgent, getUtilityModel, registry, runAfterOnShard, sessionFrom, users } = vi.hoisted(() => {
+    // The admin a session is acting for, when a test makes it an impersonation.
+    const actingFor: { by: string | undefined } = { by: undefined };
+
     return {
+        acting: actingFor,
         generateText: vi.fn(),
         getAgent: vi.fn(),
         getUtilityModel: vi.fn(),
@@ -23,7 +27,15 @@ const { generateText, getAgent, getUtilityModel, registry, runAfterOnShard, sess
         runAfterOnShard: vi.fn(),
         sessionFrom: async (context: { auth: { userId?: string | null } }) =>
             context.auth.userId
-                ? { activeOrganization: null, id: context.auth.userId, isAdmin: false, plan: null, role: null, userId: context.auth.userId }
+                ? {
+                      activeOrganization: null,
+                      id: context.auth.userId,
+                      impersonatedBy: actingFor.by,
+                      isAdmin: false,
+                      plan: null,
+                      role: null,
+                      userId: context.auth.userId,
+                  }
                 : null,
         users: new Map<string, { isAnonymous?: boolean }>(),
     };
@@ -245,6 +257,7 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
+    acting.by = undefined;
     harness.close();
     users.clear();
     generateText.mockReset();
@@ -759,6 +772,27 @@ describe("addAsideToThread", () => {
         );
 
         await expect(addToThread()).rejects.toThrow("Wait for the reply");
+    });
+
+    it("is refused for an admin acting as the owner, writes nothing and claims nothing", async () => {
+        await finishReply();
+
+        const asked = await ask();
+        const before = await threadState();
+        const claims = await rows("idempotencyClaims");
+
+        acting.by = "an-admin";
+
+        expect(await errorCode(addAsked(asked))).toBe("FORBIDDEN");
+
+        const after = await threadState();
+
+        expect(after.messages).toStrictEqual(before.messages);
+        expect(await rows("idempotencyClaims")).toStrictEqual(claims);
+
+        // The refusal took no claim: the owner's own session adds the same question.
+        acting.by = undefined;
+        await expect(addAsked(asked)).resolves.toHaveProperty("messageId");
     });
 
     it("writes exactly one assistant message once the reply has finished", async () => {
