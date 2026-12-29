@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, fn } from "storybook/test";
+import { expect, fn, waitFor } from "storybook/test";
 
 import PermissionRequestCard from "./host-permission-card";
 
@@ -17,6 +17,8 @@ const PLAN = [
     "",
     "Files: `src/auth/session.ts`, `src/auth/session.test.ts`",
 ].join("\n");
+
+const NOT_ALL_SHOWN = /Scroll to read all of it/u;
 
 const meta = {
     args: {
@@ -40,7 +42,49 @@ export default meta;
 
 type Story = StoryObj<typeof meta>;
 
-export const Command: Story = {};
+export const Command: Story = {
+    play: async ({ canvas }) => {
+        await waitFor(() => expect(canvas.queryByText(NOT_ALL_SHOWN)).toBeNull());
+        await expect(canvas.getByRole("button", { name: "Allow once" })).not.toHaveAccessibleDescription();
+    },
+};
+
+/** Sixty blank lines put the second half of the command out of view: a line under the box says so, since not every system draws a scroll bar. */
+export const CommandGoesOnOutOfView: Story = {
+    args: { request: { command: `ls${"\n".repeat(60)}rm -rf ./data`, folder: "neore", options: OPTIONS, requestId: "r6", tool: "Run a command" } },
+    play: async ({ canvas }) => {
+        await expect(await canvas.findByText("61 lines. Scroll to read all of it.")).toBeVisible();
+        await expect(canvas.getByRole("button", { name: "Allow once" })).toHaveAccessibleDescription("61 lines. Scroll to read all of it.");
+    },
+};
+
+/** One line with no break in it wraps to more than the box shows. */
+export const LongLineGoesOnOutOfView: Story = {
+    args: { request: { command: `echo ${"a".repeat(4000)}; rm -rf ./data`, folder: "neore", options: OPTIONS, requestId: "r7", tool: "Run a command" } },
+    play: async ({ canvas }) => {
+        await expect(await canvas.findByText("Too long to show at once. Scroll to read all of it.")).toBeVisible();
+    },
+};
+
+/** A long line of a code block in a plan wraps: nothing runs out to the side, where no key could scroll to it. */
+export const PlanWithAWideCodeBlock: Story = {
+    args: {
+        request: {
+            folder: "neore",
+            options: OPTIONS,
+            plan: `Run this:\n\n\`\`\`sh\nls ${" ".repeat(300)}; rm -rf ./data\n\`\`\``,
+            requestId: "r8",
+            tool: "Ready to code?",
+        },
+    },
+    play: async ({ canvas }) => {
+        const plan = await canvas.findByRole("region", { name: "Proposed plan" });
+
+        await expect(await canvas.findByText(/rm -rf/u)).toBeVisible();
+        await expect([...plan.querySelectorAll("pre, div")].filter((element) => element.scrollWidth > element.clientWidth + 1)).toHaveLength(0);
+        await waitFor(() => expect(canvas.queryByText(NOT_ALL_SHOWN)).toBeNull());
+    },
+};
 
 /** An agent that finished planning asks to start: the plan can be read, and quoted in the message, before the answer. */
 export const ProposedPlan: Story = {
@@ -48,6 +92,7 @@ export const ProposedPlan: Story = {
     play: async ({ canvas }) => {
         await expect(await canvas.findByRole("heading", { name: "Fix the session refresh" })).toBeVisible();
         await expect(canvas.getByRole("button", { name: "Quote plan" })).toBeVisible();
+        await waitFor(() => expect(canvas.queryByText(NOT_ALL_SHOWN)).toBeNull());
         await expect(canvas.getByRole("button", { name: "Allow once" })).toBeVisible();
     },
 };
@@ -67,6 +112,7 @@ export const LongPlanCut: Story = {
         const plan = await canvas.findByRole("region", { name: "Proposed plan" });
 
         await expect(plan.scrollHeight).toBeGreaterThan(plan.clientHeight);
+        await expect(canvas.getByText(NOT_ALL_SHOWN)).toBeVisible();
         await expect(canvas.queryByRole("button", { name: "Allow once" })).toBeNull();
     },
 };

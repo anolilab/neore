@@ -42,7 +42,7 @@ describe("the card for a tool call that waits", () => {
         expect(screen.getByRole("img", { name: "U+202E, right-to-left override" })).toBeTruthy();
         expect(document.body.textContent).not.toContain("\u{202E}");
         expect(screen.getByRole("alert").textContent).toContain("hidden characters");
-        expect(screen.getByRole("button", { name: "Approve send once" }).getAttribute("aria-describedby")).toBe(screen.getByRole("alert").id);
+        expect(screen.getByRole("button", { name: "Approve send once" }).getAttribute("aria-describedby")?.split(" ")).toContain(screen.getByRole("alert").id);
         expect(screen.queryByRole("button", { name: ALWAYS })).toBeNull();
         expect(screen.queryByRole("button", { name: FOR_AN_HOUR })).toBeNull();
         expect(screen.getByRole("button", { name: "Deny send" })).toBeTruthy();

@@ -32,6 +32,7 @@ import { PromptSubmit } from "./prompt-submit";
 import type { QuestionBar } from "./question-card";
 import { questionBar } from "./question-card";
 import { REFUSED_PROMPT_MESSAGE, RefusedPrompts } from "./refused-prompts";
+import { describeWith, scrollBox } from "./scroll-box";
 import { openSetupPanel } from "./setup-panel";
 import { fillUnseen } from "./unseen-dom";
 
@@ -1083,16 +1084,14 @@ const answerRequests = (action: () => Promise<unknown>) =>
     });
 
 /** The agent's plan as it was written: Markdown is not drawn, so nothing in it can hide. A hidden character in it is spelled out. */
-const planBlock = (text: string): HTMLElement => {
+const planBlock = (text: string, allows: ReadonlyArray<HTMLElement>): HTMLElement => {
     const block = document.createElement("section");
     const title = document.createElement("h3");
     const plan = document.createElement("pre");
 
     title.textContent = "Proposed plan";
-    block.setAttribute("aria-label", "Proposed plan");
-    plan.tabIndex = 0;
     fillUnseen(plan, { kind: REQUEST_KINDS.plan, text });
-    block.append(title, plan);
+    block.append(title, plan, scrollBox(plan, "Proposed plan", allows).note);
 
     return block;
 };
@@ -1112,7 +1111,8 @@ const unseenWarning = (request: PermissionView): HTMLElement => {
 /** The command is shown without a click, and so is the details of a request to leave the plan mode that brought no plan. */
 const isOpenByDefault = (request: PermissionView): boolean => request.command !== null || (request.toolKind === "switch_mode" && request.plan === null);
 
-const requestLine = (request: PermissionView): HTMLElement => {
+/** `allowsWithOthers`: the button that allows this request together with others, if one does. */
+const requestLine = (request: PermissionView, allowsWithOthers: ReadonlyArray<HTMLElement>): HTMLElement => {
     const box = document.createElement("div");
     const line = document.createElement("div");
     const details = document.createElement("details");
@@ -1123,11 +1123,9 @@ const requestLine = (request: PermissionView): HTMLElement => {
     box.className = "request";
     line.className = "line";
     summary.textContent = request.command === null ? "Full details" : "Full command and details";
-    full.tabIndex = 0;
     // Everything the agent wrote is shown with its hidden characters spelled out in place, and the card says once that there are some.
     fillUnseen(line, { kind: "command", text: [request.tool, request.target, request.folder].filter(Boolean).join(" · ") });
     fillUnseen(full, ...(request.command === null ? [] : [{ kind: REQUEST_KINDS.command, text: request.command }]), { kind: "prose", text: request.details });
-    details.append(summary, full);
     // The command is what the person is allowing: it is shown without a click, not folded behind the summary. So is a plan, in a block of its
     // own; a request to leave the plan mode that brought none has nothing else to show than its details.
     details.open = isOpenByDefault(request);
@@ -1144,6 +1142,7 @@ const requestLine = (request: PermissionView): HTMLElement => {
     const says = allowSays(request.options, { command: request.command ?? undefined, kind: request.toolKind, plan: request.plan ?? undefined });
 
     const toolName = markUnseen(request.tool, { kind: REQUEST_KINDS.tool }).plain;
+    const allows: HTMLElement[] = [...allowsWithOthers];
 
     for (const option of request.options) {
         const label = says !== undefined || request.options.length > 1 ? `Allow once: ${markUnseen(option.name, { kind: REQUEST_KINDS.options }).plain}` : "Allow once";
@@ -1151,12 +1150,12 @@ const requestLine = (request: PermissionView): HTMLElement => {
         const allow = button(label, `${label}: ${toolName}`, () => answerRequests(() => globalThis.neoreDevice.acpPermissionAnswer(request.id, option.optionId)));
 
         // A screen reader reads the warning when the button is reached, not only when the card appeared.
-        if (request.hidesText) {
-            allow.setAttribute("aria-describedby", warning.id);
-        }
-
+        describeWith(allow, warning.id, request.hidesText);
         actions.append(allow);
+        allows.push(allow);
     }
+
+    details.append(summary, full, scrollBox(full, summary.textContent, allows).note);
 
     actions.append(button("Deny", `Deny: ${toolName}`, () => answerRequests(() => globalThis.neoreDevice.acpPermissionDecline(request.id))));
 
@@ -1171,7 +1170,7 @@ const requestLine = (request: PermissionView): HTMLElement => {
         unsaid.textContent = "This agent offers no safe way to allow this once, so it can only be denied.";
     }
 
-    box.append(line, ...(request.hidesText ? [warning] : []), ...(!isBypassOnly && request.detailsComplete ? [] : [unsaid]), ...(request.plan === null ? [] : [planBlock(request.plan)]), details, actions);
+    box.append(line, ...(request.hidesText ? [warning] : []), ...(!isBypassOnly && request.detailsComplete ? [] : [unsaid]), ...(request.plan === null ? [] : [planBlock(request.plan, allows)]), details, actions);
 
     return box;
 };
@@ -1196,13 +1195,17 @@ const renderRequests = (): void => {
             const ids = approveAllIds(group);
 
             fillUnseen(heading, { kind: "prose", text: `${group.agentLabel} asks (${String(group.requests.length)})` });
-            section.append(heading, ...group.requests.map((request) => requestLine(request)));
 
             // The ids are the ones drawn here. A request that arrives later redraws the bar, and answers only itself until the user presses again.
-            if (ids !== undefined) {
-                const all = button(`Approve all (${String(ids.length)})`, `Allow once each of the ${String(ids.length)} requests from ${group.agentLabel}`, () =>
-                    answerRequests(() => globalThis.neoreDevice.acpPermissionAnswerBatch(ids)));
+            const all
+                = ids === undefined
+                    ? undefined
+                    : button(`Approve all (${String(ids.length)})`, `Allow once each of the ${String(ids.length)} requests from ${group.agentLabel}`, () =>
+                        answerRequests(() => globalThis.neoreDevice.acpPermissionAnswerBatch(ids)));
 
+            section.append(heading, ...group.requests.map((request) => requestLine(request, all !== undefined && ids?.includes(request.id) ? [all] : [])));
+
+            if (all !== undefined) {
                 all.classList.add("primary");
                 section.append(all);
             }
@@ -1371,7 +1374,8 @@ const hookStateText = (phase: HooksView["state"], agent: string): string => {
 
 const hookWhen = (hook: HooksView["hooks"][number]): string => hook.event === "manual" ? "Run by a button" : `When a file matching ${hook.glob ?? ""} is ${hook.event}`;
 
-const hookLine = (view: HooksView, sessionId: string, hook: HooksView["hooks"][number]): HTMLLIElement => {
+/** `approve`: the button that approves the whole file, if it waits for that. */
+const hookLine = (view: HooksView, sessionId: string, hook: HooksView["hooks"][number], approve: HTMLElement | undefined): HTMLLIElement => {
     const li = document.createElement("li");
     const title = document.createElement("strong");
     const when = document.createElement("span");
@@ -1381,12 +1385,14 @@ const hookLine = (view: HooksView, sessionId: string, hook: HooksView["hooks"][n
     when.className = "muted";
     when.textContent = ` — ${hookWhen(hook)}. Sends:`;
     prompt.textContent = hook.prompt;
-    li.append(title, when, prompt);
+
+    const allows: HTMLElement[] = approve === undefined ? [] : [approve];
+    let run: HTMLElement | undefined;
 
     if (hook.event === "manual" && view.state === "approved" && view.hash !== undefined) {
         const { hash } = view;
 
-        li.append(button("Run", `Run the hook ${hook.name}`, () => guarded(async () => {
+        run = button("Run", `Run the hook ${hook.name}`, () => guarded(async () => {
             // A button drawn for another session than the one on show never sends anything.
             if (!hooksPanel.model.canAct(sessionId, state.selected)) {
                 return;
@@ -1394,8 +1400,11 @@ const hookLine = (view: HooksView, sessionId: string, hook: HooksView["hooks"][n
 
             await globalThis.neoreDevice.acpHookRun(sessionId, hook.id, hash);
             $("acp-notice").textContent = `${hook.name} sent to the agent.`;
-        })));
+        }));
+        allows.push(run);
     }
+
+    li.append(title, when, prompt, scrollBox(prompt, `What ${hook.name} sends`, allows).note, ...(run === undefined ? [] : [run]));
 
     return li;
 };
@@ -1441,9 +1450,9 @@ const drawHooks = (snapshot: SessionSnapshot, view: HooksView, approveDelayMs: n
     const unwatched = view.state !== "invalid" && !view.watching ? " The folder is not being watched, so file hooks cannot fire; manual hooks still work." : "";
 
     $("acp-hooks-state").textContent = `${view.state === "invalid" ? `${hookStateText("invalid", snapshot.agentLabel)} ${view.error ?? ""}` : hookStateText(view.state, snapshot.agentLabel)}${unwatched}`;
-    $("acp-hooks-list").replaceChildren(...view.hooks.map((hook) => hookLine(view, snapshot.id, hook)));
 
     const actions: HTMLElement[] = [];
+    let approval: HTMLElement | undefined;
     const { hash } = view;
 
     if (hash !== undefined && (view.state === "unapproved" || view.state === "changed")) {
@@ -1467,8 +1476,11 @@ const drawHooks = (snapshot: SessionSnapshot, view: HooksView, approveDelayMs: n
             }, approveDelayMs);
         }
 
+        approval = approve;
         actions.push(approve);
     }
+
+    $("acp-hooks-list").replaceChildren(...view.hooks.map((hook) => hookLine(view, snapshot.id, hook, approval)));
 
     if (view.state === "approved" || view.state === "changed") {
         actions.push(button("Revoke approval", "Revoke the approval of this hooks file", () => guarded(async () => {

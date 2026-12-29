@@ -14,6 +14,7 @@ import type { FC } from "react";
 
 import { useScheduleLabel } from "@/features/tasks/hooks/use-schedule-label";
 
+import { RequestTextBox } from "../requests/request-box";
 import { spelled, UnseenText } from "../requests/unseen-text";
 import { formatMoment } from "./follow-up-schedule";
 
@@ -129,12 +130,14 @@ const FollowUpDetails: FC<FollowUpDetailsProps> = ({ followUp, isOwner, nextRun,
                 <div>
                     <dt className="text-muted-foreground text-xs">{t`Exactly what it will be told to do, with nobody present`}</dt>
                     <dd>
-                        <pre
-                            className="surface-well mt-1 max-h-64 overflow-auto rounded-lg p-2 font-mono text-xs whitespace-pre-wrap"
+                        <RequestTextBox
+                            aria-label={t`Exactly what it will be told to do, with nobody present`}
+                            className="surface-well max-h-64"
                             data-testid="follow-up-prompt"
+                            text={followUp.instructions}
                         >
                             <UnseenText kind="prose" text={followUp.instructions} />
-                        </pre>
+                        </RequestTextBox>
                     </dd>
                 </div>
             </dl>

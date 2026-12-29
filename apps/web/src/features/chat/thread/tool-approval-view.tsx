@@ -8,6 +8,7 @@ import { CheckIcon, ClockIcon, ShieldCheckIcon, ShieldWarningIcon, XIcon } from 
 import type { FC, ReactNode } from "react";
 import { useId, useMemo } from "react";
 
+import { CutBoxes, describedBy, RequestTextBox, useCutBoxes } from "../requests/request-box";
 import { RequestButton } from "../requests/request-control";
 import { spelled, UnseenPieces, UnseenText, UnseenWarning, wordsHideText } from "../requests/unseen-text";
 
@@ -100,6 +101,7 @@ export const ToolApprovalView: FC<ToolApprovalViewProps> = ({
     const doesInputHide = useMemo(() => inputHidesText ?? readInputHidesText(input, runtimeTool), [input, inputHidesText, runtimeTool]);
     const hasHidden = hasHiddenText || doesInputHide || wordsHideText([heading, server, toolAsNamed]);
     const warningId = `${headingId}-hidden`;
+    const { noteIds, report } = useCutBoxes();
     const mayRemember = !hasHidden;
     const tool = spelled(toolAsNamed, "prose");
     const { pieces } = useMemo(
@@ -108,7 +110,7 @@ export const ToolApprovalView: FC<ToolApprovalViewProps> = ({
     );
 
     const content = (
-        <>
+        <CutBoxes report={report}>
             <div className="flex items-start gap-2">
                 <ShieldWarningIcon aria-hidden="true" className={cn("text-attention mt-0.5 shrink-0", isLarge ? "size-6" : "size-4")} />
                 <div className="min-w-0 flex-1">
@@ -134,15 +136,9 @@ export const ToolApprovalView: FC<ToolApprovalViewProps> = ({
                 <details className="mt-2" open={inputOpen || (isOwner && renderCard !== undefined)}>
                     <summary className="text-muted-foreground hover:text-foreground cursor-pointer text-xs">{t`Show what it will send`}</summary>
                     {/* Long arguments scroll: the keyboard reaches them, and the region is named by its card's heading. */}
-                    <pre
-                        aria-labelledby={headingId}
-                        className="surface-well mt-1 max-h-48 overflow-auto rounded-lg p-2 font-mono text-xs whitespace-pre-wrap"
-                        role="region"
-                        // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- a scrollable region needs keyboard focus
-                        tabIndex={0}
-                    >
+                    <RequestTextBox aria-labelledby={headingId} className="surface-well max-h-48" text={inputPreview}>
                         <UnseenPieces pieces={pieces} />
-                    </pre>
+                    </RequestTextBox>
                 </details>
             )}
 
@@ -150,7 +146,7 @@ export const ToolApprovalView: FC<ToolApprovalViewProps> = ({
                 <div className="mt-3 flex flex-wrap gap-2">
                     <RequestButton
                         answer="primary"
-                        aria-describedby={hasHidden ? warningId : undefined}
+                        aria-describedby={describedBy(hasHidden && warningId, ...noteIds)}
                         aria-label={t`Approve ${tool} once`}
                         className={touchSize}
                         disabled={disabled || approveBlocked}
@@ -203,7 +199,7 @@ export const ToolApprovalView: FC<ToolApprovalViewProps> = ({
                     )}
                 </div>
             )}
-        </>
+        </CutBoxes>
     );
 
     return renderCard === undefined ? (

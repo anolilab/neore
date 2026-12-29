@@ -14,10 +14,6 @@ msgstr ""
 "Plural-Forms: \n"
 "X-Generator: @lingui/cli\n"
 
-#: src/features/develop/components/comment-range.tsx
-msgid "Comment on line {line}"
-msgstr "Comentar en la línea {line}"
-
 #: src/features/settings/components/chat/usage-settings.tsx
 msgid " · model: {modelFilter}"
 msgstr " · modelo: {modelFilter}"
@@ -39,46 +35,6 @@ msgstr "-- NORMAL --"
 #: src/features/notifications/components/notification-list.tsx
 msgid ", unread"
 msgstr ", sin leer"
-
-#: src/features/notifications/lib/notification-labels.ts
-msgid "Checks are failing on its latest commit."
-msgstr "Las comprobaciones fallan en su último commit."
-
-#: src/features/notifications/lib/notification-labels.ts
-msgid "It has to be rebased on its base branch before it can merge."
-msgstr "Hay que hacerle rebase sobre su rama base antes de poder fusionarla."
-
-#: src/features/notifications/lib/notification-labels.ts
-msgid "It now conflicts with its base branch."
-msgstr "Ahora tiene conflictos con su rama base."
-
-#: src/features/notifications/lib/notification-labels.ts
-msgid "It was merged."
-msgstr "Se fusionó."
-
-#: src/features/notifications/lib/notification-labels.ts
-msgid "Its base branch moved."
-msgstr "Su rama base avanzó."
-
-#: src/features/notifications/lib/notification-labels.ts
-msgid "Its checks passed on its latest commit."
-msgstr "Sus comprobaciones pasaron en el último commit."
-
-#: src/features/notifications/lib/notification-labels.ts
-msgid "Someone else reviewed it."
-msgstr "Otra persona la revisó."
-
-#: src/features/notifications/lib/notification-labels.ts
-msgid "Someone else wrote or edited a comment on it."
-msgstr "Otra persona escribió o editó un comentario en ella."
-
-#: src/features/notifications/lib/notification-labels.ts
-msgid "The rest of its checks finished after the failure."
-msgstr "El resto de sus comprobaciones terminó tras el fallo."
-
-#: src/features/notifications/lib/notification-labels.ts
-msgid "Who approves it or asks for changes is different now."
-msgstr "Cambió quién la aprueba o pide cambios."
 
 #: src/features/sub-agents/components/sub-agent-approvals.tsx
 msgid "… ({omitted, plural, one {# more character not shown} other {# more characters not shown}}; approving runs the whole call)"
@@ -1430,6 +1386,10 @@ msgstr "{count} caracteres"
 msgid "{count} characters now."
 msgstr "{count} caracteres ahora."
 
+#: src/features/develop/components/more-context.tsx
+msgid "{count} lines down"
+msgstr "{count} líneas hacia abajo"
+
 #: src/features/chat/thread/composer-prompt-queue.tsx
 msgid "{count} queued"
 msgstr "{count} en cola"
@@ -1897,6 +1857,10 @@ msgstr "{left, plural, one {# chat no tiene ninguna {requestNoun} abierta y se h
 #: src/features/develop/components/issue-parts.tsx
 msgid "{left} more"
 msgstr "{left} más"
+
+#: src/features/chat/requests/request-box.tsx
+msgid "{lines, plural, one {# line. Scroll to read all of it.} other {# lines. Scroll to read all of it.}}"
+msgstr "{lines, plural, one {# línea. Desplázate para leerlo todo.} other {# líneas. Desplázate para leerlo todo.}}"
 
 #: src/features/settings/components/chat/archived-retention-control.tsx
 msgid "{locked, plural, one {# of them is locked and not named here.} other {# of them are locked and not named here.}}"
@@ -2432,10 +2396,6 @@ msgstr "{star, plural, one {# estrella} other {# estrellas}}"
 #: src/features/chat/voice-mode/voice-mode-button.tsx
 msgid "{stateLabel} Stop hands-free voice mode"
 msgstr "{stateLabel} Detener el modo de voz manos libres"
-
-#: src/features/develop/components/more-context.tsx
-msgid "{count} lines down"
-msgstr "{count} líneas hacia abajo"
 
 #: src/features/develop/components/more-context.tsx
 msgid "{STEP} lines up"
@@ -3145,10 +3105,6 @@ msgstr "Un comando en tu ordenador te necesita"
 #: src/features/develop/components/comment-range.tsx
 msgid "A comment covers lines of one block of the diff, and cannot reach over what lies between two."
 msgstr "Un comentario abarca líneas de un solo bloque del diff y no puede pasar por encima de lo que hay entre dos."
-
-#: src/features/develop/components/comment-range.tsx
-msgid "These lines cannot share a comment: a removed line can only be followed by removed lines, an added line only by added or unchanged ones."
-msgstr "Estas líneas no pueden compartir un comentario: a una línea eliminada solo pueden seguirle líneas eliminadas; a una añadida, solo añadidas o sin cambios."
 
 #: src/features/chat/header/commit-reasons.ts
 msgid "A commit has a message."
@@ -9375,6 +9331,10 @@ msgstr "Comprobando…"
 msgid "Checks"
 msgstr "Comprobaciones"
 
+#: src/features/notifications/lib/notification-labels.ts
+msgid "Checks are failing on its latest commit."
+msgstr "Las comprobaciones fallan en su último commit."
+
 #: src/features/tasks/components/task-check-first.tsx
 msgid "Checks first"
 msgstr "Comprueba primero"
@@ -10432,6 +10392,7 @@ msgstr "Llega con la app de escritorio"
 msgid "Comfortable (default)"
 msgstr "Cómodo (predeterminado)"
 
+#: src/features/chat/host/host-permission-card.tsx
 #: src/features/devices/components/device-tool-call.tsx
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
 #: src/features/skills/components/skill-builder-diff.tsx
@@ -10493,6 +10454,10 @@ msgstr "Comentar en el archivo"
 #: src/features/chat/thread/host-diff-viewer.tsx
 msgid "Comment on file {0}"
 msgstr "Comentar en el archivo {0}"
+
+#: src/features/develop/components/comment-range.tsx
+msgid "Comment on line {line}"
+msgstr "Comentar en la línea {line}"
 
 #: src/features/develop/components/files-tab.tsx
 msgid "Comment on line {line} of {path}"
@@ -23457,6 +23422,10 @@ msgstr "No existe, o tu cuenta de {label} no puede verlo."
 msgid "It has another name elsewhere on the computer, so it is not opened here."
 msgstr "Tiene otro nombre en otra parte del equipo, así que no se abre aquí."
 
+#: src/features/notifications/lib/notification-labels.ts
+msgid "It has to be rebased on its base branch before it can merge."
+msgstr "Hay que hacerle rebase sobre su rama base antes de poder fusionarla."
+
 #: src/features/chat/handoff/handoff-branch.tsx
 msgid "It holds {carried}, saved when the chat went to another computer. Everyone who can read the repository can read it. It stays until you delete it."
 msgstr "Contiene {carried}, guardado cuando el chat pasó a otro ordenador. Todo el que pueda leer el repositorio puede leerla. Se queda hasta que la elimines."
@@ -23528,6 +23497,10 @@ msgstr "Puede usar esta herramienta durante una hora. Después vuelve a pregunta
 msgid "It may use this tool until the end of the day. Then it asks again."
 msgstr "Puede usar esta herramienta hasta el final del día. Después vuelve a preguntar."
 
+#: src/features/notifications/lib/notification-labels.ts
+msgid "It now conflicts with its base branch."
+msgstr "Ahora tiene conflictos con su rama base."
+
 #: src/features/chat/thread/agent-switch-divider.tsx
 msgid "It opened a different session than its own, so the conversation was handed over"
 msgstr "Abrió una sesión distinta de la suya, así que se transfirió la conversación"
@@ -23559,6 +23532,10 @@ msgstr "Aún contiene trabajo sin confirmar, así que no se eliminó. Abre la ca
 #: src/features/chat/handoff/handoff-copy.ts
 msgid "It took too long. This chat stays where it is. Try again."
 msgstr "Ha tardado demasiado. Este chat se queda donde está. Inténtalo de nuevo."
+
+#: src/features/notifications/lib/notification-labels.ts
+msgid "It was merged."
+msgstr "Se fusionó."
 
 #: src/features/chat/thread/request-secret-prompt.tsx
 msgid "It was not saved. Paste it again and save."
@@ -23618,9 +23595,17 @@ msgstr "iteración"
 msgid "Iterative video creation where live previews help refine results before committing to final generation"
 msgstr "Creación iterativa de video en la que las vistas previas en directo ayudan a pulir los resultados antes de la generación final"
 
+#: src/features/notifications/lib/notification-labels.ts
+msgid "Its base branch moved."
+msgstr "Su rama base avanzó."
+
 #: src/features/chat/host/host-worktree.tsx
 msgid "Its branch is still there. The next message makes the folder again from that branch."
 msgstr "La rama sigue ahí. El siguiente mensaje vuelve a crear la carpeta a partir de esa rama."
+
+#: src/features/notifications/lib/notification-labels.ts
+msgid "Its checks passed on its latest commit."
+msgstr "Sus comprobaciones pasaron en el último commit."
 
 #: src/features/workflow/utils/validate-workflow.ts
 msgid "Its fields cannot be used: {problem}"
@@ -35661,6 +35646,7 @@ msgstr "Refinando el borrador…"
 #: src/features/admin/components/admin-cleanup-dashboard.tsx
 #: src/features/admin/components/feedback-admin-page.tsx
 #: src/features/develop/components/issue-list.tsx
+#: src/features/develop/components/more-context.tsx
 #: src/features/develop/components/readiness-card.tsx
 msgid "Refresh"
 msgstr "Actualizar"
@@ -41062,6 +41048,14 @@ msgid "Someone else has to accept your change."
 msgstr "Otra persona tiene que aceptar tu cambio."
 
 #: src/features/notifications/lib/notification-labels.ts
+msgid "Someone else reviewed it."
+msgstr "Otra persona la revisó."
+
+#: src/features/notifications/lib/notification-labels.ts
+msgid "Someone else wrote or edited a comment on it."
+msgstr "Otra persona escribió o editó un comentario en ella."
+
+#: src/features/notifications/lib/notification-labels.ts
 msgid "Someone wants to add to your reply"
 msgstr "Alguien quiere añadir algo a tu respuesta"
 
@@ -45941,6 +45935,10 @@ msgstr "La solicitud fue rechazada antes de llegar a {hostLabel}. No se cambió 
 msgid "The resource endpoint from Keys and Endpoint — *.openai.azure.com or *.cognitiveservices.azure.com."
 msgstr "El punto de conexión del recurso, de Claves y punto de conexión: *.openai.azure.com o *.cognitiveservices.azure.com."
 
+#: src/features/notifications/lib/notification-labels.ts
+msgid "The rest of its checks finished after the failure."
+msgstr "El resto de sus comprobaciones terminó tras el fallo."
+
 #: src/features/chat/checkpoints/restore-copy.ts
 msgid "The restore did not run. Try again."
 msgstr "La restauración no se ejecutó. Inténtalo de nuevo."
@@ -46492,6 +46490,10 @@ msgstr "Estos comentarios son demasiado largos para enviarlos como un solo mensa
 #: src/features/tasks/components/instructions-limit-note.tsx
 msgid "These instructions are {length} characters long, longer than the {INSTRUCTIONS_MAX} a task can hold. Shorten them to save the task."
 msgstr "Estas instrucciones tienen {length} caracteres, más de los {INSTRUCTIONS_MAX} que admite una tarea. Acórtalas para guardar la tarea."
+
+#: src/features/develop/components/comment-range.tsx
+msgid "These lines cannot share a comment: a removed line can only be followed by removed lines, an added line only by added or unchanged ones."
+msgstr "Estas líneas no pueden compartir un comentario: a una línea eliminada solo pueden seguirle líneas eliminadas; a una añadida, solo añadidas o sin cambios."
 
 #: src/features/chat/thread/memory-usage-action.tsx
 msgid "These memories were added to the AI's context for this reply because they matched your message."
@@ -48603,6 +48605,10 @@ msgstr "Demasiado largo para añadir: la dirección del servidor o el nombre de 
 #: src/features/workflow/components/nodes/text-node.tsx
 msgid "Too long to check as JSON"
 msgstr "Demasiado largo para comprobar como JSON"
+
+#: src/features/chat/requests/request-box.tsx
+msgid "Too long to show at once. Scroll to read all of it."
+msgstr "Es demasiado largo para mostrarlo de una vez. Desplázate para leerlo todo."
 
 #: src/features/chat/header/direct-commit.tsx
 msgid "Too many {requestNouns} were opened lately. The branch is pushed; try again in a while."
@@ -52370,6 +52376,10 @@ msgstr "Con qué identidad se hacen los commits de un {requestNoun}"
 msgid "Who answers"
 msgstr "Quién responde"
 
+#: src/features/notifications/lib/notification-labels.ts
+msgid "Who approves it or asks for changes is different now."
+msgstr "Cambió quién la aprueba o pide cambios."
+
 #: src/features/chat/sharing/snapshot-review.tsx
 msgid "Who can open it"
 msgstr "Quién puede abrirla"
@@ -54128,6 +54138,7 @@ msgstr "Tu sesión ha caducado"
 
 #: src/features/auth/lib/error-messages.ts
 #: src/features/develop/components/failure-notice.tsx
+#: src/features/develop/components/more-context.tsx
 #: src/routes/auth/extension.tsx
 msgid "Your session has expired. Reload the page and sign in again."
 msgstr "Tu sesión ha caducado. Recarga la página y vuelve a iniciar sesión."

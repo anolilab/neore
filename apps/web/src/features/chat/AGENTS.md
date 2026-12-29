@@ -67,6 +67,8 @@ file is `PreviewFile` with a `rel`; its panel reads its own bytes, an image is a
 
 **Text an agent wrote on an approval card** (a command, a tool's arguments, a plan, instructions) is drawn through `requests/unseen-text.tsx` with its `kind` (a command or path, a file, prose); a string in a sentence goes through `spelled`. Each hidden character is a mark of its own in place, one `UnseenWarning` is the Allow button's description, and such a card offers no "Always allow". A card that draws a field of the call without it fails `thread/tool-approval.fields.render.test.tsx`, which puts a character at the end of each string of a sample call: add a new tool's call there.
 
+**A box that scrolls on an approval card** is a `RequestBox`, or `RequestTextBox` for text as written (`requests/request-box.tsx`), inside the card's `CutBoxes`: it measures itself and says under the box when text is out of view, and the Allow button carries that line (`describedBy`). Never a bare `max-h-*` with `overflow-auto`. The desktop window's twin is `scrollBox` (`apps/desktop/src/device/window/scroll-box.ts`).
+
 **Requests** (`requests/`): a card that waits for the person draws itself in `RequestCard`: in the tray above the message box while open, else in the
 transcript. It remounts between the two, so keep its state above it. Its buttons are `RequestButton` / `RequestChoiceButton`, which carry the keys.
 

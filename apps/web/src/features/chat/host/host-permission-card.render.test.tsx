@@ -47,7 +47,7 @@ describe("a coding agent's request", () => {
 
         expect(screen.getByRole("img", { name: "U+202E, right-to-left override" }).textContent).toBe("U+202E");
         expect(screen.getByRole("alert").textContent).toContain("hidden characters");
-        expect(screen.getByRole("button", { name: ALLOW }).getAttribute("aria-describedby")).toBe(screen.getByRole("alert").id);
+        expect(screen.getByRole("button", { name: ALLOW }).getAttribute("aria-describedby")?.split(" ")).toContain(screen.getByRole("alert").id);
         // The command has a direction of its own, whatever the page around it is.
         // eslint-disable-next-line testing-library/no-node-access -- the element's attribute is the point
         expect(screen.getByRole("img", { name: "U+202E, right-to-left override" }).closest("bdi")?.getAttribute("dir")).toBe("ltr");
