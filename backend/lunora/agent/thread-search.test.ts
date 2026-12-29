@@ -793,12 +793,32 @@ describe("the batched reads behind meaning search", () => {
 
     const run = async <T>(body: (ctx: any) => Promise<T>): Promise<T> => await (harness.run(body as never) as Promise<T>);
 
+    interface ThreadSeed {
+        deleted?: boolean;
+        deletingAt?: number;
+        isTemporary?: boolean;
+        lockedAt?: number;
+        status: string;
+        tags?: string[];
+        title?: string;
+        userId: string;
+        userTurnCount?: number;
+    }
+
+    interface Spec {
+        archived: boolean;
+        id: string;
+        isChildRun: boolean;
+        keep: boolean;
+        title: string | null;
+    }
+
     it("maps more than 25 vectors to their threads in input order, with nulls for missing and unlinked rows and duplicates kept", async () => {
         const { ids, owners, unlinked } = await run(async (ctx) => {
-            const ids: string[] = [];
+            const created: string[] = [];
 
             for (let index = 0; index < ROWS; index += 1) {
-                ids.push(
+                created.push(
                     await ctx.db.insert("embeddings_1024", {
                         model: "bge-m3",
                         table: "threadTitle",
@@ -809,10 +829,12 @@ describe("the batched reads behind meaning search", () => {
                 );
             }
 
-            const unlinked = await ctx.db.insert("embeddings_1024", { model: "bge-m3", table: "threadTitle", userId: OWNER, vector: VECTOR });
-            const owners = await ctx.runQuery(threadIdsForVectors, { vectorIds: [...ids, "missing-vector", ids[7]!, ids[2]!, unlinked] });
+            const unlinkedId = await ctx.db.insert("embeddings_1024", { model: "bge-m3", table: "threadTitle", userId: OWNER, vector: VECTOR });
+            const dupSeven = created[7] ?? "";
+            const dupTwo = created[2] ?? "";
+            const resolved = await ctx.runQuery(threadIdsForVectors, { vectorIds: [...created, "missing-vector", dupSeven, dupTwo, unlinkedId] });
 
-            return { ids, owners, unlinked };
+            return { ids: created, owners: resolved, unlinked: unlinkedId };
         });
 
         expect(owners).toStrictEqual([
@@ -828,46 +850,120 @@ describe("the batched reads behind meaning search", () => {
 
     it("keeps only eligible owner threads past 25 rows, in input order and with duplicates kept", async () => {
         const variants = [
-            { archived: false, child: false, keep: true, label: "Active", turn: 4 },
-            { archived: true, child: false, keep: true, label: "Archived", turn: 4 },
-            { archived: false, child: true, keep: true, label: "Sub-agent", tags: ["sub-agent"], turn: 4 },
-            { archived: false, child: true, keep: true, label: "Worker", tags: ["worker"], turn: 4 },
-            { archived: false, child: false, keep: false, label: "Locked", lockedAt: 1, turn: 4 },
-            { archived: false, child: false, keep: false, label: "Deleted", deleted: true, turn: 4 },
-            { archived: false, child: false, keep: false, label: "Deleting", deletingAt: 1, turn: 4 },
-            { archived: false, child: false, keep: false, label: "Temporary", isTemporary: true, turn: 4 },
-            { archived: false, child: false, keep: false, label: "Foreign", turn: 4, userId: OTHER },
-            { archived: false, child: false, keep: false, label: "Below", turn: 3 },
-            { archived: false, child: false, keep: false, label: "NoTurns" },
-            { archived: false, child: false, keep: true, label: "Untitled", turn: 4 },
-        ] as const;
+            { archived: false, child: false, keep: true, label: "Active", row: { status: "active", title: "Active", userId: OWNER, userTurnCount: 4 } },
+            {
+                archived: true,
+                child: false,
+                keep: true,
+                label: "Archived",
+                row: { status: "archived", title: "Archived", userId: OWNER, userTurnCount: 4 },
+            },
+            {
+                archived: false,
+                child: true,
+                keep: true,
+                label: "Sub-agent",
+                row: { status: "active", tags: ["sub-agent"], title: "Sub-agent", userId: OWNER, userTurnCount: 4 },
+            },
+            {
+                archived: false,
+                child: true,
+                keep: true,
+                label: "Worker",
+                row: { status: "active", tags: ["worker"], title: "Worker", userId: OWNER, userTurnCount: 4 },
+            },
+            {
+                archived: false,
+                child: false,
+                keep: false,
+                label: "Locked",
+                row: { lockedAt: 1, status: "active", title: "Locked", userId: OWNER, userTurnCount: 4 },
+            },
+            {
+                archived: false,
+                child: false,
+                keep: false,
+                label: "Deleted",
+                row: { deleted: true, status: "active", title: "Deleted", userId: OWNER, userTurnCount: 4 },
+            },
+            {
+                archived: false,
+                child: false,
+                keep: false,
+                label: "Deleting",
+                row: { deletingAt: 1, status: "active", title: "Deleting", userId: OWNER, userTurnCount: 4 },
+            },
+            {
+                archived: false,
+                child: false,
+                keep: false,
+                label: "Temporary",
+                row: { isTemporary: true, status: "active", title: "Temporary", userId: OWNER, userTurnCount: 4 },
+            },
+            {
+                archived: false,
+                child: false,
+                keep: false,
+                label: "Foreign",
+                row: { status: "active", title: "Foreign", userId: OTHER, userTurnCount: 4 },
+            },
+            {
+                archived: false,
+                child: false,
+                keep: false,
+                label: "Below",
+                row: { status: "active", title: "Below", userId: OWNER, userTurnCount: 3 },
+            },
+            {
+                archived: false,
+                child: false,
+                keep: false,
+                label: "NoTurns",
+                row: { status: "active", title: "No turns", userId: OWNER },
+            },
+            {
+                archived: false,
+                child: false,
+                keep: true,
+                label: "Untitled",
+                row: { status: "active", userId: OWNER, userTurnCount: 4 },
+            },
+        ] satisfies { archived: boolean; child: boolean; keep: boolean; label: string; row: ThreadSeed }[];
 
         const specs = await run(async (ctx) => {
-            const specs: { archived: boolean; id: string; isChildRun: boolean; keep: boolean; title: string | null }[] = [];
+            const created: Spec[] = [];
 
             for (let index = 0; index < ROWS; index += 1) {
-                const variant = variants[index % variants.length]!;
-                const title = "turn" in variant && variant.label === "Untitled" ? undefined : `${variant.label} ${String(index)}`;
-                const id = await ctx.db.insert("threads", {
-                    ...(title === undefined ? {} : { title }),
-                    ...("deleted" in variant ? { deleted: variant.deleted } : {}),
-                    ...("deletingAt" in variant ? { deletingAt: variant.deletingAt } : {}),
-                    ...("isTemporary" in variant ? { isTemporary: variant.isTemporary } : {}),
-                    ...("lockedAt" in variant ? { lockedAt: variant.lockedAt } : {}),
-                    ...("tags" in variant ? { tags: [...variant.tags] } : {}),
-                    ...("turn" in variant ? { userTurnCount: variant.turn } : {}),
-                    status: variant.archived ? "archived" : "active",
-                    userId: "userId" in variant ? variant.userId : OWNER,
-                });
+                const variant = variants[index % variants.length];
 
-                specs.push({ archived: variant.archived, id, isChildRun: variant.child, keep: variant.keep, title: title ?? null });
+                if (variant === undefined) {
+                    continue;
+                }
+
+                const id = (await ctx.db.insert("threads", variant.row)) as string;
+
+                created.push({
+                    archived: variant.archived,
+                    id,
+                    isChildRun: variant.child,
+                    keep: variant.keep,
+                    title: variant.row.title ?? null,
+                });
             }
 
-            return specs;
+            return created;
         });
 
-        const eligible = specs.find((spec) => spec.keep)!;
-        const staled = specs.find((spec) => !spec.keep)!;
+        const eligible = specs.find((spec) => spec.keep);
+        const staled = specs.find((spec) => !spec.keep);
+
+        expect(eligible).toBeDefined();
+        expect(staled).toBeDefined();
+
+        if (!eligible || !staled) {
+            return;
+        }
+
         const input = [
             ...specs
                 .map((spec) => spec.id)
@@ -900,14 +996,14 @@ describe("the batched reads behind meaning search", () => {
 
     it("reads 30 vectors and 30 threads in two statements, and no empty input in any", async () => {
         const { threadIds, vectorIds } = await run(async (ctx) => {
-            const threadIds: string[] = [];
-            const vectorIds: string[] = [];
+            const seededThreadIds: string[] = [];
+            const seededVectorIds: string[] = [];
 
             for (let index = 0; index < ROWS; index += 1) {
                 const threadId = await ctx.db.insert("threads", { status: "active", title: `Row ${String(index)}`, userId: OWNER, userTurnCount: 4 });
 
-                threadIds.push(threadId);
-                vectorIds.push(
+                seededThreadIds.push(threadId);
+                seededVectorIds.push(
                     await ctx.db.insert("embeddings_1024", {
                         model: "bge-m3",
                         table: "threadTitle",
@@ -918,7 +1014,7 @@ describe("the batched reads behind meaning search", () => {
                 );
             }
 
-            return { threadIds, vectorIds };
+            return { threadIds: seededThreadIds, vectorIds: seededVectorIds };
         });
 
         const { cost, result } = await measureDb(async () => {
