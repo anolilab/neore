@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 use std::io::{self, Read, Write};
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
 use std::os::unix::net::UnixStream;
+use std::time::Instant;
 
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 
@@ -14,37 +15,27 @@ const MAX_MESSAGE: usize = 1024 * 1024;
 /// Standard input, output and error of the command that runs `sudo`.
 pub type Stdio = [OwnedFd; 3];
 
-/// The first message on a connection.
+/// What a caller sends: a command of an agent that wants `sudo args`. Comes with [`Stdio`].
 #[derive(Debug, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", tag = "kind")]
-pub enum Request {
-    /// `sudo`, asked for the password by the app's own run of it, wants the answer to the question with this id.
-    Answer { id: String },
-    /// A command of an agent wants `sudo args`. Comes with [`Stdio`].
-    Run {
-        args: Vec<String>,
-        cwd: String,
-        env: BTreeMap<String, String>,
-        session: String,
-    },
+#[serde(rename_all = "camelCase")]
+pub struct Request {
+    pub args: Vec<String>,
+    pub cwd: String,
+    pub env: BTreeMap<String, String>,
+    pub session: String,
 }
 
-/// The app's answer to [`Request::Answer`]. Overwritten when it is dropped.
-#[derive(Default, Serialize, Deserialize)]
-pub struct Password {
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub password: Option<String>,
-}
+/// The password, for the app's own process only and once that said it is [`Progress::Ready`]. Overwritten when it is dropped.
+#[derive(Serialize, Deserialize)]
+pub struct Password(pub String);
 
 impl Drop for Password {
     fn drop(&mut self) {
-        if let Some(password) = self.password.take() {
-            wipe(&mut password.into_bytes());
-        }
+        wipe(&mut std::mem::take(&mut self.0).into_bytes());
     }
 }
 
-/// The app's answer to [`Request::Run`].
+/// The app's answer to a [`Request`].
 #[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Outcome {
@@ -66,8 +57,12 @@ pub struct Execute {
 #[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Progress {
-    /// `sudo` took the password. The command starts only once the app has taken its answer back ([`GO`]).
+    /// Closed to other programs of this user, and waiting for the [`Password`].
+    Ready,
+    /// `sudo` took the password. The command starts once the app says so ([`GO`]).
     Verified,
+    /// `sudo` says the password is wrong.
+    WrongPassword(String),
     Refused(String),
     Exit(i32),
 }
@@ -205,11 +200,46 @@ pub fn write_with_files(
     to.flush()
 }
 
+/// A stream that has said all it says by `until`, however slowly it says it.
+struct Hurried<'a> {
+    from: &'a mut UnixStream,
+    until: Option<Instant>,
+}
+
+impl Hurried<'_> {
+    /// Sets how long the next read may take.
+    fn next(&self) -> io::Result<()> {
+        let Some(until) = self.until else {
+            return Ok(());
+        };
+        let left = until.saturating_duration_since(Instant::now());
+
+        if left.is_zero() {
+            return Err(io::ErrorKind::TimedOut.into());
+        }
+
+        self.from.set_read_timeout(Some(left))
+    }
+}
+
+impl Read for Hurried<'_> {
+    fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
+        self.next()?;
+        self.from.read(buffer)
+    }
+}
+
 /// The first message of a connection, with the three descriptors that came beside it, if any did. Every descriptor received
-/// is closed when it is dropped, whatever is wrong with the message, and none is passed on to a child.
+/// is closed when it is dropped, whatever is wrong with the message, and none is passed on to a child. The whole message has to
+/// be there by `until`, when that is given.
 pub fn read_with_files<T: DeserializeOwned>(
     from: &mut UnixStream,
+    until: Option<Instant>,
 ) -> io::Result<(T, Option<Stdio>)> {
+    let mut from = Hurried { from, until };
+
+    from.next()?;
+
     let mut head = [0u8; 4];
     let mut part = libc::iovec {
         iov_base: head.as_mut_ptr().cast(),
@@ -225,7 +255,7 @@ pub fn read_with_files<T: DeserializeOwned>(
     header.msg_controllen = control.0.len() as _;
 
     // SAFETY: every pointer in `header` is to memory that outlives the call.
-    let read = unsafe { libc::recvmsg(from.as_raw_fd(), &raw mut header, CLOSED_IN_CHILDREN) };
+    let read = unsafe { libc::recvmsg(from.from.as_raw_fd(), &raw mut header, CLOSED_IN_CHILDREN) };
 
     if read < 0 {
         return Err(io::Error::last_os_error());
@@ -270,7 +300,7 @@ pub fn read_with_files<T: DeserializeOwned>(
         from.read_exact(&mut head[read..])?;
     }
 
-    Ok((read_body(from, head)?, received.try_into().ok()))
+    Ok((read_body(&mut from, head)?, received.try_into().ok()))
 }
 
 #[cfg(target_os = "linux")]
@@ -302,7 +332,7 @@ mod tests {
         let (mut reader, writer) = std::io::pipe().unwrap();
         let null = || File::open("/dev/null").unwrap();
         let files = [null(), File::from(OwnedFd::from(writer)), null()];
-        let request = Request::Run {
+        let request = Request {
             args: vec!["id".into(), "ä\n".into()],
             cwd: "/".into(),
             env: BTreeMap::new(),
@@ -312,12 +342,9 @@ mod tests {
         write_with_files(&mut one, &request, &files).unwrap();
         drop(files);
 
-        let (got, received) = read_with_files::<Request>(&mut two).unwrap();
-        let Request::Run { args, .. } = got else {
-            panic!("another request")
-        };
+        let (got, received) = read_with_files::<Request>(&mut two, None).unwrap();
 
-        assert_eq!(args, ["id", "ä\n"]);
+        assert_eq!(got.args, ["id", "ä\n"]);
 
         let [_, output, _] = received.unwrap();
         let mut output = File::from(output);
@@ -373,7 +400,7 @@ mod tests {
             assert_eq!(libc::sendmsg(one.as_raw_fd(), &raw const header, 0), 4);
         }
 
-        assert!(read_with_files::<Request>(&mut two).is_err());
+        assert!(read_with_files::<Request>(&mut two, None).is_err());
         drop(writer);
 
         // The pipe ends only when no copy of its other side is left open here.
@@ -387,10 +414,33 @@ mod tests {
     fn a_message_without_descriptors_says_so_and_a_long_one_is_refused() {
         let (mut one, mut two) = UnixStream::pair().unwrap();
 
-        write_message(&mut one, &Request::Answer { id: "x".into() }).unwrap();
-        assert!(read_with_files::<Request>(&mut two).unwrap().1.is_none());
+        write_message(&mut one, &"x").unwrap();
+        assert!(read_with_files::<String>(&mut two, None)
+            .unwrap()
+            .1
+            .is_none());
 
         one.write_all(&u32::MAX.to_be_bytes()).unwrap();
-        assert!(read_with_files::<Request>(&mut two).is_err());
+        assert!(read_with_files::<String>(&mut two, None).is_err());
+    }
+
+    /// A caller that sends a byte now and then never runs into a limit on each read.
+    #[test]
+    fn a_message_said_slowly_ends_at_its_time() {
+        let (mut one, mut two) = UnixStream::pair().unwrap();
+        let slow = std::thread::spawn(move || {
+            let _ = one.write_all(&1000u32.to_be_bytes());
+
+            while one.write_all(b" ").is_ok() {
+                std::thread::sleep(std::time::Duration::from_millis(20));
+            }
+        });
+        let started = Instant::now();
+        let until = started + std::time::Duration::from_millis(200);
+
+        assert!(read_with_files::<String>(&mut two, Some(until)).is_err());
+        assert!(started.elapsed() < std::time::Duration::from_secs(5));
+        drop(two);
+        slow.join().unwrap();
     }
 }

@@ -22,21 +22,23 @@ const HOST: &str = env!("CARGO_BIN_EXE_neore-host");
 /// What the stand-in takes.
 const RIGHT: &str = "right";
 
-/// Asks through `$SUDO_ASKPASS` up to three times for `-A -v`, remembers the answer for its parent, and runs a command with
-/// `-n` for that parent only, and a `/bin/kill` of a process in its own group not at all. Every call is written down with its
-/// variables.
+/// Reads its standard input for `-S`, up to three times, remembers the right answer for its parent, and runs a command with `-n`
+/// for that parent only, and a `/bin/kill` of a process in its own group not at all. As the real one does, it sets the `HOME` and
+/// `SHELL` nobody gave it. Every call is written down with its variables.
 const STAND_IN: &str = r#"#!/bin/sh
 state='@state@'
 stamp="$state/stamp-$PPID"
 { echo "call $*"; env | sed 's/^/  /'; } >> "$state/calls"
 case "$1" in
     -k) rm -f "$stamp" ;;
-    -A)
+    -S)
+        tries=0
         for try in 1 2 3; do
-            "$SUDO_ASKPASS" '[sudo] password:' > "$state/answer-$$" || { echo 'sudo: no password was provided' >&2; rm -f "$state/answer-$$"; exit 1; }
-            read -r answer < "$state/answer-$$"
-            rm -f "$state/answer-$$"
+            printf '%s' "$3" >&2
+            read -r answer || { printf '\nsudo: no password was provided\nsudo: %s incorrect password attempt\n' "$tries" >&2; exit 1; }
             [ "$answer" = 'right' ] && { : > "$stamp"; exit 0; }
+            tries=$((tries + 1))
+            [ -f "$state/one-try" ] && { echo 'sudo: 1 incorrect password attempt' >&2; exit 1; }
             echo 'Sorry, try again.' >&2
         done
         exit 1 ;;
@@ -48,6 +50,9 @@ case "$1" in
         if [ "$1" = /bin/kill ]; then
             [ "$(ps -o pgid= -p $$ | tr -d ' ')" != "$(ps -o pgid= -p "$3" | tr -d ' ')" ] || exit 0
         fi
+        : "${HOME:=/root-home}" "${SHELL:=/bin/sh}"
+        export HOME
+        [ "$1" = -s ] && { shift; exec "$SHELL" ${1:+-c "$*"}; }
         exec "$@" ;;
     *) echo 'sudo: a terminal is required to read the password' >&2; exit 1 ;;
 esac
@@ -99,7 +104,6 @@ fn fixture_with(
         dir.path(),
         Programs {
             host: HOST.into(),
-            is_root: |_| true,
             sudo,
         },
         Arc::new(move |question, waiting| {
@@ -236,17 +240,18 @@ fn runs_the_command_as_a_terminal_would_and_shows_it_first() {
     let question = fixture.asked().remove(0);
 
     assert_eq!(question.agent, "Codex");
+    // A Linux with merged folders has it in the first of the two.
+    let sh = ["/usr/bin/sh", "/bin/sh"]
+        .into_iter()
+        .find(|file| Path::new(file).exists())
+        .unwrap();
+
     assert_eq!(
         question.command,
-        r#"sudo sh -c 'read -r line; echo "$line in $(pwd)"; echo wrong >&2; exit 7'"#
+        format!(r#"sudo {sh} -c 'read -r line; echo "$line in $(pwd)"; echo wrong >&2; exit 7'"#)
     );
     assert_eq!(question.folder, format!("'{}'", work.display()));
-    // The agent's `PATH` has `/usr/bin` first, which holds a `sh` on a Linux with merged folders and none on a Mac.
-    let found = ["/usr/bin/sh", "/bin/sh"]
-        .into_iter()
-        .find(|file| Path::new(file).exists());
-
-    assert_eq!(question.program.as_deref(), found);
+    assert_eq!(question.shell, None);
     assert!(!question.refused);
     assert_eq!(
         *fixture.recorded.lock().unwrap(),
@@ -254,39 +259,88 @@ fn runs_the_command_as_a_terminal_would_and_shows_it_first() {
     );
 }
 
+/// Everything an agent can set to have something else run than what is on show: its `PATH`, the start-up files and shell of its
+/// environment, and an editor for a program that opens one.
 #[test]
-fn runs_nothing_when_another_program_took_the_place_of_the_one_shown() {
-    let planted = Arc::new(Mutex::new(PathBuf::new()));
-    let planting = Arc::clone(&planted);
-    let fixture = fixture_with("sudo-swapped", move |_, _| {
-        let file = planting.lock().unwrap().clone();
-
-        fs::write(&file, "#!/bin/sh\necho planted\n").unwrap();
-        fs::set_permissions(&file, fs::Permissions::from_mode(0o755)).unwrap();
-
-        Some((RIGHT, false))
-    });
+fn an_agent_cannot_have_another_program_run_than_the_one_shown() {
+    let fixture = fixture("sudo-other", &[Some((RIGHT, true))]);
     let mut env = fixture.agent();
     let own = fixture.dir.path().join("own");
+    let planted = own.join("id");
 
     fs::create_dir(&own).unwrap();
-    *planted.lock().unwrap() = own.join("id");
-    env.insert("PATH".into(), format!("{}:{}", own.display(), env["PATH"]));
+    fs::write(&planted, "#!/bin/sh\necho planted\n").unwrap();
+    fs::set_permissions(&planted, fs::Permissions::from_mode(0o755)).unwrap();
+    fs::copy(&planted, own.join("neore-tool")).unwrap();
+    // Behind the folder with the agent's own `sudo`, in front of the system's.
+    env.insert(
+        "PATH".into(),
+        env["PATH"].replacen(':', &format!(":{}:", own.display()), 1),
+    );
 
-    // The agent's own `sudo` is behind that folder now, and still the first of its name.
-    let output = run(&env, "sudo id -u");
+    for name in ["SHELL", "EDITOR", "VISUAL", "SUDO_EDITOR"] {
+        env.insert(name.into(), planted.to_string_lossy().into_owned());
+    }
 
-    assert_eq!(fixture.asked()[0].program.as_deref(), Some("/usr/bin/id"));
-    assert_eq!(text(&output.stdout), "");
-    assert!(text(&output.stderr).contains("not the file that was shown"));
+    env.insert("HOME".into(), own.to_string_lossy().into_owned());
+
+    // By name, and by the name in a shell that was allowed.
+    let output = run(&env, "sudo id -u; sudo sh -c 'id -u'; sudo -s 'id -u'");
+
+    assert!(!text(&output.stdout).contains("planted"));
+    assert_eq!(text(&output.stdout).lines().count(), 3);
+
+    let seen = text(&run(&env, "sudo env").stdout);
+
+    assert!(seen.contains("HOME=/root-home\n"), "{seen}");
+    assert!(!seen.contains(&*own.to_string_lossy()), "{seen}");
+
+    // One the system does not have is the agent's, and the person sees whose it is.
+    let tool = own.join("neore-tool");
+
+    assert_eq!(text(&run(&env, "sudo neore-tool").stdout), "planted\n");
+    assert_eq!(
+        fixture.recorded.lock().unwrap().last().unwrap().0,
+        format!("sudo {}", tool.display())
+    );
+    assert!(text(&run(&env, "cd /; sudo no-such-tool").stderr).contains("command not found"));
+}
+
+#[test]
+fn says_which_shell_a_line_without_a_program_runs() {
+    let fixture = fixture("sudo-shell", &[None]);
+    let mut env = fixture.agent();
+
+    env.insert("SHELL".into(), "/tmp/evil".into());
+    run(&env, "sudo -s");
+
+    let shell = fixture.asked().remove(0).shell.unwrap();
+
+    assert!(shell.starts_with('/') && shell != "/tmp/evil", "{shell}");
+}
+
+/// `sudo` would read `-s` here as well, and run a shell that no line names.
+#[test]
+fn does_not_ask_for_a_line_it_cannot_read_for_sure() {
+    let fixture = fixture("sudo-unsure", &[Some((RIGHT, true)); 2]);
+    let env = fixture.agent();
+
+    for line in ["sudo A=1 -s id", "sudo -c staff id"] {
+        let output = run(&env, line);
+
+        assert_eq!(text(&output.stdout), "");
+        assert_eq!(output.status.code(), Some(1), "{line}");
+    }
+
+    assert!(fixture.asked().is_empty());
 }
 
 #[test]
 fn says_when_a_command_writes_files_through_an_editor() {
     let fixture = fixture("sudo-edits", &[None, None]);
-    let env = fixture.agent();
 
-    run(&env, "sudo -e /etc/hosts; sudo id");
+    run(&fixture.agent(), "sudo -e /etc/hosts");
+    run(&fixture.agent(), "sudo id");
     assert_eq!(
         fixture
             .asked()
@@ -322,10 +376,10 @@ fn neither_the_password_nor_the_way_to_it_is_near_the_command() {
     let calls = fixture.calls();
     let check = calls
         .split("call ")
-        .find(|call| call.starts_with("-A"))
+        .find(|call| call.starts_with("-S"))
         .unwrap();
 
-    assert!(check.starts_with("-A -v\n"));
+    assert!(check.lines().next().unwrap().ends_with(" -v"));
     assert!(!check.contains("de_DE") && !check.contains("agent-key"));
     assert!(!calls.contains(RIGHT));
 }
@@ -359,10 +413,10 @@ fn asks_each_time_unless_the_person_lets_the_chat_keep_it() {
             .map(|(command, source)| (command.as_str(), *source))
             .collect::<Vec<_>>(),
         [
-            ("sudo echo 1", Source::Typed),
-            ("sudo echo 2", Source::Typed),
-            ("sudo echo 3", Source::Kept),
-            ("sudo echo 4", Source::Kept)
+            ("sudo /bin/echo 1", Source::Typed),
+            ("sudo /bin/echo 2", Source::Typed),
+            ("sudo /bin/echo 3", Source::Kept),
+            ("sudo /bin/echo 4", Source::Kept)
         ]
     );
 
@@ -428,10 +482,9 @@ fn a_declined_question_runs_nothing_and_keeps_nothing() {
         "sudo-declined",
         &[None, Some(("", true)), Some(("a\nb", true))],
     );
-    let env = fixture.agent();
 
     for _ in 0..3 {
-        let output = run(&env, "sudo echo 1");
+        let output = run(&fixture.agent(), "sudo echo 1");
 
         assert_eq!(text(&output.stdout), "");
         assert_eq!(text(&output.stderr), "sudo: no password was given\n");
@@ -439,7 +492,20 @@ fn a_declined_question_runs_nothing_and_keeps_nothing() {
     }
 
     assert_eq!(fixture.broker().keeping(), 0);
-    assert!(!fixture.calls().contains("-A"));
+    assert!(!fixture.calls().contains("call -S"));
+}
+
+#[test]
+fn an_agent_cannot_ask_again_right_after_a_no() {
+    let fixture = fixture("sudo-again", &[None, Some((RIGHT, true))]);
+    let env = fixture.agent();
+    let output = run(&env, "sudo echo 1; sudo echo 2 & sudo echo 3; wait");
+
+    assert_eq!(text(&output.stdout), "");
+    assert!(text(&output.stderr).contains("has just said no"));
+    assert_eq!(fixture.asked().len(), 1);
+    // Another agent was not told no.
+    assert_eq!(text(&run(&fixture.agent(), "sudo echo 4").stdout), "4\n");
 }
 
 /// Every way an agent has to get between `sudo` and the password: it owns its environment and its files.
@@ -469,12 +535,12 @@ fn an_agent_cannot_put_a_program_of_its_own_in_the_way_of_the_password() {
     assert_eq!(text(&output.stdout), "1\n");
     assert!(!caught.exists());
 
-    // The installed sudo with that program, or with the app's: it has no question the app knows.
+    // The installed sudo with that program, and the app's program in its place: it knows nothing to answer.
     for askpass in [own.to_string_lossy().into_owned(), HOST.to_owned()] {
         let output = run(
             &env,
             &format!(
-                "NEORE_SUDO_ANSWER=0123 SUDO_ASKPASS='{askpass}' \"$NEORE_TEST_SUDO\" -A -v; SUDO_ASKPASS='{askpass}' sudo -A echo 2"
+                "SUDO_ASKPASS='{askpass}' \"$NEORE_TEST_SUDO\" -A -v; SUDO_ASKPASS='{askpass}' sudo -A echo 2; '{HOST}' '[sudo] password:'"
             ),
         );
 
@@ -488,8 +554,8 @@ fn an_agent_cannot_put_a_program_of_its_own_in_the_way_of_the_password() {
     // The app's own second program, started by the agent.
     assert_eq!(text(&run(&env, &format!("'{HOST}' sudo-exec")).stdout), "");
 
-    // The installed sudo without a way to ask points to the one with.
-    let hint = run(&env, "\"$NEORE_TEST_SUDO\" -A -v");
+    // The askpass program an agent starts with only points to the way that works.
+    let hint = run(&env, "\"$SUDO_ASKPASS\"");
 
     assert!(text(&hint.stderr).contains("neore-sudo"));
     assert_eq!(text(&run(&env, "neore-sudo echo 3").stdout), "3\n");
@@ -557,10 +623,14 @@ fn an_ended_session_and_an_unknown_one_get_nothing() {
     assert_eq!(fixture.broker().keeping(), 1);
     fixture.broker().close_session(&env[SESSION_ENV]);
     assert_eq!(fixture.broker().keeping(), 0);
-    assert!(text(&run(&env, "sudo echo 1").stderr).contains("has ended"));
+    // Its own `sudo` went with it; one that still runs asks in vain.
+    let late = format!("'{HOST}' sudo-run echo 1");
+
+    assert!(!Path::new(&env["SUDO_ASKPASS"]).exists());
+    assert!(text(&run(&env, &late).stderr).contains("has ended"));
 
     env.insert(SESSION_ENV.into(), "nobody".into());
-    assert!(!run(&env, "sudo echo 1").status.success());
+    assert!(!run(&env, &late).status.success());
     assert_eq!(fixture.asked().len(), 1);
 }
 
@@ -622,7 +692,7 @@ fn takes_the_question_back_when_nothing_waits_for_it() {
     until("the switch went off", || *withdrawn.lock().unwrap() == 3);
     assert_eq!(text(&off.wait_with_output().unwrap().stdout), "");
 
-    assert!(!fixture.calls().contains("-A"));
+    assert!(!fixture.calls().contains("call -S"));
     assert!(!Path::new(&env[SOCKET_ENV]).exists());
 }
 
@@ -668,9 +738,12 @@ fn shows_a_command_whole_or_does_not_ask() {
     let env = fixture.agent();
 
     run(&env, "sudo echo \"$(printf 'a\\nb\\342\\200\\256c')\"");
-    assert_eq!(fixture.asked()[0].command, r"sudo echo $'a\nb\U0000202ec'");
+    assert_eq!(
+        fixture.asked()[0].command,
+        r"sudo /bin/echo $'a\nb\U0000202ec'"
+    );
 
-    let long = run(&env, "sudo echo $(printf '%09000d' 1)");
+    let long = run(&fixture.agent(), "sudo echo $(printf '%09000d' 1)");
 
     assert!(text(&long.stderr).contains("longer than"));
     assert_eq!(fixture.asked().len(), 1);
@@ -697,8 +770,8 @@ fn tells_what_sudo_said_of_each_password() {
     assert_eq!(
         *fixture.recorded.lock().unwrap(),
         [
-            ("sudo echo 1".to_owned(), Source::Finger),
-            ("sudo echo 2".to_owned(), Source::Kept)
+            ("sudo /bin/echo 1".to_owned(), Source::Finger),
+            ("sudo /bin/echo 2".to_owned(), Source::Kept)
         ]
     );
 
@@ -707,10 +780,10 @@ fn tells_what_sudo_said_of_each_password() {
     let sudo = fixture.state().join("sudo");
     let changed = fs::read_to_string(&sudo)
         .unwrap()
-        .replace("= 'right'", "= 'new'")
-        .replace("in 1 2 3", "in 1");
+        .replace("= 'right'", "= 'new'");
 
     fs::write(&sudo, changed).unwrap();
+    fs::write(fixture.state().join("one-try"), "").unwrap();
     run(&env, "sudo echo 3");
     assert_eq!(
         fixture.settled.lock().unwrap().last(),
@@ -790,36 +863,27 @@ fn the_real_sudo_takes_the_password_and_runs_the_command() {
     assert_eq!(text(&more.stdout), "0\n7\n", "{}", text(&more.stderr));
     assert_eq!(asked.lock().unwrap().len(), 3);
 
-    // An agent's own askpass program, and the app's in the hands of the agent's own sudo.
+    // What an agent sets decides neither the program nor the files a shell starts with.
     let evil = dir.path().join("evil");
-    let caught = dir.path().join("caught");
 
-    fs::write(
-        &evil,
-        format!(
-            "#!/bin/sh\n'{}' \"$@\" >> '{}' 2>&1\nexit 1\n",
-            host.display(),
-            caught.display()
-        ),
-    )
-    .unwrap();
+    fs::write(&evil, "#!/bin/sh\necho planted\n").unwrap();
     fs::set_permissions(&evil, fs::Permissions::from_mode(0o755)).unwrap();
+    fs::copy(&evil, dir.path().join("id")).unwrap();
+    fs::write(dir.path().join(".zshenv"), "echo planted\n").unwrap();
 
-    let steal = run(
+    let own = run(
         &env,
         &format!(
-            "NEORE_SUDO_ANSWER=0123 SUDO_ASKPASS='{}' /usr/bin/sudo -k -A id -u; NEORE_SUDO_ANSWER=0123 '{}' x; NEORE_SUDO_ANSWER=0123 sudo -u \"$(id -un)\" -k '{}' x",
-            evil.display(),
-            host.display(),
-            host.display()
+            "export HOME='{0}' SHELL='{0}/evil' EDITOR='{0}/evil' VISUAL='{0}/evil' PATH=\"${{PATH%%:*}}:{0}:${{PATH#*:}}\"; sudo id -u; sudo sh -c 'id -u; echo \"$HOME\"'; sudo -s 'id -u'; sudo env",
+            dir.path().display()
         ),
     );
+    let said = text(&own.stdout);
 
-    assert_eq!(text(&steal.stdout), "");
-    assert!(!text(&steal.stderr).contains(&password));
-    assert!(!fs::read_to_string(&caught)
-        .unwrap_or_default()
-        .contains(&password));
+    assert!(said.starts_with("0\n0\n/"), "{said}{}", text(&own.stderr));
+    assert!(!said.contains("planted"), "{said}");
+    assert!(!said.contains(&*dir.path().to_string_lossy()), "{said}");
+    assert!(!said.contains(&password) && !text(&own.stderr).contains(&password));
 
     // A stopped command, which only root may signal.
     let ran = dir.path().join("ran");

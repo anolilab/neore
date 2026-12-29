@@ -2,16 +2,15 @@
 //!
 //! - `neore-host sudo-run <args>`, what an agent's `sudo` is: hands the arguments, the folder and its standard streams to the app
 //!   and waits for the end. It never sees the password.
-//! - `neore-host sudo-exec`, started by the app and by nobody else: lets `sudo` check the password in a run that has no command
-//!   (`sudo -v`), and only once the app has taken its answer back runs the command with what `sudo` remembers for this one
-//!   process. Nothing of the password is near the command.
-//! - the program itself with [`ANSWER_ENV`] set, which that `sudo -v` starts to get the password from the app.
+//! - `neore-host sudo-exec`, started by the app and by nobody else: closes itself to other programs, takes the password over the
+//!   socket it was started with, lets `sudo` check it in a run that has no command (`sudo -S -v`), and only then runs the command
+//!   with what `sudo` remembers for this one process. Nothing of the password is near the command.
 
 use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::fs::File;
 use std::io::{self, Read, Write};
-use std::os::fd::{AsFd, FromRawFd, OwnedFd};
+use std::os::fd::{AsFd, OwnedFd};
 use std::os::unix::net::UnixStream;
 use std::os::unix::process::{CommandExt, ExitStatusExt};
 use std::path::{Path, PathBuf};
@@ -21,15 +20,13 @@ use std::time::{Duration, Instant};
 
 use crate::sudo_command;
 use crate::sudo_wire::{
-    read_message, read_with_files, wipe, write_message, write_with_files, Execute, Outcome,
-    Password, Progress, Request, GO,
+    read_message, read_with_files, write_message, write_with_files, Execute, Outcome, Password,
+    Progress, Request, GO,
 };
 
 /// The socket of the app that started the agent, and the session the agent's `sudo` belongs to.
 pub const SOCKET_ENV: &str = "NEORE_SUDO_SOCKET";
 pub const SESSION_ENV: &str = "NEORE_SUDO_SESSION";
-/// Set for the app's own `sudo -v` only: the question whose answer it waits for.
-pub const ANSWER_ENV: &str = "NEORE_SUDO_ANSWER";
 
 /// How often `sudo` is reminded of this process while a command runs: well under the 5 minutes it remembers by default.
 const TRUST_AGAIN: Duration = Duration::from_secs(60);
@@ -56,32 +53,54 @@ pub fn installed_sudo() -> Option<PathBuf> {
 }
 
 /// What a command keeps of the caller's environment. A list of what may pass, since the rest reaches a program that runs as
-/// root: `sudo` drops most of it too, by its own rules.
-const KEPT: [&str; 20] = [
+/// root: `sudo` drops most of it too, by its own rules. Never what decides which program or which start-up file is used: a
+/// caller's `HOME`, `SHELL` or `EDITOR` would make a command on show run something that is not (`sudo -s`, `sudo crontab -e`,
+/// and on a Mac, whose `sudo` keeps `HOME`, any shell). `sudo` sets those itself where they are missing.
+const KEPT: [&str; 12] = [
     "COLORTERM",
     "DISPLAY",
-    "EDITOR",
-    "HOME",
     "LANG",
     "LANGUAGE",
-    "LOGNAME",
     "NO_COLOR",
-    "PATH",
-    "SHELL",
     "SSH_AUTH_SOCK",
-    "SUDO_EDITOR",
     "TERM",
     "TZ",
-    "USER",
-    "VISUAL",
     "XAUTHORITY",
     "http_proxy",
     "https_proxy",
     "no_proxy",
 ];
+/// What `sudo -e` keeps as well: its editor is the caller's own program and runs as the caller, which the person is told.
+const KEPT_FOR_EDITOR: [&str; 8] = [
+    "EDITOR",
+    "HOME",
+    "LOGNAME",
+    "PATH",
+    "SHELL",
+    "SUDO_EDITOR",
+    "USER",
+    "VISUAL",
+];
 
-fn kept(name: &str) -> bool {
-    KEPT.contains(&name) || name.starts_with("LC_")
+/// The environment of a command, of what its caller sent.
+pub(crate) fn environment(
+    line: &sudo_command::Line,
+    sent: BTreeMap<String, String>,
+) -> BTreeMap<String, String> {
+    let mut env: BTreeMap<_, _> = sent
+        .into_iter()
+        .filter(|(name, _)| {
+            KEPT.contains(&name.as_str())
+                || name.starts_with("LC_")
+                || line.edits && KEPT_FOR_EDITOR.contains(&name.as_str())
+        })
+        .collect();
+
+    if !line.edits {
+        env.insert("PATH".into(), line.path());
+    }
+
+    env
 }
 
 /// Keeps other programs of this user out of the memory of a process that holds the password or `sudo`'s trust. What cannot be
@@ -161,8 +180,16 @@ pub fn run(args: &[OsString]) -> ExitCode {
         return run_itself(args);
     };
 
-    if sudo_command::parse(&words).is_none() || needs_no_password() {
-        return run_itself(args);
+    match sudo_command::parse(&words) {
+        Ok(Some(_)) if !needs_no_password() => {}
+        Ok(_) => return run_itself(args),
+        // Without a password it is `sudo`'s own to judge.
+        Err(_) if needs_no_password() => return run_itself(args),
+        Err(reason) => {
+            eprintln!("sudo: {reason}");
+
+            return ExitCode::FAILURE;
+        }
     }
 
     match ask_to_run(words, &socket, session) {
@@ -182,7 +209,7 @@ pub fn run(args: &[OsString]) -> ExitCode {
 
 fn ask_to_run(args: Vec<String>, socket: &OsString, session: String) -> io::Result<Outcome> {
     let mut app = UnixStream::connect(socket)?;
-    let request = Request::Run {
+    let request = Request {
         args,
         cwd: std::env::current_dir()?
             .into_os_string()
@@ -190,7 +217,12 @@ fn ask_to_run(args: Vec<String>, socket: &OsString, session: String) -> io::Resu
             .map_err(|_| io::Error::other("the name of this folder is not text"))?,
         env: std::env::vars_os()
             .filter_map(|(name, value)| Some((name.into_string().ok()?, value.into_string().ok()?)))
-            .filter(|(name, _)| kept(name))
+            // The app chooses again; the rest does not even leave this process.
+            .filter(|(name, _)| {
+                KEPT.contains(&name.as_str())
+                    || KEPT_FOR_EDITOR.contains(&name.as_str())
+                    || name.starts_with("LC_")
+            })
             .collect(),
         session,
     };
@@ -207,32 +239,17 @@ fn ask_to_run(args: Vec<String>, socket: &OsString, session: String) -> io::Resu
     read_message(&mut app)
 }
 
-/// What the app's `sudo -v` runs with [`ANSWER_ENV`]: prints the password for that `sudo`, whose pipe is its output.
-pub fn answer(id: &str) -> ExitCode {
-    harden();
+/// The socket this process was started with, away from the standard input of what it starts.
+fn take_socket() -> io::Result<UnixStream> {
+    let app = UnixStream::from(io::stdin().as_fd().try_clone_to_owned()?);
+    let null = File::open("/dev/null")?;
 
-    let asked = || -> io::Result<Password> {
-        let socket = std::env::var_os(SOCKET_ENV).ok_or(io::ErrorKind::NotFound)?;
-        let mut app = UnixStream::connect(socket)?;
+    // SAFETY: both descriptors are open, and nothing in this process reads standard input.
+    if unsafe { libc::dup2(std::os::fd::AsRawFd::as_raw_fd(&null), 0) } < 0 {
+        return Err(io::Error::last_os_error());
+    }
 
-        write_message(&mut app, &Request::Answer { id: id.to_owned() })?;
-        read_message(&mut app)
-    };
-
-    let Some(password) = asked().ok().and_then(|mut answer| answer.password.take()) else {
-        return ExitCode::FAILURE;
-    };
-    let mut line = password.into_bytes();
-
-    line.push(b'\n');
-
-    // An error here is sudo gone: nobody is left to tell. Not `io::stdout`, whose buffer would keep a copy.
-    // SAFETY: standard output is open, and nothing else in this process uses it.
-    let _ = unsafe { File::from_raw_fd(1) }.write_all(&line);
-
-    wipe(&mut line);
-
-    ExitCode::SUCCESS
+    Ok(app)
 }
 
 fn code_of(status: ExitStatus) -> i32 {
@@ -250,13 +267,58 @@ fn own_sudo(sudo: &Path) -> Command {
     command
 }
 
-/// `neore-host sudo-exec`: [`Execute`] with the caller's three streams, then [`GO`], on a socket that is standard input;
-/// [`Progress`] the other way.
+/// Marks each time `sudo` asks: it asks again only when it did not take the answer.
+const PROMPT: &str = "[neore: password]";
+
+/// Gives `sudo` the password on its standard input, in a run without a command. Only `sudo` has the other end of that pipe.
+fn verify(sudo: &Path, password: Password) -> Result<(), Progress> {
+    let failed = |error: io::Error| Progress::Refused(error.to_string());
+    let mut child = own_sudo(sudo)
+        .args(["-S", "-p", PROMPT, "-v"])
+        // Its own words, by which a wrong password is told from the rest.
+        .env("LC_ALL", "C")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(failed)?;
+
+    if let Some(mut input) = child.stdin.take() {
+        // An error is `sudo` gone, which its status tells. The pipe is closed at the end of this block: there is one answer.
+        let _ = input.write_all(password.0.as_bytes());
+        let _ = input.write_all(b"\n");
+    }
+
+    drop(password);
+
+    let output = child.wait_with_output().map_err(failed)?;
+
+    if output.status.success() {
+        return Ok(());
+    }
+
+    let said = String::from_utf8_lossy(&output.stderr);
+    // `sudo` counts the attempts at the end, and its successor in Rust says "Authentication failed, try again".
+    let is_wrong = said.matches(PROMPT).count() > 1
+        || said.contains("incorrect password attempt")
+        || said.contains("try again");
+    let said = said.replace(PROMPT, "").trim().to_owned();
+
+    Err(if is_wrong {
+        Progress::WrongPassword(said)
+    } else {
+        Progress::Refused(said)
+    })
+}
+
+/// `neore-host sudo-exec`: [`Execute`] with the caller's three streams, the [`Password`] once this said it is ready, then [`GO`],
+/// on a socket that is standard input; [`Progress`] the other way.
 pub fn execute() -> ExitCode {
     harden();
 
-    // SAFETY: standard input is open, and nothing else in this process uses it.
-    let mut app = UnixStream::from(unsafe { OwnedFd::from_raw_fd(0) });
+    let Ok(mut app) = take_socket() else {
+        return ExitCode::from(2);
+    };
 
     // No terminal: `sudo` would remember the password for everything in it.
     // SAFETY: takes nothing; the app started this process, so it leads no group.
@@ -272,19 +334,22 @@ pub fn execute() -> ExitCode {
             sudo,
         },
         Some(streams),
-    )) = read_with_files::<Execute>(&mut app)
+    )) = read_with_files::<Execute>(&mut app, None)
     else {
         return ExitCode::from(2);
     };
     let sudo = PathBuf::from(sudo);
-    let problem = match own_sudo(&sudo).args(["-A", "-v"]).output() {
-        Ok(output) if output.status.success() => None,
-        Ok(output) => Some(String::from_utf8_lossy(&output.stderr).trim().to_owned()),
-        Err(error) => Some(error.to_string()),
+
+    if write_message(&mut app, &Progress::Ready).is_err() {
+        return ExitCode::FAILURE;
+    }
+
+    let Ok(password) = read_message::<Password>(&mut app) else {
+        return ExitCode::FAILURE;
     };
 
-    if let Some(problem) = problem {
-        let _ = write_message(&mut app, &Progress::Refused(problem));
+    if let Err(problem) = verify(&sudo, password) {
+        let _ = write_message(&mut app, &problem);
 
         return ExitCode::FAILURE;
     }
@@ -315,7 +380,7 @@ pub fn execute() -> ExitCode {
     ExitCode::SUCCESS
 }
 
-/// The command itself: `-n`, so this `sudo` never asks anybody, and the environment the caller had, with nothing of this one's.
+/// The command itself: `-n`, so this `sudo` never asks anybody, and the environment the app chose, with nothing of this one's.
 fn start(
     sudo: &Path,
     args: &[String],
@@ -328,7 +393,7 @@ fn start(
         .args(args)
         .current_dir(cwd)
         .env_clear()
-        .envs(env.into_iter().filter(|(name, _)| kept(name)))
+        .envs(env)
         .stdin(input)
         .stdout(output)
         .stderr(error)
@@ -399,20 +464,67 @@ mod tests {
     use super::*;
 
     #[test]
-    fn passes_no_variable_that_changes_how_a_program_loads() {
-        for name in [
-            "LD_PRELOAD",
+    fn a_command_gets_nothing_that_picks_a_program_or_its_start_up_files() {
+        let sent = |names: &[&str]| {
+            names
+                .iter()
+                .map(|name| ((*name).to_owned(), "theirs".to_owned()))
+                .collect::<BTreeMap<_, _>>()
+        };
+        let line = |words: &[&str]| {
+            sudo_command::parse(&words.iter().map(|word| (*word).into()).collect::<Vec<_>>())
+                .unwrap()
+                .unwrap()
+        };
+        let chosen = [
+            "BASH_ENV",
             "DYLD_INSERT_LIBRARIES",
+            "EDITOR",
+            "HOME",
+            "LD_PRELOAD",
+            "LOGNAME",
+            "SHELL",
             "SUDO_ASKPASS",
+            "SUDO_EDITOR",
+            "USER",
+            "VISUAL",
+            "ZDOTDIR",
             SOCKET_ENV,
             SESSION_ENV,
-            ANSWER_ENV,
             "ANTHROPIC_API_KEY",
-            "BASH_ENV",
-        ] {
-            assert!(!kept(name), "{name}");
+        ];
+        let harmless = ["LANG", "LC_ALL", "TERM"];
+
+        for words in [&["-s"][..], &["crontab", "-e"], &["-E", "id"]] {
+            let line = line(words);
+            let env = environment(&line, sent(&[&chosen[..], &harmless, &["PATH"]].concat()));
+
+            assert_eq!(
+                env.keys().map(String::as_str).collect::<Vec<_>>(),
+                ["LANG", "LC_ALL", "PATH", "TERM"]
+            );
+            assert_eq!(env["PATH"], line.path());
         }
 
-        assert!(kept("LANG") && kept("LC_ALL") && kept("SUDO_EDITOR"));
+        // The editor of `sudo -e` is the caller's own, and so is what it needs.
+        let env = environment(
+            &line(&["-e", "/etc/hosts"]),
+            sent(&[&chosen[..], &["PATH"]].concat()),
+        );
+
+        assert_eq!(
+            env.keys().map(String::as_str).collect::<Vec<_>>(),
+            [
+                "EDITOR",
+                "HOME",
+                "LOGNAME",
+                "PATH",
+                "SHELL",
+                "SUDO_EDITOR",
+                "USER",
+                "VISUAL"
+            ]
+        );
+        assert_eq!(env["PATH"], "theirs");
     }
 }
