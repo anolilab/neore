@@ -25,13 +25,18 @@
 /** What the text is: a command or a path (carriage returns and look-alike spaces matter), a file's content, or prose (a plan, instructions). */
 export type UnseenKind = "command" | "file" | "prose";
 
-/** The expressions the rule reads, which kind of them is in use, and what a letter, digit or mark on one is (`concealsText`). */
-export type UnseenPatterns = { emoji: RegExp; hidden: RegExp; source: "fallback" | "properties"; word: RegExp };
+/**
+ * The expressions the rule reads and which kind of them is in use. `concealsText` also reads what a combining mark is, what a letter of a
+ * right-to-left script is, and what a letter, digit or mark of a word is.
+ */
+export type UnseenPatterns = { emoji: RegExp; hidden: RegExp; mark: RegExp; rtlLetter: RegExp; source: "fallback" | "properties"; word: RegExp };
 
 type MakeRegExp = (source: string, flags: string) => RegExp;
 
 /** The format characters that draw something stay unmarked (Arabic number signs and the marks above a number, end of ayah, Syriac abbreviation mark ...). */
 const DRAWN_FORMAT = String.raw`\u{600}-\u{605}\u{6DD}\u{70F}\u{890}\u{891}\u{8E2}\u{110BD}\u{110CD}`;
+/** The blocks of right-to-left scripts, whose letters a direction mark stands beside (`rtlLetter`). */
+const RTL_SCRIPTS = String.raw`\u{590}-\u{8FF}\u{FB1D}-\u{FDFF}\u{FE70}-\u{FEFE}\u{10800}-\u{10FFF}\u{1E800}-\u{1EFFF}`;
 /** Characters marked quietly wherever they stand: look-alikes that draw nothing, private use, unpaired surrogates. */
 const QUIET_CLASS = String.raw`\u{2800}\u{1D159}-\u{1D15A}\u{D800}-\u{DFFF}\u{E000}-\u{F8FF}\u{F0000}-\u{FFFFD}\u{100000}-\u{10FFFD}`;
 
@@ -46,6 +51,8 @@ export const buildUnseenPatterns = (make: MakeRegExp = (source, flags) => new Re
         return {
             emoji: make(String.raw`^[\p{Extended_Pictographic}\p{Emoji_Presentation}]$`, "u"),
             hidden: make(String.raw`(?![${DRAWN_FORMAT}])[\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}\u{2028}\u{2029}${QUIET_CLASS}]`, "u"),
+            mark: make(String.raw`^\p{M}$`, "u"),
+            rtlLetter: make(String.raw`^(?=\p{L})[${RTL_SCRIPTS}]$`, "u"),
             source: "properties",
             word: make(String.raw`^[\p{L}\p{M}\p{N}]$`, "u"),
         };
@@ -59,8 +66,19 @@ export const buildUnseenPatterns = (make: MakeRegExp = (source, flags) => new Re
                 "u",
             ),
             hidden: make(`[${controls}${invisible}${QUIET_CLASS}]`, "u"),
+            mark: make(
+                String.raw`^[\u{300}-\u{36F}\u{483}-\u{489}\u{591}-\u{5BD}\u{5BF}\u{5C1}\u{5C2}\u{5C4}\u{5C5}\u{5C7}\u{610}-\u{61A}\u{64B}-\u{65F}\u{670}\u{6D6}-\u{6DC}\u{6DF}-\u{6E4}\u{6E7}\u{6E8}\u{6EA}-\u{6ED}\u{1AB0}-\u{1AFF}\u{1DC0}-\u{1DFF}\u{20D0}-\u{20FF}\u{FE20}-\u{FE2F}]$`,
+                "u",
+            ),
+            rtlLetter: make(
+                String.raw`^[\u{5D0}-\u{5EA}\u{5EF}-\u{5F2}\u{620}-\u{64A}\u{66E}\u{66F}\u{671}-\u{6D3}\u{6D5}\u{6EE}\u{6EF}\u{6FA}-\u{6FC}\u{6FF}\u{710}-\u{72F}\u{74D}-\u{7A5}\u{7B1}\u{7CA}-\u{7EA}\u{800}-\u{815}\u{840}-\u{858}\u{860}-\u{86A}\u{870}-\u{887}\u{889}-\u{88E}\u{8A0}-\u{8C9}\u{FB1D}\u{FB1F}-\u{FB28}\u{FB2A}-\u{FDFB}\u{FE70}-\u{FEFC}]$`,
+                "u",
+            ),
             source: "fallback",
-            word: make(String.raw`^[\dA-Za-z\u{AA}\u{B5}\u{BA}\u{C0}-\u{2FF}\u{370}-\u{1FFF}\u{3040}-\u{9FFF}\u{AC00}-\u{D7AF}]$`, "u"),
+            word: make(
+                String.raw`^[\dA-Za-z\u{AA}\u{B2}\u{B3}\u{B5}\u{B9}\u{BA}\u{BC}-\u{BE}\u{C0}-\u{1FFF}\u{2070}-\u{209F}\u{2150}-\u{218F}\u{2C00}-\u{2DFF}\u{3040}-\u{9FFF}\u{A000}-\u{D7FF}\u{F900}-\u{FDFF}\u{FE20}-\u{FE2F}\u{FE70}-\u{FEFE}\u{FF10}-\u{FF19}\u{FF21}-\u{FF3A}\u{FF41}-\u{FF5A}\u{FF66}-\u{FFDC}\u{10000}-\u{1BC9F}\u{1D400}-\u{1D7FF}\u{1E000}-\u{1EFFF}\u{20000}-\u{3FFFF}]$`,
+                "u",
+            ),
         };
     }
 };
@@ -447,9 +465,10 @@ const DIRECTION_MARK_RANGES: ReadonlyArray<readonly [number, number]> = [
 ];
 
 /**
- * Characters that draw nothing and can split a word into one that looks like another: the zero-width space, non-joiner and joiner, the
- * combining grapheme joiner, the Hangul fillers, the Khmer and Mongolian blanks, the word joiner and invisible operators, the deprecated
- * format characters, a byte order mark, the interlinear annotation and shorthand format controls.
+ * Characters that draw nothing and can split a word into one that looks like another, named here because a fallback expression may miss
+ * them: the zero-width space, non-joiner and joiner, the combining grapheme joiner, the Hangul fillers, the Khmer and Mongolian blanks, the
+ * word joiner and invisible operators, the deprecated format characters, a byte order mark, the interlinear annotation and shorthand format
+ * controls. Any other hidden character splits a word too, unless {@link SEEN_OR_BREAKING_RANGES} names it.
  */
 const WORD_SPLITTER_RANGES: ReadonlyArray<readonly [number, number]> = [
     [0x3_4f, 0x3_4f],
@@ -466,15 +485,22 @@ const WORD_SPLITTER_RANGES: ReadonlyArray<readonly [number, number]> = [
     [0x1_bc_a0, 0x1_bc_a3],
 ];
 
-const CONCEALING_RANGES = [...BIDI_CONTROL_RANGES, ...PAYLOAD_RANGES, ...DIRECTION_MARK_RANGES, ...WORD_SPLITTER_RANGES];
+/** Hidden characters that do not count as splitting a word: control characters (a carriage return, a form feed, an escape), a soft hyphen, which shows where it breaks a line, and the line and paragraph separators. */
+const SEEN_OR_BREAKING_RANGES: ReadonlyArray<readonly [number, number]> = [
+    [0x0, 0x1f],
+    [0x7f, 0x9f],
+    [0xad, 0xad],
+    [0x20_28, 0x20_29],
+];
 
-const isWordCharacter = (unit: Unit | undefined, word: RegExp): boolean => unit !== undefined && word.test(unit.character);
+/** A character a reader does not see: a carriage return or a hidden character. */
+const isUnseen = ({ character, code }: Unit, patterns: UnseenPatterns): boolean => code === 0x0d || (!isLayout(character) && patterns.hidden.test(character));
 
-/** The nearest character from `index` in direction `step` that is not itself one that splits words, so a run of them counts as one. */
-const nearestDrawn = (units: Unit[], index: number, step: 1 | -1): Unit | undefined => {
+/** The nearest character from `index` in direction `step` that `skip` passes over, so a run of hidden characters counts as one. */
+const nearest = (units: Unit[], index: number, step: 1 | -1, skip: (unit: Unit) => boolean): Unit | undefined => {
     let at = index + step;
 
-    while (within(WORD_SPLITTER_RANGES, units[at]?.code)) {
+    while (units[at] !== undefined && skip(units[at] as Unit)) {
         at += step;
     }
 
@@ -482,41 +508,43 @@ const nearestDrawn = (units: Unit[], index: number, step: 1 | -1): Unit | undefi
 };
 
 /** Whether the alarm at `index` is one that hides or reorders text, by the narrower line {@link concealsText} draws. */
-const concealsAt = (units: Unit[], index: number, code: number, word: RegExp): boolean => {
+const concealsAt = (units: Unit[], index: number, { character, code }: Unit, patterns: UnseenPatterns): boolean => {
     if (within(BIDI_CONTROL_RANGES, code) || within(PAYLOAD_RANGES, code)) {
         return true;
     }
 
     if (within(DIRECTION_MARK_RANGES, code)) {
-        return !isBeside(units, index, RTL_SCRIPT_RANGES);
+        // Ordinary only by a letter of a right-to-left script, found past hidden characters and combining marks: two marks side by side,
+        // or a right-to-left mark on a digit, stand by none.
+        const skip = (unit: Unit): boolean => isUnseen(unit, patterns) || patterns.mark.test(unit.character);
+        const isRtlLetter = (unit: Unit | undefined): boolean => unit !== undefined && patterns.rtlLetter.test(unit.character);
+
+        return !isRtlLetter(nearest(units, index, -1, skip)) && !isRtlLetter(nearest(units, index, 1, skip));
+    }
+
+    if (!within(WORD_SPLITTER_RANGES, code) && (within(SEEN_OR_BREAKING_RANGES, code) || !patterns.hidden.test(character))) {
+        return false;
     }
 
     // A byte order mark at the very start is a file's or a paste's own; anywhere else it is a zero-width no-break space.
-    return (
-        !(code === BYTE_ORDER_MARK && index === 0) &&
-        isWordCharacter(nearestDrawn(units, index, -1), word) &&
-        isWordCharacter(nearestDrawn(units, index, 1), word)
-    );
+    const skip = (unit: Unit): boolean => isUnseen(unit, patterns);
+    const isWordCharacter = (unit: Unit | undefined): boolean => unit !== undefined && patterns.word.test(unit.character);
+
+    return !(code === BYTE_ORDER_MARK && index === 0) && isWordCharacter(nearest(units, index, -1, skip)) && isWordCharacter(nearest(units, index, 1, skip));
 };
 
 /**
  * Whether `text` holds a character that hides or reorders what a person would read: a bidirectional control, a tag character or a
  * misplaced variation selector anywhere, a direction mark that stands by no right-to-left letter, and a character that draws nothing
- * where it splits a word (a letter or digit on each side). The backend holds a call that would run unasked to this narrower rule
- * (`inputConcealsText`); every character it counts is an alarm of {@link markUnseen} too, which still shows and warns for all it marks,
- * soft hyphens, line separators, control characters and a lone carriage return included.
+ * where it splits a word (a letter or digit on each side, past any other hidden character). The backend holds a call that would run
+ * unasked to this narrower rule (`inputConcealsText`); every character it counts is an alarm of {@link markUnseen} too, which still shows
+ * and warns for all it marks, soft hyphens, line separators, control characters and a lone carriage return included.
  */
 export const concealsText = (text: string, { kind = "command", patterns = PATTERNS }: UnseenOptions = {}): boolean => {
     const units = unitsOf(text);
     const reading: Reading = { inFlag: flagTags(units), kind, patterns };
 
-    return units.some(
-        (unit, index) =>
-            within(CONCEALING_RANGES, unit.code) &&
-            isMarkable(unit, reading) &&
-            kindAt(units, index, reading) === "alarm" &&
-            concealsAt(units, index, unit.code, patterns.word),
-    );
+    return units.some((unit, index) => isMarkable(unit, reading) && kindAt(units, index, reading) === "alarm" && concealsAt(units, index, unit, patterns));
 };
 
 /**
@@ -529,7 +557,7 @@ const FILE_WRITE_TOOL = /^(?:fs_write|device_[\da-z]{0,6}__fs_write(?:_\d+)?)$/u
 /** Whether `toolName` writes a file, so that the top-level `content` of its arguments is a file's. */
 export const isFileWrite = (toolName: string | undefined): boolean => toolName !== undefined && FILE_WRITE_TOOL.test(toolName);
 
-/** How deep the arguments of a call are read. Deeper nesting is not read at all, and says so (`tooDeep`), so a reader fails closed instead of running out of stack. */
+/** How many levels of objects and arrays of a call's arguments are read, the outermost counted. Deeper nesting is not read at all, and says so (`tooDeep`), so a reader fails closed instead of running out of stack. */
 export const MAX_INPUT_DEPTH = 64;
 
 /** One string of a call's arguments and what it is, or, once, the mark that the arguments nest deeper than {@link MAX_INPUT_DEPTH}. */
@@ -549,7 +577,7 @@ export const inputTexts = (input: unknown, toolName?: string): InputText[] => {
             return;
         }
 
-        if (depth > MAX_INPUT_DEPTH && value !== null && typeof value === "object") {
+        if (depth >= MAX_INPUT_DEPTH && value !== null && typeof value === "object") {
             isTooDeep = true;
             texts.push({ kind: "prose", text: "", tooDeep: true });
         } else if (typeof value === "string") {

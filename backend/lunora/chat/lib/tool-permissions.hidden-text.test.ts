@@ -203,6 +203,24 @@ describe("the line a call that would run unasked is held to", () => {
         expect(await built.execute({ path: shown }, {})).toBe("ran");
     });
 
+    it.each([
+        ["two Arabic letter marks between digits", "12\u{61C}\u{61C}34"],
+        ["a zero-width space beside a soft hyphen", "pass\u{200B}\u{AD}word"],
+        ["an unassigned character that draws nothing, inside a word", "pass\u{FFF0}word"],
+    ])("asks for %s in a chat, and refuses it in a headless run", async (_name, hides) => {
+        expect(await asks(build({ [mcp.key]: "auto" }, {}).built, { path: hides })).toBe(true);
+        expect(() => build({ [mcp.key]: "auto" }, { headless: true }).built.execute({ path: hides }, {})).toThrow(HIDDEN_TEXT_REFUSAL);
+    });
+
+    it.each([
+        ["an emoji with its selector", "\u{2764}\u{FE0F}"],
+        ["a subdivision flag", "\u{1F3F4}\u{E0067}\u{E0062}\u{E0065}\u{E006E}\u{E0067}\u{E007F}"],
+        ["a right-to-left mark beside Hebrew", "שלום\u{200F} ok"],
+    ])("runs %s unasked, in a chat and in a headless run", async (_name, shown) => {
+        expect(await asks(build({ [mcp.key]: "auto" }, {}).built, { path: shown })).toBe(false);
+        expect(await build({ [mcp.key]: "auto" }, { headless: true }).built.execute({ path: shown }, {})).toBe("ran");
+    });
+
     it("asks for arguments nested too deep to read in a chat, and refuses them in a headless run, instead of running out of stack", async () => {
         let deep: unknown = "x";
 

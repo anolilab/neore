@@ -352,10 +352,17 @@ const nestedArrays = (levels: number): unknown => {
 
 describe("arguments nested too deep to read", () => {
     it("are read whole up to the limit, and past it end in one mark instead of running out of stack", () => {
+        // The outer object is the first level, so `MAX_INPUT_DEPTH - 1` arrays inside it reach the limit exactly, and one more passes it.
         expect(inputTexts({ a: nestedArrays(MAX_INPUT_DEPTH - 1) })).toStrictEqual([
             { kind: "prose", text: "a" },
             { kind: "prose", text: "x" },
         ]);
+        expect(inputTexts({ a: nestedArrays(MAX_INPUT_DEPTH) })).toStrictEqual([
+            { kind: "prose", text: "a" },
+            { kind: "prose", text: "", tooDeep: true },
+        ]);
+        expect(inputTexts(nestedArrays(MAX_INPUT_DEPTH))).toStrictEqual([{ kind: "prose", text: "x" }]);
+        expect(inputTexts(nestedArrays(MAX_INPUT_DEPTH + 1))).toStrictEqual([{ kind: "prose", text: "", tooDeep: true }]);
 
         const deep = inputTexts({ a: nestedArrays(100_000) });
 
@@ -365,7 +372,7 @@ describe("arguments nested too deep to read", () => {
 });
 
 describe("the narrower line of characters that hide or reorder text", () => {
-    // Each row: a class that hides or reorders text and one on the other side of the line, then an example of each. Both stay alarms the card shows and warns for.
+    // Each row: a class that hides or reorders text and one on the other side of the line, then an example of each. The card warns for the first.
     const rows: [string, string, string, string][] = [
         ["a right-to-left override", "a soft hyphen", "invoice\u{202E}fdp.exe", "Be\u{AD}richt"],
         ["a direction isolate", "a line separator", "a\u{2066}b\u{2069}c", "one\u{2028}two"],
@@ -403,6 +410,53 @@ describe("the narrower line of characters that hide or reorder text", () => {
         }
     });
 
+    it.each([
+        ["two Arabic letter marks between digits", "12\u{61C}\u{61C}34", "command"],
+        ["a right-to-left mark after a digit with an Arabic mark", "1\u{651}\u{200F}2", "command"],
+        ["a zero-width space beside a soft hyphen", "pass\u{200B}\u{AD}word", "prose"],
+        ["a joiner beside a control character", "ad\u{200D}\u{1}min", "prose"],
+        ["an unassigned character that draws nothing, inside a word", "pass\u{FFF0}word", "prose"],
+        ["a reserved tag-block character inside a word", "pass\u{E0080}word", "prose"],
+        ["a musical format control inside a word", "pass\u{1D173}word", "prose"],
+        ["a hieroglyph format control inside a word", "pass\u{13430}word", "prose"],
+        ["a combining grapheme joiner inside a word", "pa\u{34F}ss", "prose"],
+        ["a Mongolian vowel separator between Latin letters", "pa\u{180E}ss", "prose"],
+        ["a Khmer blank inside a word", "pa\u{17B4}ss", "prose"],
+        ["a Hangul filler inside a word", "pa\u{1160}ss", "prose"],
+        ["a half-width Hangul filler inside a word", "pa\u{FFA0}ss", "prose"],
+        ["an interlinear annotation inside a word", "pa\u{FFF9}ss", "prose"],
+        ["a deprecated format character inside a word", "pa\u{206C}ss", "prose"],
+        ["a shorthand format control inside a word", "pa\u{1BCA0}ss", "prose"],
+        ["a blank after a decomposed accent", "re\u{301}\u{200B}sume", "prose"],
+    ] as const)("counts %s", (_name, text, kind) => {
+        expect(concealsText(text, { kind })).toBe(true);
+        expect(markUnseen(text, { kind }).hasAlarm).toBe(true);
+    });
+
+    it("draws the same line with the fallback expressions, letters past the basic planes and decomposed accents included", () => {
+        const patterns = buildUnseenPatterns((source, flags) => {
+            if (source.includes(String.raw`\p{`)) {
+                throw new SyntaxError("Invalid property name");
+            }
+
+            return new RegExp(source, flags);
+        });
+
+        for (const text of [
+            "pass\u{200B}word",
+            "re\u{301}\u{200B}sume",
+            "\u{FF50}\u{FF41}\u{200B}\u{FF53}\u{FF53}",
+            "\u{1D41A}\u{200B}\u{1D41B}",
+            "12\u{61C}\u{61C}34",
+        ]) {
+            expect(concealsText(text, { kind: "prose", patterns })).toBe(true);
+        }
+
+        for (const text of ["Be\u{AD}richt", "notes\u{200B}.txt", "مرحبا\u{61C} ok", "كتابٌ\u{61C} ok"]) {
+            expect(concealsText(text, { kind: "prose", patterns })).toBe(false);
+        }
+    });
+
     it("leaves what is ordinary unmarked or quiet: emoji, flags, joiners of their scripts, ideograph selectors", () => {
         for (const text of [
             "\u{2764}\u{FE0F}",
@@ -410,6 +464,7 @@ describe("the narrower line of characters that hide or reorder text", () => {
             "\u{1F3F4}\u{E0067}\u{E0062}\u{E0065}\u{E006E}\u{E0067}\u{E007F}",
             "می\u{200C}خواهم",
             "葛\u{E0100}",
+            "كتابٌ\u{61C} ok",
             "plain text",
         ]) {
             expect(concealsText(text, { kind: "prose" })).toBe(false);
