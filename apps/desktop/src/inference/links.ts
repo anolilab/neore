@@ -114,7 +114,7 @@ export class AgentLinks {
 
     public constructor(options: AgentLinksOptions) {
         this.#options = options;
-        this.#file = new StateFile(options.file);
+        this.#file = new StateFile(options.file, { isPartial: true });
         this.#stored = parseLinks(this.#file.text);
     }
 
@@ -189,15 +189,19 @@ export class AgentLinks {
         this.#save({ ...this.#stored, links: Object.fromEntries(Object.entries(this.#stored.links).filter(([key]) => key !== agentKey)) });
     }
 
-    /** Whether a start of this agent has to be given a server. */
+    /** Whether a start of this agent has to be given a server. With a lost file any agent without a link may have had one: {@link start} refuses it. */
     public isLinked(agentKey: string): boolean {
-        return this.isEnabled && this.#stored.links[agentKey] !== undefined;
+        return (this.isEnabled && this.#stored.links[agentKey] !== undefined) || this.#isUnknown(agentKey);
     }
 
     /** What a start of a linked agent gets, or `undefined` for one that is not linked. Throws rather than let the agent use the cloud. */
     public async start(agentKey: string): Promise<LinkedStart | undefined> {
         const { piFolder, servers } = this.#options;
         const link = this.#stored.links[agentKey];
+
+        if (this.#isUnknown(agentKey)) {
+            throw new Error("Neore could not read which server this agent is linked to, so it does not start: this computer's window in Neore says what to do");
+        }
 
         if (link === undefined || !this.isLinked(agentKey)) {
             return undefined;
@@ -337,8 +341,20 @@ export class AgentLinks {
         }
     }
 
+    /** The links are lost and this agent, which has none now, may have had one; or it has one and its server is among what was lost. */
+    #isUnknown(agentKey: string): boolean {
+        const { agents, servers } = this.#options;
+        const link = this.#stored.links[agentKey];
+
+        if (link === undefined) {
+            return this.#file.isLost && agents().some((agent) => agent.key === agentKey && programOf(agent) !== undefined);
+        }
+
+        return this.#stored.enabled && servers.isLost && (!servers.isEnabled || servers.nameOf(link.serverId) === undefined);
+    }
+
     #save(stored: StoredLinks): void {
-        this.#stored = stored;
         this.#file.write(JSON.stringify(stored, undefined, 2));
+        this.#stored = stored;
     }
 }

@@ -86,6 +86,7 @@ import { revealFolder } from "../open-targets";
 import type { SimulatorPanel } from "../simulator";
 import type { SimulatorQuestion } from "../simulator/agent-simulators";
 import { backendOrigin, gatewayOrigin, previewDomain, siteOrigin } from "../site";
+import { canGoOnWithout, goOnWithout, lostNote } from "../state-file";
 import type { TerminalOpener } from "../terminal/index";
 import { loadAgentRuns, loadSecretPath } from "./addon";
 import { DEVICE_CHANNEL, LOCAL_CHANNEL, LOCAL_EVENT } from "./channels";
@@ -532,6 +533,9 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
     /** Whether the account removed the pairing that stands now. */
     const isPairingRemoved = (): boolean => removed.has(requireTransport().status().deviceId ?? "");
 
+    /** The same, for what would start work here: `unknown` when the list of removals is lost. */
+    const standing = (): boolean | "unknown" => removed.standing(requireTransport().status().deviceId ?? "");
+
     /** An unpair or another pairing is the person's own answer to a removal, and so is a server they removed here. */
     const forgetUnpairedRemovals = (): void => {
         if (areSettingsUnread()) {
@@ -638,6 +642,8 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             ...view,
             hosts: view.hosts.map((host) => isRemoved || removed.has(host.deviceId) ? { ...host, isRemoved: true } : host),
             ...isRemoved && { isRemoved: true },
+            canGoOnWithout: canGoOnWithout(),
+            storageNote: [view.storageNote, lostNote()].filter(Boolean).join(" ") || null,
         };
     };
 
@@ -834,7 +840,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             hold: (root) => state.acp?.holdHooks(root) ?? (() => {}),
             isGone: async (root) => await isWorktreeGone(view(), root),
             // As `beginRun` judges a commit.
-            isWithdrawn: () => unpairing || isPairingRemoved(),
+            isWithdrawn: () => unpairing || standing() !== false,
             locks: worktreeLocks,
             log: (line) => console.error(line),
             onOverBudget: switchCheckpointsOff,
@@ -885,7 +891,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             ...gatewayTokens !== undefined && { gateway: gatewayTokens },
             hooks: { approvals: requireHookApprovals() },
             hostInfo: (agentKey, folder) => approvedFolder(core, agentKey, folder),
-            isRemoved: isPairingRemoved,
+            isRemoved: standing,
             links: inferenceHost.links,
             log: (message) => console.error(message),
             observer: host,
@@ -962,7 +968,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             gate: coreGate(core),
             ...gatewayUrl !== undefined && { gatewayUrl },
             guidanceEpoch: (deviceId) => core.guidanceEpoch(deviceId),
-            isComputerRemoved: isPairingRemoved,
+            isComputerRemoved: standing,
             log: (message) => console.error(message),
             onChange: () => send(state.local?.webContents, LOCAL_EVENT.acp),
             onQuota: (source, pools) => options.quotas?.note(source, pools),
@@ -1052,7 +1058,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
                 setup: {
                     // A Stop, an unpair, a removal or another pairing while the script ran: the agent this start was for is not wanted any more.
                     assertStillWanted: (start) => {
-                        if (unpairing || isPairingRemoved() || pairingMoved(call) || requireSetup().wasStopped(start.sessionId)) {
+                        if (unpairing || standing() !== false || pairingMoved(call) || requireSetup().wasStopped(start.sessionId)) {
                             throw new WorktreeStartFailed(WORKTREE_PHRASES.cancelled);
                         }
                     },
@@ -1137,7 +1143,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
     const beginRun = (callId: string, folderPath?: string): AbortSignal => {
         const signal = cloneRuns.begin(callId, folderPath);
 
-        if (unpairing || isPairingRemoved()) {
+        if (unpairing || standing() !== false) {
             cloneRuns.cancel(callId);
         }
 
@@ -2933,6 +2939,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
     });
 
     // The text goes to the clipboard only from this window, built from an allow-list (see diagnostics.ts).
+    local(LOCAL_CHANNEL.filesGoOnWithout, () => goOnWithout());
     local(LOCAL_CHANNEL.copyDiagnostics, async (deviceId) => {
         const view = requireTransport().settingsGet();
         const context = {

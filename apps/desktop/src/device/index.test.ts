@@ -3421,6 +3421,49 @@ describe("a start after the account removed this computer while it was off", () 
     });
 });
 
+describe("a damaged list of removed computers", () => {
+    it("is said in the window, and no agent starts, over restarts too, until the person goes on without it", async () => {
+        const firstFolder = fake.userData;
+
+        vi.spyOn(console, "error").mockImplementation(() => {});
+        fake.userData = mkdtempSync(path.join(tmpdir(), "neore-device-index-"));
+        rmSync(firstFolder, { force: true, recursive: true });
+        writeFileSync(path.join(fake.userData, "acp-removed-devices.json"), "{ torn");
+        core.status.mockReturnValue(JSON.stringify({ accountLabel: null, deviceId: "dev1", platform: "macos" }));
+        core.acpView.mockReturnValue(
+            JSON.stringify({
+                agents: [{ args: [], command: "/opt/agent", envNames: [], install: null, key: "claude", label: "Claude" }],
+                consents: [{ agentKey: "claude", folderId: "f1", folderLabel: "app", folderPath: "/srv/app" }],
+                envNames: [],
+            }),
+        );
+        core.settingsGet.mockReturnValue(JSON.stringify({ hosts: [], paired: true, roots: [], settingsUnread: false, storageNote: null }));
+
+        const start = async (): Promise<string> => await rejectionOf(invoke(LOCAL_CHANNEL.acpStart, localEvent(), "claude", "/srv/app"));
+
+        for (let run = 0; run < 2; run += 1) {
+            fake.handlers.clear();
+            fake.windows.length = 0;
+            registerDeviceIpc(options);
+            invoke(DEVICE_CHANNEL.openSettings, siteEvent());
+
+            // eslint-disable-next-line no-await-in-loop -- one start of the app after the other
+            expect(await invoke(LOCAL_CHANNEL.settingsGet, localEvent())).toMatchObject({
+                canGoOnWithout: true,
+                storageNote: expect.stringContaining("acp-removed-devices.json"),
+            });
+            // eslint-disable-next-line no-await-in-loop -- as above
+            expect(await start()).toContain("could not read which computers were removed");
+        }
+
+        expect(() => invoke(LOCAL_CHANNEL.filesGoOnWithout, siteEvent())).toThrow("device: not the device window");
+        expect(await invoke(LOCAL_CHANNEL.filesGoOnWithout, localEvent())).toContain("goes on without them");
+
+        expect(await invoke(LOCAL_CHANNEL.settingsGet, localEvent())).toMatchObject({ canGoOnWithout: false, storageNote: null });
+        expect(await start()).not.toContain("could not read which computers were removed");
+    });
+});
+
 describe("a restart that finds a running turn and a held message", () => {
     it("leaves them, and what was kept for the pairing, for a start that can read the settings", async () => {
         const files = {

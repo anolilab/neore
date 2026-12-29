@@ -159,6 +159,8 @@ export interface DeviceWindowApi extends InferenceWindowApi {
     confirm: (message: string) => Promise<boolean>;
     /** Puts the diagnostics of this computer (no id) or of one server on the clipboard. The text holds no secret. */
     copyDiagnostics: (deviceId?: string) => Promise<void>;
+    /** The person goes on without what the files of this app held that were damaged or cannot be read. Answers what became of them. */
+    filesGoOnWithout: () => Promise<string>;
     hostAcpUpdate: (deviceId: string, update: AcpUpdate) => Promise<Pick<AcpView, "agents" | "consents">>;
     hostConnect: (deviceId: string) => Promise<HostProbe>;
     hostDisconnect: (deviceId: string) => Promise<void>;

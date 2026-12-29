@@ -80,6 +80,7 @@ const api: DeviceWindowApi = {
     checkpointsTooLarge: () => ipcRenderer.invoke(LOCAL_CHANNEL.checkpointsTooLarge),
     confirm: (message) => ipcRenderer.invoke(LOCAL_CHANNEL.confirm, message),
     copyDiagnostics: (deviceId) => ipcRenderer.invoke(LOCAL_CHANNEL.copyDiagnostics, deviceId),
+    filesGoOnWithout: () => ipcRenderer.invoke(LOCAL_CHANNEL.filesGoOnWithout),
     hostAcpUpdate: (deviceId, update) => ipcRenderer.invoke(LOCAL_CHANNEL.hostAcpUpdate, deviceId, update),
     hostConnect: (deviceId) => ipcRenderer.invoke(LOCAL_CHANNEL.hostConnect, deviceId),
     hostDisconnect: (deviceId) => ipcRenderer.invoke(LOCAL_CHANNEL.hostDisconnect, deviceId),

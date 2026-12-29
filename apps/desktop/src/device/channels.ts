@@ -108,6 +108,7 @@ export const LOCAL_CHANNEL = {
     checkpointsTooLarge: "neore:device-local:checkpoints-too-large",
     confirm: "neore:device-local:confirm",
     copyDiagnostics: "neore:device-local:copy-diagnostics",
+    filesGoOnWithout: "neore:device-local:files-go-on-without",
     hostAcpUpdate: "neore:device-local:host-acp-update",
     hostConnect: "neore:device-local:host-connect",
     hostDisconnect: "neore:device-local:host-disconnect",
