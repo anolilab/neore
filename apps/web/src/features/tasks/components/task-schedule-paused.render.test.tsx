@@ -22,9 +22,10 @@ vi.mock("@/lib/lunora/crpc", () => {
             return {
                 tasks: {
                     functions: {
+                        getTaskBoard: { queryKey: () => ["board"] },
                         resumeTaskSchedule: {
-                            mutationOptions: () => {
-                                return { mutationFn: resume };
+                            mutationOptions: (options: object) => {
+                                return { ...options, mutationFn: resume };
                             },
                         },
                     },
@@ -34,9 +35,12 @@ vi.mock("@/lib/lunora/crpc", () => {
     };
 });
 
-it("shows the reason and turns the schedule back on", async () => {
+it("shows the reason, turns the schedule back on and reads the board again", async () => {
+    const client = new QueryClient();
+
+    client.setQueryData(["board"], {});
     render(
-        <QueryClientProvider client={new QueryClient()}>
+        <QueryClientProvider client={client}>
             <TaskSchedulePaused reason="The model is gone." taskId={"task_1" as Id<"tasks">} />
         </QueryClientProvider>,
     );
@@ -45,4 +49,5 @@ it("shows the reason and turns the schedule back on", async () => {
 
     await userEvent.setup().click(screen.getByRole("button", { name: "Turn back on" }));
     await waitFor(() => expect(resume).toHaveBeenCalledWith({ taskId: "task_1" }, expect.anything()));
+    await waitFor(() => expect(client.getQueryState(["board"])?.isInvalidated).toBe(true));
 });

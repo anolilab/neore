@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import { AgentRunError, LEFT_ORGANIZATION_MESSAGE } from "../chat/lib/agent-run";
 import { USER_FACING_ERRORS } from "../chat/lib/user-facing-error";
-import { stopsRecurrence, TaskRunError, taskErrorMessage } from "./run-error";
+import { failureOutcome, TaskRunError, taskErrorMessage } from "./run-error";
 
 describe(taskErrorMessage, () => {
     it("never persists a raw gateway error", () => {
@@ -30,11 +30,24 @@ describe(taskErrorMessage, () => {
         expect(taskErrorMessage(new AgentRunError("custom-endpoint", "Endpoint p1 is gone"), "custom:p1/llama")).toBe(USER_FACING_ERRORS.customEndpoint);
     });
 
-    it("tells the owner they left the task's organization, and stops its schedule", () => {
-        const refusal = new AgentRunError("left-organization", LEFT_ORGANIZATION_MESSAGE);
+    it("tells the owner they left the task's organization", () => {
+        expect(taskErrorMessage(new AgentRunError("left-organization", LEFT_ORGANIZATION_MESSAGE), "gpt-x")).toBe(LEFT_ORGANIZATION_MESSAGE);
+    });
+});
 
-        expect(taskErrorMessage(refusal, "gpt-x")).toBe(LEFT_ORGANIZATION_MESSAGE);
-        expect(stopsRecurrence(refusal)).toBe(true);
-        expect(stopsRecurrence(new TaskRunError("x"))).toBe(false);
+describe(failureOutcome, () => {
+    it.each([
+        ["left-organization", "permanent"],
+        ["plan-required", "user-fixable"],
+        ["custom-endpoint", "user-fixable"],
+        ["organization-policy", "user-fixable"],
+        ["account-closed", undefined],
+    ] as const)("counts %s as a trigger does", (kind, outcome) => {
+        expect(failureOutcome(new AgentRunError(kind, "x"))).toBe(outcome);
+    });
+
+    it("counts no other failure", () => {
+        expect(failureOutcome(new TaskRunError("x"))).toBeUndefined();
+        expect(failureOutcome(new Error("Gateway timeout"))).toBeUndefined();
     });
 });

@@ -42,6 +42,7 @@ const SUGGESTIONS_PAGE_MAX_BYTES = 4 * 1024 * 1024;
 const withoutCheckState = ({
     activeCycle: _cycle,
     checksFirst: _marker,
+    cycleOrigin: _origin,
     precheckGiven: _given,
     precheckLook: _look,
     precheckSeen: _seen,

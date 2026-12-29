@@ -38110,8 +38110,8 @@ msgid "Schedule or webhook"
 msgstr "Harmonogram lub webhook"
 
 #: src/features/tasks/components/task-schedule-paused.tsx
-msgid "Schedule paused: its runs could not start"
-msgstr "Harmonogram wstrzymany: uruchomienia nie mogły się rozpocząć"
+msgid "Schedule paused"
+msgstr "Harmonogram wstrzymany"
 
 #: src/features/tasks/components/task-schedule-paused.tsx
 msgid "Schedule turned back on"
