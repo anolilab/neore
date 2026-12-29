@@ -14,18 +14,6 @@ import { cronsLogger } from "./lib/logger";
 
 export const crons = cronJobs();
 
-// Keep-alive to prevent cold starts - runs every 10 minutes
-export const keepAlive = internalMutation
-    .input({})
-    .output(v.null())
-    .mutation(async ({ ctx: context }) => {
-        // Simple read to keep the backend warm
-        // Query a table that exists in the main schema
-        await context.db.query("files").first();
-
-        return null;
-    });
-
 export const deleteUnusedFiles = internalMutation
     .input({ cursor: v.optional(v.string()) })
     .output(v.null())
@@ -238,8 +226,6 @@ const EVERY_MINUTE_JOBS: ReadonlyArray<CronJob> = [
 
 /** Run when due. The schedules reproduce the expressions they replaced (noted per job). */
 export const PERIODIC_JOBS: ReadonlyArray<CronJob & PeriodicJob> = [
-    // */10 * * * *
-    { name: "keepAlive", ref: internal.crons.keepAlive, schedule: { everyMinutes: 10, kind: "interval" } },
     // The per-user cleanup sweeps, on each shard that needs them (`lib/shard-housekeeping.ts`).
     { name: "dispatchShardHousekeeping", ref: internal.lib.shard_housekeeping.dispatchShardHousekeeping, schedule: { everyMinutes: 10, kind: "interval" } },
     // 0 */1 * * *

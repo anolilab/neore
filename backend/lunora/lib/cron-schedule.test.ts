@@ -66,7 +66,6 @@ describe("the single cron trigger", () => {
             dispatchOrphanBackfill: { everyMinutes: 10, kind: "interval" },
             dispatchShardHousekeeping: { everyMinutes: 10, kind: "interval" },
             handleGdprRequestTimeouts: { hourUTC: 0, kind: "daily", minuteUTC: 0 },
-            keepAlive: { everyMinutes: 10, kind: "interval" },
             purgeActionCache: { everyMinutes: 60, kind: "interval" },
             purgeIdempotencyClaims: { everyMinutes: 60, kind: "interval" },
             recheckOrganizationDomains: { hourUTC: 6, kind: "daily", minuteUTC: 5 },
@@ -115,7 +114,7 @@ describe("claimDueCronJobs", () => {
         // Ten minutes on: only the ten-minute jobs.
         const tenMinutesOn = await claim(at("2026-09-23T11:10:05Z"));
 
-        expect(tenMinutesOn.toSorted(compareStrings)).toStrictEqual(["dispatchOrphanBackfill", "dispatchShardHousekeeping", "keepAlive"]);
+        expect(tenMinutesOn.toSorted(compareStrings)).toStrictEqual(["dispatchOrphanBackfill", "dispatchShardHousekeeping"]);
         // 12:00: the hourly jobs, the ten-minute one, and the six-hourly one (`0 */6` fires at 12); not the daily ones.
         const noon = await claim(at("2026-09-23T12:00:05Z"));
 
@@ -125,7 +124,6 @@ describe("claimDueCronJobs", () => {
             "deleteUnusedFiles",
             "dispatchOrphanBackfill",
             "dispatchShardHousekeeping",
-            "keepAlive",
             "purgeActionCache",
             "purgeIdempotencyClaims",
             "sweepExpiredAuthRateLimits",
