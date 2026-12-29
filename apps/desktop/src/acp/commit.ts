@@ -21,6 +21,7 @@ import path from "node:path";
 
 import { SIGN_MARGIN_MS } from "./clone";
 import { gitEnvironment, settingsArePlain } from "./git-env";
+import { runInGroup } from "./git-group";
 
 export { settingsArePlain } from "./git-env";
 
@@ -130,6 +131,8 @@ export interface GitOptions {
     input?: string;
     /** The most output read before git is stopped and the step reads as failed; defaults to {@link MAX_OUTPUT_BYTES}. */
     maxOutputBytes?: number;
+    /** End git together with all it started, at a stop, at the deadline and when it is done (`git-group.ts`). Its error output comes back, and it takes no `input`. */
+    ownGroup?: boolean;
     signal?: AbortSignal;
 
     /** Give back what git wrote to its error output too (`GitResult.stderr`). */
@@ -283,13 +286,29 @@ export const urlScopedFlags = (remote: string): string[] =>
     [path.posix.dirname(remote.replace(TRAILING_DOT_GIT, "")), remote].flatMap((prefix) => ["-c", `http.${prefix}.sslVerify=true`, "-c", `http.${prefix}.followRedirects=false`]);
 
 /** The real git, run with `execFile` (no shell): the arguments are fixed flags and values this file checked. */
-export const runGitCommand: Git = async (args, { bytes = false, cwd, env, input, maxOutputBytes = MAX_OUTPUT_BYTES, signal, stderr: wantStderr = false, stopsWhole = false, timeoutMs }) =>
+export const runGitCommand: Git = async (args, { bytes = false, cwd, env, input, maxOutputBytes = MAX_OUTPUT_BYTES, ownGroup = false, signal, stderr: wantStderr = false, stopsWhole = false, timeoutMs }) =>
     await new Promise<GitResult>((resolve, reject) => {
         // `git` is the person's own, found on their PATH like the agents they run, and run by its absolute path, never by a bare name.
         const program = process.platform === "win32" ? findWindowsGit(env.PATH ?? env.Path, existsSync) : findPosixGit(env.PATH, isExecutableFile);
 
         if (program === undefined) {
             reject(new Error(GIT_MISSING));
+
+            return;
+        }
+
+        if (ownGroup) {
+            resolve(
+                (async () => {
+                    const result = await runInGroup(program, args, { cwd, env, maxOutputBytes, signal, timeoutMs });
+
+                    if (result === "late" || result === "stopped") {
+                        throw new Error(result === "stopped" ? CANCELLED : TIMED_OUT);
+                    }
+
+                    return result;
+                })(),
+            );
 
             return;
         }

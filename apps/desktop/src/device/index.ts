@@ -18,6 +18,8 @@ import { app, BrowserWindow, clipboard, dialog, ipcMain, Notification, powerSave
 import { WebSocket } from "ws";
 
 import { agentScopes } from "../acp/agent-scope";
+import { fetchBase } from "../acp/base/fetch";
+import { BaseFetches } from "../acp/base/shared";
 import type { CheckpointRoot } from "../acp/checkpoints";
 import { Checkpoints, CHECKPOINTS_NOT_DELETED, coreWriter, isWorktreeGone, runRestore } from "../acp/checkpoints";
 import { cloneRepo, CloneRuns } from "../acp/clone";
@@ -49,6 +51,7 @@ import { AgentRegistry } from "../acp/registry";
 import { RemoteAuth } from "../acp/remote-auth";
 import { RemoteAgents } from "../acp/remote-process";
 import { RemovedDevices } from "../acp/removed-devices";
+import type { StartCommand } from "../acp/requested-start";
 import { runRequestedStart, StartCalledOff } from "../acp/requested-start";
 import type { ServerRuntime } from "../acp/servers";
 import { ServerAgents } from "../acp/servers";
@@ -66,7 +69,7 @@ import { findUv } from "../acp/uv-tools";
 import { WorktreeKeeps } from "../acp/worktree-keeps";
 import { folderKey, WorktreeLocks } from "../acp/worktree-locks";
 import { registeredWorktree } from "../acp/worktree-registry";
-import { fetchWork, startFolderOf } from "../acp/worktree-start";
+import { fetchNewBase, fetchWork, startFolderOf } from "../acp/worktree-start";
 import { WorktreeSweep } from "../acp/worktree-sweep";
 import type { Browser } from "../browser";
 import type { BrowserQuestion } from "../browser/agent/agent-browser";
@@ -1017,6 +1020,11 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         }
     };
 
+    /** The fetches of the branch new worktrees start from (`acp/base/`). */
+    const baseFetches = new BaseFetches(
+        async (request, stop) => await fetchBase(request, { scratch: path.join(app.getPath("userData"), "worktree-fetch") }, stop),
+    );
+
     /** Fetches the work of another computer for a start that names some (`acp/handoff/receive.ts`). */
     const receiveWork = async (folderPath: string, handoff: StartHandoff): Promise<Fetched> =>
         await receiveHandoff({ folderPath, handoff }, { key: async () => await requireRepoKeys().key(), scratch: handoffScratch() });
@@ -1051,17 +1059,31 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             early: () => server?.early ?? requireEarly(),
             finished: async () => await state.commands?.finished(call.callId),
             // The repository's folder is held while a worktree is found or made: the container is shared, and the removal of the last worktree takes it away.
-            // Not while the work of another computer is fetched, which can take minutes.
+            // Not while anything is fetched: the work of another computer can take minutes, and starts at the same time share the fetch of their branch.
             folderOf: async (start, onNewCheckout) => {
                 if (server !== undefined || start.worktree === undefined) {
                     return await startFolderOf(start, requireCore(), { onServer: server !== undefined });
                 }
 
                 const work = await fetchWork(start, requireCore(), receiveWork);
+                const baseFetch = await fetchNewBase(
+                    start,
+                    requireCore(),
+                    async (request) => await requireSetup().before(start.sessionId, async (signal) => await baseFetches.run(request, signal)),
+                );
+
+                assertStillWanted(start);
 
                 return await worktreeLocks.run(
                     folderKey(start.folderId),
-                    async () => await startFolderOf(start, requireCore(), { onNewCheckout, ...(work !== undefined && { work }) }),
+                    async () =>
+                        await startFolderOf(start, requireCore(), {
+                            onNewCheckout,
+                            // For the chat alone: an agent told of it would go and fetch, with whatever that asks the person.
+                            onStartNote: (note) => requireAcp().tellThread(start.threadId, note, { isForAgent: false }),
+                            ...(baseFetch !== undefined && { baseFetch }),
+                            ...(work !== undefined && { work }),
+                        }),
                 );
             },
             // The saved history this start loads or forks may hold guidance an earlier process was sent, when the switch is on.

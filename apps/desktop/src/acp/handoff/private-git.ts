@@ -1,5 +1,4 @@
-import { copyFile, mkdir, mkdtemp, readdir, rm, stat, writeFile } from "node:fs/promises";
-import { devNull } from "node:os";
+import { copyFile, mkdir, mkdtemp, readdir, realpath, rm, stat, symlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import { guarded } from "../../guarded";
@@ -33,9 +32,15 @@ const WATCH_MS = 250;
 /** A push with no hook, no tags and no signature that would ask. What it sends, and where, follows as literals. */
 export const PUSH = ["push", "--no-verify", "--no-signed", "--no-follow-tags", "--recurse-submodules=no"] as const;
 
-interface Setting {
+export interface Setting {
     key: string;
     value: string;
+}
+
+/** How a step signs in to a remote: the settings it runs under, and variables beside them. */
+export interface SignIn {
+    settings: Setting[];
+    variables: NodeJS.ProcessEnv;
 }
 
 /**
@@ -60,9 +65,9 @@ const settingsOf = async (run: MoveGit): Promise<Setting[]> => {
     return found;
 };
 
-/** The settings as git reads them from its environment: no file holds them, so nothing can change them and none is left behind. */
-const settingsVariables = (settings: ReadonlyArray<Setting>): NodeJS.ProcessEnv => {
-    const variables: NodeJS.ProcessEnv = { GIT_CONFIG_COUNT: String(settings.length), GIT_CONFIG_GLOBAL: devNull, GIT_CONFIG_NOSYSTEM: "1" };
+/** The settings as git reads them from its environment: no file holds them, so nothing can change them and none is left behind. `missing` is a file that is not there. */
+const settingsVariables = (settings: ReadonlyArray<Setting>, missing: string): NodeJS.ProcessEnv => {
+    const variables: NodeJS.ProcessEnv = { GIT_CONFIG_COUNT: String(settings.length), GIT_CONFIG_GLOBAL: missing, GIT_CONFIG_NOSYSTEM: "1" };
 
     for (const [index, { key, value }] of settings.entries()) {
         variables[`GIT_CONFIG_KEY_${String(index)}`] = key;
@@ -115,6 +120,13 @@ export interface PrivateGit {
      * others. Hands back git in there, or `undefined` when the fetch failed or wrote more than `limit` bytes, which stops it.
      */
     history: (address: GitAddress, limit: number, args: ReadonlyArray<string>, options: Parameters<MoveGit>[1]) => Promise<MoveGit | undefined>;
+
+    /**
+     * Moves `refs/remotes/origin/<branch>` of the repository to `tip`, only while it still is at `before` (`undefined`: not there). A ref written in the
+     * repository's own git directory fires whatever hook its config names at that moment, so this is written from a directory with none: the folder of
+     * those refs is linked into it, where git takes its usual lock.
+     */
+    recordTracking: (branch: string, tip: string, before: string | undefined) => Promise<void>;
     /** Takes `info/exclude` and `info/attributes` over again, which may have changed since. */
     refresh: () => Promise<void>;
     /** For a step that talks to this address, or reads commits. */
@@ -130,6 +142,8 @@ interface PrivateGitOptions {
     /** This call's own folder, which the directory is made in and goes with. */
     scratch: string;
     signal: AbortSignal | undefined;
+    /** Narrows how the person's settings let a remote step sign in, for one nobody asked for. Without it they are used as they are. */
+    signIn?: (settings: ReadonlyArray<Setting>) => SignIn;
 }
 
 /**
@@ -138,9 +152,10 @@ interface PrivateGitOptions {
  * repository's config, hooks and replacement refs are not there to be read: whoever writes to them while a long scan runs names no program, no filter and no
  * other address. A `.gitattributes` in the folder still says how lines end; a filter it names has no program here.
  */
-export const openPrivateGit = async ({ folder, git = runGitCommand, receives = false, scratch, signal }: PrivateGitOptions): Promise<PrivateGit> => {
+export const openPrivateGit = async ({ folder, git = runGitCommand, receives = false, scratch, signal, signIn }: PrivateGitOptions): Promise<PrivateGit> => {
     const run = gitIn(folder, git, signal);
-    const settings = await settingsOf(run);
+    const found = await settingsOf(run);
+    const { settings, variables: signInVariables } = signIn?.(found) ?? { settings: found, variables: {} };
     const located = await need(
         run,
         [
@@ -152,27 +167,33 @@ export const openPrivateGit = async ({ folder, git = runGitCommand, receives = f
         {},
     );
     const [format = "", objects = "", shallow = "", index = "", exclude = "", attributes = "", ...rest] = located.replace(NEWLINE_END, "").split("\n");
-    const found = await run(["rev-parse", "--verify", "-q", "HEAD^{commit}"]);
+    const commit = await run(["rev-parse", "--verify", "-q", "HEAD^{commit}"]);
 
     // More lines than were asked for: a path with a line break in it, which cannot be told apart.
     if (!["sha1", "sha256"].includes(format) || rest.length > 0) {
         throw new HandoffRefused("git_failed");
     }
 
-    const head = found.stdout.trim();
+    const head = commit.stdout.trim();
 
     if (!isCommitId(head)) {
         throw new HandoffRefused("not_a_repository");
     }
 
-    const own = await mkdtemp(path.join(scratch, "git-"));
+    const make = async (prefix: string): Promise<string> => {
+        const directory = await mkdtemp(path.join(scratch, prefix));
 
-    await Promise.all(["info", "objects", "refs"].map(async (name) => await mkdir(path.join(own, name))));
-    await writeFile(path.join(own, "HEAD"), `${head}\n`);
-    await writeFile(
-        path.join(own, "config"),
-        `[core]\n\tbare = false\n\trepositoryformatversion = ${format === "sha256" ? "1\n[extensions]\n\tobjectformat = sha256" : "0"}\n`,
-    );
+        await Promise.all(["info", "objects", "refs"].map(async (name) => await mkdir(path.join(directory, name))));
+        await writeFile(path.join(directory, "HEAD"), `${head}\n`);
+        await writeFile(
+            path.join(directory, "config"),
+            `[core]\n\tbare = false\n\trepositoryformatversion = ${format === "sha256" ? "1\n[extensions]\n\tobjectformat = sha256" : "0"}\n`,
+        );
+
+        return directory;
+    };
+    const own = await make("git-");
+
     // A clone with a cut history says where; without it git would look for commits the repository does not have.
     await copyWhenThere(shallow, path.join(own, "shallow"));
 
@@ -209,7 +230,7 @@ export const openPrivateGit = async ({ folder, git = runGitCommand, receives = f
     }
 
     const variables = {
-        ...settingsVariables(settings),
+        ...settingsVariables(settings, path.join(own, "no-config")),
         GIT_DIR: own,
         // Quoted, so a `:` in the path does not end it.
         ...(receives ? { GIT_OBJECT_DIRECTORY: objects } : { GIT_ALTERNATE_OBJECT_DIRECTORIES: JSON.stringify(objects) }),
@@ -218,7 +239,7 @@ export const openPrivateGit = async ({ folder, git = runGitCommand, receives = f
     const remoteIn = (directory: string, address: GitAddress, until = signal): MoveGit => {
         // An ssh program among the settings is the person's, and is theirs to choose.
         const isAskingNothing = address.ssh && settings.every(({ key }) => key !== "core.sshcommand");
-        const step = gitIn(directory, git, until, { ...variables, GIT_DIR: directory, ...(isAskingNothing && { GIT_SSH_COMMAND: SSH_COMMAND }) });
+        const step = gitIn(directory, git, until, { ...variables, GIT_DIR: directory, ...(isAskingNothing && { GIT_SSH_COMMAND: SSH_COMMAND }), ...signInVariables });
         const flags = [
             "-c",
             "gc.auto=0",
@@ -264,6 +285,24 @@ export const openPrivateGit = async ({ folder, git = runGitCommand, receives = f
             } finally {
                 clearInterval(watch);
             }
+        },
+        recordTracking: async (branch, tip, before) => {
+            const gitFolder = path.join(folder, ".git");
+            const tracked = path.join(gitFolder, "refs", "remotes", "origin");
+
+            await mkdir(tracked, { recursive: true });
+
+            // A link on the way would have the ref written somewhere else.
+            if ((await realpath(tracked)) !== path.join(await realpath(gitFolder), "refs", "remotes", "origin")) {
+                throw new HandoffRefused("git_failed");
+            }
+
+            const directory = await make("refs-");
+
+            await mkdir(path.join(directory, "refs", "remotes"));
+            await copyWhenThere(path.join(gitFolder, "packed-refs"), path.join(directory, "packed-refs"));
+            await symlink(tracked, path.join(directory, "refs", "remotes", "origin"), "junction");
+            await gitIn(directory, git, signal, { ...variables, GIT_DIR: directory })(["update-ref", "--no-deref", `refs/remotes/origin/${branch}`, tip, before ?? ""]);
         },
         refresh,
         remote: (address) => remoteIn(own, address),

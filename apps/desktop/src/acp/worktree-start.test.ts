@@ -11,7 +11,7 @@ import type { AcpView, AcpWorktree } from "./types";
 import type { CreateRequest, CreateResult } from "./worktree";
 import { createWorktree, WORKTREE_PHRASES, WorktreeRefused } from "./worktree";
 import type { StartFolderRequest, WorktreeStartCore, WorktreeStartRequest } from "./worktree-start";
-import { CORE_PHRASES, resolveStartFolder, startFolderOf, WorktreeStartFailed } from "./worktree-start";
+import { CORE_PHRASES, fetchNewBase, resolveStartFolder, startFolderOf, WorktreeStartFailed } from "./worktree-start";
 
 const ID = "0a1b2c3d";
 const OTHER_ID = "ffeeddcc";
@@ -403,6 +403,47 @@ describe("a worktree whose folder an undo the app stopped in left under its othe
         await expect(resolveStartFolder(requestOf(folder), core)).rejects.toMatchObject({ phrase: WORKTREE_PHRASES.set_aside });
         expect(core.unregistered).toEqual([]);
         expect(existsSync(`${root}.undo`)).toBe(true);
+    });
+});
+
+describe("the fetch before a new worktree", () => {
+    const FOLDER = "/code/repo";
+    const startOf = (worktree: Partial<NonNullable<StartFolderRequest["worktree"]>> | undefined): StartFolderRequest => {
+        return { agentKey: "claude", folderId: "f1", folderPath: FOLDER, threadId: "t1", ...(worktree !== undefined && { worktree: { id: ID, ...worktree } }) };
+    };
+    const known: AcpWorktree = { branch: `neore/${ID}`, containerDev: "1", containerIno: "2", createdAt: 1, folderId: "f1", id: ID, path: `${FOLDER}.neore-worktrees/${ID}`, threadId: "t1" };
+    const switchedOff = { ...fakeCore(FOLDER), acpView: () => JSON.stringify({ agents: [], consents: [], envNames: [], folderFeatures: { f1: { startFromLocal: true, worktrees: true } } }) };
+
+    it("is of the project's branches, for a start that has nothing of its own to start from", async () => {
+        const fetch = vi.fn(async () => undefined);
+        const startBranches = [{ branch: "develop", repository: "https://github.com/acme/app" }];
+
+        await fetchNewBase(startOf({ startBranches }), fakeCore(FOLDER), fetch);
+        await fetchNewBase(startOf({}), fakeCore(FOLDER), fetch);
+        expect(fetch.mock.calls).toStrictEqual([[{ folderPath: FOLDER, startBranches }], [{ folderPath: FOLDER, startBranches: [] }]]);
+    });
+
+    it.each([
+        ["no worktree", startOf(undefined), fakeCore(FOLDER)],
+        ["the thread's own branch", startOf({ branch: `neore/${ID}` }), fakeCore(FOLDER)],
+        ["a fork", startOf({ baseBranch: `neore/${OTHER_ID}` }), fakeCore(FOLDER)],
+        ["another computer's work", startOf({ handoff: { id: "11223344", repoKey: "k", seal: "s" } }), fakeCore(FOLDER)],
+        ["a worktree that is there", startOf({}), fakeCore(FOLDER, [known])],
+        ["the switch off", startOf({}), switchedOff],
+    ])("is not made for a start with %s", async (_name, start, core) => {
+        const fetch = vi.fn(async () => undefined);
+
+        await expect(fetchNewBase(start, core, fetch)).resolves.toBeUndefined();
+        expect(fetch).not.toHaveBeenCalled();
+    });
+
+    it("has its line handed on once the worktree is made", async () => {
+        const folder = await makeRepo();
+        const onStartNote = vi.fn();
+        const create = async (request: CreateRequest) => await createWorktree(request, roomy);
+
+        await startFolderOf({ ...startOf({}), folderPath: folder }, fakeCore(folder), { baseFetch: { reason: "offline" }, create, onStartNote });
+        expect(onStartNote.mock.calls).toStrictEqual([[expect.stringContaining("the remote could not be reached")]]);
     });
 });
 

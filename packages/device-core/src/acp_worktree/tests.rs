@@ -819,6 +819,32 @@ fn the_checkpoints_switch_is_its_own_and_follows_the_epoch_and_revoke_rules() {
 }
 
 #[test]
+fn the_fetch_before_a_worktree_is_on_until_it_is_turned_off() {
+    let world = registered("start-from-local");
+    let folder = world.folder_id.clone();
+    let update = |epoch: Option<u64>, local: bool| {
+        world.state.settings_update(
+            serde_json::from_value(json!({
+                "expectPairingEpoch": epoch,
+                "folderFeatures": { "folderId": folder, "startFromLocal": local }
+            }))
+            .unwrap(),
+        )
+    };
+    let is_off = || world.state.acp_view().folder_features[&folder].start_from_local;
+
+    assert!(!is_off());
+    // Turning it off needs nothing; turning it on again lets the computer reach the remote, so it names the epoch the window read.
+    update(None, true).unwrap();
+    assert!(is_off());
+    assert!(worktrees_on(&world.state.settings(), &folder));
+    assert!(update(None, false).is_err());
+    assert!(is_off());
+    update(Some(world.state.settings_view().pairing_epoch), false).unwrap();
+    assert!(!is_off());
+}
+
+#[test]
 fn removing_the_agent_or_changing_its_program_drops_them_too() {
     for change in ["remove", "program"] {
         let world = registered(&format!("agent-{change}"));

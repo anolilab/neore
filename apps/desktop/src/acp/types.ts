@@ -115,6 +115,8 @@ export interface FolderFeatures {
     checkpoints?: boolean;
     /** This computer's own window may show the files of an open thread of the folder. */
     files?: boolean;
+    /** New worktrees start from what the folder has: the branch is not fetched first (`base/fetch.ts`). Off, so fetching is what happens. */
+    startFromLocal?: boolean;
     worktrees: boolean;
 }
 

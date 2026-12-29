@@ -1,5 +1,7 @@
 import { lstat } from "node:fs/promises";
 
+import type { BaseRequest } from "./base/fetch";
+import type { BaseFetch } from "./base/note";
 import type { StartHandoff, StartWorktree } from "./commands";
 import type { Fetched, Received } from "./handoff/receive";
 import { ReceiveFailed } from "./handoff/receive";
@@ -42,10 +44,14 @@ export interface WorktreeStartRequest {
 }
 
 export interface WorktreeStartDependencies {
+    /** What the fetch before a new worktree came to ({@link fetchNewBase}). */
+    baseFetch?: BaseFetch;
     create?: (request: CreateRequest) => Promise<CreateResult>;
     isFolder?: (path: string) => Promise<boolean>;
     /** Told that this start made a checkout: a new worktree, or one made again from the thread's branch. Never for a folder that was there. */
     onNewCheckout?: () => void;
+    /** Given the line that says why a new worktree starts from a commit that is not the newest (`CreateResult.startNote`). */
+    onStartNote?: (note: string) => void;
     remove?: typeof removeWorktree;
     /** The work another computer pushed, fetched before ({@link fetchWork}); a start that needs some and comes without is refused. */
     work?: Fetched;
@@ -154,6 +160,28 @@ export const fetchWork = async (
     }
 };
 
+/**
+ * Fetches the branch a NEW worktree starts from, over the network, so it too is called before the folder's lock is taken. None for a start that has a
+ * commit of its own to start from: the thread's branch, the branch a fork is of, or the work of another computer. None with the folder's switch off.
+ */
+export const fetchNewBase = async (
+    { folderId, folderPath, worktree }: StartFolderRequest,
+    core: Pick<WorktreeStartCore, "acpView">,
+    fetchBranch: (request: BaseRequest) => Promise<BaseFetch | undefined>,
+): Promise<BaseFetch | undefined> => {
+    if (worktree === undefined || (worktree.baseBranch ?? worktree.branch ?? worktree.handoff) !== undefined) {
+        return undefined;
+    }
+
+    const view = JSON.parse(core.acpView()) as AcpView;
+
+    if (registeredWorktree(view, folderId, worktree.id) !== undefined || view.folderFeatures?.[folderId]?.startFromLocal === true) {
+        return undefined;
+    }
+
+    return await fetchBranch({ folderPath, startBranches: worktree.startBranches ?? [] });
+};
+
 /** The fetched work on a local branch, for a start that names some and whose thread has no branch of its own yet. */
 const placeWork = async (handoff: StartHandoff | undefined, ownBranch: string | undefined, work: Fetched | undefined): Promise<Received | undefined> => {
     if (handoff === undefined || ownBranch !== undefined) {
@@ -168,6 +196,15 @@ const placeWork = async (handoff: StartHandoff | undefined, ownBranch: string | 
         return await work.place();
     } catch (error) {
         throw new WorktreeStartFailed(phraseOf(error));
+    }
+};
+
+/** Says that this start made a checkout, and what there is to say of the commit it starts from. */
+const tellMade = (note: string | undefined, { onNewCheckout, onStartNote }: WorktreeStartDependencies): void => {
+    onNewCheckout?.();
+
+    if (note !== undefined) {
+        onStartNote?.(note);
     }
 };
 
@@ -210,6 +247,7 @@ export const resolveStartFolder = async (request: WorktreeStartRequest, core: Wo
     try {
         created = await (dependencies.create ?? createWorktree)({
             ...(baseBranch !== undefined && { baseBranch }),
+            baseFetch: dependencies.baseFetch,
             ...(container !== undefined && { container }),
             folderPath,
             id: worktree.id,
@@ -241,7 +279,7 @@ export const resolveStartFolder = async (request: WorktreeStartRequest, core: Wo
     }
 
     await received?.drop();
-    dependencies.onNewCheckout?.();
+    tellMade(created.startNote, dependencies);
 
     return { branch: created.branch, folder: core.acpSessionRoot(agentKey, folderId, worktree.id), kind: "worktree" };
 };

@@ -198,6 +198,11 @@ vi.mock("../acp/commit", async (importOriginal) => {
     return { ...original, commitAndPush: vi.fn(original.commitAndPush) };
 });
 
+// The folders of these starts are no repositories, and nothing is to be looked for on a network.
+vi.mock("../acp/base/fetch", () => {
+    return { fetchBase: vi.fn(async () => undefined) };
+});
+
 /** As it is, unless a test stands in for the checkout a start makes. */
 vi.mock("../acp/worktree-start", async (importOriginal) => {
     const original = await importOriginal<typeof import("../acp/worktree-start")>();
@@ -212,6 +217,7 @@ const { SESSION_CHECK_MS } = await import("../acp/ingest");
 const { AgentSignIn } = await import("../acp/sign-in");
 const { cloneRepo } = await import("../acp/clone");
 const { startFolderOf } = await import("../acp/worktree-start");
+const { fetchBase } = await import("../acp/base/fetch");
 const { stubProcess } = await import("../acp/testing/stub-process");
 const { commitAndPush } = await import("../acp/commit");
 const { WorktreeLocks } = await import("../acp/worktree-locks");
@@ -4197,6 +4203,8 @@ describe("the setup script of a start's worktree", () => {
             JSON.stringify({ approvals: { [FOLDER_PATH]: { hash: createHash("sha256").update(SCRIPT).digest("hex"), hold } }, version: 1 }),
         );
         script = stubProcess();
+        // A start called off before its checkout leaves the answer meant for it.
+        vi.mocked(startFolderOf).mockReset();
         spawnAgent.mockReset();
         spawnAgent.mockImplementation(script.spawn);
         core.acpSpawnPlanAsync.mockImplementation(() => {

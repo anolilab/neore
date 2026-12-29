@@ -387,6 +387,43 @@ window says that the removal stopped halfway. Everything you committed is still 
 the branch; open the folder, take out what you need and delete it yourself. It does
 not count as one of the ten.
 
+#### Where a new worktree starts
+
+Before it makes a new worktree, the desktop app fetches the branch the chat
+starts from, so the agent does not work on old code. That is the project's
+[default branch](/docs/projects#repositories-and-their-default-branch) for the
+repository, or else the branch your folder is on.
+
+- **Your own commits always count.** If your branch has commits that the remote
+  does not have, the worktree starts from your branch. Otherwise it starts from
+  the newest commit on the remote.
+- **Only that branch is fetched.** Your branches, files, staged changes and
+  stashes stay as they are. Your git then shows the newer state of that one
+  branch as `origin/…`, as after a fetch of your own. If you push with
+  `--force-with-lease`, look at that branch first: git compares with the state that
+  was fetched last.
+- **It never asks you for anything.** The app gives it 15 seconds. If it does not
+  work, the worktree starts from the commit your computer has, and the chat says
+  which one and why.
+
+It fetches from the remote named `origin`, on GitHub, GitLab, Bitbucket or
+Codeberg over https or ssh, or on Azure DevOps over https. A repository on another
+server, or behind an ssh host alias, starts from what your computer has.
+
+For a private repository it uses only a sign-in that works without a window:
+
+- over ssh, a key without a passphrase, or a key in the agent that comes with
+  ssh. The agent of a password manager is not used, because it can ask you.
+- over https, GitHub's or GitLab's command line tool, Git Credential Manager, or
+  git's `store` and `cache` helpers. A password in the macOS keychain
+  (`osxkeychain`) is not used, because macOS can ask you.
+
+A chat that continues, a fork, and a chat you move to a worktree or to another
+computer start from their own commit. Nothing newer is fetched for them.
+
+To turn it off for a folder, clear **Fetch before a new worktree** beside
+**Worktrees** in the desktop app's window.
+
 ### Keep copies of your files for each turn
 
 With **Checkpoints** on for a folder, the desktop app copies the folder's files

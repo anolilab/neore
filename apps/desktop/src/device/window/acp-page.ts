@@ -631,6 +631,20 @@ const setFolderFeature = (feature: "checkpoints" | "files" | "worktrees", folder
     });
 };
 
+/** Fetches the branch of new worktrees first, or not. No question: the fetch is on for every folder until it is turned off here. */
+const setFetchFirst = (folderId: string, on: boolean): void => {
+    guarded(async () => {
+        try {
+            const { pairingEpoch } = await globalThis.neoreDevice.settingsGet();
+
+            await globalThis.neoreDevice.settingsUpdate({ ...(on && { expectPairingEpoch: pairingEpoch }), folderFeatures: { folderId, startFromLocal: !on } });
+        } finally {
+            state.view = await globalThis.neoreDevice.acpView();
+            renderAgents();
+        }
+    });
+};
+
 /** Trusts what a project tells coding agents to run by itself, or takes it back. The question is the main process's own, not this page's. */
 const trustProject = (folderId: string, trusted: boolean): void => {
     guarded(async () => {
@@ -769,6 +783,16 @@ const renderFolders = (): void => {
                 label.append(box, " Worktrees");
                 label.setAttribute("aria-label", `Worktrees for ${folder.folderPath}`);
 
+                const fetchBox = document.createElement("input");
+                const fetchLabel = document.createElement("label");
+
+                fetchBox.type = "checkbox";
+                fetchBox.checked = view.folderFeatures?.[folder.folderId]?.startFromLocal !== true;
+                fetchBox.addEventListener("change", () => setFetchFirst(folder.folderId, fetchBox.checked));
+                fetchLabel.append(fetchBox, " Fetch before a new worktree");
+                fetchLabel.title = "A new worktree starts from the newest commit of its branch on the remote named origin. Nothing asks you to sign in: when the fetch does not work, it starts from the commit this computer has, and the chat says so.";
+                fetchLabel.setAttribute("aria-label", `Fetch before a new worktree of ${folder.folderPath}`);
+
                 const filesBox = document.createElement("input");
                 const filesLabel = document.createElement("label");
                 const filesOn = view.folderFeatures?.[folder.folderId]?.files === true;
@@ -810,6 +834,7 @@ const renderFolders = (): void => {
                 row.append(
                     trustLabel,
                     label,
+                    ...on ? [fetchLabel] : [],
                     filesLabel,
                     checkpointsLabel,
                     button("Setup script", `Show the setup script of ${folder.folderPath}`, () => openSetupPanel(folder, guarded)),
