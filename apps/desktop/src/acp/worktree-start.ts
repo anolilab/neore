@@ -2,6 +2,7 @@ import { lstat } from "node:fs/promises";
 
 import type { BaseRequest } from "./base/fetch";
 import type { BaseFetch } from "./base/note";
+import { baseNote } from "./base/note";
 import type { StartHandoff, StartWorktree } from "./commands";
 import type { Fetched, Received } from "./handoff/receive";
 import { ReceiveFailed } from "./handoff/receive";
@@ -131,8 +132,15 @@ const findAgain = async (known: AcpWorktree, folderPath: string, core: WorktreeS
     }
 };
 
-/** The approved folder in a worktree's place, for one that is no repository with a commit. It would not hold the work a start names, so such a start fails. */
-const inFolder = (folder: string, reason: "no_commits" | "not_a_repository", received: Received | undefined): StartFolder => {
+/**
+ * The approved folder in a worktree's place, for one that is no repository with a commit. It would not hold the work a start names, so such a start fails,
+ * and so does one that takes nothing but a worktree.
+ */
+const inFolder = (folder: string, reason: "no_commits" | "not_a_repository", received: Received | undefined, { only }: StartWorktree): StartFolder => {
+    if (only === true) {
+        throw new WorktreeStartFailed(WORKTREE_PHRASES.no_repository);
+    }
+
     if (received !== undefined) {
         throw new WorktreeStartFailed(WORKTREE_PHRASES.git_failed);
     }
@@ -210,6 +218,10 @@ const requireApproved = (view: AcpView, { agentKey, folderId }: WorktreeStartReq
     }
 };
 
+/** What the chat is told of the commit a new branch starts from: why it is not the newest one, and for one of several chats with the same task which it is. */
+const noteOf = (created: Extract<CreateResult, { status: "created" }>, { only }: StartWorktree, ownBranch: string | undefined): string | undefined =>
+    created.startNote ?? (only === true && ownBranch === undefined ? baseNote(created.base) : undefined);
+
 /** Says that this start made a checkout, and what there is to say of the commit it starts from. */
 const tellMade = (note: string | undefined, { onNewCheckout, onStartNote }: WorktreeStartDependencies): void => {
     onNewCheckout?.();
@@ -273,7 +285,7 @@ export const resolveStartFolder = async (request: WorktreeStartRequest, core: Wo
     }
 
     if (created.status === "not_created") {
-        return inFolder(folderPath, created.reason, received);
+        return inFolder(folderPath, created.reason, received, worktree);
     }
 
     try {
@@ -292,7 +304,7 @@ export const resolveStartFolder = async (request: WorktreeStartRequest, core: Wo
     }
 
     await received?.drop();
-    tellMade(created.startNote, dependencies);
+    tellMade(noteOf(created, worktree, ownBranch), dependencies);
 
     return { branch: created.branch, folder: core.acpSessionRoot(agentKey, folderId, worktree.id), kind: "worktree" };
 };
@@ -308,7 +320,7 @@ export interface StartFolderRequest {
 
 /**
  * The folder a start's agent runs in: the approved folder for a start that asked for no worktree, the thread's worktree (or, for a folder that
- * is no repository with a commit, the approved folder itself, as the session then records) for one that did. The one place a start's folder is
+ * is no repository with a commit, the approved folder itself, as the session then records, unless the start takes `only` a worktree) for one that did. The one place a start's folder is
  * chosen: a start that asked for a worktree gets no other answer than this function's, and its failure starts no agent. A server's start never
  * takes one (its files are on another machine, and the core refuses it too).
  */

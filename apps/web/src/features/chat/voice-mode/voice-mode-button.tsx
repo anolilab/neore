@@ -33,9 +33,11 @@ const getServerSupport = () => false;
 
 interface VoiceModeButtonProps {
     disabled?: boolean;
+    /** Why the mode cannot be used now. The button stays reachable, so that the reason is; a running loop stops. */
+    unavailable?: string;
 }
 
-const VoiceModeButton: FC<VoiceModeButtonProps> = ({ disabled = false }) => {
+const VoiceModeButton: FC<VoiceModeButtonProps> = ({ disabled = false, unavailable }) => {
     const { t } = useLingui();
     const phase = useVoiceModeStore((store) => store.state.phase);
     const announcement = useVoiceModeStore((store) => store.announcement);
@@ -56,6 +58,14 @@ const VoiceModeButton: FC<VoiceModeButtonProps> = ({ disabled = false }) => {
     }, [hasOwner, id, isActive]);
 
     useEffect(() => () => useVoiceModeStore.getState().releaseController(id), [id]);
+
+    const isUnavailable = unavailable !== undefined;
+
+    useEffect(() => {
+        if (isUnavailable && isActive) {
+            sendVoiceModeEvent({ type: "STOP" });
+        }
+    }, [isActive, isUnavailable]);
 
     if (!isSupported) {
         return null;
@@ -96,7 +106,7 @@ const VoiceModeButton: FC<VoiceModeButtonProps> = ({ disabled = false }) => {
     const stateLabel = stateLabels[indicator];
     // The visible state text leads the accessible name (WCAG 2.5.3, label in name).
     const label = isActive ? t`${stateLabel} Stop hands-free voice mode` : t`Start hands-free voice mode`;
-    const tooltip = isActive ? t`Stop hands-free mode (Esc)` : t`Hands-free voice mode — talk, and replies are read aloud`;
+    const tooltip = unavailable ?? (isActive ? t`Stop hands-free mode (Esc)` : t`Hands-free voice mode — talk, and replies are read aloud`);
 
     return (
         <div className="flex items-center">
@@ -104,22 +114,34 @@ const VoiceModeButton: FC<VoiceModeButtonProps> = ({ disabled = false }) => {
             <span aria-live="polite" className="sr-only" role="status">
                 {announcement && isOwner ? <span key={announcement.id}>{announce(announcement.value)}</span> : null}
             </span>
+            {isUnavailable && (
+                <span className="sr-only" id={`${id}-unavailable`}>
+                    {unavailable}
+                </span>
+            )}
             <Tooltip>
                 <TooltipTrigger
                     render={
                         <button
+                            aria-describedby={isUnavailable ? `${id}-unavailable` : undefined}
+                            aria-disabled={isUnavailable || undefined}
                             aria-label={label}
                             aria-pressed={isActive}
                             className={cn(
                                 buttonVariants({ size: isActive ? "sm" : "icon", variant: isActive ? "secondary" : "ghost" }),
                                 "gap-1.5 rounded-full",
                                 !isActive && "size-9 max-sm:size-11",
+                                isUnavailable && "cursor-default opacity-50",
                                 indicator === "listening" && "bg-red-500 text-white hover:bg-red-600 dark:bg-red-600 dark:hover:bg-red-700",
                             )}
                             data-keeps-open={isActive || undefined}
                             data-state={indicator}
                             disabled={disabled && !isActive}
                             onClick={() => {
+                                if (isUnavailable) {
+                                    return;
+                                }
+
                                 if (!isActive) {
                                     useVoiceModeStore.getState().claimController(id, true);
                                 }

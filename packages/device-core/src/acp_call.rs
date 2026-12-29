@@ -1024,7 +1024,7 @@ impl DeviceState {
 
     /// The (agent, folder) pairs the manifest offers to the web and the phone: labels and opaque ids, no path.
     /// A folder whose repository the desktop reported a keyed hash for ([`Self::acp_set_repo_keys`]) carries it as `repoKey`, and one whose worktrees
-    /// switch is on says so: work from another computer is only ever checked out in a worktree.
+    /// switch is on says so, and how many more it takes: work from another computer is only ever checked out in a worktree.
     pub fn acp_offers(&self) -> Vec<Value> {
         let settings = self.settings();
         let repo_keys = self.acp_repo_keys.lock().unwrap().clone();
@@ -1049,6 +1049,10 @@ impl DeviceState {
 
                 if crate::acp_worktree::worktrees_on(&settings, &consent.folder_id) {
                     offer["worktrees"] = json!(true);
+                    offer["worktreesLeft"] = json!(crate::acp_worktree::places_left(
+                        &settings,
+                        &consent.folder_id
+                    ));
                 }
 
                 Some(offer)
@@ -1393,6 +1397,99 @@ mod tests {
                 "{bad}"
             );
         }
+    }
+
+    #[test]
+    fn a_start_may_say_that_the_folder_itself_is_no_answer() {
+        let (state, _dir, _) = state_with("worktree-only", with_worktrees_on);
+        let only_of = |worktree: Value| {
+            state
+                .acp_prepare(&call("acp_start", start_with_worktree(worktree)))
+                .map(|prepared| match prepared.command {
+                    Some(AcpCommand::Start {
+                        worktree: Some(worktree),
+                        ..
+                    }) => worktree.only,
+                    _ => panic!("no start in a worktree"),
+                })
+        };
+
+        assert_eq!(only_of(json!({ "id": "11111111", "only": true })), Ok(true));
+        assert_eq!(only_of(json!({ "id": "11111112" })), Ok(false));
+
+        for bad in [json!(false), json!("true"), json!(null)] {
+            assert_eq!(
+                start_refusal(
+                    &state,
+                    start_with_worktree(json!({ "id": "11111111", "only": bad }))
+                )
+                .as_deref(),
+                Some(crate::acp_worktree::START_INVALID),
+            );
+        }
+    }
+
+    #[test]
+    fn an_offer_says_how_many_more_worktrees_its_folder_takes() {
+        let left = |state: &DeviceState| state.acp_offers()[0].get("worktreesLeft").cloned();
+        let (off, _dir, _) = state("worktrees-left-off");
+
+        assert_eq!(left(&off), None);
+
+        let (some, _dir2, _) = state_with("worktrees-left", |settings| {
+            with_worktrees_on(settings);
+            settings.acp_worktrees.push(registered("0a1b2c3d", "t1"));
+
+            let mut going = registered("0a1b2c3e", "t2");
+
+            going.removing = true;
+            settings.acp_worktrees.push(going);
+        });
+
+        assert_eq!(
+            left(&some),
+            Some(json!(crate::acp_worktree::MAX_PER_FOLDER - 1))
+        );
+
+        // The computer's own limit counts too: other folders can hold what is left of it.
+        let (busy, _dir3, _) = state_with("worktrees-left-computer", |settings| {
+            with_worktrees_on(settings);
+
+            for n in 2..crate::acp_worktree::MAX_WORKTREES {
+                let mut elsewhere = registered(&format!("{n:08x}"), "t9");
+
+                elsewhere.folder_id = "other".into();
+                settings.acp_worktrees.push(elsewhere);
+            }
+        });
+
+        assert_eq!(left(&busy), Some(json!(2)));
+    }
+
+    #[test]
+    fn the_offers_are_sent_again_when_a_folder_takes_more_or_fewer_worktrees_than_before() {
+        let (state, _dir, events) = state_with("worktrees-left-changed", |settings| {
+            with_worktrees_on(settings);
+            settings.acp_worktrees.push(registered("0a1b2c3d", "t1"));
+        });
+        let folder = state.settings().acp_worktrees[0].folder_id.clone();
+        let sent = || {
+            events
+                .lock()
+                .unwrap()
+                .iter()
+                .filter(|event| matches!(event, Event::Changed))
+                .count()
+        };
+
+        state
+            .acp_worktree_removing(&folder, "0a1b2c3d", true)
+            .unwrap();
+        assert_eq!(sent(), 1);
+
+        // It took no place any more: nothing is new.
+        state.acp_worktree_unregister(&folder, "0a1b2c3d").unwrap();
+        assert_eq!(sent(), 1);
     }
 
     #[test]

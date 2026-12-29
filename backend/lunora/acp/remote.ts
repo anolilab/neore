@@ -21,6 +21,7 @@ import type { ByteMeter } from "../agent/branch-rows";
 import { FORK_READ_BYTES, pathTooLongError, resolveLeafRowBounded, walkPath } from "../agent/branch-rows";
 import { forkEndByPaging } from "../agent/fork-end-paged";
 import { settledMessageIdByPaging } from "../agent/settled-scan-paged";
+import { LEFT_ORGANIZATION_MESSAGE } from "../auth/lib/organization-policy";
 import { isTeamMember } from "../auth/lib/team-helpers";
 import { insertThread, insertThreadRelationship, patchThread } from "../agent/table-writes";
 import { stopHostTurn } from "./lib/finish";
@@ -33,7 +34,7 @@ import { MAX_LENGTH } from "../lib/validators";
 import { createAcpCall, createAcpCancelCall } from "../devices/lib/acp-call";
 import { isDeviceInScope } from "../devices/lib/scope";
 import { ACP_CLAIM_WINDOW_MS, MAX_DEVICES_PER_USER } from "../devices/lib/constants";
-import { countOpenCalls, isDeviceOnline, isDeviceOutdated } from "../devices/lib/state";
+import { countOpenCalls, isDeviceOnline, isDeviceOutdated, type WorktreeRefusal, worktreeRefusalOf } from "../devices/lib/state";
 import { FORK_CHILD_RECORD_EXPIRES_AT, FORK_CLAIM_TTL_MS, STEER_INTERRUPTED_REASON } from "./lib/constants";
 import { claimKeyOf, FORK_CHILD_SCOPE, forkChildKey, forkClaimKey } from "./lib/fork-claim";
 import { FORK_RESERVED_MESSAGE, hasForkReservation } from "./lib/fork-reservation";
@@ -50,7 +51,7 @@ import { cancelLimitContinue } from "./lib/limit-continue";
 import { sessionOfThread } from "./lib/sessions";
 import { projectRunnerOf, runnerStillOffered } from "./lib/project-runner";
 import { worktreeOptionFor } from "./lib/worktree-option";
-import { HOST_START_OUT_OF_SCOPE, offerOf, startFailureMessage, webSessionId } from "./lib/start";
+import { HOST_START_OUT_OF_SCOPE, hostStartError, offerOf, OUTDATED_NOTICE, startFailureMessage, startRefusalOf, webSessionId } from "./lib/start";
 import { openHostSession } from "./lib/start-session";
 import type { DeviceTaintSource } from "../devices/lib/taint";
 import { vDeviceTaintSource } from "../devices/validators";
@@ -62,6 +63,8 @@ import { fitsIdBytes, vPendingPermission } from "./validators";
 
 /** A double tap, or a retry after a lost answer, within this is the same start. */
 const START_CLAIM_TTL_MS = 24 * 60 * 60 * 1000;
+/** The sessions of one send that are read before another of its agents starts: more than its chats have by then, since they start together. */
+const FAN_OUT_ROWS = 20;
 /** The rows {@link forkEndsPath} walks back from the chat's newest message to the copy's last one. */
 const FORK_TAIL_ROWS = 500;
 
@@ -84,6 +87,11 @@ export interface StartHostSessionInput {
     /** Make the thread and take the claim, but queue no session: the caller does that once it has copied the history in (`forkHostThreadRun`). */
     deferOpen?: boolean;
     deviceId: Id<"devices">;
+    /**
+     * The start is one of several with the same task (`fan-out.ts`), all under this id: it runs in a worktree of its own or not at all, so it is refused where
+     * the computer has said it has none for the folder.
+     */
+    fanOutId?: string;
     folderId: string;
     /** The chat this start forks (with `forkSessionId`): its claim and session id are its own, not an ordinary start's. */
     forkOfThreadId?: string;
@@ -128,6 +136,35 @@ const answerRetry = async (
     return { started: false, ...(first && { threadId: first.threadId as string }) };
 };
 
+/** The most agents one send starts: what the split view shows side by side, and what one computer carries. The owner's choice. */
+const MAX_FAN_OUT = 3;
+
+const WORKTREE_REFUSALS: Readonly<Record<WorktreeRefusal, string>> = {
+    outdated: OUTDATED_NOTICE,
+    unsupported: "Several agents can only be started on a computer with the Neore desktop app, not on a server.",
+    worktrees_off: "Worktrees are off for that folder. Turn them on in the desktop app first.",
+};
+
+/** Refuses a start that is one of several where it could have no worktree of its own, past their number, or in another folder than the others. Nothing is written. */
+const refuseFanOut = async (ctx: MutationCtx, args: { device: Doc<"devices">; fanOutId: string; folderId: string; userId: string }): Promise<void> => {
+    const { device, fanOutId, folderId, userId } = args;
+    const refusal = worktreeRefusalOf(device, folderId);
+
+    if (refusal !== undefined) {
+        throw hostStartError(refusal, WORKTREE_REFUSALS[refusal]);
+    }
+
+    const { page } = await ctx.db.acpSessions.findMany({ limit: FAN_OUT_ROWS, where: { fanOutId, userId } });
+
+    if (new Set(page.map((session) => session.threadId)).size >= MAX_FAN_OUT || page.length >= FAN_OUT_ROWS) {
+        throw hostStartError("fan_out_full", `At most ${String(MAX_FAN_OUT)} agents can be started with one message.`);
+    }
+
+    if (page.some((session) => session.deviceId !== device._id || session.folderId !== folderId)) {
+        throw hostStartError("failed", "The agents of one message are started in one folder.");
+    }
+};
+
 /** The body of {@link startHostSession}, callable from another mutation that starts an agent for its own purpose. */
 export const startHostSessionFor = async (
     ctx: MutationCtx,
@@ -139,7 +176,7 @@ export const startHostSessionFor = async (
     const offer = offerOf(device, args.agentKey, args.folderId);
 
     if (!device?.encryptedSecret || !offer) {
-        throw new LunoraError("BAD_REQUEST", "That agent is not approved for that folder on this computer. Approve it in the desktop app first.");
+        throw hostStartError("not_approved", "That agent is not approved for that folder on this computer. Approve it in the desktop app first.");
     }
 
     // The session id comes from the client id, so a retry finds the first try's session whatever it became since.
@@ -183,11 +220,15 @@ export const startHostSessionFor = async (
     }
 
     if (!isDeviceOnline(device, ctx.now)) {
-        throw new LunoraError("BAD_REQUEST", "That computer is not online.");
+        throw hostStartError("offline", "That computer is not online.");
     }
 
     if (firstTry) {
         return await answerRetry(ctx, device._id, hostSessionId, firstTry.result ?? "", project?._id ?? "");
+    }
+
+    if (args.fanOutId !== undefined) {
+        await refuseFanOut(ctx, { device, fanOutId: args.fanOutId, folderId: offer.folderId, userId });
     }
 
     // No live claim was read above, and none can be taken in between: this transaction is the only writer of it.
@@ -211,7 +252,7 @@ export const startHostSessionFor = async (
     const refused = await hostOrganizationRefusal(ctx, organizationId || capOrganizationId, userId);
 
     if (refused) {
-        throw new LunoraError("FORBIDDEN", refused);
+        throw hostStartError(refused === LEFT_ORGANIZATION_MESSAGE ? "left_organization" : "not_allowed", refused, "FORBIDDEN");
     }
 
     // Filed under the organization it was started in, as a chat is: its cap holds the thread whatever space it is used from.
@@ -238,11 +279,12 @@ export const startHostSessionFor = async (
     }
 
     // The project's option, for the caller, when the caller did not say. (A fork returned above, and asks through its source chat.)
-    const inOwnWorktree = args.worktree ?? (project !== null && (await worktreeOptionFor(ctx, project, userId)));
+    const inOwnWorktree = args.fanOutId !== undefined || (args.worktree ?? (project !== null && (await worktreeOptionFor(ctx, project, userId))));
     const call = await openHostSession(
         ctx,
         {
             device,
+            ...(args.fanOutId !== undefined && { fanOutId: args.fanOutId }),
             ...(args.forkSessionId !== undefined && { forkSessionId: args.forkSessionId }),
             hostSessionId,
             offer,
@@ -256,7 +298,7 @@ export const startHostSessionFor = async (
 
     if ("error" in call) {
         // Throwing rolls the thread and the session back with the claim.
-        throw new LunoraError("BAD_REQUEST", startFailureMessage(call.error));
+        throw hostStartError(startRefusalOf(call.error), startFailureMessage(call.error));
     }
 
     // The project's default is recorded when the agent opens (`acp/ingest.ts`), not here: a start the computer refuses leaves it.

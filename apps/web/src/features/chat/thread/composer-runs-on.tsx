@@ -12,16 +12,17 @@ import {
     DropdownMenuLabel,
     DropdownMenuTrigger,
 } from "@neore/ui/components/dropdown-menu";
-import { CaretDownIcon, CloudIcon, MonitorIcon } from "@phosphor-icons/react";
+import { CaretDownIcon, CloudIcon, MonitorIcon, UsersThreeIcon } from "@phosphor-icons/react";
 import { onlineManager, useMutation, useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import type { FC } from "react";
-import { useEffect, useId, useState } from "react";
+import { use, useEffect, useId, useState } from "react";
 import { toast } from "sonner";
 import { create } from "zustand";
 
 import { useAuthSession } from "@/features/auth/hooks/use-auth-session";
 import { useChatUIStore } from "@/features/chat/core/stores/chat-ui-store";
+import { dropFanOut, useFanOutStore } from "@/features/chat/fan-out/fan-out-store";
 import { startRefusalText } from "@/features/chat/host/start-refusal";
 import { saveWorkerDraft } from "@/features/chat/split/composer-drafts";
 import { useCRPC } from "@/lib/lunora/crpc";
@@ -29,6 +30,7 @@ import { useCRPC } from "@/lib/lunora/crpc";
 import type { AccountIdentity } from "./account-identity";
 import { currentAccount, sameAccount } from "./account-identity";
 import { COMPOSER_MENU_VALUE } from "./composer-menu";
+import { ComposerMenuContext } from "./composer-menu-context";
 import { useDraftTaskStore } from "./draft-task-store";
 
 interface StartInput {
@@ -125,12 +127,13 @@ const startHost = async (
 /**
  * Where the new chat runs: Cloud (checked, the default) or an agent on a paired computer. Picking an agent starts a host chat
  * there through `startHostSession` and opens it, with a copy of the new-chat draft's text in the host chat's composer (see `openHostChat`; the new-chat draft stays). Only online computers that offer an
- * approved agent are listed, and one limited to some projects offers those projects instead.
+ * approved agent are listed, and one limited to some projects offers those projects instead. "Several agents…" opens the choice of more than one, for the next send.
  */
 const ComposerRunsOn: FC<{ disabled?: boolean; projectId: string | undefined }> = ({ disabled = false, projectId }) => {
     const { i18n, t } = useLingui();
     const crpc = useCRPC();
     const navigate = useNavigate();
+    const menu = use(ComposerMenuContext);
     // The clock the online check reads: it moves while the menu is open, so a heartbeat that lapses disables its computer.
     const [clock, setClock] = useState(0);
     // Counts the openings: each one reads the list under a key of its own, so a read an earlier opening started can never be taken for
@@ -175,6 +178,11 @@ const ComposerRunsOn: FC<{ disabled?: boolean; projectId: string | undefined }> 
     const describeError = (error: unknown): string => startRefusalText(error, i18n);
     const lock = useHostStartStore((state) => state.account);
     const starting = lock !== undefined && lock.epoch === epoch && lock.userId === userId;
+    // Several agents chosen for the next message (`fan-out/`), by this account.
+    const isSeveral = useFanOutStore((state) => sameAccount(state.pick?.account, { epoch, userId }));
+    // While they start, what the message goes to is settled.
+    const isStartingSeveral = useFanOutStore((state) => state.active !== undefined);
+    const place = isSeveral ? t`Several agents` : t`Cloud`;
 
     // Only a list THIS opening read is offered (its key is its own): until it arrives, or while a failed read is tried again, the menu
     // is loading and offers nothing to start. Cloud stays. A background poll of a list already read does not blank the menu.
@@ -217,9 +225,18 @@ const ComposerRunsOn: FC<{ disabled?: boolean; projectId: string | undefined }> 
             >
                 <DropdownMenuTrigger
                     render={
-                        <button aria-label={t`Where it runs: Cloud`} className={COMPOSER_MENU_VALUE} disabled={disabled || starting} type="button">
-                            <CloudIcon aria-hidden="true" className="size-3 shrink-0 opacity-60" />
-                            {t`Cloud`}
+                        <button
+                            aria-label={t`Where it runs: ${place}`}
+                            className={COMPOSER_MENU_VALUE}
+                            disabled={disabled || starting || isStartingSeveral}
+                            type="button"
+                        >
+                            {isSeveral ? (
+                                <UsersThreeIcon aria-hidden="true" className="size-3 shrink-0 opacity-60" />
+                            ) : (
+                                <CloudIcon aria-hidden="true" className="size-3 shrink-0 opacity-60" />
+                            )}
+                            {place}
                             <CaretDownIcon aria-hidden="true" className="size-3 shrink-0 opacity-60" />
                         </button>
                     }
@@ -227,11 +244,23 @@ const ComposerRunsOn: FC<{ disabled?: boolean; projectId: string | undefined }> 
                 <DropdownMenuContent align="start" className="w-72" side="top">
                     <DropdownMenuGroup>
                         <DropdownMenuLabel>{t`Where it runs`}</DropdownMenuLabel>
-                        <DropdownMenuCheckboxItem checked>
+                        <DropdownMenuCheckboxItem checked={!isSeveral} onCheckedChange={dropFanOut}>
                             <CloudIcon aria-hidden="true" />
                             {t`Cloud`}
                         </DropdownMenuCheckboxItem>
                     </DropdownMenuGroup>
+                    {computers.length > 0 && (
+                        <DropdownMenuItem
+                            onClick={() => {
+                                // The dialog stands above the message box, not in this menu, which closes for it.
+                                useFanOutStore.setState({ isPicking: true });
+                                menu?.close();
+                            }}
+                        >
+                            <UsersThreeIcon aria-hidden="true" />
+                            {t`Several agents…`}
+                        </DropdownMenuItem>
+                    )}
                     {loading && <p className="text-muted-foreground px-2 py-1.5 text-xs">{t`Looking for your computers…`}</p>}
                     {showError && <p className="text-muted-foreground px-2 py-1.5 text-xs">{t`Could not load your computers.`}</p>}
                     {fresh && computers.length === 0 && <p className="text-muted-foreground px-2 py-1.5 text-xs">{noneOnline}</p>}

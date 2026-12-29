@@ -53,6 +53,8 @@ export interface StartWorktree {
     /** The work of another computer the new worktree starts from; never with a branch. */
     handoff?: StartHandoff;
     id: string;
+    /** The approved folder itself is no answer: with no worktree to be had, no agent starts. For a chat that is one of several with the same task. */
+    only?: true;
     /** The branch new work starts from in each repository of the project; never with a branch or a handoff. */
     startBranches?: ReadonlyArray<StartBranch>;
 }

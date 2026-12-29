@@ -56,7 +56,7 @@ const DUPLICATE_SCAN_STREAMS = 50;
 /** A year, as a saved cloud send keeps its claim (`CHAT_START_SAVED_TTL_MS`): the phone holds a message whose answer was lost until its person resends it, however late. */
 const SEND_CLAIM_TTL_MS = 365 * 24 * 60 * 60 * 1000;
 /** The prompt on the wire. The signed call carries it whole and caps its input at 32 KiB, which is what refuses a longer one. */
-const MAX_SEND_CHARS = 30_000;
+export const MAX_SEND_CHARS = 30_000;
 /** A prompt of that many characters is at most four bytes each; the rest of the body is three short fields. */
 const MAX_SEND_BODY_BYTES = 130_000;
 

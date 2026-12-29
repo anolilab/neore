@@ -373,6 +373,29 @@ describe("a chat that goes to another computer with its work", () => {
         expect(await work()).toMatchObject({ state: "fetched" });
     });
 
+    it("goes to a computer that cannot be told to use nothing but a worktree, also as one of several agents with one task: this work is only ever put in one", async () => {
+        const { desk, threadId } = await captured();
+
+        await patchRow("acpSessions", (await newest(threadId))._id as string, { fanOutId: "11111111-2222-4333-8444-555555555555" });
+        await runSwitch();
+
+        const first = await newest(threadId);
+        const asked = inputOf((await callsOf("acp_start")).at(-1)).worktree as Row;
+
+        expect(first).toMatchObject({ deviceId: desk.deviceId, fanOutId: "11111111-2222-4333-8444-555555555555" });
+        expect(asked.handoff).toBeDefined();
+        expect(asked.only).toBeUndefined();
+
+        await run(async (ctx) => {
+            await endStartingSession(ctx, desk.deviceId as never, first.hostSessionId as string, Date.now());
+        });
+        expect(
+            (await run(async (ctx) => await ctx.runMutation(send.sendToHost, { plan: "free", requestId: "again", text: "go on", threadId, userId: ownerId })))
+                .outcome,
+        ).toBe("sent");
+        expect(inputOf((await callsOf("acp_start")).at(-1)).worktree).toEqual(asked);
+    });
+
     /** The person picks an agent by hand after the other computer's never opened. */
     const switchByHand = async (threadId: string, desk: Device, target: Row) => {
         await runSwitch();

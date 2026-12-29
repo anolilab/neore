@@ -115,6 +115,43 @@ A coding agent runs on a paired computer, not in the web app. Install one in the
 
 The coding setup checklist at the top of that page tracks the three steps: pair a computer, add an SSH server, and install a coding agent. A step completes by itself once your devices show it, and you can skip a step and resume it later.
 
+### Send one message to several agents
+
+From a new chat, one message can go to two or three coding agents on your computer, so you can compare what they do.
+
+1. In the new chat's **More** menu, open **Where it runs** and choose **Several agents…**
+2. Choose a folder and two or three of the agents you approved for it, then **Use these agents**. A line above the message
+   box says where the message goes. **Change agents** opens the choice again, and the cross sends to the cloud instead.
+3. Write the message and send it. Each agent gets a chat of its own with the message in it. The chats open side by side when
+   [split view](/docs/settings) is on; otherwise the first one opens and the others are in your chat list.
+
+What to know before you send:
+
+- **Each agent works in a git worktree of its own**, whatever the project's option says. **Worktrees** must be on for the
+  folder ([Give each chat its own copy of the repository](#give-each-chat-its-own-copy-of-the-repository)), and the desktop
+  app must be up to date. An agent never starts in the folder itself: when the folder is not a git repository with a commit,
+  its chat says so and nothing runs.
+- **Each agent uses its own account or plan**, so the message and the work count for each of them.
+- **A folder holds ten worktrees.** The dialog says how many are left, as the computer last reported it.
+- **They work at the same time.** They share one download of the newest commit when they start together, but a setup script
+  you approved runs once for each of them. The dialog shows a warning when the computer is already low on memory or busy.
+- **Each chat says which commit it starts from.** They can differ when somebody pushes between two starts. Changes in your
+  folder that are not committed are in none of them.
+- **No files.** Attachments and chats linked with `@` cannot go to an agent on your computer. Quoted text goes along. A
+  secret is handled as in any message: you are asked before it is sent. A command such as `/name` reaches the agent as
+  text, and does not run a skill of your Neore account.
+
+An agent that cannot start keeps none of the others back. If the start is refused, no chat is made for it: you are told why,
+and your message stays in the new chat with only that agent chosen, so you can send it again. If no answer came, for example
+because your connection dropped, Neore says so. Sending the same message again then starts no agent twice. If the computer
+accepted the start and the agent then could not run, for example because it is signed out, its chat says so. Permissions,
+questions and **Stop** work in each chat as usual, and every agent needs the same approvals as one you start alone.
+
+Hands-free voice mode and voice notes are off while agents are chosen. A message you send from the desktop app's Quick Composer
+still goes to the cloud.
+
+On the phone these are ordinary chats in your list. You cannot start several agents from there.
+
 ### When a message gets no answer
 
 An agent can decline a message, reach a limit of its own, or end its turn

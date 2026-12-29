@@ -320,7 +320,8 @@ describe("the offers in a manifest", () => {
         const device = await pairedDevice(ownerId);
         const listed = (await as(ownerId).query(devices.listDevices as never, {} as never)) as Row[];
 
-        expect(listed[0]?.acpOffers).toEqual([OFFER]);
+        // This computer reported no protocol, so it is not known to take several agents (`fan-out.ts`).
+        expect(listed[0]?.acpOffers).toEqual([{ ...OFFER, worktreeRefusal: "outdated" }]);
 
         const threadId = await openSession(device);
 

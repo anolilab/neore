@@ -118,6 +118,8 @@ const vExportSession = v.object({
     checkpoint: v.optional(vAcpWorkCheckpoint),
     checkpoints: v.optional(v.array(vExportCheckpoint)),
     createdAt: v.number(),
+    // The same on each chat that one send started with several agents.
+    fanOutId: v.optional(v.string()),
     folderLabel: v.string(),
     // The chat's work carried to another computer: the branch it was saved on, how much of it, and how it ended. The hashes and call ids are not exported.
     handoffs: v.optional(
@@ -312,6 +314,7 @@ export const collectAcpSessionsForExport = internalQuery
                     capabilities,
                     checkpoint,
                     createdAt,
+                    fanOutId,
                     folderLabel,
                     importedTurns,
                     importState,
@@ -350,6 +353,7 @@ export const collectAcpSessionsForExport = internalQuery
                         ...(importedTurns !== undefined && { importedTurns }),
                         ...(importState !== undefined && { importState }),
                         ...(handoffs.length > 0 && { handoffs }),
+                        ...(fanOutId !== undefined && { fanOutId }),
                         ...(lastEventAt !== undefined && { lastEventAt }),
                         ...(limitContinue !== undefined && {
                             limitContinue: { at: limitContinue.at, ...(limitContinue.reason !== undefined && { reason: limitContinue.reason }) },

@@ -149,6 +149,10 @@ pub struct StartWorktree {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub handoff: Option<StartHandoff>,
     pub id: String,
+    /// The approved folder itself is no answer: when it is no repository with a commit, nothing starts, where a start without this
+    /// opens in the folder. Set for a chat that is one of several with the same task, so no two of them share a folder.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub only: bool,
     /// The branches the project's repositories start from, for a NEW worktree: the desktop takes the one whose repository is this folder's own
     /// remote, where the folder has that branch, and the folder's own commit otherwise. Never set together with another way to name a start.
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -389,6 +393,21 @@ pub(crate) fn worktree_path(consent_path: &str, id: &str) -> Result<PathBuf, Str
     Ok(parent.join(container).join(id))
 }
 
+/// How many worktrees `folder_id` may still get: what is left of its own places and of the computer's.
+pub(crate) fn places_left(settings: &Settings, folder_id: &str) -> usize {
+    let taken = |of_folder: bool| {
+        settings
+            .acp_worktrees
+            .iter()
+            .filter(|known| !known.removing && (!of_folder || known.folder_id == folder_id))
+            .count()
+    };
+
+    MAX_PER_FOLDER
+        .saturating_sub(taken(true))
+        .min(MAX_WORKTREES.saturating_sub(taken(false)))
+}
+
 /// Whether the registry may hold worktree `id` of `folder_id` for `thread_id`: the entry is this thread's own, or there is none and both caps
 /// have room. The one rule a start and a registration share, with the one set of phrases.
 fn admission(
@@ -404,24 +423,8 @@ fn admission(
     {
         Some(known) if known.thread_id != thread_id => Err(START_OTHER_THREAD),
         Some(_) => Ok(()),
-        None => {
-            let in_folder = settings
-                .acp_worktrees
-                .iter()
-                .filter(|known| known.folder_id == folder_id && !known.removing)
-                .count();
-            let overall = settings
-                .acp_worktrees
-                .iter()
-                .filter(|known| !known.removing)
-                .count();
-
-            if in_folder >= MAX_PER_FOLDER || overall >= MAX_WORKTREES {
-                Err(START_TOO_MANY)
-            } else {
-                Ok(())
-            }
-        }
+        None if places_left(settings, folder_id) == 0 => Err(START_TOO_MANY),
+        None => Ok(()),
     }
 }
 
@@ -449,7 +452,7 @@ pub(crate) fn start_worktree(
     if request.keys().any(|key| {
         !matches!(
             key.as_str(),
-            "id" | "branch" | "baseBranch" | "handoff" | "startBranches"
+            "id" | "branch" | "baseBranch" | "handoff" | "only" | "startBranches"
         )
     }) {
         return Err(START_INVALID.into());
@@ -486,6 +489,12 @@ pub(crate) fn start_worktree(
         Some(_) => return Err(START_INVALID.into()),
     };
 
+    let only = match request.get("only") {
+        None => false,
+        Some(Value::Bool(true)) => true,
+        Some(_) => return Err(START_INVALID.into()),
+    };
+
     if !worktrees_on(settings, folder_id) {
         return Err(START_OFF.into());
     }
@@ -507,6 +516,7 @@ pub(crate) fn start_worktree(
         branch,
         handoff,
         id: id.to_owned(),
+        only,
         start_branches,
     }))
 }
@@ -872,6 +882,26 @@ pub(crate) fn git_access(consent_path: &str, worktree: &Path) -> Result<GitAcces
 }
 
 impl DeviceState {
+    /// Changes the list of worktrees, and has the offers sent again when the folder takes more or fewer than before: they say how many.
+    fn change_places<T>(
+        &self,
+        folder_id: &str,
+        change: impl FnOnce(&mut Settings) -> Result<T, String>,
+    ) -> Result<T, String> {
+        let (changed, is_other) = self.change_settings(|settings| {
+            let before = places_left(settings, folder_id);
+            let changed = change(settings)?;
+
+            Ok((changed, places_left(settings, folder_id) != before))
+        })?;
+
+        if is_other {
+            self.emit(crate::engine::Event::Changed);
+        }
+
+        Ok(changed)
+    }
+
     /// Records a worktree the desktop made for a thread. Refused unless the folder is approved and its switch is on, the
     /// id and the names are well-formed, and the disk shows what the request says: the folder this app made as the
     /// container, and a linked worktree of the approved folder at the path made here. Not reachable from the window's
@@ -917,7 +947,7 @@ impl DeviceState {
         };
 
         // Judged again under the lock: the switch or the approval can have gone while the disk was read.
-        self.change_settings(|settings| {
+        self.change_places(&entry.folder_id, |settings| {
             if !worktrees_on(settings, &entry.folder_id)
                 || !settings
                     .acp_consents
@@ -952,7 +982,7 @@ impl DeviceState {
         id: &str,
         removing: bool,
     ) -> Result<bool, String> {
-        self.change_settings(|settings| {
+        self.change_places(folder_id, |settings| {
             let known = settings
                 .acp_worktrees
                 .iter_mut()
@@ -965,7 +995,7 @@ impl DeviceState {
     /// Forgets a worktree, after the desktop removed its folder (or found it gone), and with a folder's last one what an
     /// agent's update had kept for it. Nothing is deleted here. `false` when there was no such entry.
     pub fn acp_worktree_unregister(&self, folder_id: &str, id: &str) -> Result<bool, String> {
-        self.change_settings(|settings| {
+        self.change_places(folder_id, |settings| {
             let before = settings.acp_worktrees.len();
 
             settings

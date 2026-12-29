@@ -236,7 +236,8 @@ const openSession = async (ctx: MutationCtx, device: Doc<"devices">, hostSession
         // The catch sees only a refusal inside the transaction; the job is handed to the scheduler after the commit, and a failed
         // handoff there is kept in Lunora's outbox and retried, without failing this post.
         // The job is named onto the device owner's shard, where the session lives.
-        if (opened && thread?.projectId) {
+        // One of several agents with the same task was not picked over the others, so none of them becomes the project's runner.
+        if (opened && thread?.projectId && existing.fanOutId === undefined) {
             try {
                 await runAfterOnShard(
                     ctx.scheduler,

@@ -121,6 +121,7 @@ export const WORKTREE_PHRASES = {
     invalid_id: "the worktree id is not one this app makes",
     invalid_prefix: "the branch prefix is not one this app can use",
     low_disk_space: "there is not enough free disk space for another worktree",
+    no_repository: "that folder is not a git repository with a commit",
     not_a_worktree: "that folder is not a worktree of this repository",
     not_plain_repository: "that folder is not the top of a plain git repository",
     parent_not_writable: "the folder next to the repository is not writable",
