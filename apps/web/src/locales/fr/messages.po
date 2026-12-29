@@ -627,6 +627,11 @@ msgstr "{0, plural, one {Ajouter # serveur désactivé} other {Ajouter # serveur
 msgid "{0, plural, one {Comparing # model} other {Comparing # models}}"
 msgstr "{0, plural, one {Comparaison de # modèle} other {Comparaison de # modèles}}"
 
+#. placeholder {0}: series.requests
+#: src/features/usage/components/usage-summary.tsx
+msgid "{0, plural, one {in # request} other {in # requests}}"
+msgstr "{0, plural, one {en # requête} other {en # requêtes}}"
+
 #. placeholder {0}: kept.length
 #: src/features/settings/components/personalization/memory-import-dialog.tsx
 msgid "{0, plural, one {Save # memory} other {Save # memories}}"
@@ -653,6 +658,11 @@ msgstr "{0, plural, one {Afficher # résultat de plus} other {Afficher # résult
 #: src/features/chat/thread/widgets/video-search-results.tsx
 msgid "{0, plural, one {Show # more video} other {Show # more videos}}"
 msgstr "{0, plural, one {Afficher # vidéo de plus} other {Afficher # vidéos de plus}}"
+
+#. placeholder {0}: series.requests
+#: src/features/usage/components/usage-summary.tsx
+msgid "{0, plural, one {tokens in # request} other {tokens in # requests}}"
+msgstr "{0, plural, one {tokens en # requête} other {tokens en # requêtes}}"
 
 #. placeholder {0}: threadIds.length
 #: src/features/chat/thread-list/hooks/use-thread-handlers.tsx
@@ -1013,6 +1023,12 @@ msgstr "{0} notés · {1} erreurs · {2} ignorés sur {3}"
 msgid "{0} times"
 msgstr "{0} fois"
 
+#. placeholder {0}: formatDay(firstDay(rows) ?? today, locale)
+#. placeholder {1}: formatDay(today, locale)
+#: src/features/usage/components/usage-page.tsx
+msgid "{0} to {1}"
+msgstr "{0} au {1}"
+
 #. placeholder {0}: progress.needsReview
 #: src/features/tasks/components/goal-list.tsx
 msgid "{0} to review"
@@ -1073,6 +1089,11 @@ msgstr "{0}, {1} participants. Ses participants sont inclus comme compétences."
 #: src/features/settings/connectors/git-servers.tsx
 msgid "{0}, as {1}"
 msgstr "{0}, en tant que {1}"
+
+#. placeholder {0}: model.name
+#: src/features/usage/components/usage-models.tsx
+msgid "{0}: share of the total"
+msgstr "{0} : part du total"
 
 #. placeholder {0}: formatTokenCount(usedTokens, i18n.locale)
 #. placeholder {1}: formatTokenCount(contextWindow, i18n.locale)
@@ -1360,6 +1381,10 @@ msgstr "{count, plural, one {# autre élément reste : son nom ne peut pas être
 #: src/features/chat/thread/composer-references-button.tsx
 msgid "{count, plural, one {# of {maxReferenceImages} reference attached} other {# of {maxReferenceImages} references attached}}"
 msgstr "{count, plural, one {# référence jointe sur {maxReferenceImages}} other {# références jointes sur {maxReferenceImages}}}"
+
+#: src/features/usage/components/usage-summary.tsx
+msgid "{count, plural, one {# request} other {# requests}}"
+msgstr "{count, plural, one {# requête} other {# requêtes}}"
 
 #: src/features/chat/move/move-copy.ts
 msgid "{count, plural, one {# running command will stop.} other {# running commands will stop.}}"
@@ -2200,6 +2225,10 @@ msgstr "{pages, plural, one {# page} other {# pages}}"
 #: src/features/settings/components/chat/usage-limits.tsx
 msgid "{percent} used"
 msgstr "{percent} utilisé"
+
+#: src/features/usage/components/usage-page.tsx
+msgid "{period} days"
+msgstr "{period} jours"
 
 #: src/features/workflow/components/nodes/pool-select.tsx
 msgid "{pool} (one at a time)"
@@ -5520,6 +5549,7 @@ msgid "amoled"
 msgstr "amoled"
 
 #: src/features/canvas/canvas-panel.tsx
+#: src/features/usage/components/usage-chart.tsx
 msgid "Amount"
 msgstr "Montant"
 
@@ -8011,6 +8041,10 @@ msgstr "Alerte de budget créée"
 msgid "Budget alert deleted"
 msgstr "Alerte de budget supprimée"
 
+#: src/features/usage/components/usage-page.tsx
+msgid "Budget alerts"
+msgstr "Alertes de budget"
+
 #: src/features/settings/components/chat/usage-settings.tsx
 #: src/features/settings/lib/settings-keywords.ts
 msgid "Budget Alerts"
@@ -10198,6 +10232,10 @@ msgstr "Agents de code"
 msgid "Coding agents — Claude Code and Codex in one window"
 msgstr "Agents de code — Claude Code et Codex dans une fenêtre"
 
+#: src/features/usage/components/usage-page.tsx
+msgid "Coding agents on your own plan are not in these figures."
+msgstr "Les agents de code utilisés avec votre propre abonnement ne sont pas inclus dans ces chiffres."
+
 #: src/features/devices/components/devices-settings.tsx
 msgid "Coding agents running on it stop within about a minute if its desktop app is up to date. If it is offline, they go on until it connects again."
 msgstr "Les agents de code qui y tournent s'arrêtent en une minute environ si son application de bureau est à jour. S'il est hors ligne, ils continuent jusqu'à ce qu'il se reconnecte."
@@ -12009,6 +12047,7 @@ msgstr "Rayon des angles"
 #: src/features/evals/components/run-comparison.tsx
 #: src/features/evals/components/run-detail.tsx
 #: src/features/settings/components/chat/usage-settings.tsx
+#: src/features/usage/components/usage-page.tsx
 #: src/routes/admin/gateway/index.tsx
 msgid "Cost"
 msgstr "Coût"
@@ -12029,6 +12068,10 @@ msgstr "Coût par modèle"
 #: src/features/evals/components/run-dialog.tsx
 msgid "Cost cap (USD)"
 msgstr "Plafond de coût (USD)"
+
+#: src/features/usage/components/usage-chart.tsx
+msgid "Cost per day by maker, {count, plural, one {# day} other {# days}}"
+msgstr "Coût par jour selon l'éditeur, {count, plural, one {# jour} other {# jours}}"
 
 #. placeholder {0}: formatReportedCost(usage.cost, i18n.locale)
 #: src/features/chat/host/host-composer.tsx
@@ -12526,6 +12569,10 @@ msgstr "Impossible de charger vos choix enregistrés : Passer et Reprendre sont 
 #: src/features/tasks/components/draft-task-dialog.tsx
 msgid "Could not load your tasks and goals."
 msgstr "Impossible de charger vos tâches et objectifs."
+
+#: src/features/usage/components/usage-page.tsx
+msgid "Could not load your usage."
+msgstr "Impossible de charger votre utilisation."
 
 #: src/features/chat/core/hooks/use-link-project.ts
 msgid "Could not look for a project with {shown}. The chat starts outside a project."
@@ -13761,6 +13808,7 @@ msgstr "Date et heure"
 
 #: src/features/admin/components/admin-provider-cache-row.tsx
 #: src/features/settings/components/chat/usage-settings.tsx
+#: src/features/usage/components/usage-chart.tsx
 msgid "Day"
 msgstr "Jour"
 
@@ -21828,6 +21876,10 @@ msgstr "Comment {0} se compare-t-il aux autres modèles {1} ?"
 #~ msgid "How does smart routing work?"
 #~ msgstr "Comment fonctionne le routage intelligent ?"
 
+#: src/features/usage/components/usage-chart.tsx
+msgid "How each day splits between makers"
+msgstr "Comment chaque jour se répartit entre les éditeurs"
+
 #: src/features/marketing/coding-agents/coding-agents-page.tsx
 #: src/features/marketing/search-pages/compare-page.tsx
 #: src/features/marketing/use-cases/use-case-page.tsx
@@ -27421,6 +27473,7 @@ msgstr "Modèle : OpenAI Whisper"
 #: src/features/settings/components/chat/models-settings.tsx
 #: src/features/settings/components/chat/native-providers-settings.tsx
 #: src/features/settings/lib/settings-navigation.ts
+#: src/features/usage/components/usage-models.tsx
 msgid "Models"
 msgstr "Modèles"
 
@@ -30346,6 +30399,10 @@ msgstr "Rien n’a été archivé. Réessayez."
 msgid "Nothing was posted. Try again in a moment."
 msgstr "Rien n’a été publié. Réessayez dans un instant."
 
+#: src/features/usage/components/usage-page.tsx
+msgid "Nothing yet"
+msgstr "Rien pour l'instant"
+
 #: src/features/marketing/search-pages/switch-questions.ts
 msgid "Nothing. The import is in the free plan, which has 20 messages a day. Pro has 1,000 and every model, for $20 a month."
 msgstr "Rien. L’import est dans l’offre gratuite, qui comprend 20 messages par jour. Pro en a 1 000 et tous les modèles, pour 20 $ par mois."
@@ -32149,6 +32206,7 @@ msgstr "Prompt système d’origine"
 #: src/features/admin/components/feedback-admin-page.tsx
 #: src/features/feedback/components/send-feedback-dialog.tsx
 #: src/features/settings/components/chat/models-settings.tsx
+#: src/features/usage/components/usage-page.tsx
 msgid "Other"
 msgstr "Autre"
 
@@ -32171,6 +32229,10 @@ msgstr "D'autres fichiers sont déjà indexés dans ce dépôt."
 #: src/features/marketing/components/model-detail-page.tsx
 msgid "Other image models"
 msgstr "Autres modèles d’image"
+
+#: src/features/usage/components/usage-models.tsx
+msgid "Other models"
+msgstr "Autres modèles"
 
 #: src/features/settings/components/chat/favorite-models-settings.tsx
 msgid "Other models with a nickname"
@@ -32916,6 +32978,7 @@ msgid "Performance Reviewer"
 msgstr "Relecteur performance"
 
 #: src/features/settings/components/chat/usage-settings.tsx
+#: src/features/usage/components/usage-page.tsx
 #: src/routes/admin/gateway/index.tsx
 msgid "Period"
 msgstr "Période"
@@ -38586,6 +38649,10 @@ msgstr "Voir les nouveautés →"
 msgid "See which skills your AI tools keep on a computer, and take the ones you want into your account. The computer asks you before it tells or sends anything, and nothing on it is changed."
 msgstr "Voyez quelles compétences vos outils d’IA conservent sur un ordinateur et prenez celles que vous voulez dans votre compte. L’ordinateur vous demande avant de communiquer ou d’envoyer quoi que ce soit, et rien n’y est modifié."
 
+#: src/features/settings/components/chat/usage-settings.tsx
+msgid "See your usage over time"
+msgstr "Voir votre utilisation dans le temps"
+
 #: src/features/chat/thread/composer-image-settings.tsx
 #: src/features/workflow/components/nodes/advanced-controls-node.tsx
 msgid "Seed"
@@ -39468,6 +39535,7 @@ msgid "share"
 msgstr "partager"
 
 #: src/features/pages/components/page-view.tsx
+#: src/features/usage/components/usage-chart.tsx
 msgid "Share"
 msgstr "Partager"
 
@@ -39871,6 +39939,10 @@ msgstr "Afficher le prompt"
 #: src/features/settings/components/chat/mcp/own-client-dialog.tsx
 msgid "Show the secret"
 msgstr "Afficher le secret"
+
+#: src/features/usage/components/usage-chart.tsx
+msgid "Show the split as"
+msgstr "Afficher la répartition en"
 
 #: src/features/tasks/components/goal-list.tsx
 msgid "Show this goal's tasks"
@@ -46146,7 +46218,7 @@ msgstr "La vidéo découpée dépasse {0} Mo. Choisissez une plage plus courte."
 
 #: src/features/chat/host/host-composer.tsx
 msgid "The turn could not take your message, so it runs next as a message."
-msgstr ""
+msgstr "Le tour n'a pas pu prendre votre message, il s'exécute donc ensuite comme un message à part."
 
 #: src/features/chat/lock/thread-lock-dialog.tsx
 msgid "The two passcodes do not match."
@@ -47619,9 +47691,18 @@ msgstr "Ce message dépasse la limite de {limit} caractères. Raccourcissez-le o
 msgid "This message is over the limit of {limit} characters. Shorten it."
 msgstr "Ce message dépasse la limite de {limit} caractères. Raccourcissez-le."
 
+#: src/features/chat/core/context/chat-context.tsx
+#: src/features/chat/thread/composer-prompt-queue.tsx
+msgid "This message is still being sent. Wait a moment, then try again."
+msgstr "Ce message est encore en cours d'envoi. Patientez un instant, puis réessayez."
+
 #: src/features/chat/thread/copy-prompt-link-action.tsx
 msgid "This message is too long to copy as a prompt link."
 msgstr "Ce message est trop long pour être copié comme lien de prompt."
+
+#: src/features/chat/core/context/chat-context.tsx
+msgid "This message was already sent once and has changed since. Check the chat for it, then send it again as a new message."
+msgstr "Ce message a déjà été envoyé une fois et a changé depuis. Vérifiez le chat, puis renvoyez-le comme nouveau message."
 
 #: src/features/chat/host/host-send-errors.ts
 msgid "This message went to an earlier session of the agent, so the chat cannot go on from it. Send it as a new message."
@@ -48450,8 +48531,13 @@ msgstr "Jeton. Copiez-le maintenant : il n’est affiché qu’une fois."
 #: src/features/settings/components/chat/usage-project-breakdown.tsx
 #: src/features/settings/components/chat/usage-settings.tsx
 #: src/features/settings/components/chat/usage-skill-breakdown.tsx
+#: src/features/usage/components/usage-page.tsx
 msgid "Tokens"
 msgstr "Tokens"
+
+#: src/features/usage/components/usage-chart.tsx
+msgid "Tokens per day by maker, {count, plural, one {# day} other {# days}}"
+msgstr "Tokens par jour selon l'éditeur, {count, plural, one {# jour} other {# jours}}"
 
 #: src/features/settings/components/chat/custom-providers-settings.tsx
 msgid "Tokens used on your own endpoint are not charged as credits. Daily message limits still apply."
@@ -48752,6 +48838,7 @@ msgid "Toronto"
 msgstr "Toronto"
 
 #: src/features/chat/header/thread-cost-breakdown.tsx
+#: src/features/usage/components/usage-chart.tsx
 msgid "Total"
 msgstr "Total"
 
@@ -49064,6 +49151,7 @@ msgstr "Essayez d’ajuster vos termes de recherche."
 #: src/features/sharing-history/components/history-list.tsx
 #: src/features/tasks/components/draft-task-dialog.tsx
 #: src/features/tasks/components/task-form-dialog.tsx
+#: src/features/usage/components/usage-page.tsx
 #: src/features/vault/components/site-logins.tsx
 #: src/features/workflow/components/run/run-page.tsx
 msgid "Try again"
@@ -50236,6 +50324,7 @@ msgstr "États-Unis"
 #: src/features/marketing/components/developers-page.tsx
 #: src/features/projects/components/project-usage-summary.tsx
 #: src/features/settings/lib/settings-navigation.ts
+#: src/features/usage/components/usage-page.tsx
 msgid "Usage"
 msgstr "Utilisation"
 
@@ -50395,6 +50484,10 @@ msgstr "Utiliser l’application d’authentification"
 #: src/features/develop/components/pull-request-edit-action.tsx
 msgid "Use the latest text"
 msgstr "Utiliser le texte le plus récent"
+
+#: src/features/usage/components/usage-chart.tsx
+msgid "Use the left and right arrow keys to move between days."
+msgstr "Utilisez les flèches gauche et droite pour passer d'un jour à l'autre."
 
 #: src/features/auth/components/team/team-settings-dialog.tsx
 msgid "Use the organization's allowed models"
@@ -52870,7 +52963,7 @@ msgstr "Vous (autre onglet)"
 
 #: src/features/chat/thread/host-steer-divider.tsx
 msgid "You added to the turn"
-msgstr ""
+msgstr "Vous avez ajouté au tour"
 
 #: src/features/settings/components/chat/trigger-settings.tsx
 msgid "You are a helpful assistant that summarizes emails..."
@@ -53759,11 +53852,11 @@ msgstr "Votre message attend le propriétaire de cette conversation. Rien ne se 
 
 #: src/features/chat/host/host-composer.tsx
 msgid "Your message was added to the turn."
-msgstr ""
+msgstr "Votre message a été ajouté au tour."
 
 #: src/features/chat/host/host-composer.tsx
 msgid "Your message was not added to the turn."
-msgstr ""
+msgstr "Votre message n'a pas été ajouté au tour."
 
 #: src/features/chat/thread/message-author.tsx
 msgid "Your message:"
@@ -54145,6 +54238,10 @@ msgstr "Votre version non enregistrée"
 msgid "Your unsent drafts are gone from this browser. Your chats are safe in your account."
 msgstr "Vos brouillons non envoyés ont été effacés de ce navigateur. Vos chats sont en sécurité dans votre compte."
 
+#: src/features/usage/components/usage-page.tsx
+msgid "Your usage shows here after your first reply in this period."
+msgstr "Votre utilisation apparaîtra ici après votre première réponse sur cette période."
+
 #: src/features/workflow/components/run/run-step.tsx
 msgid "Your version of the result"
 msgstr "Votre version du résultat"
@@ -54281,11 +54378,3 @@ msgstr "Zurich"
 #: src/features/evals/components/run-comparison.tsx
 msgid "Δ points"
 msgstr "Δ points"
-
-#: src/features/chat/core/context/chat-context.tsx
-msgid "This message was already sent once and has changed since. Check the chat for it, then send it again as a new message."
-msgstr "Ce message a déjà été envoyé une fois et a changé depuis. Vérifiez le chat, puis renvoyez-le comme nouveau message."
-
-#: src/features/chat/core/context/chat-context.tsx
-msgid "This message is still being sent. Wait a moment, then try again."
-msgstr "Ce message est encore en cours d'envoi. Patientez un instant, puis réessayez."

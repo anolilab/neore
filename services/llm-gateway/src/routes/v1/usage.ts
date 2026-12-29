@@ -9,7 +9,7 @@ import { z } from "zod";
 
 import type { HonoEnv } from "../../env.js";
 import { internalAuth } from "../../middleware/auth.js";
-import { UsageAggregator } from "../../usage/aggregator.js";
+import { sumByDay, summarise, UsageAggregator } from "../../usage/aggregator.js";
 
 const usageRouter = new OpenAPIHono<HonoEnv>();
 
@@ -38,9 +38,9 @@ usageRouter.openapi(
         const days = Math.trunc(Number(period)) || 30;
 
         const aggregator = new UsageAggregator(c.env);
-        const summary = await aggregator.getUserUsage(userId, days);
+        const byDayModel = await aggregator.getUserDailyUsage(userId, days);
 
-        return c.json(summary, 200);
+        return c.json({ ...summarise(byDayModel, days), byDayModel, dailyBreakdown: sumByDay(byDayModel) }, 200);
     },
 );
 
