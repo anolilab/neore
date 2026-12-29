@@ -7,6 +7,8 @@ import { WebContentsView } from "electron";
 
 import { guarded } from "../guarded.js";
 import { allowsFrameNavigation, allowsNavigation, isServicePort, parsePageUrl } from "./address.js";
+import type { CertificateGuard } from "./certificate-warning.js";
+import { routeCertificates, TabFamily } from "./certificate-warning.js";
 import type { GoAction } from "./channels.js";
 import type { DownloadIo } from "./downloads.js";
 import { PERSON_PROFILE } from "./profile.js";
@@ -27,6 +29,8 @@ export interface PageState {
     access: MediaAccess;
     canGoBack: boolean;
     canGoForward: boolean;
+    /** The page is open in spite of a certificate the system does not trust, or was refused for one. */
+    certificate?: "accepted" | "refused";
     /** Why the last load failed; absent while a page is shown. */
     error?: string;
     /** Where a search in the page stands; absent without one. */
@@ -36,6 +40,8 @@ export interface PageState {
     notice?: string;
     /** What the page needs the person for. */
     question?: OpenQuestion;
+    /** The origin the page runs as: its address's or, for a window without one of its own (`about:blank`), that of the page that filled it. */
+    site: string;
     title: string;
     url: string;
 }
@@ -45,6 +51,8 @@ export type PageShortcut = "close-tab" | "find" | "focus-address" | "reload";
 export interface PageEvents {
     /** Whether a page may open another one: as a tab of its own, or `"here"`, in its place (an agent works in one tab). */
     mayOpen: () => boolean | "here";
+    /** A site lost its camera and microphone: what runs of it in other tabs has to end. */
+    onAccessLost: (site: string) => void;
     onChange: () => void;
     /** The page closed itself (`window.close`), or its contents are gone. */
     onClosed: () => void;
@@ -73,7 +81,7 @@ export interface PageView {
     view: WebContentsView;
 }
 
-const SILENT: PageEvents = { mayOpen: () => false, onChange: () => {}, onClosed: () => {}, onOpened: (page) => page.close(), onShortcut: () => {} };
+const SILENT: PageEvents = { mayOpen: () => false, onAccessLost: () => {}, onChange: () => {}, onClosed: () => {}, onOpened: (page) => page.close(), onShortcut: () => {} };
 
 const SHORTCUTS: Readonly<Record<string, PageShortcut>> = { f: "find", l: "focus-address", r: "reload", w: "close-tab" };
 
@@ -89,18 +97,54 @@ interface Notes {
 
 const originOf = (raw: string): string => URL.parse(raw)?.origin ?? "";
 
-const watch = (contents: WebContents, profile: string, events: () => PageEvents, questions: Questions): { notes: Notes; state: () => PageState } => {
+/** An address does not say whose a blank window is: any page that has its name may have filled it. A crashed page has no frame to ask. */
+const siteOf = (contents: WebContents): string => {
+    const own = originOf(contents.getURL());
+
+    if (own !== "" && own !== "null") {
+        return own;
+    }
+
+    const origin = contents.isCrashed() ? "null" : contents.mainFrame.origin;
+
+    return origin === "null" ? "" : origin;
+};
+
+interface TabOptions {
+    events: () => PageEvents;
+    family: TabFamily;
+    profile: string;
+    questions: Questions;
+}
+
+const watch = (contents: WebContents, { events, family, profile, questions }: TabOptions): Pick<CertificateGuard, "announce"> & { notes: Notes; state: () => PageState } => {
     const notes: Notes = {};
+    const { announce, isRefused } = routeCertificates(contents, {
+        endOthers: (address) => events().onAccessLost(address),
+        family,
+        profile,
+        questions,
+        tell: (text) => {
+            notes.error = text;
+            events().onChange();
+        },
+    });
     const state = (): PageState => {
         const question = questions.current();
+        const site = siteOf(contents);
+        const isAccepted = siteAccess.certificateOf(profile, site) !== undefined;
+        const accepted = isAccepted ? "accepted" : undefined;
+        const certificate = isRefused() ? "refused" : accepted;
 
         return {
-            access: siteAccess.mediaOf(profile, originOf(contents.getURL())),
+            access: siteAccess.mediaOf(profile, site),
             canGoBack: contents.navigationHistory.canGoBack(),
             canGoForward: contents.navigationHistory.canGoForward(),
+            ...(certificate !== undefined && { certificate }),
             ...notes,
             loading: contents.isLoadingMainFrame(),
             ...(question !== undefined && { question }),
+            site,
             title: contents.getTitle(),
             // The page that is shown, never one still on its way: an address must not vouch for another page's content.
             url: contents.getURL(),
@@ -198,7 +242,8 @@ const watch = (contents: WebContents, profile: string, events: () => PageEvents,
     contents.on("did-start-loading", changed);
     contents.on("did-stop-loading", changed);
     contents.on("did-fail-load", (_event, code, description, _url, isMainFrame) => {
-        if (code === ABORTED || !isMainFrame) {
+        // One refused for its certificate says so itself.
+        if (code === ABORTED || !isMainFrame || isRefused()) {
             return;
         }
 
@@ -223,7 +268,7 @@ const watch = (contents: WebContents, profile: string, events: () => PageEvents,
         }
     });
 
-    return { notes, state };
+    return { announce, notes, state };
 };
 
 /** What Electron tells its own code about a dialog a page opened. Not in its types: the listener below replaces Electron's. */
@@ -312,7 +357,7 @@ const routeLogins = (contents: WebContents, profile: string, questions: Question
         siteAccess.forgetLogin(profile, server, auth.realm);
 
         const answer = await questions.ask({
-            encrypted: !auth.isProxy && server.startsWith("https:"),
+            encrypted: !auth.isProxy && server.startsWith("https:") && siteAccess.certificateOf(profile, server) === undefined,
             kind: "login",
             proxy: auth.isProxy,
             realm: pageText(auth.realm).slice(0, 100),
@@ -385,11 +430,25 @@ const pagePreferences = (profile: string, downloads: DownloadIo): WebPreferences
     };
 };
 
-const wrap = (view: WebContentsView, profile: string, downloads: DownloadIo): PageView => {
+const wrap = (view: WebContentsView, profile: string, downloads: DownloadIo, family: TabFamily = new TabFamily()): PageView => {
     const contents = view.webContents;
     let events: PageEvents = SILENT;
     const questions = new Questions(() => events.onChange());
-    const { notes, state } = watch(contents, profile, () => events, questions);
+    const { announce, notes, state } = watch(contents, { events: () => events, family, profile, questions });
+    const reload = (): void => {
+        announce(contents.getURL());
+        contents.reload();
+    };
+    const step = (by: -1 | 1): void => {
+        const { navigationHistory } = contents;
+
+        if (!navigationHistory.canGoToOffset(by)) {
+            return;
+        }
+
+        announce(navigationHistory.getEntryAtIndex(navigationHistory.getActiveIndex() + by).url);
+        navigationHistory.goToOffset(by);
+    };
 
     registerPage(contents, {
         ask: async (question) => await questions.ask(question),
@@ -424,7 +483,7 @@ const wrap = (view: WebContentsView, profile: string, downloads: DownloadIo): Pa
             createWindow: (options) => {
                 // Electron hands the new page's contents over here; its types leave the field out.
                 const { webContents } = options as { webContents?: WebContents };
-                const child = wrap(new WebContentsView({ webContents, webPreferences: pagePreferences(profile, downloads) }), profile, downloads);
+                const child = wrap(new WebContentsView({ webContents, webPreferences: pagePreferences(profile, downloads) }), profile, downloads, family);
 
                 events.onOpened(child);
 
@@ -447,15 +506,15 @@ const wrap = (view: WebContentsView, profile: string, downloads: DownloadIo): Pa
         go: (action) => {
             switch (action) {
                 case "back": {
-                    contents.navigationHistory.goBack();
+                    step(-1);
                     break;
                 }
                 case "forward": {
-                    contents.navigationHistory.goForward();
+                    step(1);
                     break;
                 }
                 case "reload": {
-                    contents.reload();
+                    reload();
                     break;
                 }
                 default: {
@@ -468,6 +527,8 @@ const wrap = (view: WebContentsView, profile: string, downloads: DownloadIo): Pa
             events = next;
         },
         load: async (url) => {
+            announce(url.href);
+
             try {
                 await contents.loadURL(url.href);
             } catch {
@@ -476,14 +537,14 @@ const wrap = (view: WebContentsView, profile: string, downloads: DownloadIo): Pa
         },
         restart: () => {
             if (contents.isCrashed()) {
-                return () => contents.reload();
+                return reload;
             }
 
             // A reload before the end has been reported is lost.
             contents.once("render-process-gone", () => {
                 setImmediate(() => {
                     if (!contents.isDestroyed()) {
-                        contents.reload();
+                        reload();
                     }
                 });
             });

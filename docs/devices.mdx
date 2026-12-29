@@ -753,6 +753,22 @@ machine only connects out to Neore; it opens no port.
 If you remove the machine in the web app, it stops by itself. Run
 `neore-host unpair` on it to erase its secret and its rules.
 
+## A page with an untrusted certificate in the browser panel
+
+The desktop app's browser panel does not open an `https` page whose certificate your computer does not trust. The server on your own
+computer often has such a certificate. The panel then says what is wrong, for which address, and whose the certificate says it is:
+
+- **Don't open** leaves the page closed. A web page cannot bring the question up again; you can, with **Reload** or by entering the address.
+- **Open anyway** opens this one address (host and port) with this one certificate. If the server shows another certificate later, the
+  panel asks again.
+
+While such a page is open, the address row says **Not secure**. **Take back** closes the page in all tabs. The panel also forgets your
+choice when you quit Neore or clear the browser profile.
+
+You cannot go on when the certificate was withdrawn or is too weak, or when the site has asked browsers never to open it without a
+trusted one. A page that another page redirects you to is not opened either: enter its address yourself. Agents cannot open such pages, also
+not one you have opened.
+
 ## Limits
 
 | Limit                                          | Value           |

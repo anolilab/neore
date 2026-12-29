@@ -14,7 +14,7 @@ const picture = vi.fn<() => Promise<Picture | undefined>>();
 const takeClick = vi.fn();
 
 const tab = (id = "t1"): AgentTab => {
-    return { driver: { picture, takeClick } as unknown as AgentTab["driver"], id, isAsking: () => false, load: vi.fn(), url: () => "" };
+    return { driver: { picture, takeClick } as unknown as AgentTab["driver"], id, isAsking: () => false, isRefused: () => false, load: vi.fn(), url: () => "" };
 };
 const createRecorder = () => new Recorder({ develop, isOn: () => state.isOn, keep, log, now: Date.now, onKept: () => {} });
 const moment = (over: object = {}) => {

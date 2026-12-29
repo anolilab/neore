@@ -32,6 +32,8 @@ export interface PanelWindow {
 }
 
 export interface PanelOptions {
+    /** Takes back that an address may be opened in spite of its certificate, and closes the connections to it. */
+    distrust: (profile: string, origin: string) => Promise<void>;
     now: () => number;
     onChange: () => void;
     /** A tab is gone, and nothing will be there under its id again. */
@@ -68,7 +70,7 @@ interface Tab {
     seenAt: number;
 }
 
-const EMPTY: PageState = { access: { camera: false, microphone: false }, canGoBack: false, canGoForward: false, loading: false, title: "", url: "" };
+const EMPTY: PageState = { access: { camera: false, microphone: false }, canGoBack: false, canGoForward: false, loading: false, site: "", title: "", url: "" };
 
 /** Closes a tab's page and keeps what is needed to open it again. */
 const putAway = (tab: Tab): void => {
@@ -260,22 +262,25 @@ export class BrowserPanel {
     }
 
     public revokeAccess(id: string): void {
-        const site = this.find(id);
-        const origin = URL.parse(site?.page?.state().url ?? "")?.origin;
+        const site = this.siteOf(id);
 
-        if (site === undefined || origin === undefined) {
+        if (site !== undefined) {
+            this.options.revokeAccess(site.profile, site.origin);
+            this.restartSite(site.profile, site.origin);
+        }
+    }
+
+    public async distrust(id: string): Promise<void> {
+        const site = this.siteOf(id);
+
+        if (site === undefined) {
             return;
         }
 
-        this.options.revokeAccess(site.profile, origin);
-
-        // Every tab of the site: any of them may hold the camera.
-        const ends = this.tabs.flatMap((tab) =>
-            tab.page !== undefined && tab.profile === site.profile && URL.parse(tab.page.state().url)?.origin === origin ? [tab.page.restart()] : [],
-        );
-
-        for (const end of ends) {
-            end();
+        try {
+            await this.options.distrust(site.profile, site.origin);
+        } finally {
+            this.restartSite(site.profile, site.origin);
         }
     }
 
@@ -398,6 +403,24 @@ export class BrowserPanel {
         }
     }
 
+    private siteOf(id: string): { origin: string; profile: string } | undefined {
+        const tab = this.find(id);
+        const { site: origin = "" } = tab?.page?.state() ?? {};
+
+        return tab === undefined || origin === "" ? undefined : { origin, profile: tab.profile };
+    }
+
+    /** Every tab of the site: any of them may hold the camera, or run what its server sent. */
+    private restartSite(profile: string, origin: string, except?: Tab): void {
+        const ends = this.tabs.flatMap((tab) =>
+            tab !== except && tab.page !== undefined && tab.profile === profile && tab.page.state().site === origin ? [tab.page.restart()] : [],
+        );
+
+        for (const end of ends) {
+            end();
+        }
+    }
+
     private agentPages(): PageView[] {
         return this.tabs.flatMap((tab) => (tab.agent === undefined || tab.page === undefined || tab.id === this.activeId ? [] : [tab.page]));
     }
@@ -441,6 +464,7 @@ export class BrowserPanel {
 
                 return this.isOpen && tab.id === this.activeId && this.tabs.length < MAX_TABS;
             },
+            onAccessLost: (site) => this.restartSite(tab.profile, site, tab),
             onChange: () => this.options.onChange(),
             onClosed: () => {
                 // Not for a page the panel closed itself: that one is no longer the tab's.

@@ -4,14 +4,14 @@ import { describe, expect, it, vi } from "vitest";
 import type { DownloadIo } from "./downloads";
 import { isProfileId, partitionOf } from "./profile";
 import { beginRound } from "./request-rounds";
-import { browserUserAgent, profileSession, registerPage } from "./session";
+import { browserUserAgent, insistsOnTrust, profileSession, registerPage } from "./session";
 import { parseSettings } from "./settings";
 import { SiteAccess, siteAccess } from "./site-access";
 
 type Filter = (details: Record<string, unknown>, callback: (answer: { cancel: boolean }) => void) => void;
 
 const fake = vi.hoisted(() => {
-    return { askSystem: vi.fn(async () => true), sessions: new Map<string, Record<string, unknown>>() };
+    return { askSystem: vi.fn(async () => true), request: vi.fn(), sessions: new Map<string, Record<string, unknown>>() };
 });
 
 vi.mock("electron", () => {
@@ -65,7 +65,7 @@ vi.mock("electron", () => {
         return ses;
     };
 
-    return { session: { fromPartition }, systemPreferences: { askForMediaAccess: fake.askSystem } };
+    return { net: { request: fake.request }, session: { fromPartition }, systemPreferences: { askForMediaAccess: fake.askSystem } };
 });
 
 const downloads: DownloadIo = { folder: "/nowhere", mark: vi.fn(), pickPath: vi.fn() };
@@ -148,6 +148,68 @@ describe("a profile's session", () => {
         expect(cancelled({ initiatorOrigin: "https://example.com", resourceType: "xhr", url: "http://localhost:3000/" })).toBe(true);
         expect(cancelled({ initiatorOrigin: "http://localhost:3000", resourceType: "xhr", url: "http://localhost:3000/a" })).toBe(false);
         expect(cancelled({ resourceType: "xhr", url: "http://localhost:3000/" })).toBe(true);
+    });
+
+    it("brings nothing from an address opened in spite of its certificate into a page that does not say it is not secure", () => {
+        profileSession("person", downloads);
+        siteAccess.trustCertificate("person", "https://api.example:8443", "AB");
+
+        const reaches = (page: string | undefined, url = "https://api.example:8443/x"): boolean =>
+            !cancelled({ resourceType: "xhr", url, ...(page !== undefined && { webContents: contentsAt(page) }) });
+
+        expect(reaches("https://api.example:8443/")).toBe(true);
+        expect(reaches("http://app.example/")).toBe(true);
+        expect(reaches("https://app.example/")).toBe(false);
+        expect(reaches("https://app.example/", "wss://api.example:8443/x")).toBe(false);
+        expect(reaches("about:blank")).toBe(false);
+        expect(reaches(undefined)).toBe(false);
+        expect(reaches("https://app.example/", "https://api.example/x")).toBe(true);
+
+        siteAccess.forgetProfile("person");
+        expect(reaches("https://app.example/")).toBe(true);
+    });
+
+    it("asks Chromium whether a host insists on trust, and sends nothing for it", async () => {
+        const ses = profileSession("agent-strict", downloads);
+        const { filter, headers } = ses as unknown as { filter: Filter; headers: Filter };
+        const cancels = (hook: Filter, url: string): boolean => {
+            const callback = vi.fn();
+
+            hook({ requestHeaders: {}, resourceType: "other", url }, callback);
+
+            return (callback.mock.calls[0]?.[0] as { cancel: boolean }).cancel;
+        };
+        const answers: [string, unknown, boolean][] = [
+            ["redirect", undefined, true],
+            ["response", undefined, true],
+            ["error", new Error("net::ERR_BLOCKED_BY_CLIENT"), false],
+            ["error", new Error("net::ERR_FAILED"), true],
+        ];
+        const asked: string[] = [];
+
+        for (const [event, value, isStrict] of answers) {
+            fake.request.mockImplementationOnce(({ url }: { url: string }) => {
+                asked.push(url);
+                // It gets as far as its headers, also to a host on this network, and no further.
+                expect([cancels(filter, url), cancels(headers, url)]).toEqual([false, true]);
+
+                return {
+                    end: vi.fn(),
+                    on: (name: string, listener: (value: unknown) => void) => {
+                        if (name === event) {
+                            listener(value);
+                        }
+                    },
+                };
+            });
+
+            // eslint-disable-next-line no-await-in-loop -- one answer after the other
+            await expect(insistsOnTrust(ses, "printer.lan")).resolves.toBe(isStrict);
+        }
+
+        // An address no page can guess, and only for as long as it is asked.
+        expect(new Set(asked).size).toBe(4);
+        expect(cancels(filter, asked[0] ?? "")).toBe(true);
     });
 
     it("asks once per site for the camera, for the page itself and only for what it wants", async () => {
