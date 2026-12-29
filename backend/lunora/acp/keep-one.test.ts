@@ -543,14 +543,43 @@ describe("what becomes of a chat that was given up", () => {
 
     it.each([
         { path: "/Users/me/secret", phrase: "removed" },
-        { branch: "secret", phrase: "removed" },
-        { branch: "neore/x", commit: "secret", phrase: "stayed", reason: "in_use" },
+        { branch: "secret", phrase: "moved" },
     ])("keeps nothing of an answer that is not the closed document (%o)", async (document) => {
         const { call, second } = await given();
 
         await answer(call, { output: JSON.stringify(document), status: "completed" });
 
         await expect(viewOf(second)).resolves.toMatchObject({ retire: { reason: "failed", state: "stayed" } });
+        expect(JSON.stringify(await rows("deviceCalls"))).not.toContain("secret");
+    });
+
+    it.each<[Row, Row]>([
+        [
+            { branch: "feature/全角\u{3000}x", commit: COMMIT, phrase: "removed" },
+            { branch: "feature/全角\u{3000}x", commit: COMMIT, state: "removed" },
+        ],
+        [{ branch: "a b", commit: COMMIT, phrase: "removed" }, { state: "removed" }],
+        [{ branch: "secret", phrase: "removed" }, { state: "removed" }],
+        [
+            { branch: "neore/x", commit: "secret", phrase: "stayed", reason: "in_use" },
+            { reason: "in_use", state: "stayed" },
+        ],
+        [
+            { commit: COMMIT, phrase: "stayed", reason: "loose_commits" },
+            { commit: COMMIT, reason: "loose_commits", state: "stayed" },
+        ],
+        [
+            { commit: COMMIT, phrase: "stayed", reason: "in_use" },
+            { reason: "in_use", state: "stayed" },
+        ],
+    ])("takes how it ended whatever is wrong with the place (%o)", async (document, retire) => {
+        const { call, second } = await given();
+
+        await answer(call, { output: JSON.stringify(document), status: "completed" });
+
+        const view = await viewOf(second);
+
+        expect(view.retire).toStrictEqual(retire);
         expect(JSON.stringify(await rows("deviceCalls"))).not.toContain("secret");
     });
 

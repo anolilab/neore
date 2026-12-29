@@ -23701,6 +23701,10 @@ msgstr "其中有 git 忽略的文件，例如 .env。这些文件绝不会被�
 msgid "It holds something that is not committed."
 msgstr "其中有未提交的内容。"
 
+#: src/features/chat/fan-out/use-retire-words.ts
+msgid "It holds the commit {id}, which is on no branch. Put a branch on it there to keep it (git branch saved-{id} {id})."
+msgstr "其中有提交 {id}，它不在任何分支上。请在那里为它建一个分支以保留它 (git branch saved-{id} {id})。"
+
 #. placeholder {0}: formatFileSize(view.size)
 #: src/features/chat/files/host-file-panel.tsx
 msgid "It is {0} and is not text, an image or a PDF, so the files view cannot show it."
@@ -52584,6 +52588,10 @@ msgstr "一天能做多少"
 #: src/components/error-boundaries/route-error-boundary.tsx
 msgid "What happened?"
 msgstr "发生了什么？"
+
+#: src/features/chat/fan-out/keep-one.tsx
+msgid "What happens to the others has changed. Read it again."
+msgstr "其他聊天的处理方式已改变。请重新阅读。"
 
 #: src/features/marketing/search-pages/pricing-questions.ts
 msgid "What happens when a day is used up?"

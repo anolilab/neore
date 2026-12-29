@@ -614,6 +614,24 @@ describe("relay channels (the site window)", () => {
             expect(core.acpWorktreeUnregister).not.toHaveBeenCalled();
         });
 
+        it("has what the backend was not told of earlier ones told again, since it can be reached now", async () => {
+            const { WorktreeSweep } = await import("../acp/worktree-sweep");
+            // A pass does it too: none runs here, so what is seen is the call's.
+            const passing = vi.spyOn(WorktreeSweep.prototype, "run").mockResolvedValue();
+
+            await Promise.all(startCleanups);
+
+            const telling = vi.spyOn(WorktreeSweep.prototype, "tellWaiting").mockResolvedValue();
+
+            try {
+                await deliver("rt3");
+                expect(telling).toHaveBeenCalledOnce();
+            } finally {
+                telling.mockRestore();
+                passing.mockRestore();
+            }
+        });
+
         it("is not carried out under a pairing that has changed since the call was prepared", async () => {
             core.guidanceEpoch.mockReturnValue(2);
             await deliver("rt2", { guidanceEpoch: 1 });

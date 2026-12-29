@@ -76,6 +76,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+    vi.useRealTimers();
     act(() => {
         mounted.root?.unmount();
     });
@@ -131,6 +132,7 @@ describe(KeepOne, () => {
             });
         };
 
+        vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
         await comes("background");
         await comes("active");
         expect(client.query).not.toHaveBeenCalled();
@@ -142,6 +144,22 @@ describe(KeepOne, () => {
         await comes("active");
         expect(client.query).toHaveBeenCalledTimes(2);
         expect(content()).toContain("its folder is removed");
+        expect(content()).toContain("What happens to the others has changed. Read it again.");
+        expect(announce).toHaveBeenLastCalledWith("What happens to the others has changed. Read it again.");
+
+        // A press on its way was meant for what stood there before.
+        await press("Keep this one");
+        expect(client.mutation).not.toHaveBeenCalled();
+        await act(async () => {
+            await vi.advanceTimersByTimeAsync(3000);
+        });
+        expect(content()).not.toContain("has changed");
+
+        // Read again with nothing new: nothing is said, and nothing held.
+        announce.mockClear();
+        await comes("background");
+        await comes("active");
+        expect(announce).not.toHaveBeenCalled();
 
         await press("Keep this one");
         expect(client.mutation.mock.calls[0]?.[1]).toEqual({ shown: [{ threadId: "t2", will: "remove" }], threadId: "t1" });
@@ -174,6 +192,9 @@ describe(retireNotice, () => {
     it("says where the work is, why a folder stayed, and what the person can do", () => {
         expect(retireNotice({ branch: "neore/x", commit: COMMIT, state: "removed" }, text)).toBe(
             "You kept another chat of this message, so this one's folder was removed. Its work is committed on the branch neore/x (0123456).",
+        );
+        expect(retireNotice({ commit: COMMIT, reason: "loose_commits", state: "stayed" }, text)).toBe(
+            "You kept another chat of this message, so this one was stopped. Its folder was not removed. It holds the commit 0123456, which is on no branch. Put a branch on it there to keep it (git branch saved-0123456 0123456). To try again, press Keep this one in the chat you keep.",
         );
         expect(retireNotice({ branch: "neore/x", commit: COMMIT, reason: "ignored_files", state: "stayed" }, text)).toBe(
             "You kept another chat of this message, so this one was stopped. Its folder was not removed. It holds files that git ignores, such as a .env. They are never committed. Its work is committed on the branch neore/x (0123456). To try again, press Keep this one in the chat you keep.",

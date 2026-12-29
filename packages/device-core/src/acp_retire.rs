@@ -137,7 +137,11 @@ pub fn output(body: &str) -> Result<String, String> {
     let shape_ok = match (parsed.phrase.as_str(), parsed.reason.as_deref()) {
         // Without them the work is where nobody knows any more, and no branch is named.
         ("removed", None) => parsed.branch.is_some() == parsed.commit.is_some(),
-        ("stayed", Some(reason)) => REASONS.contains(&reason),
+        // The commit is the one on no branch, so the person can put one on it.
+        ("stayed", Some("loose_commits")) => parsed.branch.is_none(),
+        ("stayed", Some(reason)) => {
+            REASONS.contains(&reason) && parsed.branch.is_some() == parsed.commit.is_some()
+        }
         _ => false,
     };
 

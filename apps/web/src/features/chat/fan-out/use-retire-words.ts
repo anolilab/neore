@@ -50,7 +50,7 @@ export const useRetireWords = () => {
 
     /** What the chat itself says. */
     const notice = (retire: Retire): string => {
-        const { reason, state } = retire;
+        const { commit, reason, state } = retire;
 
         if (state === "running") {
             return t`You kept another chat of this message. This one is stopped; its work is being committed and its folder removed.`;
@@ -70,10 +70,14 @@ export const useRetireWords = () => {
             return stopped;
         }
 
+        const id = reason === "loose_commits" && commit !== undefined ? shortCommit(commit) : undefined;
+
         return [
             stopped,
             t`Its folder was not removed.`,
-            why(reason),
+            id === undefined
+                ? why(reason)
+                : t`It holds the commit ${id}, which is on no branch. Put a branch on it there to keep it (git branch saved-${id} ${id}).`,
             where,
             state === "left" ? t`Remove it in the Neore window on that computer.` : t`To try again, press Keep this one in the chat you keep.`,
         ]

@@ -10,16 +10,25 @@ const COMMIT = /^(?:[\da-f]{40}|[\da-f]{64})$/u;
 const OUTPUT_MAX_CHARS = 1024;
 const KEYS: ReadonlySet<string> = new Set(["branch", "commit", "phrase", "reason"]);
 
-type RetireDocument = { branch?: string; commit?: string } & ({ phrase: "removed" } | { phrase: "stayed"; reason: RetireReason });
-
 /** The closed reason for a word the computer, the relay or the backend ended the call with. */
 export const retireReasonOf = (word: string | undefined): RetireReason => RETIRE_REASONS.find((reason) => reason === word?.trim()) ?? "failed";
 
-/** Whether a computer's words for where the work is are a branch git takes and a commit's whole id. */
-export const isWorkPlace = (branch: unknown, commit: unknown): boolean =>
-    typeof branch === "string" && isWorktreeBranch(branch) && typeof commit === "string" && COMMIT.test(commit);
+/** Where the work of a chat is. */
+export interface Place {
+    branch?: string;
+    commit?: string;
+}
 
-/** The document, or `undefined` for anything that is not exactly one. */
+type RetireDocument = Place & ({ phrase: "removed" } | { phrase: "stayed"; reason: RetireReason });
+
+/** Where a computer says the work is: a branch git takes and a commit's whole id. Anything else is no place, and says nothing against what came with it. */
+export const workPlaceOf = (branch: unknown, commit: unknown): Place =>
+    typeof branch === "string" && isWorktreeBranch(branch) && typeof commit === "string" && COMMIT.test(commit) ? { branch, commit } : {};
+
+/**
+ * The document, or `undefined` for anything that is not one. What it says of the place is judged apart: a folder that is gone is gone, whatever the branch is
+ * called.
+ */
 export const parseRetireOutput = (output: string | undefined): RetireDocument | undefined => {
     if (output === undefined || output.length > OUTPUT_MAX_CHARS) {
         return undefined;
@@ -39,17 +48,18 @@ export const parseRetireOutput = (output: string | undefined): RetireDocument | 
 
     const { branch, commit, phrase, reason } = parsed as Record<string, unknown>;
 
-    if ((branch !== undefined || commit !== undefined) && !isWorkPlace(branch, commit)) {
+    if (phrase === "removed" && reason === undefined) {
+        return { ...workPlaceOf(branch, commit), phrase };
+    }
+
+    if (phrase !== "stayed" || typeof reason !== "string") {
         return undefined;
     }
 
-    const place = branch === undefined ? {} : { branch: branch as string, commit: commit as string };
+    // The one commit that is on no branch, so the person can put one on it.
+    const isLoose = reason === "loose_commits" && branch === undefined && typeof commit === "string" && COMMIT.test(commit);
 
-    if (phrase === "removed" && reason === undefined) {
-        return { ...place, phrase };
-    }
-
-    return phrase === "stayed" && typeof reason === "string" ? { ...place, phrase, reason: retireReasonOf(reason) } : undefined;
+    return { ...(isLoose ? { commit } : workPlaceOf(branch, commit)), phrase, reason: retireReasonOf(reason) };
 };
 
 /** The output a row keeps: the document as judged here, nothing else a computer may have sent. */

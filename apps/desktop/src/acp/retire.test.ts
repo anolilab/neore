@@ -16,6 +16,7 @@ import { RETIRE_REASONS } from "./retire-reasons";
 import type { AcpWorktree } from "./types";
 import { createWorktree } from "./worktree";
 import { worktreeKey, WorktreeLocks } from "./worktree-locks";
+import { WorktreeReports } from "./worktree-reports";
 import type { SweepOptions } from "./worktree-sweep";
 import { WorktreeSweep } from "./worktree-sweep";
 
@@ -155,6 +156,7 @@ const world = async (options: Partial<SweepOptions> = {}) => {
         inUse: () => state.live,
         keeps: { add: async () => {}, has: async () => false, prune: async () => {} },
         locks,
+        reports: new WorktreeReports(path.join(parent, "reports.json")),
         ...options,
     });
     const controller = new AbortController();
@@ -214,6 +216,30 @@ describe(retireWorktree, () => {
 
         await expect(here.retire()).resolves.toStrictEqual({ branch: "feature/mine", commit: tip, phrase: "removed" });
         expect(existsSync(here.worktree)).toBe(false);
+    });
+
+    it("names a branch with the spaces Unicode has as it is, also at its end", async () => {
+        const here = await world();
+        const branch = "feature/全角\u{3000}x\u{3000}";
+
+        git(here.worktree, "add", "-A");
+        git(here.worktree, "commit", "-q", "-m", "all of it");
+        git(here.worktree, "switch", "-q", "-c", branch);
+
+        await expect(here.retire()).resolves.toStrictEqual({ branch, commit: git(here.folder, "rev-parse", branch).trim(), phrase: "removed" });
+        expect(here.reported).toMatchObject([{ branch }]);
+    });
+
+    it("tells the removal after a restart when nothing answered it, with where the work is", async () => {
+        const offline = vi.fn(async () => {
+            throw new TypeError("offline");
+        }) as unknown as typeof fetch;
+        const here = await world({ fetch: offline });
+        const answer = await here.retire();
+        const reports = new WorktreeReports(path.join(path.dirname(here.folder), "reports.json"));
+
+        expect(answer).toMatchObject({ branch: BRANCH, phrase: "removed" });
+        await expect(reports.waiting(Date.now())).resolves.toMatchObject([{ branch: BRANCH, commit: answer.commit, deviceId: "dev1", id: ID }]);
     });
 
     it("goes when a commit was amended: the log of its branch holds the one before", async () => {
@@ -301,15 +327,6 @@ describe(retireWorktree, () => {
                     await writeFile(path.join(worktree, ".gitignore"), "a password of this computer\n");
                 },
             ],
-            [
-                "it holds a commit that was made on no branch",
-                "loose_commits",
-                async ({ worktree }) => {
-                    git(worktree, "switch", "-q", "--detach");
-                    git(worktree, "commit", "-q", "--allow-empty", "-m", "tried something");
-                    git(worktree, "switch", "-q", BRANCH);
-                },
-            ],
         ])("when %s", async (_case, reason, make) => {
             const here = await world();
 
@@ -320,6 +337,24 @@ describe(retireWorktree, () => {
             await expect(readFile(path.join(here.worktree, "new.txt"), "utf8")).resolves.toBe("new\n");
             expect(here.registry).toHaveLength(2);
             await expectKeptUntouched(here);
+        });
+
+        it("when it holds a commit that was made on no branch: it is named, and a branch on it lets the folder go", async () => {
+            const here = await world();
+
+            git(here.worktree, "switch", "-q", "--detach");
+            git(here.worktree, "commit", "-q", "--allow-empty", "-m", "first try");
+            git(here.worktree, "commit", "-q", "--amend", "--allow-empty", "-m", "tried something");
+
+            const loose = git(here.worktree, "rev-parse", "HEAD").trim();
+
+            git(here.worktree, "switch", "-q", BRANCH);
+
+            await expect(here.retire()).resolves.toStrictEqual({ commit: loose, phrase: "stayed", reason: "loose_commits" });
+            expect(existsSync(here.worktree)).toBe(true);
+
+            git(here.folder, "branch", "saved", loose);
+            await expect(here.retire()).resolves.toMatchObject({ branch: BRANCH, phrase: "removed" });
         });
 
         it("never commits what is hidden from git, however often it is asked", async () => {

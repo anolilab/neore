@@ -37,7 +37,7 @@ import { addressOfRequest } from "../organization-security/request-address";
 import { refusalOf } from "../organization-security/refused-caller";
 import { readHandoffFlag } from "./lib/handoff-flag";
 import { INGEST_FLOOD_LIMIT_PER_MINUTE, MAX_EVENTS_PER_POST, MAX_INGEST_BYTES, MAX_MEDIA_PER_TURN, WORKTREE_STATE_MAX_IDS } from "./lib/constants";
-import { isWorkPlace } from "./lib/retire-result";
+import { workPlaceOf } from "./lib/retire-result";
 import type { CloseReason } from "./validators";
 import { readStoppedBy, vHostEvent } from "./validators";
 
@@ -716,13 +716,7 @@ const worktreeOutcomes = (value: unknown): WorktreeOutcome[] | null => {
             return null;
         }
 
-        const saysPlace = branch !== undefined || commit !== undefined;
-
-        if (saysPlace && (state !== "removed" || !isWorkPlace(branch, commit))) {
-            return null;
-        }
-
-        outcomes.push({ id, state, ...(saysPlace && { branch: branch as string, commit: commit as string }) });
+        outcomes.push({ id, state, ...(state === "removed" && workPlaceOf(branch, commit)) });
     }
 
     return new Set(outcomes.map((outcome) => outcome.id)).size === outcomes.length ? outcomes : null;

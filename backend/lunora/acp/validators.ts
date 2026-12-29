@@ -450,7 +450,7 @@ const vRetireState = v.union(v.literal("archived"), v.literal("left"), v.literal
 /** What became of a chat when the person kept another one of its run: written with the call to its computer, and settled by its answer. */
 export const vRetireMarker = v.object({
     at: v.number(),
-    // Where its work is, with `commit`: only what its computer said, both or neither.
+    // Where its work is, with `commit`: only what its computer said, both or neither. With `loose_commits`, `commit` alone is the one that is on no branch.
     branch: v.optional(v.string().max(100)),
     callId: v.optional(v.string().max(128)),
     commit: v.optional(v.string().max(64)),

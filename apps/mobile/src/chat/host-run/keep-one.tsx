@@ -12,6 +12,7 @@ import { settleQuietly } from "@/offline/quietly";
 import type { RetireText } from "./retire-text";
 import { retireText, whyText } from "./retire-text";
 import { giveBackWaiting } from "./stop-host-chat";
+import { useIsNews } from "./use-is-news";
 
 type Fate = ReturnOf<typeof api.acp.keep_one.getKeepPlan>[number];
 
@@ -46,6 +47,9 @@ const fateText = ({ branch, reason, will }: Fate, text: RetireText): string => {
     }
 };
 
+/** What the question says, to tell whether it has changed. */
+const saidOf = (plan: Fate[] | undefined): string | undefined => plan && JSON.stringify(plan.map(({ branch, reason, threadId, will }) => [threadId, will, reason, branch]));
+
 const isOtherKept = (error: unknown): boolean => (error as { data?: { code?: unknown } } | null)?.data?.code === "OTHER_KEPT";
 
 const Choice = ({ isDisabled, label, onPress }: { isDisabled: boolean; label: string; onPress: () => void }) => (
@@ -72,6 +76,7 @@ export const KeepOne = ({ announce, client, isDisabled, name, nameOf, threadId }
     const isPressed = useRef(false);
     const heading = useRef<ComponentRef<typeof Text>>(null);
     const isOpen = plan !== undefined;
+    const isNews = useIsNews(saidOf(plan));
     const isInFront = useIsAppActive();
     const wasInFront = useRef(isInFront);
 
@@ -88,8 +93,15 @@ export const KeepOne = ({ announce, client, isDisabled, name, nameOf, threadId }
     const readAgain = useEffectEvent(async () => {
         const others = await client().query(api.acp.keep_one.getKeepPlan, { threadId });
 
-        if (!isPressed.current) {
-            setPlan((shown) => shown && others);
+        // Answered or closed since.
+        if (isPressed.current || heading.current === null) {
+            return;
+        }
+
+        setPlan(others);
+
+        if (saidOf(others) !== saidOf(plan)) {
+            announce(text.changedPlan);
         }
     });
 
@@ -164,6 +176,8 @@ export const KeepOne = ({ announce, client, isDisabled, name, nameOf, threadId }
         }, text.lost);
     };
 
+    const said = isNews ? text.changedPlan : notice;
+
     return (
         <View style={{ gap: 8 }}>
             {plan === undefined
@@ -182,14 +196,14 @@ export const KeepOne = ({ announce, client, isDisabled, name, nameOf, threadId }
                     <View style={{ flexDirection: "row", flexWrap: "wrap" }}>
                         <Choice isDisabled={isBusy} label={text.cancel} onPress={() => setPlan(undefined)} />
                         <Choice
-                            isDisabled={isDisabled || isBusy || plan.every(({ will }) => will === "nothing" || will === "running")}
+                            isDisabled={isDisabled || isBusy || isNews || plan.every(({ will }) => will === "nothing" || will === "running")}
                             label={text.keep}
                             onPress={() => settleQuietly(keep(plan))}
                         />
                     </View>
                 </>
                 )}
-            {notice === undefined ? null : <Text style={{ fontSize: 12 }}>{notice}</Text>}
+            {said === undefined ? null : <Text style={{ fontSize: 12 }}>{said}</Text>}
         </View>
     );
 };

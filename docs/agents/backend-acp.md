@@ -80,7 +80,7 @@ The row names the thread's title only, never the tool, command or target, which 
     `acpSessions.retire` holds how it stands. While it is `running`, an ended session that could be opened again is not: a send, a switch, `/clear` and a fork ask
     `isGivenUpNow`, and `hasOpenFileWork` counts the call. A session this ended carries `stoppedBy: "given_up"`; one that had ended before keeps what it said.
   - An answer that never came is not one that nothing was done: the computer's own report of the removal (`worktree-state.ts`) turns `stayed` and `left` into `removed`.
-    A branch is named only as the computer said it with its commit, never the one the worktree was made on: the agent may have gone to another.
+    What is wrong with the place an answer or a report names never costs what it says of the folder (`retire-result.ts#workPlaceOf`). A branch is named only as the computer said it with its commit, never the one the worktree was made on: the agent may have gone to another.
   - One choice for each run at a time, on both sides. A chat that was given up itself cannot be kept, or an old question would take away the one the person did keep;
     one that `stayed`, or went on with a message since, can.
   - A start carries `worktree.run` (the `fanOutId`), which the computer keeps with the worktree it makes: one made before that is `not_of_run` and stays.

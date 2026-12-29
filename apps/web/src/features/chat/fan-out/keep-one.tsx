@@ -15,6 +15,7 @@ import { holdHostQueue } from "@/features/chat/host/stop-host-chat";
 import { useCRPC } from "@/lib/lunora/crpc";
 import { showError, showSuccess, showWarning } from "@/lib/toast";
 
+import { useIsNews } from "./use-is-news";
 import { useRetireWords } from "./use-retire-words";
 
 type Fate = ReturnOf<typeof api.acp.keep_one.getKeepPlan>[number];
@@ -60,6 +61,8 @@ export const KeepOne: FC<{ name: string; threadId: string }> = ({ name, threadId
         ),
     );
     const others = plan.data ?? [];
+    // It is live: what stands here can change while it is read.
+    const isNews = useIsNews(plan.data && JSON.stringify(others.map(({ branch, reason, threadId: id, will }) => [id, will, reason, branch])));
     let stands: string | undefined;
 
     if (plan.isPending) {
@@ -70,6 +73,8 @@ export const KeepOne: FC<{ name: string; threadId: string }> = ({ name, threadId
             : t`The other chats could not be read. Try again in a moment.`;
     } else if (others.length === 0) {
         stands = t`There is no other chat left to end.`;
+    } else if (isNews && !keep.isPending) {
+        stands = t`What happens to the others has changed. Read it again.`;
     }
 
     const fateText = ({ branch, reason, will }: Fate): string => {
@@ -100,7 +105,7 @@ export const KeepOne: FC<{ name: string; threadId: string }> = ({ name, threadId
                 {t`Keep this one`}
             </Button>
             <ConfirmDialog
-                confirmDisabled={others.every(({ will }) => will === "nothing" || will === "running")}
+                confirmDisabled={isNews || others.every(({ will }) => will === "nothing" || will === "running")}
                 confirmLabel={t`Keep this one`}
                 description={t`This chat goes on as it is. The other agents of this message are ended:`}
                 destructive

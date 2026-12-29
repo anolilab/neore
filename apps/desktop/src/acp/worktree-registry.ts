@@ -111,6 +111,12 @@ export interface RemoveRegisteredOptions {
     before?: (worktree: AcpWorktree, folderPath: string) => Promise<string | undefined>;
     /** Takes the empty container of the repository's worktrees away once its last one is gone; tests swap it. */
     dropContainer?: (folderPath: string, recorded: ContainerIdentity) => Promise<void>;
+
+    /**
+     * Runs inside the lock once the folder is gone, before the registry forgets the worktree: the last moment at which what has to be told of it can be written
+     * down with the app going down at any time.
+     */
+    gone?: (worktree: AcpWorktree, outcome: RemovalOutcome) => Promise<void>;
     /** Whether the person chose to keep the worktree. Asked inside the lock, so a Keep that was made while the removal waited for it is seen. Only the cleanup asks; the window's Remove is the person's later word. */
     kept?: (worktree: AcpWorktree) => Promise<boolean>;
     /** The locks of the worktree and of its repository's folder, shared with a start in it; absent only in a test that has no second party. */
@@ -254,6 +260,7 @@ export const removeRegistered = async (core: RegistryCore, folderId: string, id:
         const outcome = outcomeOf(result);
 
         if (outcome.status === "missing" || outcome.status === "removed") {
+            await options.gone?.(worktree, outcome);
             await forgetWorktree(worktree, consent.folderPath);
         }
 

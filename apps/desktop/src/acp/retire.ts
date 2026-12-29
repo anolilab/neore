@@ -31,7 +31,10 @@ export interface RetireRequest {
     worktreeId: string;
 }
 
-/** The document the core signs. `branch` and `commit` are where the work is, both or neither: a branch that is only guessed is not named. */
+/**
+ * The document the core signs. `branch` and `commit` are where the work is, both or neither: a branch that is only guessed is not named. With
+ * `loose_commits`, `commit` alone is the one that is on no branch, so the person can put one on it.
+ */
 export type RetireAnswer = Partial<WorktreeHead> & ({ phrase: "removed" } | { phrase: "stayed"; reason: RetireReason });
 
 export interface RetireEnvironment {
@@ -125,7 +128,7 @@ export class KeptChats {
     }
 }
 
-const stayed = (reason: RetireReason, head?: WorktreeHead): RetireAnswer => {
+const stayed = (reason: RetireReason, head?: Partial<WorktreeHead>): RetireAnswer => {
     return { ...head, phrase: "stayed", reason };
 };
 
@@ -168,14 +171,18 @@ const retireHeld = async (request: RetireRequest, env: RetireEnvironment, expire
         },
         signal: AbortSignal.any([env.signal, AbortSignal.timeout(timeLeft)]),
     });
-    const { head, outcome } = found;
+    const { head, loose, outcome } = found;
 
     if (outcome.status === "removed" || outcome.status === "missing") {
         // Gone before this call: the removal that was cut off wrote down where the work is.
         return { ...(head ?? known?.work), phrase: "removed" };
     }
 
-    return known === undefined ? stayed("not_registered") : stayed(reasonOf(found), head);
+    if (known === undefined) {
+        return stayed("not_registered");
+    }
+
+    return loose === undefined ? stayed(reasonOf(found), head) : stayed("loose_commits", { commit: loose });
 };
 
 /** Never throws, and answers no text of an error: a git line or a file error carries paths. */

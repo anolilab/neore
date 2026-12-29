@@ -23,7 +23,8 @@ export const worktreeIdOf = async (threadId: Id<"threads">): Promise<string> => 
     return digest.slice(0, 8);
 };
 
-const BRANCH_FORBIDDEN = /[\p{Cc}\s~^:?*[\\]/u;
+/** The space alone, not `\s`: git and the computer take the other ones Unicode has. */
+const BRANCH_FORBIDDEN = /[\p{Cc} ~^:?*[\\]/u;
 const BRANCH_EDGE_START = /^[-/.]/u;
 const BRANCH_EDGE_END = /[/.]$/u;
 

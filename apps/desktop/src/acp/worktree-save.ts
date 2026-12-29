@@ -65,11 +65,15 @@ const STEP_TIMEOUT_MS = 90_000;
 const BRANCH_MAX_BYTES = 100;
 
 const BRANCH_REF = /^refs\/heads\//u;
+/** Control characters, and what stands for bytes that are no text. */
+const UNTELLABLE = /[\p{Cc}\u{FFFD}]/u;
 const LINE_END = /\r?\n$/u;
 
 /** An object id as git prints it (SHA-1 or SHA-256). */
 const OBJECT_ID = /^[\da-f]{40}(?:[\da-f]{24})?$/u;
 
+/** A step that only reads. */
+type Read = (args: ReadonlyArray<string>) => Promise<GitResult>;
 type Run = (args: ReadonlyArray<string>, options?: { untilDeadline?: boolean }) => Promise<GitResult>;
 
 /** The files a commit is made of are flushed to the disk before it counts: the folder, the only other copy, may be deleted next. */
@@ -105,6 +109,34 @@ const keepIndex = async (file: string): Promise<() => Promise<void>> => {
     };
 };
 
+/** Where git keeps this file of the worktree: beside its own `HEAD`, or with the repository. */
+const gitPathIn = async (run: Read, folder: string, name: string): Promise<string> => {
+    const found = await run(["rev-parse", "--git-path", name]);
+
+    if (found.code !== 0) {
+        throw new WorktreeSaveRefused(SAVE_PHRASES.other);
+    }
+
+    return path.resolve(folder, found.stdout.replace(LINE_END, ""));
+};
+
+/** A log is a file, or not there. */
+const requireLog = async (file: string): Promise<void> => {
+    try {
+        const found = await lstat(file);
+
+        if (found.isFile()) {
+            return;
+        }
+    } catch (error) {
+        if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+            return;
+        }
+    }
+
+    throw new WorktreeSaveRefused(SAVE_PHRASES.other);
+};
+
 /**
  * The branch is the worktree's own, everything git does not ignore is staged, and the commit is made with the repository's hooks. Where staging it all leaves
  * nothing to commit (a file was staged and deleted again, or the commit was made before and the index was not brought up to it), the index stays as `add` made
@@ -117,19 +149,17 @@ const stageAndCommit = async (run: Run, folder: string, branch: string, staging:
         throw new WorktreeSaveRefused(SAVE_PHRASES.detached);
     }
 
-    if (head.stdout.trim() !== `refs/heads/${branch}`) {
+    if (head.stdout.replace(LINE_END, "") !== `refs/heads/${branch}`) {
         throw new WorktreeSaveRefused(SAVE_PHRASES.elsewhere);
     }
 
-    const index = await run(["rev-parse", "--git-path", "index"]);
+    // The commit writes to both, and git would wait for a pipe in their place until the time is over.
+    await requireLog(await gitPathIn(run, folder, "logs/HEAD"));
+    await requireLog(await gitPathIn(run, folder, `logs/refs/heads/${branch}`));
 
-    if (index.code !== 0) {
-        throw new WorktreeSaveRefused(SAVE_PHRASES.other);
-    }
+    const index = await gitPathIn(run, folder, "index");
 
-    const file = path.resolve(folder, index.stdout.replace(LINE_END, ""));
-
-    staging(await keepIndex(file));
+    staging(await keepIndex(index));
 
     // Tracked changes, deletions and new files; what a `.gitignore` names is left where it is. Literal pathspecs, so `.` is this folder.
     const added = await run([...FLUSHED, "add", "-A", "--", "."], { untilDeadline: true });
@@ -158,7 +188,7 @@ const stageAndCommit = async (run: Run, folder: string, branch: string, staging:
 };
 
 /** The commit the worktree is on; `undefined` when git cannot say it. */
-const tipOf = async (run: (args: ReadonlyArray<string>) => Promise<GitResult>): Promise<string | undefined> => {
+const tipOf = async (run: Read): Promise<string | undefined> => {
     const tip = await run(["rev-parse", "--verify", "-q", "HEAD^{commit}"]);
     const commit = tip.stdout.trim();
 
@@ -241,8 +271,8 @@ export const saveWork = async (request: SaveRequest, git: Git = runGitCommand, n
     }
 };
 
-/** Steps that read the worktree, under the same checks as the commit. */
-const readerIn = async ({ folderPath, worktreePath }: Pick<SaveRequest, "folderPath" | "worktreePath">, git: Git) => {
+/** Steps that read the worktree, under the same checks as the commit, and where git keeps a file of it. */
+export const readerIn = async ({ folderPath, worktreePath }: Pick<SaveRequest, "folderPath" | "worktreePath">, git: Git) => {
     const env = isolatedGitEnvironment(process.env, process.platform);
     const approved = await realpathOrEmpty(folderPath);
     const folder = await realpathOrEmpty(worktreePath);
@@ -256,7 +286,7 @@ const readerIn = async ({ folderPath, worktreePath }: Pick<SaveRequest, "folderP
 
     await requireRepo(run, folder, approved);
 
-    return run;
+    return { pathOf: async (name: string) => await gitPathIn(run, folder, name), run };
 };
 
 /**
@@ -264,16 +294,16 @@ const readerIn = async ({ folderPath, worktreePath }: Pick<SaveRequest, "folderP
  * say it of.
  */
 export const headOf = async (request: Pick<SaveRequest, "folderPath" | "worktreePath">, git: Git = runGitCommand): Promise<WorktreeHead> => {
-    const run = await readerIn(request, git);
+    const { run } = await readerIn(request, git);
     const head = await run(["symbolic-ref", "-q", "HEAD"]);
-    const branch = head.stdout.trim().replace(BRANCH_REF, "");
+    const branch = head.stdout.replace(LINE_END, "").replace(BRANCH_REF, "");
 
     if (head.code !== 0 || !BRANCH_REF.test(head.stdout)) {
         throw new WorktreeSaveRefused(SAVE_PHRASES.detached);
     }
 
-    // The person could not be told where the work is.
-    if (Buffer.byteLength(branch) > BRANCH_MAX_BYTES) {
+    // The person could not be told where the work is: the core signs no such name.
+    if (Buffer.byteLength(branch) > BRANCH_MAX_BYTES || UNTELLABLE.test(branch)) {
         throw new WorktreeSaveRefused(SAVE_PHRASES.elsewhere);
     }
 
@@ -284,33 +314,4 @@ export const headOf = async (request: Pick<SaveRequest, "folderPath" | "worktree
     }
 
     return { branch, commit };
-};
-
-const linesOf = (output: string): string[] => output.split("\n").filter((line) => line !== "");
-
-/**
- * Whether a commit was made here that only this worktree still remembers: its own log of where it was (`HEAD`'s reflog, deleted with it) holds it, and no branch,
- * no tag, no remote and no branch's log does. Made on no branch, for example, before the agent went back to one. An amended or rebased commit is held by the log
- * of its branch and does not count.
- */
-export const hasLooseCommits = async (request: Pick<SaveRequest, "folderPath" | "worktreePath">, git: Git = runGitCommand): Promise<boolean> => {
-    const run = await readerIn(request, git);
-    const visited = await run(["rev-list", "--walk-reflogs", "HEAD", "--"]);
-    const onBranches = await run(["rev-list", "--walk-reflogs", "--branches", "--"]);
-
-    if (visited.code !== 0 || onBranches.code !== 0) {
-        throw new WorktreeSaveRefused(SAVE_PHRASES.other);
-    }
-
-    const commits = [...new Set(linesOf(visited.stdout)), ...Array.from(new Set(linesOf(onBranches.stdout)), (commit) => `^${commit}`)];
-    // A log can name commits that were cleaned up since.
-    const loose = await run(["rev-list", "--max-count=1", "--ignore-missing", "--stdin", "--not", "--branches", "--tags", "--remotes"], {
-        input: `${commits.join("\n")}\n`,
-    });
-
-    if (loose.code !== 0) {
-        throw new WorktreeSaveRefused(SAVE_PHRASES.other);
-    }
-
-    return loose.stdout.trim() !== "";
 };

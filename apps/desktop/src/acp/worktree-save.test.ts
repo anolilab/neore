@@ -261,6 +261,19 @@ describe("committing the work of a worktree to its branch", () => {
         expect(await inspectWorktree({ container: fixture.container, folderPath: fixture.folder, id: ID })).toEqual({ status: "clean" });
     });
 
+    it.skipIf(process.platform === "win32")("does not wait for a pipe in the place of a log the commit writes to", async () => {
+        const fixture = await setup();
+        const ofBranch = path.join(fixture.folder, ".git", "logs", "refs", "heads", "neore", ID);
+
+        await rm(ofBranch);
+        // eslint-disable-next-line sonarjs/no-os-command-from-path -- a system tool, in a temp folder of the test
+        execFileSync("mkfifo", [ofBranch]);
+        await writeFile(path.join(fixture.worktree, "a.txt"), "changed\n");
+
+        await expect(saveWork(request(fixture))).rejects.toMatchObject({ message: SAVE_PHRASES.other });
+        expect(git(fixture.worktree, "diff", "--cached", "--name-only")).toBe("");
+    });
+
     it.skipIf(process.platform === "win32")("writes nothing through a link in the place of the index", async () => {
         const fixture = await setup();
         const index = path.join(git(fixture.worktree, "rev-parse", "--absolute-git-dir").trim(), "index");

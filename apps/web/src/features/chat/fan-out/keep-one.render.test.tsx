@@ -1,8 +1,8 @@
 /** "Keep this one": what the person is told before, what is sent and held once they agree, and what they read when it does not go through. */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { usePromptQueueStore } from "@/features/chat/core/stores/prompt-queue-store";
 
@@ -54,10 +54,10 @@ vi.mock("@/lib/toast", () => {
 
 const REMOVE = { agentLabel: "Codex", branch: "neore/0a1b2c3d", threadId: "codex", will: "remove" };
 
-const ask = async (...plan: Record<string, unknown>[]) => {
+const askWith = async (queries: QueryClient, ...plan: Record<string, unknown>[]) => {
     state.plan.mockResolvedValue(plan);
     render(
-        <QueryClientProvider client={new QueryClient()}>
+        <QueryClientProvider client={queries}>
             <KeepOne name="Claude (Opus)" threadId="claude" />
         </QueryClientProvider>,
     );
@@ -70,7 +70,12 @@ const ask = async (...plan: Record<string, unknown>[]) => {
 
     return user;
 };
+const ask = async (...plan: Record<string, unknown>[]) => await askWith(new QueryClient(), ...plan);
 const confirm = () => screen.getAllByRole("button", { name: "Keep this one" }).at(-1) as HTMLButtonElement;
+
+afterEach(() => {
+    vi.useRealTimers();
+});
 
 beforeEach(() => {
     vi.clearAllMocks();
@@ -151,5 +156,35 @@ describe(KeepOne, () => {
         await user.click(confirm());
         await waitFor(() => expect(state.showError).toHaveBeenCalledWith(said));
         expect(screen.getByRole("alertdialog")).toBeTruthy();
+    });
+
+    it("says when what happens changes while it is read, and takes no press meant for what stood there before", async () => {
+        const queries = new QueryClient();
+        const user = await askWith(queries, { ...REMOVE, reason: "outdated", will: "leave" });
+        const status = screen.getByRole("status");
+
+        await waitFor(() => expect(confirm().disabled).toBe(false));
+        expect(status.textContent).toBe("");
+
+        const passes = async (ms: number) => {
+            await act(async () => {
+                await vi.advanceTimersByTimeAsync(ms);
+            });
+        };
+
+        vi.useFakeTimers({ toFake: ["clearTimeout", "setTimeout"] });
+        queries.setQueryData(["plan"], [REMOVE]);
+        await passes(1);
+        expect(status.textContent).toBe("What happens to the others has changed. Read it again.");
+        expect(screen.getByRole("alertdialog").textContent).toContain("its folder is removed");
+        expect(confirm().disabled).toBe(true);
+
+        await passes(3000);
+        // The click waits on timers of its own.
+        vi.useRealTimers();
+        expect(confirm().disabled).toBe(false);
+        expect(status.textContent).toBe("");
+        await user.click(confirm());
+        expect(state.keep.mock.calls[0]?.[0]).toStrictEqual({ shown: [{ threadId: "codex", will: "remove" }], threadId: "claude" });
     });
 });

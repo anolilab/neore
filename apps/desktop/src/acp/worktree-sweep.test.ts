@@ -11,6 +11,7 @@ import type { Inspection, RemovalState, RemoveResult } from "./worktree";
 import { createWorktree, WorktreeRefused } from "./worktree";
 import { worktreeKey, WorktreeLocks } from "./worktree-locks";
 import type { Removal } from "./worktree-registry";
+import type { WaitingReport } from "./worktree-reports";
 import { SAVE_PHRASES, WorktreeSaveRefused } from "./worktree-save";
 import type { Answer } from "./worktree-sweep";
 import { decide, WorktreeSweep } from "./worktree-sweep";
@@ -114,6 +115,23 @@ const keepsOf = (initial: string[] = []) => {
     };
 };
 
+/** The reports that wait, without the file. */
+const reportsIn = (kept: WaitingReport[] = []) => {
+    return {
+        add: async (report: WaitingReport) => {
+            kept.push(report);
+        },
+        drop: async ({ at, id }: Pick<WaitingReport, "at" | "id">) => {
+            kept.splice(
+                kept.findIndex((report) => report.id === id && report.at === at),
+                1,
+            );
+        },
+        kept,
+        waiting: async () => [...kept],
+    };
+};
+
 /** A backend that answers each asked id from `states`, and records what it was sent. */
 const makeBackend = (states: Record<string, Answer | "omit">) => {
     const sent: { body: Record<string, unknown>; init: RequestInit; url: string }[] = [];
@@ -153,6 +171,7 @@ interface Rig {
     keeps: ReturnType<typeof keepsOf>;
     locks: WorktreeLocks;
     remove: ReturnType<typeof vi.fn>;
+    reports: ReturnType<typeof reportsIn>;
     sweep: WorktreeSweep;
 }
 
@@ -167,6 +186,7 @@ const rig = (
         now?: () => number;
         onChange?: () => void;
         remove?: ReturnType<typeof vi.fn>;
+        reports?: WaitingReport[];
         save?: (request: unknown) => Promise<void>;
         settle?: () => Promise<RemovalState>;
     } = {},
@@ -175,6 +195,7 @@ const rig = (
     const backend = makeBackend(states);
     const keeps = keepsOf(extra.keeps);
     const locks = new WorktreeLocks();
+    const reports = reportsIn(extra.reports);
     const inUse = vi.fn((_worktree: AcpWorktree) => false);
     const remove =
         extra.remove ??
@@ -195,10 +216,11 @@ const rig = (
         remove: remove as never,
         ...(extra.inspect !== undefined && { inspect: extra.inspect as never }),
         ...(extra.save !== undefined && { save: extra.save as never }),
+        reports,
         ...(extra.settle !== undefined && { settle: extra.settle }),
     });
 
-    return { backend, core, inUse, keeps, locks, remove, sweep };
+    return { backend, core, inUse, keeps, locks, remove, reports, sweep };
 };
 
 describe("what an answer allows", () => {
@@ -334,6 +356,7 @@ describe("the cleanup of worktrees whose chat is gone", () => {
             locks: new WorktreeLocks(),
             now: () => NOW + 100 * DAY,
             remove: remove as never,
+            reports: reportsIn(),
         });
 
         await failing.run();
@@ -698,6 +721,7 @@ describe("the cleanup of worktrees whose chat is gone", () => {
             remove: vi.fn(async () => {
                 return { status: "removed" as const };
             }) as never,
+            reports: reportsIn(),
         });
 
         await failing.run();
@@ -885,6 +909,7 @@ describe("on real repositories", () => {
             keeps: keepsOf(),
             locks: new WorktreeLocks(),
             now: () => NOW,
+            reports: reportsIn(),
         });
 
         return { backend, core, folder, sweep, worktree: made.path };
@@ -963,5 +988,95 @@ describe("on real repositories", () => {
         expect(outcome).toMatchObject({ message: expect.stringContaining("1 ignored file with content"), status: "kept" });
         expect(existsSync(path.join(worktree, ".env"))).toBe(true);
         expect(git(folder, "show", "--format=", "--name-only", "neore/0a1b2c3d").trim()).toBe("notes.txt");
+    });
+});
+
+describe("what the backend has not taken of a worktree that is gone", () => {
+    const WAITING: WaitingReport = { at: 5, branch: "feature/mine", commit: "0123456789abcdef0123456789abcdef01234567", deviceId: "dev1", folderId: "f1", id: "0a1b2c3d" };
+    const OUTCOME = { branch: WAITING.branch, commit: WAITING.commit, id: WAITING.id, state: "removed" };
+
+    it("is written down before the registry forgets the worktree, kept while nothing answers, and told with the next contact", async () => {
+        const { backend, core, reports, sweep } = rig([entry("0a1b2c3d")], {});
+        const answer = vi.mocked(backend.fetcher).getMockImplementation() as typeof fetch;
+
+        core.acpWorktreeUnregister.mockImplementationOnce(() => {
+            expect(reports.kept).toMatchObject([{ deviceId: "dev1", folderId: "f1", id: "0a1b2c3d" }]);
+            core.registry.length = 0;
+
+            return true;
+        });
+        vi.mocked(backend.fetcher).mockRejectedValue(new TypeError("offline"));
+
+        await expect(sweep.removeNow("f1", "0a1b2c3d")).resolves.toEqual({ status: "removed" });
+        await sweep.tellWaiting();
+        expect(reports.kept).toHaveLength(1);
+
+        vi.mocked(backend.fetcher).mockImplementation(answer);
+        await sweep.tellWaiting();
+        expect(backend.reports().map((call) => call.body.outcomes)).toEqual([[{ id: "0a1b2c3d", state: "removed" }]]);
+        expect(reports.kept).toEqual([]);
+        await sweep.tellWaiting();
+        expect(backend.reports()).toHaveLength(1);
+    });
+
+    it("is told by the next pass, with where the work is, also when no worktree is left to ask about", async () => {
+        const { backend, reports, sweep } = rig([], {}, { reports: [WAITING] });
+
+        await sweep.run();
+
+        expect(backend.reports().map((call) => call.body.outcomes)).toEqual([[OUTCOME]]);
+        expect(reports.kept).toEqual([]);
+    });
+
+    it.each<[string, AcpWorktree[], Partial<WaitingReport>]>([
+        ["the worktree was made again", [entry("0a1b2c3d")], {}],
+        ["it was made again in another folder since", [{ ...entry("0a1b2c3d"), createdAt: 6, folderId: "f2" }], {}],
+        ["it went under another pairing", [], { deviceId: "dev0" }],
+    ])("is forgotten and not told when %s", async (_case, worktrees, over) => {
+        const { backend, reports, sweep } = rig(worktrees, {}, { reports: [{ ...WAITING, ...over }] });
+
+        await sweep.tellWaiting();
+
+        expect(backend.reports()).toEqual([]);
+        expect(reports.kept).toEqual([]);
+    });
+
+    it("is told although an older worktree of the chat stands in another folder", async () => {
+        const { backend, sweep } = rig([{ ...entry("0a1b2c3d"), createdAt: 4, folderId: "f2" }], {}, { reports: [WAITING] });
+
+        await sweep.tellWaiting();
+        expect(backend.reports().map((call) => call.body.outcomes)).toEqual([[OUTCOME]]);
+    });
+
+    it("goes on past one that is refused, ends at one that nothing answers, and keeps both", async () => {
+        const second = { ...WAITING, id: "ffeeddcc" };
+        const { backend, reports, sweep } = rig([], {}, { reports: [WAITING, second] });
+
+        vi.mocked(backend.fetcher).mockResolvedValue(Response.json({}, { status: 400 }));
+        await sweep.tellWaiting();
+        expect(backend.fetcher).toHaveBeenCalledTimes(2);
+
+        for (const status of [429, 503]) {
+            vi.mocked(backend.fetcher).mockClear().mockResolvedValue(Response.json({}, { status }));
+            // eslint-disable-next-line no-await-in-loop -- one after the other
+            await sweep.tellWaiting();
+            expect(backend.fetcher).toHaveBeenCalledOnce();
+        }
+
+        expect(reports.kept).toEqual([WAITING, second]);
+    });
+
+    it("waits for a start that is making the worktree again, and then is not told", async () => {
+        const { backend, core, locks, sweep } = rig([], {}, { reports: [WAITING] });
+        let telling: Promise<void> | undefined;
+
+        await locks.run(worktreeKey("f1", "0a1b2c3d"), async () => {
+            telling = sweep.tellWaiting();
+            await Promise.resolve();
+            core.registry.push(entry("0a1b2c3d"));
+        });
+        await telling;
+
+        expect(backend.reports()).toEqual([]);
     });
 });

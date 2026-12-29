@@ -16,7 +16,7 @@ import { patchRow } from "../../lib/patch";
 import { isThreadLocked } from "../../lib/thread-lock";
 import { hasOpenFileWork } from "./open-calls";
 import { type RetireMarker, retireOf, type RetireReason } from "./retire-marker";
-import { parseRetireOutput, retireReasonOf } from "./retire-result";
+import { parseRetireOutput, type Place, retireReasonOf } from "./retire-result";
 import { sessionOfThread } from "./sessions";
 
 type Session = Doc<"acpSessions">;
@@ -126,12 +126,6 @@ export const settleRetire = async (ctx: MutationCtx, session: Session, marker: R
     }
 };
 
-/** Where the work of a chat is, as its computer said it: both or neither. */
-interface Place {
-    branch?: string;
-    commit?: string;
-}
-
 /** The marker of a chat whose folder is gone. Only what was said of this removal: a branch from before it may not be the one the work is on. */
 const removedMarker = ({ at, callId, keptThreadId }: RetireMarker, { branch, commit }: Place): RetireMarker => {
     return {
@@ -192,7 +186,8 @@ export const onRetireEnded = async (
 
     await settleRetire(ctx, session, {
         ...marker,
-        ...(answer?.branch !== undefined && { branch: answer.branch, commit: answer.commit }),
+        ...(answer?.branch !== undefined && { branch: answer.branch }),
+        ...(answer?.commit !== undefined && { commit: answer.commit }),
         reason,
         state: FINISH_THERE.has(reason) ? "left" : "stayed",
     });

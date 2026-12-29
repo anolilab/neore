@@ -23701,6 +23701,10 @@ msgstr "Ela contém arquivos que o git ignora, como um .env. Eles nunca são con
 msgid "It holds something that is not committed."
 msgstr "Ela contém algo que não está confirmado."
 
+#: src/features/chat/fan-out/use-retire-words.ts
+msgid "It holds the commit {id}, which is on no branch. Put a branch on it there to keep it (git branch saved-{id} {id})."
+msgstr "Ela contém o commit {id}, que não está em nenhum branch. Coloque um branch nele lá para mantê-lo (git branch saved-{id} {id})."
+
 #. placeholder {0}: formatFileSize(view.size)
 #: src/features/chat/files/host-file-panel.tsx
 msgid "It is {0} and is not text, an image or a PDF, so the files view cannot show it."
@@ -52584,6 +52588,10 @@ msgstr "O que cabe em um dia"
 #: src/components/error-boundaries/route-error-boundary.tsx
 msgid "What happened?"
 msgstr "O que aconteceu?"
+
+#: src/features/chat/fan-out/keep-one.tsx
+msgid "What happens to the others has changed. Read it again."
+msgstr "O que acontece com os outros mudou. Leia de novo."
 
 #: src/features/marketing/search-pages/pricing-questions.ts
 msgid "What happens when a day is used up?"

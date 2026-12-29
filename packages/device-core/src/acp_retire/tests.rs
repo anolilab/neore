@@ -158,6 +158,8 @@ fn only_a_closed_answer_is_signed() {
         r#"{"phrase":"removed"}"#.to_owned(),
         r#"{"phrase":"stayed","reason":"ignored_files"}"#.to_owned(),
         format!(r#"{{"phrase":"stayed","reason":"in_use","branch":"main","commit":"{COMMIT}"}}"#),
+        format!(r#"{{"phrase":"stayed","reason":"loose_commits","commit":"{COMMIT}"}}"#),
+        format!(r#"{{"phrase":"removed","branch":"feature/全角\u3000x","commit":"{COMMIT}"}}"#),
     ] {
         assert!(signed(&body).is_ok(), "{body}");
     }
@@ -170,6 +172,8 @@ fn only_a_closed_answer_is_signed() {
         r#"{"phrase":"removed","branch":"main","commit":"abc"}"#,
         r#"{"phrase":"removed","branch":"main","reason":"in_use"}"#,
         r#"{"phrase":"stayed"}"#,
+        r#"{"phrase":"stayed","reason":"in_use","branch":"main"}"#,
+        r#"{"phrase":"stayed","reason":"loose_commits","branch":"main"}"#,
         r#"{"phrase":"stayed","reason":"/Users/me/secret"}"#,
         r#"{"phrase":"stayed","reason":"in_use","path":"/Users/me"}"#,
     ] {

@@ -72,6 +72,7 @@ import { findUv } from "../acp/uv-tools";
 import { WorktreeKeeps } from "../acp/worktree-keeps";
 import { folderKey, WorktreeLocks } from "../acp/worktree-locks";
 import { approvalOf, registeredWorktree } from "../acp/worktree-registry";
+import { WorktreeReports } from "../acp/worktree-reports";
 import { fetchNewBase, fetchWork, startFolderOf } from "../acp/worktree-start";
 import { WorktreeSweep } from "../acp/worktree-sweep";
 import type { NativeQuestion } from "../ask-native";
@@ -1172,7 +1173,8 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
     /** The cleanup of worktrees whose chat was archived or deleted (`acp/worktree-sweep.ts`), asked on launch, when a session ends and every few hours. */
     const requireSweep = (): WorktreeSweep => {
         const core = requireCore();
-        const keepsFile = path.join(app.getPath("userData"), "worktree-keeps.json");
+        const userData = app.getPath("userData");
+        const log = (message: string): void => console.error(message);
 
         state.sweep ??= new WorktreeSweep({
             core: () => requireCore(),
@@ -1183,11 +1185,12 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
                 await requireCheckpoints().forget({ folderId, worktreeId: id });
             },
             inUse: worktreeInUse,
-            keeps: new WorktreeKeeps(keepsFile, (message) => console.error(message)),
+            keeps: new WorktreeKeeps(path.join(userData, "worktree-keeps.json"), log),
             locks: worktreeLocks,
             log: (message) => console.error(message),
             // A pass that ran in the background (launch, the timer, a session's end) changed what the window lists: it asks again.
             onChange: () => send(state.local?.webContents, LOCAL_EVENT.acp),
+            reports: new WorktreeReports(path.join(userData, "worktree-reports.json"), log),
         });
 
         return state.sweep;
@@ -1634,6 +1637,11 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
 
         // A command made for one of this computer's servers runs against that server's own agents and holds.
         const server = call.deviceId === undefined ? undefined : requireServers().get(call.deviceId);
+
+        if (server === undefined) {
+            // The backend can be reached now. Not awaited on purpose: it never rejects, and the call has its own time.
+            void requireSweep().tellWaiting();
+        }
 
         switch (command.kind) {
             case "authStart":
