@@ -37,7 +37,7 @@ use crate::panel_call::Surface;
 use crate::sandbox::{self, NetworkTier};
 use crate::simulator_call;
 use crate::ssh::{HostLink, RunningAgents, SshPaths, Target};
-use crate::state_file::State;
+use crate::state_file::{Kept, State};
 use crate::store::{self, Host, Pairing, Settings};
 use crate::unseen::{self, TextKind};
 
@@ -231,8 +231,6 @@ struct SshState {
     upgrading: Mutex<Vec<(String, Target)>>,
 }
 
-const SETTINGS_UNREAD: &str = "The settings of this computer could not be read, so Neore runs without them and saves nothing over them. Your pairing, folders and servers are still in the file. Quit Neore and start it again; if this stays, check that no other program holds device.json in Neore's data folder and that you may read it.";
-
 /// How the settings file and the settings in memory stand to each other.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Storage {
@@ -241,17 +239,27 @@ enum Storage {
     Damaged,
     /// It is there and could not be read as the app started: it may hold a pairing and all the rest, so nothing is saved over it.
     Unread,
+    /// It is damaged and could not be set aside, so it is still there: nothing is saved over it either.
+    InTheWay,
     /// The last change did not reach it.
     NotSaved,
 }
 
 impl Storage {
+    /// Why nothing is saved in this run, if so.
+    fn refusal(self) -> Option<&'static str> {
+        matches!(self, Storage::Unread | Storage::InTheWay)
+            .then(|| self.note())
+            .flatten()
+    }
+
     /// What the person has to know of it.
     fn note(self) -> Option<&'static str> {
         match self {
             Storage::Ok => None,
             Storage::Damaged => Some("The settings of this computer were damaged, so Neore started without them. What is left of them is in device.json.damaged in Neore's data folder. Pair this computer again."),
-            Storage::Unread => Some(SETTINGS_UNREAD),
+            Storage::Unread => Some("The settings of this computer could not be read, so Neore runs without them and saves nothing over them. Your pairing, folders and servers are still in the file. Quit Neore and start it again; if this stays, check that no other program holds device.json in Neore's data folder and that you may read it."),
+            Storage::InTheWay => Some("The settings of this computer are damaged, so Neore runs without them, and it saves nothing because it could not move them aside. Quit Neore, remove or rename device.json.damaged in its data folder if there is one, and check that no other program holds device.json. Then start Neore again."),
             Storage::NotSaved => Some("Your last change was not saved, because another program holds the settings file. It works until Neore quits. Change it again to save it."),
         }
     }
@@ -274,7 +282,12 @@ impl DeviceState {
             Err(error) => {
                 eprintln!("[device-core] device.json could not be read ({error}); nothing is saved in this run");
 
-                (Settings::default(), Storage::Unread)
+                let storage = match error {
+                    Kept::Unread(_) => Storage::Unread,
+                    Kept::NotSetAside(..) => Storage::InTheWay,
+                };
+
+                (Settings::default(), storage)
             }
         };
 
@@ -437,8 +450,8 @@ impl DeviceState {
     }
 
     fn save(&self, settings: Settings) -> Result<(), String> {
-        if self.storage() == Storage::Unread {
-            return Err(SETTINGS_UNREAD.into());
+        if let Some(refusal) = self.storage().refusal() {
+            return Err(refusal.into());
         }
 
         let previous = self.settings();
@@ -561,8 +574,8 @@ impl DeviceState {
         }
 
         // Nothing could be saved after a yes, so the person is not asked.
-        if self.storage() == Storage::Unread {
-            return Err(SETTINGS_UNREAD.into());
+        if let Some(refusal) = self.storage().refusal() {
+            return Err(refusal.into());
         }
 
         if self
@@ -810,6 +823,19 @@ impl DeviceState {
         let hosts = self.host_views(&settings, &host_epochs);
 
         let storage = self.storage();
+        // Not waited for: a call that is being written down holds the list, and none is while the wait lasts.
+        let wait = self
+            .nonces
+            .try_lock()
+            .ok()
+            .and_then(|mut nonces| nonces.wait_left(now_ms()))
+            .map(|left| format!("No tool runs here yet: {}.", envelope::wait_words(left)));
+        let notes: Vec<String> = storage
+            .note()
+            .map(str::to_owned)
+            .into_iter()
+            .chain(wait)
+            .collect();
 
         SettingsView {
             account_label: settings
@@ -839,9 +865,9 @@ impl DeviceState {
             require_shell_sandbox: !settings.allow_unsandboxed_shell,
             root_notes: root_notes(&settings.roots),
             roots: settings.roots.clone(),
-            settings_unread: storage == Storage::Unread,
+            settings_unread: storage.refusal().is_some(),
             shell_network: settings.shell_network_tier(),
-            storage_note: storage.note(),
+            storage_note: (!notes.is_empty()).then(|| notes.join(" ")),
             sandbox_unavailable: match sandbox::support() {
                 sandbox::Support::Available(_) => None,
                 sandbox::Support::Unavailable(reason) => Some(reason),
@@ -2345,7 +2371,7 @@ pub struct SettingsView {
     /// How far shell commands may reach into the network.
     pub shell_network: NetworkTier,
     /// What the person has to know of the settings file, in their words. `None` when it was read and is written.
-    pub storage_note: Option<&'static str>,
+    pub storage_note: Option<String>,
 }
 
 /// What the settings view says about one approved folder (see [`SettingsView::root_notes`]).
@@ -5037,7 +5063,10 @@ mod tests {
         std::fs::create_dir(&file).unwrap();
         update(false);
 
-        assert_eq!(state.settings_view().storage_note, Storage::NotSaved.note());
+        assert_eq!(
+            state.settings_view().storage_note.as_deref(),
+            Storage::NotSaved.note()
+        );
 
         std::fs::remove_dir(&file).unwrap();
 
@@ -5056,10 +5085,49 @@ mod tests {
         for _ in 0..2 {
             let view = DeviceState::new(&dir, Box::new(|_| {})).settings_view();
 
-            assert_eq!(view.storage_note, Storage::Damaged.note());
+            assert_eq!(view.storage_note.as_deref(), Storage::Damaged.note());
             assert!(!view.settings_unread);
             assert_eq!(std::fs::read_to_string(&copy).unwrap(), "{ torn");
         }
+    }
+
+    #[test]
+    fn damaged_settings_that_cannot_be_set_aside_are_left_alone_and_said_so() {
+        let dir = TestDir::new("settings-in-the-way");
+        let file = dir.join("device.json");
+
+        // A folder with something in it: no system moves a file onto that.
+        std::fs::create_dir_all(dir.join("device.json.damaged/x")).unwrap();
+        std::fs::write(&file, "{ torn").unwrap();
+
+        let state = DeviceState::new(&dir, Box::new(|_| {}));
+        let view = state.settings_view();
+        let refused = state
+            .settings_update(serde_json::from_value(json!({ "acpContext": true })).unwrap())
+            .err()
+            .unwrap();
+
+        for said in [view.storage_note.unwrap(), refused] {
+            assert!(said.contains("are damaged"), "{said}");
+            assert!(said.contains("device.json.damaged"), "{said}");
+        }
+
+        assert!(view.settings_unread);
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "{ torn");
+    }
+
+    #[test]
+    fn the_window_says_how_long_no_call_is_accepted_after_a_damaged_list_of_them() {
+        let dir = TestDir::new("nonces-damaged");
+
+        std::fs::write(dir.join("device-nonces.json"), "{ torn").unwrap();
+
+        let note = DeviceState::new(&dir, Box::new(|_| {}))
+            .settings_view()
+            .storage_note
+            .unwrap();
+
+        assert!(note.contains("accepts none for about 15 minutes"), "{note}");
     }
 
     /// One failed read must not cost the person their pairing: nothing is saved over the file, and the window is told.
@@ -5081,7 +5149,7 @@ mod tests {
         let view = state.settings_view();
 
         assert!(view.settings_unread);
-        assert_eq!(view.storage_note, Some(SETTINGS_UNREAD));
+        assert_eq!(view.storage_note.as_deref(), Storage::Unread.note());
 
         // A pairing is refused before the confirmation is shown, not after it was approved.
         let asked = Arc::new(std::sync::atomic::AtomicBool::new(false));

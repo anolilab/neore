@@ -565,6 +565,81 @@ fn a_file_that_cannot_be_read_stays_and_is_never_saved_over() {
     assert_eq!(fs::read_dir(path.parent().unwrap()).unwrap().count(), 1);
 }
 
+/// The save that removed the device never lands, as a newer one takes its place: the secret goes with that one, or it would stay for good.
+#[test]
+fn the_secret_of_a_removed_device_goes_with_the_newer_save_that_overtakes_its_removal() {
+    test_keychain::install();
+    let (_dir, path) = temp_file("overtaken-removal");
+    let both = with_hosts(
+        "ov-desktop",
+        "d",
+        vec![host("ov-a", "secret-a"), host("ov-b", "secret-b")],
+    );
+
+    save(&path, &both).unwrap();
+
+    let loaded = load(&path);
+    let without = |gone: &[&str]| Settings {
+        hosts: loaded
+            .hosts
+            .iter()
+            .filter(|host| !gone.contains(&host.device_id.as_str()))
+            .cloned()
+            .collect(),
+        ..loaded.clone()
+    };
+    let (without_a, only_desktop) = (without(&["ov-a"]), without(&["ov-a", "ov-b"]));
+    let held = |previous: &Settings, next: &Settings| {
+        save_over_with(&path, previous, next, |_| {}, files(always_busy))
+            .unwrap()
+            .expect("a held save finishes on another thread")
+    };
+
+    // Never let go: the file still names it, so its secret stays.
+    held(&loaded, &without_a).join().unwrap();
+    assert!(holds("ov-a"));
+
+    // A save that fails at once changes nothing.
+    assert!(save_over_with(
+        &path,
+        &without_a,
+        &only_desktop,
+        |_| {},
+        files(storage_full)
+    )
+    .is_err());
+
+    // The next one that lands takes it along, and only it.
+    save_over(&path, &without_a, &without_a, |_| {}).unwrap();
+    assert!(!holds("ov-a"));
+    assert!(holds("ov-b") && holds("ov-desktop"));
+}
+
+/// Paired again before anything landed: its secret is wanted.
+#[test]
+fn a_device_that_is_back_when_the_file_is_replaced_keeps_its_secret() {
+    test_keychain::install();
+    let (_dir, path) = temp_file("removal-taken-back");
+    let paired = with_hosts("tb-desktop", "d", vec![host("tb-a", "secret-a")]);
+
+    save(&path, &paired).unwrap();
+
+    let loaded = load(&path);
+    let without = Settings {
+        hosts: Vec::new(),
+        ..loaded.clone()
+    };
+
+    save_over_with(&path, &loaded, &without, |_| {}, files(always_busy))
+        .unwrap()
+        .expect("a held save finishes on another thread")
+        .join()
+        .unwrap();
+    save_over(&path, &without, &paired, |_| {}).unwrap();
+
+    assert_eq!(load(&path), loaded);
+}
+
 #[test]
 fn a_damaged_file_is_set_aside_once_and_never_saved_over() {
     let (_dir, path) = temp_file("damaged");

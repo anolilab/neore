@@ -58,18 +58,36 @@ impl<T> State<T> {
     }
 }
 
-/// Reads a state file; `parse` says why one is damaged. An error means that the file is still there with what it says: it could not be read, or
-/// it is damaged and could not be set aside. Nothing may be saved over it.
+/// Why a file is still there with what it says. Nothing may be saved over it.
+#[derive(Debug)]
+pub enum Kept {
+    Unread(io::Error),
+    /// It is damaged, for this reason, and could not become `<file>.damaged`.
+    NotSetAside(String, io::Error),
+}
+
+impl std::fmt::Display for Kept {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Kept::Unread(error) => error.fmt(f),
+            Kept::NotSetAside(reason, error) => {
+                write!(f, "{reason}, and it could not be set aside: {error}")
+            }
+        }
+    }
+}
+
+/// Reads a state file; `parse` says why one is damaged.
 pub fn read<T>(
     path: &Path,
     parse: impl FnOnce(&[u8]) -> Result<T, String>,
-) -> Result<State<T>, String> {
+) -> Result<State<T>, Kept> {
     let mut aside = path.as_os_str().to_owned();
 
     aside.push(".damaged");
 
     let aside = PathBuf::from(aside);
-    let Some(bytes) = read_state(path).map_err(|error| error.to_string())? else {
+    let Some(bytes) = read_state(path).map_err(Kept::Unread)? else {
         return Ok(if aside.exists() {
             State::Damaged
         } else {
@@ -80,8 +98,10 @@ pub fn read<T>(
     match parse(&bytes) {
         Ok(value) => Ok(State::Read(value)),
         Err(reason) => {
-            fs::rename(path, &aside)
-                .map_err(|error| format!("{reason}, and it could not be set aside: {error}"))?;
+            if let Err(error) = fs::rename(path, &aside) {
+                return Err(Kept::NotSetAside(reason, error));
+            }
+
             eprintln!(
                 "[device-core] a state file was damaged ({reason}); moved to {}",
                 aside.display()

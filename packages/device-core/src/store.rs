@@ -10,7 +10,7 @@
 //! pairing — the remote page has no command that changes it.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use serde::{Deserialize, Serialize};
@@ -20,7 +20,7 @@ use super::acp_worktree::{AcpWorktree, FolderFeatures, UpdatedFolder};
 use super::mcp::McpServerConfig;
 use super::sandbox::NetworkTier;
 use super::state_file::{
-    self, remove_temporaries, write_owner_only, Files, State, Wait, REAL_FILES,
+    self, remove_temporaries, write_owner_only, Files, Kept, State, Wait, REAL_FILES,
 };
 
 const KEYCHAIN_SERVICE: &str = "dev.neore.device";
@@ -191,7 +191,7 @@ impl Settings {
 }
 
 /// Reads the settings file. A damaged one is set aside, not overwritten: it may be the only copy of the pairing, the folders and the rules.
-fn read_file(path: &Path) -> Result<State<Settings>, String> {
+fn read_file(path: &Path) -> Result<State<Settings>, Kept> {
     state_file::read(path, |bytes| {
         // Line and column only: serde's message can quote a stored value, and the file holds secrets.
         serde_json::from_slice(bytes).map_err(|error| {
@@ -250,7 +250,7 @@ fn device_ids(settings: &Settings) -> Vec<&str> {
 /// keychain that cannot be read keeps the pairing with an empty secret (calls
 /// fail closed) and retries on the next load, rather than unpairing. An error means that the file is there and could not be
 /// read: whoever goes on without it must not save over it.
-pub fn open(path: &Path) -> Result<State<Settings>, String> {
+pub fn open(path: &Path) -> Result<State<Settings>, Kept> {
     remove_temporaries(path);
 
     let mut settings = match read_file(path)? {
@@ -284,10 +284,17 @@ pub fn load(path: &Path) -> Settings {
 }
 
 pub fn save(path: &Path, settings: &Settings) -> Result<(), String> {
-    let previous = read_file(path)?.value().unwrap_or_default();
+    let previous = read_file(path)
+        .map_err(|error| error.to_string())?
+        .value()
+        .unwrap_or_default();
 
     save_over(path, &previous, settings, |_| {})
 }
+
+/// The devices a save took out of the settings while the file, held by another program, still named them, by file. Such a save may never land: a newer
+/// one can overtake it. So the next save that does land takes their secrets with it. Touched only under the lock of the file's saves.
+static TAKEN_OUT: Mutex<BTreeMap<PathBuf, BTreeSet<String>>> = Mutex::new(BTreeMap::new());
 
 /// Writes the settings over the ones they replace. The engine passes the settings it holds in memory, so a save
 /// does not reread the file. `ended` is told once the save is on disk, and of one that was let through and then did not reach the file, from
@@ -321,17 +328,33 @@ fn save_over_with(
         .collect();
     // Re-pairing the same device overwrites its keychain entry; the old one is kept to put back on failure.
     let overwritten: Arc<Mutex<Vec<(String, String)>>> = Arc::default();
-    let put_back = {
+    let on_lost = {
         let overwritten = Arc::clone(&overwritten);
 
         move || restore_secrets(&overwritten)
     };
-    let on_lost = put_back.clone();
+    // Nothing was changed: what this save took out is still in the settings.
+    let undo = {
+        let (overwritten, file, removed) =
+            (Arc::clone(&overwritten), path.to_owned(), removed.clone());
+
+        move || {
+            restore_secrets(&overwritten);
+
+            if let Some(taken_out) = TAKEN_OUT.lock().unwrap().get_mut(&file) {
+                taken_out.retain(|id| !removed.contains(id));
+            }
+        }
+    };
     let ended = Arc::new(ended);
+    let file = path.to_owned();
+    let named: BTreeSet<String> = after.iter().map(|id| (*id).to_owned()).collect();
     let on_landed = Arc::clone(&ended);
     let wait = Wait::Behind {
         landed: Box::new(move || {
-            for device_id in &removed {
+            let earlier = TAKEN_OUT.lock().unwrap().remove(&file).unwrap_or_default();
+
+            for device_id in earlier.iter().filter(|id| !named.contains(*id)) {
                 keychain_delete(device_id);
             }
 
@@ -345,6 +368,13 @@ fn save_over_with(
     // Under the lock of the file's saves, so no other save's keychain writes or put-backs come between this one's.
     let text = || {
         let mut stored = settings.clone();
+
+        TAKEN_OUT
+            .lock()
+            .unwrap()
+            .entry(path.to_owned())
+            .or_default()
+            .extend(removed);
 
         *overwritten.lock().unwrap() = stored
             .pairing
@@ -373,7 +403,7 @@ fn save_over_with(
         serde_json::to_string_pretty(&stored).map_err(|error| error.to_string())
     };
 
-    write_owner_only(path, text, put_back, wait, files)
+    write_owner_only(path, text, undo, wait, files)
 }
 
 fn restore_secrets(overwritten: &Mutex<Vec<(String, String)>>) {
@@ -383,7 +413,7 @@ fn restore_secrets(overwritten: &Mutex<Vec<(String, String)>>) {
 }
 
 /// The envelope nonces seen so far, as `nonce → expiresAt`.
-pub fn load_nonces(path: &Path) -> Result<State<HashMap<String, u64>>, String> {
+pub fn load_nonces(path: &Path) -> Result<State<HashMap<String, u64>>, Kept> {
     state_file::read(path, |bytes| {
         serde_json::from_slice(bytes).map_err(|_| "not a list of calls".into())
     })
