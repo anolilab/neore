@@ -65,8 +65,7 @@ export const afterStart = (before: RunStreak): RunStreak => (before !== undefine
 export const judgeRefusal = ({ cause, ...run }: Omit<Run, "outcome"> & { cause: TaskStartRefusal }) => {
     const { before, byPerson, message } = run;
     const { count, pause } = judgeRun({ ...run, outcome: REFUSAL_OUTCOME[cause] });
-    // A row from before `logged` was kept has one for the cause it told.
-    const logged = before?.logged ?? (before?.told === undefined ? [] : [before.told]);
+    const logged = before?.logged ?? [];
     const isNew = !logged.includes(cause);
 
     return {
