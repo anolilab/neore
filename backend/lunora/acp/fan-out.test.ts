@@ -45,7 +45,7 @@ const { default: schema } = await import("../schema");
 const devices = await import("../devices/functions");
 const { signDevicePayload } = await import("../devices/lib/signing");
 const { applyHostEvents, recordOpenedRunner } = await import("./ingest");
-const { listAgentModels, startHostChat } = await import("./fan-out");
+const { getRun, listAgentModels, startHostChat } = await import("./fan-out");
 const { getHostSession } = await import("./functions");
 const { openHostSession } = await import("./lib/start-session");
 const { WORKTREE_UNAVAILABLE_NOTICE } = await import("./lib/worktree");
@@ -437,6 +437,79 @@ describe("a later session of such a chat", () => {
         const [call] = await rows("deviceCalls", { toolName: "acp_start" });
 
         expect((JSON.parse(call?.envelope as string) as { input: Row }).input.worktree).toStrictEqual({ branch: "neore/0a1b2c3d", id: session?.worktreeId });
+    });
+});
+
+describe("the chats of one message", () => {
+    const runOf = async (threadId: string | undefined, userId = ownerId): Promise<Row[]> =>
+        (await signedIn(harness, userId).query(getRun as never, { threadId } as never)) as Row[];
+    const startThree = async (): Promise<string[]> => {
+        const ids: string[] = [];
+
+        for (const agentKey of ["claude", "codex", "gemini"]) {
+            const { threadId } = await several({ agentKey });
+
+            ids.push(threadId as string);
+            await clearCalls();
+        }
+
+        return ids;
+    };
+    const patch = async (table: string, where: Row, fields: Row): Promise<void> => {
+        const found = await rows(table, where);
+
+        await run(async (ctx) => await ctx.db.patch(table, found.at(-1)?._id, fields));
+    };
+
+    it("are the same from each of them, in the order they were started, with the turn that runs in each", async () => {
+        const ids = await startThree();
+        const seen = await runOf(ids[0]);
+
+        expect(seen.map(({ agentLabel, threadId }) => [agentLabel, threadId])).toStrictEqual([
+            ["claude", ids[0]],
+            ["codex", ids[1]],
+            ["gemini", ids[2]],
+        ]);
+        expect(seen.every(({ liveStreamId, state }) => typeof liveStreamId === "string" && state === "working")).toBe(true);
+        await expect(runOf(ids[2])).resolves.toStrictEqual(seen);
+        await expect(signedIn(harness, ownerId).query(getHostSession as never, { threadId: ids[0] } as never)).resolves.toMatchObject({ isOneOfSeveral: true });
+    });
+
+    it("say where each stands, by its newest session, and leave out one in the trash", async () => {
+        const [first, second, third] = await startThree();
+
+        await patch("persistentStreams", { threadId: first }, { hostPendingPermissions: ["r1"] });
+        await patch("persistentStreams", { threadId: second }, { status: "done" });
+        await patch("acpSessions", { threadId: second }, { limitContinue: { at: 1, plan: "free", replyId: "r", token: "t" }, status: "idle" });
+        await patch("threads", { _id: second }, { archivedAt: 1, status: "archived" });
+        await patch("persistentStreams", { threadId: third }, { status: "error" });
+        await patch("acpSessions", { threadId: third }, { openFailed: true, status: "ended" });
+
+        await expect(runOf(first)).resolves.toMatchObject([
+            { state: "waiting", threadId: first },
+            { archived: true, continuesLater: true, state: "ready", threadId: second },
+            { state: "not_started", threadId: third },
+        ]);
+
+        // It went on in a new session since, and the one before says nothing any more.
+        const old = await rows("acpSessions", { threadId: third });
+
+        await run(async (ctx) => {
+            const { _creationTime, _id, ...session } = old[0] as Row;
+
+            await ctx.db.insert("acpSessions", { ...session, hostSessionId: "again", openFailed: false, status: "starting" });
+        });
+        await patch("threads", { _id: first }, { deleted: true, deletedAt: 1 });
+        await expect(runOf(third)).resolves.toMatchObject([{ threadId: second }, { state: "starting", threadId: third }]);
+    });
+
+    it("are nobody else's to read, and a chat started alone has none", async () => {
+        const [first] = await startThree();
+        const { threadId } = (await single()) as { threadId: string };
+
+        await expect(runOf(first, await insertUser())).resolves.toStrictEqual([]);
+        await expect(runOf(threadId)).resolves.toStrictEqual([]);
+        await expect(runOf("nothing")).resolves.toStrictEqual([]);
     });
 });
 

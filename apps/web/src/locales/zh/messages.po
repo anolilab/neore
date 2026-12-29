@@ -2575,6 +2575,14 @@ msgstr "{total, plural, other {# 个 Issue}}"
 msgid "{total, plural, one {Used # tool · {tail}} other {Used # tools · {tail}}}"
 msgstr "{total, plural, other {已使用 # 个工具 · {tail}}}"
 
+#: src/features/chat/fan-out/run-group.tsx
+msgid "{total} agents"
+msgstr "{total} 个代理"
+
+#: src/features/chat/fan-out/run-group.tsx
+msgid "{total} agents, {working} working"
+msgstr "{total} 个代理，{working} 个工作中"
+
 #: src/features/settings/components/chat/usage-activity-heatmap.tsx
 msgid "{totalReplies} on {activeDays} in the last year, {totalCost} spent."
 msgstr "过去一年在 {activeDays}中共 {totalReplies}，支出 {totalCost}。"
@@ -2634,6 +2642,10 @@ msgstr "{wait, plural, other {如果您不阻止，# 秒后将添加。}}"
 #: src/features/chat/requests/request-tray.tsx
 msgid "{waiting, plural, one {# request is waiting for you} other {# requests are waiting for you}}"
 msgstr "{waiting, plural, other {有 # 个请求等待你处理}}"
+
+#: src/features/chat/fan-out/run-group.tsx
+msgid "{wentOn} had already begun something else. Press Stop all again to stop that too."
+msgstr "{wentOn} 已开始了其他工作。再次按“全部停止”可将其一并停止。"
 
 #: ../../packages/ui/src/components/tiptap-editor.tsx
 msgid "{wordCount, plural, one {# word} other {# words}}"
@@ -4946,6 +4958,10 @@ msgstr "智能体"
 msgid "Agents"
 msgstr "智能体"
 
+#: src/features/chat/fan-out/run-group.tsx
+msgid "Agents of this message"
+msgstr "此消息的代理"
+
 #: src/features/chat/handoff/handoff-dialog.tsx
 msgid "Agents on your other computers"
 msgstr "你其他电脑上的代理"
@@ -5216,6 +5232,10 @@ msgstr "所有操作都会被记录。"
 #: src/features/admin/components/impersonate-user-dialog.tsx
 msgid "All actions will be logged for security purposes"
 msgstr "出于安全考虑，所有操作都会被记录"
+
+#: src/features/chat/fan-out/run-group.tsx
+msgid "All agents of this message were stopped."
+msgstr "此消息的所有代理均已停止。"
 
 #: src/features/chat/thread-list/group-header.tsx
 msgid "all archived"
@@ -6449,6 +6469,7 @@ msgid "Archive thread"
 msgstr "归档对话"
 
 #: src/components/command-palette.tsx
+#: src/features/chat/fan-out/run-group.tsx
 #: src/features/chat/thread-list/hooks/use-thread-groups.ts
 #: src/features/chat/thread-list/section-bar.tsx
 #: src/features/develop/components/work-on-issue.tsx
@@ -11745,6 +11766,10 @@ msgstr "推理和指令遵循能力持续提升"
 msgid "Continued quality improvements over 2.5"
 msgstr "在 2.5 基础上持续提升质量"
 
+#: src/features/chat/fan-out/run-group.tsx
+msgid "Continues later"
+msgstr "稍后继续"
+
 #: src/features/chat/thread/connector-sign-in-approval.tsx
 msgid "Continuing without {name}"
 msgstr "正在不使用 {name} 的情况下继续"
@@ -13028,6 +13053,10 @@ msgstr "无法开始修复。"
 #: src/features/skills/components/skill-builder-test-drive.tsx
 msgid "Could not start the test drive."
 msgstr "无法开始试运行。"
+
+#: src/features/chat/fan-out/run-group.tsx
+msgid "Could not stop {failed}. Try again in a moment."
+msgstr "无法停止 {failed}。请稍后重试。"
 
 #: src/features/chat/thread/use-attachment-extraction.ts
 msgid "Could not stop reading this document. Try again in a moment."
@@ -15961,6 +15990,10 @@ msgstr "调度器每分钟按从旧到新的顺序启动当前时段到期的运
 msgid "Each new coding-agent chat in this project works in its own copy of the folder, on a branch of its own, so two chats in one repository do not edit the same files. In an organization's project this is your own choice, and no one else sees it."
 msgstr "此项目中每个新的编程智能体聊天都会在文件夹的独立副本和独立分支上工作，同一仓库中的两个聊天不会编辑相同的文件。在组织的项目中，这是你自己的选择，其他人看不到。"
 
+#: src/features/chat/fan-out/run-group.tsx
+msgid "Each of them got the same message, in a chat of its own."
+msgstr "每个代理都在各自的聊天中收到了同一条消息。"
+
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "Each participant runs with its own instructions, model and tools, and each speaker's usage is recorded on its own."
 msgstr "每位参与者都使用各自的指令、模型和工具运行，每位发言者的用量单独记录。"
@@ -16682,6 +16715,10 @@ msgstr "取消搁置"
 #: src/features/marketing/data/models-data.ts
 msgid "End-frame and reference-image conditioning support"
 msgstr "支持尾帧和参考图条件控制"
+
+#: src/features/chat/fan-out/run-group.tsx
+msgid "Ended"
+msgstr "已结束"
 
 #: src/features/chat/thread/host-activity.tsx
 msgid "Ended by {signal}"
@@ -30461,6 +30498,7 @@ msgstr "未设置"
 msgid "Not shown to this model: {0}"
 msgstr "未向此模型展示：{0}"
 
+#: src/features/chat/fan-out/run-group.tsx
 #: src/features/sub-agents/components/sub-agent-tool-view.tsx
 msgid "Not started"
 msgstr "未开始"
@@ -35488,6 +35526,7 @@ msgid "Reading…"
 msgstr "正在读取…"
 
 #: src/features/canvas/canvas-panel.tsx
+#: src/features/chat/fan-out/run-group.tsx
 msgid "Ready"
 msgstr "就绪"
 
@@ -40175,6 +40214,7 @@ msgstr "显示已解决"
 msgid "Show run history"
 msgstr "显示运行历史"
 
+#: src/features/chat/fan-out/run-group.tsx
 #: src/features/chat/fan-out/use-fan-out-send.ts
 msgid "Show side by side"
 msgstr "并排显示"
@@ -42038,6 +42078,7 @@ msgstr "按计划启动"
 msgid "started when its dependencies finished"
 msgstr "在依赖项完成后启动"
 
+#: src/features/chat/fan-out/run-group.tsx
 #: src/features/sub-agents/components/sub-agent-tool-view.tsx
 msgid "Starting"
 msgstr "正在启动"
@@ -42262,6 +42303,10 @@ msgstr "停止 {name}"
 #: src/features/chat/group/group-participant-bar.tsx
 msgid "Stop after the current speaker"
 msgstr "在当前发言者之后停止"
+
+#: src/features/chat/fan-out/run-group.tsx
+msgid "Stop all"
+msgstr "全部停止"
 
 #: src/features/sub-agents/components/worker-stop-bar.tsx
 msgid "Stop and clear the queue"
@@ -46447,6 +46492,10 @@ msgstr "该快照链接将对所有人失效，且无法恢复。"
 msgid "The stack has changed since you opened this page, so nothing was merged. Look at the list again."
 msgstr "自你打开此页面以来，堆栈已发生变化，因此没有合并任何内容。请再看一遍列表。"
 
+#: src/features/chat/fan-out/run-group.tsx
+msgid "The stop did not reach the computer for {notReached}, so work may still go on there."
+msgstr "{notReached} 的停止指令未送达电脑，那里的工作可能仍在继续。"
+
 #: src/features/chat/thread/usage-limit-offer.tsx
 msgid "The stopped message has not been run on this agent."
 msgstr "停止的消息尚未在此代理上运行。"
@@ -46763,6 +46812,10 @@ msgstr "这里没有页面"
 #: src/features/chat/thread/read-aloud-shortcut.tsx
 msgid "There is no reply to read yet"
 msgstr "还没有可朗读的回复"
+
+#: src/features/chat/fan-out/run-group.tsx
+msgid "There is no room to show all of them side by side."
+msgstr "空间不足，无法并排显示全部聊天。"
 
 #: src/features/chat/checkpoints/restore-copy.ts
 msgid "There is no saved state for this turn."
@@ -51981,6 +52034,7 @@ msgstr "正在等待上传完成…"
 msgid "waiting for you"
 msgstr "等待你处理"
 
+#: src/features/chat/fan-out/run-group.tsx
 #: src/features/chat/thread/request-secret-prompt.tsx
 msgid "Waiting for you"
 msgstr "正在等待你"
@@ -53042,6 +53096,7 @@ msgstr "工作流：在图库中"
 msgid "Workflows"
 msgstr "工作流"
 
+#: src/features/chat/fan-out/run-group.tsx
 #: src/features/chat/thread-list/group-header.tsx
 #: src/features/chat/thread-list/hooks/use-thread-groups.ts
 #: src/features/marketing/coding-agents/app-window.tsx

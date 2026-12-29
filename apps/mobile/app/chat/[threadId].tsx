@@ -67,6 +67,7 @@ import { HostBar } from "@/chat/host-run/host-bar";
 import { startHostTurn } from "@/chat/host-run/host-start";
 import { HostTurnView } from "@/chat/host-run/host-turn-view";
 import { postAddToTurn } from "@/chat/host-run/post-add";
+import { RunGroup } from "@/chat/host-run/run-group";
 import { hostRunText, hostStopText } from "@/chat/host-run/text";
 import { useHistoryLoad } from "@/chat/host-run/use-history-load";
 import type { HostSessionState } from "@/chat/host-run/use-host-session";
@@ -1669,6 +1670,15 @@ const Chat = () => {
                     onContinue={() => settleQuietly(send({ files: [], isFixed: true, text: hostText.continuePrompt }))}
                     session={host.shown}
                     text={hostText}
+                />
+                <RunGroup
+                    announce={announceWhenShown}
+                    client={getClient}
+                    isStopDisabled={cancelControl.disabled}
+                    onOpen={(target) => router.push(`/chat/${target}`)}
+                    session={host.shown}
+                    text={hostText}
+                    threadId={readableThreadId}
                 />
                 <CommentsDraft
                     chat={chatKey}

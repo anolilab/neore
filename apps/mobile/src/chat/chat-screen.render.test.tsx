@@ -2290,7 +2290,7 @@ describe("the chat screen of a chat that runs on a computer", () => {
     const content = () => mounted.container?.textContent ?? "";
     const button = (name: string) => [...mounted.container?.querySelectorAll("button") ?? []].find((entry) => entry.textContent === name || entry.getAttribute("aria-label") === name);
     const open = async (
-        over: { canReopen?: boolean; lastEndReason?: string; loadsHistory?: true; modelNotTaken?: "gone"; move?: { state: string }; projectUntrusted?: true; signedOut?: "locked" | "sign_in"; status?: string } = {},
+        over: { canReopen?: boolean; isOneOfSeveral?: true; lastEndReason?: string; loadsHistory?: true; modelNotTaken?: "gone"; move?: { state: string }; projectUntrusted?: true; signedOut?: "locked" | "sign_in"; status?: string } = {},
     ) => {
         act(() => {
             mounted.root?.render(createElement(ChatScreen));
@@ -2845,6 +2845,57 @@ describe("the chat screen of a chat that runs on a computer", () => {
         expect(content()).toContain("Claude Code · my-app · Ended");
         type("Fix the build");
         await press("Send", () => expect(posted).toHaveLength(1));
+    });
+
+    describe("of a message that went to several agents", () => {
+        beforeEach(() => {
+            harness.mutations = [];
+        });
+
+        afterEach(() => {
+            Reflect.deleteProperty(stable.router, "push");
+        });
+
+        const run = [
+            { agentLabel: "Claude Code", liveStreamId: "s1", modelName: "Opus", state: "working", threadId: "t1" },
+            { agentLabel: "Claude Code", liveStreamId: "s2", modelName: "Sonnet", state: "waiting", threadId: "t2" },
+            { agentLabel: "Codex", state: "ready", threadId: "t3" },
+        ];
+        /** The server lists the run. */
+        const answerRun = (): void => push("getRun", run);
+
+        it("folds the others behind one line, says where each stands, and opens one", async () => {
+            const opened = vi.fn();
+
+            Object.assign(stable.router, { push: opened });
+            await open({ isOneOfSeveral: true });
+            answerRun();
+
+            expect(content()).toContain("Agents of this message · 3 · Working: 2");
+            expect(content()).not.toContain("Claude Code (Sonnet)");
+            await press("Agents of this message · 3 · Working: 2", () => expect(content()).toContain("Claude Code (Sonnet)"));
+            expect(content()).toContain("Waiting for you");
+
+            await press("CodexReady", () => expect(opened).toHaveBeenCalledExactlyOnceWith("/chat/t3"));
+        });
+
+        it("stops each that runs with its own Stop, and says so", async () => {
+            await open({ isOneOfSeveral: true });
+            answerRun();
+            await press("Agents of this message · 3 · Working: 2", () => expect(button("Stop all")).toBeDefined());
+            await press("Stop all", () => expect(content()).toContain("All agents of this message were stopped."));
+
+            expect(harness.mutations.filter(([name]) => name === "cancelHostTurn")).toEqual([
+                ["cancelHostTurn", { streamId: "s1", threadId: "t1" }],
+                ["cancelHostTurn", { streamId: "s2", threadId: "t2" }],
+            ]);
+        });
+
+        it("is not asked about for a chat that was started alone", async () => {
+            await open();
+
+            expect(harness.live.some(({ name }) => name.endsWith("getRun"))).toBe(false);
+        });
     });
 
     it("says it at the message box, and once, in a session that takes no message", async () => {

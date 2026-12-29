@@ -96,6 +96,7 @@ const HAS_PREVIEWS = Boolean(import.meta.env.VITE_PREVIEW_DOMAIN);
 
 /** A server of that computer the person shares with their other devices. */
 const HostPreview = lazy(() => import("./host-preview"));
+const RunGroup = lazy(() => import("@/features/chat/fan-out/run-group"));
 
 /** A command of the `/` menu: the agent's own, or the app's `/fork` (`builtin`), which the agent did not list. */
 type MenuCommand = AgentCommand & { builtin?: boolean };
@@ -1981,6 +1982,11 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
                             folderId={session.folderId}
                             folderLabel={session.folderLabel}
                         />
+                        {session.isOneOfSeveral === true && (
+                            <Suspense fallback={null}>
+                                <RunGroup threadId={threadId} />
+                            </Suspense>
+                        )}
                         {/* Clones into the folder this session was given, so a result belongs to that session (the key). A session that ended has
                         nothing to clone into, even a fork the next message would reopen: the backend refuses every ended session. A chat
                         opened with its passcode (a proof is held) is locked, and a clone from a locked chat is refused whatever the proof. */}

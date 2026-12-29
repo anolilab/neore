@@ -2575,6 +2575,14 @@ msgstr "{total, plural, one {# issue} other {# issues}}"
 msgid "{total, plural, one {Used # tool · {tail}} other {Used # tools · {tail}}}"
 msgstr "{total, plural, one {Usou # ferramenta · {tail}} other {Usou # ferramentas · {tail}}}"
 
+#: src/features/chat/fan-out/run-group.tsx
+msgid "{total} agents"
+msgstr "{total} agentes"
+
+#: src/features/chat/fan-out/run-group.tsx
+msgid "{total} agents, {working} working"
+msgstr "{total} agentes, {working} trabalhando"
+
 #: src/features/settings/components/chat/usage-activity-heatmap.tsx
 msgid "{totalReplies} on {activeDays} in the last year, {totalCost} spent."
 msgstr "{totalReplies} em {activeDays} no último ano, {totalCost} gastos."
@@ -2634,6 +2642,10 @@ msgstr "{wait, plural, one {Será adicionada após # segundo, a menos que você 
 #: src/features/chat/requests/request-tray.tsx
 msgid "{waiting, plural, one {# request is waiting for you} other {# requests are waiting for you}}"
 msgstr "{waiting, plural, one {# pedido à sua espera} other {# pedidos à sua espera}}"
+
+#: src/features/chat/fan-out/run-group.tsx
+msgid "{wentOn} had already begun something else. Press Stop all again to stop that too."
+msgstr "{wentOn} já tinha começado outra coisa. Pressione “Parar tudo” de novo para parar isso também."
 
 #: ../../packages/ui/src/components/tiptap-editor.tsx
 msgid "{wordCount, plural, one {# word} other {# words}}"
@@ -4946,6 +4958,10 @@ msgstr "agentes"
 msgid "Agents"
 msgstr "Agentes"
 
+#: src/features/chat/fan-out/run-group.tsx
+msgid "Agents of this message"
+msgstr "Agentes desta mensagem"
+
 #: src/features/chat/handoff/handoff-dialog.tsx
 msgid "Agents on your other computers"
 msgstr "Agentes nos seus outros computadores"
@@ -5216,6 +5232,10 @@ msgstr "Todas as ações estão sendo registradas."
 #: src/features/admin/components/impersonate-user-dialog.tsx
 msgid "All actions will be logged for security purposes"
 msgstr "Todas as ações serão registradas por motivos de segurança"
+
+#: src/features/chat/fan-out/run-group.tsx
+msgid "All agents of this message were stopped."
+msgstr "Todos os agentes desta mensagem foram parados."
 
 #: src/features/chat/thread-list/group-header.tsx
 msgid "all archived"
@@ -6449,6 +6469,7 @@ msgid "Archive thread"
 msgstr "Arquivar conversa"
 
 #: src/components/command-palette.tsx
+#: src/features/chat/fan-out/run-group.tsx
 #: src/features/chat/thread-list/hooks/use-thread-groups.ts
 #: src/features/chat/thread-list/section-bar.tsx
 #: src/features/develop/components/work-on-issue.tsx
@@ -11745,6 +11766,10 @@ msgstr "Melhorias contínuas em raciocínio e seguimento de instruções"
 msgid "Continued quality improvements over 2.5"
 msgstr "Melhorias contínuas de qualidade em relação ao 2.5"
 
+#: src/features/chat/fan-out/run-group.tsx
+msgid "Continues later"
+msgstr "Continua mais tarde"
+
 #: src/features/chat/thread/connector-sign-in-approval.tsx
 msgid "Continuing without {name}"
 msgstr "Continuando sem {name}"
@@ -13028,6 +13053,10 @@ msgstr "Não foi possível iniciar a correção."
 #: src/features/skills/components/skill-builder-test-drive.tsx
 msgid "Could not start the test drive."
 msgstr "Não foi possível iniciar o teste."
+
+#: src/features/chat/fan-out/run-group.tsx
+msgid "Could not stop {failed}. Try again in a moment."
+msgstr "Não foi possível parar {failed}. Tente novamente em instantes."
 
 #: src/features/chat/thread/use-attachment-extraction.ts
 msgid "Could not stop reading this document. Try again in a moment."
@@ -15961,6 +15990,10 @@ msgstr "A cada minuto o agendador inicia as execuções vencidas do slot atual, 
 msgid "Each new coding-agent chat in this project works in its own copy of the folder, on a branch of its own, so two chats in one repository do not edit the same files. In an organization's project this is your own choice, and no one else sees it."
 msgstr "Cada novo chat de agente de programação neste projeto trabalha na sua própria cópia da pasta, num branch próprio, para que dois chats do mesmo repositório não editem os mesmos arquivos. No projeto de uma organização, esta é uma escolha sua e mais ninguém a vê."
 
+#: src/features/chat/fan-out/run-group.tsx
+msgid "Each of them got the same message, in a chat of its own."
+msgstr "Cada um recebeu a mesma mensagem, em um chat próprio."
+
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "Each participant runs with its own instructions, model and tools, and each speaker's usage is recorded on its own."
 msgstr "Cada participante executa com suas próprias instruções, modelo e ferramentas, e o uso de cada falante é registrado separadamente."
@@ -16682,6 +16715,10 @@ msgstr "Encerrar o adiamento"
 #: src/features/marketing/data/models-data.ts
 msgid "End-frame and reference-image conditioning support"
 msgstr "Suporte a condicionamento por quadro final e imagem de referência"
+
+#: src/features/chat/fan-out/run-group.tsx
+msgid "Ended"
+msgstr "Encerrado"
 
 #: src/features/chat/thread/host-activity.tsx
 msgid "Ended by {signal}"
@@ -30461,6 +30498,7 @@ msgstr "Não definido"
 msgid "Not shown to this model: {0}"
 msgstr "Não mostrado a este modelo: {0}"
 
+#: src/features/chat/fan-out/run-group.tsx
 #: src/features/sub-agents/components/sub-agent-tool-view.tsx
 msgid "Not started"
 msgstr "Não iniciado"
@@ -35488,6 +35526,7 @@ msgid "Reading…"
 msgstr "Lendo…"
 
 #: src/features/canvas/canvas-panel.tsx
+#: src/features/chat/fan-out/run-group.tsx
 msgid "Ready"
 msgstr "Pronto"
 
@@ -40175,6 +40214,7 @@ msgstr "Mostrar resolvidos"
 msgid "Show run history"
 msgstr "Mostrar histórico de execuções"
 
+#: src/features/chat/fan-out/run-group.tsx
 #: src/features/chat/fan-out/use-fan-out-send.ts
 msgid "Show side by side"
 msgstr "Mostrar lado a lado"
@@ -42038,6 +42078,7 @@ msgstr "iniciada pelo agendamento"
 msgid "started when its dependencies finished"
 msgstr "iniciada quando as dependências foram concluídas"
 
+#: src/features/chat/fan-out/run-group.tsx
 #: src/features/sub-agents/components/sub-agent-tool-view.tsx
 msgid "Starting"
 msgstr "Iniciando"
@@ -42262,6 +42303,10 @@ msgstr "Parar {name}"
 #: src/features/chat/group/group-participant-bar.tsx
 msgid "Stop after the current speaker"
 msgstr "Parar depois do participante atual"
+
+#: src/features/chat/fan-out/run-group.tsx
+msgid "Stop all"
+msgstr "Parar tudo"
 
 #: src/features/sub-agents/components/worker-stop-bar.tsx
 msgid "Stop and clear the queue"
@@ -46447,6 +46492,10 @@ msgstr "O link do instantâneo deixa de funcionar para todos. Não é possível 
 msgid "The stack has changed since you opened this page, so nothing was merged. Look at the list again."
 msgstr "A pilha mudou desde que você abriu esta página, então nada foi mesclado. Veja a lista de novo."
 
+#: src/features/chat/fan-out/run-group.tsx
+msgid "The stop did not reach the computer for {notReached}, so work may still go on there."
+msgstr "A parada de {notReached} não chegou ao computador, então o trabalho pode continuar lá."
+
 #: src/features/chat/thread/usage-limit-offer.tsx
 msgid "The stopped message has not been run on this agent."
 msgstr "A mensagem interrompida não foi executada neste agente."
@@ -46763,6 +46812,10 @@ msgstr "Não há nenhuma página aqui"
 #: src/features/chat/thread/read-aloud-shortcut.tsx
 msgid "There is no reply to read yet"
 msgstr "Ainda não há resposta para ler"
+
+#: src/features/chat/fan-out/run-group.tsx
+msgid "There is no room to show all of them side by side."
+msgstr "Não há espaço para mostrar todos lado a lado."
 
 #: src/features/chat/checkpoints/restore-copy.ts
 msgid "There is no saved state for this turn."
@@ -51981,6 +52034,7 @@ msgstr "Aguardando os envios terminarem…"
 msgid "waiting for you"
 msgstr "aguardando você"
 
+#: src/features/chat/fan-out/run-group.tsx
 #: src/features/chat/thread/request-secret-prompt.tsx
 msgid "Waiting for you"
 msgstr "Aguardando você"
@@ -53042,6 +53096,7 @@ msgstr "Fluxo de trabalho: na galeria"
 msgid "Workflows"
 msgstr "Fluxos de trabalho"
 
+#: src/features/chat/fan-out/run-group.tsx
 #: src/features/chat/thread-list/group-header.tsx
 #: src/features/chat/thread-list/hooks/use-thread-groups.ts
 #: src/features/marketing/coding-agents/app-window.tsx

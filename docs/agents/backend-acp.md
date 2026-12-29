@@ -63,6 +63,11 @@ The row names the thread's title only, never the tool, command or target, which 
   changed; a fork takes its source's. "Continue when the limit resets" sends into the open session, or reopens it like any send. There is no way yet to give a chat
   another model while its agent cannot start on the one it has: the person starts a new chat or switches the agent. A chat started without a model carries none.
 - **The ids of a try** are kept by agent and model in the client; of an agent without a model the key is the agent's alone, as before.
+- **The run, seen from one of its chats** (`getRun`; `isOneOfSeveral` on the session read says that there is one, so no other chat asks). It is found by `fanOutId`
+  alone, so runs from before it are found too. It is not a collection: a person has 20 of those with names of their own, and a chat is in one at most, so a
+  collection for each send would use them up and take the chats away from where the person files them.
+- **Stop all** is the client's (`stopRun` in `@neore/client-runtime`, web and phone): `cancelHostTurn` for each chat, naming the turn it shows, and
+  `cancelContinueAtReset` for one that would go on later. Separate calls, so one that fails keeps none of the others going, and no right that a single Stop has not.
 - **What it is not.** No row stands for the send: `by_userId_fanOutId` finds its chats, each an ordinary one. None of them is recorded as the project's
   runner (`ingest.ts`), since none was picked over the others.
 - **Worktrees left** (`devices.worktreesLeft`) comes with the manifest, which the computer sends again when a worktree is made or goes. It is for the person to
