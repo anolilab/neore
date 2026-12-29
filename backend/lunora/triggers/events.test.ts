@@ -6,6 +6,7 @@
 import { lunoraTest } from "@lunora/testing";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { measureDb, warmGlobalDb } from "../../test/db-cost";
 import { registeredApi, registerModule } from "../../test/registered-api";
 import { HttpError } from "../lib/fetch-timeout";
 import schema from "../schema";
@@ -876,6 +877,34 @@ describe("failed checks", () => {
 });
 
 describe("dispatching due watchers", () => {
+    const insertUser = async (overrides: Record<string, unknown> = {}): Promise<void> => {
+        await harness.run(
+            async (ctx: any) =>
+                await ctx.db.insert(
+                    "user",
+                    { _id: USER, createdAt: 1, email: "a@example.com", emailVerified: true, name: "Ada", updatedAt: 1, ...overrides },
+                    { allowExplicitId: true },
+                ),
+        );
+    };
+    const insertBot = async (overrides: Record<string, unknown> = {}): Promise<string> =>
+        String(
+            await harness.run(
+                async (ctx: any) =>
+                    await ctx.db.insert("bots", {
+                        computerEnabled: false,
+                        createdAt: 1,
+                        instructions: "",
+                        model: "m",
+                        name: "Bot",
+                        updatedAt: 1,
+                        userId: USER,
+                        ...overrides,
+                    }),
+            ),
+        );
+    const dispatch = async (): Promise<{ dispatched: number }> => await harness.run(async (ctx: any) => await ctx.runMutation(dispatchDueEventTriggers, {}));
+
     it("leases a due watcher, so a duplicate tick schedules its check once", async () => {
         const id = await insertWatcher();
 
@@ -900,23 +929,98 @@ describe("dispatching due watchers", () => {
 
     it("does not check for a suspended owner, and leaves the watcher on with its baseline", async () => {
         const id = await insertWatcher({ eventState: { checkedAt: NOW - 60_000 } });
+        const secondId = await insertWatcher({ eventState: { checkedAt: NOW - 60_000 } });
 
-        await harness.run(
-            async (ctx: any) =>
-                await ctx.db.insert(
-                    "user",
-                    { _id: USER, banned: true, createdAt: 1, email: "a@example.com", emailVerified: true, name: "Ada", updatedAt: 1 },
-                    { allowExplicitId: true },
-                ),
-        );
-        await harness.run(async (ctx: any) => await ctx.runMutation(dispatchDueEventTriggers, {}));
+        await insertUser({ banned: true });
+        await dispatch();
 
         expect(harness.scheduler.list()).toEqual([]);
-        expect(await readTrigger(id)).toMatchObject({
-            enabled: true,
-            eventState: { checkedAt: NOW - 60_000 },
-            nextTriggerAt: NOW + EVENT_CHECK_LEASE_MS,
+
+        for (const watcherId of [id, secondId]) {
+            expect(await readTrigger(watcherId)).toMatchObject({
+                enabled: true,
+                eventState: { checkedAt: NOW - 60_000 },
+                nextTriggerAt: NOW + EVENT_CHECK_LEASE_MS,
+            });
+        }
+    });
+
+    it("reads account and pause state once for a batch of the same owner's due watchers", async () => {
+        await insertUser();
+        const botId = await insertBot();
+        const ids: string[] = [];
+
+        for (let index = 0; index < 5; index += 1) {
+            ids.push(await insertWatcher({ botId, name: `Watcher ${String(index)}` }));
+        }
+
+        await warmGlobalDb(harness);
+        const { cost, result } = await measureDb(async () => await dispatch());
+
+        expect(result).toEqual({ dispatched: 5 });
+        // One account closure read and one preferences read for all five watchers.
+        expect(cost.global).toBe(2);
+        expect(cost.byTable.user).toBe(1);
+        expect(cost.byTable.scimUsers).toBe(1);
+        expect(cost.byTable.aiUserPreferences).toBe(1);
+        // The bot row once, plus one scheduler lookup for each of the five scheduled checks.
+        expect(cost.byTable["(get probe)"]).toBe(6);
+
+        const checks = harness.scheduler.list().filter((job) => job.args.triggerId !== undefined);
+
+        expect(checks).toHaveLength(5);
+
+        for (const id of ids) {
+            expect(checks.filter((job) => job.args.triggerId === id)).toHaveLength(1);
+            expect(await readTrigger(id)).toMatchObject({ eventState: { leasedAt: NOW }, nextTriggerAt: NOW + EVENT_CHECK_LEASE_MS });
+        }
+    });
+
+    it("skips only the watcher of a paused bot, not another bot of the same owner", async () => {
+        await insertUser();
+        const pausedBotId = await insertBot({ name: "Paused", pausedAt: 1 });
+        const runningBotId = await insertBot({ name: "Running" });
+        const pausedId = await insertWatcher({ botId: pausedBotId });
+        const runningId = await insertWatcher({ botId: runningBotId });
+
+        await warmGlobalDb(harness);
+        const { cost, result } = await measureDb(async () => await dispatch());
+
+        expect(result).toEqual({ dispatched: 1 });
+        expect(cost.byTable.aiUserPreferences).toBe(1);
+        expect(cost.global).toBe(2);
+        expect(harness.scheduler.list().map((job) => job.args)).toEqual([{ triggerId: runningId }]);
+        expect(await readTrigger(pausedId)).toMatchObject({ nextTriggerAt: NOW + EVENT_CHECK_LEASE_MS });
+        expect((await readTrigger(pausedId)).eventState.leasedAt).toBeUndefined();
+        expect(await readTrigger(runningId)).toMatchObject({ eventState: { leasedAt: NOW }, nextTriggerAt: NOW + EVENT_CHECK_LEASE_MS });
+    });
+
+    it("re-reads suspension and pause on a fresh dispatch instead of keeping another dispatch's answer", async () => {
+        await insertUser();
+        const botId = await insertBot();
+        const id = await insertWatcher({ botId });
+
+        expect(await dispatch()).toEqual({ dispatched: 1 });
+        expect(harness.scheduler.list()).toHaveLength(1);
+
+        await harness.run(async (ctx: any) => {
+            await ctx.db.patch("user", USER, { banned: true });
+            await ctx.db.patch("triggers", id, { eventState: {}, nextTriggerAt: NOW });
         });
+        expect(await dispatch()).toEqual({ dispatched: 0 });
+        expect(harness.scheduler.list()).toHaveLength(1);
+        expect(await readTrigger(id)).toMatchObject({ nextTriggerAt: NOW + EVENT_CHECK_LEASE_MS });
+        expect((await readTrigger(id)).eventState.leasedAt).toBeUndefined();
+
+        await harness.run(async (ctx: any) => {
+            await ctx.db.patch("user", USER, { banned: false });
+            await ctx.db.patch("bots", botId, { pausedAt: 1 });
+            await ctx.db.patch("triggers", id, { eventState: {}, nextTriggerAt: NOW });
+        });
+        expect(await dispatch()).toEqual({ dispatched: 0 });
+        expect(harness.scheduler.list()).toHaveLength(1);
+        expect(await readTrigger(id)).toMatchObject({ nextTriggerAt: NOW + EVENT_CHECK_LEASE_MS });
+        expect((await readTrigger(id)).eventState.leasedAt).toBeUndefined();
     });
 
     it("does not dispatch a moment that has fired and is waiting for its run, however long that takes", async () => {
