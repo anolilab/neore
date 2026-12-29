@@ -4,34 +4,34 @@ import { plural } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
 import { Chart } from "@tanstack/charts/react";
 import type { FC } from "react";
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 
-import { formatDay, formatDayLong, formatPercent, formatValue } from "../lib/format";
+import { formatDayLong, formatPercent, formatValue } from "../lib/format";
 import { usageChartDefinition } from "../lib/usage-chart-definition";
-import type { UsageMetric, UsageSeries } from "../lib/usage-series";
-import { bucketsOf } from "../lib/usage-series";
+import type { UsageBucket, UsageMetric, UsageSeries } from "../lib/usage-series";
 
 interface UsageChartProps {
+    buckets: UsageBucket[];
+    /** How the window compares with the one before it, in words. */
+    comparison?: string;
     metric: UsageMetric;
+    /** Told the first day of the column that is pointed at, and `undefined` when none is. */
+    onPick: (start: string | undefined) => void;
+    /** The days of `picked`, in words. */
+    period?: string;
+    picked?: UsageBucket;
     series: UsageSeries;
 }
-
-/** More columns than this are too thin to read on a phone: a longer window is drawn in weeks. */
-const MOST_DAY_COLUMNS = 60;
 
 /**
  * The window's total, a column per day (or week), and how it splits between makers. Picking a column turns the numbers to that
  * day; a table with every day follows for screen readers.
  */
-const UsageChart: FC<UsageChartProps> = ({ metric, series }) => {
+const UsageChart: FC<UsageChartProps> = ({ buckets, comparison, metric, onPick, period, picked, series }) => {
     const { i18n, t } = useLingui();
     const locale = i18n.locale || "en";
     const count = series.days.length;
-    const weekly = count > MOST_DAY_COLUMNS;
-    const buckets = useMemo(() => bucketsOf(series, weekly ? 7 : 1), [series, weekly]);
     const definition = useMemo(() => usageChartDefinition(buckets, metric, locale), [buckets, metric, locale]);
-    const [start, setStart] = useState<string | undefined>();
-    const picked = buckets.find((bucket) => bucket.start === start);
 
     const total = picked?.total ?? series.total;
     const makers = series.makers.map((maker) => {
@@ -47,17 +47,12 @@ const UsageChart: FC<UsageChartProps> = ({ metric, series }) => {
     /* eslint-enable no-restricted-syntax */
     const perDay = metric === "cost" ? t`Cost per day` : t`Tokens per day`;
     const perWeek = metric === "cost" ? t`Cost per week` : t`Tokens per week`;
-    const title = weekly ? perWeek : perDay;
-    let period: string | undefined;
-
-    if (picked) {
-        period = picked.start === picked.end ? formatDayLong(picked.start, locale) : t`${formatDay(picked.start, locale)} to ${formatDay(picked.end, locale)}`;
-    }
+    const title = buckets.length < count ? perWeek : perDay;
 
     return (
         <div className="min-w-0">
             <p className="text-3xl font-semibold tracking-tight tabular-nums">{formatValue(total, metric, locale)}</p>
-            <p className="text-muted-foreground mt-1 text-sm">{period ?? requests}</p>
+            <p className="text-muted-foreground mt-1 text-sm">{period ?? [requests, comparison].filter(Boolean).join(" · ")}</p>
             <p className="sr-only" role="status">
                 {period &&
                     `${period}: ${formatValue(total, metric, locale)} (${makers.map((maker) => `${maker.name} ${formatValue(maker.value, metric, locale)}`).join(", ")})`}
@@ -73,7 +68,7 @@ const UsageChart: FC<UsageChartProps> = ({ metric, series }) => {
                     definition={definition}
                     height={224}
                     initialWidth={960}
-                    onFocusChange={(point) => setStart(point?.xValue)}
+                    onFocusChange={(point) => onPick(point?.xValue)}
                 />
             </div>
 

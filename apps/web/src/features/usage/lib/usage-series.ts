@@ -81,6 +81,9 @@ export interface UsageSeries {
 
 const valueOf = (row: UsageDayModel, metric: UsageMetric): number => (metric === "cost" ? row.costMicrodollars : row.promptTokens + row.completionTokens);
 
+/** What some rows add up to. */
+export const valueSum = (rows: UsageDayModel[], metric: UsageMetric): number => rows.reduce((sum, row) => sum + valueOf(row, metric), 0);
+
 const byText = (a: string, b: string): number => a.localeCompare(b);
 
 const normalise = (value: string): string => value.toLowerCase().replaceAll(/[^a-z0-9]/g, "");
@@ -120,13 +123,56 @@ const axisOf = (rows: UsageDayModel[], today: string, days: number): string[] =>
     return axis;
 };
 
+/** The models behind some rows, most used first, each with its share of them. */
+const modelsOf = (rows: UsageDayModel[], metric: UsageMetric, resolve: ResolveModel): ModelSummary[] => {
+    const perModel = new Map<string, { cost: number; requests: number; tokens: number; value: number }>();
+
+    for (const row of rows) {
+        const model = perModel.get(row.modelId) ?? { cost: 0, requests: 0, tokens: 0, value: 0 };
+
+        model.cost += row.costMicrodollars;
+        model.requests += row.requestCount;
+        model.tokens += row.promptTokens + row.completionTokens;
+        model.value += valueOf(row, metric);
+        perModel.set(row.modelId, model);
+    }
+
+    const total = valueSum(rows, metric);
+
+    return [...perModel]
+        .map(([id, stats]) => {
+            const info = resolve(id);
+
+            return { ...stats, id, name: info.name ?? id, share: total > 0 ? stats.value / total : 0, token: makerMeta(makerKeyOf(id, info)).token };
+        })
+        .toSorted((a, b) => b.value - a.value || a.id.localeCompare(b.id));
+};
+
+/**
+ * The same models with their figures from `start` to `end` only. All of them stay, in the same order: the list must not
+ * move under a pointer that goes along the columns.
+ */
+export const modelsWithin = (
+    models: ModelSummary[],
+    rows: UsageDayModel[],
+    { end, metric, resolve, start }: { end: string; metric: UsageMetric; resolve: ResolveModel; start: string },
+): ModelSummary[] => {
+    const within = modelsOf(
+        rows.filter((row) => row.date >= start && row.date <= end),
+        metric,
+        resolve,
+    );
+    const byId = new Map(within.map((model) => [model.id, model]));
+
+    return models.map((model) => byId.get(model.id) ?? { ...model, cost: 0, requests: 0, share: 0, tokens: 0, value: 0 });
+};
+
 /** Everything the page draws, from the gateway's rows. Every row is counted once, so the total equals the sum of the rows. */
 export const buildSeries = (rows: UsageDayModel[], options: { days: number; metric: UsageMetric; resolve: ResolveModel; today: string }): UsageSeries => {
     const { days, metric, resolve, today } = options;
     const axis = axisOf(rows, today, days);
     const index = new Map(axis.map((day, position) => [day, position]));
     const perMaker = new Map<MakerKey, number[]>();
-    const perModel = new Map<string, { cost: number; requests: number; tokens: number }>();
 
     for (const row of rows) {
         const key = makerKeyOf(row.modelId, resolve(row.modelId));
@@ -135,13 +181,6 @@ export const buildSeries = (rows: UsageDayModel[], options: { days: number; metr
 
         maker[position] = (maker[position] ?? 0) + valueOf(row, metric);
         perMaker.set(key, maker);
-
-        const model = perModel.get(row.modelId) ?? { cost: 0, requests: 0, tokens: 0 };
-
-        model.cost += row.costMicrodollars;
-        model.requests += row.requestCount;
-        model.tokens += row.promptTokens + row.completionTokens;
-        perModel.set(row.modelId, model);
     }
 
     const stack: StackBand[] = STACK_ORDER.filter((key) => perMaker.has(key)).map((key) => {
@@ -149,7 +188,6 @@ export const buildSeries = (rows: UsageDayModel[], options: { days: number; metr
     });
     const totals = axis.map((_day, position) => stack.reduce((sum, band) => sum + (band.values[position] ?? 0), 0));
     const total = totals.reduce((sum, value) => sum + value, 0);
-    const share = (value: number): number => (total > 0 ? value / total : 0);
     const makers: MakerSummary[] = stack
         .map((band) => {
             const value = band.values.reduce((sum, entry) => sum + entry, 0);
@@ -157,19 +195,12 @@ export const buildSeries = (rows: UsageDayModel[], options: { days: number; metr
             return { ...makerMeta(band.key), key: band.key, value };
         })
         .toSorted((a, b) => b.value - a.value);
-    const models: ModelSummary[] = [...perModel]
-        .map(([id, stats]) => {
-            const value = metric === "cost" ? stats.cost : stats.tokens;
-
-            return { ...stats, id, name: resolve(id).name ?? id, share: share(value), token: makerMeta(makerKeyOf(id, resolve(id))).token, value };
-        })
-        .toSorted((a, b) => b.value - a.value || a.id.localeCompare(b.id));
 
     return {
         days: axis,
         empty: rows.length === 0,
         makers,
-        models,
+        models: modelsOf(rows, metric, resolve),
         requests: rows.reduce((sum, row) => sum + row.requestCount, 0),
         stack,
         total,

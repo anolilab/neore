@@ -1,6 +1,6 @@
 import { api } from "@neore/backend/api";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, userEvent, within } from "storybook/test";
+import { expect, userEvent, waitFor, within } from "storybook/test";
 
 import { Route as ShortcutRoute } from "@/routes/_shortcut";
 import { Route as UsageRoute } from "@/routes/_shortcut/usage";
@@ -100,11 +100,11 @@ export const Limits: Story = {
 
         const claude = within(await canvas.findByRole("region", { name: "Claude Code" }, PAGE_WAIT));
 
-        await expect(claude.getByRole("meter", { name: "Plan usage · 5-hour limit" })).toHaveAttribute("aria-valuetext", "14% left");
-        await expect(claude.getByText("Used faster than time passes", { exact: false })).toBeVisible();
+        await expect(claude.getByRole("meter", { name: "5-hour limit" })).toHaveAttribute("aria-valuetext", "14% left");
+        await expect(claude.getByText("At this pace, empty by", { exact: false })).toBeVisible();
 
         // The mark stands where 40% of the five hours are still to come.
-        const bar = claude.getByRole("meter", { name: "Plan usage · 5-hour limit" });
+        const bar = claude.getByRole("meter", { name: "5-hour limit" });
         const mark = bar.parentElement?.querySelector('[data-slot="pace-mark"]')?.getBoundingClientRect();
         const { left, width } = bar.getBoundingClientRect();
         const fromStart = document.dir === "rtl" ? left + width - (mark?.right ?? 0) : (mark?.left ?? 0) - left;
@@ -113,6 +113,25 @@ export const Limits: Story = {
         await expect(within(canvas.getByRole("region", { name: "Codex on Build server" })).getByText("Limit reached")).toBeVisible();
         await expect(await canvas.findByRole("region", { name: "Daily limits" }, PAGE_WAIT)).toBeVisible();
         await expect(canvas.queryByRole("button", { name: "30 days" })).toBeNull();
+    },
+};
+
+/** Hovering the usage box of the rail shows every limit in small; the box itself shows the tightest one and leads to the tab. */
+export const LimitsWindow: Story = {
+    beforeEach: withAgentQuotas(async () => AGENT_QUOTAS),
+    play: async ({ canvas }) => {
+        const box = await canvas.findByRole("link", { name: "0% Usage" }, PAGE_WAIT);
+
+        await expect(box).toHaveAttribute("href", "/usage?view=limits");
+        await userEvent.hover(box);
+
+        const page = within(document.body);
+
+        const today = await page.findByRole("region", { name: "Today" }, PAGE_WAIT);
+
+        // The window fades in.
+        await waitFor(() => expect(today).toBeVisible());
+        await expect(within(page.getByRole("region", { name: "Claude Code" })).getByText("Resets in 2 hours")).toBeVisible();
     },
 };
 

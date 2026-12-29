@@ -15,21 +15,26 @@ import UsageSkillBreakdown from "@/features/settings/components/chat/usage-skill
 import { useUsageBackfill } from "@/features/settings/hooks/use-usage-backfill";
 import { referenceNow } from "@/lib/reference-time";
 
-import { useUsageByDay } from "../hooks/use-usage-by-day";
-import { formatDay } from "../lib/format";
+import { useUsageByDay, useUsageOfTwice } from "../hooks/use-usage-by-day";
+import { formatDay, formatDayLong, formatPercent } from "../lib/format";
 import type { ModelInfo, UsageDayModel, UsageMetric } from "../lib/usage-series";
-import { buildSeries } from "../lib/usage-series";
+import { bucketsOf, buildSeries, modelsWithin, valueSum } from "../lib/usage-series";
+import type { UsageView } from "../lib/usage-view";
+import { usageViewOf } from "../lib/usage-view";
 import UsageChart from "./usage-chart";
 import UsageLimitsTab from "./usage-limits-tab";
 import UsageModels from "./usage-models";
+import UsageSection from "./usage-section";
 
 const PERIODS = [7, 30, 90] as const;
 
 type Period = (typeof PERIODS)[number];
 
-const VIEWS = ["cost", "tokens", "limits"] as const;
+/** More columns than this are too thin to read on a phone: a longer window is drawn in weeks. */
+const MOST_DAY_COLUMNS = 60;
 
-type View = (typeof VIEWS)[number];
+/** From ten times as much on a comparison says little but that the period before was all but empty. */
+const MOST_CHANGE = 9;
 
 const resolveModel = (modelId: string): ModelInfo => {
     const definition = MODEL_LOOKUP.get(modelId);
@@ -62,10 +67,48 @@ interface OverviewProps {
     today: string;
 }
 
-/** The numbers and drawings of one metric over one window. */
+/** How a total compares with the period of `days` days before it, in words; nothing without anything to compare it with. */
+const useComparison = (total: number, days: Period, metric: UsageMetric): string | undefined => {
+    const { i18n, t } = useLingui();
+    const rows = useUsageOfTwice(days);
+    const before = rows === undefined ? 0 : valueSum(rows, metric) - total;
+
+    if (before <= 0) {
+        return undefined;
+    }
+
+    const change = total / before - 1;
+    const percent = formatPercent(Math.abs(change), i18n.locale || "en");
+
+    if (change > MOST_CHANGE) {
+        return undefined;
+    }
+
+    if (Math.round(Math.abs(change) * 100) === 0) {
+        return t`about as much as in the ${days} days before`;
+    }
+
+    return change > 0 ? t`${percent} more than in the ${days} days before` : t`${percent} less than in the ${days} days before`;
+};
+
+/** The numbers and drawings of one metric over one window. Pointing at a column turns all of them to its days. */
 const Overview: FC<OverviewProps> = ({ days, metric, rows, today }) => {
-    const { t } = useLingui();
+    const { i18n, t } = useLingui();
+    const locale = i18n.locale || "en";
     const series = useMemo(() => buildSeries(rows, { days, metric, resolve: resolveModel, today }), [rows, days, metric, today]);
+    const buckets = useMemo(() => bucketsOf(series, series.days.length > MOST_DAY_COLUMNS ? 7 : 1), [series]);
+    const comparison = useComparison(series.total, days, metric);
+    const [start, setStart] = useState<string | undefined>();
+    const picked = buckets.find((bucket) => bucket.start === start);
+    const models = useMemo(
+        () => (picked ? modelsWithin(series.models, rows, { end: picked.end, metric, resolve: resolveModel, start: picked.start }) : series.models),
+        [metric, picked, rows, series],
+    );
+    let period: string | undefined;
+
+    if (picked) {
+        period = picked.start === picked.end ? formatDayLong(picked.start, locale) : t`${formatDay(picked.start, locale)} to ${formatDay(picked.end, locale)}`;
+    }
 
     if (series.empty) {
         return (
@@ -78,17 +121,16 @@ const Overview: FC<OverviewProps> = ({ days, metric, rows, today }) => {
 
     return (
         <div className="grid grid-cols-1 gap-8">
-            <UsageChart metric={metric} series={series} />
-            <UsageModels metric={metric} series={series} />
+            <UsageChart buckets={buckets} comparison={comparison} metric={metric} onPick={setStart} period={period} picked={picked} series={series} />
+            <UsageModels metric={metric} models={models} period={period} />
         </div>
     );
 };
 
 /** The usage page: what was spent and used over 7, 30 or 90 days, who it went to, and where. */
-const UsagePage: FC = () => {
+const UsagePage: FC<{ onViewChange: (view: UsageView) => void; view: UsageView }> = ({ onViewChange, view }) => {
     const { i18n, t } = useLingui();
     const locale = i18n.locale || "en";
-    const [view, setView] = useState<View>("cost");
     const [days, setDays] = useState<Period>(30);
     // Frozen per mount: the window is counted back from the day the page was opened.
     const [now] = useState(referenceNow);
@@ -113,7 +155,7 @@ const UsagePage: FC = () => {
                 </Link>
             </header>
 
-            <Tabs onValueChange={(value) => setView(VIEWS.find((candidate) => candidate === value) ?? "cost")} value={view}>
+            <Tabs onValueChange={(value) => onViewChange(usageViewOf(value))} value={view}>
                 <div className="flex flex-wrap items-center justify-between gap-3">
                     <TabsList>
                         <TabsTrigger value="cost">{t`Cost`}</TabsTrigger>
@@ -182,8 +224,11 @@ const UsagePage: FC = () => {
 
             {view !== "limits" && (
                 <>
-                    <UsageSkillBreakdown backfilling={backfilling} days={days} />
-                    <UsageProjectBreakdown backfilling={backfilling} days={days} />
+                    <UsageSkillBreakdown backfilling={backfilling} days={days} frame={UsageSection} />
+                    <UsageProjectBreakdown backfilling={backfilling} days={days} frame={UsageSection} />
+                    <p className="text-muted-foreground text-xs">
+                        {t`Skills and projects are counted per reply, so they do not add up to the total above, which counts every request.`}
+                    </p>
                 </>
             )}
         </div>

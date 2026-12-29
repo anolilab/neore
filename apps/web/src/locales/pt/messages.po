@@ -999,7 +999,6 @@ msgstr "{0} vezes"
 #. placeholder {0}: formatDay(picked.start, locale)
 #. placeholder {1}: formatDay(picked.end, locale)
 #. placeholder {1}: formatDay(today, locale)
-#: src/features/usage/components/usage-chart.tsx
 #: src/features/usage/components/usage-page.tsx
 msgid "{0} to {1}"
 msgstr "{0} a {1}"
@@ -2233,9 +2232,18 @@ msgstr "{overflowCount, plural, one {Mais # usuário} other {Mais # usuários}}"
 msgid "{pages, plural, one {# page} other {# pages}}"
 msgstr "{pages, plural, one {# página} other {# páginas}}"
 
+#: src/features/usage/components/limits-window.tsx
 #: src/features/usage/components/usage-limits-tab.tsx
 msgid "{percent} left"
 msgstr "{percent} restante"
+
+#: src/features/usage/components/usage-page.tsx
+msgid "{percent} less than in the {days} days before"
+msgstr "{percent} a menos do que nos {days} dias anteriores"
+
+#: src/features/usage/components/usage-page.tsx
+msgid "{percent} more than in the {days} days before"
+msgstr "{percent} a mais do que nos {days} dias anteriores"
 
 #: src/features/settings/components/chat/usage-limits.tsx
 msgid "{percent} used"
@@ -2323,6 +2331,7 @@ msgid "{requestNoun} views"
 msgstr "Visualizações de {requestNoun}"
 
 #: src/features/chat/thread/widgets/limits-widget.tsx
+#: src/features/settings/hooks/use-usage-limits.ts
 msgid "{rest} of {total} left"
 msgstr "Restam {rest} de {total}"
 
@@ -3852,6 +3861,10 @@ msgstr "Sobre {0}"
 #: src/features/settings/components/chat/mcp/server-catalog.tsx
 msgid "about {0} (opens in a new tab)"
 msgstr "sobre {0} (abre em uma nova aba)"
+
+#: src/features/usage/components/usage-page.tsx
+msgid "about as much as in the {days} days before"
+msgstr "aproximadamente o mesmo que nos {days} dias anteriores"
 
 #: src/features/settings/lib/settings-keywords.ts
 msgid "about me"
@@ -6874,6 +6887,14 @@ msgstr "Pelo menos {minLength} caracteres"
 msgid "At most 30 days. The run goes on by itself afterwards."
 msgstr "No máximo 30 dias. Depois, a execução continua sozinha."
 
+#: src/features/usage/components/usage-limits-tab.tsx
+msgid "At this pace, empty by {at}"
+msgstr "A este ritmo, esgotado: {at}"
+
+#: src/features/usage/components/usage-limits-tab.tsx
+msgid "At this pace, it lasts until the reset"
+msgstr "A este ritmo, dura até à reposição"
+
 #: src/features/chat/thread/attach-secret-dialog.tsx
 #: src/features/chat/thread/composer-input-area.tsx
 msgid "Attach a secret"
@@ -6957,7 +6978,6 @@ msgstr "Auckland"
 
 #: ../../packages/chat-ui/src/model-picker/model-picker.tsx
 #: src/components/model-picker/model-picker.tsx
-#: src/features/chat/sidebar/usage-card.tsx
 #: src/features/chat/thread/composer.tsx
 #: src/features/settings/hooks/use-usage-limits.ts
 #: src/features/workflow/components/canvas/workflow-bottom-toolbar.tsx
@@ -12126,6 +12146,7 @@ msgstr "Raio dos cantos"
 #: src/features/evals/components/run-comparison.tsx
 #: src/features/evals/components/run-detail.tsx
 #: src/features/settings/components/chat/usage-settings.tsx
+#: src/features/usage/components/usage-models.tsx
 #: src/features/usage/components/usage-page.tsx
 #: src/routes/admin/gateway/index.tsx
 msgid "Cost"
@@ -12638,13 +12659,11 @@ msgstr "Não foi possível carregar sua atividade."
 msgid "Could not load your computers."
 msgstr "Não foi possível carregar seus computadores."
 
-#: src/features/settings/components/chat/usage-limits.tsx
-#: src/features/usage/components/usage-limits-tab.tsx
+#: src/features/settings/hooks/use-usage-limits.ts
 msgid "Could not load your credits."
 msgstr "Não foi possível carregar os seus créditos."
 
-#: src/features/settings/components/chat/usage-limits.tsx
-#: src/features/usage/components/usage-limits-tab.tsx
+#: src/features/settings/hooks/use-usage-limits.ts
 msgid "Could not load your limits."
 msgstr "Não foi possível carregar os seus limites."
 
@@ -12773,8 +12792,7 @@ msgstr "Não foi possível ler o arquivo."
 msgid "Could not read the import's progress."
 msgstr "Não foi possível ler o progresso da importação."
 
-#: src/features/settings/components/chat/usage-limits.tsx
-#: src/features/usage/components/usage-limits-tab.tsx
+#: src/features/settings/hooks/use-usage-limits.ts
 msgid "Could not read the limits of your coding agents."
 msgstr "Não foi possível ler os limites dos seus agentes de código."
 
@@ -13806,8 +13824,8 @@ msgid "Daily spend and request volume"
 msgstr "Gasto diário e volume de requisições"
 
 #: src/features/chat/sidebar/usage-card.tsx
-msgid "Daily Usage"
-msgstr "Uso diário"
+#~ msgid "Daily Usage"
+#~ msgstr "Uso diário"
 
 #: src/features/chat/core/utils/language-utilities.ts
 msgid "Danish"
@@ -22263,7 +22281,6 @@ msgstr "imagem"
 #: src/features/chat/image-gallery/thread-image-gallery.tsx
 #: src/features/chat/pins/document-pin-body.tsx
 #: src/features/chat/prompt-improvement/hooks/use-optimizer-style-labels.ts
-#: src/features/chat/sidebar/usage-card.tsx
 #: src/features/chat/thread/composer.tsx
 #: src/features/settings/components/chat/default-models-settings.tsx
 #: src/features/settings/components/chat/models-settings.tsx
@@ -36875,6 +36892,10 @@ msgstr "Redefinir zoom (100%)"
 msgid "Resets {at}"
 msgstr "Reposição: {at}"
 
+#: src/features/usage/components/limits-window.tsx
+msgid "Resets {when}"
+msgstr "Reposição {when}"
+
 #: ../../packages/ui/src/components/data-grid/data-grid-column-header.tsx
 msgid "Resize {label} column"
 msgstr "Redimensionar coluna {label}"
@@ -40832,6 +40853,10 @@ msgstr "habilidades"
 msgid "Skills"
 msgstr "Habilidades"
 
+#: src/features/usage/components/usage-page.tsx
+msgid "Skills and projects are counted per reply, so they do not add up to the total above, which counts every request."
+msgstr "As competências e os projetos são contados por resposta, por isso não somam o total acima, que conta cada pedido."
+
 #: src/features/chat/forward/forward-dialog.tsx
 msgid "Skills could not be loaded. You can still forward without one."
 msgstr "Não foi possível carregar as habilidades. Você ainda pode encaminhar sem uma."
@@ -43843,7 +43868,6 @@ msgstr "texto"
 #: ../../packages/ui/src/components/canvas-editor/canvas-element-palette.tsx
 #: ../../packages/ui/src/components/canvas-editor/canvas-property-panel.tsx
 #: src/components/model-picker/model-picker.tsx
-#: src/features/chat/sidebar/usage-card.tsx
 #: src/features/chat/thread/composer-draw-dialog.tsx
 #: src/features/marketing/components/models-page.tsx
 #: src/features/marketing/landing-chat/site-links.ts
@@ -48781,6 +48805,7 @@ msgstr "hoje"
 #: ../../packages/chat-ui/src/threads/thread-list.tsx
 #: src/features/chat/thread-list/hooks/use-thread-groups.ts
 #: src/features/pages/components/page-version-panel.tsx
+#: src/features/usage/components/limits-window.tsx
 msgid "Today"
 msgstr "Hoje"
 
@@ -48899,6 +48924,7 @@ msgstr "Token. Copie-o agora: ele é exibido apenas uma vez."
 #: src/features/settings/components/chat/usage-project-breakdown.tsx
 #: src/features/settings/components/chat/usage-settings.tsx
 #: src/features/settings/components/chat/usage-skill-breakdown.tsx
+#: src/features/usage/components/usage-models.tsx
 #: src/features/usage/components/usage-page.tsx
 msgid "Tokens"
 msgstr "Tokens"
@@ -50928,12 +50954,12 @@ msgid "Used {toolName}"
 msgstr "Usou {toolName}"
 
 #: src/features/usage/components/usage-limits-tab.tsx
-msgid "Used as fast as time passes"
-msgstr "Usado no ritmo do tempo"
+#~ msgid "Used as fast as time passes"
+#~ msgstr "Usado no ritmo do tempo"
 
 #: src/features/usage/components/usage-limits-tab.tsx
-msgid "Used faster than time passes"
-msgstr "Usado mais rápido do que o tempo passa"
+#~ msgid "Used faster than time passes"
+#~ msgstr "Usado mais rápido do que o tempo passa"
 
 #: src/features/appearance/components/appearance-controls.tsx
 msgid "Used for buttons, highlights and focus rings. Every option keeps text readable in light and dark mode."
@@ -50948,8 +50974,8 @@ msgid "Used in this chat"
 msgstr "Usado neste chat"
 
 #: src/features/usage/components/usage-limits-tab.tsx
-msgid "Used slower than time passes"
-msgstr "Usado mais devagar do que o tempo passa"
+#~ msgid "Used slower than time passes"
+#~ msgstr "Usado mais devagar do que o tempo passa"
 
 #: src/features/chat/thread/widgets/limits-widget.tsx
 msgid "Used up"
@@ -51411,7 +51437,6 @@ msgstr "vídeo"
 
 #: ../../packages/chat-ui/src/model-picker/model-picker.tsx
 #: src/components/model-picker/model-picker.tsx
-#: src/features/chat/sidebar/usage-card.tsx
 #: src/features/chat/thread/composer.tsx
 #: src/features/marketing/components/models-page.tsx
 #: src/features/marketing/landing-chat/make-bands.tsx

@@ -2,8 +2,10 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
+import { useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import type { UsageView } from "../lib/usage-view";
 import UsagePage from "./usage-page";
 
 // The unit-test transform does not compile Lingui macros (vi.mock is hoisted).
@@ -83,6 +85,13 @@ const wrapper = ({ children }: { children: ReactNode }) => (
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>{children}</QueryClientProvider>
 );
 
+// The route keeps the tab in the address.
+const Page = () => {
+    const [view, setView] = useState<UsageView>("cost");
+
+    return <UsagePage onViewChange={setView} view={view} />;
+};
+
 beforeEach(() => {
     gateway.fetch.mockReset();
     gateway.fetch.mockImplementation(async ({ days }: { days: number }) => {
@@ -92,7 +101,7 @@ beforeEach(() => {
 
 describe("UsagePage", () => {
     it("shows the total, the makers with their share, the models and a table with the same numbers", async () => {
-        render(<UsagePage />, { wrapper });
+        render(<Page />, { wrapper });
 
         expect(screen.getByRole("status")).toBeDefined();
         expect(await screen.findByText("$4.25")).toBeDefined();
@@ -120,7 +129,7 @@ describe("UsagePage", () => {
     it("moves through the days with the arrow keys and turns the numbers to the picked day", async () => {
         const user = userEvent.setup();
 
-        render(<UsagePage />, { wrapper });
+        render(<Page />, { wrapper });
 
         const chart = await screen.findByRole("img", { name: "Cost per day" });
 
@@ -138,6 +147,21 @@ describe("UsagePage", () => {
                 .map((item) => item.textContent),
         ).toEqual(["Anthropic$0.000%", "OpenAI$1.0080%", "Other$0.2520%"]);
 
+        // The models turn with it, and none of them leaves its place.
+        const models = within(screen.getByRole("region", { name: "Models" }));
+
+        expect(models.getByText("Dec 10, 2026")).toBeDefined();
+        expect(models.getAllByRole("meter").map((meter) => meter.getAttribute("aria-label"))).toEqual([
+            "Claude A: share of the total",
+            "GPT A: share of the total",
+            "other-maker/model: share of the total",
+        ]);
+        expect(models.getAllByRole("listitem").map((item) => item.textContent)).toEqual([
+            expect.stringContaining("0%$0.000 Tokens"),
+            expect.stringContaining("80%$1.00500 Tokens"),
+            expect.stringContaining("20%$0.25100 Tokens"),
+        ]);
+
         await user.keyboard("{Home}");
         expect(screen.getByRole("status").textContent).toContain("Nov 12, 2026: $0.00");
 
@@ -150,7 +174,7 @@ describe("UsagePage", () => {
     it("draws 90 days in weeks, and keeps every day in the table", async () => {
         const user = userEvent.setup();
 
-        render(<UsagePage />, { wrapper });
+        render(<Page />, { wrapper });
         await screen.findByText("$4.25");
         await user.click(screen.getByRole("button", { name: "90 days" }));
 
@@ -165,20 +189,48 @@ describe("UsagePage", () => {
     it("reads the chosen period from the gateway again", async () => {
         const user = userEvent.setup();
 
-        render(<UsagePage />, { wrapper });
+        render(<Page />, { wrapper });
         await screen.findByText("$4.25");
-        expect(gateway.fetch).toHaveBeenLastCalledWith({ days: 30 });
+        expect(gateway.fetch).toHaveBeenCalledWith({ days: 30 });
 
         await user.click(screen.getByRole("button", { name: "7 days" }));
-        await waitFor(() => expect(gateway.fetch).toHaveBeenLastCalledWith({ days: 7 }));
+        await waitFor(() => expect(gateway.fetch).toHaveBeenCalledWith({ days: 7 }));
         expect(await screen.findByText("$4.25")).toBeDefined();
         expect(within(screen.getByRole("table")).getAllByRole("row")).toHaveLength(1 + 7);
+    });
+
+    it.each([
+        [8_500_000, "in 7 requests · about as much as in the 30 days before"],
+        [6_375_000, "in 7 requests · 100% more than in the 30 days before"],
+        [12_750_000, "in 7 requests · 50% less than in the 30 days before"],
+        // Nothing before, and next to nothing: no comparison worth a word.
+        [4_250_000, "in 7 requests"],
+        [4_260_000, "in 7 requests"],
+    ])("compares the period with the one before it (%d in both)", async (both, words) => {
+        gateway.fetch.mockImplementation(async ({ days }: { days: number }) => {
+            const before = { ...rows[0], costMicrodollars: both - 4_250_000, date: "2026-10-20" };
+
+            return { days, rows: days === 60 ? [...rows, before] : rows };
+        });
+        render(<Page />, { wrapper });
+
+        expect(await screen.findByText(words)).toBeDefined();
+        await waitFor(() => expect(gateway.fetch).toHaveBeenCalledWith({ days: 60 }));
+    });
+
+    it("compares 90 days with nothing: the gateway keeps no more", async () => {
+        const user = userEvent.setup();
+
+        render(<Page />, { wrapper });
+        await user.click(await screen.findByRole("button", { name: "90 days" }));
+        await waitFor(() => expect(gateway.fetch).toHaveBeenCalledWith({ days: 90 }));
+        expect(gateway.fetch).not.toHaveBeenCalledWith({ days: 180 });
     });
 
     it("counts tokens, input and output together, on the Tokens tab", async () => {
         const user = userEvent.setup();
 
-        render(<UsagePage />, { wrapper });
+        render(<Page />, { wrapper });
         await screen.findByText("$4.25");
         await user.click(screen.getByRole("tab", { name: "Tokens" }));
 
@@ -189,7 +241,7 @@ describe("UsagePage", () => {
 
     it("says there is nothing yet, instead of an empty chart", async () => {
         gateway.fetch.mockResolvedValue({ days: 30, rows: [] });
-        render(<UsagePage />, { wrapper });
+        render(<Page />, { wrapper });
 
         expect(await screen.findByText("Nothing yet")).toBeDefined();
         expect(screen.queryByRole("img")).toBeNull();
@@ -199,18 +251,19 @@ describe("UsagePage", () => {
         const user = userEvent.setup();
 
         // The page retries a failed read once, after a second.
-        gateway.fetch.mockRejectedValueOnce(new Error("down")).mockRejectedValueOnce(new Error("down"));
-        render(<UsagePage />, { wrapper });
+        gateway.fetch.mockRejectedValue(new Error("down"));
+        render(<Page />, { wrapper });
 
         const alert = await screen.findByRole("alert", undefined, { timeout: 4000 });
 
         expect(alert.textContent).toContain("Could not load your usage.");
+        gateway.fetch.mockResolvedValue({ days: 30, rows });
         await user.click(screen.getByRole("button", { name: "Try again" }));
         expect(await screen.findByText("$4.25")).toBeDefined();
     });
 
     it("keeps budget alerts in Settings, with a link, and says what is not counted", async () => {
-        render(<UsagePage />, { wrapper });
+        render(<Page />, { wrapper });
 
         expect(screen.getByRole("link", { name: "Budget alerts" }).getAttribute("href")).toBe("/dashboard/settings/usage");
         expect(screen.getByText("Coding agents on your own plan are not in these figures.")).toBeDefined();
