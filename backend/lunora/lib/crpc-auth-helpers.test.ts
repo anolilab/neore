@@ -81,7 +81,7 @@ const seedUser = async (fields: Record<string, unknown> = {}, session: Record<st
         const sessionId = (await ctx.db.insert("session", {
             createdAt: 0,
             expiresAt: Date.now() + 60_000,
-            token: `token-${String(userId)}`,
+            token: `token-${userId}`,
             updatedAt: 0,
             userId,
             ...session,
@@ -144,7 +144,7 @@ describe("full auth reads the caller once", () => {
     });
 
     it("a banned user is refused after one user and one session read", async () => {
-        const { sessionId, userId } = await seedUser({ banReason: "spam", banned: true });
+        const { sessionId, userId } = await seedUser({ banned: true, banReason: "spam" });
 
         await warmGlobalDb(harness);
 
@@ -161,7 +161,7 @@ describe("full auth reads the caller once", () => {
 
     it("reuses the user row for an active organization's membership, role and plan", async () => {
         const { organizationId, sessionId, userId } = await harness.run(async (ctx: any) => {
-            const userId = (await ctx.db.insert("user", {
+            const ownerId = (await ctx.db.insert("user", {
                 createdAt: 0,
                 email: "ada@example.com",
                 emailVerified: true,
@@ -169,20 +169,20 @@ describe("full auth reads the caller once", () => {
                 role: "admin",
                 updatedAt: 0,
             })) as string;
-            const organizationId = (await ctx.db.insert("organization", { baseTier: "pro", createdAt: 0, name: "Acme", slug: "acme" })) as string;
+            const orgId = (await ctx.db.insert("organization", { baseTier: "pro", createdAt: 0, name: "Acme", slug: "acme" })) as string;
 
-            await ctx.db.insert("member", { createdAt: 0, organizationId, role: "owner", userId });
+            await ctx.db.insert("member", { createdAt: 0, organizationId: orgId, role: "owner", userId: ownerId });
 
-            const sessionId = (await ctx.db.insert("session", {
-                activeOrganizationId: organizationId,
+            const orgSessionId = (await ctx.db.insert("session", {
+                activeOrganizationId: orgId,
                 createdAt: 0,
                 expiresAt: Date.now() + 60_000,
                 token: "token-org",
                 updatedAt: 0,
-                userId,
+                userId: ownerId,
             })) as string;
 
-            return { organizationId, sessionId, userId };
+            return { organizationId: orgId, sessionId: orgSessionId, userId: ownerId };
         });
 
         await warmGlobalDb(harness);
