@@ -39,6 +39,7 @@ import {
     STOP_WAIT_MS,
     TIMED_OUT,
 } from "./commit";
+import { DRAIN_MS } from "./git-group";
 
 const REMOTE = "https://github.com/acme/app.git";
 // Not a literal: a lint autofix would turn a plain-http address into https, and these are the ones that must be refused.
@@ -1371,18 +1372,45 @@ describe(runGitCommand, () => {
             });
         });
 
+        it("gives git's own answer, and soon, when a hook left a program that holds the output open", async () => {
+            const timers = vi.spyOn(globalThis, "setTimeout");
+            const deadlines = vi.spyOn(globalThis, "clearTimeout");
+
+            await runScript("sleep 60 &\necho $! > left\nexit 0\n", async (step, folder, stop) => {
+                await expect.poll(() => timers.mock.calls.some(([, ms]) => ms === DRAIN_MS), { timeout: 4000 }).toBe(true);
+
+                const deadline = timers.mock.results[timers.mock.calls.findIndex(([, ms]) => ms === LIMIT_MS)]?.value as NodeJS.Timeout;
+
+                expect(deadlines).toHaveBeenCalledWith(deadline);
+
+                // Git is done, so a stop now comes too late to change its answer.
+                stop.abort();
+                timers.mock.calls.find(([, ms]) => ms === DRAIN_MS)?.[0]();
+                vi.restoreAllMocks();
+
+                await expect(step).resolves.toMatchObject({ code: 0 });
+
+                const left = Number(readFileSync(path.join(folder, "left"), "utf8"));
+
+                // It was not waited for, and is not ours to end.
+                expect(process.kill(left, 0)).toBe(true);
+                process.kill(left);
+            });
+        });
+
         it.each([
-            ["a stop", CANCELLED],
-            ["the deadline", TIMED_OUT],
-        ])("ends at %s", async (by, phrase) => {
+            ["a stop", "", CANCELLED],
+            ["the deadline", "", TIMED_OUT],
+            ["the deadline, unless it finishes well just then", "trap 'exit 0' TERM\n", undefined],
+        ])("ends at %s", async (by, start, phrase) => {
             const timers = vi.spyOn(globalThis, "setTimeout");
 
-            await runScript("echo > started\nwhile :; do echo more; done\n", async (step, folder, stop) => {
+            await runScript(`${start}echo > started\nwhile :; do sleep 0.05; done\n`, async (step, folder, stop) => {
                 const runOut = timers.mock.calls.find(([, ms]) => ms === LIMIT_MS)?.[0];
 
                 timers.mockRestore();
 
-                const ended = expect(step).rejects.toThrow(phrase);
+                const ended = phrase === undefined ? expect(step).resolves.toMatchObject({ code: 0 }) : expect(step).rejects.toThrow(phrase);
 
                 await expect.poll(() => existsSync(path.join(folder, "started")), { timeout: 4000 }).toBe(true);
 
