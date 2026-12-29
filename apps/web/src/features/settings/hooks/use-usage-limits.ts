@@ -156,13 +156,15 @@ export const useUsageLimits = () => {
 
     return {
         agentsFailed: agents.isError,
+        creditsFailed: Boolean(organization) && credits.isError,
         failed: limits.isError,
         groups,
         hasAgentQuotas,
-        /** An answer without any: a platform admin. */
-        isUnlimited: limits.data === null,
+        /** An answer without any: a platform admin. A failed refetch keeps the last answer, and may not say this next to its error. */
+        isUnlimited: limits.isSuccess && limits.data === null,
         noAgentReport: hasAgentQuotas && agents.data?.length === 0,
         now,
-        pending: limits.isPending,
+        /** A source has not answered yet: the agents are asked only in the desktop app, and credits belong to an organization. */
+        pending: limits.isPending || agents.isLoading || (Boolean(organization) && credits.isPending),
     };
 };

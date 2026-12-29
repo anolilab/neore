@@ -12588,6 +12588,11 @@ msgstr "Impossibile caricare i tuoi computer."
 
 #: src/features/settings/components/chat/usage-limits.tsx
 #: src/features/usage/components/usage-limits-tab.tsx
+msgid "Could not load your credits."
+msgstr "Impossibile caricare i tuoi crediti."
+
+#: src/features/settings/components/chat/usage-limits.tsx
+#: src/features/usage/components/usage-limits-tab.tsx
 msgid "Could not load your limits."
 msgstr "Impossibile caricare i tuoi limiti."
 

@@ -12588,6 +12588,11 @@ msgstr "コンピューターを読み込めませんでした。"
 
 #: src/features/settings/components/chat/usage-limits.tsx
 #: src/features/usage/components/usage-limits-tab.tsx
+msgid "Could not load your credits."
+msgstr "クレジットを読み込めませんでした。"
+
+#: src/features/settings/components/chat/usage-limits.tsx
+#: src/features/usage/components/usage-limits-tab.tsx
 msgid "Could not load your limits."
 msgstr "上限を読み込めませんでした。"
 

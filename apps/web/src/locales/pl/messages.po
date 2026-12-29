@@ -12588,6 +12588,11 @@ msgstr "Nie udało się wczytać Twoich komputerów."
 
 #: src/features/settings/components/chat/usage-limits.tsx
 #: src/features/usage/components/usage-limits-tab.tsx
+msgid "Could not load your credits."
+msgstr "Nie udało się wczytać kredytów."
+
+#: src/features/settings/components/chat/usage-limits.tsx
+#: src/features/usage/components/usage-limits-tab.tsx
 msgid "Could not load your limits."
 msgstr "Nie udało się wczytać limitów."
 

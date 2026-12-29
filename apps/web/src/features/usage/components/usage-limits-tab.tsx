@@ -88,7 +88,7 @@ const Group: FC<{ group: LimitGroup & { rows: PacedRow[] }; now: number }> = ({ 
 /** What is left of every limit a person has: the plans of their coding agents, the messages of today, and an organization's credits. */
 const UsageLimitsTab: FC = () => {
     const { t } = useLingui();
-    const { agentsFailed, failed, groups, hasAgentQuotas, isUnlimited, noAgentReport, now, pending } = useUsageLimits();
+    const { agentsFailed, creditsFailed, failed, groups, hasAgentQuotas, isUnlimited, noAgentReport, now, pending } = useUsageLimits();
     const paced = groups.map((group) => {
         return {
             ...group,
@@ -109,16 +109,22 @@ const UsageLimitsTab: FC = () => {
             <p className="sr-only" role="status">
                 {pending && t`Loading`}
             </p>
-            {pending && <Skeleton className="h-64 w-full" />}
             {failed && (
                 <p className="text-destructive" role="alert">
                     {t`Could not load your limits.`}
+                </p>
+            )}
+            {creditsFailed && (
+                <p className="text-destructive" role="alert">
+                    {t`Could not load your credits.`}
                 </p>
             )}
             {isUnlimited && <p className="text-muted-foreground">{t`Your account has no daily limits.`}</p>}
             {paced.map((group) => (
                 <Group group={group} key={group.id} now={now} />
             ))}
+            {/* Below what is already there, which stays in place. */}
+            {pending && <Skeleton className="h-64 w-full" />}
 
             {paced.some((group) => group.rows.some((row) => row.pace)) && (
                 <p className="text-muted-foreground text-xs">{t`The line on a bar is where even use would be by now.`}</p>

@@ -36,6 +36,7 @@ const show = (rows: Partial<LimitRow>[], overrides: Record<string, boolean> = {}
 
     hook.useUsageLimits.mockReturnValue({
         agentsFailed: false,
+        creditsFailed: false,
         failed: false,
         groups: rows.length > 0 ? [group] : [],
         hasAgentQuotas: true,
@@ -93,6 +94,12 @@ describe("UsageLimitsTab", () => {
     it("says so when the limits cannot be read", () => {
         show([], { failed: true });
         expect(screen.getByRole("alert").textContent).toBe("Could not load your limits.");
+    });
+
+    it("keeps the limits it has when the credits cannot be read", () => {
+        show([{ left: 0.75 }], { creditsFailed: true });
+        expect(screen.getByRole("alert").textContent).toBe("Could not load your credits.");
+        expect(screen.getByText("75% left")).toBeDefined();
     });
 
     it("says so when there are none", () => {

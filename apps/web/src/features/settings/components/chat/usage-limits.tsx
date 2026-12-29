@@ -70,15 +70,19 @@ const Group: FC<{ group: LimitGroup }> = ({ group }) => (
 /** Limits in Usage settings: the same limits as on the usage page (`useUsageLimits`), counted as used. */
 const UsageLimits: FC = () => {
     const { t } = useLingui();
-    const { agentsFailed, failed, groups, isUnlimited, noAgentReport, pending } = useUsageLimits();
+    const { agentsFailed, creditsFailed, failed, groups, isUnlimited, noAgentReport, pending } = useUsageLimits();
 
     return (
         <SettingsCard description={t`What is left of your limits, and when each one resets`} title={t`Limits`}>
             <div className="space-y-6 py-3">
-                {pending && <Skeleton className="h-28 w-full" />}
                 {failed && (
                     <p className="text-destructive text-sm" role="alert">
                         {t`Could not load your limits.`}
+                    </p>
+                )}
+                {creditsFailed && (
+                    <p className="text-destructive text-sm" role="alert">
+                        {t`Could not load your credits.`}
                     </p>
                 )}
                 {isUnlimited && <p className="text-muted-foreground text-sm">{t`Your account has no daily limits.`}</p>}
@@ -90,6 +94,7 @@ const UsageLimits: FC = () => {
                 {groups.map((group) => (
                     <Group group={group} key={group.id} />
                 ))}
+                {pending && <Skeleton className="h-28 w-full" />}
                 {noAgentReport && (
                     <p className="text-muted-foreground text-xs">
                         {t`A coding agent that reports its plan, such as Claude Code or Codex, shows here after its next reply.`}

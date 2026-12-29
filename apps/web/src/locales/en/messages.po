@@ -12587,6 +12587,11 @@ msgstr "Could not load your computers."
 
 #: src/features/settings/components/chat/usage-limits.tsx
 #: src/features/usage/components/usage-limits-tab.tsx
+msgid "Could not load your credits."
+msgstr "Could not load your credits."
+
+#: src/features/settings/components/chat/usage-limits.tsx
+#: src/features/usage/components/usage-limits-tab.tsx
 msgid "Could not load your limits."
 msgstr "Could not load your limits."
 
