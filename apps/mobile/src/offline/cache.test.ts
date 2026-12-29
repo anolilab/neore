@@ -1,8 +1,13 @@
+import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+
 import type { RecentSearch } from "@neore/client-runtime";
 import { addRecentSearch } from "@neore/client-runtime";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { OfflineCache } from "./cache";
+import type { OfflineCache, ScopedCache } from "./cache";
 import { createOfflineCache, MAX_CACHED_STATUSES, MAX_MESSAGES_PER_THREAD, MAX_SAVED_DRAFTS, MAX_THREADS_WITH_MESSAGES } from "./cache";
 import { createTestDatabase } from "./test-database";
 import type { CachedCollection, CachedMessage, CachedStatus, CachedThread } from "./types";
@@ -541,7 +546,7 @@ describe("leaving nothing behind in the file", () => {
 
         await cache.clear();
 
-        expect(executed).toContain("VACUUM");
+        expect(executed).toEqual(expect.arrayContaining(["VACUUM", "VACUUM kept"]));
         database.close();
     });
 });
@@ -623,7 +628,11 @@ describe("read-only by construction", () => {
 
         const rows = await database.getAllAsync<{ name: string }>("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name");
 
-        expect(rows.map((row) => row.name)).toEqual(["cache_meta", "cached_collections", "cached_messages", "cached_statuses", "cached_threads", "chat_drafts", "unsent_prompts"]);
+        expect(rows.map((row) => row.name)).toEqual(["cache_meta", "cached_collections", "cached_messages", "cached_statuses", "cached_threads"]);
+
+        const kept = await database.getAllAsync<{ name: string }>("SELECT name FROM kept.sqlite_master WHERE type = 'table' ORDER BY name");
+
+        expect(kept.map((row) => row.name)).toEqual(["chat_drafts", "kept_meta", "unsent_prompts"]);
     });
 });
 
@@ -659,7 +668,7 @@ describe("the version-one cache", () => {
         expect(threads.map((row) => row.title)).toEqual(["Saved chat"]);
         expect(messages.map((row) => row.text)).toEqual(["Saved reply"]);
         expect(messages[0]?.shareText).toBe("");
-        expect(version?.user_version).toBe(7);
+        expect(version?.user_version).toBe(8);
         // The chat state columns were added on the way up: the chat reads as uncollected.
         expect(threads[0]?.collectionId).toBeUndefined();
     });
@@ -1024,7 +1033,16 @@ describe("unsent drafts", () => {
         expect(await scoped.loadDraft(`t${MAX_SAVED_DRAFTS + 2}`)).toEqual({ text: `draft ${MAX_SAVED_DRAFTS + 2}` });
     });
 
-    it("keeps a version-four file's chats and adds the drafts table", async () => {
+    it("asks about a chat that only a draft is left of, and not about the new chat's box", async () => {
+        const { scoped } = await bound();
+
+        await scoped.saveDraft("t1", { text: "one" });
+        await scoped.saveDraft("new", { text: "two" });
+
+        expect(await scoped.loadSavedIds()).toEqual(["t1"]);
+    });
+
+    it("keeps a version-four file's chats, and takes drafts beside them", async () => {
         const database = createTestDatabase();
 
         open.push(database);
@@ -1033,7 +1051,7 @@ describe("unsent drafts", () => {
 
         await old.bindOwner("u1");
         await old.forOwner("u1").saveThreads([thread("a", 10)]);
-        await database.execAsync("DROP TABLE chat_drafts; PRAGMA user_version = 4;");
+        await database.execAsync("PRAGMA user_version = 4");
 
         const next = createOfflineCache(database);
 
@@ -1045,5 +1063,347 @@ describe("unsent drafts", () => {
 
         expect(await scoped.loadThreads()).toHaveLength(1);
         expect(await scoped.loadDraft("a")).toEqual({ text: "words" });
+    });
+});
+
+describe("what exists on the phone alone", () => {
+    const prompt = { chatKey: "t1", createdAt: 1000, id: "p1", value: "{}" };
+    const search: RecentSearch = { query: "budget", type: "threads" };
+    let folder: string;
+
+    beforeEach(() => {
+        folder = mkdtempSync(join(tmpdir(), "neore-kept-"));
+    });
+
+    afterEach(() => {
+        rmSync(folder, { force: true, recursive: true });
+    });
+
+    /** The app started on the files of this phone. */
+    const start = () => {
+        const database = createTestDatabase({ cacheFile: join(folder, "cache.db"), keptFile: join(folder, "kept.db") });
+
+        return { cache: createOfflineCache(database, { now: () => 1000 }), database };
+    };
+
+    const fill = async (scoped: ScopedCache) => {
+        await scoped.saveThreads([thread("t1", 10)]);
+        await scoped.saveDraft("t1", { draftFrom: "shellLink", text: "words" });
+        await scoped.saveUnsentPrompts({ removedIds: [], saved: [prompt] });
+        await scoped.changeRecentSearches(() => [search]);
+    };
+
+    const read = async (scoped: ScopedCache) => [await scoped.loadDraft("t1"), await scoped.loadUnsentPrompts(), await scoped.changeRecentSearches((searches) => searches)];
+
+    const filled = [{ draftFrom: "shellLink", text: "words" }, [prompt], [search]];
+    const nothing = [undefined, [], []];
+
+    /** The files as version seven left them: everything in the cache file. */
+    const writeVersionSeven = async () => {
+        const { cache, database } = start();
+
+        await fill(await owned(cache));
+        await database.execAsync(`
+            CREATE TABLE main.chat_drafts AS SELECT * FROM kept.chat_drafts;
+            CREATE TABLE main.unsent_prompts AS SELECT * FROM kept.unsent_prompts;
+            INSERT INTO main.cache_meta SELECT * FROM kept.kept_meta WHERE key = 'recent_searches';
+            DROP TABLE kept.chat_drafts; DROP TABLE kept.unsent_prompts; DROP TABLE kept.kept_meta;
+            PRAGMA main.user_version = 7;
+        `);
+        database.close();
+    };
+
+    it("outlives the cache file, which the system may delete", async () => {
+        const before = start();
+
+        await fill(await owned(before.cache));
+        before.database.close();
+        rmSync(join(folder, "cache.db"));
+
+        const { cache, database } = start();
+        const scoped = await owned(cache);
+
+        open.push(database);
+
+        expect(await scoped.loadThreads()).toEqual([]);
+        expect(await read(scoped)).toEqual(filled);
+    });
+
+    it("goes when another account binds after the cache file was deleted", async () => {
+        const before = start();
+
+        await fill(await owned(before.cache));
+        before.database.close();
+        rmSync(join(folder, "cache.db"));
+
+        const { cache, database } = start();
+
+        open.push(database);
+
+        expect(await read(await owned(cache, "u2"))).toEqual(nothing);
+    });
+
+    it("goes at sign-out, also when the cache file cannot be emptied", async () => {
+        const { cache, database } = start();
+
+        open.push(database);
+        await fill(await owned(cache));
+        await database.execAsync("CREATE TRIGGER stop BEFORE DELETE ON cached_threads BEGIN SELECT RAISE(ABORT, 'disk I/O error'); END");
+
+        await expect(cache.clear()).rejects.toThrow("disk I/O error");
+        await expect(database.getAllAsync("SELECT 1 FROM chat_drafts UNION ALL SELECT 1 FROM unsent_prompts UNION ALL SELECT 1 FROM kept_meta")).resolves.toEqual([]);
+    });
+
+    it("moves out of a version-seven cache file once, with the saved chats staying there", async () => {
+        await writeVersionSeven();
+
+        const { cache, database } = start();
+        const scoped = await owned(cache);
+
+        open.push(database);
+
+        expect(await read(scoped)).toEqual(filled);
+        expect(await scoped.loadThreads()).toHaveLength(1);
+        expect(await database.getAllAsync("SELECT name FROM main.sqlite_master WHERE name IN ('chat_drafts', 'unsent_prompts')")).toEqual([]);
+        expect(await database.getAllAsync("SELECT key FROM main.cache_meta")).toEqual([{ key: "owner" }]);
+    });
+
+    describe("in a file that does not open", () => {
+        const keptFile = () => join(folder, "kept.db");
+
+        /** A run of the app that left saved chats and drafts, and ended. */
+        const leaveFiles = async () => {
+            const { cache, database } = start();
+
+            await fill(await owned(cache));
+            database.close();
+        };
+
+        /** What the next start of the app reads, on files that open again. */
+        const readNext = async () => {
+            const { cache, database } = start();
+
+            open.push(database);
+
+            return await read(await owned(cache));
+        };
+
+        beforeEach(async () => {
+            vi.spyOn(console, "warn").mockImplementation(() => {});
+            await leaveFiles();
+        });
+
+        afterEach(() => {
+            vi.restoreAllMocks();
+        });
+
+        it.each([
+            ["is no database", () => writeFileSync(join(folder, "kept.db"), "not a database at all".repeat(500))],
+            [
+                "has a damaged page",
+                () => {
+                    const bytes = readFileSync(join(folder, "kept.db"));
+
+                    // The first page names the tables and stays whole: the file opens, and its rows do not read.
+                    writeFileSync(join(folder, "kept.db"), bytes.fill("x", 4096));
+                },
+            ],
+        ])("makes one that %s anew, and keeps the saved chats", async (_name, damage) => {
+            damage();
+
+            const { cache, database } = start();
+            const scoped = await owned(cache);
+
+            expect(await scoped.loadThreads()).toHaveLength(1);
+            expect(await read(scoped)).toEqual(nothing);
+
+            await fill(scoped);
+            database.close();
+
+            expect(await readNext()).toEqual(filled);
+        });
+
+        /** Each keeps the file from being used, and gives it back. */
+        const passing = [
+            [
+                "is locked",
+                () => {
+                    const other = new DatabaseSync(keptFile());
+
+                    other.exec("BEGIN EXCLUSIVE");
+
+                    return () => other.close();
+                },
+            ],
+            [
+                "cannot be written",
+                () => {
+                    chmodSync(keptFile(), 0o444);
+
+                    return () => chmodSync(keptFile(), 0o644);
+                },
+            ],
+        ] as const;
+
+        it.each(passing)("goes on without the drafts while it %s, and has them again at the next start", async (_name, hold) => {
+            const giveBack = hold();
+            const { cache, database } = start();
+            const scoped = await owned(cache);
+
+            expect(await scoped.loadThreads()).toHaveLength(1);
+            expect(await read(scoped)).toEqual(nothing);
+
+            await scoped.saveThreads([thread("t2", 20)]);
+            await scoped.saveDraft("t2", { text: "typed meanwhile" });
+
+            expect(await scoped.loadDraft("t2")).toEqual({ text: "typed meanwhile" });
+
+            database.close();
+            giveBack();
+
+            expect(await readNext()).toEqual(filled);
+        });
+
+        it.each(passing)("is deleted at sign-out while it %s, with the saved chats emptied", async (_name, hold) => {
+            const giveBack = hold();
+            const { cache, database } = start();
+
+            await owned(cache);
+            await cache.clear();
+
+            expect(await database.getAllAsync("SELECT id FROM cached_threads")).toEqual([]);
+
+            database.close();
+            giveBack();
+
+            expect(await readNext()).toEqual(nothing);
+        });
+
+        it("keeps the drafts of the next account after such a sign-out", async () => {
+            const giveBack = passing[0][1]();
+            const { cache, database } = start();
+
+            await owned(cache);
+            await cache.clear();
+            giveBack();
+            await fill(await owned(cache));
+            database.close();
+
+            expect(await readNext()).toEqual(filled);
+        });
+
+        it("empties the saved chats at sign-out when its folder cannot be had, and says that the file may be left", async () => {
+            const { database } = start();
+            const noFolder = async () => {
+                throw new Error("no folder");
+            };
+            const cache = createOfflineCache({ ...database, kept: { path: noFolder, remove: noFolder } });
+
+            open.push(database);
+
+            const scoped = await owned(cache);
+
+            expect(await scoped.loadThreads()).toHaveLength(1);
+
+            await expect(cache.clear()).rejects.toThrow("no folder");
+            expect(await database.getAllAsync("SELECT id FROM cached_threads")).toEqual([]);
+        });
+
+        it("is deleted at sign-out also when the cache file does not open", async () => {
+            const { database } = start();
+
+            open.push(database);
+
+            const cache = createOfflineCache({
+                ...database,
+                execAsync: async () => {
+                    throw new Error("disk I/O error");
+                },
+            });
+
+            await expect(cache.clear()).rejects.toThrow("disk I/O error");
+            expect(existsSync(keptFile())).toBe(false);
+        });
+
+        it("leaves what version seven kept in the cache file there, in use, and moves it once the file opens", async () => {
+            rmSync(join(folder, "cache.db"));
+            rmSync(keptFile());
+            await writeVersionSeven();
+
+            const giveBack = passing[0][1]();
+            const { cache, database } = start();
+            const scoped = await owned(cache);
+
+            expect(await scoped.loadDraft("t1")).toEqual(filled[0]);
+            expect(await scoped.loadUnsentPrompts()).toEqual([prompt]);
+
+            database.close();
+            giveBack();
+
+            expect(await readNext()).toEqual(filled);
+        });
+
+        it("empties what version seven kept in the cache file at sign-out too", async () => {
+            rmSync(join(folder, "cache.db"));
+            rmSync(keptFile());
+            await writeVersionSeven();
+
+            const giveBack = passing[0][1]();
+            const { cache, database } = start();
+
+            await owned(cache);
+            await cache.clear();
+            database.close();
+            giveBack();
+
+            expect(await readNext()).toEqual(nothing);
+        });
+    });
+
+    it("loses nothing when the app is killed at any step of the move", async () => {
+        let stopAt = 0;
+        let isDone = false;
+
+        while (!isDone) {
+            // eslint-disable-next-line no-await-in-loop -- one kill after the other
+            await writeVersionSeven();
+
+            const killed = start();
+            let statements = 0;
+            const step = () => {
+                if (statements === stopAt) {
+                    throw new Error("killed");
+                }
+
+                statements += 1;
+            };
+            const dying = createOfflineCache({
+                ...killed.database,
+                execAsync: async (source) => {
+                    step();
+                    await killed.database.execAsync(source);
+                },
+                runAsync: async (source, params) => {
+                    step();
+                    await killed.database.runAsync(source, params);
+                },
+            });
+
+            // eslint-disable-next-line no-await-in-loop -- as above
+            const [outcome] = await Promise.allSettled([dying.bindOwner("u1")]);
+
+            isDone = outcome.status === "fulfilled";
+            killed.database.close();
+
+            const { cache, database } = start();
+
+            // eslint-disable-next-line no-await-in-loop -- as above
+            expect(await read(await owned(cache)), `killed at statement ${String(stopAt)}`).toEqual(filled);
+
+            database.close();
+            rmSync(join(folder, "cache.db"));
+            rmSync(join(folder, "kept.db"));
+            stopAt += 1;
+        }
     });
 });

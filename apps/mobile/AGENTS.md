@@ -7,7 +7,8 @@
   must pass `onlineOnly: true` (`reconnect.test.ts` scans for it). Locked chats are never cached, and a chat the server refuses is forgotten. A row absent
   from a read proves no deletion, except in a COMPLETE first-page list read: after every list read, and when an open chat is no longer shown, the phone asks
   about what it has saved and was not listed (`chat/gone-chats.ts`, `getGoneChats`) and forgets what is deleted, locked or in the trash. A read stamps its rows with the moment it STARTED. `canWrite` stays false after
-  a reconnect until a request has answered. The file lives in the cache directory, which no backup copies. Bump `SCHEMA_VERSION` with any `SCHEMA` change.
+  a reconnect until a request has answered. The file lives in the cache directory, which no backup copies but the system may empty: what is a copy of nothing (drafts, unsent messages, recent searches) lives in
+  the attached file `kept`, in `noBackupFolder()` (native, `modules/no-backup-folder`). One transaction never writes both, and nothing else may need `kept` to open (`kept-file.ts`). Bump `SCHEMA_VERSION` with any `SCHEMA` change; `KEPT_SCHEMA` (`kept-file.ts`) changes by a step that keeps the rows.
 - **An agent's changes** (`src/chat/agent-changes/`, [reference](../../docs/agents/mobile.md#an-agents-changes)) — a patch lives in `agentPatches` alone, drafted comments in `diffComments`: never in the offline copy, a route or a log. A draft empties when the server has its message.
 - **Collections** (`src/chat/collections/`, [reference](../../docs/agents/mobile.md#collections)) — a person's own chats filed under a name. A chat renders
   once, inside its section. The header's state shows only after a live read, never from the saved copy. Every collection write is one `onlineOnly: true` call;
@@ -19,8 +20,8 @@
   the saved copy never settles a chat.
 - **Chat search** (`src/chat/search/`, `app/search.tsx`) — titles, summaries and linked pull requests or issues through
   `searchThreads`, one read per typing pause, an answer shown only for the exact query on screen. Offline changes what is said, not
-  whether it asks: a request that gets through is what ends the offline state. The last ten searches live in the offline cache
-  (`changeRecentSearches`, `cache_meta`), so they are the account's alone and go first on sign-out; the rules are shared with the
+  whether it asks: a request that gets through is what ends the offline state. The last ten searches live beside the offline cache
+  (`changeRecentSearches`, `kept_meta`), so they are the account's alone and go first on sign-out; the rules are shared with the
   web (`recent-searches.ts` in client-runtime). A search is kept when it is submitted, run again, or a chat is opened from it.
 - **Sending a message** (`src/chat/start-send.ts`, `chat-api.ts`, `unsent-send.ts`; [reference](../../docs/agents/mobile.md#sending-a-message)):
     - One `clientMessageId` per composed message, sent on `/v1/chat` and reused on every retry: the server saves it once. A try with no answer is resent a bounded number of times under the same id; 409 `CHAT_START_IN_PROGRESS` and `session_starting` are waits, not failures; 422 `CLIENT_MESSAGE_ID_REUSED` is shown, never retried; a 200 with `duplicate: true` opens the first send's chat, and a start with `streaming: false` follows no stream (the saved reply is read).
