@@ -28,8 +28,11 @@ A web browser docked in the main window. Off until the person switches it on in 
     - Never answer `certificate-error` inside its event: Electron 45 crashes the app for anything but the tab's page. No answer is a refusal.
     - Listen on the tab's contents only, never on `app`: every other window and session keeps Electron's refusal. Never `setCertificateVerifyProc`: it knows no port and its answer is cached.
     - Only the tab's own page asks. What a page loads, a redirect, an agent's tab, a weak or revoked certificate and a host with HSTS (`insistsOnTrust`) get a reason and no question.
+    - After a no, no page gets another question for that certificate, nor any tab of that page and of those it opened (`TabFamily`) for any address, until the person acts in one of them. A navigation is
+      the person's only when the panel announced it (`announce`): Electron does not always name the page that began one. A new way for the person to send a tab somewhere announces it.
+    - Whose a page is comes from `site` (`page-view.ts`), never from its address alone: a page fills an `about:blank` window with what it likes.
     - A connection that is open serves every page of the profile without the event: `hidesUntrusted` in the request hook decides who may use an accepted address, and taking it back closes the connections (`distrust`).
-    - Accepting or taking back drops the site's camera, microphone and logins: they were given to another server.
+    - Accepting or taking back drops the site's camera, microphone and logins: they were given to another server. Its other tabs end when it had a camera or microphone, or the row to stop them would go while they run.
 - **The site has no channel to the panel**, and a page in a tab has none to anything. Only the controls page (`window/`, own preload,
   own in-memory session that loads its own files alone) reaches `BROWSER_CHANNEL`; every handler checks `isOwnFrame`.
 - **One rule file decides what may load**: `address.ts`, on parsed URLs. A page from the internet reaches nothing on this computer or

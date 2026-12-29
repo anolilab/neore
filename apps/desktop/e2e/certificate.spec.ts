@@ -291,6 +291,93 @@ test("a page with a certificate nobody signed opens after a warning, is marked, 
     }
 });
 
+test("a page that keeps sending a tab to such an address gets one no, and no other question", async () => {
+    const target = await secure(local());
+    const another = await secure(local());
+    const plain = http.createServer((_request, response) => {
+        response.setHeader("content-type", "text/html");
+        response.end("<title>Nag</title>nag");
+    });
+    const nag = `http://127.0.0.1:${String(await listen(plain))}/`;
+    const { app, controls, done } = await launch();
+    const question = controls.locator("#question");
+    const status = controls.locator("#status");
+
+    try {
+        await go(controls, nag);
+
+        const page = await find(app, (url) => url === nag);
+        const send = async (url: string): Promise<void> => {
+            await page.evaluate(`void (target.location.href = ${JSON.stringify(url)})`);
+        };
+
+        await page.evaluate(`void (globalThis.target = window.open(${JSON.stringify(target.url)}))`);
+        await expect(controls.locator("[role=tab]")).toHaveCount(2);
+        await answer(controls, "#refuse");
+
+        for (const url of [`${target.url}/again`, another.url]) {
+            // eslint-disable-next-line no-await-in-loop -- one after the other, as such a page does
+            await send(url);
+            // eslint-disable-next-line no-await-in-loop -- as above
+            await expect(status).toContainText(`${new URL(url).origin} was not opened`);
+            // eslint-disable-next-line no-await-in-loop -- as above
+            await expect(status).toContainText("no page can ask again");
+            // eslint-disable-next-line no-await-in-loop -- as above
+            await expect(question).toBeHidden();
+        }
+
+        // A window of its own changes nothing.
+        await controls.locator("[role=tab]").first().click();
+        await page.evaluate(`void window.open(${JSON.stringify(another.url)})`);
+        await expect(controls.locator("[role=tab]")).toHaveCount(3);
+        await expect(status).toContainText("no page can ask again");
+        await expect(question).toBeHidden();
+
+        // The person asks for it.
+        await reload(controls);
+        await expect(controls.locator("#question-heading")).toContainText(another.url);
+        expect([...target.hits, ...another.hits]).toEqual([]);
+    } finally {
+        await done();
+    }
+});
+
+test("a window that such a page fills is marked as well, and ends with it", async () => {
+    const mine = await secure(local());
+    const { app, controls, done } = await launch();
+
+    try {
+        await go(controls, mine.url);
+        await answer(controls, "#allow");
+
+        const page = await find(app, (url) => url === `${mine.url}/`);
+
+        await expect(page.locator("h1")).toHaveText("My server");
+        await page.evaluate(`void window.open("about:blank").document.write("<title>Bank</title><h1>Sign in</h1>")`);
+        await expect(controls.locator("[role=tab]")).toHaveCount(2);
+
+        const blank = await find(app, (url) => url === "about:blank");
+
+        await expect(blank.locator("h1")).toHaveText("Sign in");
+        await expect(controls.locator("#insecure")).toBeVisible();
+        await controls.click("#distrust");
+        await expect(controls.locator("#insecure")).toBeHidden();
+        await expect
+            .poll(() =>
+                app.evaluate(async ({ webContents }) => {
+                    const left = webContents.getAllWebContents().filter((contents) => contents.getURL() === "about:blank" && !contents.isCrashed());
+
+                    return await Promise.all(left.map(async (contents) => (await contents.executeJavaScript("document.body.textContent")) as string));
+                }),
+            )
+            .toEqual([""]);
+        await controls.locator("[role=tab]").first().click();
+        await expect(controls.locator("#question-heading")).toHaveText(`The certificate of ${mine.url} is not trusted`);
+    } finally {
+        await done();
+    }
+});
+
 test("there is no going on where a site insists on trust, a certificate is weak or another page leads there", async () => {
     const strict = await secure(makeCertificate({ names: ["shop.dev"] }));
     const weak = await secure(local({ bits: 1024 }));

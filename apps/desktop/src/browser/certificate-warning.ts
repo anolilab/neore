@@ -1,7 +1,8 @@
 /**
  * A page whose certificate the system does not trust. Electron refuses it as before, so the page that led there is gone; then the panel's
  * controls say what is wrong, and the person may open that one address, with that one certificate, until they quit. Only the page of the
- * person's own tab asks: whatever a page loads, a redirect and an agent's tab are refused without a question.
+ * person's own tab asks: whatever a page loads, a redirect and an agent's tab are refused without a question. After a no, a page gets no
+ * further question by sending a tab somewhere: only the person's own next step in the panel asks again.
  */
 import type { WebContents } from "electron";
 
@@ -14,21 +15,77 @@ import { siteAccess } from "./site-access.js";
 
 interface Refusal {
     address: string;
+    /** The person sent the tab there, and no page did. */
+    isPersons: boolean;
     isRedirect: boolean;
     judgement: RefusedCertificate | UntrustedCertificate;
     url: string;
 }
 
+/** A tab, the tabs opened from it, and from those: each can send the others somewhere, so a no in one is a no to all. */
+export class TabFamily {
+    /** The tabs that ask because a page sent them there. */
+    public readonly asking = new Set<Questions>();
+
+    private isQuiet = false;
+
+    /** The person said no, and has done nothing in these tabs since. */
+    public get isSilenced(): boolean {
+        return this.isQuiet;
+    }
+
+    public silence(): void {
+        this.isQuiet = true;
+
+        for (const questions of this.asking) {
+            questions.withdraw("certificate");
+        }
+    }
+
+    public personActed(): void {
+        this.isQuiet = false;
+    }
+}
+
+export interface CertificateTab {
+    /** Ends what runs in the other tabs of an address: they may hold a camera it no longer has. */
+    endOthers: (address: string) => void;
+    family: TabFamily;
+    profile: string;
+    questions: Questions;
+    /** Says something in place of the page. */
+    tell: (text: string) => void;
+}
+
+export interface CertificateGuard {
+    /** The person sends the tab to this address: the next navigation there is theirs. */
+    announce: (url: string) => void;
+    /** Whether the tab stands at a page that was refused for its certificate. */
+    isRefused: () => boolean;
+}
+
 const CHANGED = "It is not the certificate you accepted for this address before.";
 
-/** Answers whether the tab stands at a page that was refused for its certificate. `tell` says something in place of the page. */
-export const routeCertificates = (contents: WebContents, profile: string, questions: Questions, tell: (text: string) => void): (() => boolean) => {
-    const page: { isRedirect: boolean; refusal?: Refusal } = { isRedirect: false };
+export const routeCertificates = (contents: WebContents, { endOthers, family, profile, questions, tell }: CertificateTab): CertificateGuard => {
+    const page: { announced?: string; isPersons: boolean; isRedirect: boolean; refusal?: Refusal } = { isPersons: false, isRedirect: false };
+
+    const refuse = (refusal: Refusal, fingerprint: string): void => {
+        siteAccess.refuseCertificate(profile, refusal.address, fingerprint);
+
+        // The person went elsewhere instead: they have just acted, and that is no answer to the page they go to.
+        if (page.refusal !== refusal && page.isPersons) {
+            return;
+        }
+
+        family.silence();
+    };
 
     const warn = async (refusal: Refusal, certificate: UntrustedCertificate): Promise<void> => {
-        const { address, url } = refusal;
+        const { address, isPersons, url } = refusal;
+        const { fingerprint } = certificate;
         const { session } = contents;
         const isCurrent = (): boolean => page.refusal === refusal && !contents.isDestroyed();
+        const isSilenced = (): boolean => !isPersons && (family.isSilenced || siteAccess.isCertificateRefused(profile, address, fingerprint));
 
         // Electron does not say that a site has told browsers never to go on, and would go on.
         if (await insistsOnTrust(session, new URL(url).hostname)) {
@@ -43,15 +100,40 @@ export const routeCertificates = (contents: WebContents, profile: string, questi
             return;
         }
 
+        if (isSilenced()) {
+            tell(`${address} was not opened: its certificate is not trusted. You said no, so no page can ask again. Reload to decide about this address.`);
+
+            return;
+        }
+
+        if (!isPersons) {
+            family.asking.add(questions);
+        }
+
         const before = siteAccess.certificateOf(profile, address);
         const problems = before === undefined ? certificate.problems : [CHANGED, ...certificate.problems];
         const { allow } = await questions.ask({ ...certificate, kind: "certificate", problems, site: address });
 
-        if (!allow || !isCurrent()) {
+        family.asking.delete(questions);
+
+        if (!allow) {
+            refuse(refusal, fingerprint);
+
             return;
         }
 
-        siteAccess.trustCertificate(profile, address, certificate.fingerprint);
+        if (!isCurrent()) {
+            return;
+        }
+
+        const { camera, microphone } = siteAccess.mediaOf(profile, address);
+
+        siteAccess.trustCertificate(profile, address, fingerprint);
+
+        if (camera || microphone) {
+            endOthers(address);
+        }
+
         // Chromium would hand the logins it holds to a server nobody has checked.
         await session.clearAuthCache();
 
@@ -84,16 +166,30 @@ export const routeCertificates = (contents: WebContents, profile: string, questi
             // Never inside the event: Electron 45 crashes the app then, for anything but the tab's page. Without an answer it refuses by itself.
             setImmediate(() => callback(true));
         } else if (isMainFrame && address !== undefined) {
-            page.refusal = { address, isRedirect: page.isRedirect, judgement, url };
+            page.refusal = { address, isPersons: page.isPersons, isRedirect: page.isRedirect, judgement, url };
         }
     });
-    contents.on("did-start-navigation", ({ isMainFrame, isSameDocument }) => {
-        if (!isMainFrame || isSameDocument) {
+    contents.on("did-start-navigation", ({ initiator, isMainFrame, isSameDocument, url }) => {
+        if (!isMainFrame) {
             return;
         }
 
+        // Electron names no initiator for the panel's own navigations, but for some of a page's neither: only one that was announced is the person's.
+        const isPersons = page.announced === url && (initiator ?? undefined) === undefined;
+
+        page.announced = undefined;
+
+        if (isSameDocument) {
+            return;
+        }
+
+        page.isPersons = isPersons;
         page.isRedirect = false;
         page.refusal = undefined;
+
+        if (isPersons) {
+            family.personActed();
+        }
     });
     contents.on("will-redirect", ({ isMainFrame }) => {
         page.isRedirect ||= isMainFrame;
@@ -105,5 +201,10 @@ export const routeCertificates = (contents: WebContents, profile: string, questi
         }
     });
 
-    return () => page.refusal !== undefined;
+    return {
+        announce: (url) => {
+            page.announced = url;
+        },
+        isRefused: () => page.refusal !== undefined,
+    };
 };

@@ -16,10 +16,10 @@ const NONE: MediaAccess = { camera: false, microphone: false };
 
 const keyOf = (...parts: string[]): string => parts.join("\n");
 
-const forgetUnder = (map: Map<string, unknown>, start: string): void => {
-    for (const key of map.keys()) {
+const forgetUnder = (kept: Map<string, unknown> | Set<string>, start: string): void => {
+    for (const key of kept.keys()) {
         if (key.startsWith(`${start}\n`)) {
-            map.delete(key);
+            kept.delete(key);
         }
     }
 };
@@ -31,6 +31,9 @@ export class SiteAccess {
     private readonly logins = new Map<string, Login>();
 
     private readonly media = new Map<string, MediaAccess>();
+
+    /** The certificates the person said no to, each at its address. */
+    private readonly refusedCertificates = new Set<string>();
 
     public mediaOf(profile: string, origin: string): MediaAccess {
         return this.media.get(keyOf(profile, origin)) ?? NONE;
@@ -62,6 +65,14 @@ export class SiteAccess {
         return this.certificates.get(keyOf(profile, address));
     }
 
+    public isCertificateRefused(profile: string, address: string, fingerprint: string): boolean {
+        return this.refusedCertificates.has(keyOf(profile, address, fingerprint));
+    }
+
+    public refuseCertificate(profile: string, address: string, fingerprint: string): void {
+        this.refusedCertificates.add(keyOf(profile, address, fingerprint));
+    }
+
     /** What the site was given under a certificate that was checked is not for a server that was not. */
     public trustCertificate(profile: string, address: string, fingerprint: string): void {
         this.distrustCertificate(profile, address);
@@ -77,8 +88,8 @@ export class SiteAccess {
 
     /** The profile's data is being cleared. */
     public forgetProfile(profile: string): void {
-        for (const map of [this.certificates, this.logins, this.media]) {
-            forgetUnder(map, profile);
+        for (const kept of [this.certificates, this.logins, this.media, this.refusedCertificates]) {
+            forgetUnder(kept, profile);
         }
     }
 }

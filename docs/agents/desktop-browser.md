@@ -68,6 +68,11 @@ Code: `apps/desktop/src/browser/`. The rules are in its `AGENTS.md`; this is the
       random path, stopped at its headers, tells the two apart and is never sent.
     - A host that is only pinned (`google.com`) cannot be told apart when its certificate comes from an unknown authority: it is warned about like any other.
     - **Refused first, then asked.** The page that led there is gone while the person reads, no connection waits, and a form is not sent again: the page is opened anew.
+    - **A no holds against pages.** A page can open such an address in a window and send it there again after each "Don't open", without a click, or go through ports and windows. So a no
+      silences every tab that page can reach (those opened from it, and from those), and is kept for the certificate against all pages. Closing the tab and sending it on count as a no; the person's own
+      next address does not. `initiator` is empty for the panel's own navigations and also for some of a page's (`about:blank`), so the panel announces its own.
+    - **A window without an address** (`about:blank`) runs as the page that filled it, also when that is not the page that opened it (a named window). `mainFrame.origin` says so; `blob:` carries it in its address, and a page
+      cannot open `data:` in a tab. It throws for a crashed page.
     - **A name or a date alone** means a trusted authority signed it. On this computer or its network that is a developer's own; on the internet it stays refused.
     - `wss:` counts as the `https:` of the same host and port: it is the same server and certificate, and live reload needs it.
     - **Not for agents.** An exception is the person's profile's, and an agent's tab offers none: over such a connection somebody else could write what the agent reads and get what it types.
@@ -157,7 +162,7 @@ keyboard; it works under the person's tab, its link opens in its own profile, st
 while the person holds the tab. The core's side of it (signature, prompt, switch) is stood in for there and tested in Rust.
 
 `e2e/certificate.spec.ts`: the warning, its safe default and the mark in the address row; the page with its script, socket and worker; none of them for another untrusted server, for the
-site's window or for an agent; reload, back and a second tab without a question; another certificate on the same port; taking it back in two tabs; HSTS, a weak key and a redirect without a question.
+site's window or for an agent; reload, back and a second tab without a question; another certificate on the same port; taking it back in two tabs; HSTS, a weak key and a redirect without a question; a page that keeps sending a tab there; a blank window filled by such a page.
 
 `e2e/agent-recording.spec.ts`: the colours of a recording's pictures where secrets were, in a frame of another site as well; the player; the saved video, read back by
 Chromium with its length and a jump in it.

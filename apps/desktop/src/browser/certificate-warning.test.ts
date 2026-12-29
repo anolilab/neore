@@ -3,7 +3,7 @@ import { EventEmitter } from "node:events";
 import type { WebContents } from "electron";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { routeCertificates } from "./certificate-warning";
+import { routeCertificates, TabFamily } from "./certificate-warning";
 import { Questions } from "./questions";
 import { siteAccess } from "./site-access";
 import { makeCertificate } from "./test-certificate";
@@ -27,12 +27,19 @@ const tick = async (): Promise<void> => {
     });
 };
 
-const createTab = (profile = "person") => {
+const createTab = (profile = "person", family = new TabFamily()) => {
     const said: string[] = [];
     const contents = Object.assign(new EventEmitter(), { isDestroyed: () => false, loadURL: vi.fn(async () => await undefined), session: { clearAuthCache: vi.fn(async () => await undefined) } });
     const questions = new Questions(() => {});
-    const isRefused = routeCertificates(contents as unknown as WebContents, profile, questions, (text) => {
-        said.push(text);
+    const endOthers = vi.fn();
+    const { announce, isRefused } = routeCertificates(contents as unknown as WebContents, {
+        endOthers,
+        family,
+        profile,
+        questions,
+        tell: (text) => {
+            said.push(text);
+        },
     });
 
     /** What Electron does with a request to a server with this certificate; `answer` is whatever the handler told it, and when. */
@@ -48,8 +55,14 @@ const createTab = (profile = "person") => {
 
         return { answer: event.preventDefault.mock.calls.length === 0 ? undefined : (callback.mock.calls[0]?.[0] as boolean | undefined), wasInside };
     };
-    const open = async (data: string, { redirect = false, url = URL_1 } = {}): Promise<boolean> => {
-        contents.emit("did-start-navigation", { isMainFrame: true, isSameDocument: false });
+    const open = async (data: string, { byPage = false, redirect = false, url = URL_1 } = {}): Promise<boolean> => {
+        said.length = 0;
+
+        if (!byPage) {
+            announce(url);
+        }
+
+        contents.emit("did-start-navigation", { isMainFrame: true, isSameDocument: false, url });
 
         if (redirect) {
             contents.emit("will-redirect", { isMainFrame: true });
@@ -70,7 +83,7 @@ const createTab = (profile = "person") => {
         await tick();
     };
 
-    return { answer, contents, isRefused, meet, open, questions, said };
+    return { announce, answer, contents, endOthers, family, isRefused, meet, open, questions, said };
 };
 
 beforeEach(() => {
@@ -94,6 +107,8 @@ describe("a page with a certificate the system does not trust", () => {
 
         await tab.answer(true);
         expect(tab.contents.loadURL).toHaveBeenCalledWith(URL_1);
+        // It may be in use in another tab, whose row to stop it is gone.
+        expect(tab.endOthers.mock.calls).toEqual([[ADDRESS]]);
         // What the site was given before went to a server that was checked.
         expect(tab.contents.session.clearAuthCache).toHaveBeenCalledOnce();
         expect(siteAccess.mediaOf("person", ADDRESS).camera).toBe(false);
@@ -136,6 +151,121 @@ describe("a page with a certificate the system does not trust", () => {
         await tab.answer(true);
         expect(siteAccess.certificateOf("person", ADDRESS)).toBeUndefined();
         expect(tab.contents.loadURL).not.toHaveBeenCalled();
+    });
+
+    it("ends no other tab for an address that had no camera and no microphone", async () => {
+        const tab = createTab();
+
+        await tab.open(FIRST);
+        await tab.answer(true);
+        expect(tab.endOthers).not.toHaveBeenCalled();
+    });
+
+    it("remembers a no: a page that sends a tab there gets no other question, the person does", async () => {
+        const tab = createTab();
+        const warning = "no page can ask again";
+
+        await tab.open(FIRST, { byPage: true });
+        expect(tab.questions.current()).toBeDefined();
+        await tab.answer(false);
+
+        // Neither the page's own tabs nor another page's.
+        for (const other of [tab, createTab("person", tab.family), createTab()]) {
+            // eslint-disable-next-line no-await-in-loop -- one after the other
+            await other.open(FIRST, { byPage: true });
+            expect(other.questions.current()).toBeUndefined();
+            expect(other.said.at(-1)).toContain(warning);
+        }
+
+        // Another certificate there is another matter, for a page that was not told no.
+        const fresh = createTab();
+
+        await fresh.open(SECOND, { byPage: true });
+        expect(fresh.questions.current()).toBeDefined();
+
+        await tab.open(FIRST);
+        expect(tab.questions.current()).toBeDefined();
+        await tab.answer(true);
+        await expect(tab.open(FIRST, { byPage: true })).resolves.toBe(true);
+    });
+
+    it("asks no more in any tab of a page after one no, whatever the address, until the person does something there", async () => {
+        const tab = createTab();
+        const waiting = createTab("person", tab.family);
+        const other = { byPage: true, url: "https://localhost:9001/" };
+
+        await waiting.open(FIRST, { byPage: true, url: "https://localhost:9000/" });
+        await tab.open(FIRST, { byPage: true });
+        await tab.answer(false);
+        // The one behind it goes as well.
+        expect(waiting.questions.current()).toBeUndefined();
+
+        await tab.open(FIRST, other);
+        expect(tab.questions.current()).toBeUndefined();
+        await createTab("person", tab.family).open(FIRST, { byPage: true, url: "https://localhost:9002/" });
+        await waiting.open(FIRST, other);
+        expect(waiting.questions.current()).toBeUndefined();
+
+        // The person opens another page in one of them.
+        tab.announce("https://a.example/");
+        tab.contents.emit("did-start-navigation", { isMainFrame: true, isSameDocument: false, url: "https://a.example/" });
+        await tab.open(FIRST, other);
+        expect(tab.questions.current()).toBeDefined();
+    });
+
+    it("takes a closed tab and a tab sent on for a no, but not the person's own next address", async () => {
+        const tab = createTab();
+
+        await tab.open(FIRST, { byPage: true });
+        await tab.open(SECOND, { byPage: true });
+        tab.questions.withdraw();
+        await tick();
+        expect(tab.family.isSilenced).toBe(true);
+
+        const mine = createTab();
+
+        await mine.open(FIRST);
+        mine.announce("https://a.example/");
+        mine.contents.emit("did-start-navigation", { isMainFrame: true, isSameDocument: false, url: "https://a.example/" });
+        mine.questions.withdraw();
+        await tick();
+        expect(mine.family.isSilenced).toBe(false);
+    });
+
+    it("takes a navigation for the person's only when the panel announced it, once, to that address, and no page began it", async () => {
+        const start = (tab: ReturnType<typeof createTab>, url: string, more: object = {}): void => {
+            tab.contents.emit("did-start-navigation", { isMainFrame: true, isSameDocument: false, url, ...more });
+        };
+        const isPersons = (tab: ReturnType<typeof createTab>): boolean => !tab.family.isSilenced;
+        const silenced = (): ReturnType<typeof createTab> => {
+            const tab = createTab();
+
+            tab.family.silence();
+
+            return tab;
+        };
+
+        const announced = silenced();
+
+        announced.announce(URL_1);
+        start(announced, URL_1);
+        expect(isPersons(announced)).toBe(true);
+        announced.family.silence();
+        start(announced, URL_1);
+        expect(isPersons(announced)).toBe(false);
+
+        const elsewhere = silenced();
+
+        elsewhere.announce(URL_1);
+        start(elsewhere, "https://localhost:9000/");
+        start(elsewhere, URL_1);
+        expect(isPersons(elsewhere)).toBe(false);
+
+        const begun = silenced();
+
+        begun.announce(URL_1);
+        start(begun, URL_1, { initiator: { url: "https://evil.example/" } });
+        expect(isPersons(begun)).toBe(false);
     });
 
     it("asks nothing for what a page loads, for a redirect, in an agent's tab, and for a site that insists on trust", async () => {
