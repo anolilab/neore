@@ -85,6 +85,13 @@ export const getThreadKnowledgeFileIds = internalQuery.input({ threadId: v.id("t
 /** Vectorize's top-K ceiling: no search asks for more chunks, so a longer id list is never fanned out. */
 const MAX_CHUNK_LOOKUPS = 100;
 
+/**
+ * Chunks scanned per embedding id in the batched lookup. An embedding id normally names one chunk, but a
+ * failed re-ingest can leave a second row beside it; scanning a small fixed number per id keeps the
+ * first-row choice (earliest `_creationTime`, then `_id`) without reading an unbounded number of rows.
+ */
+const CHUNK_ROWS_PER_EMBEDDING = 4;
+
 export const getChunksByEmbeddingIds = internalQuery
     .input({
         embeddingIds: v.array(v.string()),
@@ -107,7 +114,47 @@ export const getChunksByEmbeddingIds = internalQuery
         ),
     )
     .query(async ({ args: { embeddingIds, knowledgeFileIds, userId }, ctx }) => {
+        const wanted = embeddingIds.slice(0, MAX_CHUNK_LOOKUPS);
+
+        if (wanted.length === 0) {
+            return [];
+        }
+
         const fileIdSet = new Set(knowledgeFileIds);
+        const distinctEmbeddingIds = [...new Set(wanted)];
+        // One shard statement reads every wanted chunk and its owner's files in a second.
+        const { page: chunkRows } = await ctx.db.knowledgeChunks.findMany({
+            limit: distinctEmbeddingIds.length * CHUNK_ROWS_PER_EMBEDDING,
+            orderBy: [{ _creationTime: "asc" }, { _id: "asc" }],
+            where: { embeddingId: { in: distinctEmbeddingIds }, userId },
+        });
+
+        // One chunk per embedding id (the old `.first()` lookups returned one row per id): the earliest row.
+        // Iterating `wanted` (not `chunkRows`) keeps the request's order and repeats a chunk for a repeated id.
+        const chunkByEmbeddingId = new Map<string, (typeof chunkRows)[number]>();
+
+        for (const chunk of chunkRows) {
+            if (chunk.embeddingId !== undefined && !chunkByEmbeddingId.has(chunk.embeddingId)) {
+                chunkByEmbeddingId.set(chunk.embeddingId, chunk);
+            }
+        }
+
+        const ownedChunks = wanted.flatMap((embeddingId) => {
+            const chunk = chunkByEmbeddingId.get(embeddingId);
+
+            return chunk && fileIdSet.has(chunk.fileId as string) ? [chunk] : [];
+        });
+
+        if (ownedChunks.length === 0) {
+            return [];
+        }
+
+        const uniqueFileIds = [...new Set(ownedChunks.map((chunk) => chunk.fileId))];
+        const { page: fileRows } = await ctx.db.knowledgeFiles.findMany({
+            limit: uniqueFileIds.length,
+            where: { _id: { in: uniqueFileIds }, userId },
+        });
+        const files = new Map(fileRows.map((file) => [file._id as string, file]));
         const results: {
             chunkId: string;
             chunkIndex: number;
@@ -119,20 +166,6 @@ export const getChunksByEmbeddingIds = internalQuery
             pageTo?: number;
             sectionHeading?: string;
         }[] = [];
-
-        // Lookups run together, and each file is read once however many of its chunks match.
-        // `Promise.all` keeps the order of `embeddingIds`, so results come back in the same order.
-        const chunks = await Promise.all(
-            embeddingIds.slice(0, MAX_CHUNK_LOOKUPS).map((embeddingId) =>
-                ctx.db
-                    .query("knowledgeChunks")
-                    .withIndex("by_embeddingId", (q) => q.eq("embeddingId", embeddingId))
-                    .first(),
-            ),
-        );
-        const ownedChunks = chunks.flatMap((chunk) => (chunk && chunk.userId === userId && fileIdSet.has(chunk.fileId as string) ? [chunk] : []));
-        const uniqueFileIds = [...new Set(ownedChunks.map((chunk) => chunk.fileId))];
-        const files = new Map(await Promise.all(uniqueFileIds.map(async (fileId) => [fileId as string, await ctx.db.get("knowledgeFiles", fileId)] as const)));
 
         for (const chunk of ownedChunks) {
             const file = files.get(chunk.fileId as string);
