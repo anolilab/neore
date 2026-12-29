@@ -129,16 +129,17 @@ export const parseAcpOffers = (value: unknown): AcpOffer[] | null => {
 };
 
 /**
- * What a verified manifest says of the folders of its offers besides their labels: the keyed hash that stands for a folder's repository, and whether its
- * worktrees switch is on. Read only for the offers that were taken. A hash of another shape is dropped, never stored: whatever else it is could name something.
+ * What a verified manifest says of the folders of its offers besides their labels: the keyed hash that stands for a folder's repository, whether its
+ * worktrees switch is on, and how many more worktrees it takes (only for a folder whose switch is on). Read only for the offers that were taken. A hash of another shape is dropped, never stored: whatever else it is could name something.
  */
 export const parseFolderFacts = (
     value: unknown,
     offers: ReadonlyArray<AcpOffer>,
-): { folderRepoKeys: { folderId: string; key: string }[]; worktreeFolders: string[] } => {
+): { folderRepoKeys: { folderId: string; key: string }[]; worktreeFolders: string[]; worktreesLeft: { folderId: string; left: number }[] } => {
     const entries = Array.isArray(value) ? (value as unknown[]).filter((entry) => isRecord(entry)) : [];
     const folderRepoKeys: { folderId: string; key: string }[] = [];
     const worktreeFolders: string[] = [];
+    const worktreesLeft: { folderId: string; left: number }[] = [];
     const folderIds = new Set(offers.map((offer) => offer.folderId));
 
     for (const folderId of folderIds) {
@@ -151,10 +152,16 @@ export const parseFolderFacts = (
 
         if (reported.some((entry) => entry.worktrees === true)) {
             worktreeFolders.push(folderId);
+
+            const left = reported.find((entry) => Number.isSafeInteger(entry.worktreesLeft) && (entry.worktreesLeft as number) >= 0)?.worktreesLeft;
+
+            if (typeof left === "number") {
+                worktreesLeft.push({ folderId, left });
+            }
         }
     }
 
-    return { folderRepoKeys, worktreeFolders };
+    return { folderRepoKeys, worktreeFolders, worktreesLeft };
 };
 
 /**

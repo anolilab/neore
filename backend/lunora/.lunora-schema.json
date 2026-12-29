@@ -4765,6 +4765,12 @@
           "unique": false,
           "ref": "devices"
         },
+        "fanOutId": {
+          "kind": "string",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
         "folderId": {
           "kind": "string",
           "nullable": false,
@@ -5705,6 +5711,13 @@
             "userId",
             "agentKey",
             "nativeSessionId"
+          ],
+          "unique": false
+        },
+        "by_userId_fanOutId": {
+          "fields": [
+            "userId",
+            "fanOutId"
           ],
           "unique": false
         },
@@ -11313,6 +11326,33 @@
             "optional": false,
             "unique": false,
             "refined": true
+          }
+        },
+        "worktreesLeft": {
+          "kind": "array",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "of": {
+            "kind": "object",
+            "nullable": false,
+            "optional": false,
+            "unique": false,
+            "fields": {
+              "folderId": {
+                "kind": "string",
+                "nullable": false,
+                "optional": false,
+                "unique": false,
+                "refined": true
+              },
+              "left": {
+                "kind": "number",
+                "nullable": false,
+                "optional": false,
+                "unique": false
+              }
+            }
           }
         }
       },

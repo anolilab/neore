@@ -70,7 +70,7 @@ file is `PreviewFile` with a `rel`; its panel reads its own bytes, an image is a
 **Requests** (`requests/`): a card that waits for the person draws itself in `RequestCard`: in the tray above the message box while open, else in the
 transcript. It remounts between the two, so keep its state above it. Its buttons are `RequestButton` / `RequestChoiceButton`, which carry the keys.
 
-**Scrolling panes** (`split/scrolling-panes.tsx`, Labs, off by default): past three panes only the chats in view, the last few seen and those with queued messages are mounted (`use-live-panes.ts`): each holds live subscriptions.
+**Scrolling panes** (`split/scrolling-panes.tsx`, Labs, off by default): past three panes only the chats in view, the last few seen and those with queued messages are mounted (`use-live-panes.ts`): each holds live subscriptions. **Several agents** (`fan-out/`): the choice is state of the new chat's composer, in memory only; `handleSubmit` sends to them after every guard of a send, and what the line above the box says is where the message goes, so `pick` is undefined wherever that line is hidden. The ids of a try are kept until each agent has the message (`attemptFor`), so a second press starts nobody twice.
 
 ## ANTI-PATTERNS
 

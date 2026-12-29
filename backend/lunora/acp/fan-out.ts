@@ -1,0 +1,92 @@
+/**
+ * One message to several coding agents on one computer: each gets a chat of its own, in a worktree of its own of the same folder, and is started with the
+ * message as its first turn. The client asks once for each agent, so one that cannot start keeps none of the others back; the same `fanOutId` on each says that
+ * they belong together (`acpSessions.fanOutId`).
+ *
+ * Nothing here decides whether an agent may start: that is `startHostSessionFor`, the function a start of one agent goes through, and the message goes the way
+ * a person's own send does (`sendToHostFor`). Both run in one transaction, so a refusal of either leaves no chat behind.
+ */
+import { stripHiddenText } from "@neore/ai/utils";
+import { v } from "lunorash/server";
+
+import { callerSessionMarks } from "../auth/lib/caller-session";
+import { LEFT_ORGANIZATION_MESSAGE } from "../auth/lib/organization-policy";
+import { authMutation, rateLimit } from "../lib/crpc";
+import { mergeNotTypedMarks, notTypedMarksOfDraftFrom } from "../lib/not-typed-text";
+import { vDraftFrom } from "../lib/not-typed-text-validator";
+import { getUserTier } from "../lib/rate-limiter";
+import { MAX_LENGTH } from "../lib/validators";
+import { HOST_NOT_UNDER_AUTO } from "./lib/organization-cap";
+import { type HostStartRefusal, hostStartError, OUTDATED_NOTICE } from "./lib/start";
+import { startHostSessionFor } from "./remote";
+import { MAX_SEND_CHARS, sendToHostFor } from "./send";
+
+/** What the client makes for one send: a random id, nothing that says who or what. */
+const FAN_OUT_ID = /^[\da-f-]{36}$/u;
+
+/** The refusals of a first message that a person can do something about, with what each says. Any other is one the chat this start just made cannot give. */
+const SEND_REFUSALS: Readonly<Partial<Record<string, readonly [HostStartRefusal, string]>>> = {
+    busy: ["busy", "That computer is busy. Try again in a moment."],
+    left_organization: ["left_organization", LEFT_ORGANIZATION_MESSAGE],
+    not_allowed: ["not_allowed", HOST_NOT_UNDER_AUTO],
+    offline: ["offline", "That computer is not online."],
+    outdated: ["outdated", OUTDATED_NOTICE],
+    rate_limited: ["rate_limited", "You have sent many messages in a short time. Try again in a minute."],
+    too_large: ["too_large", "That message is too long for a coding agent."],
+};
+
+/**
+ * Starts one of the agents a message goes to and hands it the message. A refusal is thrown with its code (`HOST_START_CODES`) and writes nothing: no chat, no
+ * call to the computer. A retry under the same `clientId` answers with the chat the first try made and sends nothing again.
+ */
+export const startHostChat = authMutation
+    .use(rateLimit("hosts/start"))
+    .input({
+        agentKey: v.string().max(128),
+        clientId: v.string().max(MAX_LENGTH.id),
+        deviceId: v.id("devices"),
+        draftFrom: v.optional(vDraftFrom),
+        fanOutId: v.string().check((value) => FAN_OUT_ID.test(value), { message: "Not an id of a send" }),
+        folderId: v.string().max(128),
+        projectId: v.optional(v.id("projects")),
+        text: v.string().max(100_000),
+    })
+    .output(v.object({ started: v.boolean(), threadId: v.optional(v.string()) }))
+    .mutation(async ({ args: { draftFrom, text: rawText, ...start }, ctx }) => {
+        const { text } = stripHiddenText(rawText);
+
+        if (text.trim() === "" || text.length > MAX_SEND_CHARS) {
+            throw hostStartError("too_large", text.trim() === "" ? "The message is empty." : "That message is too long for a coding agent.");
+        }
+
+        const organizationId = ctx.user.activeOrganization?.id;
+        const result = await startHostSessionFor(ctx, ctx.user.userId, { ...start, organizationId });
+
+        if (!result.started || result.threadId === undefined) {
+            return result;
+        }
+
+        // The marks `/hosts/send` puts on a prompt: an admin acting as the person, an extension's grant, and where the draft came from.
+        const callerMarks = await callerSessionMarks(ctx);
+        const isImpersonated = callerMarks.impersonated === true;
+        const sent = await sendToHostFor(ctx, {
+            hostContext: !isImpersonated,
+            impersonated: isImpersonated,
+            notTyped: mergeNotTypedMarks(callerMarks, notTypedMarksOfDraftFrom(draftFrom)),
+            organizationId,
+            plan: getUserTier({ plan: ctx.user.plan ?? null }) === "premium" ? "premium" : "free",
+            requestId: ctx.newId(),
+            text,
+            threadId: result.threadId,
+            userId: ctx.user.userId,
+        });
+
+        if (sent.outcome !== "sent") {
+            // Throwing rolls the chat, its session and both calls back together.
+            throw hostStartError(...(SEND_REFUSALS[sent.outcome] ?? (["failed", "That computer cannot start an agent right now."] as const)));
+        }
+
+        ctx.log.event("acp.start_host_session", { fanOut: true, started: true });
+
+        return result;
+    });

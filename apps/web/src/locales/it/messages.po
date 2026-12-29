@@ -301,6 +301,11 @@ msgstr "{0, plural, =0 {nessuno strumento} one {# strumento elencato} other {# s
 msgid "{0, plural, one {# active day} other {# active days}}"
 msgstr "{0, plural, one {# giorno attivo} other {# giorni attivi}}"
 
+#. placeholder {0}: failed.length
+#: src/features/chat/fan-out/use-fan-out-send.ts
+msgid "{0, plural, one {# agent was not started.} other {# agents were not started.}} {reasons} Your message is still in the new chat, for them alone."
+msgstr "{0, plural, one {# agente non è stato avviato.} other {# agenti non sono stati avviati.}} {reasons} Il tuo messaggio è ancora nella nuova chat, solo per quelli mancanti."
+
 #. placeholder {0}: node.children.length
 #: src/features/chat/thread-list/thread-node.tsx
 msgid "{0, plural, one {# branch} other {# branches}}"
@@ -930,11 +935,21 @@ msgstr "{0} di {total, plural, one {# issue} other {# issue}}"
 msgid "{0} of {total} selected"
 msgstr "{0} di {total} selezionati"
 
+#. placeholder {0}: entry.folderLabel
 #. placeholder {0}: quota.agentLabel
+#. placeholder {1}: entry.device.name
 #. placeholder {1}: quota.place
+#: src/features/chat/fan-out/fan-out-dialog.tsx
 #: src/features/settings/components/chat/usage-limits.tsx
 msgid "{0} on {1}"
 msgstr "{0} su {1}"
+
+#. placeholder {0}: entry.folderLabel
+#. placeholder {1}: entry.device.name
+#. placeholder {2}: entry.projectTitle
+#: src/features/chat/fan-out/fan-out-dialog.tsx
+msgid "{0} on {1}, for {2}"
+msgstr "{0} su {1}, per {2}"
 
 #. placeholder {0}: offer.agentLabel
 #. placeholder {1}: offer.deviceName
@@ -4881,9 +4896,17 @@ msgstr "Agenti"
 msgid "Agents on your other computers"
 msgstr "Agenti sui tuoi altri computer"
 
+#: src/features/chat/fan-out/fan-out-bar.tsx
+msgid "Agents this message goes to"
+msgstr "Agenti a cui va questo messaggio"
+
 #: src/features/tasks/components/tasks-page.tsx
 msgid "Agents work your tasks on their own. A verifier checks each result against its success criteria, and anything it will not pass comes back to you."
 msgstr "Gli agenti svolgono le tue attività in autonomia. Un verificatore controlla ogni risultato rispetto ai criteri di successo e tutto ciò che non supera il controllo torna a te."
+
+#: src/features/chat/fan-out/fan-out-dialog.tsx
+msgid "Agents, two or three"
+msgstr "Agenti, due o tre"
 
 #: src/features/evals/components/run-comparison.tsx
 msgid "Aggregate scores of both runs"
@@ -8370,6 +8393,7 @@ msgstr "Canada"
 #: src/features/chat/checkpoints/restore-files-dialog.tsx
 #: src/features/chat/collections/collection-form-dialog.tsx
 #: src/features/chat/components/reference-picker/reference-picker-dialog.tsx
+#: src/features/chat/fan-out/fan-out-dialog.tsx
 #: src/features/chat/forward/forward-dialog.tsx
 #: src/features/chat/forward/forward-selection-bar.tsx
 #: src/features/chat/group/create-group-chat-button.tsx
@@ -8704,6 +8728,10 @@ msgstr "Variazione"
 msgid "Change (points)"
 msgstr "Variazione (punti)"
 
+#: src/features/chat/fan-out/fan-out-bar.tsx
+msgid "Change agents"
+msgstr "Cambia agenti"
+
 #: src/features/canvas/components/canvas-toolbar.tsx
 msgid "Change colors"
 msgstr "Cambia colori"
@@ -8830,6 +8858,10 @@ msgstr "Modifiche riportate nel worktree"
 #: src/features/skills/components/skill-builder-diff.tsx
 msgid "Changes from the last refinement"
 msgstr "Modifiche dall'ultimo perfezionamento"
+
+#: src/features/chat/fan-out/fan-out-dialog.tsx
+msgid "Changes in the folder that are not committed are not in the worktrees."
+msgstr "Le modifiche nella cartella senza commit non sono nei worktree."
 
 #: src/features/chat/thread/host-changes.tsx
 msgid "Changes in this turn"
@@ -10217,6 +10249,10 @@ msgstr "Agenti di programmazione"
 #: src/routes/(public)/coding-agents/index.tsx
 msgid "Coding agents — Claude Code and Codex in one window"
 msgstr "Agenti di programmazione — Claude Code e Codex in una finestra"
+
+#: src/features/chat/fan-out/use-fan-out-send.ts
+msgid "Coding agents on your computer take no files or linked chats from here. Remove them, or send to the cloud."
+msgstr "Gli agenti di programmazione sul tuo computer non accettano file o chat collegate da qui. Rimuovili oppure invia al cloud."
 
 #: src/features/usage/components/usage-page.tsx
 msgid "Coding agents on your own plan are not in these figures."
@@ -12533,6 +12569,7 @@ msgstr "Impossibile caricare i tuoi account"
 msgid "Could not load your activity."
 msgstr "Impossibile caricare la tua attività."
 
+#: src/features/chat/fan-out/fan-out-dialog.tsx
 #: src/features/chat/thread/composer-runs-on.tsx
 msgid "Could not load your computers."
 msgstr "Impossibile caricare i tuoi computer."
@@ -15786,6 +15823,14 @@ msgstr "a persona"
 #: src/features/develop/components/pull-request-fixes.tsx
 msgid "Each action puts a prompt into this chat's message box. Read it, then send it yourself."
 msgstr "Ogni azione inserisce un prompt nella casella dei messaggi di questa chat. Leggilo, poi invialo tu."
+
+#: src/features/chat/fan-out/fan-out-dialog.tsx
+msgid "Each agent takes one worktree. This folder has room for {left, plural, one {# more} other {# more}}."
+msgstr "Ogni agente usa un worktree. In questa cartella c’è posto per {left, plural, one {un altro (#)} other {altri #}}."
+
+#: src/features/chat/fan-out/fan-out-dialog.tsx
+msgid "Each agent uses its own account or plan, so each of them counts this message and its work."
+msgstr "Ogni agente usa il proprio account o piano, quindi questo messaggio e il lavoro contano per ciascuno."
 
 #: src/features/evals/components/run-dialog.tsx
 msgid "Each case runs once, one after another. Every case counts toward your daily message and task limits, and the run stops when it reaches its cost cap."
@@ -19733,6 +19778,7 @@ msgstr "Attiva la ricerca"
 msgid "folder"
 msgstr "cartella"
 
+#: src/features/chat/fan-out/fan-out-dialog.tsx
 #: src/features/chat/host/host-folder-chip.tsx
 msgid "Folder"
 msgstr "Cartella"
@@ -20871,6 +20917,12 @@ msgstr "Obiettivo: {goalTitle}"
 #: src/features/tasks/components/tasks-page.tsx
 msgid "Goals"
 msgstr "Obiettivi"
+
+#. placeholder {0}: pick.folderLabel
+#. placeholder {1}: pick.deviceName
+#: src/features/chat/fan-out/fan-out-bar.tsx
+msgid "Goes to {names}, each in a worktree of its own of {0} on {1}."
+msgstr "Va a {names}, ciascuno nel proprio worktree di {0} su {1}."
 
 #: src/features/chat/host/host-guidance.tsx
 msgid "Goes to the agent with your next message."
@@ -25862,6 +25914,7 @@ msgstr "Ricerca di macchine…"
 msgid "Looking for Ollama at {baseUrl}…"
 msgstr "Ricerca di Ollama su {baseUrl}…"
 
+#: src/features/chat/fan-out/fan-out-dialog.tsx
 #: src/features/chat/thread/composer-runs-on.tsx
 msgid "Looking for your computers…"
 msgstr "Ricerca dei tuoi computer…"
@@ -28414,6 +28467,7 @@ msgid "Neore on your computer is out of date."
 msgstr "Neore sul tuo computer non è aggiornato."
 
 #: src/features/chat/host/host-send-errors.ts
+#: src/features/chat/host/start-refusal.ts
 #: src/features/chat/move/move-copy.ts
 msgid "Neore on your computer is out of date. Update it, then try again."
 msgstr "Neore sul tuo computer non è aggiornato. Aggiornalo e riprova."
@@ -29128,6 +29182,10 @@ msgstr "Ancora nessuna pulizia eseguita"
 #: src/features/chat/thread/copy-last-code-block.tsx
 msgid "No code block in the latest reply"
 msgstr "Nessun blocco di codice nell’ultima risposta"
+
+#: src/features/chat/fan-out/fan-out-dialog.tsx
+msgid "No coding agent is approved on an online computer. Approve one in the Neore desktop app."
+msgstr "Nessun agente di programmazione è approvato su un computer online. Approvane uno nell’app desktop di Neore."
 
 #: src/features/chat/thread/composer-runs-on.tsx
 msgid "No coding agent is approved on your online computers. Approve one in the Neore desktop app."
@@ -30903,6 +30961,10 @@ msgstr "Un dominio per riga, ad esempio example.com. I risultati di questi siti 
 msgid "One key gives a script, your terminal or another agent the chats, skills, tasks and documents you have in the app."
 msgstr "Con una chiave, uno script, il tuo terminale o un altro agente ottengono le chat, le skill, le attività e i documenti che hai nell'app."
 
+#: src/features/chat/host/start-refusal.ts
+msgid "One message can go to three agents at most."
+msgstr "Un messaggio può andare al massimo a tre agenti."
+
 #: src/features/settings/components/chat/native-providers-settings.tsx
 msgid "One model id per line — or fetch the list with your key."
 msgstr "Un ID modello per riga, oppure recupera l'elenco con la tua chiave."
@@ -31015,6 +31077,10 @@ msgstr "Solo gli strumenti elencati"
 #: src/features/settings/components/chat/event-trigger-fields.tsx
 msgid "Only mail matching (optional)"
 msgstr "Solo posta corrispondente (facoltativo)"
+
+#: src/features/chat/fan-out/fan-out-dialog.tsx
+msgid "Only one coding agent is approved for this folder. Approve another one in the Neore desktop app on that computer."
+msgstr "Per questa cartella è approvato un solo agente di programmazione. Approvane un altro nell’app desktop di Neore su quel computer."
 
 #: src/features/auth/components/organization/billing-settings-card.tsx
 msgid "Only organization owners can manage billing settings"
@@ -39171,6 +39237,14 @@ msgstr "Invia questo al bot dal tuo account:"
 msgid "Send to agent"
 msgstr "Invia all’agente"
 
+#: src/features/chat/fan-out/fan-out-dialog.tsx
+msgid "Send to several agents"
+msgstr "Invia a più agenti"
+
+#: src/features/chat/fan-out/fan-out-bar.tsx
+msgid "Send to the cloud instead"
+msgstr "Invia invece al cloud"
+
 #: src/features/chat/guest-links/guest-page.tsx
 msgid "Send to the owner"
 msgstr "Invia al proprietario"
@@ -39536,9 +39610,21 @@ msgstr "Diciassette agenti sul tuo computer"
 msgid "Seventeen agents. Claude and Codex can use the plan you already pay for, and the login stays on that computer. For macOS and Linux."
 msgstr "Diciassette agenti. Claude e Codex possono usare il piano che già paghi, e l’accesso resta su quel computer. Per macOS e Linux."
 
+#: src/features/chat/thread/composer-runs-on.tsx
+msgid "Several agents"
+msgstr "Più agenti"
+
+#: src/features/chat/host/start-refusal.ts
+msgid "Several agents can only be started on a computer with the Neore desktop app, not on a server."
+msgstr "Più agenti possono essere avviati solo su un computer con l’app desktop di Neore, non su un server."
+
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "Several agents in one chat"
 msgstr "Diversi agenti in una chat"
+
+#: src/features/chat/thread/composer-runs-on.tsx
+msgid "Several agents…"
+msgstr "Più agenti…"
 
 #: src/features/marketing/landing-chat/make-bands.tsx
 msgid "Several image models are in the free plan, with a small daily limit. The others need Pro."
@@ -39970,6 +40056,10 @@ msgstr "Mostra risolti"
 #: src/features/workflow/components/canvas/workflow-controls.tsx
 msgid "Show run history"
 msgstr "Mostra cronologia esecuzioni"
+
+#: src/features/chat/fan-out/use-fan-out-send.ts
+msgid "Show side by side"
+msgstr "Mostra affiancate"
 
 #: ../../packages/ui/src/components/file-renderers/mermaid-preview.tsx
 msgid "Show source"
@@ -41833,6 +41923,13 @@ msgstr "avviata al termine delle sue dipendenze"
 #: src/features/sub-agents/components/sub-agent-tool-view.tsx
 msgid "Starting"
 msgstr "Avvio"
+
+#. placeholder {0}: active.agentLabel
+#. placeholder {1}: active.at
+#. placeholder {2}: active.of
+#: src/features/chat/fan-out/fan-out-bar.tsx
+msgid "Starting {0}, {1} of {2}…"
+msgstr "Avvio di {0}, {1} di {2}…"
 
 #. placeholder {0}: pull.name
 #: src/features/local-models/components/ollama-model-manager.tsx
@@ -43814,6 +43911,10 @@ msgstr "Grazie per la valutazione"
 msgid "Thanks! Your feedback was sent."
 msgstr "Grazie! Il tuo feedback è stato inviato."
 
+#: src/features/chat/host/start-refusal.ts
+msgid "That agent is not approved for that folder. Approve it in the Neore desktop app on that computer first."
+msgstr "Quell’agente non è approvato per quella cartella. Approvalo prima nell’app desktop di Neore su quel computer."
+
 #: src/features/chat/handoff/handoff-copy.ts
 msgid "That agent is not available for that folder on the other computer. Approve it in the desktop app there, then try again."
 msgstr "Quell'agente non è disponibile per quella cartella sull'altro computer. Approvalo nell'app desktop lì, poi riprova."
@@ -43870,6 +43971,10 @@ msgstr "Quel computer non è più associato."
 msgid "That computer is not online."
 msgstr "Quel computer non è online."
 
+#: src/features/chat/host/start-refusal.ts
+msgid "That computer may not be used for this project. Change which projects it may be used in, in its settings."
+msgstr "Quel computer non può essere usato per questo progetto. Cambia nelle sue impostazioni i progetti in cui può essere usato."
+
 #: src/features/develop/lib/use-computer-refusals.ts
 msgid "That computer may only be used in some projects, and none of them lists this repository. Add the repository to one of them, or change where the computer is offered in its settings."
 msgstr "Quel computer può essere usato solo in alcuni progetti e nessuno di essi include questo repository. Aggiungi il repository a uno di essi o cambia nelle sue impostazioni dove viene offerto il computer."
@@ -43903,6 +44008,10 @@ msgstr "Quell’editor non è installato"
 #: src/features/projects/components/add-project-dialog.tsx
 msgid "That folder is already shared with this server."
 msgstr "Questa cartella è già condivisa con questo server."
+
+#: src/features/chat/host/worktree-reasons.ts
+msgid "That folder is not a git repository with a commit, so there is no worktree to work in. The agent was not started."
+msgstr "Quella cartella non è un repository git con un commit, quindi non c’è un worktree in cui lavorare. L’agente non è stato avviato."
 
 #: src/features/chat/host/worktree-reasons.ts
 msgid "That folder is not a worktree of this repository."
@@ -43977,7 +44086,9 @@ msgstr "Quel messaggio è in fase di invio."
 msgid "That message is no longer waiting."
 msgstr "Quel messaggio non è più in attesa."
 
+#: src/features/chat/fan-out/use-fan-out-send.ts
 #: src/features/chat/host/host-send-errors.ts
+#: src/features/chat/host/start-refusal.ts
 #: src/features/chat/thread/edit-composer.tsx
 msgid "That message is too long to send from here."
 msgstr "Quel messaggio è troppo lungo per essere inviato da qui."
@@ -45668,6 +45779,10 @@ msgstr "La policy salvata dell’organizzazione non può essere letta, quindi ne
 msgid "The organization's usage comes with Team"
 msgstr "L’utilizzo dell’organizzazione è incluso in Team"
 
+#: src/features/chat/fan-out/use-fan-out-send.ts
+msgid "The other chats are in your chat list."
+msgstr "Le altre chat sono nel tuo elenco delle chat."
+
 #: src/features/chat/handoff/handoff-copy.ts
 msgid "The other computer is offline. Open Neore on it and try again."
 msgstr "L'altro computer è offline. Apri Neore su di esso e riprova."
@@ -46611,6 +46726,10 @@ msgstr "Questi strumenti vengono eseguiti senza chiedere fino all’ora indicata
 msgid "They are attached; nothing is sent until you send it."
 msgstr "Vengono allegati; non viene inviato nulla finché non lo invii tu."
 
+#: src/features/chat/fan-out/fan-out-dialog.tsx
+msgid "They work at the same time. A setup script you approved for the folder runs once for each of them."
+msgstr "Lavorano contemporaneamente. Uno script di configurazione che hai approvato per la cartella viene eseguito una volta per ciascuno."
+
 #: src/features/chat/thread/composer-draw-dialog.tsx
 msgid "Thick"
 msgstr "Spesso"
@@ -47522,6 +47641,10 @@ msgstr "Questa cartella non può essere letta."
 #: src/features/chat/files/files-tree.tsx
 msgid "This folder could not be read"
 msgstr "Impossibile leggere questa cartella"
+
+#: src/features/chat/fan-out/fan-out-dialog.tsx
+msgid "This folder has room for {left, plural, one {# more worktree} other {# more worktrees}}. Archive chats that are done, or remove worktrees in the Neore desktop app on that computer."
+msgstr "In questa cartella c’è posto per {left, plural, one {# altro worktree} other {altri # worktree}}. Archivia le chat concluse o rimuovi dei worktree nell’app desktop di Neore su quel computer."
 
 #: src/features/chat/move/move-copy.ts
 msgid "This folder is not a git repository with a commit, so it cannot get a worktree."
@@ -50612,6 +50735,10 @@ msgstr "Usa le frecce sinistra e destra per spostarti tra i giorni."
 msgid "Use the organization's allowed models"
 msgstr "Usa i modelli consentiti dall'organizzazione"
 
+#: src/features/chat/fan-out/fan-out-dialog.tsx
+msgid "Use these agents"
+msgstr "Usa questi agenti"
+
 #: ../../packages/ui/src/components/data-grid/data-grid-keyboard-shortcuts.tsx
 msgid "Use these keyboard shortcuts to navigate and interact with the data grid more efficiently."
 msgstr "Usa queste scorciatoie da tastiera per muoverti e interagire con la griglia dati in modo più efficiente."
@@ -52374,8 +52501,12 @@ msgid "Where it runs"
 msgstr "Dove viene eseguita"
 
 #: src/features/chat/thread/composer-runs-on.tsx
-msgid "Where it runs: Cloud"
-msgstr "Dove viene eseguita: Cloud"
+msgid "Where it runs: {place}"
+msgstr "Dove viene eseguita: {place}"
+
+#: src/features/chat/thread/composer-runs-on.tsx
+#~ msgid "Where it runs: Cloud"
+#~ msgstr "Dove viene eseguita: Cloud"
 
 #: src/features/develop/components/guide-tab.tsx
 msgid "Where the guide is written"
@@ -52789,6 +52920,10 @@ msgstr "I worktree sono disattivati per quella cartella."
 msgid "Worktrees are off for that folder. Turn on Worktrees for it under Folder features, in the Neore desktop app on the other computer."
 msgstr "I worktree sono disattivati per quella cartella. Attiva Worktree per essa in Funzioni della cartella, nell'app desktop di Neore sull'altro computer."
 
+#: src/features/chat/host/start-refusal.ts
+msgid "Worktrees are off for that folder. Turn them on under Folder features, in the Neore desktop app on that computer."
+msgstr "I worktree sono disattivati per quella cartella. Attivali in Funzioni della cartella, nell’app desktop di Neore su quel computer."
+
 #: src/features/chat/move/move-copy.ts
 msgid "Worktrees are off for this folder."
 msgstr "I worktree sono disattivati per questa cartella."
@@ -53138,6 +53273,10 @@ msgstr "Stai impersonando un utente"
 msgid "You are invited to a chat"
 msgstr "Hai ricevuto un invito a una chat"
 
+#: src/features/chat/host/start-refusal.ts
+msgid "You are no longer a member of that organization, so no agent can run for it."
+msgstr "Non fai più parte di quell’organizzazione, quindi nessun agente può essere eseguito per essa."
+
 #: src/features/chat/context-reset/use-clear-context.ts
 #: src/features/chat/host/host-send-errors.ts
 msgid "You are no longer a member of this chat's organization, so its agent cannot run."
@@ -53196,6 +53335,7 @@ msgid "You are offline. Your message stays here; send it once you are back onlin
 msgstr "Sei offline. Il tuo messaggio resta qui; invialo quando torni online."
 
 #: src/features/chat/host/host-send-errors.ts
+#: src/features/chat/host/start-refusal.ts
 msgid "You are sending too fast. Wait a moment."
 msgstr "Stai inviando troppo in fretta. Aspetta un momento."
 
@@ -53579,6 +53719,10 @@ msgstr "Il tuo account usa {savedZone}. Le pianificazioni che seguono il tuo fus
 msgid "Your address belongs to this organization, so you can join it without an invitation."
 msgstr "Il tuo indirizzo appartiene a questa organizzazione, quindi puoi entrare senza invito."
 
+#: src/features/chat/fan-out/use-fan-out-send.ts
+msgid "Your agents were started. Their chats are in your chat list."
+msgstr "I tuoi agenti sono stati avviati. Le loro chat sono nel tuo elenco delle chat."
+
 #: src/features/chat/thread/ask-user-prompt.tsx
 #: src/features/workflow/components/run/question-card.tsx
 msgid "Your answer"
@@ -53761,6 +53905,7 @@ msgstr "Il tuo computer sta già clonando un repository. Si clona un repository 
 
 #: src/features/chat/handoff/handoff-copy.ts
 #: src/features/chat/host/host-send-errors.ts
+#: src/features/chat/host/start-refusal.ts
 #: src/features/chat/move/move-copy.ts
 msgid "Your computer is busy. Try again in a moment."
 msgstr "Il tuo computer è occupato. Riprova tra un attimo."
@@ -53771,6 +53916,7 @@ msgstr "Il tuo computer è offline."
 
 #: src/features/chat/handoff/handoff-copy.ts
 #: src/features/chat/host/host-send-errors.ts
+#: src/features/chat/host/start-refusal.ts
 #: src/features/chat/move/move-copy.ts
 msgid "Your computer is offline. Open Neore on it and try again."
 msgstr "Il tuo computer è offline. Apri Neore su di esso e riprova."
@@ -54006,6 +54152,10 @@ msgstr "Il server di modelli non ha avuto un posto libero in tempo. Riprova o co
 msgid "Your next chat is temporary. Turn this off in Settings to keep it."
 msgstr "La tua prossima chat è temporanea. Disattiva questa opzione nelle impostazioni per conservarla."
 
+#: src/features/chat/fan-out/fan-out-dialog.tsx
+msgid "Your next message goes to each of them, in a chat and a git worktree of its own, so you can compare what they do."
+msgstr "Il tuo prossimo messaggio va a ciascuno di loro, in una chat e in un worktree git propri, così puoi confrontare cosa fanno."
+
 #: src/features/chat/goal/composer-goal.tsx
 msgid "Your next message is a goal. The agent keeps working until a review confirms it is met."
 msgstr "Il tuo prossimo messaggio è un obiettivo. L’agente continua a lavorare finché una revisione non conferma che è raggiunto."
@@ -54040,6 +54190,7 @@ msgstr "La tua organizzazione elimina le chat archiviate che le appartengono dop
 
 #: src/features/chat/context-reset/use-clear-context.ts
 #: src/features/chat/host/host-send-errors.ts
+#: src/features/chat/host/start-refusal.ts
 #: src/features/develop/lib/use-computer-refusals.ts
 msgid "Your organization does not allow agents on your computer."
 msgstr "La tua organizzazione non consente agenti sul tuo computer."

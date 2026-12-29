@@ -82,6 +82,7 @@ import { composerDraftFrom, draftFromField, markComposerDraft } from "@/features
 import { draftRefusal, sendRoute } from "@/features/chat/core/utils/send-guard";
 import { clearSendStarting, fanOutKeyOf, isSendStarting, markSendStarting } from "@/features/chat/core/utils/send-in-flight";
 import { voiceNoteRefusal } from "@/features/chat/core/utils/voice-note";
+import useFanOutSend from "@/features/chat/fan-out/use-fan-out-send";
 import type { ForkCommandState } from "@/features/chat/fork/fork-command-source";
 import ForkCommandSource from "@/features/chat/fork/fork-command-source";
 import { clearsDraftAfterFork, isForkAttempt, isForkCommand } from "@/features/chat/fork/fork-logic";
@@ -321,6 +322,7 @@ export interface ComposerInputRef {
 /**
  * Attachment preview component - inner component with translations.
  */
+const FanOutBar = lazy(() => import("@/features/chat/fan-out/fan-out-bar"));
 const ComposerImageDrawDialog = lazy(() => import("./composer-image-draw-dialog"));
 
 const VoiceNoteBar = lazy(() => import("./voice-note/voice-note-bar"));
@@ -985,6 +987,9 @@ const ComposerInput = ({
     const selectedModelsForComparison = useModelStore((state) => state.selectedModelsForComparison);
     const { isLoading: isComparisonLoading, sendComparisonMessage } = useComparisonChat({ jwtToken });
     const isComparisonValid = comparisonMode && selectedModelsForComparison.length >= MIN_COMPARISON_MODELS;
+    // Several coding agents on the person's computer take the new chat's message instead, while some are chosen (`fan-out/`).
+    const isTextMode = useModelStore((state) => state.getComposerMode(threadId) === "text");
+    const fanOut = useFanOutSend({ isNewThread: isNewThread && !compact && !onSubmitOverride, isTextMode });
     // Where a send goes: the compared models, or empty for an ordinary send. A waiting send keeps the one it was pressed for.
     const sendTarget = isComparisonValid ? selectedModelsForComparison.join("\n") : "";
 
@@ -1956,6 +1961,15 @@ const ComposerInput = ({
                 return true;
             }
 
+            // Before the wait for an upload: a file goes to none of the agents, so there is nothing to wait for. A command is handled below.
+            if (
+                fanOut.pick !== undefined &&
+                intent === "send" &&
+                fanOut.refuses({ hasFiles: draftAttachments.length > 0 || useChatUIStore.getState().attachedReferences.length > 0, text: draftText })
+            ) {
+                return true;
+            }
+
             // A queued message can go to another model by the time it is sent, so its note may never count on being heard.
             const noteReach = intent === "queue" && noteTarget.reach === "heard" ? "varies" : noteTarget.reach;
             const noteRefusal = voiceNoteRefusal({ attachments: draftAttachments, text: draftText }, noteReach);
@@ -2114,7 +2128,23 @@ const ComposerInput = ({
             // Set submitting flag briefly (guards against double-send, cleared inside sendMessage)
             useChatUIStore.getState().setIsSubmitting(true);
 
-            if (onSubmitOverride) {
+            if (fanOut.pick !== undefined) {
+                markSendStarting(threadId);
+                void fanOut
+                    .send(draftText, draftFrom, {
+                        isStillHere: () => composerStateRef.current.mounted && composerStateRef.current.threadId === undefined,
+                        // Words typed meanwhile are another message.
+                        onAllSent: () => {
+                            if (getComposerText() === draftText) {
+                                clear();
+                            }
+                        },
+                    })
+                    .finally(() => {
+                        useChatUIStore.getState().setIsSubmitting(false);
+                        clearSendStarting(threadId);
+                    });
+            } else if (onSubmitOverride) {
                 prefillsDuringSend.current = [];
                 markSendStarting(fanOutKeyOf(threadId));
                 // Comparison parent: fan-out to all child threads
@@ -2214,6 +2244,7 @@ const ComposerInput = ({
             isSSEStreaming,
             t,
             disabled,
+            fanOut,
             getComposerText,
             mustSignIn,
             sendMessage,
@@ -2818,9 +2849,6 @@ const ComposerInput = ({
         },
     });
     const canRecord = useSyncExternalStore(noopSubscribe, canCaptureRealtime, getServerSupport);
-    // An image or video request takes no recording (`NoteTargetSource`).
-    const isTextMode = useModelStore((state) => state.getComposerMode(threadId) === "text");
-
     // Convert long text to attachment
     const handleConvertToAttachment = useCallback(async () => {
         if (!text.trim()) {
@@ -3024,6 +3052,11 @@ const ComposerInput = ({
                 beforeInput={
                     <>
                         {isThreadComposer && <ConnectorSignInNotice />}
+                        {fanOut.hasBar && (
+                            <Suspense fallback={null}>
+                                <FanOutBar onClosed={() => inputAreaRef.current?.focus()} pick={fanOut.pick} projectId={fanOut.projectId} />
+                            </Suspense>
+                        )}
                         {!compact && <LocalModelGoneNotice threadId={threadId} />}
                         {!compact && (contextWarning || hasAttachments || hasAttachedReferences) && (
                             <div className="space-y-2">

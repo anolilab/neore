@@ -9,6 +9,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 
 import { useChatUIStore } from "@/features/chat/core/stores/chat-ui-store";
 import { useModelStore } from "@/features/chat/core/stores/model-store";
+import { useFanOutStore } from "@/features/chat/fan-out/fan-out-store";
 import { peekWorkerDraft, saveWorkerDraft } from "@/features/chat/split/composer-drafts";
 
 import ComposerPlace, { ComposerNewChatActions } from "./composer-context";
@@ -333,6 +334,36 @@ describe("new chat context row", () => {
 
         expect(cloud.getAttribute("aria-checked")).toBe("true");
         expect(screen.getByRole("menuitem", { name: "Start Claude Code in neore" })).toBeTruthy();
+    });
+
+    it("offers a choice of several agents, says when it is made, and Cloud ends it", async () => {
+        const user = userEvent.setup();
+
+        useFanOutStore.setState({ isPicking: false, pick: undefined });
+        render(<ComposerContext busy={false} textMode />);
+        await user.click(await screen.findByRole("button", { name: "Where it runs: Cloud" }));
+        await user.click(await screen.findByRole("menuitem", { name: "Several agents…" }));
+
+        expect(useFanOutStore.getState().isPicking).toBe(true);
+        expect(state.start).not.toHaveBeenCalled();
+
+        act(() =>
+            useFanOutStore.setState({
+                isPicking: false,
+                pick: {
+                    account: { epoch: useDraftTaskStore.getState().epoch, userId: "me" },
+                    agents: [],
+                    deviceId: "d1",
+                    deviceName: "",
+                    folderId: "f1",
+                    folderLabel: "",
+                },
+            }),
+        );
+        await user.click(await screen.findByRole("button", { name: "Where it runs: Several agents" }));
+        await user.click(await screen.findByRole("menuitemcheckbox", { name: "Cloud" }));
+
+        expect(useFanOutStore.getState().pick).toBeUndefined();
     });
 
     it("does not list a computer that is offline", async () => {

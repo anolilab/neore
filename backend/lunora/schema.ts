@@ -400,6 +400,9 @@ export const schema = defineSchema({
         deviceId: v.id("devices"),
         folderId: v.string(),
         folderLabel: v.string(),
+        // The chats one send started together, each with an agent of its own (`acp/fan-out.ts`): the same random id on each. Every later session of such a chat
+        // keeps it, and each of them runs in a worktree or not at all. Unset on every other session.
+        fanOutId: v.optional(v.string()),
         // When a failed fork's fallback (divider, summary, link taken back) was handled: a report sent again later adds nothing.
         forkFallbackAt: v.optional(v.number()),
         // The chat this session is a fork of, while its agent has yet to say whether it forked: the source's turns wait on it, and
@@ -486,6 +489,8 @@ export const schema = defineSchema({
         // The forks of a chat that are still waiting for their agent's report: only those rows carry the field.
         .index("by_forkSourceThreadId", ["forkSourceThreadId"])
         .index("by_userId_status", ["userId", "status"])
+        // The chats of one send to several agents (`acp/fan-out.ts`).
+        .index("by_userId_fanOutId", ["userId", "fanOutId"])
         // The sessions of one person that share a dev server now (`acp/preview.ts`).
         .index("by_userId_previewUntil", ["userId", "previewUntil"])
         // Also serves "every session of a device" (a revoke reads the prefix).
@@ -1564,6 +1569,8 @@ export const schema = defineSchema({
         viaDeviceId: v.optional(v.id("devices")),
         // The approved folders whose worktrees switch the computer's own window has on, from the signed manifest (ids only). Read through `folderFactsOf`.
         worktreeFolders: v.optional(v.array(v.string().max(128))),
+        // How many more worktrees each of those folders takes, from the same manifest: for a person to see before several agents start, never to decide a start.
+        worktreesLeft: v.optional(v.array(v.object({ folderId: v.string().max(128), left: v.number() }))),
     })
         .shardBy("userId")
         .index("by_userId", ["userId"])

@@ -16,6 +16,8 @@ export const openHostSession = async (
     ctx: MutationCtx,
     args: {
         device: Doc<"devices">;
+        /** The send to several agents this chat is one of (`acpSessions.fanOutId`). A later session of the thread keeps it, whatever is passed here. */
+        fanOutId?: string;
         /** The chat the fork is of, recorded on the session until its agent says whether it forked (`acpSessions.forkSourceThreadId`). */
         forkOfThreadId?: Id<"threads">;
         /** The agent's own session id this session asks the computer to fork (a new session that continues it); the source is left as it is. */
@@ -41,16 +43,18 @@ export const openHostSession = async (
     const { device, forkOfThreadId, forkSessionId, hostSessionId, nativeSessionId, offer, threadId, userId } = args;
     const resumed = args.resumed === true && nativeSessionId !== undefined && forkSessionId === undefined;
     const taintedBy = mergeTaint(args.taintedBy);
+    const previous = await sessionOfThread(ctx, threadId);
+    const fanOutId = previous?.fanOutId ?? args.fanOutId;
     // Before the row: a refusal leaves nothing behind, and a start that needs a worktree is never sent without its key.
     const worktree = await worktreeStartFor(ctx, {
         ...(args.worktree !== undefined && { ask: args.worktree }),
         device,
         folderId: offer.folderId,
+        only: fanOutId !== undefined,
         threadId,
     });
 
     // The thread's files were restored since its agent last took a prompt: the next session of the same thread (a switch of agent, a clear) is owed the notice too.
-    const previous = await sessionOfThread(ctx, threadId);
     const restoreNoticeOwed = previous?.restoreNoticePending === true;
 
     // lunora-advisor-exempt owner_field_from_args_not_auth -- a helper, not a procedure: `userId` is the owner each caller checked the device and thread against (`startHostSessionFor` takes `ctx.user.userId`)
@@ -61,6 +65,7 @@ export const openHostSession = async (
         ...(forkSessionId !== undefined && { awaitingForkResult: true }),
         createdAt: now,
         deviceId: device._id,
+        ...(fanOutId !== undefined && { fanOutId }),
         folderId: offer.folderId,
         folderLabel: offer.folderLabel,
         ...(forkSessionId !== undefined && forkOfThreadId !== undefined && { forkSourceThreadId: forkOfThreadId }),

@@ -12,6 +12,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useChatUIStore } from "@/features/chat/core/stores/chat-ui-store";
 import { useHeldSecretsStore } from "@/features/chat/core/stores/held-secrets-store";
 import { usePromptQueueStore } from "@/features/chat/core/stores/prompt-queue-store";
+import { useFanOutStore } from "@/features/chat/fan-out/fan-out-store";
 
 import type { ComposerInputAreaRef } from "./composer-input-area";
 
@@ -42,6 +43,8 @@ const harness = vi.hoisted(() => {
         }),
         showError: vi.fn(),
         showInfo: vi.fn(),
+        /** The starts of a send to several agents: each of them has the message, and no chat opens here. */
+        startSeveral: vi.fn(async () => []),
         sseStreamState: null as string | null,
         threadId: undefined as string | undefined,
     };
@@ -142,6 +145,14 @@ vi.mock("@/features/auth/hooks/use-user-settings", () => {
             return { data: harness.followUpSteer ? { followUpSteer: true } : null };
         },
     };
+});
+
+vi.mock("@/features/chat/fan-out/start-several", () => {
+    return { startSeveral: harness.startSeveral };
+});
+
+vi.mock("@/lib/auth/current-user", () => {
+    return { currentUserId: () => "user-1" };
 });
 
 vi.mock("@/lib/auth/server-functions", () => {
@@ -1183,5 +1194,57 @@ describe("ComposerInput with a secret in the draft while a reply streams", () =>
 
         expect(queued()).toHaveLength(1);
         expect(queued()[0]?.steer).toBeUndefined();
+    });
+});
+
+describe("ComposerInput with several agents chosen for the message", () => {
+    const agents = ["claude", "codex"].map((agentKey) => {
+        return { agentKey, agentLabel: agentKey };
+    });
+
+    beforeEach(() => {
+        harness.flag = true;
+        useFanOutStore.setState({
+            pick: { account: { epoch: 0, userId: "user-1" }, agents, deviceId: "d1", deviceName: "Laptop", folderId: "f1", folderLabel: "repo" },
+        });
+    });
+
+    afterEach(() => {
+        useFanOutStore.setState({ pick: undefined });
+        useChatUIStore.getState().clearComposer();
+        useChatUIStore.getState().setIsSubmitting(false);
+        vi.clearAllMocks();
+    });
+
+    it("holds a secret as any send does, then sends to the agents and to no model, and empties the draft", async () => {
+        const user = userEvent.setup();
+
+        useChatUIStore.getState().setComposerText(SECRET_DRAFT);
+        renderComposer();
+        await user.click(screen.getByRole("button", { name: "Send" }));
+
+        expect(screen.getByRole("alert")).toBeTruthy();
+        expect(harness.startSeveral).not.toHaveBeenCalled();
+
+        await user.click(screen.getByRole("button", { name: "Send anyway" }));
+        await waitFor(() => expect(useChatUIStore.getState().composerText).toBe(""));
+
+        expect(harness.startSeveral).toHaveBeenCalledWith(agents, expect.anything());
+        expect(harness.sendMessage).not.toHaveBeenCalled();
+        expect(useChatUIStore.getState().isSubmitting).toBe(false);
+    });
+
+    it("keeps a message with a file, and says why, instead of sending it without the file", async () => {
+        const user = userEvent.setup();
+
+        useChatUIStore.getState().setComposerText("look at this");
+        useChatUIStore.getState().addAttachment({ file: new File(["x"], "a.txt"), id: "a1", name: "a.txt", status: "uploading", type: "text/plain" } as never);
+        renderComposer();
+        await user.click(screen.getByRole("button", { name: "Send" }));
+
+        expect(harness.showInfo).toHaveBeenCalledWith(expect.stringContaining("take no files"), expect.anything());
+        expect(harness.startSeveral).not.toHaveBeenCalled();
+        expect(harness.sendMessage).not.toHaveBeenCalled();
+        expect(useChatUIStore.getState().composerText).toBe("look at this");
     });
 });

@@ -68,6 +68,10 @@ const vAcpOfferView = v.object({
     folderLabel: v.string(),
     /** Two folders with the same value are the same repository; it says nothing else (`devices.folderRepoKeys`). */
     repoKey: v.optional(v.string()),
+    /** Why several agents with one task cannot be started in this folder, each in a worktree of its own (`lib/state.ts#worktreeRefusalOf`). Unset: they can. */
+    worktreeRefusal: v.optional(v.union(v.literal("outdated"), v.literal("unsupported"), v.literal("worktrees_off"))),
+    /** How many more worktrees the folder takes, as the computer last reported it. Unset when it has not. */
+    worktreesLeft: v.optional(v.number()),
 });
 
 /**

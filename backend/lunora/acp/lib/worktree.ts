@@ -1,6 +1,6 @@
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
-import { isStartBranchCapable, isWorktreeCapable } from "../../devices/lib/state";
+import { isStartBranchCapable, isWorktreeCapable, isWorktreeOnlyCapable } from "../../devices/lib/state";
 import { sha256Hex } from "../../lib/crypto";
 import { projectStartBranches, readableProject } from "../../projects/functions";
 import { LunoraError } from "lunorash/server";
@@ -64,6 +64,7 @@ export const WORKTREE_REASONS: ReadonlySet<string> = new Set([
     "git did not finish in time",
     "git is not installed on this computer",
     "no free branch name was left for this worktree",
+    "that folder is not a git repository with a commit",
     "that folder is not a worktree of this repository",
     "that folder is not the repository the work was saved from",
     "that folder is not the top of a plain git repository",
@@ -111,6 +112,8 @@ export type WorktreeStart = {
     /** The work of another computer the new worktree begins with (`handoff-work.ts`). Never set with `branch` or `baseBranch`. */
     handoff?: HandoffStart;
     id: string;
+    /** The folder itself is no answer: when no worktree can be made of it, nothing starts. */
+    only?: true;
     /** The branch new work starts from in each repository of the project; the computer picks the one of its folder. Never set with another start. */
     startBranches?: StartBranch[];
 };
@@ -204,6 +207,9 @@ const carriedWorktreeOf = async (
  * computer and folder, so a folder removed since is made again from it. A computer that cannot make a worktree (an older app, a server, a machine
  * paired by code) is refused here, before anything is written: the key is never left out of a start that needs it, because an older build
  * would drop it and start in the shared folder.
+ *
+ * `only` is for a chat that is one of several with the same task (`fan-out.ts`): the computer opens a folder that is no repository with a commit in the
+ * folder itself otherwise, where two of them would write over each other. One that has a branch already is made from it, on a computer of any age.
  */
 export const worktreeStartFor = async (
     ctx: Pick<MutationCtx, "db">,
@@ -211,6 +217,7 @@ export const worktreeStartFor = async (
         ask?: WorktreeAsk;
         device: Pick<Doc<"devices">, "_id" | "hostProtocol" | "transport" | "viaDeviceId">;
         folderId: string;
+        only?: boolean;
         threadId: Id<"threads">;
     },
 ): Promise<WorktreeStart | undefined> => {
@@ -242,6 +249,12 @@ export const worktreeStartFor = async (
     const id = carried ?? ask?.id ?? (await worktreeIdOf(args.threadId));
     const branch = carried === undefined ? ask?.branch : await branchOnTarget(ctx, args.threadId, args.device._id, args.folderId, id);
     const baseBranch = carried === undefined ? ask?.baseBranch : undefined;
+    const isOnly = args.only === true && isWorktreeOnlyCapable(args.device);
+
+    if (args.only === true && !isOnly && branch === undefined) {
+        throw new LunoraError("BAD_REQUEST", WORKTREE_UNAVAILABLE_NOTICE, { data: { code: WORKTREE_UNAVAILABLE_CODE } });
+    }
+
     // No session opened in the worktree yet: a start that comes after a failed one still names the work it is to be made from.
     const handoff =
         ask?.handoff ??
@@ -258,6 +271,7 @@ export const worktreeStartFor = async (
         ...(branch !== undefined && { branch }),
         ...(baseBranch !== undefined && { baseBranch }),
         ...(handoff !== undefined && { handoff }),
+        ...(isOnly && { only: true as const }),
         ...(startBranches.length > 0 && { startBranches }),
     };
 };

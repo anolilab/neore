@@ -24,6 +24,9 @@ export type BaseFetch = { branch: string; commit: string } | { reason: BaseReaso
 
 const SHORT_ID = 10;
 
+/** What a chat that is one of several is told of where its worktree starts, so that they can be compared: it says so also when there is nothing to warn of. */
+export const baseNote = (commit: string): string => `Neore: this worktree starts from commit ${commit.slice(0, SHORT_ID)}.`;
+
 /** The line the chat shows. `date` is the day of the commit, where git could say it. */
 export const startNote = (reason: BaseReason, commit: string, date: string | undefined): string =>
     `Neore: this worktree starts from commit ${commit.slice(0, SHORT_ID)}${date === undefined ? "" : ` of ${date}`}, as this computer has it: ${REASONS[reason]}.`;

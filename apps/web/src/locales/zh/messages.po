@@ -301,6 +301,11 @@ msgstr "{0, plural, =0 {无工具} other {列表中的 # 个工具}}"
 msgid "{0, plural, one {# active day} other {# active days}}"
 msgstr "{0, plural, other {# 个活跃日}}"
 
+#. placeholder {0}: failed.length
+#: src/features/chat/fan-out/use-fan-out-send.ts
+msgid "{0, plural, one {# agent was not started.} other {# agents were not started.}} {reasons} Your message is still in the new chat, for them alone."
+msgstr "{0, plural, other {# 个代理未启动。}} {reasons} 你的消息仍保留在新聊天中，只会发给未启动的代理。"
+
 #. placeholder {0}: node.children.length
 #: src/features/chat/thread-list/thread-node.tsx
 msgid "{0, plural, one {# branch} other {# branches}}"
@@ -930,11 +935,21 @@ msgstr "{0} / {total, plural, other {# 个 Issue}}"
 msgid "{0} of {total} selected"
 msgstr "已选择 {0} / {total}"
 
+#. placeholder {0}: entry.folderLabel
 #. placeholder {0}: quota.agentLabel
+#. placeholder {1}: entry.device.name
 #. placeholder {1}: quota.place
+#: src/features/chat/fan-out/fan-out-dialog.tsx
 #: src/features/settings/components/chat/usage-limits.tsx
 msgid "{0} on {1}"
 msgstr "{1} 上的 {0}"
+
+#. placeholder {0}: entry.folderLabel
+#. placeholder {1}: entry.device.name
+#. placeholder {2}: entry.projectTitle
+#: src/features/chat/fan-out/fan-out-dialog.tsx
+msgid "{0} on {1}, for {2}"
+msgstr "{1} 上的 {0}，用于 {2}"
 
 #. placeholder {0}: offer.agentLabel
 #. placeholder {1}: offer.deviceName
@@ -4881,9 +4896,17 @@ msgstr "智能体"
 msgid "Agents on your other computers"
 msgstr "你其他电脑上的代理"
 
+#: src/features/chat/fan-out/fan-out-bar.tsx
+msgid "Agents this message goes to"
+msgstr "此消息将发送给的代理"
+
 #: src/features/tasks/components/tasks-page.tsx
 msgid "Agents work your tasks on their own. A verifier checks each result against its success criteria, and anything it will not pass comes back to you."
 msgstr "智能体会自主处理你的任务。验证器会根据成功标准检查每个结果，未通过的会退回给你。"
+
+#: src/features/chat/fan-out/fan-out-dialog.tsx
+msgid "Agents, two or three"
+msgstr "代理（两个或三个）"
 
 #: src/features/evals/components/run-comparison.tsx
 msgid "Aggregate scores of both runs"
@@ -8370,6 +8393,7 @@ msgstr "加拿大"
 #: src/features/chat/checkpoints/restore-files-dialog.tsx
 #: src/features/chat/collections/collection-form-dialog.tsx
 #: src/features/chat/components/reference-picker/reference-picker-dialog.tsx
+#: src/features/chat/fan-out/fan-out-dialog.tsx
 #: src/features/chat/forward/forward-dialog.tsx
 #: src/features/chat/forward/forward-selection-bar.tsx
 #: src/features/chat/group/create-group-chat-button.tsx
@@ -8704,6 +8728,10 @@ msgstr "变化"
 msgid "Change (points)"
 msgstr "变化（分）"
 
+#: src/features/chat/fan-out/fan-out-bar.tsx
+msgid "Change agents"
+msgstr "更改代理"
+
 #: src/features/canvas/components/canvas-toolbar.tsx
 msgid "Change colors"
 msgstr "更改颜色"
@@ -8830,6 +8858,10 @@ msgstr "带入工作树的更改"
 #: src/features/skills/components/skill-builder-diff.tsx
 msgid "Changes from the last refinement"
 msgstr "上次优化带来的更改"
+
+#: src/features/chat/fan-out/fan-out-dialog.tsx
+msgid "Changes in the folder that are not committed are not in the worktrees."
+msgstr "文件夹中未提交的更改不会包含在工作树中。"
 
 #: src/features/chat/thread/host-changes.tsx
 msgid "Changes in this turn"
@@ -10217,6 +10249,10 @@ msgstr "编程智能体"
 #: src/routes/(public)/coding-agents/index.tsx
 msgid "Coding agents — Claude Code and Codex in one window"
 msgstr "编程智能体 — Claude Code 和 Codex 在一个窗口中"
+
+#: src/features/chat/fan-out/use-fan-out-send.ts
+msgid "Coding agents on your computer take no files or linked chats from here. Remove them, or send to the cloud."
+msgstr "你电脑上的编程代理无法从这里接收文件或关联的聊天。请移除它们，或发送到云端。"
 
 #: src/features/usage/components/usage-page.tsx
 msgid "Coding agents on your own plan are not in these figures."
@@ -12533,6 +12569,7 @@ msgstr "无法加载你的账号"
 msgid "Could not load your activity."
 msgstr "无法加载你的活动。"
 
+#: src/features/chat/fan-out/fan-out-dialog.tsx
 #: src/features/chat/thread/composer-runs-on.tsx
 msgid "Could not load your computers."
 msgstr "无法加载你的电脑。"
@@ -15786,6 +15823,14 @@ msgstr "每人"
 #: src/features/develop/components/pull-request-fixes.tsx
 msgid "Each action puts a prompt into this chat's message box. Read it, then send it yourself."
 msgstr "每个操作都会把一条提示词填入此对话的消息框。请先阅读，再由你自己发送。"
+
+#: src/features/chat/fan-out/fan-out-dialog.tsx
+msgid "Each agent takes one worktree. This folder has room for {left, plural, one {# more} other {# more}}."
+msgstr "每个代理占用一个工作树。此文件夹还可容纳 {left, plural, other {# 个}}。"
+
+#: src/features/chat/fan-out/fan-out-dialog.tsx
+msgid "Each agent uses its own account or plan, so each of them counts this message and its work."
+msgstr "每个代理使用各自的账户或套餐，因此此消息及其工作会在每个代理那里分别计入用量。"
 
 #: src/features/evals/components/run-dialog.tsx
 msgid "Each case runs once, one after another. Every case counts toward your daily message and task limits, and the run stops when it reaches its cost cap."
@@ -19733,6 +19778,7 @@ msgstr "聚焦搜索"
 msgid "folder"
 msgstr "文件夹"
 
+#: src/features/chat/fan-out/fan-out-dialog.tsx
 #: src/features/chat/host/host-folder-chip.tsx
 msgid "Folder"
 msgstr "文件夹"
@@ -20871,6 +20917,12 @@ msgstr "目标：{goalTitle}"
 #: src/features/tasks/components/tasks-page.tsx
 msgid "Goals"
 msgstr "目标"
+
+#. placeholder {0}: pick.folderLabel
+#. placeholder {1}: pick.deviceName
+#: src/features/chat/fan-out/fan-out-bar.tsx
+msgid "Goes to {names}, each in a worktree of its own of {0} on {1}."
+msgstr "将发送给 {names}，各自在 {1} 上 {0} 的独立工作树中运行。"
 
 #: src/features/chat/host/host-guidance.tsx
 msgid "Goes to the agent with your next message."
@@ -25862,6 +25914,7 @@ msgstr "正在查找设备…"
 msgid "Looking for Ollama at {baseUrl}…"
 msgstr "正在 {baseUrl} 查找 Ollama…"
 
+#: src/features/chat/fan-out/fan-out-dialog.tsx
 #: src/features/chat/thread/composer-runs-on.tsx
 msgid "Looking for your computers…"
 msgstr "正在查找你的电脑…"
@@ -28414,6 +28467,7 @@ msgid "Neore on your computer is out of date."
 msgstr "你电脑上的 Neore 版本过旧。"
 
 #: src/features/chat/host/host-send-errors.ts
+#: src/features/chat/host/start-refusal.ts
 #: src/features/chat/move/move-copy.ts
 msgid "Neore on your computer is out of date. Update it, then try again."
 msgstr "你电脑上的 Neore 版本过旧。请更新后重试。"
@@ -29128,6 +29182,10 @@ msgstr "还没有清理记录"
 #: src/features/chat/thread/copy-last-code-block.tsx
 msgid "No code block in the latest reply"
 msgstr "最新回复中没有代码块"
+
+#: src/features/chat/fan-out/fan-out-dialog.tsx
+msgid "No coding agent is approved on an online computer. Approve one in the Neore desktop app."
+msgstr "在线电脑上没有已批准的编程代理。请在 Neore 桌面应用中批准一个。"
 
 #: src/features/chat/thread/composer-runs-on.tsx
 msgid "No coding agent is approved on your online computers. Approve one in the Neore desktop app."
@@ -30903,6 +30961,10 @@ msgstr "每行一个域名，例如 example.com。即使助手要求，也不会
 msgid "One key gives a script, your terminal or another agent the chats, skills, tasks and documents you have in the app."
 msgstr "一个密钥就能让脚本、你的终端或其他智能体使用你在应用中的聊天、技能、任务和文档。"
 
+#: src/features/chat/host/start-refusal.ts
+msgid "One message can go to three agents at most."
+msgstr "一条消息最多可发送给三个代理。"
+
 #: src/features/settings/components/chat/native-providers-settings.tsx
 msgid "One model id per line — or fetch the list with your key."
 msgstr "每行一个模型 ID，或使用你的密钥获取列表。"
@@ -31015,6 +31077,10 @@ msgstr "仅列出的工具"
 #: src/features/settings/components/chat/event-trigger-fields.tsx
 msgid "Only mail matching (optional)"
 msgstr "仅匹配的邮件（可选）"
+
+#: src/features/chat/fan-out/fan-out-dialog.tsx
+msgid "Only one coding agent is approved for this folder. Approve another one in the Neore desktop app on that computer."
+msgstr "此文件夹只批准了一个编程代理。请在那台电脑的 Neore 桌面应用中再批准一个。"
 
 #: src/features/auth/components/organization/billing-settings-card.tsx
 msgid "Only organization owners can manage billing settings"
@@ -39171,6 +39237,14 @@ msgstr "用你的账号将此内容发送给机器人："
 msgid "Send to agent"
 msgstr "发送给智能体"
 
+#: src/features/chat/fan-out/fan-out-dialog.tsx
+msgid "Send to several agents"
+msgstr "发送给多个代理"
+
+#: src/features/chat/fan-out/fan-out-bar.tsx
+msgid "Send to the cloud instead"
+msgstr "改为发送到云端"
+
 #: src/features/chat/guest-links/guest-page.tsx
 msgid "Send to the owner"
 msgstr "发送给所有者"
@@ -39536,9 +39610,21 @@ msgstr "十七个智能体，在你自己的电脑上"
 msgid "Seventeen agents. Claude and Codex can use the plan you already pay for, and the login stays on that computer. For macOS and Linux."
 msgstr "十七个智能体。Claude 和 Codex 可以使用你已付费的套餐，登录信息只留在那台电脑上。支持 macOS 和 Linux。"
 
+#: src/features/chat/thread/composer-runs-on.tsx
+msgid "Several agents"
+msgstr "多个代理"
+
+#: src/features/chat/host/start-refusal.ts
+msgid "Several agents can only be started on a computer with the Neore desktop app, not on a server."
+msgstr "只能在装有 Neore 桌面应用的电脑上启动多个代理，不能在服务器上启动。"
+
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "Several agents in one chat"
 msgstr "同一聊天中的多个智能体"
+
+#: src/features/chat/thread/composer-runs-on.tsx
+msgid "Several agents…"
+msgstr "多个代理…"
 
 #: src/features/marketing/landing-chat/make-bands.tsx
 msgid "Several image models are in the free plan, with a small daily limit. The others need Pro."
@@ -39970,6 +40056,10 @@ msgstr "显示已解决"
 #: src/features/workflow/components/canvas/workflow-controls.tsx
 msgid "Show run history"
 msgstr "显示运行历史"
+
+#: src/features/chat/fan-out/use-fan-out-send.ts
+msgid "Show side by side"
+msgstr "并排显示"
 
 #: ../../packages/ui/src/components/file-renderers/mermaid-preview.tsx
 msgid "Show source"
@@ -41833,6 +41923,13 @@ msgstr "在依赖项完成后启动"
 #: src/features/sub-agents/components/sub-agent-tool-view.tsx
 msgid "Starting"
 msgstr "正在启动"
+
+#. placeholder {0}: active.agentLabel
+#. placeholder {1}: active.at
+#. placeholder {2}: active.of
+#: src/features/chat/fan-out/fan-out-bar.tsx
+msgid "Starting {0}, {1} of {2}…"
+msgstr "正在启动 {0}（{1}/{2}）…"
 
 #. placeholder {0}: pull.name
 #: src/features/local-models/components/ollama-model-manager.tsx
@@ -43814,6 +43911,10 @@ msgstr "感谢你的评分"
 msgid "Thanks! Your feedback was sent."
 msgstr "谢谢！你的反馈已发送。"
 
+#: src/features/chat/host/start-refusal.ts
+msgid "That agent is not approved for that folder. Approve it in the Neore desktop app on that computer first."
+msgstr "该代理未获准用于该文件夹。请先在那台电脑的 Neore 桌面应用中批准它。"
+
 #: src/features/chat/handoff/handoff-copy.ts
 msgid "That agent is not available for that folder on the other computer. Approve it in the desktop app there, then try again."
 msgstr "该代理不可用于另一台电脑上的该文件夹。请在那里的桌面应用中批准后重试。"
@@ -43870,6 +43971,10 @@ msgstr "该电脑已不再配对。"
 msgid "That computer is not online."
 msgstr "那台电脑不在线。"
 
+#: src/features/chat/host/start-refusal.ts
+msgid "That computer may not be used for this project. Change which projects it may be used in, in its settings."
+msgstr "那台电脑不能用于此项目。请在它的设置中更改可用于哪些项目。"
+
 #: src/features/develop/lib/use-computer-refusals.ts
 msgid "That computer may only be used in some projects, and none of them lists this repository. Add the repository to one of them, or change where the computer is offered in its settings."
 msgstr "该计算机只能在部分项目中使用，而这些项目都不包含此仓库。请将仓库添加到其中一个项目，或在计算机设置中更改其提供范围。"
@@ -43903,6 +44008,10 @@ msgstr "未安装该编辑器"
 #: src/features/projects/components/add-project-dialog.tsx
 msgid "That folder is already shared with this server."
 msgstr "该文件夹已与此服务器共享。"
+
+#: src/features/chat/host/worktree-reasons.ts
+msgid "That folder is not a git repository with a commit, so there is no worktree to work in. The agent was not started."
+msgstr "该文件夹不是包含提交的 git 仓库，因此没有可用的工作树。代理未启动。"
 
 #: src/features/chat/host/worktree-reasons.ts
 msgid "That folder is not a worktree of this repository."
@@ -43977,7 +44086,9 @@ msgstr "该消息正在发送。"
 msgid "That message is no longer waiting."
 msgstr "该消息已不在等待中。"
 
+#: src/features/chat/fan-out/use-fan-out-send.ts
 #: src/features/chat/host/host-send-errors.ts
+#: src/features/chat/host/start-refusal.ts
 #: src/features/chat/thread/edit-composer.tsx
 msgid "That message is too long to send from here."
 msgstr "该消息过长，无法从这里发送。"
@@ -45668,6 +45779,10 @@ msgstr "无法读取已保存的组织策略，因此不会删除任何聊天。
 msgid "The organization's usage comes with Team"
 msgstr "组织的用量数据包含在 Team 中"
 
+#: src/features/chat/fan-out/use-fan-out-send.ts
+msgid "The other chats are in your chat list."
+msgstr "其他聊天在你的聊天列表中。"
+
 #: src/features/chat/handoff/handoff-copy.ts
 msgid "The other computer is offline. Open Neore on it and try again."
 msgstr "另一台电脑已离线。请在其上打开 Neore 后重试。"
@@ -46611,6 +46726,10 @@ msgstr "这些工具在所示时间之前无需询问即可运行。撤销其中
 msgid "They are attached; nothing is sent until you send it."
 msgstr "文件会被附加；在你发送之前不会发送任何内容。"
 
+#: src/features/chat/fan-out/fan-out-dialog.tsx
+msgid "They work at the same time. A setup script you approved for the folder runs once for each of them."
+msgstr "它们会同时工作。你为该文件夹批准的设置脚本会为每个代理各运行一次。"
+
 #: src/features/chat/thread/composer-draw-dialog.tsx
 msgid "Thick"
 msgstr "粗"
@@ -47522,6 +47641,10 @@ msgstr "无法读取此文件夹。"
 #: src/features/chat/files/files-tree.tsx
 msgid "This folder could not be read"
 msgstr "无法读取此文件夹"
+
+#: src/features/chat/fan-out/fan-out-dialog.tsx
+msgid "This folder has room for {left, plural, one {# more worktree} other {# more worktrees}}. Archive chats that are done, or remove worktrees in the Neore desktop app on that computer."
+msgstr "此文件夹还可容纳 {left, plural, other {# 个工作树}}。请归档已完成的聊天，或在那台电脑的 Neore 桌面应用中删除工作树。"
 
 #: src/features/chat/move/move-copy.ts
 msgid "This folder is not a git repository with a commit, so it cannot get a worktree."
@@ -50612,6 +50735,10 @@ msgstr "用左右方向键在各天之间移动。"
 msgid "Use the organization's allowed models"
 msgstr "使用组织允许的模型"
 
+#: src/features/chat/fan-out/fan-out-dialog.tsx
+msgid "Use these agents"
+msgstr "使用这些代理"
+
 #: ../../packages/ui/src/components/data-grid/data-grid-keyboard-shortcuts.tsx
 msgid "Use these keyboard shortcuts to navigate and interact with the data grid more efficiently."
 msgstr "使用这些键盘快捷键更高效地浏览和操作数据表格。"
@@ -52374,8 +52501,12 @@ msgid "Where it runs"
 msgstr "运行位置"
 
 #: src/features/chat/thread/composer-runs-on.tsx
-msgid "Where it runs: Cloud"
-msgstr "运行位置：云端"
+msgid "Where it runs: {place}"
+msgstr "运行位置：{place}"
+
+#: src/features/chat/thread/composer-runs-on.tsx
+#~ msgid "Where it runs: Cloud"
+#~ msgstr "运行位置：云端"
 
 #: src/features/develop/components/guide-tab.tsx
 msgid "Where the guide is written"
@@ -52789,6 +52920,10 @@ msgstr "该文件夹已关闭工作树。"
 msgid "Worktrees are off for that folder. Turn on Worktrees for it under Folder features, in the Neore desktop app on the other computer."
 msgstr "该文件夹的工作树已关闭。请在另一台电脑的 Neore 桌面应用中，于“文件夹功能”下为其开启工作树。"
 
+#: src/features/chat/host/start-refusal.ts
+msgid "Worktrees are off for that folder. Turn them on under Folder features, in the Neore desktop app on that computer."
+msgstr "该文件夹的工作树已关闭。请在那台电脑的 Neore 桌面应用中，于“文件夹功能”下开启。"
+
 #: src/features/chat/move/move-copy.ts
 msgid "Worktrees are off for this folder."
 msgstr "此文件夹已关闭工作树。"
@@ -53138,6 +53273,10 @@ msgstr "你当前正在模拟登录某个用户"
 msgid "You are invited to a chat"
 msgstr "你收到了一个聊天的邀请"
 
+#: src/features/chat/host/start-refusal.ts
+msgid "You are no longer a member of that organization, so no agent can run for it."
+msgstr "你已不是该组织的成员，因此无法为其运行代理。"
+
 #: src/features/chat/context-reset/use-clear-context.ts
 #: src/features/chat/host/host-send-errors.ts
 msgid "You are no longer a member of this chat's organization, so its agent cannot run."
@@ -53196,6 +53335,7 @@ msgid "You are offline. Your message stays here; send it once you are back onlin
 msgstr "你已离线。你的消息会保留在这里；恢复在线后再发送。"
 
 #: src/features/chat/host/host-send-errors.ts
+#: src/features/chat/host/start-refusal.ts
 msgid "You are sending too fast. Wait a moment."
 msgstr "你发送得太快了。请稍等片刻。"
 
@@ -53579,6 +53719,10 @@ msgstr "你的账户使用 {savedZone}。切换后，跟随你时区的计划也
 msgid "Your address belongs to this organization, so you can join it without an invitation."
 msgstr "你的地址属于此组织，因此你无需邀请即可加入。"
 
+#: src/features/chat/fan-out/use-fan-out-send.ts
+msgid "Your agents were started. Their chats are in your chat list."
+msgstr "你的代理已启动。它们的聊天在你的聊天列表中。"
+
 #: src/features/chat/thread/ask-user-prompt.tsx
 #: src/features/workflow/components/run/question-card.tsx
 msgid "Your answer"
@@ -53761,6 +53905,7 @@ msgstr "你的电脑正在克隆一个代码仓库。一次只能克隆一个：
 
 #: src/features/chat/handoff/handoff-copy.ts
 #: src/features/chat/host/host-send-errors.ts
+#: src/features/chat/host/start-refusal.ts
 #: src/features/chat/move/move-copy.ts
 msgid "Your computer is busy. Try again in a moment."
 msgstr "你的电脑正忙。请稍后重试。"
@@ -53771,6 +53916,7 @@ msgstr "你的电脑已离线。"
 
 #: src/features/chat/handoff/handoff-copy.ts
 #: src/features/chat/host/host-send-errors.ts
+#: src/features/chat/host/start-refusal.ts
 #: src/features/chat/move/move-copy.ts
 msgid "Your computer is offline. Open Neore on it and try again."
 msgstr "你的电脑已离线。请在其上打开 Neore 后重试。"
@@ -54006,6 +54152,10 @@ msgstr "你的模型服务器未能及时空出位置。请重试，或在此电
 msgid "Your next chat is temporary. Turn this off in Settings to keep it."
 msgstr "你的下一个聊天为临时聊天。如要保留，请在设置中关闭此项。"
 
+#: src/features/chat/fan-out/fan-out-dialog.tsx
+msgid "Your next message goes to each of them, in a chat and a git worktree of its own, so you can compare what they do."
+msgstr "你的下一条消息会发送给每个代理，各自使用独立的聊天和 git 工作树，方便你比较它们的工作。"
+
 #: src/features/chat/goal/composer-goal.tsx
 msgid "Your next message is a goal. The agent keeps working until a review confirms it is met."
 msgstr "你的下一条消息是一个目标。智能体会持续工作，直到审查确认目标已达成。"
@@ -54040,6 +54190,7 @@ msgstr "你的组织会在 {organizationDays} 天后删除属于组织的已归�
 
 #: src/features/chat/context-reset/use-clear-context.ts
 #: src/features/chat/host/host-send-errors.ts
+#: src/features/chat/host/start-refusal.ts
 #: src/features/develop/lib/use-computer-refusals.ts
 msgid "Your organization does not allow agents on your computer."
 msgstr "你所在的组织不允许在你的电脑上运行智能体。"
