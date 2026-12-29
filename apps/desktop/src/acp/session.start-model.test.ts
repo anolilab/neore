@@ -239,7 +239,12 @@ describe("a session started for a model", () => {
 
     it("finds a model past the choices that are reported", async () => {
         const many = Array.from({ length: MAX_CHOICES + 20 }, (_, index) => `m${String(index)}`);
-        const options = [...many.map((value) => ({ name: value, value })), ...CHOICES];
+        const options = [
+            ...many.map((value) => {
+                return { name: value, value };
+            }),
+            ...CHOICES,
+        ];
         const { methods, session, states } = starting(DEEP, {
             open: { configOptions: [{ ...MODEL, currentValue: "m0", options }] },
             set: [{ result: { configOptions: [{ ...ON_DEEP, options }] } }],
