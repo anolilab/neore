@@ -2,26 +2,32 @@
 
 import { useLingui } from "@lingui/react/macro";
 import { Meter } from "@neore/ui/components/meter";
+import cn from "@neore/ui/utils/cn";
 import type { FC } from "react";
 
 import { formatPercent, formatValue } from "../lib/format";
 import { MAKER_FILL } from "../lib/maker-fill";
-import type { ModelSummary, UsageMetric, UsageSeries } from "../lib/usage-series";
+import type { ModelSummary, UsageMetric } from "../lib/usage-series";
 
 /** Rows shown by name; the models past them are added up in one row, so the rows still sum to the total. */
 const NAMED_MODELS = 10;
 
 interface UsageModelsProps {
     metric: UsageMetric;
-    series: UsageSeries;
+    models: ModelSummary[];
+    /** The picked days the figures are of, in words; the whole window without it. */
+    period?: string;
 }
 
-/** Each model's share of the window, with the figure of the other metric beside it. */
-const UsageModels: FC<UsageModelsProps> = ({ metric, series }) => {
+/** One line of the list and of its headings. */
+const COLUMNS = "grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 md:grid-cols-[minmax(0,10rem)_minmax(0,1fr)_5rem_4rem]";
+
+/** Each model's share, with the figure of the other metric beside it. */
+const UsageModels: FC<UsageModelsProps> = ({ metric, models, period }) => {
     const { i18n, t } = useLingui();
     const locale = i18n.locale || "en";
-    const named = series.models.filter((_model, position) => position < NAMED_MODELS);
-    const rest = series.models.filter((_model, position) => position >= NAMED_MODELS);
+    const named = models.filter((_model, position) => position < NAMED_MODELS);
+    const rest = models.filter((_model, position) => position >= NAMED_MODELS);
     const rows: (Pick<ModelSummary, "cost" | "name" | "share" | "token" | "tokens" | "value"> & { id: string })[] = [...named];
 
     if (rest.length > 0) {
@@ -38,15 +44,22 @@ const UsageModels: FC<UsageModelsProps> = ({ metric, series }) => {
 
     return (
         <section aria-labelledby="usage-models-heading">
-            <h2 className="mb-2 text-sm font-medium" id="usage-models-heading">
-                {t`Models`}
-            </h2>
+            <div className={cn(COLUMNS, "mb-2 text-xs")}>
+                <h2 className="text-sm font-medium" id="usage-models-heading">
+                    {t`Models`}
+                </h2>
+                <span className="text-muted-foreground">{period}</span>
+                {/* Each row says it for a screen reader. */}
+                <span aria-hidden="true" className="text-muted-foreground hidden text-end md:block">
+                    {metric === "cost" ? t`Cost` : t`Tokens`}
+                </span>
+                <span aria-hidden="true" className="text-muted-foreground hidden text-end md:block">
+                    {metric === "cost" ? t`Tokens` : t`Cost`}
+                </span>
+            </div>
             <ul>
                 {rows.map((model) => (
-                    <li
-                        className="border-border grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1.5 border-t py-2.5 text-sm md:grid-cols-[minmax(0,10rem)_minmax(0,1fr)_5rem_4rem]"
-                        key={model.id}
-                    >
+                    <li className={cn(COLUMNS, "border-border gap-y-1.5 border-t py-2.5 text-sm")} key={model.id}>
                         <span className="truncate">{model.name}</span>
                         <span className="col-span-2 row-start-2 flex items-center gap-2 md:col-span-1 md:row-start-auto">
                             <Meter
@@ -60,6 +73,7 @@ const UsageModels: FC<UsageModelsProps> = ({ metric, series }) => {
                         <span className="text-end font-medium tabular-nums md:col-start-3 md:row-start-1">{formatValue(model.value, metric, locale)}</span>
                         <span className="text-muted-foreground hidden text-end text-xs tabular-nums md:block">
                             {formatValue(metric === "cost" ? model.tokens : model.cost, metric === "cost" ? "tokens" : "cost", locale)}
+                            {metric === "cost" && <span className="sr-only"> {t`Tokens`}</span>}
                         </span>
                     </li>
                 ))}

@@ -53,7 +53,7 @@ export const CodingAgents: Story = {
     play: async ({ canvas }) => {
         const claude = within(await canvas.findByRole("region", { name: "Claude Code" }, WAIT));
 
-        await expect(claude.getByRole("progressbar", { name: "Plan usage · 5-hour limit" })).toHaveAttribute("aria-valuetext", "86% used");
+        await expect(claude.getByRole("progressbar", { name: "5-hour limit" })).toHaveAttribute("aria-valuetext", "86% used");
         await expect(within(canvas.getByRole("region", { name: "Codex on Build server" })).getByText("Limit reached")).toBeVisible();
     },
 };

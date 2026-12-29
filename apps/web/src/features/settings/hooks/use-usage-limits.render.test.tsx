@@ -61,11 +61,11 @@ vi.mock("@/lib/native/use-native-capability", () => {
 
 const never = async (): Promise<never> => new Promise(() => {});
 
-const start = () => {
+const start = (options?: { enabled: boolean }) => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const wrapper = ({ children }: PropsWithChildren) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
 
-    return { client, ...renderHook(() => useUsageLimits(), { wrapper }) };
+    return { client, ...renderHook(() => useUsageLimits(options), { wrapper }) };
 };
 
 beforeEach(() => {
@@ -86,7 +86,7 @@ describe("useUsageLimits", () => {
         source.limits.mockRejectedValue(new Error("offline"));
         await act(async () => client.refetchQueries({ queryKey: ["limits"] }));
 
-        await waitFor(() => expect(result.current.failed).toBe(true));
+        await waitFor(() => expect(result.current.errors).toEqual(["Could not load your limits."]));
         expect(result.current.isUnlimited).toBe(false);
     });
 
@@ -95,15 +95,49 @@ describe("useUsageLimits", () => {
 
         const alone = start();
 
-        await waitFor(() => expect(alone.client.getQueryState(["credits", null])?.status).toBe("error"));
-        expect(alone.result.current.creditsFailed).toBe(false);
+        await waitFor(() => expect(alone.result.current.pending).toBe(false));
+        expect(source.credits).not.toHaveBeenCalled();
+        expect(alone.result.current.errors).toEqual([]);
 
         source.organization = { id: "org-1", name: "Acme" };
 
         const member = start();
 
-        await waitFor(() => expect(member.result.current.creditsFailed).toBe(true));
+        await waitFor(() => expect(member.result.current.errors).toEqual(["Could not load your credits."]));
         expect(member.result.current.pending).toBe(false);
+    });
+
+    it("asks nothing until it may", () => {
+        source.hasAgentQuotas = true;
+        source.organization = { id: "org-1", name: "Acme" };
+
+        const { result } = start({ enabled: false });
+
+        expect(result.current.pending).toBe(true);
+        expect([source.agents, source.credits, source.limits].map((ask) => ask.mock.calls.length)).toEqual([0, 0, 0]);
+    });
+
+    it("names an agent's pool only where there is more than one", async () => {
+        const quota = (id: string, pools: { label?: string; meters: { label?: string; usedPercent: number }[] }[]) => {
+            return { agentKey: id, agentLabel: id, at: 0, id, pools };
+        };
+
+        source.hasAgentQuotas = true;
+        source.agents.mockResolvedValue([
+            quota("one", [{ label: "Plan", meters: [{ label: "Weekly limit", usedPercent: 10 }, { usedPercent: 20 }] }]),
+            quota("two", [
+                { label: "Plan", meters: [{ label: "Weekly limit", usedPercent: 10 }] },
+                { label: "Extra", meters: [{ label: "Weekly limit", usedPercent: 10 }] },
+            ]),
+        ]);
+
+        const { result } = start();
+
+        await waitFor(() => expect(result.current.groups).toHaveLength(2));
+        expect(result.current.groups.map((group) => group.rows.map((row) => row.label))).toEqual([
+            ["Weekly limit", "Plan"],
+            ["Plan · Weekly limit", "Extra · Weekly limit"],
+        ]);
     });
 
     it("waits for every source it asks, and for no other", async () => {

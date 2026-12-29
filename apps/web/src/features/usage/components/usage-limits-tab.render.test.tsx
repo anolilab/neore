@@ -29,9 +29,11 @@ vi.mock("./open-resets", () => {
 
 const NOW = Date.UTC(2026, 11, 11, 9, 0, 0);
 const HOUR = 60 * 60 * 1000;
+/** 80% in five hours: the rest lasts for an hour and a quarter from nine, in whatever zone the test runs. */
+const EMPTY_AT_A_QUARTER_PAST = /^At this pace, empty by \d+:15\s[AP]M · in 5 hours$/;
 const LEGEND = "The line on a bar is where even use would be by now.";
 
-const show = (rows: Partial<LimitRow>[], overrides: Record<string, boolean> = {}): void => {
+const show = (rows: Partial<LimitRow>[], overrides: Record<string, unknown> = {}): void => {
     const group: LimitGroup = {
         agent: { key: "a", label: "Claude Code" },
         id: "a",
@@ -42,9 +44,7 @@ const show = (rows: Partial<LimitRow>[], overrides: Record<string, boolean> = {}
     };
 
     hook.useUsageLimits.mockReturnValue({
-        agentsFailed: false,
-        creditsFailed: false,
-        failed: false,
+        errors: [],
         groups: rows.length > 0 ? [group] : [],
         hasAgentQuotas: true,
         isUnlimited: false,
@@ -68,8 +68,17 @@ describe("UsageLimitsTab", () => {
 
         expect(group.getByText("75% left")).toBeDefined();
         expect(group.getByRole("meter", { name: "Limit 1" }).getAttribute("aria-valuenow")).toBe("75");
-        expect(group.getByText("5 of 20 used · Used slower than time passes · Resets 12:00 PM · in 3 hours")).toBeDefined();
+        expect(group.getByText("5 of 20 used · At this pace, it lasts until the reset · Resets 12:00 PM · in 3 hours")).toBeDefined();
         expect(screen.getByText(LEGEND)).toBeDefined();
+    });
+
+    it("says when a limit is empty that is used too fast, and nothing of one that is not used", () => {
+        show([
+            { left: 0.2, resetsAt: NOW + 5 * HOUR, windowMs: 10 * HOUR },
+            { left: 1, resetsAt: NOW + 5 * HOUR, windowMs: 10 * HOUR },
+        ]);
+
+        expect(screen.getAllByText("At this pace", { exact: false }).map((note) => note.textContent)).toEqual([expect.stringMatching(EMPTY_AT_A_QUARTER_PAST)]);
     });
 
     it("explains the line only when a bar has one", () => {
@@ -80,7 +89,7 @@ describe("UsageLimitsTab", () => {
             { left: 0.3, resetsAt: NOW + HOUR },
         ]);
 
-        expect(screen.queryByText("than time passes", { exact: false })).toBeNull();
+        expect(screen.queryByText("At this pace", { exact: false })).toBeNull();
         expect(screen.queryByText(LEGEND)).toBeNull();
         expect(screen.getByRole("meter", { name: "Limit 1" }).getAttribute("aria-valuetext")).toBe("Limit reached");
         // Nothing to draw a bar from.
@@ -99,12 +108,12 @@ describe("UsageLimitsTab", () => {
     });
 
     it("says so when the limits cannot be read", () => {
-        show([], { failed: true });
+        show([], { errors: ["Could not load your limits."] });
         expect(screen.getByRole("alert").textContent).toBe("Could not load your limits.");
     });
 
     it("keeps the limits it has when the credits cannot be read", () => {
-        show([{ left: 0.75 }], { creditsFailed: true });
+        show([{ left: 0.75 }], { errors: ["Could not load your credits."] });
         expect(screen.getByRole("alert").textContent).toBe("Could not load your credits.");
         expect(screen.getByText("75% left")).toBeDefined();
     });
