@@ -48,10 +48,14 @@ export const isCancel = (input: InputLike): boolean => input.type === "keyDown" 
 export const TAP_MS = 500;
 /** How long the recording goes on after such a tap, waiting for the second one: all the keys have to be pressed again. */
 export const SECOND_TAP_MS = 600;
-/** The longest wait before a held shortcut fires again for the first time: about a second on Windows. */
+/** The longest wait before a held shortcut fires again: about a second on Windows. Without a measured pause between repeats, and at most, this is what counts. */
 export const FIRST_REPEAT_MS = 1100;
-/** The longest pause between two repeats after that: 400 ms at the slowest setting of Windows. */
+/** A press this long after a quick repeat is the person's. Slower repeats get twice the pause that was measured between them. */
 export const NEXT_REPEAT_MS = 600;
+/** Nobody presses the whole chord twice within this: two presses closer together had queued up while the process stood still. */
+const FASTEST_TAPS_MS = 50;
+/** The pause after a press is counted in steps of this length, and a step counts for no more than twice of it, however long the process stood still. */
+const STEP_MS = 100;
 
 /**
  * What a press of the shortcut is: `repeat`, the keyboard may be repeating keys that are still down; `again`, the person let go and pressed again
@@ -61,42 +65,81 @@ export type Press = "again" | "new" | "repeat";
 
 export interface ShortcutKeys {
     /** How long ago the person pressed the keys, as far as can be told. */
-    heldFor: (now: number) => number;
-    press: (now: number) => Press;
+    heldFor: () => number;
+    press: () => Press;
     /** The keys were up at some time since the last press. */
     wereUp: () => void;
 }
 
 /**
  * Tells the person's presses from the keyboard's. The system reports presses only, and a held shortcut fires again and again on Windows and Linux.
- * Without a release that was seen, a press is a repeat for as long as repeats can follow each other: so a key held past the end of a dictation
- * starts no new one, while a real press works again after a pause of `NEXT_REPEAT_MS`, or `FIRST_REPEAT_MS` when nothing has repeated yet.
+ * Without a release that was seen, a press is a repeat for as long as repeats can follow each other. So a key held past the end of a dictation starts
+ * no new one, and a real press works again after a short pause.
  */
-export const createShortcutKeys = (repeatDelayMs: number): ShortcutKeys => {
+export const createShortcutKeys = ({ now, repeatDelayMs }: { now: () => number; repeatDelayMs: number }): ShortcutKeys => {
     let pressedAt = -Infinity;
-    let lastFiredAt = -Infinity;
+    /** The time since the last press in which this process ran. */
+    let pause = Infinity;
+    let countedAt = 0;
+    let counter: ReturnType<typeof setInterval> | undefined;
+    /** The longest pause after which the next press may still be a repeat. */
+    let longestPause = FIRST_REPEAT_MS;
     let isRepeating = false;
     let isReleased = false;
 
-    return {
-        heldFor: (now) => now - pressedAt,
-        press: (now) => {
-            const pause = now - lastFiredAt;
-            const wereUp = isReleased || now - pressedAt < repeatDelayMs;
+    const count = (): void => {
+        const time = now();
 
-            lastFiredAt = now;
+        pause += Math.min(time - countedAt, 2 * STEP_MS);
+        countedAt = time;
+    };
+
+    const startPause = (): void => {
+        pause = 0;
+        countedAt = now();
+        clearInterval(counter);
+        counter = setInterval(() => {
+            count();
+
+            // Long enough for any answer: no timer runs while nobody uses the shortcut.
+            if (pause > FIRST_REPEAT_MS) {
+                clearInterval(counter);
+                pause = Infinity;
+            }
+        }, STEP_MS);
+    };
+
+    /** The keyboard could not have fired again yet. */
+    const isTooSoonForRepeat = (): boolean => {
+        const sincePress = now() - pressedAt;
+
+        return repeatDelayMs === Infinity || (sincePress >= FASTEST_TAPS_MS && sincePress < repeatDelayMs);
+    };
+
+    return {
+        heldFor: () => now() - pressedAt,
+        press: () => {
+            count();
+
+            const lastPause = pause;
+            const wereUp = isReleased || isTooSoonForRepeat();
+
+            startPause();
             isReleased = false;
 
-            if (!wereUp && pause <= (isRepeating ? NEXT_REPEAT_MS : FIRST_REPEAT_MS)) {
+            if (!wereUp && lastPause <= longestPause) {
+                // The first repeat comes after the keyboard's delay; only the second one shows how fast it repeats.
+                longestPause = isRepeating ? Math.min(Math.max(NEXT_REPEAT_MS, 2 * lastPause), FIRST_REPEAT_MS) : FIRST_REPEAT_MS;
                 isRepeating = true;
 
                 return "repeat";
             }
 
-            pressedAt = now;
+            pressedAt = now();
+            longestPause = FIRST_REPEAT_MS;
             isRepeating = false;
 
-            return wereUp && pause <= TAP_MS + SECOND_TAP_MS ? "again" : "new";
+            return wereUp && lastPause <= TAP_MS + SECOND_TAP_MS ? "again" : "new";
         },
         wereUp: () => {
             isReleased = true;

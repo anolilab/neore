@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { MAX_RECORDING_MS } from "./controller.js";
-import { FIRST_REPEAT_MS, NEXT_REPEAT_MS, SECOND_TAP_MS, TAP_MS } from "./hold.js";
+import { FIRST_REPEAT_MS, SECOND_TAP_MS, TAP_MS } from "./hold.js";
 import { ModelError } from "./model-store.js";
 import { RecognizerError } from "./recognizer.js";
 import { harness, heldTranscription, MODEL, ONE_SECOND, settled, speak, tap } from "./testing/controller-harness.js";
@@ -299,12 +299,12 @@ describe("the shortcut after a dictation that ended by itself", () => {
         return h;
     };
 
-    it("starts nothing while the keys are still held", async () => {
+    it.each([33, 400, 800])("starts nothing while the keys are still held and repeat every %i ms", async (rate) => {
         const h = await failed();
 
-        for (let index = 0; index < 60; index += 1) {
+        for (let index = 0; index < 20; index += 1) {
+            await vi.advanceTimersByTimeAsync(rate);
             h.controller.press();
-            await vi.advanceTimersByTimeAsync(33);
         }
 
         expect(h.deps.openWindow).toHaveBeenCalledOnce();
@@ -316,7 +316,7 @@ describe("the shortcut after a dictation that ended by itself", () => {
         // The person presses at once, unsure whether it was taken, and again a moment later.
         await vi.advanceTimersByTimeAsync(300);
         h.controller.press();
-        await vi.advanceTimersByTimeAsync(NEXT_REPEAT_MS + 1);
+        await vi.advanceTimersByTimeAsync(FIRST_REPEAT_MS + 1);
         h.controller.press();
         await settled();
 

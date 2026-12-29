@@ -141,7 +141,7 @@ const killWhenStarted = async (pending: Promise<Recognizer>): Promise<void> => {
 
 export const createDictationController = (dependencies: ControllerDependencies): DictationController => {
     const captureText = captureMessages(dependencies.microphoneSettings ?? "your system's privacy settings");
-    const keys = createShortcutKeys(dependencies.repeatDelayMs);
+    const keys = createShortcutKeys(dependencies);
     let state: DictationState = "idle";
     let outcome: DictationOutcome | undefined;
     /** Bumped when a dictation ends, so a step that was awaiting for an older one drops its result. */
@@ -394,7 +394,7 @@ export const createDictationController = (dependencies: ControllerDependencies):
             return;
         }
 
-        if (keys.heldFor(dependencies.now()) >= TAP_MS) {
+        if (keys.heldFor() >= TAP_MS) {
             void finish(byHand);
 
             return;
@@ -608,7 +608,7 @@ export const createDictationController = (dependencies: ControllerDependencies):
         keysWereUp: keys.wereUp,
         lastOutcome: () => outcome,
         press: () => {
-            const press = keys.press(dependencies.now());
+            const press = keys.press();
 
             if (press === "repeat") {
                 return;
