@@ -637,7 +637,8 @@ describe(commitAndPush, () => {
     });
 
     describe("hooks that print megabytes", () => {
-        const LOUD = "head -c 3000000 /dev/zero | tr '\\0' x\n";
+        const PRINT = String.raw`head -c 3000000 /dev/zero | tr '\0' x`;
+        const LOUD = `${PRINT}\n`;
 
         /** The real git for the push too, into a repository on this computer: what differs from the app's own push is the address. */
         const pushTo =
@@ -657,7 +658,7 @@ describe(commitAndPush, () => {
         };
 
         it("do not stop a commit and its push", async () => {
-            const { bare, folder } = await loudRepo({ "pre-commit": LOUD, "pre-push": `${LOUD}${LOUD.replace("\n", " >&2\n")}` });
+            const { bare, folder } = await loudRepo({ "pre-commit": LOUD, "pre-push": `${PRINT}\n${PRINT} >&2\n` });
             const { sha } = await commitAndPush(request(folder), pushTo(bare));
 
             expect(git(bare, "rev-parse", "refs/heads/feature").trim()).toBe(sha);
