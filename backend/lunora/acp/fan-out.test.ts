@@ -45,7 +45,7 @@ const { default: schema } = await import("../schema");
 const devices = await import("../devices/functions");
 const { signDevicePayload } = await import("../devices/lib/signing");
 const { applyHostEvents, recordOpenedRunner } = await import("./ingest");
-const { listAgentModels, startHostChat } = await import("./fan-out");
+const { getRun, listAgentModels, startHostChat } = await import("./fan-out");
 const { getHostSession } = await import("./functions");
 const { openHostSession } = await import("./lib/start-session");
 const { WORKTREE_UNAVAILABLE_NOTICE } = await import("./lib/worktree");
@@ -437,6 +437,118 @@ describe("a later session of such a chat", () => {
         const [call] = await rows("deviceCalls", { toolName: "acp_start" });
 
         expect((JSON.parse(call?.envelope as string) as { input: Row }).input.worktree).toStrictEqual({ branch: "neore/0a1b2c3d", id: session?.worktreeId });
+    });
+});
+
+describe("the chats of one message", () => {
+    const runOf = async (threadId: string | undefined, userId = ownerId): Promise<Row[]> =>
+        (await signedIn(harness, userId).query(getRun as never, { threadId } as never)) as Row[];
+    const startThree = async (): Promise<string[]> => {
+        const ids: string[] = [];
+
+        for (const agentKey of ["claude", "codex", "gemini"]) {
+            const { threadId } = await several({ agentKey });
+
+            ids.push(threadId as string);
+            await clearCalls();
+        }
+
+        return ids;
+    };
+    const patch = async (table: string, where: Row, fields: Row): Promise<void> => {
+        const found = await rows(table, where);
+
+        await run(async (ctx) => await ctx.db.patch(table, found.at(-1)?._id, fields));
+    };
+
+    it("are the same from each of them, in the order they were started, with the turn that runs in each", async () => {
+        const ids = await startThree();
+        const seen = await runOf(ids[0]);
+
+        expect(seen.map(({ agentLabel, threadId }) => [agentLabel, threadId])).toStrictEqual([
+            ["claude", ids[0]],
+            ["codex", ids[1]],
+            ["gemini", ids[2]],
+        ]);
+        // Their agents open while the first message waits, and a Stop has to end both.
+        expect(seen.every(({ isOpening, liveStreamId, state }) => isOpening === true && typeof liveStreamId === "string" && state === "working")).toBe(true);
+        await expect(runOf(ids[2])).resolves.toStrictEqual(seen);
+        await expect(signedIn(harness, ownerId).query(getHostSession as never, { threadId: ids[0] } as never)).resolves.toMatchObject({ isOneOfSeveral: true });
+    });
+
+    it("say where each stands, by its newest session, and leave out one in the trash", async () => {
+        const [first, second, third] = await startThree();
+
+        await patch("persistentStreams", { threadId: first }, { hostPendingPermissions: ["r1"] });
+        await patch("persistentStreams", { threadId: second }, { status: "done" });
+        await patch("acpSessions", { threadId: second }, { limitContinue: { at: 1, plan: "free", replyId: "r", token: "t" }, status: "idle" });
+        await patch("threads", { _id: second }, { archivedAt: 1, status: "archived" });
+        await patch("persistentStreams", { threadId: third }, { status: "error" });
+        await patch("acpSessions", { threadId: third }, { openFailed: true, startFailure: "agent_signed_out", status: "ended" });
+
+        await expect(runOf(first)).resolves.toMatchObject([
+            { state: "waiting", threadId: first },
+            { archived: true, continuesLater: true, state: "ready", threadId: second },
+            { state: "not_started", threadId: third },
+        ]);
+
+        // It went on in a new session since, and the one before says nothing any more.
+        const old = await rows("acpSessions", { threadId: third });
+
+        await run(async (ctx) => {
+            const { _creationTime, _id, ...session } = old[0] as Row;
+
+            await ctx.db.insert("acpSessions", { ...session, hostSessionId: "again", openFailed: false, status: "starting" });
+        });
+        await patch("threads", { _id: first }, { deleted: true, deletedAt: 1 });
+        await expect(runOf(third)).resolves.toMatchObject([{ threadId: second }, { state: "starting", threadId: third }]);
+    });
+
+    it.each([
+        ["its app stopped", { stoppedBy: "app_stopped" }, "ready"],
+        ["its agent did not open in time", { openFailed: true }, "ready"],
+        ["its agent is signed out", { openFailed: true, startFailure: "agent_signed_out" }, "not_started"],
+        ["its model is gone", { openFailed: true, startFailure: "model_gone" }, "not_started"],
+        ["a person closed it", {}, "ended"],
+    ])("say of an ended one whether the next message goes on with it: %s", async (_case, fields, state) => {
+        const [first] = await startThree();
+
+        await patch("persistentStreams", { threadId: first }, { status: "done" });
+        await patch("acpSessions", { threadId: first }, { ...fields, status: "ended" });
+
+        const [seen] = await runOf(first);
+
+        expect(seen).toMatchObject({ state, threadId: first });
+        expect(seen).not.toHaveProperty("isOpening");
+        // The rule of the chat's own message box.
+        await expect(signedIn(harness, ownerId).query(getHostSession as never, { threadId: first } as never)).resolves.toMatchObject(
+            state === "ended" ? { status: "ended" } : { canReopen: true },
+        );
+    });
+
+    it("do not stay behind opening agents when both the message and the start are stopped", async () => {
+        const [first] = await startThree();
+        const [{ liveStreamId }] = (await runOf(first)) as [Row];
+        const stop = async (input: Row) => await signedIn(harness, ownerId).mutation(remote.cancelHostTurn as never, { ...input, threadId: first } as never);
+
+        await expect(stop({ streamId: liveStreamId })).resolves.toStrictEqual({ cancelled: true, delivered: true });
+        await expect(runOf(first)).resolves.toMatchObject([{ isOpening: true, state: "starting" }, {}, {}]);
+        await expect(stop({ start: true })).resolves.toStrictEqual({ cancelled: true });
+
+        const [seen] = await runOf(first);
+
+        expect(seen).toMatchObject({ state: "ready" });
+        expect(seen).not.toHaveProperty("isOpening");
+        expect(seen).not.toHaveProperty("liveStreamId");
+    });
+
+    it("are nobody else's to read, and a chat started alone has none", async () => {
+        const [first] = await startThree();
+        const { threadId } = (await single()) as { threadId: string };
+
+        await expect(runOf(first, await insertUser())).resolves.toStrictEqual([]);
+        await expect(runOf(threadId)).resolves.toStrictEqual([]);
+        await expect(runOf("nothing")).resolves.toStrictEqual([]);
     });
 });
 

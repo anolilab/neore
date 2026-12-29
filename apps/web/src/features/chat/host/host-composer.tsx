@@ -90,12 +90,14 @@ import { insertCommand, matchingCommands, slashAtCursor } from "./host-slash";
 import { formatReportedCost } from "./reported-cost";
 import { addToTurn, dropSteer, forgetOtherSteerAttempts, hasSteerAttempt, heldSteerWords, mergeReturnedSteers, returnSteer, useSteers } from "./steer-attempts";
 import { SteerWatcher } from "./steer-watcher";
+import { holdHostQueue, onQueueHeld, queueHoldsOf, stopHostChat } from "./stop-host-chat";
 
 /** Whether this build has a domain for shared previews (`host-preview-entry.ts`). Written into the build, so without one their code is never asked for. */
 const HAS_PREVIEWS = Boolean(import.meta.env.VITE_PREVIEW_DOMAIN);
 
 /** A server of that computer the person shares with their other devices. */
 const HostPreview = lazy(() => import("./host-preview"));
+const RunGroup = lazy(() => import("@/features/chat/fan-out/run-group"));
 
 /** A command of the `/` menu: the agent's own, or the app's `/fork` (`builtin`), which the agent did not list. */
 type MenuCommand = AgentCommand & { builtin?: boolean };
@@ -770,6 +772,7 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
         }
 
         const refusalsBefore = refusals.current;
+        const holdsBefore = queueHoldsOf(threadId);
 
         prefillsDuringSend.current = queuedId === undefined && draft !== undefined ? [] : null;
 
@@ -836,6 +839,11 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
         }
 
         dispatch({ error: result.error, itemId: queuedId, live: liveNow, type: "refused" });
+
+        // Stopped while this send was out: what its answer put back in the queue waits for the person as well.
+        if (queueHoldsOf(threadId) !== holdsBefore) {
+            holdHostQueue(threadId);
+        }
     };
 
     // Whether the queue's head, if it is still `id`, may be sent now: read from the machine and the store, which are current
@@ -1066,28 +1074,23 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
         stopFor(itemId, wasPaused);
     };
 
-    /** Pauses the queue for a Stop. A message that waits for the session to open passes a pause, so it is taken out of that wait first. */
-    const holdQueue = () => {
-        setHeld(
-            threadId,
-            queue.items.map((item) => item.id),
-            false,
-        );
+    // Any Stop of this chat holds its queue (`holdHostQueue`), one from the agents of its message included: what the machine had let go waits again.
+    const onHold = useEffectEvent(() => {
         dispatch({ type: "stopped" });
-    };
+    });
+
+    useEffect(() => onQueueHeld(threadId, onHold), [threadId]);
 
     /** Stop keeps what is queued behind the reply: the queue pauses first, so nothing starts once the reply is stopped. */
     const stop = () => {
-        holdQueue();
-        cancel.mutate({ threadId: id });
+        void stopHostChat(cancel.mutateAsync, { threadId: id }).catch(() => undefined);
     };
 
     const loadsHistory = session?.loadsHistory === true;
 
     /** Ends the load. What is queued waits for the person, as after any Stop: sent then, it goes to a fresh agent. */
     const stopLoading = () => {
-        holdQueue();
-        cancel.mutate({ start: true, threadId: id }, { onError: () => toast.error(t`Could not stop the agent. Try again.`) });
+        void stopHostChat(cancel.mutateAsync, { start: true, threadId: id }).catch(() => toast.error(t`Could not stop the agent. Try again.`));
     };
 
     // With the setting on, a message during a turn interrupts it, unless a stop is already pending: a second stop would
@@ -1981,6 +1984,11 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
                             folderId={session.folderId}
                             folderLabel={session.folderLabel}
                         />
+                        {session.isOneOfSeveral === true && (
+                            <Suspense fallback={null}>
+                                <RunGroup threadId={threadId} />
+                            </Suspense>
+                        )}
                         {/* Clones into the folder this session was given, so a result belongs to that session (the key). A session that ended has
                         nothing to clone into, even a fork the next message would reopen: the backend refuses every ended session. A chat
                         opened with its passcode (a proof is held) is locked, and a clone from a locked chat is refused whatever the proof. */}

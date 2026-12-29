@@ -2575,6 +2575,14 @@ msgstr "{total, plural, other {# 件の Issue}}"
 msgid "{total, plural, one {Used # tool · {tail}} other {Used # tools · {tail}}}"
 msgstr "{total, plural, other {# 個のツールを使用 · {tail}}}"
 
+#: src/features/chat/fan-out/run-group.tsx
+msgid "{total} agents"
+msgstr "{total} 個のエージェント"
+
+#: src/features/chat/fan-out/run-group.tsx
+msgid "{total} agents, {working} working"
+msgstr "{total} 個のエージェント、{working} 個が作業中"
+
 #: src/features/settings/components/chat/usage-activity-heatmap.tsx
 msgid "{totalReplies} on {activeDays} in the last year, {totalCost} spent."
 msgstr "過去 1 年間、{activeDays}で{totalReplies}、支出 {totalCost}。"
@@ -2634,6 +2642,10 @@ msgstr "{wait, plural, other {止めなければ、#秒後に追加されます�
 #: src/features/chat/requests/request-tray.tsx
 msgid "{waiting, plural, one {# request is waiting for you} other {# requests are waiting for you}}"
 msgstr "{waiting, plural, other {# 件のリクエストがあなたを待っています}}"
+
+#: src/features/chat/fan-out/run-group.tsx
+msgid "{wentOn} had already begun something else. Press Stop all again to stop that too."
+msgstr "{wentOn} はすでに別の作業を始めていました。それも停止するには、もう一度「すべて停止」を押してください。"
 
 #: ../../packages/ui/src/components/tiptap-editor.tsx
 msgid "{wordCount, plural, one {# word} other {# words}}"
@@ -4946,6 +4958,10 @@ msgstr "エージェント"
 msgid "Agents"
 msgstr "エージェント"
 
+#: src/features/chat/fan-out/run-group.tsx
+msgid "Agents of this message"
+msgstr "このメッセージのエージェント"
+
 #: src/features/chat/handoff/handoff-dialog.tsx
 msgid "Agents on your other computers"
 msgstr "他のコンピュータのエージェント"
@@ -5216,6 +5232,10 @@ msgstr "すべての操作が記録されています。"
 #: src/features/admin/components/impersonate-user-dialog.tsx
 msgid "All actions will be logged for security purposes"
 msgstr "セキュリティのため、すべての操作が記録されます"
+
+#: src/features/chat/fan-out/run-group.tsx
+msgid "All agents of this message were asked to stop."
+msgstr "このメッセージのすべてのエージェントに停止を指示しました。"
 
 #: src/features/chat/thread-list/group-header.tsx
 msgid "all archived"
@@ -6449,6 +6469,7 @@ msgid "Archive thread"
 msgstr "スレッドをアーカイブ"
 
 #: src/components/command-palette.tsx
+#: src/features/chat/fan-out/run-group.tsx
 #: src/features/chat/thread-list/hooks/use-thread-groups.ts
 #: src/features/chat/thread-list/section-bar.tsx
 #: src/features/develop/components/work-on-issue.tsx
@@ -6788,6 +6809,10 @@ msgstr "別のアシスタントに覚えていることの一覧を出しても
 #: src/features/auth/components/organization/organization-policy-card.tsx
 msgid "Ask: a person approves each tool call"
 msgstr "確認: ツール呼び出しごとに人が承認"
+
+#: src/features/chat/fan-out/run-group.tsx
+msgid "Asked to stop, but the computer is not reachable, so work may still go on there: {unreachable}."
+msgstr "停止を指示しましたが、コンピューターに接続できないため、作業が続いている可能性があります: {unreachable}。"
 
 #: src/features/chat/host/host-clone.tsx
 msgid "Asking your computer to stop the clone…"
@@ -11745,6 +11770,10 @@ msgstr "推論と指示追従のさらなる改善"
 msgid "Continued quality improvements over 2.5"
 msgstr "2.5 からのさらなる品質向上"
 
+#: src/features/chat/fan-out/run-group.tsx
+msgid "Continues later"
+msgstr "後で続行"
+
 #: src/features/chat/thread/connector-sign-in-approval.tsx
 msgid "Continuing without {name}"
 msgstr "{name}なしで続行しています"
@@ -13028,6 +13057,10 @@ msgstr "修正を開始できませんでした。"
 #: src/features/skills/components/skill-builder-test-drive.tsx
 msgid "Could not start the test drive."
 msgstr "試用を開始できませんでした。"
+
+#: src/features/chat/fan-out/run-group.tsx
+msgid "Could not stop {failed}. Try again in a moment."
+msgstr "{failed} を停止できませんでした。しばらくしてからもう一度お試しください。"
 
 #: src/features/chat/thread/use-attachment-extraction.ts
 msgid "Could not stop reading this document. Try again in a moment."
@@ -15961,6 +15994,10 @@ msgstr "スケジューラーは毎分、現在のスロットの期限が来た
 msgid "Each new coding-agent chat in this project works in its own copy of the folder, on a branch of its own, so two chats in one repository do not edit the same files. In an organization's project this is your own choice, and no one else sees it."
 msgstr "このプロジェクトでコーディングエージェントの新しいチャットを作るたびに、フォルダーの専用コピーと専用のブランチで作業します。同じリポジトリの2つのチャットが同じファイルを編集することはありません。組織のプロジェクトでは、この設定はあなた自身の選択で、ほかの人には表示されません。"
 
+#: src/features/chat/fan-out/run-group.tsx
+msgid "Each of them got the same message, in a chat of its own."
+msgstr "それぞれが同じメッセージを、自分のチャットで受け取りました。"
+
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "Each participant runs with its own instructions, model and tools, and each speaker's usage is recorded on its own."
 msgstr "各参加者は独自の指示、モデル、ツールで実行され、発言者ごとの利用状況がそれぞれ記録されます。"
@@ -16682,6 +16719,10 @@ msgstr "スヌーズを解除"
 #: src/features/marketing/data/models-data.ts
 msgid "End-frame and reference-image conditioning support"
 msgstr "終了フレームと参照画像による条件付けに対応"
+
+#: src/features/chat/fan-out/run-group.tsx
+msgid "Ended"
+msgstr "終了"
 
 #: src/features/chat/thread/host-activity.tsx
 msgid "Ended by {signal}"
@@ -30461,6 +30502,7 @@ msgstr "未設定"
 msgid "Not shown to this model: {0}"
 msgstr "このモデルには表示されていません: {0}"
 
+#: src/features/chat/fan-out/run-group.tsx
 #: src/features/sub-agents/components/sub-agent-tool-view.tsx
 msgid "Not started"
 msgstr "未開始"
@@ -35488,6 +35530,7 @@ msgid "Reading…"
 msgstr "読み込み中…"
 
 #: src/features/canvas/canvas-panel.tsx
+#: src/features/chat/fan-out/run-group.tsx
 msgid "Ready"
 msgstr "準備完了"
 
@@ -40175,6 +40218,7 @@ msgstr "解決済みを表示"
 msgid "Show run history"
 msgstr "実行履歴を表示"
 
+#: src/features/chat/fan-out/run-group.tsx
 #: src/features/chat/fan-out/use-fan-out-send.ts
 msgid "Show side by side"
 msgstr "並べて表示"
@@ -42038,6 +42082,7 @@ msgstr "スケジュールで開始"
 msgid "started when its dependencies finished"
 msgstr "依存タスクの完了時に開始"
 
+#: src/features/chat/fan-out/run-group.tsx
 #: src/features/sub-agents/components/sub-agent-tool-view.tsx
 msgid "Starting"
 msgstr "開始中"
@@ -42262,6 +42307,10 @@ msgstr "{name} を停止"
 #: src/features/chat/group/group-participant-bar.tsx
 msgid "Stop after the current speaker"
 msgstr "現在の話者の後に停止"
+
+#: src/features/chat/fan-out/run-group.tsx
+msgid "Stop all"
+msgstr "すべて停止"
 
 #: src/features/sub-agents/components/worker-stop-bar.tsx
 msgid "Stop and clear the queue"
@@ -46447,6 +46496,10 @@ msgstr "このスナップショットのリンクは誰も使えなくなりま
 msgid "The stack has changed since you opened this page, so nothing was merged. Look at the list again."
 msgstr "このページを開いてからスタックが変わったため、何もマージされませんでした。一覧をもう一度確認してください。"
 
+#: src/features/chat/fan-out/run-group.tsx
+msgid "The stop did not reach the computer for {notReached}, so work may still go on there."
+msgstr "{notReached} の停止がコンピューターに届かなかったため、作業が続いている可能性があります。"
+
 #: src/features/chat/thread/usage-limit-offer.tsx
 msgid "The stopped message has not been run on this agent."
 msgstr "停止したメッセージは、このエージェントではまだ実行されていません。"
@@ -46763,6 +46816,10 @@ msgstr "ここにページはありません"
 #: src/features/chat/thread/read-aloud-shortcut.tsx
 msgid "There is no reply to read yet"
 msgstr "読み上げる返信はまだありません"
+
+#: src/features/chat/fan-out/run-group.tsx
+msgid "There is no room to show all of them side by side."
+msgstr "すべてを並べて表示するスペースがありません。"
 
 #: src/features/chat/checkpoints/restore-copy.ts
 msgid "There is no saved state for this turn."
@@ -51981,6 +52038,7 @@ msgstr "アップロードの完了を待っています…"
 msgid "waiting for you"
 msgstr "あなたの対応待ち"
 
+#: src/features/chat/fan-out/run-group.tsx
 #: src/features/chat/thread/request-secret-prompt.tsx
 msgid "Waiting for you"
 msgstr "あなたの対応を待っています"
@@ -53042,6 +53100,7 @@ msgstr "ワークフロー: ギャラリーに公開"
 msgid "Workflows"
 msgstr "ワークフロー"
 
+#: src/features/chat/fan-out/run-group.tsx
 #: src/features/chat/thread-list/group-header.tsx
 #: src/features/chat/thread-list/hooks/use-thread-groups.ts
 #: src/features/marketing/coding-agents/app-window.tsx

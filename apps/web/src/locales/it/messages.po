@@ -2575,6 +2575,14 @@ msgstr "{total, plural, one {# issue} other {# issue}}"
 msgid "{total, plural, one {Used # tool · {tail}} other {Used # tools · {tail}}}"
 msgstr "{total, plural, one {Usato # strumento · {tail}} other {Usati # strumenti · {tail}}}"
 
+#: src/features/chat/fan-out/run-group.tsx
+msgid "{total} agents"
+msgstr "{total} agenti"
+
+#: src/features/chat/fan-out/run-group.tsx
+msgid "{total} agents, {working} working"
+msgstr "{total} agenti, {working} al lavoro"
+
 #: src/features/settings/components/chat/usage-activity-heatmap.tsx
 msgid "{totalReplies} on {activeDays} in the last year, {totalCost} spent."
 msgstr "{totalReplies} in {activeDays} nell’ultimo anno, {totalCost} spesi."
@@ -2634,6 +2642,10 @@ msgstr "{wait, plural, one {Verrà aggiunto dopo # secondo, a meno che tu non lo
 #: src/features/chat/requests/request-tray.tsx
 msgid "{waiting, plural, one {# request is waiting for you} other {# requests are waiting for you}}"
 msgstr "{waiting, plural, one {# richiesta ti aspetta} other {# richieste ti aspettano}}"
+
+#: src/features/chat/fan-out/run-group.tsx
+msgid "{wentOn} had already begun something else. Press Stop all again to stop that too."
+msgstr "{wentOn} aveva già iniziato qualcos’altro. Premi di nuovo «Ferma tutto» per fermare anche quello."
 
 #: ../../packages/ui/src/components/tiptap-editor.tsx
 msgid "{wordCount, plural, one {# word} other {# words}}"
@@ -4946,6 +4958,10 @@ msgstr "agenti"
 msgid "Agents"
 msgstr "Agenti"
 
+#: src/features/chat/fan-out/run-group.tsx
+msgid "Agents of this message"
+msgstr "Agenti di questo messaggio"
+
 #: src/features/chat/handoff/handoff-dialog.tsx
 msgid "Agents on your other computers"
 msgstr "Agenti sui tuoi altri computer"
@@ -5216,6 +5232,10 @@ msgstr "Tutte le azioni vengono registrate."
 #: src/features/admin/components/impersonate-user-dialog.tsx
 msgid "All actions will be logged for security purposes"
 msgstr "Tutte le azioni verranno registrate per motivi di sicurezza"
+
+#: src/features/chat/fan-out/run-group.tsx
+msgid "All agents of this message were asked to stop."
+msgstr "È stato chiesto a tutti gli agenti di questo messaggio di fermarsi."
 
 #: src/features/chat/thread-list/group-header.tsx
 msgid "all archived"
@@ -6449,6 +6469,7 @@ msgid "Archive thread"
 msgstr "Archivia conversazione"
 
 #: src/components/command-palette.tsx
+#: src/features/chat/fan-out/run-group.tsx
 #: src/features/chat/thread-list/hooks/use-thread-groups.ts
 #: src/features/chat/thread-list/section-bar.tsx
 #: src/features/develop/components/work-on-issue.tsx
@@ -6788,6 +6809,10 @@ msgstr "Chiedi al tuo altro assistente di elencare ciò che ricorda, incolla la 
 #: src/features/auth/components/organization/organization-policy-card.tsx
 msgid "Ask: a person approves each tool call"
 msgstr "Chiedi: una persona approva ogni chiamata allo strumento"
+
+#: src/features/chat/fan-out/run-group.tsx
+msgid "Asked to stop, but the computer is not reachable, so work may still go on there: {unreachable}."
+msgstr "Arresto richiesto, ma il computer non è raggiungibile, quindi il lavoro potrebbe continuare lì: {unreachable}."
 
 #: src/features/chat/host/host-clone.tsx
 msgid "Asking your computer to stop the clone…"
@@ -11745,6 +11770,10 @@ msgstr "Ulteriori miglioramenti nel ragionamento e nel seguire le istruzioni"
 msgid "Continued quality improvements over 2.5"
 msgstr "Ulteriori miglioramenti di qualità rispetto alla 2.5"
 
+#: src/features/chat/fan-out/run-group.tsx
+msgid "Continues later"
+msgstr "Continua più tardi"
+
 #: src/features/chat/thread/connector-sign-in-approval.tsx
 msgid "Continuing without {name}"
 msgstr "Si continua senza {name}"
@@ -13028,6 +13057,10 @@ msgstr "Impossibile avviare la correzione."
 #: src/features/skills/components/skill-builder-test-drive.tsx
 msgid "Could not start the test drive."
 msgstr "Impossibile avviare la prova."
+
+#: src/features/chat/fan-out/run-group.tsx
+msgid "Could not stop {failed}. Try again in a moment."
+msgstr "Impossibile fermare {failed}. Riprova tra un momento."
 
 #: src/features/chat/thread/use-attachment-extraction.ts
 msgid "Could not stop reading this document. Try again in a moment."
@@ -15961,6 +15994,10 @@ msgstr "Ogni minuto lo scheduler avvia le esecuzioni dovute per lo slot corrente
 msgid "Each new coding-agent chat in this project works in its own copy of the folder, on a branch of its own, so two chats in one repository do not edit the same files. In an organization's project this is your own choice, and no one else sees it."
 msgstr "Ogni nuova chat di un agente di programmazione in questo progetto lavora in una copia propria della cartella, su un branch proprio, così due chat nello stesso repository non modificano gli stessi file. Nel progetto di un'organizzazione è una scelta tua e nessun altro la vede."
 
+#: src/features/chat/fan-out/run-group.tsx
+msgid "Each of them got the same message, in a chat of its own."
+msgstr "Ognuno ha ricevuto lo stesso messaggio, in una propria chat."
+
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "Each participant runs with its own instructions, model and tools, and each speaker's usage is recorded on its own."
 msgstr "Ogni partecipante esegue con le proprie istruzioni, il proprio modello e i propri strumenti, e l’uso di ciascun interlocutore viene registrato a parte."
@@ -16682,6 +16719,10 @@ msgstr "Termina il posticipo"
 #: src/features/marketing/data/models-data.ts
 msgid "End-frame and reference-image conditioning support"
 msgstr "Supporto al condizionamento con fotogramma finale e immagine di riferimento"
+
+#: src/features/chat/fan-out/run-group.tsx
+msgid "Ended"
+msgstr "Terminato"
 
 #: src/features/chat/thread/host-activity.tsx
 msgid "Ended by {signal}"
@@ -30461,6 +30502,7 @@ msgstr "Non impostato"
 msgid "Not shown to this model: {0}"
 msgstr "Non mostrati a questo modello: {0}"
 
+#: src/features/chat/fan-out/run-group.tsx
 #: src/features/sub-agents/components/sub-agent-tool-view.tsx
 msgid "Not started"
 msgstr "Non avviato"
@@ -35488,6 +35530,7 @@ msgid "Reading…"
 msgstr "Lettura in corso…"
 
 #: src/features/canvas/canvas-panel.tsx
+#: src/features/chat/fan-out/run-group.tsx
 msgid "Ready"
 msgstr "Pronto"
 
@@ -40175,6 +40218,7 @@ msgstr "Mostra risolti"
 msgid "Show run history"
 msgstr "Mostra cronologia esecuzioni"
 
+#: src/features/chat/fan-out/run-group.tsx
 #: src/features/chat/fan-out/use-fan-out-send.ts
 msgid "Show side by side"
 msgstr "Mostra affiancate"
@@ -42038,6 +42082,7 @@ msgstr "avviata secondo pianificazione"
 msgid "started when its dependencies finished"
 msgstr "avviata al termine delle sue dipendenze"
 
+#: src/features/chat/fan-out/run-group.tsx
 #: src/features/sub-agents/components/sub-agent-tool-view.tsx
 msgid "Starting"
 msgstr "Avvio"
@@ -42262,6 +42307,10 @@ msgstr "Interrompi {name}"
 #: src/features/chat/group/group-participant-bar.tsx
 msgid "Stop after the current speaker"
 msgstr "Interrompi dopo chi sta parlando ora"
+
+#: src/features/chat/fan-out/run-group.tsx
+msgid "Stop all"
+msgstr "Ferma tutto"
 
 #: src/features/sub-agents/components/worker-stop-bar.tsx
 msgid "Stop and clear the queue"
@@ -46447,6 +46496,10 @@ msgstr "Il link di istantanea smette di funzionare per tutti. Non può essere ri
 msgid "The stack has changed since you opened this page, so nothing was merged. Look at the list again."
 msgstr "La pila è cambiata da quando hai aperto questa pagina, quindi non è stato unito nulla. Guarda di nuovo l'elenco."
 
+#: src/features/chat/fan-out/run-group.tsx
+msgid "The stop did not reach the computer for {notReached}, so work may still go on there."
+msgstr "L’arresto di {notReached} non ha raggiunto il computer, quindi il lavoro potrebbe continuare lì."
+
 #: src/features/chat/thread/usage-limit-offer.tsx
 msgid "The stopped message has not been run on this agent."
 msgstr "Il messaggio interrotto non è stato eseguito su questo agente."
@@ -46763,6 +46816,10 @@ msgstr "Qui non c’è nessuna pagina"
 #: src/features/chat/thread/read-aloud-shortcut.tsx
 msgid "There is no reply to read yet"
 msgstr "Non c'è ancora nessuna risposta da leggere"
+
+#: src/features/chat/fan-out/run-group.tsx
+msgid "There is no room to show all of them side by side."
+msgstr "Non c’è spazio per mostrarli tutti affiancati."
 
 #: src/features/chat/checkpoints/restore-copy.ts
 msgid "There is no saved state for this turn."
@@ -51981,6 +52038,7 @@ msgstr "In attesa del completamento dei caricamenti…"
 msgid "waiting for you"
 msgstr "in attesa di te"
 
+#: src/features/chat/fan-out/run-group.tsx
 #: src/features/chat/thread/request-secret-prompt.tsx
 msgid "Waiting for you"
 msgstr "In attesa di te"
@@ -53042,6 +53100,7 @@ msgstr "Workflow: nella galleria"
 msgid "Workflows"
 msgstr "Workflow"
 
+#: src/features/chat/fan-out/run-group.tsx
 #: src/features/chat/thread-list/group-header.tsx
 #: src/features/chat/thread-list/hooks/use-thread-groups.ts
 #: src/features/marketing/coding-agents/app-window.tsx

@@ -63,6 +63,8 @@ const vHostSessionDetail = v.object({
     // The folder's id on its computer (a hash of its path, never the path): the desktop app finds the folder by it.
     folderId: v.string(),
     folderLabel: v.string(),
+    // The chat is one of several that one message was sent to (`fan-out.ts#getRun` lists them).
+    isOneOfSeveral: v.optional(v.literal(true)),
     // The reason and the stream of the newest turn that ended. Unlike `lastEndReason`, these stay set while a newer turn runs,
     // so a client can still see how the turn before it ended.
     lastEndedReason: v.optional(vHostEndReason),
@@ -224,6 +226,7 @@ export const getHostSession = authQuery
             ...(last?.hostEndReason !== undefined && { lastEndReason: last.hostEndReason }),
             ...(ended && { lastEndStreamId: String(ended._id) }),
             ...(ended?.hostEndReason !== undefined && { lastEndedReason: ended.hostEndReason }),
+            ...(row.fanOutId !== undefined && { isOneOfSeveral: true as const }),
             ...(live && { liveStreamId: String(live._id) }),
             ...(isLoadingSaved(row) && row.lastEventAt !== undefined && { loadsHistory: true as const }),
             ...(modelProblem !== undefined && row.status === "ended" && { modelNotTaken: modelProblem }),

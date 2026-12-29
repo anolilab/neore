@@ -1331,6 +1331,13 @@ export const getProjectRunnerDefault = authQuery
         return offered ? runner : null;
     });
 
+/** Said with a stop whose computer is not online now. */
+const unreachableOf = async (ctx: Pick<MutationCtx, "db">, session: Doc<"acpSessions"> | null, now: number): Promise<{ unreachable?: true }> => {
+    const device = session && (await ctx.db.devices.findFirst({ where: { _id: session.deviceId } }));
+
+    return device && isDeviceOnline(device, now) ? {} : { unreachable: true };
+};
+
 /**
  * Stops the turn a host thread is running: what the host wrote is kept, the stream ends, and the computer is told
  * to cancel (`stopHostTurn`). A prompt it has not yet received is withdrawn, so it cannot start once the turn is over.
@@ -1344,11 +1351,13 @@ export const cancelHostTurn = authMutation
     // `reason` says why nothing was stopped: no turn was live, or another turn is live (`streamId` named a different one).
     // `delivered` says whether the computer was told to cancel. False means the stream ended but the stop did not reach the
     // computer, so the agent may still be running: the caller keeps its next message held instead of sending it.
+    // `unreachable`: the computer is not online, so the stop waits for it and its agent may go on until then.
     .output(
         v.object({
             cancelled: v.boolean(),
             delivered: v.optional(v.boolean()),
             reason: v.optional(v.union(v.literal("no_turn"), v.literal("other_turn"))),
+            unreachable: v.optional(v.literal(true)),
         }),
     )
     .mutation(async ({ args, ctx }) => {
@@ -1368,7 +1377,7 @@ export const cancelHostTurn = authMutation
 
             ctx.log.event("acp.cancel_host_start", { cancelled: isStarting });
 
-            return isStarting ? { cancelled: true } : { cancelled: false, reason: "no_turn" as const };
+            return isStarting ? { cancelled: true, ...(await unreachableOf(ctx, session, ctx.now)) } : { cancelled: false, reason: "no_turn" as const };
         }
 
         // The turn the caller named is the one to stop when it is still a live host turn of this thread, even if a newer host
@@ -1403,7 +1412,7 @@ export const cancelHostTurn = authMutation
 
         ctx.log.event("acp.cancel_host_turn", { cancelled: true, delivered, withdrewPrompt });
 
-        return { cancelled: true, delivered };
+        return { cancelled: true, delivered, ...(await unreachableOf(ctx, await sessionOfThread(ctx, args.threadId), ctx.now)) };
     });
 
 /** The requests the agent in this thread is waiting on, for the web and the phone to show. The owner's thread only. */
