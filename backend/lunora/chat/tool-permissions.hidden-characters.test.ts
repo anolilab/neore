@@ -241,5 +241,6 @@ describe("a remembered answer for a call with a hidden character", () => {
 
         await expect(answer("approval-1", "always")).resolves.toMatchObject({ alreadyResolved: false });
         expect(await pending("approval-1")).toBe(false);
+        expect(await storedPermission()).toHaveLength(1);
     });
 });

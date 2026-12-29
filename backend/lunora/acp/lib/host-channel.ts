@@ -1,5 +1,5 @@
 import { allowSays } from "@neore/ai/utils/permission-options";
-import { markUnseen } from "@neore/ai/utils/unseen-text";
+import { requestHidesText } from "@neore/ai/utils/unseen-text";
 import type { Infer } from "lunorash/server";
 
 import type { vPendingPermission } from "../validators";
@@ -18,13 +18,10 @@ const reachesFurther = (request: AlertRequest): boolean =>
     allowSays(request.options, { command: request.command, kind: request.toolKind, plan: request.plan }) !== undefined;
 
 /**
- * Whether a field of the request holds a hidden character that nothing explains: the tool, the target and the folder are read as a command
- * or a path is, the agent's words for an option as prose, as the cards draw them. The alert shows none of them, so the person could not
- * see it.
+ * Whether a field of the request that this alert may still allow holds a hidden character that nothing explains. The alert shows none of
+ * them, so the person could not see it.
  */
-const hidesText = (request: AlertRequest): boolean =>
-    [request.tool, request.target, request.folder].some((text) => text !== undefined && markUnseen(text).hasAlarm) ||
-    request.options.some((option) => markUnseen(option.name, { kind: "prose" }).hasAlarm);
+const hidesText = ({ folder, options, target, tool }: AlertRequest): boolean => requestHidesText({ folder, options, target, tool });
 
 /**
  * Whether a request may be allowed from the phone's alert. The alert shows no tool, command or target, so a request that runs a command

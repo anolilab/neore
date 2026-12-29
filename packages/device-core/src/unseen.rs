@@ -6,21 +6,28 @@
 //! The TypeScript twin is `packages/ai/src/utils/unseen-text.ts`. Both keep their lists in `tests/common/unseen_text.json`, and the
 //! tests of both check their own against it and run its cases. Change the rule in both.
 //!
-//! A mark is an ALARM unless something in the text explains it: a zero width joiner between emoji, an emoji selector after an emoji
-//! (or a keycap base), the tag letters of the three subdivision flags and, in a file or prose, a `\r\n` draw what they should
-//! and are left as they are. A joiner or non-joiner between two letters of a script that writes them (Persian, Indic, Khmer, ...),
-//! an ideographic variation selector after an ideograph, a look-alike that draws nothing (the braille blank, musical null
-//! noteheads), a private use character, a look-alike space in a command or a path, and a byte order mark at the very start of a
-//! file are spelled but QUIET: they raise no warning. Everything else is an alarm, and so is a lone carriage return. (An unpaired
-//! surrogate cannot be in a Rust string; the TypeScript side spells it quietly.)
+//! A mark is an ALARM unless something in the text explains it; then it is QUIET, spelled and with no warning. The explanations are in
+//! [`kind_of`] and in the header of the TypeScript twin. A command or a path is read more strictly than a file or prose: there a
+//! look-alike space and the invisible parts of an emoji are marked too. (An unpaired surrogate cannot be in a Rust string; the
+//! TypeScript side spells it quietly.)
 
 /// What the text is: a command or a path (a carriage return and a look-alike space matter), a file's content (a `\r\n` is a line, and a
 /// byte order mark at its very start is ordinary), or prose such as a plan (a `\r\n` is a line; spaces are the writer's own).
+/// An `Argument` is one of a tool that holds a command or a path: every mark a command shows is shown, and what warns is what warns in prose,
+/// but a direction mark is explained only by what is right beside it, and a Mongolian mark by nothing.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TextKind {
+    Argument,
     Command,
     File,
     Prose,
+}
+
+impl TextKind {
+    /// Whether a text of this kind shows every mark: two commands or paths that differ by one look the same.
+    fn shows_all(self) -> bool {
+        matches!(self, TextKind::Argument | TextKind::Command)
+    }
 }
 
 /// What [`spell`] made of a text.
@@ -53,8 +60,12 @@ const CANCEL_TAG: u32 = 0xE007F;
 const KEYCAP: u32 = 0x20E3;
 const BYTE_ORDER_MARK: u32 = 0xFEFF;
 const ZERO_WIDTH_SPACE: u32 = 0x200B;
-const LEFT_TO_RIGHT_MARK: u32 = 0x200E;
-const RIGHT_TO_LEFT_MARK: u32 = 0x200F;
+/// The left-to-right and right-to-left marks. The Arabic letter mark is ordinary nowhere.
+const DIRECTION_MARKS: [u32; 2] = [0x200E, 0x200F];
+/// The letters a mark of Mongolian spelling (U+180B to U+180F) follows.
+const MONGOLIAN_LETTERS: [(u32, u32); 1] = [(0x1820, 0x18AA)];
+/// The arguments that hold a command or a path, by any tool and at any depth. The TypeScript twin has the same list.
+const COMMAND_FIELDS: [&str; 4] = ["command", "cwd", "path", "workingDir"];
 /// The tag letters of the three flags that are emoji sequences (England, Scotland, Wales).
 const SUBDIVISIONS: [&str; 3] = ["gbeng", "gbsct", "gbwls"];
 
@@ -80,12 +91,27 @@ fn is_emoji_selector(code: u32) -> bool {
     code == 0xFE0E || code == 0xFE0F
 }
 
-fn is_joiner_script(letter: Option<&char>) -> bool {
-    letter.is_some_and(|&letter| within(&JOINER_SCRIPTS, letter as u32))
-}
-
 fn is_in(table: &[(u32, u32)], letter: Option<&char>) -> bool {
     letter.is_some_and(|&letter| within(table, letter as u32))
+}
+
+/// A letter of a script that is seen: the blocks hold a few marks of their own, and one mark never explains another.
+fn is_letter_of(table: &[(u32, u32)], letter: Option<&char>) -> bool {
+    is_in(table, letter) && !is_in(&HIDDEN, letter)
+}
+
+/// The positions on a line whose first letter is one of a right-to-left script: that is how such a line starts, and a command line does not.
+fn right_to_left_lines(letters: &[char]) -> Vec<bool> {
+    letters
+        .split_inclusive(|&letter| letter == '\n')
+        .flat_map(|line| {
+            let first = line.iter().find(|&letter| {
+                !is_in(&DIRECTIONLESS, Some(letter)) && !is_in(&HIDDEN, Some(letter))
+            });
+
+            std::iter::repeat_n(is_in(&RTL_SCRIPTS, first), line.len())
+        })
+        .collect()
 }
 
 /// The positions of the tag characters of well-formed subdivision flags: after the black flag, up to the cancel tag.
@@ -116,24 +142,25 @@ fn flag_tags(letters: &[char]) -> Vec<bool> {
     in_flag
 }
 
-/// `file_start`: the place (in characters) where a byte order mark is the start of a file's content.
-fn kind_of(
-    letters: &[char],
-    at: usize,
-    in_flag: &[bool],
-    kind: TextKind,
+/// What is read about a text once, before its characters are judged one by one.
+struct Reading {
+    /// The place (in characters) where a byte order mark is the start of a file's content.
     file_start: Option<usize>,
-) -> Kind {
+    in_flag: Vec<bool>,
+    in_rtl_line: Vec<bool>,
+    kind: TextKind,
+    letters: Vec<char>,
+}
+
+fn kind_of(reading: &Reading, at: usize) -> Kind {
+    let Reading { kind, letters, .. } = reading;
     let code = letters[at] as u32;
     let before = at.checked_sub(1).and_then(|i| letters.get(i));
     let after = letters.get(at + 1);
+    let is_command = *kind == TextKind::Command;
 
-    if in_flag[at] {
-        return Kind::Plain;
-    }
-
-    if code == ZWJ {
-        // A joiner between emoji, the first of which may carry its own emoji selector, joins them into one picture.
+    // A joiner between emoji, the first of which may carry its own emoji selector, joins them into one picture.
+    let joins_emoji = || {
         let base = match before {
             Some(&selector) if is_emoji_selector(selector as u32) => {
                 at.checked_sub(2).and_then(|i| letters.get(i))
@@ -141,64 +168,59 @@ fn kind_of(
             other => other,
         };
 
-        if is_emoji(base) && is_emoji(after) {
-            return Kind::Plain;
-        }
-    }
-
-    if is_emoji_selector(code) {
+        is_emoji(base) && is_emoji(after)
+    };
+    let selects_emoji = || {
         let keycap = before.is_some_and(|&b| matches!(b, '#' | '*' | '0'..='9'))
             && after.is_some_and(|&a| a as u32 == KEYCAP);
 
-        if is_emoji(before) || keycap {
-            return Kind::Plain;
-        }
-    }
+        is_emoji(before) || keycap
+    };
 
-    if code == ZWJ || code == ZWNJ {
-        // Between two letters of a script that uses them; in prose one such letter is enough (a Persian suffix after a Latin word,
-        // an old Malayalam joiner before a space).
-        let near = [is_joiner_script(before), is_joiner_script(after)];
-
-        return if near.iter().all(|&near| near)
-            || (kind == TextKind::Prose && near.iter().any(|&near| near))
-        {
+    if reading.in_flag[at]
+        || (code == ZWJ && joins_emoji())
+        || (is_emoji_selector(code) && selects_emoji())
+    {
+        return if kind.shows_all() {
             Kind::Quiet
         } else {
-            Kind::Alarm
+            Kind::Plain
         };
     }
 
-    // In prose a zero-width space between Thai or Khmer words, or a direction mark by Hebrew or Arabic letters, is ordinary.
-    let word_script: Option<&[(u32, u32)]> = match code {
-        ZERO_WIDTH_SPACE => Some(&SPACE_SCRIPTS),
-        LEFT_TO_RIGHT_MARK | RIGHT_TO_LEFT_MARK => Some(&RTL_SCRIPTS),
-        _ => None,
+    let near = |table: &[(u32, u32)]| [is_letter_of(table, before), is_letter_of(table, after)];
+    let is_explained = match code {
+        // Between two letters of a script that uses them; outside a command one such letter is enough (a Persian suffix after a Latin
+        // word, an old Malayalam joiner before a space).
+        ZWJ | ZWNJ => match near(&JOINER_SCRIPTS) {
+            [true, true] => true,
+            [left, right] => !is_command && (left || right),
+        },
+        ZERO_WIDTH_SPACE => !is_command && near(&SPACE_SCRIPTS).contains(&true),
+        // The start of a file that starts with one is an ordinary file.
+        BYTE_ORDER_MARK => reading.file_start == Some(at),
+        0x180B..=0x180F => !kind.shows_all() && is_in(&MONGOLIAN_LETTERS, before),
+        0xFE00..=0xFE0D | 0xE0100..=0xE01EF => is_in(&IDEOGRAPHS, before),
+        // Beside a right-to-left letter, or on a line that starts with one, but not right by a digit, whose number it can reorder. In an
+        // argument that holds a command only what is beside it counts; in a command nothing does.
+        _ if DIRECTION_MARKS.contains(&code) => {
+            let is_by_digit = [before, after]
+                .into_iter()
+                .flatten()
+                .any(char::is_ascii_digit);
+            let is_explained_by_line = !kind.shows_all() && reading.in_rtl_line[at] && !is_by_digit;
+
+            !is_command && (near(&RTL_SCRIPTS).contains(&true) || is_explained_by_line)
+        }
+        // Look-alikes and private use say nothing about what runs; a space that is not one only matters in a command or a path.
+        _ => within(&QUIET, code) || (kind.shows_all() && within(&SPACES, code)),
     };
 
-    if kind == TextKind::Prose
-        && word_script.is_some_and(|table| is_in(table, before) || is_in(table, after))
-    {
-        return Kind::Quiet;
+    if is_explained {
+        Kind::Quiet
+    } else {
+        Kind::Alarm
     }
-
-    // Look-alikes and private use say nothing about what runs; a space that is not one only matters in a command or a path; a file
-    // that starts with a byte order mark is an ordinary file.
-    if within(&QUIET, code)
-        || (kind == TextKind::Command && within(&SPACES, code))
-        || (file_start == Some(at) && code == BYTE_ORDER_MARK)
-    {
-        return Kind::Quiet;
-    }
-
-    let ideograph_selector =
-        (0xE0100..=0xE01EF).contains(&code) || (0xFE00..=0xFE0D).contains(&code);
-
-    if ideograph_selector && before.is_some_and(|&b| within(&IDEOGRAPHS, b as u32)) {
-        return Kind::Quiet;
-    }
-
-    Kind::Alarm
 }
 
 /// `U+202E`: the code point as people write it, at least four digits.
@@ -216,7 +238,14 @@ fn spellings(
     mut each: impl FnMut(usize, Kind, &str),
 ) {
     let letters: Vec<char> = text.chars().collect();
-    let in_flag = flag_tags(&letters);
+    let reading = Reading {
+        file_start,
+        in_flag: flag_tags(&letters),
+        in_rtl_line: right_to_left_lines(&letters),
+        kind: text_kind,
+        letters,
+    };
+    let letters = &reading.letters;
     let mut mark = String::new();
 
     for (index, (at, _)) in text.char_indices().enumerate() {
@@ -231,9 +260,9 @@ fn spellings(
         } else if letter != '\n'
             && letter != '\t'
             && within(&HIDDEN, code)
-            && (text_kind == TextKind::Command || !within(&SPACES, code))
+            && (text_kind.shows_all() || !within(&SPACES, code))
         {
-            kind_of(&letters, index, &in_flag, text_kind, file_start)
+            kind_of(&reading, index)
         } else {
             Kind::Plain
         };
@@ -301,57 +330,89 @@ fn holds_alarm(text: &str, text_kind: TextKind) -> bool {
 /// Whether any string of a call's arguments, a key too, holds a hidden character that nothing explains. Each is judged as the raw string
 /// the tool is given, never as the arguments written out as JSON, where a carriage return is already `\r` and an escape character
 /// `\u001b` and so hides nothing. The TypeScript twin is `inputTexts`: the strings are prose, except that the top-level `content` of a
-/// file write is a file's (a byte order mark at its start is ordinary). Any other tool's `content`, an MCP server's included, is prose.
+/// file write is a file's (a byte order mark at its start is ordinary) and what one of `COMMAND_FIELDS` holds is an argument. Any other
+/// tool's `content`, an MCP server's included, is prose.
 pub fn input_alarm(input: &serde_json::Value, file_write: bool) -> bool {
+    // Everything in an argument that holds a command is one; a file is only the string itself.
     fn visit(value: &serde_json::Value, kind: TextKind) -> bool {
+        let is_argument = kind == TextKind::Argument;
+
         match value {
             serde_json::Value::String(text) => holds_alarm(text, kind),
-            serde_json::Value::Array(entries) => {
-                entries.iter().any(|entry| visit(entry, TextKind::Prose))
-            }
-            serde_json::Value::Object(entries) => entries.iter().any(|(key, entry)| {
-                holds_alarm(key, TextKind::Prose) || visit(entry, TextKind::Prose)
-            }),
+            serde_json::Value::Array(entries) => entries
+                .iter()
+                .any(|entry| visit(entry, argument_or_prose(is_argument))),
+            serde_json::Value::Object(entries) => entries
+                .iter()
+                .any(|(key, entry)| visit_field(key, entry, is_argument)),
             _ => false,
         }
     }
 
+    fn visit_field(key: &str, entry: &serde_json::Value, is_argument: bool) -> bool {
+        let is_argument = is_argument || COMMAND_FIELDS.contains(&key);
+
+        holds_alarm(key, TextKind::Prose) || visit(entry, argument_or_prose(is_argument))
+    }
+
     match input {
         serde_json::Value::Object(entries) => entries.iter().any(|(key, entry)| {
-            let kind = if file_write && key == "content" {
-                TextKind::File
+            if file_write && key == "content" {
+                visit(entry, TextKind::File)
             } else {
-                TextKind::Prose
-            };
-
-            holds_alarm(key, TextKind::Prose) || visit(entry, kind)
+                visit_field(key, entry, false)
+            }
         }),
         other => visit(other, TextKind::Prose),
     }
 }
 
-/// The arguments of a call, as the "exact input" of a prompt shows them (prose: the strings in it are the agent's words). The text is
-/// the arguments written as JSON and every mark in it written out; whether it warns is `input_alarm`'s word, judged on the strings
-/// themselves. The `content` of a `fs_write` is a file's: a byte order mark at its start is ordinary, and is written out without a warning.
-pub fn spell_input(tool: &str, input: &serde_json::Value) -> Spelled {
-    const BEFORE_CONTENT: &str = "\n  \"content\": \"";
+fn argument_or_prose(is_argument: bool) -> TextKind {
+    if is_argument {
+        TextKind::Argument
+    } else {
+        TextKind::Prose
+    }
+}
 
-    let text = serde_json::to_string_pretty(input).unwrap_or_default();
+/// The arguments of a call, as the "exact input" of a prompt shows them: written as JSON, every mark in it written out, all that a command
+/// shows in an argument that holds one. Whether it warns is `input_alarm`'s word, judged on the strings themselves. The `content` of a
+/// `fs_write` is a file's: a byte order mark at its start is ordinary.
+pub fn spell_input(tool: &str, input: &serde_json::Value) -> Spelled {
     let file_write = tool == FILE_WRITE_TOOL;
-    let starts_with_mark = file_write
-        && input
-            .get("content")
-            .and_then(serde_json::Value::as_str)
-            .is_some_and(|content| content.starts_with('\u{feff}'));
-    let file_start = starts_with_mark
-        .then(|| text.find(&format!("{BEFORE_CONTENT}\u{feff}")))
-        .flatten()
-        .map(|at| text[..at].chars().count() + BEFORE_CONTENT.chars().count());
+    let printed = serde_json::to_string_pretty(input).unwrap_or_default();
+    // How far the argument that holds a command is indented, while the lines are its own.
+    let mut argument: Option<usize> = None;
     let mut out = Spelled::default();
 
-    spellings(&text, TextKind::Prose, file_start, |_, kind, written| {
-        add(&mut out, kind, written);
-    });
+    // Each field, and each entry of a list, starts a line: a line feed in a string is written `\n`.
+    for line in printed.split_inclusive('\n') {
+        let field = line.trim_start_matches(' ');
+        let indent = line.len() - field.len();
+        let is_field = |name: &str| {
+            field
+                .strip_prefix('"')
+                .and_then(|rest| rest.strip_prefix(name))
+                .is_some_and(|rest| rest.starts_with("\": "))
+        };
+
+        if argument.is_none_or(|of| indent <= of) {
+            argument = COMMAND_FIELDS
+                .iter()
+                .any(|name| is_field(name))
+                .then_some(indent);
+        }
+
+        let is_content = file_write && indent == 2 && is_field("content");
+
+        spellings(
+            line,
+            argument_or_prose(argument.is_some()),
+            is_content.then_some("  \"content\": \"".len()),
+            |_, kind, written| add(&mut out, kind, written),
+        );
+    }
+
     out.alarm = input_alarm(input, file_write);
 
     out
@@ -393,7 +454,7 @@ pub fn spell_parts(text: &str, head_end: usize, tail_start: usize) -> Parts {
 // The lists below are written from `tests/common/unseen_text.json`; a test keeps them equal to it.
 
 /// Every code point that is spelled out in a command, the look-alike spaces included (a newline and a tab are layout, a carriage return is spelled).
-pub(crate) const HIDDEN: [(u32, u32); 27] = [
+pub(crate) const HIDDEN: [(u32, u32); 29] = [
     (0x0, 0x8),
     (0xB, 0x1F),
     (0x7F, 0xA0),
@@ -401,6 +462,7 @@ pub(crate) const HIDDEN: [(u32, u32); 27] = [
     (0x34F, 0x34F),
     (0x61C, 0x61C),
     (0x115F, 0x1160),
+    (0x1680, 0x1680),
     (0x17B4, 0x17B5),
     (0x180B, 0x180F),
     (0x2000, 0x200F),
@@ -413,8 +475,9 @@ pub(crate) const HIDDEN: [(u32, u32); 27] = [
     (0xFE00, 0xFE0F),
     (0xFEFF, 0xFEFF),
     (0xFFA0, 0xFFA0),
-    (0xFFF0, 0xFFFB),
+    (0xFFF0, 0xFFFC),
     (0x13430, 0x1343F),
+    (0x16FE4, 0x16FE4),
     (0x1BCA0, 0x1BCA3),
     (0x1D159, 0x1D15A),
     (0x1D173, 0x1D17A),
@@ -424,17 +487,20 @@ pub(crate) const HIDDEN: [(u32, u32); 27] = [
 ];
 
 /// The ones among them that are always spelled without a warning: look-alikes that draw nothing, and private use.
-pub(crate) const QUIET: [(u32, u32); 5] = [
+pub(crate) const QUIET: [(u32, u32); 7] = [
     (0x2800, 0x2800),
     (0xE000, 0xF8FF),
+    (0xFFFC, 0xFFFC),
+    (0x16FE4, 0x16FE4),
     (0x1D159, 0x1D15A),
     (0xF0000, 0xFFFFD),
     (0x100000, 0x10FFFD),
 ];
 
 /// Look-alike spaces: spelled in a command or a path only, never in prose or a file.
-pub(crate) const SPACES: [(u32, u32); 5] = [
+pub(crate) const SPACES: [(u32, u32); 6] = [
     (0xA0, 0xA0),
+    (0x1680, 0x1680),
     (0x2000, 0x200A),
     (0x202F, 0x202F),
     (0x205F, 0x205F),
@@ -630,6 +696,66 @@ pub(crate) const RTL_SCRIPTS: [(u32, u32); 4] = [
     (0xFE70, 0xFEFE),
 ];
 
+/// What says nothing about the direction of a line: controls, digits, spaces, punctuation, symbols, combining marks. A character missing here
+/// counts as a letter of no right-to-left script, so a line is taken for a right-to-left one too seldom, never too often.
+pub(crate) const DIRECTIONLESS: [(u32, u32); 55] = [
+    (0x0, 0x40),
+    (0x5B, 0x60),
+    (0x7B, 0xA9),
+    (0xAB, 0xB4),
+    (0xB6, 0xB9),
+    (0xBB, 0xBF),
+    (0xD7, 0xD7),
+    (0xF7, 0xF7),
+    (0x300, 0x36F),
+    (0x591, 0x5CF),
+    (0x5F3, 0x5F4),
+    (0x600, 0x61F),
+    (0x64B, 0x66D),
+    (0x670, 0x670),
+    (0x6D4, 0x6D4),
+    (0x6D6, 0x6E4),
+    (0x6E7, 0x6ED),
+    (0x6F0, 0x6F9),
+    (0x6FD, 0x6FE),
+    (0x700, 0x70F),
+    (0x711, 0x711),
+    (0x730, 0x74A),
+    (0x7A6, 0x7B0),
+    (0x7C0, 0x7C9),
+    (0x7EB, 0x7F3),
+    (0x7F6, 0x7F9),
+    (0x7FD, 0x7FF),
+    (0x816, 0x819),
+    (0x81B, 0x823),
+    (0x825, 0x827),
+    (0x829, 0x83F),
+    (0x859, 0x85F),
+    (0x888, 0x888),
+    (0x890, 0x89F),
+    (0x8CA, 0x8FF),
+    (0x1680, 0x1680),
+    (0x2000, 0x206F),
+    (0x20A0, 0x20FF),
+    (0x2190, 0x2BFF),
+    (0x2E00, 0x2E2E),
+    (0x2E30, 0x2E7F),
+    (0x3000, 0x3004),
+    (0x3008, 0x3020),
+    (0xFB1E, 0xFB1E),
+    (0xFB29, 0xFB29),
+    (0xFBB2, 0xFBD2),
+    (0xFD3E, 0xFD4F),
+    (0xFD90, 0xFD91),
+    (0xFDC8, 0xFDCF),
+    (0xFDFC, 0xFE6F),
+    (0xFEFF, 0xFEFF),
+    (0xFF01, 0xFF20),
+    (0xFF3B, 0xFF40),
+    (0xFF5B, 0xFF65),
+    (0x1F000, 0x1FAFF),
+];
+
 /// Where an ideographic variation selector may follow its base.
 pub(crate) const IDEOGRAPHS: [(u32, u32); 6] = [
     (0x2E80, 0x2FDF),
@@ -673,6 +799,7 @@ mod tests {
         assert_eq!(EMOJI.to_vec(), ranges(&shared, "emoji"));
         assert_eq!(JOINER_SCRIPTS.to_vec(), ranges(&shared, "joinerScripts"));
         assert_eq!(IDEOGRAPHS.to_vec(), ranges(&shared, "ideographs"));
+        assert_eq!(DIRECTIONLESS.to_vec(), ranges(&shared, "directionless"));
         assert_eq!(SPACE_SCRIPTS.to_vec(), ranges(&shared, "spaceScripts"));
         assert_eq!(RTL_SCRIPTS.to_vec(), ranges(&shared, "rtlScripts"));
     }
@@ -695,6 +822,81 @@ mod tests {
         run(&shared["cases"], TextKind::Command);
         run(&shared["file"], TextKind::File);
         run(&shared["prose"], TextKind::Prose);
+    }
+
+    #[test]
+    fn the_arguments_of_a_call_warn_as_they_do_on_the_typescript_side() {
+        for case in fixture()["inputs"].as_array().unwrap() {
+            let is_file_write = case["tool"] == FILE_WRITE_TOOL;
+
+            assert_eq!(
+                input_alarm(&case["input"], is_file_write),
+                case["hasAlarm"],
+                "{}",
+                case["name"]
+            );
+        }
+    }
+
+    /// The strings the TypeScript test makes from the same seed, and a digest of what each block of them came out as.
+    #[test]
+    fn random_strings_come_out_as_they_do_on_the_typescript_side() {
+        let shared = fixture();
+        let random = &shared["random"];
+        let number = |key: &str| random[key].as_u64().unwrap() as u32;
+        let pool: Vec<char> = random["pool"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|code| char::from_u32(code.as_u64().unwrap() as u32).unwrap())
+            .collect();
+        let mut state = number("seed");
+        let mut next = |below: usize| {
+            state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+
+            (state >> 16) as usize % below
+        };
+        let mut digests = Vec::new();
+
+        for _ in 0..number("blocks") {
+            let mut digest: u32 = 0x811C_9DC5;
+
+            for _ in 0..number("perBlock") {
+                let text: String = (0..=next(12)).map(|_| pool[next(pool.len())]).collect();
+
+                for kind in [
+                    TextKind::Argument,
+                    TextKind::Command,
+                    TextKind::File,
+                    TextKind::Prose,
+                ] {
+                    let spelled = spell(&text, kind);
+                    let codes = spelled.text.chars().map(u32::from);
+
+                    for code in codes.chain([u32::from(spelled.alarm)]) {
+                        digest = (digest ^ code).wrapping_mul(0x0100_0193);
+                    }
+                }
+            }
+
+            digests.push(digest);
+        }
+
+        assert_eq!(json!(digests), random["digests"]);
+    }
+
+    #[test]
+    fn the_exact_input_shows_the_marks_of_a_command_only_where_one_is() {
+        let spelled = spell_input(
+            "",
+            &json!({ "command": "rm\u{a0}-rf", "nested": { "note": "a\u{a0}b", "path": ["c\u{a0}d"] }, "note": "10\u{a0}%" }),
+        );
+
+        assert!(!spelled.alarm);
+        assert_eq!(
+            spelled.text,
+            "{\n  \"command\": \"rm<U+00A0>-rf\",\n  \"nested\": {\n    \"note\": \"a\u{a0}b\",\n    \"path\": [\n      \"c<U+00A0>d\"\n    ]\n  },\n  \"note\": \"10\u{a0}%\"\n}"
+        );
     }
 
     #[test]

@@ -345,6 +345,32 @@ mod tests {
     }
 
     #[test]
+    fn spells_a_hidden_character_in_the_panels_words_and_warns() {
+        let fixture = Fixture::new("hidden", true);
+        let worker = fixture.call("browser_read", json!({}), &[]);
+
+        fixture.answer(
+            &fixture.question(),
+            json!({ "ok": { "detail": "Read “a\u{202e}b”", "token": "k1" } }),
+        );
+
+        let prompt = fixture.prompt();
+        let PromptBody::Call {
+            detail,
+            hidden_characters,
+            ..
+        } = &prompt.body
+        else {
+            panic!("not a call prompt");
+        };
+
+        assert_eq!(detail, "Read “a<U+202E>b”");
+        assert!(hidden_characters);
+        fixture.state.prompt_answer(prompt.id, "deny").unwrap();
+        worker.join().unwrap();
+    }
+
+    #[test]
     fn does_nothing_after_a_refusal_and_asks_nothing_the_panel_cannot_describe() {
         let fixture = Fixture::new("refusal", true);
         let worker = fixture.call("browser_open", json!({ "url": "https://a.example/" }), &[]);

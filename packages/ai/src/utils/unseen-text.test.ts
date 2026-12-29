@@ -5,13 +5,17 @@ import { describe, expect, it } from "vitest";
 import {
     buildUnseenPatterns,
     concealsText,
+    DIRECTIONLESS_RANGES,
     IDEOGRAPH_RANGES,
+    inputHidesText,
     inputTexts,
     isFileWrite,
     JOINER_SCRIPT_RANGES,
+    markPrintedInput,
     markUnseen,
     MAX_INPUT_DEPTH,
     MAX_UNSEEN_PIECES,
+    requestHidesText,
     RTL_SCRIPT_RANGES,
     SPACE_SCRIPT_RANGES,
     unseenName,
@@ -24,13 +28,16 @@ type Case = { hasAlarm: boolean; hasMarks: boolean; name: string; plain: string;
 
 const SHARED = JSON.parse(readFileSync(new URL("../../../device-core/tests/common/unseen_text.json", import.meta.url), "utf8")) as {
     cases: Case[];
+    directionless: Range[];
     emoji: Range[];
     file: Case[];
     hidden: Range[];
     ideographs: Range[];
+    inputs: { hasAlarm: boolean; input: unknown; name: string; tool: string }[];
     joinerScripts: Range[];
     prose: Case[];
     quiet: Range[];
+    random: { blocks: number; digests: number[]; perBlock: number; pool: number[]; seed: number };
     rtlScripts: Range[];
     spaces: Range[];
     spaceScripts: Range[];
@@ -74,7 +81,7 @@ describe("the list of characters that are spelled out", () => {
 
             // A character is spelled out when a text of only it is marked (a newline and a tab are layout, never marked).
             const character = String.fromCodePoint(code);
-            const command = markUnseen(character);
+            const command = markUnseen(character, { kind: "command" });
             const prose = markUnseen(character, { kind: "prose" });
 
             if (command.hasMarks) {
@@ -97,18 +104,19 @@ describe("the list of characters that are spelled out", () => {
     });
 
     it("marks an unpaired surrogate quietly, and a pair as the one character it is", () => {
-        const lone = markUnseen("a\u{D800}b\u{DC00}");
+        const lone = markUnseen("a\u{D800}b\u{DC00}", { kind: "command" });
 
         expect(lone.plain).toBe("a<U+D800>b<U+DC00>");
         expect(lone.hasMarks).toBe(true);
         expect(lone.hasAlarm).toBe(false);
-        expect(markUnseen("\u{1F600}").hasMarks).toBe(false);
+        expect(markUnseen("\u{1F600}", { kind: "command" }).hasMarks).toBe(false);
     });
 
     it("has the same emoji, joiner-script and ideograph ranges as the Rust side", () => {
         expect(rangesIn(EVERY_CODE_POINT.filter((code) => EMOJI.test(String.fromCodePoint(code))))).toStrictEqual(SHARED.emoji);
         expect(JOINER_SCRIPT_RANGES).toStrictEqual(SHARED.joinerScripts);
         expect(IDEOGRAPH_RANGES).toStrictEqual(SHARED.ideographs);
+        expect(DIRECTIONLESS_RANGES).toStrictEqual(SHARED.directionless);
         expect(SPACE_SCRIPT_RANGES).toStrictEqual(SHARED.spaceScripts);
         expect(RTL_SCRIPT_RANGES).toStrictEqual(SHARED.rtlScripts);
     });
@@ -116,7 +124,7 @@ describe("the list of characters that are spelled out", () => {
 
 describe("a text shown with its hidden characters spelled", () => {
     it.each(SHARED.cases)("$name", ({ hasAlarm, hasMarks, plain, text }) => {
-        const result = markUnseen(text);
+        const result = markUnseen(text, { kind: "command" });
 
         expect(result.plain).toBe(plain);
         expect(result.hasMarks).toBe(hasMarks);
@@ -139,17 +147,49 @@ describe("a text shown with its hidden characters spelled", () => {
         expect(result.hasAlarm).toBe(hasAlarm);
     });
 
+    it("reads random strings as the Rust side does", () => {
+        const { blocks, digests, perBlock, pool, seed } = SHARED.random;
+        let state = seed;
+        // The remainder by 2^32 and the integer product stand for the wrapping arithmetic of the Rust test.
+        const next = (below: number): number => {
+            state = (Math.imul(state, 1_664_525) + 1_013_904_223) % 2 ** 32;
+            state += state < 0 ? 2 ** 32 : 0;
+
+            return Math.floor(state / 0x1_00_00) % below;
+        };
+        const digestOfBlock = (): number => {
+            let digest = 0x81_1c_9d_c5;
+
+            for (let index = 0; index < perBlock; index += 1) {
+                const text = Array.from({ length: next(12) + 1 }, () => String.fromCodePoint(pool[next(pool.length)] ?? 0)).join("");
+
+                for (const kind of ["argument", "command", "file", "prose"] as const) {
+                    const { hasAlarm, plain } = markUnseen(text, { kind });
+
+                    for (const code of [...Array.from(plain, (character) => character.codePointAt(0) ?? 0), hasAlarm ? 1 : 0]) {
+                        // eslint-disable-next-line no-bitwise -- the digest of the Rust test, bit for bit
+                        digest = Math.imul(digest ^ code, 0x01_00_01_93) >>> 0;
+                    }
+                }
+            }
+
+            return digest;
+        };
+
+        expect(Array.from({ length: blocks }, digestOfBlock)).toStrictEqual(digests);
+    });
+
     it("keeps every character: the pieces put back together are the text, with marks as the character they stand for", () => {
         const text = "ls \u{202E}evil\u{200B}\r\n\u{1F468}\u{200D}\u{1F469}";
-        const { pieces } = markUnseen(text);
-        const back = pieces.map((piece) => (piece.kind === "text" ? piece.text : piece.character)).join("");
+        const { pieces } = markUnseen(text, { kind: "command" });
+        const back = pieces.map((piece) => (piece.kind === "mark" ? piece.character : piece.text)).join("");
 
         expect(back).toBe(text);
     });
 
     it("tells a typed `<U+202E>` from a real mark: only a mark is a piece of its own", () => {
-        const typed = markUnseen("<U+202E>");
-        const real = markUnseen("\u{202E}");
+        const typed = markUnseen("<U+202E>", { kind: "command" });
+        const real = markUnseen("\u{202E}", { kind: "command" });
 
         expect(typed.pieces.every((piece) => piece.kind === "text")).toBe(true);
         expect(real.pieces).toStrictEqual([{ alarm: true, character: "\u{202E}", codePoint: 0x20_2e, kind: "mark", label: "U+202E" }]);
@@ -157,10 +197,11 @@ describe("a text shown with its hidden characters spelled", () => {
     });
 
     it("names the characters people have heard of", () => {
-        expect(unseenName(0x20_2e)).toBe("right-to-left override");
-        expect(unseenName(0xfe_ff)).toBe("byte order mark");
-        expect(unseenName(0xe_00_41)).toBe("tag character");
-        expect(unseenName(0x07)).toBe("control character");
+        expect(unseenName(0x20_2e)).toBe("U+202E, right-to-left override");
+        expect(unseenName(0xfe_ff)).toBe("U+FEFF, byte order mark");
+        expect(unseenName(0xe_00_41)).toBe("U+E0041, tag character");
+        expect(unseenName(0x07)).toBe("U+0007, control character");
+        expect(unseenName(0x1_6f_e4)).toBe("U+16FE4, invisible character");
     });
 });
 
@@ -191,38 +232,22 @@ describe("when the engine refuses the Unicode property escapes", () => {
     ])("still reads %s the same way", (_name, text, hasAlarm) => {
         const patterns = buildUnseenPatterns(refusing);
 
-        expect(markUnseen(text, { patterns }).hasAlarm).toBe(hasAlarm);
-        expect(markUnseen(text, { patterns }).plain).toBe(markUnseen(text).plain);
+        expect(markUnseen(text, { kind: "command", patterns }).hasAlarm).toBe(hasAlarm);
+        expect(markUnseen(text, { kind: "command", patterns }).plain).toBe(markUnseen(text, { kind: "command" }).plain);
     });
 
-    it("covers every character the fixture marks, and every emoji it lets a joiner join", () => {
+    it("reads the same characters, no fewer and no more: a wider emoji list would let a joiner hide", () => {
         const patterns = buildUnseenPatterns(refusing);
+        const accepted = (pattern: RegExp): Range[] => rangesIn(EVERY_CODE_POINT.filter((code) => pattern.test(String.fromCodePoint(code))));
         const inside = (ranges: Range[], code: number): boolean => ranges.some(([low, high]) => code >= low && code <= high);
-        const unmarked: number[] = [];
-        const notEmoji: number[] = [];
+        const hidden = SHARED.hidden.flatMap(([low, high]) => Array.from({ length: high - low + 1 }, (_, index) => low + index));
 
-        for (const [low, high] of SHARED.hidden) {
-            for (let code = low; code <= high; code += 1) {
-                if (!inside(SHARED.spaces, code) && !patterns.hidden.test(String.fromCodePoint(code))) {
-                    unmarked.push(code);
-                }
-            }
-        }
-
-        for (const [low, high] of SHARED.emoji) {
-            for (let code = low; code <= high; code += 1) {
-                if (!patterns.emoji.test(String.fromCodePoint(code))) {
-                    notEmoji.push(code);
-                }
-            }
-        }
-
-        expect(unmarked.map((code) => code.toString(16))).toStrictEqual([]);
-        expect(notEmoji.map((code) => code.toString(16))).toStrictEqual([]);
+        expect(accepted(patterns.emoji)).toStrictEqual(SHARED.emoji);
+        expect(accepted(patterns.hidden)).toStrictEqual(rangesIn(hidden.filter((code) => !inside(SHARED.spaces, code))));
     });
 
     it("keeps a joiner between Persian letters quiet", () => {
-        const result = markUnseen("\u{645}\u{6CC}\u{200C}\u{62E}", { patterns: buildUnseenPatterns(refusing) });
+        const result = markUnseen("\u{645}\u{6CC}\u{200C}\u{62E}", { kind: "command", patterns: buildUnseenPatterns(refusing) });
 
         expect(result.hasMarks).toBe(true);
         expect(result.hasAlarm).toBe(false);
@@ -230,17 +255,17 @@ describe("when the engine refuses the Unicode property escapes", () => {
 });
 
 describe("a text of very many marks", () => {
-    const marks = (text: string) => markUnseen(text).pieces.filter((piece) => piece.kind === "mark");
+    const marks = (text: string) => markUnseen(text, { kind: "command" }).pieces.filter((piece) => piece.kind === "mark");
     const rest = (text: string): string => {
-        const last = markUnseen(text).pieces.at(-1);
+        const last = markUnseen(text, { kind: "command" }).pieces.at(-1);
 
-        return last?.kind === "text" ? last.text : "";
+        return last?.kind === "folded" ? last.text : "";
     };
 
     it("draws a bounded number of pieces, whatever the text, and warns when a folded mark is an alarm", () => {
         // A hundred times as many marks as pieces, and the same in pairs.
         for (const text of [`a${"\u{200B}".repeat(MAX_UNSEEN_PIECES * 100)}b`, "a\u{200B}".repeat(MAX_UNSEEN_PIECES * 50)]) {
-            const result = markUnseen(text);
+            const result = markUnseen(text, { kind: "command" });
 
             expect(result.pieces.length).toBeLessThanOrEqual(MAX_UNSEEN_PIECES + 1);
             expect(result.hasAlarm).toBe(true);
@@ -270,7 +295,7 @@ describe("a text of very many marks", () => {
         }
 
         // Under the cap the answer is the same.
-        expect(markUnseen(`\u{645}${"\u{200C}\u{645}".repeat(10)}`).hasAlarm).toBe(false);
+        expect(markUnseen(`\u{645}${"\u{200C}\u{645}".repeat(10)}`, { kind: "command" }).hasAlarm).toBe(false);
     });
 
     it("never hides a mark behind the cap: past it they are written as text, in one piece, where they stand", () => {
@@ -278,7 +303,7 @@ describe("a text of very many marks", () => {
         const text = `${"\u{A0}".repeat(MAX_UNSEEN_PIECES * 2)}; rm a\u{200B}b\u{200B}c`;
 
         expect(rest(text).endsWith("; rm a<U+200B>b<U+200B>c")).toBe(true);
-        expect(markUnseen(text).hasAlarm).toBe(true);
+        expect(markUnseen(text, { kind: "command" }).hasAlarm).toBe(true);
         expect(marks(text)).toHaveLength(MAX_UNSEEN_PIECES);
     });
 
@@ -286,7 +311,7 @@ describe("a text of very many marks", () => {
         const text = `${"\u{E000}".repeat(MAX_UNSEEN_PIECES * 2)}ls \u{202E}evil`;
 
         expect(rest(text)).toContain("ls <U+202E>evil");
-        expect(markUnseen(text).hasAlarm).toBe(true);
+        expect(markUnseen(text, { kind: "command" }).hasAlarm).toBe(true);
     });
 
     it("keeps a typed `<U+` in the folded part from passing for a mark", () => {
@@ -295,8 +320,14 @@ describe("a text of very many marks", () => {
         expect(rest(text)).toContain("<U+003C>U+202E>");
     });
 
+    it("does not call a last run of plain text folded", () => {
+        const { pieces } = markUnseen(`${"\u{A0}".repeat(MAX_UNSEEN_PIECES)}end`, { kind: "command" });
+
+        expect(pieces.at(-1)).toStrictEqual({ kind: "text", text: "end" });
+    });
+
     it("draws a text under the cap whole, with no alarm of its own", () => {
-        const result = markUnseen("a\u{E000}b\u{A0}c");
+        const result = markUnseen("a\u{E000}b\u{A0}c", { kind: "command" });
 
         expect(result.pieces).toHaveLength(5);
         expect(result.hasAlarm).toBe(false);
@@ -304,6 +335,69 @@ describe("a text of very many marks", () => {
 });
 
 describe("the strings of a call's arguments", () => {
+    it.each(SHARED.inputs)("warn as they do on the Rust side: $name", ({ hasAlarm, input, tool }) => {
+        expect(inputHidesText(input, tool)).toBe(hasAlarm);
+    });
+
+    it("are drawn as they are judged, each string on its own and as the characters it stands for", () => {
+        const marksOf = (input: unknown, toolName?: string) =>
+            markPrintedInput(JSON.stringify(input, null, 2), { hidesText: inputHidesText(input, toolName), toolName }).pieces.flatMap((piece) =>
+                piece.kind === "mark" ? [[piece.label, piece.alarm]] : [],
+            );
+
+        // A line feed in JSON is two letters, and the key before a Hebrew value is Latin.
+        expect(marksOf({ note: "\u{5D0}\nrm a\u{200E}b" })).toStrictEqual([["U+200E", true]]);
+        expect(marksOf({ note: "\u{5E9}\u{5DC}\u{5D5}\u{5DD}!\u{200F}" })).toStrictEqual([["U+200F", false]]);
+        expect(marksOf({ command: "ls\rrm", note: "a\u{1B}b\r\nc" })).toStrictEqual([
+            ["U+000D", true],
+            ["U+001B", true],
+        ]);
+        expect(marksOf({ content: "\u{FEFF}hi" }, "fs_write")).toStrictEqual([["U+FEFF", false]]);
+        expect(marksOf({ content: "\u{FEFF}hi" })).toStrictEqual([["U+FEFF", true]]);
+        expect(marksOf({ command: "rm\u{A0}-rf", list: [{ path: ["a\u{A0}b"] }], note: "10\u{A0}%" })).toStrictEqual([
+            ["U+00A0", false],
+            ["U+00A0", false],
+        ]);
+    });
+
+    it("are drawn with an alarm exactly when the call warns, for every shared case", () => {
+        for (const { hasAlarm, input, name, tool } of SHARED.inputs) {
+            const { pieces } = markPrintedInput(JSON.stringify(input, null, 2), { hidesText: hasAlarm, toolName: tool });
+
+            expect(
+                pieces.some((piece) => piece.kind === "mark" && piece.alarm),
+                name,
+            ).toBe(hasAlarm);
+        }
+    });
+
+    it("keep the text of the JSON, cut off in a string or not, and draw no warning where the server saw none", () => {
+        const printed = JSON.stringify({ note: 'x"\\\n\té\u{D800}', path: "a\u{202E}b" }, null, 2);
+        const plain = printed.replace("\u{202E}", "<U+202E>").replace(String.raw`\ud800`, "<U+D800>");
+
+        expect(markPrintedInput(printed, { hidesText: true }).plain).toBe(plain);
+        expect(markPrintedInput(printed.slice(0, -4), { hidesText: true }).plain).toBe(plain.slice(0, -4));
+        expect(markPrintedInput(printed, { hidesText: false }).pieces.some((piece) => piece.kind === "mark" && piece.alarm)).toBe(false);
+    });
+
+    it("are drawn in a bounded number of pieces, however many strings they have", () => {
+        const printed = JSON.stringify(
+            Array.from({ length: MAX_UNSEEN_PIECES * 2 }, (_, index) => `${String(index)}\u{E000}`),
+            null,
+            2,
+        );
+
+        expect(markPrintedInput(printed, { hidesText: false }).pieces.length).toBeLessThanOrEqual(MAX_UNSEEN_PIECES + 1);
+    });
+
+    it("takes what a command or a path holds as an argument, at any depth", () => {
+        expect(inputTexts({ command: ["ls", { flag: "a" }], edits: [{ path: "b", to: "c" }] }).filter(({ kind }) => kind === "argument")).toStrictEqual([
+            { kind: "argument", text: "ls" },
+            { kind: "argument", text: "a" },
+            { kind: "argument", text: "b" },
+        ]);
+    });
+
     it("takes the keys and the strings at any depth as prose", () => {
         expect(inputTexts({ list: ["a", { deep: "b" }], note: "c" })).toStrictEqual([
             { kind: "prose", text: "list" },
@@ -368,6 +462,26 @@ describe("arguments nested too deep to read", () => {
 
         expect(deep).toContainEqual({ kind: "prose", text: "", tooDeep: true });
         expect(deep.filter((entry) => entry.tooDeep)).toHaveLength(1);
+    });
+});
+
+describe("a card of arguments nested too deep to read", () => {
+    it("warns, and still draws a mark below the limit as one", () => {
+        let input: unknown = "a\u{202E}b";
+
+        for (let level = 0; level < MAX_INPUT_DEPTH * 2; level += 1) {
+            input = level % 2 === 0 ? [input] : { path: input };
+        }
+
+        const hidesText = inputHidesText(input);
+        const { pieces } = markPrintedInput(JSON.stringify(input, null, 2), { hidesText });
+
+        expect(hidesText).toBe(true);
+        expect(pieces.filter((piece) => piece.kind === "mark" && piece.alarm)).toHaveLength(1);
+
+        const plain = JSON.stringify(input).replace("\u{202E}", "");
+
+        expect(inputHidesText(JSON.parse(plain))).toBe(true);
     });
 });
 
@@ -445,6 +559,22 @@ describe("the narrower line of characters that hide or reorder text", () => {
         expect(markUnseen(text, { kind }).hasAlarm).toBe(true);
     });
 
+    it("still counts what only the card takes for ordinary, so that no call runs unasked by it", () => {
+        const texts = [
+            ["a right-to-left mark on a line that starts with Hebrew", "\u{5E9}\u{5DC}\u{5D5}\u{5DD}!\u{200F} ok", "prose"],
+            ["a Mongolian selector between Mongolian letters", "\u{182D}\u{180B}\u{1820}", "prose"],
+            ["a zero-width space between Khmer words of a file", "\u{1780}\u{200B}\u{1781}", "file"],
+        ] as const;
+
+        for (const [name, text, kind] of texts) {
+            expect(markUnseen(text, { kind }).hasAlarm, name).toBe(false);
+            expect(concealsText(text, { kind }), name).toBe(true);
+        }
+
+        // An object replacement character ends a word, as it does for a reader who sees it.
+        expect(concealsText("a\u{FFFC}\u{200B}b", { kind: "prose" })).toBe(false);
+    });
+
     it("reads a long run of hidden characters in linear time", () => {
         const run = "\u{200B}\u{AD}\u{FFF0}".repeat(100_000);
 
@@ -495,5 +625,19 @@ describe("the narrower line of characters that hide or reorder text", () => {
         ]) {
             expect(concealsText(text, { kind: "prose" })).toBe(false);
         }
+    });
+});
+
+describe("a coding agent's request", () => {
+    const plain = { command: "pnpm test", folder: "neore", options: [{ name: "Yes" }], plan: "1. Read\r\n2. Change", target: "a.ts", tool: "Run" };
+
+    it.each(["command", "folder", "plan", "target", "tool"])("hides text when its %s does", (field) => {
+        expect(requestHidesText(plain)).toBe(false);
+        expect(requestHidesText({ ...plain, [field]: "a\u{202E}b" })).toBe(true);
+    });
+
+    it("hides text when the name of an option does, and reads the line end of a command as the shell does", () => {
+        expect(requestHidesText({ ...plain, options: [{ name: "Yes" }, { name: "N\u{202E}o" }] })).toBe(true);
+        expect(requestHidesText({ ...plain, command: "ls\r\nrm" })).toBe(true);
     });
 });

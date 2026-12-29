@@ -53,6 +53,8 @@ export interface PermissionView {
     details: string;
     detailsComplete: boolean;
     folder: string;
+    /** Something the agent wrote in it holds a hidden character that nothing explains, as the core judged it. */
+    hidesText: boolean;
     id: number;
     /** The agent's own allow-once options; no "always" option is ever listed. */
     options: { kind: string; name: string; optionId: string }[];

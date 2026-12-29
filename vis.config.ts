@@ -237,6 +237,8 @@ export default defineConfig({
                 "{workspaceRoot}/scripts/vitest/timings/*.json",
                 // The desktop's eval tests run the fixtures and check scripts of the coding eval set, which sit outside every project.
                 "{workspaceRoot}/evals/coding/**/*",
+                // The cases a TypeScript rule shares with its twin in the Rust core.
+                "{workspaceRoot}/packages/device-core/tests/common/*.json",
                 { env: "VITEST_SHARD" },
                 { env: "VITEST_RECORD_TIMINGS" },
             ],
@@ -254,6 +256,8 @@ export default defineConfig({
                 "{workspaceRoot}/scripts/vitest/timings/*.json",
                 // The desktop's eval tests run the fixtures and check scripts of the coding eval set, which sit outside every project.
                 "{workspaceRoot}/evals/coding/**/*",
+                // The cases a TypeScript rule shares with its twin in the Rust core.
+                "{workspaceRoot}/packages/device-core/tests/common/*.json",
                 { env: "VITEST_SHARD" },
                 { env: "VITEST_RECORD_TIMINGS" },
             ],

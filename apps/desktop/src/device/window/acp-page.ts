@@ -5,7 +5,7 @@
  */
 import type { CapabilityReport } from "@neore/ai/capabilities";
 import { allowSays } from "@neore/ai/utils/permission-options";
-import { markUnseen, UNSEEN_WARNING } from "@neore/ai/utils/unseen-text";
+import { markUnseen, REQUEST_KINDS, UNSEEN_WARNING } from "@neore/ai/utils/unseen-text";
 
 import type { HooksView } from "../../acp/hooks/types";
 import type { PortRow } from "../../acp/preview/controller";
@@ -33,7 +33,7 @@ import type { QuestionBar } from "./question-card";
 import { questionBar } from "./question-card";
 import { REFUSED_PROMPT_MESSAGE, RefusedPrompts } from "./refused-prompts";
 import { openSetupPanel } from "./setup-panel";
-import { fillUnseen, fillUnseenParts } from "./unseen-dom";
+import { fillUnseen } from "./unseen-dom";
 
 const TOOL_LABELS: Record<ToolStatus, string> = {
     cancelled: "stopped",
@@ -1083,7 +1083,7 @@ const answerRequests = (action: () => Promise<unknown>) =>
     });
 
 /** The agent's plan as it was written: Markdown is not drawn, so nothing in it can hide. A hidden character in it is spelled out. */
-const planBlock = (text: string): { alarm: boolean; block: HTMLElement } => {
+const planBlock = (text: string): HTMLElement => {
     const block = document.createElement("section");
     const title = document.createElement("h3");
     const plan = document.createElement("pre");
@@ -1091,12 +1091,10 @@ const planBlock = (text: string): { alarm: boolean; block: HTMLElement } => {
     title.textContent = "Proposed plan";
     block.setAttribute("aria-label", "Proposed plan");
     plan.tabIndex = 0;
-
-    const alarm = fillUnseen(plan, text, { kind: "prose" });
-
+    fillUnseen(plan, { kind: REQUEST_KINDS.plan, text });
     block.append(title, plan);
 
-    return { alarm, block };
+    return block;
 };
 
 /** The card's own warning: its `id` is what the Allow buttons point at as their description. */
@@ -1109,14 +1107,6 @@ const unseenWarning = (request: PermissionView): HTMLElement => {
     warning.textContent = UNSEEN_WARNING;
 
     return warning;
-};
-
-/** The first line and the full text of a request, each hidden character of the agent's words spelled out in place. `true` when one has no explanation. */
-const fillRequestText = (request: PermissionView, line: HTMLElement, full: HTMLElement): boolean => {
-    const first = fillUnseen(line, [request.tool, request.target, request.folder].filter(Boolean).join(" · "));
-    const parts = [...(request.command === null ? [] : [{ text: request.command }]), { kind: "prose" as const, text: request.details }];
-
-    return fillUnseenParts(full, parts) || first;
 };
 
 /** The command is shown without a click, and so is the details of a request to leave the plan mode that brought no plan. */
@@ -1135,19 +1125,15 @@ const requestLine = (request: PermissionView): HTMLElement => {
     summary.textContent = request.command === null ? "Full details" : "Full command and details";
     full.tabIndex = 0;
     // Everything the agent wrote is shown with its hidden characters spelled out in place, and the card says once that there are some.
-    let hidden = fillRequestText(request, line, full);
-
+    fillUnseen(line, { kind: "command", text: [request.tool, request.target, request.folder].filter(Boolean).join(" · ") });
+    fillUnseen(full, ...(request.command === null ? [] : [{ kind: REQUEST_KINDS.command, text: request.command }]), { kind: "prose", text: request.details });
     details.append(summary, full);
     // The command is what the person is allowing: it is shown without a click, not folded behind the summary. So is a plan, in a block of its
     // own; a request to leave the plan mode that brought none has nothing else to show than its details.
     details.open = isOpenByDefault(request);
     actions.className = "row";
 
-    const plan = request.plan === null ? undefined : planBlock(request.plan);
     const warning = unseenWarning(request);
-
-    // The names of the agent's options are its words too: spelled where they are written on a button, and counted for the warning.
-    hidden ||= plan?.alarm === true || request.options.some((option) => markUnseen(option.name, { kind: "prose" }).hasAlarm);
 
     // Allow once stays on offer here: the person may know what the agent is doing. The card must not look like it told them.
     const unsaid = document.createElement("div");
@@ -1157,15 +1143,15 @@ const requestLine = (request: PermissionView): HTMLElement => {
 
     const says = allowSays(request.options, { command: request.command ?? undefined, kind: request.toolKind, plan: request.plan ?? undefined });
 
-    const toolName = markUnseen(request.tool).plain;
+    const toolName = markUnseen(request.tool, { kind: REQUEST_KINDS.tool }).plain;
 
     for (const option of request.options) {
-        const label = says !== undefined || request.options.length > 1 ? `Allow once: ${markUnseen(option.name, { kind: "prose" }).plain}` : "Allow once";
+        const label = says !== undefined || request.options.length > 1 ? `Allow once: ${markUnseen(option.name, { kind: REQUEST_KINDS.options }).plain}` : "Allow once";
 
         const allow = button(label, `${label}: ${toolName}`, () => answerRequests(() => globalThis.neoreDevice.acpPermissionAnswer(request.id, option.optionId)));
 
         // A screen reader reads the warning when the button is reached, not only when the card appeared.
-        if (hidden) {
+        if (request.hidesText) {
             allow.setAttribute("aria-describedby", warning.id);
         }
 
@@ -1185,7 +1171,7 @@ const requestLine = (request: PermissionView): HTMLElement => {
         unsaid.textContent = "This agent offers no safe way to allow this once, so it can only be denied.";
     }
 
-    box.append(line, ...(hidden ? [warning] : []), ...(!isBypassOnly && request.detailsComplete ? [] : [unsaid]), ...(plan === undefined ? [] : [plan.block]), details, actions);
+    box.append(line, ...(request.hidesText ? [warning] : []), ...(!isBypassOnly && request.detailsComplete ? [] : [unsaid]), ...(request.plan === null ? [] : [planBlock(request.plan)]), details, actions);
 
     return box;
 };
@@ -1209,7 +1195,7 @@ const renderRequests = (): void => {
             const heading = document.createElement("h2");
             const ids = approveAllIds(group);
 
-            fillUnseen(heading, `${group.agentLabel} asks (${String(group.requests.length)})`);
+            fillUnseen(heading, { kind: "prose", text: `${group.agentLabel} asks (${String(group.requests.length)})` });
             section.append(heading, ...group.requests.map((request) => requestLine(request)));
 
             // The ids are the ones drawn here. A request that arrives later redraws the bar, and answers only itself until the user presses again.

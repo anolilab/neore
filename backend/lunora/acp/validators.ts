@@ -748,6 +748,8 @@ export const vHostEvent = v.union(
 export const vPendingPermission = v.object({
     command: v.optional(v.string().max(10_000)),
     folder: v.optional(v.string().max(500)),
+    /** Something the agent wrote in the request holds a hidden character that nothing explains: the card warns. A client judges for itself where a server does not say. */
+    hidesText: v.optional(v.boolean()),
     /** True when the request was cut, so the person is not offered "allow" for what they cannot read whole. */
     incomplete: v.optional(v.boolean()),
     options: v.array(v.object({ kind: v.string().max(64), name: v.string().max(200), optionId: v.string().max(128) })),

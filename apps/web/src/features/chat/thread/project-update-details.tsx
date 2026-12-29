@@ -9,7 +9,7 @@ import { useLingui } from "@lingui/react/macro";
 import type { ProjectUpdateInput } from "@neore/backend/project-agent-update-input";
 import type { FC } from "react";
 
-import { spelled, UNSEEN_BLOCK, UnseenText } from "../host/unseen-text";
+import { spelled, UnseenText } from "../host/unseen-text";
 
 const isText = (value: unknown): value is string => typeof value === "string";
 
@@ -36,8 +36,7 @@ const Passage: FC<{ label: string; text: string }> = ({ label, text }) => (
         {/* Focusable so a keyboard user can scroll the whole text before approving it. */}
         <pre
             aria-label={spelled(label, "prose")}
-            className={`surface-well max-h-64 overflow-auto rounded-lg p-2 font-mono text-xs whitespace-pre-wrap ${UNSEEN_BLOCK.className}`}
-            dir={UNSEEN_BLOCK.dir}
+            className="surface-well max-h-64 overflow-auto rounded-lg p-2 font-mono text-xs whitespace-pre-wrap"
             role="region"
             // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- a scrollable region needs keyboard focus
             tabIndex={0}

@@ -64,7 +64,7 @@ const ArrangeChatsDetails: FC<ArrangeChatsDetailsProps> = ({ isOwner, moves, nam
     }
 
     const chats = new Map(names.chats.map((chat) => [chat.id, chat]));
-    const collections = new Map(names.collections.map((collection) => [collection.id, spelled(collection.name)]));
+    const collections = new Map(names.collections.map((collection) => [collection.id, spelled(collection.name, "prose")]));
 
     const wordsOf = ({ collectionId, move, newCollection, until, untilPullRequestChange }: ChatMove): string => {
         switch (move) {
@@ -73,7 +73,7 @@ const ArrangeChatsDetails: FC<ArrangeChatsDetailsProps> = ({ isOwner, moves, nam
             }
             case "file": {
                 if (newCollection) {
-                    const name = spelled(newCollection.name);
+                    const name = spelled(newCollection.name, "prose");
 
                     return t`Put in a new collection, “${name}”`;
                 }

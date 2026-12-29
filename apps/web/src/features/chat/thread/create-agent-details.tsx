@@ -10,7 +10,7 @@ import type { AgentInput } from "@neore/backend/agent-creation-input";
 import { Button } from "@neore/ui/components/button";
 import type { FC } from "react";
 
-import { UNSEEN_BLOCK, UnseenText } from "../host/unseen-text";
+import { UnseenText } from "../host/unseen-text";
 
 const strings = (value: unknown): string[] => (Array.isArray(value) ? value.filter((entry): entry is string => typeof entry === "string") : []);
 
@@ -66,7 +66,7 @@ const CreateAgentDetails: FC<CreateAgentDetailsProps> = ({ agent, isOwner, onRet
                 </dd>
                 <dt className="text-muted-foreground">{t`Slash command`}</dt>
                 <dd className="font-mono break-all">
-                    <UnseenText text={`/${agent.slug}`} />
+                    <UnseenText kind="prose" text={`/${agent.slug}`} />
                 </dd>
                 <dt className="text-muted-foreground">{t`Description`}</dt>
                 <dd className="break-words">
@@ -119,8 +119,7 @@ const CreateAgentDetails: FC<CreateAgentDetailsProps> = ({ agent, isOwner, onRet
             {/* Focusable so a keyboard user can scroll the whole text before approving it. */}
             <pre
                 aria-label={t`Instructions`}
-                className={`surface-well max-h-64 overflow-auto rounded-lg p-2 font-mono text-xs whitespace-pre-wrap ${UNSEEN_BLOCK.className}`}
-                dir={UNSEEN_BLOCK.dir}
+                className="surface-well max-h-64 overflow-auto rounded-lg p-2 font-mono text-xs whitespace-pre-wrap"
                 role="region"
                 // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- a scrollable region needs keyboard focus
                 tabIndex={0}
