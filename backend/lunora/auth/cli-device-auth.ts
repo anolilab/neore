@@ -43,8 +43,9 @@ import { deviceAuthorization, redeemDeviceCode } from "better-auth/plugins";
 import { z } from "zod";
 
 import { authLogger } from "../lib/logger";
-import { DEVICE_LIMIT_CODE } from "../devices/lib/constants";
+import { DEVICE_LIMIT_CODE, ENDED_APPROVAL_MESSAGE } from "../devices/lib/constants";
 import { MAX_API_KEYS_PER_USER } from "./api-key-limits";
+import { isAdapterSessionLive } from "./lib/sign-in-standing";
 
 /** The one client id a CLI code can carry. */
 export const CLI_CLIENT_ID = "neore-cli";
@@ -113,9 +114,16 @@ export interface HostPairingOptions {
     precheck: (userId: string, codeId: string) => Promise<void>;
     /**
      * Creates the device and its secret, after the atomic claim. `codeId` names the redeemed code: a retry after a
-     * failure puts the code back, so the same id comes again and must find the device it already made.
+     * failure puts the code back, so the same id comes again and must find the device it already made. Refuses, in the
+     * transaction that writes the device, once the sign-in `approvedSessionId` has ended.
      */
-    register: (input: { codeId: string; name: string; platform: HostPlatform; userId: string }) => Promise<{ deviceId: string; secret: string }>;
+    register: (input: {
+        approvedSessionId: string;
+        codeId: string;
+        name: string;
+        platform: HostPlatform;
+        userId: string;
+    }) => Promise<{ deviceId: string; secret: string }>;
 }
 
 export interface CliDeviceAuthOptions {
@@ -124,6 +132,8 @@ export interface CliDeviceAuthOptions {
      * the route does not exist. Production leaves it off until the approval page shows machine-specific consent.
      */
     hostPairing?: HostPairingOptions;
+    /** Whether the account may do nothing now: suspended, or closed by an organization's directory. A read that fails throws. */
+    isAccountClosed: (userId: string) => Promise<boolean>;
     /** Mints a read-only public-API key for `userId`. Called once per redeemed code. */
     mintApiKey: (input: { expiresInSeconds: number; name: string; userId: string }) => Promise<MintedCliKey>;
     /** Resolves a presented key to its row id and owner, or `null` when it is not a valid key. */
@@ -205,10 +215,8 @@ const GUARDED_PATHS = new Set(["/device", "/device/approve", "/device/deny"]);
  * Guests are disposable and uninvited; a long-lived credential (or a paired machine) for one outlives both properties. A guest also
  * must not be able to open (claim) or deny a code, which would keep the intended account from approving it.
  * A session an admin opened to act as someone else (impersonation) is refused for the same reason as a guest's.
- * An approval's session goes onto the code, for {@link refuseEndedApproval}. Before the plugin approves it: a poll in between must not find an
- * approved code that names none.
  */
-const guardApproval = {
+const refuseGuestApproval = {
     handler: createAuthMiddleware(async (ctx) => {
         const session = await getSessionFromCtx(ctx);
 
@@ -220,24 +228,12 @@ const guardApproval = {
         if ((session?.session as { impersonatedBy?: string | null } | undefined)?.impersonatedBy) {
             throw oauthError("FORBIDDEN", "access_denied", "Sign in as yourself to use this code.");
         }
-
-        if (session && ctx.path === "/device/approve") {
-            const code = await approvedCodeOf(ctx);
-
-            if (code?.id !== undefined && code.status === "pending" && code.userId === session.user.id) {
-                await ctx.context.adapter.update({
-                    model: "deviceCode",
-                    update: { approvedSessionId: session.session.id },
-                    where: [{ field: "id", value: code.id }],
-                });
-            }
-        }
     }),
     matcher: (context: { path?: string }) => GUARDED_PATHS.has(context.path ?? ""),
 };
 
-/** The code being approved, by the user code in the request. */
-const approvedCodeOf = async (ctx: { body?: unknown; context: { adapter: { findOne: (input: never) => Promise<unknown> } } }) => {
+/** The code a request names, by its user code. */
+const codeInRequest = async (ctx: { body?: unknown; context: { adapter: { findOne: (input: never) => Promise<unknown> } } }) => {
     const raw = (ctx.body as { userCode?: unknown } | undefined)?.userCode;
 
     if (typeof raw !== "string") {
@@ -247,7 +243,33 @@ const approvedCodeOf = async (ctx: { body?: unknown; context: { adapter: { findO
     return (await ctx.context.adapter.findOne({
         model: "deviceCode",
         where: [{ field: "userCode", value: raw.replaceAll(/[^a-z0-9]/giu, "").toUpperCase() }],
-    } as never)) as { clientId?: string; id?: string; status?: string; userId?: string } | null;
+    } as never)) as { clientId?: string; id?: string; userId?: string } | null;
+};
+
+const isApproval = (context: { path?: string }): boolean => context.path === "/device/approve";
+
+/**
+ * Writes the approving session onto the code, for {@link refuseEndedApproval}. Before the plugin approves it: a poll in between must not find
+ * an approved code that names none. Only onto a code still pending, so a late request of another browser cannot replace the session that
+ * approved it.
+ */
+const recordApprovingSession = {
+    handler: createAuthMiddleware(async (ctx) => {
+        const session = await getSessionFromCtx(ctx);
+        const code = session && (await codeInRequest(ctx));
+
+        if (code?.id !== undefined && code.userId === session?.user.id) {
+            await ctx.context.adapter.update({
+                model: "deviceCode",
+                update: { approvedSessionId: session?.session.id },
+                where: [
+                    { field: "id", value: code.id },
+                    { field: "status", value: "pending" },
+                ],
+            });
+        }
+    }),
+    matcher: isApproval,
 };
 
 /**
@@ -271,7 +293,7 @@ const reportLimitAtApproval = (hostPairing: HostPairingOptions | undefined) => {
                 return;
             }
 
-            const code = await approvedCodeOf(ctx);
+            const code = await codeInRequest(ctx);
 
             if (code?.clientId === HOST_CLIENT_ID) {
                 await reportDeviceLimit(hostPairing, session.user.id, String(code.id ?? ""));
@@ -281,7 +303,7 @@ const reportLimitAtApproval = (hostPairing: HostPairingOptions | undefined) => {
 
             await reportKeyLimit(ctx, session.user.id);
         }),
-        matcher: (context: { path?: string }) => context.path === "/device/approve",
+        matcher: isApproval,
     };
 };
 
@@ -323,20 +345,28 @@ const keyBodySchema = z.object({
  * fails throws, so the code stays unspent and the machine asks again.
  */
 const refuseEndedApproval = async (
-    adapter: { findOne: <T>(input: { model: string; where: { field: string; value: string }[] }) => Promise<T | null> },
+    adapter: Parameters<typeof isAdapterSessionLive>[0],
+    { approvedSessionId, userId }: { approvedSessionId?: unknown; userId?: unknown },
+): Promise<void> => {
+    if (
+        typeof approvedSessionId !== "string" ||
+        typeof userId !== "string" ||
+        !(await isAdapterSessionLive(adapter, { now: Date.now(), signIn: approvedSessionId, userId }))
+    ) {
+        throw oauthError("FORBIDDEN", "access_denied", ENDED_APPROVAL_MESSAGE);
+    }
+};
+
+/** What a key needs besides room for it, before the code is spent and again once the key exists. A machine asks the shard (`devices/internal.ts`). */
+const refuseKeyFor = async (
+    options: CliDeviceAuthOptions,
+    adapter: Parameters<typeof refuseEndedApproval>[0],
     record: { approvedSessionId?: unknown; userId?: unknown },
 ): Promise<void> => {
-    const { approvedSessionId, userId } = record;
-    const session =
-        typeof approvedSessionId === "string"
-            ? await adapter.findOne<{ expiresAt: Date | number | string; userId: string }>({
-                  model: "session",
-                  where: [{ field: "id", value: approvedSessionId }],
-              })
-            : null;
+    const [isClosed] = await Promise.all([options.isAccountClosed(String(record.userId)), refuseEndedApproval(adapter, record)]);
 
-    if (session?.userId !== userId || new Date(session?.expiresAt ?? 0).getTime() <= Date.now()) {
-        throw oauthError("FORBIDDEN", "access_denied", "The sign-in that approved this code has ended. Start again with a new code.");
+    if (isClosed) {
+        throw oauthError("FORBIDDEN", "access_denied", "This account cannot be used now.");
     }
 };
 
@@ -383,7 +413,7 @@ const redeemKey = (options: CliDeviceAuthOptions) =>
                     throw oauthError("FORBIDDEN", "access_denied", "Create an account to sign in the CLI.");
                 }
 
-                await refuseEndedApproval(ctx.context.adapter, record);
+                await refuseKeyFor(options, ctx.context.adapter, record);
 
                 const keys = await ctx.context.adapter.count({ model: "apikey", where: [{ field: "referenceId", value: record.userId as string }] });
 
@@ -408,20 +438,26 @@ const redeemKey = (options: CliDeviceAuthOptions) =>
         // pushed the person past it, this key is withdrawn and the poll that is waiting for it gets the
         // definite refusal below (the CLI prints it and stops). The code stays spent, because nothing will poll
         // it again after that answer. Two racing mints can both withdraw; neither can leave the person over
-        // the cap, and the person starts a new code once a key is revoked.
-        let total: number;
-
+        // the cap, and the person starts a new code once a key is revoked. The approval is asked again for the same
+        // reason: a sign-out, a password reset or a suspension since the first check takes the key with it.
         try {
-            total = await ctx.context.adapter.count({ model: "apikey", where: [{ field: "referenceId", value: user.id }] });
+            const [total] = await Promise.all([
+                ctx.context.adapter.count({ model: "apikey", where: [{ field: "referenceId", value: user.id }] }),
+                refuseKeyFor(options, ctx.context.adapter, { ...claimedDeviceCode, userId: user.id }),
+            ]);
+
+            if (total > MAX_API_KEYS_PER_USER) {
+                throw oauthError("FORBIDDEN", "access_denied", keyLimitMessage);
+            }
         } catch (error) {
-            // The mint went through but the key was never revealed. Withdraw it, and give the code back only once
-            // the delete is confirmed: if the delete fails the key may be live, so the code stays spent and the
-            // person starts over, since restoring it would let the next poll mint a second live key.
+            // The mint went through but the key was never revealed. Withdraw it, and after a failure of ours give the code
+            // back, only once the delete is confirmed: if the delete fails the key may be live, so the code stays spent and
+            // the person starts over, since restoring it would let the next poll mint a second live key.
             const isWithdrawn = await ctx.context.adapter
                 .delete({ model: "apikey", where: [{ field: "id", value: minted.id }] })
                 .then(() => true)
                 .catch((deleteError: unknown) => {
-                    authLogger.error("[auth] a CLI device key could not be withdrawn after a failed key count and must be revoked", {
+                    authLogger.error("[auth] a CLI device key could not be withdrawn and must be revoked", {
                         apiKeyId: minted.id,
                         error: deleteError,
                         userId: user.id,
@@ -430,17 +466,11 @@ const redeemKey = (options: CliDeviceAuthOptions) =>
                     return false;
                 });
 
-            if (isWithdrawn) {
+            if (isWithdrawn && !(error instanceof APIError)) {
                 await restoreClaimedCode(ctx.context.adapter, claimedDeviceCode, error);
             }
 
             throw error;
-        }
-
-        if (total > MAX_API_KEYS_PER_USER) {
-            await ctx.context.adapter.delete({ model: "apikey", where: [{ field: "id", value: minted.id }] });
-
-            throw oauthError("FORBIDDEN", "access_denied", keyLimitMessage);
         }
 
         authLogger.info("[auth] api_keys.create_cli_device_key", { apiKeyId: minted.id, hostname: cleanHostname(hostname), userId: user.id });
@@ -545,13 +575,19 @@ const redeemHost = (options: HostPairingOptions) =>
                 return {};
             },
         });
-        const claimed = claimedDeviceCode as { hostname?: string; id?: unknown; platform?: string };
+        const claimed = claimedDeviceCode as { approvedSessionId?: string; hostname?: string; id?: unknown; platform?: string };
         const name = cleanHostname(claimed.hostname);
         const platform = isOneOf(HOST_PLATFORMS, claimed.platform) ? claimed.platform : "linux";
         let device: { deviceId: string; secret: string };
 
         try {
-            device = await options.register({ codeId: String(claimed.id ?? ""), name, platform, userId: user.id });
+            device = await options.register({
+                approvedSessionId: claimed.approvedSessionId ?? "",
+                codeId: String(claimed.id ?? ""),
+                name,
+                platform,
+                userId: user.id,
+            });
         } catch (error) {
             const refusal = refusalOrRetryable(error);
 
@@ -628,7 +664,7 @@ export const cliDeviceAuth = (options: CliDeviceAuthOptions): BetterAuthPlugin[]
                 revokeCliDeviceKey: revokeKey(options),
                 ...(options.hostPairing && { redeemHostDevice: redeemHost(options.hostPairing) }),
             },
-            hooks: { after: [reportLimitAtApproval(options.hostPairing)], before: [guardApproval] },
+            hooks: { after: [reportLimitAtApproval(options.hostPairing)], before: [refuseGuestApproval, recordApprovingSession] },
             id: "neore-cli-device-key",
         } satisfies BetterAuthPlugin,
     ];

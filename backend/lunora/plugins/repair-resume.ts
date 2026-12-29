@@ -18,7 +18,7 @@ import { authAction } from "../lib/crpc";
 import { MAX_LENGTH } from "../lib/validators";
 import { assertSelectionImportable, runBundleImport } from "../skills/bundle-plan";
 import { planFor } from "../skills/bundle";
-import { assertNoToolConfig, checkPluginFile } from "./install-action";
+import { assertMayMakeWebhooks, assertNoToolConfig, checkPluginFile } from "./install-action";
 import { childOps, importFailure } from "./install-ops";
 import { incomingEntryHash } from "./entry-hash";
 import { refuseUnderKillSwitch } from "./gate";
@@ -714,8 +714,9 @@ export const repairPlugin = authAction
 
             try {
                 assertSelectionImportable(entries, missingKeys);
+                await assertMayMakeWebhooks(ctx, entries, missingKeys);
             } catch (error) {
-                // An entry that cannot be planned now stays an intent: the install is left for repair, not held under this lease.
+                // An entry that cannot be planned or made now stays an intent: the install is left for repair, not held under this lease.
                 await ctx.runMutation(internal.plugins.install_steps.markNeedsRepair, { generation: begun.generation, installId: begun.installId });
 
                 throw error;

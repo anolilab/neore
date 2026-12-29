@@ -5,7 +5,7 @@ import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { authLogger } from "../../lib/logger";
 import { hasNotTypedMarks, type NotTypedMarks } from "../../lib/not-typed-text";
 import { requestSignIn, requestSignInIsGrant } from "./request-sign-in";
-import { notTypedMarksOfStanding, type SignInStanding, signInStanding } from "./sign-in-standing";
+import { isLiveSession, notTypedMarksOfStanding, type SignInStanding, signInStanding } from "./sign-in-standing";
 
 type CallerCtx = MutationCtx & { user: { impersonatedBy?: string | null; userId: string } };
 export type StandingCtx = Pick<QueryCtx, "auth" | "db" | "now"> & { user: { impersonatedBy?: string | null; userId: string } };
@@ -17,11 +17,8 @@ const readSession = async ({ db }: Pick<SessionReader, "db">, signIn: string) =>
     await db.session.findFirst({ consistency: "primary", where: { _id: signIn as Id<"session"> } });
 
 /** Whether the sign-in `signIn` is there, `userId`'s, and has not expired. A read that fails throws: it says nothing about the sign-in. */
-export const isSignInLive = async (ctx: SessionReader, { signIn, userId }: { signIn: string; userId: string }): Promise<boolean> => {
-    const session = await readSession(ctx, signIn);
-
-    return session?.userId === userId && session.expiresAt > ctx.now;
-};
+export const isSignInLive = async (ctx: SessionReader, { signIn, userId }: { signIn: string; userId: string }): Promise<boolean> =>
+    isLiveSession(await readSession(ctx, signIn), { now: ctx.now, userId });
 
 /** How the sign-in `signIn` stands for `userId` (`sign-in-standing.ts`); `null` when it is gone. Throws as {@link isSignInLive} does. */
 export const standingOfSignIn = async (
@@ -30,7 +27,7 @@ export const standingOfSignIn = async (
 ): Promise<SignInStanding | null> => signInStanding(await readSession(ctx, signIn), { now: ctx.now, userId, viaGrant });
 
 /** What {@link callerSignInStanding} answers, except that a read that fails throws. */
-export const readCallerSignIn = async (ctx: StandingCtx): Promise<SignInStanding | null> => {
+export const callerSignInStandingOrThrow = async (ctx: StandingCtx): Promise<SignInStanding | null> => {
     if (ctx.user.impersonatedBy) {
         return "impersonated";
     }
@@ -46,7 +43,7 @@ export const readCallerSignIn = async (ctx: StandingCtx): Promise<SignInStanding
  * as them, `null` when the sign-in cannot be verified as theirs (none named, gone, another user's, expired, or its row unreadable). A
  * caller that hands something only the owner's own apps may have asks for `"own"` and nothing else.
  */
-export const callerSignInStanding = async (ctx: StandingCtx): Promise<SignInStanding | null> => await readCallerSignIn(ctx).catch(() => null);
+export const callerSignInStanding = async (ctx: StandingCtx): Promise<SignInStanding | null> => await callerSignInStandingOrThrow(ctx).catch(() => null);
 
 /** For a check that could not read the sign-in: it may be live, so the person is asked to try again, not to sign in again. */
 export const refuseUnreadSignIn = (cause: unknown): never => {

@@ -11,6 +11,7 @@ import { claimKey, claimKeyFenced, releaseKey } from "../lib/claim-once";
 import schema from "../schema";
 import { createTrigger, getTriggers, rotateWebhookSecret, WEBHOOK_SECRET_OVERLAP_MS } from "./functions";
 import handleTriggerWebhook from "./http";
+import { signedIn } from "../../test/signed-in";
 
 const { registry, sessionFrom } = vi.hoisted(() => {
     return {
@@ -51,7 +52,7 @@ type Harness = ReturnType<typeof lunoraTest>;
 
 let harness: Harness;
 
-const as = (userId = "user-a") => harness.withIdentity({ userId } as never);
+const as = (userId = "user-a") => signedIn(harness, userId);
 
 const create = async (): Promise<{ triggerId: string; webhookSecret: string }> =>
     (await as().mutation(createTrigger as never, { model: "m", name: "Hook", type: "webhook" } as never)) as { triggerId: string; webhookSecret: string };

@@ -23,6 +23,7 @@ const BASE_URL = "http://localhost:3000";
 const SECRET = "a".repeat(64);
 
 interface Registration {
+    approvedSessionId: string;
     codeId: string;
     name: string;
     platform: string;
@@ -88,6 +89,7 @@ const build = (
                         },
                     },
                 }),
+                isAccountClosed: async () => false,
                 mintApiKey: async ({ expiresInSeconds, name, userId }): Promise<MintedCliKey> =>
                     await (auth.api as unknown as ApiKeyAuthApi).createApiKey({
                         body: { expiresIn: expiresInSeconds, name, permissions: DEFAULT_API_SCOPES as Record<string, string[]>, userId },
@@ -228,7 +230,9 @@ describe("pairing a headless machine by code", () => {
             secret: SECRET,
             token_type: "device_secret",
         });
-        expect(harness.registrations).toEqual([{ codeId: expect.any(String), name: "build-box.lan", platform: "linux", userId: owner.userId }]);
+        expect(harness.registrations).toEqual([
+            { approvedSessionId: expect.any(String), codeId: expect.any(String), name: "build-box.lan", platform: "linux", userId: owner.userId },
+        ]);
     });
 
     it("hands a later poll the same device after a success, so a reply lost on its way does not strand the machine", async () => {

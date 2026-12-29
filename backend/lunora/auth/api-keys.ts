@@ -12,14 +12,14 @@ import { LunoraError, v } from "lunorash/server";
 
 import { internal } from "../_generated/internal";
 import { getAuth } from "../auth";
-import { authAction, internalQuery, rateLimit } from "../lib/crpc";
+import { authAction, internalMutation, internalQuery, rateLimit } from "../lib/crpc";
 import type { ApiKeyAuthApi } from "../public-api/identity";
 import { readApiKeyIdentity } from "../public-api/identity";
 import { API_RESOURCES, scopesFromStrings, scopesToStrings } from "../public-api/scopes";
+import { authLogger } from "../lib/logger";
 import { MAX_LENGTH } from "../lib/validators";
 import { MAX_API_KEYS_PER_USER } from "./api-key-limits";
-import { refuseEndedSignIn, refuseUnreadSignIn, standingOfSignIn } from "./lib/caller-session";
-import { requestSignIn, requestSignInIsGrant } from "./lib/request-sign-in";
+import { requireLiveSignIn } from "./lib/live-sign-in";
 
 export { MAX_API_KEYS_PER_USER } from "./api-key-limits";
 
@@ -30,24 +30,38 @@ const DAY_SECONDS = 24 * 60 * 60;
 /** The expiries the settings dialog offers; anything else is refused. `null` = never. */
 export const ALLOWED_EXPIRY_DAYS: ReadonlyArray<number> = [7, 30, 90, 180, 365];
 
-/** What key creation needs to know about the caller, in one read: `signIn` is the one the request names (`lib/request-sign-in.ts`). */
+/** Takes back a key whose sign-in ended while it was made. */
+export const withdrawApiKey = internalMutation
+    .input({ apiKeyId: v.string().max(MAX_LENGTH.id), userId: v.string().max(MAX_LENGTH.id) })
+    .output(v.null())
+    .mutation(async ({ args: { apiKeyId, userId }, ctx }) => {
+        const key = await ctx.db.apikey.findFirst({ consistency: "primary", where: { _id: ctx.db.asId("apikey", apiKeyId), referenceId: userId } });
+
+        if (key) {
+            await ctx.db.delete("apikey", key._id);
+        }
+
+        return null;
+    });
+
+/** What key creation needs to know about the caller, whose sign-in must be live. */
 export const getApiKeyCreationState = internalQuery
-    .input({ signIn: v.optional(v.string().max(MAX_LENGTH.id)), userId: v.string(), viaGrant: v.boolean() })
+    .input({ userId: v.string() })
     .output(
         v.object({
             existingKeys: v.number(),
             isAnonymous: v.boolean(),
-            standing: v.union(v.literal("own"), v.literal("extension"), v.literal("impersonated"), v.null()),
         }),
     )
-    .query(async ({ args: { signIn, userId, viaGrant }, ctx }) => {
-        const [standing, { page }, user] = await Promise.all([
-            signIn === undefined ? null : standingOfSignIn(ctx, { signIn, userId, viaGrant }).catch(refuseUnreadSignIn),
+    .query(async ({ args: { userId }, ctx }) => {
+        await requireLiveSignIn(ctx);
+
+        const [{ page }, user] = await Promise.all([
             ctx.db.apikey.findMany({ limit: MAX_API_KEYS_PER_USER + 1, where: { referenceId: userId } }),
             ctx.db.user.findFirst({ where: { _id: ctx.db.asId("user", userId) } }),
         ]);
 
-        return { existingKeys: page.length, isAnonymous: user?.isAnonymous === true, standing };
+        return { existingKeys: page.length, isAnonymous: user?.isAnonymous === true };
     });
 
 export const createScopedApiKey = authAction
@@ -100,13 +114,7 @@ export const createScopedApiKey = authAction
             throw new LunoraError("BAD_REQUEST", `Expiry must be one of ${ALLOWED_EXPIRY_DAYS.join(", ")} days, or none`);
         }
 
-        const state = await ctx.runQuery(internal.auth.api_keys.getApiKeyCreationState, {
-            signIn: requestSignIn(identity),
-            userId: ctx.user.userId,
-            viaGrant: requestSignInIsGrant(identity),
-        });
-
-        refuseEndedSignIn(state.standing);
+        const state = await ctx.runQuery(internal.auth.api_keys.getApiKeyCreationState, { userId: ctx.user.userId });
 
         // A guest session is disposable and uninvited (see "INVITE-ONLY
         // REGISTRATION" in `auth/AGENTS.md`); a long-lived credential for it would
@@ -127,6 +135,21 @@ export const createScopedApiKey = authAction
                 ...(expiresInDays !== null && { expiresIn: expiresInDays * DAY_SECONDS }),
             },
         });
+
+        // better-auth writes the key, so no transaction holds the check and the write: a sign-in that ended in between takes the key with it.
+        try {
+            await ctx.runQuery(internal.auth.sign_in_check.checkLiveSignIn, {});
+        } catch (error) {
+            await ctx.runMutation(internal.auth.api_keys.withdrawApiKey, { apiKeyId: created.id, userId: ctx.user.userId }).catch((deleteError: unknown) => {
+                authLogger.error("[auth] an API key could not be withdrawn after its sign-in ended and must be revoked", {
+                    apiKeyId: created.id,
+                    error: deleteError,
+                    userId: ctx.user.userId,
+                });
+            });
+
+            throw error;
+        }
 
         const expiresAt = created.expiresAt ? new Date(created.expiresAt).getTime() : null;
 

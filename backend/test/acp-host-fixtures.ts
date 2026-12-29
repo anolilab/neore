@@ -7,6 +7,7 @@
 import type { lunoraTest } from "@lunora/testing";
 
 import { MIN_WORKTREE_PROTOCOL } from "../lunora/devices/lib/constants";
+import { signedIn } from "./signed-in";
 
 export type Harness = ReturnType<typeof lunoraTest>;
 export type Row = Record<string, any>;
@@ -52,7 +53,10 @@ export const hostFixtures = (suite: { harness: () => Harness; ownerId: () => str
     /** A paired, online device that offers the (agent, folder) pair. */
     const pairedDevice = async (userId: string, offers: unknown[] = [OFFER], extra: Row = {}): Promise<Device> => {
         const devices = await import("../lunora/devices/functions");
-        const { deviceId, secret } = (await as(userId).mutation(devices.registerDevice as never, { name: "Laptop", platform: "linux" } as never)) as Device;
+        const { deviceId, secret } = (await signedIn(suite.harness(), userId).mutation(
+            devices.registerDevice as never,
+            { name: "Laptop", platform: "linux" } as never,
+        )) as Device;
 
         await as(userId).mutation(devices.updateDeviceManifest as never, (await manifest(deviceId, secret, { acpOffers: offers, ...extra })) as never);
 

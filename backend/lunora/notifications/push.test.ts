@@ -19,6 +19,7 @@ import {
     subscribePush,
     unsubscribePush,
 } from "./push";
+import { withoutSessions } from "../../test/signed-in";
 
 vi.mock("../lib/crpc-auth-helpers", async (importOriginal) => {
     const sessionFrom = async (context: { auth: { userId?: string | null } }) =>
@@ -136,6 +137,7 @@ const keyPair = async (): Promise<{ privateKey: string; publicKey: string }> => 
 };
 
 describe("which browsers a push goes to", () => {
+    let isUnreadable = false;
     let keys = KEYS;
 
     const startSession = async (expiresAt = Date.now() + 60_000): Promise<string> =>
@@ -175,7 +177,10 @@ describe("which browsers a push goes to", () => {
                         ...ctx,
                         push,
                         runQuery: async (_reference: unknown, args: Record<string, unknown>) =>
-                            await ("notificationId" in args ? (loadPushNotification as unknown as Handler<unknown>) : listLive).handler({ ...ctx, push }, args),
+                            await ("notificationId" in args ? (loadPushNotification as unknown as Handler<unknown>) : listLive).handler(
+                                { ...ctx, push, ...(isUnreadable && { db: withoutSessions(ctx.db) }) },
+                                args,
+                            ),
                     },
                     { notificationId, userId: USER },
                 ),
@@ -185,6 +190,8 @@ describe("which browsers a push goes to", () => {
     };
 
     beforeEach(async () => {
+        isUnreadable = false;
+
         const [{ privateKey: vapidPrivateKey, publicKey: vapidPublicKey }, browser] = await Promise.all([keyPair(), keyPair()]);
 
         keys = { auth: encode(crypto.getRandomValues(new Uint8Array(16))), p256dh: browser.publicKey };
@@ -224,10 +231,11 @@ describe("which browsers a push goes to", () => {
 
         const posted: string[] = [];
 
-        vi.spyOn(push, "list").mockRejectedValueOnce(new Error("D1 is away"));
+        isUnreadable = true;
 
         await expect(send(posted)).rejects.toThrow("D1 is away");
         expect(posted).toStrictEqual([]);
+        isUnreadable = false;
         await expect(send(posted)).resolves.toStrictEqual([ENDPOINT]);
     });
 });

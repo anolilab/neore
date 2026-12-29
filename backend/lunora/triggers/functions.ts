@@ -758,16 +758,16 @@ export const createTrigger = authMutation
         // `triggers` table declares.
         const triggerType = triggerTypeSchema.parse(args.type);
 
+        if (triggerType === "webhook") {
+            // The secret outlives the sign-in. Before the insert, whose route is a write no refusal takes back.
+            await requireLiveSignIn(context, { apiKey: "allowed" });
+        }
+
         const { plaintextSecret, triggerId } = await insertTrigger(
             context,
             { now: context.now, organizationId: context.user.activeOrganization?.id, userId },
             { ...args, type: triggerType },
         );
-
-        if (plaintextSecret !== undefined) {
-            // The secret outlives the sign-in. A refusal rolls the trigger back.
-            await requireLiveSignIn(context);
-        }
 
         // Return the plaintext secret once so the user can configure their webhook sender.
         // It is never returned again — only the encrypted form is stored.
@@ -819,6 +819,11 @@ export const createPluginTrigger = internalMutation
         await rateLimitGuard({ ...ctx, rateLimitKey: "triggers/create", user: { plan, userId } } as never);
 
         const type = triggerTypeSchema.parse(fields.type);
+
+        if (type === "webhook") {
+            await requireLiveSignIn(ctx);
+        }
+
         const { plaintextSecret, triggerId } = await insertTrigger(ctx, { now: ctx.now, userId }, { ...fields, type }, { pluginInstallId, pluginMarker });
 
         ctx.log.event("triggers.create_trigger", { hasWebhookSecret: plaintextSecret !== undefined, type });

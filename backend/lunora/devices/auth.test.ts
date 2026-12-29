@@ -4,6 +4,7 @@
  */
 import { lunoraTest } from "@lunora/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { signedIn } from "../../test/signed-in";
 
 const { sessionFrom } = vi.hoisted(() => {
     return {
@@ -85,7 +86,10 @@ const report = async (deviceId: string, secret: string, extra: Record<string, un
 };
 
 const pair = async (extra: Record<string, unknown> = {}) => {
-    const { deviceId, secret } = (await as(ownerId).mutation(functions.registerDevice as never, { name: "Laptop", platform: "linux" } as never)) as {
+    const { deviceId, secret } = (await signedIn(harness, ownerId).mutation(
+        functions.registerDevice as never,
+        { name: "Laptop", platform: "linux" } as never,
+    )) as {
         deviceId: string;
         secret: string;
     };

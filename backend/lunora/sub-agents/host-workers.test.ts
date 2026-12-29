@@ -7,6 +7,7 @@
  */
 import { lunoraTest } from "@lunora/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { signedIn } from "../../test/signed-in";
 
 /** The clock the tests that check a stamp run on. */
 const NOW = 1_800_000_000_000;
@@ -133,7 +134,10 @@ const manifest = async (deviceId: string, secret: string, extra: Row) => {
 
 /** A paired, online computer that offers the (agent, folder) pair. */
 const pairedDevice = async (): Promise<Device> => {
-    const { deviceId, secret } = (await as(OWNER).mutation(devices.registerDevice as never, { name: "Laptop", platform: "linux" } as never)) as Device;
+    const { deviceId, secret } = (await signedIn(harness, OWNER).mutation(
+        devices.registerDevice as never,
+        { name: "Laptop", platform: "linux" } as never,
+    )) as Device;
 
     await as(OWNER).mutation(devices.updateDeviceManifest as never, (await manifest(deviceId, secret, { acpOffers: [OFFER] })) as never);
 
