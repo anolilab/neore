@@ -437,6 +437,14 @@ export class AcpManager {
     }
 
     /**
+     * Runs one of the agent's own commands (its launch with `args` added) and hands `use` a JSON-RPC connection to it, for a command that
+     * speaks it without the `jsonrpc` member; stops it however that ends. Nothing the command asks is answered.
+     */
+    public async withCommand<Result>(agentKey: string, args: string[], use: (connection: JsonRpcConnection) => Promise<Result>): Promise<Result> {
+        return await this.withProcess(agentKey, null, { args, bare: true }, async ({ connection }) => await use(connection));
+    }
+
+    /**
      * Starts the agent, runs the handshake, hands `use` the open connection, and stops the agent however that ends. No
      * session is opened unless `use` opens one. `folder` is null for a probe (a scratch folder stands in). Agent output
      * that reaches an error is masked with the values the user set.
@@ -464,29 +472,7 @@ export class AcpManager {
             secretLength: number;
         }) => Promise<Result>,
     ): Promise<Result> {
-        this.refuseUnsupported(agentKey);
-
-        const { child, plan } = await this.planCurrent(agentKey, folder, (made) => {
-            requireSupported(made, this.options.platform);
-            // The plan is made off the main thread: the server's removal can have begun meanwhile. A sign-out holds the
-            // agent and runs through here itself, so it is not refused.
-            this.refuseRetired();
-
-            return { child: this.spawn(made, agentKey), plan: made };
-        });
-
-        const connection = new JsonRpcConnection(child.stdout, child.stdin, {
-            notification: (method, params) => handlers.notification?.(method, params),
-            request: async (method, params) => {
-                if (handlers.request === undefined) {
-                    throw new Error("no requests while the agent is not in a session");
-                }
-
-                return await handlers.request(method, params);
-            },
-        });
-
-        try {
+        return await this.withProcess(agentKey, folder, { handlers }, async ({ child, connection, plan }) => {
             let handshake: Handshake;
 
             try {
@@ -507,27 +493,7 @@ export class AcpManager {
             this.reports.set(agentKey, report);
 
             return await use({ connection, handshake, plan, report, scrub: child.scrub, secretLength: child.secretLength });
-        } catch (error) {
-            const masked = child.scrub((error as Error).message);
-
-            // The type stays: callers tell "not signed in" from other failures by it. The message is masked like the rest.
-            if (error instanceof AgentSignedOutError) {
-                throw new AgentSignedOutError(masked);
-            }
-
-            // eslint-disable-next-line preserve-caught-error -- the cause is the agent's own error, which can quote its environment
-            throw new Error(masked);
-        } finally {
-            connection.close(new Error("finished"));
-
-            try {
-                await child.stop();
-            } finally {
-                if (plan.scratch) {
-                    await removeQuietly(plan.cwd);
-                }
-            }
-        }
+        });
     }
 
     /** What each agent reported the last time it was started; an agent not started since this app began has none. */
@@ -2054,6 +2020,72 @@ export class AcpManager {
             this,
             summaries.some((summary) => summary.status === "busy"),
         );
+    }
+
+    /**
+     * Starts the agent's program from its plan, so an installed one's files are checked first, hands `use` a connection to it, and stops it
+     * however that ends. Its output in an error is masked with the values the user set.
+     */
+    private async withProcess<Result>(
+        agentKey: string,
+        folder: string | null,
+        { args = [], bare = false, handlers = {} }: {
+            args?: string[];
+            bare?: boolean;
+            handlers?: { notification?: (method: string, params: unknown) => void; request?: (method: string, params: unknown) => Promise<unknown> };
+        },
+        use: (running: { child: AgentProcess; connection: JsonRpcConnection; plan: SpawnPlan }) => Promise<Result>,
+    ): Promise<Result> {
+        this.refuseUnsupported(agentKey);
+
+        const { child, plan } = await this.planCurrent(agentKey, folder, (made) => {
+            requireSupported(made, this.options.platform);
+            // The plan is made off the main thread: the server's removal can have begun meanwhile. A sign-out holds the
+            // agent and runs through here itself, so it is not refused.
+            this.refuseRetired();
+
+            return { child: this.spawn({ ...made, args: [...made.args, ...args] }, agentKey), plan: made };
+        });
+
+        const connection = new JsonRpcConnection(
+            child.stdout,
+            child.stdin,
+            {
+                notification: (method, params) => handlers.notification?.(method, params),
+                request: async (method, params) => {
+                    if (handlers.request === undefined) {
+                        throw new Error("no requests while the agent is not in a session");
+                    }
+
+                    return await handlers.request(method, params);
+                },
+            },
+            { bare },
+        );
+
+        try {
+            return await use({ child, connection, plan });
+        } catch (error) {
+            const masked = child.scrub((error as Error).message);
+
+            // The type stays: callers tell "not signed in" from other failures by it. The message is masked like the rest.
+            if (error instanceof AgentSignedOutError) {
+                throw new AgentSignedOutError(masked);
+            }
+
+            // eslint-disable-next-line preserve-caught-error -- the cause is the agent's own error, which can quote its environment
+            throw new Error(masked);
+        } finally {
+            connection.close(new Error("finished"));
+
+            try {
+                await child.stop();
+            } finally {
+                if (plan.scratch) {
+                    await removeQuietly(plan.cwd);
+                }
+            }
+        }
     }
 
     private spawn(plan: SpawnPlan, agentKey: string, gateway?: GatewayGrant): AgentProcess {

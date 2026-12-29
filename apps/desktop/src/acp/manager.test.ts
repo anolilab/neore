@@ -85,6 +85,39 @@ afterEach(() => {
     vi.unstubAllEnvs();
 });
 
+describe("a command of the agent", () => {
+    /** Answers as Codex's own server does, without the `jsonrpc` member, and says what it was started with. */
+    const SERVER = `require("node:readline").createInterface({ input: process.stdin }).on("line", (line) => {
+        const { id, method } = JSON.parse(line);
+        console.log(JSON.stringify(method === "fail" ? { error: { code: 1, message: "no: " + process.env.API_KEY }, id } : { id, result: { args: process.argv.slice(1), pid: process.pid } }));
+    });`;
+
+    beforeEach(() => {
+        manager = make(
+            {},
+            {
+                plan: (_key, folder) => {
+                    return { ...scratch.plan({ API_KEY: SENTINEL }, folder), args: ["-e", SERVER] };
+                },
+            },
+        );
+    });
+
+    it("runs from the agent's own plan with the arguments added, and is stopped after", async () => {
+        const answer = await manager.withCommand("fake", ["cli", "app-server"], async (connection) => await connection.request<{ args: string[]; pid: number }>("hello", {}));
+
+        expect(answer.args).toEqual(["cli", "app-server"]);
+        await expectGone(answer.pid);
+    });
+
+    it("masks the person's variables in an error", async () => {
+        const message = await messageOf(manager.withCommand("fake", [], async (connection) => await connection.request("fail", {})));
+
+        expect(message).toContain("no: ");
+        expect(message).not.toContain(SENTINEL);
+    });
+});
+
 describe("an agent linked to a model server", () => {
     const linkTo = (links: Partial<NonNullable<ManagerOptions["links"]>> = {}) => {
         const close = vi.fn();

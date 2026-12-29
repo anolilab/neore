@@ -143,6 +143,9 @@ const isStored = (value: unknown): value is [string, AgentQuota] =>
 
 const idOf = (placeId: string | undefined, agentKey: string): string => JSON.stringify([placeId ?? null, agentKey]);
 
+/** The id of an agent of this computer. */
+export const localQuotaId = (agentKey: string): string => idOf(undefined, agentKey);
+
 const isListed = (id: string, servers: ReadonlySet<string>): boolean => {
     const [placeId] = JSON.parse(id) as [string | null, string];
 

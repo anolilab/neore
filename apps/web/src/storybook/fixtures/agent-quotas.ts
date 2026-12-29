@@ -28,20 +28,22 @@ export const AGENT_QUOTAS: NativeAgentQuota[] = [
     },
 ];
 
-/** A `beforeEach` that makes the page run in the desktop app, whose shell answers `agentQuotas`. */
-export const withAgentQuotas = (agentQuotas: () => Promise<unknown>) => () => {
-    const page = globalThis as { neoreNative?: unknown };
+/** A `beforeEach` that makes the page run in the desktop app, whose shell answers `agentQuotas`, and with `resets` also the resets of a plan. */
+export const withAgentQuotas =
+    (agentQuotas: () => Promise<unknown>, resets?: { list: () => Promise<unknown>; spend: (id: string) => Promise<unknown> }) => () => {
+        const page = globalThis as { neoreNative?: unknown };
 
-    // The three calls every shell has: without them the page takes the bridge for something else (`getNative`).
-    page.neoreNative = {
-        agentQuotas,
-        capabilities: ["agent-quotas"],
-        notify: async () => {},
-        onCompose: () => () => {},
-        takePendingCompose: async () => false,
-    };
+        // The three calls every shell has: without them the page takes the bridge for something else (`getNative`).
+        page.neoreNative = {
+            agentQuotas,
+            ...(resets !== undefined && { agentResets: resets.list, useAgentReset: resets.spend }),
+            capabilities: resets === undefined ? ["agent-quotas"] : ["agent-quotas", "agent-resets"],
+            notify: async () => {},
+            onCompose: () => () => {},
+            takePendingCompose: async () => false,
+        };
 
-    return () => {
-        delete page.neoreNative;
+        return () => {
+            delete page.neoreNative;
+        };
     };
-};

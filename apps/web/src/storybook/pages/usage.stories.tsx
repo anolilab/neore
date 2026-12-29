@@ -4,6 +4,7 @@ import { expect, userEvent, within } from "storybook/test";
 
 import { Route as ShortcutRoute } from "@/routes/_shortcut";
 import { Route as UsageRoute } from "@/routes/_shortcut/usage";
+import { ago, DAY } from "@/storybook/clock";
 import { usageFixtures } from "@/storybook/fixtures/account";
 import { AGENT_QUOTAS, withAgentQuotas } from "@/storybook/fixtures/agent-quotas";
 import { chatFixtures } from "@/storybook/fixtures/chat";
@@ -112,6 +113,23 @@ export const Limits: Story = {
         await expect(within(canvas.getByRole("region", { name: "Codex on Build server" })).getByText("Limit reached")).toBeVisible();
         await expect(await canvas.findByRole("region", { name: "Daily limits" }, PAGE_WAIT)).toBeVisible();
         await expect(canvas.queryByRole("button", { name: "30 days" })).toBeNull();
+    },
+};
+
+/** A Codex on this computer whose ChatGPT plan has resets: using one clears its limits, after a question of the desktop app. */
+export const LimitsWithResets: Story = {
+    beforeEach: withAgentQuotas(async () => AGENT_QUOTAS.map((quota) => (quota.id === "codex" ? { ...quota, place: undefined } : quota)), {
+        list: async () => [{ expiresAt: ago(-12 * DAY), id: "codex", isOpen: false, label: "Codex", left: 2 }],
+        spend: async () => "used",
+    }),
+    play: async ({ canvas }) => {
+        await userEvent.click(await canvas.findByRole("tab", { name: "Limits" }, PAGE_WAIT));
+
+        const codex = within(await canvas.findByRole("region", { name: "Codex" }, PAGE_WAIT));
+
+        await expect(await codex.findByText(/^2 resets left/, undefined, PAGE_WAIT)).toBeVisible();
+        await userEvent.click(codex.getByRole("button", { name: "Use a reset" }));
+        await expect(await within(document.body).findByText("Your limits are cleared.")).toBeInTheDocument();
     },
 };
 
