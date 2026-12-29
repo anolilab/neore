@@ -166,6 +166,34 @@ describe("a minute", () => {
         expect(await statesAt(3)).toMatchObject({ chats: "unknown" });
     });
 
+    it("keeps nothing of a run that hung until the next one was done", async () => {
+        const { promise: release, resolve: resume } = Promise.withResolvers<undefined>();
+        const { promise: hanging, resolve: hangs } = Promise.withResolvers<undefined>();
+
+        await minutes(0, 3);
+
+        const late = tick(world.env, START + 3 * MINUTE, {
+            ...io,
+            fetch: async (address, init) => {
+                hangs(undefined);
+                await release;
+
+                return await io.fetch(address, init);
+            },
+        });
+
+        await hanging;
+        await minutes(4, 5);
+
+        const before = await status(5);
+
+        resume(undefined);
+        await late;
+
+        expect(await status(5)).toEqual(before);
+        expect(before.checkedAt).toBe(new Date(START + 4 * MINUTE).toISOString());
+    });
+
     it("counts a minute that is delivered twice once, and splits the days at midnight UTC", async () => {
         await minutes(0, 12);
         await minutes(11, 12);

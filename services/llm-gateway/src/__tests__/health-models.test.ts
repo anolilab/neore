@@ -26,6 +26,8 @@ describe("GET /health", () => {
         // The second failure opens the breaker.
         await service.recordFailure("provider-a", "broken");
         await service.recordFailure("provider-a", "broken");
+        // A call that began before the breaker opened: it changes the status, and the model is still held back.
+        await service.recordSuccess("provider-a", "broken", 100);
         // Open once, and its minute is over.
         await service.recordFailure("provider-b", "recovered");
         await service.recordFailure("provider-b", "recovered");
