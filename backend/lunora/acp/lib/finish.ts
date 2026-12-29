@@ -16,6 +16,7 @@ import { settleHostGuide } from "../../source-control/guide-host-end";
 import { findRunningHostRun } from "../../sub-agents/host-runs";
 import type { SubAgentOutcome } from "../../sub-agents/functions";
 import { isWorkerThread } from "../../sub-agents/worker-thread";
+import { isAgentCommand } from "./agent-state";
 import type { HostChanges } from "./changes";
 import { HOST_STOP_TEXT, type HostStop } from "./host-stop";
 import { newestHostStream } from "./host-streams";
@@ -29,12 +30,12 @@ import {
     changesCountText,
     changesText,
     emptyTranscript,
-    hasNoAnswer,
     isChildEvent,
     isTranscriptFull,
     type HostReplyReason,
     type HostUsageLimit,
     hostResultText,
+    hostStopOf,
 } from "./reply";
 import { sessionOfThread, touchSession } from "./sessions";
 import { isUnreceived, recordReceipt } from "./unreceived-prompt";
@@ -148,6 +149,15 @@ export const readHostTranscript = async (ctx: Pick<QueryCtx, "db">, streamId: Id
     return transcript;
 };
 
+/** How a host turn ended, as the caller that ends it knows it. */
+interface HostTurnEnd {
+    changes?: HostChanges;
+    error?: string;
+    reason: HostReplyReason;
+    stop?: HostStop;
+    usageLimit?: HostUsageLimit;
+}
+
 /**
  * Saves the reply through the agent write surface, so branches apply: a regenerate points the thread at the
  * prompt first and fails the earlier pending step, which makes the new reply the prompt's SIBLING
@@ -156,39 +166,53 @@ export const readHostTranscript = async (ctx: Pick<QueryCtx, "db">, streamId: Id
 const saveHostReply = async (
     ctx: MutationCtx,
     stream: Stream,
-    reason: HostReplyReason,
-    error: string | undefined,
-    changes: HostChanges | undefined,
-    usageLimit: HostUsageLimit | undefined,
-    stop: HostStop | undefined,
-): Promise<{ noAnswer: boolean; replyId?: string; text: string }> => {
+    { changes, error, reason, stop, usageLimit }: HostTurnEnd,
+): Promise<{ hostStop?: HostStop; replyId?: string; text: string }> => {
     const threadId = stream.threadId as Id<"threads">;
     const thread = await ctx.db.get("threads", threadId);
-    // What the agent wrote is read first: the worker run waiting on this turn is told it, whether or not there is a row to save.
+    const opener = stream.messageId ? await ctx.db.get("messages", stream.messageId as Id<"messages">) : null;
+    const session = await sessionOfThread(ctx, threadId);
+    // What the turn left is read first: the worker run waiting on this turn is told it, whether or not there is a row to save.
     const transcript = await readHostTranscript(ctx, stream._id);
+    const questions = await readTurnQuestions(ctx, stream);
+    const isOwnTurn = opener !== null && isOwnTurnRow(opener);
+    const asked = isAgentCommand(opener?.text ?? "", session?.agentState) ? "command" : "prompt";
+    const hostStop = hostStopOf({
+        changes,
+        error,
+        opener: isOwnTurn ? "nothing" : asked,
+        questionCount: savedQuestionsOf(questions).length,
+        reason,
+        stop,
+        transcript,
+    });
+    const unsaved = { hostStop, text: hostResultText(transcript, false) };
 
     // The thread was deleted while the turn ran: a reply saved now would outlive its cleanup.
     if (!thread || thread.deleted) {
-        return { noAnswer: hasNoAnswer(transcript, changes, 0), text: hostResultText(transcript, false) };
+        return unsaved;
     }
 
     // The prompt the reply answers is gone (a deleted message): saving would assert, and the reaper would
     // fail the whole shard tick on it.
-    const opener = stream.messageId ? await ctx.db.get("messages", stream.messageId as Id<"messages">) : null;
-
     if (stream.messageId && !opener) {
-        return { noAnswer: hasNoAnswer(transcript, changes, 0), text: hostResultText(transcript, false) };
+        return unsaved;
     }
 
-    const session = await sessionOfThread(ctx, threadId);
-    const questions = await readTurnQuestions(ctx, stream);
-    const quietIfEmpty = opener !== null && isOwnTurnRow(opener);
-    const reply = buildHostReply({ agentKey: session?.agentKey ?? "host", changes, error, questions, quietIfEmpty, reason, stop, transcript, usageLimit });
-
-    const noAnswer = hasNoAnswer(transcript, changes, savedQuestionsOf(questions).length);
+    const reply = buildHostReply({
+        agentKey: session?.agentKey ?? "host",
+        changes,
+        error,
+        hostStop,
+        questions,
+        quietIfEmpty: isOwnTurn,
+        reason,
+        transcript,
+        usageLimit,
+    });
 
     if (!reply) {
-        return { noAnswer, text: hostResultText(transcript, false) };
+        return unsaved;
     }
 
     const promptMessageId = stream.messageId as Id<"messages">;
@@ -200,7 +224,7 @@ const saveHostReply = async (
 
     const { messages } = await addMessagesHandler(ctx, { failPendingSteps: regenerate, messages: [reply], promptMessageId, threadId, userId: stream.userId });
 
-    return { noAnswer, replyId: messages[0]?._id, text: hostResultText(transcript, true) };
+    return { hostStop, replyId: messages[0]?._id, text: hostResultText(transcript, true) };
 };
 
 const STATUS_OF: Record<HostReplyReason, "done" | "error" | "timeout"> = {
@@ -213,18 +237,9 @@ const STATUS_OF: Record<HostReplyReason, "done" | "error" | "timeout"> = {
     timeout: "timeout",
 };
 
-/** How a host turn ended, as the caller that ends it knows it. */
-interface HostTurnEnd {
-    changes?: HostChanges;
-    error?: string;
-    reason: HostReplyReason;
-    stop?: HostStop;
-    usageLimit?: HostUsageLimit;
-}
-
-/** What a failed run carries beside its short `error`: the agent's words, then the changed files by name. `finishRun` cuts it at the result cap, not at the error's. */
+/** What a failed run carries beside its short `error`: the changed files by name, then the agent's words. `finishRun` cuts the end of it at the result cap, so a long report never costs the names. */
 const partialResult = (text: string, changes: HostChanges | undefined): { result?: string } => {
-    const result = [text.trim(), changesText(changes)].filter(Boolean).join("\n\n");
+    const result = [changesText(changes), text.trim()].filter(Boolean).join("\n\n");
 
     return result === "" ? {} : { result };
 };
@@ -232,9 +247,9 @@ const partialResult = (text: string, changes: HostChanges | undefined): { result
 /**
  * What a worker run is told when its host turn ends: the agent's words on success, the reason on a failure. A refusal is a failure, also after a few
  * words: the reason and the count of changed files are the short `error`, and the words and the files by name ride in `result`, so neither is cut with it. A turn that ended
- * without an answer (the chat's own rule, `hasNoAnswer`) is told as that, with the files it changed: the lead is never given an empty result.
+ * without an answer, or whose answer was lost (the chat's own rule, `hostStopOf`), is told as that, with the files it changed: the lead is never given an empty result.
  */
-const workerOutcomeOf = ({ changes, error, reason, stop }: HostTurnEnd, text: string, noAnswer: boolean): SubAgentOutcome => {
+const workerOutcomeOf = ({ changes, error, reason, stop }: HostTurnEnd, text: string, hostStop: HostStop | undefined): SubAgentOutcome => {
     const stopped = stop && HOST_STOP_TEXT[stop];
 
     if (reason === "finished") {
@@ -242,12 +257,16 @@ const workerOutcomeOf = ({ changes, error, reason, stop }: HostTurnEnd, text: st
             return { error: [stopped, changesCountText(changes)].filter(Boolean).join(" "), kind: "failed", ...partialResult(text, changes) };
         }
 
+        if (hostStop !== undefined) {
+            return { kind: "succeeded", result: [error?.trim() || HOST_STOP_TEXT[hostStop], text.trim(), changesText(changes)].filter(Boolean).join(" ") };
+        }
+
         if (text.trim() !== "") {
             return { kind: "succeeded", result: text };
         }
 
         // An answer of forms or of the agent's own sub-agents has no words: the lead is pointed to the thread, not told there was none.
-        const told = noAnswer ? error?.trim() || HOST_STOP_TEXT.empty : "The agent ended its turn with no text of its own. What it did is in its thread.";
+        const told = "The agent ended its turn with no text of its own. What it did is in its thread.";
 
         return { kind: "succeeded", result: [told, changesText(changes)].filter(Boolean).join(" ") };
     }
@@ -298,7 +317,7 @@ export const endHostTurn = async (ctx: MutationCtx, stream: Stream, end: HostTur
         return false;
     }
 
-    const { noAnswer, replyId, text } = await saveHostReply(ctx, stream, end.reason, end.error, end.changes, end.usageLimit, end.stop);
+    const { hostStop, replyId, text } = await saveHostReply(ctx, stream, end);
 
     await withdrawPermissionAnswers(ctx, stream, now);
     await withdrawQuestionAnswers(ctx, stream, now);
@@ -333,7 +352,7 @@ export const endHostTurn = async (ctx: MutationCtx, stream: Stream, end: HostTur
         }
     }
 
-    await settleWorkerRun(ctx, stream, workerOutcomeOf(end, text, noAnswer));
+    await settleWorkerRun(ctx, stream, workerOutcomeOf(end, text, hostStop));
 
     return true;
 };

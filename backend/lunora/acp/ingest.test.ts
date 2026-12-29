@@ -1259,12 +1259,35 @@ describe("a host turn", () => {
             status: 200,
         });
 
+        // The computer dropped the answer of a turn that thought and changed files before.
+        await turn(device, threadId, "t4", 0, [
+            START("four"),
+            { kind: "reasoning", text: "thinking" },
+            { error: "Dropped.", kind: "turn_end", reason: "finished", summary: { files: [{ added: 1, path: "a.ts", removed: 0 }] } },
+        ]);
+
         const { page } = (await as(ownerId).query(getThreadUIMessages as never, { paginationOpts: { cursor: null, numItems: 50 }, threadId } as never)) as {
             page: Record<string, any>[];
         };
         const replies = page.filter((message) => message.role === "assistant").toSorted((a, b) => a.order - b.order);
 
-        expect(replies.map((message) => message.hostStop)).toEqual(["refusal", "empty", "empty"]);
+        expect(replies.map((message) => message.hostStop)).toEqual(["refusal", "empty", "empty", "lost"]);
+    });
+
+    it("adds nothing after a slash command of the agent's own that ended without a word, but tells any other prompt", async () => {
+        const device = await pair(ownerId);
+        const threadId = await openSession(device);
+
+        await ingest(device, { events: [{ at: 1000, availableCommands: [{ description: "Shorten the session", name: "compact" }], kind: "session_state" }] });
+        await turn(device, threadId, "t1", 0, [START("/compact keep the plan"), { kind: "turn_end", reason: "finished" }]);
+
+        expect(await assistantRepliesOf(threadId)).toHaveLength(0);
+
+        await turn(device, threadId, "t2", 0, [START("/usr/bin is empty, why?"), { kind: "turn_end", reason: "finished" }]);
+
+        const replies = await assistantRepliesOf(threadId);
+
+        expect(replies.map((reply) => reply.providerMetadata.neore.hostStop)).toEqual(["empty"]);
     });
 
     it("saves no reply into a thread deleted during the turn, and ends the session when the desktop reopens it", async () => {

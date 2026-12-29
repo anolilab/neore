@@ -38114,8 +38114,8 @@ msgid "Schedule or webhook"
 msgstr "Schedule or webhook"
 
 #: src/features/tasks/components/task-schedule-paused.tsx
-msgid "Schedule paused: its runs could not start"
-msgstr "Schedule paused: its runs could not start"
+msgid "Schedule paused"
+msgstr "Schedule paused"
 
 #: src/features/tasks/components/task-schedule-paused.tsx
 msgid "Schedule turned back on"
@@ -44257,6 +44257,10 @@ msgstr "The agent was told that earlier skills and rules no longer apply. They a
 #: src/features/chat/move/move-copy.ts
 msgid "The agent was working on a message."
 msgstr "The agent was working on a message."
+
+#: src/features/chat/thread/host-stop-note.tsx
+msgid "The agent's answer did not arrive: its computer could not reach Neore for too long."
+msgstr "The agent's answer did not arrive: its computer could not reach Neore for too long."
 
 #: src/features/chat/browser-live-view/browser-live-view.tsx
 msgid "The agent's browser closed while the page loaded."

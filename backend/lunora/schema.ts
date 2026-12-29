@@ -5048,6 +5048,8 @@ export const schema = defineSchema({
         createdBy: v.optional(v.literal("agent")),
         // Recurrence, in the trigger schedule format (5-field cron), read in `timezone`.
         cronExpression: v.optional(v.string()),
+        // What asked for the current cycle, or the last one: a round that waited out a pause goes on as what it was.
+        cycleOrigin: v.optional(vTaskRunOrigin),
         // One of the owner's own paired messenger connections that is told, in generic text and a link, when a run
         // finishes with a result (`notifications/messenger-delivery.ts`). Unset = off.
         deliverTo: v.optional(v.id("messengerConnections")),
@@ -5096,7 +5098,10 @@ export const schema = defineSchema({
         reviewNote: v.optional(v.string()),
         // Where a recurring run goes; unset is a new thread each run.
         runDestination: v.optional(vTaskRunDestination),
-        // Set while the schedule is off because its runs could not start (`nextRunAt` is unset with it), until the owner turns it back on.
+        // The runs in a row that only the owner can cure, until one succeeds (`count`), and since a round last started, the causes that
+        // have a row in the run history (`logged`) and the one the owner was last told of (`tasks/schedule-pause.ts`).
+        runStreak: v.optional(v.object({ count: v.number(), logged: v.optional(v.array(vTaskStartRefusal)), told: v.optional(vTaskStartRefusal) })),
+        // Set while the schedule is off because its runs could not start or failed (`nextRunAt` is unset with it), until the owner turns it back on.
         schedulePaused: v.optional(v.object({ at: v.number(), reason: v.string() })),
         // What the task's runs may use, as limits on what they would get anyway (`tasks/scope.ts`). Unset limits nothing.
         scope: v.optional(vTaskScope),
@@ -5106,7 +5111,7 @@ export const schema = defineSchema({
         // The tool call that created an agent-created task (`createdBy: "agent"`): the durable record that the call was handled,
         // which outlives the once-only claim (`chat/follow-ups.ts`).
         sourceToolCallId: v.optional(v.string()),
-        // The rounds refused in a row since one last started: how many only the owner can cure, and the cause they were last told of.
+        // Replaced by `runStreak`: nothing reads or writes it. Rows of before still hold it, and dropping a column takes a migration.
         startRefusals: v.optional(v.object({ count: v.number(), told: vTaskStartRefusal })),
         status: vTaskStatus,
         // When the stuck sweep next looks at this task; unset once its episode has no notice left (`tasks/AGENTS.md`).
