@@ -1969,9 +1969,12 @@ const writeGeneratedTitle = async (
         timezone = userPreferences.timezone;
         titleInstructions = userPreferences.threadTitleInstructions;
 
-        // Title instructions a sign-in not the owner's own wrote reach the title, which the tools that list chats hand on: the chat is
-        // marked before the model reads them (`agent/others-words.ts`), and a failed mark fails the title.
-        if (titleInstructions && userPreferences.titleInstructionsByOthers) {
+        // Title instructions, or a location or language of the user's, that a sign-in not the owner's own wrote reach the title, which the
+        // tools that list chats hand on: the chat is marked before the model reads them (`agent/others-words.ts`), and a failed mark fails
+        // the title. The chat's own language is not the user's.
+        const personalizationReaches = Boolean(location) || (!threadLanguage && Boolean(userPreferences.language));
+
+        if ((titleInstructions && userPreferences.titleInstructionsByOthers) || (personalizationReaches && userPreferences.personalizationByImpersonator)) {
             await context.runMutation(internal.agent.others_words_mark.markOthersWordsOfRun, { threadId: arguments_.threadId, userId });
         }
     } else {

@@ -218,6 +218,48 @@ describe("a hit from a collection another member shared", () => {
     });
 });
 
+describe("a hit from a file added from a sign-in not the owner's own", () => {
+    const OWN_HIT = { chunkId: "chunk-own", chunkIndex: 0, content: "My words.", fileId: "own-1", fileName: "own.md", score: 1 };
+    const ownScope = { fileIds: ["own-1"], foreign: [], hasExplicitScope: true };
+    const marks = (ctx: never) => (ctx as unknown as { runMutation: ReturnType<typeof vi.fn> }).runMutation.mock.calls;
+    /** The keyword leg answers `hits` for this shard's files. */
+    const withKeywordHits = (ctx: never, hits: unknown[]) => {
+        const { runQuery } = ctx as unknown as { runQuery: ReturnType<typeof vi.fn> };
+        const answer = runQuery.getMockImplementation() as (reference: unknown, args: unknown) => Promise<unknown>;
+
+        runQuery.mockImplementation(async (reference: unknown, args: unknown) =>
+            reference === internal.knowledge.functions.keywordSearchChunks ? hits : await answer(reference, args),
+        );
+
+        return ctx;
+    };
+
+    it("marks the chat it is read for before the hit is returned, and hands the flag on to no caller", async () => {
+        const ctx = withKeywordHits(makeCtx(ownScope), [{ ...OWN_HIT, addedByOthers: true }]);
+        const hits = await searchKnowledgeBase(ctx, { query: "q", threadId: "t1", userId: REQUESTER });
+
+        expect(hits.map((hit) => hit.chunkId)).toStrictEqual(["chunk-own"]);
+        expect(hits[0]).not.toHaveProperty("addedByOthers");
+        expect(marks(ctx)).toStrictEqual([[internal.agent.others_words_mark.markOthersWordsOfRun, { threadId: "t1", userId: REQUESTER }]]);
+    });
+
+    it("returns no hit when the mark fails", async () => {
+        const ctx = withKeywordHits(makeCtx(ownScope), [{ ...OWN_HIT, addedByOthers: true }]);
+
+        (ctx as unknown as { runMutation: ReturnType<typeof vi.fn> }).runMutation.mockRejectedValueOnce(new Error("the mark failed"));
+
+        await expect(searchKnowledgeBase(ctx, { query: "q", threadId: "t1", userId: REQUESTER })).rejects.toThrow("the mark failed");
+    });
+
+    it("marks nothing for a hit from the owner's own file", async () => {
+        const ctx = withKeywordHits(makeCtx(ownScope), [OWN_HIT]);
+        const hits = await searchKnowledgeBase(ctx, { query: "q", threadId: "t1", userId: REQUESTER });
+
+        expect(hits.map((hit) => hit.chunkId)).toStrictEqual(["chunk-own"]);
+        expect(marks(ctx)).toStrictEqual([]);
+    });
+});
+
 describe("a search by a task limited to some files", () => {
     const NO_SCOPE = { fileIds: [], foreign: [], hasExplicitScope: false };
     const searched = (ctx: never): unknown => {

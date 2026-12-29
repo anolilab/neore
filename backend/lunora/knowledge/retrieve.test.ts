@@ -334,3 +334,54 @@ describe("knowledge search pages", () => {
         expect(readKnowledgeCitation(row.sources[0].providerMetadata)).toMatchObject({ chunkId: "c9", pageNumber: 7 });
     });
 });
+
+describe("a file added from a sign-in not the owner's own", () => {
+    const addFlagged = async (status: string): Promise<string> =>
+        await harness.run(async (ctx: any) => {
+            const id = await ctx.db.insert("knowledgeFiles", {
+                addedByOthersAt: 1,
+                chunkCount: 1,
+                createdAt: 1,
+                mimeType: "text/plain",
+                name: `theirs-${status}.txt`,
+                size: 1,
+                status,
+                userId: USER,
+            });
+
+            await ctx.db.insert("knowledgeChunks", {
+                chunkIndex: 0,
+                content: `Refunds take ninety days (${status}).`,
+                embeddingId: `emb-${status}`,
+                fileId: id,
+                userId: USER,
+            });
+
+            return id;
+        });
+    const flagOf = (rows: { addedByOthers?: true; fileId: string }[]) => Object.fromEntries(rows.map((row) => [row.fileId, row.addedByOthers ?? false]));
+
+    it("says so on each leg's chunk of it, indexed or named outright, and not on the owner's own file", async () => {
+        const indexed = await addFlagged("indexed");
+        const pending = await addFlagged("pending");
+        const fileIds = [fileId, indexed, pending];
+        const keyword = await harness.run(
+            async (ctx: any) => await ctx.runQuery(keywordSearchChunks, { knowledgeFileIds: fileIds, limit: 10, query: "refunds", userId: USER }),
+        );
+        const byVector = await harness.run(
+            async (ctx: any) =>
+                await ctx.runQuery(getChunksByEmbeddingIds, { embeddingIds: ["emb-1", "emb-indexed", "emb-pending"], knowledgeFileIds: fileIds, userId: USER }),
+        );
+        const expected = { [fileId]: false, [indexed]: true, [pending]: true };
+
+        expect(flagOf(keyword)).toStrictEqual(expected);
+        expect(flagOf(byVector)).toStrictEqual(expected);
+    });
+
+    it("keeps the flag through fusion", () => {
+        const theirs = { addedByOthers: true as const, chunkId: "c1", chunkIndex: 0, content: "Refunds…", fileId: "f1", fileName: "theirs.txt" };
+        const mine = { chunkId: "c2", chunkIndex: 0, content: "Shipping…", fileId: "f2", fileName: "mine.txt" };
+
+        expect(fuseSearchLegs([theirs], [mine]).map((hit) => hit.addedByOthers)).toStrictEqual([true, undefined]);
+    });
+});

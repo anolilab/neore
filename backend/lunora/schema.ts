@@ -2353,6 +2353,9 @@ export const schema = defineSchema({
         .index("by_organizationId", ["organizationId"]),
 
     knowledgeFiles: defineTable({
+        // Added from a sign-in not the owner's own (`callerSessionNotOwn`, `signInMarks`): not their words, so a run that reads a hit
+        // from it marks its chat (`knowledge/retrieve.ts`). Set by the insert only, never cleared.
+        addedByOthersAt: v.optional(v.number()),
         chunkCount: v.optional(v.number()),
         // Unset = uncategorised. Always one of the owner's own collections.
         collectionId: v.optional(v.id("knowledgeCollections")),

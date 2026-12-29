@@ -35,6 +35,7 @@
   call it does not name as running is handed out again; its own nonce on disk keeps that at most once. Nobody is asked there: the tool
   description says so (`unattended`), it is offered and called only in a run recorded as `impersonated: false` (absent refuses;
   `internal.ts#mayRunReach`), and its calls take `computeUnattendedTaint`: anything the owner did not type taints. Reasoning: `docs/agents/device-core.md`, "The headless service".
+- **A device's name is in every tool description of it** (`chat/lib/device-tools.ts`): `renameDevice` refuses a sign-in `callerSessionNotOwn` rejects.
 - **Confirmed = signed in** (the owner's pairing alert). A web-paired device is confirmed by its first signed request
   (`recordFirstSignedUse`, `lastSeenAt`), a heartbeat or a manifest. A machine paired by code is confirmed when its code is
   redeemed (`pairedByCode`). A revoke queues the alert of a confirmed, unannounced device; the sweep announces only signed-in

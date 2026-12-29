@@ -15587,6 +15587,12 @@
     "knowledgeFiles": {
       "commitOrdered": false,
       "fields": {
+        "addedByOthersAt": {
+          "kind": "number",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
         "chunkCount": {
           "kind": "number",
           "nullable": false,

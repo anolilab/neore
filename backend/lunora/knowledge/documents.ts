@@ -13,10 +13,13 @@ import { LunoraError, v } from "lunorash/server";
 
 import type { Id } from "../_generated/dataModel";
 import { internal } from "../_generated/internal";
-import type { MutationCtx } from "../_generated/server";
+import type { ActionCtx, MutationCtx } from "../_generated/server";
 import { internalMutation } from "../_generated/server";
+import { callerSessionNotOwn } from "../auth/lib/caller-session";
+import { signInMarks } from "../chat/lib/sign-in-marks";
 import { isSafeUrl } from "../chat/tools/utilities";
 import { authAction, authMutation, rateLimit } from "../lib/crpc";
+import { hasNotTypedMarks } from "../lib/not-typed-text";
 import {
     decodedDocumentBytes,
     MAX_DOCUMENT_BYTES,
@@ -26,6 +29,7 @@ import {
     validateDocumentBatch,
 } from "./documents-shared";
 import { rateLimitGuard } from "../lib/rate-limiter";
+import type { KnowledgeTier } from "./quota";
 import { assertKnowledgeQuota, knowledgeTierOf } from "./quota";
 import { MAX_URL_LENGTH, normalizeIngestUrl } from "./sources";
 import { MAX_LENGTH } from "../lib/validators";
@@ -62,16 +66,24 @@ export interface StoredDocument {
 }
 
 /**
+ * Whether a request's sign-in is not the owner's own (`signInMarks`: an admin acting as them, a browser extension's grant, one that
+ * cannot be confirmed): what it adds is not their words, so the row is flagged (`knowledgeFiles.addedByOthersAt`).
+ */
+export const addedByOthers = async (ctx: Parameters<typeof signInMarks>[0], userId: string): Promise<boolean> =>
+    hasNotTypedMarks(await signInMarks(ctx, userId));
+
+/**
  * Inserts the row of one stored document and schedules its ingestion. The
  * caller has checked the collection and the quota, and `userId` is the
- * authenticated caller's.
+ * authenticated caller's. `othersAdded` flags the row (`knowledgeFiles.addedByOthersAt`).
  */
 export const insertStoredDocument = async (
     ctx: Pick<MutationCtx, "db" | "now" | "scheduler">,
-    { collectionId, userId }: { collectionId: Id<"knowledgeCollections"> | undefined; userId: string },
+    { collectionId, othersAdded, userId }: { collectionId: Id<"knowledgeCollections"> | undefined; othersAdded?: boolean; userId: string },
     document: StoredDocument,
 ): Promise<Id<"knowledgeFiles">> => {
     const knowledgeFileId = await ctx.db.insert("knowledgeFiles", {
+        ...(othersAdded === true && { addedByOthersAt: ctx.now }),
         collectionId,
         createdAt: ctx.now,
         mimeType: document.mimeType,
@@ -105,6 +117,8 @@ export const insertStoredDocuments = internalMutation
                 storageKey: v.string(),
             }),
         ),
+        /** The batch came from a sign-in not the owner's own (`addedByOthers`): every row is flagged. */
+        othersAdded: v.optional(v.boolean()),
         tier: v.union(v.literal("free"), v.literal("premium")),
         userId: v.string(),
     })
@@ -119,11 +133,68 @@ export const insertStoredDocuments = internalMutation
         const ids = [];
 
         for (const document of args.documents) {
-            ids.push(await insertStoredDocument(ctx, { collectionId: args.collectionId, userId: args.userId }, document));
+            ids.push(await insertStoredDocument(ctx, { collectionId: args.collectionId, othersAdded: args.othersAdded, userId: args.userId }, document));
         }
 
         return ids;
     });
+
+/** One document of an {@link addDocuments} batch, as the caller sends it. */
+export interface SentDocument {
+    content: string;
+    encoding: "base64" | "utf8";
+    mimeType: string;
+    name: string;
+    relativePath?: string;
+}
+
+/**
+ * Stores each document of a checked batch under `knowledge/<userId>/…` and inserts their rows, flagged when the request's sign-in is not
+ * the owner's own (`addedByOthers`). An object stored for a batch whose rows could not be written is removed again.
+ */
+export const storeDocumentBatch = async (
+    ctx: Pick<ActionCtx, "auth" | "runMutation" | "runQuery" | "storage">,
+    { collectionId, tier, userId }: { collectionId?: Id<"knowledgeCollections">; tier: KnowledgeTier; userId: string },
+    documents: ReadonlyArray<SentDocument>,
+): Promise<Id<"knowledgeFiles">[]> => {
+    const stored: StoredDocument[] = [];
+
+    try {
+        for (const document of documents) {
+            const bytes = decodeContent(document);
+            const storageKey = `knowledge/${userId}/${crypto.randomUUID()}`;
+            const mimeType = document.mimeType.split(";", 1)[0]!.trim().toLowerCase();
+
+            // Stored opaque: ingestion reads the row's `mimeType`, and nothing may serve it as HTML.
+            await withDependency("file storage", () =>
+                ctx.storage.store(storageKey, bytes, {
+                    allowedContentTypes: [STORED_CONTENT_TYPE],
+                    contentType: STORED_CONTENT_TYPE,
+                    maxSize: MAX_DOCUMENT_BYTES,
+                }),
+            );
+            stored.push({
+                mimeType,
+                name: document.name.trim(),
+                relativePath: normalizeRelativePath(document.relativePath),
+                size: decodedDocumentBytes(document),
+                storageKey,
+            });
+        }
+
+        return await ctx.runMutation(internal.knowledge.documents.insertStoredDocuments, {
+            collectionId,
+            documents: stored,
+            ...((await addedByOthers(ctx, userId)) && { othersAdded: true }),
+            tier,
+            userId,
+        });
+    } catch (error) {
+        await Promise.allSettled(stored.map(async ({ storageKey }) => await ctx.storage.delete(storageKey)));
+
+        throw error;
+    }
+};
 
 /**
  * Adds up to 25 documents, each sent as UTF-8 text or base64 bytes, into the
@@ -147,8 +218,6 @@ export const addDocuments = authAction
     })
     .output(v.array(v.id("knowledgeFiles")))
     .action(async ({ args, ctx }) => {
-        const { userId } = ctx.user;
-
         validateDocumentBatch(args.documents);
 
         // One token per document: each is its own ingestion (parse, embed,
@@ -157,46 +226,15 @@ export const addDocuments = authAction
             await rateLimitGuard({ ...ctx, count: args.documents.length - 1, rateLimitKey: "knowledge/addDocument", user: ctx.user } as never);
         }
 
-        const stored: { mimeType: string; name: string; relativePath?: string; size: number; storageKey: string }[] = [];
+        const insertedIds = await storeDocumentBatch(
+            ctx,
+            { collectionId: args.collectionId, tier: knowledgeTierOf(ctx.user), userId: ctx.user.userId },
+            args.documents,
+        );
 
-        try {
-            for (const document of args.documents) {
-                const bytes = decodeContent(document);
-                const storageKey = `knowledge/${userId}/${crypto.randomUUID()}`;
-                const mimeType = document.mimeType.split(";", 1)[0]!.trim().toLowerCase();
+        ctx.log.event("knowledge.add_documents", { documentCount: args.documents.length, storedCount: insertedIds.length });
 
-                // Stored opaque: ingestion reads the row's `mimeType`, and nothing may serve it as HTML.
-                await withDependency("file storage", () =>
-                    ctx.storage.store(storageKey, bytes, {
-                        allowedContentTypes: [STORED_CONTENT_TYPE],
-                        contentType: STORED_CONTENT_TYPE,
-                        maxSize: MAX_DOCUMENT_BYTES,
-                    }),
-                );
-                stored.push({
-                    mimeType,
-                    name: document.name.trim(),
-                    relativePath: normalizeRelativePath(document.relativePath),
-                    size: decodedDocumentBytes(document),
-                    storageKey,
-                });
-            }
-
-            const insertedIds = await ctx.runMutation(internal.knowledge.documents.insertStoredDocuments, {
-                collectionId: args.collectionId,
-                documents: stored,
-                tier: knowledgeTierOf(ctx.user),
-                userId,
-            });
-
-            ctx.log.event("knowledge.add_documents", { documentCount: args.documents.length, storedCount: insertedIds.length });
-
-            return insertedIds;
-        } catch (error) {
-            await Promise.allSettled(stored.map(async ({ storageKey }) => await ctx.storage.delete(storageKey)));
-
-            throw error;
-        }
+        return insertedIds;
     });
 
 /**
@@ -218,7 +256,10 @@ export const addUrl = authMutation
         await requireOwnCollectionId(ctx.db, args.collectionId, userId);
         await assertKnowledgeQuota(ctx, userId, knowledgeTierOf(ctx.user), { bytes: 0, files: 1 });
 
+        // A page a sign-in not the owner's own added (an admin acting as them, a browser extension's grant) is not their choice of words.
+        const othersAdded = await callerSessionNotOwn(ctx);
         const knowledgeFileId = await ctx.db.insert("knowledgeFiles", {
+            ...(othersAdded && { addedByOthersAt: ctx.now }),
             collectionId: args.collectionId,
             createdAt: ctx.now,
             mimeType: "text/html",

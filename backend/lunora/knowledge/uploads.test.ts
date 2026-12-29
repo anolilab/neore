@@ -6,8 +6,10 @@
 import { lunoraTest } from "@lunora/testing";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
+import { sessionOf } from "../../test/signed-in";
 import { internal } from "../_generated/internal";
 import { getUserAuthFlagsQuery } from "../auth/functions";
+import { getSessionOrganizationForCap } from "../auth/session-organization";
 import { finalizeStagedUploadFile, takeStagedUpload } from "../lib/chat-upload";
 import { CHAT_UPLOAD_CONTENT_MISMATCH, CHAT_UPLOAD_EXPIRED, CHAT_UPLOAD_TOO_LARGE, CHAT_UPLOAD_UNSUPPORTED_TYPE } from "../lib/chat-upload-codes";
 import { stagingKeyFor, uploadStatePrefixFor } from "../lib/chat-upload-staging";
@@ -43,6 +45,7 @@ const runInternal = async (kind: "runMutation" | "runQuery", procedure: unknown,
 /** The finalize's runners over the harness, by the function path each reference names. */
 const FUNCTIONS: Record<string, unknown> = {
     [(internal.auth.functions.getUserAuthFlagsQuery as { __lunoraRef: string }).__lunoraRef]: getUserAuthFlagsQuery,
+    [(internal.auth.session_organization.getSessionOrganizationForCap as { __lunoraRef: string }).__lunoraRef]: getSessionOrganizationForCap,
     [(internal.knowledge.uploads.discardUnclaimedUpload as { __lunoraRef: string }).__lunoraRef]: discardUnclaimedUpload,
     [(internal.knowledge.uploads.findUploadedDocument as { __lunoraRef: string }).__lunoraRef]: findUploadedDocument,
     [(internal.knowledge.uploads.insertUploadedDocument as { __lunoraRef: string }).__lunoraRef]: insertUploadedDocument,
@@ -55,7 +58,8 @@ interface Stored {
     size?: number;
 }
 
-const setup = (stored?: Record<string, Stored>) => {
+/** The request's sign-in: ALICE's own web session unless a test names another. */
+const setup = (stored?: Record<string, Stored>, identity?: () => Promise<Record<string, unknown> | null>) => {
     const objects = new Map(
         Object.entries(stored ?? { [KEY]: {} }).map(([key, { bytes = PDF, contentType = "application/pdf", purpose = "knowledge", size }]) => [
             key,
@@ -89,7 +93,11 @@ const setup = (stored?: Record<string, Stored>) => {
         (kind: "runMutation" | "runQuery") =>
         async (reference: { __lunoraRef: string }, args: Record<string, unknown>): Promise<unknown> =>
             await runInternal(kind, FUNCTIONS[reference.__lunoraRef], args);
-    const ctx = { runMutation: run("runMutation"), runQuery: run("runQuery"), storage } as never;
+    const ownSignIn = async () => {
+        return { sessionId: await sessionOf(harness, ALICE) };
+    };
+    const auth = { getIdentity: identity ?? ownSignIn };
+    const ctx = { auth, runMutation: run("runMutation"), runQuery: run("runQuery"), storage } as never;
 
     return { ctx, objects };
 };
@@ -374,5 +382,54 @@ describe("discardUnclaimedUpload", () => {
         await reap();
 
         expect(deletedKeys()).toEqual([KEY, STATE_KEY]);
+    });
+});
+
+describe("an upload finalized from a sign-in not the owner's own", () => {
+    const flagOf = async () => {
+        const [row] = (await rows()) as { addedByOthersAt?: number }[];
+
+        return row?.addedByOthersAt;
+    };
+
+    it("flags the row for an admin acting as the owner", async () => {
+        expect.assertions(1);
+
+        const impersonated = async () => {
+            const sessionId = await harness.run(
+                async (ctx: any) =>
+                    await ctx.db.insert("session", {
+                        createdAt: 1,
+                        expiresAt: Date.UTC(9000, 0),
+                        impersonatedBy: "admin-1",
+                        token: "t",
+                        updatedAt: 1,
+                        userId: ALICE,
+                    }),
+            );
+
+            return { sessionId };
+        };
+
+        await finalize(setup(undefined, impersonated).ctx);
+
+        await expect(flagOf()).resolves.toStrictEqual(expect.any(Number));
+    });
+
+    it("flags the row for a sign-in that cannot be confirmed, and not for the owner's own", async () => {
+        expect.assertions(2);
+
+        await finalize(setup(undefined, async () => null).ctx);
+        await expect(flagOf()).resolves.toStrictEqual(expect.any(Number));
+
+        await harness.run(async (ctx: any) => {
+            const flagged = await ctx.db.query("knowledgeFiles").collect();
+
+            for (const row of flagged) {
+                await ctx.db.delete("knowledgeFiles", row._id);
+            }
+        });
+        await finalize(setup().ctx);
+        await expect(flagOf()).resolves.toBeUndefined();
     });
 });

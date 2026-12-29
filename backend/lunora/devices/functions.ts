@@ -26,7 +26,7 @@ import { restoreOutputToKeep } from "../acp/lib/restore-end";
 import { phraseOfRefusal, RESTORE_BUSY_REASON, RESTORE_LOCKED_REASON } from "../acp/lib/restore-reasons";
 import { liveHostStream } from "../acp/lib/waiting-requests";
 import { CONTEXT_OFF_NOTICE, CONTEXT_SCOPE_NOTICE, OUTDATED_NOTICE } from "../acp/lib/start";
-import { callerSignInStanding } from "../auth/lib/caller-session";
+import { callerSessionNotOwn, callerSignInStanding } from "../auth/lib/caller-session";
 import { requireLiveSignIn } from "../auth/lib/live-sign-in";
 import { isThreadLocked } from "../lib/thread-lock";
 import { internal } from "../_generated/internal";
@@ -261,6 +261,11 @@ export const renameDevice = authMutation
     .input({ deviceId: v.id("devices"), name: vDeviceName })
     .output(v.null())
     .mutation(async ({ args, ctx }) => {
+        // The name is in every tool description of the device (`chat/lib/device-tools.ts`): only the owner's own sign-in writes it.
+        if (await callerSessionNotOwn(ctx)) {
+            throw new LunoraError("FORBIDDEN", "A device cannot be renamed while impersonating or from a browser extension");
+        }
+
         // The owner renames any of their devices, a server included: `viaDeviceId` guards the relay, not this.
         const device = await ctx.db.devices.findFirst({ where: { _id: args.deviceId, userId: ctx.user.userId } });
 

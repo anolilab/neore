@@ -27,7 +27,7 @@ import { expired, readRange, tooLarge } from "../lib/staged-copy";
 import { scheduleObjectDeletion } from "../lib/storage-cleanup";
 import { MAX_LENGTH } from "../lib/validators";
 import { KNOWLEDGE_DOCUMENT_MIME_TYPES, MAX_FILE_SIZE } from "../vault/lib/file-constants";
-import { insertStoredDocument } from "./documents";
+import { addedByOthers, insertStoredDocument } from "./documents";
 import { normalizeRelativePath, requireDocumentName, requireOwnCollectionId } from "./documents-shared";
 import type { KnowledgeTier } from "./quota";
 import { assertKnowledgeQuota, knowledgeTierOf } from "./quota";
@@ -61,6 +61,8 @@ export const insertUploadedDocument = internalMutation
         collectionId: v.optional(v.id("knowledgeCollections")),
         mimeType: v.string(),
         name: v.string(),
+        /** The upload is finalized from a sign-in not the owner's own (`addedByOthers`): the row is flagged. */
+        othersAdded: v.optional(v.boolean()),
         relativePath: v.optional(v.string()),
         size: v.number(),
         storageKey: v.string(),
@@ -69,7 +71,7 @@ export const insertUploadedDocument = internalMutation
     })
     .output(v.id("knowledgeFiles"))
     .mutation(async ({ args, ctx }) => {
-        const { collectionId, tier, userId, ...document } = args;
+        const { collectionId, othersAdded, tier, userId, ...document } = args;
         const existing = await rowNaming(ctx, userId, document.storageKey);
 
         if (existing) {
@@ -79,7 +81,7 @@ export const insertUploadedDocument = internalMutation
         await requireOwnCollectionId(ctx.db, collectionId, userId);
         await assertKnowledgeQuota(ctx, userId, tier, { bytes: document.size, files: 1 });
 
-        return await insertStoredDocument(ctx, { collectionId, userId }, document);
+        return await insertStoredDocument(ctx, { collectionId, othersAdded, userId }, document);
     });
 
 /**
@@ -155,11 +157,11 @@ export interface UploadedDocumentInput {
  * Turn `userId`'s `knowledge` upload into a knowledge file, queued for
  * ingestion. The key is rebuilt from `userId`, so another user's upload, or an
  * upload of another purpose, answers like a missing one. A refused upload, or
- * one whose row could not be written, is deleted. A guest and a name
- * `addDocuments` would refuse are turned away before the upload is looked at.
+ * one whose row could not be written, is deleted. The row is flagged when the request's sign-in is not the owner's own
+ * (`addedByOthers`). A guest and a name `addDocuments` would refuse are turned away before the upload is looked at.
  */
 export const finalizeUploadedDocument = async (
-    ctx: Pick<ActionCtx, "runMutation" | "runQuery" | "storage">,
+    ctx: Pick<ActionCtx, "auth" | "runMutation" | "runQuery" | "storage">,
     { tier, userId }: { tier: KnowledgeTier; userId: string },
     { collectionId, filename, relativePath, uploadId }: UploadedDocumentInput,
 ): Promise<Id<"knowledgeFiles">> => {
@@ -196,11 +198,15 @@ export const finalizeUploadedDocument = async (
         throw refusal;
     }
 
+    // Who finalizes adds the file: from a sign-in not the owner's own, it is not their words. Never throws (`signInMarks`).
+    const othersAdded = await addedByOthers(ctx, userId);
+
     try {
         return await ctx.runMutation(internal.knowledge.uploads.insertUploadedDocument, {
             collectionId,
             mimeType: normalizeContentType(metadata.httpMetadata?.contentType ?? ""),
             name,
+            ...(othersAdded && { othersAdded: true }),
             relativePath: normalizeRelativePath(relativePath),
             size: metadata.size,
             storageKey,

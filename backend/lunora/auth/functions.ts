@@ -25,6 +25,7 @@ import { assertSettingsWritable } from "./lib/preference-writes";
 import { forgetGoneServers } from "../acp/lib/coding-agent-server-rows";
 import { pruneMcpOAuthClients } from "../connectors/lib/mcp-oauth-client-rows";
 import { mcpServersWithSecretHeaders } from "./lib/mcp-secret-headers";
+import { addsOrChangesMcpServer } from "./lib/mcp-server-changes";
 import { columnsFollowingServers } from "./lib/saved-server-columns";
 import { KEY_ENTRY_FIELDS, type KeyEntryInput, mergeKeyEntries, redactPreferences, type StoredKeyEntry } from "./lib/byok-keys";
 import { getMembersByUserId, getOrganization, getUser } from "./lib/better-auth-queries";
@@ -1253,6 +1254,13 @@ export const updateAIUserPreferences = authMutation
             .query("aiUserPreferences")
             .withIndex("by_userId", (q) => q.eq("userId", ctx.user.userId))
             .unique();
+
+        // A server added or changed from a sign-in not the user's own (an admin acting as them, an extension's grant) would be offered to
+        // their chats and sent what they type: refused. Removing one is not.
+        if (options.args.mcpServers && addsOrChangesMcpServer(options.args.mcpServers, stored?.mcpServers) && (await callerSessionNotOwn(ctx))) {
+            throw new LunoraError("FORBIDDEN", "MCP servers cannot be added or changed while impersonating or from a browser extension");
+        }
+
         // What is kept per saved server follows the list when the settings page sends one.
         const { columns, endedAllows } = await columnsFollowingServers(stored, options.args);
 

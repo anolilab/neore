@@ -286,7 +286,7 @@ describe(handleUploadRequest, () => {
             // Metadata and bytes as the route left them; no row yet, so the insert is the one mutation.
             const runMutation = vi.fn(async () => "kf-1");
             const runQuery = vi.fn(async (reference: unknown) => (reference === internal.auth.functions.getUserAuthFlagsQuery ? { isAnonymous: false } : null));
-            const ctx = { runMutation, runQuery, storage: finalizeContext(bucket, objects).storage };
+            const ctx = { auth: { getIdentity: async () => null }, runMutation, runQuery, storage: finalizeContext(bucket, objects).storage };
 
             await expect(finalizeUploadedDocument(ctx as never, { tier: "free", userId: ALICE }, { filename: "doc.pdf", uploadId })).resolves.toBe("kf-1");
             expect(runMutation.mock.calls).toStrictEqual([

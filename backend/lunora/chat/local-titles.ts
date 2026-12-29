@@ -104,14 +104,19 @@ export const getLocalTitleNeed = authQuery
         };
     });
 
-/** Whether the user's title instructions were written from a sign-in not their own, and are still set. */
-const titleInstructionsByOthers = async (ctx: Pick<MutationContext, "db">, userId: string): Promise<boolean> => {
+/**
+ * Whether what `getLocalTitleNeed` hands out for `thread` holds text written from a sign-in not the user's own: title instructions still
+ * set and so written, or the user's language (a chat's own language stands in for it) while their personalization is marked.
+ */
+const titleNeedByOthers = async (ctx: Pick<MutationContext, "db">, thread: Doc<"threads">, userId: string): Promise<boolean> => {
     const settings = await ctx.db
         .query("userSettings")
         .withIndex("by_userId", (q) => q.eq("userId", userId))
         .unique();
+    const instructionsByOthers = Boolean(settings?.threadTitleInstructions) && settings?.titleInstructionsByOthersAt !== undefined;
+    const languageByOthers = thread.language === undefined && Boolean(settings?.language) && settings?.personalizationByImpersonator === true;
 
-    return Boolean(settings?.threadTitleInstructions) && settings?.titleInstructionsByOthersAt !== undefined;
+    return instructionsByOthers || languageByOthers;
 };
 
 /** Writes `title` when the chat still has the title of `expectedTitleDigest`, and says whether it did. */
@@ -145,8 +150,8 @@ export const saveLocalTitle = authMutation
 
         // A title sent by a session that is not the owner's own (an admin acting as them, a browser extension's grant) is not the owner's words,
         // and the tools that list titles hand it on: the chat is marked in the same write (`agent/others-words.ts`). So is one the local model
-        // may have written by title instructions such a sign-in wrote (`titleInstructionsByOthersAt`), which `getLocalTitleNeed` hands out.
-        if ((await titleInstructionsByOthers(ctx, ctx.user.userId)) || (await callerSessionNotOwn(ctx))) {
+        // may have written by title instructions or the user's language such a sign-in wrote, which `getLocalTitleNeed` hands out.
+        if ((await titleNeedByOthers(ctx, thread, ctx.user.userId)) || (await callerSessionNotOwn(ctx))) {
             await markOthersWords(ctx, args.threadId, ctx.now);
         }
 

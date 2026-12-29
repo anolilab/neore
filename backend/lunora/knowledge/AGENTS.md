@@ -15,6 +15,9 @@
 - **Uploaded objects** (`uploads.ts`) — a `purpose=knowledge` upload is already at its row's `storageKey`, so `finalizeKnowledgeUpload` copies
   nothing and may be repeated. Never delete such a key without looking for its row (`discardUnclaimedUpload`, also the reap a day after the create).
   A guest gets no such upload (route and finalize): a merge moves the row but not the key, and the reap looks on the guest's shard only.
+- **Files added by others** — every writer (`addFile`, `addUrl`, `addDocuments`, `finalizeKnowledgeUpload`) sets `knowledgeFiles.addedByOthersAt`
+  from a sign-in not the owner's own (`callerSessionNotOwn`, `signInMarks`; an API key names none, so it counts); never cleared, and
+  `searchKnowledgeBase` marks the run's chat on a hit from one, as on a hit from a shared collection.
 - **Keyword terms** — `hybrid.ts` splits with `lib/search-tokens.ts`, the mirror of Lunora's analyzer (it exports only
   a query's terms, each once) memory search uses too (Cyrillic `ё`/`й` kept, CJK runs as pairs). A CJK question is looked up as its first six pairs
   (`MAX_KEYWORD_TERMS`), so words later in a long CJK question reach only the vector leg.

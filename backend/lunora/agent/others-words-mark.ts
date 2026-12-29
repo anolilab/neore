@@ -1,8 +1,9 @@
 /**
  * The others-words mark (`agent/others-words.ts`) for what a run reads with no row of its own in the chat: the run marks the chat before
  * its reply exists, by the kinds its system prompt records (`chat/lib/system-context-kinds.ts`, {@link contextMarksChat}), a
- * knowledge search marks it when a hit comes from a collection another member shared (`knowledge/retrieve.ts`), and `search_memory` and
- * `forget` mark it when they hand the model a memory a sign-in not the owner's own wrote (`memories.othersWroteAt`).
+ * knowledge search marks it when a hit comes from a collection another member shared or a file a sign-in not the owner's own added
+ * (`knowledge/retrieve.ts`), and `search_memory` and `forget` mark it when they hand the model a memory a sign-in not the owner's own
+ * wrote (`memories.othersWroteAt`).
  */
 import { v } from "lunorash/server";
 

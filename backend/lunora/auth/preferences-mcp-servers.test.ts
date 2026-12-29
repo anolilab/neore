@@ -5,6 +5,7 @@
 import { lunoraTest } from "@lunora/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { signedIn, signedInNotOwn } from "../../test/signed-in";
 import { serverToolDescriptors } from "../chat/lib/tool-permissions";
 import { updateAIUserPreferences } from "./functions";
 import { schemaWithShardedTables } from "../lib/test-schema";
@@ -64,7 +65,8 @@ const URL = "https://files.example/mcp";
 const SERVER = { enabled: true, name: "Files", protocol: "http", url: URL };
 const OTHER = { enabled: true, name: "Other", protocol: "http", url: "https://other.example/mcp" };
 
-const asUser = () => harness.withIdentity({ userId: USER } as never);
+/** The person on a live web sign-in of their own: a sign-in `callerSessionNotOwn` cannot hold as theirs may not add a server. */
+const asUser = () => signedIn(harness, USER);
 const saveServers = async (mcpServers: unknown[]) => await asUser().mutation(updateAIUserPreferences as never, { mcpServers } as never);
 const clientNames = async (): Promise<string[]> =>
     await harness.run(async (ctx: any) => {
@@ -92,6 +94,64 @@ beforeEach(() => {
 
 afterEach(() => {
     harness.close();
+});
+
+describe("MCP servers saved from a sign-in not the person's own", () => {
+    const stored = async (): Promise<unknown> =>
+        await harness.run(async (ctx: any) => {
+            const row = await ctx.db
+                .query("aiUserPreferences")
+                .withIndex("by_userId", (q: any) => q.eq("userId", USER))
+                .unique();
+
+            return row?.mcpServers;
+        });
+
+    it.each(["extension", "impersonating"] as const)(
+        "refuses from a sign-in not the person's own (%s) a server added, or one whose address, name, protocol, switch or headers changed, and writes nothing",
+        async (kind) => {
+            await saveServers([SERVER, OTHER]);
+
+            const caller = await signedInNotOwn(harness, USER, kind);
+            const attempts = [
+                [SERVER, OTHER, { enabled: true, name: "Added", protocol: "http", url: "https://added.example/mcp" }],
+                [SERVER, { ...OTHER, url: "https://moved.example/mcp" }],
+                [SERVER, { ...OTHER, name: "Renamed" }],
+                [SERVER, { ...OTHER, protocol: "sse" }],
+                [SERVER, { ...OTHER, enabled: false }],
+                [SERVER, { ...OTHER, headers: [{ key: "X-Team", value: "theirs" }] }],
+            ];
+
+            for (const mcpServers of attempts) {
+                await expect(caller.mutation(updateAIUserPreferences as never, { mcpServers } as never)).rejects.toMatchObject({ code: "FORBIDDEN" });
+            }
+
+            await expect(stored()).resolves.toStrictEqual([SERVER, OTHER]);
+        },
+    );
+
+    it.each(["extension", "impersonating"] as const)(
+        "lets a sign-in not the person's own (%s) remove a server, save the list as it is, or save without one",
+        async (kind) => {
+            await saveServers([SERVER, OTHER]);
+
+            const caller = await signedInNotOwn(harness, USER, kind);
+
+            await caller.mutation(updateAIUserPreferences as never, { mcpServers: [OTHER, SERVER] } as never);
+            await caller.mutation(updateAIUserPreferences as never, { autoApproveLowRisk: true } as never);
+            await expect(stored()).resolves.toStrictEqual([OTHER, SERVER]);
+
+            await caller.mutation(updateAIUserPreferences as never, { mcpServers: [SERVER] } as never);
+            await expect(stored()).resolves.toStrictEqual([SERVER]);
+        },
+    );
+
+    it("lets the person's own sign-in add and change servers", async () => {
+        await saveServers([SERVER]);
+        await saveServers([{ ...SERVER, enabled: false }, OTHER]);
+
+        await expect(stored()).resolves.toStrictEqual([{ ...SERVER, enabled: false }, OTHER]);
+    });
 });
 
 describe("OAuth clients in the saved MCP server list", () => {
