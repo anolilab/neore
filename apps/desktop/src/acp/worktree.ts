@@ -667,9 +667,13 @@ const startNoteOf = async (
             reason = isShort ? "incomplete" : "diverged";
         }
 
-        const day = reason === undefined ? undefined : await step(["-c", "log.showSignature=false", "log", "-1", "--format=%cs", base]);
+        if (reason === undefined) {
+            return {};
+        }
 
-        return reason === undefined ? {} : { startNote: startNote(reason, base, day?.code === 0 ? trimmed(day.stdout) : undefined) };
+        const day = await step(["-c", "log.showSignature=false", "log", "-1", "--format=%cs", base]);
+
+        return { startNote: startNote(reason, base, day.code === 0 ? trimmed(day.stdout) : undefined) };
     } catch {
         return reason === undefined ? {} : { startNote: startNote(reason, base, undefined) };
     }

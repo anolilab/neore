@@ -77,7 +77,7 @@ const fetchTip = async ({ folderPath, startBranches }: BaseRequest, env: BaseEnv
     const git = env.git ?? runGitCommand;
     const run = gitIn(folderPath, git, signal);
 
-    // Judged before the first setting of it is used; the address is read after, and nothing else of its config is.
+    // Judged before the first setting of it is used.
     await requireRepo(async (args) => await run(args), folderPath);
 
     const branch = (await projectBranchOf(run, startBranches)) ?? (await folderBranchOf(run));

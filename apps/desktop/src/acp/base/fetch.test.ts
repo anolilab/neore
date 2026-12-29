@@ -26,6 +26,7 @@ const REMOTE = "git@github.com:acme/app.git";
 const PROJECT = [{ branch: "develop", repository: "https://github.com/acme/app" }];
 const AHEAD_BEHIND = /^# branch\.ab .*$/mu;
 const ASKED_LAST = /git@github\.com git-upload-pack '\/acme\/app\.git'$/u;
+const PID = /^\d+$/u;
 const NEVER = new AbortController().signal;
 
 interface BaseWorld extends MoveWorld {
@@ -106,7 +107,6 @@ const isAlive = (pid: number): boolean => {
 describe("a new worktree of a folder that is behind", () => {
     it("starts from the newest commit and leaves everything of the person's as it was", async () => {
         const world = makeWorld();
-        const before = world.git("rev-parse", "HEAD").trim();
 
         world.write("a.txt", "in progress\n");
         world.git("stash", "-q");
@@ -136,7 +136,6 @@ describe("a new worktree of a folder that is behind", () => {
         const made = await startIn(world);
 
         expect(made.base).toBe(newer);
-        expect(made.base).not.toBe(before);
         expect(made.startNote).toBeUndefined();
         // Also where the ref is only in the packed list, as after git's own upkeep.
         world.git("pack-refs", "--all");
@@ -253,6 +252,25 @@ describe("a fetch that does not work", () => {
         over.abort();
         await expect(fetched).resolves.toStrictEqual({ reason });
         await vi.waitFor(() => expect(started.map((pid) => isAlive(pid))).toStrictEqual([false, false]));
+    });
+
+    it("answers at the limit though a program that left git's group still holds its output", async () => {
+        const world = makeWorld();
+        const pid = path.join(world.parent, "pid");
+        const over = new AbortController();
+
+        world.serve(`exec perl -MPOSIX -e 'fork and wait, exit; POSIX::setsid(); open(F, ">", $ARGV[0]); print F $$; close(F); sleep 600' "${pid}"`);
+
+        const fetched = fetchIn(world, {}, { limit: () => over.signal });
+
+        await vi.waitFor(() => expect(existsSync(pid) && readFileSync(pid, "utf8")).toMatch(PID), { timeout: 10_000 });
+
+        try {
+            over.abort();
+            await expect(fetched).resolves.toStrictEqual({ reason: "slow" });
+        } finally {
+            process.kill(Number(readFileSync(pid, "utf8")));
+        }
     });
 
     it("fails where https asks for a sign-in, and starts no helper that could ask the person", async () => {
