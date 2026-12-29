@@ -120,8 +120,9 @@ export const sendHostRunTurn = async (ctx: MutationCtx, run: RunDoc, now: number
 
     await ctx.db.patch("subAgentRuns", run._id, { hostTurnId: queued.turnId, updatedAt: now });
 
-    // A project owner's role instructions reach the lead chat through the worker's report: every chat above the worker's is marked.
-    if (run.role?.instructions && run.role.instructionsBy === "projectOwner") {
+    // A project owner's role instructions, or guidance holding text the person did not write in the editor (a plugin's or an imported
+    // skill, team notes), reach the lead chat through the worker's report: every chat above the worker's is marked.
+    if ((run.role?.instructions && run.role.instructionsBy === "projectOwner") || context?.tainted === true) {
         await markLeadChain(ctx, session.threadId, now);
     }
 

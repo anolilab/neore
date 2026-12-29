@@ -336,6 +336,36 @@ describe("creating a worker on a computer", () => {
             expect((await contexts()).filter((context) => context !== undefined)).toHaveLength(1);
         });
 
+        it.each([
+            ["an imported skill, which the person did not write in the editor", "upload", true],
+            ["only the person's own skill", "editor", false],
+        ] as const)("marks the lead chat when the brief's guidance holds %s, and only then", async (_name, source, marked) => {
+            const device = await pairedDevice();
+
+            await sharing(device);
+            await run(async (context) => {
+                const skillId = await context.db.insert("skills", {
+                    category: "general",
+                    description: "How to review",
+                    instructions: "Follow it.",
+                    name: "review",
+                    slug: "review",
+                    source: source === "upload" ? { filename: "review.md", type: "upload", uploadedAt: 0 } : { type: "editor" },
+                    tags: [],
+                    userId: OWNER,
+                    visibility: "private",
+                });
+
+                await context.db.insert("userSkills", { addedAt: 0, autoRun: false, enabled: true, skillId, userId: OWNER });
+            });
+            await dispatchFromLead(undefined as never, "call-guided", { name: "Guided", runner: { ...hostWorker(device).host, kind: "host" } });
+
+            const lead = (await table("threads")).find((row) => row._id === leadId)!;
+
+            expect(await contexts()).toStrictEqual([expect.stringContaining("Follow it.")]);
+            expect(lead.othersWordsAt !== undefined).toBe(marked);
+        });
+
         it("stays home when the computer's owner did not switch sharing on, or an admin acts as the person", async () => {
             const device = await pairedDevice();
 

@@ -276,7 +276,10 @@ describe("the first send and the ones after", () => {
 
         const before = await run(async (ctx) => await readGeneration(ctx, SKILLS_CACHE_NAME, ownerId, Date.now()));
 
-        await as(ownerId).mutation(skillFunctions.updateSkill as never, { instructions: "Check the tests first.", skillId } as never);
+        // From the owner's own sign-in: an edit from one that cannot be placed would be another's words, never sent.
+        const ownSignIn = harness.withIdentity({ sessionId: await insertSession(ownerId), userId: ownerId } as never);
+
+        await ownSignIn.mutation(skillFunctions.updateSkill as never, { instructions: "Check the tests first.", skillId } as never);
 
         const after = await run(async (ctx) => await readGeneration(ctx, SKILLS_CACHE_NAME, ownerId, Date.now()));
 
@@ -566,6 +569,18 @@ describe("whose text is sent", () => {
 
         expect(context).toContain("Org rule: sign commits.");
         expect(context).not.toContain("## Skill");
+    });
+
+    it("sends the owner no rule files once they hold a member's accepted suggestion", async () => {
+        const device = await pairedDevice(ownerId);
+        const threadId = await hostThread(device);
+        const projectId = await newProject({ ruleFilesByOthersAt: 1 });
+
+        await fileUnder(threadId, { projectId });
+        await saveRules(projectId, [ALWAYS("A member's rule.")], EMPTY_REVISION);
+
+        expect((await sendText(threadId)).outcome).toBe("sent");
+        expect(Object.hasOwn(inputOf(await lastCall()), "context")).toBe(false);
     });
 
     it("sends an organization project's rule files to its owner and not to another member", async () => {

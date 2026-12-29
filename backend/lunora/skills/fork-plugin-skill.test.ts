@@ -128,5 +128,11 @@ describe("forking a plugin skill", () => {
 
         await expect(fork(await publicSkill(OWNER, "mine"))).resolves.not.toHaveProperty("othersWroteAt");
         await expect(fork(await publicSkill(OTHER, "theirs"))).resolves.toMatchObject({ othersWroteAt: expect.any(Number) });
+
+        // The caller's own plugin skill, made public: its publisher wrote it.
+        const plugin = await publicSkill(OWNER, "plugin");
+
+        await harness.run(async (context: any) => await context.db.patch("skills", plugin, { source: { type: "plugin", version: "1.0.0" } }));
+        await expect(fork(plugin)).resolves.toMatchObject({ othersWroteAt: expect.any(Number) });
     });
 });

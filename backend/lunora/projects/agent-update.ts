@@ -22,6 +22,7 @@ import toonEncodeOutput from "../chat/tools/toon-encode";
 import { claimOnce, hasClaim } from "../lib/claim-once";
 import { rateLimitGuard } from "../lib/rate-limiter";
 import { loadTaskAccount } from "../tasks/account";
+import { holdsOnlyOwnersWords } from "../agent/others-words";
 import type { ProjectUpdateInput } from "./agent-update-input";
 import { changedRuleFiles, changesInstructions, PROJECT_UPDATE_LIMITS, projectUpdateProblem } from "./agent-update-input";
 import { projectWithEditableSettings } from "./functions";
@@ -146,6 +147,8 @@ export const updateProjectFromAgent = internalMutation
 
         if (changesInstructions(input)) {
             await commitRuleFiles(ctx, project, {
+                // Written from a chat that took in another person's words: the rule files may hold them from now on.
+                byOthers: !holdsOnlyOwnersWords(thread),
                 // An unchanged legacy `context` stays where it is, whatever its length.
                 keepContext: true,
                 prepare: (current) => changedRuleFiles(current, input, crypto.randomUUID()),

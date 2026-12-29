@@ -52,6 +52,7 @@ const skillsToTell = async (ctx: MutationCtx | QueryCtx, userId: string): Promis
             enabled: true,
             instructions: skill.instructions,
             name: skill.name,
+            ...(skill.othersWroteAt !== undefined && { othersWroteAt: skill.othersWroteAt }),
             slug: skill.slug,
             source: { type: skill.source.type },
             userId: skill.userId,
@@ -67,8 +68,9 @@ const guidanceSources = async (ctx: MutationCtx | QueryCtx, thread: Doc<"threads
     // Every read the decision rests on comes from the primary: a replica that has not seen an edit would make the stamp look unchanged, and
     // the digest it then recorded would hide the edit until the stamp next moved.
     const project = thread.projectId ? await readableProject(ctx, thread.projectId, userId, { primary: true }) : null;
-    // Rule files of an organization's project are its owner's text: sent to the owner alone.
-    const owns = project !== null && mayEditProject(project, userId);
+    // Rule files of an organization's project are its owner's text: sent to the owner alone, and not once they hold a member's accepted
+    // suggestion (`ruleFilesByOthersAt`).
+    const owns = project !== null && mayEditProject(project, userId) && project.ruleFilesByOthersAt === undefined;
     const generation = filed ? "-" : await readGeneration(ctx, SKILLS_CACHE_NAME, userId, now, { primary: true });
     // The sender's own team notes, by their level, for the project's owner and members alike, unlike its rule files; and only to a
     // thread filed under the project's organization, whose cap on coding agents this send has been held to.

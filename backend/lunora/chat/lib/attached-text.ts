@@ -164,14 +164,12 @@ export const messagesCarryAttachedText = (messages: ReadonlyArray<MessageLike>):
         return (message.content as ReadonlyArray<ContentPart>).some((part) => isAttachedPart(part));
     });
 
-/** A Markdown blockquote line: the composer's quote action puts text from an assistant reply in this form. A space after the
- * marker is optional in Markdown, so `>I prefer trains` is quoted too. */
-const QUOTED_LINE_RE = /^ {0,3}>/u;
-
 const BLANK_LINE_RE = /^\s*$/u;
 
-/** Any line that opens like a quote, read loosely so a check that fails closed misses none: any leading space (a tab, a
- * no-break space), an escaped `\>` (how a pasted `&gt;` line comes through the composer) or a full-width `＞`. */
+/** Any line that opens like a quote (the composer's quote action puts text from an assistant reply in this form, and a space
+ * after the marker is optional, so `>I prefer trains` is quoted too), read loosely so a check that fails closed misses none: any
+ * leading space (a tab, a no-break space), an escaped `\>` (how a pasted `&gt;` line comes through the composer) or a full-width
+ * `＞`. */
 const LOOSE_QUOTED_LINE_RE = /^\s*\\?[>＞]/u;
 
 /**
@@ -189,7 +187,8 @@ const quotedLines = (lines: ReadonlyArray<string>): boolean[] => {
     let inQuote = false;
 
     return lines.map((line) => {
-        if (QUOTED_LINE_RE.test(line)) {
+        // As loosely as `carriesQuotedLines`: a line that marks the chat as holding a quote is never kept as typed words.
+        if (LOOSE_QUOTED_LINE_RE.test(line)) {
             inQuote = true;
         } else if (BLANK_LINE_RE.test(line)) {
             inQuote = false;

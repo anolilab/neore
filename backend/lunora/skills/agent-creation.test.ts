@@ -9,6 +9,7 @@ import { APPROVED_IN_THE_CHAT } from "../chat/lib/approved-in-the-chat";
 import { withholdOwnerOnlyParts, withholdPrivateToolResults } from "../chat/lib/private-tool-results";
 import { applyToolPermissions, isAlwaysAllowRefused, resolveToolPermission, toolPermissionKey } from "../chat/lib/tool-permissions";
 import { ToolName } from "../chat/tools";
+import { WORDS_MARK_VERSION } from "../agent/others-words";
 import schema from "../schema";
 import { agentCreationOffered, createAgentTool, createSkillFromAgent } from "./agent-creation";
 import { agentInputProblem } from "./agent-creation-input";
@@ -153,7 +154,7 @@ const saveProposal = async (threadId: string, toolCallId: string, read: unknown[
         const ids: string[] = [];
 
         for (const [stepOrder, message] of messages.entries()) {
-            ids.push(await ctx.db.insert("messages", { message, order, status: "success", stepOrder, threadId, tool: stepOrder > 0 }));
+            ids.push(await ctx.db.insert("messages", { message, order, status: "success", stepOrder, threadId, tool: stepOrder > 0, userId: A }));
         }
 
         return ids[0] as string;
@@ -253,6 +254,24 @@ describe("createSkillFromAgent", () => {
         const enabled = await harness.run(async (ctx: any) => await ctx.db.userSkills.findFirst({ where: { skillId: first.skillId, userId: A } }));
 
         expect(enabled.enabled).toBe(false);
+    });
+
+    it("marks the skill as holding another person's words when its chat took some in, and not when the chat holds the owner's alone", async () => {
+        const chatOf = async (fields: Record<string, unknown>) => {
+            const threadId = await seedThread(A);
+
+            await harness.run(async (ctx: any) => await ctx.db.patch("threads", threadId, { wordsMarkVersion: WORDS_MARK_VERSION, ...fields }));
+
+            return threadId;
+        };
+        const own = await create(proposal(await chatOf({})));
+        const taken = await create(proposal(await chatOf({ othersWordsAt: 1 })));
+        const skills = await skillsOf(A);
+        const markOf = (skillId: string) => skills.find((skill) => skill._id === skillId)?.othersWroteAt as number | undefined;
+
+        expect([own.status, taken.status]).toStrictEqual(["created", "created"]);
+        expect(markOf(own.skillId)).toBeUndefined();
+        expect(markOf(taken.skillId)).toEqual(expect.any(Number));
     });
 
     it("refuses a chat that is not the caller's alone, and an anonymous account", async () => {
