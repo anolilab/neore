@@ -49,18 +49,32 @@ export const vSubAgentRoleName = v.union(
     v.literal("general"),
 );
 
-/**
- * One role as a scope stores it. Every field is optional: an absent one inherits from the scope above (a project from
- * the user, the user from the built-in default). `instructions: ""` turns the role's extra instructions off.
- */
-export const vSubAgentRoleConfig = v.object({
+const vSubAgentRoleFields = {
     instructions: v.optional(v.string().max(4000)),
     mode: v.optional(v.union(v.literal("prefer"), v.literal("always"))),
     model: v.optional(v.string().max(256)),
     reasoningEffort: v.optional(v.number()),
+};
+
+/**
+ * One role as a project stores it. Every field is optional: an absent one inherits from the scope above (a project from
+ * the user, the user from the built-in default). `instructions: ""` turns the role's extra instructions off. A project keeps
+ * the mark of {@link vUserSubAgentRoleConfig} beside its roles (`projects.subAgentRolesByOthers`): `projects` is `.global()`,
+ * which no `defineMigration` reaches, so this shape stays as it is.
+ */
+export const vSubAgentRoleConfig = v.object(vSubAgentRoleFields);
+
+/**
+ * One role as the user stores it, and as a client sends it to either setter (the settings card sends the stored role back whole).
+ */
+export const vUserSubAgentRoleConfig = v.object({
+    ...vSubAgentRoleFields,
+    // Set by the server alone, never from a client's input (`storedRoleConfig` in `roles.ts`): `instructions` were written from a
+    // sign-in not the owner's own. It stays once set; a run on them marks its lead chat (`agent/others-words.ts`).
+    instructionsByOthers: v.optional(v.literal(true)),
 });
 
-/** The roles one scope (the user, or a project) sets; an absent role inherits whole. */
+/** The roles a project sets; an absent role inherits whole. */
 export const vSubAgentRoles = v.object({
     architecture: v.optional(vSubAgentRoleConfig),
     design: v.optional(vSubAgentRoleConfig),
@@ -72,11 +86,25 @@ export const vSubAgentRoles = v.object({
     test: v.optional(vSubAgentRoleConfig),
 });
 
+/** The roles the user sets, each with its mark. */
+export const vUserSubAgentRoles = v.object({
+    architecture: v.optional(vUserSubAgentRoleConfig),
+    design: v.optional(vUserSubAgentRoleConfig),
+    general: v.optional(vUserSubAgentRoleConfig),
+    implementation: v.optional(vUserSubAgentRoleConfig),
+    research: v.optional(vUserSubAgentRoleConfig),
+    review: v.optional(vUserSubAgentRoleConfig),
+    security: v.optional(vUserSubAgentRoleConfig),
+    test: v.optional(vUserSubAgentRoleConfig),
+});
+
 /** The role a run launched with, resolved at admission and kept on the row: a later settings change never reaches it. */
 export const vSubAgentRunRole = v.object({
     instructions: v.optional(v.string()),
     // Set when `instructions` are a project's, written by its owner, not by the user the run is for.
     instructionsBy: v.optional(v.literal("projectOwner")),
+    // Set when `instructions` were written from a sign-in not their writer's own (`vUserSubAgentRoleConfig`).
+    instructionsByOthers: v.optional(v.literal(true)),
     // Unset only on a worker on a computer: it runs on its coding agent and takes just the role's instructions.
     model: v.optional(v.string()),
     name: vSubAgentRoleName,

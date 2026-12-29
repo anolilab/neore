@@ -134,5 +134,17 @@ describe("forking a plugin skill", () => {
 
         await harness.run(async (context: any) => await context.db.patch("skills", plugin, { source: { type: "plugin", version: "1.0.0" } }));
         await expect(fork(plugin)).resolves.toMatchObject({ othersWroteAt: expect.any(Number) });
+
+        // The caller's own skill imported from a file or a repository: a run reads it as another's (`skillHoldsOthersText`), and the
+        // fork's `official` source would not say so.
+        for (const source of [
+            { filename: "skill.md", type: "upload", uploadedAt: 1 },
+            { repoUrl: "https://github.com/acme/skills", type: "github" },
+        ]) {
+            const imported = await publicSkill(OWNER, source.type);
+
+            await harness.run(async (context: any) => await context.db.patch("skills", imported, { source }));
+            await expect(fork(imported)).resolves.toMatchObject({ othersWroteAt: expect.any(Number) });
+        }
     });
 });

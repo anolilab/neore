@@ -15,7 +15,7 @@ import { internalQuery } from "../_generated/server";
 import { findRunBot } from "../bots/functions";
 import { type BotSkillSelection, botSkillIds, inSkillSet } from "../bots/skill-selection";
 import type { SkillAccessSubject } from "./access";
-import { canReadSkill, skillVisibility } from "./access";
+import { canReadSkill, skillHoldsOthersText } from "./access";
 import { MAX_ENABLED_SKILLS } from "./constants";
 import { findSkillBySlug } from "./find-by-slug";
 import { compareStrings } from "../lib/collections";
@@ -291,24 +291,6 @@ const readEnabledSkills = async (context: QueryContext, userId: string, organiza
 };
 
 /**
- * Whether any of `skills` holds text someone other than `userId` may have written: a skill they do not own, one shared with an
- * organization now (its admins, and its members at `edit`, may rewrite it), one someone else wrote into (`othersWroteAt`: a write by
- * another, an accepted suggestion, a fork of another's), a plugin's, whose text its publisher wrote, and one imported from a file or a
- * repository (a teammate's bundle is saved as an upload): any of those may be a member of the person's organization.
- */
-const skillsHoldOthersText = (userId: string, skills: ReadonlyArray<Doc<"skills">>): boolean =>
-    skills.some(
-        (skill) =>
-            skill.userId !== userId ||
-            skillVisibility(skill) === "organization" ||
-            skill.othersWroteAt !== undefined ||
-            skill.pluginInstallId !== undefined ||
-            skill.source.type === "plugin" ||
-            skill.source.type === "upload" ||
-            skill.source.type === "github",
-    );
-
-/**
  * Format skills metadata for system prompt injection
  * Returns XML-formatted list of available skills.
  */
@@ -444,7 +426,7 @@ export const resolveSkillsForRun = internalQuery
                     slug: v.string(),
                 }),
             ),
-            /** A listed or invoked skill's text may be someone else's ({@link skillsHoldOthersText}): the run marks its chat. */
+            /** A listed or invoked skill's text may be someone else's ({@link skillHoldsOthersText}): the run marks its chat. */
             othersWrote: v.boolean(),
         }),
     )
@@ -452,7 +434,7 @@ export const resolveSkillsForRun = internalQuery
         const read: Doc<"skills">[] = [];
         const resolved = await resolveSkills(ctx, args, read);
 
-        return { ...resolved, othersWrote: skillsHoldOthersText(args.userId, read) };
+        return { ...resolved, othersWrote: read.some((skill) => skillHoldsOthersText(args.userId, skill)) };
     });
 
 type ResolvedSkills = {

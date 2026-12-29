@@ -308,6 +308,13 @@ describe("whether a child may pause for its owner", () => {
         expect(await leadMark()).toEqual(expect.any(Number));
     });
 
+    it("marks its lead chat for role instructions written from a sign-in not the owner's own", async () => {
+        const leadMark = async () => ((await harness.run(async (ctx: any) => await ctx.db.get("threads", leadId))) as { othersWordsAt?: number }).othersWordsAt;
+
+        await oneShot({ role: { instructions: "Review with care.", instructionsByOthers: true, model: "anthropic/claude-sonnet-4.5", name: "review" } });
+        expect(await leadMark()).toEqual(expect.any(Number));
+    });
+
     it("marks its lead chat for a skill another member wrote, never for the person's own private one", async () => {
         const leadMark = async () => ((await harness.run(async (ctx: any) => await ctx.db.get("threads", leadId))) as { othersWordsAt?: number }).othersWordsAt;
         const enabledSkill = async (slug: string, owner: string, visibility: "organization" | "private") =>

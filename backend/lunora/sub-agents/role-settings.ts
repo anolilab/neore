@@ -23,8 +23,8 @@ import { MAX_LENGTH } from "../lib/validators";
 import { mayEditProject } from "../projects/edit-access";
 import { readableProject } from "../projects/functions";
 import type { SubAgentRoleConfig, SubAgentRoleName, SubAgentRoles } from "./roles";
-import { activeRoles, buildRoleCatalog, isRoleModelAllowed, mergeSubAgentRoles } from "./roles";
-import { vSubAgentRoles } from "./validators";
+import { activeRoles, buildRoleCatalog, isRoleModelAllowed, mergeSubAgentRoles, projectRolesWithMarks } from "./roles";
+import { vSubAgentRoles, vUserSubAgentRoles } from "./validators";
 
 const userRoles = async (ctx: Pick<QueryCtx, "db">, userId: string): Promise<SubAgentRoles | undefined> => {
     const settings = await ctx.db
@@ -153,7 +153,7 @@ export const effectiveRoleSettings = async (
     projectId: Id<"projects"> | undefined,
 ): Promise<{ ownersInstructions: ReadonlySet<SubAgentRoleName>; roles: SubAgentRoles }> => {
     const [user, project] = await Promise.all([userRoles(ctx, userId), projectId ? readableProject(ctx, projectId, userId) : null]);
-    const overrides = project?.subAgentRoles ?? undefined;
+    const overrides = projectRolesWithMarks(project?.subAgentRoles ?? undefined, project?.subAgentRolesByOthers ?? undefined);
     const ownersInstructions = new Set<SubAgentRoleName>(
         project && project.userId !== userId && overrides
             ? (Object.keys(overrides) as SubAgentRoleName[]).filter((name) => overrides[name]?.instructions !== undefined)
@@ -202,7 +202,7 @@ export const getSubAgentRoles = authQuery
     .output(
         v.object({
             project: v.union(v.object({ editable: v.boolean(), roles: vSubAgentRoles }), v.null()),
-            user: vSubAgentRoles,
+            user: vUserSubAgentRoles,
         }),
     )
     .query(async ({ args: { projectId }, ctx }) => {

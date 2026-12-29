@@ -30,7 +30,7 @@ import { markProjectNotesErasing } from "../project-notes/gdpr";
 import { eraseProjectRepositories, eraseProjectRuleFiles, markProjectRuleFilesErasing } from "../projects/gdpr";
 import { mayEditProject } from "../projects/edit-access";
 import { forViewer } from "../projects/machine-location";
-import type { SubAgentRoles } from "../sub-agents/roles";
+import type { ProjectSubAgentRoles, SubAgentRoleName } from "../sub-agents/roles";
 /**
  * A workflow keeps its images and reference media as chat-file references
  * (`imageFileId`, a file node's `fileId`), and a chat file nothing counts is
@@ -53,9 +53,17 @@ export const publicProject = (project: Doc<"projects">): ProjectDocument =>
     // The column builders generate null|T types in TypeScript only.
     project as unknown as ProjectDocument;
 
-/** Writes a project's sub-agent role overrides; the caller checked it may (`projects/functions.ts:setProjectSubAgentRole`). */
-export const writeProjectSubAgentRoles = async (db: MutationCtx["db"], project: Doc<"projects">, subAgentRoles: SubAgentRoles, now: number): Promise<void> => {
-    await patchRow(db, "projects", project, { subAgentRoles, updatedAt: now });
+/**
+ * Writes a project's sub-agent role overrides and the roles whose instructions a sign-in not the owner's own wrote; the caller checked
+ * it may (`projects/functions.ts:setProjectSubAgentRole`).
+ */
+export const writeProjectSubAgentRoles = async (
+    db: MutationCtx["db"],
+    project: Doc<"projects">,
+    { byOthers, roles }: { byOthers: SubAgentRoleName[]; roles: ProjectSubAgentRoles },
+    now: number,
+): Promise<void> => {
+    await patchRow(db, "projects", project, { subAgentRoles: roles, subAgentRolesByOthers: byOthers.length > 0 ? byOthers : undefined, updatedAt: now });
 };
 
 export const getProject = query

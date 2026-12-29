@@ -98,11 +98,13 @@ import { pullRequestEventTriggers } from "./source-control/pr-event-triggers";
 import { vSkillConfig } from "./skills/validators";
 import {
     vDispatchSource,
+    vSubAgentRoleName,
     vSubAgentRoles,
     vSubAgentRunMode,
     vSubAgentRunner,
     vSubAgentRunRole,
     vSubAgentRunStatus,
+    vUserSubAgentRoles,
     vWorkerPolicy,
 } from "./sub-agents/validators";
 import {
@@ -3831,6 +3833,9 @@ export const schema = defineSchema({
         runnerThreadId: v.optional(v.string()),
         // Per-project overrides of the owner's sub-agent roles (`sub-agents/roles.ts`).
         subAgentRoles: v.optional(vSubAgentRoles),
+        // The roles whose instructions a sign-in not the owner's own wrote (`setProjectSubAgentRole`): a run on them marks its lead chat.
+        // Kept once set, dropped with the role. Beside the roles, not in them: no `defineMigration` reaches this `.global()` table.
+        subAgentRolesByOthers: v.optional(v.array(vSubAgentRoleName)),
         title: v.string(),
         updatedAt: v.optional(v.number()),
         userId: v.optional(v.string()),
@@ -6624,7 +6629,7 @@ export const schema = defineSchema({
         // A chat whose reply is paused by a usage limit is snoozed until the reset time. Absent = off.
         snoozeUntilUsageLimitReset: v.optional(v.boolean()),
         // A model and instructions per kind of delegated work (`sub-agents/roles.ts`).
-        subAgentRoles: v.optional(vSubAgentRoles),
+        subAgentRoles: v.optional(vUserSubAgentRoles),
         // Opt-in email when a task or trigger run finishes with a result (`notifications/task-email.ts`). Absent = off.
         taskEmailEnabled: v.optional(v.boolean()),
         // Seconds a teammate's message into this person's running reply waits for their veto: 0 to 60, absent = 8, 0 = never

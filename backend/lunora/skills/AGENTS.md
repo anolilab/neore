@@ -72,6 +72,7 @@
   and keeps the rows. They are erased with the account (`gdpr.ts`) and exported (`collectLearnedSkillsForExport`).
 - **A bot's skill set** (`bots/skill-selection.ts`) is applied by `resolveSkillsForRun`; the rules are in
   `chat/AGENTS.md`.
+- **Others' text in a skill** is one predicate, `access.ts#skillHoldsOthersText`: a run reads it (`executor.ts`) and a fork keeps `othersWroteAt` by it, since the fork's source is `official`.
 - **The skills list** (`getSkills` → `calculateSkills`, helpers in `listing.ts`): each source is read page by page up to
   `MAX_LISTED_SKILLS` (1000), not cut at one page. A skill is on only with a `userSkills` row switched on, own skill or not,
   because the chat run reads the same rows. `getSkills` caches per viewer for 30 s; `fresh: true` skips the cache, for a read

@@ -4,7 +4,7 @@ import { v } from "lunorash/server";
 import { vPinnedGoal } from "../chat/goals/validators";
 import { vSnoozeWake } from "../chat/snooze-validators";
 import { vGroupChat } from "../chat/group/validators";
-import { vSubAgentRoles, vWorkerPolicy } from "../sub-agents/validators";
+import { vSubAgentRoleName, vSubAgentRoles, vWorkerPolicy } from "../sub-agents/validators";
 import { vAgentRef } from "./agent-switch-validators";
 import { vVectorDimension } from "./vector/tables";
 
@@ -1008,6 +1008,8 @@ export const vProjectDocFields = {
     runnerKind: v.optional(v.literal("host")),
     runnerThreadAt: v.optional(v.number()),
     runnerThreadId: v.optional(v.string()),
+    // Written only by `projects/functions.ts:setProjectSubAgentRole`: the roles whose instructions a sign-in not the owner's own wrote.
+    subAgentRolesByOthers: v.optional(v.array(vSubAgentRoleName)),
     updatedAt: v.optional(v.number()),
 };
 

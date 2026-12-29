@@ -20,8 +20,8 @@ import { admitOrganization, systemDb } from "../lib/rls/scope";
 import { ROOT_SHARD_KEY } from "../lib/shard-context";
 import { MAX_LENGTH } from "../lib/validators";
 import { roleConfigRefusal } from "../sub-agents/role-settings";
-import { withRole } from "../sub-agents/roles";
-import { vSubAgentRoleConfig, vSubAgentRoleName } from "../sub-agents/validators";
+import { withProjectRole, writesNewInstructions } from "../sub-agents/roles";
+import { vSubAgentRoleName, vUserSubAgentRoleConfig } from "../sub-agents/validators";
 import { eraseProjectRepositories } from "./gdpr";
 import {
     DEFAULT_COUNTER_URL,
@@ -672,7 +672,7 @@ export const createProject = authMutation
  */
 export const setProjectSubAgentRole = authMutation
     .use(rateLimit("projects/update"))
-    .input({ config: v.union(vSubAgentRoleConfig, v.null()), projectId: v.id("projects"), role: vSubAgentRoleName })
+    .input({ config: v.union(vUserSubAgentRoleConfig, v.null()), projectId: v.id("projects"), role: vSubAgentRoleName })
     .output(v.null())
     .mutation(async ({ args: { config, projectId, role }, ctx: context }) => {
         const { userId } = context.user;
@@ -690,7 +690,11 @@ export const setProjectSubAgentRole = authMutation
             throw new LunoraError("BAD_REQUEST", refusal);
         }
 
-        await writeProjectSubAgentRoles(context.db, project, withRole(project.subAgentRoles ?? undefined, role, config), context.now);
+        // Instructions written from a sign-in not the owner's own (an admin's, an extension's) are not the owner's words: the role is
+        // marked, and stays so (`withProjectRole`).
+        const byOthers = writesNewInstructions(config, project.subAgentRoles?.[role]) && (await callerSessionNotOwn(context));
+
+        await writeProjectSubAgentRoles(context.db, project, withProjectRole(project, role, config, byOthers), context.now);
         context.log.event("projects.set_sub_agent_role", { cleared: config === null, projectId, role });
 
         return null;

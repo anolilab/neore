@@ -913,6 +913,7 @@ describe("the end of a host turn", () => {
 
     it.each([
         ["a project owner's", { instructionsBy: "projectOwner" }, true],
+        ["written from a sign-in not the owner's own", { instructionsByOthers: true }, true],
         ["the person's own", {}, false],
     ])("marks the lead chat only when the role's instructions are %s", async (_name, by, marked) => {
         const device = await pairedDevice();

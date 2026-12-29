@@ -3,7 +3,7 @@ import { LunoraError, v } from "lunorash/server";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { QueryCtx as QueryContext } from "../_generated/server";
 import { authMutation, authQuery, rateLimit } from "../lib/crpc";
-import { isMarketplaceSkill, isSkillOwner } from "./access";
+import { isMarketplaceSkill, isSkillOwner, skillHoldsOthersText } from "./access";
 import { FREE_SKILL_LIMIT, MAX_SLUG_LENGTH } from "./constants";
 import { invalidateSkillsCache } from "./cache";
 import { forkSlug, isValidRating, summarizeRatings } from "./marketplace-logic";
@@ -339,10 +339,8 @@ export const forkSkill = authMutation
             icon: skill.icon,
             instructions: skill.instructions,
             name: `${skill.name} (fork)`,
-            // Another person's text, text another person wrote into the caller's skill, or a plugin's: the fork keeps saying so.
-            ...((skill.userId !== userId || skill.othersWroteAt !== undefined || skill.pluginInstallId !== undefined || skill.source.type === "plugin") && {
-                othersWroteAt: now,
-            }),
+            // Text a run would read as another's: the fork's source is `official`, so only this mark keeps saying so.
+            ...(skillHoldsOthersText(userId, skill) && { othersWroteAt: now }),
             slug: forkSlug(skill.slug, now, MAX_SLUG_LENGTH),
             source: {
                 originalSkillId: skillId as string,

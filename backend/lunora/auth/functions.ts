@@ -48,8 +48,8 @@ import { applyPersonTimeZone } from "./lib/person-time-zone";
 import { isValidShortcut } from "./lib/shortcut";
 import { assertTimeZone } from "../lib/schedule-zone";
 import { roleConfigRefusal } from "../sub-agents/role-settings";
-import { withRole } from "../sub-agents/roles";
-import { vSubAgentRoleConfig, vSubAgentRoleName } from "../sub-agents/validators";
+import { storedRoleConfig, withRole, writesNewInstructions } from "../sub-agents/roles";
+import { vSubAgentRoleName, vUserSubAgentRoleConfig } from "../sub-agents/validators";
 
 /** Any context an auth helper may be called from. */
 type AnyAuthContext = QueryContext | MutationContext | ActionContext;
@@ -1131,7 +1131,7 @@ export const updateUserSettings = authMutation
  */
 export const setSubAgentRole = authMutation
     .use(rateLimit("settings/update"))
-    .input({ config: v.union(vSubAgentRoleConfig, v.null()), role: vSubAgentRoleName })
+    .input({ config: v.union(vUserSubAgentRoleConfig, v.null()), role: vSubAgentRoleName })
     .output(v.null())
     .mutation(async ({ args: { config, role }, ctx }) => {
         const { userId } = ctx.user;
@@ -1146,7 +1146,11 @@ export const setSubAgentRole = authMutation
             .query("userSettings")
             .withIndex("by_userId", (q) => q.eq("userId", userId))
             .unique();
-        const subAgentRoles = withRole(settings?.subAgentRoles ?? undefined, role, config);
+        const previous = settings?.subAgentRoles?.[role];
+        // Instructions written from a sign-in not the user's own (an admin acting as them, an extension's grant) are not their words: the
+        // role is marked, and stays so (`storedRoleConfig`).
+        const byOthers = writesNewInstructions(config, previous) && (await callerSessionNotOwn(ctx));
+        const subAgentRoles = withRole(settings?.subAgentRoles ?? undefined, role, storedRoleConfig(config, previous, byOthers));
 
         if (settings) {
             await patchRow(ctx.db, "userSettings", settings, { subAgentRoles });
