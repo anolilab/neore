@@ -384,16 +384,17 @@ export const claimDueCronJobs = internalMutation
     .input({ now: v.number() })
     .output(v.array(v.string()))
     .mutation(async ({ args: { now }, ctx }) => {
-        const rows = await Promise.all(
-            PERIODIC_JOBS.map(
-                async (job) =>
-                    await ctx.db
-                        .query("cronRuns")
-                        .withIndex("by_name", (q) => q.eq("name", job.name))
-                        .first(),
-            ),
-        );
-        const byName = new Map(rows.flatMap((row) => (row ? [[row.name, row] as const] : [])));
+        const names = PERIODIC_JOBS.map((job) => job.name);
+        const { page: rows } = await ctx.db.cronRuns.findMany({ limit: names.length, where: { name: { in: names } } });
+        const byName = new Map<string, (typeof rows)[number]>();
+
+        for (const row of rows) {
+            // First row wins if duplicate slot rows ever exist, as the per-job `.first()` did.
+            if (!byName.has(row.name)) {
+                byName.set(row.name, row);
+            }
+        }
+
         const due = dueJobs(PERIODIC_JOBS, Object.fromEntries([...byName].map(([name, row]) => [name, row.lastSlot])), now);
 
         for (const { name, slot } of due) {
