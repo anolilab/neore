@@ -28,6 +28,7 @@ import { getMemberByOrganizationAndUser, getMembersByUserId } from "../auth/lib/
 import { modelListOf, readRunPolicy } from "../auth/lib/run-settings";
 import { callOnShard } from "../lib/cross-shard";
 import { authAction, authMutation, authQuery, rateLimit } from "../lib/crpc";
+import { inBatches } from "../lib/id-batches";
 import { patchRow } from "../lib/patch";
 import { isThreadLocked } from "../lib/thread-lock";
 import { DELETING_STATUS } from "./file-removal";
@@ -687,8 +688,9 @@ export const resolveRetrievalScope = internalQuery
  * admitted or the request carries its valid proof; any other locked chat stays
  * gated. Unlocked chats' files are never returned here.
  *
- * ponytail: reads every link of each locked chat per search. Index the files by
- * chat if this shows up in profiles.
+ * Reads the locked chats' threads, links and collection files in batches, one
+ * statement per 90 ids, so the cost stays a small constant as locked chats and
+ * collections grow. The named chat's proof is still checked once, on its own.
  */
 export const gatedKnowledgeFileIds = internalQuery
     .input({
@@ -703,40 +705,56 @@ export const gatedKnowledgeFileIds = internalQuery
             .query("threadPasscodes")
             .withIndex("by_userId", (q) => q.eq("userId", args.userId))
             .collect();
+
+        if (passcodes.length === 0) {
+            return [];
+        }
+
+        const passcodeThreadIds = [...new Set(passcodes.map(({ threadId }) => threadId))];
+        const namedThreadId = args.threadId;
+        const namedOpened =
+            namedThreadId !== undefined &&
+            passcodeThreadIds.includes(namedThreadId) &&
+            (args.admittedRun === true || !(await isLockedWithoutProof(ctx, namedThreadId, args.unlockProof)));
+        const candidateThreadIds = namedOpened ? passcodeThreadIds.filter((threadId) => threadId !== namedThreadId) : passcodeThreadIds;
+
+        if (candidateThreadIds.length === 0) {
+            return [];
+        }
+
+        const threadPages = await Promise.all(
+            inBatches(candidateThreadIds).map(async (batch) => await ctx.db.threads.findMany({ where: { _id: { in: batch } } })),
+        );
+        const lockedThreadIds = threadPages.flatMap(({ page }) => page.filter((thread) => isThreadLocked(thread)).map((thread) => thread._id));
+
+        if (lockedThreadIds.length === 0) {
+            return [];
+        }
+
+        const threadBatches = inBatches(lockedThreadIds);
+        const [directPages, collectionLinkPages] = await Promise.all([
+            Promise.all(threadBatches.map(async (batch) => await ctx.db.threadKnowledge.findMany({ where: { threadId: { in: batch } } }))),
+            Promise.all(threadBatches.map(async (batch) => await ctx.db.knowledgeCollectionLinks.findMany({ where: { threadId: { in: batch } } }))),
+        ]);
         const gated = new Set<string>();
 
-        for (const { threadId: lockedId } of passcodes) {
-            if (lockedId === args.threadId && (args.admittedRun || !(await isLockedWithoutProof(ctx, lockedId, args.unlockProof)))) {
-                continue;
-            }
-
-            const thread = await ctx.db.get("threads", lockedId);
-
-            if (!thread || !isThreadLocked(thread)) {
-                continue;
-            }
-
-            const direct = await ctx.db
-                .query("threadKnowledge")
-                .withIndex("by_threadId", (q) => q.eq("threadId", lockedId))
-                .collect();
-
-            for (const link of direct) {
+        for (const { page } of directPages) {
+            for (const link of page) {
                 gated.add(link.knowledgeFileId as string);
             }
+        }
 
-            const collectionLinks = await ctx.db
-                .query("knowledgeCollectionLinks")
-                .withIndex("by_threadId", (q) => q.eq("threadId", lockedId))
-                .collect();
+        const collectionIds = [...new Set(collectionLinkPages.flatMap(({ page }) => page.map((link) => link.collectionId)))];
 
-            for (const link of collectionLinks) {
-                const files = await ctx.db
-                    .query("knowledgeFiles")
-                    .withIndex("by_userId_collectionId", (q) => q.eq("userId", args.userId).eq("collectionId", link.collectionId))
-                    .collect();
+        if (collectionIds.length > 0) {
+            const filePages = await Promise.all(
+                inBatches(collectionIds).map(
+                    async (batch) => await ctx.db.knowledgeFiles.findMany({ where: { collectionId: { in: batch }, userId: args.userId } }),
+                ),
+            );
 
-                for (const file of files) {
+            for (const { page } of filePages) {
+                for (const file of page) {
                     gated.add(file._id as string);
                 }
             }
