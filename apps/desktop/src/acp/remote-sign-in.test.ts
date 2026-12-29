@@ -20,6 +20,9 @@ const LONE_ESCAPE = /\\ud[89ab][0-9a-f]{2}(?!\\ud[c-f])/iu;
 
 const UNMATCHED = /[\uD800-\uDFFF]/u;
 
+/** What the published Codex adapter calls itself in its handshake (`agentInfo.name`): its npm package. */
+const CODEX = "@agentclientprotocol/codex-acp";
+
 const byText = (left: string, right: string): number => left.localeCompare(right);
 
 describe("the methods another device may start", () => {
@@ -31,9 +34,9 @@ describe("the methods another device may start", () => {
     });
 
     it("allows a listed method of its agent, and refuses an unlisted one, another agent's, and a name that only looks like a key", () => {
-        expect(isRemoteMethod("codex-acp", "chat-gpt-device-code")).toBe(true);
-        expect(isRemoteMethod("codex-acp", "chat-gpt")).toBe(false);
-        expect(isRemoteMethod("codex-acp", "login")).toBe(false);
+        expect(isRemoteMethod(CODEX, "chat-gpt-device-code")).toBe(true);
+        expect(isRemoteMethod(CODEX, "chat-gpt")).toBe(false);
+        expect(isRemoteMethod(CODEX, "login")).toBe(false);
         expect(isRemoteMethod("another-agent", "chat-gpt-device-code")).toBe(false);
         expect(isRemoteMethod("", "chat-gpt-device-code")).toBe(false);
         expect(isRemoteMethod("constructor", "x")).toBe(false);
