@@ -301,10 +301,10 @@ msgstr "{0, plural, =0 {aucun outil} one {# outil listé} other {# outils listé
 msgid "{0, plural, one {# active day} other {# active days}}"
 msgstr "{0, plural, one {# jour actif} other {# jours actifs}}"
 
-#. placeholder {0}: failed.length
+#. placeholder {0}: refused.length
 #: src/features/chat/fan-out/use-fan-out-send.ts
-msgid "{0, plural, one {# agent was not started.} other {# agents were not started.}} {reasons} Your message is still in the new chat, for them alone."
-msgstr "{0, plural, one {# agent n’a pas démarré.} other {# agents n’ont pas démarré.}} {reasons} Votre message est toujours dans la nouvelle conversation, uniquement pour ceux qui manquent."
+msgid "{0, plural, one {# agent was not started.} other {# agents were not started.}} {reasons}"
+msgstr "{0, plural, one {# agent n’a pas démarré.} other {# agents n’ont pas démarré.}} {reasons}"
 
 #. placeholder {0}: node.children.length
 #: src/features/chat/thread-list/thread-node.tsx
@@ -21399,6 +21399,10 @@ msgstr "Gère des concepts créatifs exigeants"
 msgid "Hands-free mode off"
 msgstr "Mode mains libres désactivé"
 
+#: src/features/chat/thread/composer-input.tsx
+msgid "Hands-free mode sends to the cloud, so it is off while your message goes to agents on your computer."
+msgstr "Le mode mains libres envoie au cloud : il est donc désactivé tant que votre message est destiné à des agents sur votre ordinateur."
+
 #. placeholder {0}: value.message
 #: src/features/chat/voice-mode/voice-mode-button.tsx
 msgid "Hands-free mode stopped: {0}"
@@ -29028,6 +29032,10 @@ msgstr "Aucune session active trouvée. Veuillez vous reconnecter."
 #: src/features/chat/sharing/thread-share-button.tsx
 msgid "No additional users have access to this chat."
 msgstr "Aucun autre utilisateur n’a accès à cette conversation."
+
+#: src/features/chat/fan-out/use-fan-out-send.ts
+msgid "No answer came about {names}, so it is not known whether the start went through. Sending again starts nobody twice."
+msgstr "Aucune réponse n’est arrivée pour {names} : on ne sait donc pas si le démarrage a abouti. Renvoyer ne démarre personne deux fois."
 
 #: src/features/chat/host/host-options.tsx
 msgid "No answer came for the change to {changeName}. Check the agent before changing it again."
@@ -53310,6 +53318,7 @@ msgstr "Vous êtes hors ligne. D'autres hôtes se chargeront au retour de la con
 msgid "You are offline. Neore will reconnect when the network is back."
 msgstr "Vous êtes hors ligne. Neore se reconnectera dès que le réseau sera de retour."
 
+#: src/features/chat/host/start-refusal.ts
 #: src/features/chat/thread/composer-runs-on.tsx
 #: src/features/projects/components/computer-rule-file-import.tsx
 #: src/features/skills/components/computer-skills-dialog.tsx
@@ -54115,6 +54124,10 @@ msgstr "Votre message a changé pendant les envois, il n'a donc pas été envoy�
 #: src/features/chat/core/hooks/use-comparison-refusal-message.ts
 msgid "Your message contains inappropriate content that cannot be sent."
 msgstr "Votre message contient du contenu inapproprié et ne peut pas être envoyé."
+
+#: src/features/chat/fan-out/use-fan-out-send.ts
+msgid "Your message is still in the new chat, for these agents alone."
+msgstr "Votre message est toujours dans la nouvelle conversation, uniquement pour ces agents."
 
 #: src/features/chat/thread/composer-input.tsx
 msgid "Your message is too long to add to someone else's reply. It will be sent after it."

@@ -12,6 +12,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useChatUIStore } from "@/features/chat/core/stores/chat-ui-store";
 import { useHeldSecretsStore } from "@/features/chat/core/stores/held-secrets-store";
 import { usePromptQueueStore } from "@/features/chat/core/stores/prompt-queue-store";
+import { requestComposerSubmit } from "@/features/chat/core/utils/composer-submit";
 import { useFanOutStore } from "@/features/chat/fan-out/fan-out-store";
 
 import type { ComposerInputAreaRef } from "./composer-input-area";
@@ -210,6 +211,7 @@ vi.mock("./composer-tiptap/use-composer-autocomplete", () => {
 
 // The input row stands in with its contract: a send control, a paste control that hands the composer a clipboard, and the notice slot.
 const InputArea = ({
+    afterTextarea,
     onAttachSecret,
     onPaste,
     onQueue,
@@ -218,6 +220,7 @@ const InputArea = ({
     ref,
     secretNotice,
 }: {
+    afterTextarea?: ReactNode;
     onAttachSecret?: () => void;
     onPaste?: (event: unknown) => void;
     onQueue?: () => void;
@@ -268,6 +271,7 @@ const InputArea = ({
             <button onClick={() => paste(harness.clipboard)} type="button">
                 Paste
             </button>
+            {afterTextarea}
             <div data-testid="notice">{secretNotice}</div>
         </div>
     );
@@ -279,7 +283,6 @@ vi.mock("./composer-input-area", () => {
 
 for (const path of [
     "@/features/chat/voice-mode/auto-read-replies",
-    "@/features/chat/voice-mode/voice-mode-button",
     "@/features/chat/prompt-improvement/components/composer-prompt-improvement-button",
     "@/features/chat/components/reference-picker/reference-strip",
     "./completion-sound",
@@ -293,6 +296,10 @@ for (const path of [
         return { default: () => null };
     });
 }
+
+vi.doMock("@/features/chat/voice-mode/voice-mode-button", () => {
+    return { default: ({ unavailable }: { unavailable?: string }) => <p data-testid="voice">{unavailable}</p> };
+});
 
 const { default: ComposerInput } = await import("./composer-input");
 
@@ -351,16 +358,16 @@ const deferred = () => {
     return { promise, resolve: () => resolve() };
 };
 
-const composer = () => (
+const composer = (props: { offersAgents?: boolean } = {}) => (
     <QueryClientProvider client={rendered.client}>
-        <ComposerInput />
+        <ComposerInput {...props} />
     </QueryClientProvider>
 );
 
-const renderComposer = () => {
+const renderComposer = (props?: { offersAgents?: boolean }) => {
     rendered.client = new QueryClient();
 
-    return render(composer());
+    return render(composer(props));
 };
 
 /** Text, every attribute and every field's value on the page: more than a person reads. */
@@ -1220,7 +1227,7 @@ describe("ComposerInput with several agents chosen for the message", () => {
         const user = userEvent.setup();
 
         useChatUIStore.getState().setComposerText(SECRET_DRAFT);
-        renderComposer();
+        renderComposer({ offersAgents: true });
         await user.click(screen.getByRole("button", { name: "Send" }));
 
         expect(screen.getByRole("alert")).toBeTruthy();
@@ -1231,15 +1238,63 @@ describe("ComposerInput with several agents chosen for the message", () => {
 
         expect(harness.startSeveral).toHaveBeenCalledWith(agents, expect.anything());
         expect(harness.sendMessage).not.toHaveBeenCalled();
+    });
+
+    it("leaves other chats free to send while the agents start, and starts nobody twice", async () => {
+        const user = userEvent.setup();
+        const starts = deferred();
+
+        harness.startSeveral.mockImplementationOnce(async () => {
+            await starts.promise;
+
+            return [];
+        });
+        useChatUIStore.getState().setComposerText("fix the bug");
+        renderComposer({ offersAgents: true });
+        await user.click(screen.getByRole("button", { name: "Send" }));
+        await user.click(screen.getByRole("button", { name: "Send" }));
+
         expect(useChatUIStore.getState().isSubmitting).toBe(false);
+        expect(harness.startSeveral).toHaveBeenCalledTimes(1);
+
+        await act(async () => starts.resolve());
+        await waitFor(() => expect(useChatUIStore.getState().composerText).toBe(""));
+    });
+
+    it("sends a text from the desktop app's Quick Composer to the cloud, and keeps the choice for the next message", async () => {
+        renderComposer({ offersAgents: true });
+        act(() => requestComposerSubmit({ text: "from outside" }));
+        await waitFor(() => expect(harness.sendMessage).toHaveBeenCalledWith("from outside", [], { draftFrom: "shellLink" }));
+
+        expect(harness.startSeveral).not.toHaveBeenCalled();
+        expect(useFanOutStore.getState().pick?.agents).toStrictEqual(agents);
+    });
+
+    it("does not offer hands-free mode, which sends to the cloud, and says why", () => {
+        renderComposer({ offersAgents: true });
+        expect(screen.getByTestId("voice").textContent).toContain("sends to the cloud");
+
+        act(() => useFanOutStore.setState({ pick: undefined }));
+        expect(screen.getByTestId("voice").textContent).toBe("");
+    });
+
+    it("sends as always from a composer that offers no choice of agents, as on the public pages", async () => {
+        const user = userEvent.setup();
+
+        useChatUIStore.getState().setComposerText("hello");
+        renderComposer();
+        await user.click(screen.getByRole("button", { name: "Send" }));
+
+        expect(harness.sendMessage).toHaveBeenCalledTimes(1);
+        expect(harness.startSeveral).not.toHaveBeenCalled();
     });
 
     it("keeps a message with a file, and says why, instead of sending it without the file", async () => {
         const user = userEvent.setup();
 
         useChatUIStore.getState().setComposerText("look at this");
-        useChatUIStore.getState().addAttachment({ file: new File(["x"], "a.txt"), id: "a1", name: "a.txt", status: "uploading", type: "text/plain" } as never);
-        renderComposer();
+        useChatUIStore.getState().addAttachment(new File(["x"], "a.txt", { type: "text/plain" }));
+        renderComposer({ offersAgents: true });
         await user.click(screen.getByRole("button", { name: "Send" }));
 
         expect(harness.showInfo).toHaveBeenCalledWith(expect.stringContaining("take no files"), expect.anything());

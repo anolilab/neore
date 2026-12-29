@@ -82,6 +82,7 @@ const FanOutDialog: FC<{ onClose: () => void; projectId: string | undefined }> =
                 folderId: at.folderId,
                 folderLabel: at.folderLabel,
                 ...(at.fixedProjectId !== undefined && { fixedProjectId: at.fixedProjectId }),
+                ...(projectId !== undefined && { newChatProjectId: projectId }),
             },
         });
         onClose();

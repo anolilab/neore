@@ -1,8 +1,10 @@
 /** The new chat's send to several agents: who has it afterwards, what stays in the composer, and what opens. */
 import { act, renderHook } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { useFanOutStore } from "./fan-out-store";
+import { useModelStore } from "@/features/chat/core/stores/model-store";
+
+import { dropFanOut, useFanOutStore } from "./fan-out-store";
 import useFanOutSend from "./use-fan-out-send";
 
 const state = vi.hoisted(() => {
@@ -10,8 +12,9 @@ const state = vi.hoisted(() => {
         isDesktop: true,
         navigate: vi.fn(async () => {}),
         newChatsTemporary: false,
-        openBeside: vi.fn(async () => "opened"),
-        refuse: new Set<string>(),
+        openSideBySide: vi.fn(async () => true),
+        refuse: new Map<string, object>(),
+        removeSentNewChatDraft: vi.fn(),
         showError: vi.fn(),
         showInfo: vi.fn(),
         splitViewEnabled: true,
@@ -78,8 +81,11 @@ vi.mock("@/lib/toast", () => {
 vi.mock("@/features/chat/split/desktop-layout", () => {
     return { isDesktopNow: () => state.isDesktop };
 });
-vi.mock("@/features/chat/split/split-layout-store", () => {
-    return { openThreadBesideFocusedPane: state.openBeside };
+vi.mock("./open-side-by-side", () => {
+    return { openSideBySide: state.openSideBySide };
+});
+vi.mock("@/features/chat/split/stored-drafts", () => {
+    return { removeSentNewChatDraft: state.removeSentNewChatDraft };
 });
 vi.mock("@/features/layout/stores/ui-state-store", () => {
     return {
@@ -101,8 +107,12 @@ const agents = ["claude", "codex", "gemini"].map((agentKey) => {
 });
 const pick = { account: { epoch: 0, userId: "me" }, agents, deviceId: "d1", deviceName: "Laptop", folderId: "f1", folderLabel: "repo" };
 
+const OFFLINE = { code: "BAD_REQUEST", data: { code: "HOST_START_OFFLINE" } };
+/** The start went out and its answer never came. */
+const LOST = { cause: new TypeError("Failed to fetch"), code: "OFFLINE_NOT_QUEUED" };
+
 const composer = { isStillHere: vi.fn(() => true), onAllSent: vi.fn() };
-const NEW_CHAT = { isNewThread: true, isTextMode: true };
+const NEW_CHAT = { isNewThread: true, isTextMode: true, text: "fix it" };
 const render = (options = NEW_CHAT) => renderHook(() => useFanOutSend(options));
 const send = async (text = "fix it") => {
     const { result } = render();
@@ -123,13 +133,20 @@ beforeEach(() => {
     state.userId = "me";
     composer.isStillHere.mockReturnValue(true);
     state.start.mockImplementation(async ({ agentKey }: { agentKey: string }) => {
-        if (state.refuse.has(agentKey)) {
-            throw Object.assign(new Error("offline"), { code: "BAD_REQUEST", data: { code: "HOST_START_OFFLINE" } });
+        const refusal = state.refuse.get(agentKey);
+
+        if (refusal !== undefined) {
+            throw Object.assign(new Error("refused"), refusal);
         }
 
         return { started: true, threadId: `t-${agentKey}` };
     });
-    useFanOutStore.setState({ active: undefined, attempt: undefined, isPicking: false, pick });
+    useFanOutStore.setState({ active: undefined, attempt: undefined, cloudText: undefined, isPicking: false, pick });
+    useModelStore.setState({ pendingSettings: undefined });
+});
+
+afterEach(() => {
+    vi.useRealTimers();
 });
 
 describe(useFanOutSend, () => {
@@ -145,16 +162,13 @@ describe(useFanOutSend, () => {
         expect(new Set(sentTo().map(({ fanOutId }) => fanOutId)).size).toBe(1);
         expect(new Set(sentTo().map(({ clientId }) => clientId)).size).toBe(3);
         expect(composer.onAllSent).toHaveBeenCalledTimes(1);
-        expect(state.navigate).toHaveBeenCalledWith({ params: { threadId: "t-claude" }, to: "/chat/$threadId" });
-        expect(state.openBeside.mock.calls).toStrictEqual([
-            ["t-codex", "t-claude"],
-            ["t-gemini", "t-codex"],
-        ]);
+        expect(state.navigate).toHaveBeenCalledWith({ params: { threadId: "t-claude" }, search: {}, to: "/chat/$threadId" });
+        expect(state.openSideBySide.mock.calls).toStrictEqual([[["t-claude", "t-codex", "t-gemini"]]]);
         expect(useFanOutStore.getState()).toMatchObject({ active: undefined, attempt: undefined, pick: undefined });
     });
 
     it("keeps the draft for the agents that were not started, says which and why, and sends it again to them alone under the same ids", async () => {
-        state.refuse.add("codex");
+        state.refuse.set("codex", OFFLINE);
         await send();
 
         expect(composer.onAllSent).not.toHaveBeenCalled();
@@ -172,7 +186,7 @@ describe(useFanOutSend, () => {
     });
 
     it("is another send, under other ids, once the words were changed", async () => {
-        state.refuse.add("codex");
+        state.refuse.set("codex", OFFLINE);
         await send();
 
         const first = sentTo().find(({ agentKey }) => agentKey === "codex");
@@ -184,13 +198,103 @@ describe(useFanOutSend, () => {
         expect(sentTo()[0]?.fanOutId).not.toBe(first?.fanOutId);
     });
 
-    it("opens nothing for somebody who went to another chat meanwhile, and leaves the draft", async () => {
+    it("removes the draft of somebody who went to another chat meanwhile, or it would go to the cloud next, and opens nothing", async () => {
         composer.isStillHere.mockReturnValue(false);
         await send();
 
         expect(state.navigate).not.toHaveBeenCalled();
         expect(composer.onAllSent).not.toHaveBeenCalled();
+        expect(state.removeSentNewChatDraft).toHaveBeenCalledWith("me", "fix it");
         expect(state.showInfo).toHaveBeenCalledWith(expect.stringContaining("in your chat list"), expect.anything());
+    });
+
+    it("leaves that draft while an agent has yet to get it", async () => {
+        composer.isStillHere.mockReturnValue(false);
+        state.refuse.set("codex", OFFLINE);
+        await send();
+
+        expect(state.removeSentNewChatDraft).not.toHaveBeenCalled();
+    });
+
+    it("tells a lost answer apart from a refusal, and keeps that start's id when agents are taken out or added", async () => {
+        vi.useFakeTimers({ shouldAdvanceTime: true });
+        state.refuse.set("claude", OFFLINE).set("codex", LOST);
+        await send();
+
+        const [message] = state.showError.mock.calls[0] as [string];
+
+        expect(message).toContain("1 agent was not started. claude: Your computer is offline");
+        expect(message).toContain("No answer came about codex");
+
+        const lost = sentTo().find(({ agentKey }) => agentKey === "codex");
+
+        state.start.mockClear();
+        state.refuse.clear();
+        act(() => useFanOutStore.setState({ pick: { ...pick, agents: [agents[1]!, { agentKey: "other", agentLabel: "other" }] } }));
+        await send();
+
+        expect(sentTo()[0]).toMatchObject({ agentKey: "codex", clientId: lost?.clientId, fanOutId: lost?.fanOutId });
+        expect(sentTo()[1]).toMatchObject({ agentKey: "other", fanOutId: lost?.fanOutId });
+        expect(sentTo()[1]?.clientId).not.toBe(lost?.clientId);
+    });
+
+    it("starts an agent anew that has the message already and is chosen again", async () => {
+        state.refuse.set("codex", OFFLINE);
+        await send();
+
+        const first = sentTo().find(({ agentKey }) => agentKey === "claude");
+
+        state.start.mockClear();
+        act(() => useFanOutStore.setState({ pick }));
+        await send();
+
+        expect(sentTo().find(({ agentKey }) => agentKey === "claude")?.clientId).not.toBe(first?.clientId);
+    });
+
+    it("forgets the last try once the person sends to the cloud instead, so the same message later starts everyone", async () => {
+        state.refuse.set("codex", OFFLINE);
+        await send();
+
+        const ids = new Set(sentTo().map(({ clientId }) => clientId));
+
+        act(() => dropFanOut());
+        expect(useFanOutStore.getState()).toMatchObject({ attempt: undefined, pick: undefined });
+
+        state.start.mockClear();
+        act(() => useFanOutStore.setState({ pick }));
+        await send();
+
+        expect(sentTo().some(({ clientId }) => ids.has(clientId))).toBe(false);
+    });
+
+    it("files the chats in the project the new chat has at the send, not the one it had when the agents were chosen", async () => {
+        const limited = { ...pick, fixedProjectId: "p1", newChatProjectId: "p1" };
+        const projects = () => new Set(state.start.mock.calls.map(([input]) => (input as { projectId?: string }).projectId));
+
+        useModelStore.setState({ pendingSettings: { projectId: "p1" } as never });
+        act(() => useFanOutStore.setState({ pick: limited }));
+        await send();
+        expect(projects()).toStrictEqual(new Set(["p1"]));
+
+        state.start.mockClear();
+        useModelStore.setState({ pendingSettings: { projectId: "p2" } as never });
+        act(() => useFanOutStore.setState({ pick: limited }));
+        await send();
+        expect(projects()).toStrictEqual(new Set(["p2"]));
+    });
+
+    it("has no agents for a text that sends itself from outside the page, and has them again for the next text", () => {
+        useFanOutStore.setState({ cloudText: "from the Quick Composer" });
+
+        const { rerender, result } = renderHook((text: string) => useFanOutSend({ ...NEW_CHAT, text }), { initialProps: "from the Quick Composer" });
+
+        expect(result.current).toMatchObject({ hasBar: false, pick: undefined });
+
+        rerender("");
+        expect(result.current).toMatchObject({ hasBar: true, pick });
+
+        rerender("from the Quick Composer");
+        expect(result.current.pick).toBe(pick);
     });
 
     it("says and opens nothing once another account is signed in", async () => {
@@ -211,19 +315,29 @@ describe(useFanOutSend, () => {
         state.splitViewEnabled = false;
         await send();
 
-        expect(state.openBeside).not.toHaveBeenCalled();
+        expect(state.openSideBySide).not.toHaveBeenCalled();
 
-        const [, options] = state.showInfo.mock.calls[0] as [string, { action: { onClick: () => void } }];
-
-        await act(async () => options.action.onClick());
-        expect(state.splitViewEnabled).toBe(true);
-        expect(state.openBeside).toHaveBeenCalled();
+        const [, { action }] = state.showInfo.mock.calls[0] as [string, { action: { onClick: () => void } }];
 
         state.showInfo.mockClear();
-        state.openBeside.mockResolvedValueOnce("full");
-        act(() => useFanOutStore.setState({ pick }));
-        await send();
+        state.openSideBySide.mockResolvedValueOnce(false);
+        await act(async () => action.onClick());
+
+        expect(state.splitViewEnabled).toBe(true);
+        expect(state.openSideBySide).toHaveBeenCalledWith(["t-claude", "t-codex", "t-gemini"]);
         expect(state.showInfo).toHaveBeenCalledWith("The other chats are in your chat list.", { id: "fan-out-open" });
+    });
+
+    it("shows nothing of one account to the next from a notice still on screen", async () => {
+        state.splitViewEnabled = false;
+        await send();
+
+        const [, { action }] = state.showInfo.mock.calls[0] as [string, { action: { onClick: () => void } }];
+
+        state.userId = "somebody-else";
+        await act(async () => action.onClick());
+
+        expect(state.openSideBySide).not.toHaveBeenCalled();
     });
 
     it("refuses files, linked chats and a message longer than an agent takes, before anything is sent", () => {
@@ -235,11 +349,11 @@ describe(useFanOutSend, () => {
     });
 
     it("has no agents for a temporary chat, another mode, an existing chat or another account", () => {
-        const picked = (options?: { isNewThread: boolean; isTextMode: boolean }) => render(options).result.current.pick;
+        const picked = (options?: Partial<typeof NEW_CHAT>) => render({ ...NEW_CHAT, ...options }).result.current.pick;
 
         expect(picked()).toBe(pick);
-        expect(picked({ isNewThread: false, isTextMode: true })).toBeUndefined();
-        expect(picked({ isNewThread: true, isTextMode: false })).toBeUndefined();
+        expect(picked({ isNewThread: false })).toBeUndefined();
+        expect(picked({ isTextMode: false })).toBeUndefined();
 
         state.newChatsTemporary = true;
         expect(picked()).toBeUndefined();

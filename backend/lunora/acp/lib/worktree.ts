@@ -209,7 +209,7 @@ const carriedWorktreeOf = async (
  * would drop it and start in the shared folder.
  *
  * `only` is for a chat that is one of several with the same task (`fan-out.ts`): the computer opens a folder that is no repository with a commit in the
- * folder itself otherwise, where two of them would write over each other. One that has a branch already is made from it, on a computer of any age.
+ * folder itself otherwise, where two of them would write over each other. One that has a branch already, or takes the work of another computer, is made from that on a computer of any age.
  */
 export const worktreeStartFor = async (
     ctx: Pick<MutationCtx, "db">,
@@ -249,18 +249,20 @@ export const worktreeStartFor = async (
     const id = carried ?? ask?.id ?? (await worktreeIdOf(args.threadId));
     const branch = carried === undefined ? ask?.branch : await branchOnTarget(ctx, args.threadId, args.device._id, args.folderId, id);
     const baseBranch = carried === undefined ? ask?.baseBranch : undefined;
-    const isOnly = args.only === true && isWorktreeOnlyCapable(args.device);
-
-    if (args.only === true && !isOnly && branch === undefined) {
-        throw new LunoraError("BAD_REQUEST", WORKTREE_UNAVAILABLE_NOTICE, { data: { code: WORKTREE_UNAVAILABLE_CODE } });
-    }
-
     // No session opened in the worktree yet: a start that comes after a failed one still names the work it is to be made from.
     const handoff =
         ask?.handoff ??
         (carried === undefined || branch !== undefined
             ? undefined
             : await pendingHandoffStart(ctx, { deviceId: args.device._id, folderId: args.folderId, threadId: args.threadId, worktreeId: id }));
+
+    // Work from another computer is only ever checked out in a worktree, by an app of any age that takes it.
+    const wantsOnly = args.only === true && handoff === undefined;
+    const isOnly = wantsOnly && isWorktreeOnlyCapable(args.device);
+
+    if (wantsOnly && !isOnly && branch === undefined) {
+        throw new LunoraError("BAD_REQUEST", WORKTREE_UNAVAILABLE_NOTICE, { data: { code: WORKTREE_UNAVAILABLE_CODE } });
+    }
 
     // The computer makes a new branch: a first start, or one after a start that failed before it had made any (the thread then already has an id).
     const isNew = branch === undefined && baseBranch === undefined && handoff === undefined;

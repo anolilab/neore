@@ -360,7 +360,14 @@ describe("new chat context row", () => {
                 },
             }),
         );
-        await user.click(await screen.findByRole("button", { name: "Where it runs: Several agents" }));
+
+        const chosen = await screen.findByRole("button", { name: "Where it runs: Several agents" });
+
+        act(() => useFanOutStore.setState({ active: { agentLabel: "Codex", at: 1, of: 2 } }));
+        expect(chosen.hasAttribute("disabled")).toBe(true);
+        act(() => useFanOutStore.setState({ active: undefined }));
+
+        await user.click(chosen);
         await user.click(await screen.findByRole("menuitemcheckbox", { name: "Cloud" }));
 
         expect(useFanOutStore.getState().pick).toBeUndefined();

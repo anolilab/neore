@@ -301,10 +301,10 @@ msgstr "{0, plural, =0 {ツールなし} other {一覧のツール # 件}}"
 msgid "{0, plural, one {# active day} other {# active days}}"
 msgstr "{0, plural, other {アクティブな # 日}}"
 
-#. placeholder {0}: failed.length
+#. placeholder {0}: refused.length
 #: src/features/chat/fan-out/use-fan-out-send.ts
-msgid "{0, plural, one {# agent was not started.} other {# agents were not started.}} {reasons} Your message is still in the new chat, for them alone."
-msgstr "{0, plural, other {#個のエージェントを開始できませんでした。}} {reasons} メッセージは、開始できなかったエージェントだけに宛てて新しいチャットに残っています。"
+msgid "{0, plural, one {# agent was not started.} other {# agents were not started.}} {reasons}"
+msgstr "{0, plural, other {#個のエージェントを開始できませんでした。}} {reasons}"
 
 #. placeholder {0}: node.children.length
 #: src/features/chat/thread-list/thread-node.tsx
@@ -21399,6 +21399,10 @@ msgstr "高度なクリエイティブコンセプトにも対応"
 msgid "Hands-free mode off"
 msgstr "ハンズフリーモードをオフにしました"
 
+#: src/features/chat/thread/composer-input.tsx
+msgid "Hands-free mode sends to the cloud, so it is off while your message goes to agents on your computer."
+msgstr "ハンズフリーモードはクラウドに送信するため、メッセージの送信先がコンピューター上のエージェントの間はオフになります。"
+
 #. placeholder {0}: value.message
 #: src/features/chat/voice-mode/voice-mode-button.tsx
 msgid "Hands-free mode stopped: {0}"
@@ -29028,6 +29032,10 @@ msgstr "アクティブなセッションが見つかりません。もう一度
 #: src/features/chat/sharing/thread-share-button.tsx
 msgid "No additional users have access to this chat."
 msgstr "このチャットにアクセスできる他のユーザーはいません。"
+
+#: src/features/chat/fan-out/use-fan-out-send.ts
+msgid "No answer came about {names}, so it is not known whether the start went through. Sending again starts nobody twice."
+msgstr "{names} については応答がなく、開始されたかどうかわかりません。もう一度送信しても、二重に開始されることはありません。"
 
 #: src/features/chat/host/host-options.tsx
 msgid "No answer came for the change to {changeName}. Check the agent before changing it again."
@@ -53310,6 +53318,7 @@ msgstr "オフラインです。接続が戻ると、続きのホストを読み
 msgid "You are offline. Neore will reconnect when the network is back."
 msgstr "オフラインです。ネットワークが戻ると Neore が再接続します。"
 
+#: src/features/chat/host/start-refusal.ts
 #: src/features/chat/thread/composer-runs-on.tsx
 #: src/features/projects/components/computer-rule-file-import.tsx
 #: src/features/skills/components/computer-skills-dialog.tsx
@@ -54115,6 +54124,10 @@ msgstr "アップロード中にメッセージが変更されたため、送信
 #: src/features/chat/core/hooks/use-comparison-refusal-message.ts
 msgid "Your message contains inappropriate content that cannot be sent."
 msgstr "メッセージに不適切なコンテンツが含まれているため、送信できません。"
+
+#: src/features/chat/fan-out/use-fan-out-send.ts
+msgid "Your message is still in the new chat, for these agents alone."
+msgstr "メッセージは、これらのエージェントだけに宛てて新しいチャットに残っています。"
 
 #: src/features/chat/thread/composer-input.tsx
 msgid "Your message is too long to add to someone else's reply. It will be sent after it."

@@ -22,10 +22,13 @@ export interface FanOutPick {
     fixedProjectId?: string;
     folderId: string;
     folderLabel: string;
+    /** The new chat's own project when the agents were chosen: once it is another one, `fixedProjectId` says nothing any more. */
+    newChatProjectId?: string;
 }
 
 /** The ids one message is sent under, kept while an agent has yet to take it: pressed again unchanged, it is the same send, so no agent starts twice. */
 interface FanOutAttempt {
+    /** By agent, for those not known to have the message: one that has it is started anew when it is chosen again. */
     clientIds: Record<string, string>;
     fanOutId: string;
     key: string;
@@ -35,30 +38,29 @@ interface FanOutState {
     /** The agent that starts now, for the line above the message box. */
     active: { agentLabel: string; at: number; of: number } | undefined;
     attempt: FanOutAttempt | undefined;
+    /** A text from outside the page (the desktop app's Quick Composer, a message held for sign-in) that sends itself: while it stands untouched, it goes to the cloud. */
+    cloudText: string | undefined;
     isPicking: boolean;
     pick: FanOutPick | undefined;
 }
 
 /** In memory only: a choice of agents is made for the message about to be sent, and does not come back with a reload. */
 export const useFanOutStore = create<FanOutState>()(() => {
-    return { active: undefined, attempt: undefined, isPicking: false, pick: undefined };
+    return { active: undefined, attempt: undefined, cloudText: undefined, isPicking: false, pick: undefined };
 });
 
-/** The ids to send `text` to the agents of `pick` under: those of the last try when nothing about it changed. */
-export const attemptFor = (pick: FanOutPick, text: string, projectId: string | undefined): FanOutAttempt => {
-    const key = JSON.stringify([pick.deviceId, pick.folderId, projectId, text]);
-    const last = useFanOutStore.getState().attempt;
-    const isSame = last?.key === key && pick.agents.every(({ agentKey }) => last.clientIds[agentKey] !== undefined);
+/** Back to the cloud. The last try goes too: chosen again later, the agents get the message anew, also when it is the same one. */
+export const dropFanOut = (): void => {
+    useFanOutStore.setState({ attempt: undefined, pick: undefined });
+};
 
-    if (isSame) {
-        return last;
-    }
-
-    const attempt = {
-        clientIds: Object.fromEntries(pick.agents.map(({ agentKey }) => [agentKey, crypto.randomUUID()])),
-        fanOutId: crypto.randomUUID(),
-        key,
-    };
+/** The ids to send `text` to the agents of `pick` under. The same message keeps those of its last try, whatever agents were taken out or added since. */
+export const attemptFor = ({ account, agents, deviceId, folderId }: FanOutPick, text: string, projectId: string | undefined): FanOutAttempt => {
+    const key = JSON.stringify([account.userId, deviceId, folderId, projectId, text]);
+    const { attempt: last } = useFanOutStore.getState();
+    const known = last?.key === key ? last : { clientIds: {}, fanOutId: crypto.randomUUID(), key };
+    const added = agents.filter(({ agentKey }) => !Object.hasOwn(known.clientIds, agentKey));
+    const attempt = { ...known, clientIds: { ...known.clientIds, ...Object.fromEntries(added.map(({ agentKey }) => [agentKey, crypto.randomUUID()])) } };
 
     useFanOutStore.setState({ attempt });
 

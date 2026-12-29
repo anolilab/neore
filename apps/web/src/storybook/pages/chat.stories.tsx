@@ -9,9 +9,14 @@ import { expect, userEvent, waitFor, within } from "storybook/test";
 import { useCommandDialogStore } from "@/components/command-dialog-store";
 import { useChatUIStore } from "@/features/chat/core/stores/chat-ui-store";
 import { useModelStore } from "@/features/chat/core/stores/model-store";
+import { useFanOutStore } from "@/features/chat/fan-out/fan-out-store";
 import { useGoalComposer } from "@/features/chat/goal/goal-store";
 import type { HostWorktreeInfo } from "@/features/chat/host/host-worktree";
 import { useBoundDraftStore } from "@/features/chat/split/composer-drafts";
+import { isDesktopNow } from "@/features/chat/split/desktop-layout";
+import { initialSplitLayout } from "@/features/chat/split/split-layout";
+import { useSplitLayoutStore } from "@/features/chat/split/split-layout-store";
+import { currentAccount } from "@/features/chat/thread/account-identity";
 import { useDraftTaskStore } from "@/features/chat/thread/draft-task-store";
 import { useThreadListUIStore } from "@/features/chat/thread-list/stores/thread-list-ui-store";
 import { useUIStateStore } from "@/features/layout/stores/ui-state-store";
@@ -25,6 +30,7 @@ import { assistantMessage, chatFixtures, CONVERSATION, pageOf, streamingBody, th
 import { gatewaySendHandlers } from "@/storybook/fixtures/gateway";
 import { tasksFixtures } from "@/storybook/fixtures/library";
 import { gatewayModelsHandler } from "@/storybook/fixtures/models";
+import { ownedBy } from "@/storybook/fixtures/owner";
 import { shellFixtures } from "@/storybook/fixtures/shell";
 import { uploadHandlers } from "@/storybook/fixtures/uploads";
 import { userFixtures } from "@/storybook/fixtures/user";
@@ -1049,6 +1055,122 @@ export const NewChatContextRow: Story = {
 
         await expect(await more.findByRole("button", { name: "Where it runs: Cloud" }, STATE_WAIT)).toBeVisible();
         await expect(await more.findByRole("button", { name: "Add to task" }, STATE_WAIT)).toBeVisible();
+    },
+};
+
+const SEVERAL_AGENTS = [
+    { agentKey: "claude-code", agentLabel: "Claude Code", threadId: THREAD_IDS.recent },
+    { agentKey: "codex", agentLabel: "Codex", threadId: THREAD_IDS.older },
+    { agentKey: "gemini", agentLabel: "Gemini CLI", threadId: THREAD_IDS.project },
+];
+const agentOf = (args: unknown) => SEVERAL_AGENTS.find(({ threadId }) => threadId === (args as { threadId?: string }).threadId) ?? SEVERAL_AGENTS[0]!;
+const agentThread = (args: unknown) => {
+    const { agentLabel, threadId } = agentOf(args);
+
+    return ownedBy(thread({ _id: threadId, runner: "host", title: `${agentLabel} · web-app` } as Parameters<typeof thread>[0]));
+};
+const agentMessages = (args: unknown) =>
+    pageOf(
+        [userMessage("Fix the flaky checkout test", 1), assistantMessage(`${agentOf(args).agentLabel} looks at the test.`, 2)].map((message) =>
+            ownedBy(message),
+        ),
+    );
+
+/** One message sent to three coding agents from the new chat: their chats stand side by side, in the order they were chosen. A phone opens the first one. */
+export const NewChatToSeveralAgents: Story = {
+    args: { ...NewChat.args, beside: [{ path: "chat/$threadId", route: ThreadRoute }] },
+    beforeEach: () => {
+        const { splitViewEnabled } = useUIStateStore.getState().preferences;
+
+        useUIStateStore.getState().setUserPreferences({ splitViewEnabled: true });
+        useSplitLayoutStore.setState({ layout: initialSplitLayout() });
+
+        return () => {
+            useUIStateStore.getState().setUserPreferences({ splitViewEnabled });
+            useSplitLayoutStore.setState({ layout: initialSplitLayout() });
+            useFanOutStore.setState({ attempt: undefined, pick: undefined });
+        };
+    },
+    parameters: {
+        // As in `HostThreadHeader`: the coding agent's own message box.
+        a11y: { test: "todo" },
+        msw: {
+            handlers: {
+                gateway: gatewayModelsHandler(),
+                lunora: lunoraHandlers(
+                    ...userFixtures(),
+                    ...shellFixtures(),
+                    ...chatFixtures({ threads: SEVERAL_AGENTS.map((agent) => agentThread(agent)) }),
+                    lunora(api.acp.fan_out.startHostChat, (args) => {
+                        return { started: true, threadId: SEVERAL_AGENTS.find(({ agentKey }) => agentKey === args.agentKey)?.threadId };
+                    }),
+                    lunora(api.acp.functions.getHostSession, ((args: { threadId: string }) => {
+                        const { agentKey, agentLabel, threadId } = agentOf(args);
+
+                        return {
+                            _id: `session_${agentKey}`,
+                            agentKey,
+                            agentLabel,
+                            createdAt: ago(MINUTE),
+                            deviceId: "device_studio",
+                            folderId: "folder_web",
+                            folderLabel: "web-app",
+                            status: "idle",
+                            threadId,
+                            worktree: { branch: `neore/${agentKey}`, state: "active" },
+                        };
+                    }) as never),
+                    lunora(api.acp.functions.getThreadCapabilities, null),
+                    lunora(api.acp.handoff.getHandoffWork, null),
+                    lunora(api.chat.composite.getResumableThreadIds, { complete: true, threadIds: [] }),
+                    lunora(api.chat.composite.getThreadPaneState, ((args: unknown) => {
+                        return { childThreads: [], goal: null, relationship: null, title: agentThread(args).title };
+                    }) as never),
+                    lunora(api.chat.composite.getThreadWithData, ((args: unknown) => {
+                        return { messages: agentMessages(args), permission: "admin", suggestions: { suggestions: [] }, thread: agentThread(args) };
+                    }) as never),
+                    lunora(api.chat.functions.getThread, ((args: unknown) => agentThread(args)) as never),
+                    lunora(api.chat.functions.getThreadUIMessages, ((args: unknown) => agentMessages(args)) as never),
+                    lunora(api.chat.sharing.listThreadsSharedWithMe, { continueCursor: null, isDone: true, page: [] }),
+                    lunora(api.devices.functions.listDevices, (() => pairedComputers()) as never),
+                ),
+            },
+        },
+    },
+    play: async ({ canvas, canvasElement }) => {
+        await settle(canvas);
+        useFanOutStore.setState({
+            pick: {
+                account: currentAccount(),
+                agents: SEVERAL_AGENTS.map(({ agentKey, agentLabel }) => {
+                    return { agentKey, agentLabel };
+                }),
+                deviceId: "device_studio",
+                deviceName: "Studio Mac",
+                folderId: "folder_web",
+                folderLabel: "web-app",
+            },
+        });
+        await canvas.findByRole("group", { name: "Agents this message goes to" }, STATE_WAIT);
+        await userEvent.type(await canvas.findByRole("textbox", { name: "Message" }), "Fix the flaky checkout test");
+        await userEvent.click(await pressable(canvas, "Send message"));
+
+        if (!isDesktopNow()) {
+            await waitFor(() => expect(canvas.getByText("Claude Code looks at the test.")).toBeVisible(), STATE_WAIT);
+
+            return;
+        }
+
+        const panes = () => [...canvasElement.querySelectorAll<HTMLElement>("[data-pane-thread-id]")];
+
+        for (const { agentLabel } of SEVERAL_AGENTS) {
+            await waitFor(() => expect(canvas.getByText(`${agentLabel} looks at the test.`)).toBeVisible(), STATE_WAIT);
+        }
+
+        await expect(panes().map((pane) => pane.dataset.paneThreadId)).toStrictEqual(SEVERAL_AGENTS.map(({ threadId }) => threadId));
+        await expect(panes().every((pane) => within(pane).getAllByRole("tab").length === 1)).toBe(true);
+        await expect(panes().map((pane) => Object.hasOwn(pane.dataset, "focused"))).toStrictEqual([true, false, false]);
+        await lunoraIdle();
     },
 };
 

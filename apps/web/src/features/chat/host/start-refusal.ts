@@ -4,6 +4,10 @@ import { msg } from "@lingui/core/macro";
 /** `error.data.code` of a start the backend refused because the computer cannot make the thread's worktree (`WORKTREE_UNAVAILABLE_CODE`). */
 export const WORKTREE_UNAVAILABLE_CODE = "WORKTREE_UNAVAILABLE";
 
+/** The client's own code of a call it did not make, or could not finish, for want of a connection. */
+export const OFFLINE_CODE = "OFFLINE_NOT_QUEUED";
+
+const OFFLINE = msg`You are offline. Reconnect and try again.`;
 const START_FAILED = msg`The agent could not be started on that computer.`;
 
 /**
@@ -36,7 +40,16 @@ export const WORDED_START_CODES: ReadonlyArray<string> = [...REFUSALS.keys()];
 
 /** What to tell the person when a start was refused: by its code, else as the backend worded it. */
 export const startRefusalText = (error: unknown, i18n: Pick<I18n, "_">): string => {
-    const { data, message } = (typeof error === "object" && error !== null ? error : {}) as { data?: { code?: unknown }; message?: unknown };
+    const { code, data, message } = (typeof error === "object" && error !== null ? error : {}) as {
+        code?: unknown;
+        data?: { code?: unknown };
+        message?: unknown;
+    };
+
+    if (code === OFFLINE_CODE) {
+        return i18n._(OFFLINE);
+    }
+
     const known = typeof data?.code === "string" ? REFUSALS.get(data.code) : undefined;
 
     if (known !== undefined) {

@@ -4,6 +4,8 @@ import { startSeveral } from "./start-several";
 
 const CLAUDE = { agentKey: "claude", agentLabel: "Claude Code" };
 const CODEX = { agentKey: "codex", agentLabel: "Codex" };
+const FAILED = new TypeError("Failed to fetch");
+const LOST_WHILE_ONLINE = Object.assign(new Error("offline", { cause: FAILED }), { code: "OFFLINE_NOT_QUEUED" });
 const refused = (reason: string): Error => Object.assign(new Error(reason), { code: "BAD_REQUEST", data: { code: reason } });
 
 const setup = (start: (agent: { agentKey: string }) => Promise<{ threadId?: string }>) => {
@@ -68,13 +70,29 @@ describe(startSeveral, () => {
         expect(started.mock.calls.length).toBeLessThan(20);
     });
 
-    it("asks once more when no answer came, since the start may have gone through", async () => {
+    it.each([
+        ["the connection failed", FAILED],
+        ["the connection failed in a call that may only be made online", LOST_WHILE_ONLINE],
+        ["something before the backend answered", Object.assign(new Error("request failed (status 502)"), { code: "INTERNAL" })],
+        ["the answer could not be read", Object.assign(new Error("decode"), { code: "WIRE_DECODE_FAILED" })],
+        ["the first try is still being made", Object.assign(new Error("That start is already being made."), { code: "CONFLICT" })],
+    ])("asks once more when %s, and does not take it for a refusal", async (_name, error) => {
         const { run, started } = setup(async () => {
-            throw new TypeError("Failed to fetch");
+            throw error;
         });
 
-        await run();
+        await expect(run()).resolves.toMatchObject([{ isUnanswered: true }, { isUnanswered: true }]);
         expect(started).toHaveBeenCalledTimes(4);
+    });
+
+    it("takes a start that was never sent for one that did not happen", async () => {
+        const { run, started } = setup(async () => {
+            throw Object.assign(new Error("offline"), { code: "OFFLINE_NOT_QUEUED" });
+        });
+        const outcomes = await run();
+
+        expect(outcomes.some(({ isUnanswered }) => isUnanswered)).toBe(false);
+        expect(started).toHaveBeenCalledTimes(2);
     });
 
     it("starts nothing more once another account is signed in", async () => {

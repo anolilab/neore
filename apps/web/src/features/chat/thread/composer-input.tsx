@@ -82,6 +82,7 @@ import { composerDraftFrom, draftFromField, markComposerDraft } from "@/features
 import { draftRefusal, sendRoute } from "@/features/chat/core/utils/send-guard";
 import { clearSendStarting, fanOutKeyOf, isSendStarting, markSendStarting } from "@/features/chat/core/utils/send-in-flight";
 import { voiceNoteRefusal } from "@/features/chat/core/utils/voice-note";
+import { useFanOutStore } from "@/features/chat/fan-out/fan-out-store";
 import useFanOutSend from "@/features/chat/fan-out/use-fan-out-send";
 import type { ForkCommandState } from "@/features/chat/fork/fork-command-source";
 import ForkCommandSource from "@/features/chat/fork/fork-command-source";
@@ -296,8 +297,11 @@ interface ComposerInputProps {
     /** A control beside the text, see `ComposerInputArea`. */
     leading?: ReactNode;
     maxRows?: number;
+    /** Whether a new chat's message can go to coding agents on a computer from here: only where they are chosen, not on a page of the public site. */
+    offersAgents?: boolean;
     /** Called when the draw button is clicked — caller controls the draw panel visibility */
     onOpenDraw?: () => void;
+
     onSubmit?: () => void;
 
     /**
@@ -913,6 +917,7 @@ const ComposerInput = ({
     autoFocus = true,
     className,
     compact = false,
+    offersAgents = false,
     suggestPrompt = true,
     disabled = false,
     improvePrompt = true,
@@ -987,9 +992,6 @@ const ComposerInput = ({
     const selectedModelsForComparison = useModelStore((state) => state.selectedModelsForComparison);
     const { isLoading: isComparisonLoading, sendComparisonMessage } = useComparisonChat({ jwtToken });
     const isComparisonValid = comparisonMode && selectedModelsForComparison.length >= MIN_COMPARISON_MODELS;
-    // Several coding agents on the person's computer take the new chat's message instead, while some are chosen (`fan-out/`).
-    const isTextMode = useModelStore((state) => state.getComposerMode(threadId) === "text");
-    const fanOut = useFanOutSend({ isNewThread: isNewThread && !compact && !onSubmitOverride, isTextMode });
     // Where a send goes: the compared models, or empty for an ordinary send. A waiting send keeps the one it was pressed for.
     const sendTarget = isComparisonValid ? selectedModelsForComparison.join("\n") : "";
 
@@ -998,6 +1000,10 @@ const ComposerInput = ({
 
     // Composer state from store
     const { addAttachment, attachments, clear, removeAttachment, setText, text, updateAttachment } = useComposerState();
+
+    // Several coding agents on the person's computer take the new chat's message instead, while some are chosen (`fan-out/`).
+    const isTextMode = useModelStore((state) => state.getComposerMode(threadId) === "text");
+    const fanOut = useFanOutSend({ isNewThread: isNewThread && offersAgents, isTextMode, text });
 
     const hasVoiceNote = attachments.some((attachment) => attachment.voiceNote !== undefined);
     const [noteTarget, setNoteTarget] = useState(UNKNOWN_NOTE_TARGET);
@@ -2125,9 +2131,8 @@ const ComposerInput = ({
                 return true;
             }
 
-            // Set submitting flag briefly (guards against double-send, cleared inside sendMessage)
-            useChatUIStore.getState().setIsSubmitting(true);
-
+            // Not under the submitting flag, which every chat's composer reads: the starts take a while, and other chats send meanwhile. This one waits
+            // for the starting send (`composerSubmitIntent`).
             if (fanOut.pick !== undefined) {
                 markSendStarting(threadId);
                 void fanOut
@@ -2140,11 +2145,16 @@ const ComposerInput = ({
                             }
                         },
                     })
-                    .finally(() => {
-                        useChatUIStore.getState().setIsSubmitting(false);
-                        clearSendStarting(threadId);
-                    });
-            } else if (onSubmitOverride) {
+                    .finally(() => clearSendStarting(threadId));
+                onSubmitProp?.();
+
+                return true;
+            }
+
+            // Set submitting flag briefly (guards against double-send, cleared inside sendMessage)
+            useChatUIStore.getState().setIsSubmitting(true);
+
+            if (onSubmitOverride) {
                 prefillsDuringSend.current = [];
                 markSendStarting(fanOutKeyOf(threadId));
                 // Comparison parent: fan-out to all child threads
@@ -2418,6 +2428,7 @@ const ComposerInput = ({
             // draft, which comes back once the send ends (`stored-drafts.ts`).
             draftOwnership.prefill = requested;
             autoSubmitTextRef.current = requested;
+            useFanOutStore.setState({ cloudText: requested });
             setText(requested);
             // The shell hands over text from outside the page (a share, the Quick Composer): none of it counts as typed here.
             markComposerDraft("shellLink");
@@ -2430,6 +2441,7 @@ const ComposerInput = ({
     usePendingSend(!onSubmitOverride && !compact, ({ draftFrom, text: pending }) => {
         draftOwnership.prefill = pending;
         autoSubmitTextRef.current = pending;
+        useFanOutStore.setState({ cloudText: pending });
         setText(pending);
 
         if (draftFrom !== undefined) {
@@ -3025,7 +3037,14 @@ const ComposerInput = ({
                     compact ? undefined : (
                         <>
                             {/* Talking back and forth is a text chat's: a picture or a clip has nothing to say. */}
-                            {!onSubmitOverride && isTextMode && <VoiceModeButton disabled={disabled} />}
+                            {!onSubmitOverride && isTextMode && (
+                                <VoiceModeButton
+                                    disabled={disabled}
+                                    unavailable={
+                                        fanOut.pick && t`Hands-free mode sends to the cloud, so it is off while your message goes to agents on your computer.`
+                                    }
+                                />
+                            )}
                             <ComposerPromptImprovementButton enabled={improvePrompt} styleOverride={improveStyle} threadId={threadId} />
                         </>
                     )
@@ -3140,7 +3159,7 @@ const ComposerInput = ({
                 onPaste={compact ? undefined : handlePaste}
                 onPromptSearch={isThreadComposer && !promptSearchLocked ? openPromptSearch : undefined}
                 onQueue={queueMessage}
-                onRecordVoiceNote={compact || !canRecord || !isTextMode || hasVoiceNote ? undefined : voiceNote.start}
+                onRecordVoiceNote={compact || !canRecord || !isTextMode || hasVoiceNote || fanOut.pick !== undefined ? undefined : voiceNote.start}
                 onReviewSecrets={canAttachSecret ? openSecretReview : undefined}
                 onSelectChat={compact ? undefined : handleSelectChat}
                 onSelectFileUpload={compact ? undefined : handleSelectFileUpload}

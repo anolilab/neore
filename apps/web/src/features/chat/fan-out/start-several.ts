@@ -1,3 +1,5 @@
+import { OFFLINE_CODE } from "@/features/chat/host/start-refusal";
+
 import type { FanOutAgent } from "./fan-out-store";
 
 /** `error.data.code` of a start the computer has no room for right now (`HOST_START_CODES.busy`): worth asking again in a moment. */
@@ -10,6 +12,8 @@ export interface AgentOutcome {
     agent: FanOutAgent;
     /** Why the agent has no chat. Absent when it has one. */
     error?: unknown;
+    /** Nobody said what became of the start: the agent may be at work. */
+    isUnanswered?: true;
     threadId?: string;
 }
 
@@ -22,8 +26,18 @@ interface StartSeveralOptions {
     wait: (ms: number) => Promise<void>;
 }
 
-/** A refusal carries a code. Without one nobody answered, so it is not known whether the agent was started. */
-const isUnanswered = (error: unknown): boolean => (error as { code?: unknown } | null)?.code === undefined;
+/** The codes the backend refuses a start with. Not `CONFLICT`: the first try of this start is still being made. */
+const REFUSAL_CODES: ReadonlySet<unknown> = new Set(["BAD_REQUEST", "FORBIDDEN", "NOT_FOUND", "TOO_MANY_REQUESTS", "UNAUTHORIZED"]);
+
+/**
+ * Whether it is not known what became of the start. Anything but a refusal of the backend counts: a lost connection, an answer that could not be read. A call
+ * refused for want of a connection was not made, unless it names the failure of one that was (`cause`).
+ */
+const isUnanswered = (error: unknown): boolean => {
+    const { cause, code } = (typeof error === "object" && error !== null ? error : {}) as { cause?: unknown; code?: unknown };
+
+    return code === OFFLINE_CODE ? cause !== undefined : !REFUSAL_CODES.has(code);
+};
 const isBusy = (error: unknown): boolean => (error as { data?: { code?: unknown } } | null)?.data?.code === BUSY;
 
 const startOne = async (agent: FanOutAgent, { isCurrent, start, wait }: StartSeveralOptions): Promise<AgentOutcome> => {
@@ -33,7 +47,7 @@ const startOne = async (agent: FanOutAgent, { isCurrent, start, wait }: StartSev
         try {
             const { threadId } = await start(agent);
 
-            return threadId === undefined ? { agent, error: new Error("The start answered without a chat") } : { agent, threadId };
+            return threadId === undefined ? { agent, error: undefined } : { agent, threadId };
         } catch (error) {
             const delay = BUSY_WAITS_MS[tries];
             const goesOn = isBusy(error) || (isUnanswered(error) && !hasAskedAgain);
@@ -41,7 +55,7 @@ const startOne = async (agent: FanOutAgent, { isCurrent, start, wait }: StartSev
             hasAskedAgain ||= isUnanswered(error);
 
             if (!goesOn || delay === undefined || !isCurrent()) {
-                return { agent, error };
+                return { agent, error, ...(isUnanswered(error) && { isUnanswered: true }) };
             }
 
             await wait(delay);

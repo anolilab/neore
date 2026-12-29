@@ -22,7 +22,7 @@ import { create } from "zustand";
 
 import { useAuthSession } from "@/features/auth/hooks/use-auth-session";
 import { useChatUIStore } from "@/features/chat/core/stores/chat-ui-store";
-import { useFanOutStore } from "@/features/chat/fan-out/fan-out-store";
+import { dropFanOut, useFanOutStore } from "@/features/chat/fan-out/fan-out-store";
 import { startRefusalText } from "@/features/chat/host/start-refusal";
 import { saveWorkerDraft } from "@/features/chat/split/composer-drafts";
 import { useCRPC } from "@/lib/lunora/crpc";
@@ -180,6 +180,8 @@ const ComposerRunsOn: FC<{ disabled?: boolean; projectId: string | undefined }> 
     const starting = lock !== undefined && lock.epoch === epoch && lock.userId === userId;
     // Several agents chosen for the next message (`fan-out/`), by this account.
     const isSeveral = useFanOutStore((state) => sameAccount(state.pick?.account, { epoch, userId }));
+    // While they start, what the message goes to is settled.
+    const isStartingSeveral = useFanOutStore((state) => state.active !== undefined);
     const place = isSeveral ? t`Several agents` : t`Cloud`;
 
     // Only a list THIS opening read is offered (its key is its own): until it arrives, or while a failed read is tried again, the menu
@@ -223,7 +225,12 @@ const ComposerRunsOn: FC<{ disabled?: boolean; projectId: string | undefined }> 
             >
                 <DropdownMenuTrigger
                     render={
-                        <button aria-label={t`Where it runs: ${place}`} className={COMPOSER_MENU_VALUE} disabled={disabled || starting} type="button">
+                        <button
+                            aria-label={t`Where it runs: ${place}`}
+                            className={COMPOSER_MENU_VALUE}
+                            disabled={disabled || starting || isStartingSeveral}
+                            type="button"
+                        >
                             {isSeveral ? (
                                 <UsersThreeIcon aria-hidden="true" className="size-3 shrink-0 opacity-60" />
                             ) : (
@@ -237,7 +244,7 @@ const ComposerRunsOn: FC<{ disabled?: boolean; projectId: string | undefined }> 
                 <DropdownMenuContent align="start" className="w-72" side="top">
                     <DropdownMenuGroup>
                         <DropdownMenuLabel>{t`Where it runs`}</DropdownMenuLabel>
-                        <DropdownMenuCheckboxItem checked={!isSeveral} onCheckedChange={() => useFanOutStore.setState({ pick: undefined })}>
+                        <DropdownMenuCheckboxItem checked={!isSeveral} onCheckedChange={dropFanOut}>
                             <CloudIcon aria-hidden="true" />
                             {t`Cloud`}
                         </DropdownMenuCheckboxItem>

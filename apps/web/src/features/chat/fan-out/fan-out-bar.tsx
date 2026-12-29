@@ -7,7 +7,7 @@ import type { FC } from "react";
 import { lazy, Suspense } from "react";
 
 import type { FanOutPick } from "./fan-out-store";
-import { useFanOutStore } from "./fan-out-store";
+import { dropFanOut, useFanOutStore } from "./fan-out-store";
 
 const FanOutDialog = lazy(() => import("./fan-out-dialog"));
 
@@ -42,7 +42,7 @@ const FanOutBar: FC<{ onClosed: () => void; pick: FanOutPick | undefined; projec
                         className="pointer-coarse:size-11"
                         disabled={active !== undefined}
                         onClick={() => {
-                            useFanOutStore.setState({ pick: undefined });
+                            dropFanOut();
                             onClosed();
                         }}
                         size="icon-sm"

@@ -21,6 +21,7 @@ import {
     MAX_STORED_DRAFTS,
     NEW_CHAT_DRAFT_KEY,
     releaseStoredDrafts,
+    removeSentNewChatDraft,
     resetStoredDraftsForTests,
 } from "./stored-drafts";
 
@@ -898,6 +899,65 @@ describe("switching split panes", () => {
 
         expect(text(NEW_CHAT_DRAFT_KEY)).toBe("typed on /chat");
         expect(text("thread-a")).toBe("draft of a");
+    });
+
+    describe("of a new chat whose message was sent after the person had left it", () => {
+        beforeEach(() => {
+            setSplitViewMounted(false);
+            bindStoredDrafts(NEW_CHAT_DRAFT_KEY, "user-1", false);
+            type("fix the bug");
+            flushStoredDrafts();
+        });
+
+        it("is removed, also from the composer that carried it to the other chat, whose own draft stays", () => {
+            put("thread-a", "draft of a");
+            releaseStoredDrafts(NEW_CHAT_DRAFT_KEY);
+            bindStoredDrafts("thread-a", "user-1", false);
+            expect(useChatUIStore.getState().composerText).toBe("fix the bug");
+
+            removeSentNewChatDraft("user-1", "fix the bug");
+            vi.advanceTimersByTime(DRAFT_WRITE_DELAY_MS);
+
+            expect(text(NEW_CHAT_DRAFT_KEY)).toBeUndefined();
+            expect(useChatUIStore.getState().composerText).toBe("");
+            expect(text("thread-a")).toBe("draft of a");
+        });
+
+        it("is removed while no chat's composer is on the page", () => {
+            releaseStoredDrafts(NEW_CHAT_DRAFT_KEY);
+            removeSentNewChatDraft("user-1", "fix the bug");
+            vi.advanceTimersByTime(DRAFT_WRITE_DELAY_MS);
+
+            expect(text(NEW_CHAT_DRAFT_KEY)).toBeUndefined();
+            bindStoredDrafts(NEW_CHAT_DRAFT_KEY, "user-1", false);
+            expect(useChatUIStore.getState().composerText).toBe("");
+        });
+
+        it("stays when it was changed since, also when the change is not saved yet", () => {
+            type("fix the bug, and the test");
+            removeSentNewChatDraft("user-1", "fix the bug");
+            vi.advanceTimersByTime(DRAFT_WRITE_DELAY_MS);
+
+            expect(text(NEW_CHAT_DRAFT_KEY)).toBe("fix the bug, and the test");
+            expect(useChatUIStore.getState().composerText).toBe("fix the bug, and the test");
+        });
+
+        it("stays with a file added since, and leaves another chat's draft that reads the same", () => {
+            useChatUIStore.getState().clearComposer();
+            flushStoredDrafts();
+            vi.advanceTimersByTime(DRAFT_WRITE_DELAY_MS);
+            bindStoredDrafts("thread-a", "user-1", false);
+            type("fix the bug");
+            removeSentNewChatDraft("user-1", "fix the bug");
+            expect(useChatUIStore.getState().composerText).toBe("fix the bug");
+
+            useChatUIStore.getState().clearComposer();
+            bindStoredDrafts(NEW_CHAT_DRAFT_KEY, "user-1", false);
+            type("fix the bug");
+            useChatUIStore.getState().appendComposer({ attachments: [uploaded], text: "" });
+            removeSentNewChatDraft("user-1", "fix the bug");
+            expect(useChatUIStore.getState().composerText).toBe("fix the bug");
+        });
     });
 
     it("stores a pane's parked draft under its own chat when split view opens from an empty new-chat composer", () => {
