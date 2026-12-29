@@ -32,6 +32,7 @@ import { ownedStorageKeys } from "../lib/storage-ownership";
 import schema from "../schema";
 import { getThreadListData, getThreadWithData } from "./composite";
 import { getThreadUIMessages } from "./functions";
+import { withholdOwnerOnlyParts } from "./lib/private-tool-results";
 import { loadNsfwStatuses } from "./lib/public-thread";
 import { getActiveStreamForThread } from "./streaming";
 
@@ -604,6 +605,69 @@ describe("thread list and thread page cost", () => {
             expect(first.cost.rowsRead, JSON.stringify(first.cost.byTable)).toBeLessThanOrEqual(1 + 21);
             // Someone else sees none of it.
             expect(((await harness.withIdentity({ userId: OTHER }).query(listThreadsByProject as never, { projectId } as never)) as any).page).toEqual([]);
+        } finally {
+            harness.close();
+        }
+    });
+
+    it("withholdOwnerOnlyParts reads the page's thread once, and none for a reader with no person", async () => {
+        const harness = lunoraTest(schema as never);
+
+        try {
+            const rows = await harness.run(async (context: any) => {
+                const threadId = await context.db.insert("threads", { model: "m", status: "active", title: "t", userId: OWNER });
+                const page = [];
+
+                for (let index = 0; index < 10; index += 1) {
+                    const message = {
+                        content: [
+                            {
+                                output: {
+                                    type: "json",
+                                    value: {
+                                        chats: [{ id: `c${String(index)}`, lastActivityAt: 1, title: `Salary talks ${String(index)}` }],
+                                        collections: [],
+                                        truncated: false,
+                                    },
+                                },
+                                toolCallId: `call-${String(index)}`,
+                                toolName: "listChats",
+                                type: "tool-result",
+                            },
+                        ],
+                        role: "tool",
+                    };
+
+                    await context.db.insert("messages", {
+                        message,
+                        order: index,
+                        status: "success",
+                        stepOrder: 0,
+                        threadId,
+                        tool: true,
+                        userId: OWNER,
+                    });
+                    page.push({ message, threadId });
+                }
+
+                return page;
+            });
+
+            await warmGlobalDb(harness);
+
+            const measured = async (readerId: string | null) =>
+                await measureDb(async () => await harness.run(async (context: any) => await withholdOwnerOnlyParts(context, readerId, rows)));
+            const other = await measured(OTHER);
+            const owner = await measured(OWNER);
+            const anonymous = await measured(null);
+
+            expect(JSON.stringify(other.result)).not.toContain("Salary talks");
+            expect(owner.result).toStrictEqual(rows);
+            expect(anonymous.result).toStrictEqual(other.result);
+            // Was one thread read per row: 10 statements and 10 rows.
+            expect(other.cost, JSON.stringify(other.cost.byTable)).toMatchObject({ rowsRead: 1, statements: 1 });
+            expect(owner.cost, JSON.stringify(owner.cost.byTable)).toMatchObject({ rowsRead: 1, statements: 1 });
+            expect(anonymous.cost, JSON.stringify(anonymous.cost.byTable)).toMatchObject({ rowsRead: 0, statements: 0 });
         } finally {
             harness.close();
         }
