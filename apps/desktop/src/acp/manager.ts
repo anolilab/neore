@@ -216,7 +216,7 @@ export interface ManagerOptions {
     hostInfo?: (agentKey: string, folder: string) => Pick<HostSessionInfo, "folderId" | "folderLabel" | "worktreeBranch" | "worktreeId"> | undefined;
 
     /** Whether the account removed the computer or the server this manager runs agents for (`RemovedDevices`): none starts there then. */
-    isRemoved?: () => boolean;
+    isRemoved?: () => boolean | "unknown";
 
     /**
      * The agents linked to a model server of the person's own (`inference/links.ts`). A start of one gets what it is handed here or does not happen:
@@ -1520,7 +1520,13 @@ export class AcpManager {
             throw new Error("that server is being removed");
         }
 
-        if (this.options.isRemoved?.() === true) {
+        const isRemoved = this.options.isRemoved?.();
+
+        if (isRemoved === "unknown") {
+            throw new Error("Neore could not read which computers were removed from your account, so no agent starts: this computer's window in Neore says what to do");
+        }
+
+        if (isRemoved === true) {
             throw new Error("it was removed from your account, so no agent starts there: unpair it in this window, or pair it again");
         }
     }

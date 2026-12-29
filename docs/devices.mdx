@@ -827,6 +827,18 @@ read
   saves nothing over it. Quit Neore and start it again. If the message stays, check
   that no backup or virus scanner holds `device.json` in Neore's data folder.
 
+**Issue:** The desktop app says that some of its files could not be read or were
+damaged, and a coding agent does not start
+- **Solution:** Neore cannot tell whether that agent was linked to a server of your own,
+  or whether this computer was removed from your account, so it starts nothing on a guess.
+  The message names each file, where it is and why it cannot be used. A file that could
+  not be read is still whole: quit Neore and start it again. A copy of a damaged one is
+  kept with the ending `.damaged`.
+  What you set again, such as the link of one agent, works at once. For everything else
+  the file may have held, Neore keeps refusing until you choose **Go on without these
+  files** in the device window. It then treats what was lost as never set: an agent you
+  had linked to your own server and did not link again starts on its own account.
+
 **Issue:** The assistant does not use my computer
 - **Solution:** Check that the device shows **Online** — the desktop
   app must be open.

@@ -56,7 +56,7 @@ export interface ServerAgentsOptions {
     /** The epoch of the consent for account guidance of a server, as it stands now (what a held message is judged against as its session opens). */
     guidanceEpoch?: (deviceId: string) => number;
     /** Whether the account removed the computer itself, and its servers with it. */
-    isComputerRemoved: () => boolean;
+    isComputerRemoved: () => boolean | "unknown";
     log?: (message: string) => void;
     onChange: () => void;
     /** Told what an agent on a server says is used of its account's plan (`quota.ts`). */
@@ -217,8 +217,8 @@ export class ServerAgents {
     }
 
     /** Whether the account removed this server while the person still has it here: by itself, or with the computer that holds it. */
-    public isRemoved(deviceId: string): boolean {
-        return this.options.removed.has(deviceId) || this.options.isComputerRemoved();
+    public isRemoved(deviceId: string): boolean | "unknown" {
+        return this.options.removed.standing(deviceId) || this.options.isComputerRemoved();
     }
 
     /** Ends and forgets every server with a runtime: the computer is being unpaired. */

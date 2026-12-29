@@ -3,7 +3,7 @@ import { rm } from "node:fs/promises";
 
 import type { RunGit } from "./git";
 import { orUndefined } from "./quiet";
-import type { CheckpointStore } from "./store";
+import type { CheckpointStore, StoreIndex } from "./store";
 import { pinned, unpin } from "./store";
 import type { CheckpointRecord } from "./types";
 
@@ -91,16 +91,18 @@ const dropOldJournals = async (store: CheckpointStore, journals: ReadonlyArray<s
 /**
  * Drops the checkpoints beyond the age and the count, oldest first, with the refs that kept their trees alive, and the finished journals beyond the
  * age. A checkpoint an unfinished restore restores to, and the safety copy of a restore an unfinished undo reads, are kept whatever their age. So
- * goes any other ref that neither a record nor a journal names, which a stop in the middle of a capture or a restore leaves. Frees no disk space yet.
+ * goes any other ref that neither a record nor a journal names, which a stop in the middle of a capture or a restore leaves; but what a damaged index
+ * left without a record may still be wanted back by hand, and stays for as long as a checkpoint is kept. Frees no disk space yet.
  * A ref that cannot be removed throws, and the caller then drops nothing from the index: the next time tries again.
  */
-export const trim = async (store: CheckpointStore, plain: RunGit, records: ReadonlyArray<CheckpointRecord>, now: number, limits: PruneLimits = LIMITS): Promise<Trimmed> => {
-    const ordered = records.toSorted((left, right) => left.capturedAt - right.capturedAt);
+export const trim = async (store: CheckpointStore, plain: RunGit, index: Pick<StoreIndex, "checkpoints" | "orphans">, now: number, limits: PruneLimits = LIMITS): Promise<Trimmed> => {
+    const ordered = index.checkpoints.toSorted((left, right) => left.capturedAt - right.capturedAt);
     const journals = await store.journalsStrictly();
     const held = await heldBy(store, journals);
     const kept = ordered.filter((record, at) => held.unreadable || held.checkpoints.has(record.id) || (now - record.capturedAt <= limits.ms && ordered.length - at <= limits.checkpoints));
     const left = await dropOldJournals(store, journals, now, limits, held.restores);
-    const named = new Set([...kept.flatMap(({ id }) => [`${id}-before`, `${id}-after`]), ...left.map((id) => `pre-${id}`)]);
+    const orphans = index.orphans !== undefined && now - index.orphans.since <= limits.ms ? index.orphans.names : [];
+    const named = new Set([...kept.flatMap(({ id }) => [`${id}-before`, `${id}-after`]), ...left.map((id) => `pre-${id}`), ...orphans]);
     const all = await pinned(plain);
     const loose = all.filter((name) => !named.has(name));
 

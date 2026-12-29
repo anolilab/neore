@@ -1104,6 +1104,7 @@ const renderSettings = (): void => {
 
     setText("storage-note", view.storageNote ?? "");
     setHidden("storage-note", view.storageNote === null);
+    setHidden("go-on-without", view.canGoOnWithout !== true);
     setText("pairing", pairingText(view));
     setHidden("pairing", view.settingsUnread);
     setHidden("unpair", !view.paired);
@@ -1651,6 +1652,10 @@ $("shell-network").addEventListener("change", async (event) => {
     await update(() => {
         return { shellNetwork: tier };
     });
+});
+
+$("go-on-without").addEventListener("click", () => {
+    hostAction(() => globalThis.neoreDevice.filesGoOnWithout(), (said) => said);
 });
 
 $("copy-diagnostics").addEventListener("click", () => {
