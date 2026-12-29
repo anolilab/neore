@@ -23,7 +23,7 @@ const PAUSED_SKIP_REASON = "Skipped: paused";
 const CLOSED_SKIP_REASON = "Skipped: your account is closed";
 
 // Max triggers to process per cron run to avoid mutation limits
-const TRIGGER_BATCH_SIZE = 25;
+export const TRIGGER_BATCH_SIZE = 25;
 
 const SWITCHED_OFF_REASON = "Schedule must run at most hourly and fire at least once in the next 28 years. It was switched off.";
 

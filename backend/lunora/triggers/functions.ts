@@ -48,7 +48,7 @@ import { canBeQuiet } from "./quiet";
 import type { TimeZoneMode } from "../lib/schedule-zone";
 import { inPersonZone, resolveScheduleZone, vTimeZoneMode } from "../lib/schedule-zone";
 import { resolveTimeZone } from "../lib/zoned-time";
-import { findNextCronTime, isHourlyOrSlowerCronExpression } from "./schedule";
+import { findNextCronTime, isHourlyOrSlowerCronExpression, TRIGGER_BATCH_SIZE } from "./schedule";
 import { deleteShardRoute, setShardRoute } from "../lib/shard-routes";
 import { noteShardActivity, noteShardDue } from "../lib/shard-housekeeping";
 import { queueMessengerDelivery } from "../notifications/messenger-delivery";
@@ -1491,14 +1491,12 @@ export const getDueScheduleTriggers = internalQuery
     // `as any` — on real columns, so the casts were noise, but the same shape
     // would have silently read `undefined` off a renamed field.
     .query(async ({ args: { now }, ctx }): Promise<Doc<"triggers">[]> => {
-        // Get all enabled triggers with nextTriggerAt <= now
-        const triggers = await ctx.db
+        // At most one batch plus the row that says another batch is left. The schedule index keeps due event
+        // watchers from crowding schedules out of the read, and the bound keeps the scan independent of their count.
+        return await ctx.db
             .query("triggers")
-            .withIndex("by_enabled_nextTriggerAt", (q) => q.eq("enabled", true).lte("nextTriggerAt", now))
-            .collect();
-
-        // Filter to schedule type only
-        return triggers.filter((t) => t.type === "schedule");
+            .withIndex("by_type_enabled_nextTriggerAt", (q) => q.eq("type", "schedule").eq("enabled", true).lte("nextTriggerAt", now))
+            .take(TRIGGER_BATCH_SIZE + 1);
     });
 
 export const updateTriggerStats = internalMutation

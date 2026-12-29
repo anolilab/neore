@@ -12,6 +12,7 @@ import {
     isHourlyOrSlowerCronExpression,
     isValidCronExpression,
     movePendingSlot,
+    TRIGGER_BATCH_SIZE,
 } from "./schedule";
 
 const registry = vi.hoisted(() => new Map<string, unknown>());
@@ -347,6 +348,37 @@ describe(movePendingSlot, () => {
     });
 });
 
+const insertTriggerRow = async (harness: ReturnType<typeof lunoraTest>, overrides: Record<string, unknown>): Promise<string> =>
+    await harness.run(
+        async (ctx: any) =>
+            await ctx.db.insert("triggers", {
+                createdAt: 1,
+                enabled: true,
+                model: "m",
+                name: "Trigger",
+                triggerCount: 0,
+                updatedAt: 1,
+                userId: "user-a",
+                ...overrides,
+            }),
+    );
+
+const scheduleRow = (nextTriggerAt: number): Record<string, unknown> => ({
+    cronExpression: "0 9 * * *",
+    nextTriggerAt,
+    type: "schedule",
+});
+
+const eventRow = (nextTriggerAt: number): Record<string, unknown> => ({
+    nextTriggerAt,
+    type: "event",
+});
+
+const followUps = (harness: ReturnType<typeof lunoraTest>) =>
+    harness.scheduler.list().filter((job) => job.functionPath === "triggers_schedule:checkDueTriggers");
+
+const executeJobs = (harness: ReturnType<typeof lunoraTest>) => harness.scheduler.list().filter((job) => job.functionPath?.includes("executeTrigger") === true);
+
 describe("checkDueTriggers", () => {
     it("skips the slot of a suspended owner: the routine stays on, moves to its next slot and starts nothing", async () => {
         registerModule(registry, "triggers_functions", { getDueScheduleTriggers });
@@ -385,6 +417,90 @@ describe("checkDueTriggers", () => {
             expect(trigger).toMatchObject({ enabled: true, lastError: "Skipped: your account is closed" });
             expect(trigger.nextTriggerAt).toBeGreaterThan(Date.now());
             expect(harness.scheduler.list().filter((job) => job.args.triggerId === triggerId)).toStrictEqual([]);
+        } finally {
+            harness.close();
+        }
+    });
+
+    it("reads a bounded batch in order and schedules one follow-up while more than a batch is due", async () => {
+        registerModule(registry, "triggers_functions", { getDueScheduleTriggers });
+
+        const harness = lunoraTest(schema as never);
+
+        try {
+            const now = Date.now();
+            const ids: string[] = [];
+
+            for (let index = 0; index < TRIGGER_BATCH_SIZE + 2; index += 1) {
+                ids.push(await insertTriggerRow(harness, scheduleRow(now - 60_000 + index)));
+            }
+
+            const due = await harness.run(async (ctx: any) => await ctx.runQuery(getDueScheduleTriggers, { now }));
+
+            expect(due).toHaveLength(TRIGGER_BATCH_SIZE + 1);
+            expect(due.map((trigger: any) => trigger._id)).toEqual(ids.slice(0, TRIGGER_BATCH_SIZE + 1));
+
+            await harness.run(async (ctx: any) => await ctx.runMutation(checkDueTriggers, {}));
+
+            const remaining = await harness.run(async (ctx: any) => await ctx.runQuery(getDueScheduleTriggers, { now }));
+
+            expect(remaining.map((trigger: any) => trigger._id)).toEqual(ids.slice(TRIGGER_BATCH_SIZE));
+            expect(executeJobs(harness)).toHaveLength(TRIGGER_BATCH_SIZE);
+            expect(followUps(harness)).toHaveLength(1);
+        } finally {
+            harness.close();
+        }
+    });
+
+    it("returns and processes a due schedule even when a batch of event triggers is due earlier", async () => {
+        registerModule(registry, "triggers_functions", { getDueScheduleTriggers });
+
+        const harness = lunoraTest(schema as never);
+
+        try {
+            const now = Date.now();
+
+            for (let index = 0; index < TRIGGER_BATCH_SIZE + 1; index += 1) {
+                await insertTriggerRow(harness, eventRow(now - 120_000 + index));
+            }
+
+            const scheduleId = await insertTriggerRow(harness, scheduleRow(now));
+
+            const due = await harness.run(async (ctx: any) => await ctx.runQuery(getDueScheduleTriggers, { now }));
+
+            expect(due.map((trigger: any) => trigger._id)).toEqual([scheduleId]);
+
+            await harness.run(async (ctx: any) => await ctx.runMutation(checkDueTriggers, {}));
+
+            const trigger = await harness.run(async (ctx: any) => await ctx.db.get("triggers", scheduleId));
+
+            expect(trigger.nextTriggerAt).toBeGreaterThan(now);
+            expect(executeJobs(harness).filter((job) => job.args.triggerId === scheduleId)).toHaveLength(1);
+            expect(followUps(harness)).toHaveLength(0);
+        } finally {
+            harness.close();
+        }
+    });
+
+    it("does not schedule a follow-up when exactly a batch is due", async () => {
+        registerModule(registry, "triggers_functions", { getDueScheduleTriggers });
+
+        const harness = lunoraTest(schema as never);
+
+        try {
+            const now = Date.now();
+
+            for (let index = 0; index < TRIGGER_BATCH_SIZE; index += 1) {
+                await insertTriggerRow(harness, scheduleRow(now - 60_000 + index));
+            }
+
+            await harness.run(async (ctx: any) => await ctx.runMutation(checkDueTriggers, {}));
+
+            const remaining = await harness.run(async (ctx: any) => await ctx.runQuery(getDueScheduleTriggers, { now }));
+
+            expect(remaining).toEqual([]);
+            expect(executeJobs(harness)).toHaveLength(TRIGGER_BATCH_SIZE);
+            expect(followUps(harness)).toHaveLength(0);
         } finally {
             harness.close();
         }
