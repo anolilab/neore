@@ -207,20 +207,31 @@ export const createDictation = (options: DictationOptions): Dictation => {
         }
     };
 
-    /** Cancels a dictation and waits (briefly) for its helper to exit: Windows will not delete a model file the helper still has open. */
-    const cancelDictation = async (): Promise<void> => {
+    /** Waits (briefly) for the helper to exit: Windows will not delete a model file the helper still has open. */
+    const helperExit = async (): Promise<void> => {
         let timer: ReturnType<typeof setTimeout> | undefined;
         const timeout = new Promise((resolve) => {
             timer = setTimeout(resolve, HELPER_EXIT_WAIT_MS);
         });
-
-        controller?.cancel();
 
         try {
             await Promise.race([recognizer?.exited(), timeout]);
         } finally {
             clearTimeout(timer);
         }
+    };
+
+    const releaseModel = async (id: string): Promise<boolean> => {
+        if (controller?.releaseModel(id) === false) {
+            return false;
+        }
+
+        // While another model's dictation runs there is no helper to wait for.
+        if (controller?.state() === "idle") {
+            await helperExit();
+        }
+
+        return true;
     };
 
     const showActivity = (activity: DictationActivity | undefined): void => {
@@ -239,13 +250,13 @@ export const createDictation = (options: DictationOptions): Dictation => {
 
     const settingsWindow = createSettingsWindow({
         api: createSettingsApi({
-            cancelDictation,
             endRecording: () => controller?.interrupt(),
             hasHelper,
             models,
             offered,
             onEnabledChange: syncShortcut,
             onNotice: (message) => settingsWindow.changed(message),
+            releaseModel,
             resolveModel: () => chosenModel().id,
             settings,
             shortcut: DICTATION_SHORTCUT_LABEL,

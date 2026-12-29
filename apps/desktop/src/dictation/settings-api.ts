@@ -51,8 +51,6 @@ export interface SettingsView {
 }
 
 export interface SettingsApiOptions {
-    /** Ends a dictation that is running now (it must not use a deleted model) and resolves once its helper has exited. */
-    cancelDictation: () => Promise<void>;
     /** The switch went off: the microphone goes off, and what was said until then still becomes text. */
     endRecording: () => void;
     /** Whether the speech helper exists in this build. */
@@ -63,9 +61,16 @@ export interface SettingsApiOptions {
     onEnabledChange: (enabled: boolean) => void;
     /** A download or deletion ended; a sentence for the page's status line. */
     onNotice: (message: string) => void;
+
+    /**
+     * Makes sure that no dictation uses this model's file: one that only holds the keys is cancelled, and it resolves once the helper has exited.
+     * `false` when the model is needed for words that would be lost: a locked recording, or audio whose text is being made.
+     */
+    releaseModel: (id: string) => Promise<boolean>;
     /** The model in use, after settings are applied. */
     resolveModel: (settings: DictationSettings) => string;
     settings: SettingsStore;
+
     shortcut: string;
     /** Whether the shortcut was refused when it was last registered. */
     shortcutRefused: () => boolean;
@@ -164,8 +169,11 @@ export const createSettingsApi = (options: SettingsApiOptions): SettingsApi => {
         remove: async (id) => {
             const spec = specOf(id);
 
-            // A dictation may be loading this very file, and Windows will not delete a file that is open.
-            await options.cancelDictation();
+            // Windows will not delete a file that is open.
+            if (!await options.releaseModel(spec.id)) {
+                throw new Error("dictation settings: finish or cancel your dictation first, it uses this model");
+            }
+
             await options.models.remove(spec);
             options.onNotice(`${spec.label} was deleted from this computer.`);
         },

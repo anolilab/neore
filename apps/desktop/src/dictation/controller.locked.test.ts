@@ -5,7 +5,7 @@ import { FOCUS_WITHIN_MS, MAX_RECORDING_MS, NO_AUDIO_MS } from "./controller.js"
 import { FIRST_REPEAT_MS, SECOND_TAP_MS, TAP_MS } from "./hold.js";
 import { RecognizerError } from "./recognizer.js";
 import type { Harness } from "./testing/controller-harness.js";
-import { harness, heldTranscription, ONE_SECOND, settled, speak, speakFor, speakLocked, tap } from "./testing/controller-harness.js";
+import { harness, heldTranscription, MODEL, ONE_SECOND, settled, speak, speakFor, speakLocked, tap } from "./testing/controller-harness.js";
 
 beforeEach(() => {
     vi.useFakeTimers();
@@ -343,6 +343,40 @@ describe("a locked recording", () => {
 
         expect(h.notices).toStrictEqual([expect.stringContaining("The microphone stopped")]);
         expect(h.controller.lastOutcome()).toBe("inserted");
+    });
+});
+
+describe("deleting a model", () => {
+    it("leaves a dictation with another model alone", async () => {
+        const h = harness();
+
+        await speak(h);
+        expect(h.controller.releaseModel("another")).toBe(true);
+        expect(h.controller.state()).toBe("recording");
+    });
+
+    it("cancels a held dictation that uses it", async () => {
+        const h = harness();
+
+        await speak(h);
+        expect(h.controller.releaseModel(MODEL.id)).toBe(true);
+        expect(h.controller.lastOutcome()).toBe("cancelled");
+    });
+
+    it("is refused, and cancels nothing, while a locked recording or its text needs it", async () => {
+        const h = harness({}, heldTranscription().transcribe);
+
+        await speakLocked(h);
+        expect(h.controller.releaseModel(MODEL.id)).toBe(false);
+        expect(h.controller.state()).toBe("recording");
+
+        h.controller.finish();
+        await settled();
+        expect(h.controller.releaseModel(MODEL.id)).toBe(false);
+        expect(h.controller.state()).toBe("transcribing");
+
+        h.controller.cancel();
+        expect(h.controller.releaseModel(MODEL.id)).toBe(true);
     });
 });
 

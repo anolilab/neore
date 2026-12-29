@@ -106,6 +106,12 @@ export interface DictationController {
     press: () => void;
     /** The key was released. */
     release: () => void;
+
+    /**
+     * Cancels a dictation that uses this model, whose file is about to be deleted. `false`, and nothing is cancelled, when that would lose words
+     * nobody wants to say again: a locked recording, or audio whose text is being made. A dictation with another model goes on.
+     */
+    releaseModel: (id: string) => boolean;
     state: () => DictationState;
     /** The window went away on its own. */
     windowClosed: () => void;
@@ -154,7 +160,7 @@ export const createDictationController = (dependencies: ControllerDependencies):
     let timers: ReturnType<typeof setTimeout>[] = [];
     /** Runs out when a locked recording gets no audio. */
     let audioWatch: ReturnType<typeof setTimeout> | undefined;
-    /** What a second helper would load. */
+    /** The one the current dictation began with. */
     let dictationModel: ModelSpec | undefined;
     let openedAt = 0;
     /** Tapped twice: the recording goes on without the keys. Set while preparing too, for the window that opens next. */
@@ -400,6 +406,8 @@ export const createDictationController = (dependencies: ControllerDependencies):
         // One model for this whole dictation: a change in settings applies to the next one.
         const model = dependencies.model();
 
+        dictationModel = model;
+
         try {
             if (!await prepare(mine, model)) {
                 return;
@@ -435,7 +443,6 @@ export const createDictationController = (dependencies: ControllerDependencies):
 
         // The model is checked while the user speaks; the helper starts as soon as it passes, so it is loading by the time the key is up.
         recognizer = startHelper(mine, model);
-        dictationModel = model;
         void watchStart(recognizer, mine);
     };
 
@@ -618,6 +625,19 @@ export const createDictationController = (dependencies: ControllerDependencies):
         release: () => {
             keys.wereUp();
             endHold(true);
+        },
+        releaseModel: (id) => {
+            if (state === "idle" || dictationModel?.id !== id) {
+                return true;
+            }
+
+            if (state === "transcribing" || (state === "recording" && locked)) {
+                return false;
+            }
+
+            settle("cancelled");
+
+            return true;
         },
         state: () => state,
         windowClosed: () => {

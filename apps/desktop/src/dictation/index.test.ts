@@ -2,6 +2,7 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -61,7 +62,7 @@ vi.mock("electron", () => {
             focus: () => {},
             isDestroyed: () => window.destroyed,
             loadFile: async (file: string) => {
-                window.webContents.mainFrame.url = `file://${file}`;
+                window.webContents.mainFrame.url = pathToFileURL(file).href;
             },
             options,
             sent: [] as string[],

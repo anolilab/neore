@@ -393,13 +393,16 @@ const shortcutState = (app: ElectronApplication): Promise<ReturnType<Probe["shor
 /** macOS lets a program press keys only with a permission a person grants, so there the test calls what the shortcut calls. */
 const HAS_REAL_KEYS = process.platform !== "darwin";
 
-/** Windows: `keybd_event`, with the virtual key codes of Ctrl, Shift and the letter; 2 is "key up". */
+/**
+ * Windows: `keybd_event`, with the virtual key codes of Ctrl, Shift and the letter; 2 is "key up". The first tap is an unhurried one: on a slow
+ * runner a quick one is over before the window has the focus and can see it.
+ */
 const WINDOWS_TAPS = `
 Add-Type -Namespace Test -Name Keys -MemberDefinition '[DllImport("user32.dll")] public static extern void keybd_event(byte key, byte scan, uint flags, System.UIntPtr extra);'
 $chord = 0x11, 0x10, [byte][char]'${DICTATION_LETTER}'
-foreach ($tap in 1, 2) {
+foreach ($held in 250, 60) {
     foreach ($key in $chord) { [Test.Keys]::keybd_event($key, 0, 0, [System.UIntPtr]::Zero) }
-    Start-Sleep -Milliseconds 60
+    Start-Sleep -Milliseconds $held
     foreach ($key in $chord) { [Test.Keys]::keybd_event($key, 0, 2, [System.UIntPtr]::Zero) }
     Start-Sleep -Milliseconds 200
 }`;
@@ -438,13 +441,20 @@ test(`two quick ${HAS_REAL_KEYS ? "taps on the keyboard" : "presses"} lock the r
             expect(held).toBe(true);
         }
 
-        const finish = async () => await (await findPage(app, (url) => DICTATION_PAGE.test(url))).getByRole("button", { name: "Finish" }).isVisible();
+        // The window of a pair that was not taken closes again, maybe while it is asked.
+        const isLocked = async (): Promise<boolean> => {
+            try {
+                return (await app.windows().find((window) => DICTATION_PAGE.test(window.url()))?.getByRole("button", { name: "Finish" }).isVisible()) ?? false;
+            } catch {
+                return false;
+            }
+        };
 
         // As a person would, again when the first pair was not taken: the keys of a first tap can be up before the window sees them.
         await expect(async () => {
             await tapTwice(app);
-            await expect.poll(finish, { timeout: 5000 }).toBe(true);
-        }).toPass({ timeout: 30_000 });
+            await expect.poll(isLocked, { timeout: 3000 }).toBe(true);
+        }).toPass({ timeout: 40_000 });
 
         const page = await findPage(app, (url) => DICTATION_PAGE.test(url));
 
