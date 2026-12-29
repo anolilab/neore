@@ -112,9 +112,9 @@ const launch = async (clip = tone, enabled = true): Promise<Launched> => {
         env: { ...process.env, TEMP: temporary, TMP: temporary, TMPDIR: temporary },
     });
 
-    // The app opens its window while it starts, and adds the rest of the probe after that.
+    // The app is handed over while it still starts, and publishes its probe in steps.
     await expect
-        .poll(async () => await app.evaluate(() => typeof (globalThis as unknown as { neoreShell?: { dictation: Partial<Probe> } }).neoreShell?.dictation.useTestEngine))
+        .poll(async () => await app.evaluate(() => typeof (globalThis as unknown as { neoreShell?: { dictation?: Partial<Probe> } }).neoreShell?.dictation?.useTestEngine))
         .toBe("function");
 
     return { app, temp: temporary, userData };
