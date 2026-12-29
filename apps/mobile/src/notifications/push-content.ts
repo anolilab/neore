@@ -168,8 +168,8 @@ const isSameSignIn = (now: StoredGrant | undefined, then: StoredGrant): boolean 
  * still the one signed in when it is about to show. An account that changed or signed out while the alert was posted has
  * it taken back. A notification the server says is not the signed-in account's shows nothing at all. A withheld chat, or one
  * whose account changed meanwhile, keeps the placeholder but loses its thread, so a tap opens the chat list. A phone signed
- * out shows nothing, and neither does one whose person has what it is about on screen; an error thrown while showing is answered by the caller (`background-task.ts`). Resolves whether a
- * notification was shown.
+ * out shows nothing, and neither does one whose person has what it is about on screen; an error thrown while showing is
+ * answered by the caller (`background-task.ts`). Resolves whether a notification was shown.
  */
 export const showDataOnlyPush = async (payload: unknown, steps: PushTaskSteps): Promise<boolean> => {
     const ids = dataOnlyPushIds(payload);

@@ -921,9 +921,10 @@ const Chat = () => {
     const readableThreadId = status === "signed-in" && hasToken ? threadId : undefined;
     const stopping = useStopReply({ announce: announceWhenShown, getClient, threadId: readableThreadId });
 
-    // Seen on screen with the app in front: the chat's unread reply is marked read, as on the web.
     // What this chat shows by itself raises no alert over it.
     useChatOnScreen({ isFocused, isRefused: isChatRefused, threadId: readableThreadId });
+
+    // Seen on screen with the app in front: the chat's unread reply is marked read, as on the web.
     useMarkViewed({ getClient, isAppActive, isFocused, isReplying: stopping.isRunning, isSending: sending, threadId: readableThreadId });
 
     const hostText = hostRunText();
