@@ -298,8 +298,6 @@ impl Session {
             return Ok(());
         }
 
-        state.total = total.or(before);
-
         let usage = info.last_token_usage.or_else(|| {
             let total = total?;
 
@@ -308,18 +306,26 @@ impl Session {
                 _ => total,
             })
         });
+
+        // The next request is counted from this total, also when this one has no time. A broken total is no start for it.
+        if usage.is_none_or(|usage| usage.tokens().possible()) {
+            state.total = total.or(before);
+        }
+
         let Some(usage) = usage.filter(|usage| *usage != Counts::default()) else {
             return Ok(());
         };
+        let record = state.record.take();
+        let event = state.event(usage, total, time?)?;
 
-        // This event reports the request recorded just before it, which is then no request of its own.
-        if let Some((recorded, after)) = state.record.take() {
-            if recorded == usage || (after.is_some() && after == total) {
-                self.events.pop();
-            }
+        // It reports the request recorded just before it, which is then no request of its own.
+        if record.is_some_and(|(recorded, after)| {
+            recorded == usage || (after.is_some() && after == total)
+        }) {
+            self.events.pop();
         }
 
-        self.events.push(state.event(usage, total, time?)?);
+        self.events.push(event);
 
         Ok(())
     }

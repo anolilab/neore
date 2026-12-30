@@ -353,3 +353,24 @@ fn many_small_costs_add_up_exactly() {
     logs.file("claude/p/s1.jsonl", &lines);
     assert_eq!(logs.row().cost, Some(1_000 * (100 + 150) * PICO));
 }
+
+#[test]
+fn rule_3_a_sub_agents_copy_is_found_in_every_session_its_answer_was_seen_in() {
+    let logs = Logs::new("rule3-sessions");
+    let in_session = |line, session: &str| with(line, json!({ "sessionId": session }));
+    let side = |line| with(line, json!({ "isSidechain": true }));
+
+    // The second session was resumed from the first, and each has a sub-agent that repeats the answer.
+    for (session, request) in [("s1", "req_8"), ("s2", "req_9")] {
+        logs.file(
+            &format!("claude/p/{session}.jsonl"),
+            &[in_session(claude("msg_1", Some("req_1"), 7), session)],
+        );
+        logs.file(
+            &format!("claude/p/{session}/subagents/agent-1.jsonl"),
+            &[side(in_session(claude("msg_1", Some(request), 7), session))],
+        );
+    }
+
+    assert_eq!((logs.row().answers, logs.row().tokens.output), (1, 7));
+}

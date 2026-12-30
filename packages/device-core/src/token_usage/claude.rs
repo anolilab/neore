@@ -143,8 +143,10 @@ struct Used {
 struct Entry {
     /// The answer's id on every computer.
     id: Id,
-    /// Digests of the message id, alone and with the session; `None` without one.
-    message: Option<(Id, Id)>,
+    /// Digest of the message id; `None` without one.
+    message: Option<Id>,
+    /// Digests of the message id with each session the answer was seen in.
+    sessions: Vec<Id>,
     /// The id is the provider's own, so no other answer of the session has it.
     provider: bool,
     /// Some line has the id of the request.
@@ -164,6 +166,12 @@ impl Entry {
         self.main |= other.main;
         self.neore |= other.neore;
         self.time = self.time.min(other.time);
+
+        for session in other.sessions {
+            if !self.sessions.contains(&session) {
+                self.sessions.push(session);
+            }
+        }
 
         if other.used > self.used {
             self.used = other.used;
@@ -267,11 +275,7 @@ fn without_copies(entries: HashMap<Id, Box<Entry>>) -> Vec<Box<Entry>> {
     let mut entries: Vec<Box<Entry>> = entries.into_values().collect();
 
     // Those of one message together, and in one order whatever that of the files was: what others can be a copy of comes first.
-    entries.sort_unstable_by_key(|entry| {
-        let message = entry.message.map(|(message, _)| message);
-
-        (message, !entry.main, !entry.request, entry.id)
-    });
+    entries.sort_unstable_by_key(|entry| (entry.message, !entry.main, !entry.request, entry.id));
 
     let mut kept: Vec<Box<Entry>> = Vec::with_capacity(entries.len());
     let mut message = None;
@@ -281,52 +285,62 @@ fn without_copies(entries: HashMap<Id, Box<Entry>>) -> Vec<Box<Entry>> {
     let mut only: HashMap<Id, Option<usize>> = HashMap::new();
     let mut at_time: HashMap<(i64, Tokens), usize> = HashMap::new();
 
-    for entry in entries {
-        let Some((own, session)) = entry.message else {
+    for mut entry in entries {
+        if entry.message.is_none() {
             kept.push(entry);
             continue;
-        };
+        }
 
-        if message != Some(own) {
-            message = Some(own);
+        if message != entry.message {
+            message = entry.message;
             by_prompt.clear();
             only.clear();
             at_time.clear();
         }
 
-        let prompt = (session, entry.prompt());
+        // They came in the order of the files.
+        entry.sessions.sort_unstable();
+
+        let prompt = entry.prompt();
         let at = (entry.time, entry.used.tokens);
         // An id a gateway repeats says nothing by itself: only a sub-agent's line with the very prompt is a copy then.
         let named = entry.provider || (!entry.main && entry.used.tokens.prompt() > 0);
         let original = if entry.main && entry.request {
             None
         } else {
-            by_prompt
-                .get(&prompt)
+            let sessions = || entry.sessions.iter();
+
+            sessions()
+                .find_map(|session| by_prompt.get(&(*session, prompt)))
                 .filter(|_| named)
                 // The provider's own id, once in the session: the same answer, whatever else differs.
-                .or_else(|| only.get(&session)?.as_ref().filter(|_| entry.provider))
+                .or_else(|| {
+                    sessions()
+                        .find_map(|session| only.get(session)?.as_ref())
+                        .filter(|_| entry.provider)
+                })
                 // A copy in another session.
                 .or_else(|| at_time.get(&at).filter(|_| !entry.request))
                 .copied()
         };
 
-        if let Some(index) = original {
-            kept[index].absorb(*entry);
-            continue;
-        }
-
-        let index = kept.len();
+        let index = original.unwrap_or(kept.len());
 
         if entry.main {
-            by_prompt.entry(prompt).or_insert(index);
-            only.entry(session)
-                .and_modify(|one| *one = None)
-                .or_insert(Some(index));
+            for session in &entry.sessions {
+                by_prompt.entry((*session, prompt)).or_insert(index);
+                only.entry(*session)
+                    .and_modify(|one| *one = one.filter(|one| *one == index))
+                    .or_insert(Some(index));
+            }
         }
 
-        at_time.insert(at, index);
-        kept.push(entry);
+        if original.is_some() {
+            kept[index].absorb(*entry);
+        } else {
+            at_time.insert(at, index);
+            kept.push(entry);
+        }
     }
 
     kept
@@ -420,7 +434,8 @@ fn entry(bytes: &[u8], context: &Context) -> Result<Option<(Id, Entry)>, Broken>
         key,
         Entry {
             id: own,
-            message: message_id.is_some().then(|| (id(&[named]), in_session)),
+            message: message_id.is_some().then(|| id(&[named])),
+            sessions: vec![in_session],
             provider,
             request: request.is_some(),
             main: line.is_sidechain != Some(true),

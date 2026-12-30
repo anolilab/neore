@@ -283,3 +283,54 @@ fn a_name_that_cannot_be_looked_at_is_unread() {
     std::fs::set_permissions(logs.at("claude/p"), std::fs::Permissions::from_mode(0o400)).unwrap();
     assert_eq!(logs.read().unread_files, 1);
 }
+
+#[test]
+fn a_packed_session_is_unread_when_only_a_folder_has_its_plain_name() {
+    let logs = Logs::new("packed-folder");
+
+    logs.text("sessions/rollout-x1.jsonl.zst", "packed");
+    std::fs::create_dir_all(logs.at("sessions/rollout-x1.jsonl")).unwrap();
+
+    let usage = logs.read();
+
+    assert_eq!((usage.unread_files, usage.compressed_files), (1, 1));
+}
+
+#[test]
+fn a_file_that_grows_past_the_limit_while_it_is_read_is_unread_from_there() {
+    let logs = Logs::new("grows");
+    let line = format!("{}\n", claude("msg_1", Some("req_1"), 1));
+    let path = logs.text("claude/p/s1.jsonl", &line);
+    let stop = Stop {
+        cancel: &AtomicBool::new(false),
+        until: None,
+    };
+    let found = reading::find(&logs.folders(), 10, &stop).unwrap().files;
+    // Exactly as long as the file when it is opened.
+    let limits = Limits {
+        file_bytes: line.len() as u64,
+        ..Limits::default()
+    };
+    let read = |more: &str| {
+        let Opened::Lines(mut lines) =
+            reading::open(&found[0], i64::MIN, &limits, &reading::changed_at)
+        else {
+            panic!("the file is not over the limit yet");
+        };
+        let mut taken = 0;
+
+        std::fs::write(&path, format!("{line}{more}")).unwrap();
+
+        let wanted = [memchr::memmem::Finder::new("usage")];
+        let unread = lines.each(&wanted, &stop, |_| {
+            taken += 1;
+
+            Ok(())
+        });
+
+        (taken, unread.unwrap().rest)
+    };
+
+    assert_eq!(read(""), (1, false));
+    assert_eq!(read(&line), (1, true));
+}

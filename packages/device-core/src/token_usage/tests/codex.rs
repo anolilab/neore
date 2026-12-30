@@ -503,3 +503,49 @@ fn a_persons_fork_of_a_neore_session_is_outside_and_so_are_its_sub_agents() {
         Origin::Neore
     );
 }
+
+#[test]
+fn rule_7_an_impossible_total_is_no_start_for_the_next_request() {
+    let logs = Logs::new("rule7-impossible");
+    let total = |input| count(Value::Null, used(input, 0));
+
+    logs.file(
+        "sessions/rollout-x1.jsonl",
+        &[
+            meta("x1"),
+            turn("gpt-a"),
+            total(100),
+            total(1_000_000_101),
+            total(300),
+            // This one is possible and has no time, so the next one starts from it.
+            at(total(1_000), "tomorrow"),
+            total(1_050),
+        ],
+    );
+
+    let usage = logs.read();
+
+    assert_eq!(usage.unread_lines, 2);
+    assert_eq!(counts(&usage.rows[0]), [350, 0, 0, 0, 0, 0]);
+}
+
+#[test]
+fn rule_11_a_compaction_counts_when_the_event_that_tells_of_it_is_broken() {
+    let logs = Logs::new("rule11-broken");
+
+    logs.file(
+        "sessions/rollout-x1.jsonl",
+        &[
+            meta("x1"),
+            turn("gpt-a"),
+            record("r1", used(500, 5)),
+            at(count(used(500, 5), used(500, 5)), "tomorrow"),
+            compacted("r1"),
+        ],
+    );
+
+    let usage = logs.read();
+
+    assert_eq!((usage.unread_lines, usage.rows.len()), (1, 1));
+    assert_eq!(counts(&usage.rows[0]), [500, 0, 0, 0, 5, 0]);
+}

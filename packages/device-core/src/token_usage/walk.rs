@@ -165,7 +165,11 @@ fn walk(
                 let plain = name.strip_suffix(".zst");
 
                 // The agent wrote both while it packed one: the plain one says the same.
-                if plain.is_some_and(|plain| entries.iter().any(|(other, ..)| other == plain)) {
+                if plain.is_some_and(|plain| {
+                    entries
+                        .iter()
+                        .any(|(other, kind, _)| other == plain && *kind == "file")
+                }) {
                     continue;
                 }
 
@@ -294,7 +298,7 @@ enum Next<'a> {
     /// A line over the limit that holds the text asked for.
     TooLong,
     End,
-    /// The rest of the file could not be read.
+    /// The rest of the file could not be read, or is over the limit.
     Failed,
 }
 
@@ -306,7 +310,7 @@ pub(super) struct Broken;
 pub(super) struct Unread {
     /// Lines that hold usage.
     pub(super) lines: u64,
-    /// Whether the file ended early, with an error.
+    /// Whether the reading ended before the file did.
     pub(super) rest: bool,
 }
 
@@ -348,6 +352,7 @@ impl Lines {
 
             match self.fill() {
                 Err(_) => return Ok(Next::Failed),
+                Ok(0) if self.is_cut() => return Ok(Next::Failed),
                 Ok(0) => return Ok(Next::End),
                 Ok(_) => {}
             }
@@ -388,6 +393,16 @@ impl Lines {
                 return Ok(Next::TooLong);
             }
         }
+    }
+
+    /// Whether the file goes on after the limit, which it was not over when it was opened: the agent went on writing.
+    fn is_cut(&mut self) -> bool {
+        self.reader.limit() == 0
+            && self
+                .reader
+                .get_mut()
+                .fill_buf()
+                .map_or(true, |more| !more.is_empty())
     }
 
     /// Adds to the line up to its break, or up to the limit.

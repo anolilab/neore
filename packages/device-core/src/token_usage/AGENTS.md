@@ -16,7 +16,7 @@
 
 - Read-only, below the agents' known folders. The known folder itself may be a link; below it none is followed. Open through `fs::open_shared`, then check the handle: a pipe cannot block it, and on Windows the agent can still rename or delete the file.
 - No lock. The cancel flag and the time limit are looked at for every line; a reading that is stopped gives **no** rows, since a part would replace right numbers with lower ones.
-- What is over a limit (files, file size, line length), a name that cannot be looked at, and a link to a folder or by a log's name are counted as unread, never dropped in silence; a link into the same known folder is not, as its files are read anyway. A broken last line without a line break is still being written and is not counted.
+- What is over a limit (files, file size, line length), a name that cannot be looked at, and a link to a folder or by a log's name are counted as unread, never dropped in silence; a link into the same known folder is not, as its files are read anyway. A file that grows past the size limit while it is read is unread from there. A broken last line without a line break is still being written and is not counted.
 - **An old file is skipped only by the time of its last change by the system's record** (`ctime`, `ChangeTime`), never by its modified date. One exception: an old Codex session is read when a newer one was made from it, and so on up the line.
 - `.jsonl.zst` is unread (`compressed_files`): there is no zstd decoder in the tree.
 

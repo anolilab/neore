@@ -64,7 +64,7 @@ fn parse_time(text: &str) -> Option<i64> {
     let (year, month, day) = (number(0, 4)?, number(5, 2)?, number(8, 2)?);
     let (hour, minute, second) = (number(11, 2)?, number(14, 2)?, number(17, 2)?);
 
-    if !((1..=12).contains(&month) && (1..=31).contains(&day))
+    if !((1..=12).contains(&month) && (1..=days_in(year, month)).contains(&day))
         || hour > 23
         || minute > 59
         || second > 60
@@ -98,7 +98,13 @@ fn parse_time(text: &str) -> Option<i64> {
     let offset = match bytes.get(at)? {
         b'Z' | b'z' if bytes.len() == at + 1 => 0,
         sign @ (b'+' | b'-') if bytes.len() == at + 6 && mark(at + 3, b":") => {
-            let minutes = number(at + 1, 2)? * 60 + number(at + 4, 2)?;
+            let (hours, minutes) = (number(at + 1, 2)?, number(at + 4, 2)?);
+
+            if hours > 23 || minutes > 59 {
+                return None;
+            }
+
+            let minutes = hours * 60 + minutes;
 
             if *sign == b'+' {
                 minutes
@@ -119,6 +125,15 @@ fn parse_time(text: &str) -> Option<i64> {
         year * 365 + year / 4 - year / 100 + year / 400 + (month * 153 + 2) / 5 + day - 1 - 719_468;
 
     Some(days * DAY + ((hour * 60 + minute - offset) * 60 + second) * SECOND + millis)
+}
+
+fn days_in(year: i64, month: i64) -> i64 {
+    match month {
+        2 if year % 4 == 0 && (year % 100 != 0 || year % 400 == 0) => 29,
+        2 => 28,
+        4 | 6 | 9 | 11 => 30,
+        _ => 31,
+    }
 }
 
 #[cfg(test)]
@@ -150,6 +165,30 @@ mod tests {
             "2026-03-02T00:00:00+0100",
             "+2026-03-02T00:00:00Z",
             "2026-03-02T00:00:00.Zé",
+        ] {
+            assert_eq!(parse_time(wrong), None, "{wrong}");
+        }
+    }
+
+    #[test]
+    fn a_day_the_month_does_not_have_and_an_offset_that_is_none_are_no_time() {
+        for right in [
+            "2024-02-29T00:00:00Z",
+            "2000-02-29T00:00:00Z",
+            "2026-04-30T00:00:00Z",
+            "2026-12-31T00:00:00-23:59",
+        ] {
+            assert!(parse_time(right).is_some(), "{right}");
+        }
+
+        for wrong in [
+            "2026-02-30T00:00:00Z",
+            "2026-02-29T00:00:00Z",
+            "2100-02-29T00:00:00Z",
+            "2026-04-31T00:00:00Z",
+            "2026-03-00T00:00:00Z",
+            "2026-03-02T00:00:00+00:99",
+            "2026-03-02T00:00:00-24:00",
         ] {
             assert_eq!(parse_time(wrong), None, "{wrong}");
         }
