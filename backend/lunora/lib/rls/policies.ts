@@ -172,6 +172,7 @@ const OWNER_TABLES = [
     "acpHandoffWork",
     "acpSessions",
     "agentSignIns",
+    "agentUsageDaily",
     "aiUserPreferences",
     "archivedChatRetention",
     "bots",

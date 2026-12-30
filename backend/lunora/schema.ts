@@ -35,6 +35,7 @@ import {
     vStoppedBy,
     vWorktreeState,
 } from "./acp/validators";
+import { usageRowFields } from "./agent-usage/validators";
 import { vAgentRef } from "./agent/agent-switch-validators";
 import { mergedArchiveTriggers } from "./agent/merged-archive-triggers";
 import { othersWordsMessageTriggers, othersWordsThreadTriggers } from "./agent/others-words";
@@ -550,6 +551,28 @@ export const schema = defineSchema({
         .index("by_state_deadline", ["state", "deadline"])
         .index("by_startedAt", ["startedAt"])
         .index("by_userId", ["userId"]),
+
+    // What a coding agent used on one day with one model on one of the person's own computers, in Neore or outside it (`agent-usage/`). Counted
+    // on the computer from the agent's own logs and posted by it, only while its owner has that on there. Numbers and names of a closed form: never
+    // text, a path or an id of a log. No credit, limit or quota reads it. Kept as long as `usageDaily`.
+    agentUsageDaily: defineTable({
+        ...usageRowFields,
+        // The person's calendar day, YYYY-MM-DD.
+        date: v.string(),
+        deviceId: v.id("devices"),
+        // When the computer signed the post the row came in: what a switch-off deletes is told from what comes after it by this.
+        issuedAt: v.number(),
+        userId: v.string(),
+    })
+        .shardBy("userId")
+        // The usage page, the export and the erasure.
+        .index("by_user_date", ["userId", "date"])
+        // One computer on the page, and the day a post replaces.
+        .index("by_user_device_date", ["userId", "deviceId", "date"])
+        // What a computer sent up to its switch-off.
+        .index("by_user_device_issued", ["userId", "deviceId", "issuedAt"])
+        // The retention sweep (`gdpr/retention.ts`), which serves a whole shard.
+        .index("by_date", ["date"]),
 
     aiUserPreferences: defineTable({
         // Opt-in quick check that approves low-risk `ask` tool calls (chat/lib/low-risk-approval.ts). Absent = off.
@@ -1540,6 +1563,9 @@ export const schema = defineSchema({
         acpRemoteSignIn: v.optional(v.boolean()),
         // What each coding agent last said about its account (`devices/lib/auth-end.ts`): state, methods and when, no token or link.
         agentAuth: v.optional(v.array(vAgentAuth).max(50)),
+        // The computer's reports of what its coding agents used (`agent-usage/ingest.ts`): the signed time of the last accepted post, which orders
+        // them; that of the last switch-off, up to which nothing it sent counts; and when it last reported, unset while it is switched off.
+        agentUsage: v.optional(v.object({ clearedUpTo: v.optional(v.number()), issuedAt: v.number(), reportedAt: v.optional(v.number()) })),
         // Set by the registration that creates the row, cleared once its owner alert is written (`devices/lib/register.ts`).
         // The housekeeping sweep announces any still set, so an alert never depends on the caller staying around to make it.
         alertPending: v.optional(v.boolean()),

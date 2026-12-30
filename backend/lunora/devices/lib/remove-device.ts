@@ -3,6 +3,7 @@ import type { MutationCtx } from "../../_generated/server";
 import { recordRemovedDeviceOptions } from "../../acp/lib/calls";
 import { clearPlansOfDevice } from "../../acp/lib/checkpoint-rows";
 import { endHostSessionsOfDevice } from "../../acp/lib/revoke";
+import { eraseRowsOfRemovedComputer } from "../../agent-usage/erase";
 import { deleteShardRoute } from "../../lib/shard-routes";
 import { recordAccountAuditEvent } from "../../organization-security/audit-record";
 import { scheduleClearDeviceProjects, scheduleRemovedDeviceAlert } from "../internal";
@@ -32,6 +33,8 @@ export const removeDevice = async (
     // A dry run's list of paths that nobody read yet is not an open call, so it is cleared here, not left to the ten-minute job.
     await clearPlansOfDevice(ctx, revoked._id);
     await endHostSessionsOfDevice(ctx, revoked._id, ctx.now);
+    // What its coding agents used is the computer's own report: it goes with it.
+    await eraseRowsOfRemovedComputer(ctx, { deviceId: revoked._id, userId: revoked.userId });
     await deleteShardRoute(ctx, "device", revoked._id as string);
     // While the secret is still there: what tells the computer, at its next contact, to stop its coding agents.
     await recordRemovalNotice(ctx, revoked);

@@ -296,6 +296,10 @@ app.post("/hosts/mcp", httpAction(lazy(async () => await import("./acp/mcp-proxy
 // `acp/preview-http.ts`.
 app.post("/hosts/preview", httpAction(lazy(async () => await import("./acp/preview-http"), "hostPreviewHttpAction")));
 
+// The same computer reports what its coding agents used, while its owner has that switched on there (signed under a domain of its own).
+// `agent-usage/http.ts`.
+app.post("/hosts/agent-usage", httpAction(lazy(async () => await import("./agent-usage/http"), "hostAgentUsageHttpAction")));
+
 // A message into a coding-agent thread from the web or the phone: the owner's bearer, on their own shard
 // (a host thread is never shared, so it always lives there). `acp/send.ts`.
 app.post("/hosts/send", httpAction(onCallerShard(lazy(async () => await import("./acp/send"), "hostSendHttpAction"))));

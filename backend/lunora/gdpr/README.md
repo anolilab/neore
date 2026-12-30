@@ -175,10 +175,10 @@ Users can request a complete export of all their personal data in JSON format. T
    `apiKeys` (never the key or its hash), `teamMemberships`, `organizationInvitations`, `signUpInvitations`, `pageInvitesSent`,
    `pageInvitesAccepted`, `chatImportJobs`, `memoryCleanups`, `messengerResets`, `skillInvocations`, `auditLog` (the entries about
    the person, as the one acted on or as the administrator: the action and its time, and the address of the person's own requests; never another
-   person's id, address or request address, and not the details) and
+   person's id, address or request address, and not the details),
    `projectNotesAccess` (the level, project, organization and time of what the person set as a project's owner and was given as a member,
    with a `role`; never the other person's id, and no grant of `hidden` that was set for them, since hiding a project's notes includes
-   hiding that it has any)
+   hiding that it has any) and `agentUsage` (what coding agents used on the person's computers, by day, with the computer's name; newest first)
 
 The invitations to organizations and to sign up (`records` sections `organizationInvitations` and `signUpInvitations`) are matched on the
 account's address only while that address is confirmed: a server without mail does not require it, and an unconfirmed address may be
@@ -411,14 +411,15 @@ Audit history supports configurable retention via the vacuum feature:
 `gdpr/retention.ts#pruneRetainedActivity` runs in every shard's housekeeping
 sweep (`lib/shard-housekeeping.ts`), a bounded batch per table per run:
 
-| Table                      | Kept                                               | Why                                                                                                                                                                          |
-| -------------------------- | -------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `usageDaily`               | 400 days                                           | The usage page's per-day rollup; a year plus a month of history is enough.                                                                                                   |
-| `usageOrganizationReplies` | 400 days, pruned at the next UTC midnight          | Replies recorded under an organization's projects, read by the organization view; the same window as the rollup. Its contributor list drops a user once their rows are gone. |
-| `subAgentRuns`             | 90 days, finished runs only (`succeeded`/`failed`) | The answer was already posted into the parent thread; the row is bookkeeping.                                                                                                |
+| Table                      | Kept                                                       | Why                                                                                                                                                                          |
+| -------------------------- | ---------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `usageDaily`               | 400 days                                                   | The usage page's per-day rollup; a year plus a month of history is enough.                                                                                                   |
+| `usageOrganizationReplies` | 400 days, pruned at the next UTC midnight                  | Replies recorded under an organization's projects, read by the organization view; the same window as the rollup. Its contributor list drops a user once their rows are gone. |
+| `agentUsageDaily`          | 400 days, or until the computer is switched off or removed | What coding agents used on the person's computers; one page shows it beside the rollup.                                                                                      |
+| `subAgentRuns`             | 90 days, finished runs only (`succeeded`/`failed`)         | The answer was already posted into the parent thread; the row is bookkeeping.                                                                                                |
 
-Both are also in the export and deleted with the account in their own batched
-steps (`deleteUserUsageDaily`, `deleteUserSubAgentRuns`). A failed delete fails
+All are also in the export and deleted with the account in their own batched
+steps (`deleteUserAgentUsage`, `deleteUserUsageDaily`, `deleteUserSubAgentRuns`). A failed delete fails
 its step, so the retry removes what is left. `subAgentRuns` is read with
 `collectActivityForExport`, with `knowledgeCollections`.
 
