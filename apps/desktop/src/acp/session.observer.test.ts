@@ -592,15 +592,21 @@ describe("a usage report the agent sends before its session answers", () => {
         });
 
         it.each([
-            ["fails after it took something", { error: { code: -32_603, message: "stream failed" } }, undefined],
-            ["ran on a model without a price", { result: ANSWER }, expect.any(Array)],
-        ])("is taken back when the next prompt %s", async (_why, outcome, counted) => {
+            ["fails after it took something", { error: { code: -32_603, message: "stream failed" } }, undefined, usageUpdate()],
+            [
+                "fails after the agent wrote, with no usage report",
+                { error: { code: -32_603, message: "stream failed" } },
+                undefined,
+                { method: "session/update", params: { sessionId: "sess_1", update: { content: { text: "Hm", type: "text" }, sessionUpdate: "agent_message_chunk" } } },
+            ],
+            ["ran on a model without a price", { result: ANSWER }, expect.any(Array), usageUpdate()],
+        ])("is taken back when the next prompt %s", async (_why, outcome, counted, said) => {
             const amounts = [0.25, undefined];
             const { agent, estimateCost, reported, session } = await answered([usageUpdate()], () => amounts.shift());
 
             session.send("again");
             await expect.poll(() => agent.written.filter((frame) => frame.method === "session/prompt")).toHaveLength(2);
-            agent.say(usageUpdate());
+            agent.say(said);
             agent.say({ id: agent.written.findLast((frame) => frame.method === "session/prompt")?.id, ...outcome });
 
             await expect.poll(() => reported.at(-1)).toEqual({ usage: { noEstimate: true, size: 200_000, used: 1000 } });

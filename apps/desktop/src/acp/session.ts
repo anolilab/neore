@@ -392,6 +392,9 @@ const MAX_EARLY_REPLACING_BYTES = 512 * 1024;
 /** The bytes of JSON the other early updates may take. Their own budget: a replayed history cannot use up the replacing one. */
 const MAX_EARLY_BYTES = 512 * 1024;
 
+/** What only a request to the model brings. Not every agent reports the usage of each: Codex leaves the report out when it does not know the size of the context. */
+const TAKES_TOKENS: ReadonlySet<string> = new Set(["agent_message_chunk", "agent_thought_chunk", "plan", "tool_call", "tool_call_update", "usage_update"]);
+
 /** The updates startup reads (`startupReadOf`): kept per session as their latest, and applied once the session has its id. */
 const STARTUP_READ_UPDATES: ReadonlySet<string> = new Set(["config_option_update", "current_mode_update", "usage_update"]);
 
@@ -537,8 +540,8 @@ export class AgentSession {
     /** The agent's last usage report: an estimate of the cost goes out beside it. */
     private lastUsage: AgentUsage | undefined;
 
-    /** The agent reported usage since the last prompt went out. */
-    private hasUsedSincePrompt = false;
+    /** The agent did something since the last prompt went out (`TAKES_TOKENS`). */
+    private hasActedSincePrompt = false;
 
     /** An estimate went out and was not taken back. */
     private isEstimateShown = false;
@@ -1955,7 +1958,7 @@ export class AgentSession {
             // Settled only once the agent answered: a prompt that failed, or a session that ended under it, leaves them owed.
             const notes = turn.user.startsWith("/") ? [] : [...this.untoldNotes];
 
-            this.hasUsedSincePrompt = false;
+            this.hasActedSincePrompt = false;
 
             const response = await this.connection.request(
                 METHOD.prompt,
@@ -2221,7 +2224,7 @@ export class AgentSession {
     /** The agent answered `session/prompt` with an error, or its output closed. */
     private async promptFailed(turn: Turn, error: unknown): Promise<void> {
         // It says nothing of what it took. One that took nothing changes no sum.
-        if (this.hasUsedSincePrompt) {
+        if (this.hasActedSincePrompt) {
             void this.reportEstimate(undefined);
         }
 
@@ -3158,6 +3161,8 @@ export class AgentSession {
 
         const turn = this.current ?? this.turns.at(-1);
 
+        this.hasActedSincePrompt ||= TAKES_TOKENS.has(String(update.sessionUpdate));
+
         switch (update.sessionUpdate) {
             case "agent_message_chunk": {
                 this.spokeLast = true;
@@ -3222,7 +3227,6 @@ export class AgentSession {
 
                 if (usage !== undefined) {
                     this.lastUsage = { ...this.lastUsage, ...usage };
-                    this.hasUsedSincePrompt = true;
                     this.observe((observer) => observer.sessionState?.(this.id, { usage }));
                 }
 
