@@ -96,8 +96,12 @@ export const vAgentUsage = v.object({
         v.object({
             amount: v.number().check((amount) => Number.isFinite(amount) && amount >= 0, { message: "Invalid cost" }),
             currency: v.string().min(1).max(8),
+            /** The computer worked it out from the maker's list prices, for an agent that names no cost. */
+            estimated: v.optional(v.literal(true)),
         }),
     ),
+    /** Only in a report: the estimate sent before no longer holds and is taken back. Never stored. */
+    noEstimate: v.optional(v.literal(true)),
     size: v.number().check((count) => Number.isSafeInteger(count) && count >= 0, { message: "Counts are non-negative integers" }),
     used: v.number().check((count) => Number.isSafeInteger(count) && count >= 0, { message: "Counts are non-negative integers" }),
 });

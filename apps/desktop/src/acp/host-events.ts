@@ -87,7 +87,10 @@ export interface TurnSummary {
 
 /** The agent's context use (ACP `usage_update`): tokens in context now, of its window, and a cost when it reported one. */
 export interface AgentUsage {
-    cost?: { amount: number; currency: string };
+    /** `estimated`: worked out here from the maker's list prices, for an agent that names no cost (`cost-estimate.ts`). */
+    cost?: { amount: number; currency: string; estimated?: true };
+    /** The estimate sent before no longer holds, and there is no new one: it is taken back. An agent's own cost stays. */
+    noEstimate?: true;
     size: number;
     used: number;
 }

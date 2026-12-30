@@ -4121,8 +4121,19 @@ describe("what the agent reports about itself", () => {
         expect(screen.queryByText(WINDOW_TEXT)).toBeNull();
     });
 
-    it("shows a reported cost whose currency code is not valid, as the bare number, in the meter's tooltip", async () => {
-        mount(session({ agentState: { usage: { cost: { amount: 0.5, currency: "not money!" }, size: 200_000, used: 12_345 } } }));
+    it.each([
+        [
+            "a reported cost whose currency code is not valid, as the bare number",
+            { amount: 0.5, currency: "not money!" },
+            "Cost reported by the agent: 0.5 not money!",
+        ],
+        [
+            "a cost worked out from list prices as an estimate",
+            { amount: 0.5, currency: "USD", estimated: true as const },
+            "Estimated cost at list prices: $0.50",
+        ],
+    ])("shows %s, in the meter's tooltip", async (_what, cost, line) => {
+        mount(session({ agentState: { usage: { cost, size: 200_000, used: 12_345 } } }));
 
         // The tooltip positions itself with ResizeObserver, which the shared stub (a function, not a class) cannot be constructed as.
         // The stub only has to be constructible; its methods do nothing and need no receiver.
@@ -4146,7 +4157,7 @@ describe("what the agent reports about itself", () => {
                 meter.focus();
             });
 
-            expect(await screen.findByText("Cost reported by the agent: 0.5 not money!")).toBeTruthy();
+            expect(await screen.findByText(line)).toBeTruthy();
         } finally {
             vi.unstubAllGlobals();
         }

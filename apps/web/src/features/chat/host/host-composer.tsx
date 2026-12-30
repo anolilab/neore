@@ -644,6 +644,14 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
     const overLimit = composed.length > MAX_HOST_PROMPT_CHARS;
     const limitNote = overLimit || refusedPaste;
     const usage = session?.agentState?.usage;
+    let costLine: string | undefined;
+
+    if (usage?.cost !== undefined) {
+        costLine = usage.cost.estimated
+            ? t`Estimated cost at list prices: ${formatReportedCost(usage.cost, i18n.locale)}`
+            : t`Cost reported by the agent: ${formatReportedCost(usage.cost, i18n.locale)}`;
+    }
+
     const lastEnd = session?.lastEndReason;
     // With messages queued, Continue would wait behind them, so the queue's own Send next is the way on.
     const offerContinue = !running && !blocked && !moving && lastEnd !== undefined && CONTINUABLE.has(lastEnd) && queue.items.length === 0;
@@ -1935,13 +1943,7 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
                         />
                         {usage !== undefined && usage.size > 0 && (
                             <div className="ms-auto px-2">
-                                <ContextUsageMeter
-                                    contextWindow={usage.size}
-                                    detail={
-                                        usage.cost === undefined ? undefined : t`Cost reported by the agent: ${formatReportedCost(usage.cost, i18n.locale)}`
-                                    }
-                                    usedTokens={usage.used}
-                                />
+                                <ContextUsageMeter contextWindow={usage.size} detail={costLine} usedTokens={usage.used} />
                             </div>
                         )}
                     </div>

@@ -17513,6 +17513,11 @@ msgstr "Estimado según precios de lista; no es lo que has pagado."
 msgid "Estimated cost"
 msgstr "Coste estimado"
 
+#. placeholder {0}: formatReportedCost(usage.cost, i18n.locale)
+#: src/features/chat/host/host-composer.tsx
+msgid "Estimated cost at list prices: {0}"
+msgstr "Coste estimado a precio de lista: {0}"
+
 #: src/features/chat/thread/message-cost-badge.tsx
 msgid "Estimated provider cost {display}, billed to your own API key"
 msgstr "Coste estimado del proveedor {display}, cobrado a tu propia clave de API"
