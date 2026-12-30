@@ -15,6 +15,7 @@ use crate::project_settings::files::{
 use crate::project_settings::rules::{alone, Alone};
 use crate::project_settings::{found, main_folder};
 use crate::store::Settings;
+use crate::winpath::strip_verbatim;
 
 /// How long a look may take: before a start or a prompt, and for a question, which looks at the project's worktrees too. The desktop waits a little longer than the first
 /// (`untrusted-project.ts#LOOK_MS`, held to it by a test).
@@ -90,7 +91,7 @@ fn sites_of(root: &SessionRoot) -> Vec<Site> {
         sites.push(Site {
             folder: main,
             is_worked_in: false,
-            whereabouts: format!(" in {path}"),
+            whereabouts: format!(" in {}", strip_verbatim(&path)),
             place: path,
         });
     }

@@ -142,6 +142,11 @@ fn what_was_trusted_of_a_project_is_kept_over_a_restart_and_goes_with_its_approv
     assert!(again.settings().acp_project_files.is_empty());
 }
 
+/// A path as a person and an agent write it: a canonical one has a prefix on Windows.
+fn plain(path: &Path) -> String {
+    strip_verbatim(path.to_str().unwrap())
+}
+
 /// The computer again, with a worktree of the project registered.
 fn with_worktree(
     state: &DeviceState,
@@ -149,14 +154,18 @@ fn with_worktree(
     work: &Path,
     folder_id: &str,
 ) -> (DeviceState, PathBuf) {
-    let tree = PathBuf::from(format!("{}.neore-worktrees/0a1b2c3d", work.display()));
+    let tree = PathBuf::from(format!("{}.neore-worktrees", work.display())).join("0a1b2c3d");
 
     fs::create_dir_all(tree.join(".claude/agents")).unwrap();
     fs::create_dir_all(work.join(".git/worktrees/0a1b2c3d")).unwrap();
     fs::write(work.join(".git/worktrees/0a1b2c3d/commondir"), "../..\n").unwrap();
     fs::write(
         tree.join(".git"),
-        format!("gitdir: {}/.git/worktrees/0a1b2c3d\n", work.display()),
+        // As git writes it, on Windows too.
+        format!(
+            "gitdir: {}/.git/worktrees/0a1b2c3d\n",
+            plain(work).replace('\\', "/")
+        ),
     )
     .unwrap();
 
@@ -310,7 +319,7 @@ fn the_main_folder_of_an_approved_worktree_is_looked_at_and_named() {
         look.news.unwrap(),
         [format!(
             ".claude/settings.local.json (new) in {}",
-            main.display()
+            plain(&main)
         )]
     );
     trust(&state, &folder_id, look.files, true);
@@ -321,10 +330,7 @@ fn the_main_folder_of_an_approved_worktree_is_looked_at_and_named() {
         .unwrap()
         .unwrap();
 
-    assert_eq!(
-        alone.folders,
-        [work.to_str().unwrap(), main.to_str().unwrap()]
-    );
+    assert_eq!(alone.folders, [plain(&work), plain(&main)]);
 }
 
 /// It says so, and not that something changed.
