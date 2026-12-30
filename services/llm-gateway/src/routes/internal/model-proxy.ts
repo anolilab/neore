@@ -10,7 +10,7 @@
  * actual token counting, cost tracking, and usage logging.
  * The backend handles: tool execution, message persistence, multi-step loops.
  */
-import type { LanguageModelV3, LanguageModelV3CallOptions } from "@ai-sdk/provider";
+import type { LanguageModelV3, LanguageModelV3CallOptions, LanguageModelV3Usage } from "@ai-sdk/provider";
 import { OpenAPIHono } from "@hono/zod-openapi";
 import { CUSTOM_PROVIDER_FORMATS } from "@neore/ai/gateway";
 import { isVisiblePart } from "@neore/ai/models";
@@ -23,18 +23,20 @@ import { deferWaitUntil } from "../../lib/deferred-wait-until.js";
 import { GatewayError } from "../../lib/errors.js";
 import { deserializeFromWire, serializeForWire } from "../../lib/model-serialization.js";
 import { readRateLimit } from "../../lib/retry-after.js";
+import type { TokenCounts } from "../../lib/token-counter.js";
 import { internalAuth } from "../../middleware/auth.js";
 import { MODEL_MAP } from "../../models.js";
 import { injectPromptCaching } from "../../providers/adapters/prompt-cache.js";
 import { createProviderModelForEnv, resolveApiKey } from "../../providers/factory.js";
 import { ProviderHealthService } from "../../providers/health.js";
 import type { ModelPricing } from "../../providers/pricing.js";
-import { calculateCost, PricingService } from "../../providers/pricing.js";
+import { PricingService } from "../../providers/pricing.js";
 import { classifyProviderFailure } from "../../routing/fallback.js";
 import type { ModelFilterRules } from "../../routing/filters.js";
 import { getModelRejectionReason, hasActiveFilters } from "../../routing/filters.js";
 import type { BillingMode } from "../../usage/billing.js";
 import { resolveBillingMode, resolveByokFeeRate } from "../../usage/billing.js";
+import { listPriceOf, priceCall } from "../../usage/call-cost.js";
 import { UsageReporter } from "../../usage/reporter.js";
 import { UsageTracker } from "../../usage/tracker.js";
 
@@ -78,6 +80,18 @@ const resolveProviderPolicy = (env: AppEnv, provider: string, modelApiId: string
             failure: async () => await healthService.recordFailure(provider, modelApiId),
             success: async (latencyMs) => await healthService.recordSuccess(provider, modelApiId, latencyMs),
         },
+    };
+};
+
+/** The counts of a V3 usage; a call that reported none counts zeros. */
+const tokensOf = (usage: LanguageModelV3Usage | undefined): TokenCounts => {
+    return {
+        cachedTokens: usage?.inputTokens?.cacheRead ?? 0,
+        cacheWriteTokens: usage?.inputTokens?.cacheWrite ?? 0,
+        // `outputTokens.total` already includes reasoning (the pricing subtracts it): do not add `reasoning` on top.
+        completionTokens: usage?.outputTokens?.total ?? 0,
+        promptTokens: usage?.inputTokens?.total ?? 0,
+        reasoningTokens: usage?.outputTokens?.reasoning ?? 0,
     };
 };
 
@@ -261,10 +275,9 @@ modelProxyRouter.openapi(
 
             if (body.action === "generate") {
                 // ── Non-streaming: doGenerate() ──────────────────────────
-                // Overlaps the model call; a rejection surfaces at the await below.
-                const pricingRead = policy.pricing();
+                // Overlaps the model call.
+                const pricingRead = listPriceOf(policy.pricing());
 
-                pricingRead.catch(() => undefined);
                 // The caller's cancel (its request's signal) stops the provider call, so an abandoned call is not paid for to the end.
                 // A request already cancelled before this point never reaches the provider, so it is not counted as started.
                 isProviderStarted = !c.req.raw.signal.aborted;
@@ -273,19 +286,9 @@ modelProxyRouter.openapi(
 
                 // Extract usage and calculate cost
                 const { usage } = result;
-                const promptTokens = usage?.inputTokens?.total ?? 0;
-                // `outputTokens.total` already includes reasoning (`calculateCost` subtracts it): do not add `reasoning` on top.
-                const completionTokens = usage?.outputTokens?.total ?? 0;
-                const cachedTokens = usage?.inputTokens?.cacheRead ?? 0;
-                const cacheWriteTokens = usage?.inputTokens?.cacheWrite ?? 0;
-                const reasoningTokens = usage?.outputTokens?.reasoning ?? 0;
-
-                // A pricing read that fails after the call succeeded costs nothing here: the provider's usage is still recorded as returned.
-                // Read through the catch path, a failure would record the cancellation estimate instead of this call's actual usage.
-                const pricing = await pricingRead.catch(() => null);
-                const costMicrodollars = pricing
-                    ? calculateCost(pricing, { cachedTokens, cacheWriteTokens, completionTokens, promptTokens, reasoningTokens })
-                    : 0;
+                const tokens = tokensOf(usage);
+                const { cachedTokens, completionTokens, promptTokens, reasoningTokens } = tokens;
+                const { costMicrodollars, pricingAvailable } = priceCall({ pricing: await pricingRead, provider: body.provider, tokens, usage });
 
                 // Non-blocking usage tracking
                 c.executionCtx.waitUntil(
@@ -335,15 +338,13 @@ modelProxyRouter.openapi(
                 // place the streaming path's trailing `gateway-metadata` event lands.
                 return c.json(serializedResult, 200, {
                     "x-gateway-cost-microdollars": String(costMicrodollars),
-                    "x-gateway-pricing-available": String(pricing !== null),
+                    "x-gateway-pricing-available": String(pricingAvailable),
                 });
             }
 
             // ── Streaming: doStream() ────────────────────────────────
-            // Overlaps the stream; a rejection surfaces at the await after the last chunk.
-            const pricingRead = policy.pricing();
-
-            pricingRead.catch(() => undefined);
+            // Overlaps the stream.
+            const pricingRead = listPriceOf(policy.pricing());
             const streamResult = await model.doStream(providerCallOptions);
             let ttftMs: number | undefined;
             const execContext = c.executionCtx;
@@ -372,9 +373,7 @@ modelProxyRouter.openapi(
                         }
                     };
 
-                    let lastUsage:
-                        | { cachedTokens: number; cacheWriteTokens: number; completionTokens: number; promptTokens: number; reasoningTokens: number }
-                        | undefined;
+                    let reportedUsage: LanguageModelV3Usage | undefined;
                     let lastFinishReason: string | undefined;
                     let emittedChars = 0;
                     let reasoningChars = 0;
@@ -402,16 +401,7 @@ modelProxyRouter.openapi(
                                 }
 
                                 case "finish": {
-                                    // Track usage from finish chunk
-                                    const { usage } = value;
-
-                                    lastUsage = {
-                                        cachedTokens: usage?.inputTokens?.cacheRead ?? 0,
-                                        cacheWriteTokens: usage?.inputTokens?.cacheWrite ?? 0,
-                                        completionTokens: usage?.outputTokens?.total ?? 0,
-                                        promptTokens: usage?.inputTokens?.total ?? 0,
-                                        reasoningTokens: usage?.outputTokens?.reasoning ?? 0,
-                                    };
+                                    reportedUsage = value.usage;
                                     lastFinishReason = value.finishReason?.unified;
                                     break;
                                 }
@@ -460,19 +450,20 @@ modelProxyRouter.openapi(
                         // A cancel before the `finish` part leaves no usage, so it is estimated from what was sent.
                         // A cancelled stream is not a successful one, so it does not count toward health.
                         const latencyMs = Date.now() - startTime;
-                        const isEstimated = lastUsage === undefined && isCancelled;
-                        const tokens =
-                            lastUsage ??
-                            (isEstimated
-                                ? estimateCancelledUsage({ emittedChars, promptChars: countPromptTextChars(callOptions.prompt), reasoningChars })
-                                : { cachedTokens: 0, cacheWriteTokens: 0, completionTokens: 0, promptTokens: 0, reasoningTokens: 0 });
-
-                        const pricing = await pricingRead;
-                        const costMicrodollars = pricing ? calculateCost(pricing, tokens) : 0;
+                        const isEstimated = reportedUsage === undefined && isCancelled;
+                        const tokens = isEstimated
+                            ? estimateCancelledUsage({ emittedChars, promptChars: countPromptTextChars(callOptions.prompt), reasoningChars })
+                            : tokensOf(reportedUsage);
+                        const { costMicrodollars, pricingAvailable } = priceCall({
+                            pricing: await pricingRead,
+                            provider: body.provider,
+                            tokens,
+                            usage: reportedUsage,
+                        });
 
                         // Send gateway metadata as final SSE event
                         const metaChunk = {
-                            cost: { microdollars: costMicrodollars, pricingAvailable: pricing !== null },
+                            cost: { microdollars: costMicrodollars, pricingAvailable },
                             latencyMs,
                             ttftMs,
                             type: "gateway-metadata",
@@ -563,8 +554,8 @@ modelProxyRouter.openapi(
                 // Registered before the pricing read, so the Worker keeps the settlement alive until it is recorded.
                 c.executionCtx.waitUntil(
                     (async () => {
-                        const pricing = await policy.pricing().catch(() => null);
-                        const costMicrodollars = pricing ? calculateCost(pricing, estimate) : 0;
+                        const pricing = await listPriceOf(policy.pricing());
+                        const { costMicrodollars } = priceCall({ pricing, provider: body.provider, tokens: estimate });
 
                         await Promise.allSettled([
                             usageTracker.record(

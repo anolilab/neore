@@ -153,6 +153,8 @@ The stream token is signed with `SIGNING_SECRET` and encodes the stream ID, user
 
 After each request, the gateway writes a row to `usage_log` (D1) and fires a usage-report webhook to `LUNORA_URL/gateway/usage-report`. The backend deducts credits at the rate of 1 credit = 1,000 microdollars. The amount is exact: a call that costs less than one credit takes a fraction of a credit.
 
+A call through OpenRouter costs what OpenRouter charged for it, because OpenRouter runs one model on several hosts with different prices. When OpenRouter's reply names no usable cost, and for every other provider, the call is priced from the models.dev price list.
+
 A scheduled cron at 00:05 UTC materializes `usage_daily` aggregates and cleans up logs older than 90 days. Pricing data is refreshed from models.dev at 02:00 UTC daily.
 
 ## Provider health
