@@ -1,9 +1,0 @@
-{
-    "name": "status-check",
-    "$schema": "../../node_modules/@visulima/vis/schemas/project.schema.json",
-    "sourceRoot": "services/status-check/src",
-    "projectType": "service",
-    "tags": ["chat", "status-check", "type:service"],
-    "implicitDependencies": [],
-    "targets": {}
-}
