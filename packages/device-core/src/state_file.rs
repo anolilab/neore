@@ -193,19 +193,11 @@ impl<T: Default + DeserializeOwned + Serialize> Ledger<T> {
 
     /// Writes what is held.
     pub fn save(&mut self) -> Result<(), String> {
-        if self.is_unread {
-            return Err("the record could not be read, so nothing is written over it".into());
-        }
-
         self.write(&self.record)
     }
 
     /// Writes `record` and holds it once it is on disk: what cannot be written is not held either.
     pub fn replace(&mut self, record: T) -> Result<(), String> {
-        if self.is_unread {
-            return Err("the record could not be read, so nothing is written over it".into());
-        }
-
         self.write(&record)?;
         self.record = record;
 
@@ -230,6 +222,10 @@ impl<T: Default + DeserializeOwned + Serialize> Ledger<T> {
     }
 
     fn write(&self, record: &T) -> Result<(), String> {
+        if self.is_unread {
+            return Err("the record could not be read, so nothing is written over it".into());
+        }
+
         let text = serde_json::to_string(record).map_err(|error| error.to_string())?;
 
         write_owner_only(&self.path, || Ok(text), || {}, Wait::Here, REAL_FILES).map(|_| ())
