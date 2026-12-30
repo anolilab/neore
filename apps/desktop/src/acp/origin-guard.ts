@@ -3,9 +3,12 @@ import { AskingMode } from "./asking-mode";
 import type { OriginPrompt, OriginRefusal } from "./origin-prompts";
 import { ORIGINS, refusalWords } from "./origin-prompts";
 import type { Turn } from "./turn";
+import type { UnacceptedStanding } from "./untrusted-project";
+import { unaccepted, wordsAfter } from "./untrusted-project";
 
 /** What the guard uses of the session it is for. */
 export interface GuardedSession {
+    agentKey: string;
     agentLabel: string;
     /** The agent's own id of its session. */
     agentSessionId: () => string;
@@ -13,8 +16,12 @@ export interface GuardedSession {
     current: () => Turn | undefined;
     /** Ends a turn whose prompt the agent never got. */
     failTurn: (turn: Turn, reason: string) => void;
+    /** Where the agent works. */
+    folder: string;
     /** Whether the running turn is being stopped already. */
     isStopping: () => boolean;
+    /** The agent took none of the project's own settings (`without-project.ts`), so nothing the project says matters. */
+    isWithoutProject: () => boolean;
     /** The last turn the agent worked on: one whose prompt went to it, or one of its own. */
     lastAtWork: () => Turn | undefined;
     log: (message: string) => void;
@@ -40,12 +47,28 @@ export class OriginGuard {
         this.mode = new AskingMode(options);
     }
 
+    /** What the project is found to be before such a prompt, when that keeps it here. Reads files, so it comes before {@link takesPrompt}. */
+    public async lookAtProject(prompt: OriginPrompt): Promise<UnacceptedStanding | undefined> {
+        return this.session.isWithoutProject() ? undefined : unaccepted(await prompt.project({ agentKey: this.session.agentKey, folder: this.session.folder }));
+    }
+
+    /** Says behind the reply to such a prompt that the project is no longer known to be what it was before it. */
+    public async lookAfter(turn: Turn, prompt: OriginPrompt): Promise<void> {
+        const standing = await this.lookAtProject(prompt);
+
+        if (standing !== undefined) {
+            turn.appendWhole(`\n\n${wordsAfter(standing, ORIGINS[prompt.kind].words.message)}\n`);
+        }
+    }
+
     /**
      * Whether the agent gets the prompt: the person's switch is still the one the call was signed under, the agent asks the person in the mode it is in now, and the
-     * core noted the prompt. Where it may not, the turn ends as failed with the reason, and the agent has heard nothing. Nothing may be awaited between this and the request.
+     * core noted the prompt. `given` is all the agent would get, `project` what {@link lookAtProject} found. Where it may not, the turn ends as failed with the reason, and the agent has heard nothing. Nothing may be awaited between this and the request.
      */
-    public takesPrompt(turn: Turn, prompt: OriginPrompt): boolean {
-        const refusal = this.refusalOf(prompt);
+    public takesPrompt(turn: Turn, prompt: OriginPrompt, { given, project }: { given: string; project: UnacceptedStanding | undefined }): boolean {
+        // The typed text by itself too: behind a note or a handoff the agent would not take its slash for a command, but the message still names one.
+        const isCommand = this.mode.namesCommand(turn.user, given);
+        const refusal = this.refusalOf(prompt, isCommand ? "names_command" : project && "project_untrusted");
 
         if (refusal === undefined) {
             this.mode.promptLeaves();
@@ -55,7 +78,7 @@ export class OriginGuard {
         }
 
         turn.refuse(refusal);
-        this.session.failTurn(turn, this.wordsOf(turn, refusal));
+        this.session.failTurn(turn, this.wordsOf(turn, refusal, project));
 
         return false;
     }
@@ -122,21 +145,27 @@ export class OriginGuard {
         return turn.originRefusal === "agent_mode_left" ? this.wordsOf(turn, "agent_mode_left") : undefined;
     }
 
-    private refusalOf(prompt: OriginPrompt): OriginRefusal | undefined {
+    /** `found`: what was already found against the prompt or the project. */
+    private refusalOf(prompt: OriginPrompt, found: OriginRefusal | undefined): OriginRefusal | undefined {
         if (!prompt.isAllowed()) {
             return ORIGINS[prompt.kind].off;
         }
 
-        return this.mode.asks ? prompt.leaves(this.session.agentSessionId()) : "agent_mode";
+        if (!this.mode.asks) {
+            return "agent_mode";
+        }
+
+        return found ?? prompt.leaves(this.session.agentSessionId());
     }
 
-    private wordsOf(turn: Turn, refusal: OriginRefusal): string {
+    private wordsOf(turn: Turn, refusal: OriginRefusal, standing?: UnacceptedStanding): string {
         const kind = turn.origin?.kind ?? turn.heldTo;
 
         return refusalWords(refusal, {
             agentLabel: this.session.agentLabel,
             ...(this.mode.label !== undefined && { askingMode: this.mode.label }),
             ...(kind !== undefined && { kind }),
+            ...(standing !== undefined && { standing }),
         });
     }
 }

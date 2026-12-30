@@ -47,7 +47,7 @@ import type { AgentProcess } from "./process";
 import type { ProcessRow } from "./processes";
 import { isProcessId, readProcessList, readStoppedProcess } from "./processes";
 import type { Handshake } from "./protocol";
-import { AgentVersionError, forkSession, initialize, loadSession, METHOD, openNewSession, promptParams, setConfigOption, setMode, withTimeout } from "./protocol";
+import { AgentVersionError, forkSession, initialize, loadSession, METHOD, openNewSession, promptParams, setConfigOption, setMode } from "./protocol";
 import type { QuestionGate } from "./question";
 import { cutText, mapForm } from "./question";
 import type { QuotaPool } from "./quota";
@@ -63,7 +63,12 @@ import { createRequestOf, MAX_SESSION_TERMINALS, SessionTerminals } from "./term
 import { cutTerminal, outputTail, terminalIdOf, toolTextOf } from "./tool-output";
 import { Turn } from "./turn";
 import type { SessionSnapshot, SessionStatus, SessionSummary, StopReason, ToolState, ToolStatus } from "./types";
+import type { UnacceptedStanding } from "./untrusted-project";
+import { ProjectNotAcceptedError } from "./untrusted-project";
 import { usageLimitOf } from "./usage-limit";
+import { withTimeout } from "./with-timeout";
+import type { WithoutProject } from "./without-project";
+import { WITHOUT_PROJECT_NOTE } from "./without-project";
 
 /** Prompts waiting behind a running turn. A full queue refuses the next one; it never drops one silently. */
 const MAX_QUEUED_PROMPTS = 8;
@@ -345,8 +350,12 @@ export interface SessionOptions {
      * computer noted it: it is then put in the mode in which its agent asks. Absent for an agent on a server.
      */
     isOriginChat?: (nativeSessionId: string, opened: { from: string | undefined; isFork: boolean }) => boolean;
-    /** Told, without coalescing, when a turn starts or ends and when the session ends (by any path), for what must not miss one. */
-    lifecycle?: { ended: () => void; turnEnded: () => void; turnStarted: () => void };
+
+    /**
+     * Told, without coalescing, when a turn starts or ends and when the session ends (by any path), for what must not miss one. `isKeptOut`: it ended in its start, over a
+     * project that is not what the person accepted, and one of the same id may be started for them.
+     */
+    lifecycle?: { ended: (isKeptOut: boolean) => void; turnEnded: () => void; turnStarted: () => void };
     /** The person's own model server this agent is linked to (`inference/links.ts`): a turn waits for it, and is never sent anywhere else. */
     link?: SessionLink;
 
@@ -389,6 +398,12 @@ export interface SessionOptions {
     terminals?: TerminalHost;
     /** The thread the backend made for a session it started. */
     threadId?: string;
+
+    /**
+     * The agent was started without the project's own settings. `otherwise` is asked, before it opens a session, when another agent or an older version answers
+     * than that is known of: it throws where the project keeps the start out.
+     */
+    withoutProject?: Pick<WithoutProject, "isTakenBy" | "sessionMeta"> & { otherwise: () => Promise<void> };
 }
 
 /** How long the agent has to list its processes, and to stop one (its own wait for a stopped process to end is five seconds). */
@@ -524,7 +539,7 @@ const steerPlace = ({
  * error's own message is not, and can quote the agent's stderr.
  */
 const startErrorOf = (error: unknown, reason: string, hasDied: boolean): Error => {
-    if (!hasDied && error instanceof StartModelError) {
+    if (!hasDied && (error instanceof StartModelError || error instanceof ProjectNotAcceptedError)) {
         return error;
     }
 
@@ -654,6 +669,15 @@ export class AgentSession {
     /** The turn whose linked server is awaited or whose folder is being recorded: the agent has not been given its prompt, so a Stop has nothing to cancel in the agent yet. */
     private unsent: Turn | undefined;
 
+    /** The turn whose prompt the agent answered, while what is left of it is done: a Stop has nothing to cancel in the agent, and no answer to wait for. */
+    private answered: Turn | undefined;
+
+    /** The project kept the agent out before its session opened. */
+    private isKeptOut = false;
+
+    /** The agent that answered took none of the project's own settings. */
+    private isWithoutProject = false;
+
     /** Holds what nobody typed to the agent's asking mode. */
     private readonly guard: OriginGuard;
 
@@ -770,12 +794,15 @@ export class AgentSession {
                 : new SessionTerminals(options.terminals, (terminalId) => this.onTerminalPrinted(terminalId));
         this.guard = new OriginGuard(
             {
+                agentKey: options.agentKey,
                 agentLabel: options.agentLabel,
                 agentSessionId: () => this.agentSessionId,
                 changeOption: async (optionId, valueId) => await this.changeOption(optionId, valueId),
                 current: () => this.current,
                 failTurn: (turn, reason) => this.finishTurn(turn, "failed", reason),
+                folder: options.folder,
                 isStopping: () => this.cancelRequested,
+                isWithoutProject: () => this.isWithoutProject,
                 lastAtWork: () => this.turns.findLast((turn) => turn.isAtWork),
                 log: (message) => options.log?.(message),
                 offered: () => this.offered,
@@ -837,6 +864,12 @@ export class AgentSession {
                 terminal: this.terminals !== undefined,
             });
             this.guard.mode.identify(this.agent.agentId ?? "");
+            this.isWithoutProject = this.options.withoutProject?.isTakenBy(this.agent) === true;
+
+            // Nothing of the project runs in an agent before its session opens.
+            if (!this.isWithoutProject) {
+                await this.options.withoutProject?.otherwise();
+            }
 
             const reported = this.options.capabilityReport?.(this.agent) ?? reportFromHandshake(this.agent.capabilities, Date.now(), this.steerAdvertised);
 
@@ -898,6 +931,7 @@ export class AgentSession {
             const hasDied = this.hasEnded();
             const message = this.startupFailure(error);
 
+            this.isKeptOut = error instanceof ProjectNotAcceptedError;
             this.end(message, "agent_ended");
             await this.stopping;
 
@@ -917,6 +951,7 @@ export class AgentSession {
                 ...(this.report !== undefined && { capabilities: this.report }),
                 ...(this.fork !== undefined && { fork: this.fork }),
                 ...(this.reattach !== undefined && { reattach: this.reattach }),
+                ...(this.isWithoutProject && { withoutProject: true as const }),
             };
 
             this.observe((observer) => observer.sessionOpened(this.id, opened, this.options.threadId));
@@ -1113,11 +1148,11 @@ export class AgentSession {
 
         // A prompt the agent was never given is not cancelled in the agent, and the agent's grace period does not run: the turn ends when its
         // folder has been recorded (`recordBefore`), however long that takes.
-        const unsent = this.unsent === this.current;
+        const isAgentBusy = this.unsent !== this.current && this.answered !== this.current;
 
         this.linkWait?.abort();
 
-        if (!unsent) {
+        if (isAgentBusy) {
             this.connection.notify(METHOD.cancel, { sessionId: this.agentSessionId });
         }
 
@@ -1146,7 +1181,7 @@ export class AgentSession {
         if (this.current.own) {
             // No prompt is open, so no answer will tell that the agent stopped: the turn ends here, and the session goes on.
             void this.stopOwnTurn(this.current);
-        } else if (!unsent) {
+        } else if (isAgentBusy) {
             this.cancelTimer ??= setTimeout(() => {
                 if (this.status !== "busy") {
                     return;
@@ -1405,6 +1440,7 @@ export class AgentSession {
             queued: this.queue.map((entry) => entry.prompt),
             status: this.status,
             turns: this.turns.map((turn) => turn.toState()),
+            ...(this.isWithoutProject && { withoutProject: true }),
         };
     }
 
@@ -1759,7 +1795,7 @@ export class AgentSession {
             try {
                 // The answer is the agent's current state. What it sent while the session loaded is the history it replayed, so it
                 // is not carried over: an option the answer does not name is not offered.
-                const answer = await loadSession(this.connection, resumeSessionId, folder, this.mcpServers, this.loadWatch);
+                const answer = await loadSession(this.connection, resumeSessionId, folder, this.mcpServers, this.loadWatch, this.options.withoutProject?.sessionMeta);
 
                 this.offered = optionsOf(answer, this.options.process.scrub);
                 this.applyStartupReads(resumeSessionId, this.startupReads);
@@ -1792,7 +1828,11 @@ export class AgentSession {
     }
 
     private async openFresh(folder: string, timeoutMs?: number): Promise<string> {
-        const { response, sessionId } = await openNewSession(this.connection, folder, timeoutMs, this.mcpServers);
+        const { response, sessionId } = await openNewSession(this.connection, folder, timeoutMs, this.mcpServers, this.options.withoutProject?.sessionMeta);
+
+        if (this.isWithoutProject) {
+            this.tell(WITHOUT_PROJECT_NOTE, { onTold: () => {} });
+        }
 
         return this.adoptOpened(sessionId, response);
     }
@@ -2093,31 +2133,32 @@ export class AgentSession {
             }
         }
 
+        const looked = turn.origin === undefined ? undefined : await this.lookAtProject(turn, turn.origin);
+
+        if (looked?.isOver === true) {
+            return;
+        }
+
+        // Settled only once the agent answered: a prompt that failed, or a session that ended under it, leaves them owed.
+        const notes = turn.user.startsWith("/") ? [] : [...this.untoldNotes];
+        const given = promptText(turn, notes);
+
         // The last thing before the agent hears it: nothing may be awaited between this and the request.
-        if (turn.origin !== undefined && !this.guard.takesPrompt(turn, turn.origin)) {
+        if (turn.origin !== undefined && !this.guard.takesPrompt(turn, turn.origin, { given, project: looked?.project })) {
             return;
         }
 
         turn.leave();
 
         try {
-            // Settled only once the agent answered: a prompt that failed, or a session that ended under it, leaves them owed.
-            const notes = turn.user.startsWith("/") ? [] : [...this.untoldNotes];
-
             this.hasActedSincePrompt = false;
 
-            const response = await this.connection.request(
-                METHOD.prompt,
-                promptParams(this.agentSessionId, promptText(turn, notes), context),
-            );
+            const response = await this.connection.request(METHOD.prompt, promptParams(this.agentSessionId, given, context));
 
+            this.answered = turn;
             this.settleNotes(notes);
 
-            const turns = turnTokensOf(response);
-
-            if (turns !== undefined) {
-                void this.reportEstimate(turns);
-            }
+            this.countTaken(response);
 
             const reason = isRecord(response) ? response.stopReason : undefined;
 
@@ -2131,6 +2172,10 @@ export class AgentSession {
             // A command the cancel killed, or the agent released, may report how it ended only after the agent's answer. The turn
             // is sealed once that is recorded, or after a bounded wait, so the command's last output still reaches the turn.
             await this.terminals?.settleKilled(turn.id, KILLED_TERMINAL_WAIT_MS);
+
+            if (turn.origin !== undefined && !this.cancelRequested) {
+                await this.guard.lookAfter(turn, turn.origin);
+            }
 
             this.finishAnswered(turn, response, reason);
         } catch (error) {
@@ -2316,6 +2361,15 @@ export class AgentSession {
         });
 
         return await this.turnToAskIn();
+    }
+
+    /** Counts what the answered prompt took, when the agent says it. */
+    private countTaken(response: unknown): void {
+        const turns = turnTokensOf(response);
+
+        if (turns !== undefined) {
+            void this.reportEstimate(turns);
+        }
     }
 
     /**
@@ -2539,6 +2593,20 @@ export class AgentSession {
             this.observe((observer) => observer.checkpoint?.(this.id, turn.id, event));
         }
 
+        return this.isStillToSend(turn);
+    }
+
+    /** What the guard says of the project before a prompt nobody typed, or that the turn is over: a Stop came meanwhile, or the session ended. */
+    private async lookAtProject(turn: Turn, origin: OriginPrompt): Promise<{ isOver: boolean; project?: UnacceptedStanding }> {
+        this.unsent = turn;
+
+        const project = await this.guard.lookAtProject(origin);
+
+        return { isOver: !this.isStillToSend(turn), project };
+    }
+
+    /** After a wait before the agent hears the prompt: whether it still is to. */
+    private isStillToSend(turn: Turn): boolean {
         this.unsent = undefined;
 
         if (this.status === "ended" || this.current !== turn) {
@@ -2546,7 +2614,7 @@ export class AgentSession {
         }
 
         if (this.cancelRequested) {
-            // A Stop came while the folder was being recorded: the agent was never given the prompt, so the turn ends here.
+            // A Stop came meanwhile: the agent was never given the prompt, so the turn ends here.
             this.finishTurn(turn, "cancelled");
 
             return false;
@@ -2580,10 +2648,10 @@ export class AgentSession {
      * refusal are the app's own text, and any other failure is then told in the app's words.
      */
     private startupFailure(error: unknown): string {
-        // The refusal of a saved session's model, or of the one a chat was started for, is the app's own sentence: no stderr is added to it.
-        const isAboutModel = error instanceof ModelUnavailableError || error instanceof StartModelError;
-        const stderr = isAboutModel || this.guidanceSent ? "" : this.options.process.stderrTail().trim();
-        const own = error instanceof AgentSignedOutError || error instanceof AgentVersionError || isAboutModel;
+        // The refusal of a saved session's model, of the one a chat was started for or of the project is the app's own sentence: no stderr is added to it.
+        const isRefusal = error instanceof ModelUnavailableError || error instanceof StartModelError || error instanceof ProjectNotAcceptedError;
+        const stderr = isRefusal || this.guidanceSent ? "" : this.options.process.stderrTail().trim();
+        const own = error instanceof AgentSignedOutError || error instanceof AgentVersionError || isRefusal;
         const reported = !own && this.guidanceSent ? STARTUP_FAILED : (error as Error).message;
 
         return this.endReason ?? `${reported}${stderr === "" ? "" : `: ${stderr}`}`;
@@ -2778,7 +2846,7 @@ export class AgentSession {
 
         this.current = undefined;
         this.options.lifecycle?.turnEnded();
-        this.options.lifecycle?.ended();
+        this.options.lifecycle?.ended(this.isKeptOut);
         this.observe((observer) => observer.sessionEnded(this.id, end));
         this.resumeHeld();
         this.options.onChange();

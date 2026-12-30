@@ -48,6 +48,7 @@ import { RpcError } from "./rpc-error";
 import { modelUnavailableOf } from "./saved-model";
 import { AgentSignedOutError } from "./signed-out";
 import type { AgentCapabilities } from "./types";
+import { withTimeout } from "./with-timeout";
 
 export const PROTOCOL_VERSION = 1;
 
@@ -89,43 +90,6 @@ const FORK_TIMEOUT_MS = 120_000;
 export class AgentVersionError extends Error {}
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
-
-/**
- * Hands the answer of a request that outlived its timeout to `onLate`, once `isExpired` says the timeout has passed. Nothing waits
- * for it: the caller has already been answered.
- */
-const deliverLate = <Value>(promise: Promise<Value>, isExpired: () => boolean, onLate: (value: Value) => void): void => {
-    // Fire and forget: nothing awaits the late answer, and the caller has already been answered.
-    /* eslint-disable unicorn/prefer-await */
-    promise
-        .then((value) => isExpired() ? onLate(value) : undefined)
-        .catch(() => {});
-    /* eslint-enable unicorn/prefer-await */
-};
-
-export const withTimeout = async <Value>(promise: Promise<Value>, ms: number, message: string, onLate?: (value: Value) => void): Promise<Value> => {
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    let expired = false;
-
-    // The timeout does not cancel the request: an answer that arrives after it is handed to `onLate`, not dropped.
-    if (onLate !== undefined) {
-        deliverLate(promise, () => expired, onLate);
-    }
-
-    try {
-        return await Promise.race([
-            promise,
-            new Promise<never>((_resolve, reject) => {
-                timer = setTimeout(() => {
-                    expired = true;
-                    reject(new Error(message));
-                }, ms);
-            }),
-        ]);
-    } finally {
-        clearTimeout(timer);
-    }
-};
 
 const displayName = (info: { name?: unknown; title?: unknown }): string => {
     if (typeof info.title === "string") {
@@ -385,15 +349,16 @@ export const initialize = async (
 
 /**
  * Opens a session in `cwd`; `response` is the agent's whole answer, which carries the options it offers. `mcpServers` (here and in a load and a fork) are
- * the person's own servers (`connected-servers.ts`), never one a repository or the agent's configuration names.
+ * the person's own servers (`connected-servers.ts`), never one a repository or the agent's configuration names. `meta` (here and in a load) is the request's `_meta`.
  */
 export const openNewSession = async (
     connection: JsonRpcConnection,
     cwd: string,
     timeoutMs = STARTUP_TIMEOUT_MS,
     mcpServers: McpServer[] = [],
+    meta?: Record<string, unknown>,
 ): Promise<{ response: Record<string, unknown>; sessionId: string }> => {
-    const params: NewSessionRequest = { cwd, mcpServers };
+    const params: NewSessionRequest = { cwd, mcpServers, ...(meta !== undefined && { _meta: meta }) };
 
     try {
         const response = await withTimeout(connection.request(METHOD.newSession, params), timeoutMs, "the agent did not open a session");
@@ -538,8 +503,9 @@ export const loadSession = async (
     cwd: string,
     mcpServers: McpServer[] = [],
     watch = new LoadWatch(),
+    meta?: Record<string, unknown>,
 ): Promise<unknown> => {
-    const params: LoadSessionRequest = { cwd, mcpServers, sessionId };
+    const params: LoadSessionRequest = { cwd, mcpServers, sessionId, ...(meta !== undefined && { _meta: meta }) };
 
     try {
         return await watch.wait(connection.request(METHOD.loadSession, params));

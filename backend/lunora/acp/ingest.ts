@@ -229,6 +229,7 @@ const openSession = async (ctx: MutationCtx, device: Doc<"devices">, hostSession
                 ...worktreeFields,
                 ...(newerReport && open.capabilities && { capabilities: { ...open.capabilities, reportedAt } }),
                 ...(learnedNativeId !== undefined && { nativeSessionId: learnedNativeId }),
+                ...(opened && open.withoutProject === true && { withoutProject: true }),
                 ...(opened && { lastEventAt: now, status: opening ? ("busy" as const) : ("idle" as const) }),
             });
         }
@@ -440,7 +441,10 @@ const applyStartFailure = async (
     }
 
     await ctx.db.patch("acpSessions", session._id, { startFailure: event.code });
-    await endStartingSession(ctx, device._id, hostSessionId, now, { neverOpened: true });
+    await endStartingSession(ctx, device._id, hostSessionId, now, {
+        ...(event.code === "project_untrusted" && { refusal: event.code }),
+        neverOpened: true,
+    });
 
     return { ended: true, next: 0, outcome: "applied", threadId: session.threadId as string };
 };

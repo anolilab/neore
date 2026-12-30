@@ -161,9 +161,24 @@ export type AcpUpdate
 
 /** Not one of the window's updates: only the main process sends it, after its own question (`LOCAL_CHANNEL.acpTrustProject`). */
 export interface TrustProjectUpdate {
+    /** What the person was shown of its files ({@link ProjectLook.files}), on this computer. */
+    files?: Record<string, Record<string, string>>;
     folderId: string;
     op: "trustProject";
     trusted: boolean;
+}
+
+/** What the core found in a project, for the question whether to trust it (`device-core/src/acp_project.rs`). */
+export interface ProjectLook {
+    /**
+     * The files with their hashes, by place, handed back unread with a yes. Null when not all of them could be read, and unset when they were not asked for: then nothing
+     * that nobody typed goes there.
+     */
+    files?: Record<string, Record<string, string>> | null;
+    /** What is new or changed since the last yes, by name. Unset for a project that is not trusted, or was before its files were kept. */
+    news?: string[];
+    /** The files, and folders of files, that tell an agent to run something. */
+    places: string[];
 }
 
 export type StopReason = "cancelled" | "end_turn" | "failed" | "max_tokens" | "max_turn_requests" | "refusal" | "usage_limit";
@@ -222,6 +237,8 @@ export interface SessionSnapshot {
     saved?: boolean;
     status: SessionStatus;
     turns: TurnState[];
+    /** The agent works without the project's own settings (`without-project.ts`). */
+    withoutProject?: true;
 }
 
 /** A typed prompt that was refused after the window had cleared its text: the window shows it and puts the text back. */

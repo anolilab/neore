@@ -44,6 +44,7 @@ const Bar = ({ isContinueDisabled, isStale, onContinue, session, startFailure, t
         <Text numberOfLines={2} style={{ fontSize: 12 }}>
             {[session.agentLabel, session.modelName, session.folderLabel, session.worktree?.branch, statusWords(session, isStale, text)].filter(Boolean).join(" · ")}
         </Text>
+        {session.withoutProject === true ? <Text style={{ fontSize: 12 }}>{text.withoutProject}</Text> : null}
         {startFailure === undefined ? null : <Text style={{ fontSize: 12 }}>{text[startFailure]}</Text>}
         {session.retire === undefined || session.status !== "ended" ? null : <Text style={{ fontSize: 12 }}>{retireNotice(session.retire, retireText())}</Text>}
         {canContinue(session)

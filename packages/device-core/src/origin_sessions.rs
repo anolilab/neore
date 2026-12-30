@@ -97,6 +97,15 @@ impl OriginSessions {
         self.book(now).was_prompted(id, now)
     }
 
+    /// Whether such a prompt began the chat of this saved session, as far as is noted: a record that was lost says of none that one did.
+    pub fn was_started(&self, id: &str, now: u64) -> bool {
+        self.book(now)
+            .record
+            .sessions
+            .get(id)
+            .is_some_and(|entry| entry.started)
+    }
+
     /// Notes what a session that opened goes on from, and answers whether such a prompt began its chat. A write that fails costs the note of this one after a restart,
     /// never the session: [`Self::prompt_leaves`] is what must be on disk.
     pub fn opened(&self, session: &Opened<'_>, now: u64) -> bool {
@@ -262,6 +271,7 @@ mod tests {
         let sessions = OriginSessions::open(&path, 1);
 
         assert!(!sessions.was_prompted("a", 1));
+        assert!(!sessions.was_started("a", 1));
         sessions.prompt_leaves("a", 1).unwrap();
 
         let again = OriginSessions::open(&path, 2);
@@ -318,6 +328,10 @@ mod tests {
             },
             2
         ));
+        assert_eq!(
+            ["a", "b", "c", "d"].map(|id| sessions.was_started(id, 2)),
+            [true, true, false, false]
+        );
         // The fork holds what the key sent all the same.
         assert!(sessions.was_prompted("b", 2));
         assert!(sessions.was_prompted("c", 2));

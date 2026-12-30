@@ -8,7 +8,7 @@ fn found_in(files: &[(&str, &str)]) -> Vec<String> {
     found(&dir)
 }
 
-fn project(files: &[(&str, &str)]) -> TestDir {
+pub(super) fn project(files: &[(&str, &str)]) -> TestDir {
     // A folder of its own for each, also for tests that run side by side.
     static MADE: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 
@@ -24,7 +24,7 @@ fn project(files: &[(&str, &str)]) -> TestDir {
     dir
 }
 
-fn put(dir: &Path, path: &str, text: &str) {
+pub(super) fn put(dir: &Path, path: &str, text: &str) {
     let file = dir.join(path);
 
     fs::create_dir_all(file.parent().unwrap()).unwrap();

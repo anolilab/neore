@@ -338,7 +338,10 @@ const makeCore = () => {
         acpPrepare: vi.fn((_envelope?: string, _signature?: string): string =>
             JSON.stringify({ callId: "c1", command: null, expiresAt: Date.now() + 60_000, refusal: "not approved on this computer" }),
         ),
+        acpProjectAloneAsync: vi.fn(async (_agentKey: string, _folder: string) => "null"),
+        acpProjectLookAsync: vi.fn(async (_folderId: string) => '{"files":{},"places":[]}'),
         acpProjectSettingsAsync: vi.fn(async (_folderId: string) => "[]"),
+        acpProjectStandingAsync: vi.fn(async (_agentKey: string, _folder: string) => "none"),
         acpQuestionCancelSession: vi.fn(),
         acpReadMedia: vi.fn(async () => {
             return { kind: "", mime: "", name: "", size: 0, status: "refused" };
@@ -449,6 +452,7 @@ const makeCore = () => {
         originPromptLeaves: vi.fn((_sessionId: string, _nativeSessionId: string, _switchId: string): string | null => null),
         originRefusal: vi.fn((_switchId: string): string | null => null),
         originSessionOpened: vi.fn((_nativeSessionId: string, _byKey: boolean, _from: string | undefined, _isFork: boolean): boolean => false),
+        originSessionStarted: vi.fn((_nativeSessionId: string): boolean => false),
         pair: vi.fn(async () => true),
         pairingEpoch: vi.fn((): number => 0),
         promptAnswer: vi.fn(),
@@ -1820,15 +1824,16 @@ describe("coding agents on a server", () => {
     });
 
     describe("messages of API keys", () => {
-        const arrives = async (id: string, isOfKey = true): Promise<void> => {
+        const arrives = async (id: string, isOfKey = true, sessionId = `s-${id}`): Promise<void> => {
             const envelope = JSON.stringify({ callId: id, threadId: `t-${id}`, tool: "acp_send" });
 
             core.acpPrepare.mockReturnValue(
-                JSON.stringify({ callId: id, command: { kind: "send", sessionId: `s-${id}`, text: "go", turnId: `u-${id}` }, deviceId: "desk-1", expiresAt: Date.now() + 60_000, ...isOfKey && { origin: { kind: "api_key", name: "CI", startsChat: false, switchId: "on-1" } }, refusal: null, server: null }),
+                JSON.stringify({ callId: id, command: { kind: "send", sessionId, text: "go", turnId: `u-${id}` }, deviceId: "desk-1", expiresAt: Date.now() + 60_000, ...isOfKey && { origin: { kind: "api_key", name: "CI", startsChat: false, switchId: "on-1" } }, refusal: null, server: null }),
             );
             await invoke(DEVICE_CHANNEL.execute, siteEvent(), { envelope, signature: ACP_SIGNATURE });
         };
         const outcome = (): unknown => core.acpSign.mock.lastCall?.[2];
+        const posted = (): string => vi.mocked(fetch).mock.calls.map(([, init]) => (typeof init?.body === "string" ? init.body : "")).join("\n");
 
         beforeEach(() => {
             vi.stubGlobal("fetch", vi.fn(async () => Response.json({ ended: false, next: 0, threadId: "thread-1" })));
@@ -1881,6 +1886,50 @@ describe("coding agents on a server", () => {
             expect(notify).toHaveBeenCalledExactlyOnceWith("Started by the API key “CI”", expect.stringContaining("Claude works in neore"), expect.any(Function));
             (notify.mock.lastCall?.[2] as () => void)();
             expect(fake.windows).toHaveLength(before + 1);
+        });
+
+        const requestStart = async (startsChat: boolean): Promise<void> => {
+            const command = { agentKey: "claude", agentLabel: "Claude", folderId: "f1", folderLabel: "neore", folderPath: "/work", kind: "start", sessionId: "s-k1", threadId: "t-k1" };
+
+            core.acpSpawnPlanAsync.mockResolvedValue(JSON.stringify({ args: [], command: "claude-agent-acp", cwd: "/work", env: {}, firstParty: false, secretNames: [], secrets: {} }));
+            core.acpPrepare.mockReturnValue(
+                JSON.stringify({ callId: "start", command, deviceId: "desk-1", expiresAt: Date.now() + 60_000, origin: { kind: "api_key", name: "CI", startsChat, switchId: "on-1" }, refusal: null, server: null }),
+            );
+            await invoke(DEVICE_CHANNEL.execute, siteEvent(), { envelope: JSON.stringify({ callId: "start", threadId: "t-k1", tool: "acp_start" }), signature: ACP_SIGNATURE });
+        };
+
+        // Of a chat the key makes with an agent that cannot go without the project's settings, and of one it writes to whose agent has to start again.
+        it.each([
+            [true, "changed", "are not as you last saw them. Choose “Look again”"],
+            [false, "changed", "are not as you last saw them. Choose “Look again”"],
+            [false, "untrusted", "are not trusted yet"],
+            [false, "unknown", "could not all be looked at"],
+        ])("start no agent in a project the person did not accept, and are told why (makes the chat: %s, %s)", async (startsChat, standing, words) => {
+            core.acpProjectStandingAsync.mockResolvedValue(standing);
+            await arrives("k1");
+            await requestStart(startsChat);
+
+            await vi.waitFor(() => expect(posted()).toContain("start_failed"));
+            expect(core.acpProjectStandingAsync).toHaveBeenCalledWith("claude", "/work");
+            expect(spawnAgent).not.toHaveBeenCalled();
+            expect(fake.notifications.at(-1)?.body).toContain(words);
+
+            // One that comes for it later hears the same.
+            await arrives("k2", true, "s-k1");
+            expect(outcome()).toBe("project_untrusted");
+        });
+
+        it("start one without the project's settings for a chat of their own, whatever the project is", async () => {
+            core.acpProjectAloneAsync.mockResolvedValue('{"ask":[],"deny":[],"folders":["/work"]}');
+            core.acpProjectStandingAsync.mockResolvedValue("changed");
+            spawnAgent.mockImplementationOnce(() => {
+                throw new Error("no agent in this test");
+            });
+            await requestStart(true);
+
+            await vi.waitFor(() => expect(spawnAgent).toHaveBeenCalledOnce());
+            expect(core.acpProjectAloneAsync).toHaveBeenCalledWith("claude", "/work");
+            expect(core.acpProjectStandingAsync).not.toHaveBeenCalled();
         });
 
         describe("a start under way", () => {
@@ -3409,6 +3458,8 @@ describe("a project that tells coding agents to run something by itself", () => 
     const FOLDER_ID = "0123456789abcdef";
     const consent = { agentKey: "alpha", folderId: FOLDER_ID, folderLabel: "app", folderPath: "/work/app" };
     const agents = [{ args: [], command: "agent", envNames: [], install: null, key: "alpha", label: "Alpha" }];
+    const files = { "": { ".claude/settings.json": "aa", ".mcp.json": "bb" } };
+    const look = { files, places: [".claude/settings.json", ".mcp.json"] };
     const trustUpdates = (): unknown[] => core.acpUpdate.mock.calls.map(([update]) => JSON.parse(update) as { op: string }).filter((update) => update.op === "trustProject");
     const answer = (response: 0 | 1): void => {
         vi.mocked(dialog.showMessageBox).mockResolvedValueOnce({ checkboxChecked: false, response });
@@ -3421,7 +3472,51 @@ describe("a project that tells coding agents to run something by itself", () => 
         vi.mocked(dialog.showMessageBox).mockClear();
         core.acpView.mockReturnValue(JSON.stringify({ agents, consents: [consent], envNames: [], folderFeatures: {} }));
         core.acpUpdate.mockReturnValue(JSON.stringify({ agents, consents: [consent], envNames: [], folderFeatures: {} }));
-        core.acpProjectSettingsAsync.mockResolvedValue(JSON.stringify([".claude/settings.json", ".mcp.json"]));
+        core.acpProjectLookAsync.mockResolvedValue(JSON.stringify(look));
+        core.acpProjectSettingsAsync.mockResolvedValue('[".mcp.json"]');
+        core.settingsGet.mockReturnValue(JSON.stringify({ hosts: [], keyStarts: true, paired: true, roots: [] }));
+    });
+
+    describe("while no API key may start anything here", () => {
+        beforeEach(() => {
+            core.settingsGet.mockReturnValue(JSON.stringify({ hosts: [], keyStarts: false, paired: true, roots: [] }));
+        });
+
+        it("is asked about by what a start is refused for, and its whole is not walked", async () => {
+            answer(1);
+            await invoke(LOCAL_CHANNEL.acpTrustProject, localEvent(), FOLDER_ID, true);
+            expect(lastQuestion().detail).toContain("\n.mcp.json\n");
+            expect(lastQuestion().detail).not.toContain("API key");
+
+            core.acpSpawnPlanAsync.mockRejectedValueOnce(refusal);
+            answer(1);
+            await expect(invoke(LOCAL_CHANNEL.acpStart, localEvent(), "alpha", "/work/app")).rejects.toThrow("that folder is not allowed");
+
+            core.acpView.mockReturnValueOnce(JSON.stringify({ agents, consents: [], envNames: [] }));
+            answer(1);
+            await invoke(LOCAL_CHANNEL.acpUpdate, localEvent(), { agentKey: "alpha", folder: "/work/app", op: "grant" });
+
+            expect(core.acpProjectLookAsync).not.toHaveBeenCalled();
+            const yes = { folderId: FOLDER_ID, op: "trustProject", trusted: true };
+
+            expect(trustUpdates()).toEqual([yes, yes, yes]);
+        });
+
+        it("is looked at whole when the person asks for it", async () => {
+            core.acpView.mockReturnValue(JSON.stringify({ agents, consents: [consent], envNames: [], folderFeatures: { [FOLDER_ID]: { agentSettings: true } } }));
+            answer(1);
+            await invoke(LOCAL_CHANNEL.acpTrustProject, localEvent(), FOLDER_ID, true);
+            expect(trustUpdates()).toEqual([{ files, folderId: FOLDER_ID, op: "trustProject", trusted: true }]);
+        });
+    });
+
+    it("is asked about by the names in the refusal when the look finds none", async () => {
+        core.acpProjectLookAsync.mockResolvedValue(JSON.stringify({ files: null, places: [] }));
+        core.acpSpawnPlanAsync.mockRejectedValueOnce(refusal);
+        answer(0);
+        await expect(invoke(LOCAL_CHANNEL.acpStart, localEvent(), "alpha", "/work/app")).rejects.toThrow("not trusted yet");
+        expect(lastQuestion().detail).toContain(".mcp.json");
+        expect(lastQuestion().detail).not.toContain("could not be looked up");
     });
 
     it("is trusted only through the native question, which names the folder and the files the core found", async () => {
@@ -3430,7 +3525,48 @@ describe("a project that tells coding agents to run something by itself", () => 
         await expect(invoke(LOCAL_CHANNEL.acpTrustProject, localEvent(), FOLDER_ID, true)).resolves.toBe(true);
 
         expect(lastQuestion()).toMatchObject({ detail: expect.stringContaining(".claude/settings.json, .mcp.json"), message: "Trust the agent settings of /work/app?" });
-        expect(trustUpdates()).toEqual([{ folderId: FOLDER_ID, op: "trustProject", trusted: true }]);
+        // With what the person was shown, and nothing that comes after it.
+        expect(trustUpdates()).toEqual([{ files, folderId: FOLDER_ID, op: "trustProject", trusted: true }]);
+    });
+
+    describe("and is trusted already", () => {
+        beforeEach(() => {
+            core.acpView.mockReturnValue(JSON.stringify({ agents, consents: [consent], envNames: [], folderFeatures: { [FOLDER_ID]: { agentSettings: true } } }));
+        });
+
+        it("is asked about by what is new since, and stays as it was when the person declines", async () => {
+            core.acpProjectLookAsync.mockResolvedValue(JSON.stringify({ ...look, news: [".mcp.json (changed)"] }));
+            answer(0);
+            await expect(invoke(LOCAL_CHANNEL.acpTrustProject, localEvent(), FOLDER_ID, true)).resolves.toBe(true);
+            expect(lastQuestion().detail).toContain("\n.mcp.json (changed)\n");
+            expect(lastQuestion().detail).not.toContain(".claude/settings.json");
+            expect(trustUpdates()).toEqual([]);
+
+            answer(1);
+            await expect(invoke(LOCAL_CHANNEL.acpTrustProject, localEvent(), FOLDER_ID, true)).resolves.toBe(true);
+            expect(trustUpdates()).toEqual([{ files, folderId: FOLDER_ID, op: "trustProject", trusted: true }]);
+        });
+
+        it("is asked about whole when its files were never kept, and not when nothing is new", async () => {
+            answer(1);
+            await invoke(LOCAL_CHANNEL.acpTrustProject, localEvent(), FOLDER_ID, true);
+            expect(lastQuestion().detail).toContain(".claude/settings.json, .mcp.json");
+            expect(trustUpdates()).toHaveLength(1);
+
+            core.acpProjectLookAsync.mockResolvedValue(JSON.stringify({ ...look, news: [] }));
+            answer(0);
+            await expect(invoke(LOCAL_CHANNEL.acpTrustProject, localEvent(), FOLDER_ID, true)).resolves.toBe(true);
+            expect(lastQuestion().message).toContain("Nothing that tells coding agents to run something is new or changed");
+            expect(trustUpdates()).toHaveLength(1);
+        });
+
+        it("covers no message of an API key when not all of its files could be read", async () => {
+            core.acpProjectLookAsync.mockResolvedValue(JSON.stringify({ ...look, files: null, news: [] }));
+            answer(1);
+            await invoke(LOCAL_CHANNEL.acpTrustProject, localEvent(), FOLDER_ID, true);
+            expect(lastQuestion().detail).toContain("messages from your API keys stay out of this project");
+            expect(trustUpdates()).toEqual([{ folderId: FOLDER_ID, op: "trustProject", trusted: true }]);
+        });
     });
 
     it("stays untrusted when the person declines, and is no longer trusted at once without a question", async () => {
@@ -3440,10 +3576,7 @@ describe("a project that tells coding agents to run something by itself", () => 
         expect(vi.mocked(dialog.showMessageBox)).toHaveBeenCalledOnce();
         await expect(invoke(LOCAL_CHANNEL.acpTrustProject, localEvent(), FOLDER_ID, false)).resolves.toBe(false);
         expect(vi.mocked(dialog.showMessageBox)).toHaveBeenCalledOnce();
-        expect(trustUpdates()).toEqual([
-            { folderId: FOLDER_ID, op: "trustProject", trusted: false },
-            { folderId: FOLDER_ID, op: "trustProject", trusted: false },
-        ]);
+        expect(trustUpdates()).toEqual([{ folderId: FOLDER_ID, op: "trustProject", trusted: false }]);
     });
 
     it("cannot be trusted by an ordinary update, for a folder nobody approved, or by a page", async () => {
@@ -3462,8 +3595,16 @@ describe("a project that tells coding agents to run something by itself", () => 
         await expect(invoke(LOCAL_CHANNEL.acpStart, localEvent(), "alpha", "/work/app")).rejects.toThrow("that folder is not allowed");
 
         expect(lastQuestion().detail).toContain(".mcp.json");
-        expect(trustUpdates()).toEqual([{ folderId: FOLDER_ID, op: "trustProject", trusted: true }]);
+        expect(trustUpdates()).toEqual([{ files, folderId: FOLDER_ID, op: "trustProject", trusted: true }]);
         expect(core.acpSpawnPlanAsync).toHaveBeenCalledTimes(2);
+
+        // Asked about all the same when it cannot be looked at now.
+        core.acpSpawnPlanAsync.mockRejectedValueOnce(refusal);
+        core.acpProjectLookAsync.mockRejectedValueOnce(new Error("the disk is gone"));
+        answer(1);
+        await expect(invoke(LOCAL_CHANNEL.acpStart, localEvent(), "alpha", "/work/app")).rejects.toThrow("that folder is not allowed");
+        expect(lastQuestion().detail).toContain(".mcp.json");
+        expect(trustUpdates().at(-1)).toEqual({ folderId: FOLDER_ID, op: "trustProject", trusted: true });
     });
 
     it("keeps the refusal when the person declines, and asks nothing for another failure", async () => {
@@ -3487,7 +3628,7 @@ describe("a project that tells coding agents to run something by itself", () => 
 
     it("keeps an approval whose project could not be looked at", async () => {
         core.acpView.mockReturnValueOnce(JSON.stringify({ agents, consents: [], envNames: [] }));
-        core.acpProjectSettingsAsync.mockRejectedValueOnce(new Error("the disk is gone"));
+        core.acpProjectLookAsync.mockRejectedValueOnce(new Error("the disk is gone"));
 
         await expect(invoke(LOCAL_CHANNEL.acpUpdate, localEvent(), { agentKey: "alpha", folder: "/work/app", op: "grant" })).resolves.toMatchObject({ consents: [consent] });
         expect(vi.mocked(dialog.showMessageBox)).not.toHaveBeenCalled();
@@ -3503,7 +3644,7 @@ describe("a project that tells coding agents to run something by itself", () => 
 
         await invoke(LOCAL_CHANNEL.acpUpdate, localEvent(), grant);
         core.acpView.mockReturnValueOnce(JSON.stringify({ agents, consents: [], envNames: [] }));
-        core.acpProjectSettingsAsync.mockResolvedValueOnce("[]");
+        core.acpProjectLookAsync.mockResolvedValueOnce('{"files":{},"places":[]}');
         await invoke(LOCAL_CHANNEL.acpUpdate, localEvent(), grant);
         expect(vi.mocked(dialog.showMessageBox)).toHaveBeenCalledOnce();
     });

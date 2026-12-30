@@ -452,7 +452,9 @@ project has any, Neore asks **Trust the agent settings?** once, names the files,
 starts Claude, Codex and the other agents there only after you say yes.
 
 - Trust a project only if you trust everyone who can change it. You are asked once:
-  later changes to these files are trusted too.
+  later changes to these files are trusted too. Only a message from
+  [an API key](#starts-from-api-keys) is refused after a change, until you choose
+  **Look again** beside the folder.
 - The answer is for the approved folder and its worktrees. Change it at any time with
   **Trust its agent settings** beside the folder, under **Coding agents** in the
   desktop app. For a server, the button is beside the folder in the server's section.
@@ -978,6 +980,26 @@ treats the message as one you did not type:
 - **An agent that leaves that mode is stopped** while it works on such a
   message, and the chat says so. Only a mode you pick in the device window
   yourself is left alone.
+- **It must not name a slash command or a skill.** One can allow tools in
+  advance, and the agent takes its name in a message as your own word. A
+  message that begins with `/` is refused, and for Codex also one with a
+  name behind a dollar sign (`$deploy`). You can still type such a message
+  yourself.
+- **The project must be as you trusted it.** Files in a project can tell a
+  coding agent to run something or allow it in advance: hooks, MCP servers,
+  rules, agents, skills and commands. An agent reads some of them again while
+  it runs, so a `git pull` could bring one nobody looked at. If any is new or
+  changed since you [trusted the project](#trust-a-projects-agent-settings),
+  a message to one of your own chats is refused. Choose **Look again** beside
+  the folder in the device window: Neore names what is new, changed or gone,
+  and asks. The same goes once for a project you trusted while starts from
+  API keys were off.
+- **A chat that a key starts works without the project's own settings.**
+  The project's hooks, MCP servers, commands, skills and agents are not
+  loaded there, so nothing a pull brings can run unasked. The agent is told to
+  read `CLAUDE.md` and `AGENTS.md` itself. Claude still keeps to what the
+  project forbids. This stays so when you go on in that chat; start one
+  yourself to work with the project's settings.
 - **Nothing is sent again by itself.** After a usage limit, a message from
   a key does not go on when the limit resets. You can run it again.
 - **Your apps and MCP servers ask too**, even for a tool that only reads.
@@ -986,9 +1008,12 @@ treats the message as one you did not type:
 - The chat names the key beside the message, and the computer shows a
   notice when a key starts an agent.
 
-What the agent's own settings files allow it to do, it does without
-asking, and most agents read files without a question. Neore does not
-see those rules. A key that may also read gets the agent's reply.
+What you allowed an agent yourself still holds, and it does that without
+asking: the rules, agents and hooks in its settings in your home folder and
+in a project you trust. For example, if `~/.claude/agents` has an agent with
+`permissionMode: acceptEdits`, it writes files without a question, also when
+a message from a key set it to work. Most agents read files without a
+question. A key that may also read gets the agent's reply.
 
 Turning the switch off stops what comes next. What already runs goes
 on: the device window tells you how many there are and offers to stop

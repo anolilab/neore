@@ -20,6 +20,8 @@ import { NO_SAVED_RECORD } from "./saved-record";
 import { AgentSignedOutError } from "./signed-out";
 import { alive, CANCEL_ANSWERED_MS, expectGone, Scratch } from "./testing/harness";
 import type { AcpUpdate, SessionSnapshot, SpawnPlan } from "./types";
+import { ProjectNotAcceptedError } from "./untrusted-project";
+import type { ProjectAlone } from "./without-project";
 
 const SENTINEL = "sentinel-secret-7f3a";
 const PID_PREFIX = /^pid:\d+/u;
@@ -116,6 +118,122 @@ describe("a command of the agent", () => {
 
         expect(message).toContain("no: ");
         expect(message).not.toContain(SENTINEL);
+    });
+});
+
+describe("a start nobody at this computer typed", () => {
+    const withProject = (projectStanding: ManagerOptions["projectStanding"]) => {
+        const spawn = vi.fn(spawnAgent);
+
+        manager.killAll();
+        manager = new AcpManager({
+            appVersion: "9.9.9",
+            onChange: () => {},
+            plan: (_key, folder) => scratch.plan({}, folder),
+            ...projectStanding !== undefined && { projectStanding },
+            spawn,
+            startupTimeoutMs: 8000,
+        });
+
+        return spawn;
+    };
+    const startOf = async (unwatched: boolean): Promise<string> =>
+        await manager.startSession("fake", "Fake", scratch.work, { folderId: "f1", sessionId: "s1", threadId: "t1", ...unwatched && { unwatched } });
+
+    // A hook or a server of the project runs as the agent's process starts, long before a prompt is judged.
+    it("starts no process in a project that is not what the person accepted, and none where nobody can say", async () => {
+        const standing = vi.fn(async (): Promise<"changed" | "same"> => "changed");
+        const spawn = withProject(standing);
+
+        await expect(startOf(true)).rejects.toThrow("that you have not seen in the Neore window as they are now");
+        expect(standing).toHaveBeenCalledExactlyOnceWith("fake", scratch.work);
+        expect(spawn).not.toHaveBeenCalled();
+
+        const spawnUnknown = withProject(undefined);
+
+        await expect(startOf(true)).rejects.toThrow("Neore could not look at all the files");
+        expect(spawnUnknown).not.toHaveBeenCalled();
+    });
+
+    it("starts one in a project that is, and looks at none for what the person starts", async () => {
+        const standing = vi.fn(async (): Promise<"changed" | "same"> => "same");
+        const spawn = withProject(standing);
+
+        await startOf(true);
+        expect(spawn).toHaveBeenCalledOnce();
+        expect(standing).toHaveBeenCalledOnce();
+
+        const spawnTyped = withProject(async () => "changed");
+
+        await startOf(false);
+        expect(spawnTyped).toHaveBeenCalledOnce();
+    });
+});
+
+describe("a chat that nobody typed the start of", () => {
+    const CODEX = ["/x/node_modules/@agentclientprotocol/codex-acp/dist/index.js"];
+    const remote = { folderId: "f1", sessionId: "s1", threadId: "t1", unwatched: true };
+    /** What the agent was started with, or undefined when none was: the project is not what the person accepted. */
+    const startWith = async (options: { alone?: ProjectAlone; isNoted?: boolean; start: Partial<Parameters<AcpManager["startSession"]>[3]> }) => {
+        const started: SpawnPlan[] = [];
+        const projectStanding = vi.fn(async () => "changed" as const);
+
+        manager.killAll();
+        manager = new AcpManager({
+            appVersion: "9.9.9",
+            onChange: () => {},
+            originSessionStarted: (id) => options.isNoted === true && id === "saved",
+            plan: async (_key, folder) => { return { ...(await scratch.plan({}, folder)), args: CODEX, env: { KEEP: "1" } }; },
+            projectAlone: async () => options.alone,
+            projectStanding,
+            spawn: (plan) => {
+                started.push(plan);
+
+                throw new Error("started");
+            },
+        });
+
+        let isRefused = false;
+
+        try {
+            await manager.startSession("fake", "Fake", scratch.work, { ...remote, ...options.start });
+        } catch (error) {
+            isRefused = error instanceof ProjectNotAcceptedError;
+        }
+
+        return { config: started[0]?.env.CODEX_CONFIG, env: started[0]?.env, isRefused, projectStanding };
+    };
+    const alone: ProjectAlone = { ask: [], deny: [], folders: ["/work"] };
+
+    it("starts without the project's settings, whatever they are, and so does each later session of it", async () => {
+        for (const asked of [{ startedByOrigin: true }, { nativeSessionId: "saved" }, { nativeSessionId: "saved", unwatched: false }]) {
+            // eslint-disable-next-line no-await-in-loop -- one manager after the other
+            const { config, env, projectStanding } = await startWith({ alone, isNoted: true, start: asked });
+
+            expect(config).toBe('{"projects":{"/work":{"trust_level":"untrusted"}}}');
+            expect(env).toMatchObject({ KEEP: "1" });
+            expect(projectStanding).not.toHaveBeenCalled();
+        }
+    });
+
+    it("is held to the project where that cannot be, as is one the person began", async () => {
+        for (const options of [
+            { start: { startedByOrigin: true } },
+            { alone, start: {} },
+            { alone, start: { nativeSessionId: "saved" } },
+            // A fork is the person's own chat.
+            { alone, isNoted: true, start: { forkSessionId: "saved", startedByOrigin: true } },
+        ]) {
+            // eslint-disable-next-line no-await-in-loop -- one manager after the other
+            await expect(startWith(options)).resolves.toMatchObject({ env: undefined, isRefused: true });
+        }
+    });
+
+    it("keeps its project settings for what the person starts", async () => {
+        const { config, env } = await startWith({ alone, start: { unwatched: false } });
+
+        expect(env).toBeDefined();
+        expect(config).toBeUndefined();
     });
 });
 

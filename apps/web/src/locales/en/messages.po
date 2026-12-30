@@ -5830,6 +5830,10 @@ msgstr "An agent works the task on its own, then a verifier checks the result ag
 msgid "An AGENTS.md, CLAUDE.md or GEMINI.md file, or other Markdown files"
 msgstr "An AGENTS.md, CLAUDE.md or GEMINI.md file, or other Markdown files"
 
+#: src/features/chat/host/host-composer.tsx
+msgid "An API key or another program started this chat, so it does not use the project's own agent settings, and the project's skills may be missing. Start a chat of your own to use them."
+msgstr "An API key or another program started this chat, so it does not use the project's own agent settings, and the project's skills may be missing. Start a chat of your own to use them."
+
 #: src/features/marketing/use-cases/visuals/approvals-visual.tsx
 msgid "An approval card asks to allow a tool. A pointer clicks Approve, the status changes to running, and the result appears."
 msgstr "An approval card asks to allow a tool. A pointer clicks Approve, the status changes to running, and the result appears."

@@ -14,7 +14,7 @@ import { arch, homedir, networkInterfaces, platform, release, totalmem, uptime, 
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 
-import type { BrowserWindow as BrowserWindowInstance, IpcMainInvokeEvent, PowerMonitor, WebContents } from "electron";
+import type { BrowserWindow as BrowserWindowInstance, IpcMainInvokeEvent, MessageBoxOptions, PowerMonitor, WebContents } from "electron";
 import { app, BrowserWindow, clipboard, dialog, ipcMain, Notification, powerSaveBlocker, safeStorage, shell } from "electron";
 import { WebSocket } from "ws";
 
@@ -69,9 +69,11 @@ import { AgentSignIn } from "../acp/sign-in";
 import { postSigned } from "../acp/signed-post";
 import { withSudoSession } from "../acp/sudo-session";
 import { coreTerminals } from "../acp/terminals";
-import type { AcpUpdate, AcpView, AcpWorktree, PermissionView, QuestionView, SpawnPlan, TrustProjectUpdate } from "../acp/types";
-import { isRefusedHere, refusedFiles, trustQuestion } from "../acp/untrusted-project";
+import type { AcpUpdate, AcpView, AcpWorktree, PermissionView, ProjectLook, QuestionView, SpawnPlan, TrustProjectUpdate } from "../acp/types";
+import type { ProjectStanding, TrustQuestion, UnacceptedStanding } from "../acp/untrusted-project";
+import { changesQuestion, isRefusedHere, NOTHING_NEW, projectStanding, refusedFiles, trustQuestion } from "../acp/untrusted-project";
 import { findUv } from "../acp/uv-tools";
+import type { ProjectAlone } from "../acp/without-project";
 import { WorktreeKeeps } from "../acp/worktree-keeps";
 import { folderKey, WorktreeLocks } from "../acp/worktree-locks";
 import { approvalOf, registeredWorktree } from "../acp/worktree-registry";
@@ -542,13 +544,20 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         }
     };
 
+    /** Why no agent was started in a project, behind "the project's own agent settings". What is said to do is there for each. */
+    const NOT_STARTED: Readonly<Record<UnacceptedStanding, string>> = {
+        changed: "are not as you last saw them. Choose “Look again” under Coding agents",
+        unknown: "could not all be looked at",
+        untrusted: "are not trusted yet",
+    };
+
     // A start asked for from elsewhere was refused: only somebody at this computer can trust the project, in the window's list of folders.
-    const announceUntrustedProject = (agent: string, folder: string): void => {
+    const announceUntrustedProject = (agent: string, folder: string, standing: UnacceptedStanding): void => {
         openLocalWindow();
         send(state.local?.webContents, LOCAL_EVENT.acp);
 
         if (Notification.isSupported()) {
-            new Notification({ body: `${agent} was not started in ${folder}: the project's own agent settings are not trusted yet.`, title: "Do you trust this project?" }).show();
+            new Notification({ body: `${agent} was not started in ${folder}: the project's own agent settings ${NOT_STARTED[standing]}.`, title: "Do you trust this project?" }).show();
         }
     };
 
@@ -1048,11 +1057,14 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             onSavedSession: (nativeSessionId) => requireSavedSessions().record(HERE, nativeSessionId),
             openPreviewWindow,
             originSessionOpened: (nativeSessionId, { byOrigin, from, isFork }) => core.originSessionOpened(nativeSessionId, byOrigin, from, isFork),
+            originSessionStarted: (nativeSessionId) => core.originSessionStarted(nativeSessionId),
             ...previewRelay !== undefined && { previewShare: shareThrough(core, previewRelay) },
             openSessions: { closed: (sessionId) => core.acpSessionClosed(sessionId), opened: (sessionId) => core.acpSessionOpened(sessionId) },
             // Off the main thread: the plan hashes an installed npm agent's files before it answers.
             // The token is the core's to place: on the first stdin line, in the plan's `secrets` for masking, never in the environment.
             plan: async (agentKey, folder, gateway) => (await spawnPlanWith(core, agentKey, folder, gateway)) as SpawnPlan,
+            projectAlone: async (agentKey, folder) => (JSON.parse(await core.acpProjectAloneAsync(agentKey, folder)) as ProjectAlone | null) ?? undefined,
+            projectStanding: standingOf,
             questions: coreQuestionGate(core),
             registered: (agentKey) => (JSON.parse(core.acpView()) as AcpView).agents.find((agent) => agent.key === agentKey),
             sleepLock,
@@ -1094,6 +1106,10 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
     /** Whether a call that nobody typed may still run: its origin's switch is the one it was signed under, and no unpair has begun. */
     const isOriginAllowed = ({ kind, switchId }: OriginCall): boolean => !unpairing && requireCore().originRefusal(kind, switchId) === null;
 
+    /** What the project an agent works in is beside what the person accepted of it. */
+    const standingOf = async (agentKey: string, folder: string): Promise<ProjectStanding> =>
+        await projectStanding(requireCore().acpProjectStandingAsync(agentKey, folder), console.error);
+
     /** Such a prompt as its session judges it once more, right before the agent gets it. */
     const originPromptOf = (sessionId: string, origin: OriginCall): OriginPrompt => {
         return {
@@ -1106,6 +1122,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
                 return reason === null ? undefined : originRefusalOf(reason) ?? "not_recorded";
             },
             name: origin.name,
+            project: async ({ agentKey, folder }) => await standingOf(agentKey, folder),
         };
     };
 
@@ -1343,6 +1360,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             manager: () => server?.acp ?? requireAcp(),
             poster: () => server?.poster ?? requireHost(requireCore()),
             startedByOrigin: call.origin?.startsChat === true,
+            unwatched: call.origin !== undefined,
             // Outside the folder's lock: it can take minutes, and other starts and removals of the repository go on meanwhile.
             ...(server === undefined && {
                 setup: {
@@ -1360,8 +1378,8 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
                     void requireHost(requireCore()).modelNotTaken(sessionId, problem);
                 }
             },
-            projectUntrusted: ({ agentLabel, folderLabel, sessionId }) => {
-                announceUntrustedProject(agentLabel, folderLabel);
+            projectUntrusted: ({ agentLabel, folderLabel, sessionId }, found) => {
+                announceUntrustedProject(agentLabel, folderLabel, found);
 
                 // As for a signed-out agent: a server's chat keeps the words its held messages fail with.
                 if (server === undefined) {
@@ -2919,22 +2937,39 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
 
     local(LOCAL_CHANNEL.acpView, () => JSON.parse(requireCore().acpView()) as AcpView);
 
-    /** The person's word on a project, or `false` when they declined. `files` is what the core found; "" where only a server could know. */
-    const askToTrust = async (folder: string, files: string, server?: string): Promise<boolean> => {
-        const question = trustQuestion(folder, files, server);
+    /** The person's word on a project, or `false` when they declined. */
+    const askToTrust = async (question: MessageBoxOptions | TrustQuestion): Promise<boolean> => {
         const { response } = await showNative(liveLocal(), question);
 
         return response === 1;
     };
 
-    const trustProject = (folderId: string, trusted: boolean): AcpView => {
-        const update: TrustProjectUpdate = { folderId, op: "trustProject", trusted };
+    /** `look` is what the person was shown: that, and nothing that came after it, is what a yes covers for messages of API keys. */
+    const trustProject = (folderId: string, look: ProjectLook | false): AcpView => {
+        const update: TrustProjectUpdate = {
+            ...look !== false && look.files && { files: look.files },
+            folderId,
+            op: "trustProject",
+            trusted: look !== false,
+        };
 
         return JSON.parse(requireCore().acpUpdate(JSON.stringify(update))) as AcpView;
     };
 
-    /** The files the core finds in an approved folder now, for the question; "" when there are none. */
-    const projectFiles = async (folderId: string): Promise<string> => (JSON.parse(await requireCore().acpProjectSettingsAsync(folderId)) as string[]).join(", ");
+    /** All that the core finds in an approved folder now. It walks the whole project, which can take a while. */
+    const lookAtProject = async (folderId: string): Promise<ProjectLook> => JSON.parse(await requireCore().acpProjectLookAsync(folderId)) as ProjectLook;
+
+    /**
+     * What the question about a project names, and what a yes to it trusts. Files are kept for what nobody typed alone, so while nothing of the kind may come here the
+     * question is made of what a start is refused for, which is known at once.
+     */
+    const lookToAsk = async (folderId: string): Promise<ProjectLook> =>
+        ((JSON.parse(requireCore().settingsGet()) as SettingsView).keyStarts
+            ? await lookAtProject(folderId)
+            : { places: JSON.parse(await requireCore().acpProjectSettingsAsync(folderId)) as string[] });
+
+    const questionAbout = (folder: string, { files, places }: ProjectLook): TrustQuestion =>
+        trustQuestion(folder, places.join(", "), files === undefined ? {} : { forOrigins: files === null ? "unread" : "kept" });
 
     /** The same for a server; "" as well when it is not connected or is too old to say, and the question is then worded without them. */
     const serverFiles = async (deviceId: string, folderId: string): Promise<string> => {
@@ -2955,14 +2990,66 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         } catch (error) {
             const consent = isRefusedHere(error) ? (JSON.parse(requireCore().acpView()) as AcpView).consents.find((candidate) => candidate.folderPath === folder) : undefined;
 
-            if (consent === undefined || !(await askToTrust(consent.folderPath, refusedFiles(error)))) {
+            if (consent === undefined) {
                 throw error;
             }
 
-            trustProject(consent.folderId, true);
+            // The refusal's own names, for a project that cannot be looked at or changed meanwhile.
+            const refused: ProjectLook = { places: [refusedFiles(error)] };
+            let look = refused;
+
+            try {
+                const found = await lookToAsk(consent.folderId);
+
+                look = found.places.length > 0 ? found : { ...found, ...refused };
+            } catch (error_) {
+                console.error("[neore-desktop] a project could not be looked at for the question about it:", (error_ as Error).message);
+            }
+
+            if (!(await askToTrust(questionAbout(consent.folderPath, look)))) {
+                throw error;
+            }
+
+            trustProject(consent.folderId, look);
 
             return await start();
         }
+    };
+
+    /** Trusts a project of this computer after the question, or takes it back. One that is trusted already is asked about by what is new. Answers whether it is trusted now. */
+    const trustHere = async (id: string, trusted: boolean): Promise<boolean> => {
+        const view = JSON.parse(requireCore().acpView()) as AcpView;
+        const consent = view.consents.find((candidate) => candidate.folderId === id);
+
+        if (consent === undefined) {
+            throw new Error("that folder is not approved for any agent");
+        }
+
+        if (!trusted) {
+            trustProject(id, false);
+
+            return false;
+        }
+
+        const wasTrusted = view.folderFeatures?.[id]?.agentSettings === true;
+        const look = wasTrusted ? await lookAtProject(id) : await lookToAsk(id);
+
+        if (wasTrusted && look.files !== null && (look.news ?? look.places).length === 0) {
+            await askToTrust({ buttons: ["OK"], detail: consent.folderPath, message: NOTHING_NEW, type: "info" });
+
+            return true;
+        }
+
+        const question = look.news === undefined || look.news.length === 0 ? questionAbout(consent.folderPath, look) : changesQuestion(consent.folderPath, look.news, look.files !== null);
+
+        // Declining leaves it as it was.
+        if (await askToTrust(question)) {
+            trustProject(id, look);
+
+            return true;
+        }
+
+        return wasTrusted;
     };
 
     local(LOCAL_CHANNEL.acpTrustProject, async (folderId, trusted, deviceId) => {
@@ -2973,18 +3060,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         const id = readFolderId(folderId);
 
         if (deviceId === undefined) {
-            const consent = (JSON.parse(requireCore().acpView()) as AcpView).consents.find((candidate) => candidate.folderId === id);
-
-            if (consent === undefined) {
-                throw new Error("that folder is not approved for any agent");
-            }
-
-            const isTrusted = trusted && (await askToTrust(consent.folderPath, await projectFiles(id)));
-
-            // Declining leaves it as it was: untrusted, since the window offers to trust only then.
-            trustProject(id, isTrusted);
-
-            return isTrusted;
+            return await trustHere(id, trusted);
         }
 
         const server = readDeviceId(deviceId);
@@ -2995,7 +3071,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             throw new Error("that folder is not approved for any agent on this server");
         }
 
-        const isTrusted = trusted && (await askToTrust(consent.folderPath, await serverFiles(server, id), host.name));
+        const isTrusted = trusted && (await askToTrust(trustQuestion(consent.folderPath, await serverFiles(server, id), { server: host.name })));
         const update: TrustProjectUpdate = { folderId: id, op: "trustProject", trusted: isTrusted };
 
         requireCore().hostAcpUpdate(server, JSON.stringify(update));
@@ -3054,9 +3130,9 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         }
 
         try {
-            const files = await projectFiles(added.folderId);
+            const look = await lookToAsk(added.folderId);
 
-            return files !== "" && (await askToTrust(added.folderPath, files)) ? trustProject(added.folderId, true) : view;
+            return look.places.length > 0 && (await askToTrust(questionAbout(added.folderPath, look))) ? trustProject(added.folderId, look) : view;
         } catch (error) {
             // The approval is saved whatever became of the question, which a start asks again.
             console.error("[neore-desktop] a project's agent settings could not be asked about:", (error as Error).message);

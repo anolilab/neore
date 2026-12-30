@@ -242,7 +242,9 @@ export const vOriginRefusal = v.union(
     v.literal("key_starts_not_here"),
     v.literal("key_starts_off"),
     v.literal("key_turns_full"),
+    v.literal("names_command"),
     v.literal("not_recorded"),
+    v.literal("project_untrusted"),
 );
 
 /**
@@ -579,6 +581,8 @@ export const vHostEvent = v.union(
         // For a session started with a saved session id (harness switch S4): whether the agent loaded it, and why not (`load_failed`, or
         // `load_unsupported` for an agent that does not load saved sessions; any other text is read as `load_failed`).
         reattach: v.optional(v.object({ loaded: v.boolean(), reason: v.optional(v.string().max(500)) })),
+        // The agent works without the project's own settings: the chat was begun by something nobody typed (`apps/desktop/src/acp/without-project.ts`).
+        withoutProject: v.optional(v.literal(true)),
         // For a session the backend started in a worktree (`acp_start` with `worktree`): the branch the computer made it on. Never a path.
         // A session opened in the shared folder itself leaves it out, which the backend records as a worktree that was not used.
         worktree: v.optional(v.object({ branch: v.string().min(1).max(100) })),

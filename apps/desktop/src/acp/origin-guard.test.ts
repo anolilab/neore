@@ -8,12 +8,15 @@ const CLAUDE = "@agentclientprotocol/claude-agent-acp";
 
 const guarded = (turns: { current: Turn; last?: Turn }) => {
     const session = {
+        agentKey: "a",
         agentLabel: "My agent",
         agentSessionId: () => "native",
         changeOption: vi.fn(),
         current: () => turns.current,
         failTurn: vi.fn(),
+        folder: "/work",
         isStopping: () => false,
+        isWithoutProject: () => false,
         lastAtWork: () => turns.last,
         log: vi.fn(),
         offered: () => { return {}; },

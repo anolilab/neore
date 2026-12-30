@@ -14,13 +14,14 @@ import type { NativeQuestion } from "../ask-native";
 import { isRecord } from "./child-updates";
 import type { JsonRpcConnection } from "./jsonrpc";
 import type { AcpManager } from "./manager";
-import { METHOD, withTimeout } from "./protocol";
+import { METHOD } from "./protocol";
 import type { AgentQuotas } from "./quota";
 import { localQuotaId, quotaPoolsOf } from "./quota";
 import type { Attempt } from "./reset-attempts";
 import { ResetAttempts } from "./reset-attempts";
 import { RpcError } from "./rpc-error";
 import type { AcpView } from "./types";
+import { withTimeout } from "./with-timeout";
 
 export const RESETS_FILE = "codex-resets.json";
 

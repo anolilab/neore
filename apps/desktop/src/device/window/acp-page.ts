@@ -646,7 +646,7 @@ const setFetchFirst = (folderId: string, on: boolean): void => {
     });
 };
 
-/** Trusts what a project tells coding agents to run by itself, or takes it back. The question is the main process's own, not this page's. */
+/** Trusts what a project tells coding agents to run by itself, also what is new of it since, or takes it back. The question is the main process's own, not this page's. */
 const trustProject = (folderId: string, trusted: boolean): void => {
     guarded(async () => {
         try {
@@ -827,13 +827,16 @@ const renderFolders = (): void => {
                 trustBox.checked = view.folderFeatures?.[folder.folderId]?.agentSettings === true;
                 trustBox.addEventListener("change", () => trustProject(folder.folderId, trustBox.checked));
                 trustLabel.append(trustBox, " Trust its agent settings");
-                trustLabel.title = "Hooks, MCP servers, helper commands and plugins this project tells coding agents to run. An agent does not start in a project that has any until you trust it.";
+                trustLabel.title = "Hooks, MCP servers, helper commands and plugins this project tells coding agents to run. An agent does not start in a project that has any until you trust it. After a change to them, a message from an API key is refused until you choose Look again.";
                 trustLabel.setAttribute("aria-label", `Trust the agent settings of ${folder.folderPath}`);
 
                 const row = item(folder.folderPath);
 
                 row.append(
                     trustLabel,
+                    ...trustBox.checked
+                        ? [button("Look again", `Look at what is new or changed in the agent settings of ${folder.folderPath}`, () => trustProject(folder.folderId, true))]
+                        : [],
                     label,
                     ...on ? [fetchLabel] : [],
                     filesLabel,
@@ -1327,10 +1330,21 @@ const openerNodes = (turn: SessionSnapshot["turns"][number]): HTMLElement[] => {
     return [note, user];
 };
 
+const WITHOUT_PROJECT
+    = "An API key or another program started this chat, so it does not use the project's own agent settings, and the project's skills may be missing. Start a chat of your own to use them.";
+
 const renderTranscript = (snapshot: SessionSnapshot): void => {
     const box = $("acp-transcript");
     const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 24;
     const nodes: HTMLElement[] = [];
+
+    if (snapshot.withoutProject === true) {
+        const note = document.createElement("p");
+
+        note.className = "muted";
+        note.textContent = WITHOUT_PROJECT;
+        nodes.push(note);
+    }
 
     for (const turn of snapshot.turns) {
         nodes.push(...openerNodes(turn));

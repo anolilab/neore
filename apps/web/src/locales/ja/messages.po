@@ -5831,6 +5831,10 @@ msgstr "エージェントがタスクを自律的に処理し、その後検証
 msgid "An AGENTS.md, CLAUDE.md or GEMINI.md file, or other Markdown files"
 msgstr "AGENTS.md、CLAUDE.md、GEMINI.md ファイル、またはその他の Markdown ファイル"
 
+#: src/features/chat/host/host-composer.tsx
+msgid "An API key or another program started this chat, so it does not use the project's own agent settings, and the project's skills may be missing. Start a chat of your own to use them."
+msgstr "このチャットは API キーまたは別のプログラムが開始したため、プロジェクト独自のエージェント設定は使われず、プロジェクトのスキルが利用できないことがあります。使うには、自分でチャットを開始してください。"
+
 #: src/features/marketing/use-cases/visuals/approvals-visual.tsx
 msgid "An approval card asks to allow a tool. A pointer clicks Approve, the status changes to running, and the result appears."
 msgstr "承認カードがツールの許可を求めます。ポインタで「承認」をクリックすると、ステータスが実行中に変わり、結果が表示されます。"

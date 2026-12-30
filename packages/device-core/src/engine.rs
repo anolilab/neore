@@ -2571,6 +2571,7 @@ fn revoke_account_consents(settings: &mut Settings) {
     settings.simulator_tools = false;
     // The folders' switches are that account's consent too. The worktrees stay listed.
     settings.folder_features.clear();
+    settings.acp_project_files.clear();
 
     for host in &mut settings.hosts {
         host.acp_context = false;

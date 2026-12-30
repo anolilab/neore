@@ -18,6 +18,7 @@ use serde::{Deserialize, Serialize};
 use super::acp::{AcpAgent, AcpConsent, EnvVars};
 use super::acp_worktree::{AcpWorktree, FolderFeatures, UpdatedFolder};
 use super::mcp::McpServerConfig;
+use super::project_settings::files::TrustedFiles;
 use super::sandbox::NetworkTier;
 use super::state_file::{
     self, remove_temporaries, write_owner_only, Files, Kept, State, Wait, REAL_FILES,
@@ -144,6 +145,10 @@ pub struct Settings {
     /// signed call cannot change it, and a pairing or an unpair switches every folder off.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub folder_features: BTreeMap<String, FolderFeatures>,
+    /// What the files of each trusted project held when the person trusted them, by folder id: a prompt of an API key leaves only while they still do
+    /// (`project_settings/files.rs`). None for a project that was trusted before they were kept, or whose files could not all be read.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub acp_project_files: BTreeMap<String, TrustedFiles>,
     /// The folders, by id, whose new worktrees start from what the folder has: the desktop does not fetch their branch first. Not one of the
     /// switches above: it takes something away and is no consent, so it outlasts a folder's approvals and a pairing. Forgotten, it would be on again.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
