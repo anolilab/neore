@@ -9,9 +9,8 @@
 
 import { stripHiddenText } from "@neore/ai/utils";
 import { VOICE_NOTE_MIME_TYPE } from "@neore/backend/document-limits";
-import type { DraftFrom } from "@neore/backend/not-typed-text";
-import type { TypedBox } from "@neore/client-runtime";
-import { typedBox } from "@neore/client-runtime";
+import type { DraftFrom, TypedBox } from "@neore/backend/not-typed-text";
+import { typedBox } from "@neore/backend/not-typed-text";
 import { forgetPdfUrls } from "@neore/ui/utils/pdf-preview-event";
 import { create } from "zustand";
 import { devtools, subscribeWithSelector } from "zustand/middleware";

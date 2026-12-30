@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import type { TypedBoxStep } from "../../../../../packages/client-runtime/src/typed-box-cases";
-import { TYPED_BOX_CASES } from "../../../../../packages/client-runtime/src/typed-box-cases";
+import type { TypedBoxStep } from "../../../../../backend/test/typed-box-cases";
+import { TYPED_BOX_CASES } from "../../../../../backend/test/typed-box-cases";
 import { PromptDrafts } from "./prompt-drafts";
 import { PromptSubmit } from "./prompt-submit";
 import { REFUSED_PROMPT_MESSAGE, RefusedPrompts } from "./refused-prompts";

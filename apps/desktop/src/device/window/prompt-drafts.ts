@@ -10,8 +10,8 @@ export interface PromptBox {
  * while that session is the open one, else its kept draft. What is typed while no session is open goes to the first session opened, if
  * that one has no draft yet.
  *
- * Whether a draft was typed here follows the rule of every message box (`packages/client-runtime/src/typed-box.ts`), copied because this window's
- * bundle takes no package with React in it, and checked with the same cases. The undo history is the one box's and not a session's, so what the
+ * Whether a draft was typed here follows the rule of every message box (`typedBox` in `backend/lunora/lib/not-typed-text.ts`), copied because this
+ * app does not depend on the backend package, and checked with the same cases. The undo history is the one box's and not a session's, so what the
  * app put into any draft counts for an undo in every one.
  */
 export class PromptDrafts {

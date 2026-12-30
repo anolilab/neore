@@ -1,5 +1,5 @@
 import type { DraftFrom } from "@neore/backend/not-typed-text";
-import { typedBox } from "@neore/client-runtime";
+import { typedBox } from "@neore/backend/not-typed-text";
 import { useSyncExternalStore } from "react";
 
 /**

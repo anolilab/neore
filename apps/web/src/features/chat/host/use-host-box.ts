@@ -1,4 +1,4 @@
-import { typedBox } from "@neore/client-runtime";
+import { typedBox } from "@neore/backend/not-typed-text";
 import { useState } from "react";
 
 /** The one writer of the box: every write says who made it. Stable, so an effect may name it. */

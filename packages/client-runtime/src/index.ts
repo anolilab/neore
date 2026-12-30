@@ -46,7 +46,6 @@ export * from "./thread-settle";
 export * from "./token-claims";
 export * from "./token-refresh";
 export * from "./travel-zone";
-export * from "./typed-box";
 export * from "./unlock-proofs";
 export * from "./use-restored-own-text";
 export * from "./voice-note-wav";
