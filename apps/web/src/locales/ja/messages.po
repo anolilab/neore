@@ -2650,6 +2650,7 @@ msgstr "{title}: {0}"
 msgid "{title}: {0}. {exitText}"
 msgstr "{title}: {0}。{exitText}"
 
+#: src/features/usage/components/agent-window-use.tsx
 #: src/features/usage/components/usage-agents-tab.tsx
 msgid "{tokens} tokens"
 msgstr "{tokens} トークン"
@@ -31517,6 +31518,30 @@ msgstr "月曜日に"
 msgid "On this computer"
 msgstr "このコンピューター上"
 
+#: src/features/usage/components/agent-window-use.tsx
+msgid "On this computer, in this window: {tokens} tokens, about {cost} at list prices"
+msgstr "このコンピューターでのこの時間枠の使用量: {tokens} トークン、定価で約 {cost}"
+
+#: src/features/usage/components/agent-window-use.tsx
+msgid "On this computer, in this window: {tokens} tokens, at least {floor} at list prices"
+msgstr "このコンピューターでのこの時間枠の使用量: {tokens} トークン、定価で {floor} 以上"
+
+#: src/features/usage/components/agent-window-use.tsx
+msgid "On this computer, in this window: {tokens} tokens, price unknown"
+msgstr "このコンピューターでのこの時間枠の使用量: {tokens} トークン、価格不明"
+
+#: src/features/usage/components/agent-window-use.tsx
+msgid "On this computer, since about {from}, until about {to}: {tokens} tokens, about {cost} at list prices"
+msgstr "このコンピューターでの {from} 頃から {to} 頃までの使用量: {tokens} トークン、定価で約 {cost}"
+
+#: src/features/usage/components/agent-window-use.tsx
+msgid "On this computer, since about {from}, until about {to}: {tokens} tokens, at least {floor} at list prices"
+msgstr "このコンピューターでの {from} 頃から {to} 頃までの使用量: {tokens} トークン、定価で {floor} 以上"
+
+#: src/features/usage/components/agent-window-use.tsx
+msgid "On this computer, since about {from}, until about {to}: {tokens} tokens, price unknown"
+msgstr "このコンピューターでの {from} 頃から {to} 頃までの使用量: {tokens} トークン、価格不明"
+
 #: src/features/marketing/landing-chat/when-control.tsx
 msgid "On weekdays at {weekdays}"
 msgstr "平日 {weekdays}"
@@ -33026,6 +33051,7 @@ msgstr "このリポジトリでは、すでに他のファイルがステージ
 msgid "Other image models"
 msgstr "その他の画像モデル"
 
+#: src/features/usage/components/agent-window-use.tsx
 #: src/features/usage/components/usage-agents-tab.tsx
 #: src/features/usage/components/usage-models.tsx
 msgid "Other models"
@@ -41983,6 +42009,10 @@ msgstr "この実行の一部の画像を保存できませんでした。"
 #: src/features/develop/components/more-context.tsx
 msgid "Some lines between {from} and {to} are not shown"
 msgstr "{from} 行目から {to} 行目の間に表示されていない行があります"
+
+#: src/features/usage/components/agent-window-use.tsx
+msgid "Some of the logs could not be read, so it may be more."
+msgstr "一部のログを読み取れなかったため、実際はこれより多い可能性があります。"
 
 #: src/features/chat/thread/composer.tsx
 msgid "some settings are changed"
@@ -51036,6 +51066,7 @@ msgid "Unknown Device"
 msgstr "不明なデバイス"
 
 #: src/features/chat/header/thread-cost-breakdown.tsx
+#: src/features/usage/components/agent-window-use.tsx
 #: src/features/usage/components/usage-agents-tab.tsx
 msgid "Unknown model"
 msgstr "不明なモデル"

@@ -374,6 +374,7 @@ const makeCore = () => {
         agentUsageSettled: vi.fn((_deviceId: string, _removed: boolean) => {}),
         agentUsageStatus: vi.fn(() => JSON.stringify({ deviceId: null, owed: [] as string[], since: null as number | null })),
         agentUsageUnsettled: vi.fn((_deviceId: string, _isUnknown?: boolean) => false),
+        agentUsageWindows: vi.fn(async (_request: string) => JSON.stringify({ claude: null, codex: null })),
         auditTail: vi.fn(() => ["{}"]),
         denyPrompts: vi.fn(),
         execute: vi.fn(async () => JSON.stringify({ payload: "{}", signature: "s" })),

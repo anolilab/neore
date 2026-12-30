@@ -6,7 +6,7 @@ import { Route as ShortcutRoute } from "@/routes/_shortcut";
 import { Route as UsageRoute } from "@/routes/_shortcut/usage";
 import { ago, DAY } from "@/storybook/clock";
 import { agentUsageFixtures, usageFixtures } from "@/storybook/fixtures/account";
-import { AGENT_QUOTAS, withAgentQuotas } from "@/storybook/fixtures/agent-quotas";
+import { AGENT_QUOTAS, AGENT_WINDOW_USE, withAgentQuotas } from "@/storybook/fixtures/agent-quotas";
 import { chatFixtures } from "@/storybook/fixtures/chat";
 import { gatewayModelsHandler } from "@/storybook/fixtures/models";
 import { shellFixtures } from "@/storybook/fixtures/shell";
@@ -139,8 +139,7 @@ export const LimitsWindow: Story = {
 /** A Codex on this computer whose ChatGPT plan has resets: using one clears its limits, after a question of the desktop app. */
 export const LimitsWithResets: Story = {
     beforeEach: withAgentQuotas(async () => AGENT_QUOTAS.map((quota) => (quota.id === "codex" ? { ...quota, place: undefined } : quota)), {
-        list: async () => [{ expiresAt: ago(-12 * DAY), id: "codex", isOpen: false, label: "Codex", left: 2 }],
-        spend: async () => "used",
+        resets: { list: async () => [{ expiresAt: ago(-12 * DAY), id: "codex", isOpen: false, label: "Codex", left: 2 }], spend: async () => "used" },
     }),
     play: async ({ canvas }) => {
         await userEvent.click(await canvas.findByRole("tab", { name: "Limits" }, PAGE_WAIT));
@@ -150,6 +149,27 @@ export const LimitsWithResets: Story = {
         await expect(await codex.findByText(/^2 resets left/, undefined, PAGE_WAIT)).toBeVisible();
         await userEvent.click(codex.getByRole("button", { name: "Use a reset" }));
         await expect(await within(document.body).findByText("Your limits are cleared.")).toBeInTheDocument();
+    },
+};
+
+/** What the agents used on this computer, under the 5-hour limit, for a person who has the reading of their logs on. A Codex without a report has a place of its own. */
+export const LimitsWithUse: Story = {
+    args: { url: "/usage?view=limits" },
+    beforeEach: withAgentQuotas(async () => AGENT_QUOTAS, { usageWindow: async () => AGENT_WINDOW_USE }),
+    play: async ({ canvas }) => {
+        const claude = within(await canvas.findByRole("region", { name: "Claude Code" }, PAGE_WAIT));
+
+        await userEvent.click(
+            await claude.findByRole("button", { name: "On this computer, in this window: 12.3M tokens, about $14 at list prices" }, PAGE_WAIT),
+        );
+        await expect(await claude.findByText("10.9M tokens")).toBeVisible();
+        // The use changes nothing of what the plan says.
+        await expect(claude.getByRole("meter", { name: "5-hour limit" })).toHaveAttribute("aria-valuetext", "14% left");
+
+        const codex = within(await canvas.findByRole("region", { name: "Codex" }, PAGE_WAIT));
+
+        await expect(codex.getByRole("button", { name: /^On this computer, since about .+ 2\.5M tokens, at least \$3\.46 at list prices$/ })).toBeVisible();
+        await expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(window.innerWidth);
     },
 };
 

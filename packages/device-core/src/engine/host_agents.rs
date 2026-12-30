@@ -90,6 +90,7 @@ pub(crate) fn host_agent_views(host: &Host) -> Vec<AcpAgentView> {
             install: None,
             key: agent.key.clone(),
             label: agent.label.clone(),
+            program: crate::acp::program_of(agent),
         })
         .collect()
 }

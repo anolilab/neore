@@ -2650,6 +2650,7 @@ msgstr "{title}: {0}"
 msgid "{title}: {0}. {exitText}"
 msgstr "{title}: {0}. {exitText}"
 
+#: src/features/usage/components/agent-window-use.tsx
 #: src/features/usage/components/usage-agents-tab.tsx
 msgid "{tokens} tokens"
 msgstr "{tokens} tokens"
@@ -31517,6 +31518,30 @@ msgstr "El lunes"
 msgid "On this computer"
 msgstr "En este ordenador"
 
+#: src/features/usage/components/agent-window-use.tsx
+msgid "On this computer, in this window: {tokens} tokens, about {cost} at list prices"
+msgstr "En este ordenador, en este periodo: {tokens} tokens, unos {cost} según precios de lista"
+
+#: src/features/usage/components/agent-window-use.tsx
+msgid "On this computer, in this window: {tokens} tokens, at least {floor} at list prices"
+msgstr "En este ordenador, en este periodo: {tokens} tokens, al menos {floor} según precios de lista"
+
+#: src/features/usage/components/agent-window-use.tsx
+msgid "On this computer, in this window: {tokens} tokens, price unknown"
+msgstr "En este ordenador, en este periodo: {tokens} tokens, precio desconocido"
+
+#: src/features/usage/components/agent-window-use.tsx
+msgid "On this computer, since about {from}, until about {to}: {tokens} tokens, about {cost} at list prices"
+msgstr "En este ordenador, desde aprox. {from} hasta aprox. {to}: {tokens} tokens, unos {cost} según precios de lista"
+
+#: src/features/usage/components/agent-window-use.tsx
+msgid "On this computer, since about {from}, until about {to}: {tokens} tokens, at least {floor} at list prices"
+msgstr "En este ordenador, desde aprox. {from} hasta aprox. {to}: {tokens} tokens, al menos {floor} según precios de lista"
+
+#: src/features/usage/components/agent-window-use.tsx
+msgid "On this computer, since about {from}, until about {to}: {tokens} tokens, price unknown"
+msgstr "En este ordenador, desde aprox. {from} hasta aprox. {to}: {tokens} tokens, precio desconocido"
+
 #: src/features/marketing/landing-chat/when-control.tsx
 msgid "On weekdays at {weekdays}"
 msgstr "Entre semana a las {weekdays}"
@@ -33026,6 +33051,7 @@ msgstr "Ya hay otros archivos preparados en este repositorio."
 msgid "Other image models"
 msgstr "Otros modelos de imagen"
 
+#: src/features/usage/components/agent-window-use.tsx
 #: src/features/usage/components/usage-agents-tab.tsx
 #: src/features/usage/components/usage-models.tsx
 msgid "Other models"
@@ -41983,6 +42009,10 @@ msgstr "Algunas imágenes de esta ejecución no se pudieron guardar."
 #: src/features/develop/components/more-context.tsx
 msgid "Some lines between {from} and {to} are not shown"
 msgstr "No se muestran algunas líneas entre la {from} y la {to}"
+
+#: src/features/usage/components/agent-window-use.tsx
+msgid "Some of the logs could not be read, so it may be more."
+msgstr "No se pudieron leer algunos registros, así que puede ser más."
 
 #: src/features/chat/thread/composer.tsx
 msgid "some settings are changed"
@@ -51036,6 +51066,7 @@ msgid "Unknown Device"
 msgstr "Dispositivo desconocido"
 
 #: src/features/chat/header/thread-cost-breakdown.tsx
+#: src/features/usage/components/agent-window-use.tsx
 #: src/features/usage/components/usage-agents-tab.tsx
 msgid "Unknown model"
 msgstr "Modelo desconocido"

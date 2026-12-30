@@ -51,7 +51,7 @@ const SERVER = "srv-1";
 
 const record = (): ServerRecord => {
     return {
-        acpAgents: [{ args: [], command: "/opt/agent", envNames: [], firstParty: false, install: null, key: "fake", label: "Fake" }],
+        acpAgents: [{ args: [], command: "/opt/agent", envNames: [], firstParty: false, install: null, key: "fake", label: "Fake", program: null }],
         acpConsents: [{ agentKey: "fake", folderId: "f1", folderLabel: "work", folderPath: scratch.work }],
         deviceId: SERVER,
         name: "build-box",

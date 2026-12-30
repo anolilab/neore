@@ -4,6 +4,8 @@ export const CHANNEL = {
     agentQuotas: "neore:agent-quotas",
     /** Asked how many resets the plans of this computer's Codex agents have left (`acp/codex-resets.ts`). */
     agentResets: "neore:agent-resets",
+    /** Asked what Claude Code and Codex used on this computer in the five-hour window that goes on now (`agent-usage/window.ts`). */
+    agentUsageWindow: "neore:agent-usage-window",
     closeQuickComposer: "neore:close-quick-composer",
     compose: "neore:compose",
     /** Downloads a chat file and puts it on the clipboard as a file; the site passes its URL and name (`copy-file.ts`). */

@@ -122,6 +122,25 @@ in them, and both have a narrow form.
 - A day without use is told of only if it is today, yesterday, or one of the last 14 after the account's time zone changed.
 - With the file damaged, nobody knows which days were told of, so only the last 14 are.
 
+## The five hours of a plan
+
+`agent-usage/window.ts` in the desktop and `token_usage/window.rs` in the core answer one question of the Limits tab: what was used here in the window that goes on now.
+
+- **Which window.** The agent's own word (`acp/quota.ts`) goes first. Else Codex' logs, which carry the plan's limits in every `token_count`
+  (`rate_limits`: `window_minutes` 300 and `resets_at`, of the plan itself and not of a single model); logs without that have no such limit or no plan, so nothing is derived for them. Claude Code writes no limit, so its
+  window is worked out: it begins with the first answer after the last one ended. That is certain only after five hours without an answer, whatever window there was
+  before. Without such a gap in the last two days, or with a log that could not be read, nobody can say, and nothing is said.
+- **From the full hour.** A window that is worked out is counted from the full hour (UTC) before its first answer. That is what the provider's windows were seen to do; it is
+  not documented, and may change. Each then ends on a full hour too, so none begins before the end of the last.
+- **It is an estimate.** An answer given on another computer of the same plan may have begun the window earlier. That is why the page says "about" and names the times.
+- **Which limit.** Only the plan's own pool of the agent's answer counts (`plan`, `codex`): a limit of a single model has five hours of its own.
+- **Several registrations of one agent.** Their logs lie in the same folders and name no account, so they are read together only as one account's. With other ends, of the five
+  hours or of the week, they are two; one that names no end while another does may be of any. Nothing is said for such an agent. One registration alone is never held to this.
+- **One reading at a time.** A window is short (30 seconds at most for each agent) and the report can take minutes. The report waits for a window to end; a window waits five
+  seconds and then says `busy`, and the page asks again a minute later. The desktop keeps the last answer for 50 seconds, so more pages do not mean more
+  readings and a page's minute always brings a new one. It keeps no failure.
+- **It stays here.** The site's page gets it through the bridge, as it gets the plans' limits. It is in no post, file or log line, and has no origin and no check code.
+
 ## Whose session it is
 
 The desktop lists the agents' own id of every session it opens (`agent-usage/session-ids.ts`), whether or not the switch is on. Nothing else on the computer is complete:

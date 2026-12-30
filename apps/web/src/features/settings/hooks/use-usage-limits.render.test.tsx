@@ -52,8 +52,8 @@ vi.mock("@/lib/lunora/crpc", () => {
 
     return { useCRPC: () => crpc };
 });
-vi.mock("@/lib/native/agent-quotas", () => {
-    return { readAgentQuotas: source.agents };
+vi.mock("@/lib/native/agent-quotas", async (importOriginal) => {
+    return { ...(await importOriginal<typeof import("@/lib/native/agent-quotas")>()), readAgentQuotas: source.agents };
 });
 vi.mock("@/lib/native/use-native-capability", () => {
     return { useNativeCapability: () => source.hasAgentQuotas };

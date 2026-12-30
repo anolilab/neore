@@ -37,6 +37,7 @@ it.skipIf(addon === undefined)("reads nothing and signs nothing while it is off"
 
     expect(JSON.parse(core.agentUsageStatus())).toEqual({ deviceId: null, owed: [], since: null });
     await expect(core.agentUsageRead(request)).rejects.toThrow("off");
+    await expect(core.agentUsageWindows(JSON.stringify({ claude: {}, codex: {}, prices: '{"data":[]}' }))).rejects.toThrow("off");
     expect(() => core.signAgentUsage(JSON.stringify({ ...post, op: "clear" }))).toThrow("does not allow");
     expect(() => core.signAgentUsage(JSON.stringify({ ...post, days: [{ date: "2026-03-02", rows: [] }], op: "days", timeZone: "UTC" }))).toThrow("does not allow");
     expect(() => core.settingsUpdate(JSON.stringify({ agentUsage: true, expectPairingEpoch: core.pairingEpoch() }))).toThrow("not paired");

@@ -227,6 +227,7 @@ pub struct AcpAgentView {
     pub install: Option<AcpInstall>,
     pub key: String,
     pub label: String,
+    pub program: Option<AgentProgram>,
 }
 
 #[derive(Debug, Serialize)]
@@ -485,6 +486,57 @@ pub(crate) fn runs_claude_code(agent: &AcpAgent) -> bool {
         || agent.args.iter().any(|arg| names_adapter(arg))
 }
 
+/// A coding agent the desktop has rules of its own for: which logs are its, and how it is linked to another server.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum AgentProgram {
+    Claude,
+    Codex,
+    OpenCode,
+    Pi,
+}
+
+/// Which program `agent` runs: the one place that says so. Its command line names it, in any letter case and also with the ending of a
+/// Windows program; Claude Code is known by its key too ([`runs_claude_code`]).
+pub(crate) fn program_of(agent: &AcpAgent) -> Option<AgentProgram> {
+    let named = std::iter::once(&agent.command)
+        .chain(&agent.args)
+        .flat_map(|word| names_in(word))
+        .find_map(|name| match name.as_str() {
+            "codex-acp" => Some(AgentProgram::Codex),
+            "pi-acp" => Some(AgentProgram::Pi),
+            _ => None,
+        });
+    let runs_opencode = names_in(&agent.command)
+        .last()
+        .is_some_and(|name| name == "opencode")
+        && agent.args.iter().any(|arg| arg == "acp");
+
+    named
+        .or(runs_opencode.then_some(AgentProgram::OpenCode))
+        .or(runs_claude_code(agent).then_some(AgentProgram::Claude))
+}
+
+/// The names in a word of a command line: each part of a path, in lower case, without a package's version (`codex-acp@2.18.0`; a scope,
+/// `@owner`, is a name of its own) and without the ending of a Windows program.
+fn names_in(word: &str) -> Vec<String> {
+    word.split(['/', '\\'])
+        .map(|name| {
+            let name = name.to_ascii_lowercase();
+            let name = match name.rfind('@') {
+                Some(version) if version > 0 => &name[..version],
+                _ => &name,
+            };
+
+            [".exe", ".cmd", ".bat"]
+                .iter()
+                .find_map(|ending| name.strip_suffix(ending))
+                .unwrap_or(name)
+                .to_owned()
+        })
+        .collect()
+}
+
 /// The full environment of one agent: built, then the global variables, then the agent's own.
 /// Every user variable is validated again here, so a hand-edited `device.json` cannot slip a reserved name in.
 /// Claude Code is also told it runs under Neore (its `User-Agent` says so), unless the person set the name.
@@ -560,6 +612,7 @@ impl DeviceState {
                     install: agent.install.clone(),
                     key: agent.key.clone(),
                     label: agent.label.clone(),
+                    program: program_of(agent),
                 })
                 .collect(),
             env_names: settings.acp_env.names(),
@@ -1581,6 +1634,60 @@ mod tests {
             "gemini",
             &["--experimental-acp"]
         )));
+    }
+
+    #[test]
+    fn a_program_is_known_by_its_command_line_in_any_letter_case_and_on_windows() {
+        let program = |key: &str, command: &str, args: &[&str]| {
+            program_of(&AcpAgent {
+                args: args.iter().map(|arg| (*arg).to_owned()).collect(),
+                command: command.to_owned(),
+                env: EnvVars::default(),
+                install: None,
+                key: key.to_owned(),
+                label: key.to_owned(),
+            })
+        };
+
+        for (known, command, args) in [
+            (
+                Some(AgentProgram::Codex),
+                "npx",
+                &["-y", "@agentclientprotocol/codex-acp@2.18.0"] as &[&str],
+            ),
+            (Some(AgentProgram::Codex), "/usr/local/bin/codex-acp", &[]),
+            (Some(AgentProgram::Codex), r"C:\Tools\Codex-ACP.exe", &[]),
+            (Some(AgentProgram::Codex), r"C:\npm\codex-acp.CMD", &[]),
+            (
+                Some(AgentProgram::Pi),
+                "/opt/node",
+                &["/data/agents/pi-acp/node_modules/pi-acp/dist/index.js"],
+            ),
+            (
+                Some(AgentProgram::OpenCode),
+                "/data/agents/opencode/opencode",
+                &["acp"],
+            ),
+            (
+                Some(AgentProgram::OpenCode),
+                r"C:\agents\OpenCode.exe",
+                &["acp"],
+            ),
+            (None, "opencode", &["run"]),
+            (
+                Some(AgentProgram::Claude),
+                r"C:\Tools\Claude-Agent-ACP.exe",
+                &[],
+            ),
+            (None, "/opt/my-codex-acp-fork", &[]),
+        ] {
+            assert_eq!(program("mine", command, args), known, "{command} {args:?}");
+        }
+
+        assert_eq!(
+            program("claude-acp", "/bin/x", &[]),
+            Some(AgentProgram::Claude)
+        );
     }
 
     #[test]

@@ -8,10 +8,11 @@ use std::ops::Range;
 use memchr::memmem::Finder;
 use serde::Deserialize;
 
-use super::clock::Stamp;
+use super::clock::{Stamp, SECOND};
 use super::merge::{id, Agent, Answer, Id, Speed, Tokens};
 use super::prices::Name;
 use super::walk::{Broken, Lines, LogFile, Unread};
+use super::window::WINDOW;
 use super::{Context, Stopped};
 
 /// The lines that matter hold one of these.
@@ -45,6 +46,8 @@ struct Payload {
     model: Option<String>,
     /// `token_count`
     info: Option<Info>,
+    #[serde(default, deserialize_with = "if_known")]
+    rate_limits: Option<RateLimits>,
     /// `thread_settings_applied`
     thread_settings: Option<Settings>,
     /// `thread_settings_applied` and `token_usage_record`: the session the line was written for.
@@ -92,6 +95,39 @@ struct Settings {
 
 fn present<'de, D: serde::Deserializer<'de>>(value: D) -> Result<Option<Option<String>>, D::Error> {
     Option::deserialize(value).map(Some)
+}
+
+/// What is left of the plan, as the provider told Codex beside an answer.
+#[derive(Deserialize)]
+struct RateLimits {
+    /// Absent in older logs. Another one than Codex' own is of a single model.
+    limit_id: Option<String>,
+    primary: Option<RateLimit>,
+    secondary: Option<RateLimit>,
+}
+
+#[derive(Deserialize)]
+struct RateLimit {
+    window_minutes: Option<i64>,
+    resets_at: Option<Stamp>,
+}
+
+/// `None` for a value of another form: it only says when a window ends, and must not cost the usage beside it.
+fn if_known<'de, D: serde::Deserializer<'de>, T: Deserialize<'de>>(
+    value: D,
+) -> Result<Option<T>, D::Error> {
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Form<T> {
+        Known(T),
+        #[allow(dead_code)]
+        Other(serde::de::IgnoredAny),
+    }
+
+    Ok(match Form::deserialize(value)? {
+        Form::Known(known) => Some(known),
+        Form::Other(_) => None,
+    })
 }
 
 #[derive(Deserialize)]
@@ -180,6 +216,8 @@ pub(super) struct Session {
     own: Option<usize>,
     /// The responses that were automatic compactions.
     compacted: HashSet<Id>,
+    /// The last word on the plan's five hours: when it was written, and when they end.
+    window: Option<(i64, i64)>,
 }
 
 /// What a file says as it goes on.
@@ -251,6 +289,12 @@ impl Session {
                 }
             }
             (Some("event_msg"), Some("token_count")) => {
+                if let (Some(limits), Ok(time)) = (payload.rate_limits, &time) {
+                    let end = limits.window_end(context);
+
+                    self.window = end.map(|end| (*time, end)).or(self.window);
+                }
+
                 if let Some(info) = payload.info {
                     return self.count(&info, time, state);
                 }
@@ -380,6 +424,33 @@ impl Session {
             .response
             .is_none_or(|response| self.compacted.contains(&response))
     }
+}
+
+impl RateLimits {
+    fn window_end(&self, context: &Context) -> Option<i64> {
+        const MINUTES: i64 = WINDOW / (60 * SECOND);
+
+        if self.limit_id.as_deref().is_some_and(|id| id != "codex") {
+            return None;
+        }
+
+        [&self.primary, &self.secondary]
+            .into_iter()
+            .flatten()
+            .find(|limit| limit.window_minutes == Some(MINUTES))
+            .and_then(|limit| context.clock.instant(limit.resets_at.as_ref()))
+    }
+}
+
+/// When the plan's five hours that go on at `now` end, by what was written last. A copied line has the time of the copy, but one that
+/// names an end still to come is about the same five hours.
+pub(super) fn window_end(sessions: &[Session], now: i64) -> Option<i64> {
+    sessions
+        .iter()
+        .filter_map(|session| session.window)
+        .filter(|(_, end)| *end > now)
+        .max()
+        .map(|(_, end)| end)
 }
 
 impl State {

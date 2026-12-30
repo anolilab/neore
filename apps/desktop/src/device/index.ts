@@ -80,6 +80,7 @@ import { Progress } from "../agent-usage/progress";
 import type { AgentUsageView } from "../agent-usage/sender";
 import { AgentUsageSender } from "../agent-usage/sender";
 import { AgentSessionIds } from "../agent-usage/session-ids";
+import { AgentUsageWindow } from "../agent-usage/window";
 import type { NativeQuestion } from "../ask-native";
 import { askOn, showNative } from "../ask-native";
 import type { Browser } from "../browser";
@@ -884,6 +885,13 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             sessions: () => agentSessionIds.list(),
         });
         agentUsage.start();
+        options.onUsageWindow?.(new AgentUsageWindow({
+            agents: () => (JSON.parse(core.acpView()) as AcpView).agents,
+            core,
+            isRemoved: () => standing() !== false,
+            prices: async () => await options.agentPrices?.list(),
+            quotas: () => options.quotas?.list() ?? [],
+        }));
     }
 
     // The run before may have left revokes owed (a quit, an offline end): they are read now and sent as soon as the computer is paired.
@@ -3359,6 +3367,8 @@ export interface DeviceIpcOptions {
     onRunningWork?: (running: () => string[]) => void;
     /** Called with the promise of the start-up cleanup (the retry of marked deletes, then the worktree sweep's start), which never rejects; tests only. */
     onStartCleanup?: (cleaned: Promise<void>) => void;
+    /** Called once the core has loaded, with what the coding agents used here in their five hours (`agent-usage/window.ts`). */
+    onUsageWindow?: (usageWindow: AgentUsageWindow) => void;
     /** Opens an agent's sign-in link in the system browser, after the person clicked Open. It must take `https` only and log nothing of the link. Absent in tests that do not cover it. */
     openLink?: (url: string) => void;
     /** Electron's `powerMonitor`. When the computer wakes from sleep the agents' posts go at once, not after their timers. Absent in tests that do not cover it. */

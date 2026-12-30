@@ -6,7 +6,11 @@ import * as z from "zod";
 
 import { getNative, hasNativeCapability } from "./bridge";
 
+/** The agent's own name of a pool or a limit. Absent from a shell that does not send it yet. */
+const idSchema = z.string().optional().catch(undefined);
+
 const meterSchema = z.object({
+    id: idSchema,
     label: z.string().optional(),
     resetsAt: z.number().optional(),
     status: z.enum(["exceeded", "ok", "warning"]).optional().catch(undefined),
@@ -15,7 +19,7 @@ const meterSchema = z.object({
     windowMs: z.number().positive().optional().catch(undefined),
 });
 
-const poolSchema = z.object({ label: z.string().optional(), meters: z.array(meterSchema) });
+const poolSchema = z.object({ id: idSchema, label: z.string().optional(), meters: z.array(meterSchema) });
 
 const quotaSchema = z.object({
     agentKey: z.string(),
@@ -28,6 +32,9 @@ const quotaSchema = z.object({
 });
 
 export type NativeAgentQuota = z.infer<typeof quotaSchema>;
+
+/** One name for a limit of an agent's plan: by the agent's own ids, or by its place in the report where there are none. */
+export const agentLimitKey = (pool: string, meter: string): string => `${pool}:${meter}`;
 
 /** Throws when the shell's call fails, so the view can say so; an entry of a newer shell that this page cannot read is left out. */
 export const readAgentQuotas = async (): Promise<NativeAgentQuota[]> => {

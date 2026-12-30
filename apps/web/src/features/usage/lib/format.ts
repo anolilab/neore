@@ -21,6 +21,13 @@ export const formatMoney = (microdollars: number, locale: string): string => {
     });
 };
 
+/** The same for a sentence that says "about": from ten dollars on without the cents. */
+export const formatMoneyRoughly = (microdollars: number, locale: string): string => {
+    const dollars = microdollars / MICRO;
+
+    return dollars < 10 ? formatMoney(microdollars, locale) : formatNumber(dollars, locale, { currency: "USD", maximumFractionDigits: 0, style: "currency" });
+};
+
 /** A chart's value: money for the Cost tab, a short token count for the Tokens tab. */
 export const formatValue = (value: number, metric: UsageMetric, locale: string): string =>
     metric === "cost" ? formatMoney(value, locale) : formatTokensShort(value, locale);

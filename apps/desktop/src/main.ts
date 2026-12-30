@@ -44,6 +44,8 @@ import { readSharedPage, SharedWindows } from "./acp/preview/direct/shared-windo
 import { openViewer } from "./acp/preview/direct/viewer.js";
 import { openPreviewWindow } from "./acp/preview/window.js";
 import { AgentQuotas, createAgentQuotasHandler, QUOTA_FILE } from "./acp/quota.js";
+import type { AgentUsageWindow } from "./agent-usage/window.js";
+import { createAgentUsageWindowHandler } from "./agent-usage/window.js";
 import { leaveAppImage } from "./app-image.js";
 import type { MenuCommand } from "./app-menu.js";
 import { buildAppMenuTemplate } from "./app-menu.js";
@@ -146,6 +148,8 @@ interface ShellState {
     tray?: Tray;
     /** When the person last typed in the main window. Which key it was is not kept. */
     typedAt: number;
+    /** What the coding agents used here in the five hours that go on now; set once the device core loaded. */
+    usageWindow?: AgentUsageWindow;
 }
 
 const origin = siteOrigin();
@@ -405,6 +409,10 @@ const siteCapabilities = (isMain: boolean): string[] => {
 
     if (state.deviceReady && state.resets !== undefined) {
         capabilities.push("agent-resets");
+    }
+
+    if (state.deviceReady && state.usageWindow !== undefined) {
+        capabilities.push("agent-usage-window");
     }
 
     if (VIBRANCY) {
@@ -1531,6 +1539,7 @@ const registerIpc = (): void => {
 
     ipcMain.handle(CHANNEL.agentQuotas, createAgentQuotasHandler({ isTrusted, list: () => state.quotas?.list(new Set(state.folders?.servers?.hosts().map((host) => host.deviceId))) ?? [] }));
     ipcMain.handle(CHANNEL.agentResets, createAgentResetsHandler({ isTrusted, list: async () => await state.resets?.list() ?? [] }));
+    ipcMain.handle(CHANNEL.agentUsageWindow, createAgentUsageWindowHandler({ isTrusted, read: async () => await state.usageWindow?.read() ?? [] }));
     ipcMain.handle(
         CHANNEL.useAgentReset,
         createUseAgentResetHandler({
@@ -1794,6 +1803,9 @@ const registerIpc = (): void => {
         },
         onRunningWork: (running) => {
             state.runningWork = running;
+        },
+        onUsageWindow: (usageWindow) => {
+            state.usageWindow = usageWindow;
         },
         // An agent's sign-in link, after the person clicked Open. Only `https`, and a failure is logged without the link.
         openLink: (url) => {

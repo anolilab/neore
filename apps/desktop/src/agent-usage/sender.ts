@@ -14,6 +14,8 @@ import type { CutDay } from "./days";
 import { cutDays, dayOf, isZone } from "./days";
 import { Due } from "./due";
 import type { Progress, SwitchedOn } from "./progress";
+import type { Status } from "./status";
+import { keyOf, statusOf } from "./status";
 import type { AgentUsageTrouble } from "./trouble";
 import { ReportFailedError } from "./trouble";
 import { ReportWithdrawnError } from "./withdrawn";
@@ -27,13 +29,6 @@ const POST_MS = 60_000;
 /** The backend's limits for one post (`agent-usage/post.ts`). */
 const DAYS_PER_POST = 31;
 const ROWS_PER_POST = 500;
-
-/** What the core says of the switch (`engine/agent_usage.rs`). */
-interface Status {
-    deviceId: string | null;
-    owed: string[];
-    since: number | null;
-}
 
 /** A day as the core counted it. Its rows are the core's and pass through unread. */
 interface CountedDay {
@@ -85,9 +80,6 @@ interface AgentUsageSenderOptions {
 }
 
 type Answer = { body: Record<string, unknown>; status: number };
-
-/** Which switching on it is; nothing the core did by itself changes it. */
-const keyOf = ({ deviceId, since }: Status): string => JSON.stringify([deviceId, since]);
 
 /** What an account without a time zone has. The first post asks in it, as this computer's own zone is nobody's business; the answer names the account's. */
 const FIRST_ZONE = "UTC";
@@ -184,7 +176,7 @@ export class AgentUsageSender {
     }
 
     private status(): Status {
-        return JSON.parse(this.options.core.agentUsageStatus()) as Status;
+        return statusOf(this.options.core);
     }
 
     private schedule(): void {

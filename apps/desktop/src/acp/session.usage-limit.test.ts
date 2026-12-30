@@ -67,7 +67,7 @@ describe("a quota report", () => {
         agent.say({ method: "quota/status_update", params: { pools: "none" } });
         agent.say({ method: "quota/status_update", params: { pools: [{ label: "Plan usage", meters: [{ label: "Weekly limit", meterId: "w", usedPercent: 12 }], poolId: "plan" }] } });
 
-        await expect.poll(() => onQuota.mock.calls).toEqual([[[{ label: "Plan usage", meters: [{ label: "Weekly limit", usedPercent: 12 }] }]]]);
+        await expect.poll(() => onQuota.mock.calls).toEqual([[[{ id: "plan", label: "Plan usage", meters: [{ id: "w", label: "Weekly limit", usedPercent: 12 }] }]]]);
     });
 });
 

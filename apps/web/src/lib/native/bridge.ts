@@ -25,6 +25,8 @@ export interface NativeBridge {
     agentQuotas?: () => Promise<unknown>;
     /** How many resets the plans of this computer's Codex agents have left (`agent-resets.ts`). Only with the `agent-resets` capability. */
     agentResets?: () => Promise<unknown>;
+    /** What the agents used here in the five hours that go on now (`agent-usage-window.ts`). Only with the `agent-usage-window` capability. */
+    agentUsageWindow?: () => Promise<unknown>;
     capabilities: ReadonlyArray<string>;
     /** Puts a file of the app on the clipboard as a file (`copy-file.ts`). Only with the `copy-file` capability. */
     copyFile?: (request: { name: string; url: string }) => Promise<unknown>;

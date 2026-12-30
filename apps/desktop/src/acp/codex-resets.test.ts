@@ -7,14 +7,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CodexResets, createAgentResetsHandler, createUseAgentResetHandler, RESETS_FILE, resetsOf } from "./codex-resets";
 import type { AgentQuota } from "./quota";
 import { RpcError } from "./rpc-error";
+import type { AgentProgram } from "./types";
 
-const registered = (key: string, label: string, args: string[]) => {
-    return { args, command: "node", envNames: [], firstParty: false, install: null, key, label };
+const registered = (key: string, label: string, program: AgentProgram) => {
+    return { args: [], command: "node", envNames: [], firstParty: false, install: null, key, label, program };
 };
 
-const CODEX = registered("codex", "Codex", ["/agents/node_modules/@agentclientprotocol/codex-acp/dist/index.js"]);
-const WORK = registered("codex-work", "Codex at work", ["/work/codex-acp/dist/index.js"]);
-const CLAUDE = registered("claude", "Claude Code", ["/agents/node_modules/@agentclientprotocol/claude-agent-acp/dist/index.js"]);
+const CODEX = registered("codex", "Codex", "codex");
+const WORK = registered("codex-work", "Codex at work", "codex");
+const CLAUDE = registered("claude", "Claude Code", "claude");
 const ID = '[null,"codex"]';
 const WORK_ID = '[null,"codex-work"]';
 const CLAUDE_ID = '[null,"claude"]';
