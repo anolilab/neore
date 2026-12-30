@@ -152,7 +152,10 @@ const spentSince = (
         }
     }
 
-    if (gone.some((row) => row.cpu === undefined)) {
+    // One that was there without figures did an unknown part of them before.
+    const isUnread = (row: ProcessUsage): boolean => table.has(identity(row)) && table.get(identity(row))?.cpu === undefined && row.cpu !== undefined;
+
+    if (gone.some((row) => row.cpu === undefined) || rows.some((row) => isUnread(row))) {
         return undefined;
     }
 
