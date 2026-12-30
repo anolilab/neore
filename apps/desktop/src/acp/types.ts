@@ -4,7 +4,7 @@
  */
 
 import type { ModeChoice } from "./asking-mode";
-import type { OriginKind } from "./origin-prompts";
+import type { OriginSender } from "./origin-prompts";
 import type { HostQuestionField } from "./question";
 
 /** What the Rust core returns for `acpSpawnPlanAsync`; the environment holds secrets and stays in the main process. */
@@ -44,6 +44,8 @@ export interface AcpConsent {
     folderId: string;
     folderLabel: string;
     folderPath: string;
+    /** The person's switch "May be started without me" for this pair: the id of its switch-on, unset while it is off. */
+    startsUnattended?: string;
 }
 
 /** A permission request waiting for the user: the core's `acpPermissions`, parsed. */
@@ -202,7 +204,7 @@ export interface TurnState {
     /** For `usage_limit`: when the agent said its account can run again, epoch ms. */
     resetAt?: number;
     /** What sent the prompt, when nobody typed it. */
-    sentBy?: { kind: OriginKind; name: string };
+    sentBy?: OriginSender;
     /** Set when the agent itself ended the turn (its loop guard, an arm of the eval): the typed reason, apart from the words. */
     stoppedBy?: "loop";
     /** Set once the turn ended; unset while it runs. */

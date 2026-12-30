@@ -27,6 +27,7 @@ use crate::acp_worktree::{consent_for_id, start_worktree, StartWorktree};
 use crate::engine::{now_ms, usable_pairing, DeviceState, Outcome};
 use crate::envelope::{self, CallEnvelope, CallOrigin, Domain, OriginKind, Signed};
 use crate::store::Host;
+use crate::unattended::OriginPlace;
 
 /// Ids the backend mints (session, turn, thread, request) and the agent's own option ids.
 const ID_MAX: usize = 128;
@@ -327,6 +328,16 @@ pub struct AcpPrepared {
     pub tainted_by: Vec<String>,
 }
 
+/// A running session a prompt nobody typed is about to reach.
+pub struct OriginSession<'a> {
+    pub agent_key: &'a str,
+    /// The folder it runs in, as the desktop started it.
+    pub folder: &'a str,
+    /// The agent's own id of it.
+    pub native_session_id: &'a str,
+    pub session_id: &'a str,
+}
+
 /// Whose secret verifies and signs a call: this computer's pairing, or a server's own.
 pub(crate) struct Signer {
     pub(crate) device_id: String,
@@ -558,20 +569,32 @@ impl DeviceState {
     /// answered in this computer's window from here on. Answers why the prompt must stay, or `None` when it may leave.
     pub fn origin_prompt_leaves(
         &self,
-        session_id: &str,
-        native_session_id: &str,
+        session: &OriginSession,
         origin: &CallOrigin,
     ) -> Option<&'static str> {
+        let OriginSession {
+            agent_key,
+            folder,
+            native_session_id,
+            session_id,
+        } = session;
+        let at = OriginPlace::of_session(origin, agent_key, folder);
         let held = self.save_lock.lock().unwrap();
 
-        if let Some(reason) = self.origin_refusal(origin) {
+        if let Some(reason) = self.origin_refusal(origin, &at) {
             return Some(reason);
         }
 
-        if let Err(error) = self
+        let noted = self
             .origin_sessions
             .prompt_leaves(native_session_id, now_ms())
-        {
+            .and_then(|()| match origin.kind {
+                OriginKind::ApiKey => Ok(()),
+                // Last, so what counts as a run did leave.
+                OriginKind::Unattended => self.unattended_leaves(origin, &at, native_session_id),
+            });
+
+        if let Err(error) = noted {
             eprintln!("[device-core] a prompt nobody typed was not noted: {error}");
 
             return Some(NOT_RECORDED);
@@ -722,11 +745,27 @@ impl DeviceState {
         if host.is_some() {
             return Err(match origin.kind {
                 OriginKind::ApiKey => KEY_STARTS_NOT_HERE,
+                OriginKind::Unattended => crate::unattended::NOT_HERE,
             }
             .into());
         }
 
-        if let Some(reason) = self.origin_refusal(origin) {
+        // A send names its session alone. Where that runs is judged before the prompt leaves.
+        let (agent_key, folder_id) = (
+            id_of(&call.input, "agentKey"),
+            id_of(&call.input, "folderId"),
+        );
+        let at = match (&agent_key, &folder_id) {
+            (Some(agent_key), Some(folder_id)) if call.tool == "acp_start" => {
+                OriginPlace::Approval {
+                    agent_key,
+                    folder_id,
+                }
+            }
+            _ => OriginPlace::Any,
+        };
+
+        if let Some(reason) = self.origin_refusal(origin, &at) {
             return Err(reason.into());
         }
 
@@ -1265,6 +1304,7 @@ mod tests {
                 folder_id: "f1".into(),
                 folder_label: "neore".into(),
                 folder_path: "/home/me/neore".into(),
+                starts_unattended: None,
             }],
             pairing: Some(Pairing {
                 account_label: "me".into(),
@@ -3183,9 +3223,20 @@ mod tests {
     fn key_origin(switch_id: &str) -> CallOrigin {
         CallOrigin {
             kind: OriginKind::ApiKey,
+            leave_by: None,
             name: "CI".into(),
+            source: None,
             starts_chat: false,
             switch_id: switch_id.into(),
+        }
+    }
+
+    fn session_of(native_session_id: &str) -> OriginSession<'_> {
+        OriginSession {
+            agent_key: "claude",
+            folder: "/code/app",
+            native_session_id,
+            session_id: "s1",
         }
     }
 
@@ -3256,12 +3307,12 @@ mod tests {
 
         // The switch is another one since: it stays, and marks nothing.
         assert_eq!(
-            state.origin_prompt_leaves("s1", "native", &key_origin("on-0")),
+            state.origin_prompt_leaves(&session_of("native"), &key_origin("on-0")),
             Some(KEY_STARTS_OFF)
         );
         assert!(is_open_to_others(&state, "s1"));
         assert_eq!(
-            state.origin_prompt_leaves("s1", "native", &key_origin("on-1")),
+            state.origin_prompt_leaves(&session_of("native"), &key_origin("on-1")),
             None
         );
         assert!(!is_open_to_others(&state, "s1"));
@@ -3273,7 +3324,7 @@ mod tests {
         let state = Arc::new(state);
 
         assert_eq!(
-            state.origin_prompt_leaves("s1", "", &key_origin("on-1")),
+            state.origin_prompt_leaves(&session_of(""), &key_origin("on-1")),
             Some(NOT_RECORDED)
         );
         assert!(is_open_to_others(&state, "s1"));
@@ -3285,7 +3336,7 @@ mod tests {
         let state = Arc::new(state);
 
         assert_eq!(
-            state.origin_prompt_leaves("s1", "native", &key_origin("on-1")),
+            state.origin_prompt_leaves(&session_of("native"), &key_origin("on-1")),
             None
         );
 
@@ -3317,7 +3368,7 @@ mod tests {
             let prepared = state.acp_prepare(&key_call(tool, input, |_| {})).unwrap();
 
             assert_eq!(
-                state.origin_prompt_leaves("s1", "native", &key_origin("on-1")),
+                state.origin_prompt_leaves(&session_of("native"), &key_origin("on-1")),
                 None
             );
 

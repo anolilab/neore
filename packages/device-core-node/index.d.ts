@@ -213,15 +213,15 @@ export declare class DeviceCore {
    */
   acpContextAllowed(deviceId?: string | undefined | null): boolean
   /**
-   * Why a call that nobody typed may not run now (`key_starts_off`), or nothing when it may. `origin` is what the call was prepared with (JSON). Asked right before
-   * the agent gets the prompt.
+   * Why a call that nobody typed may not run now (`key_starts_off`), or nothing when it may. `origin` is what the call was prepared with (JSON), `agentKey` and
+   * `folder` where it runs. Asked right before the agent gets the prompt.
    */
-  originRefusal(origin: string): string | null
+  originRefusal(origin: string, agentKey: string, folder: string): string | null
   /**
    * The last step before the agent gets a prompt nobody typed: notes it on disk by the agent's own id of the session (`nativeSessionId`) and marks the
    * running session. Answers why the prompt must stay, or nothing when it may leave.
    */
-  originPromptLeaves(sessionId: string, nativeSessionId: string, origin: string): string | null
+  originPromptLeaves(origin: string, session: OriginSession): string | null
   /**
    * A session of an agent on this computer opened, by the agent's own id of it. `byOrigin`: a prompt nobody typed made its chat, with no saved session to go on from; `from`: the
    * saved session its start asked for, to be forked when `isFork`. Answers whether such a prompt began the chat, as this computer noted it.
@@ -628,6 +628,16 @@ export interface LoadReportAgent {
 
 /** Whether the system asks programs to save power (`device_core::low_power`). */
 export declare function lowPowerMode(): boolean
+
+/** A running session a prompt nobody typed is about to reach. */
+export interface OriginSession {
+  agentKey: string
+  /** The folder it runs in. */
+  folder: string
+  /** The agent's own id of it. */
+  nativeSessionId: string
+  sessionId: string
+}
 
 /** A process by its pid and its start (`device_core::usage::Identity`). `started` is opaque: only to be compared and given back. */
 export interface ProcessIdentity {

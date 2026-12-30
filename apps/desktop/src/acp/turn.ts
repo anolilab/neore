@@ -112,7 +112,7 @@ export class Turn implements TurnState {
         return {
             ...(this.added.length > 0 && { added: this.added.map((words) => this.scrub(words)) }),
             id: this.id,
-            ...(this.origin !== undefined && { sentBy: { kind: this.origin.kind, name: this.origin.name } }),
+            ...(this.origin !== undefined && { sentBy: { kind: this.origin.kind, name: this.origin.name, ...(this.origin.source !== undefined && { source: this.origin.source }) } }),
             ...(this.own && { own: true }),
             stopReason: this.stopReason,
             ...(this.resetAt !== undefined && { resetAt: this.resetAt }),

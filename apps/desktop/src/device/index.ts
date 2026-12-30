@@ -45,7 +45,7 @@ import { AcpManager } from "../acp/manager";
 import { MoveRefused, runMove } from "../acp/move";
 import type { MoveRun } from "../acp/move/environment";
 import { findNodeTools } from "../acp/node-tools";
-import type { OriginCall, OriginKind, OriginPrompt, OriginRefusal } from "../acp/origin-prompts";
+import type { OriginCall, OriginKind, OriginPlace, OriginPrompt, OriginRefusal } from "../acp/origin-prompts";
 import { originRefusalOf, ORIGINS, refusalWords } from "../acp/origin-prompts";
 import { coreGate } from "../acp/permission";
 import type { DirectSetting } from "../acp/preview/direct/setting";
@@ -565,7 +565,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
     /** An agent begins to work here that nobody at this computer asked for, so the person is told. */
     const announceOriginStart = (origin: OriginCall | undefined, { agentLabel, folderLabel }: { agentLabel: string; folderLabel: string }): void => {
         if (origin !== undefined && Notification.isSupported()) {
-            options.notify?.(ORIGINS[origin.kind].words.startedBy(origin.name), `${agentLabel} works in ${folderLabel}. What it asks is answered in the device window only.`, openLocalWindow);
+            options.notify?.(ORIGINS[origin.kind].words.startedBy(origin), `${agentLabel} works in ${folderLabel}. What it asks is answered in the device window only.`, openLocalWindow);
         }
     };
 
@@ -1105,8 +1105,8 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
     };
 
     /** Why a call that nobody typed may not run any more: its origin's switch is off or another one, or an unpair has begun. */
-    const originRefusalNow = (origin: OriginCall): OriginRefusal | undefined => {
-        const reason = unpairing ? ORIGINS[origin.kind].off : requireCore().originRefusal(JSON.stringify(origin));
+    const originRefusalNow = (origin: OriginCall, { agentKey, folder }: OriginPlace): OriginRefusal | undefined => {
+        const reason = unpairing ? ORIGINS[origin.kind].off : requireCore().originRefusal(JSON.stringify(origin), agentKey, folder);
 
         // A word this app does not know refuses here too.
         return reason === null ? undefined : originRefusalOf(reason) ?? ORIGINS[origin.kind].off;
@@ -1120,20 +1120,21 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
     const originPromptOf = (sessionId: string, origin: OriginCall): OriginPrompt => {
         return {
             kind: origin.kind,
-            leaves: (nativeSessionId) => {
-                const reason = requireCore().originPromptLeaves(sessionId, nativeSessionId, JSON.stringify(origin));
+            leaves: (nativeSessionId, { agentKey, folder }) => {
+                const reason = requireCore().originPromptLeaves(JSON.stringify(origin), { agentKey, folder, nativeSessionId, sessionId });
 
                 // A word this app does not know keeps the prompt here too.
                 return reason === null ? undefined : originRefusalOf(reason) ?? "not_recorded";
             },
             name: origin.name,
             project: async ({ agentKey, folder }) => await standingOf(agentKey, folder),
-            refusal: () => originRefusalNow(origin),
+            refusal: (place) => originRefusalNow(origin, place),
+            ...origin.source !== undefined && { source: origin.source },
         };
     };
 
     /** The starts under way that nobody typed, by the session each is to open, and whether the person called it off. */
-    const originStarts = new Map<string, { isCalledOff: boolean; kind: OriginKind }>();
+    const originStarts = new Map<string, OriginPlace & { isCalledOff: boolean; kind: OriginKind }>();
 
     /** Every turn of this kind of origin that runs, is queued or waits for its session on this computer. */
     const originTurns = (kind: OriginKind): { sessionId: string; turnId: string }[] => [...state.acp?.originTurns(kind) ?? [], ...state.early?.originTurns(kind) ?? []];
@@ -1146,7 +1147,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
     };
 
     /** What the person can end of it: those turns, what an agent goes on with by itself after one, and a start that has no message here yet. */
-    const originWork = (kind: OriginKind): { sessionId: string; turnId?: string }[] => {
+    const originWork = (kind: OriginKind, isMeant: (sessionId: string) => boolean = () => true): { sessionId: string; turnId?: string }[] => {
         const turns = [...state.acp?.originWork(kind) ?? [], ...state.early?.originTurns(kind) ?? []];
         const starts = [...originStarts].filter(([sessionId, start]) => start.kind === kind && !start.isCalledOff && turns.every((turn) => turn.sessionId !== sessionId));
 
@@ -1155,12 +1156,24 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             ...starts.map(([sessionId]) => {
                 return { sessionId };
             }),
-        ];
+        ].filter(({ sessionId }) => isMeant(sessionId));
+    };
+
+    /** Tells the sessions of one agent in one approved folder, its worktrees included. */
+    const sessionsOf = (agentKey: string, folderId: string): ((sessionId: string) => boolean) => {
+        const view = JSON.parse(requireCore().acpView()) as AcpView;
+        const sessions = new Map(state.acp?.summaries().map((session) => [session.id, session]));
+
+        return (sessionId) => {
+            const session = originStarts.get(sessionId) ?? sessions.get(sessionId);
+
+            return session?.agentKey === agentKey && coveringFor(view, agentKey, session.folder)?.consent.folderId === folderId;
+        };
     };
 
     /** Stops it all. What the person typed behind a turn stays queued, and runs next; a start such a message waits for goes on. */
-    const stopOriginWork = (kind: OriginKind): number => {
-        const work = originWork(kind);
+    const stopOriginWork = (kind: OriginKind, isMeant: (sessionId: string) => boolean = () => true): number => {
+        const work = originWork(kind, isMeant);
 
         for (const { sessionId, turnId } of work) {
             if (turnId === undefined) {
@@ -1172,7 +1185,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         }
 
         for (const [sessionId, start] of originStarts) {
-            if (start.kind !== kind || state.early?.holdsTyped(sessionId) === true) {
+            if (start.kind !== kind || !isMeant(sessionId) || state.early?.holdsTyped(sessionId) === true) {
                 continue;
             }
 
@@ -1304,11 +1317,11 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         // Called off, or its switch is off since: an agent would wait for a message that is refused. Not one the person's own message waits for.
         const isStartOver = (): boolean =>
             origin !== undefined
-            && (originStarts.get(command.sessionId)?.isCalledOff === true || originRefusalNow(origin) !== undefined)
+            && (originStarts.get(command.sessionId)?.isCalledOff === true || originRefusalNow(origin, { agentKey: command.agentKey, folder: command.folderPath }) !== undefined)
             && state.early?.holdsTyped(command.sessionId) !== true;
 
         if (origin !== undefined) {
-            originStarts.set(command.sessionId, { isCalledOff: false, kind: origin.kind });
+            originStarts.set(command.sessionId, { agentKey: command.agentKey, folder: command.folderPath, isCalledOff: false, kind: origin.kind });
         }
 
         await runRequestedStart(command, {
@@ -2734,6 +2747,8 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
     };
 
     local(LOCAL_CHANNEL.stopKeyTurns, () => stopOriginWork("api_key"));
+    local(LOCAL_CHANNEL.unattendedWork, (agentKey, folderId) => originWork("unattended", sessionsOf(readAgentKey(agentKey), readFolderId(folderId))).length);
+    local(LOCAL_CHANNEL.stopUnattendedWork, (agentKey, folderId) => stopOriginWork("unattended", sessionsOf(readAgentKey(agentKey), readFolderId(folderId))));
 
     local(LOCAL_CHANNEL.settingsUpdate, async (update) => {
         const json = readSettingsUpdate(update);
@@ -2950,7 +2965,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         return response === 1;
     };
 
-    /** `look` is what the person was shown: that, and nothing that came after it, is what a yes covers for messages of API keys. */
+    /** `look` is what the person was shown: that, and nothing that came after it, is what a yes covers for what nobody typed. */
     const trustProject = (folderId: string, look: ProjectLook | false): AcpView => {
         const update: TrustProjectUpdate = {
             ...look !== false && look.files && { files: look.files },
@@ -2965,14 +2980,20 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
     /** All that the core finds in an approved folder now. It walks the whole project, which can take a while. */
     const lookAtProject = async (folderId: string): Promise<ProjectLook> => JSON.parse(await requireCore().acpProjectLookAsync(folderId)) as ProjectLook;
 
+    /** Whether work that nobody typed may come to this folder: from an API key, or while the person is away. */
+    const takesUntyped = (folderId: string): boolean => {
+        const { keyStarts } = JSON.parse(requireCore().settingsGet()) as SettingsView;
+        const { consents } = JSON.parse(requireCore().acpView()) as AcpView;
+
+        return keyStarts || consents.some((consent) => consent.folderId === folderId && consent.startsUnattended !== undefined);
+    };
+
     /**
      * What the question about a project names, and what a yes to it trusts. Files are kept for what nobody typed alone, so while nothing of the kind may come here the
      * question is made of what a start is refused for, which is known at once.
      */
     const lookToAsk = async (folderId: string): Promise<ProjectLook> =>
-        ((JSON.parse(requireCore().settingsGet()) as SettingsView).keyStarts
-            ? await lookAtProject(folderId)
-            : { places: JSON.parse(await requireCore().acpProjectSettingsAsync(folderId)) as string[] });
+        (takesUntyped(folderId) ? await lookAtProject(folderId) : { places: JSON.parse(await requireCore().acpProjectSettingsAsync(folderId)) as string[] });
 
     const questionAbout = (folder: string, { files, places }: ProjectLook): TrustQuestion =>
         trustQuestion(folder, places.join(", "), files === undefined ? {} : { forOrigins: files === null ? "unread" : "kept" });

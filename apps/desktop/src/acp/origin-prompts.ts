@@ -9,15 +9,33 @@ import type { ProjectStanding, UnacceptedStanding } from "./untrusted-project";
 import { UNACCEPTED_WORDS } from "./untrusted-project";
 
 /** The kinds the core lets through (`envelope.rs#OriginKind`). */
-export type OriginKind = "api_key";
+export type OriginKind = "api_key" | "unattended";
+
+/** What started a run nobody is there for (`envelope.rs#RunSource`). */
+export type RunSource = "event" | "pull_request" | "schedule" | "webhook";
+
+/** What sent a prompt, as the person is told. */
+export interface OriginSender {
+    kind: OriginKind;
+    /** What it goes by: the name of an API key, of a schedule. */
+    name: string;
+    /** Of a run nobody is there for alone. */
+    source?: RunSource;
+}
+
+/** Where a session works. */
+export interface OriginPlace {
+    agentKey: string;
+    folder: string;
+}
 
 interface OriginWords {
     /** A message of this origin, in the middle of a sentence. */
     message: string;
     /** Over the prompt in the device window. */
-    sentBy: (name: string) => string;
+    sentBy: (sender: OriginSender) => string;
     /** Title of the notice when it starts an agent. */
-    startedBy: (name: string) => string;
+    startedBy: (sender: OriginSender) => string;
 }
 
 interface OriginRules {
@@ -25,25 +43,62 @@ interface OriginRules {
     full: OriginRefusal;
     /** The most turns of this origin that run or wait on this computer at once. The backend holds the same number (`acp/lib/origin.ts`, whose test reads this). */
     maxTurns: number;
+    /** The refusal on a server, which has no window to ask in. */
+    notHere: OriginRefusal;
     /** The refusal while its switch is off, or is another switch-on than the call was signed under. */
     off: OriginRefusal;
     words: OriginWords;
 }
 
 /** Why such a prompt was not handed to the agent, or its turn was cut: fixed words the backend matches (`backend/lunora/acp/validators.ts#vOriginRefusal`), some of them the core's own. */
-export const ORIGIN_REFUSALS = ["agent_mode", "agent_mode_left", "not_recorded", "key_starts_not_here", "key_starts_off", "key_turns_full", "names_command", "project_untrusted"] as const;
+export const ORIGIN_REFUSALS = [
+    "agent_mode",
+    "agent_mode_left",
+    "not_recorded",
+    "key_starts_not_here",
+    "key_starts_off",
+    "key_turns_full",
+    "names_command",
+    "project_untrusted",
+    "unattended_day_full",
+    "unattended_late",
+    "unattended_not_here",
+    "unattended_off",
+    "unattended_turns_full",
+] as const;
 
 export type OriginRefusal = (typeof ORIGIN_REFUSALS)[number];
+
+const SOURCE_WORDS: Readonly<Record<RunSource, string>> = {
+    event: "an event",
+    pull_request: "the pull request watch",
+    schedule: "the schedule",
+    webhook: "the webhook",
+};
+
+const senderWords = ({ name, source }: OriginSender): string => `${source === undefined ? "a run" : SOURCE_WORDS[source]} “${name}”`;
 
 export const ORIGINS: Readonly<Record<OriginKind, OriginRules>> = {
     api_key: {
         full: "key_turns_full",
         maxTurns: 3,
+        notHere: "key_starts_not_here",
         off: "key_starts_off",
         words: {
             message: "a message from an API key",
-            sentBy: (name) => `Sent with the API key “${name}”. Nobody typed it:`,
-            startedBy: (name) => `Started by the API key “${name}”`,
+            sentBy: ({ name }) => `Sent with the API key “${name}”. Nobody typed it:`,
+            startedBy: ({ name }) => `Started by the API key “${name}”`,
+        },
+    },
+    unattended: {
+        full: "unattended_turns_full",
+        maxTurns: 3,
+        notHere: "unattended_not_here",
+        off: "unattended_off",
+        words: {
+            message: "the message of a run you were not there for",
+            sentBy: (sender) => `Sent by ${senderWords(sender)}. Nobody typed it:`,
+            startedBy: (sender) => `Started by ${senderWords(sender)}`,
         },
     },
 };
@@ -51,33 +106,29 @@ export const ORIGINS: Readonly<Record<OriginKind, OriginRules>> = {
 export const originRefusalOf = (word: string): OriginRefusal | undefined => ORIGIN_REFUSALS.find((refusal) => refusal === word);
 
 /** What a call that nobody typed carries besides its command, as the core judged it (`OriginCall` in `acp_call.rs`). */
-export interface OriginCall {
-    kind: OriginKind;
-    /** What it goes by, shown to the person: an API key's name. */
-    name: string;
+export interface OriginCall extends OriginSender {
+    /** Of a run nobody is there for: its prompt leaves before this or not at all, epoch ms. The core judges it. */
+    leaveBy?: number;
     /** Of a start: it makes the chat. Believed only of one that asks for no saved session, so it never says anything of a chat that is there. */
     startsChat: boolean;
     switchId: string;
 }
 
 /** Such a prompt on its way to the agent. */
-export interface OriginPrompt {
-    kind: OriginKind;
-
+export interface OriginPrompt extends OriginSender {
     /**
      * The last step before the agent gets the prompt: the core judges the switch once more and, in the same step, notes the prompt on disk by the agent's own
      * id of the session and marks the session. Answers why the prompt must stay, or undefined when it may leave.
      */
-    leaves: (nativeSessionId: string) => OriginRefusal | undefined;
-    name: string;
+    leaves: (nativeSessionId: string, place: OriginPlace) => OriginRefusal | undefined;
 
     /**
      * Looks at what the project the agent works in tells it to run by itself, beside what the person trusted of it. Reads files, so it is asked before the steps above,
      * which wait for nothing.
      */
-    project: (session: { agentKey: string; folder: string }) => Promise<ProjectStanding>;
+    project: (place: OriginPlace) => Promise<ProjectStanding>;
     /** Why it may not be sent any more, whatever the agent would do with it: the person's switch is off, or not the one the call was signed under. */
-    refusal: () => OriginRefusal | undefined;
+    refusal: (place: OriginPlace) => OriginRefusal | undefined;
 }
 
 interface RefusalContext {
@@ -107,6 +158,11 @@ const REFUSAL_WORDS: Readonly<Record<OriginRefusal, (context: RefusalContext & {
         `A slash command or a skill of ${agentLabel} can allow tools in advance, so ${message} must not name one. This one does, or the conversation that goes with it, so it was not sent.`,
     not_recorded: ({ message }) => `This computer could not note where ${message} came from, so it was not sent.`,
     project_untrusted: ({ message, standing = "changed" }) => `${capital(message)} was not sent. ${UNACCEPTED_WORDS[standing]}`,
+    unattended_day_full: () => "As many runs as may start on this computer within 24 hours have started, so this one was left out.",
+    unattended_late: () => "The computer could not give the agent the message in time, so this run was left out.",
+    unattended_not_here: () => "Agents on that machine cannot be started while nobody is there.",
+    unattended_off: ({ agentLabel }) => `“May be started without me” is switched off for ${agentLabel} in this folder, so the message was not sent.`,
+    unattended_turns_full: () => `At most ${String(ORIGINS.unattended.maxTurns)} runs nobody is there for work on one computer at once.`,
 };
 
 export const refusalWords = (refusal: OriginRefusal, context: RefusalContext): string =>

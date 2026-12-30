@@ -96,7 +96,7 @@ export interface TrustQuestion {
 }
 
 /** What a yes does not do in a project whose files the core could not all read. */
-const NO_ORIGINS = "Not all of them could be read, or there are too many, so messages from your API keys stay out of this project.";
+const NO_ORIGINS = "Not all of them could be read, or there are too many, so messages you did not type, such as those from an API key, stay out of this project.";
 
 /**
  * The question. `files` is the core's own list, `""` when it is not known (a server that is not connected). `forOrigins`: a yes is also for what nobody typed, whose files
@@ -117,7 +117,7 @@ export const trustQuestion = (folder: string, files: string, { forOrigins, serve
                 : `These files tell coding agents to run programs by themselves (hooks, MCP servers, helper commands, plugins), or allow commands in advance:\n${shown}`,
             "They run with your rights and without asking you, as soon as an agent starts there. Trust the project only if you trust everyone who can change it.",
             "You are asked once for each project: later changes to these files are trusted too. You can take it back under Coding agents.",
-            ...forOrigins === undefined ? [] : ["That is so for what you type. A message from one of your API keys is refused after a change, until you choose “Look again” there."],
+            ...forOrigins === undefined ? [] : ["That is so for what you type. A message you did not type, such as one from an API key, is refused after a change, until you choose “Look again” there."],
             ...forOrigins === "unread" ? [NO_ORIGINS] : [],
         ].join("\n\n"),
         message: `Trust the agent settings of ${where}?`,
@@ -140,7 +140,7 @@ export const changesQuestion = (folder: string, news: ReadonlyArray<string>, isW
         detail: [
             "These files tell coding agents to run programs by themselves (hooks, MCP servers, helper commands, plugins), or allow commands in advance:",
             [...news.slice(0, MAX_NEWS), ...left > 0 ? [`and ${String(left)} more, which are not shown: look at the project's files yourself`] : []].join("\n"),
-            "What you type already runs with them. If you trust them, messages from your API keys do too.",
+            "What you type already runs with them. If you trust them, messages you did not type, such as those from an API key, do too.",
             ...isWhole ? [] : [NO_ORIGINS],
         ].join("\n\n"),
         message: `${String(news.length)} agent ${news.length === 1 ? "setting is" : "settings are"} new or changed in ${folder} since you trusted it. Trust ${news.length === 1 ? "it" : "them"}?`,

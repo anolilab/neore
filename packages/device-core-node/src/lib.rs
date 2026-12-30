@@ -21,6 +21,7 @@ use std::sync::{Arc, Condvar, Mutex};
 use std::time::Duration;
 
 use device_core::acp::AcpUpdate;
+use device_core::acp_call::OriginSession;
 use device_core::acp_install::InstallRequest;
 use device_core::acp_install_npm::NpmInstallRequest;
 use device_core::acp_install_uv::UvInstallRequest;
@@ -34,6 +35,7 @@ use device_core::install::{Bundle, Root};
 use device_core::media::Kind;
 use device_core::shell::{self, Terminal};
 use device_core::token_usage::Source;
+use device_core::unattended::OriginPlace;
 use device_core::usage::{self, Identity};
 use device_core::{DeviceState, Event};
 use napi::bindgen_prelude::{
@@ -47,6 +49,17 @@ const MAX_SAFE_INTEGER: f64 = 9_007_199_254_740_991.0;
 
 fn to_json<T: serde::Serialize>(value: &T) -> Result<String> {
     serde_json::to_string(value).map_err(|error| Error::from_reason(error.to_string()))
+}
+
+/// A running session a prompt nobody typed is about to reach.
+#[napi(object, js_name = "OriginSession")]
+pub struct OriginSessionJs {
+    pub agent_key: String,
+    /// The folder it runs in.
+    pub folder: String,
+    /// The agent's own id of it.
+    pub native_session_id: String,
+    pub session_id: String,
 }
 
 /// The origin of a call, as `acpPrepare` gave it (JSON).
@@ -1238,14 +1251,19 @@ impl DeviceCore {
         self.state.acp_context_allowed(device_id.as_deref())
     }
 
-    /// Why a call that nobody typed may not run now (`key_starts_off`), or nothing when it may. `origin` is what the call was prepared with (JSON). Asked right before
-    /// the agent gets the prompt.
+    /// Why a call that nobody typed may not run now (`key_starts_off`), or nothing when it may. `origin` is what the call was prepared with (JSON), `agentKey` and
+    /// `folder` where it runs. Asked right before the agent gets the prompt.
     #[napi]
-    pub fn origin_refusal(&self, origin: String) -> Result<Option<String>> {
-        Ok(self
-            .state
-            .origin_refusal(&call_origin(&origin)?)
-            .map(str::to_owned))
+    pub fn origin_refusal(
+        &self,
+        origin: String,
+        agent_key: String,
+        folder: String,
+    ) -> Result<Option<String>> {
+        let origin = call_origin(&origin)?;
+        let at = OriginPlace::of_session(&origin, &agent_key, &folder);
+
+        Ok(self.state.origin_refusal(&origin, &at).map(str::to_owned))
     }
 
     /// The last step before the agent gets a prompt nobody typed: notes it on disk by the agent's own id of the session (`nativeSessionId`) and marks the
@@ -1253,13 +1271,20 @@ impl DeviceCore {
     #[napi]
     pub fn origin_prompt_leaves(
         &self,
-        session_id: String,
-        native_session_id: String,
         origin: String,
+        session: OriginSessionJs,
     ) -> Result<Option<String>> {
         Ok(self
             .state
-            .origin_prompt_leaves(&session_id, &native_session_id, &call_origin(&origin)?)
+            .origin_prompt_leaves(
+                &OriginSession {
+                    agent_key: &session.agent_key,
+                    folder: &session.folder,
+                    native_session_id: &session.native_session_id,
+                    session_id: &session.session_id,
+                },
+                &call_origin(&origin)?,
+            )
             .map(str::to_owned))
     }
 

@@ -35,6 +35,7 @@ import { questionBar } from "./question-card";
 import { REFUSED_PROMPT_MESSAGE, RefusedPrompts } from "./refused-prompts";
 import { describeWith, scrollBox } from "./scroll-box";
 import { openSetupPanel } from "./setup-panel";
+import { switchUnattended } from "./unattended-switch";
 import { fillUnseen } from "./unseen-dom";
 
 const TOOL_LABELS: Record<ToolStatus, string> = {
@@ -632,6 +633,33 @@ const setFolderFeature = (feature: "checkpoints" | "files" | "worktrees", folder
     });
 };
 
+/** Lets the agent be started in that folder while the person is away, or ends that. */
+const setUnattended = (consent: AcpConsent, on: boolean): void => {
+    guarded(async () => {
+        try {
+            await switchUnattended(globalThis.neoreDevice, { ...consent, agentLabel: agentLabel(consent.agentKey) }, on);
+        } finally {
+            state.view = await globalThis.neoreDevice.acpView();
+            renderAgents();
+        }
+    });
+};
+
+/** The switch "May be started without me" beside one approved folder of an agent. */
+const unattendedSwitch = (consent: AcpConsent): HTMLElement => {
+    const box = document.createElement("input");
+    const label = document.createElement("label");
+
+    box.type = "checkbox";
+    box.checked = consent.startsUnattended !== undefined;
+    box.setAttribute("aria-describedby", "acp-unattended-help");
+    box.addEventListener("change", () => setUnattended(consent, box.checked));
+    label.append(box, " May be started without me");
+    label.setAttribute("aria-label", `${agentLabel(consent.agentKey)} may be started without me in ${consent.folderPath}`);
+
+    return label;
+};
+
 /** Fetches the branch of new worktrees first, or not. No question: the fetch is on for every folder until it is turned off here. */
 const setFetchFirst = (folderId: string, on: boolean): void => {
     guarded(async () => {
@@ -827,7 +855,7 @@ const renderFolders = (): void => {
                 trustBox.checked = view.folderFeatures?.[folder.folderId]?.agentSettings === true;
                 trustBox.addEventListener("change", () => trustProject(folder.folderId, trustBox.checked));
                 trustLabel.append(trustBox, " Trust its agent settings");
-                trustLabel.title = "Hooks, MCP servers, helper commands and plugins this project tells coding agents to run. An agent does not start in a project that has any until you trust it. After a change to them, a message from an API key is refused until you choose Look again.";
+                trustLabel.title = "Hooks, MCP servers, helper commands and plugins this project tells coding agents to run. An agent does not start in a project that has any until you trust it. After a change to them, a message you did not type, such as one from an API key, is refused until you choose Look again.";
                 trustLabel.setAttribute("aria-label", `Trust the agent settings of ${folder.folderPath}`);
 
                 const row = item(folder.folderPath);
@@ -1005,6 +1033,7 @@ const renderAgents = (): void => {
                     .map((consent) =>
                         item(
                             `↳ ${consent.folderPath}`,
+                            unattendedSwitch(consent),
                             button("Start", `Start ${agent.label} in ${consent.folderPath}`, () => startIn(agent.key, consent.folderPath)),
                             // Only for an agent that said it can; a missing, unknown or not-offered answer shows nothing.
                             ...canImportSessions(state.reports[agent.key])
@@ -1325,7 +1354,7 @@ const openerNodes = (turn: SessionSnapshot["turns"][number]): HTMLElement[] => {
     const note = document.createElement("p");
 
     note.className = "muted";
-    note.textContent = ORIGINS[turn.sentBy.kind].words.sentBy(turn.sentBy.name);
+    note.textContent = ORIGINS[turn.sentBy.kind].words.sentBy(turn.sentBy);
 
     return [note, user];
 };

@@ -90,6 +90,17 @@ export const ORIGIN_REFUSALS: Readonly<Record<OriginRefusal, { reachedAgent: boo
         text: (message) =>
             `The project tells coding agents to run something, or allows it in advance, in files that the person has not trusted on the computer as they are now, or that could not all be looked at, so ${message} was not sent.`,
     },
+    unattended_day_full: {
+        reachedAgent: false,
+        text: () => "As many runs as may start on this computer within 24 hours have started, so this one was left out.",
+    },
+    unattended_late: { reachedAgent: false, text: () => "The computer could not give the agent the message in time, so this run was left out." },
+    unattended_not_here: { reachedAgent: false, text: () => "Agents on that machine cannot be started while nobody is there." },
+    unattended_off: {
+        reachedAgent: false,
+        text: () => "“May be started without me” is switched off for this agent and folder on the computer, so the message was not sent.",
+    },
+    unattended_turns_full: { reachedAgent: false, text: () => "As many runs that nobody is there for as may work at once are at work on this computer." },
 };
 
 export const originRefusalOf = (word: unknown): OriginRefusal | undefined =>

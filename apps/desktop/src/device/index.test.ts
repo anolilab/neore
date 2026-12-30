@@ -449,8 +449,8 @@ const makeCore = () => {
                 },
             ]),
         ),
-        originPromptLeaves: vi.fn((_sessionId: string, _nativeSessionId: string, _origin: string): string | null => null),
-        originRefusal: vi.fn((_origin: string): string | null => null),
+        originPromptLeaves: vi.fn((_origin: string, _session: { agentKey: string; folder: string; nativeSessionId: string; sessionId: string }): string | null => null),
+        originRefusal: vi.fn((_origin: string, _agentKey: string, _folder: string): string | null => null),
         originSessionOpened: vi.fn((_nativeSessionId: string, _byKey: boolean, _from: string | undefined, _isFork: boolean): boolean => false),
         originSessionStarted: vi.fn((_nativeSessionId: string): boolean => false),
         pair: vi.fn(async () => true),
@@ -1933,6 +1933,45 @@ describe("coding agents on a server", () => {
             await vi.waitFor(() => expect(spawnAgent).toHaveBeenCalledOnce());
             expect(core.acpProjectAloneAsync).toHaveBeenCalledWith("claude", "/work");
             expect(core.acpProjectStandingAsync).not.toHaveBeenCalled();
+        });
+
+        describe("a run nobody is there for", () => {
+            const PAIR = ["claude", "0123456789abcdef"] as const;
+            const nightly = { kind: "unattended", leaveBy: 5, name: "Nightly", source: "schedule", startsChat: true, switchId: "on-2" };
+
+            const starts = async (id: string): Promise<void> => {
+                const command = { agentKey: PAIR[0], agentLabel: "Claude", folderId: PAIR[1], folderLabel: "neore", folderPath: "/work", kind: "start", sessionId: `s-${id}`, threadId: `t-${id}` };
+
+                core.acpSpawnPlanAsync.mockReturnValue(new Promise(() => {}));
+                core.acpPrepare.mockReturnValue(JSON.stringify({ callId: id, command, deviceId: "desk-1", expiresAt: Date.now() + 60_000, origin: nightly, refusal: null, server: null }));
+                await invoke(DEVICE_CHANNEL.execute, siteEvent(), { envelope: JSON.stringify({ callId: id, threadId: `t-${id}`, tool: "acp_start" }), signature: ACP_SIGNATURE });
+            };
+
+            it("is judged by the core with all it was signed with, and where it runs", async () => {
+                await starts("r1");
+
+                await vi.waitFor(() => expect(core.originRefusal).toHaveBeenCalledWith(JSON.stringify(nightly), "claude", "/work"));
+            });
+
+            it("is counted and stopped for its own agent and folder alone, and is no work of an API key", async () => {
+                core.acpView.mockReturnValue(
+                    JSON.stringify({ agents: [], consents: [{ agentKey: PAIR[0], folderId: PAIR[1], folderLabel: "neore", folderPath: "/work" }], envNames: [], folderFeatures: {}, worktrees: [] }),
+                );
+                await starts("r1");
+
+                expect(await invoke(LOCAL_CHANNEL.unattendedWork, localEvent(), ...PAIR)).toBe(1);
+                expect(await invoke(LOCAL_CHANNEL.unattendedWork, localEvent(), "codex", PAIR[1])).toBe(0);
+                expect(await invoke(LOCAL_CHANNEL.stopUnattendedWork, localEvent(), PAIR[0], "fedcba9876543210")).toBe(0);
+                expect(invoke(LOCAL_CHANNEL.settingsGet, localEvent())).toMatchObject({ keyTurns: 0 });
+
+                expect(await invoke(LOCAL_CHANNEL.stopUnattendedWork, localEvent(), ...PAIR)).toBe(1);
+                expect(await invoke(LOCAL_CHANNEL.unattendedWork, localEvent(), ...PAIR)).toBe(0);
+            });
+
+            it("is stopped from the device window alone", () => {
+                expect(() => invoke(LOCAL_CHANNEL.stopUnattendedWork, siteEvent(), ...PAIR)).toThrow();
+                expect(() => invoke(LOCAL_CHANNEL.unattendedWork, siteEvent(), ...PAIR)).toThrow();
+            });
         });
 
         describe("a start under way", () => {
@@ -3485,11 +3524,19 @@ describe("a project that tells coding agents to run something by itself", () => 
             core.settingsGet.mockReturnValue(JSON.stringify({ hosts: [], keyStarts: false, paired: true, roots: [] }));
         });
 
+        it("is walked whole all the same where an agent may be started while nobody is there", async () => {
+            core.acpView.mockReturnValue(JSON.stringify({ agents, consents: [{ ...consent, startsUnattended: "on-1" }], envNames: [], folderFeatures: {} }));
+            answer(1);
+            await invoke(LOCAL_CHANNEL.acpTrustProject, localEvent(), FOLDER_ID, true);
+            expect(core.acpProjectLookAsync).toHaveBeenCalledWith(FOLDER_ID);
+        });
+
         it("is asked about by what a start is refused for, and its whole is not walked", async () => {
             answer(1);
             await invoke(LOCAL_CHANNEL.acpTrustProject, localEvent(), FOLDER_ID, true);
             expect(lastQuestion().detail).toContain("\n.mcp.json\n");
             expect(lastQuestion().detail).not.toContain("API key");
+            expect(core.acpProjectLookAsync).not.toHaveBeenCalled();
 
             core.acpSpawnPlanAsync.mockRejectedValueOnce(refusal);
             answer(1);
@@ -3567,7 +3614,7 @@ describe("a project that tells coding agents to run something by itself", () => 
             core.acpProjectLookAsync.mockResolvedValue(JSON.stringify({ ...look, files: null, news: [] }));
             answer(1);
             await invoke(LOCAL_CHANNEL.acpTrustProject, localEvent(), FOLDER_ID, true);
-            expect(lastQuestion().detail).toContain("messages from your API keys stay out of this project");
+            expect(lastQuestion().detail).toContain("stay out of this project");
             expect(trustUpdates()).toEqual([{ folderId: FOLDER_ID, op: "trustProject", trusted: true }]);
         });
     });

@@ -1,5 +1,5 @@
 /**
- * The fixed words that say why a message of an API key's was refused, or its turn cut. Three programs use them and none can import another's list: the core signs
+ * The fixed words that say why a message nobody typed was refused, or its turn cut. Three programs use them and none can import another's list: the core signs
  * some, this app posts all of them, and the backend stores and words each. One that is spelled differently in one place would read there as no refusal at all.
  */
 import { readFileSync } from "node:fs";
@@ -16,15 +16,15 @@ const wordsOf = (text: string, pattern: RegExp): string[] => Array.from(text.mat
 
 const alphabetical = (left: string, right: string): number => left.localeCompare(right);
 
-const CORE_WORDS = /pub const (?:KEY_[A-Z_]+|NOT_RECORDED): &str = "([a-z_]+)";/gu;
+const CORE_WORDS = /pub const (?:DAY_FULL|KEY_[A-Z_]+|LATE|NOT_HERE|NOT_RECORDED|OFF): &str = "([a-z_]+)";/gu;
 const BACKEND_UNION = /export const vOriginRefusal = v\.union\((.*?)\n\);/su;
 const LITERAL = /v\.literal\("([a-z_]+)"\)/gu;
 
-describe("the words of a refused API key", () => {
+describe("the words of a refused message nobody typed", () => {
     it("holds every word the core signs", () => {
-        const words = wordsOf(read("packages/device-core/src/acp_call.rs"), CORE_WORDS);
+        const words = ["acp_call.rs", "unattended.rs"].flatMap((file) => wordsOf(read(`packages/device-core/src/${file}`), CORE_WORDS));
 
-        expect(words).toStrictEqual(["key_starts_off", "key_starts_not_here", "not_recorded"]);
+        expect(words).toStrictEqual(["key_starts_off", "key_starts_not_here", "not_recorded", "unattended_off", "unattended_not_here", "unattended_late", "unattended_day_full"]);
         expect(words.map((word) => originRefusalOf(word))).toStrictEqual(words);
     });
 

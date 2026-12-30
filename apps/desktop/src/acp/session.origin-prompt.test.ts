@@ -247,6 +247,19 @@ describe("a key's message to a chat the person has", () => {
         expect(rig.session.snapshot().turns[0]).toMatchObject({ sentBy: { kind: "api_key", name: "CI" } });
     });
 
+    it("is judged by where its session works, and names what started a run nobody is there for", async () => {
+        const rig = await opened({ agent: CLAUDE, open: { configOptions: [modeOption(CLAUDE, "default")] } });
+        const leaves = vi.fn(() => undefined);
+        const refusal = vi.fn(() => undefined);
+
+        send(rig.session, "u1", key({ kind: "unattended", leaves, name: "Nightly", refusal, source: "schedule" }));
+        await settle();
+
+        expect(refusal).toHaveBeenCalledWith({ agentKey: "a", folder: "/work" });
+        expect(leaves).toHaveBeenCalledExactlyOnceWith("native", { agentKey: "a", folder: "/work" });
+        expect(rig.session.snapshot().turns[0]?.sentBy).toEqual({ kind: "unattended", name: "Nightly", source: "schedule" });
+    });
+
     it("reaches Codex in its mode only once the person chose it here: what it reports of a session it loaded does not say who answers its questions", async () => {
         const rig = await opened({ agent: CODEX, open: { configOptions: [modeOption(CODEX, "read-only")] }, resume: "saved" });
 
@@ -424,7 +437,7 @@ describe("a key's message to a chat the person has", () => {
         send(rig.session, "u1", key({ leaves }));
         await settle();
 
-        expect(leaves).toHaveBeenCalledExactlyOnceWith("native");
+        expect(leaves).toHaveBeenCalledExactlyOnceWith("native", { agentKey: "a", folder: "/work" });
         expect(rig.prompts()).toBe(0);
         expect(rig.ended).toMatchObject([{ originRefusal: "not_recorded", reason: "failed" }]);
     });

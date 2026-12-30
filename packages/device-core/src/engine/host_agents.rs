@@ -168,6 +168,7 @@ fn apply_update(host: &mut Host, update: AcpUpdate) -> Result<(), String> {
                     folder_id,
                     folder_label: folder_label(&path),
                     folder_path: path,
+                    starts_unattended: None,
                 });
             }
         }
@@ -732,6 +733,7 @@ mod tests {
                 folder_id: folder_id("/srv/app"),
                 folder_label: "app".into(),
                 folder_path: "/srv/app".into(),
+                starts_unattended: None,
             }],
             acp_context: false,
             acp_trusted_projects: Default::default(),

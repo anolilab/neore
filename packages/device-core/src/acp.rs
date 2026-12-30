@@ -171,6 +171,10 @@ pub struct AcpConsent {
     pub folder_label: String,
     /// Canonical. The agent's folder must be this one to start.
     pub folder_path: String,
+    /// The id of the person's switch "May be started without me" for this pair, a new one each time it is switched on; `None` while it is off. Part of the
+    /// approval, so it goes with it. Never on a server's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub starts_unattended: Option<String>,
 }
 
 /// What the main process spawns: nothing else may start an agent.
@@ -737,6 +741,7 @@ impl DeviceState {
                             folder_id,
                             folder_label: folder_label(&canonical),
                             folder_path: canonical,
+                            starts_unattended: None,
                         });
                     }
                 }

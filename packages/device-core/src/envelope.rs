@@ -100,6 +100,12 @@ pub struct CallOrigin {
     /// It made the chat this call belongs to, and the call is part of making it.
     #[serde(default)]
     pub starts_chat: bool,
+    /// Which of the person's own arrangements started a run. Named by [`OriginKind::Unattended`] alone, and always.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<RunSource>,
+    /// A run's prompt leaves before this or not at all: one that waited past its time belongs to work nobody expects any more. Named with `source`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub leave_by: Option<u64>,
 }
 
 /// Each has a switch of its own on the computer ([`crate::engine::DeviceState::origin_refusal`]) and refusals of its own (`acp_call.rs`): both match on it, so a new
@@ -108,6 +114,18 @@ pub struct CallOrigin {
 #[serde(rename_all = "snake_case")]
 pub enum OriginKind {
     ApiKey,
+    /// Something the person arranged earlier, which starts work while they are away: [`RunSource`].
+    Unattended,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum RunSource {
+    Schedule,
+    Webhook,
+    /// Something that happened in an app the person connected.
+    Event,
+    PullRequest,
 }
 
 /// The calls that can have an origin.
@@ -124,6 +142,12 @@ impl CallOrigin {
                     && !origin.switch_id.is_empty()
                     && origin.name.len() <= ORIGIN_NAME_MAX
                     && !origin.name.chars().any(char::is_control)
+                    && match origin.kind {
+                        OriginKind::ApiKey => origin.source.is_none() && origin.leave_by.is_none(),
+                        OriginKind::Unattended => {
+                            origin.source.is_some() && origin.leave_by.is_some()
+                        }
+                    }
             }
             _ => false,
         }
@@ -318,7 +342,8 @@ impl NonceSet {
 /// 20: `acp_retire` and a start's `worktree.run`, the backend's `MIN_RETIRE_PROTOCOL`.
 /// 21: what the agents use, for a page on another device (`acp_usage_read`, `acp_usage_stop`), the backend's `MIN_USAGE_PROTOCOL`.
 /// 22: a call an API key made (`v: 2` with an `origin`) and the manifest's `keyStarts`, the backend's `MIN_KEY_START_PROTOCOL`.
-pub const BACKEND_PROTOCOL_VERSION: u32 = 22;
+/// 23: a run nobody is there for (an `origin` of kind `unattended`) and the manifest's `unattended`, the backend's `MIN_UNATTENDED_PROTOCOL`.
+pub const BACKEND_PROTOCOL_VERSION: u32 = 23;
 
 /// How far ahead of this computer's clock the backend's signing time must be before the clock is blamed.
 const CLOCK_SKEW_NOTICE_MS: u64 = 2 * 60 * 1000;

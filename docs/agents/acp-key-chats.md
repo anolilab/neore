@@ -11,7 +11,7 @@ prompt: -> core: project's files (not in a chat of its own) -> desktop: names, m
 
 ## What is signed
 
-`acp_start` and `acp_send` carry `origin: { kind, name, startsChat, switchId }`, of the one kind `api_key`, in an envelope of version 2 (`CallOrigin::fits`). An app from before
+`acp_start` and `acp_send` carry `origin: { kind, name, startsChat, switchId }`, of the kind `api_key` (the other kind, a run nobody is there for: [unattended-runs.md](unattended-runs.md)), in an envelope of version 2 (`CallOrigin::fits`). An app from before
 protocol 22 reads version 1 alone and refuses the call; a new field in a version 1 envelope would have been dropped there, and the prompt run as the person's. A
 version and an origin that do not belong together, an origin on any other call, and one with guidance or a steer are refused. `startsChat` is said of a start alone: of the one that makes the chat, and of a later one as long as no agent of the chat ever opened
 (`session-reopen.ts#isChatOfOrigin`).
@@ -196,7 +196,7 @@ What differs between the kinds stands in a table of its own in each program, by 
 | --- | --- |
 | The word, signed and stored | `OriginKind` in `device-core/src/envelope.rs`, `vPromptOrigin` in `acp/validators.ts`, `OriginKind` in the desktop's `acp/origin-prompts.ts` and in `chat-ui/src/utils/prompt-origin.ts` |
 | Its switch on the computer: a setting, its row in the device window, its id in the manifest, off by a pairing and an unpair | `store.rs`, `engine.rs` (`origin_refusal`, `settings_update`, the manifest), `device.html`, `devices/lib/state.ts` |
-| Its refusals: switched off, not on this machine, too many | `acp_call.rs`, `vOriginRefusal`, `ORIGIN_REFUSALS` in the backend, `REFUSAL_WORDS` in the desktop |
+| Its refusals: switched off, not on this machine, too many | `acp_call.rs`, `unattended.rs`, `vOriginRefusal`, `ORIGIN_REFUSALS` in the backend, `REFUSAL_WORDS` in the desktop |
 | Whether it still may, how many at once, what its message is called | `ORIGINS` in `acp/lib/origin.ts`, and in the desktop's `acp/origin-prompts.ts` |
 | Its line under the prompt | `prompt-origin-note.tsx`, the phone's `host-run/text.ts` |
 | What makes the start or the send, inside the mutation that reads its own row | a file beside `key-chats.ts`: it hands `origin` to `startHostSessionFor` and `sendToHostFor` |

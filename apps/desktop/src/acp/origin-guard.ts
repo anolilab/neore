@@ -1,6 +1,6 @@
 import type { RawOptions } from "./agent-options";
 import { AskingMode } from "./asking-mode";
-import type { OriginPrompt, OriginRefusal } from "./origin-prompts";
+import type { OriginPlace, OriginPrompt, OriginRefusal } from "./origin-prompts";
 import { ORIGINS, refusalWords } from "./origin-prompts";
 import type { Turn } from "./turn";
 import type { UnacceptedStanding } from "./untrusted-project";
@@ -49,7 +49,7 @@ export class OriginGuard {
 
     /** What the project is found to be before such a prompt, when that keeps it here. Reads files, so it comes before {@link takesPrompt}. */
     public async lookAtProject(prompt: OriginPrompt): Promise<UnacceptedStanding | undefined> {
-        return this.session.isWithoutProject() ? undefined : unaccepted(await prompt.project({ agentKey: this.session.agentKey, folder: this.session.folder }));
+        return this.session.isWithoutProject() ? undefined : unaccepted(await prompt.project(this.place));
     }
 
     /** Says behind the reply to such a prompt that the project is no longer known to be what it was before it. */
@@ -145,9 +145,13 @@ export class OriginGuard {
         return turn.originRefusal === "agent_mode_left" ? this.wordsOf(turn, "agent_mode_left") : undefined;
     }
 
+    private get place(): OriginPlace {
+        return { agentKey: this.session.agentKey, folder: this.session.folder };
+    }
+
     /** `found`: what was already found against the prompt or the project. */
     private refusalOf(prompt: OriginPrompt, found: OriginRefusal | undefined): OriginRefusal | undefined {
-        return prompt.refusal() ?? (this.mode.asks ? found : "agent_mode") ?? prompt.leaves(this.session.agentSessionId());
+        return prompt.refusal(this.place) ?? (this.mode.asks ? found : "agent_mode") ?? prompt.leaves(this.session.agentSessionId(), this.place);
     }
 
     private wordsOf(turn: Turn, refusal: OriginRefusal, standing?: UnacceptedStanding): string {

@@ -135,6 +135,8 @@ pub(crate) mod thread_hardening;
 pub mod token_usage;
 #[cfg(all(unix, feature = "keychain"))]
 pub mod touch_id;
+#[cfg(feature = "keychain")]
+pub mod unattended;
 pub mod unseen;
 pub mod usage;
 pub mod winconfine;
