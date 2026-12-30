@@ -257,6 +257,8 @@ the README, where nobody can press anything: [`docs/brand`](docs/brand/README.md
 
 - **Icons:** Phosphor, outlined, from `@phosphor-icons/react`. The filled one means "on": the page you are on, a favourite, a pin. An icon is
   hidden from screen readers unless it has a name (`IconDefaults`). 16px beside text, 18px on the rail.
+- **Places:** the rail has five: Home, Chat, Tasks, Library, Develop (`nav-places.ts`). A new page joins the place it belongs to and gets a tab in the
+  row on top of it. It does not get a place of its own. A phone has the same five as tiles in the menu. Pick a name that fits in 60px on the rail.
 - **Bar:** a limit, a share or progress: 8px high, one flat colour (`Progress`, `Meter`). Ink, and a state colour only when something runs out.
   The usage box on the rail stays green while there is plenty. A bar that belongs to a model maker has that maker's chart colour, and says the
   rest in words.

@@ -38,8 +38,8 @@ import ComposerSearchMode from "@/features/chat/thread/composer-search-mode";
 import ThreadWelcome from "@/features/chat/thread/thread-welcome";
 import ThreadWelcomeSuggestions from "@/features/chat/thread/thread-welcome-suggestions";
 import { RAIL_CONTROL, RAIL_ICON, RAIL_NAV_ITEM, RAIL_NAV_NAME } from "@/features/layout/components/rail-nav-item";
-import { NAV_LINK_DEFS } from "@/features/layout/components/sidebar-shortcut";
 import SiteHeader from "@/features/layout/components/site-header";
+import { visiblePlaces } from "@/features/layout/lib/nav-places";
 
 import { chatDefaultOpen, chatSidebarNames, chatSidebarStyle } from "../shell-layout";
 
@@ -81,7 +81,7 @@ export const askToSignIn = (): void => {
 /** `SidebarShortcut`'s rail: the entries a guest would see, the settings, help and account buttons. */
 const SignedOutRail: FC = () => {
     const { t } = useLingui();
-    const links = NAV_LINK_DEFS.filter((definition) => !definition.requiresAuth && !definition.featureFlag);
+    const places = visiblePlaces({ isAnonymous: true, isFlagEnabled: () => false });
 
     return (
         <div className="z-20 hidden h-dvh w-(--rail-width) shrink-0 md:block">
@@ -92,12 +92,12 @@ const SignedOutRail: FC = () => {
                 />
 
                 <div className="rail-names:w-full rail-names:px-1 mt-4 flex flex-col items-center gap-1">
-                    {links.map(({ icon: Icon, shortLabelKey, to }) => {
-                        const isChat = to === "/chat";
-                        const name = t(shortLabelKey);
+                    {places.map(({ icon: Icon, id, label }) => {
+                        const isChat = id === "chat";
+                        const name = t(label);
 
                         return (
-                            <Tooltip key={to}>
+                            <Tooltip key={id}>
                                 <TooltipTrigger
                                     render={
                                         <button

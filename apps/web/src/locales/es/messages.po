@@ -9282,8 +9282,8 @@ msgstr "chat"
 #: src/features/chat/thread/composer.tsx
 #: src/features/diagnostics/components/chat-name.tsx
 #: src/features/keyboard/hooks/use-shortcut-labels.ts
-#: src/features/layout/components/sidebar-shortcut.tsx
 #: src/features/layout/components/workspace-switch.tsx
+#: src/features/layout/lib/nav-places.ts
 #: src/features/marketing/coding-agents/app-window.tsx
 #: src/features/marketing/components/developers-page.tsx
 #: src/features/onboarding/components/onboarding-dialog.tsx
@@ -15359,7 +15359,7 @@ msgid "dev.azure.com/ and the name of your organization."
 msgstr "dev.azure.com/ y el nombre de tu organización."
 
 #: src/features/develop/components/develop-header.tsx
-#: src/features/layout/components/sidebar-shortcut.tsx
+#: src/features/layout/lib/nav-places.ts
 msgid "Develop"
 msgstr "Desarrollo"
 
@@ -17673,7 +17673,7 @@ msgid "Eval run finished"
 msgstr "Ejecución de la evaluación completada"
 
 #: src/features/evals/components/evals-page.tsx
-#: src/features/layout/components/sidebar-shortcut.tsx
+#: src/features/layout/lib/nav-places.ts
 msgid "Evals"
 msgstr "Evaluaciones"
 
@@ -22035,7 +22035,6 @@ msgstr "Alto"
 #~ msgstr "¡Hola, {0}! ¿Qué te gustaría hacer hoy?"
 
 #: src/features/chat/signed-out/signed-out-chat.tsx
-#: src/features/layout/components/mobile-section-nav.tsx
 #: src/features/layout/components/sidebar-shortcut.tsx
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
 msgid "Help"
@@ -22381,7 +22380,7 @@ msgstr "Válido hasta"
 
 #: src/components/error-boundaries/route-error-boundary.tsx
 #: src/features/home/components/home-page.tsx
-#: src/features/layout/components/sidebar-shortcut.tsx
+#: src/features/layout/lib/nav-places.ts
 msgid "Home"
 msgstr "Inicio"
 
@@ -25480,6 +25479,11 @@ msgstr "Carta al casero"
 msgid "Level"
 msgstr "Nivel"
 
+#. Place that holds the prompts, skills, pages and files a person keeps
+#: src/features/layout/lib/nav-places.ts
+msgid "Library"
+msgstr "Biblioteca"
+
 #: ../../packages/ui/src/components/canvas-editor/canvas-property-panel.tsx
 #: src/features/appearance/components/color-mode-picker.tsx
 msgid "Light"
@@ -26433,7 +26437,7 @@ msgstr "Cerrar sesión"
 
 #: src/features/auth/components/auth/login-modal.tsx
 #: src/features/chat/signed-out/signed-out-chat.tsx
-#: src/features/layout/components/app-sidebar.tsx
+#: src/features/layout/components/app-sidebar-panel.tsx
 #: src/features/marketing/landing-chat/header-parts.tsx
 #: src/features/marketing/landing-chat/site-header.tsx
 msgid "Login"
@@ -32402,6 +32406,7 @@ msgid "Open links"
 msgstr "Abrir enlaces"
 
 #: src/features/admin/components/user-cell.tsx
+#: src/features/layout/components/page-bar.tsx
 msgid "Open menu"
 msgstr "Abrir menú"
 
@@ -33554,7 +33559,7 @@ msgstr "Página: enlace de invitación"
 msgid "Page: public link"
 msgstr "Página: enlace público"
 
-#: src/features/layout/components/sidebar-shortcut.tsx
+#: src/features/layout/lib/nav-places.ts
 #: src/features/pages/components/pages-layout.tsx
 #: src/features/pages/components/pages-sidebar.tsx
 #: src/routes/_shortcut/pages/index.tsx
@@ -34418,6 +34423,10 @@ msgstr "lugar"
 #: src/features/settings/components/chat/trigger-settings.tsx
 msgid "Placeholders: {PAYLOAD_TOKEN} inserts the whole body, framed as raw text. {WEBHOOK_BODY_TOKEN} inserts a JSON field, {WEBHOOK_HEADER_TOKEN} a header and {WEBHOOK_QUERY_TOKEN} a query parameter, each as quoted data. Headers and the query are not signed, and a credential-looking name is never read. With every value at its longest ({bodyLimit} characters for the body, {fieldLimit} for a field), a template must fit in {promptLimit} characters."
 msgstr "Marcadores: {PAYLOAD_TOKEN} inserta todo el cuerpo, enmarcado como texto sin formato. {WEBHOOK_BODY_TOKEN} inserta un campo JSON, {WEBHOOK_HEADER_TOKEN} una cabecera y {WEBHOOK_QUERY_TOKEN} un parámetro de consulta, cada uno como datos entrecomillados. Las cabeceras y la consulta no están firmadas, y un nombre que parezca una credencial nunca se lee. Con cada valor en su longitud máxima ({bodyLimit} caracteres para el cuerpo, {fieldLimit} para un campo), una plantilla debe caber en {promptLimit} caracteres."
+
+#: src/features/layout/components/mobile-places.tsx
+msgid "Places"
+msgstr "Secciones"
 
 #: src/features/settings/lib/settings-keywords.ts
 msgid "plan"
@@ -35616,7 +35625,7 @@ msgid "Prompt Variables"
 msgstr "Variables del prompt"
 
 #: src/features/chat/sidebar/thread-sidebar.tsx
-#: src/features/layout/components/sidebar-shortcut.tsx
+#: src/features/layout/lib/nav-places.ts
 #: src/features/prompts/components/prompt-header.tsx
 #: src/features/prompts/components/prompts-sidebar-tab.tsx
 msgid "Prompts"
@@ -37647,6 +37656,7 @@ msgstr "Informe copiado. No contiene títulos de chats ni rutas."
 msgid "Repos, issues, PRs, and code search"
 msgstr "Repositorios, issues, PR y búsqueda de código"
 
+#: src/features/layout/lib/nav-places.ts
 #: src/features/projects/components/project-repositories.tsx
 msgid "Repositories"
 msgstr "Repositorios"
@@ -39825,8 +39835,8 @@ msgid "Secret rotated"
 msgstr "Secreto rotado"
 
 #: src/features/layout/components/mobile-section-nav.tsx
-msgid "Sections"
-msgstr "Secciones"
+#~ msgid "Sections"
+#~ msgstr "Secciones"
 
 #: src/features/organization-security/components/security-card.tsx
 #: src/features/settings/components/chat/sub-agent-roles-settings.tsx
@@ -40677,7 +40687,7 @@ msgstr "Configurar el inicio de sesión en dos pasos"
 
 #: ../../packages/chat-ui/src/org-switcher/org-switcher.tsx
 #: src/components/settings/settings-modal.tsx
-#: src/features/layout/components/mobile-section-nav.tsx
+#: src/features/layout/components/mobile-places.tsx
 msgid "Settings"
 msgstr "Configuración"
 
@@ -41853,7 +41863,7 @@ msgid "skills"
 msgstr "habilidades"
 
 #: src/features/auth/components/settings/api-key/api-key-scope-picker.tsx
-#: src/features/layout/components/sidebar-shortcut.tsx
+#: src/features/layout/lib/nav-places.ts
 #: src/features/marketing/components/developers-page.tsx
 #: src/features/settings/components/chat/bot-skills-dialog.tsx
 #: src/features/settings/components/chat/bots-settings.tsx
@@ -44627,7 +44637,7 @@ msgid "Task, repeating"
 msgstr "Tarea, periódica"
 
 #: src/features/auth/components/settings/api-key/api-key-scope-picker.tsx
-#: src/features/layout/components/sidebar-shortcut.tsx
+#: src/features/layout/lib/nav-places.ts
 #: src/features/marketing/components/developers-page.tsx
 #: src/features/tasks/components/tasks-page.tsx
 msgid "Tasks"
@@ -52507,7 +52517,7 @@ msgstr "Las variables que empiezan por \"context.\" o \"user.\" las gestiona el 
 msgid "Variables:"
 msgstr "Variables:"
 
-#: src/features/layout/components/sidebar-shortcut.tsx
+#: src/features/layout/lib/nav-places.ts
 #: src/features/vault/components/header.tsx
 msgid "Vault"
 msgstr "Bóveda"
@@ -53858,6 +53868,7 @@ msgid "What your coding agents use shows here after the next report of a compute
 msgstr "Lo que usen tus agentes de programación aparecerá aquí tras el próximo informe de un ordenador."
 
 #: src/features/changelog/components/changelog-panel.tsx
+#: src/features/layout/components/mobile-places.tsx
 #: src/features/layout/components/sidebar-shortcut.tsx
 msgid "What's New"
 msgstr "Novedades"
@@ -54387,7 +54398,7 @@ msgid "Workflow: in the gallery"
 msgstr "Flujo de trabajo: en la galería"
 
 #: src/features/auth/components/settings/api-key/api-key-scope-picker.tsx
-#: src/features/layout/components/sidebar-shortcut.tsx
+#: src/features/layout/lib/nav-places.ts
 #: src/features/marketing/components/developers-page.tsx
 #: src/routes/(chat)/workflow/index.tsx
 msgid "Workflows"

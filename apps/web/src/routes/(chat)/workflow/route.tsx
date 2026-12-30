@@ -1,16 +1,17 @@
-import { SidebarInset } from "@neore/ui/components/sidebar";
-import { createFileRoute, Outlet, redirect } from "@tanstack/react-router";
+import { createFileRoute, Outlet, redirect, useParams } from "@tanstack/react-router";
 
-import SidebarShortcut from "@/features/layout/components/sidebar-shortcut";
+import RailFrame from "@/features/layout/components/rail-frame";
 
-const WorkflowLayout = () => (
-    <div className="flex h-dvh w-full">
-        <SidebarShortcut userDropdown />
-        <SidebarInset className="bg-surface-main surface-edge overflow-hidden md:m-2 md:rounded-2xl">
+const WorkflowLayout = () => {
+    // One workflow, a run of it or a shared one fills the panel: no row of tabs above it.
+    const isOneWorkflow = useParams({ select: (parameters) => "workflowId" in parameters || "token" in parameters, strict: false });
+
+    return (
+        <RailFrame hasTabs={!isOneWorkflow}>
             <Outlet />
-        </SidebarInset>
-    </div>
-);
+        </RailFrame>
+    );
+};
 
 export const Route = createFileRoute("/(chat)/workflow")({
     component: WorkflowLayout,
