@@ -2,6 +2,7 @@ import { OpenAPIHono } from "@hono/zod-openapi";
 import { z } from "zod";
 
 import type { HonoEnv } from "../env.js";
+import { countOpenBreakers } from "../providers/health.js";
 
 const healthRouter = new OpenAPIHono<HonoEnv>();
 
@@ -14,6 +15,8 @@ type DependencyCheck = {
 type HealthReport = {
     d1?: DependencyCheck;
     kv?: DependencyCheck;
+    /** Of the models used in the last hour, how many the circuit breaker holds back now. Public, so numbers only. */
+    models?: { open: number; total: number };
     service: string;
     status: string;
     timestamp: string;
@@ -59,6 +62,13 @@ healthRouter.openapi(
             checks["kv"] = { healthy: true };
         } catch (error) {
             checks["kv"] = { error: error instanceof Error ? error.message : "Unknown", healthy: false };
+        }
+
+        // Absent when it cannot be read: it says how the models are, not whether this Worker is healthy.
+        const models = await countOpenBreakers(c.env.USAGE_DB);
+
+        if (models) {
+            checks["models"] = models;
         }
 
         const isHealthy = checks["d1"]?.["healthy"] !== false;
