@@ -315,11 +315,10 @@ impl Session {
         let Some(usage) = usage.filter(|usage| *usage != Counts::default()) else {
             return Ok(());
         };
-        let record = state.record.take();
         let event = state.event(usage, total, time?)?;
 
         // It reports the request recorded just before it, which is then no request of its own.
-        if record.is_some_and(|(recorded, after)| {
+        if state.record.take().is_some_and(|(recorded, after)| {
             recorded == usage || (after.is_some() && after == total)
         }) {
             self.events.pop();

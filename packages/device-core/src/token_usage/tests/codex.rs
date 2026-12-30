@@ -549,3 +549,27 @@ fn rule_11_a_compaction_counts_when_the_event_that_tells_of_it_is_broken() {
     assert_eq!((usage.unread_lines, usage.rows.len()), (1, 1));
     assert_eq!(counts(&usage.rows[0]), [500, 0, 0, 0, 5, 0]);
 }
+
+#[test]
+fn rule_11_a_broken_event_does_not_hide_the_record_from_the_one_told_again() {
+    let logs = Logs::new("rule11-again");
+    let told = || count(used(500, 5), Value::Null);
+
+    logs.file(
+        "sessions/rollout-x1.jsonl",
+        &[
+            meta("x1"),
+            turn("gpt-a"),
+            record("r1", used(500, 5)),
+            at(told(), "tomorrow"),
+            told(),
+            compacted("r1"),
+        ],
+    );
+
+    let usage = logs.read();
+
+    assert_eq!((usage.unread_lines, usage.rows.len()), (1, 1));
+    assert_eq!(usage.rows[0].answers, 1);
+    assert_eq!(counts(&usage.rows[0]), [500, 0, 0, 0, 5, 0]);
+}
