@@ -17513,6 +17513,11 @@ msgstr "Szacunek według cen z cennika, a nie to, co zapłacono."
 msgid "Estimated cost"
 msgstr "Szacowany koszt"
 
+#. placeholder {0}: formatReportedCost(usage.cost, i18n.locale)
+#: src/features/chat/host/host-composer.tsx
+msgid "Estimated cost at list prices: {0}"
+msgstr "Szacowany koszt według cennika: {0}"
+
 #: src/features/chat/thread/message-cost-badge.tsx
 msgid "Estimated provider cost {display}, billed to your own API key"
 msgstr "Szacowany koszt dostawcy {display}, rozliczany z twojego własnego klucza API"

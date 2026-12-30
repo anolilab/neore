@@ -3886,6 +3886,22 @@ describe("what the agent reports about itself", () => {
         expect(await rowOf(threadId)).toMatchObject({ agentState: { usage: { cost, size: 200_000, used: 12 } } });
     });
 
+    it("drops an estimate the computer takes back, and never a cost the agent named", async () => {
+        const device = await pair(ownerId);
+        const threadId = await openSession(device);
+        const usageOf = async () => (await rowOf(threadId))?.agentState?.usage;
+
+        await report(device, 1000, { usage: { ...usage(10), cost: { amount: 0.4, currency: "USD", estimated: true } } });
+        await report(device, 2000, { usage: { ...usage(12), noEstimate: true } });
+
+        expect(await usageOf()).toEqual(usage(12));
+
+        await report(device, 3000, { usage: { ...usage(13), cost: { amount: 0.5, currency: "USD" } } });
+        await report(device, 4000, { usage: { ...usage(14), noEstimate: true } });
+
+        expect(await usageOf()).toEqual({ ...usage(14), cost: { amount: 0.5, currency: "USD" } });
+    });
+
     it("orders a report stamped ahead of the server clock at the server's time, so a current report is still applied", async () => {
         const device = await pair(ownerId);
         const threadId = await openSession(device);

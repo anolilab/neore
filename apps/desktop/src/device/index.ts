@@ -29,6 +29,7 @@ import type { AcpCommand, Answered, AppliedCall, StartHandoff } from "../acp/com
 import { acceptedWith, CONTEXT_OFF, HELD, HostCommands, isAcpEnvelope } from "../acp/commands";
 import { commitAndPush, detailOf, FOLDER_NOT_APPROVED, PAIRING_CHANGED } from "../acp/commit";
 import { ConnectedServers } from "../acp/connected-servers";
+import type { CostEstimates } from "../acp/cost-estimate";
 import { CONTEXT_SWITCHED_OFF, EarlySends, NEVER_OPENED } from "../acp/early-sends";
 import { gatewayRequests, GatewayTokens, spawnPlanWith } from "../acp/gateway-token";
 import type { Fetched } from "../acp/handoff";
@@ -961,6 +962,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             freePlaces: async () => await host.checkSessions(),
             gate: coreGate(core),
             ...gatewayTokens !== undefined && { gateway: gatewayTokens },
+            estimateCost: async (source, turns) => await options.estimates?.add(source, turns),
             hooks: { approvals: requireHookApprovals() },
             hostInfo: (agentKey, folder) => approvedFolder(core, agentKey, folder),
             isRemoved: standing,
@@ -1050,6 +1052,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             finished: async (callId, strict) => await state.commands?.finished(callId, strict),
             gate: coreGate(core),
             ...gatewayUrl !== undefined && { gatewayUrl },
+            estimateCost: async (source, turns) => await options.estimates?.add(source, turns),
             guidanceEpoch: (deviceId) => core.guidanceEpoch(deviceId),
             isComputerRemoved: standing,
             log: (message) => console.error(message),
@@ -2676,6 +2679,8 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
                 // Again: the sessions of that pairing have ended only now.
                 if (unpaired) {
                     usage.forget();
+                    // A computer that is still paired goes on from its sums: without them, what follows would look like a whole session's.
+                    options.estimates?.clear();
                 }
             }
 
@@ -3279,6 +3284,8 @@ export interface DeviceIpcOptions {
     browser?: Pick<Browser, "agent" | "clearProfile" | "enabled" | "forgetPairing" | "importCookies" | "importSources" | "owePairing" | "ownedBy" | "profiles" | "recordings" | "setEnabled">;
     /** Whether this computer and the person's others connect directly for a shared preview. */
     directPreviews?: DirectSetting;
+    /** About what the sessions of agents that name no cost cost (`acp/cost-estimate.ts`). */
+    estimates?: CostEstimates;
     /** Replaces `fetch` for the registry and its downloads; tests only. */
     fetch?: typeof fetch;
     /** True when the sender is the site's main window (see `trust.ts`). */

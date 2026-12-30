@@ -3,7 +3,7 @@
  * its text, tool calls and permission requests, and how it ended. The observer is told in the order things
  * happen, never an "always" option, never a folder path, and never a value the user asked to mask.
  */
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import type { HostSessionInfo, SessionObserver } from "./ingest";
 import type { PermissionGate } from "./permission";
@@ -517,6 +517,122 @@ describe("a usage report the agent sends before its session answers", () => {
         await started;
 
         expect(reported).toContainEqual({ usage: expect.objectContaining({ used: 12_345 }) });
+    });
+
+    describe("an estimate of the cost", () => {
+        const usageUpdate = (cost?: object) => {
+            return { method: "session/update", params: { sessionId: "sess_1", update: { sessionUpdate: "usage_update", size: 200_000, used: 1000, ...cost && { cost } } } };
+        };
+        const OWN = { amount: 0.42, currency: "USD" };
+        const ANSWER = { _meta: { quota: { model_usage: [{ model: "gpt-a", token_count: { inputTokens: 10, outputTokens: 5 } }] } }, stopReason: "end_turn" };
+
+        /** A session of an agent that says what a prompt took, up to its answer. `before` is what it says while the prompt runs. */
+        const answered = async (before: Record<string, unknown>[], estimate: (agent: ReturnType<typeof memoryAgent>) => number | undefined) => {
+            const reported: unknown[] = [];
+            const agent = memoryAgent();
+            const estimateCost = vi.fn(async () => estimate(agent));
+            const session = new AgentSession({
+                agentKey: "codex",
+                agentLabel: "Codex",
+                appVersion: "9.9.9",
+                estimateCost,
+                folder: "/work",
+                gate: refuse,
+                hostInfo: HOST_INFO,
+                observer: {
+                    ...recorder().observer,
+                    sessionState: (_id, patch) => {
+                        reported.push(patch);
+                    },
+                },
+                onChange: () => {},
+                process: agent.process,
+            });
+            const started = session.start();
+            const answer = async (method: string, result: unknown): Promise<void> => {
+                await expect.poll(() => agent.written.some((frame) => frame.method === method)).toBe(true);
+                agent.say({ id: agent.written.find((frame) => frame.method === method)?.id, result });
+            };
+
+            await answer("initialize", { agentCapabilities: {}, protocolVersion: 1 });
+            await answer("session/new", { sessionId: "sess_1" });
+            await started;
+
+            session.send("say hi");
+            await expect.poll(() => agent.written.some((frame) => frame.method === "session/prompt")).toBe(true);
+
+            for (const frame of before) {
+                agent.say(frame);
+            }
+
+            await answer("session/prompt", ANSWER);
+            await expect.poll(() => session.snapshot().status).toBe("idle");
+
+            return { agent, estimateCost, reported, session };
+        };
+
+        it("goes out with the last usage report of an agent that names no cost", async () => {
+            const { reported } = await answered([usageUpdate()], () => 0.25);
+
+            expect(reported.at(-1)).toEqual({ usage: { cost: { amount: 0.25, currency: "USD", estimated: true }, size: 200_000, used: 1000 } });
+        });
+
+        it("is not made for an agent that names its cost", async () => {
+            const { estimateCost, reported } = await answered([usageUpdate(OWN)], () => 0.25);
+
+            expect(estimateCost).not.toHaveBeenCalled();
+            expect(reported).toEqual([{ usage: { cost: OWN, size: 200_000, used: 1000 } }]);
+        });
+
+        it("counts a prompt that was answered before any usage report, so the next sum is whole", async () => {
+            const { estimateCost, reported } = await answered([], () => 0.25);
+
+            expect(estimateCost).toHaveBeenCalledExactlyOnceWith({ loaded: false, nativeSessionId: "sess_1" }, [expect.objectContaining({ input: 10, model: "gpt-a", output: 5 })]);
+            expect(reported).toEqual([]);
+        });
+
+        it.each([
+            ["fails after it took something", { error: { code: -32_603, message: "stream failed" } }, undefined, usageUpdate()],
+            [
+                "fails after the agent wrote, with no usage report",
+                { error: { code: -32_603, message: "stream failed" } },
+                undefined,
+                { method: "session/update", params: { sessionId: "sess_1", update: { content: { text: "Hm", type: "text" }, sessionUpdate: "agent_message_chunk" } } },
+            ],
+            ["ran on a model without a price", { result: ANSWER }, expect.any(Array), usageUpdate()],
+        ])("is taken back when the next prompt %s", async (_why, outcome, counted, said) => {
+            const amounts = [0.25, undefined];
+            const { agent, estimateCost, reported, session } = await answered([usageUpdate()], () => amounts.shift());
+
+            session.send("again");
+            await expect.poll(() => agent.written.filter((frame) => frame.method === "session/prompt")).toHaveLength(2);
+            agent.say(said);
+            agent.say({ id: agent.written.findLast((frame) => frame.method === "session/prompt")?.id, ...outcome });
+
+            await expect.poll(() => reported.at(-1)).toEqual({ usage: { noEstimate: true, size: 200_000, used: 1000 } });
+            expect(estimateCost).toHaveBeenLastCalledWith({ loaded: false, nativeSessionId: "sess_1" }, counted);
+        });
+
+        it("stands when the next prompt is refused before it took anything", async () => {
+            const { agent, estimateCost, session } = await answered([usageUpdate()], () => 0.25);
+
+            session.send("again");
+            await expect.poll(() => agent.written.filter((frame) => frame.method === "session/prompt")).toHaveLength(2);
+            agent.say({ error: { code: -32_603, message: "refused" }, id: agent.written.findLast((frame) => frame.method === "session/prompt")?.id });
+            await expect.poll(() => session.snapshot().status).toBe("idle");
+
+            expect(estimateCost).toHaveBeenCalledOnce();
+        });
+
+        it("gives way to the agent's own cost that arrives while it is worked out", async () => {
+            const { reported } = await answered([usageUpdate()], (agent) => {
+                agent.say(usageUpdate(OWN));
+
+                return 0.25;
+            });
+
+            await expect.poll(() => reported.at(-1)).toEqual({ usage: { cost: OWN, size: 200_000, used: 1000 } });
+        });
     });
 
     it("keeps the valid report when a malformed one follows it before the answer", async () => {

@@ -101,15 +101,20 @@ export const newerPending = (failed: PendingState, waiting: PendingState | undef
     return { ...older, ...newer, ...usage !== undefined && { usage }, at: newer.at, seq: Math.max(older.seq, newer.seq) };
 };
 
-/** A usage report's counts are the newer ones; the cost is the newer one when it has one, otherwise the older one (a running total). */
+/**
+ * A usage report's counts are the newer ones; the cost is the newer one when it has one, otherwise the older one (a running total), but for an
+ * estimate the newer one takes back.
+ */
 const mergeUsage = (older: AgentUsage | undefined, newer: AgentUsage | undefined): AgentUsage | undefined => {
     if (newer === undefined) {
         return older;
     }
 
-    const cost = newer.cost ?? older?.cost;
+    const isTakenBack = newer.noEstimate === true && older?.cost?.estimated === true;
+    const cost = newer.cost ?? (isTakenBack ? undefined : older?.cost);
+    const noEstimate = cost === undefined ? newer.noEstimate ?? older?.noEstimate : undefined;
 
-    return { size: newer.size, used: newer.used, ...cost !== undefined && { cost } };
+    return { size: newer.size, used: newer.used, ...cost !== undefined && { cost }, ...noEstimate && { noEstimate } };
 };
 
 /**
@@ -523,7 +528,7 @@ export class HostPoster implements SessionObserver {
     public sessionState(sessionId: string, patch: SessionStatePatch): void {
         const pending = this.pendingState.get(sessionId);
         // A usage report inside the same window that leaves the cost out keeps the cost before it: the agent's cost is cumulative.
-        const usage = patch.usage === undefined ? pending?.usage : { ...pending?.usage, ...patch.usage };
+        const usage = mergeUsage(pending?.usage, patch.usage);
         // Options held by a dropped report go out with this one; a newer options report in the patch replaces them.
         const held = this.heldOptions.get(sessionId);
 

@@ -2547,6 +2547,18 @@ describe("a retry that finds a newer report waiting", () => {
         expect(newerPending(failed, waiting)).toEqual({ at: 2000, seq: 2, usage: { cost, size: 10, used: 2 } });
     });
 
+    it("takes back an estimate that no longer holds, and never the agent's own cost", () => {
+        const estimate = { amount: 0.4, currency: "USD", estimated: true as const };
+        const own = { amount: 0.4, currency: "USD" };
+        const waiting = { at: 2000, seq: 2, usage: { noEstimate: true as const, size: 10, used: 2 } };
+
+        expect(newerPending({ at: 1000, seq: 1, usage: { cost: estimate, size: 10, used: 1 } }, waiting)).toEqual(waiting);
+        expect(newerPending({ at: 1000, seq: 1, usage: { cost: own, size: 10, used: 1 } }, waiting)).toEqual({ at: 2000, seq: 2, usage: { cost: own, size: 10, used: 2 } });
+        // A later report without a cost still says so, and a new estimate ends it.
+        expect(newerPending(waiting, { at: 3000, seq: 3, usage: { size: 10, used: 3 } }).usage).toEqual({ noEstimate: true, size: 10, used: 3 });
+        expect(newerPending(waiting, { at: 3000, seq: 3, usage: { cost: estimate, size: 10, used: 3 } }).usage).toEqual({ cost: estimate, size: 10, used: 3 });
+    });
+
     it("keeps the newer observation for each field when the older send failed last", () => {
         const failed = { at: 1000, seq: 1, usage: { size: 10, used: 1 } };
         const waiting = { at: 2000, seq: 2, usage: { size: 10, used: 2 } };

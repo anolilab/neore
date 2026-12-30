@@ -1000,6 +1000,24 @@ export const addSessionRetire = defineMigration({
 });
 
 /**
+ * The cost of a coding agent's session gained an optional `estimated`: the computer worked it out from list prices (`vAgentUsage`), on the session and in the
+ * stored event. Every stored row still fits. No-ops, so `lunora prepare` records the wider shapes in the baseline.
+ */
+export const addEstimatedCost = defineMigration({
+    id: "add-acp-session-estimated-cost",
+    table: "acpSessions",
+    // `undefined` leaves every row untouched (`MigrationTransform`).
+    up: () => undefined,
+});
+
+export const widenEstimatedCostChunks = defineMigration({
+    id: "widen-estimated-cost-persistent-chunks",
+    table: "persistentChunks",
+    // `undefined` leaves every row untouched (`MigrationTransform`).
+    up: () => undefined,
+});
+
+/**
  * A chat on a paired computer names the agent and the computer of its newest session on its own row (`threads.hostDeviceId`), for the list. A chat
  * begun before that has them only on its session: this copies them from the newest one, as `sessionOfThread` reads it. A chat without a session (its
  * computer's sessions were erased) is left as it is, and its row says only that it runs on a computer.

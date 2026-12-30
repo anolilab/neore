@@ -27,6 +27,8 @@ import { childEventOf, childParentOf, completionText, contentText, isRecord, tex
 import type { ChildEvent } from "./children";
 import { ChildLedger } from "./children";
 import type { ConnectedServers, ServerCallAnswer, ServerCallQuestion } from "./connected-servers";
+import type { EstimateSource, TurnTokens } from "./cost-estimate";
+import { turnTokensOf } from "./cost-estimate";
 import type { AgentOption, AgentUsage, QuestionResolvedEvent, SessionEnd, TerminalExit, TurnSummary } from "./host-events";
 import { questionFitsOnePost } from "./host-events";
 import type { HostSessionInfo, SessionObserver } from "./ingest";
@@ -294,8 +296,11 @@ export interface SessionOptions {
     checkpoints?: SessionCheckpoints;
     /** The person's MCP servers, for an agent on this computer (`connected-servers.ts`). Absent: the agent is given none. */
     connectedServers?: Pick<ConnectedServers, "close" | "open">;
+    /** Counts what a prompt of an agent that names no cost took, and answers about what the session cost so far in US dollars (`cost-estimate.ts`). */
+    estimateCost?: (session: Pick<EstimateSource, "loaded" | "nativeSessionId">, turns: TurnTokens[] | undefined) => Promise<number | undefined>;
     /** The core's `firstParty` flag of the plan this session runs: Neore's own agent. Only then may the person list and stop its background processes (`processControl`). */
     firstParty?: boolean;
+
     folder: string;
 
     /** The folder is on another machine: this computer's own files say nothing about what the agent changed there, so none are read. */
@@ -330,6 +335,7 @@ export interface SessionOptions {
     lifecycle?: { ended: () => void; turnEnded: () => void; turnStarted: () => void };
     /** The person's own model server this agent is linked to (`inference/links.ts`): a turn waits for it, and is never sent anywhere else. */
     link?: SessionLink;
+
     /** Where the session says what it measured (child buffering). */
     log?: (message: string) => void;
 
@@ -385,6 +391,9 @@ const MAX_EARLY_REPLACING_BYTES = 512 * 1024;
 
 /** The bytes of JSON the other early updates may take. Their own budget: a replayed history cannot use up the replacing one. */
 const MAX_EARLY_BYTES = 512 * 1024;
+
+/** What only a request to the model brings. Not every agent reports the usage of each: Codex leaves the report out when it does not know the size of the context. */
+const TAKES_TOKENS: ReadonlySet<string> = new Set(["agent_message_chunk", "agent_thought_chunk", "plan", "tool_call", "tool_call_update", "usage_update"]);
 
 /** The updates startup reads (`startupReadOf`): kept per session as their latest, and applied once the session has its id. */
 const STARTUP_READ_UPDATES: ReadonlySet<string> = new Set(["config_option_update", "current_mode_update", "usage_update"]);
@@ -527,6 +536,15 @@ export class AgentSession {
     private readonly sessionId: string;
 
     private agentSessionId = "";
+
+    /** The agent's last usage report: an estimate of the cost goes out beside it. */
+    private lastUsage: AgentUsage | undefined;
+
+    /** The agent did something since the last prompt went out (`TAKES_TOKENS`). */
+    private hasActedSincePrompt = false;
+
+    /** An estimate went out and was not taken back. */
+    private isEstimateShown = false;
 
     private readonly connection: JsonRpcConnection;
 
@@ -1939,12 +1957,21 @@ export class AgentSession {
         try {
             // Settled only once the agent answered: a prompt that failed, or a session that ended under it, leaves them owed.
             const notes = turn.user.startsWith("/") ? [] : [...this.untoldNotes];
+
+            this.hasActedSincePrompt = false;
+
             const response = await this.connection.request(
                 METHOD.prompt,
                 promptParams(this.agentSessionId, promptText(turn, notes), context),
             );
 
             this.settleNotes(notes);
+
+            const turns = turnTokensOf(response);
+
+            if (turns !== undefined) {
+                void this.reportEstimate(turns);
+            }
 
             const reason = isRecord(response) ? response.stopReason : undefined;
 
@@ -2142,6 +2169,31 @@ export class AgentSession {
         return await this.turnToAskIn();
     }
 
+    /**
+     * An agent that says what a prompt took and never what it cost: about what the session cost goes out with its last usage report. `turns` is
+     * undefined for a prompt that took what nobody can say: the session then has no estimate any more, and one that is shown is taken back.
+     */
+    private async reportEstimate(turns: TurnTokens[] | undefined): Promise<void> {
+        // The agent's own figure stands: an estimate never replaces it.
+        if (this.lastUsage?.cost !== undefined) {
+            return;
+        }
+
+        const amount = await this.options.estimateCost?.({ loaded: this.reattach?.loaded === true, nativeSessionId: this.agentSessionId }, turns);
+        const { lastUsage } = this;
+
+        if (lastUsage === undefined || lastUsage.cost !== undefined || (amount === undefined && !this.isEstimateShown)) {
+            return;
+        }
+
+        this.isEstimateShown = amount !== undefined;
+
+        const usage: AgentUsage
+            = amount === undefined ? { ...lastUsage, noEstimate: true } : { ...lastUsage, cost: { amount, currency: "USD", estimated: true } };
+
+        this.observe((observer) => observer.sessionState?.(this.id, { usage }));
+    }
+
     /** The agent answered `session/prompt`: the turn ends with its stop reason, or as failed when the answer says the model gave none. */
     private finishAnswered(turn: Turn, response: unknown, reason: unknown): void {
         const linkFailure = this.cancelRequested ? undefined : this.options.link?.failure;
@@ -2171,6 +2223,11 @@ export class AgentSession {
 
     /** The agent answered `session/prompt` with an error, or its output closed. */
     private async promptFailed(turn: Turn, error: unknown): Promise<void> {
+        // It says nothing of what it took. One that took nothing changes no sum.
+        if (this.hasActedSincePrompt) {
+            void this.reportEstimate(undefined);
+        }
+
         // Two failures are not the agent's: its account is out of quota, or its linked server is gone. The turn ends and the session goes on.
         if ((await this.endOnUsageLimit(turn, error)) || (await this.endOnLinkFailure(turn, error))) {
             return;
@@ -3104,6 +3161,8 @@ export class AgentSession {
 
         const turn = this.current ?? this.turns.at(-1);
 
+        this.hasActedSincePrompt ||= TAKES_TOKENS.has(String(update.sessionUpdate));
+
         switch (update.sessionUpdate) {
             case "agent_message_chunk": {
                 this.spokeLast = true;
@@ -3167,6 +3226,7 @@ export class AgentSession {
                 const usage = usageOf(update, this.options.process.scrub);
 
                 if (usage !== undefined) {
+                    this.lastUsage = { ...this.lastUsage, ...usage };
                     this.observe((observer) => observer.sessionState?.(this.id, { usage }));
                 }
 

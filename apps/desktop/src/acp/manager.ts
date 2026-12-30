@@ -18,6 +18,7 @@ import { reportFromHandshake, steers } from "./capabilities";
 import type { CheckpointRoot, Checkpoints } from "./checkpoints";
 import { rootIdOf } from "./checkpoints";
 import type { ConnectedServers } from "./connected-servers";
+import type { EstimateSource, TurnTokens } from "./cost-estimate";
 import { ForkHeldError } from "./fork-held";
 import type { GatewayGrant, GatewayStart, GatewayTokens } from "./gateway-token";
 import { GATEWAY_NOTICE } from "./gateway-token";
@@ -210,6 +211,8 @@ export interface ManagerOptions {
     checkpoints?: Pick<Checkpoints, "afterTurn" | "beforeTurn">;
     /** The person's MCP servers for agents on this computer (`connected-servers.ts`). Absent, and for a folder on a server: an agent is given none. */
     connectedServers?: ConnectedServers;
+    /** Counts what a prompt took, or that nobody can say, for an agent that names no cost (`cost-estimate.ts`). */
+    estimateCost?: (source: EstimateSource, turns: TurnTokens[] | undefined) => Promise<number | undefined>;
     /** The agents run on another machine (a server): their folder is not one of this computer's, so none of its files are read for them. */
     folderIsRemote?: boolean;
     /** How long a hook's prompt may take to build once the backend has answered (default 10 s, well inside the backend's 30 s reservation). */
@@ -225,6 +228,7 @@ export interface ManagerOptions {
     gateway?: GatewayTokens;
     /** File-event hooks (`hooks/runner.ts`). Without it, a folder's `.neore/hooks.json` is not looked at. */
     hooks?: { approvals: HookApprovals; forkRetryMs?: number; fs?: HookFs };
+
     /** The label of the folder the user approved for this agent (never its path), for the backend's thread. Undefined: keep the session on this computer. */
     hostInfo?: (agentKey: string, folder: string) => Pick<HostSessionInfo, "folderId" | "folderLabel" | "worktreeBranch" | "worktreeId"> | undefined;
 
@@ -236,7 +240,6 @@ export interface ManagerOptions {
      * without it the agent would use its own account. Absent (a server's manager): no agent is linked.
      */
     links?: Pick<AgentLinks, "isLinked" | "start">;
-
     /** Where sessions say what they measured (child buffering). */
     log?: (message: string) => void;
     /** A monotonic clock in milliseconds, for the build deadline above (default `performance.now`); a test injects its own. */
@@ -626,6 +629,7 @@ export class AcpManager {
                         log: this.options.log,
                         // A start that asked for a token and went on without one says so, once, in the session itself.
                         ...ask?.withoutRoute === true && { notice: GATEWAY_NOTICE },
+                        estimateCost: async (asked, turns) => await this.options.estimateCost?.({ ...asked, agentKey }, turns),
                         onChange: () => this.sessionChanged(),
                         onQuota: (pools) => this.options.onQuota?.({ agentKey, agentLabel }, pools),
                         process: child,

@@ -301,16 +301,24 @@ const openSession = async (ctx: MutationCtx, device: Doc<"devices">, hostSession
     return { ended: false, next: 0, outcome: "applied", threadId: threadId as string };
 };
 
-/** A usage report with the cost it kept from before, when it did not restate one (never an `undefined` value: the store refuses it). */
+/**
+ * A usage report as it is stored: with the cost it kept from before, when it did not restate one (never an `undefined` value: the store refuses it).
+ * An estimate it takes back is not kept; a cost the agent named is.
+ */
 const withKeptCost = (usage: Usage, stored: Usage | undefined): Usage => {
-    const cost = usage.cost ?? stored?.cost;
+    const isTakenBack = usage.noEstimate === true && stored?.cost?.estimated === true;
+    const cost = usage.cost ?? (isTakenBack ? undefined : stored?.cost);
 
     return { size: usage.size, used: usage.used, ...(cost !== undefined && { cost }) };
 };
 
 /** The same reported usage, field by field: stored values come back in whatever order the store keeps them. */
 const sameUsage = (a: Usage | undefined, b: Usage | undefined): boolean =>
-    a?.used === b?.used && a?.size === b?.size && a?.cost?.amount === b?.cost?.amount && a?.cost?.currency === b?.cost?.currency;
+    a?.used === b?.used &&
+    a?.size === b?.size &&
+    a?.cost?.amount === b?.cost?.amount &&
+    a?.cost?.currency === b?.cost?.currency &&
+    a?.cost?.estimated === b?.cost?.estimated;
 
 /**
  * A `session_state` report: each field present replaces the stored one, an absent field keeps it. A report older than the

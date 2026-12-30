@@ -12,6 +12,7 @@ import { pathToFileURL } from "node:url";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import type { CostEstimates } from "../acp/cost-estimate";
 import { LEFT_BEHIND } from "../acp/early-sends";
 import type { LoginLaunch, SshTerminal } from "../terminal/index";
 import { isTrustedUrl } from "../trust.js";
@@ -241,7 +242,10 @@ const { CHAT_SERVERS_CHANNEL, INFERENCE_CHANNEL } = await import("../inference/c
 const SITE_ORIGIN = new URL("https://neore.example");
 /** The start-up cleanup of every instance a test registered (`onStartCleanup`): awaited by a test that must not race it. */
 const startCleanups: Promise<void>[] = [];
+const forgetCosts = vi.fn();
+
 const options: DeviceIpcOptions = {
+    estimates: { clear: forgetCosts } as unknown as CostEstimates,
     fetch: registryFetch as unknown as typeof fetch,
     isTrusted: (event) => isTrustedUrl(SITE_ORIGIN, event.senderFrame?.url),
     onStartCleanup: (cleaned) => {
@@ -469,6 +473,7 @@ beforeEach(() => {
     fake.coreEmit = undefined;
     fake.coreThrows = false;
     startCleanups.length = 0;
+    forgetCosts.mockClear();
     core = makeCore();
     fake.coreImpl = core;
     siteContents = siteWebContents("https://neore.example/chat");
@@ -1928,10 +1933,13 @@ describe("coding agents on a server", () => {
             // The pairing is not cleared while the withdrawn message could still be replayed from the log.
             await expect(invoke(LOCAL_CHANNEL.settingsUpdate, localEvent(), { unpair: true }) as Promise<unknown>).rejects.toThrow();
             expect(core.settingsUpdate.mock.calls).toHaveLength(asked);
+            // Still paired: a session goes on from its sum.
+            expect(forgetCosts).not.toHaveBeenCalled();
 
             fake.refuseReceiptWrites = false;
             await invoke(LOCAL_CHANNEL.settingsUpdate, localEvent(), { unpair: true });
             expect(core.settingsUpdate.mock.calls).toHaveLength(asked + 1);
+            expect(forgetCosts).toHaveBeenCalledOnce();
             expect(readFileSync(receipts, "utf8")).not.toContain("acp_send");
         });
 

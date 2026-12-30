@@ -33,8 +33,10 @@ import {
     Tray,
 } from "electron";
 
+import { AgentPrices, PRICES_FILE } from "./acp/agent-prices.js";
 import type { CodexResets } from "./acp/codex-resets.js";
 import { createAgentResetsHandler, createUseAgentResetHandler } from "./acp/codex-resets.js";
+import { CostEstimates, ESTIMATES_FILE } from "./acp/cost-estimate.js";
 import { enterRelay, stayAtRelay } from "./acp/preview/direct/routes.js";
 import { connectDirect } from "./acp/preview/direct/secure-link.js";
 import { createDirectSetting } from "./acp/preview/direct/setting.js";
@@ -89,7 +91,7 @@ import type { PendingSignIn, SignInHandoff } from "./sign-in.js";
 import { beginSignIn, completeSignIn, isFlowState, parseSignInCallback, signedInSession } from "./sign-in.js";
 import type { SimulatorPanel } from "./simulator/index.js";
 import { createSimulatorPanel } from "./simulator/index.js";
-import { backendOrigin, clampText, MAX_COMPOSE_CHARS, newChatUrl, parseDeepLink, previewDomain, SCHEME, siteOrigin } from "./site.js";
+import { backendOrigin, clampText, gatewayOrigin, MAX_COMPOSE_CHARS, newChatUrl, parseDeepLink, previewDomain, SCHEME, siteOrigin } from "./site.js";
 import type { TerminalController } from "./terminal/index.js";
 import { registerTerminalIpc } from "./terminal/index.js";
 import { pageWindowUrl, threadWindowUrl } from "./thread-window.js";
@@ -1773,9 +1775,15 @@ const registerIpc = (): void => {
     const quotas = new AgentQuotas({ file: path.join(app.getPath("userData"), QUOTA_FILE), log: (message) => console.error(message) });
 
     state.quotas = quotas;
+
+    const userData = app.getPath("userData");
+    const prices = new AgentPrices({ file: path.join(userData, PRICES_FILE), gatewayUrl: gatewayOrigin(), log });
+    const estimates = new CostEstimates({ file: path.join(userData, ESTIMATES_FILE), log, prices });
+
     state.deviceReady = registerDeviceIpc({
         browser: state.browser,
         directPreviews,
+        estimates,
         isTrusted: isMainWindow,
         onFolders: (folders) => {
             state.folders = folders;

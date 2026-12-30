@@ -1,6 +1,7 @@
 {
   "jurisdiction": "eu",
   "migrationIds": [
+    "add-acp-session-estimated-cost",
     "add-acp-session-limit-continue",
     "add-acp-session-retire",
     "add-acp-session-start-model",
@@ -50,6 +51,7 @@
     "drop-agent-option-fields",
     "drop-thread-is-group-chat",
     "session-options-to-session-state",
+    "widen-estimated-cost-persistent-chunks",
     "widen-handoff-reasons-target-model",
     "widen-input-needed-notifications",
     "widen-move-reasons",
@@ -1993,8 +1995,22 @@
                       "optional": false,
                       "unique": false,
                       "refined": true
+                    },
+                    "estimated": {
+                      "kind": "literal",
+                      "nullable": false,
+                      "optional": true,
+                      "unique": false,
+                      "literal": "true"
                     }
                   }
+                },
+                "noEstimate": {
+                  "kind": "literal",
+                  "nullable": false,
+                  "optional": true,
+                  "unique": false,
+                  "literal": "true"
                 },
                 "size": {
                   "kind": "number",
@@ -27501,8 +27517,22 @@
                           "optional": false,
                           "unique": false,
                           "refined": true
+                        },
+                        "estimated": {
+                          "kind": "literal",
+                          "nullable": false,
+                          "optional": true,
+                          "unique": false,
+                          "literal": "true"
                         }
                       }
+                    },
+                    "noEstimate": {
+                      "kind": "literal",
+                      "nullable": false,
+                      "optional": true,
+                      "unique": false,
+                      "literal": "true"
                     },
                     "size": {
                       "kind": "number",

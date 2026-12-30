@@ -14,6 +14,7 @@ import path from "node:path";
 
 import type { SleepLock } from "../keep-awake";
 import { isFirstPartyAgent } from "./agent-platform";
+import type { EstimateSource, TurnTokens } from "./cost-estimate";
 import { EarlySends, SERVER_REMOVED } from "./early-sends";
 import { gatewayRequests, GatewayTokens } from "./gateway-token";
 import type { RunningTurn } from "./ingest";
@@ -47,6 +48,8 @@ export interface ServerAgentsOptions {
         removalNoticeHolds: (deviceId: string, payload: string, signature: string) => boolean;
         signTurn: (payload: string) => string;
     };
+    /** Counts what a prompt took, or that nobody can say, for an agent that names no cost (`cost-estimate.ts`). */
+    estimateCost?: (source: EstimateSource, turns: TurnTokens[] | undefined) => Promise<number | undefined>;
     fetch?: typeof fetch;
     /** A command's receipt can leave the log (`commands.ts`); `strict` throws a failed write. */
     finished: (callId: string, strict?: boolean) => Promise<void> | void;
@@ -441,6 +444,7 @@ export class ServerAgents {
             gate: options.gate,
             ...gateway !== undefined && { gateway },
             ...(options.questions !== undefined && { questions: options.questions }),
+            estimateCost: async (source, turns) => await options.estimateCost?.({ ...source, placeId: deviceId }, turns),
             hostInfo: (agentKey, folder) => {
                 const consent = this.record(deviceId).acpConsents.find((candidate) => candidate.agentKey === agentKey && candidate.folderPath === folder);
 

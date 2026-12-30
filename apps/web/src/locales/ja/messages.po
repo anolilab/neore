@@ -17513,6 +17513,11 @@ msgstr "定価での推定額であり、実際に支払った金額ではあり
 msgid "Estimated cost"
 msgstr "推定コスト"
 
+#. placeholder {0}: formatReportedCost(usage.cost, i18n.locale)
+#: src/features/chat/host/host-composer.tsx
+msgid "Estimated cost at list prices: {0}"
+msgstr "定価での推定コスト: {0}"
+
 #: src/features/chat/thread/message-cost-badge.tsx
 msgid "Estimated provider cost {display}, billed to your own API key"
 msgstr "推定プロバイダーコスト {display}（ご自身の API キーに課金）"
