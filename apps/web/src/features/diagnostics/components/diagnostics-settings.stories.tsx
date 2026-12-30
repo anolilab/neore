@@ -4,19 +4,23 @@ import { expect, screen, userEvent, waitFor, within } from "storybook/test";
 
 import {
     ALL_FINE,
+    computerFixtures,
+    inABrowser,
     MEMORY_FULL,
     NOTHING_RUNS,
     OTHERS_BUSY,
     pastEmpty,
     pastSwitchedOff,
     pastWithoutSlowTimes,
+    remoteUsageFixtures,
     usageChatFixtures,
     withDeviceUsage,
     withoutSession,
 } from "@/storybook/fixtures/device-usage";
 import { shellFixtures } from "@/storybook/fixtures/shell";
 import { userFixtures } from "@/storybook/fixtures/user";
-import { lunoraError, lunoraHandlers } from "@/storybook/lunora";
+import type { LunoraFixture } from "@/storybook/lunora";
+import { lunora, lunoraError, lunoraHandlers } from "@/storybook/lunora";
 
 import DiagnosticsSettings from "./diagnostics-settings";
 
@@ -24,7 +28,11 @@ import DiagnosticsSettings from "./diagnostics-settings";
 const WAIT = { timeout: 15_000 } as const;
 
 const handlers = (...chats: Parameters<typeof usageChatFixtures>) => {
-    return { lunora: lunoraHandlers(...userFixtures(), ...shellFixtures(), ...usageChatFixtures(...chats)) };
+    return { lunora: lunoraHandlers(...userFixtures(), ...shellFixtures(), ...computerFixtures(), ...usageChatFixtures(...chats)) };
+};
+
+const elsewhere = (...more: LunoraFixture[]) => {
+    return { lunora: lunoraHandlers(...userFixtures(), ...shellFixtures(), ...computerFixtures(true), ...usageChatFixtures(), ...more) };
 };
 
 const meta = {
@@ -199,7 +207,12 @@ export const NamesFailed: Story = {
     parameters: {
         msw: {
             handlers: {
-                lunora: lunoraHandlers(...userFixtures(), ...shellFixtures(), lunoraError(api.devices.usage_chats.listUsageChats, "BAD_REQUEST")),
+                lunora: lunoraHandlers(
+                    ...userFixtures(),
+                    ...shellFixtures(),
+                    ...computerFixtures(),
+                    lunoraError(api.devices.usage_chats.listUsageChats, "BAD_REQUEST"),
+                ),
             },
         },
     },
@@ -250,5 +263,53 @@ export const TechnicalDetails: Story = {
 
         await expect(details.getByText("Neore Helper (Renderer)")).toBeVisible();
         await expect(details.getAllByText("node")).toHaveLength(9);
+    },
+};
+
+/** In a browser there is no computer behind the page: it shows the one seen last, and lets the person pick another. */
+export const InABrowser: Story = {
+    beforeEach: inABrowser,
+    parameters: { msw: { handlers: elsewhere(...remoteUsageFixtures(MEMORY_FULL)) } },
+    play: async ({ canvas }) => {
+        await expect(await canvas.findByText(/“Fix flaky checkout test” uses the most: 5 GB of 32 GB/, undefined, WAIT)).toBeVisible();
+
+        const computers = canvas.getByRole("combobox", { name: "Computer" });
+
+        await expect(computers).toHaveDisplayValue("Ada's MacBook Pro");
+        await expect(within(computers).getByRole("option", { name: "Attic (offline)" })).toBeEnabled();
+        await expect(within(computers).getByRole("option", { name: "build-box (not available for servers yet)" })).toBeDisabled();
+
+        await openHistory();
+        await userEvent.click(await canvas.findByRole("button", { name: "7 days" }, WAIT));
+        await expect(await canvas.findByText("3 slow times", undefined, WAIT)).toBeVisible();
+        // Only the app on the computer itself can open its window.
+        await expect(canvas.queryByRole("button", { name: "Open device settings" })).toBeNull();
+    },
+};
+
+/** From the desktop app to another computer, whose app is too old to answer. */
+export const AnotherComputerIsOutdated: Story = {
+    parameters: { msw: { handlers: elsewhere(lunoraError(api.devices.usage.askUsage, "CONFLICT", "outdated", 409, { code: "DEVICE_OUTDATED" })) } },
+    play: async ({ canvas }) => {
+        await userEvent.selectOptions(await canvas.findByRole("combobox", { name: "Computer" }, WAIT), "Studio desktop");
+        await expect(await canvas.findByRole("alert", undefined, WAIT)).toHaveTextContent("Update Neore on “Studio desktop” to see what its chats use.");
+    },
+};
+
+export const AnotherComputerDoesNotAnswer: Story = {
+    beforeEach: inABrowser,
+    parameters: { msw: { handlers: elsewhere(...remoteUsageFixtures(null)) } },
+    play: async ({ canvas }) => {
+        await expect(await canvas.findByRole("alert", undefined, WAIT)).toHaveTextContent(
+            "“Ada's MacBook Pro” does not answer. It must be on, with Neore open.",
+        );
+    },
+};
+
+export const NoComputer: Story = {
+    beforeEach: inABrowser,
+    parameters: { msw: { handlers: elsewhere(lunora(api.devices.functions.listDevices, [])) } },
+    play: async ({ canvas }) => {
+        await expect(await canvas.findByText("None of your computers is paired with Neore yet.", undefined, WAIT)).toBeVisible();
     },
 };

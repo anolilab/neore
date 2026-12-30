@@ -8,7 +8,7 @@ import { ScrollArea } from "@neore/ui/components/scroll-area";
 import MOBILE_BREAKPOINT_QUERY from "@neore/ui/utils/breakpoints";
 import cn from "@neore/ui/utils/cn";
 import { ArrowLeftIcon, GearSixIcon, LockIcon } from "@phosphor-icons/react";
-import { useQueryClient } from "@tanstack/react-query";
+import { skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import type { FC, ReactNode } from "react";
 import { createElement, lazy, Suspense, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
@@ -295,17 +295,23 @@ export const SettingsModal: FC = () => {
         setHasOpened(true);
     }
 
+    // What the chats on a computer use can be seen from anywhere, once there is a computer.
+    const { data: hasDesktop = false } = useQuery({
+        ...crpc.devices.functions.listDevices.queryOptions(isOpen && !isAnonymous ? {} : skipToken, { live: false }),
+        select: (devices) => devices.some((device) => device.transport === undefined && device.viaDeviceId === undefined),
+    });
+
     // The flags are built before the call: the Lingui macro reads `fn({ … }, t)` as a call to `t` itself and compiles the whole call away.
     const navigationGroups = useMemo(() => {
         const flags = {
             activeOrganization: Boolean(activeOrganization),
             apiKey: Boolean(apiKey),
-            diagnostics: hasNativeCapability("usage"),
+            diagnostics: hasNativeCapability("usage") || hasDesktop,
             organization: Boolean(organization),
         };
 
         return resolveSettingsNavigation(flags, t);
-    }, [t, apiKey, organization, activeOrganization]);
+    }, [t, apiKey, organization, activeOrganization, hasDesktop]);
     const settingsSearch = useSettingsSearch(navigationGroups);
     const { query: searchQuery, setQuery: setSearchQuery } = settingsSearch;
     const searchInputRef = useRef<HTMLInputElement>(null);

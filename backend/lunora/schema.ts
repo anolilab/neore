@@ -55,6 +55,7 @@ import {
     vAcpOffer,
     vAgentAuth,
     vAttemptState,
+    vUsageProblem,
     vDeviceCallPhase,
     vDeviceCallStatus,
     vDeviceManifestTool,
@@ -1505,6 +1506,7 @@ export const schema = defineSchema({
         .index("by_threadId_jobExpiresAt", ["threadId", "jobExpiresAt"])
         .index("by_status_deadline", ["status", "deadline"])
         .index("by_createdAt", ["createdAt"]),
+
     /**
      * better-auth `deviceAuthorization` plugin: one row per CLI sign-in code
      * (`auth/cli-device-auth.ts`). Short-lived (30 minutes) and deleted when the
@@ -1548,7 +1550,6 @@ export const schema = defineSchema({
         .shardBy("userId")
         .index("by_userId_codeId", ["userId", "codeId"])
         .index("by_revokedAt", ["revokedAt"]),
-
     // A paired install of the desktop shell (`devices/`, `apps/desktop`). The
     // secret signs calls and verifies results; it is removed on revoke, so a
     // revoked row can sign nothing. `manifest` is the device's verified tools.
@@ -1616,6 +1617,24 @@ export const schema = defineSchema({
         .shardBy("userId")
         .index("by_userId", ["userId"])
         .index("by_alertPending", ["alertPending"]),
+
+    // What a computer answered to a Diagnostics page on another device (`devices/usage.ts`): names of programs, figures and session ids, for the one page
+    // that asked. Deleted by it once read, and after a minute at the latest (`devices/lib/usage-end.ts`). Never in the export, and not in `AUDIT_TABLES`.
+    deviceUsageAnswers: defineTable({
+        // The document the computer signed; absent when there is none.
+        answer: v.optional(v.string()),
+        answeredAt: v.number(),
+        // Not a reference: the row of a read is gone when its answer is there.
+        callId: v.string(),
+        deviceId: v.id("devices"),
+        problem: v.optional(vUsageProblem),
+        userId: v.string(),
+    })
+        .shardBy("userId")
+        .index("by_callId", ["callId"])
+        .index("by_deviceId", ["deviceId"])
+        .index("by_answeredAt", ["answeredAt"])
+        .index("by_userId", ["userId"]),
 
     // Ported 1:1 from the audit-history component schema. Read by
     // GDPR (`listUserActivity`, `getDocumentAtTime`) and the canvas version

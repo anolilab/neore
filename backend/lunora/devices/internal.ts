@@ -27,6 +27,7 @@ import {
     PAIRING_REVOCATION_RETENTION_MS,
     PAIRING_REVOKED_CODE,
     SHELL_JOB_STOP_TOOL,
+    USAGE_ANSWER_KEPT_MS,
 } from "./lib/constants";
 import { isDeviceInScope, resolveThreadProject } from "./lib/scope";
 import { recordFirstSignedUse } from "./lib/state";
@@ -384,6 +385,11 @@ export const sweepDeviceCalls = internalMutation
         });
 
         await Promise.all(old.map(async (call) => await ctx.db.delete("deviceCalls", call._id)));
+
+        // Each has a job of its own that deletes it after a minute: what is left here is of one that was lost.
+        const { page: answers } = await ctx.db.deviceUsageAnswers.findMany({ limit: SWEEP_BATCH, where: { answeredAt: { lt: now - USAGE_ANSWER_KEPT_MS } } });
+
+        await Promise.all(answers.map(async (row) => await ctx.db.delete("deviceUsageAnswers", row._id)));
 
         // A revoked pairing code is remembered only while a machine could still present it.
         const { page: lapsed } = await ctx.db.devicePairingRevocations.findMany({

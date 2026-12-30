@@ -32,4 +32,6 @@ export const shellFixtures = (options: { tier?: "anonymous" | "free" | "premium"
         unreadCount: options.unread === false ? 0 : 1,
     }),
     lunora(api.changelog.functions.getChangelogs, []),
+    // The settings show Diagnostics where there is a computer.
+    lunora(api.devices.functions.listDevices, []),
 ];

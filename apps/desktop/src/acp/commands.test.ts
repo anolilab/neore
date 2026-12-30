@@ -1551,3 +1551,56 @@ describe("a sign-in call from another device", () => {
         expect(applied).toHaveLength(1);
     });
 });
+
+describe("what a Diagnostics page on another device asks", () => {
+    const envelopeOf = (callId: string, command: AcpCommand): string => JSON.stringify({ callId, command, refusal: null, tool: "acp_usage_read" });
+    const READ: AcpCommand = { kind: "usageRead", view: "now" };
+    const listOf = (signed: { payload: string }): string | undefined => (JSON.parse(signed.payload) as { list?: string }).list;
+
+    it("is answered each time with a new look, and takes no place in the receipt log", async () => {
+        let looks = 0;
+        const commands = make([], {
+            apply: () => {
+                looks += 1;
+
+                return { list: `look ${String(looks)}` };
+            },
+        });
+
+        const first = await commands.execute(envelopeOf("c1", READ), "sig");
+        const second = await commands.execute(envelopeOf("c1", READ), "sig");
+
+        expect([listOf(first), listOf(second)]).toStrictEqual(["look 1", "look 2"]);
+        expect(existsSync(receiptFile)).toBe(false);
+    });
+
+    it("is refused with the reason alone when the computer cannot be read", async () => {
+        const commands = make([], {
+            apply: async () => {
+                throw new Error("failed");
+            },
+        });
+        const signed = await commands.execute(envelopeOf("c1", READ), "sig");
+
+        expect(outcomeOf(signed)).toBe("failed");
+        expect(listOf(signed)).toBeUndefined();
+    });
+
+    it("stops only once, however often the call is delivered", async () => {
+        let stops = 0;
+        const commands = make([], {
+            apply: () => {
+                stops += 1;
+
+                return { list: "ended" };
+            },
+        });
+        const stop = envelopeOf("c2", { force: true, kind: "usageStop", sessionId: "s-1" });
+
+        await commands.execute(stop, "sig");
+        await commands.execute(stop, "sig");
+
+        expect(stops).toBe(1);
+        expect(readFileSync(receiptFile, "utf8")).toContain("c2");
+    });
+});

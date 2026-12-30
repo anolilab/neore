@@ -1,15 +1,15 @@
 import { plural } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
+import type { UsageProgram } from "@neore/client-runtime/device-usage";
+import { groupPrograms } from "@neore/client-runtime/device-usage";
 import { Button } from "@neore/ui/components/button";
 import cn from "@neore/ui/utils/cn";
 import { CaretRightIcon } from "@phosphor-icons/react";
 import type { FC, ReactNode } from "react";
 import { useId, useState } from "react";
 
-import type { UsageProgram } from "@/lib/native/device-usage";
-
 import { formatLasting, formatMemory, formatShare } from "../lib/format";
-import { groupPrograms, programLabel } from "../lib/programs";
+import { programLabel } from "../lib/programs";
 import { Swatch } from "./memory-bar";
 
 /** One width in every table, so that the figures of all stand under each other. */

@@ -28,6 +28,9 @@ import {
     MAX_OPEN_ACP_RESTORES_PER_DEVICE,
     MAX_OPEN_ACP_RETIRES_PER_DEVICE,
     MAX_OPEN_ACP_SET_CONFIGS_PER_DEVICE,
+    MAX_OPEN_ACP_USAGE_READS_PER_DEVICE,
+    MAX_OPEN_ACP_USAGE_STOPS_PER_DEVICE,
+    USAGE_CALL_DEADLINE_MS,
 } from "./constants";
 import { signDevicePayload, utf8Length } from "./signing";
 import {
@@ -35,6 +38,7 @@ import {
     countOpenCalls,
     isAcpAuthTool,
     isAcpTool,
+    isAcpUsageTool,
     isAuthCapable,
     isCheckpointCapable,
     isContextCapable,
@@ -45,6 +49,7 @@ import {
     isMoveCapable,
     isRetireCapable,
     isSteerCapable,
+    isUsageCapable,
 } from "./state";
 import type { DeviceTaintSource } from "./taint";
 import { mergeTaint } from "./taint";
@@ -64,7 +69,9 @@ export type AcpCallKind =
     | "acp_retire"
     | "acp_send"
     | "acp_set_config"
-    | "acp_start";
+    | "acp_start"
+    | "acp_usage_read"
+    | "acp_usage_stop";
 
 /** What a call's input may hold: text, a flag, a list of ids, or one object of text and flags (a start's `worktree`, whose `handoff` is one more and whose `startBranches` are a list of them; a steer's `report`). */
 type CallInputValue =
@@ -112,6 +119,12 @@ const openBudgetOf = (kind: AcpCallKind): number => {
         }
         case "acp_set_config": {
             return MAX_OPEN_ACP_SET_CONFIGS_PER_DEVICE;
+        }
+        case "acp_usage_read": {
+            return MAX_OPEN_ACP_USAGE_READS_PER_DEVICE;
+        }
+        case "acp_usage_stop": {
+            return MAX_OPEN_ACP_USAGE_STOPS_PER_DEVICE;
         }
         default: {
             return MAX_OPEN_ACP_CALLS_PER_DEVICE;
@@ -183,7 +196,8 @@ export const hasOpenCallRoom = async (ctx: Pick<MutationCtx, "db">, deviceId: Id
             return "auth";
         }
 
-        return ["acp_cancel", "acp_clone", "acp_commit", "acp_handoff", "acp_move", "acp_restore", "acp_retire", "acp_set_config"].includes(name)
+        return isAcpUsageTool(name) ||
+            ["acp_cancel", "acp_clone", "acp_commit", "acp_handoff", "acp_move", "acp_restore", "acp_retire", "acp_set_config"].includes(name)
             ? name
             : "other";
     };
@@ -199,6 +213,8 @@ export const hasOpenCallRoom = async (ctx: Pick<MutationCtx, "db">, deviceId: Id
             ) &&
             // A clone back in the queue past its deadline can no longer be claimed or answered: only the expiry check is left to run.
             !(isLongRunningAcpCall(call.toolName) && call.status === "pending" && now >= call.deadline) &&
+            // Nobody waits for one of these past its deadline either, whoever has claimed it.
+            !(isAcpUsageTool(call.toolName) && now >= call.deadline) &&
             budgetOf(call.toolName) === budgetOf(kind),
         limit,
     );
@@ -214,7 +230,7 @@ export const createAcpCall = async (
         kind: AcpCallKind;
         /** Untrusted content the call's text carries (`lib/taint.ts`); signed into the envelope. Absent = the user's own words. */
         taintedBy?: ReadonlyArray<DeviceTaintSource>;
-        /** Every call names a thread but the sign-in calls (`devices/auth.ts`): they belong to no chat. */
+        /** Every call names a thread but those of a computer's own screens (`devices/auth.ts`, `devices/usage.ts`): they belong to no chat. */
         threadId?: Id<"threads">;
         userId: string;
         /** Signs no chat title: the computer writes the envelope to its audit log, and a call that needs no title never lets a locked chat's out. */
@@ -224,8 +240,8 @@ export const createAcpCall = async (
 ): Promise<AcpCallResult> => {
     const { deviceId, kind, threadId, userId } = args;
 
-    // A call without a thread is a sign-in call alone; no other call may be made without the chat it belongs to.
-    if (threadId === undefined && !isAcpAuthTool(kind)) {
+    // No other call may be made without the chat it belongs to.
+    if (threadId === undefined && !isAcpAuthTool(kind) && !isAcpUsageTool(kind)) {
         return { error: "ineligible" };
     }
 
@@ -277,6 +293,11 @@ export const createAcpCall = async (
         return { error: "outdated" };
     }
 
+    // The same for what a Diagnostics page asks.
+    if (isAcpUsageTool(kind) && !isUsageCapable(device)) {
+        return { error: "outdated" };
+    }
+
     // A cancel is the one command that may wait for a host that is not answering right now.
     if (kind !== "acp_cancel" && !isDeviceOnline(device, now)) {
         return { error: "offline" };
@@ -295,7 +316,7 @@ export const createAcpCall = async (
     }
 
     const thread = threadId === undefined ? null : await ctx.db.threads.findFirst({ where: { _id: threadId } });
-    const deadline = now + DEVICE_CALL_DEADLINE_MS;
+    const deadline = now + (isAcpUsageTool(kind) ? USAGE_CALL_DEADLINE_MS : DEVICE_CALL_DEADLINE_MS);
     // lunora-advisor-exempt owner_field_from_args_not_auth -- a helper, not a procedure: the call is written only for a device `userId` owns (the read above), so the row's owner is the device's
     const callId = await ctx.db.insert("deviceCalls", {
         createdAt: now,

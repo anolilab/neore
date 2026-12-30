@@ -1,7 +1,6 @@
 import type { MessageDescriptor } from "@lingui/core";
 import { msg } from "@lingui/core/macro";
-
-import type { UsageProgram } from "@/lib/native/device-usage";
+import type { UsageProgram } from "@neore/client-runtime/device-usage";
 
 /** What a program is for, where its own name does not say. Only by the name: what it was started with is never read. */
 const LABELS: ReadonlyArray<readonly [RegExp, MessageDescriptor]> = [
@@ -11,34 +10,6 @@ const LABELS: ReadonlyArray<readonly [RegExp, MessageDescriptor]> = [
 ];
 
 export const programLabel = (name: string): MessageDescriptor | undefined => LABELS.find(([pattern]) => pattern.test(name))?.[1];
-
-interface ProgramGroup {
-    count: number;
-    cpu: number;
-    memoryKb: number;
-    name: string;
-    /** When the first of them began. */
-    startedAt: number;
-}
-
-/** Programs of one name as one row, the largest first: a test runner's ten workers say nothing one by one. */
-export const groupPrograms = (programs: ReadonlyArray<UsageProgram>, by: "cpu" | "memoryKb"): ProgramGroup[] => {
-    const groups = new Map<string, ProgramGroup>();
-
-    for (const { cpu, memoryKb, name, startedAt } of programs) {
-        const group = groups.get(name) ?? { count: 0, cpu: 0, memoryKb: 0, name, startedAt };
-
-        groups.set(name, {
-            count: group.count + 1,
-            cpu: group.cpu + cpu,
-            memoryKb: group.memoryKb + memoryKb,
-            name,
-            startedAt: Math.min(group.startedAt, startedAt),
-        });
-    }
-
-    return Array.from(groups, ([, group]) => group).toSorted((left, right) => right[by] - left[by]);
-};
 
 interface TreeRow {
     depth: number;

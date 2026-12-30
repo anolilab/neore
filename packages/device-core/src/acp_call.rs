@@ -22,6 +22,7 @@ use std::collections::BTreeMap;
 use serde::Serialize;
 use serde_json::{json, Value};
 
+use crate::acp_usage::UsageView;
 use crate::acp_worktree::{consent_for_id, start_worktree, StartWorktree};
 use crate::engine::{now_ms, usable_pairing, DeviceState, Outcome};
 use crate::envelope::{self, CallEnvelope, Domain, Signed};
@@ -41,7 +42,7 @@ pub const CONTEXT_OFF: &str = "context_off";
 /// `acp_start` offers at most this many pairs in the manifest.
 pub const MAX_OFFERS: usize = 50;
 
-const TOOLS: [&str; 15] = [
+const TOOLS: [&str; 17] = [
     "acp_answer",
     "acp_auth_start",
     "acp_auth_status",
@@ -57,6 +58,8 @@ const TOOLS: [&str; 15] = [
     "acp_send",
     "acp_set_config",
     "acp_start",
+    "acp_usage_read",
+    "acp_usage_stop",
 ];
 
 /// Whether a call's tool name is a coding-agent command rather than a device tool.
@@ -264,6 +267,14 @@ pub enum AcpCommand {
         /// worktree and nowhere else: `folder_path` is the approved folder it belongs to, never where the agent runs.
         #[serde(skip_serializing_if = "Option::is_none")]
         worktree: Option<StartWorktree>,
+    },
+    /// Reads what the agents on this computer use, for a page on another device of the person ([`crate::acp_usage`]).
+    UsageRead { view: UsageView },
+    /// Ends the agent of a session, or what an ended one left running; without a session, what all ended ones left.
+    UsageStop {
+        force: bool,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        session_id: Option<String>,
     },
 }
 
@@ -549,7 +560,8 @@ impl DeviceState {
     /// rows, or a result phrase with counts), checked and re-serialised by [`crate::acp_checkpoint::output`]. Only that
     /// call carries one, an accepted `acp_move` carries its own (a plan, or `ready`), checked by [`crate::acp_move::output`],
     /// an accepted `acp_handoff` and `acp_retire` their own ([`crate::acp_handoff::output`], [`crate::acp_retire::output`]), and a sign-in call
-    /// (`acp_auth_*`) its closed state document, checked by [`crate::acp_auth::output`]. It rides in the
+    /// (`acp_auth_*`) its closed state document, checked by [`crate::acp_auth::output`], and a usage call (`acp_usage_*`) its own
+    /// ([`crate::acp_usage::output`]). It rides in the
     /// result's `output` and is never written to the audit log.
     pub fn acp_sign_list(&self, signed: &Signed, body: &str) -> Result<Signed, String> {
         let (call, _) = self.verified_acp_call(signed)?;
@@ -563,8 +575,9 @@ impl DeviceState {
                 "acp_auth_start" | "acp_auth_status" | "acp_auth_step" => {
                     crate::acp_auth::output(body)?
                 }
+                "acp_usage_read" | "acp_usage_stop" => crate::acp_usage::output(&call.tool, body)?,
                 _ => return Err(
-                    "only a restore, a move, a handoff, a retire or a sign-in carries a document"
+                    "only a restore, a move, a handoff, a retire, a sign-in or a usage call carries a document"
                         .to_owned(),
                 ),
             };
@@ -597,7 +610,10 @@ impl DeviceState {
             audit["host"] = json!(host.name);
         }
 
-        self.audit(audit);
+        // An open Diagnostics page asks every few seconds: its reads would push everything else out of the log. A stop is written like any call.
+        if !(accepted && call.tool == "acp_usage_read") {
+            self.audit(audit);
+        }
 
         let mut payload = json!({
             "v": 1, "kind": "result", "callId": call.call_id, "deviceId": signer.device_id,
@@ -634,6 +650,7 @@ impl DeviceState {
             "acp_auth_start" | "acp_auth_status" | "acp_auth_step" => {
                 self.acp_auth_command(call, host)
             }
+            "acp_usage_read" | "acp_usage_stop" => crate::acp_usage::command(call, host),
             "acp_clone" => self.acp_clone_command(input, host),
             "acp_commit" => self.acp_commit_command(input, host),
             "acp_restore" => self.acp_restore_command(input, host),
@@ -4500,5 +4517,80 @@ mod tests {
 
         assert!(!audit.contains("SECRETLINK"));
         assert!(!audit.contains("SECRETWORDS"));
+    }
+
+    #[test]
+    fn a_usage_call_names_a_view_or_a_session_and_never_a_chat() {
+        let (state, _dir, _) = state_with("usage-calls", |_| {});
+        let prepared =
+            |tool: &str, input: Value| state.acp_prepare(&auth_call(tool, input)).unwrap();
+        let command = |tool: &str, input: Value| prepared(tool, input).command;
+
+        assert_eq!(
+            command("acp_usage_read", json!({ "view": "week" })),
+            Some(AcpCommand::UsageRead {
+                view: UsageView::Week
+            })
+        );
+        assert_eq!(
+            command(
+                "acp_usage_stop",
+                json!({ "force": true, "sessionId": "s-1" })
+            ),
+            Some(AcpCommand::UsageStop {
+                force: true,
+                session_id: Some("s-1".into())
+            })
+        );
+        assert_eq!(
+            command("acp_usage_stop", json!({ "force": false })),
+            Some(AcpCommand::UsageStop {
+                force: false,
+                session_id: None
+            })
+        );
+
+        // An id that is there and is none must not read as "all of them".
+        for input in [
+            json!({}),
+            json!({ "force": "yes" }),
+            json!({ "force": false, "sessionId": "" }),
+            json!({ "force": false, "sessionId": null }),
+            json!({ "force": false, "sessionId": 4711 }),
+        ] {
+            assert_eq!(command("acp_usage_stop", input), None);
+        }
+
+        for input in [
+            json!({}),
+            json!({ "view": "year" }),
+            json!({ "view": ["now"] }),
+        ] {
+            assert_eq!(command("acp_usage_read", input), None);
+        }
+
+        let of_a_chat = call("acp_usage_read", json!({ "view": "now" }));
+
+        assert!(state.acp_prepare(&of_a_chat).unwrap().refusal.is_some());
+    }
+
+    #[test]
+    fn a_page_that_asks_again_and_again_does_not_fill_the_log_and_a_stop_is_in_it() {
+        let (state, _dir, _) = state_with("usage-audit", |_| {});
+        let past =
+            json!({ "kind": "past", "bars": [], "isKept": true, "period": "day", "slow": [], "totalMemoryKb": 1 })
+                .to_string();
+        let read = auth_call("acp_usage_read", json!({ "view": "day" }));
+        let result = result_of(&state.acp_sign_list(&read, &past).unwrap());
+
+        assert!(result["output"].as_str().unwrap().contains("\"day\""));
+        assert!(state.audit_tail().is_empty());
+
+        let stop = auth_call("acp_usage_stop", json!({ "force": false }));
+
+        state
+            .acp_sign_list(&stop, r#"{"kind":"stop","outcome":"ended"}"#)
+            .unwrap();
+        assert!(state.audit_tail().join("\n").contains("acp_usage_stop"));
     }
 }

@@ -31,6 +31,7 @@ import path from "node:path";
 
 import { ReplacedNotSyncedError, writeFileAtomic } from "../atomic-file";
 import type { Signed } from "../device/types";
+import type { Period } from "../device/usage/view";
 import type { HandoffRequest } from "./handoff/types";
 import type { HostAnswer } from "./question";
 import type { RetireRequest } from "./retire";
@@ -148,7 +149,10 @@ export type AcpCommand =
            * and in no other folder: `folderPath` is the approved folder it belongs to, only the place the worktree is made beside.
            */
           worktree?: StartWorktree;
-      };
+      }
+      /** What a Diagnostics page on another device asks (`device/usage/remote.ts`), and a Stop on it: a session, never a process. */
+      | { kind: "usageRead"; view: Period | "now" }
+      | { force: boolean; kind: "usageStop"; sessionId?: string };
 
 interface Prepared {
     callId: string;
@@ -577,6 +581,11 @@ export class HostCommands {
             return prepared.refusal ?? "refused";
         }
 
+        // It changes nothing, so a redelivery may run it again. A page asks so often that receipts of it would push out those that stop a second run.
+        if (prepared.command.kind === "usageRead") {
+            return await this.answer(prepared.command, appliedOf(prepared, envelope));
+        }
+
         const first = this.receive(prepared.command, appliedOf(prepared, envelope), { envelope, signature });
 
         this.handling.set(callId, first);
@@ -585,6 +594,23 @@ export class HostCommands {
             return await first;
         } finally {
             this.handling.delete(callId);
+        }
+    }
+
+    /** Carries out a command that needs no receipt, whose answer waits in memory until it is signed. */
+    private async answer(command: AcpCommand, call: AppliedCall): Promise<string> {
+        try {
+            const outcome = await this.options.apply(command, call);
+
+            if (typeof outcome === "string" || !("list" in outcome)) {
+                return typeof outcome === "string" ? outcome : ACCEPTED;
+            }
+
+            this.lists.set(call.callId, outcome.list);
+
+            return ACCEPTED;
+        } catch (error) {
+            return (error as Error).message.slice(0, 200) || "refused";
         }
     }
 

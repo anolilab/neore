@@ -36,6 +36,10 @@ export const MAX_OPEN_ACP_MOVES_PER_DEVICE = 1;
 export const MAX_OPEN_ACP_HANDOFFS_PER_DEVICE = 1;
 /** `acp_retire` ends an agent, commits and deletes a folder: its own budget, for the others of two runs of three agents at once. */
 export const MAX_OPEN_ACP_RETIRES_PER_DEVICE = 4;
+/** A Diagnostics page asks again and again: its own budget, for a page on the phone and one in the browser that both show Now and History. */
+export const MAX_OPEN_ACP_USAGE_READS_PER_DEVICE = 4;
+/** A Stop on that page: apart from what it reads, which must not hold one up. */
+export const MAX_OPEN_ACP_USAGE_STOPS_PER_DEVICE = 2;
 
 /**
  * The sign-in calls another device sends (`devices/auth.ts`) are counted apart as well, so a sign-in that waits for the person never holds one of
@@ -62,7 +66,12 @@ export const ACP_TOOLS: ReadonlyArray<string> = [
     "acp_move",
     "acp_handoff",
     "acp_retire",
+    "acp_usage_read",
+    "acp_usage_stop",
 ];
+
+/** The calls of a Diagnostics page that is open on another device (`usage.ts`): no thread, and an answer that is never kept with the call. */
+export const ACP_USAGE_TOOLS: ReadonlyArray<string> = ["acp_usage_read", "acp_usage_stop"];
 
 /** The tools a computer that runs background commands advertises (`jobs.ts`). The stop's presence is that capability. */
 export const SHELL_JOB_STOP_TOOL = "shell_job_stop";
@@ -269,6 +278,18 @@ export const MIN_START_MODEL_PROTOCOL = 19;
  * below the Rust constant.
  */
 export const MIN_RETIRE_PROTOCOL = 20;
+
+/**
+ * The first protocol whose desktop answers `acp_usage_read` and `acp_usage_stop`. An older build never signs a result for them: one below this, or one that
+ * reports none, is told to update instead. `constants.test.ts` pins it at or below the Rust constant.
+ */
+export const MIN_USAGE_PROTOCOL = 21;
+
+/** How long such a call waits for its computer: whoever asked has given up by then, and a page that is still open asks again. */
+export const USAGE_CALL_DEADLINE_MS = 30_000;
+
+/** The longest an answer about what a computer's programs use is kept when nobody took it. */
+export const USAGE_ANSWER_KEPT_MS = 60_000;
 
 /** A sign-in attempt's row is ended by the reaper this long after it started: the desktop's own deadline (10 minutes) and a margin for the last wait. */
 export const AGENT_SIGN_IN_DEADLINE_MS = 11 * 60_000;

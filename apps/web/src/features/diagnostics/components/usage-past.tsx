@@ -1,5 +1,6 @@
 import { plural } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
+import type { Period, SlowTime, UsagePast as Past } from "@neore/client-runtime/device-usage";
 import { Button } from "@neore/ui/components/button";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from "@neore/ui/components/empty";
 import { Heading } from "@neore/ui/components/heading";
@@ -7,13 +8,13 @@ import { Skeleton } from "@neore/ui/components/skeleton";
 import { ToggleGroup, ToggleGroupItem } from "@neore/ui/components/toggle-group";
 import cn from "@neore/ui/utils/cn";
 import type { FC } from "react";
-import { useEffect, useRef } from "react";
+import { use, useEffect, useRef } from "react";
 
-import type { Period, SlowTime, UsagePast as Past } from "@/lib/native/device-usage";
 import { openLocalWindow } from "@/lib/native/open-local-window";
 
 import type { ChatOf } from "../hooks/use-device-usage";
 import { useUsageChats, useUsagePast } from "../hooks/use-device-usage";
+import { UsageComputerContext } from "../hooks/use-usage-computers";
 import { formatMemory, formatShare } from "../lib/format";
 import { programLabel } from "../lib/programs";
 import { APP_COLOR, chatColor, LEFT_COLOR, memorySegments } from "../lib/segments";
@@ -38,6 +39,7 @@ const PERIODS: ReadonlyArray<unknown> = ["hour", "day", "week"] satisfies Period
 
 const isPeriod = (value: unknown): value is Period => PERIODS.includes(value);
 
+/** Opens the local window of the app this page runs in: no other device can. */
 const SettingsButton: FC = () => {
     const { t } = useLingui();
 
@@ -194,10 +196,13 @@ const Shown: FC<{ onView: (view: PastView) => void; past: Past; view: PastView }
 /** When this computer was slow in the past week, and what ran then. */
 const UsagePast: FC<{ onView: (view: PastView) => void; view: PastView }> = ({ onView, view }) => {
     const { t } = useLingui();
-    const { data: past, isError, isFetching, refetch } = useUsagePast(view.period);
+    const { isHere } = use(UsageComputerContext);
+    const { data: past, error, isError, isFetching, refetch } = useUsagePast(view.period);
     const isEmpty = past !== undefined && past.slow.length === 0 && past.bars.every(({ used }) => used === undefined);
 
-    const failed = isError && <ReadError isFetching={isFetching} message={t`Neore could not read the history of this computer.`} onRetry={refetch} />;
+    const failed = isError && (
+        <ReadError error={error} isFetching={isFetching} message={t`Neore could not read the history of this computer.`} onRetry={refetch} />
+    );
 
     if (past?.isKept === false) {
         return (
@@ -210,9 +215,11 @@ const UsagePast: FC<{ onView: (view: PastView) => void; view: PastView }> = ({ o
                             {t`Turn on “Keep 7 days of what the coding agents use” in the device settings to see later when this computer was slow, and why.`}
                         </EmptyDescription>
                     </EmptyHeader>
-                    <EmptyContent>
-                        <SettingsButton />
-                    </EmptyContent>
+                    {isHere && (
+                        <EmptyContent>
+                            <SettingsButton />
+                        </EmptyContent>
+                    )}
                 </Empty>
             </div>
         );
@@ -254,7 +261,7 @@ const UsagePast: FC<{ onView: (view: PastView) => void; view: PastView }> = ({ o
             {past !== undefined && !isEmpty && <Shown onView={onView} past={past} view={view} />}
             <div className="text-muted-foreground flex flex-wrap items-center justify-between gap-3 text-xs">
                 <span>{t`Measured once a minute while an agent runs. Kept on this computer for 7 days.`}</span>
-                <SettingsButton />
+                {isHere && <SettingsButton />}
             </div>
         </div>
     );

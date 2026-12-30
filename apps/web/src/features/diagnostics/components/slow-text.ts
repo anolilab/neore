@@ -1,7 +1,6 @@
 import { useLingui } from "@lingui/react/macro";
+import type { SlowTime } from "@neore/client-runtime/device-usage";
 import { formatDate, formatTime } from "@neore/ui/utils/locale-format";
-
-import type { SlowTime } from "@/lib/native/device-usage";
 
 import { formatLasting } from "../lib/format";
 

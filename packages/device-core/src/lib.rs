@@ -39,6 +39,8 @@ pub mod acp_sessions;
 #[cfg(feature = "keychain")]
 pub mod acp_terminal;
 #[cfg(feature = "keychain")]
+pub mod acp_usage;
+#[cfg(feature = "keychain")]
 pub mod acp_worktree;
 pub mod actions;
 #[cfg(feature = "agent")]

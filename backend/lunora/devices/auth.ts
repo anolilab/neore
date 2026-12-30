@@ -21,20 +21,18 @@ import type { Doc, Id } from "../_generated/dataModel";
 import { internal } from "../_generated/internal";
 import type { MutationCtx } from "../_generated/server";
 import { internalMutation } from "../_generated/server";
-import { isAccountDeletionUnderway } from "../gdpr/deletion-guard";
 import { authMutation, authQuery, rateLimit } from "../lib/crpc";
 import { createAcpCall } from "./lib/acp-call";
 import { failAttempt, latestAttempt } from "./lib/auth-end";
 import { AGENT_SIGN_IN_DEADLINE_MS, AGENT_SIGN_IN_RETENTION_MS } from "./lib/constants";
+import { DESKTOP_REFUSALS, offlineDesktop, outdatedDesktop, refusedCall, requireOwnDesktop } from "./lib/own-desktop";
 import { isAuthCapable, isDeviceOnline, isDeviceOutdated } from "./lib/state";
 import { vAccountState, vAgentSignInMethod, vAttemptState } from "./validators";
 
 /** The `data.code` of a refusal the screen words itself. */
 export const AGENT_SIGN_IN_REFUSALS = {
-    BUSY: "DEVICE_BUSY",
+    ...DESKTOP_REFUSALS,
     NOT_REMOTE: "METHOD_NOT_REMOTE",
-    OFFLINE: "DEVICE_OFFLINE",
-    OUTDATED: "DEVICE_OUTDATED",
     RUNNING: "SIGN_IN_RUNNING",
     SWITCH_OFF: "SIGN_IN_OFF",
     UNCHECKED: "AGENT_UNCHECKED",
@@ -81,33 +79,19 @@ const requireSignInDevice = async (
     deviceId: Id<"devices">,
     agentKey: string,
 ): Promise<Doc<"devices">> => {
-    const { impersonatedBy, userId } = ctx.user;
-
-    if (impersonatedBy) {
-        throw new LunoraError("FORBIDDEN", "A device cannot be used while impersonating");
-    }
-
-    if (await isAccountDeletionUnderway(ctx, userId)) {
-        throw new LunoraError("FORBIDDEN", "This account is being deleted");
-    }
-
-    const device = await ctx.db.devices.findFirst({ where: { _id: deviceId, userId } });
-
-    // The desktop itself: a server over SSH signs its agents in on the server, and a machine paired by code has no window for the switch.
-    if (!device || device.viaDeviceId !== undefined || device.transport !== undefined || device.encryptedSecret === undefined) {
-        throw new LunoraError("NOT_FOUND", "Device not found");
-    }
+    // A server over SSH signs its agents in on the server, and a machine paired by code has no window for the switch.
+    const device = await requireOwnDesktop(ctx, deviceId);
 
     if ((device.acpOffers ?? []).every((offer) => offer.agentKey !== agentKey)) {
         throw new LunoraError("NOT_FOUND", "Agent not found on this computer");
     }
 
     if (isDeviceOutdated(device) || !isAuthCapable(device)) {
-        throw new LunoraError("CONFLICT", "This computer's app is out of date", { data: { code: AGENT_SIGN_IN_REFUSALS.OUTDATED } });
+        throw outdatedDesktop();
     }
 
     if (!isDeviceOnline(device, ctx.now)) {
-        throw new LunoraError("CONFLICT", "This computer is offline", { data: { code: AGENT_SIGN_IN_REFUSALS.OFFLINE } });
+        throw offlineDesktop();
     }
 
     if (device.acpRemoteSignIn !== true) {
@@ -115,23 +99,6 @@ const requireSignInDevice = async (
     }
 
     return device;
-};
-
-const refusedCall = (error: "busy" | "context_unsupported" | "ineligible" | "input_too_large" | "offline" | "outdated"): LunoraError => {
-    switch (error) {
-        case "busy": {
-            return new LunoraError("TOO_MANY_REQUESTS", "This computer is busy", { data: { code: AGENT_SIGN_IN_REFUSALS.BUSY } });
-        }
-        case "offline": {
-            return new LunoraError("CONFLICT", "This computer is offline", { data: { code: AGENT_SIGN_IN_REFUSALS.OFFLINE } });
-        }
-        case "outdated": {
-            return new LunoraError("CONFLICT", "This computer's app is out of date", { data: { code: AGENT_SIGN_IN_REFUSALS.OUTDATED } });
-        }
-        default: {
-            return new LunoraError("NOT_FOUND", "Device not found");
-        }
-    }
 };
 
 const viewOf = (row: Doc<"agentSignIns">, now: number): AttemptView => {

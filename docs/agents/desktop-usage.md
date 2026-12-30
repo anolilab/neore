@@ -32,7 +32,7 @@ was not measured is never a zero, and never an average over a night.
 ## What the page is told
 
 The Diagnostics tab of the settings (`apps/web/src/features/diagnostics/`) asks over its own channel (`DEVICE_CHANNEL.usage`, `hostLocal.usage`, capability
-`usage`, main window only), never by a signed call: `now`, or a period of the past (`view.ts`). It asks every 2 seconds while it can be seen, and the computer
+`usage`, main window only): `now`, or a period of the past (`view.ts`). It asks every 2 seconds while it can be seen, and the computer
 measures fast until 15 seconds after the last ask, also with the week switched off: then nothing is kept. The answer has session ids and names of programs, no title: the page
 asks the backend whose chat a session is (`devices/usage-chats.ts`), which keeps a locked chat's title to itself.
 
@@ -40,7 +40,30 @@ asks the backend whose chat a session is (`devices/usage-chats.ts`), which keeps
 - What each program read from and wrote to disks is asked for while a page looks only: on Linux it costs one more file for each. Windows counts files, pipes and
   the network as one, so there it is left out.
 - "Copy report" (`lib/report.ts`) is built from a fixed list of figures and names; the name of a program is cut to plain characters, so it cannot add a line.
-- The tab is there where the desktop app has the capability `usage`.
+- The tab is there where the desktop app has the capability `usage`, and anywhere else once the person has a computer with the desktop app.
+
+## The page on another device
+
+A browser, the phone and the desktop app of another computer show the same two views, with a menu of the person's computers. A server over SSH is not measured.
+
+**The way of a question**: the page calls `devices/usage.ts#askUsage`, which signs an `acp_usage_read` for the owner's own desktop (protocol 21; an older app is told to
+update). The relay in that computer's window hands it to the main process, the core checks it (`acp_usage.rs`), `remote.ts` writes the answer and the core signs it. The page asks
+every 5 seconds (the phone 4 seconds after each answer) while it can be seen. That alone keeps the computer at its fast pace: 15 seconds after the last question it is back at
+the slow one.
+
+**Nothing stays on the way.**
+
+- The answer is never the call's `output`. It waits in `deviceUsageAnswers` (`lib/usage-end.ts`) for the one page that asked. A query reads it, a mutation of its own drops it, and a
+  job deletes what nobody took after 60 seconds. It must not be a mutation's result: the runtime keeps those for a day.
+- Lunora's change log would hold a deleted row, but it is opt-in (`.cdc()` in `backend/src/server.ts`) and this app does not turn it on. The storage's own backup, which
+  the provider keeps to restore a database to an earlier time, is below all this and holds what every table held.
+- A read leaves no row in the list of device calls, no receipt (it changes nothing, so a redelivery may run it again) and no line in the core's audit log. A Stop leaves all three.
+- An answer that cannot be parsed is an error without its text. No log line on any side holds a name or a figure.
+
+**What fits**: the backend takes 64 KiB. Figures are rounded; when all programs are too many only the heaviest of each session are named, whose sums stay whole, and of a week with
+too many slow times the latest are kept (`remote.ts`).
+
+A Stop from another device is the same one, asked and answered the same way. It names a session, so a page that was open for an hour cannot hit a process that took over an old pid.
 
 ## What a Stop does
 

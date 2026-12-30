@@ -117,15 +117,17 @@ export const deleteUserDevices = internalMutation
     .input({ userId: v.string() })
     .output(v.object({ hasMore: v.boolean() }))
     .mutation(async ({ args: { userId }, ctx }) => {
-        const [devices, calls, revocations, signIns] = await Promise.all([
+        const [devices, calls, revocations, signIns, usageAnswers] = await Promise.all([
             ctx.db.devices.findMany({ limit: BATCH, where: { userId } }),
             ctx.db.deviceCalls.findMany({ limit: BATCH, where: { userId } }),
             ctx.db.devicePairingRevocations.findMany({ limit: BATCH, where: { userId } }),
             ctx.db.agentSignIns.findMany({ limit: BATCH, where: { userId } }),
+            ctx.db.deviceUsageAnswers.findMany({ limit: BATCH, where: { userId } }),
         ]);
 
         await Promise.all([
             ...signIns.page.map(async (row) => await ctx.db.delete("agentSignIns", row._id)),
+            ...usageAnswers.page.map(async (row) => await ctx.db.delete("deviceUsageAnswers", row._id)),
             ...devices.page.map(async (row) => await ctx.db.delete("devices", row._id)),
             ...calls.page.map(async (row) => await ctx.db.delete("deviceCalls", row._id)),
             ...revocations.page.map(async (row) => await ctx.db.delete("devicePairingRevocations", row._id)),
@@ -136,5 +138,5 @@ export const deleteUserDevices = internalMutation
             await deleteShardRoute(ctx, "device", device._id as string);
         }
 
-        return { hasMore: devices.page.length >= BATCH || calls.page.length >= BATCH || revocations.page.length >= BATCH || signIns.page.length >= BATCH };
+        return { hasMore: [devices, calls, revocations, signIns, usageAnswers].some(({ page }) => page.length >= BATCH) };
     });

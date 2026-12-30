@@ -1,9 +1,8 @@
 import { useLingui } from "@lingui/react/macro";
+import type { Period, UsageBar } from "@neore/client-runtime/device-usage";
 import { Chart } from "@tanstack/charts/react";
 import type { FC } from "react";
 import { useMemo, useState } from "react";
-
-import type { Period, UsageBar } from "@/lib/native/device-usage";
 
 import { formatShare } from "../lib/format";
 import { formatBarStart, pastChartDefinition } from "../lib/past-chart-definition";
