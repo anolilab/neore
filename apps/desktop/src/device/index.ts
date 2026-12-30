@@ -2673,18 +2673,14 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
 
                 if (unpair === true) {
                     options.quotas?.clear();
-
-                    // A computer that is still paired goes on from its sums: without them, what follows would look like a whole session's.
-                    if (unpaired) {
-                        options.estimates?.clear();
-                    }
-
                     unpairing = false;
                 }
 
                 // Again: the sessions of that pairing have ended only now.
                 if (unpaired) {
                     usage.forget();
+                    // A computer that is still paired goes on from its sums: without them, what follows would look like a whole session's.
+                    options.estimates?.clear();
                 }
             }
 
