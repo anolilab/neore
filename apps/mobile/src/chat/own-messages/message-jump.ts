@@ -75,12 +75,11 @@ const NOTHING: JumpState = { canGoDown: false, canGoUp: false, isLooking: false,
 
 /** The person's message being read: the last one that starts above the reading line. */
 export const placeIn = (ids: ReadonlyArray<string>, view: ListView): TurnPosition => {
-    const isReached = (id: string): boolean => {
-        const top = view.topOf(id);
+    const id = ids.findLast((candidate) => {
+        const top = view.topOf(candidate);
 
         return top !== undefined && top <= view.height * READING_LINE_RATIO;
-    };
-    const id = ids.findLast((candidate) => isReached(candidate));
+    });
 
     return { id, isStartAbove: id !== undefined && (view.topOf(id) ?? 0) < -EDGE };
 };

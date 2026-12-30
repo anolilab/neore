@@ -19,8 +19,13 @@ type ListRef = Pick<LegendListRef, "anchorVisibleContent" | "getState" | "scroll
 const viewOf = (list: ListRef): ListView | undefined => {
     const state = list.getState();
     const [first] = state.data as ReadonlyArray<ShownRow>;
-    const anchor = first === undefined ? undefined : list.anchorVisibleContent({ hold: false, key: first.id });
-    const firstTop = first === undefined ? undefined : state.positionByKey(first.id);
+
+    if (first === undefined) {
+        return undefined;
+    }
+
+    const anchor = list.anchorVisibleContent({ hold: false, key: first.id });
+    const firstTop = state.positionByKey(first.id);
 
     if (anchor === undefined || firstTop === undefined) {
         return undefined;

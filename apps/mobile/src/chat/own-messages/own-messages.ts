@@ -35,13 +35,12 @@ export const previewOf = ({ files = [], shareText, text, voiceTranscript }: Show
     }
 
     const heard = voiceTranscript === undefined ? "" : toPromptPreview(voiceTranscript, PREVIEW_CHARS);
-    const [first, ...others] = [...new Set(files.map((file) => fileLine(file)))];
 
     if (heard !== "") {
         return `${fileText().voiceNote}: ${heard}`;
     }
 
-    return first === undefined ? ownMessagesText().attachment : [first, ...others].join(", ");
+    return files.length === 0 ? ownMessagesText().attachment : [...new Set(files.map((file) => fileLine(file)))].join(", ");
 };
 
 export const ownIdsOf = (rows: ReadonlyArray<ShownRow>): string[] => rows.filter((row) => row.isOwn === true).map((row) => row.id);
