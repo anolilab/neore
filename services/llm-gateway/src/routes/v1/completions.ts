@@ -391,6 +391,23 @@ const usageJson = (tokens: TokenCounts, { costMicrodollars, pricingAvailable }: 
 const asReplay = (reply: { usage?: ChatUsage }): { usage?: ChatUsage } =>
     reply.usage?.cost === undefined ? reply : { ...reply, usage: { ...reply.usage, cost: 0 } };
 
+/** Writes a reply's SSE frames. After the client has gone nothing is written: the stream refuses it. */
+const sseWriter = (controller: ReadableStreamDefaultController, isCancelled: () => boolean) => {
+    const encoder = new TextEncoder();
+    const send = (text: string): void => {
+        if (!isCancelled()) {
+            controller.enqueue(encoder.encode(text));
+        }
+    };
+
+    return {
+        send,
+        sendChunk: (data: ChatCompletionChunk): void => {
+            send(`data: ${JSON.stringify(data)}\n\n`);
+        },
+    };
+};
+
 /** The AI SDK's tool choice for the request's `tool_choice`. `undefined` leaves the SDK default, `auto`. */
 const toolChoiceOf = (choice: z.infer<typeof requestSchema>["tool_choice"]): ToolChoice<ToolSet> | undefined => {
     if (choice === undefined) {
@@ -466,6 +483,24 @@ completionsRouter.post("/v1/chat/completions", async (c) => {
     const pricingService = new PricingService(c.env);
     const usageTracker = new UsageTracker(c.env);
     const usageReporter = new UsageReporter(c.env);
+
+    /**
+     * Reports the call to the backend, which deducts its credits once per request id. Sent for the model that answered, the
+     * fallback included: a first model that failed is never reported, so a request is one charge.
+     */
+    const reportUsage = async (answeredBy: string, tokens: TokenCounts, costMicrodollars: number): Promise<boolean> =>
+        await usageReporter.report({
+            // Platform env keys only on this route, the fallback's included — never BYOK.
+            billingMode: "platform",
+            completionTokens: tokens.completionTokens,
+            costMicrodollars,
+            modelId: answeredBy,
+            orgId,
+            promptTokens: tokens.promptTokens,
+            requestId,
+            tokenRef: c.get("tokenRef"),
+            userId,
+        });
 
     // Resolve model — "auto" triggers smart routing
     let provider: string;
@@ -710,15 +745,7 @@ completionsRouter.post("/v1/chat/completions", async (c) => {
                     abortController.abort(reason);
                 },
                 async start(controller) {
-                    const encoder = new TextEncoder();
-                    const send = (text: string): void => {
-                        if (!isCancelled) {
-                            controller.enqueue(encoder.encode(text));
-                        }
-                    };
-                    const sendChunk = (data: ChatCompletionChunk) => {
-                        send(`data: ${JSON.stringify(data)}\n\n`);
-                    };
+                    const { send, sendChunk } = sseWriter(controller, () => isCancelled);
                     let hasFailed = false;
                     let toolCallCount = 0;
                     let charge: CallCharge | undefined;
@@ -749,18 +776,7 @@ completionsRouter.post("/v1/chat/completions", async (c) => {
                             },
                             c.var.telemetry,
                         ),
-                        usageReporter.report({
-                            // Platform env keys only on this route — never BYOK.
-                            billingMode: "platform",
-                            completionTokens: tokens.completionTokens,
-                            costMicrodollars,
-                            modelId,
-                            orgId,
-                            promptTokens: tokens.promptTokens,
-                            requestId,
-                            tokenRef: c.get("tokenRef"),
-                            userId,
-                        }),
+                        reportUsage(modelId, tokens, costMicrodollars),
                     ];
 
                     try {
@@ -1045,18 +1061,7 @@ completionsRouter.post("/v1/chat/completions", async (c) => {
                     c.var.telemetry,
                 ),
                 healthService.recordSuccess(provider, modelApiId, latencyMs),
-                usageReporter.report({
-                    // Platform env keys only on this route — never BYOK.
-                    billingMode: "platform",
-                    completionTokens: tokens.completionTokens,
-                    costMicrodollars,
-                    modelId,
-                    orgId,
-                    promptTokens: tokens.promptTokens,
-                    requestId,
-                    tokenRef: c.get("tokenRef"),
-                    userId,
-                }),
+                reportUsage(modelId, tokens, costMicrodollars),
                 // Fire completion webhook (non-blocking)
                 deliverEvent(
                     c.env.USAGE_DB,
@@ -1133,7 +1138,9 @@ completionsRouter.post("/v1/chat/completions", async (c) => {
                 const fallbackPricingRead = listPriceOf(pricingService.getPricing(fallbackCandidate.modelApiId, fallbackCandidate.provider));
 
                 if (body.stream) {
+                    const abortController = new AbortController();
                     const fbResult = streamText({
+                        abortSignal: abortController.signal,
                         maxOutputTokens: body.max_tokens,
                         messages: fallbackMessages as Parameters<typeof streamText>[0]["messages"],
                         model: fallbackModel,
@@ -1143,12 +1150,14 @@ completionsRouter.post("/v1/chat/completions", async (c) => {
                     } as Parameters<typeof streamText>[0]);
 
                     const execContext = c.executionCtx;
+                    let isCancelled = false;
                     const stream = new ReadableStream({
+                        cancel(reason) {
+                            isCancelled = true;
+                            abortController.abort(reason);
+                        },
                         async start(controller) {
-                            const encoder = new TextEncoder();
-                            const sendChunk = (data: ChatCompletionChunk) => {
-                                controller.enqueue(encoder.encode(`data: ${JSON.stringify(data)}\n\n`));
-                            };
+                            const { send, sendChunk } = sseWriter(controller, () => isCancelled);
                             let toolCallCount = 0;
                             let hasFailed = false;
 
@@ -1220,7 +1229,7 @@ completionsRouter.post("/v1/chat/completions", async (c) => {
                                     });
                                 }
 
-                                controller.enqueue(encoder.encode("data: [DONE]\n\n"));
+                                send("data: [DONE]\n\n");
 
                                 const latencyMs = Date.now() - startTime;
                                 const { costMicrodollars } = cost;
@@ -1253,18 +1262,23 @@ completionsRouter.post("/v1/chat/completions", async (c) => {
                                             },
                                             c.var.telemetry,
                                         ),
+                                        reportUsage(fallbackCandidate.modelId, tokens, costMicrodollars),
                                         // A provider error inside the stream is a failed call: the circuit breaker must see it as one.
-                                        hasFailed
-                                            ? healthService.recordFailure(fallbackCandidate.provider, fallbackCandidate.modelApiId)
-                                            : healthService.recordSuccess(fallbackCandidate.provider, fallbackCandidate.modelApiId, latencyMs),
+                                        ...(isCancelled
+                                            ? []
+                                            : [
+                                                  hasFailed
+                                                      ? healthService.recordFailure(fallbackCandidate.provider, fallbackCandidate.modelApiId)
+                                                      : healthService.recordSuccess(fallbackCandidate.provider, fallbackCandidate.modelApiId, latencyMs),
+                                              ]),
                                     ]),
                                 );
                             } catch {
-                                controller.enqueue(
-                                    encoder.encode(`data: ${JSON.stringify({ error: { message: "Fallback provider error", type: "server_error" } })}\n\n`),
-                                );
+                                send(`data: ${JSON.stringify({ error: { message: "Fallback provider error", type: "server_error" } })}\n\n`);
                             } finally {
-                                controller.close();
+                                if (!isCancelled) {
+                                    controller.close();
+                                }
                             }
                         },
                     });
@@ -1328,6 +1342,7 @@ completionsRouter.post("/v1/chat/completions", async (c) => {
                             },
                             c.var.telemetry,
                         ),
+                        reportUsage(fallbackCandidate.modelId, tokens, costMicrodollars),
                         healthService.recordSuccess(fallbackCandidate.provider, fallbackCandidate.modelApiId, latencyMs),
                     ]),
                 );
