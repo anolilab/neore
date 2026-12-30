@@ -104,6 +104,8 @@ try {
         throw new Error(`the app reads its pages from ${base}, not from the asar`);
     }
 
+    // The window may still be loading: leaving its page now would cut that off, and a file cut off counts as one that failed. The page is loaded again below.
+    await local.waitForLoadState("load");
     local.on("requestfailed", (request) => missing.push(`${request.url()}: ${request.failure()?.errorText ?? "failed"}`));
 
     for (const page of pages) {
