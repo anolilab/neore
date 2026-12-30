@@ -187,7 +187,16 @@ fn reads_a_tree_and_what_is_left_of_it() {
     tree.root.kill().unwrap();
     tree.root.wait().unwrap();
 
-    assert_eq!(read(&[root], &[other]).unwrap(), []);
+    // Windows can list a process for a moment after it was waited for, with its memory already given back.
+    let begun = Instant::now();
+    let mut left = read(&[root], &[other]).unwrap();
+
+    while cfg!(windows) && !left.is_empty() && begun.elapsed() < Duration::from_secs(10) {
+        std::thread::sleep(Duration::from_millis(10));
+        left = read(&[root], &[other]).unwrap();
+    }
+
+    assert_eq!(left, []);
     assert_eq!(read(&[root], &[known]).unwrap()[0].id, known);
 
     // Or by the group it kept, which only macOS lists. Of this test's own group, as nothing here makes another.
