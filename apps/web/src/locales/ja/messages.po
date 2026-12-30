@@ -306,6 +306,11 @@ msgstr "{0, plural, other {アクティブな # 日}}"
 msgid "{0, plural, one {# agent was not started.} other {# agents were not started.}} {reasons}"
 msgstr "{0, plural, other {#個のエージェントを開始できませんでした。}} {reasons}"
 
+#. placeholder {0}: model.requests
+#: src/features/usage/components/usage-agents-tab.tsx
+msgid "{0, plural, one {# answer} other {# answers}}"
+msgstr "{0, plural, other {# 件の回答}}"
+
 #. placeholder {0}: node.children.length
 #: src/features/chat/thread-list/thread-node.tsx
 msgid "{0, plural, one {# branch} other {# branches}}"
@@ -589,7 +594,12 @@ msgid "{0, plural, one {Comparing # model} other {Comparing # models}}"
 msgstr "{0, plural, other {# 個のモデルを比較中}}"
 
 #. placeholder {0}: series.requests
-#: src/features/usage/components/usage-chart.tsx
+#: src/features/usage/components/usage-agents-tab.tsx
+msgid "{0, plural, one {in # answer} other {in # answers}}"
+msgstr "{0, plural, other {# 件の回答}}"
+
+#. placeholder {0}: series.requests
+#: src/features/usage/components/usage-page.tsx
 msgid "{0, plural, one {in # request} other {in # requests}}"
 msgstr "{0, plural, other {#件のリクエスト中}}"
 
@@ -621,7 +631,12 @@ msgid "{0, plural, one {Show # more video} other {Show # more videos}}"
 msgstr "{0, plural, other {さらに # 件の動画を表示}}"
 
 #. placeholder {0}: series.requests
-#: src/features/usage/components/usage-chart.tsx
+#: src/features/usage/components/usage-agents-tab.tsx
+msgid "{0, plural, one {tokens in # answer} other {tokens in # answers}}"
+msgstr "{0, plural, other {# 件の回答のトークン}}"
+
+#. placeholder {0}: series.requests
+#: src/features/usage/components/usage-page.tsx
 msgid "{0, plural, one {tokens in # request} other {tokens in # requests}}"
 msgstr "{0, plural, other {#件のリクエストで使ったトークン}}"
 
@@ -1000,11 +1015,12 @@ msgstr "{3} 件中 採点 {0} · エラー {1} · スキップ {2}"
 msgid "{0} times"
 msgstr "{0} 回"
 
-#. placeholder {0}: formatDay(firstDay(rows) ?? today, locale)
+#. placeholder {0}: formatDay(first, locale)
 #. placeholder {0}: formatDay(picked.start, locale)
 #. placeholder {1}: formatDay(picked.end, locale)
-#. placeholder {1}: formatDay(today, locale)
+#. placeholder {1}: formatDay(shown.today, locale)
 #: src/features/usage/components/usage-page.tsx
+#: src/features/usage/hooks/use-picked-usage.ts
 msgid "{0} to {1}"
 msgstr "{0}〜{1}"
 
@@ -1068,6 +1084,11 @@ msgstr "{0}、参加者 {1} 人。参加者はスキルとして含まれます�
 #: src/features/settings/connectors/git-servers.tsx
 msgid "{0}, as {1}"
 msgstr "{0}（{1} として）"
+
+#. placeholder {0}: computer.name
+#: src/features/usage/components/usage-agents-tab.tsx
+msgid "{0}: last report {ago}"
+msgstr "{0}: 最後の報告は{ago}"
 
 #. placeholder {0}: model.name
 #: src/features/usage/components/usage-models.tsx
@@ -1236,6 +1257,10 @@ msgstr "{hidden} 行のうち {BIG_STEP} 行"
 #: src/features/admin/components/user-sessions-dialog.tsx
 msgid "{browser} on {os}"
 msgstr "{os} 上の {browser}"
+
+#: src/features/usage/components/usage-agents-tab.tsx
+msgid "{cached} of them were read from the cache, which costs little."
+msgstr "そのうち {cached} はキャッシュから読み込まれ、費用はわずかです。"
 
 #: src/features/chat/handoff/handoff-dialog.tsx
 msgid "{carried} will be pushed to a new branch on your repository's remote, with your own git sign-in, and checked out on {computer}."
@@ -2560,6 +2585,10 @@ msgstr "{title}: {0}"
 #: src/features/chat/thread/host-activity.tsx
 msgid "{title}: {0}. {exitText}"
 msgstr "{title}: {0}。{exitText}"
+
+#: src/features/usage/components/usage-agents-tab.tsx
+msgid "{tokens} tokens"
+msgstr "{tokens} トークン"
 
 #: src/features/projects/components/project-rule-files.tsx
 msgid "{tooLargeCount, plural, one {# file was left out as too large} other {# files were left out as too large}}: a rule file holds at most {length} characters, and all of a project's together at most {size} MB. Too large: {tooLargeNames}."
@@ -5286,6 +5315,10 @@ msgstr "このペインのすべてのチャット"
 msgid "All checks passed."
 msgstr "すべてのチェックに合格しました。"
 
+#: src/features/usage/components/usage-agents-tab.tsx
+msgid "All computers"
+msgstr "すべてのコンピュータ"
+
 #: src/features/workflow/components/nodes/outpaint-node.tsx
 msgid "All Directions"
 msgstr "全方向"
@@ -6927,6 +6960,10 @@ msgstr "アシスタントの返信:"
 #: src/features/settings/components/chat/event-trigger-fields.tsx
 msgid "At {0}"
 msgstr "{0} に"
+
+#: src/features/usage/hooks/use-amount.ts
+msgid "At least {amount}"
+msgstr "{amount} 以上"
 
 #: src/features/settings/components/chat/event-trigger-fields.tsx
 msgid "At least {EVENT_MIN_INTERVAL_MINUTES} minutes between checks."
@@ -10395,6 +10432,7 @@ msgstr "コーディングエージェントの実行"
 
 #: src/features/chat/thread/widgets/limits-widget.tsx
 #: src/features/marketing/components/landing-footer.tsx
+#: src/features/usage/components/usage-page.tsx
 msgid "Coding agents"
 msgstr "コーディングエージェント"
 
@@ -11126,6 +11164,7 @@ msgstr "コンピュータ"
 #: src/features/projects/components/computer-rule-file-import.tsx
 #: src/features/settings/components/chat/bots-settings.tsx
 #: src/features/skills/components/computer-skills-dialog.tsx
+#: src/features/usage/components/usage-agents-tab.tsx
 msgid "Computer"
 msgstr "コンピュータ"
 
@@ -12241,6 +12280,7 @@ msgstr "角の半径"
 #: src/features/evals/components/run-comparison.tsx
 #: src/features/evals/components/run-detail.tsx
 #: src/features/settings/components/chat/usage-settings.tsx
+#: src/features/usage/components/usage-agents-tab.tsx
 #: src/features/usage/components/usage-models.tsx
 #: src/features/usage/components/usage-page.tsx
 #: src/routes/admin/gateway/index.tsx
@@ -12782,7 +12822,7 @@ msgstr "保存された選択を読み込めなかったため、再度読み込
 msgid "Could not load your tasks and goals."
 msgstr "タスクと目標を読み込めませんでした。"
 
-#: src/features/usage/components/usage-page.tsx
+#: src/features/usage/components/usage-failed.tsx
 msgid "Could not load your usage."
 msgstr "使用状況を読み込めませんでした。"
 
@@ -14047,6 +14087,11 @@ msgstr "{monthDay}日がある月の{monthDay}日 {time}（{zone}）"
 #: src/features/workflow/components/nodes/wait-node.tsx
 msgid "days"
 msgstr "日"
+
+#. placeholder {0}: formatDay(first, locale)
+#: src/features/usage/components/usage-agents-tab.tsx
+msgid "Days before {0} are left out: there is too much to add up at once."
+msgstr "{0}より前の日は含まれません。一度に合計するには多すぎるためです。"
 
 #: src/features/tasks/components/schedule-fields.tsx
 msgid "Days of the month"
@@ -17358,6 +17403,10 @@ msgstr "Escape"
 msgid "Est. provider cost"
 msgstr "推定プロバイダーコスト"
 
+#: src/features/usage/components/usage-agents-tab.tsx
+msgid "Estimated at list prices, not what you paid."
+msgstr "定価での推定額であり、実際に支払った金額ではありません。"
+
 #: src/features/chat/header/thread-stats-dialog.tsx
 msgid "Estimated cost"
 msgstr "推定コスト"
@@ -19402,6 +19451,10 @@ msgstr "フィールド名"
 #: src/features/workflow/components/nodes/predicate-fields.tsx
 msgid "Field, for example items.0.title"
 msgstr "フィールド（例: items.0.title）"
+
+#: src/features/usage/components/usage-agents-tab.tsx
+msgid "Figures"
+msgstr "表示する数値"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-column-header.tsx
 #: src/features/chat/fan-out/compare-changes.tsx
@@ -22918,6 +22971,10 @@ msgstr "まもなく"
 msgid "In ChatGPT: Settings, Data controls, Export data. The email brings a link to the file."
 msgstr "ChatGPT で「設定」「データコントロール」「データをエクスポートする」を開きます。メールにファイルへのリンクが届きます。"
 
+#: src/features/usage/components/usage-agents-tab.tsx
+msgid "In Neore"
+msgstr "Neore 内"
+
 #: src/features/chat/sidebar/thread-context.tsx
 #: src/features/chat/thread/host-activity.tsx
 #: src/features/develop/components/issue-list.tsx
@@ -25539,7 +25596,7 @@ msgstr "{1, plural, other {# 個のファイル}}のうち {0} 個を読み込�
 #: src/features/develop/components/pull-request-view.tsx
 #: src/features/develop/components/watched-repositories.tsx
 #: src/features/usage/components/usage-limits-tab.tsx
-#: src/features/usage/components/usage-page.tsx
+#: src/features/usage/components/usage-loading.tsx
 msgid "Loading"
 msgstr "読み込み中"
 
@@ -30800,6 +30857,10 @@ msgstr "このコレクションにはスヌーズできるものがありませ
 msgid "Nothing in this collection is snoozed."
 msgstr "このコレクションにスヌーズ中のチャットはありません。"
 
+#: src/features/usage/components/usage-agents-tab.tsx
+msgid "Nothing in this period"
+msgstr "この期間にはありません"
+
 #: src/features/chat/thread/arrange-chats-details.tsx
 msgid "Nothing is deleted. You can undo each of these in the sidebar."
 msgstr "何も削除されません。どの変更もサイドバーで元に戻せます。"
@@ -32702,6 +32763,7 @@ msgstr "このリポジトリでは、すでに他のファイルがステージ
 msgid "Other image models"
 msgstr "その他の画像モデル"
 
+#: src/features/usage/components/usage-agents-tab.tsx
 #: src/features/usage/components/usage-models.tsx
 msgid "Other models"
 msgstr "その他のモデル"
@@ -32823,6 +32885,10 @@ msgstr "出力形式重視"
 #: ../../packages/chat-ui/src/chat/message-content.tsx
 msgid "Output:"
 msgstr "出力:"
+
+#: src/features/usage/components/usage-agents-tab.tsx
+msgid "Outside Neore"
+msgstr "Neore 以外"
 
 #: src/features/settings/components/chat/models-settings.tsx
 msgid "Overridden"
@@ -34468,6 +34534,10 @@ msgstr "料金"
 #: src/components/model-picker/model-picker.tsx
 msgid "Price per 1M tokens"
 msgstr "100 万トークンあたりの価格"
+
+#: src/features/usage/hooks/use-amount.ts
+msgid "Price unknown"
+msgstr "価格不明"
 
 #: src/components/model-picker/model-picker.tsx
 msgid "Price: high to low"
@@ -39136,6 +39206,10 @@ msgstr "サポートがセキュリティルールをリセット"
 #: src/features/chat/group/group-mode.ts
 msgid "Security, performance and maintainability reviewers answer side by side; the review lead merges their findings."
 msgstr "セキュリティ、パフォーマンス、保守性のレビュアーが並行して回答し、レビューリードが指摘をまとめます。"
+
+#: src/features/usage/components/usage-page.tsx
+msgid "See coding agents"
+msgstr "コーディングエージェントを見る"
 
 #: src/features/marketing/components/landing-footer.tsx
 #: src/features/marketing/landing-chat/models-list.tsx
@@ -49316,6 +49390,7 @@ msgstr "トークン。表示されるのは一度だけなので、今すぐコ
 #: src/features/settings/components/chat/usage-project-breakdown.tsx
 #: src/features/settings/components/chat/usage-settings.tsx
 #: src/features/settings/components/chat/usage-skill-breakdown.tsx
+#: src/features/usage/components/usage-agents-tab.tsx
 #: src/features/usage/components/usage-models.tsx
 #: src/features/usage/components/usage-page.tsx
 msgid "Tokens"
@@ -49951,7 +50026,7 @@ msgstr "検索キーワードを変えてみてください。"
 #: src/features/tasks/components/draft-task-dialog.tsx
 #: src/features/tasks/components/task-form-dialog.tsx
 #: src/features/usage/components/agent-resets.tsx
-#: src/features/usage/components/usage-page.tsx
+#: src/features/usage/components/usage-failed.tsx
 #: src/features/vault/components/site-logins.tsx
 #: src/features/workflow/components/run/run-page.tsx
 msgid "Try again"
@@ -50526,6 +50601,7 @@ msgid "Unknown Device"
 msgstr "不明なデバイス"
 
 #: src/features/chat/header/thread-cost-breakdown.tsx
+#: src/features/usage/components/usage-agents-tab.tsx
 msgid "Unknown model"
 msgstr "不明なモデル"
 
@@ -52717,6 +52793,10 @@ msgstr "変更された内容は、入力の前にデータとして実行に渡
 msgid "What changed is given to the run as data, ahead of the task. Starting the task yourself, or sending a result back, never checks."
 msgstr "変更点はデータとして、タスクの前に実行へ渡されます。自分でタスクを開始したときや結果を差し戻したときは確認しません。"
 
+#: src/features/usage/components/usage-page.tsx
+msgid "What Claude Code and Codex used on your computers, in Neore and outside it"
+msgstr "お使いのコンピュータで Claude Code と Codex が使った量（Neore 内と Neore 以外）"
+
 #: src/features/marketing/search-pages/switch-questions.ts
 msgid "What comes along?"
 msgstr "何を持ってこられますか？"
@@ -52922,6 +53002,10 @@ msgstr "利用できる内容"
 #: src/features/marketing/search-pages/switch-page.tsx
 msgid "What you get for it"
 msgstr "乗り換えて得られるもの"
+
+#: src/features/usage/components/usage-agents-tab.tsx
+msgid "What your coding agents use shows here after the next report of a computer."
+msgstr "コーディングエージェントの使用量は、コンピュータの次の報告後にここに表示されます。"
 
 #: src/features/changelog/components/changelog-panel.tsx
 #: src/features/layout/components/sidebar-shortcut.tsx

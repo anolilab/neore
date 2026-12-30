@@ -5,7 +5,7 @@ import { expect, userEvent, waitFor, within } from "storybook/test";
 import { Route as ShortcutRoute } from "@/routes/_shortcut";
 import { Route as UsageRoute } from "@/routes/_shortcut/usage";
 import { ago, DAY } from "@/storybook/clock";
-import { usageFixtures } from "@/storybook/fixtures/account";
+import { agentUsageFixtures, usageFixtures } from "@/storybook/fixtures/account";
 import { AGENT_QUOTAS, withAgentQuotas } from "@/storybook/fixtures/agent-quotas";
 import { chatFixtures } from "@/storybook/fixtures/chat";
 import { gatewayModelsHandler } from "@/storybook/fixtures/models";
@@ -158,6 +158,71 @@ export const LimitsInTheBrowser: Story = {
         await userEvent.click(await canvas.findByRole("tab", { name: "Limits" }, PAGE_WAIT));
         await expect(await canvas.findByRole("region", { name: "Daily limits" }, PAGE_WAIT)).toBeVisible();
         await expect(canvas.getByText(/^In the desktop app/)).toBeVisible();
+    },
+};
+
+/** What coding agents used on two computers, also outside Neore: the tab is there only for a person with a computer that reports. */
+export const CodingAgents: Story = {
+    args: { url: "/usage?view=agents" },
+    parameters: { msw: { handlers: handlers(...agentUsageFixtures({ reports: ["laptop", "desktop"] })) } },
+    play: async ({ canvas }) => {
+        await expect(await canvas.findByRole("img", { name: "Cost per day" }, PAGE_WAIT)).toBeVisible();
+        await expect(canvas.getByRole("tab", { name: "Coding agents" })).toHaveAttribute("aria-selected", "true");
+        await expect(canvas.getByText("Estimated at list prices, not what you paid.")).toBeVisible();
+        await expect(canvas.getByText("Outside Neore")).toBeVisible();
+
+        // On a phone too, every tab is inside the page and none is cut off.
+        for (const tab of canvas.getAllByRole("tab")) {
+            const { left, right } = tab.getBoundingClientRect();
+
+            await expect(left).toBeGreaterThanOrEqual(0);
+            await expect(right).toBeLessThanOrEqual(window.innerWidth);
+            await expect(tab.scrollWidth).toBeLessThanOrEqual(tab.clientWidth);
+        }
+    },
+};
+
+/** The same in tokens, on one of the two computers. */
+export const CodingAgentsOnOneOfTwo: Story = {
+    args: CodingAgents.args,
+    parameters: CodingAgents.parameters,
+    play: async ({ canvas }) => {
+        await userEvent.click(await canvas.findByRole("combobox", { name: "Computer" }, PAGE_WAIT));
+        await userEvent.click(await within(document.body).findByRole("option", { name: "Studio desktop" }));
+        await userEvent.click(canvas.getByRole("button", { name: "Tokens" }));
+        await expect(await canvas.findByText(/read from the cache, which costs little/, undefined, PAGE_WAIT)).toBeVisible();
+        await waitFor(() => expect(canvas.queryByText("gpt-6.2-sol")).toBeNull());
+    },
+};
+
+/** One computer has no choice of computers. A model without a price makes every sum it is in a floor. */
+export const CodingAgentsMissingPrice: Story = {
+    args: CodingAgents.args,
+    parameters: { msw: { handlers: handlers(...agentUsageFixtures({ isUnpriced: true, reports: ["laptop"] })) } },
+    play: async ({ canvas }) => {
+        const [total] = await canvas.findAllByText(/^At least \$/, undefined, PAGE_WAIT);
+
+        await expect(total).toBeVisible();
+        await expect(canvas.getAllByText("Price unknown")[0]).toBeVisible();
+        await expect(canvas.queryByRole("combobox", { name: "Computer" })).toBeNull();
+    },
+};
+
+/** More days than one answer holds: the page says from which one on it counts. */
+export const CodingAgentsTruncated: Story = {
+    args: CodingAgents.args,
+    parameters: { msw: { handlers: handlers(...agentUsageFixtures({ reports: ["laptop", "desktop"], truncated: true })) } },
+    play: async ({ canvas }) => {
+        await expect(await canvas.findByText(/^Days before Oct 25 are left out/, undefined, PAGE_WAIT)).toBeVisible();
+    },
+};
+
+/** An address that names the tab, for a person without a computer that reports: the costs, and no such tab. */
+export const CodingAgentsWithoutComputer: Story = {
+    args: CodingAgents.args,
+    play: async ({ canvas }) => {
+        await expect(await canvas.findByRole("tab", { name: "Cost" }, PAGE_WAIT)).toHaveAttribute("aria-selected", "true");
+        await expect(canvas.queryByRole("tab", { name: "Coding agents" })).toBeNull();
     },
 };
 

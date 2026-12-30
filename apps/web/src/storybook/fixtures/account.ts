@@ -34,6 +34,7 @@ export const usageFixtures = (): LunoraFixture[] => {
     }).filter((entry) => entry.replies > 0);
 
     return [
+        ...agentUsageFixtures(),
         lunora(api.saas.usage_functions.getMyUsage, {
             byModel: {
                 "claude-sonnet-4-5": { cost: 3_420_000, requests: 214, tokens: 1_850_000 },
@@ -118,6 +119,65 @@ export const usageFixtures = (): LunoraFixture[] => {
             total: { costMicrodollars: 4_270_000, replies: 263, tokens: 2_280_000 },
             truncated: false,
         } as never),
+    ];
+};
+
+/** What the coding agents used on the person's computers: `reports` names those that report, and nobody has one unless a story says so. Invented figures. */
+export const agentUsageFixtures = ({
+    isUnpriced = false,
+    reports = [],
+    truncated = false,
+}: { isUnpriced?: boolean; reports?: ("desktop" | "laptop")[]; truncated?: boolean } = {}): LunoraFixture[] => {
+    const known = {
+        desktop: { deviceId: "device_desktop", lastReportAt: ago(3 * DAY), name: "Studio desktop" },
+        laptop: { deviceId: "device_laptop", lastReportAt: ago(2 * HOUR), name: "Ada's MacBook Pro" },
+    };
+    const models = [
+        { agent: "claude", cost: 610_000, model: "claude-opus-5-6", on: "device_laptop", origin: "neore", prompt: 1_400_000 },
+        { agent: "claude", cost: 380_000, model: "claude-opus-5-6", on: "device_desktop", origin: "outside", prompt: 900_000 },
+        { agent: "claude", cost: 90_000, model: "claude-haiku-4-5-20251001", on: "device_laptop", origin: "outside", prompt: 700_000 },
+        { agent: "codex", cost: 420_000, model: "gpt-6.2-sol", on: "device_laptop", origin: "outside", prompt: 1_100_000 },
+        ...(isUnpriced ? [{ agent: "codex", cost: undefined, model: "other", on: "device_laptop", origin: "outside", prompt: 200_000 } as const] : []),
+    ] as const;
+    // A cut answer holds the newest days only.
+    const kept = truncated ? 12 : 90;
+    const rows = Array.from({ length: kept }, (_, back) => back).flatMap((back) =>
+        models.flatMap(({ agent, cost, model, on, origin, prompt }, index) => {
+            const wave = ((back * 5 + index * 3) % 9) / 8;
+
+            return wave === 0
+                ? []
+                : [
+                      {
+                          agent,
+                          answers: Math.round(40 * wave),
+                          cacheRead: Math.round(prompt * wave),
+                          cacheWrite1h: 0,
+                          cacheWrite5m: Math.round(prompt * wave * 0.05),
+                          costMicrodollars: Math.round((cost ?? 0) * wave),
+                          costMissing: cost === undefined,
+                          date: day(back),
+                          input: Math.round(900 * wave),
+                          model,
+                          on,
+                          origin,
+                          output: Math.round(prompt * wave * 0.01),
+                          reasoning: 0,
+                      },
+                  ];
+        }),
+    );
+
+    return [
+        lunora(api.agent_usage.functions.getAgentUsage, ({ deviceId, fromDate }) => {
+            const read = rows.filter((row) => row.date >= fromDate && (deviceId === undefined || row.on === deviceId));
+
+            return {
+                computers: reports.map((name) => known[name]),
+                rows: reports.length === 0 ? [] : read.map(({ on: _on, ...row }) => row),
+                truncated: truncated && read.length > 0,
+            };
+        }),
     ];
 };
 

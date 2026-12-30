@@ -23,6 +23,20 @@ describe("makerKeyOf", () => {
     });
 });
 
+describe("a missing price", () => {
+    it("marks the day, the maker, the model and the total it is part of, and nothing else", () => {
+        const rows = [row({ costMissing: true, date: "2026-12-09" }), row({ date: "2026-12-10", modelId: "openai/gpt-5" })];
+        const series = buildSeries(rows, { days: 7, metric: "cost", resolve, today: "2026-12-11" });
+        const missing = (entries: { costMissing: boolean }[]) => entries.map((entry) => entry.costMissing);
+
+        expect(series.costMissing).toBe(true);
+        expect(series.makers.filter((maker) => maker.costMissing).map((maker) => maker.key)).toEqual(["anthropic"]);
+        expect(series.models.filter((model) => model.costMissing).map((model) => model.id)).toEqual(["anthropic/claude-a"]);
+        expect(missing(bucketsOf(series, 1))).toEqual([false, false, false, false, true, false, false]);
+        expect(missing(bucketsOf(series, 7))).toEqual([true]);
+    });
+});
+
 describe("buildSeries", () => {
     const rows = [
         row({ costMicrodollars: 3000, date: "2026-12-09" }),
