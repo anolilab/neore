@@ -1,14 +1,8 @@
-import { api } from "@neore/backend/api";
 import { SidebarGroup, SidebarGroupLabel, SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "@neore/ui/components/sidebar";
 import cn from "@neore/ui/utils/cn";
 import type { Icon } from "@phosphor-icons/react";
-import { useQueryClient } from "@tanstack/react-query";
 import { Link, useRouter } from "@tanstack/react-router";
-import { useCallback } from "react";
 
-import SettingsLink from "@/components/settings/settings-link";
-import type { SettingsTab } from "@/features/settings/lib/settings-navigation";
-import { createLunoraQueryOptions, useLunora } from "@/lib/lunora/crpc";
 import type { FileRouteTypes } from "@/routeTree.gen";
 
 const colorModeClasses = {
@@ -31,8 +25,11 @@ const colorModeClasses = {
     },
 };
 
-/** A page link, or a settings tab that opens in the settings modal over the current page. */
-export type NavItem = { icon: Icon; name: string } & ({ settingsTab: SettingsTab; url?: never } | { settingsTab?: never; url: string });
+export interface NavItem {
+    icon: Icon;
+    name: string;
+    url: string;
+}
 
 export type ColorMode = "light" | "dark";
 
@@ -49,38 +46,14 @@ const NavItems = ({
 }) => {
     const classes = colorModeClasses[colorMode];
     const router = useRouter();
-    const queryClient = useQueryClient();
-    const lunoraClient = useLunora();
 
-    // Prefetch route and user settings on hover for faster navigation
-    const handleMouseEnter = useCallback(
-        (url: string) => {
-            // Prefetch the route
-            router
-                .preloadRoute({
-                    // `url` comes from the runtime `NavItem` list, so it has to be narrowed to the
-                    // generated route-path union before the router will accept it.
-                    to: url as FileRouteTypes["to"],
-                })
-                .catch(() => {
-                    // Prefetch functions never throw errors, but catch just in case
-                });
-
-            // If it's a settings route, prefetch user settings
-            // This ensures settings data is ready when the user navigates
-            if (url.includes("/settings")) {
-                queryClient
-                    .prefetchQuery({
-                        ...createLunoraQueryOptions(lunoraClient, api.auth.functions.getUserSettings, {}),
-                        staleTime: 30_000, // 30 seconds - settings don't change frequently
-                    })
-                    .catch(() => {
-                        // Silently handle errors - component will fetch on mount if this fails
-                    });
-            }
-        },
-        [router, queryClient, lunoraClient],
-    );
+    /** The page's code, ahead of the click. */
+    const preload = (url: string) => {
+        // `url` comes from the runtime `NavItem` list, so it has to be narrowed to the generated route-path union before the router will accept it.
+        router.preloadRoute({ to: url as FileRouteTypes["to"] }).catch(() => {
+            // The click loads it again, and shows the failure.
+        });
+    };
 
     return (
         <SidebarGroup className={cn(classes.group, classNames?.group)}>
@@ -91,37 +64,22 @@ const NavItems = ({
                         <SidebarMenuButton
                             className={cn(classes.button, classNames?.button)}
                             name={item.name}
-                            onMouseEnter={() => {
-                                if (item.url) {
-                                    handleMouseEnter(item.url);
-                                }
-                            }}
+                            onMouseEnter={() => preload(item.url)}
                             render={
-                                item.settingsTab ? (
-                                    <SettingsLink tab={item.settingsTab}>
-                                        <item.icon className={cn(classes.icon, classNames?.icon)} />
-                                        <span>{item.name}</span>
-                                    </SettingsLink>
-                                ) : (
-                                    <Link
-                                        activeOptions={{
-                                            // Match exact path for main routes, and include sub-paths for settings
-                                            exact: !item.url.includes("/settings"),
-                                        }}
-                                        activeProps={{
-                                            className: cn(classes.buttonActive, classNames?.buttonActive),
-                                        }}
-                                        from="/dashboard"
-                                        to={item.url}
-                                    >
-                                        {({ isActive }) => (
-                                            <>
-                                                <item.icon className={cn(isActive ? classes.iconActive : classes.icon, classNames?.icon)} />
-                                                <span>{item.name}</span>
-                                            </>
-                                        )}
-                                    </Link>
-                                )
+                                <Link
+                                    activeOptions={{ exact: true }}
+                                    activeProps={{
+                                        className: cn(classes.buttonActive, classNames?.buttonActive),
+                                    }}
+                                    to={item.url}
+                                >
+                                    {({ isActive }) => (
+                                        <>
+                                            <item.icon className={cn(isActive ? classes.iconActive : classes.icon, classNames?.icon)} />
+                                            <span>{item.name}</span>
+                                        </>
+                                    )}
+                                </Link>
                             }
                         />
                     </SidebarMenuItem>

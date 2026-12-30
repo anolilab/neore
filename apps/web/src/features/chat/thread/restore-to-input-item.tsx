@@ -9,7 +9,7 @@
 import { useLingui } from "@lingui/react/macro";
 import { isGuestTextPart } from "@neore/backend/guest-text";
 import { draftFromOfMarks, mergeNotTypedMarks, notTypedMarksOfPart } from "@neore/backend/not-typed-text";
-import { MessageAction } from "@neore/ui/components/ai-elements/message";
+import { DropdownMenuItem } from "@neore/ui/components/dropdown-menu";
 import { ArrowUUpLeftIcon } from "@phosphor-icons/react";
 import type { FC } from "react";
 
@@ -37,7 +37,7 @@ const restore = (message: UIMessage, viewerId: string | undefined): void => {
     requestComposerRestore({ ...extractComposerRestorePayload(message), ...(draftFrom !== undefined && { draftFrom }) });
 };
 
-const RestoreToInputAction: FC<{ message: UIMessage }> = ({ message }) => {
+const RestoreToInputItem: FC<{ message: UIMessage }> = ({ message }) => {
     const { t } = useLingui();
     const { data: sessionData } = useAuthSession();
 
@@ -47,10 +47,11 @@ const RestoreToInputAction: FC<{ message: UIMessage }> = ({ message }) => {
     }
 
     return (
-        <MessageAction label={t`Restore to input`} onClick={() => restore(message, sessionData?.user?.id)} tooltip={t`Restore to input`}>
+        <DropdownMenuItem onClick={() => restore(message, sessionData?.user?.id)}>
             <ArrowUUpLeftIcon aria-hidden="true" className="size-4" />
-        </MessageAction>
+            {t`Restore to input`}
+        </DropdownMenuItem>
     );
 };
 
-export default RestoreToInputAction;
+export default RestoreToInputItem;

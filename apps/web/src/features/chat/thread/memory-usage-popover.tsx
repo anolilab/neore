@@ -2,17 +2,18 @@
 
 import { useLingui } from "@lingui/react/macro";
 import { Badge } from "@neore/ui/components/badge";
-import { Button } from "@neore/ui/components/button";
-import { Popover, PopoverContent, PopoverDescription, PopoverHeader, PopoverTitle, PopoverTrigger } from "@neore/ui/components/popover";
-import { BrainIcon } from "@phosphor-icons/react";
+import { Popover, PopoverContent, PopoverDescription, PopoverHeader, PopoverTitle } from "@neore/ui/components/popover";
 import { useQuery } from "@tanstack/react-query";
-import type { FC } from "react";
-import { useState } from "react";
+import type { FC, RefObject } from "react";
 
 import { MEMORY_TYPE_COLORS, useMemoryTypeLabels } from "@/features/settings/components/personalization/memory-types";
 import { useCRPC } from "@/lib/lunora/crpc";
 
-interface MemoryUsageActionProps {
+interface MemoryUsagePopoverProps {
+    /** What it opens beside: the button of the reply's menu. */
+    anchor: RefObject<HTMLElement | null>;
+    onOpenChange: (open: boolean) => void;
+    open: boolean;
     /** From the UI message's `memoryUsage`. */
     usage: { count: number; messageId: string };
 }
@@ -22,22 +23,18 @@ interface MemoryUsageActionProps {
  * prompt, with their retrieval score and what has become of them since. Loaded
  * only when opened.
  */
-const MemoryUsageAction: FC<MemoryUsageActionProps> = ({ usage }) => {
+const MemoryUsagePopover: FC<MemoryUsagePopoverProps> = ({ anchor, onOpenChange, open, usage }) => {
     const { t } = useLingui();
     const crpc = useCRPC();
     const typeLabels = useMemoryTypeLabels();
-    const [open, setOpen] = useState(false);
     const { data, isError, isLoading } = useQuery({
         ...crpc.memory.functions.getMessageMemoryUsage.queryOptions({ messageId: usage.messageId }),
         enabled: open,
     });
 
     return (
-        <Popover onOpenChange={setOpen} open={open}>
-            <PopoverTrigger render={<Button aria-label={t`Memories used for this reply (${usage.count})`} size="icon-sm" type="button" variant="ghost" />}>
-                <BrainIcon aria-hidden="true" className="size-4" />
-            </PopoverTrigger>
-            <PopoverContent align="start" className="w-80">
+        <Popover onOpenChange={onOpenChange} open={open}>
+            <PopoverContent align="start" anchor={anchor} className="w-80">
                 <PopoverHeader>
                     <PopoverTitle>{t`Memories used`}</PopoverTitle>
                     <PopoverDescription>{t`These memories were added to the AI's context for this reply because they matched your message.`}</PopoverDescription>
@@ -71,4 +68,4 @@ const MemoryUsageAction: FC<MemoryUsageActionProps> = ({ usage }) => {
     );
 };
 
-export default MemoryUsageAction;
+export default MemoryUsagePopover;

@@ -12,76 +12,41 @@ import type { AgentSwitchPart } from "@neore/backend/agent/agent-switch-validato
 import type { ContextResetPart } from "@neore/backend/agent/context-reset-shape";
 import type { OwnTurnPart } from "@neore/backend/agent/own-turn-shape";
 import { editableTextOf } from "@neore/backend/attached-parts";
-import type { Id } from "@neore/backend/dataModel";
 import { getVisibleUserText } from "@neore/chat-ui/utils/page-context";
 import { REVIEW_MESSAGE_START } from "@neore/client-runtime";
 import { Message, MessageAction, MessageActions, MessageContent as MessageContentWrapper } from "@neore/ui/components/ai-elements/message";
 import { Button } from "@neore/ui/components/button";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@neore/ui/components/dropdown-menu";
 import cn from "@neore/ui/utils/cn";
 import { formatNumber } from "@neore/ui/utils/locale-format";
-import {
-    ArrowsClockwiseIcon,
-    CaretDownIcon,
-    CheckIcon,
-    CopyIcon,
-    DownloadSimpleIcon,
-    FileTextIcon,
-    GaugeIcon,
-    GitBranchIcon,
-    HardDriveIcon,
-    HashIcon,
-    ImageIcon,
-    MicrophoneIcon,
-    PencilSimpleIcon,
-    PushPinIcon,
-    TimerIcon,
-    VideoCameraIcon,
-} from "@phosphor-icons/react";
-import { useMutation } from "@tanstack/react-query";
+import { ArrowsClockwiseIcon, CheckIcon, CopyIcon, GaugeIcon, HardDriveIcon, HashIcon, PencilSimpleIcon, TimerIcon } from "@phosphor-icons/react";
 import type { FC, ReactNode } from "react";
-import { memo, useCallback, useState } from "react";
+import { memo, useCallback } from "react";
 import { toast } from "sonner";
 
-import { findModelById } from "@/components/model-picker/utilities";
-import RestoreFilesAction from "@/features/chat/checkpoints/restore-files-action";
 import { useChatActions, useChatThreadIdentity } from "@/features/chat/core/context/chat-context";
-import { useThreadManager } from "@/features/chat/core/hooks/use-thread-manager";
 import { isValidThreadId } from "@/features/chat/core/hooks/use-validated-thread";
 import { useChatUIStore, useMessageInteractionState } from "@/features/chat/core/stores/chat-ui-store";
 import { carriesFileQuote } from "@/features/chat/files/file-quote";
 import MessageSelectCheckbox from "@/features/chat/forward/message-select-checkbox";
-import SelectMessagesAction from "@/features/chat/forward/select-messages-action";
 import { MessageSpeakerLabel } from "@/features/chat/group/speaker-label";
 import MessageTranslation from "@/features/chat/translation/message-translation";
-import TranslateAction from "@/features/chat/translation/translate-action";
-import SaveEvalCaseAction from "@/features/evals/components/save-eval-case-action";
-import useFeatureFlaggedModels from "@/hooks/use-feature-flagged-models";
 import type { UIMessage } from "@/lib/agent";
-import { trackEvent } from "@/lib/analytics";
-import { saveBlob } from "@/lib/download";
-import { useCRPC } from "@/lib/lunora/crpc";
-import { showError } from "@/lib/toast";
 
 import AgentSwitchDivider from "./agent-switch-divider";
 import ConnectorStateCard from "./connector-state-card";
 import ContextResetDivider from "./context-reset-divider";
-import CopyPromptLinkAction from "./copy-prompt-link-action";
-import ForkBranchDialog from "./fork-branch-dialog";
-import GenerationModelMenu from "./generation-model-menu";
 import HostChangesOfThread from "./host-changes-of-thread";
 import HostQuestionsRecord from "./host-questions-record";
 import HostStopNote from "./host-stop-note";
-import MemoryUsageAction from "./memory-usage-action";
 import { MessageRunByLine, UserMessageLead } from "./message-author";
 import MessageBranchSwitcher from "./message-branch-switcher";
 import MessageContent from "./message-content";
 import MessageCostBadge from "./message-cost-badge";
 import MessageModelBadge from "./message-model-badge";
+import MessageMoreMenu from "./message-more-menu";
 import MessageTimestamp from "./message-timestamp";
 import OwnTurnDivider from "./own-turn-divider";
-import ReadAloudAction from "./read-aloud-action";
-import RestoreToInputAction from "./restore-to-input-action";
+import { StopReadingAction } from "./read-aloud-controls";
 import ReviewFollowUp from "./review-follow-up";
 import UsageLimitNote from "./usage-limit-note";
 import UsageLimitOffer from "./usage-limit-offer";
@@ -269,16 +234,10 @@ const DefaultSystemMessage: FC<SystemMessageRendererProps> = ({ children }) => (
 );
 
 /**
- * Default Action Bar - Full featured with image/video/voice generation
- * Uses MessageActions and MessageAction from AI elements
+ * What can be done with a message: the few things done most stand under it, everything else is in its menu (`message-more-menu.tsx`).
  */
 const DefaultActionBar: FC<ActionBarProps> = memo(({ isCopied, isHovered, isStreaming, message, messageIndex, onCopy, onCopyPlain, onEdit, onReload }) => {
-    const { model: currentModel, threadId } = useChatThreadIdentity();
-    const models = useFeatureFlaggedModels();
-    const crpc = useCRPC();
-    const { createBranch } = useThreadManager(true);
-    const [isForkDialogOpen, setIsForkDialogOpen] = useState(false);
-    const { mutate: createPin } = useMutation(crpc.chat.pins.functions.createPin.mutationOptions());
+    const { threadId } = useChatThreadIdentity();
     const { t } = useLingui();
 
     // Hide action bar while streaming
@@ -286,197 +245,59 @@ const DefaultActionBar: FC<ActionBarProps> = memo(({ isCopied, isHovered, isStre
         return null;
     }
 
-    const isTextModel = (findModelById(models, currentModel)?.mode ?? "text") === "text";
-
-    // Compute mode-specific models from hook data
-    const imageModel = models.find((m) => m.enabled && m.mode === "image");
-    const videoModel = models.find((m) => m.enabled && m.mode === "video");
-    const voiceModel = models.find((m) => m.enabled && m.mode === "speech-to-text");
-
-    // Check if message has copyable content
-    const hasCopyableContent = message.parts.some((p) => p.type === "text" && p.text.length > 0);
-
-    // Compute the text content from message parts once
-    // Excludes an attached web page's wrapped text (see `getVisibleUserText`).
-    const messageText = getVisibleUserText(message);
-
-    const handleForkBranch = () => {
-        if (!isValidThreadId(threadId)) {
-            return;
-        }
-
-        setIsForkDialogOpen(true);
-    };
-
-    const handleCreateBranch = async (branchTitle: string) => {
-        if (!isValidThreadId(threadId)) {
-            setIsForkDialogOpen(false);
-
-            return;
-        }
-
-        try {
-            await createBranch(threadId, messageIndex, branchTitle, message.id);
-            setIsForkDialogOpen(false);
-        } catch (error) {
-            console.error("Failed to create branch:", error);
-            throw error;
-        }
-    };
-
-    const handlePin = () => {
-        if (!threadId) {
-            return;
-        }
-
-        createPin(
-            // `threadId` comes from the chat context, which is seeded from the
-            // `/chat/$threadId` route param, so it is a plain string naming a real thread.
-            { messageId: message.id, messageRole: message.role, selectedText: messageText || undefined, threadId: threadId as Id<"threads"> },
-            {
-                onError: (error) => showError(error as Error),
-                onSuccess: () => {
-                    trackEvent("message_pinned", { has_note: false, kind: "message" });
-                    useChatUIStore.getState().setActiveRightSidebarTab("pins");
-                },
-            },
-        );
-    };
-
     const isAssistant = message.role === "assistant";
     const isUser = message.role === "user";
-    // A pin keeps its text on the server, where nothing marks it as lines of a file: such a prompt is not offered for pinning.
-    const canPin = !(isUser && carriesFileQuote(messageText));
 
     return (
-        <>
-            <MessageActions
-                className={cn(
-                    "transition-opacity",
-                    isUser ? "col-start-2 row-start-3 -ml-1 justify-end" : "col-start-3 row-start-2 -ml-1",
-                    // A message with alternatives keeps its bar visible so the
-                    // version switcher is discoverable; focus reveals it for keyboards.
-                    isHovered || message.branch ? "opacity-100" : "opacity-0 focus-within:opacity-100",
-                )}
-            >
-                {message.branch && isValidThreadId(threadId) && <MessageBranchSwitcher branch={message.branch} threadId={threadId} />}
+        <MessageActions
+            className={cn(
+                "transition-opacity",
+                isUser ? "col-start-2 row-start-3 -ml-1 justify-end" : "col-start-3 row-start-2 -ml-1",
+                // A message with alternatives keeps its bar visible so the
+                // version switcher is discoverable; focus reveals it for keyboards, and it stays while its menu is open.
+                isHovered || message.branch ? "opacity-100" : "opacity-0 focus-within:opacity-100 has-data-popup-open:opacity-100",
+            )}
+        >
+            {message.branch && isValidThreadId(threadId) && <MessageBranchSwitcher branch={message.branch} threadId={threadId} />}
 
-                <MessageAction onClick={onCopy} tooltip={isCopied ? t`Copied!` : t`Copy`}>
-                    {isCopied ? <CheckIcon className="size-4" /> : <CopyIcon className="size-4" />}
+            <MessageAction onClick={onCopy} tooltip={isCopied ? t`Copied!` : t`Copy`}>
+                {isCopied ? <CheckIcon className="size-4" /> : <CopyIcon className="size-4" />}
+            </MessageAction>
+
+            {isAssistant && onReload && (
+                <MessageAction onClick={onReload} tooltip={t`Regenerate`}>
+                    <ArrowsClockwiseIcon className="size-4" />
                 </MessageAction>
+            )}
 
-                {/* A page-only message has parts to copy but no visible text, so its download and copy would be empty. */}
-                {hasCopyableContent && messageText.length > 0 && (
-                    <DropdownMenu>
-                        <DropdownMenuTrigger
-                            render={
-                                <Button aria-label={t`More copy options`} size="icon-sm" type="button" variant="ghost">
-                                    <CaretDownIcon aria-hidden="true" className="size-3.5" />
-                                </Button>
-                            }
-                        />
-                        <DropdownMenuContent align="start">
-                            <DropdownMenuItem onClick={onCopyPlain}>
-                                <FileTextIcon aria-hidden="true" className="size-4" />
-                                {t`Copy as plain text`}
-                            </DropdownMenuItem>
-                            <DropdownMenuItem onClick={() => saveBlob(new Blob([messageText], { type: "text/markdown" }), "message.md")}>
-                                <DownloadSimpleIcon aria-hidden="true" className="size-4" />
-                                {t`Download as Markdown`}
-                            </DropdownMenuItem>
-                        </DropdownMenuContent>
-                    </DropdownMenu>
-                )}
+            {isUser && onEdit && (
+                <MessageAction onClick={onEdit} tooltip={t`Edit`}>
+                    <PencilSimpleIcon className="size-4" />
+                </MessageAction>
+            )}
 
-                {(isAssistant || isUser) && isTextModel && canPin && (
-                    <MessageAction onClick={handlePin} tooltip={t`Pin message`}>
-                        <PushPinIcon className="size-4" />
-                    </MessageAction>
-                )}
+            {isAssistant && <StopReadingAction messageId={message.id} />}
 
-                {isAssistant && onReload && (
-                    <MessageAction onClick={onReload} tooltip={t`Regenerate`}>
-                        <ArrowsClockwiseIcon className="size-4" />
-                    </MessageAction>
-                )}
+            {(isAssistant || isUser) && (
+                <MessageMoreMenu
+                    message={message}
+                    messageIndex={messageIndex}
+                    onCopyPlain={onCopyPlain}
+                    onEdit={isAssistant && isValidThreadId(threadId) ? onEdit : undefined}
+                />
+            )}
 
-                {onEdit && (isUser || isValidThreadId(threadId)) && (
-                    <MessageAction onClick={onEdit} tooltip={t`Edit`}>
-                        <PencilSimpleIcon className="size-4" />
-                    </MessageAction>
-                )}
+            {isAssistant && (
+                <>
+                    <div className="grow" />
+                    <MessageStatsBar cost={message.cost} isLinked={message.linkedServer === true} isLocal={message.localReply === true} usage={message.usage} />
+                    <div className="grow" />
+                    <MessageModelBadge model={message.model} />
+                </>
+            )}
 
-                {isUser && <RestoreToInputAction message={message} />}
-
-                {isUser && <RestoreFilesAction messageId={message.id} />}
-
-                {isUser && <CopyPromptLinkAction message={message} />}
-
-                {(isAssistant || isUser) && isTextModel && <SelectMessagesAction messageId={message.id} />}
-
-                {isAssistant && isValidThreadId(threadId) && (
-                    <MessageAction onClick={handleForkBranch} tooltip={t`Fork conversation`}>
-                        <GitBranchIcon className="size-4" />
-                    </MessageAction>
-                )}
-
-                {isAssistant && hasCopyableContent && <ReadAloudAction messageId={message.id} text={messageText} />}
-
-                {isAssistant && hasCopyableContent && <TranslateAction messageId={message.id} />}
-
-                {isAssistant && message.memoryUsage && <MemoryUsageAction usage={message.memoryUsage} />}
-
-                {isAssistant && hasCopyableContent && isTextModel && <SaveEvalCaseAction message={message} />}
-
-                {isAssistant && hasCopyableContent && imageModel && (
-                    <GenerationModelMenu
-                        icon={<ImageIcon className="size-4" />}
-                        messageText={messageText}
-                        mode="image"
-                        threadId={threadId}
-                        tooltip={t`Generate image`}
-                    />
-                )}
-
-                {isAssistant && hasCopyableContent && videoModel && (
-                    <GenerationModelMenu
-                        icon={<VideoCameraIcon className="size-4" />}
-                        messageText={messageText}
-                        mode="video"
-                        threadId={threadId}
-                        tooltip={t`Generate video`}
-                    />
-                )}
-
-                {isAssistant && hasCopyableContent && voiceModel && (
-                    <GenerationModelMenu
-                        icon={<MicrophoneIcon className="size-4" />}
-                        messageText={messageText}
-                        mode="speech-to-text"
-                        threadId={threadId}
-                        tooltip={t`Generate voice`}
-                    />
-                )}
-
-                {isAssistant && (
-                    <>
-                        <div className="grow" />
-                        <MessageStatsBar
-                            cost={message.cost}
-                            isLinked={message.linkedServer === true}
-                            isLocal={message.localReply === true}
-                            usage={message.usage}
-                        />
-                        <div className="grow" />
-                        <MessageModelBadge model={message.model} />
-                    </>
-                )}
-
-                <MessageTimestamp createdAt={message._creationTime} />
-            </MessageActions>
-
-            {isAssistant && <ForkBranchDialog onCancel={() => setIsForkDialogOpen(false)} onCreate={handleCreateBranch} open={isForkDialogOpen} />}
-        </>
+            <MessageTimestamp createdAt={message._creationTime} />
+        </MessageActions>
     );
 });
 

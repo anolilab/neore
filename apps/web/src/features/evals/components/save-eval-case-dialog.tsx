@@ -3,20 +3,17 @@
 import { useLingui } from "@lingui/react/macro";
 import type { Id } from "@neore/backend/dataModel";
 import { getVisibleUserText } from "@neore/chat-ui/utils/page-context";
-import { MessageAction } from "@neore/ui/components/ai-elements/message";
 import { Button } from "@neore/ui/components/button";
 import { DialogAction } from "@neore/ui/components/dialog-action";
 import { Label } from "@neore/ui/components/label";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogPanel, DialogTitle } from "@neore/ui/components/responsive-dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@neore/ui/components/select";
-import { FlaskIcon } from "@phosphor-icons/react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import type { FC } from "react";
 import { use, useId, useState } from "react";
 import { toast } from "sonner";
 
-import useIsAnonymous from "@/features/auth/hooks/use-is-anonymous";
 import { ChatMessagesContext } from "@/features/chat/core/context/chat-context";
 import type { UIMessage } from "@/lib/agent";
 import { useCRPC } from "@/lib/lunora/crpc";
@@ -147,27 +144,11 @@ const SaveEvalCaseBody = ({ message, onClose }: { message: UIMessage; onClose: (
     );
 };
 
-/** The "Save as eval case" action on an assistant message: its prompt and answer become a case in one of the user's datasets. */
-const SaveEvalCaseAction: FC<{ message: UIMessage }> = ({ message }) => {
-    const { t } = useLingui();
-    const { isAnonymous } = useIsAnonymous();
-    const [open, setOpen] = useState(false);
+/** Saves a reply as an eval case: its prompt and answer become a case in one of the user's datasets. */
+const SaveEvalCaseDialog: FC<{ message: UIMessage; onOpenChange: (open: boolean) => void; open: boolean }> = ({ message, onOpenChange, open }) => (
+    <Dialog onOpenChange={onOpenChange} open={open}>
+        {open && <SaveEvalCaseBody message={message} onClose={() => onOpenChange(false)} />}
+    </Dialog>
+);
 
-    // Evals need an account; an anonymous user could not own a dataset to save into.
-    if (isAnonymous) {
-        return null;
-    }
-
-    return (
-        <>
-            <MessageAction onClick={() => setOpen(true)} tooltip={t`Save as eval case`}>
-                <FlaskIcon aria-hidden className="size-4" />
-            </MessageAction>
-            <Dialog onOpenChange={setOpen} open={open}>
-                {open && <SaveEvalCaseBody message={message} onClose={() => setOpen(false)} />}
-            </Dialog>
-        </>
-    );
-};
-
-export default SaveEvalCaseAction;
+export default SaveEvalCaseDialog;

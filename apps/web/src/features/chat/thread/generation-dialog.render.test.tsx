@@ -57,19 +57,20 @@ vi.mock("./composer-audio-settings", () => {
     return { default: () => null };
 });
 
-const { default: GenerationModelMenu } = await import("./generation-model-menu");
+const { default: GenerationDialog } = await import("./generation-dialog");
 
-describe("GenerationModelMenu", () => {
+describe("GenerationDialog", () => {
     it("sends the reply's text marked as not typed", async () => {
         const user = userEvent.setup();
+        const onOpenChange = vi.fn();
 
-        render(<GenerationModelMenu icon={null} messageText="A lighthouse at dusk" mode="image" threadId="thread-1" tooltip="Generate image" />);
+        render(<GenerationDialog messageText="A lighthouse at dusk" mode="image" onOpenChange={onOpenChange} open threadId="thread-1" />);
 
-        await user.click(screen.getByRole("button", { name: "Generate image" }));
         await user.click(await screen.findByRole("button", { name: "Generate" }));
 
         await waitFor(() => {
             expect(sendMessage).toHaveBeenCalledWith("A lighthouse at dusk", undefined, { draftFrom: "assistantText" });
         });
+        expect(onOpenChange).toHaveBeenCalledWith(false);
     });
 });

@@ -8,7 +8,7 @@
 import { useLingui } from "@lingui/react/macro";
 import { enabledModelOf } from "@neore/ai/models";
 import { getTypedUserText } from "@neore/chat-ui/utils/voice-transcript";
-import { MessageAction } from "@neore/ui/components/ai-elements/message";
+import { DropdownMenuItem } from "@neore/ui/components/dropdown-menu";
 import { LinkIcon } from "@phosphor-icons/react";
 import type { FC } from "react";
 
@@ -38,7 +38,7 @@ const composerLinkModel = ({ model, thread, threadId }: ChatThreadContextValue, 
     return model;
 };
 
-const CopyPromptLinkAction: FC<{ message: UIMessage }> = ({ message }) => {
+const CopyPromptLinkItem: FC<{ message: UIMessage }> = ({ message }) => {
     const { t } = useLingui();
     const chatThread = useChatThread();
     const isGroupChat = useGroupChat(chatThread.threadId) !== null;
@@ -75,10 +75,11 @@ const CopyPromptLinkAction: FC<{ message: UIMessage }> = ({ message }) => {
     };
 
     return (
-        <MessageAction label={t`Copy prompt link`} onClick={copy} tooltip={t`Copy prompt link`}>
+        <DropdownMenuItem onClick={copy}>
             <LinkIcon aria-hidden="true" className="size-4" />
-        </MessageAction>
+            {t`Copy prompt link`}
+        </DropdownMenuItem>
     );
 };
 
-export default CopyPromptLinkAction;
+export default CopyPromptLinkItem;

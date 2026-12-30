@@ -1,4 +1,5 @@
 /** The read-aloud shortcut: what it reads, what stops it, and that the message box keeps the focus. */
+import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "@neore/ui/components/dropdown-menu";
 import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -8,7 +9,7 @@ import useKeyboardShortcutHandler from "@/features/keyboard/hooks/use-keyboard-s
 import { showInfo } from "@/lib/toast";
 
 import { readAloud, readingMessageId, stopReadingAloud } from "./read-aloud";
-import ReadAloudAction from "./read-aloud-action";
+import { ReadAloudItem, StopReadingAction } from "./read-aloud-controls";
 import ReadAloudShortcutListener from "./read-aloud-shortcut";
 
 // Unit tests do not compile the Lingui macros.
@@ -105,6 +106,19 @@ afterEach(() => {
     vi.unstubAllGlobals();
 });
 
+/** A reply as far as reading goes: the entry in its menu, and the Stop in its bar. */
+const Reply = () => (
+    <>
+        <StopReadingAction messageId="a2" />
+        <DropdownMenu>
+            <DropdownMenuTrigger>More actions</DropdownMenuTrigger>
+            <DropdownMenuContent>
+                <ReadAloudItem messageId="a2" text="The latest answer." />
+            </DropdownMenuContent>
+        </DropdownMenu>
+    </>
+);
+
 describe("read aloud shortcut", () => {
     it("reads the latest reply, stops on the next press, and leaves the focus in the message box", async () => {
         const user = userEvent.setup();
@@ -163,7 +177,7 @@ describe("read aloud shortcut", () => {
     it("reads on while the row is scrolled away or another pane is focused, and stops when the chat changes or the message goes", async () => {
         const user = userEvent.setup();
         const { rerender } = render(<Shortcuts />);
-        const { unmount } = render(<ReadAloudAction messageId="a2" text="The latest answer." />);
+        const { unmount } = render(<Reply />);
 
         await press(user);
         unmount();
@@ -183,10 +197,13 @@ describe("read aloud shortcut", () => {
 
     it("still stops with its row when the button started it", async () => {
         const user = userEvent.setup();
-        const { unmount } = render(<ReadAloudAction messageId="a2" text="The latest answer." />);
+        const { unmount } = render(<Reply />);
 
-        await user.click(screen.getByRole("button", { name: "Read aloud" }));
+        await user.click(screen.getByRole("button", { name: "More actions" }));
+        await user.click(await screen.findByRole("menuitem", { name: "Read aloud" }));
         expect(readingMessageId()).toBe("a2");
+        // The bar has the way to stop it, without going through the menu again.
+        expect(screen.getByRole("button", { name: "Stop reading" })).toBeTruthy();
         unmount();
         expect(readingMessageId()).toBeNull();
     });

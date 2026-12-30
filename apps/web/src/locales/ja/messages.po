@@ -4037,7 +4037,6 @@ msgstr "本番利用に適した手頃な Qwen3 の品質"
 msgid "Accessing Veo 3.1 quality with audio at faster speeds and a more accessible price point"
 msgstr "Veo 3.1 の品質と音声を、より高速かつ手頃な価格で"
 
-#: src/features/layout/lib/dashboard-page-names.ts
 #: src/features/settings/lib/settings-navigation.ts
 msgid "Account"
 msgstr "アカウント"
@@ -4719,7 +4718,6 @@ msgstr "管理者"
 #: src/features/auth/components/team/team-switcher.tsx
 #: src/features/chat/sharing/thread-share-button.tsx
 #: src/features/layout/components/sidebar-shortcut.tsx
-#: src/features/layout/lib/dashboard-page-names.ts
 #: src/features/shared-items/lib/shared-item.ts
 #: src/features/sharing-history/lib/describe-event.ts
 #: src/routes/admin/route.tsx
@@ -4929,7 +4927,6 @@ msgstr "外部コンテンツ参照後"
 #: src/features/chat/host/host-composer.tsx
 #: src/features/chat/host/host-context-row.tsx
 #: src/features/evals/components/dataset-panel.tsx
-#: src/features/layout/lib/dashboard-page-names.ts
 #: src/features/settings/lib/settings-navigation.ts
 #: src/features/tasks/components/task-changed-note.tsx
 #: src/features/tasks/components/task-form-dialog.tsx
@@ -6156,7 +6153,6 @@ msgid "API key deleted"
 msgstr "API キーを削除"
 
 #: src/features/auth/components/settings/api-key/api-keys-card.tsx
-#: src/features/layout/lib/dashboard-page-names.ts
 #: src/features/settings/lib/settings-navigation.ts
 #: src/routes/admin/route.tsx
 msgid "API Keys"
@@ -6170,7 +6166,6 @@ msgstr "なりすまし中は API キーを作成できません。"
 msgid "API version"
 msgstr "API バージョン"
 
-#: src/features/layout/lib/dashboard-page-names.ts
 #: src/features/settings/lib/settings-navigation.ts
 msgid "App"
 msgstr "アプリ"
@@ -7066,7 +7061,6 @@ msgid "Audit log"
 msgstr "監査ログ"
 
 #: src/features/admin/components/audit-log-card.tsx
-#: src/features/layout/lib/dashboard-page-names.ts
 #: src/routes/admin/route.tsx
 msgid "Audit Log"
 msgstr "監査ログ"
@@ -7092,8 +7086,8 @@ msgid "Austria"
 msgstr "オーストリア"
 
 #: src/features/layout/lib/dashboard-page-names.ts
-msgid "Auth"
-msgstr "認証"
+#~ msgid "Auth"
+#~ msgstr "認証"
 
 #: src/features/auth/components/auth/auth-card.tsx
 #: src/features/settings/components/chat/native-providers-settings.tsx
@@ -7922,7 +7916,6 @@ msgstr "@BotFather から取得した Telegram ボットのトークン"
 msgid "Bot token from the Discord Developer Portal"
 msgstr "Discord Developer Portal で取得したボットトークン"
 
-#: src/features/layout/lib/dashboard-page-names.ts
 #: src/features/settings/lib/settings-navigation.ts
 msgid "Bots"
 msgstr "ボット"
@@ -8539,7 +8532,7 @@ msgstr "カナダ"
 #: src/features/chat/thread/composer-prompt-queue.tsx
 #: src/features/chat/thread/edit-composer.tsx
 #: src/features/chat/thread/fork-branch-dialog.tsx
-#: src/features/chat/thread/generation-model-menu.tsx
+#: src/features/chat/thread/generation-dialog.tsx
 #: src/features/chat/thread/review-secrets-dialog.tsx
 #: src/features/chat/thread/sent-secret-card.tsx
 #: src/features/chat/thread/usage-limit-offer.tsx
@@ -8554,7 +8547,7 @@ msgstr "カナダ"
 #: src/features/evals/components/dataset-form-dialog.tsx
 #: src/features/evals/components/import-cases-dialog.tsx
 #: src/features/evals/components/run-dialog.tsx
-#: src/features/evals/components/save-eval-case-action.tsx
+#: src/features/evals/components/save-eval-case-dialog.tsx
 #: src/features/feedback/components/send-feedback-dialog.tsx
 #: src/features/knowledge/components/collection-dialog.tsx
 #: src/features/knowledge/components/collection-picker.tsx
@@ -9078,7 +9071,6 @@ msgstr "チャット"
 #: src/features/keyboard/hooks/use-shortcut-labels.ts
 #: src/features/layout/components/sidebar-shortcut.tsx
 #: src/features/layout/components/workspace-switch.tsx
-#: src/features/layout/lib/dashboard-page-names.ts
 #: src/features/marketing/coding-agents/app-window.tsx
 #: src/features/marketing/components/developers-page.tsx
 #: src/features/onboarding/components/onboarding-dialog.tsx
@@ -10124,7 +10116,7 @@ msgstr "お使いのコンピュータでクローン中です。1 分ほどか�
 #: src/features/chat/thread/composer-text-attachment-editor.tsx
 #: src/features/chat/thread/voice-note/voice-note-bar.tsx
 #: src/features/develop/components/thread-pull-requests.tsx
-#: src/features/evals/components/save-eval-case-action.tsx
+#: src/features/evals/components/save-eval-case-dialog.tsx
 #: src/features/marketing/landing-chat/site-header.tsx
 #: src/features/projects/components/rule-file-proposal-review-dialog.tsx
 #: src/features/prompts/components/prompt-history-dialog.tsx
@@ -11585,7 +11577,6 @@ msgstr "コネクタ：{0}"
 msgid "connectors"
 msgstr "コネクタ"
 
-#: src/features/layout/lib/dashboard-page-names.ts
 #: src/features/settings/connectors/connectors-page.tsx
 #: src/features/settings/lib/settings-navigation.ts
 msgid "Connectors"
@@ -12039,7 +12030,7 @@ msgstr "{label}をコピー"
 msgid "Copy as Markdown"
 msgstr "Markdown としてコピー"
 
-#: src/features/chat/thread/message-item.tsx
+#: src/features/chat/thread/message-more-menu.tsx
 msgid "Copy as plain text"
 msgstr "プレーンテキストとしてコピー"
 
@@ -12131,7 +12122,7 @@ msgstr "プロンプトをコピー"
 msgid "Copy Prompt"
 msgstr "プロンプトをコピー"
 
-#: src/features/chat/thread/copy-prompt-link-action.tsx
+#: src/features/chat/thread/copy-prompt-link-item.tsx
 msgid "Copy prompt link"
 msgstr "プロンプトのリンクをコピー"
 
@@ -12494,7 +12485,7 @@ msgstr "リンクをコピーできませんでした"
 msgid "Could not copy the prompt"
 msgstr "プロンプトをコピーできませんでした"
 
-#: src/features/chat/thread/copy-prompt-link-action.tsx
+#: src/features/chat/thread/copy-prompt-link-item.tsx
 msgid "Could not copy the prompt link. Your browser did not allow access to the clipboard."
 msgstr "プロンプトのリンクをコピーできませんでした。ブラウザがクリップボードへのアクセスを許可しませんでした。"
 
@@ -12655,7 +12646,7 @@ msgstr "リンクされた Issue を読み込めませんでした。"
 msgid "Could not load the marketplace. Try again later."
 msgstr "マーケットプレイスを読み込めませんでした。しばらくしてからもう一度お試しください。"
 
-#: src/features/chat/thread/memory-usage-action.tsx
+#: src/features/chat/thread/memory-usage-popover.tsx
 msgid "Could not load the memories."
 msgstr "メモリを読み込めませんでした。"
 
@@ -13426,7 +13417,7 @@ msgstr "新しい組織を作成するか、既存の組織を管理します"
 msgid "Create new rows"
 msgstr "新しい行を作成"
 
-#: src/features/evals/components/save-eval-case-action.tsx
+#: src/features/evals/components/save-eval-case-dialog.tsx
 msgid "Create one on the Evals page."
 msgstr "評価ページで作成してください。"
 
@@ -13793,7 +13784,6 @@ msgstr "LoRA 対応のカスタムスタイル動画生成を、最低コスト�
 msgid "Customer messaging and support platform"
 msgstr "カスタマーメッセージングとサポートのプラットフォーム"
 
-#: src/features/layout/lib/dashboard-page-names.ts
 #: src/features/settings/lib/settings-navigation.ts
 msgid "Customization"
 msgstr "カスタマイズ"
@@ -13940,7 +13930,6 @@ msgstr "ダークモードの背景を更新しました"
 msgid "Darken"
 msgstr "暗くする"
 
-#: src/features/layout/lib/dashboard-page-names.ts
 #: src/routes/admin/route.tsx
 msgid "Dashboard"
 msgstr "ダッシュボード"
@@ -13984,7 +13973,7 @@ msgstr "データの概要"
 msgid "database"
 msgstr "データベース"
 
-#: src/features/evals/components/save-eval-case-action.tsx
+#: src/features/evals/components/save-eval-case-dialog.tsx
 msgid "Dataset"
 msgstr "データセット"
 
@@ -15155,7 +15144,6 @@ msgid "Device removed"
 msgstr "デバイスを削除しました"
 
 #: src/features/devices/components/devices-settings.tsx
-#: src/features/layout/lib/dashboard-page-names.ts
 #: src/features/settings/lib/settings-navigation.ts
 msgid "Devices"
 msgstr "デバイス"
@@ -15664,7 +15652,7 @@ msgstr "モデルをダウンロード"
 msgid "Download as CSV"
 msgstr "CSV としてダウンロード"
 
-#: src/features/chat/thread/message-item.tsx
+#: src/features/chat/thread/message-more-menu.tsx
 msgid "Download as Markdown"
 msgstr "Markdownとしてダウンロード"
 
@@ -16136,6 +16124,7 @@ msgstr "エッジ検出"
 #: src/features/chat/thread-list/group-header.tsx
 #: src/features/chat/thread/composer-text-attachment-editor.tsx
 #: src/features/chat/thread/message-item.tsx
+#: src/features/chat/thread/message-more-menu.tsx
 #: src/features/develop/components/comment-item.tsx
 #: src/features/develop/components/draft-comment-card.tsx
 #: src/features/pages/components/page-version-panel.tsx
@@ -18762,7 +18751,7 @@ msgid "Failed to save task"
 msgstr "タスクを保存できませんでした"
 
 #: src/features/evals/components/case-form-dialog.tsx
-#: src/features/evals/components/save-eval-case-action.tsx
+#: src/features/evals/components/save-eval-case-dialog.tsx
 msgid "Failed to save the case"
 msgstr "ケースを保存できませんでした"
 
@@ -20161,7 +20150,7 @@ msgstr "フォーク"
 msgid "Fork {0} to edit a copy"
 msgstr "{0} をフォークしてコピーを編集"
 
-#: src/features/chat/thread/message-item.tsx
+#: src/features/chat/thread/message-more-menu.tsx
 msgid "Fork conversation"
 msgstr "会話をフォーク"
 
@@ -20591,7 +20580,7 @@ msgstr "Alibaba の最新世代 Wan モデルによる汎用の動画生成"
 
 #: ../../packages/ui/src/components/media-preview-dialog.tsx
 #: src/features/chat/sidebar/thread-sidebar.tsx
-#: src/features/chat/thread/generation-model-menu.tsx
+#: src/features/chat/thread/generation-dialog.tsx
 #: src/features/skills/components/skill-generate-panel.tsx
 #: src/features/workflow/components/nodes/image-node.tsx
 #: src/features/workflow/components/prompt-to-workflow-dialog.tsx
@@ -20638,7 +20627,7 @@ msgstr "説明から生成"
 msgid "Generate ideas for a creative writing story"
 msgstr "創作ストーリーのアイデアを出す"
 
-#: src/features/chat/thread/message-item.tsx
+#: src/features/chat/thread/message-more-menu.tsx
 msgid "Generate image"
 msgstr "画像を生成"
 
@@ -20662,7 +20651,7 @@ msgstr "ランダムなシードを生成"
 msgid "Generate unique business ideas for 2025"
 msgstr "2025 年向けのユニークなビジネスアイデアを考える"
 
-#: src/features/chat/thread/message-item.tsx
+#: src/features/chat/thread/message-more-menu.tsx
 msgid "Generate video"
 msgstr "動画を生成"
 
@@ -20674,7 +20663,7 @@ msgstr "動画を生成"
 msgid "Generate videos from text or images"
 msgstr "テキストや画像から動画を生成"
 
-#: src/features/chat/thread/message-item.tsx
+#: src/features/chat/thread/message-more-menu.tsx
 msgid "Generate voice"
 msgstr "音声を生成"
 
@@ -20739,7 +20728,7 @@ msgstr "動画を生成しています..."
 msgid "Generating..."
 msgstr "生成しています..."
 
-#: src/features/chat/thread/generation-model-menu.tsx
+#: src/features/chat/thread/generation-dialog.tsx
 msgid "Generating…"
 msgstr "生成中…"
 
@@ -21802,7 +21791,7 @@ msgstr "シークレットを隠す"
 msgid "Hide this side question. It is already being answered and still counts as a message."
 msgstr "このサイドクエスチョンを非表示にします。すでに回答中で、メッセージとしてカウントされます。"
 
-#: src/features/chat/translation/translate-action.tsx
+#: src/features/chat/translation/translate-item.tsx
 msgid "Hide translation"
 msgstr "翻訳を非表示"
 
@@ -22025,7 +22014,6 @@ msgstr "有効期限"
 #: src/components/error-boundaries/route-error-boundary.tsx
 #: src/features/home/components/home-page.tsx
 #: src/features/layout/components/sidebar-shortcut.tsx
-#: src/features/layout/lib/dashboard-page-names.ts
 msgid "Home"
 msgstr "ホーム"
 
@@ -24259,7 +24247,6 @@ msgstr "キーファイル（任意、絶対パス）"
 msgid "Keyboard shortcuts"
 msgstr "キーボードショートカット"
 
-#: src/features/layout/lib/dashboard-page-names.ts
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
 #: src/features/settings/lib/settings-keywords.ts
 #: src/features/settings/lib/settings-navigation.ts
@@ -24323,7 +24310,6 @@ msgid "Knowledge base"
 msgstr "ナレッジベース"
 
 #: src/features/chat/header/kb-attachment-button.tsx
-#: src/features/layout/lib/dashboard-page-names.ts
 #: src/features/settings/components/knowledge/knowledge-base-settings.tsx
 #: src/features/settings/lib/settings-navigation.ts
 msgid "Knowledge Base"
@@ -25909,7 +25895,7 @@ msgstr "読み込んでいます..."
 #: src/features/chat/files/files-tab.tsx
 #: src/features/chat/files/files-tree.tsx
 #: src/features/chat/host/host-guidance.tsx
-#: src/features/chat/thread/memory-usage-action.tsx
+#: src/features/chat/thread/memory-usage-popover.tsx
 #: src/features/chat/thread/request-secret-prompt.tsx
 #: src/features/chat/thread/sent-secret-card.tsx
 #: src/features/code/components/code-workspace.tsx
@@ -26842,7 +26828,6 @@ msgid "MCP server: {0}"
 msgstr "MCP サーバー：{0}"
 
 #: src/features/chat/thread/composer-mcp-selector.tsx
-#: src/features/layout/lib/dashboard-page-names.ts
 #: src/features/settings/components/chat/mcp-settings.tsx
 #: src/features/settings/lib/settings-navigation.ts
 msgid "MCP Servers"
@@ -27002,7 +26987,6 @@ msgid "Member: {subject}"
 msgstr "メンバー: {subject}"
 
 #: src/features/auth/components/organization/organization-members-card.tsx
-#: src/features/layout/lib/dashboard-page-names.ts
 #: src/features/settings/lib/settings-navigation.ts
 msgid "Members"
 msgstr "メンバー"
@@ -27115,9 +27099,14 @@ msgstr "AI が使わなくなったメモリとその理由です。元に戻す
 msgid "Memories to forget"
 msgstr "忘れるメモリ"
 
-#: src/features/chat/thread/memory-usage-action.tsx
+#: src/features/chat/thread/memory-usage-popover.tsx
 msgid "Memories used"
 msgstr "使用したメモリ"
+
+#. placeholder {0}: message.memoryUsage.count
+#: src/features/chat/thread/message-more-menu.tsx
+msgid "Memories used ({0})"
+msgstr "使用したメモリ ({0})"
 
 #: src/features/marketing/use-cases/visuals/memory-visual.tsx
 msgid "Memories used (2)"
@@ -27125,8 +27114,8 @@ msgstr "使用されたメモリ (2)"
 
 #. placeholder {0}: usage.count
 #: src/features/chat/thread/memory-usage-action.tsx
-msgid "Memories used for this reply ({0})"
-msgstr "この返信で使用したメモリ（{0}）"
+#~ msgid "Memories used for this reply ({0})"
+#~ msgstr "この返信で使用したメモリ（{0}）"
 
 #: src/features/marketing/data/tutorials.ts
 #: src/features/marketing/use-cases/use-case-data.ts
@@ -27339,6 +27328,10 @@ msgstr "マージ中…"
 msgid "Message"
 msgstr "メッセージ"
 
+#: src/features/chat/thread/message-more-menu.tsx
+msgid "Message actions"
+msgstr "メッセージの操作"
+
 #: ../../packages/chat-ui/src/chat/composer.tsx
 msgid "Message input"
 msgstr "メッセージ入力"
@@ -27431,7 +27424,6 @@ msgstr "メッセージ数: {messageCount}"
 msgid "Messaging apps"
 msgstr "メッセージングアプリ"
 
-#: src/features/layout/lib/dashboard-page-names.ts
 #: src/features/marketing/landing-chat/site-links.ts
 #: src/features/settings/lib/settings-navigation.ts
 msgid "Messenger"
@@ -27814,7 +27806,6 @@ msgstr "作業の種類ごとのモデル"
 #~ msgid "Model pricing from models.dev, KV-cached for 24 hours. Automatic cost calculation in microdollars."
 #~ msgstr "モデル料金は models.dev から取得し、KV に 24 時間キャッシュ。コストはマイクロドル単位で自動計算されます。"
 
-#: src/features/layout/lib/dashboard-page-names.ts
 #: src/features/settings/components/chat/model-filter-settings.tsx
 #: src/features/settings/lib/settings-navigation.ts
 msgid "Model Restrictions"
@@ -27847,7 +27838,6 @@ msgstr "モデル: OpenAI Whisper"
 #: src/features/auth/components/settings/api-key/api-key-scope-picker.tsx
 #: src/features/chat/header/thread-stats-dialog.tsx
 #: src/features/evals/components/dataset-panel.tsx
-#: src/features/layout/lib/dashboard-page-names.ts
 #: src/features/marketing/landing-chat/site-header.tsx
 #: src/features/marketing/search-pages/pricing-page.tsx
 #: src/features/settings/components/chat/custom-providers-settings.tsx
@@ -28017,8 +28007,8 @@ msgid "More archived chats are available."
 msgstr "ほかにもアーカイブ済みチャットがあります。"
 
 #: src/features/chat/thread/message-item.tsx
-msgid "More copy options"
-msgstr "その他のコピーオプション"
+#~ msgid "More copy options"
+#~ msgstr "その他のコピーオプション"
 
 #: src/features/workflow/components/nodes/advanced-controls-node.tsx
 msgid "More creative variation"
@@ -32549,7 +32539,6 @@ msgstr "通常のクリックは確認されたあとに実際に実行されま
 
 #: src/features/auth/components/organization/organization-logo.tsx
 #: src/features/auth/components/organization/organization-view.tsx
-#: src/features/layout/lib/dashboard-page-names.ts
 #: src/features/settings/components/chat/usage-project-breakdown.tsx
 #: src/features/settings/lib/settings-navigation.ts
 #: src/features/sharing-history/components/sharing-history-card.tsx
@@ -32633,7 +32622,6 @@ msgid "Organization slug updated successfully"
 msgstr "組織のスラッグを更新しました"
 
 #: src/features/auth/components/organization/organizations-card.tsx
-#: src/features/layout/lib/dashboard-page-names.ts
 #: src/features/settings/lib/settings-navigation.ts
 msgid "Organizations"
 msgstr "組織"
@@ -33521,7 +33509,6 @@ msgstr "個人情報を非表示にしました"
 msgid "Personal information is now visible"
 msgstr "個人情報を表示しました"
 
-#: src/features/layout/lib/dashboard-page-names.ts
 #: src/features/settings/lib/settings-navigation.ts
 msgid "Personalization"
 msgstr "パーソナライズ"
@@ -33562,7 +33549,7 @@ msgstr "本物のような写真"
 msgid "Pick a chat"
 msgstr "チャットを選択"
 
-#: src/features/evals/components/save-eval-case-action.tsx
+#: src/features/evals/components/save-eval-case-dialog.tsx
 msgid "Pick a dataset"
 msgstr "データセットを選択"
 
@@ -33717,7 +33704,7 @@ msgid "Pin memory"
 msgstr "メモリをピン留め"
 
 #: ../../packages/chat-ui/src/chat/message-item.tsx
-#: src/features/chat/thread/message-item.tsx
+#: src/features/chat/thread/message-more-menu.tsx
 msgid "Pin message"
 msgstr "メッセージをピン留め"
 
@@ -34497,7 +34484,6 @@ msgid "privacy"
 msgstr "プライバシー"
 
 #: src/features/auth/components/auth/gate-page.tsx
-#: src/features/layout/lib/dashboard-page-names.ts
 #: src/features/marketing/components/landing-footer.tsx
 #: src/features/settings/components/account/account-settings.tsx
 #: src/features/settings/components/chat/model-filter-settings.tsx
@@ -34506,7 +34492,6 @@ msgstr "プライバシー"
 msgid "Privacy"
 msgstr "プライバシー"
 
-#: src/features/layout/lib/dashboard-page-names.ts
 #: src/features/settings/lib/settings-navigation.ts
 msgid "Privacy & Data"
 msgstr "プライバシーとデータ"
@@ -34888,11 +34873,11 @@ msgstr "画像生成にはプロンプトが必要です"
 msgid "Prompt is required for inpainting"
 msgstr "インペイントにはプロンプトが必要です"
 
-#: src/features/chat/thread/copy-prompt-link-action.tsx
+#: src/features/chat/thread/copy-prompt-link-item.tsx
 msgid "Prompt link copied"
 msgstr "プロンプトのリンクをコピーしました"
 
-#: src/features/chat/thread/copy-prompt-link-action.tsx
+#: src/features/chat/thread/copy-prompt-link-item.tsx
 msgid "Prompt link copied. It names no model, so it opens on the reader's model."
 msgstr "プロンプトのリンクをコピーしました。モデルは指定されていないため、開いた人のモデルで開きます。"
 
@@ -35577,7 +35562,7 @@ msgstr "読む"
 msgid "Read & Write"
 msgstr "読み取りと書き込み"
 
-#: src/features/chat/thread/read-aloud-action.tsx
+#: src/features/chat/thread/read-aloud-controls.tsx
 msgid "Read aloud"
 msgstr "読み上げ"
 
@@ -36232,7 +36217,7 @@ msgid "relay (another paired computer): {viaName}"
 msgstr "リレー（別のペアリング済みコンピュータ）: {viaName}"
 
 #. placeholder {0}: Math.round(item.score * 100)
-#: src/features/chat/thread/memory-usage-action.tsx
+#: src/features/chat/thread/memory-usage-popover.tsx
 msgid "relevance {0}%"
 msgstr "関連度 {0}%"
 
@@ -37239,8 +37224,8 @@ msgstr "すべて元に戻す"
 msgid "Restore files"
 msgstr "ファイルを復元"
 
-#: src/features/chat/checkpoints/restore-files-action.tsx
 #: src/features/chat/checkpoints/restore-files-dialog.tsx
+#: src/features/chat/checkpoints/restore-files-item.tsx
 msgid "Restore files to before this turn"
 msgstr "ファイルをこのターンより前の状態に復元"
 
@@ -37248,7 +37233,7 @@ msgstr "ファイルをこのターンより前の状態に復元"
 msgid "Restore this version"
 msgstr "このバージョンを復元"
 
-#: src/features/chat/thread/restore-to-input-action.tsx
+#: src/features/chat/thread/restore-to-input-item.tsx
 msgid "Restore to input"
 msgstr "入力欄に戻す"
 
@@ -38272,7 +38257,8 @@ msgstr "保存して続行"
 msgid "Save anyway"
 msgstr "このまま保存"
 
-#: src/features/evals/components/save-eval-case-action.tsx
+#: src/features/chat/thread/message-more-menu.tsx
+#: src/features/evals/components/save-eval-case-dialog.tsx
 msgid "Save as eval case"
 msgstr "評価ケースとして保存"
 
@@ -38288,7 +38274,7 @@ msgstr "ブロックするウェブサイトを保存"
 msgid "Save budget alert"
 msgstr "予算アラートを保存"
 
-#: src/features/evals/components/save-eval-case-action.tsx
+#: src/features/evals/components/save-eval-case-dialog.tsx
 msgid "Save case"
 msgstr "ケースを保存"
 
@@ -38457,7 +38443,7 @@ msgid "Saved the title on {hostLabel}. The description was not saved."
 msgstr "{hostLabel} にタイトルを保存しました。説明は保存されていません。"
 
 #. placeholder {0}: chosen.name
-#: src/features/evals/components/save-eval-case-action.tsx
+#: src/features/evals/components/save-eval-case-dialog.tsx
 msgid "Saved to \"{0}\""
 msgstr "「{0}」に保存しました"
 
@@ -39106,7 +39092,6 @@ msgstr "シークレットをローテーションしました"
 msgid "Sections"
 msgstr "セクション"
 
-#: src/features/layout/lib/dashboard-page-names.ts
 #: src/features/organization-security/components/security-card.tsx
 #: src/features/settings/components/chat/sub-agent-roles-settings.tsx
 #: src/features/settings/lib/settings-navigation.ts
@@ -39163,7 +39148,6 @@ msgstr "シード"
 
 #: ../../packages/ui/src/components/canvas-editor/fabric-canvas-editor.tsx
 #: ../../packages/ui/src/components/data-grid/data-grid-column-header.tsx
-#: src/features/chat/forward/select-messages-action.tsx
 #: src/features/chat/thread-list/thread-node.tsx
 #: src/features/prompts/components/prompt-list.tsx
 #: src/features/workflow/components/canvas/workflow-bottom-toolbar.tsx
@@ -39266,7 +39250,7 @@ msgstr "言語を選択"
 msgid "Select matching"
 msgstr "一致するものを選択"
 
-#: src/features/chat/forward/select-messages-action.tsx
+#: src/features/chat/forward/select-messages-item.tsx
 msgid "Select messages to forward"
 msgstr "転送するメッセージを選択"
 
@@ -39942,7 +39926,6 @@ msgstr "二要素サインインを設定"
 #: ../../packages/chat-ui/src/org-switcher/org-switcher.tsx
 #: src/components/settings/settings-modal.tsx
 #: src/features/layout/components/mobile-section-nav.tsx
-#: src/features/layout/lib/dashboard-page-names.ts
 msgid "Settings"
 msgstr "設定"
 
@@ -40946,7 +40929,7 @@ msgstr "{device} のシミュレーター画面"
 msgid "Since {since}"
 msgstr "開始: {since}"
 
-#: src/features/chat/thread/memory-usage-action.tsx
+#: src/features/chat/thread/memory-usage-popover.tsx
 msgid "since replaced"
 msgstr "置き換え済み"
 
@@ -42582,7 +42565,7 @@ msgstr "聞き取りを停止"
 msgid "Stop preview"
 msgstr "プレビューを停止"
 
-#: src/features/chat/thread/read-aloud-action.tsx
+#: src/features/chat/thread/read-aloud-controls.tsx
 msgid "Stop reading"
 msgstr "読み上げを停止"
 
@@ -43941,7 +43924,6 @@ msgstr "返信へのチームメンバーのメッセージ"
 
 #: src/components/organization-switcher.tsx
 #: src/features/auth/components/team/teams-card.tsx
-#: src/features/layout/lib/dashboard-page-names.ts
 #: src/features/settings/lib/settings-navigation.ts
 msgid "Teams"
 msgstr "チーム"
@@ -46401,7 +46383,7 @@ msgstr "先にプロジェクトのオーナーが共有を再びオンにする
 msgid "The project's repositories could not be loaded, so importing from one is not available."
 msgstr "プロジェクトのリポジトリを読み込めなかったため、リポジトリからのインポートは利用できません。"
 
-#: src/features/evals/components/save-eval-case-action.tsx
+#: src/features/evals/components/save-eval-case-dialog.tsx
 msgid "The prompt becomes the case input and this answer the expected answer. Edit either before saving."
 msgstr "プロンプトがケースの入力に、この回答が期待される回答になります。保存前にどちらも編集できます。"
 
@@ -47202,7 +47184,7 @@ msgstr "この指示は {length} 文字あり、タスクが保持できる {INS
 msgid "These lines cannot share a comment: a removed line can only be followed by removed lines, an added line only by added or unchanged ones."
 msgstr "これらの行を 1 つのコメントにまとめることはできません。削除された行の後には削除された行だけ、追加された行の後には追加された行か変更のない行だけを続けられます。"
 
-#: src/features/chat/thread/memory-usage-action.tsx
+#: src/features/chat/thread/memory-usage-popover.tsx
 msgid "These memories were added to the AI's context for this reply because they matched your message."
 msgstr "これらのメモリはメッセージに一致したため、この返信の AI のコンテキストに追加されました。"
 
@@ -48402,7 +48384,7 @@ msgstr "このコンピューターはまだ準備ができていません。"
 msgid "This memory could not be brought back. Please try again in a moment."
 msgstr "このメモリを元に戻せませんでした。しばらくしてからもう一度お試しください。"
 
-#: src/features/chat/thread/memory-usage-action.tsx
+#: src/features/chat/thread/memory-usage-popover.tsx
 msgid "This memory has since been deleted."
 msgstr "このメモリはその後削除されました。"
 
@@ -48433,7 +48415,7 @@ msgstr "このメッセージは残せません。短くし、/ で始めたり�
 msgid "This message cannot be sent in this chat."
 msgstr "このメッセージはこのチャットでは送信できません。"
 
-#: src/features/chat/thread/copy-prompt-link-action.tsx
+#: src/features/chat/thread/copy-prompt-link-item.tsx
 msgid "This message has no text to copy as a prompt link."
 msgstr "このメッセージにはテキストがないため、プロンプトのリンクとしてコピーできません。"
 
@@ -48454,7 +48436,7 @@ msgstr "このメッセージは {limit} 文字の上限を超えています。
 msgid "This message is still being sent. Wait a moment, then try again."
 msgstr "このメッセージはまだ送信中です。少し待ってから、もう一度お試しください。"
 
-#: src/features/chat/thread/copy-prompt-link-action.tsx
+#: src/features/chat/thread/copy-prompt-link-item.tsx
 msgid "This message is too long to copy as a prompt link."
 msgstr "このメッセージは長すぎて、プロンプトのリンクとしてコピーできません。"
 
@@ -49727,7 +49709,7 @@ msgstr "変換プロンプト"
 msgid "Transformed Image"
 msgstr "変換後の画像"
 
-#: src/features/chat/translation/translate-action.tsx
+#: src/features/chat/translation/translate-item.tsx
 msgid "Translate"
 msgstr "翻訳"
 
@@ -49840,7 +49822,6 @@ msgid "Trigger updated"
 msgstr "トリガーを更新しました"
 
 #: src/features/auth/components/settings/api-key/api-key-scope-picker.tsx
-#: src/features/layout/lib/dashboard-page-names.ts
 #: src/features/settings/components/chat/trigger-settings.tsx
 #: src/features/settings/lib/settings-navigation.ts
 msgid "Triggers"
@@ -51120,7 +51101,6 @@ msgstr "米国"
 
 #: src/features/auth/components/settings/api-key/api-key-scope-picker.tsx
 #: src/features/chat/sidebar/usage-card.tsx
-#: src/features/layout/lib/dashboard-page-names.ts
 #: src/features/marketing/components/developers-page.tsx
 #: src/features/projects/components/project-usage-summary.tsx
 #: src/features/settings/lib/settings-navigation.ts
@@ -51477,7 +51457,6 @@ msgstr "ユーザー名またはメールアドレスは必須です"
 msgid "Username: @{platformUsername}"
 msgstr "ユーザー名: @{platformUsername}"
 
-#: src/features/layout/lib/dashboard-page-names.ts
 #: src/routes/admin/route.tsx
 msgid "Users"
 msgstr "ユーザー"
@@ -54057,7 +54036,7 @@ msgstr "チームから退出しました"
 msgid "You have no collections."
 msgstr "コレクションがありません。"
 
-#: src/features/evals/components/save-eval-case-action.tsx
+#: src/features/evals/components/save-eval-case-dialog.tsx
 msgid "You have no eval datasets yet."
 msgstr "評価データセットはまだありません。"
 

@@ -4037,7 +4037,6 @@ msgstr "Przystępna jakość Qwen3 do zastosowań produkcyjnych"
 msgid "Accessing Veo 3.1 quality with audio at faster speeds and a more accessible price point"
 msgstr "Jakość Veo 3.1 z dźwiękiem, szybciej i w bardziej przystępnej cenie"
 
-#: src/features/layout/lib/dashboard-page-names.ts
 #: src/features/settings/lib/settings-navigation.ts
 msgid "Account"
 msgstr "Konto"
@@ -4719,7 +4718,6 @@ msgstr "admin"
 #: src/features/auth/components/team/team-switcher.tsx
 #: src/features/chat/sharing/thread-share-button.tsx
 #: src/features/layout/components/sidebar-shortcut.tsx
-#: src/features/layout/lib/dashboard-page-names.ts
 #: src/features/shared-items/lib/shared-item.ts
 #: src/features/sharing-history/lib/describe-event.ts
 #: src/routes/admin/route.tsx
@@ -4929,7 +4927,6 @@ msgstr "Po treści z zewnątrz"
 #: src/features/chat/host/host-composer.tsx
 #: src/features/chat/host/host-context-row.tsx
 #: src/features/evals/components/dataset-panel.tsx
-#: src/features/layout/lib/dashboard-page-names.ts
 #: src/features/settings/lib/settings-navigation.ts
 #: src/features/tasks/components/task-changed-note.tsx
 #: src/features/tasks/components/task-form-dialog.tsx
@@ -6156,7 +6153,6 @@ msgid "API key deleted"
 msgstr "Usunięto klucz API"
 
 #: src/features/auth/components/settings/api-key/api-keys-card.tsx
-#: src/features/layout/lib/dashboard-page-names.ts
 #: src/features/settings/lib/settings-navigation.ts
 #: src/routes/admin/route.tsx
 msgid "API Keys"
@@ -6170,7 +6166,6 @@ msgstr "Podczas podszywania się pod użytkownika nie można tworzyć kluczy API
 msgid "API version"
 msgstr "Wersja API"
 
-#: src/features/layout/lib/dashboard-page-names.ts
 #: src/features/settings/lib/settings-navigation.ts
 msgid "App"
 msgstr "Aplikacja"
@@ -7066,7 +7061,6 @@ msgid "Audit log"
 msgstr "Dziennik audytu"
 
 #: src/features/admin/components/audit-log-card.tsx
-#: src/features/layout/lib/dashboard-page-names.ts
 #: src/routes/admin/route.tsx
 msgid "Audit Log"
 msgstr "Dziennik audytu"
@@ -7092,8 +7086,8 @@ msgid "Austria"
 msgstr "Austria"
 
 #: src/features/layout/lib/dashboard-page-names.ts
-msgid "Auth"
-msgstr "Uwierzytelnianie"
+#~ msgid "Auth"
+#~ msgstr "Uwierzytelnianie"
 
 #: src/features/auth/components/auth/auth-card.tsx
 #: src/features/settings/components/chat/native-providers-settings.tsx
@@ -7922,7 +7916,6 @@ msgstr "Token bota z @BotFather dla twojego bota Telegram"
 msgid "Bot token from the Discord Developer Portal"
 msgstr "Token bota z Discord Developer Portal"
 
-#: src/features/layout/lib/dashboard-page-names.ts
 #: src/features/settings/lib/settings-navigation.ts
 msgid "Bots"
 msgstr "Boty"
@@ -8539,7 +8532,7 @@ msgstr "Kanada"
 #: src/features/chat/thread/composer-prompt-queue.tsx
 #: src/features/chat/thread/edit-composer.tsx
 #: src/features/chat/thread/fork-branch-dialog.tsx
-#: src/features/chat/thread/generation-model-menu.tsx
+#: src/features/chat/thread/generation-dialog.tsx
 #: src/features/chat/thread/review-secrets-dialog.tsx
 #: src/features/chat/thread/sent-secret-card.tsx
 #: src/features/chat/thread/usage-limit-offer.tsx
@@ -8554,7 +8547,7 @@ msgstr "Kanada"
 #: src/features/evals/components/dataset-form-dialog.tsx
 #: src/features/evals/components/import-cases-dialog.tsx
 #: src/features/evals/components/run-dialog.tsx
-#: src/features/evals/components/save-eval-case-action.tsx
+#: src/features/evals/components/save-eval-case-dialog.tsx
 #: src/features/feedback/components/send-feedback-dialog.tsx
 #: src/features/knowledge/components/collection-dialog.tsx
 #: src/features/knowledge/components/collection-picker.tsx
@@ -9078,7 +9071,6 @@ msgstr "czat"
 #: src/features/keyboard/hooks/use-shortcut-labels.ts
 #: src/features/layout/components/sidebar-shortcut.tsx
 #: src/features/layout/components/workspace-switch.tsx
-#: src/features/layout/lib/dashboard-page-names.ts
 #: src/features/marketing/coding-agents/app-window.tsx
 #: src/features/marketing/components/developers-page.tsx
 #: src/features/onboarding/components/onboarding-dialog.tsx
@@ -10124,7 +10116,7 @@ msgstr "Twój komputer klonuje repozytorium. To może potrwać minutę."
 #: src/features/chat/thread/composer-text-attachment-editor.tsx
 #: src/features/chat/thread/voice-note/voice-note-bar.tsx
 #: src/features/develop/components/thread-pull-requests.tsx
-#: src/features/evals/components/save-eval-case-action.tsx
+#: src/features/evals/components/save-eval-case-dialog.tsx
 #: src/features/marketing/landing-chat/site-header.tsx
 #: src/features/projects/components/rule-file-proposal-review-dialog.tsx
 #: src/features/prompts/components/prompt-history-dialog.tsx
@@ -11585,7 +11577,6 @@ msgstr "Konektor: {0}"
 msgid "connectors"
 msgstr "konektory"
 
-#: src/features/layout/lib/dashboard-page-names.ts
 #: src/features/settings/connectors/connectors-page.tsx
 #: src/features/settings/lib/settings-navigation.ts
 msgid "Connectors"
@@ -12039,7 +12030,7 @@ msgstr "Kopiuj: {label}"
 msgid "Copy as Markdown"
 msgstr "Kopiuj jako Markdown"
 
-#: src/features/chat/thread/message-item.tsx
+#: src/features/chat/thread/message-more-menu.tsx
 msgid "Copy as plain text"
 msgstr "Kopiuj jako zwykły tekst"
 
@@ -12131,7 +12122,7 @@ msgstr "Kopiuj prompt"
 msgid "Copy Prompt"
 msgstr "Kopiuj prompt"
 
-#: src/features/chat/thread/copy-prompt-link-action.tsx
+#: src/features/chat/thread/copy-prompt-link-item.tsx
 msgid "Copy prompt link"
 msgstr "Kopiuj link do promptu"
 
@@ -12494,7 +12485,7 @@ msgstr "Nie udało się skopiować linku"
 msgid "Could not copy the prompt"
 msgstr "Nie udało się skopiować promptu"
 
-#: src/features/chat/thread/copy-prompt-link-action.tsx
+#: src/features/chat/thread/copy-prompt-link-item.tsx
 msgid "Could not copy the prompt link. Your browser did not allow access to the clipboard."
 msgstr "Nie udało się skopiować linku do promptu. Przeglądarka nie zezwoliła na dostęp do schowka."
 
@@ -12655,7 +12646,7 @@ msgstr "Nie udało się wczytać połączonych zgłoszeń."
 msgid "Could not load the marketplace. Try again later."
 msgstr "Nie udało się wczytać marketplace. Spróbuj ponownie później."
 
-#: src/features/chat/thread/memory-usage-action.tsx
+#: src/features/chat/thread/memory-usage-popover.tsx
 msgid "Could not load the memories."
 msgstr "Nie udało się wczytać wspomnień."
 
@@ -13426,7 +13417,7 @@ msgstr "Twórz nowe organizacje lub zarządzaj istniejącymi"
 msgid "Create new rows"
 msgstr "Utwórz nowe wiersze"
 
-#: src/features/evals/components/save-eval-case-action.tsx
+#: src/features/evals/components/save-eval-case-dialog.tsx
 msgid "Create one on the Evals page."
 msgstr "Utwórz go na stronie Ewaluacje."
 
@@ -13793,7 +13784,6 @@ msgstr "Generowanie wideo we własnym stylu z obsługą LoRA przy najniższym mo
 msgid "Customer messaging and support platform"
 msgstr "Platforma do komunikacji z klientami i wsparcia"
 
-#: src/features/layout/lib/dashboard-page-names.ts
 #: src/features/settings/lib/settings-navigation.ts
 msgid "Customization"
 msgstr "Personalizacja"
@@ -13940,7 +13930,6 @@ msgstr "Zaktualizowano tło trybu ciemnego"
 msgid "Darken"
 msgstr "Przyciemnij"
 
-#: src/features/layout/lib/dashboard-page-names.ts
 #: src/routes/admin/route.tsx
 msgid "Dashboard"
 msgstr "Pulpit"
@@ -13984,7 +13973,7 @@ msgstr "Podsumowanie danych"
 msgid "database"
 msgstr "baza danych"
 
-#: src/features/evals/components/save-eval-case-action.tsx
+#: src/features/evals/components/save-eval-case-dialog.tsx
 msgid "Dataset"
 msgstr "Zbiór danych"
 
@@ -15155,7 +15144,6 @@ msgid "Device removed"
 msgstr "Usunięto urządzenie"
 
 #: src/features/devices/components/devices-settings.tsx
-#: src/features/layout/lib/dashboard-page-names.ts
 #: src/features/settings/lib/settings-navigation.ts
 msgid "Devices"
 msgstr "Urządzenia"
@@ -15664,7 +15652,7 @@ msgstr "Pobierz model"
 msgid "Download as CSV"
 msgstr "Pobierz jako CSV"
 
-#: src/features/chat/thread/message-item.tsx
+#: src/features/chat/thread/message-more-menu.tsx
 msgid "Download as Markdown"
 msgstr "Pobierz jako Markdown"
 
@@ -16136,6 +16124,7 @@ msgstr "Wykrywanie krawędzi"
 #: src/features/chat/thread-list/group-header.tsx
 #: src/features/chat/thread/composer-text-attachment-editor.tsx
 #: src/features/chat/thread/message-item.tsx
+#: src/features/chat/thread/message-more-menu.tsx
 #: src/features/develop/components/comment-item.tsx
 #: src/features/develop/components/draft-comment-card.tsx
 #: src/features/pages/components/page-version-panel.tsx
@@ -18762,7 +18751,7 @@ msgid "Failed to save task"
 msgstr "Nie udało się zapisać zadania"
 
 #: src/features/evals/components/case-form-dialog.tsx
-#: src/features/evals/components/save-eval-case-action.tsx
+#: src/features/evals/components/save-eval-case-dialog.tsx
 msgid "Failed to save the case"
 msgstr "Nie udało się zapisać przypadku"
 
@@ -20161,7 +20150,7 @@ msgstr "Rozwidlij"
 msgid "Fork {0} to edit a copy"
 msgstr "Rozwidlij {0}, aby edytować kopię"
 
-#: src/features/chat/thread/message-item.tsx
+#: src/features/chat/thread/message-more-menu.tsx
 msgid "Fork conversation"
 msgstr "Rozwidlij rozmowę"
 
@@ -20591,7 +20580,7 @@ msgstr "Generowanie wideo ogólnego przeznaczenia z użyciem najnowszej generacj
 
 #: ../../packages/ui/src/components/media-preview-dialog.tsx
 #: src/features/chat/sidebar/thread-sidebar.tsx
-#: src/features/chat/thread/generation-model-menu.tsx
+#: src/features/chat/thread/generation-dialog.tsx
 #: src/features/skills/components/skill-generate-panel.tsx
 #: src/features/workflow/components/nodes/image-node.tsx
 #: src/features/workflow/components/prompt-to-workflow-dialog.tsx
@@ -20638,7 +20627,7 @@ msgstr "Wygeneruj z opisu"
 msgid "Generate ideas for a creative writing story"
 msgstr "Wymyśl pomysły na opowiadanie"
 
-#: src/features/chat/thread/message-item.tsx
+#: src/features/chat/thread/message-more-menu.tsx
 msgid "Generate image"
 msgstr "Wygeneruj obraz"
 
@@ -20662,7 +20651,7 @@ msgstr "Wygeneruj losowy seed"
 msgid "Generate unique business ideas for 2025"
 msgstr "Wymyśl unikalne pomysły na biznes na 2025 rok"
 
-#: src/features/chat/thread/message-item.tsx
+#: src/features/chat/thread/message-more-menu.tsx
 msgid "Generate video"
 msgstr "Wygeneruj wideo"
 
@@ -20674,7 +20663,7 @@ msgstr "Wygeneruj wideo"
 msgid "Generate videos from text or images"
 msgstr "Generuj filmy z tekstu lub obrazów"
 
-#: src/features/chat/thread/message-item.tsx
+#: src/features/chat/thread/message-more-menu.tsx
 msgid "Generate voice"
 msgstr "Wygeneruj głos"
 
@@ -20739,7 +20728,7 @@ msgstr "Generowanie wideo..."
 msgid "Generating..."
 msgstr "Generowanie..."
 
-#: src/features/chat/thread/generation-model-menu.tsx
+#: src/features/chat/thread/generation-dialog.tsx
 msgid "Generating…"
 msgstr "Generowanie…"
 
@@ -21802,7 +21791,7 @@ msgstr "Ukryj sekret"
 msgid "Hide this side question. It is already being answered and still counts as a message."
 msgstr "Ukryj to pytanie poboczne. Odpowiedź na nie jest już tworzona i nadal liczy się jako wiadomość."
 
-#: src/features/chat/translation/translate-action.tsx
+#: src/features/chat/translation/translate-item.tsx
 msgid "Hide translation"
 msgstr "Ukryj tłumaczenie"
 
@@ -22025,7 +22014,6 @@ msgstr "Obowiązuje do"
 #: src/components/error-boundaries/route-error-boundary.tsx
 #: src/features/home/components/home-page.tsx
 #: src/features/layout/components/sidebar-shortcut.tsx
-#: src/features/layout/lib/dashboard-page-names.ts
 msgid "Home"
 msgstr "Strona główna"
 
@@ -24259,7 +24247,6 @@ msgstr "Plik klucza (opcjonalnie, ścieżka bezwzględna)"
 msgid "Keyboard shortcuts"
 msgstr "Skróty klawiszowe"
 
-#: src/features/layout/lib/dashboard-page-names.ts
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
 #: src/features/settings/lib/settings-keywords.ts
 #: src/features/settings/lib/settings-navigation.ts
@@ -24323,7 +24310,6 @@ msgid "Knowledge base"
 msgstr "Baza wiedzy"
 
 #: src/features/chat/header/kb-attachment-button.tsx
-#: src/features/layout/lib/dashboard-page-names.ts
 #: src/features/settings/components/knowledge/knowledge-base-settings.tsx
 #: src/features/settings/lib/settings-navigation.ts
 msgid "Knowledge Base"
@@ -25909,7 +25895,7 @@ msgstr "Wczytywanie..."
 #: src/features/chat/files/files-tab.tsx
 #: src/features/chat/files/files-tree.tsx
 #: src/features/chat/host/host-guidance.tsx
-#: src/features/chat/thread/memory-usage-action.tsx
+#: src/features/chat/thread/memory-usage-popover.tsx
 #: src/features/chat/thread/request-secret-prompt.tsx
 #: src/features/chat/thread/sent-secret-card.tsx
 #: src/features/code/components/code-workspace.tsx
@@ -26842,7 +26828,6 @@ msgid "MCP server: {0}"
 msgstr "Serwer MCP: {0}"
 
 #: src/features/chat/thread/composer-mcp-selector.tsx
-#: src/features/layout/lib/dashboard-page-names.ts
 #: src/features/settings/components/chat/mcp-settings.tsx
 #: src/features/settings/lib/settings-navigation.ts
 msgid "MCP Servers"
@@ -27002,7 +26987,6 @@ msgid "Member: {subject}"
 msgstr "Członek: {subject}"
 
 #: src/features/auth/components/organization/organization-members-card.tsx
-#: src/features/layout/lib/dashboard-page-names.ts
 #: src/features/settings/lib/settings-navigation.ts
 msgid "Members"
 msgstr "Członkowie"
@@ -27115,9 +27099,14 @@ msgstr "Wspomnienia, których AI już nie używa, i powód. Przywróć jedno, ab
 msgid "Memories to forget"
 msgstr "Wspomnienia do zapomnienia"
 
-#: src/features/chat/thread/memory-usage-action.tsx
+#: src/features/chat/thread/memory-usage-popover.tsx
 msgid "Memories used"
 msgstr "Użyte wspomnienia"
+
+#. placeholder {0}: message.memoryUsage.count
+#: src/features/chat/thread/message-more-menu.tsx
+msgid "Memories used ({0})"
+msgstr "Użyte wspomnienia ({0})"
 
 #: src/features/marketing/use-cases/visuals/memory-visual.tsx
 msgid "Memories used (2)"
@@ -27125,8 +27114,8 @@ msgstr "Użyte wspomnienia (2)"
 
 #. placeholder {0}: usage.count
 #: src/features/chat/thread/memory-usage-action.tsx
-msgid "Memories used for this reply ({0})"
-msgstr "Wspomnienia użyte w tej odpowiedzi ({0})"
+#~ msgid "Memories used for this reply ({0})"
+#~ msgstr "Wspomnienia użyte w tej odpowiedzi ({0})"
 
 #: src/features/marketing/data/tutorials.ts
 #: src/features/marketing/use-cases/use-case-data.ts
@@ -27339,6 +27328,10 @@ msgstr "Scalanie…"
 msgid "Message"
 msgstr "Wiadomość"
 
+#: src/features/chat/thread/message-more-menu.tsx
+msgid "Message actions"
+msgstr "Akcje wiadomości"
+
 #: ../../packages/chat-ui/src/chat/composer.tsx
 msgid "Message input"
 msgstr "Pole wiadomości"
@@ -27431,7 +27424,6 @@ msgstr "Wiadomości: {messageCount}"
 msgid "Messaging apps"
 msgstr "Aplikacje do wiadomości"
 
-#: src/features/layout/lib/dashboard-page-names.ts
 #: src/features/marketing/landing-chat/site-links.ts
 #: src/features/settings/lib/settings-navigation.ts
 msgid "Messenger"
@@ -27814,7 +27806,6 @@ msgstr "Model dla rodzaju pracy"
 #~ msgid "Model pricing from models.dev, KV-cached for 24 hours. Automatic cost calculation in microdollars."
 #~ msgstr "Ceny modeli z models.dev, buforowane w KV przez 24 godziny. Automatyczne obliczanie kosztów w mikrodolarach."
 
-#: src/features/layout/lib/dashboard-page-names.ts
 #: src/features/settings/components/chat/model-filter-settings.tsx
 #: src/features/settings/lib/settings-navigation.ts
 msgid "Model Restrictions"
@@ -27847,7 +27838,6 @@ msgstr "Model: OpenAI Whisper"
 #: src/features/auth/components/settings/api-key/api-key-scope-picker.tsx
 #: src/features/chat/header/thread-stats-dialog.tsx
 #: src/features/evals/components/dataset-panel.tsx
-#: src/features/layout/lib/dashboard-page-names.ts
 #: src/features/marketing/landing-chat/site-header.tsx
 #: src/features/marketing/search-pages/pricing-page.tsx
 #: src/features/settings/components/chat/custom-providers-settings.tsx
@@ -28017,8 +28007,8 @@ msgid "More archived chats are available."
 msgstr "Dostępne są kolejne zarchiwizowane czaty."
 
 #: src/features/chat/thread/message-item.tsx
-msgid "More copy options"
-msgstr "Więcej opcji kopiowania"
+#~ msgid "More copy options"
+#~ msgstr "Więcej opcji kopiowania"
 
 #: src/features/workflow/components/nodes/advanced-controls-node.tsx
 msgid "More creative variation"
@@ -32549,7 +32539,6 @@ msgstr "Zwykłe kliknięcia są sprawdzane, a potem wykonywane naprawdę. Strona
 
 #: src/features/auth/components/organization/organization-logo.tsx
 #: src/features/auth/components/organization/organization-view.tsx
-#: src/features/layout/lib/dashboard-page-names.ts
 #: src/features/settings/components/chat/usage-project-breakdown.tsx
 #: src/features/settings/lib/settings-navigation.ts
 #: src/features/sharing-history/components/sharing-history-card.tsx
@@ -32633,7 +32622,6 @@ msgid "Organization slug updated successfully"
 msgstr "Zaktualizowano slug organizacji"
 
 #: src/features/auth/components/organization/organizations-card.tsx
-#: src/features/layout/lib/dashboard-page-names.ts
 #: src/features/settings/lib/settings-navigation.ts
 msgid "Organizations"
 msgstr "Organizacje"
@@ -33521,7 +33509,6 @@ msgstr "Dane osobowe są teraz ukryte"
 msgid "Personal information is now visible"
 msgstr "Dane osobowe są teraz widoczne"
 
-#: src/features/layout/lib/dashboard-page-names.ts
 #: src/features/settings/lib/settings-navigation.ts
 msgid "Personalization"
 msgstr "Personalizacja"
@@ -33562,7 +33549,7 @@ msgstr "Zdjęcia jak prawdziwe"
 msgid "Pick a chat"
 msgstr "Wybierz czat"
 
-#: src/features/evals/components/save-eval-case-action.tsx
+#: src/features/evals/components/save-eval-case-dialog.tsx
 msgid "Pick a dataset"
 msgstr "Wybierz zbiór danych"
 
@@ -33717,7 +33704,7 @@ msgid "Pin memory"
 msgstr "Przypnij wspomnienie"
 
 #: ../../packages/chat-ui/src/chat/message-item.tsx
-#: src/features/chat/thread/message-item.tsx
+#: src/features/chat/thread/message-more-menu.tsx
 msgid "Pin message"
 msgstr "Przypnij wiadomość"
 
@@ -34497,7 +34484,6 @@ msgid "privacy"
 msgstr "prywatność"
 
 #: src/features/auth/components/auth/gate-page.tsx
-#: src/features/layout/lib/dashboard-page-names.ts
 #: src/features/marketing/components/landing-footer.tsx
 #: src/features/settings/components/account/account-settings.tsx
 #: src/features/settings/components/chat/model-filter-settings.tsx
@@ -34506,7 +34492,6 @@ msgstr "prywatność"
 msgid "Privacy"
 msgstr "Prywatność"
 
-#: src/features/layout/lib/dashboard-page-names.ts
 #: src/features/settings/lib/settings-navigation.ts
 msgid "Privacy & Data"
 msgstr "Prywatność i dane"
@@ -34888,11 +34873,11 @@ msgstr "Prompt jest wymagany do generowania obrazu"
 msgid "Prompt is required for inpainting"
 msgstr "Prompt jest wymagany do inpaintingu"
 
-#: src/features/chat/thread/copy-prompt-link-action.tsx
+#: src/features/chat/thread/copy-prompt-link-item.tsx
 msgid "Prompt link copied"
 msgstr "Skopiowano link do promptu"
 
-#: src/features/chat/thread/copy-prompt-link-action.tsx
+#: src/features/chat/thread/copy-prompt-link-item.tsx
 msgid "Prompt link copied. It names no model, so it opens on the reader's model."
 msgstr "Skopiowano link do promptu. Nie wskazuje żadnego modelu, więc otworzy się na modelu czytelnika."
 
@@ -35577,7 +35562,7 @@ msgstr "Przeczytaj"
 msgid "Read & Write"
 msgstr "Odczyt i zapis"
 
-#: src/features/chat/thread/read-aloud-action.tsx
+#: src/features/chat/thread/read-aloud-controls.tsx
 msgid "Read aloud"
 msgstr "Czytaj na głos"
 
@@ -36232,7 +36217,7 @@ msgid "relay (another paired computer): {viaName}"
 msgstr "przekaźnik (inny sparowany komputer): {viaName}"
 
 #. placeholder {0}: Math.round(item.score * 100)
-#: src/features/chat/thread/memory-usage-action.tsx
+#: src/features/chat/thread/memory-usage-popover.tsx
 msgid "relevance {0}%"
 msgstr "trafność {0}%"
 
@@ -37239,8 +37224,8 @@ msgstr "Przywróć wszystko"
 msgid "Restore files"
 msgstr "Przywróć pliki"
 
-#: src/features/chat/checkpoints/restore-files-action.tsx
 #: src/features/chat/checkpoints/restore-files-dialog.tsx
+#: src/features/chat/checkpoints/restore-files-item.tsx
 msgid "Restore files to before this turn"
 msgstr "Przywróć pliki do stanu sprzed tej tury"
 
@@ -37248,7 +37233,7 @@ msgstr "Przywróć pliki do stanu sprzed tej tury"
 msgid "Restore this version"
 msgstr "Przywróć tę wersję"
 
-#: src/features/chat/thread/restore-to-input-action.tsx
+#: src/features/chat/thread/restore-to-input-item.tsx
 msgid "Restore to input"
 msgstr "Przywróć do pola wprowadzania"
 
@@ -38272,7 +38257,8 @@ msgstr "Zapisz i kontynuuj"
 msgid "Save anyway"
 msgstr "Zapisz mimo to"
 
-#: src/features/evals/components/save-eval-case-action.tsx
+#: src/features/chat/thread/message-more-menu.tsx
+#: src/features/evals/components/save-eval-case-dialog.tsx
 msgid "Save as eval case"
 msgstr "Zapisz jako przypadek ewaluacji"
 
@@ -38288,7 +38274,7 @@ msgstr "Zapisz zablokowane strony internetowe"
 msgid "Save budget alert"
 msgstr "Zapisz alert budżetowy"
 
-#: src/features/evals/components/save-eval-case-action.tsx
+#: src/features/evals/components/save-eval-case-dialog.tsx
 msgid "Save case"
 msgstr "Zapisz przypadek"
 
@@ -38457,7 +38443,7 @@ msgid "Saved the title on {hostLabel}. The description was not saved."
 msgstr "Zapisano tytuł w {hostLabel}. Opis nie został zapisany."
 
 #. placeholder {0}: chosen.name
-#: src/features/evals/components/save-eval-case-action.tsx
+#: src/features/evals/components/save-eval-case-dialog.tsx
 msgid "Saved to \"{0}\""
 msgstr "Zapisano w „{0}”"
 
@@ -39106,7 +39092,6 @@ msgstr "Sekret zmieniony"
 msgid "Sections"
 msgstr "Sekcje"
 
-#: src/features/layout/lib/dashboard-page-names.ts
 #: src/features/organization-security/components/security-card.tsx
 #: src/features/settings/components/chat/sub-agent-roles-settings.tsx
 #: src/features/settings/lib/settings-navigation.ts
@@ -39163,7 +39148,6 @@ msgstr "Seed"
 
 #: ../../packages/ui/src/components/canvas-editor/fabric-canvas-editor.tsx
 #: ../../packages/ui/src/components/data-grid/data-grid-column-header.tsx
-#: src/features/chat/forward/select-messages-action.tsx
 #: src/features/chat/thread-list/thread-node.tsx
 #: src/features/prompts/components/prompt-list.tsx
 #: src/features/workflow/components/canvas/workflow-bottom-toolbar.tsx
@@ -39266,7 +39250,7 @@ msgstr "Wybierz język"
 msgid "Select matching"
 msgstr "Zaznacz pasujące"
 
-#: src/features/chat/forward/select-messages-action.tsx
+#: src/features/chat/forward/select-messages-item.tsx
 msgid "Select messages to forward"
 msgstr "Wybierz wiadomości do przekazania"
 
@@ -39942,7 +39926,6 @@ msgstr "Skonfiguruj logowanie dwuskładnikowe"
 #: ../../packages/chat-ui/src/org-switcher/org-switcher.tsx
 #: src/components/settings/settings-modal.tsx
 #: src/features/layout/components/mobile-section-nav.tsx
-#: src/features/layout/lib/dashboard-page-names.ts
 msgid "Settings"
 msgstr "Ustawienia"
 
@@ -40946,7 +40929,7 @@ msgstr "Ekran symulatora na {device}"
 msgid "Since {since}"
 msgstr "Od: {since}"
 
-#: src/features/chat/thread/memory-usage-action.tsx
+#: src/features/chat/thread/memory-usage-popover.tsx
 msgid "since replaced"
 msgstr "od tego czasu zastąpione"
 
@@ -42582,7 +42565,7 @@ msgstr "Zatrzymaj nasłuchiwanie"
 msgid "Stop preview"
 msgstr "Zatrzymaj podgląd"
 
-#: src/features/chat/thread/read-aloud-action.tsx
+#: src/features/chat/thread/read-aloud-controls.tsx
 msgid "Stop reading"
 msgstr "Zatrzymaj czytanie"
 
@@ -43941,7 +43924,6 @@ msgstr "Wiadomości współpracowników w Twojej odpowiedzi"
 
 #: src/components/organization-switcher.tsx
 #: src/features/auth/components/team/teams-card.tsx
-#: src/features/layout/lib/dashboard-page-names.ts
 #: src/features/settings/lib/settings-navigation.ts
 msgid "Teams"
 msgstr "Zespoły"
@@ -46401,7 +46383,7 @@ msgstr "Najpierw właściciel projektu musi ponownie włączyć udostępnianie."
 msgid "The project's repositories could not be loaded, so importing from one is not available."
 msgstr "Nie udało się wczytać repozytoriów projektu, więc import z repozytorium jest niedostępny."
 
-#: src/features/evals/components/save-eval-case-action.tsx
+#: src/features/evals/components/save-eval-case-dialog.tsx
 msgid "The prompt becomes the case input and this answer the expected answer. Edit either before saving."
 msgstr "Prompt stanie się danymi wejściowymi przypadku, a ta odpowiedź oczekiwaną odpowiedzią. Przed zapisaniem możesz edytować jedno i drugie."
 
@@ -47202,7 +47184,7 @@ msgstr "Te instrukcje mają {length} znaków, więcej niż {INSTRUCTIONS_MAX}, k
 msgid "These lines cannot share a comment: a removed line can only be followed by removed lines, an added line only by added or unchanged ones."
 msgstr "Te wiersze nie mogą mieć wspólnego komentarza: po usuniętym wierszu mogą następować tylko usunięte, a po dodanym tylko dodane lub niezmienione."
 
-#: src/features/chat/thread/memory-usage-action.tsx
+#: src/features/chat/thread/memory-usage-popover.tsx
 msgid "These memories were added to the AI's context for this reply because they matched your message."
 msgstr "Te wspomnienia zostały dodane do kontekstu AI dla tej odpowiedzi, ponieważ pasowały do twojej wiadomości."
 
@@ -48402,7 +48384,7 @@ msgstr "Ta maszyna nie jest jeszcze gotowa."
 msgid "This memory could not be brought back. Please try again in a moment."
 msgstr "Nie udało się przywrócić tego wspomnienia. Spróbuj ponownie za chwilę."
 
-#: src/features/chat/thread/memory-usage-action.tsx
+#: src/features/chat/thread/memory-usage-popover.tsx
 msgid "This memory has since been deleted."
 msgstr "To wspomnienie zostało od tego czasu usunięte."
 
@@ -48433,7 +48415,7 @@ msgstr "Nie można zostawić tej wiadomości. Napisz krótko, nie zaczynaj od / 
 msgid "This message cannot be sent in this chat."
 msgstr "Tej wiadomości nie można wysłać w tym czacie."
 
-#: src/features/chat/thread/copy-prompt-link-action.tsx
+#: src/features/chat/thread/copy-prompt-link-item.tsx
 msgid "This message has no text to copy as a prompt link."
 msgstr "Ta wiadomość nie ma tekstu do skopiowania jako link do promptu."
 
@@ -48454,7 +48436,7 @@ msgstr "Ta wiadomość przekracza limit {limit} znaków. Skróć ją."
 msgid "This message is still being sent. Wait a moment, then try again."
 msgstr "Ta wiadomość jest jeszcze wysyłana. Poczekaj chwilę i spróbuj ponownie."
 
-#: src/features/chat/thread/copy-prompt-link-action.tsx
+#: src/features/chat/thread/copy-prompt-link-item.tsx
 msgid "This message is too long to copy as a prompt link."
 msgstr "Ta wiadomość jest zbyt długa, aby skopiować ją jako link do promptu."
 
@@ -49727,7 +49709,7 @@ msgstr "Prompt transformacji"
 msgid "Transformed Image"
 msgstr "Przekształcony obraz"
 
-#: src/features/chat/translation/translate-action.tsx
+#: src/features/chat/translation/translate-item.tsx
 msgid "Translate"
 msgstr "Przetłumacz"
 
@@ -49840,7 +49822,6 @@ msgid "Trigger updated"
 msgstr "Zaktualizowano wyzwalacz"
 
 #: src/features/auth/components/settings/api-key/api-key-scope-picker.tsx
-#: src/features/layout/lib/dashboard-page-names.ts
 #: src/features/settings/components/chat/trigger-settings.tsx
 #: src/features/settings/lib/settings-navigation.ts
 msgid "Triggers"
@@ -51120,7 +51101,6 @@ msgstr "USA"
 
 #: src/features/auth/components/settings/api-key/api-key-scope-picker.tsx
 #: src/features/chat/sidebar/usage-card.tsx
-#: src/features/layout/lib/dashboard-page-names.ts
 #: src/features/marketing/components/developers-page.tsx
 #: src/features/projects/components/project-usage-summary.tsx
 #: src/features/settings/lib/settings-navigation.ts
@@ -51477,7 +51457,6 @@ msgstr "Nazwa użytkownika lub e-mail jest wymagany"
 msgid "Username: @{platformUsername}"
 msgstr "Nazwa użytkownika: @{platformUsername}"
 
-#: src/features/layout/lib/dashboard-page-names.ts
 #: src/routes/admin/route.tsx
 msgid "Users"
 msgstr "Użytkownicy"
@@ -54057,7 +54036,7 @@ msgstr "Opuszczono zespół"
 msgid "You have no collections."
 msgstr "Nie masz żadnych kolekcji."
 
-#: src/features/evals/components/save-eval-case-action.tsx
+#: src/features/evals/components/save-eval-case-dialog.tsx
 msgid "You have no eval datasets yet."
 msgstr "Nie masz jeszcze zbiorów danych do ewaluacji."
 

@@ -4,9 +4,11 @@
  * The control and its dialog together, with the real dialog: a restore that succeeds moves the checkpoint to `restored`, which
  * ends the offer. The button goes, but the open dialog stays so the result it was waiting for is read, and it leaves with Close.
  */
+import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "@neore/ui/components/dropdown-menu";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const TOKEN = "d".repeat(64);
@@ -52,15 +54,6 @@ vi.mock("@/features/chat/core/hooks/use-runner-capabilities", () => {
         default: () => {
             return { groups: { checkpoints: { fileRollback: { degradation: "none", supported: true } } }, reportedAt: 1, version: 1 };
         },
-    };
-});
-vi.mock("@neore/ui/components/ai-elements/message", () => {
-    return {
-        MessageAction: ({ label, onClick }: { label: string; onClick: () => void }) => (
-            <button aria-label={label} onClick={onClick} type="button">
-                {label}
-            </button>
-        ),
     };
 });
 vi.mock("@/lib/lunora/crpc", async () => {
@@ -133,7 +126,25 @@ vi.mock("@/lib/lunora/crpc", async () => {
     return { useCRPC: () => crpc };
 });
 
-const { default: RestoreFilesAction } = await import("./restore-files-action");
+const { default: RestoreFilesItem } = await import("./restore-files-item");
+const { default: RestoreFilesDialog } = await import("./restore-files-dialog");
+
+/** The entry in the message's menu, with the dialog beside it as the menu draws it (`message-more-menu.tsx`). */
+const Control = () => {
+    const [isOpen, setIsOpen] = useState(false);
+
+    return (
+        <>
+            <DropdownMenu>
+                <DropdownMenuTrigger>More actions</DropdownMenuTrigger>
+                <DropdownMenuContent>
+                    <RestoreFilesItem messageId="m1" onOpen={() => setIsOpen(true)} />
+                </DropdownMenuContent>
+            </DropdownMenu>
+            <RestoreFilesDialog messageId="m1" onOpenChange={setIsOpen} open={isOpen} threadId="th1" />
+        </>
+    );
+};
 
 beforeEach(() => {
     harness.reads = {};
@@ -164,22 +175,25 @@ describe("the restore control with its dialog", () => {
         harness.client = client;
         render(
             <QueryClientProvider client={client}>
-                <RestoreFilesAction messageId="m1" />
+                <Control />
             </QueryClientProvider>,
         );
 
-        await user.click(await screen.findByRole("button", { name: "Restore files to before this turn" }));
+        await user.click(screen.getByRole("button", { name: "More actions" }));
+        await user.click(await screen.findByRole("menuitem", { name: "Restore files to before this turn" }));
         await user.click(await screen.findByRole("button", { name: "Restore files" }));
 
-        // The checkpoint is `restored` now: the control is gone, and the dialog is still there with the result.
+        // The checkpoint is `restored` now, and the dialog is still there with the result.
         expect(await screen.findByText("Files restored to before this message")).toBeTruthy();
-        await waitFor(() => expect(screen.queryByRole("button", { name: "Restore files to before this turn" })).toBeNull());
         expect(screen.getByRole("dialog")).toBeTruthy();
 
         // The dialog has its own corner Close; the footer one is the last.
         await user.click(screen.getAllByRole("button", { name: "Close" }).at(-1) as HTMLElement);
 
         await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-        expect(screen.queryByRole("button", { name: "Restore files to before this turn" })).toBeNull();
+        // Nothing is offered any more.
+        await user.click(screen.getByRole("button", { name: "More actions" }));
+        await screen.findByRole("menu");
+        await waitFor(() => expect(screen.queryByRole("menuitem")).toBeNull());
     });
 });

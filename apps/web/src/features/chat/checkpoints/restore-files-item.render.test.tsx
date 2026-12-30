@@ -5,6 +5,7 @@
  * Without the capability, on a thread that is not host-run, with no checkpoint, or with one that is expired, already restored
  * or not restorable here, nothing is rendered, and nothing is asked of the backend unless both the thread and the capability allow it.
  */
+import { DropdownMenu, DropdownMenuContent } from "@neore/ui/components/dropdown-menu";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -84,22 +85,7 @@ vi.mock("@/lib/lunora/crpc", async () => {
         },
     };
 });
-vi.mock("./restore-files-dialog", () => {
-    return {
-        default: ({ open }: { open: boolean }) => (open ? <div role="dialog" /> : null),
-    };
-});
-vi.mock("@neore/ui/components/ai-elements/message", () => {
-    return {
-        MessageAction: ({ label, onClick }: { label: string; onClick: () => void }) => (
-            <button aria-label={label} onClick={onClick} type="button">
-                {label}
-            </button>
-        ),
-    };
-});
-
-const { default: RestoreFilesAction } = await import("./restore-files-action");
+const { default: RestoreFilesItem } = await import("./restore-files-item");
 const { default: RestoreDivider } = await import("./restore-divider");
 
 const listed = (overrides: Partial<ListedCheckpoint> = {}): ListedCheckpoint => {
@@ -115,19 +101,34 @@ const listed = (overrides: Partial<ListedCheckpoint> = {}): ListedCheckpoint => 
     };
 };
 
-const renderWith = (node: React.ReactNode) =>
-    render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>{node}</QueryClientProvider>);
+const shown: { client?: QueryClient } = {};
 
-/** Long enough for a query that was wrongly enabled to have answered. */
+const renderWith = (node: React.ReactNode) => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+
+    shown.client = client;
+
+    return render(<QueryClientProvider client={client}>{node}</QueryClientProvider>);
+};
+
+/** The entry as the message's menu shows it. */
+const InMenu = ({ children }: { children: React.ReactNode }) => (
+    <DropdownMenu open>
+        <DropdownMenuContent>{children}</DropdownMenuContent>
+    </DropdownMenu>
+);
+
+/** A query that was wrongly enabled has started with the render: this waits until it has answered. */
 const settled = async () => {
-    await new Promise((resolve) => {
-        setTimeout(resolve, 30);
-    });
+    await waitFor(() => expect(shown.client?.isFetching()).toBe(0));
 };
 
 const CONTROL = "Restore files to before this turn";
 
+const onOpen = vi.fn();
+
 beforeEach(() => {
+    onOpen.mockClear();
     harness.capability = { degradation: "none", supported: true };
     harness.checkpoints = [listed()];
     harness.listCalls = 0;
@@ -135,63 +136,87 @@ beforeEach(() => {
     harness.threadId = "th1";
 });
 
-describe("RestoreFilesAction", () => {
+describe("RestoreFilesItem", () => {
     it("is offered for a ready, restorable checkpoint when the runner reports file rollback", async () => {
-        renderWith(<RestoreFilesAction messageId="m1" />);
+        renderWith(
+            <InMenu>
+                <RestoreFilesItem messageId="m1" onOpen={onOpen} />
+            </InMenu>,
+        );
 
-        expect(await screen.findByRole("button", { name: CONTROL })).toBeTruthy();
+        expect(await screen.findByRole("menuitem", { name: CONTROL })).toBeTruthy();
     });
 
-    it("opens the dialog on click", async () => {
+    it("asks for the dialog on click", async () => {
         const user = userEvent.setup();
 
-        renderWith(<RestoreFilesAction messageId="m1" />);
-        await user.click(await screen.findByRole("button", { name: CONTROL }));
+        renderWith(
+            <InMenu>
+                <RestoreFilesItem messageId="m1" onOpen={onOpen} />
+            </InMenu>,
+        );
+        await user.click(await screen.findByRole("menuitem", { name: CONTROL }));
 
-        expect(screen.getByRole("dialog")).toBeTruthy();
+        expect(onOpen).toHaveBeenCalledOnce();
     });
 
     it("is not offered without the file rollback capability, and the list is never asked for", async () => {
         harness.capability = { reason: "not_offered", supported: false };
 
-        renderWith(<RestoreFilesAction messageId="m1" />);
+        renderWith(
+            <InMenu>
+                <RestoreFilesItem messageId="m1" onOpen={onOpen} />
+            </InMenu>,
+        );
 
         await settled();
 
-        expect(screen.queryByRole("button")).toBeNull();
+        expect(screen.queryByRole("menuitem")).toBeNull();
         expect(harness.listCalls).toBe(0);
     });
 
     it("is not offered when the report says nothing about it", async () => {
         harness.capability = undefined;
 
-        renderWith(<RestoreFilesAction messageId="m1" />);
+        renderWith(
+            <InMenu>
+                <RestoreFilesItem messageId="m1" onOpen={onOpen} />
+            </InMenu>,
+        );
 
         await settled();
 
-        expect(screen.queryByRole("button")).toBeNull();
+        expect(screen.queryByRole("menuitem")).toBeNull();
         expect(harness.listCalls).toBe(0);
     });
 
     it("is not offered on a thread that is not host-run, and the list is never asked for", async () => {
         harness.runner = "cloud";
 
-        renderWith(<RestoreFilesAction messageId="m1" />);
+        renderWith(
+            <InMenu>
+                <RestoreFilesItem messageId="m1" onOpen={onOpen} />
+            </InMenu>,
+        );
 
         await settled();
 
-        expect(screen.queryByRole("button")).toBeNull();
+        expect(screen.queryByRole("menuitem")).toBeNull();
         expect(harness.listCalls).toBe(0);
     });
 
     it("is not offered for a message with no checkpoint", async () => {
         harness.checkpoints = [listed({ messageId: "other" })];
 
-        renderWith(<RestoreFilesAction messageId="m1" />);
+        renderWith(
+            <InMenu>
+                <RestoreFilesItem messageId="m1" onOpen={onOpen} />
+            </InMenu>,
+        );
 
         await waitFor(() => expect(harness.listCalls).toBe(1));
 
-        expect(screen.queryByRole("button")).toBeNull();
+        expect(screen.queryByRole("menuitem")).toBeNull();
     });
 
     it.each([
@@ -201,11 +226,15 @@ describe("RestoreFilesAction", () => {
     ] as const)("is not offered for a checkpoint that is %s", async (_label, overrides) => {
         harness.checkpoints = [listed(overrides as Partial<ListedCheckpoint>)];
 
-        renderWith(<RestoreFilesAction messageId="m1" />);
+        renderWith(
+            <InMenu>
+                <RestoreFilesItem messageId="m1" onOpen={onOpen} />
+            </InMenu>,
+        );
 
         await waitFor(() => expect(harness.listCalls).toBe(1));
 
-        expect(screen.queryByRole("button")).toBeNull();
+        expect(screen.queryByRole("menuitem")).toBeNull();
     });
 });
 
