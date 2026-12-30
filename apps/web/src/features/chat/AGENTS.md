@@ -15,7 +15,7 @@ apps/web/src/features/chat/
 │   ├── stores/         # chat-ui-store.ts (activeRightSidebarTab), thread-store.ts, ...
 │   └── adapters/       # lunora-attachment-adapter.ts (upload + size limits)
 ├── thread/             # Composer and message UI (message-item.tsx has the pin button)
-├── thread-list/        # Sidebar thread list (hierarchical-thread-list.tsx, hooks/, stores/)
+├── thread-list/        # Sidebar thread list (hierarchical-thread-list.tsx, hooks/, stores/); the list never shows a search: `search/` does, over the chat or on a phone's own screen
 ├── sidebar/            # thread-sidebar.tsx: right panel tabs summary, prompts, variables, pins
 ├── pins/               # pins-sidebar-tab.tsx, pin-item.tsx
 ├── tags/               # Thread tagging system

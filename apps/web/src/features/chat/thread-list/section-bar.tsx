@@ -10,7 +10,7 @@ import { useSharedView } from "@/features/chat/shared/use-shared-threads";
 
 import type { SectionKey } from "./lib/section-filter";
 import { nextSectionFilter, SECTION_KEYS } from "./lib/section-filter";
-import { selectSearchQuery, selectSectionCounts, selectSectionFilter, useThreadListUIStore } from "./stores/thread-list-ui-store";
+import { selectSectionCounts, selectSectionFilter, useThreadListUIStore } from "./stores/thread-list-ui-store";
 
 /** What the bar offers: the sections of the person's own chats, and the chats other people shared with them, which are a list of their own. */
 type BarKey = SectionKey | "shared";
@@ -27,30 +27,22 @@ const HIDDEN_WHEN_EMPTY: ReadonlySet<SectionKey> = new Set<SectionKey>(["snoozed
 
 /**
  * Which sections of the thread list show. A click shows only that section; a shift-click adds it to, or takes it out of, the
- * shown ones (the bar never ends up with none). The counts are the loaded rows, published by the list. Hidden while a search
- * is typed, as a search looks through every thread.
+ * shown ones (the bar never ends up with none). The counts are the loaded rows, published by the list.
  *
- * Shared sits beside them once somebody has shared a chat. It is another list, so it is chosen alone, and it stays in reach during a
- * search: the same words then look through that list instead.
+ * Shared sits beside them once somebody has shared a chat. It is another list, so it is chosen alone.
  */
 const SectionBar: FC = () => {
     const { t } = useLingui();
     const filter = useThreadListUIStore(selectSectionFilter);
     const ownCounts = useThreadListUIStore(selectSectionCounts);
-    const searchQuery = useThreadListUIStore(selectSearchQuery);
     const setSectionFilter = useThreadListUIStore((state) => state.setSectionFilter);
     const exitSelectionMode = useThreadListUIStore((state) => state.exitSelectionMode);
     const { count: sharedCount, isOffered: hasShared, isShared, setShared } = useSharedView();
-    const isSearching = searchQuery.trim() !== "";
 
     // The saved choice is read after mount, so the server render and the first client render agree.
     useEffect(() => {
         void useThreadListUIStore.persist.rehydrate();
     }, []);
-
-    if (isSearching && !hasShared) {
-        return null;
-    }
 
     const labels: Record<BarKey, string> = {
         active: t`Active`,
@@ -69,9 +61,7 @@ const SectionBar: FC = () => {
         return isShared ? undefined : ownCounts[key];
     };
 
-    const ownKeys = isSearching
-        ? (["active"] as const)
-        : SECTION_KEYS.filter((key) => !HIDDEN_WHEN_EMPTY.has(key) || (countOf(key) ?? 0) > 0 || (!isShared && filter.includes(key)));
+    const ownKeys = SECTION_KEYS.filter((key) => !HIDDEN_WHEN_EMPTY.has(key) || (countOf(key) ?? 0) > 0 || (!isShared && filter.includes(key)));
     // Shared follows Active: the two lists first, then the parts of the person's own.
     const keys: BarKey[] = hasShared ? ["active", "shared", ...ownKeys.filter((key) => key !== "active")] : [...ownKeys];
 
@@ -88,18 +78,14 @@ const SectionBar: FC = () => {
             exitSelectionMode();
             setShared(false);
 
-            // Coming back from the other list there is nothing on screen to add a section to. A search keeps the saved sections.
-            if (!isSearching) {
-                // Opened even if it is the section shown before Shared: the person asks to see it again.
-                setSectionFilter([key], [key]);
-            }
+            // Coming back from the other list there is nothing on screen to add a section to.
+            // Opened even if it is the section shown before Shared: the person asks to see it again.
+            setSectionFilter([key], [key]);
 
             return;
         }
 
-        if (!isSearching) {
-            setSectionFilter(nextSectionFilter(filter, key, event.shiftKey));
-        }
+        setSectionFilter(nextSectionFilter(filter, key, event.shiftKey));
     };
 
     const isKeyPressed = (key: BarKey): boolean => {
@@ -107,7 +93,7 @@ const SectionBar: FC = () => {
             return key === "shared" && isShared;
         }
 
-        return isSearching || filter.includes(key);
+        return filter.includes(key);
     };
 
     return (

@@ -401,8 +401,8 @@ msgstr "{0, plural, one {# riga} other {# righe}}"
 
 #. placeholder {0}: node.relevantMessages?.length ?? 0
 #: src/features/chat/thread-list/thread-node.tsx
-msgid "{0, plural, one {# match} other {# matches}}"
-msgstr "{0, plural, one {# corrispondenza} other {# corrispondenze}}"
+#~ msgid "{0, plural, one {# match} other {# matches}}"
+#~ msgstr "{0, plural, one {# corrispondenza} other {# corrispondenze}}"
 
 #. placeholder {0}: team.memberCount
 #: src/features/auth/components/team/team-cell.tsx
@@ -1464,7 +1464,7 @@ msgstr "{date}: nessuna risposta"
 msgid "{days} days"
 msgstr "{days} giorni"
 
-#: src/features/chat/thread-list/thread-node.tsx
+#: src/features/chat/thread-list/hooks/use-format-elapsed.ts
 msgid "{days}d"
 msgstr "{days} g"
 
@@ -1775,7 +1775,7 @@ msgstr "{hours, plural, one {# ora} other {# ore}}"
 msgid "{hours} hours"
 msgstr "{hours} ore"
 
-#: src/features/chat/thread-list/thread-node.tsx
+#: src/features/chat/thread-list/hooks/use-format-elapsed.ts
 msgid "{hours}h"
 msgstr "{hours} h"
 
@@ -1944,6 +1944,7 @@ msgstr "{mins} min"
 msgid "{mins}m {secs}s"
 msgstr "{mins} min {secs} s"
 
+#: src/features/chat/thread-list/hooks/use-format-elapsed.ts
 #: src/features/chat/thread-list/thread-node.tsx
 msgid "{minutes}m"
 msgstr "{minutes} min"
@@ -2578,6 +2579,10 @@ msgstr "{total, plural, one {# commento} other {# commenti}}"
 #: src/features/develop/components/issue-list.tsx
 msgid "{total, plural, one {# issue} other {# issues}}"
 msgstr "{total, plural, one {# issue} other {# issue}}"
+
+#: src/features/chat/search/search-results.tsx
+msgid "{total, plural, one {# result} other {# results}}"
+msgstr "{total, plural, one {# risultato} other {# risultati}}"
 
 #: ../../packages/chat-ui/src/chat/tool-group.tsx
 msgid "{total, plural, one {Used # tool · {tail}} other {Used # tools · {tail}}}"
@@ -5212,6 +5217,7 @@ msgstr "Allinea verticalmente (V)"
 
 #: ../../packages/chat-ui/src/model-picker/model-picker.tsx
 #: src/components/model-picker/model-picker.tsx
+#: src/features/chat/search/search-results.tsx
 #: src/features/chat/thread-list/thread-list-filter-menu.tsx
 #: src/features/develop/components/issue-filters.tsx
 #: src/features/settings/components/chat/models-settings.tsx
@@ -6494,6 +6500,7 @@ msgstr "Archivia conversazione"
 
 #: src/components/command-palette.tsx
 #: src/features/chat/fan-out/run-group.tsx
+#: src/features/chat/search/search-results.tsx
 #: src/features/chat/thread-list/hooks/use-thread-groups.ts
 #: src/features/chat/thread-list/section-bar.tsx
 #: src/features/develop/components/work-on-issue.tsx
@@ -7350,6 +7357,7 @@ msgstr "Azure OpenAI"
 msgid "Azure portal → your OpenAI resource → Keys and Endpoint. Encrypted at rest and never shown again."
 msgstr "Portale di Azure → la tua risorsa OpenAI → Chiavi ed endpoint. Crittografata a riposo e mai più mostrata."
 
+#: src/features/chat/search/search-screen.tsx
 #: src/features/code/components/code-shell.tsx
 #: src/features/onboarding/components/onboarding-dialog.tsx
 #: src/features/pages/components/page-version-panel.tsx
@@ -9322,7 +9330,7 @@ msgstr "chatgpt"
 
 #: src/components/command-palette.tsx
 #: src/features/admin/components/admin-shard-footprint-row.tsx
-#: src/features/chat/thread-list/search-type-switch.tsx
+#: src/features/chat/search/search-results.tsx
 #: src/features/chat/thread/composer-tiptap/file-mention-popup.tsx
 #: src/features/sharing-history/components/history-filters.tsx
 msgid "Chats"
@@ -9884,6 +9892,7 @@ msgstr "Cancella {0}"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-cell-file.tsx
 #: ../../packages/ui/src/components/data-grid/data-grid-cell-multi-select.tsx
+#: src/features/chat/search/past-searches.tsx
 #: src/features/chat/thread-list/recent-searches-list.tsx
 msgid "Clear all"
 msgstr "Cancella tutto"
@@ -20995,8 +21004,8 @@ msgid "Go to message"
 msgstr "Vai al messaggio"
 
 #: src/features/chat/thread-list/message-search-matches.tsx
-msgid "Go to message: {snippet}"
-msgstr "Vai al messaggio: {snippet}"
+#~ msgid "Go to message: {snippet}"
+#~ msgstr "Vai al messaggio: {snippet}"
 
 #: ../../packages/ui/src/components/pagination.tsx
 msgid "Go to next page"
@@ -23638,7 +23647,6 @@ msgid "Israel"
 msgstr "Israele"
 
 #: src/components/command-palette.tsx
-#: src/features/chat/thread-list/thread-node.tsx
 msgid "Issue {issue}"
 msgstr "Issue {issue}"
 
@@ -26729,8 +26737,8 @@ msgid "Match layout and structure"
 msgstr "Riprendi layout e struttura"
 
 #: src/features/chat/thread-list/message-search-matches.tsx
-msgid "Matching messages"
-msgstr "Messaggi corrispondenti"
+#~ msgid "Matching messages"
+#~ msgstr "Messaggi corrispondenti"
 
 #: src/features/chat/thread/composer-prompt-search.tsx
 msgid "Matching prompts"
@@ -27373,9 +27381,8 @@ msgid "Message..."
 msgstr "Messaggio..."
 
 #: src/components/command-palette.tsx
+#: src/features/chat/search/search-results.tsx
 #: src/features/chat/sharing/shared-thread-page.tsx
-#: src/features/chat/thread-list/recent-searches-list.tsx
-#: src/features/chat/thread-list/search-type-switch.tsx
 #: src/features/marketing/search-pages/pricing-page.tsx
 msgid "Messages"
 msgstr "Messaggi"
@@ -28910,6 +28917,8 @@ msgid "New chat"
 msgstr "Nuova chat"
 
 #: src/features/chat/header/chat-header.tsx
+#: src/features/chat/search/recent-chats.tsx
+#: src/features/chat/search/search-results.tsx
 #: src/features/chat/signed-out/signed-out-chat.tsx
 #: src/features/chat/thread-list/hooks/use-thread-groups.ts
 #: src/features/chat/thread-list/rename-thread-dialog.tsx
@@ -29443,8 +29452,8 @@ msgid "No chat model would be usable: no id on the lists is a chat model from an
 msgstr "Nessun modello di chat sarebbe utilizzabile: nessun ID nelle liste è un modello di chat di un provider consentito, quindi i membri non potrebbero chattare."
 
 #: src/features/chat/thread-list/hierarchical-thread-list.tsx
-msgid "No chats found for"
-msgstr "Nessuna chat trovata per"
+#~ msgid "No chats found for"
+#~ msgstr "Nessuna chat trovata per"
 
 #: src/features/chat/thread-list/components/thread-group-renderer.tsx
 msgid "No chats in this group"
@@ -29838,8 +29847,8 @@ msgid "No message of yours is loaded in this conversation"
 msgstr "Nessun messaggio tuo è caricato in questa conversazione"
 
 #: src/features/chat/thread-list/hierarchical-thread-list.tsx
-msgid "No messages found for"
-msgstr "Nessun messaggio trovato per"
+#~ msgid "No messages found for"
+#~ msgstr "Nessun messaggio trovato per"
 
 #: ../../packages/ui/src/components/elevenlabs/mic-selector.tsx
 msgid "No microphone"
@@ -30571,6 +30580,10 @@ msgstr "Non tutte le chat condivise sono elencate."
 msgid "Not everything could be read"
 msgstr "Non è stato possibile leggere tutto"
 
+#: src/features/chat/search/search-results.tsx
+msgid "Not everything could be searched, so results may be missing."
+msgstr "Non è stato possibile cercare ovunque, quindi potrebbero mancare dei risultati."
+
 #: src/features/develop/components/failure-notice.tsx
 msgid "Not found"
 msgstr "Non trovato"
@@ -30734,6 +30747,10 @@ msgstr "Niente"
 msgid "Nothing found"
 msgstr "Nessun risultato"
 
+#: src/features/chat/search/search-results.tsx
+msgid "Nothing found for “{shownQuery}”."
+msgstr "Nessun risultato per “{shownQuery}”."
+
 #: src/features/chat/fan-out/keep-one.tsx
 msgid "Nothing happens to it now."
 msgstr "Per ora non le succede nulla."
@@ -30885,7 +30902,7 @@ msgstr "architettura innovativa"
 msgid "Novel diffusion-based language model architecture"
 msgstr "Innovativa architettura di modello linguistico basata sulla diffusione"
 
-#: src/features/chat/thread-list/thread-node.tsx
+#: src/features/chat/thread-list/hooks/use-format-elapsed.ts
 msgid "now"
 msgstr "ora"
 
@@ -34038,8 +34055,8 @@ msgid "PR {repository}#{number}"
 msgstr "PR {repository}#{number}"
 
 #: src/features/chat/thread-list/thread-node.tsx
-msgid "PR #{pullRequestNumber}"
-msgstr "PR #{pullRequestNumber}"
+#~ msgid "PR #{pullRequestNumber}"
+#~ msgstr "PR #{pullRequestNumber}"
 
 #: src/features/marketing/data/models-data.ts
 msgid "precise control"
@@ -35868,6 +35885,7 @@ msgid "Recent"
 msgstr "Recenti"
 
 #: src/features/chat/recent/recent-chat-switcher.tsx
+#: src/features/chat/search/recent-chats.tsx
 #: src/features/home/components/home-page.tsx
 msgid "Recent chats"
 msgstr "Chat recenti"
@@ -35880,6 +35898,7 @@ msgstr "Messaggi recenti"
 msgid "Recent Registrations"
 msgstr "Registrazioni recenti"
 
+#: src/features/chat/search/past-searches.tsx
 #: src/features/chat/thread-list/recent-searches-list.tsx
 msgid "Recent searches"
 msgstr "Ricerche recenti"
@@ -36362,13 +36381,14 @@ msgstr "Rimuovere \"{0}\"?"
 msgid "Remove “{0}”?"
 msgstr "Rimuovere «{0}»?"
 
+#: src/features/chat/search/past-searches.tsx
 #: src/features/chat/thread-list/recent-searches-list.tsx
 msgid "Remove \"{query}\" from recent searches"
 msgstr "Rimuovi \"{query}\" dalle ricerche recenti"
 
 #: src/features/chat/thread-list/recent-searches-list.tsx
-msgid "Remove \"{query}\" in messages from recent searches"
-msgstr "Rimuovi \"{query}\" nei messaggi dalle ricerche recenti"
+#~ msgid "Remove \"{query}\" in messages from recent searches"
+#~ msgstr "Rimuovi \"{query}\" nei messaggi dalle ricerche recenti"
 
 #. placeholder {0}: domain.domain
 #. placeholder {0}: file.name
@@ -37298,6 +37318,11 @@ msgstr "Risultato dell'esecuzione"
 #: src/features/settings/components/chat/mcp-import-dialog.tsx
 msgid "Result per server"
 msgstr "Risultato per server"
+
+#. placeholder {0}: query.trim()
+#: src/features/chat/search/search-panel.tsx
+msgid "Results for “{0}”"
+msgstr "Risultati per “{0}”"
 
 #: src/features/chat/thread/paused-banner.tsx
 #: src/features/chat/thread/rate-limit-pause-notice.tsx
@@ -38688,7 +38713,10 @@ msgid "search"
 msgstr "cerca"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-keyboard-shortcuts.tsx
+#: src/features/chat/search/search-screen.tsx
 #: src/features/chat/signed-out/signed-out-chat.tsx
+#: src/features/chat/thread-list/search-bar.tsx
+#: src/features/chat/thread-list/sheet-search.tsx
 #: src/features/chat/thread/composer-search-mode.tsx
 #: src/features/chat/thread/thread-welcome-suggestions.tsx
 #: src/features/develop/components/issue-list.tsx
@@ -38721,14 +38749,17 @@ msgid "Search by name or email..."
 msgstr "Cerca per nome o email..."
 
 #: src/features/chat/thread-list/search-bar.tsx
-msgid "Search chat titles and summaries"
-msgstr "Cerca nei titoli e nei riepiloghi delle chat"
+#~ msgid "Search chat titles and summaries"
+#~ msgstr "Cerca nei titoli e nei riepiloghi delle chat"
 
 #: src/features/chat/signed-out/signed-out-chat.tsx
-#: src/features/chat/thread-list/search-bar.tsx
 #: src/features/keyboard/hooks/use-shortcut-labels.ts
 msgid "Search chats"
 msgstr "Cerca chat"
+
+#: src/features/chat/thread-list/search-bar.tsx
+msgid "Search chats and messages"
+msgstr "Cerca chat e messaggi"
 
 #: src/components/command-palette.tsx
 msgid "Search chats, navigate, or perform actions..."
@@ -38765,8 +38796,8 @@ msgstr "Profondità della ricerca"
 #~ msgstr "Profondità di ricerca: {0}"
 
 #: src/features/chat/thread-list/hierarchical-thread-list.tsx
-msgid "Search failed for \"{searchQuery}\". Try again."
-msgstr "La ricerca di \"{searchQuery}\" non è riuscita. Riprova."
+#~ msgid "Search failed for \"{searchQuery}\". Try again."
+#~ msgstr "La ricerca di \"{searchQuery}\" non è riuscita. Riprova."
 
 #: ../../packages/ui/src/components/data-grid/data-grid-sort-menu.tsx
 msgid "Search fields..."
@@ -38802,8 +38833,8 @@ msgid "Search GitHub repositories and code"
 msgstr "Cerca repository e codice su GitHub"
 
 #: src/features/chat/thread-list/search-type-switch.tsx
-msgid "Search in"
-msgstr "Cerca in"
+#~ msgid "Search in"
+#~ msgstr "Cerca in"
 
 #: src/features/develop/components/issue-filters.tsx
 msgid "Search issues"
@@ -38818,12 +38849,12 @@ msgid "Search MCP servers"
 msgstr "Cerca server MCP"
 
 #: src/features/chat/thread-list/search-bar.tsx
-msgid "Search message content"
-msgstr "Cerca nel contenuto dei messaggi"
+#~ msgid "Search message content"
+#~ msgstr "Cerca nel contenuto dei messaggi"
 
 #: src/features/chat/thread-list/search-bar.tsx
-msgid "Search message content..."
-msgstr "Cerca nel contenuto dei messaggi..."
+#~ msgid "Search message content..."
+#~ msgstr "Cerca nel contenuto dei messaggi..."
 
 #: ../../packages/ui/src/components/ai-elements/mic-selector.tsx
 msgid "Search microphones..."
@@ -38900,14 +38931,15 @@ msgstr "Cerca post su Reddit"
 
 #: src/components/settings/settings-search.tsx
 #: src/features/chat/files/files-tab.tsx
+#: src/features/chat/search/search-panel.tsx
 #: src/features/pages/components/pages-sidebar.tsx
 msgid "Search results"
 msgstr "Risultati della ricerca"
 
 #. placeholder {0}: sortedThreads.length
 #: src/features/chat/thread-list/hooks/use-thread-groups.ts
-msgid "Search Results ({0})"
-msgstr "Risultati della ricerca ({0})"
+#~ msgid "Search Results ({0})"
+#~ msgstr "Risultati della ricerca ({0})"
 
 #: src/features/chat/thread/composer-prompt-search.tsx
 msgid "Search sent prompts"
@@ -39024,8 +39056,8 @@ msgid "Searching"
 msgstr "Ricerca in corso"
 
 #: src/features/chat/thread-list/hierarchical-thread-list.tsx
-msgid "Searching..."
-msgstr "Ricerca..."
+#~ msgid "Searching..."
+#~ msgstr "Ricerca..."
 
 #: src/features/chat/files/files-tab.tsx
 #: src/features/chat/thread/find/thread-find-bar.tsx
@@ -40217,6 +40249,7 @@ msgstr "Scorciatoie"
 msgid "Should this be sent?"
 msgstr "Inviare questo?"
 
+#: src/features/chat/search/search-results.tsx
 #: src/features/chat/thread/sent-secret-card.tsx
 msgid "Show"
 msgstr "Mostra"
@@ -40236,6 +40269,10 @@ msgstr "Mostra {name} nel selettore dei modelli"
 #: src/features/chat/thread/widgets/places-widget.tsx
 msgid "Show {remainingCount} more"
 msgstr "Mostra altri {remainingCount}"
+
+#: src/features/chat/search/search-results.tsx
+msgid "Show {rest, plural, one {# more match} other {# more matches}}"
+msgstr "Mostra {rest, plural, one {# altra corrispondenza} other {altre # corrispondenze}}"
 
 #: src/features/notifications/components/notification-settings.tsx
 msgid "Show a message in the app when a chat reply fails."
@@ -46646,6 +46683,10 @@ msgstr "La pianificazione mantiene il suo orario quando il tuo fuso orario cambi
 msgid "The screenshot could not be saved."
 msgstr "Non è stato possibile salvare lo screenshot."
 
+#: src/features/chat/search/search-results.tsx
+msgid "The search did not work."
+msgstr "La ricerca non ha funzionato."
+
 #: src/features/chat/thread/composer-prompt-search.tsx
 msgid "The search failed. Try again."
 msgstr "La ricerca non è riuscita. Riprova."
@@ -49867,6 +49908,7 @@ msgstr "Prova a modificare i termini di ricerca."
 #: src/features/chat/header/direct-commit.tsx
 #: src/features/chat/host/host-questions.tsx
 #: src/features/chat/move/move-dialog.tsx
+#: src/features/chat/search/search-results.tsx
 #: src/features/chat/shared/shared-thread-list.tsx
 #: src/features/chat/sharing/snapshot-share.tsx
 #: src/features/chat/thread/arrange-chats-details.tsx
@@ -49928,6 +49970,10 @@ msgstr "Riprova a leggere {name}"
 msgid "Try another search term"
 msgstr "Prova un altro termine di ricerca"
 
+#: src/features/chat/search/search-results.tsx
+msgid "Try fewer words, or check the spelling."
+msgstr "Prova con meno parole o controlla l’ortografia."
+
 #: src/features/marketing/components/model-detail-page.tsx
 #: src/features/marketing/components/models-page.tsx
 #: src/features/marketing/landing-chat/header-parts.tsx
@@ -49945,12 +49991,12 @@ msgid "Try searching for a different term."
 msgstr "Prova a cercare un termine diverso."
 
 #: src/features/chat/thread-list/hierarchical-thread-list.tsx
-msgid "Try searching in chat titles or summaries"
-msgstr "Prova a cercare nei titoli o nei riepiloghi delle chat"
+#~ msgid "Try searching in chat titles or summaries"
+#~ msgstr "Prova a cercare nei titoli o nei riepiloghi delle chat"
 
 #: src/features/chat/thread-list/hierarchical-thread-list.tsx
-msgid "Try searching in message content"
-msgstr "Prova a cercare nel contenuto dei messaggi"
+#~ msgid "Try searching in message content"
+#~ msgstr "Prova a cercare nel contenuto dei messaggi"
 
 #: src/features/skills/components/skill-builder-test-drive.tsx
 msgid "Try the draft with the settings you accepted, without saving it. Opens a temporary chat in a new tab."

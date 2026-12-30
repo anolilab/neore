@@ -154,9 +154,7 @@ vi.mock("./use-thread-list-cache", () => {
 });
 
 const groupsFor = (collapsed: GroupType[] = [], openThreadId?: string) => {
-    const { result } = renderHook(() =>
-        useThreadGroups(new Set<GroupType>(collapsed), new Set<string>(), "", "threads", undefined, [], undefined, undefined, openThreadId),
-    );
+    const { result } = renderHook(() => useThreadGroups(new Set<GroupType>(collapsed), new Set<string>(), undefined, [], openThreadId));
 
     return result.current.threadGroups;
 };
@@ -370,9 +368,7 @@ describe("Recent", () => {
 
     it("splits above ten chats, merges again only at eight, and holds the shape in between", () => {
         composite.threads.page = spread(10) as never;
-        const { rerender, result } = renderHook(() =>
-            useThreadGroups(new Set<GroupType>(), new Set<string>(), "", "threads", undefined, [], undefined, undefined),
-        );
+        const { rerender, result } = renderHook(() => useThreadGroups(new Set<GroupType>(), new Set<string>(), undefined, []));
         const shape = () => (headings(result.current.threadGroups).includes("Recent") ? "merged" : "split");
         const resize = (count: number) => {
             composite.threads.page = spread(count) as never;
@@ -398,9 +394,7 @@ describe("Recent", () => {
         // The stored copy lists chats the live list files under Needs you or Working, so its count can be the larger one.
         composite.threads.page = spread(11) as never;
         state.isPlaceholderData = true;
-        const { rerender, result } = renderHook(() =>
-            useThreadGroups(new Set<GroupType>(), new Set<string>(), "", "threads", undefined, [], undefined, undefined),
-        );
+        const { rerender, result } = renderHook(() => useThreadGroups(new Set<GroupType>(), new Set<string>(), undefined, []));
 
         expect(headings(result.current.threadGroups)).toEqual(["Today", "Last 7 days", "Last month", "Older"]);
 
@@ -479,9 +473,7 @@ describe("derived sections", () => {
 
         state.isPlaceholderData = true;
         composite.threads = { ...composite.threads, page: [stored, { ...stored, _id: "b", title: "Not open" }] as never };
-        const { rerender, result } = renderHook(() =>
-            useThreadGroups(new Set<GroupType>(), new Set<string>(), "", "threads", undefined, [], undefined, undefined, "a"),
-        );
+        const { rerender, result } = renderHook(() => useThreadGroups(new Set<GroupType>(), new Set<string>(), undefined, [], "a"));
 
         expect(titles(result.current.threadGroups, "To review")).toBeUndefined();
 
@@ -498,9 +490,7 @@ describe("derived sections", () => {
 
         state.isPlaceholderData = true;
         composite.threads = { ...composite.threads, page: [chat] as never };
-        const { rerender, result } = renderHook(() =>
-            useThreadGroups(new Set<GroupType>(), new Set<string>(), "", "threads", undefined, [], undefined, undefined, "a"),
-        );
+        const { rerender, result } = renderHook(() => useThreadGroups(new Set<GroupType>(), new Set<string>(), undefined, [], "a"));
 
         state.isPlaceholderData = false;
         composite.threads = { ...composite.threads, page: [{ ...chat }] as never };
@@ -519,10 +509,9 @@ describe("derived sections", () => {
         };
 
         show({});
-        const { rerender, result } = renderHook(
-            ({ open }: { open: string }) => useThreadGroups(new Set<GroupType>(), new Set<string>(), "", "threads", undefined, [], undefined, undefined, open),
-            { initialProps: { open: "a" } },
-        );
+        const { rerender, result } = renderHook(({ open }: { open: string }) => useThreadGroups(new Set<GroupType>(), new Set<string>(), undefined, [], open), {
+            initialProps: { open: "a" },
+        });
 
         show({ lastViewedAt: NOW + 1 });
         rerender({ open: "shared-by-someone" });
@@ -543,10 +532,9 @@ describe("derived sections", () => {
         const other = { _id: "b", _creationTime: NOW, createdAt: NOW, status: "active", title: "Other" };
 
         composite.threads.page = [unread, other] as never;
-        const { rerender, result } = renderHook(
-            ({ open }: { open: string }) => useThreadGroups(new Set<GroupType>(), new Set<string>(), "", "threads", undefined, [], undefined, undefined, open),
-            { initialProps: { open: "b" } },
-        );
+        const { rerender, result } = renderHook(({ open }: { open: string }) => useThreadGroups(new Set<GroupType>(), new Set<string>(), undefined, [], open), {
+            initialProps: { open: "b" },
+        });
 
         expect(titles(result.current.threadGroups, "To review")).toEqual(["Finished"]);
 
@@ -616,7 +604,7 @@ describe("derived sections", () => {
         state.settleDays = 7;
 
         try {
-            const { result } = renderHook(() => useThreadGroups(new Set<GroupType>(), new Set<string>(), "", "threads", undefined, [], undefined, undefined));
+            const { result } = renderHook(() => useThreadGroups(new Set<GroupType>(), new Set<string>(), undefined, []));
             const isSettled = () => result.current.threadGroups.some((group) => group.groupType === "settled");
 
             expect(isSettled()).toBe(false);
@@ -651,7 +639,7 @@ describe("derived sections", () => {
                     title: "Stateless",
                 },
             ] as never;
-            const { result } = renderHook(() => useThreadGroups(new Set<GroupType>(), new Set<string>(), "", "threads", undefined, [], undefined, undefined));
+            const { result } = renderHook(() => useThreadGroups(new Set<GroupType>(), new Set<string>(), undefined, []));
             const idleOf = () => result.current.threadGroups.find((group) => group.title === "Stateless")?.threads[0]?.isIdle;
 
             expect(idleOf()).toBe(false);
@@ -730,7 +718,7 @@ describe("node identity across rebuilds", () => {
     it("keeps every other thread's node when one thread's status changes, so only that row re-renders", () => {
         const collapsedGroups = new Set<GroupType>();
         const collapsedProjects = new Set<string>();
-        const { rerender, result } = renderHook(() => useThreadGroups(collapsedGroups, collapsedProjects, "", "threads", undefined, [], undefined, undefined));
+        const { rerender, result } = renderHook(() => useThreadGroups(collapsedGroups, collapsedProjects, undefined, []));
         const before = nodesOf(result.current.threadGroups);
 
         // A live push is a freshly decoded page: every thread object is new, and one of them changed.
@@ -749,7 +737,7 @@ describe("node identity across rebuilds", () => {
     it("keeps every node when a rebuild changes nothing in them", () => {
         const collapsedGroups = new Set<GroupType>();
         const collapsedProjects = new Set<string>();
-        const { rerender, result } = renderHook(() => useThreadGroups(collapsedGroups, collapsedProjects, "", "threads", undefined, [], undefined, undefined));
+        const { rerender, result } = renderHook(() => useThreadGroups(collapsedGroups, collapsedProjects, undefined, []));
         const before = nodesOf(result.current.threadGroups);
 
         composite.threads.page = structuredClone(composite.threads.page);
@@ -777,7 +765,7 @@ describe("node identity across rebuilds", () => {
             return null;
         };
         const List = () => {
-            const { threadGroups } = useThreadGroups(collapsedGroups, collapsedProjects, "", "threads", undefined, [], undefined, undefined);
+            const { threadGroups } = useThreadGroups(collapsedGroups, collapsedProjects, undefined, []);
 
             // Only what commits is on screen.
             useLayoutEffect(() => {
@@ -832,7 +820,7 @@ describe("node identity across rebuilds", () => {
         const collapsedProjects = new Set<string>();
         const commits = { count: 0 };
         const List = () => {
-            useThreadGroups(collapsedGroups, collapsedProjects, "", "threads", undefined, [], undefined, undefined);
+            useThreadGroups(collapsedGroups, collapsedProjects, undefined, []);
 
             useLayoutEffect(() => {
                 commits.count += 1;
@@ -855,7 +843,7 @@ describe("node identity across rebuilds", () => {
     it("compares an unchanged push once, and nothing on the renders after it", () => {
         const collapsedGroups = new Set<GroupType>();
         const collapsedProjects = new Set<string>();
-        const { rerender, result } = renderHook(() => useThreadGroups(collapsedGroups, collapsedProjects, "", "threads", undefined, [], undefined, undefined));
+        const { rerender, result } = renderHook(() => useThreadGroups(collapsedGroups, collapsedProjects, undefined, []));
         const before = nodesOf(result.current.threadGroups);
 
         // A live push that changes nothing: a fresh page, equal to the one on screen.
@@ -882,7 +870,7 @@ describe("node identity across rebuilds", () => {
     it("compares a changed push once, not again in React's retry after it keeps the result", () => {
         const collapsedGroups = new Set<GroupType>();
         const collapsedProjects = new Set<string>();
-        const { rerender, result } = renderHook(() => useThreadGroups(collapsedGroups, collapsedProjects, "", "threads", undefined, [], undefined, undefined));
+        const { rerender, result } = renderHook(() => useThreadGroups(collapsedGroups, collapsedProjects, undefined, []));
 
         composite.threads.page = (structuredClone(composite.threads.page) as { _id: string; status: string }[]).map((thread) =>
             thread._id === "c" ? { ...thread, status: "running" } : thread,
@@ -899,7 +887,7 @@ describe("the chats of one computer", () => {
     const off = runner.answer;
     const kid = { _creationTime: NOW, _id: "kid", createdAt: NOW, runner: "host", status: "running", title: "On the laptop" };
     const listedTitles = (): (string | undefined)[] => {
-        const { result } = renderHook(() => useThreadGroups(new Set<GroupType>(), new Set<string>(), "", "threads", undefined, [], undefined, undefined));
+        const { result } = renderHook(() => useThreadGroups(new Set<GroupType>(), new Set<string>(), undefined, []));
 
         return result.current.threadGroups.flatMap((group) => group.threads.map((thread) => thread.title));
     };
@@ -928,72 +916,6 @@ describe("the chats of one computer", () => {
         composite.threads.page = [];
 
         expect(listedTitles()).toEqual(["On the laptop"]);
-    });
-});
-
-describe("search hits linked to a pull request", () => {
-    afterEach(() => {
-        composite.relationships = [];
-    });
-
-    it("lists a linked branch first as its own row, even under a parent the search also found, and only once", () => {
-        // `child` is a branch of `parent`; both match, and only `child` is linked to the pull request.
-        composite.relationships = [{ branchPoint: 0, parentThreadId: "parent", threadId: "child" }] as never;
-        const searchResults = {
-            page: [
-                { _creationTime: NOW, _id: "parent", createdAt: NOW, status: "active", title: "Parent 42" },
-                {
-                    _creationTime: NOW,
-                    _id: "child",
-                    createdAt: NOW,
-                    linkedPullRequest: { number: 42, repository: "octo/hello" },
-                    status: "active",
-                    title: "Branch",
-                },
-            ],
-        };
-        const { result } = renderHook(() => useThreadGroups(new Set<GroupType>(), new Set<string>(), "42", "threads", undefined, [], searchResults, undefined));
-        const [group] = result.current.threadGroups;
-
-        expect(group?.threads.map((thread) => thread.threadId)).toStrictEqual(["child", "parent"]);
-        expect(group?.threads[0]?.linkedPullRequest).toStrictEqual({ number: 42, repository: "octo/hello" });
-        expect(group?.threads[1]).toMatchObject({ children: [] });
-    });
-});
-
-describe("a search that finds a sub-agent's chat", () => {
-    it("lists it after the person's own, though it is newer and holds more matches", () => {
-        const page = [
-            { _creationTime: NOW, _id: "sub", createdAt: NOW, relevantMessages: [{}, {}], status: "active", tags: ["sub-agent"], title: "Sub-agent: invoice" },
-            { _creationTime: NOW - 1000, _id: "own", createdAt: NOW - 1000, relevantMessages: [{}], status: "active", tags: ["chat"], title: "Invoice" },
-        ];
-        const { result } = renderHook(() =>
-            useThreadGroups(new Set<GroupType>(), new Set<string>(), "invoice", "messages", undefined, [], undefined, { page } as never),
-        );
-
-        expect(result.current.threadGroups[0]?.threads.map((thread) => thread.threadId)).toStrictEqual(["own", "sub"]);
-    });
-});
-
-describe("the order of linked search hits", () => {
-    it("keeps the order the search gave them, newest link first, over the threads' own ages", () => {
-        const linked = { number: 7, repository: "octo/hello" };
-        const searchResults = {
-            page: [
-                {
-                    _creationTime: NOW - 60_000,
-                    _id: "older-thread",
-                    createdAt: NOW - 60_000,
-                    linkedPullRequest: linked,
-                    status: "active",
-                    title: "Linked last week",
-                },
-                { _creationTime: NOW, _id: "newer-thread", createdAt: NOW, linkedPullRequest: linked, status: "active", title: "Linked long ago" },
-            ],
-        };
-        const { result } = renderHook(() => useThreadGroups(new Set<GroupType>(), new Set<string>(), "7", "threads", undefined, [], searchResults, undefined));
-
-        expect(result.current.threadGroups[0]?.threads.map((thread) => thread.threadId)).toStrictEqual(["older-thread", "newer-thread"]);
     });
 });
 
@@ -1048,7 +970,7 @@ describe("collections", () => {
             chat("other", { category: "play" }),
             chat("loose"),
         ] as never;
-        const { result } = renderHook(() => useThreadGroups(new Set<GroupType>(), new Set<string>(), "", "threads", "work", [], undefined, undefined));
+        const { result } = renderHook(() => useThreadGroups(new Set<GroupType>(), new Set<string>(), "work", []));
         const view = result.current.threadGroups;
         const members = section(view)?.threads.map((thread) => thread.threadId) ?? [];
 
@@ -1163,14 +1085,5 @@ describe("collections", () => {
         ] as never;
 
         expect(groupsFor().map((group) => group.title)).toEqual(["Working", "Pinned one", "Busy", "Release", "Work"]);
-    });
-
-    it("raises none of it in a search: results stay flat", () => {
-        composite.threads.page = [chat("a", { collectionId: "c1" })] as never;
-        const { result } = renderHook(() =>
-            useThreadGroups(new Set<GroupType>(), new Set<string>(), "a", "threads", undefined, [], { page: composite.threads.page }, undefined),
-        );
-
-        expect(result.current.threadGroups.map((group) => group.title)).toEqual(["Search Results (1)"]);
     });
 });

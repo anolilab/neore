@@ -139,7 +139,7 @@ const LiveRow: FC<Omit<SharedThreadItemProps, "isGone" | "onFocused" | "shouldFo
 
                     // The middle button opens the chat in a new tab; the right one opens a menu.
                     if (event.button === 1) {
-                        recordCurrentSearch("threads");
+                        recordCurrentSearch();
                     }
                 }}
                 onClick={(event) => onOpen(row, event)}
@@ -305,7 +305,7 @@ const SharedThreadList: FC = () => {
     const handleOpen = (row: SharedThreadRow, event: MouseEvent) => {
         // The chat lives on its owner's shard: every call about it goes there from here on.
         registerThreadShard(row.threadId, row.ownerId);
-        recordCurrentSearch("threads");
+        recordCurrentSearch();
 
         // Ctrl, Cmd, Shift, Alt and the middle button are the browser's (a new tab or window), as on a Mine row's title link; the
         // chat opens there and reads its own access.

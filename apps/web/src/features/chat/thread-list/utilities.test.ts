@@ -204,20 +204,6 @@ describe("isDragBlocked", () => {
         expect(isDragBlocked(review, false, "r1", "r2")).toBe(true);
         expect(isDragBlocked(review, false, "a", "r1")).toBe(true);
     });
-
-    it("blocks every drag in a search group with a linked hit, since a drop saves the whole group's order", () => {
-        const searched = [
-            {
-                threads: [{ linkedPullRequest: { number: 7, repository: "octo/hello" }, threadId: "linked" }, { threadId: "a" }, { threadId: "b" }],
-                title: "Search",
-            },
-        ] as unknown as ThreadGroup[];
-
-        expect(isDragBlocked(searched, false, "a", "linked")).toBe(true);
-        expect(isDragBlocked(searched, false, "linked", "a")).toBe(true);
-        // Two ordinary rows too: the drop would save the linked hit's search place with them.
-        expect(isDragBlocked(searched, false, "a", "b")).toBe(true);
-    });
 });
 
 describe("selectedPinnedThreadIds", () => {

@@ -17,6 +17,29 @@ const viewport = vi.hoisted(() => {
 });
 
 // The phone sheet's Threads | Messages switch asks which list is open.
+const searchScreen = vi.hoisted(() => {
+    return { isOpen: false };
+});
+
+// The phone's search has stories of its own (`chat-search.stories.tsx`): the header only opens it.
+vi.mock("@/features/chat/search/search-screen", () => {
+    return {
+        default: ({ open }: { open: boolean }) => {
+            searchScreen.isOpen = open;
+
+            return null;
+        },
+    };
+});
+
+vi.mock("@neore/ui/components/sidebar", () => {
+    return {
+        useSidebar: () => {
+            return { setState: () => {} };
+        },
+    };
+});
+
 vi.mock("@/features/chat/shared/use-shared-threads", () => {
     return {
         useSharedView: () => {
@@ -158,7 +181,7 @@ describe("ThreadListHeader", () => {
         }
     });
 
-    it("carries the search field, at 16px, and New chat on a phone, bound to the thread list's own query", async () => {
+    it("carries the way into the search and New chat on a phone", async () => {
         const user = userEvent.setup();
 
         viewport.isMobile = true;
@@ -166,16 +189,12 @@ describe("ThreadListHeader", () => {
         session.organizations = [];
         render(<ThreadListHeader />);
 
-        const field = screen.getByRole("combobox", { name: "Search chat titles and summaries" });
-
-        expect(screen.getAllByRole("combobox")).toHaveLength(1);
-        expect(field.className).toContain("text-base");
+        expect(screen.queryByRole("combobox")).toBeNull();
         expect(screen.getByRole("button", { name: "New chat" })).toBeTruthy();
 
-        await user.clear(field);
-        await user.type(field, "budget");
+        await user.click(screen.getByRole("button", { name: "Search" }));
 
-        expect(useThreadListUIStore.getState().searchQuery).toBe("budget");
+        expect(searchScreen.isOpen).toBe(true);
     });
 
     it("carries the filter menu and Add project beside New chat on a phone", async () => {

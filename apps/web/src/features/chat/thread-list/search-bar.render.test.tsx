@@ -5,7 +5,7 @@
  * (the placeholder is only a hint), and the field is the one `data-search-input` the Focus Search shortcut finds.
  */
 // eslint-disable-next-line testing-library/no-manual-cleanup -- vitest runs without globals, so nothing else cleans up between tests
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { FC } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -58,27 +58,20 @@ const { useThreadListUIStore } = await import("./stores/thread-list-ui-store");
 
 const baseProps = {
     onSearchQueryChange: () => {},
-    recent: { onClear: () => {}, onPick: () => {}, onRemove: () => {}, onSubmit: () => {}, searches: [] },
+    recent: { onClear: () => {}, onRemove: () => {}, onSubmit: () => {}, searches: [] },
     searchQuery: "report",
-    searchType: "threads" as const,
 };
 
 describe("SearchBar", () => {
     it("labels the input and the clear button", () => {
         render(<SearchBar {...baseProps} />);
 
-        expect(screen.getByRole("combobox", { name: "Search chat titles and summaries" })).toBeTruthy();
+        expect(screen.getByRole("combobox", { name: "Search chats and messages" })).toBeTruthy();
         expect(screen.getByRole("button", { name: "Clear search" })).toBeTruthy();
     });
 
-    it("labels the input for message search", () => {
-        render(<SearchBar {...baseProps} searchType="messages" />);
-
-        expect(screen.getByRole("combobox", { name: "Search message content" })).toBeTruthy();
-    });
-
-    it("names what the Shared view searches, whatever search type is passed", () => {
-        render(<SearchBar {...baseProps} isShared searchType="messages" />);
+    it("names what the Shared view searches", () => {
+        render(<SearchBar {...baseProps} isShared />);
 
         expect(screen.getByRole("combobox", { name: "Search shared chats by title or owner" }).getAttribute("placeholder")).toBe("Search shared chats...");
     });
@@ -88,7 +81,7 @@ describe("SearchBar", () => {
 
         const input = screen.getByRole("combobox");
 
-        expect(input.getAttribute("placeholder")).toBe("Search chats");
+        expect(input.getAttribute("placeholder")).toBe("Search chats and messages");
         expect(Object.hasOwn(input.dataset, "searchInput")).toBe(true);
     });
 
@@ -141,25 +134,50 @@ describe("SearchBar", () => {
 
         expect(screen.getByRole("combobox").className).toContain("text-base");
     });
+
+    it("goes into the results with the down arrow and with Enter", async () => {
+        const onEnterResults = vi.fn();
+
+        render(<SearchBar {...baseProps} onEnterResults={onEnterResults} />);
+        await userEvent.click(screen.getByRole("combobox"));
+        await userEvent.keyboard("{ArrowDown}{Enter}");
+
+        expect(onEnterResults).toHaveBeenCalledTimes(2);
+    });
+
+    it("clears with Escape and goes back to where the person was", async () => {
+        const onSearchQueryChange = vi.fn();
+
+        render(
+            <>
+                <button type="button">Before</button>
+                <SearchBar {...baseProps} onSearchQueryChange={onSearchQueryChange} />
+            </>,
+        );
+        act(() => {
+            screen.getByRole("button", { name: "Before" }).focus();
+        });
+        act(() => {
+            screen.getByRole("combobox").focus();
+        });
+        await userEvent.keyboard("{Escape}");
+
+        expect(onSearchQueryChange).toHaveBeenCalledWith("");
+        // eslint-disable-next-line testing-library/no-node-access -- where the focus is
+        expect(document.activeElement).toBe(screen.getByRole("button", { name: "Before" }));
+    });
 });
 
 const ALICE_KEY = "neore-recent-searches:alice";
 
 /** The field as the shell mounts it: on the thread list's own query, with the account's stored searches. */
 const Shell: FC<{ isShared?: boolean; size?: "bar" | "sheet" }> = ({ isShared = false, size = "bar" }) => {
-    const { searchQuery, searchType, setSearchQuery } = useThreadListUIStore();
-    const recent = useRecentSearches(isShared);
+    const { searchQuery, setSearchQuery } = useThreadListUIStore();
+    const recent = useRecentSearches();
 
     return (
         <>
-            <SearchBar
-                isShared={isShared}
-                onSearchQueryChange={setSearchQuery}
-                recent={recent}
-                searchQuery={searchQuery}
-                searchType={isShared ? "threads" : searchType}
-                size={size}
-            />
+            <SearchBar isShared={isShared} onSearchQueryChange={setSearchQuery} recent={recent} searchQuery={searchQuery} size={size} />
             <button type="button">Elsewhere</button>
         </>
     );
@@ -170,7 +188,10 @@ const store = (key: string, searches: { query: string; type: string }[]) => {
 };
 
 const field = () => screen.getByRole("combobox");
-const press = (key: string) => fireEvent.keyDown(field(), { key });
+/** Presses a key where the focus is, which these tests keep in the field. */
+const press = async (key: string) => {
+    await userEvent.keyboard(`{${key}}`);
+};
 const offered = () => screen.queryAllByRole("option").map((option) => option.textContent);
 /** What `aria-activedescendant` names, which is what a screen reader reads out while the focus stays in the field. */
 const activeText = () => {
@@ -210,7 +231,7 @@ describe("SearchBar recent searches", () => {
 
         expect(field().getAttribute("aria-expanded")).toBe("true");
         expect(field().getAttribute("aria-controls")).toBe(list.id);
-        expect(offered()).toStrictEqual(["budget", "invoiceMessages", "launch"]);
+        expect(offered()).toStrictEqual(["budget", "invoice", "launch"]);
 
         await user.clear(field());
         await user.type(field(), "b");
@@ -218,50 +239,50 @@ describe("SearchBar recent searches", () => {
         expect(screen.queryByRole("listbox")).toBeNull();
     });
 
-    it("runs the picked search again, in what it looked in", () => {
+    it("runs the picked search again", async () => {
         render(<Shell />);
         act(() => {
             field().focus();
         });
-        press("ArrowDown");
-        press("ArrowDown");
+        await press("ArrowDown");
+        await press("ArrowDown");
 
-        expect(activeText()).toBe("invoiceMessages");
+        expect(activeText()).toBe("invoice");
 
-        press("Enter");
+        await press("Enter");
 
-        expect(useThreadListUIStore.getState()).toMatchObject({ searchQuery: "invoice", searchType: "messages" });
+        expect(useThreadListUIStore.getState().searchQuery).toBe("invoice");
         expect(screen.queryByRole("listbox")).toBeNull();
     });
 
-    it("wraps at both ends and opens again on an arrow after Escape closed it", () => {
+    it("wraps at both ends and opens again on an arrow after Escape closed it", async () => {
         render(<Shell />);
         act(() => {
             field().focus();
         });
-        press("Escape");
+        await press("Escape");
 
         expect(screen.queryByRole("listbox")).toBeNull();
 
-        press("ArrowUp");
+        await press("ArrowUp");
 
         expect(activeText()).toBe("launch");
 
-        press("ArrowDown");
+        await press("ArrowDown");
 
         expect(activeText()).toBe("budget");
     });
 
-    it("removes the selected one with Delete, says so, and selects the next", () => {
+    it("removes the selected one with Delete, says so, and selects the next", async () => {
         render(<Shell />);
         act(() => {
             field().focus();
         });
-        press("ArrowDown");
-        press("Delete");
+        await press("ArrowDown");
+        await press("Delete");
 
-        expect(offered()).toStrictEqual(["invoiceMessages", "launch"]);
-        expect(activeText()).toBe("invoiceMessages");
+        expect(offered()).toStrictEqual(["invoice", "launch"]);
+        expect(activeText()).toBe("invoice");
         expect(screen.getByRole("status").textContent).toBe('Removed "budget"');
         // Without a selection the key has nothing to act on.
         act(() => {
@@ -270,11 +291,12 @@ describe("SearchBar recent searches", () => {
         act(() => {
             field().focus();
         });
-        press("Delete");
+        await press("Delete");
 
         expect(offered()).toHaveLength(2);
 
-        press("ArrowDown");
+        await press("ArrowDown");
+        // repo-rule-disable-next-line fire-event-for-user-input -- user-event sends a first press before a held key repeats
         fireEvent.keyDown(field(), { key: "Backspace", repeat: true });
 
         expect(offered()).toHaveLength(2);
@@ -285,8 +307,8 @@ describe("SearchBar recent searches", () => {
 
         render(<Shell />);
         act(() => field().focus());
-        press("ArrowUp");
-        await user.click(screen.getByRole("button", { name: 'Remove "invoice" in messages from recent searches' }));
+        await press("ArrowUp");
+        await user.click(screen.getByRole("button", { name: 'Remove "invoice" from recent searches' }));
 
         expect(offered()).toStrictEqual(["budget", "launch"]);
         // The row went from above the selected one, which stays selected.
@@ -330,38 +352,37 @@ describe("SearchBar recent searches", () => {
 
         expect(localStorage.getItem(ALICE_KEY)).not.toContain("roadmap");
 
+        // repo-rule-disable-next-line fire-event-for-user-input -- user-event cannot compose text
         fireEvent.keyDown(field(), { isComposing: true, key: "Enter" });
         // Safari's, which ends the composition first.
+        // repo-rule-disable-next-line fire-event-for-user-input -- user-event cannot compose text
         fireEvent.keyDown(field(), { key: "Enter", keyCode: 229 });
 
         expect(localStorage.getItem(ALICE_KEY)).not.toContain("roadmap");
 
-        press("Enter");
+        await press("Enter");
         await user.clear(field());
 
         expect(offered()[0]).toBe("roadmap");
     });
 
-    it("offers title searches only in the Shared view, clears only those, and leaves what Mine searches alone", async () => {
-        const user = userEvent.setup();
-
-        useThreadListUIStore.getState().setSearchType("messages");
-        render(<Shell isShared />);
+    it("offers one search once that was kept for titles and for messages, and forgets both with it", async () => {
+        store(ALICE_KEY, [
+            { query: "budget", type: "messages" },
+            { query: "launch", type: "threads" },
+            { query: "budget", type: "threads" },
+        ]);
+        render(<Shell />);
         act(() => {
             field().focus();
         });
 
         expect(offered()).toStrictEqual(["budget", "launch"]);
 
-        // A real press moves the focus first, which must not close the list before the click lands.
-        await userEvent.click(within(screen.getByRole("listbox")).getByRole("option", { name: "budget" }));
+        await press("ArrowDown");
+        await press("Delete");
 
-        expect(useThreadListUIStore.getState()).toMatchObject({ searchQuery: "budget", searchType: "messages" });
-
-        await user.clear(field());
-        await user.click(screen.getByRole("button", { name: "Clear all" }));
-
-        expect(JSON.parse(localStorage.getItem(ALICE_KEY) ?? "")).toStrictEqual([{ query: "invoice", type: "messages" }]);
+        expect(JSON.parse(localStorage.getItem(ALICE_KEY) ?? "")).toStrictEqual([{ query: "launch", type: "threads" }]);
     });
 
     it("waits for a tap in the phone sheet, which can focus the field by itself as it opens", async () => {

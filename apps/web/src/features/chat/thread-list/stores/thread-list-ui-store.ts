@@ -33,6 +33,8 @@ interface EditingProject {
 interface ThreadListUIState {
     editingProject: EditingProject | null;
     // Selection mode
+    /** The results show. A search can stay in the field with its results put away, after a chat was opened from them. */
+    isSearchOpen: boolean;
     isSelectionMode: boolean;
     lastSelectedIndex: number;
     /** The thread whose options menu is open: its row's button, or the context-menu key. */
@@ -40,7 +42,6 @@ interface ThreadListUIState {
     /** The thread the rename dialog is open for, opened by F2 or the options menu. */
     renameThreadId: string | null;
     searchQuery: string;
-    searchType: "threads" | "messages";
     /** Thread counts per section, published by the list for the section bar (not saved). */
     sectionCounts: SectionCounts;
     /** The sections the list shows; saved. "active" alone is the normal list. */
@@ -86,8 +87,8 @@ interface ThreadListUIActions {
     setLastSelectedIndex: Dispatch<SetStateAction<number>>;
     setOptionsMenuThreadId: (threadId: string | null) => void;
     setRenameThreadId: (threadId: string | null) => void;
+    setSearchOpen: (open: boolean) => void;
     setSearchQuery: (query: string) => void;
-    setSearchType: (type: "threads" | "messages") => void;
     setSectionCounts: (counts: SectionCounts) => void;
     /** Shows the picked sections and opens those among them that were not shown (`toOpen`, when the caller knows better). */
     setSectionFilter: (filter: ReadonlyArray<SectionKey>, toOpen?: ReadonlyArray<SectionKey>) => void;
@@ -112,8 +113,8 @@ const initialState: ThreadListUIState = {
     editingProject: null,
     isSelectionMode: false,
     lastSelectedIndex: -1,
+    isSearchOpen: false,
     searchQuery: "",
-    searchType: "threads",
     sectionCounts: EMPTY_SECTION_COUNTS,
     sectionFilter: DEFAULT_SECTION_FILTER,
     sectionsToOpen: [],
@@ -210,8 +211,9 @@ const initialiseState: StateCreator<ThreadListUIStore> = (set) => {
                     lastSelectedIndex: resolveSetStateAction(action, state.lastSelectedIndex),
                 };
             })) as Dispatch<SetStateAction<number>>,
-        setSearchQuery: (query) => set({ searchQuery: query }),
-        setSearchType: (type) => set({ searchType: type }),
+        // Text opens the results, and an empty field closes them.
+        setSearchQuery: (query) => set({ isSearchOpen: query.trim() !== "", searchQuery: query }),
+        setSearchOpen: (open) => set({ isSearchOpen: open }),
         setSectionCounts: (counts) => set({ sectionCounts: counts }),
         // A selection made in one section would otherwise stay selected, unseen, in the next one, and bulk delete acts on all of it.
         // The shift-click anchor indexes the previous section's rows, so it goes with the selection.
@@ -289,8 +291,6 @@ export const useThreadListUIStore = create<ThreadListUIStore>()(
 );
 
 // Stable selector functions - define outside components for stable references
-export const selectSearchQuery = (state: ThreadListUIStore) => state.searchQuery;
-export const selectSearchType = (state: ThreadListUIStore) => state.searchType;
 export const selectSectionFilter = (state: ThreadListUIStore) => state.sectionFilter;
 export const selectSectionCounts = (state: ThreadListUIStore) => state.sectionCounts;
 export const selectSelectedCategory = (state: ThreadListUIStore) => state.selectedCategory;
@@ -304,8 +304,6 @@ export const selectShowProjectFormDialog = (state: ThreadListUIStore) => state.s
 export const selectEditingProject = (state: ThreadListUIStore) => state.editingProject;
 
 // Action selectors
-export const selectSetSearchQuery = (state: ThreadListUIStore) => state.setSearchQuery;
-export const selectSetSearchType = (state: ThreadListUIStore) => state.setSearchType;
 export const selectSetSelectedCategory = (state: ThreadListUIStore) => state.setSelectedCategory;
 export const selectSetSelectedTagIds = (state: ThreadListUIStore) => state.setSelectedTagIds;
 export const selectSetShowManageTagsDialog = (state: ThreadListUIStore) => state.setShowManageTagsDialog;

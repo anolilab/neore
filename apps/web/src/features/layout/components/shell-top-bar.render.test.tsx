@@ -2,10 +2,11 @@
 
 /**
  * The chat shell's one search field: it is in the top bar and nowhere else, with the sidebar open or folded away; typing in it
- * opens a folded list; Threads | Messages switches what it searches; a phone has no bar.
+ * opens a folded list; a phone has no bar.
  */
 // eslint-disable-next-line testing-library/no-manual-cleanup -- vitest runs without globals, so nothing else cleans up between tests
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -179,58 +180,60 @@ describe("ShellTopBar", () => {
         },
     );
 
-    it("has exactly one search field on a phone too: the sheet's, not the bar's", () => {
+    it("has no field on a phone, where a button opens the search", () => {
         viewport.isMobile = true;
-        const { container } = renderShell(true);
+        renderShell(true);
 
-        // eslint-disable-next-line testing-library/no-container, testing-library/no-node-access -- the shortcut finds the field by this attribute
-        expect(container.querySelectorAll("[data-search-input]")).toHaveLength(1);
+        expect(screen.queryByRole("combobox")).toBeNull();
+        expect(screen.getByRole("button", { name: "Search" })).toBeTruthy();
         expect(screen.queryByRole("banner")).toBeNull();
     });
 
-    it("writes the thread list's own query and search type", () => {
+    it("opens the results as the person types, and closes them with an empty field", async () => {
         renderShell(true);
 
-        fireEvent.change(screen.getByRole("combobox"), { target: { value: "budget" } });
+        await userEvent.type(screen.getByRole("combobox", { name: "Search chats and messages" }), "budget");
 
-        expect(useThreadListUIStore.getState().searchQuery).toBe("budget");
+        expect(useThreadListUIStore.getState()).toMatchObject({ isSearchOpen: true, searchQuery: "budget" });
 
-        fireEvent.click(screen.getByRole("button", { name: "Messages" }));
+        await userEvent.clear(screen.getByRole("combobox"));
 
-        expect(useThreadListUIStore.getState().searchType).toBe("messages");
-        expect(screen.getByRole("combobox", { name: "Search message content" })).toBeTruthy();
-        expect(screen.getByRole("button", { name: "Messages" }).getAttribute("aria-pressed")).toBe("true");
-        expect(screen.getByRole("button", { name: "Chats" }).getAttribute("aria-pressed")).toBe("false");
+        expect(useThreadListUIStore.getState()).toMatchObject({ isSearchOpen: false, searchQuery: "" });
     });
 
-    it("opens a folded thread list as the person types, where the results show, and not before", () => {
+    it("brings the results back when the field that still holds a search is chosen again", async () => {
+        renderShell(true);
+        await userEvent.type(screen.getByRole("combobox"), "budget");
+        act(() => {
+            useThreadListUIStore.getState().setSearchOpen(false);
+        });
+
+        await userEvent.click(screen.getByRole("combobox"));
+
+        expect(useThreadListUIStore.getState().isSearchOpen).toBe(true);
+    });
+
+    it("leaves a folded thread list folded: the results show over the chat", async () => {
+        renderShell(false);
+
+        await userEvent.type(screen.getByRole("combobox"), "b");
+
+        expect(screen.getByTestId("list-state").textContent).toBe("folded");
+    });
+
+    it("opens a folded thread list as the person types in the Shared view, which is searched in place, and not before", async () => {
+        sharedView.isShared = true;
         renderShell(false);
 
         expect(screen.getByTestId("list-state").textContent).toBe("folded");
 
-        fireEvent.change(screen.getByRole("combobox"), { target: { value: "" } });
+        await userEvent.click(screen.getByRole("combobox"));
 
         expect(screen.getByTestId("list-state").textContent).toBe("folded");
 
-        fireEvent.change(screen.getByRole("combobox"), { target: { value: "b" } });
+        await userEvent.type(screen.getByRole("combobox"), "b");
 
         expect(screen.getByTestId("list-state").textContent).toBe("open");
-    });
-
-    it("turns Messages off in the Shared view, which searches titles and owners only, and shows Threads as the pressed one", () => {
-        sharedView.isShared = true;
-        act(() => {
-            useThreadListUIStore.getState().setSearchType("messages");
-        });
-        renderShell(true);
-
-        const messages = screen.getByRole("button", { name: "Messages" });
-
-        expect((messages as HTMLButtonElement).disabled).toBe(true);
-        expect(screen.getByRole("button", { name: "Chats" }).getAttribute("aria-pressed")).toBe("true");
-        expect(screen.getByRole("combobox", { name: "Search shared chats by title or owner" })).toBeTruthy();
-        // Mine's choice is kept for when the person comes back.
-        expect(useThreadListUIStore.getState().searchType).toBe("messages");
     });
 
     it("prints the Focus Search keys the way the platform does", () => {
@@ -276,7 +279,7 @@ describe("ShellTopBar", () => {
         shell.isNative = true;
         renderShell(true);
 
-        fireEvent.click(await screen.findByRole("button", { name: "Back" }));
+        await userEvent.click(await screen.findByRole("button", { name: "Back" }));
 
         expect(shell.back).toHaveBeenCalledTimes(1);
         expect(screen.getByRole("button", { name: "Forward" })).toBeTruthy();

@@ -10,15 +10,12 @@ import storybookConfig from "../../.storybook/main";
 
 /**
  * A `!test` tag drops a story from every Vitest project, and the runner has no per-id list, so any story could carry it.
- * This reads the story files Storybook indexes (`.storybook/main.ts#stories`) and allows it on two named stories only,
- * both tracked in #1189. Remove an entry here with the fix; a new one needs the owner's say-so (see `AGENTS.md`).
+ * This reads the story files Storybook indexes (`.storybook/main.ts#stories`) and allows it on one named story only,
+ * tracked in #1189. Remove an entry here with the fix; a new one needs the owner's say-so (see `AGENTS.md`).
  * Each exported story is judged as the object it is, spreads of same-file objects included; a story spread in from another
  * file is not followed, so the file it comes from must be allowed or clean.
  */
-const ALLOWED = new Set([
-    "apps/web/src/storybook/pages/chat-sidebar.stories.tsx#Search",
-    "apps/web/src/storybook/pages/documents.stories.tsx#PhoneTreePickClosesAndRestoresFocus",
-]);
+const ALLOWED = new Set(["apps/web/src/storybook/pages/documents.stories.tsx#PhoneTreePickClosesAndRestoresFocus"]);
 
 const REPO_ROOT = resolve(import.meta.dirname, "../../../..");
 
@@ -268,13 +265,13 @@ describe("Storybook quarantine", () => {
     });
 
     it("does not let a same-named story in another folder inherit the exemption", () => {
-        const source = 'export const Search = { tags: ["!test"] };';
-        const elsewhere = droppedStories("apps/web/src/features/chat-sidebar.stories.tsx", source);
-        const allowed = droppedStories("apps/web/src/storybook/pages/chat-sidebar.stories.tsx", source);
+        const source = 'export const PhoneTreePickClosesAndRestoresFocus = { tags: ["!test"] };';
+        const elsewhere = droppedStories("apps/web/src/features/documents.stories.tsx", source);
+        const allowed = droppedStories("apps/web/src/storybook/pages/documents.stories.tsx", source);
 
-        expect(allowed).toEqual(["apps/web/src/storybook/pages/chat-sidebar.stories.tsx#Search"]);
+        expect(allowed).toEqual(["apps/web/src/storybook/pages/documents.stories.tsx#PhoneTreePickClosesAndRestoresFocus"]);
         expect(allowed.every((key) => ALLOWED.has(key))).toBe(true);
-        expect(elsewhere).toEqual(["apps/web/src/features/chat-sidebar.stories.tsx#Search"]);
+        expect(elsewhere).toEqual(["apps/web/src/features/documents.stories.tsx#PhoneTreePickClosesAndRestoresFocus"]);
         expect(elsewhere.some((key) => ALLOWED.has(key))).toBe(false);
     });
 
@@ -317,22 +314,22 @@ describe("Storybook quarantine", () => {
 
     it("judges a spread copy of a story by the tags it carries", () => {
         const source = [
-            'export const Search = { tags: ["!test"], args: {} };',
-            "export const Copy = { ...Search, args: { a: 1 } };",
-            "const base = { ...Search };",
+            'export const PhoneTreePickClosesAndRestoresFocus = { tags: ["!test"], args: {} };',
+            "export const Copy = { ...PhoneTreePickClosesAndRestoresFocus, args: { a: 1 } };",
+            "const base = { ...PhoneTreePickClosesAndRestoresFocus };",
             "export const Again = { ...base };",
-            'export const Reset = { ...Search, tags: ["autodocs"] };',
-            'export const Revived = { ...{ tags: ["autodocs"] }, ...Search };',
+            'export const Reset = { ...PhoneTreePickClosesAndRestoresFocus, tags: ["autodocs"] };',
+            'export const Revived = { ...{ tags: ["autodocs"] }, ...PhoneTreePickClosesAndRestoresFocus };',
         ].join("\n");
 
-        // Copy and Again carry Search's `!test` without writing it; Reset replaces it; the allow list names Search only.
-        expect(droppedStories("apps/web/src/storybook/pages/chat-sidebar.stories.tsx", source)).toEqual([
-            "apps/web/src/storybook/pages/chat-sidebar.stories.tsx#Search",
-            "apps/web/src/storybook/pages/chat-sidebar.stories.tsx#Copy",
-            "apps/web/src/storybook/pages/chat-sidebar.stories.tsx#Again",
-            "apps/web/src/storybook/pages/chat-sidebar.stories.tsx#Revived",
+        // Copy and Again carry PhoneTreePickClosesAndRestoresFocus's `!test` without writing it; Reset replaces it; the allow list names PhoneTreePickClosesAndRestoresFocus only.
+        expect(droppedStories("apps/web/src/storybook/pages/documents.stories.tsx", source)).toEqual([
+            "apps/web/src/storybook/pages/documents.stories.tsx#PhoneTreePickClosesAndRestoresFocus",
+            "apps/web/src/storybook/pages/documents.stories.tsx#Copy",
+            "apps/web/src/storybook/pages/documents.stories.tsx#Again",
+            "apps/web/src/storybook/pages/documents.stories.tsx#Revived",
         ]);
-        expect(ALLOWED.has("apps/web/src/storybook/pages/chat-sidebar.stories.tsx#Copy")).toBe(false);
+        expect(ALLOWED.has("apps/web/src/storybook/pages/documents.stories.tsx#Copy")).toBe(false);
     });
 
     it("judges a story exported separately from its declaration", () => {

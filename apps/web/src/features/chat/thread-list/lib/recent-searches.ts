@@ -97,18 +97,23 @@ export const subscribeToRecentSearches = (listener: () => void): (() => void) =>
 };
 
 /**
- * Keeps the search in the field. Called when the person submits it or opens a chat from the list, never per keystroke; with an
- * empty field there is no search and nothing happens. The Shared view passes `"threads"`: it has no message search.
+ * Keeps the search in the field. Called when the person submits it or opens a chat it found, never per keystroke; with an empty field
+ * there is no search and nothing happens.
  */
-export const recordCurrentSearch = (type?: RecentSearch["type"]): void => {
+export const recordCurrentSearch = (): void => {
     const { account } = current;
-    const { searchQuery, searchType } = useThreadListUIStore.getState();
+    const { searchQuery } = useThreadListUIStore.getState();
 
     if (!account || searchQuery.trim() === "" || clearMarksOf(account.userId) !== account.clearMarks) {
         return;
     }
 
-    write(account.userId, addRecentSearch(readRecentSearches(account.userId), { query: searchQuery, type: type ?? searchType }));
+    const search: RecentSearch = { query: searchQuery, type: "threads" };
+
+    // Kept before there was one search for both, as one of messages: the newer one takes its place.
+    const others = removeRecentSearch(readRecentSearches(account.userId), { ...search, type: "messages" });
+
+    write(account.userId, addRecentSearch(others, search));
 };
 
 /** Removes these searches from the account's list. What is no longer stored stays that way. */
