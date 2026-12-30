@@ -225,4 +225,7 @@ export interface DeviceWindowApi extends InferenceWindowApi {
     terminalAvailability: () => Promise<Availability>;
     /** Whether a terminal on a server is offered (not on Windows yet). */
     terminalSshAvailability: () => Promise<Availability>;
+    /** Whether this computer keeps a week of what the coding agents used. */
+    usageMeasuringGet: () => Promise<boolean>;
+    usageMeasuringSet: (isOn: boolean) => Promise<void>;
 }

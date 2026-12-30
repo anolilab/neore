@@ -9,15 +9,17 @@ use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
-use super::{Figures, Identity, Usage};
+use super::{Figures, Identity, Request, Usage};
 
 /// The names of the scopes the desktop starts its agents in (`apps/desktop/src/acp/agent-scope.ts`).
 const SCOPE_PREFIX: &str = "neore-agent-";
 const SCOPE_SUFFIX: &str = ".scope";
 
-/// What `/proc/<pid>/stat` says: the parent, the start, and the processor seconds of the process and of the children it waited for.
+/// What `/proc/<pid>/stat` says: the name of the program, the parent, the process group, the start, and the processor seconds of the process and of the children it waited for.
 struct Stat {
+    name: String,
     parent: u32,
+    group: u32,
     started: u64,
     cpu: f64,
     reaped: f64,
@@ -42,6 +44,7 @@ fn units() -> (f64, u64) {
 
 /// The name in parentheses may hold any bytes, so only what follows its last `)` is read.
 fn parse_stat(stat: &[u8]) -> Option<Stat> {
+    let open = stat.iter().position(|&byte| byte == b'(')?;
     let close = stat.iter().rposition(|&byte| byte == b')')?;
     let rest = std::str::from_utf8(stat.get(close + 1..)?).ok()?;
     let fields: Vec<&str> = rest.split_ascii_whitespace().collect();
@@ -49,7 +52,9 @@ fn parse_stat(stat: &[u8]) -> Option<Stat> {
     let (ticks, _) = units();
 
     Some(Stat {
+        name: String::from_utf8_lossy(stat.get(open + 1..close)?).into_owned(),
         parent: fields.get(1)?.parse().ok()?,
+        group: fields.get(2)?.parse().ok()?,
         started: number(19)?,
         cpu: (number(11)? + number(12)?) as f64 / ticks,
         reaped: (number(13)? + number(14)?) as f64 / ticks,
@@ -123,6 +128,9 @@ impl Process {
                 started: stat.started,
             },
             parent: stat.parent,
+            group: stat.group,
+            name: stat.name,
+            within: None,
             figures: self.memory_kb(buffer).map(|memory_kb| Figures {
                 cpu: stat.cpu,
                 reaped: Some(stat.reaped),
@@ -199,42 +207,61 @@ fn group_figures(group: &Path) -> Option<Figures> {
     })
 }
 
-pub(super) fn read(roots: &[u32], known: &[Identity]) -> io::Result<Vec<Usage>> {
+/// Adds the scope of `root`: its row with the figures of the whole, unless `seen` has them already, and the others that are in it.
+fn read_scope(
+    root: Usage,
+    scope: &Path,
+    whole: Figures,
+    buffer: &mut Buffer,
+    seen: &mut HashSet<u32>,
+    found: &mut Vec<Usage>,
+) {
+    let pid = root.id.pid;
+
+    if !seen.insert(pid) {
+        return;
+    }
+
+    found.push(Usage {
+        figures: Some(whole),
+        ..root
+    });
+
+    for member in fs::read_to_string(scope.join("cgroup.procs"))
+        .unwrap_or_default()
+        .lines()
+        .filter_map(|member| member.parse().ok())
+    {
+        if !seen.contains(&member) {
+            if let Some(row) = Process::open(member).and_then(|process| process.usage(buffer)) {
+                seen.insert(member);
+                found.push(Usage {
+                    within: Some(pid),
+                    ..row
+                });
+            }
+        }
+    }
+}
+
+pub(super) fn read(request: &Request) -> io::Result<Vec<Usage>> {
     let mut buffer: Buffer = [0; 4096];
     let mut found = Vec::new();
-    let mut scopes = HashSet::new();
     let mut seen = HashSet::new();
     let mut queue = Vec::new();
 
-    for &root in roots {
+    for &root in request.roots {
         let whole = scope(root).and_then(|scope| Some((group_figures(&scope)?, scope)));
         let row = Process::open(root).and_then(|process| process.usage(&mut buffer));
-        let (Some((figures, scope)), Some(mut row)) = (whole, row) else {
-            queue.push(root);
-            continue;
-        };
 
-        if seen.insert(root) {
-            // A second root in the same scope is in its figures already.
-            row.figures = Some(if scopes.insert(scope) {
-                figures
-            } else {
-                Figures {
-                    cpu: 0.0,
-                    reaped: Some(0.0),
-                    memory_kb: 0,
-                }
-            });
-            found.push(row);
+        if let (Some((whole, scope)), Some(row)) = (whole, row) {
+            read_scope(row, &scope, whole, &mut buffer, &mut seen, &mut found);
+        } else {
+            queue.push(root);
         }
     }
 
-    for id in known {
-        // Seen by itself while its scope could not be read: the scope's figures have it again.
-        if !scopes.is_empty() && scope(id.pid).is_some_and(|scope| scopes.contains(&scope)) {
-            continue;
-        }
-
+    for id in request.known.iter().filter(|id| !seen.contains(&id.pid)) {
         let stat = Process::open(id.pid).and_then(|process| process.stat(&mut buffer));
 
         if stat.is_some_and(|stat| stat.started == id.started) {
@@ -277,7 +304,8 @@ mod tests {
             .unwrap();
         let (ticks, _) = units();
 
-        assert_eq!((stat.parent, stat.started), (3, 4242));
+        assert_eq!(stat.name, "a) b");
+        assert_eq!((stat.parent, stat.group, stat.started), (3, 1, 4242));
         assert_eq!((stat.cpu, stat.reaped), (200.0 / ticks, 100.0 / ticks));
         assert!(parse_stat(b"7 (cut").is_none());
     }

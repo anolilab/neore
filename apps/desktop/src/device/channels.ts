@@ -145,6 +145,8 @@ export const LOCAL_CHANNEL = {
     simulatorsOpen: "neore:device-local:simulators-open",
     terminalAvailability: "neore:device-local:terminal-availability",
     terminalSshAvailability: "neore:device-local:terminal-ssh-availability",
+    usageMeasuringGet: "neore:device-local:usage-measuring-get",
+    usageMeasuringSet: "neore:device-local:usage-measuring-set",
 } as const;
 
 /** Main → device window: a prompt was queued, read `promptCurrent` again; the engine's state changed, read `settingsGet`. */

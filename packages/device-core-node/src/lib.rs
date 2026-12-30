@@ -132,6 +132,12 @@ pub fn agent_runs_kill() {
     device_core::agent_run::kill_all();
 }
 
+/// Whether the system asks programs to save power (`device_core::low_power`).
+#[napi]
+pub fn low_power_mode() -> bool {
+    device_core::low_power::is_on()
+}
+
 /// A process by its pid and its start (`device_core::usage::Identity`). `started` is opaque: only to be compared and given back.
 #[napi(object)]
 pub struct ProcessIdentity {
@@ -146,18 +152,28 @@ pub struct ProcessUsage {
     pub pid: u32,
     pub ppid: u32,
     pub started: f64,
+    /// Its process group; 0 on Windows.
+    pub group: u32,
+    /// The name of its program: no path, no argument.
+    pub name: String,
+    /// The root of the Linux scope it runs in, whose row has its figures already.
+    pub within: Option<u32>,
+    /// There is one of it per person (`gpg-agent`, `ssh`), so it is nobody's leftover.
+    pub serves_everyone: bool,
     pub cpu: Option<f64>,
     pub reaped: Option<f64>,
     pub memory_kb: Option<f64>,
 }
 
 /// One sample of the processes in `roots` with everything below them, and of those in `known` that still run, wherever they stand
-/// now. On Linux an agent in a scope of its own is one row, its root's, with the figures of the whole scope.
+/// now, and on macOS of the members of the process groups in `groups`. On Linux the row of an agent in a scope of its own has the
+/// figures of the whole scope, and those with `within` are not to be added to it.
 #[napi]
 pub fn process_usage<'env>(
     env: &'env Env,
     roots: Vec<u32>,
     known: Vec<ProcessIdentity>,
+    groups: Vec<u32>,
 ) -> Result<PromiseRaw<'env, Vec<ProcessUsage>>> {
     blocking(env, move || {
         let known: Vec<Identity> = known
@@ -167,7 +183,12 @@ pub fn process_usage<'env>(
                 started: id.started as u64,
             })
             .collect();
-        let rows = usage::read(&roots, &known).map_err(|error| error.to_string())?;
+        let rows = usage::read(&usage::Request {
+            roots: &roots,
+            known: &known,
+            groups: &groups,
+        })
+        .map_err(|error| error.to_string())?;
 
         Ok(rows
             .into_iter()
@@ -175,6 +196,10 @@ pub fn process_usage<'env>(
                 pid: row.id.pid,
                 ppid: row.parent,
                 started: row.id.started as f64,
+                group: row.group,
+                serves_everyone: row.serves_everyone(),
+                within: row.within,
+                name: row.name,
                 cpu: row.figures.as_ref().map(|figures| figures.cpu),
                 reaped: row.figures.as_ref().and_then(|figures| figures.reaped),
                 memory_kb: row.figures.map(|figures| figures.memory_kb as f64),

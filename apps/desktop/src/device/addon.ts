@@ -10,6 +10,7 @@ interface Addon {
     DeviceCore: DeviceCoreConstructor;
     gitReceive: (request: string) => Promise<boolean>;
     isSecretPath: (path: string) => boolean;
+    lowPowerMode: () => boolean;
     processUsage: ProcessReader["table"];
     toolIdentity: (path: string) => string | null;
 }
@@ -39,6 +40,9 @@ export const loadSecretPath = (): Addon["isSecretPath"] => loadAddon().isSecretP
 
 /** The core's `processUsage`: what the processes of a few trees use (`usage.rs`). */
 export const loadProcessUsage = (): Addon["processUsage"] => loadAddon().processUsage;
+
+/** The core's `lowPowerMode`: whether the system asks programs to save power. */
+export const loadLowPowerMode = (): Addon["lowPowerMode"] => loadAddon().lowPowerMode;
 
 /** The core's hold on what the agents start (`agent_run.rs`). `killAll` ends every agent and terminal with it, before it returns. */
 export const loadAgentRuns = (): AgentRuns & { killAll: () => void } => {

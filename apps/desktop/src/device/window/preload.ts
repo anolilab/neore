@@ -162,6 +162,8 @@ const api: DeviceWindowApi = {
     settingsUpdate: (update) => ipcRenderer.invoke(LOCAL_CHANNEL.settingsUpdate, update),
     terminalAvailability: () => ipcRenderer.invoke(LOCAL_CHANNEL.terminalAvailability),
     terminalSshAvailability: () => ipcRenderer.invoke(LOCAL_CHANNEL.terminalSshAvailability),
+    usageMeasuringGet: () => ipcRenderer.invoke(LOCAL_CHANNEL.usageMeasuringGet),
+    usageMeasuringSet: (isOn) => ipcRenderer.invoke(LOCAL_CHANNEL.usageMeasuringSet, isOn),
 };
 
 contextBridge.exposeInMainWorld("neoreDevice", api);
