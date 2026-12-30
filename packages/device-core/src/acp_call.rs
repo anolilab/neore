@@ -25,7 +25,7 @@ use serde_json::{json, Value};
 use crate::acp_usage::UsageView;
 use crate::acp_worktree::{consent_for_id, start_worktree, StartWorktree};
 use crate::engine::{now_ms, usable_pairing, DeviceState, Outcome};
-use crate::envelope::{self, CallEnvelope, Domain, OriginKind, Signed};
+use crate::envelope::{self, CallEnvelope, CallOrigin, Domain, OriginKind, Signed};
 use crate::store::Host;
 
 /// Ids the backend mints (session, turn, thread, request) and the agent's own option ids.
@@ -317,7 +317,7 @@ pub struct AcpPrepared {
     /// What made the call; left out for a call of the person's. Whoever acts on the command asks
     /// [`DeviceState::origin_refusal`] again right before the agent gets the prompt.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub origin: Option<OriginCall>,
+    pub origin: Option<CallOrigin>,
     pub refusal: Option<String>,
     /// The server's name when the command is for a server.
     pub server: Option<String>,
@@ -325,16 +325,6 @@ pub struct AcpPrepared {
     /// an untainted call prepares exactly as before. The core has already marked the call's session by it.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub tainted_by: Vec<String>,
-}
-
-/// What is behind a call that nobody typed, as the desktop needs it.
-#[derive(Debug, Serialize, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
-pub struct OriginCall {
-    pub kind: OriginKind,
-    pub name: String,
-    pub starts_chat: bool,
-    pub switch_id: String,
 }
 
 /// Whose secret verifies and signs a call: this computer's pairing, or a server's own.
@@ -556,12 +546,7 @@ impl DeviceState {
             device_id: signer.device_id,
             expires_at: call.expires_at,
             guidance_epoch,
-            origin: call.origin.map(|origin| OriginCall {
-                kind: origin.kind,
-                name: origin.name,
-                starts_chat: origin.starts_chat,
-                switch_id: origin.switch_id,
-            }),
+            origin: call.origin,
             refusal,
             server: signer.host.map(|host| host.name),
             tainted_by: call.tainted_by,
@@ -575,12 +560,11 @@ impl DeviceState {
         &self,
         session_id: &str,
         native_session_id: &str,
-        kind: OriginKind,
-        switch_id: &str,
+        origin: &CallOrigin,
     ) -> Option<&'static str> {
         let held = self.save_lock.lock().unwrap();
 
-        if let Some(reason) = self.origin_refusal(kind, switch_id) {
+        if let Some(reason) = self.origin_refusal(origin) {
             return Some(reason);
         }
 
@@ -742,7 +726,7 @@ impl DeviceState {
             .into());
         }
 
-        if let Some(reason) = self.origin_refusal(origin.kind, &origin.switch_id) {
+        if let Some(reason) = self.origin_refusal(origin) {
             return Err(reason.into());
         }
 
@@ -3196,6 +3180,15 @@ mod tests {
         envelope::sign_value(&secret(), Domain::Call, &envelope)
     }
 
+    fn key_origin(switch_id: &str) -> CallOrigin {
+        CallOrigin {
+            kind: OriginKind::ApiKey,
+            name: "CI".into(),
+            starts_chat: false,
+            switch_id: switch_id.into(),
+        }
+    }
+
     fn keys_on(settings: &mut Settings) {
         settings.key_starts = Some("on-1".into());
     }
@@ -3263,12 +3256,12 @@ mod tests {
 
         // The switch is another one since: it stays, and marks nothing.
         assert_eq!(
-            state.origin_prompt_leaves("s1", "native", OriginKind::ApiKey, "on-0"),
+            state.origin_prompt_leaves("s1", "native", &key_origin("on-0")),
             Some(KEY_STARTS_OFF)
         );
         assert!(is_open_to_others(&state, "s1"));
         assert_eq!(
-            state.origin_prompt_leaves("s1", "native", OriginKind::ApiKey, "on-1"),
+            state.origin_prompt_leaves("s1", "native", &key_origin("on-1")),
             None
         );
         assert!(!is_open_to_others(&state, "s1"));
@@ -3280,7 +3273,7 @@ mod tests {
         let state = Arc::new(state);
 
         assert_eq!(
-            state.origin_prompt_leaves("s1", "", OriginKind::ApiKey, "on-1"),
+            state.origin_prompt_leaves("s1", "", &key_origin("on-1")),
             Some(NOT_RECORDED)
         );
         assert!(is_open_to_others(&state, "s1"));
@@ -3292,7 +3285,7 @@ mod tests {
         let state = Arc::new(state);
 
         assert_eq!(
-            state.origin_prompt_leaves("s1", "native", OriginKind::ApiKey, "on-1"),
+            state.origin_prompt_leaves("s1", "native", &key_origin("on-1")),
             None
         );
 
@@ -3324,18 +3317,16 @@ mod tests {
             let prepared = state.acp_prepare(&key_call(tool, input, |_| {})).unwrap();
 
             assert_eq!(
-                state.origin_prompt_leaves("s1", "native", OriginKind::ApiKey, "on-1"),
+                state.origin_prompt_leaves("s1", "native", &key_origin("on-1")),
                 None
             );
 
             assert!(prepared.command.is_some(), "{:?}", prepared.refusal);
             assert_eq!(
                 prepared.origin,
-                Some(OriginCall {
-                    kind: OriginKind::ApiKey,
-                    name: "CI".into(),
+                Some(CallOrigin {
                     starts_chat: true,
-                    switch_id: "on-1".into(),
+                    ..key_origin("on-1")
                 })
             );
 

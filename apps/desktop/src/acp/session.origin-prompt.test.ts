@@ -211,7 +211,7 @@ const settle = async (): Promise<void> => {
 };
 
 const key = (more: Partial<OriginPrompt> = {}): OriginPrompt => {
-    return { isAllowed: () => true, kind: "api_key", leaves: () => undefined, name: "CI", project: async () => "same", ...more };
+    return { kind: "api_key", leaves: () => undefined, name: "CI", project: async () => "same", refusal: () => undefined, ...more };
 };
 const send = (session: AgentSession, turnId: string, prompt?: OriginPrompt, text = "do it") => session.send(text, { origin: prompt, turnId });
 
@@ -434,7 +434,7 @@ describe("a key's message to a chat the person has", () => {
         const rig = await opened({ agent: CLAUDE, open: { configOptions: [modeOption(CLAUDE, "auto")] } });
 
         send(rig.session, "u1", key({ leaves }));
-        send(rig.session, "u2", key({ isAllowed: () => false, leaves }));
+        send(rig.session, "u2", key({ leaves, refusal: () => "key_starts_off" }));
         await settle();
 
         expect(leaves).not.toHaveBeenCalled();
@@ -739,7 +739,7 @@ describe("a key's message that waited", () => {
     it("does not go out once the switch is off", async () => {
         let isOn = true;
         const rig = await opened({ agent: CLAUDE, hold: true, open: { configOptions: [modeOption(CLAUDE, "default")] } });
-        const prompt = key({ isAllowed: () => isOn });
+        const prompt = key({ refusal: () => (isOn ? undefined : "key_starts_off") });
 
         send(rig.session, "u1", prompt);
         await settle();
@@ -858,7 +858,7 @@ describe("an agent that leaves the mode in which it asks", () => {
 
         send(rig.session, "u1", key());
         await settle();
-        send(rig.session, "u2", key({ isAllowed: () => false }));
+        send(rig.session, "u2", key({ refusal: () => "key_starts_off" }));
         await settle();
         rig.say(leave);
         rig.say({ kind: "execute", sessionUpdate: "tool_call", status: "in_progress", title: "ls", toolCallId: "c1" });

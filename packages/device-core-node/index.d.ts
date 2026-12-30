@@ -213,15 +213,15 @@ export declare class DeviceCore {
    */
   acpContextAllowed(deviceId?: string | undefined | null): boolean
   /**
-   * Why a call that nobody typed may not run now (`key_starts_off`), or nothing when it may. `kind` is the origin's (`api_key`). Asked right before the agent gets
-   * the prompt.
+   * Why a call that nobody typed may not run now (`key_starts_off`), or nothing when it may. `origin` is what the call was prepared with (JSON). Asked right before
+   * the agent gets the prompt.
    */
-  originRefusal(kind: string, switchId: string): string | null
+  originRefusal(origin: string): string | null
   /**
    * The last step before the agent gets a prompt nobody typed: notes it on disk by the agent's own id of the session (`nativeSessionId`) and marks the
    * running session. Answers why the prompt must stay, or nothing when it may leave.
    */
-  originPromptLeaves(sessionId: string, nativeSessionId: string, kind: string, switchId: string): string | null
+  originPromptLeaves(sessionId: string, nativeSessionId: string, origin: string): string | null
   /**
    * A session of an agent on this computer opened, by the agent's own id of it. `byOrigin`: a prompt nobody typed made its chat, with no saved session to go on from; `from`: the
    * saved session its start asked for, to be forked when `isFork`. Answers whether such a prompt began the chat, as this computer noted it.

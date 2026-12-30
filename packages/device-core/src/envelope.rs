@@ -89,7 +89,7 @@ pub struct Signed {
 
 /// What made a call that the person did not: nobody typed what it brings. It is part of what is signed, and rides in an envelope of its own version: a build
 /// from before it reads `v: 1` alone and refuses the call, where an unknown field would be dropped and the prompt run as the person's.
-#[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct CallOrigin {
     pub kind: OriginKind,

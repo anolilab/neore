@@ -27,7 +27,7 @@ use crate::actions::{
 use crate::approval::{Answer, By, Given, Prompt, PromptBody, Prompts, SandboxState};
 use crate::browser_call;
 use crate::computer_skills;
-use crate::envelope::{self, Domain, NonceSet, OriginKind, Signed};
+use crate::envelope::{self, CallOrigin, Domain, NonceSet, OriginKind, Signed};
 use crate::global_instructions;
 use crate::install::{Bundle, Root};
 use crate::jobs::Jobs;
@@ -673,13 +673,13 @@ impl DeviceState {
     }
 
     /// Why a call that nobody typed may not run now, or `None` when it may: the switch for its kind of origin is off, or was switched off since the call was signed.
-    pub fn origin_refusal(&self, kind: OriginKind, switch_id: &str) -> Option<&'static str> {
+    pub fn origin_refusal(&self, origin: &CallOrigin) -> Option<&'static str> {
         let settings = self.settings();
-        let (switch, off) = match kind {
+        let (switch, off) = match origin.kind {
             OriginKind::ApiKey => (&settings.key_starts, crate::acp_call::KEY_STARTS_OFF),
         };
 
-        (switch.as_deref() != Some(switch_id)).then_some(off)
+        (switch.as_deref() != Some(&origin.switch_id)).then_some(off)
     }
 
     /// The epoch that moves with every pairing and unpair (`SettingsView::pairing_epoch` without building the view).
@@ -4995,6 +4995,16 @@ mod tests {
         assert!(!state.settings().agent_steering);
     }
 
+    /// The origin of a key's call that was signed while the switch had this id.
+    fn signed_under(switch_id: &Value) -> CallOrigin {
+        CallOrigin {
+            kind: OriginKind::ApiKey,
+            name: "CI".into(),
+            starts_chat: false,
+            switch_id: switch_id.as_str().unwrap().into(),
+        }
+    }
+
     #[test]
     fn starts_from_keys_are_off_until_switched_on_names_its_pairing_and_get_a_new_id_each_time() {
         let (state, _dir, _) = paired_state_as("key-starts", "dev-key-starts");
@@ -5017,23 +5027,16 @@ mod tests {
         update(json!({ "keyStarts": true, "expectPairingEpoch": epoch })).unwrap();
         let first = reported();
         assert!(first.as_str().is_some_and(|id| id.len() == 32));
-        assert_eq!(
-            state.origin_refusal(OriginKind::ApiKey, first.as_str().unwrap()),
-            None
-        );
+        assert_eq!(state.origin_refusal(&signed_under(&first)), None);
 
         // Saying yes again changes nothing; off and on again is another switch-on.
         update(json!({ "keyStarts": true, "expectPairingEpoch": epoch })).unwrap();
         assert_eq!(reported(), first);
         update(json!({ "keyStarts": false })).unwrap();
-        assert!(state
-            .origin_refusal(OriginKind::ApiKey, first.as_str().unwrap())
-            .is_some());
+        assert!(state.origin_refusal(&signed_under(&first)).is_some());
         update(json!({ "keyStarts": true, "expectPairingEpoch": epoch })).unwrap();
         assert_ne!(reported(), first);
-        assert!(state
-            .origin_refusal(OriginKind::ApiKey, first.as_str().unwrap())
-            .is_some());
+        assert!(state.origin_refusal(&signed_under(&first)).is_some());
 
         update(json!({ "unpair": true })).unwrap();
         assert!(!state.settings_view().key_starts);

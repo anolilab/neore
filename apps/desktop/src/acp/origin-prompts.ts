@@ -62,8 +62,6 @@ export interface OriginCall {
 
 /** Such a prompt on its way to the agent. */
 export interface OriginPrompt {
-    /** Whether the person's switch still is the one the call was signed under. */
-    isAllowed: () => boolean;
     kind: OriginKind;
 
     /**
@@ -78,6 +76,8 @@ export interface OriginPrompt {
      * which wait for nothing.
      */
     project: (session: { agentKey: string; folder: string }) => Promise<ProjectStanding>;
+    /** Why it may not be sent any more, whatever the agent would do with it: the person's switch is off, or not the one the call was signed under. */
+    refusal: () => OriginRefusal | undefined;
 }
 
 interface RefusalContext {

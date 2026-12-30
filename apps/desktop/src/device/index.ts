@@ -45,7 +45,7 @@ import { AcpManager } from "../acp/manager";
 import { MoveRefused, runMove } from "../acp/move";
 import type { MoveRun } from "../acp/move/environment";
 import { findNodeTools } from "../acp/node-tools";
-import type { OriginCall, OriginKind, OriginPrompt } from "../acp/origin-prompts";
+import type { OriginCall, OriginKind, OriginPrompt, OriginRefusal } from "../acp/origin-prompts";
 import { originRefusalOf, ORIGINS, refusalWords } from "../acp/origin-prompts";
 import { coreGate } from "../acp/permission";
 import type { DirectSetting } from "../acp/preview/direct/setting";
@@ -1104,8 +1104,13 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         return state.importer;
     };
 
-    /** Whether a call that nobody typed may still run: its origin's switch is the one it was signed under, and no unpair has begun. */
-    const isOriginAllowed = ({ kind, switchId }: OriginCall): boolean => !unpairing && requireCore().originRefusal(kind, switchId) === null;
+    /** Why a call that nobody typed may not run any more: its origin's switch is off or another one, or an unpair has begun. */
+    const originRefusalNow = (origin: OriginCall): OriginRefusal | undefined => {
+        const reason = unpairing ? ORIGINS[origin.kind].off : requireCore().originRefusal(JSON.stringify(origin));
+
+        // A word this app does not know refuses here too.
+        return reason === null ? undefined : originRefusalOf(reason) ?? ORIGINS[origin.kind].off;
+    };
 
     /** What the project an agent works in is beside what the person accepted of it. */
     const standingOf = async (agentKey: string, folder: string): Promise<ProjectStanding> =>
@@ -1114,16 +1119,16 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
     /** Such a prompt as its session judges it once more, right before the agent gets it. */
     const originPromptOf = (sessionId: string, origin: OriginCall): OriginPrompt => {
         return {
-            isAllowed: () => isOriginAllowed(origin),
             kind: origin.kind,
             leaves: (nativeSessionId) => {
-                const reason = requireCore().originPromptLeaves(sessionId, nativeSessionId, origin.kind, origin.switchId);
+                const reason = requireCore().originPromptLeaves(sessionId, nativeSessionId, JSON.stringify(origin));
 
                 // A word this app does not know keeps the prompt here too.
                 return reason === null ? undefined : originRefusalOf(reason) ?? "not_recorded";
             },
             name: origin.name,
             project: async ({ agentKey, folder }) => await standingOf(agentKey, folder),
+            refusal: () => originRefusalNow(origin),
         };
     };
 
@@ -1299,7 +1304,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         // Called off, or its switch is off since: an agent would wait for a message that is refused. Not one the person's own message waits for.
         const isStartOver = (): boolean =>
             origin !== undefined
-            && (originStarts.get(command.sessionId)?.isCalledOff === true || !isOriginAllowed(origin))
+            && (originStarts.get(command.sessionId)?.isCalledOff === true || originRefusalNow(origin) !== undefined)
             && state.early?.holdsTyped(command.sessionId) !== true;
 
         if (origin !== undefined) {

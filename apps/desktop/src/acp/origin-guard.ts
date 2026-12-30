@@ -147,15 +147,7 @@ export class OriginGuard {
 
     /** `found`: what was already found against the prompt or the project. */
     private refusalOf(prompt: OriginPrompt, found: OriginRefusal | undefined): OriginRefusal | undefined {
-        if (!prompt.isAllowed()) {
-            return ORIGINS[prompt.kind].off;
-        }
-
-        if (!this.mode.asks) {
-            return "agent_mode";
-        }
-
-        return found ?? prompt.leaves(this.session.agentSessionId());
+        return prompt.refusal() ?? (this.mode.asks ? found : "agent_mode") ?? prompt.leaves(this.session.agentSessionId());
     }
 
     private wordsOf(turn: Turn, refusal: OriginRefusal, standing?: UnacceptedStanding): string {

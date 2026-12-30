@@ -49,10 +49,9 @@ fn to_json<T: serde::Serialize>(value: &T) -> Result<String> {
     serde_json::to_string(value).map_err(|error| Error::from_reason(error.to_string()))
 }
 
-/// The kind of a call's origin, by the word it is signed with.
-fn origin_kind(word: &str) -> Result<device_core::envelope::OriginKind> {
-    serde_json::from_value(serde_json::Value::from(word))
-        .map_err(|_| Error::from_reason("unknown origin"))
+/// The origin of a call, as `acpPrepare` gave it (JSON).
+fn call_origin(json: &str) -> Result<device_core::envelope::CallOrigin> {
+    serde_json::from_str(json).map_err(|_| Error::from_reason("unknown origin"))
 }
 
 /// Runs `task` on the blocking pool and settles the promise with its result.
@@ -1239,13 +1238,13 @@ impl DeviceCore {
         self.state.acp_context_allowed(device_id.as_deref())
     }
 
-    /// Why a call that nobody typed may not run now (`key_starts_off`), or nothing when it may. `kind` is the origin's (`api_key`). Asked right before the agent gets
-    /// the prompt.
+    /// Why a call that nobody typed may not run now (`key_starts_off`), or nothing when it may. `origin` is what the call was prepared with (JSON). Asked right before
+    /// the agent gets the prompt.
     #[napi]
-    pub fn origin_refusal(&self, kind: String, switch_id: String) -> Result<Option<String>> {
+    pub fn origin_refusal(&self, origin: String) -> Result<Option<String>> {
         Ok(self
             .state
-            .origin_refusal(origin_kind(&kind)?, &switch_id)
+            .origin_refusal(&call_origin(&origin)?)
             .map(str::to_owned))
     }
 
@@ -1256,17 +1255,11 @@ impl DeviceCore {
         &self,
         session_id: String,
         native_session_id: String,
-        kind: String,
-        switch_id: String,
+        origin: String,
     ) -> Result<Option<String>> {
         Ok(self
             .state
-            .origin_prompt_leaves(
-                &session_id,
-                &native_session_id,
-                origin_kind(&kind)?,
-                &switch_id,
-            )
+            .origin_prompt_leaves(&session_id, &native_session_id, &call_origin(&origin)?)
             .map(str::to_owned))
     }
 
