@@ -245,7 +245,7 @@ const startCleanups: Promise<void>[] = [];
 const forgetCosts = vi.fn();
 
 const options: DeviceIpcOptions = {
-    estimates: { clear: forgetCosts } as unknown as CostEstimates,
+    estimates: { add: async () => undefined, clear: forgetCosts } as unknown as CostEstimates,
     fetch: registryFetch as unknown as typeof fetch,
     isTrusted: (event) => isTrustedUrl(SITE_ORIGIN, event.senderFrame?.url),
     onStartCleanup: (cleaned) => {

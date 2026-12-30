@@ -2440,7 +2440,15 @@ export class AgentSession {
             return;
         }
 
-        const amount = await this.options.estimateCost?.({ loaded: this.reattach?.loaded === true, nativeSessionId: this.agentSessionId }, turns);
+        let amount: number | undefined;
+
+        try {
+            amount = await this.options.estimateCost?.({ loaded: this.reattach?.loaded === true, nativeSessionId: this.agentSessionId }, turns);
+        } catch (error) {
+            // Nobody waits for it. Without an amount one that is shown is taken back: the sum it stood for is not whole any more.
+            this.options.log?.(`[acp] a cost was not estimated: ${error instanceof Error ? error.message : "unknown"}`);
+        }
+
         const { lastUsage } = this;
 
         if (lastUsage === undefined || lastUsage.cost !== undefined || (amount === undefined && !this.isEstimateShown)) {
