@@ -427,9 +427,8 @@ impl Found {
             })
             .map(|entry| {
                 let neore = self.is_neores(entry.session, started);
-                let own = entry.own;
 
-                answer(entry, own, neore)
+                self.answer(entry, neore)
             })
             .collect()
     }
@@ -450,29 +449,20 @@ impl Found {
         entries
             .into_iter()
             .filter(|entry| entry.session == kept)
-            .map(|entry| {
-                let maker = self.maker(&entry);
-                // A copy's own id is another in each fork. No time goes into it: see `Answer::id`.
-                let own = if maker == entry.session {
-                    entry.own
-                } else {
-                    id(&[&maker, entry.tokens.bytes().as_flattened()])
-                };
-
-                answer(entry, own, neore)
-            })
+            .map(|entry| self.answer(entry, neore))
             .collect()
     }
-}
 
-fn answer(entry: Entry, id: Id, neore: bool) -> Answer {
-    Answer {
-        agent: Agent::OpenCode,
-        id,
-        model: entry.model,
-        neore,
-        speed: Speed::Standard,
-        time: entry.time,
-        tokens: entry.tokens,
+    fn answer(&self, entry: Entry, neore: bool) -> Answer {
+        Answer {
+            agent: Agent::OpenCode,
+            // Not its own id, which is another in each fork: a computer that has only a copy has to say the same. No time goes into it: see `Answer::id`.
+            id: id(&[&self.maker(&entry), entry.tokens.bytes().as_flattened()]),
+            model: entry.model,
+            neore,
+            speed: Speed::Standard,
+            time: entry.time,
+            tokens: entry.tokens,
+        }
     }
 }

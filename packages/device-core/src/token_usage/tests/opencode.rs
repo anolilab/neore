@@ -620,6 +620,121 @@ fn a_link_by_the_name_of_a_database_is_not_followed() {
     assert_eq!(logs.read().unread_databases, 1);
 }
 
+#[cfg(unix)]
+#[test]
+fn a_folder_of_opencode_that_cannot_be_looked_into_is_an_unread_database() {
+    use std::os::unix::fs::{symlink, PermissionsExt};
+
+    // Nothing is there, so nothing was used.
+    assert_eq!(Logs::new("opencode-none").read(), Usage::default());
+
+    // It leads to itself: neither missing nor to be resolved.
+    let logs = Logs::new("opencode-circle");
+
+    symlink("opencode", logs.at("opencode")).unwrap();
+    assert_eq!(logs.read().unread_databases, 1);
+
+    // SAFETY: geteuid has no preconditions. Root lists every folder, so there is nothing to count.
+    if unsafe { libc::geteuid() } == 0 {
+        return;
+    }
+
+    for closed in ["opencode", "opencode/storage"] {
+        let logs = Logs::new("opencode-closed");
+        let folder = logs.at(closed);
+
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(0o000)).unwrap();
+        assert_eq!(logs.read().unread_databases, 1, "{closed}");
+        std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(0o700)).unwrap();
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn a_link_to_message_files_is_unread_unless_they_are_read_where_it_leads() {
+    use std::os::unix::fs::symlink;
+
+    let logs = Logs::new("opencode-moved");
+    let message = said_before(5).to_string();
+    let link = |to: &str, from: &str| symlink(logs.at(to), logs.at(from)).unwrap();
+    let unread = || {
+        let usage = logs.read();
+
+        (usage.unread_files, usage.rows.len())
+    };
+
+    // In OpenCode's own folder, and still where nothing is searched.
+    logs.text("opencode/saved/message/ses_1/msg_1.json", &message);
+    link("opencode/saved", "opencode/storage");
+    assert_eq!(unread(), (1, 0));
+
+    std::fs::remove_file(logs.at("opencode/storage")).unwrap();
+    std::fs::create_dir(logs.at("opencode/storage")).unwrap();
+    link("opencode/saved/message", "opencode/storage/message");
+    assert_eq!(unread(), (1, 0));
+
+    std::fs::remove_file(logs.at("opencode/storage/message")).unwrap();
+    std::fs::create_dir(logs.at("opencode/storage/message")).unwrap();
+    link(
+        "opencode/saved/message/ses_1",
+        "opencode/storage/message/ses_1",
+    );
+    assert_eq!(unread(), (1, 0));
+
+    // One that leads to files that are read is no loss, and neither is one that leads nowhere.
+    std::fs::remove_file(logs.at("opencode/storage/message/ses_1")).unwrap();
+    logs.text("opencode/storage/message/ses_2/msg_2.json", &message);
+    link(
+        "opencode/storage/message/ses_2",
+        "opencode/storage/message/ses_1",
+    );
+    link("opencode/nowhere", "opencode/storage/session");
+    assert_eq!(unread(), (0, 1));
+}
+
+#[test]
+fn a_folder_of_opencode_that_is_named_twice_is_read_once() {
+    let logs = Logs::new("opencode-twice");
+    let twice = Folders {
+        opencode: vec![logs.at("opencode"), logs.at("opencode")],
+        ..Folders::default()
+    };
+    let stop = Stop {
+        cancel: &AtomicBool::new(false),
+        until: None,
+    };
+
+    logs.text("opencode/storage/message/ses_1/msg_1.json", "{}");
+    assert_eq!(reading::find(&twice, 10, &stop).unwrap().files.len(), 1);
+}
+
+#[test]
+fn an_answer_has_one_check_code_whether_its_first_session_is_there_or_only_a_fork_of_it() {
+    let logs = Logs::new("opencode-check");
+    let database = Database::new(&logs);
+
+    database.session("ses_1");
+    database.message("msg_1", "ses_1", "assistant", NOON, &said(NOON, 5));
+
+    let alone = logs.row().check;
+
+    database.session_of("ses_2", None, Some("ses_1"), NOON + HOUR);
+    database.message("msg_a_0", "ses_2", "assistant", NOON, &said(NOON, 5));
+    assert_eq!(logs.row().check, alone);
+
+    database.run(
+        "DELETE FROM session_message WHERE session_id = 'ses_1'; DELETE FROM session_v2 WHERE id = 'ses_1';",
+    );
+    assert_eq!(logs.row().check, alone);
+
+    // The same counts in another session are another answer.
+    database.run("DELETE FROM session_message; DELETE FROM session_v2;");
+    database.session("ses_3");
+    database.message("msg_3", "ses_3", "assistant", NOON, &said(NOON, 5));
+    assert_ne!(logs.row().check, alone);
+}
+
 /// Names the database for [`the_program_that_writes`], which is a test only so that it can be started.
 const WRITES_TO: &str = "NEORE_TEST_WRITES_TO";
 

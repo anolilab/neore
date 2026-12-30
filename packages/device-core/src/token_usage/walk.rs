@@ -216,8 +216,13 @@ pub(super) fn find(folders: &Folders, limit: usize, stop: &Stop) -> Result<Found
         .into_iter()
         .flat_map(|(agent, folders)| folders.iter().map(move |folder| (agent, folder)))
     {
-        let Some(root) = found.root(folder) else {
-            continue;
+        // The known folder itself may be a link (a home folder kept in a repository of settings). Nothing below it may.
+        let root = match std::fs::canonicalize(folder) {
+            Ok(root) => root,
+            Err(error) => {
+                found.unread += u64::from(error.kind() != io::ErrorKind::NotFound);
+                continue;
+            }
         };
 
         if roots.contains(&root) {
@@ -228,6 +233,7 @@ pub(super) fn find(folders: &Folders, limit: usize, stop: &Stop) -> Result<Found
             agent,
             ending: ".jsonl",
             root: &root,
+            searched: std::slice::from_ref(&root),
             stop,
         };
 
@@ -246,26 +252,13 @@ pub(super) fn find(folders: &Folders, limit: usize, stop: &Stop) -> Result<Found
     Ok(found)
 }
 
-impl Found {
-    /// The real path of a known folder, if it is there. It may be a link itself (a home folder kept in a repository of settings). Nothing below it may.
-    pub(super) fn root(&mut self, folder: &Path) -> Option<PathBuf> {
-        std::fs::canonicalize(folder)
-            .inspect_err(|error| {
-                self.unread += u64::from(error.kind() != io::ErrorKind::NotFound);
-            })
-            .ok()
-    }
+/// What lies in `folder`, below the real path `root`, and whether that is all of it.
+pub(super) fn list(root: &Path, folder: &Path) -> (Vec<(String, &'static str, u64)>, bool) {
+    /// Far more than any agent puts in one folder.
+    const MAX_ENTRIES: usize = 200_000;
 
-    /// What lies in `folder`, below the real path `root`. What of it could not be listed is counted.
-    pub(super) fn list(&mut self, root: &Path, folder: &Path) -> Vec<(String, &'static str, u64)> {
-        /// Far more than any agent puts in one folder.
-        const MAX_ENTRIES: usize = 200_000;
-
-        let listed = crate::fs::dir_entries(&[root.to_owned()], folder, MAX_ENTRIES);
-
-        self.unread += u64::from(!matches!(listed, Ok((_, false))));
-        listed.map_or(Vec::new(), |(entries, _)| entries)
-    }
+    crate::fs::dir_entries(&[root.to_owned()], folder, MAX_ENTRIES)
+        .map_or((Vec::new(), false), |(entries, cut)| (entries, !cut))
 }
 
 /// The search of one known folder.
@@ -275,6 +268,8 @@ pub(super) struct Search<'a> {
     pub(super) ending: &'static str,
     /// The real path of the known folder.
     pub(super) root: &'a Path,
+    /// The real paths of the folders whose logs are all read, this one's among them.
+    pub(super) searched: &'a [PathBuf],
     pub(super) stop: &'a Stop<'a>,
 }
 
@@ -288,7 +283,9 @@ impl Search<'_> {
     ) -> Result<(), Stopped> {
         self.stop.check()?;
 
-        let entries = found.list(self.root, folder);
+        let (entries, is_all) = list(self.root, folder);
+
+        found.unread += u64::from(!is_all);
 
         for (name, kind, size) in &entries {
             let path = folder.join(name);
@@ -333,15 +330,17 @@ impl Search<'_> {
     }
 
     /// Whether a link, which is never followed, could lead to logs that are not read otherwise: to a folder, or by a log's name, and not
-    /// into the known folder, whose files are all read.
-    pub(super) fn may_hide_logs(&self, link: &Path, name: &str) -> bool {
+    /// into one that is searched.
+    fn may_hide_logs(&self, link: &Path, name: &str) -> bool {
         let named = name
             .strip_suffix(".zst")
             .unwrap_or(name)
             .ends_with(self.ending);
 
         match std::fs::canonicalize(link) {
-            Ok(real) => (named || real.is_dir()) && !real.starts_with(self.root),
+            Ok(real) => {
+                (named || real.is_dir()) && !self.searched.iter().any(|root| real.starts_with(root))
+            }
             Err(_) => named,
         }
     }

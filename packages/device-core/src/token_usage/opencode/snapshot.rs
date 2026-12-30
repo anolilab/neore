@@ -122,7 +122,7 @@ struct Frame {
 impl Log {
     /// The log as it is, or `None` for one that holds nothing.
     fn read(file: File, page_size: &mut Option<u32>, stop: &Stop) -> Result<Option<Log>, Failed> {
-        let Some(header) = log_header(&file) else {
+        let Some(header) = log_header(&file)? else {
             return Ok(None);
         };
         let size = word(&header, 8);
@@ -164,13 +164,12 @@ impl Log {
 
     /// The frame after the last one seen. `None` where the log ends: at the end of the file, at what is left of an earlier round, and at a frame that is still
     /// being written.
-    fn next(&mut self, buffer: &mut [u8], stop: &Stop) -> Result<Option<Frame>, Stopped> {
+    fn next(&mut self, buffer: &mut [u8], stop: &Stop) -> Result<Option<Frame>, Failed> {
         stop.check()?;
 
         let is_big = self.header[3] & 1 == 1;
 
-        if read_at(&self.file, buffer, self.end.at).is_err() || buffer[8..16] != self.header[16..24]
-        {
+        if !is_filled(&self.file, buffer, self.end.at)? || buffer[8..16] != self.header[16..24] {
             return Ok(None);
         }
 
@@ -193,16 +192,18 @@ impl Log {
     }
 
     /// Whether the frames that were seen are still there: a log that began anew has another header.
-    fn is_same(&self, file: &File) -> bool {
-        log_header(file) == Some(self.header)
+    fn is_same(&self, file: &File) -> Result<bool, Failed> {
+        Ok(log_header(file)? == Some(self.header))
     }
 }
 
 /// The header of a log, if it has one that was written whole.
-fn log_header(file: &File) -> Option<[u8; LOG_HEADER]> {
+fn log_header(file: &File) -> Result<Option<[u8; LOG_HEADER]>, Failed> {
     let mut header = [0; LOG_HEADER];
 
-    read_at(file, &mut header, 0).ok()?;
+    if !is_filled(file, &mut header, 0)? {
+        return Ok(None);
+    }
 
     let magic = word(&header, 0);
     let is_ours = magic & !1 == 0x377f_0682
@@ -211,7 +212,7 @@ fn log_header(file: &File) -> Option<[u8; LOG_HEADER]> {
         && checksum(magic & 1 == 1, [0; 2], &header[..24])
             == [word(&header, 24), word(&header, 28)];
 
-    is_ours.then_some(header)
+    Ok(is_ours.then_some(header))
 }
 
 fn is_page_size(size: u32) -> bool {
@@ -258,6 +259,15 @@ fn read_at(file: &File, mut buffer: &mut [u8], mut at: u64) -> io::Result<()> {
     }
 
     Ok(())
+}
+
+/// [`read_at`] of a log. False: it ends before. Any other fault is none of the log's end, and what comes after it may be newer.
+fn is_filled(file: &File, buffer: &mut [u8], at: u64) -> Result<bool, Failed> {
+    match read_at(file, buffer, at) {
+        Ok(()) => Ok(true),
+        Err(error) if error.kind() == ErrorKind::UnexpectedEof => Ok(false),
+        Err(_) => Err(Failed::Unreadable),
+    }
 }
 
 /// The most of a database and of its log that is read.
@@ -361,7 +371,7 @@ impl Snapshot {
     }
 
     /// Whether everything that was read is of one moment. Ask it after the last read.
-    pub(super) fn is_whole(&self, open: Open, stop: &Stop) -> Result<bool, Stopped> {
+    pub(super) fn is_whole(&self, open: Open, stop: &Stop) -> Result<bool, Failed> {
         let Ok(now) = open(&self.path).and_then(|file| file.metadata()) else {
             return Ok(false);
         };
@@ -377,7 +387,7 @@ impl Snapshot {
 
         if now == self.stamp && (is_told || self.log.is_none()) {
             let is_log_there = match &self.log {
-                Some(log) => log.is_same(&log.file),
+                Some(log) => log.is_same(&log.file)?,
                 // One that is there by now was begun after the last write to the database was noted, or that write would show.
                 None => is_told || !self.has_log(open),
             };
@@ -390,7 +400,7 @@ impl Snapshot {
             return Ok(false);
         };
 
-        if !log.is_same(&file) {
+        if !log.is_same(&file)? {
             return Ok(false);
         }
 
@@ -416,7 +426,7 @@ impl Snapshot {
         }
 
         // It may have begun anew while the frames were looked at.
-        Ok(log.is_same(&later.file))
+        log.is_same(&later.file)
     }
 
     fn has_log(&self, open: Open) -> bool {

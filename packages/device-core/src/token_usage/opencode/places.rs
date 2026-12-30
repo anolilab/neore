@@ -5,7 +5,7 @@ use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
 use super::super::merge::Agent;
-use super::super::walk::{Folders, Found, LogFile, Search};
+use super::super::walk::{self, Folders, Found, LogFile, Search};
 use super::super::{Stop, Stopped};
 
 const STORAGE: &str = "storage";
@@ -29,20 +29,69 @@ pub(in super::super) fn find(
 ) -> Result<(), Stopped> {
     // Where links by a database's name lead. They are not followed, and are unread unless the database is read under its own name.
     let mut linked = Vec::new();
+    let mut roots: Vec<PathBuf> = Vec::new();
 
     for folder in &folders.opencode {
-        let Some(root) = found.root(folder) else {
-            continue;
+        match std::fs::canonicalize(folder) {
+            Ok(root) if roots.contains(&root) => {}
+            Ok(root) => roots.push(root),
+            // It may hold a database.
+            Err(error) => {
+                found.unread_databases += u64::from(error.kind() != ErrorKind::NotFound);
+            }
+        }
+    }
+
+    // The folders of the JSON files, each with its root, and the links by their names.
+    let mut storages = Vec::new();
+    let mut stores = Vec::new();
+    let mut links = Vec::new();
+
+    for root in &roots {
+        for (name, kind) in listed(root, root, found) {
+            match kind {
+                _ if is_database(&name) => database(root, root.join(name), found, &mut linked),
+                "dir" if name == STORAGE => storages.push((root, root.join(name))),
+                "symlink" if name == STORAGE => links.push(root.join(name)),
+                _ => {}
+            }
+        }
+    }
+
+    for (root, storage) in &storages {
+        for (name, kind) in listed(root, storage, found) {
+            match kind {
+                _ if name != MESSAGES && name != SESSIONS => {}
+                "dir" => stores.push((*root, storage.join(name))),
+                "symlink" => links.push(storage.join(name)),
+                _ => {}
+            }
+        }
+    }
+
+    let searched: Vec<PathBuf> = stores.iter().map(|(_, store)| store.clone()).collect();
+    // Below `storage` nothing but those is of use.
+    let is_searched = |real: &Path| {
+        searched.iter().any(|store| real.starts_with(store))
+            || storages.iter().any(|(_, storage)| real == storage)
+    };
+    let may_hide_files = |link: &PathBuf| {
+        std::fs::canonicalize(link).is_ok_and(|real| real.is_dir() && !is_searched(&real))
+    };
+
+    // They are not followed either.
+    found.unread += links.iter().filter(|link| may_hide_files(link)).count() as u64;
+
+    for (root, store) in &stores {
+        let search = Search {
+            agent: Agent::OpenCode,
+            ending: ".json",
+            root,
+            searched: &searched,
+            stop,
         };
-        let entries = found.list(&root, &root);
 
-        for (name, _, _) in entries.iter().filter(|(name, _, _)| is_database(name)) {
-            database(&root, root.join(name), found, &mut linked);
-        }
-
-        if let Some((_, kind, _)) = entries.iter().find(|(name, _, _)| name == STORAGE) {
-            files(&root, kind, found, stop)?;
-        }
+        search.walk(store, 2, found)?;
     }
 
     for path in &folders.opencode_databases {
@@ -86,37 +135,13 @@ fn database(root: &Path, path: PathBuf, found: &mut Found, linked: &mut Vec<Opti
     }
 }
 
-/// Notes the JSON files. `kind` is what lies at `storage`.
-fn files(root: &Path, kind: &str, found: &mut Found, stop: &Stop) -> Result<(), Stopped> {
-    let storage = root.join(STORAGE);
-    let search = Search {
-        agent: Agent::OpenCode,
-        ending: ".json",
-        root,
-        stop,
-    };
+/// The names and kinds in one of OpenCode's own folders. What is in one that cannot be listed whole would be missing from every day, as with a database.
+fn listed(root: &Path, folder: &Path, found: &mut Found) -> Vec<(String, &'static str)> {
+    let (entries, is_all) = walk::list(root, folder);
 
-    if kind == "symlink" {
-        found.unread += u64::from(search.may_hide_logs(&storage, STORAGE));
-    }
-
-    if kind != "dir" {
-        return Ok(());
-    }
-
-    for (name, kind, _) in found.list(root, &storage) {
-        if name != MESSAGES && name != SESSIONS {
-            continue;
-        }
-
-        let folder = storage.join(&name);
-
-        match kind {
-            "dir" => search.walk(&folder, 2, found)?,
-            "symlink" => found.unread += u64::from(search.may_hide_logs(&folder, &name)),
-            _ => {}
-        }
-    }
-
-    Ok(())
+    found.unread_databases += u64::from(!is_all);
+    entries
+        .into_iter()
+        .map(|(name, kind, _)| (name, kind))
+        .collect()
 }

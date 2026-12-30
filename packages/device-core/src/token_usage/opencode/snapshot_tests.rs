@@ -314,6 +314,49 @@ fn a_frame_that_is_not_written_whole_ends_the_log() {
 }
 
 #[test]
+fn a_log_that_fails_to_be_read_is_not_taken_for_one_that_ends_there() {
+    let never = AtomicBool::new(false);
+    let stop = going(&never);
+    let written = written("fails");
+    // It is there, and refuses to be read.
+    let refusing = || {
+        File::options()
+            .append(true)
+            .open(log_path(&written.path()))
+            .unwrap()
+    };
+    let open = |path: &Path| {
+        if *path == log_path(&written.path()) {
+            Ok(refusing())
+        } else {
+            written.open()(path)
+        }
+    };
+
+    written.checkpoint("PASSIVE");
+    // At its header.
+    assert_eq!(
+        Snapshot::take(&written.path(), &open, SIZES, &stop).err(),
+        Some(Failed::Unreadable)
+    );
+
+    // At a frame.
+    let mut log = written.take(&stop).log.unwrap();
+    let mut buffer = vec![0; FRAME_HEADER + word(&log.header, 8) as usize];
+
+    log.end.at = LOG_HEADER as u64;
+    log.file = refusing();
+    assert_eq!(log.next(&mut buffer, &stop).err(), Some(Failed::Unreadable));
+
+    // And when it is asked whether all of it was seen whole.
+    let snapshot = written.take(&stop);
+
+    written.writer.execute("UPDATE b SET n = 2", []).unwrap();
+    written.checkpoint("PASSIVE");
+    assert_eq!(snapshot.is_whole(&open, &stop), Err(Failed::Unreadable));
+}
+
+#[test]
 fn a_query_ends_soon_after_it_is_cancelled() {
     /// How many rows SQLite may still go through: it asks every so many steps, and a row takes several.
     const SOON: u64 = 10_000;

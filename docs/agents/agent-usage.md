@@ -117,6 +117,9 @@ reasoning in the output and beside it, and the row's total, which shows that, wa
 **Forks.** Version 2 notes `fork_session_id` and copies the messages with new ids, the same `seq`, times and data. OpenCode's own statistics leave out what is older than the fork. That would lose the answers when the first session is deleted, so equal ones are looked for instead: the time in milliseconds, provider, model and five counts. The
 boundary is not needed for it. Version 1 notes nothing, so there the end has to be the same millisecond as well. After a carry-over to version 2 whose old tables are gone the ends differ, and such a copy counts twice.
 
+**One id for an answer.** Its check code is made from the id of the session it was first said in and its counts, not from its own id, which is another in each fork: so a computer that has only a fork gives the same code as one that has the first session. Two things stay
+different. In a fork of a fork whose middle session is deleted, with the first one gone too, nobody can go further up than the middle, so that one's id is taken. And version 1 names no fork, so a copy whose first session is gone counts as the fork's own.
+
 **Claude Code inside OpenCode** (`claude-agent`). Claude Code writes its own log of these turns, and OpenCode's row is not enough to count them by: it adds up the output of all requests of a turn, and has the prompt of the last one only (`claude-agent/language-model/usage.ts`), under a name such as
 `opus` that is no model of the list. So the answers are left out here, ticked or not, and count as Claude Code's, outside Neore, when that is ticked. Counting them here while it is not would give numbers that are too low, and both numbers for the 90 days that are told anew once it is ticked. With several accounts
 of Claude Code set in OpenCode, those in another folder than Claude Code's own are in neither. The question says that these answers need Claude Code's tick.
@@ -185,7 +188,7 @@ ticks counts as that. The reading and the signature ask for the tick of the sour
   key, as before: a backend that knows no other agent takes them, and refuses only Pi's, which are tried again.
 - **Taking a tick off is a deletion that names the agents**, not days sent anew without them: that would need the others' old days, which nobody can count again. It is owed, signed, repeated and given up as the switch-off's is, beside it: rows of that source are not
   signed meanwhile, those of the others are. The switch-off's deletion takes the place of those of single sources.
-- **OpenCode's tick** asks for a database that holds the chats, so its question says so, and that only times, models, counts and ids are taken out of it.
+- **OpenCode's tick** asks for a database that holds the chats, so its question says so, and that only times, providers, models, counts, the kind of an entry, how it ended and ids are taken out of it, and that of these the provider, the kind, the end and the ids are not sent.
 - **The last tick that goes off owes the deletion of everything**, as the switch does, so the backend no longer takes the computer for one that reports. The switch stays on, with nothing ticked, and nothing is read.
 - **Deletions do not wait for readings.** The first reading of an agent's logs can take 20 minutes, so deletions have a lane of their own (`lane.ts`) with their own retries. Only the posts go one after the other, each signed after the answer to the last: the
   backend refuses one signed before another it took.

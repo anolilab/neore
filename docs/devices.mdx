@@ -626,8 +626,10 @@ While it is on:
 - **For OpenCode it reads a database**, `opencode.db` (and `opencode-*.db`) in
   `.local/share/opencode` in your home folder, also on Windows, or where `XDG_DATA_HOME` or
   `OPENCODE_DB` says, and the message files that versions before 1.2 left beside it. Your
-  chats are in the same database. The app takes only times, models, token counts and ids
-  out of it, never what was written, and it changes nothing there and never keeps OpenCode waiting.
+  chats are in the same database. The app takes out of it only times, providers, models, token
+  counts, the kind of each entry (an answer, a summary, a title), how it ended, and ids. The
+  provider, the kind, the end and the ids decide what counts and are not sent. It never takes
+  what was written, changes nothing there and never keeps OpenCode waiting.
 - **It sends** numbers for each day and model: tokens, answers, an estimated cost at the
   makers' list prices, whether they were used in Neore or outside it, and a check code,
   with which the same logs on two of your computers count once. A model that is not on the public price list is sent as "other".
