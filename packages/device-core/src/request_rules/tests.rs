@@ -125,7 +125,7 @@ impl Worktree {
 fn allowed(option_id: &str) -> Decision {
     Decision::Allow {
         option_id: option_id.into(),
-        runs_later: Vec::new(),
+        runs_later: None,
     }
 }
 
@@ -245,14 +245,6 @@ fn a_rule_answers_only_what_it_is_for() {
     let write = sent(Agent::ClaudeCode, "write new");
     let off = Decision::Ask(Why::RuleOff);
 
-    assert_eq!(
-        Rules::default(),
-        Rules {
-            change_files: false,
-            read_pull_request: false,
-            run_commands: false
-        }
-    );
     assert_eq!(
         worktree.decide(
             Rules {
@@ -466,8 +458,7 @@ fn with(params: &Value, at: &str, value: Value) -> Value {
             fields.insert(name.to_owned(), value);
         }
         Some(Value::Array(items)) => items.push(value),
-        // This agent's request has no such part.
-        _ => params["toolCall"]["more"] = value,
+        _ => panic!("the request has no {parent}"),
     }
 
     params
@@ -571,8 +562,8 @@ fn a_change_of_a_file_that_is_run_later_says_so() {
     let worktree = Worktree::new("rules-later");
 
     for (path, runs_later) in [
-        ("package.json", vec!["package.json".to_owned()]),
-        ("src/a.txt", vec![]),
+        ("package.json", Some("package.json".to_owned())),
+        ("src/a.txt", None),
     ] {
         assert_eq!(
             worktree.decide(

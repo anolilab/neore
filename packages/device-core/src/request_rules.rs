@@ -60,9 +60,9 @@ pub enum Decision {
     /// A rule answers with this option of the agent's own, for this one time.
     Allow {
         option_id: String,
-        /// The files it changes that something runs later without asking (a package's scripts, a build file, a test), by their place in the worktree: the person
-        /// is told of them.
-        runs_later: Vec<String>,
+        /// The file it changes when something runs that later without asking (a package's scripts, a build file, a test), by its place in the worktree: the
+        /// person is told of it.
+        runs_later: Option<String>,
     },
     Ask(Why),
 }
@@ -144,7 +144,7 @@ fn judge(rules: Rules, request: &Request<'_>, place: &Place) -> Result<Decision,
 
     Ok(Decision::Allow {
         option_id,
-        runs_later: runs_later.into_iter().collect(),
+        runs_later,
     })
 }
 
