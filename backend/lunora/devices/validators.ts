@@ -183,5 +183,8 @@ export const vAgentAuth = v.object({
     state: vAccountState,
 });
 
+/** Why a computer said nothing to a Diagnostics page (`deviceUsageAnswers`): it was not reached in time, or would not or could not answer. */
+export const vUsageProblem = v.union(v.literal("refused"), v.literal("unreachable"));
+
 /** Where one sign-in attempt is (`agentSignIns`). */
 export const vAttemptState = v.union(v.literal("starting"), v.literal("waiting"), v.literal("signed_in"), v.literal("failed"), v.literal("cancelled"));

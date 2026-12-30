@@ -108,6 +108,14 @@ msgstr "„{fileName}“ ist zu groß. Dokumente dürfen höchstens {maxMegabyte
 msgid "\"{fileName}\" is too large. Files of this type can be at most {maxMegabytes} MB."
 msgstr "„{fileName}“ ist zu groß. Dateien dieses Typs dürfen höchstens {maxMegabytes} MB groß sein."
 
+#: src/features/diagnostics/components/stop-button.tsx
+msgid "“{name}” did not answer in time. Look at the list before you try again."
+msgstr "„{name}“ hat nicht rechtzeitig geantwortet. Sieh in der Liste nach, bevor du es erneut versuchst."
+
+#: src/features/diagnostics/components/read-error.tsx
+msgid "“{name}” does not answer. It must be on, with Neore open."
+msgstr "„{name}“ antwortet nicht. Der Computer muss eingeschaltet und Neore dort geöffnet sein."
+
 #: src/features/projects/components/project-rule-files.tsx
 msgid "\"{name}\" has more than {limit} file patterns. Remove some, or move them into another file."
 msgstr "„{name}“ hat mehr als {limit} Dateimuster. Entferne einige oder verschiebe sie in eine andere Datei."
@@ -2111,6 +2119,14 @@ msgstr "{name} — KI-Modell zur Videogenerierung"
 #: src/features/workflow/components/nodes/pool-select.tsx
 msgid "{name} ({limit} at once)"
 msgstr "{name} ({limit} gleichzeitig)"
+
+#: src/features/diagnostics/components/computer-select.tsx
+msgid "{name} (not available for servers yet)"
+msgstr "{name} (für Server noch nicht verfügbar)"
+
+#: src/features/diagnostics/components/computer-select.tsx
+msgid "{name} (offline)"
+msgstr "{name} (offline)"
 
 #: ../../packages/chat-ui/src/model-picker/model-picker.tsx
 msgid "{name} added to starred"
@@ -11229,6 +11245,7 @@ msgstr "Computer"
 #: src/features/auth/components/device-code-parts.tsx
 #: src/features/chat/host/host-context-row.tsx
 #: src/features/chat/sidebar/thread-context.tsx
+#: src/features/diagnostics/components/computer-select.tsx
 #: src/features/projects/components/computer-rule-file-import.tsx
 #: src/features/settings/components/chat/bots-settings.tsx
 #: src/features/skills/components/computer-skills-dialog.tsx
@@ -30668,6 +30685,10 @@ msgstr "Noch keiner von ihnen hat eine Änderung aufgezeichnet."
 msgid "None of this chat's files has a change to commit."
 msgstr "Keine Datei dieses Chats hat eine Änderung zum Committen."
 
+#: src/features/diagnostics/components/diagnostics-settings.tsx
+msgid "None of your computers is paired with Neore yet."
+msgstr "Noch ist keiner deiner Computer mit Neore gekoppelt."
+
 #: src/features/chat/thread-list/hierarchical-thread-list.tsx
 msgid "None of your latest chats run here"
 msgstr "Keiner deiner neuesten Chats läuft hier"
@@ -48308,6 +48329,7 @@ msgid "this computer"
 msgstr "dieser Computer"
 
 #: src/features/devices/components/devices-settings.tsx
+#: src/features/diagnostics/hooks/use-usage-computers.ts
 #: src/features/projects/components/add-project-dialog.tsx
 #: src/features/settings/components/chat/custom-providers-settings.tsx
 msgid "This computer"
@@ -51234,6 +51256,10 @@ msgstr "Aktualisierung fehlgeschlagen"
 #: src/features/settings/lib/settings-keywords.ts
 msgid "Update my time zone automatically"
 msgstr "Meine Zeitzone automatisch aktualisieren"
+
+#: src/features/diagnostics/components/read-error.tsx
+msgid "Update Neore on “{name}” to see what its chats use."
+msgstr "Aktualisiere Neore auf „{name}“, um zu sehen, was die Chats dort verbrauchen."
 
 #: src/features/projects/components/project-form-dialog.tsx
 msgid "Update Project"
@@ -54999,6 +55025,7 @@ msgstr "Dein Computer war beschäftigt."
 msgid "Your computer went offline."
 msgstr "Dein Computer ist offline gegangen."
 
+#: src/features/diagnostics/components/diagnostics-settings.tsx
 #: src/features/projects/components/computer-rule-file-import.tsx
 #: src/features/skills/components/computer-skills-dialog.tsx
 msgid "Your computers could not be loaded."

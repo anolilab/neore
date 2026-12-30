@@ -1,41 +1,55 @@
 import type { Id } from "@neore/backend/dataModel";
+import type { Period } from "@neore/client-runtime/device-usage";
+import { UsageUnansweredError } from "@neore/client-runtime/device-usage";
 import { skipToken, useQuery } from "@tanstack/react-query";
+import { use } from "react";
 
 import { useCRPC } from "@/lib/lunora/crpc";
-import { getNativeDeviceStatus } from "@/lib/native/device-bridge";
-import type { Period } from "@/lib/native/device-usage";
-import { readUsageNow, readUsagePast } from "@/lib/native/device-usage";
+
+import { UsageComputerContext } from "./use-usage-computers";
 
 /** The computer measures at this pace while somebody asks, and stops 15 seconds after the last time. */
 const NOW_EVERY_MS = 2000;
+/** From another device each question goes over the backend and back. */
+const NOW_ELSEWHERE_EVERY_MS = 5000;
 const PAST_EVERY_MS = 60_000;
 /** A chat renamed, locked or deleted on another device: the answer is not live. */
 const NAMES_EVERY_MS = 60_000;
-/** The computer may be paired, or unpaired, while the page is open. */
-const DEVICE_EVERY_MS = 10_000;
+
+/** Asked once more from another device, where a question can get lost: but not when the computer cannot answer. */
+const shouldRetry =
+    (isHere: boolean) =>
+    (failures: number, error: Error): boolean =>
+        !isHere && failures === 0 && !(error instanceof UsageUnansweredError);
 
 /** The figures of now, read again while the page can be seen. */
-export const useUsageNow = () =>
-    useQuery({
-        gcTime: 0,
-        // This computer answers without a connection.
-        networkMode: "always",
-        queryFn: readUsageNow,
-        queryKey: ["device-usage", "now"],
-        refetchInterval: NOW_EVERY_MS,
-        refetchIntervalInBackground: false,
-        retry: false,
-    });
+export const useUsageNow = () => {
+    const { isHere, key, reader } = use(UsageComputerContext);
 
-export const useUsagePast = (period: Period) =>
-    useQuery({
+    return useQuery({
+        gcTime: 0,
+        // This computer answers without a connection, and for another one a lost connection is to be said.
         networkMode: "always",
-        queryFn: async () => await readUsagePast(period),
-        queryKey: ["device-usage", period],
+        queryFn: reader.readNow,
+        queryKey: ["device-usage", key, "now"],
+        refetchInterval: isHere ? NOW_EVERY_MS : NOW_ELSEWHERE_EVERY_MS,
+        refetchIntervalInBackground: false,
+        retry: shouldRetry(isHere),
+    });
+};
+
+export const useUsagePast = (period: Period) => {
+    const { isHere, key, reader } = use(UsageComputerContext);
+
+    return useQuery({
+        networkMode: "always",
+        queryFn: async () => await reader.readPast(period),
+        queryKey: ["device-usage", key, period],
         refetchInterval: PAST_EVERY_MS,
         refetchIntervalInBackground: false,
-        retry: false,
+        retry: shouldRetry(isHere),
     });
+};
 
 export interface UsageChat {
     agentLabel: string;
@@ -59,17 +73,10 @@ interface UsageChats {
     refetch: () => Promise<unknown>;
 }
 
-/** The chats of sessions of this computer. Name those that matter most first: only {@link MAX_SESSIONS} are asked for. */
+/** The chats of sessions of the computer that is shown. Name those that matter most first: only {@link MAX_SESSIONS} are asked for. */
 export const useUsageChats = (sessionIds: ReadonlyArray<string>): UsageChats => {
     const crpc = useCRPC();
-    const { data: device } = useQuery({
-        gcTime: 0,
-        networkMode: "always",
-        queryFn: async () => (await getNativeDeviceStatus()) ?? null,
-        queryKey: ["device-usage", "device"],
-        refetchInterval: DEVICE_EVERY_MS,
-    });
-    const deviceId = device?.deviceId;
+    const { deviceId } = use(UsageComputerContext);
     // In one order, so that the same sessions are the same question whichever uses more.
     const asked = [...new Set(sessionIds)].slice(0, MAX_SESSIONS).toSorted((left, right) => left.localeCompare(right));
     const {
@@ -80,7 +87,7 @@ export const useUsageChats = (sessionIds: ReadonlyArray<string>): UsageChats => 
         refetch,
     } = useQuery({
         ...crpc.devices.usage_chats.listUsageChats.queryOptions(
-            typeof deviceId === "string" && asked.length > 0 ? { deviceId: deviceId as Id<"devices">, sessionIds: asked } : skipToken,
+            deviceId !== undefined && asked.length > 0 ? { deviceId: deviceId as Id<"devices">, sessionIds: asked } : skipToken,
         ),
         placeholderData: (previous) => previous,
         refetchInterval: NAMES_EVERY_MS,

@@ -7,15 +7,12 @@ import { LunoraError } from "lunorash/server";
 
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
-import { isAccountDeletionUnderway } from "../../gdpr/deletion-guard";
 import { decryptKey } from "../../lib/encryption";
 import { checkRateLimit } from "../../lib/rate-limiter";
 import { DEVICE_CALL_DEADLINE_MS, MAX_OPEN_CALLS_PER_DEVICE } from "./constants";
+import { offlineDesktop, outdatedDesktop, refusedCall, requireOwnDesktop } from "./own-desktop";
 import { signDevicePayload } from "./signing";
 import { countOpenCalls, isDeviceOnline, usesActionBudget } from "./state";
-
-/** The `data.code` of a refusal the settings page words itself. */
-export const SETTINGS_CALL_REFUSALS = { BUSY: "DEVICE_BUSY", OFFLINE: "DEVICE_OFFLINE", OUTDATED: "DEVICE_OUTDATED" } as const;
 
 /**
  * Starts one such call on the caller's own desktop. Refused (NOT_FOUND, like a missing one) for a device that is not the caller's, and for a
@@ -32,35 +29,22 @@ export const startSettingsCall = async (
         toolName: string;
     },
 ): Promise<{ callId: string }> => {
-    const { impersonatedBy, userId } = ctx.user;
+    const { userId } = ctx.user;
     const { deviceId, input, originTitle, toolName } = call;
 
-    if (impersonatedBy) {
-        throw new LunoraError("FORBIDDEN", "A device cannot be used while impersonating");
-    }
-
-    if (await isAccountDeletionUnderway(ctx, userId)) {
-        throw new LunoraError("FORBIDDEN", "This account is being deleted");
-    }
-
-    const device = await ctx.db.devices.findFirst({ where: { _id: deviceId, userId } });
-
-    if (!device || device.viaDeviceId !== undefined || device.transport !== undefined || device.encryptedSecret === undefined) {
-        throw new LunoraError("NOT_FOUND", "Device not found");
-    }
-
+    const device = await requireOwnDesktop(ctx, deviceId);
     const { now } = ctx;
 
     if (call.isOutdated(device)) {
-        throw new LunoraError("CONFLICT", "This computer's app is out of date", { data: { code: SETTINGS_CALL_REFUSALS.OUTDATED } });
+        throw outdatedDesktop();
     }
 
     if (!isDeviceOnline(device, now)) {
-        throw new LunoraError("CONFLICT", "This computer is offline", { data: { code: SETTINGS_CALL_REFUSALS.OFFLINE } });
+        throw offlineDesktop();
     }
 
     if ((await countOpenCalls(ctx, device._id, usesActionBudget, MAX_OPEN_CALLS_PER_DEVICE)) >= MAX_OPEN_CALLS_PER_DEVICE) {
-        throw new LunoraError("TOO_MANY_REQUESTS", "This computer is busy", { data: { code: SETTINGS_CALL_REFUSALS.BUSY } });
+        throw refusedCall("busy");
     }
 
     const limited = await checkRateLimit(ctx, "devices/call:free", { key: userId });

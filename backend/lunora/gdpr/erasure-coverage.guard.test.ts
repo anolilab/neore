@@ -342,6 +342,9 @@ const THREAD_KEPT: Record<string, string> = {
 /** Keyed by a chat and kept after it is deleted until the account is erased: not decided whether the chat's deletion should take them. */
 const THREAD_PENDING: Record<string, string> = {};
 
+/** The end of a Diagnostics page's call (`devices/lib/usage-end.ts`), which names no chat: withdrawing a chat's calls never gets there. */
+const CALL_OF_NO_CHAT = /^onUsageCallEnded$/;
+
 describe("a deleted chat leaves no row of a table keyed by it", { timeout: SCAN_TIMEOUT_MS }, () => {
     const columns = schemaColumns();
     const index = functionIndex(files);
@@ -352,7 +355,7 @@ describe("a deleted chat leaves no row of a table keyed by it", { timeout: SCAN_
     });
 
     it("deletes, or records why not, each table with a threadId column", () => {
-        const deleted = tablesReachedFrom(index, THREAD_DELETE_ROOTS);
+        const deleted = tablesReachedFrom(index, THREAD_DELETE_ROOTS, "deletes", CALL_OF_NO_CHAT);
         const keyed = Object.keys(columns).filter((table) => columns[table]?.includes("threadId"));
 
         expect(keyed.length).toBeGreaterThan(40);
@@ -363,7 +366,7 @@ describe("a deleted chat leaves no row of a table keyed by it", { timeout: SCAN_
     });
 
     it("lists no table that the cascade now deletes, or the schema no longer has", () => {
-        const deleted = tablesReachedFrom(index, THREAD_DELETE_ROOTS);
+        const deleted = tablesReachedFrom(index, THREAD_DELETE_ROOTS, "deletes", CALL_OF_NO_CHAT);
 
         expect(
             Object.keys(known).filter((table) => deleted.has(table) || !columns[table]?.includes("threadId")),

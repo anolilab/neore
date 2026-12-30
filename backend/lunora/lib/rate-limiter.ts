@@ -284,6 +284,9 @@ export const RATE_LIMIT_CONFIGS = {
     "devices/register:premium": Ratelimit.fixedWindow(5, HOUR),
     "devices/relay:free": Ratelimit.fixedWindow(120, MINUTE),
     "devices/relay:premium": Ratelimit.fixedWindow(120, MINUTE),
+    // A Diagnostics page open on another device: it asks every five seconds and gives each answer back (`devices/usage.ts`), and two may be open.
+    "devices/usage:free": Ratelimit.fixedWindow(90, MINUTE),
+    "devices/usage:premium": Ratelimit.fixedWindow(90, MINUTE),
     "documents/update:free": Ratelimit.fixedWindow(60, MINUTE),
     "documents/update:premium": Ratelimit.fixedWindow(180, MINUTE),
     // Evals (`evals/functions.ts`). `run` starts a whole dataset of headless agent

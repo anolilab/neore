@@ -22,6 +22,7 @@ import {
     MIN_MOVE_PROTOCOL,
     MIN_WORKTREE_COMMIT_PROTOCOL,
     MIN_RETIRE_PROTOCOL,
+    MIN_USAGE_PROTOCOL,
     MIN_START_MODEL_PROTOCOL,
     MIN_WORKTREE_ONLY_PROTOCOL,
     MIN_WORKTREE_PROTOCOL,
@@ -33,6 +34,7 @@ import {
     isAuthCapable,
     isCheckpointCapable,
     isRetireCapable,
+    isUsageCapable,
     isStartModelCapable,
     isComputerSkillsCapable,
     isHandoffCapable,
@@ -325,5 +327,13 @@ describe("a start on a chosen model", () => {
         expect(isRetireCapable({ hostProtocol: MIN_RETIRE_PROTOCOL - 1 })).toBe(false);
         expect(isRetireCapable({})).toBe(false);
         expect(isRetireCapable({ hostProtocol: MIN_RETIRE_PROTOCOL, transport: "ssh" })).toBe(false);
+    });
+
+    it("asks only the desktop app itself, at the protocol it reports, what its agents use", () => {
+        expect(MIN_USAGE_PROTOCOL).toBeLessThanOrEqual(Number(REPORTED.exec(rust("envelope.rs"))?.[1]));
+        expect(isUsageCapable({ hostProtocol: MIN_USAGE_PROTOCOL })).toBe(true);
+        expect(isUsageCapable({ hostProtocol: MIN_USAGE_PROTOCOL - 1 })).toBe(false);
+        expect(isUsageCapable({})).toBe(false);
+        expect(isUsageCapable({ hostProtocol: MIN_USAGE_PROTOCOL, transport: "headless" })).toBe(false);
     });
 });

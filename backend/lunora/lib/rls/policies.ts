@@ -189,6 +189,7 @@ const OWNER_TABLES = [
     "mcpEvents",
     "devicePairingRevocations",
     "devices",
+    "deviceUsageAnswers",
     "documentVersions",
     "embeddings_1024",
     "embeddings_128",

@@ -1,5 +1,7 @@
 import { plural } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
+import type { SlowTime, UsageNow as Now } from "@neore/client-runtime/device-usage";
+import { causeOfNow, chatsOf } from "@neore/client-runtime/device-usage";
 import { Button } from "@neore/ui/components/button";
 import { Heading } from "@neore/ui/components/heading";
 import { Skeleton } from "@neore/ui/components/skeleton";
@@ -8,12 +10,10 @@ import { CheckCircleIcon, WarningIcon } from "@phosphor-icons/react";
 import type { FC, ReactNode } from "react";
 import { useState } from "react";
 
-import type { SlowTime, UsageNow as Now } from "@/lib/native/device-usage";
-
 import type { ChatOf } from "../hooks/use-device-usage";
 import { useUsageChats, useUsageNow, useUsagePast } from "../hooks/use-device-usage";
 import { formatMemory } from "../lib/format";
-import { APP_COLOR, causeOfNow, chatColor, chatsOf, LEFT_COLOR, memorySegments } from "../lib/segments";
+import { APP_COLOR, chatColor, LEFT_COLOR, memorySegments } from "../lib/segments";
 import { ChatName, useChatName } from "./chat-name";
 import { MemoryBar } from "./memory-bar";
 import ProcessDetails from "./process-details";
@@ -290,7 +290,7 @@ const Figures: FC<{ now: Now }> = ({ now }) => {
 /** What the chats on this computer use now. */
 const UsageNow: FC<{ onOpen: (slow: SlowTime) => void }> = ({ onOpen }) => {
     const { t } = useLingui();
-    const { data: now, isError, isFetching, refetch } = useUsageNow();
+    const { data: now, error, isError, isFetching, refetch } = useUsageNow();
 
     return (
         <div className="space-y-6">
@@ -298,7 +298,9 @@ const UsageNow: FC<{ onOpen: (slow: SlowTime) => void }> = ({ onOpen }) => {
             <p className="sr-only" role="status">
                 {now === undefined && !isError && t`Measuring…`}
             </p>
-            {isError && <ReadError isFetching={isFetching} message={t`Neore could not read what the programs on this computer use.`} onRetry={refetch} />}
+            {isError && (
+                <ReadError error={error} isFetching={isFetching} message={t`Neore could not read what the programs on this computer use.`} onRetry={refetch} />
+            )}
             {now === undefined && !isError && (
                 <div aria-hidden="true" className="space-y-4">
                     <Skeleton className="h-10 w-2/3" />

@@ -1,7 +1,7 @@
-import type { Share, SlowTime, UsageNow, UsagePast } from "@/lib/native/device-usage";
+import type { Share, SlowTime, UsageNow, UsagePast } from "@neore/client-runtime/device-usage";
+import { groupPrograms } from "@neore/client-runtime/device-usage";
 
 import { formatMemory, formatShare } from "./format";
-import { groupPrograms } from "./programs";
 
 const MOST_PROGRAMS = 5;
 /** In English whoever sends it, so that whoever reads it can. */

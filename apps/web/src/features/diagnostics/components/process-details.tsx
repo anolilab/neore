@@ -1,9 +1,8 @@
 import { useLingui } from "@lingui/react/macro";
+import type { UsageProgram } from "@neore/client-runtime/device-usage";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@neore/ui/components/collapsible";
 import { CaretRightIcon } from "@phosphor-icons/react";
 import type { FC } from "react";
-
-import type { UsageProgram } from "@/lib/native/device-usage";
 
 import { formatMemory, formatRate, formatShare } from "../lib/format";
 import { programTree } from "../lib/programs";

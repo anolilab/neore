@@ -1,4 +1,4 @@
-import type { Share, SlowKind, UsageNow } from "@/lib/native/device-usage";
+import type { Share } from "@neore/client-runtime/device-usage";
 
 /** The colour of a chat, the same in the bar and in its row: by its place among the chats. */
 export const chatColor = (index: number): string => `var(--chart-${String((index % 4) + 1)})`;
@@ -45,20 +45,4 @@ export const memorySegments = (
             { color: "var(--muted)", key: "free", memoryKb: free },
         ].filter((segment) => segment.memoryKb > 0),
     };
-};
-
-/** The chats in the order they are listed in, by what they use the most of. */
-export const chatsOf = (now: UsageNow, by: "cpu" | "memoryKb"): UsageNow["sessions"] =>
-    now.sessions.filter(({ isLeft }) => !isLeft).toSorted((left, right) => right[by] - left[by] || right.memoryKb - left.memoryKb);
-
-/** Below this share of the computer no chat is to blame, as for a slow time of the past (`apps/desktop/src/device/usage/history.ts`). */
-const MIN_BLAME = 0.1;
-
-/** Who has the most of what runs short now, and whether other apps have more of it than Neore. */
-export const causeOfNow = (now: UsageNow, kind: SlowKind): { areOthersMore: boolean; chat?: UsageNow["sessions"][number] } => {
-    const used = ({ cpu, memoryKb }: Share): number => (kind === "cpu" ? cpu : memoryKb / now.computer.totalMemoryKb);
-    const [heaviest] = chatsOf(now, kind === "cpu" ? "cpu" : "memoryKb");
-    const ours = [now.app, ...now.sessions].reduce((sum, share) => sum + used(share), 0);
-
-    return { areOthersMore: used(now.computer) - ours > ours, ...(heaviest !== undefined && used(heaviest) >= MIN_BLAME && { chat: heaviest }) };
 };

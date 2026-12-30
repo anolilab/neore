@@ -11368,6 +11368,93 @@
       "relations": {},
       "shardMode": "shardBy:userId"
     },
+    "deviceUsageAnswers": {
+      "commitOrdered": false,
+      "fields": {
+        "answer": {
+          "kind": "string",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
+        "answeredAt": {
+          "kind": "number",
+          "nullable": false,
+          "optional": false,
+          "unique": false
+        },
+        "callId": {
+          "kind": "string",
+          "nullable": false,
+          "optional": false,
+          "unique": false
+        },
+        "deviceId": {
+          "kind": "id",
+          "nullable": false,
+          "optional": false,
+          "unique": false,
+          "ref": "devices"
+        },
+        "problem": {
+          "kind": "union",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "members": [
+            {
+              "kind": "literal",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
+              "literal": "\"refused\""
+            },
+            {
+              "kind": "literal",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
+              "literal": "\"unreachable\""
+            }
+          ]
+        },
+        "userId": {
+          "kind": "string",
+          "nullable": false,
+          "optional": false,
+          "unique": false
+        }
+      },
+      "indexes": {
+        "by_answeredAt": {
+          "fields": [
+            "answeredAt"
+          ],
+          "unique": false
+        },
+        "by_callId": {
+          "fields": [
+            "callId"
+          ],
+          "unique": false
+        },
+        "by_deviceId": {
+          "fields": [
+            "deviceId"
+          ],
+          "unique": false
+        },
+        "by_userId": {
+          "fields": [
+            "userId"
+          ],
+          "unique": false
+        }
+      },
+      "memory": false,
+      "relations": {},
+      "shardMode": "shardBy:userId"
+    },
     "devices": {
       "commitOrdered": false,
       "fields": {

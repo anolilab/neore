@@ -116,9 +116,11 @@ import { readSshConfig } from "./ssh-config";
 import type { HostTransport } from "./transport";
 import { createLocalTransport } from "./transport";
 import type { CoreEvent, DeviceCore, Prompt, SettingsView } from "./types";
+import { remoteDocument, stopDocument } from "./usage/remote";
 import { createMeasuringSetting } from "./usage/setting";
 import type { StopOutcome } from "./usage/stop";
 import { stopLeftovers } from "./usage/stop";
+import type { Period, UsageNow, UsagePast } from "./usage/view";
 import { nowView, pastView } from "./usage/view";
 import { UsageWatcher } from "./usage/watcher";
 import {
@@ -249,7 +251,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
     const programs = systemProcessReader();
     const agentLoad = createAgentLoadSampler(programs);
     const isMeasuring = createMeasuringSetting(path.join(app.getPath("userData"), "usage-measuring.json"));
-    /** What the agents used in the last week, measured while one runs (`usage/watcher.ts`). It never leaves this computer. */
+    /** What the agents used in the last week, measured while one runs (`usage/watcher.ts`). It leaves this computer only as an answer to the owner's own open page (`usage/remote.ts`). */
     const usage = new UsageWatcher({
         appPid: process.pid,
         computer: readComputer,
@@ -272,6 +274,37 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
     if (isMeasuring.isRefused()) {
         usage.forget();
     }
+
+    /** What a Diagnostics page is told, here or on another device of the person: measuring is fast for 15 seconds from here. */
+    const usageView = async (asked: Period | "now"): Promise<UsageNow | UsagePast> => {
+        const totalMemoryKb = totalmem() / 1024;
+
+        if (asked !== "now") {
+            return pastView(usage.history, { isKept: isMeasuring.get(), now: Date.now(), period: asked, totalMemoryKb });
+        }
+
+        const { highCpu, lowMemory } = load.current();
+
+        return nowView(await usage.look(), {
+            agents: new Map((state.acp?.agentProcesses() ?? []).map((agent) => [agent.sessionId, agent])),
+            boot: Date.now() - uptime() * 1000,
+            cores: programs?.cores ?? 1,
+            platform: process.platform,
+            short: [...(highCpu ? (["cpu"] as const) : []), ...(lowMemory ? (["memory"] as const) : [])],
+            totalMemoryKb,
+        });
+    };
+
+    const stopUsage = async ({ force, sessionId }: { force: boolean; sessionId?: string }): Promise<StopOutcome> => {
+        const hasRested = sessionId !== undefined && (await state.acp?.rest(sessionId)) === true;
+        // Also after an agent ended: what it started goes with it but for what got away, and the question promised that too.
+        const outcome = await stopLeftovers({ leftovers: async () => await usage.leftovers() }, loadProcessStop(), {
+            force,
+            ...(sessionId !== undefined && { sessionId }),
+        });
+
+        return hasRested && outcome === "gone" ? "ended" : outcome;
+    };
 
     options.power?.on("lock-screen", () => usage.setLocked(true));
     options.power?.on("unlock-screen", () => usage.setLocked(false));
@@ -1826,6 +1859,26 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
 
                 return HELD;
             }
+            case "usageRead":
+            case "usageStop": {
+                // The core refused a server when it prepared the call; a pairing that ended since was another account's.
+                if (server !== undefined || pairingMoved(call)) {
+                    throw new Error(PAIRING_CHANGED);
+                }
+
+                return (async () => {
+                    try {
+                        return {
+                            list: command.kind === "usageRead" ? remoteDocument(await usageView(command.view)) : stopDocument(await stopUsage(command)),
+                        };
+                    } catch (error) {
+                        // The words of a failure stay here: they may name a file.
+                        console.error(`[usage] ${command.kind}: ${(error as Error).message}`);
+
+                        throw new Error("failed", { cause: error });
+                    }
+                })();
+            }
             default: {
                 throw new Error("unknown command");
             }
@@ -2083,38 +2136,9 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
     });
 
     // Asked by the page while it can be seen; only the main window is given the question (`preload.ts`). The page learns session ids and names of programs, never a path or an argument.
-    relay(DEVICE_CHANNEL.usage, async (_event, view) => {
-        const asked = readUsageView(view);
-        const totalMemoryKb = totalmem() / 1024;
+    relay(DEVICE_CHANNEL.usage, async (_event, view) => await usageView(readUsageView(view)));
 
-        if (asked !== "now") {
-            return pastView(usage.history, { isKept: isMeasuring.get(), now: Date.now(), period: asked, totalMemoryKb });
-        }
-
-        const { highCpu, lowMemory } = load.current();
-
-        return nowView(await usage.look(), {
-            agents: new Map((state.acp?.agentProcesses() ?? []).map((agent) => [agent.sessionId, agent])),
-            boot: Date.now() - uptime() * 1000,
-            cores: programs?.cores ?? 1,
-            platform: process.platform,
-            short: [...(highCpu ? (["cpu"] as const) : []), ...(lowMemory ? (["memory"] as const) : [])],
-            totalMemoryKb,
-        });
-    });
-
-    relay(DEVICE_CHANNEL.usageStop, async (_event, request): Promise<StopOutcome> => {
-        const { force, sessionId } = readUsageStop(request);
-
-        const hasRested = sessionId !== undefined && (await state.acp?.rest(sessionId)) === true;
-        // Also after an agent ended: what it started goes with it but for what got away, and the question promised that too.
-        const outcome = await stopLeftovers({ leftovers: async () => await usage.leftovers() }, loadProcessStop(), {
-            force,
-            ...(sessionId !== undefined && { sessionId }),
-        });
-
-        return hasRested && outcome === "gone" ? "ended" : outcome;
-    });
+    relay(DEVICE_CHANNEL.usageStop, async (_event, request): Promise<StopOutcome> => await stopUsage(readUsageStop(request)));
 
     relay(DEVICE_CHANNEL.manifest, async (_event, deviceId, newerKinds) => {
         const target = readOptionalDeviceId(deviceId);

@@ -1,11 +1,11 @@
+import type { UsageNow, UsagePast, UsageProgram } from "@neore/client-runtime/device-usage";
+import { causeOfNow, groupPrograms } from "@neore/client-runtime/device-usage";
 import { describe, expect, it } from "vitest";
 
-import type { UsageNow, UsagePast, UsageProgram } from "@/lib/native/device-usage";
-
 import { formatLasting, formatMemory, formatRate, formatShare } from "./format";
-import { groupPrograms, programLabel, programTree } from "./programs";
+import { programLabel, programTree } from "./programs";
 import { usageReport } from "./report";
-import { causeOfNow, memorySegments } from "./segments";
+import { memorySegments } from "./segments";
 
 const GIB = 1024 * 1024;
 const NOW = Date.UTC(2026, 10, 5, 12);

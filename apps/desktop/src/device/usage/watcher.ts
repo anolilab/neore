@@ -1,6 +1,6 @@
 /**
  * Measures what the coding agents use while one runs, at the pace of `pace.ts`, and keeps a week of it (`history.ts`) in one file on
- * this computer. Nothing here leaves the computer. Reasoning: `docs/agents/desktop-usage.md`.
+ * this computer. What leaves it, and when: `remote.ts`. Reasoning: `docs/agents/desktop-usage.md`.
  */
 import { readdirSync, readFileSync, rmSync } from "node:fs";
 import path from "node:path";

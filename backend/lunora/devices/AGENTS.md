@@ -57,10 +57,16 @@
   warning the report may name the one coding agent session that uses the most (id, agent name, MiB or percent): any live
   session for memory, one with a running turn for the processor, and only above a share worth naming. `lib/load-agents.ts`
   keeps its chat (never the session id) and the start of the measured turn's id, and offers a Stop only for that turn.
-  Nothing else measured leaves the computer: no path, process name or argument. Judged in
+  Nothing else measured leaves the computer by itself; what a Diagnostics page asks for is the next item. Judged in
   `apps/desktop/src/device/{load,load-agents}.ts`. For the owner's screens only: no agent or model context reads
   `loadWarnings`. A screen shows them through `currentLoadWarnings` (online AND fresh). Servers over SSH and machines
   paired by code send none.
+- **What the agents use, on another device** (`usage.ts`, `lib/usage-end.ts`; calls `acp_usage_read`, `acp_usage_stop`, protocol 21, `MIN_USAGE_PROTOCOL`): only while the
+  owner has a Diagnostics page open, which asks every few seconds; their own desktop only, never under impersonation, no thread. The answer holds names of programs, figures,
+  pids and session ids, never a path or an argument (`device-core/src/acp_usage.rs`). It is never the call's `output`: it waits in `deviceUsageAnswers` for the page, which reads it
+  by a QUERY (the runtime keeps a mutation's result for a day) and drops it, and a job deletes it after 60 s. The table is out of the export, `AUDIT_TABLES` and every log; a change log
+  (`.cdc()`) would keep it, so none may be turned on without leaving this table out. A read's `deviceCalls` row goes with its end; a Stop's stays, as the list of what was done.
+  A Stop names a session id, never a pid. Reasoning: `docs/agents/desktop-usage.md`.
 - **Sign-in from another device** (`auth.ts`, `lib/auth-end.ts`, `lib/auth-document.ts`; calls `acp_auth_status`, `acp_auth_start`, `acp_auth_step`, protocol 11,
   `MIN_AUTH_PROTOCOL`): the owner's own desktop only (never a server or a machine paired by code), never under impersonation, only while the computer's signed
   `acpSignIn` switch is on (`devices.acpRemoteSignIn`, set only in its local window) and the agent is among its `acpOffers`. A call has NO thread (`createAcpCall`

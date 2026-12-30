@@ -320,11 +320,10 @@ computer that is offline do not count as silence.
 ### How much your coding agents use
 
 While a coding agent runs, the desktop app notes once a minute how much processor time and memory the programs of each chat
-use. It keeps 7 days of that on this computer only and sends none of it anywhere: numbers, and the names of the three heaviest
-programs of a time when the computer was slow, never what they do or which files they open. Measuring takes far less than a
-second of processor time an hour.
+use. It keeps 7 days of that on the computer itself: numbers, and the names of the three heaviest programs of a time when the
+computer was slow, never what they do or which files they open. Measuring takes far less than a second of processor time an hour.
 
-**Settings → Chat → Diagnostics** in the desktop app shows it. **Now** lists each chat
+**Settings → Chat → Diagnostics** shows it. **Now** lists each chat
 with what its programs use, and what ended chats left running. **History** shows when this computer was slow in the last 7 days, and
 what ran then. "Other apps" is everything that Neore did not start. A chat you locked is listed without its title.
 
@@ -332,7 +331,12 @@ what ran then. "Other apps" is everything that Neore did not start. A chat you l
 and your next message starts the agent again. **Stop** beside a leftover ends what an ended chat left running. Neore asks first, and
 asks again before it forces a program that does not end by itself.
 
-To turn it off, open the desktop app's own settings window and clear **Keep 7 days of what the coding agents use**. That
+You can open the same page in a browser, on another computer and in the mobile app (**Your computers → See what slows your computer
+down**), and choose one of your computers there. It must be on, with Neore open and up to date. Only while that page is open does it
+send the page what its programs use: their names and numbers. Neore's servers pass that on, delete it as soon as the page has read it,
+and after a minute at the latest. Servers you reach over SSH are not measured yet.
+
+To turn the 7 days off, open the desktop app's own settings window and clear **Keep 7 days of what the coding agents use**. That
 deletes what was kept, and so does unpairing the computer.
 
 ### Use your connected apps and MCP servers

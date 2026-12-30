@@ -1,6 +1,6 @@
 import { api } from "@neore/backend/api";
 
-import type { Period, SlowTime, StopOutcome, UsageBar, UsageNow, UsagePast, UsageProgram, UsageSession } from "@/lib/native/device-usage";
+import type { Period, SlowTime, StopOutcome, UsageBar, UsageNow, UsagePast, UsageProgram, UsageSession } from "@neore/client-runtime/device-usage";
 import { ago, DAY, HOUR, MINUTE } from "@/storybook/clock";
 import type { LunoraFixture } from "@/storybook/lunora";
 import { lunora } from "@/storybook/lunora";
@@ -166,6 +166,11 @@ export const withDeviceUsage =
         };
     };
 
+/** A `beforeEach` that makes the page run in a browser again. */
+export const inABrowser = () => {
+    delete (globalThis as { neoreNative?: unknown }).neoreNative;
+};
+
 const TITLES: Record<string, { agentLabel: string; isLocked?: true; title?: string }> = {
     "s-landing": { agentLabel: "Claude Code", title: "Landing page tweaks" },
     "s-notes": { agentLabel: "Claude Code", isLocked: true },
@@ -173,6 +178,41 @@ const TITLES: Record<string, { agentLabel: string; isLocked?: true; title?: stri
     "s-search": { agentLabel: "Codex", title: "Search page tests" },
     "s-tests": { agentLabel: "Claude Code", title: "Fix flaky checkout test" },
 };
+
+/** The computers of the person: the one the desktop app runs on, and with `others` one elsewhere, one that is off and a server. */
+export const computerFixtures = (others = false): LunoraFixture[] => [
+    lunora(api.devices.functions.listDevices, () => {
+        const device = (id: string, name: string, lastSeenAt: number, more: object = {}) => {
+            return { _id: id, createdAt: ago(30 * 24 * HOUR), lastSeenAt, name, platform: "macos", toolNames: [], updateRequired: false, ...more };
+        };
+
+        return [
+            device("device_laptop", "Ada's MacBook Pro", ago(0)),
+            ...(others
+                ? [
+                      device("device_studio", "Studio desktop", ago(10_000)),
+                      device("device_attic", "Attic", ago(72 * HOUR)),
+                      device("device_build", "build-box", ago(0), { transport: "ssh", viaDeviceId: "device_laptop" }),
+                  ]
+                : []),
+        ] as never;
+    }),
+];
+
+/** What a computer elsewhere answers over the backend: `null` for one that never does. */
+export const remoteUsageFixtures = (now: UsageNow | null, past: (period: Period) => Promise<UsagePast> = pastWithSlowTimes): LunoraFixture[] => [
+    lunora(api.devices.usage.askUsage, ({ view }) => {
+        return { callId: view };
+    }),
+    lunora(api.devices.usage.getUsageAnswer, async ({ callId }) => {
+        if (now === null) {
+            return { problem: "unreachable" as const };
+        }
+
+        return { answer: JSON.stringify(callId === "now" ? now : await past(callId as Period)) };
+    }),
+    lunora(api.devices.usage.dropUsageAnswer, null),
+];
 
 export const usageChatFixtures = (titles: typeof TITLES = TITLES): LunoraFixture[] => [
     lunora(

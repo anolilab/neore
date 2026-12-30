@@ -1,9 +1,8 @@
+import type { Period, UsageBar } from "@neore/client-runtime/device-usage";
 import { formatDate, formatNumber, formatTime } from "@neore/ui/utils/locale-format";
 import { barY, defineChart } from "@tanstack/charts";
 import { scaleBand } from "@tanstack/charts/scales/band";
 import { scaleLinear } from "@tanstack/charts/scales/linear";
-
-import type { Period, UsageBar } from "@/lib/native/device-usage";
 
 import { OTHERS_COLOR } from "./segments";
 

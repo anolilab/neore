@@ -8,6 +8,7 @@ import {
     ACP_AUTH_TOOLS,
     ACP_CLAIM_WINDOW_MS,
     ACP_TOOLS,
+    ACP_USAGE_TOOLS,
     DEVICE_CLAIM_WINDOW_MS,
     DEVICE_ONLINE_WINDOW_MS,
     MIN_CHECKPOINT_PROTOCOL,
@@ -25,6 +26,7 @@ import {
     MIN_RETIRE_PROTOCOL,
     MIN_STEER_EVENT_PROTOCOL,
     MIN_STEER_PROTOCOL,
+    MIN_USAGE_PROTOCOL,
     MIN_WORKTREE_COMMIT_PROTOCOL,
     MIN_WORKTREE_ONLY_PROTOCOL,
     MIN_WORKTREE_PROTOCOL,
@@ -148,6 +150,10 @@ export const isStartModelCapable = (device: Pick<DeviceKind, "hostProtocol">): b
 /** Whether the computer answers `acp_retire` and keeps the run of a worktree it makes: the desktop app itself, with a protocol that knows both. Unreported is NOT capable. */
 export const isRetireCapable = (device: DeviceKind): boolean =>
     isDesktopApp(device) && device.hostProtocol !== undefined && device.hostProtocol >= MIN_RETIRE_PROTOCOL;
+
+/** Whether the computer tells another device what its coding agents use: the desktop app itself, with a protocol that knows the calls. Unreported is NOT capable. */
+export const isUsageCapable = (device: DeviceKind): boolean =>
+    isDesktopApp(device) && device.hostProtocol !== undefined && device.hostProtocol >= MIN_USAGE_PROTOCOL;
 
 /** Whether the computer answers the sign-in calls: the desktop app itself, with a protocol that knows them. Unreported is NOT capable. */
 export const isAuthCapable = (device: DeviceKind): boolean =>
@@ -276,6 +282,11 @@ const ACP_AUTH_TOOL_NAMES: ReadonlySet<string> = new Set(ACP_AUTH_TOOLS);
 
 /** A sign-in call another device sends (`devices/auth.ts`): no thread, and its answer is read by `lib/auth-end.ts`, never kept as output. */
 export const isAcpAuthTool = (toolName: string): boolean => ACP_AUTH_TOOL_NAMES.has(toolName);
+
+const ACP_USAGE_TOOL_NAMES: ReadonlySet<string> = new Set(ACP_USAGE_TOOLS);
+
+/** A call of the Diagnostics page on another device (`devices/usage.ts`): no thread, and its answer goes to `lib/usage-end.ts`, never into its output. */
+export const isAcpUsageTool = (toolName: string): boolean => ACP_USAGE_TOOL_NAMES.has(toolName);
 
 /**
  * Whether an open call uses the device's budget of chat actions. A coding-agent call has its own, and a stop of a

@@ -64,6 +64,7 @@ import {
     claimWindowMs,
     inputWithoutContext,
     isAcpAuthTool,
+    isAcpUsageTool,
     isAcpTool,
     isCheckpointCapable,
     folderFactsOf,
@@ -1023,8 +1024,9 @@ export const recordSignedResult = async (
     const isRestore = call.toolName === "acp_restore";
     // A move or a handoff: a plan's answer lists the person's paths.
     const carry = carryCallOf(call.toolName);
-    // A sign-in call's answer may hold the link a person opens: it is read once by `onAcpCallEnded` and never kept as the call's output.
-    const isAuth = isAcpAuthTool(call.toolName);
+    // A sign-in call's answer may hold the link a person opens, and a Diagnostics page's what runs on the computer: either is handed to `onAcpCallEnded`
+    // once and never kept as the call's output.
+    const isPassedOn = isAcpAuthTool(call.toolName) || isAcpUsageTool(call.toolName);
     // A restore's reason is kept as one of the fixed phrases, never as the computer worded it: the call is listed and exported, and free text there could
     // name a path. The audit list and the export show it as it is stored.
     // A move's reason is kept as a closed code too (the audit list and the export show it as stored): the computer's word, mapped to the reason list.
@@ -1061,7 +1063,7 @@ export const recordSignedResult = async (
     await ctx.db.patch("deviceCalls", call._id, {
         completedAt: now,
         status,
-        ...(!isRestore && !carry && !isAuth && output && { output: output.text, truncated: output.truncated || result.truncated === true }),
+        ...(!isRestore && !carry && !isPassedOn && output && { output: output.text, truncated: output.truncated || result.truncated === true }),
         ...(keptRestoreOutput !== undefined && { output: keptRestoreOutput }),
         ...(keptCarryOutput !== undefined && { output: keptCarryOutput }),
         ...(error !== undefined && { error }),
@@ -1073,7 +1075,7 @@ export const recordSignedResult = async (
     await onAcpCallEnded(
         ctx,
         call,
-        { status, ...(error !== undefined && { error }), ...((isRestore || carry !== undefined || isAuth) && output && { output: output.text }) },
+        { status, ...(error !== undefined && { error }), ...((isRestore || carry !== undefined || isPassedOn) && output && { output: output.text }) },
         now,
     );
 

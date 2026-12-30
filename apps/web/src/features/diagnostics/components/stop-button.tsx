@@ -1,12 +1,13 @@
 import { useLingui } from "@lingui/react/macro";
+import { UsageUnansweredError } from "@neore/client-runtime/device-usage";
 import { Button } from "@neore/ui/components/button";
 import ConfirmDialog from "@neore/ui/components/confirm-dialog";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { FC } from "react";
-import { useState } from "react";
+import { use, useState } from "react";
 import { toast } from "sonner";
 
-import { stopDeviceUsage } from "@/lib/native/device-usage";
+import { UsageComputerContext } from "../hooks/use-usage-computers";
 
 interface StopButtonProps {
     /** What ends and what stays, for the question. */
@@ -23,12 +24,20 @@ interface StopButtonProps {
 const StopButton: FC<StopButtonProps> = ({ description, label, sessionId, text, title }) => {
     const { t } = useLingui();
     const queryClient = useQueryClient();
+    const { key, name, reader } = use(UsageComputerContext);
     const [asks, setAsks] = useState<"force" | "stop">();
     const stop = useMutation({
-        mutationFn: stopDeviceUsage,
-        onError: () => {
+        mutationFn: reader.stop,
+        // Never held for a later connection.
+        networkMode: "always",
+        onError: (error) => {
             setAsks(undefined);
-            toast.error(t`That could not be stopped.`);
+            // It may have been stopped all the same: the list says so with the next look.
+            toast.error(
+                error instanceof UsageUnansweredError && error.failure === "unreachable"
+                    ? t`“${name}” did not answer in time. Look at the list before you try again.`
+                    : t`That could not be stopped.`,
+            );
         },
         onSuccess: (outcome) => {
             setAsks(outcome === "running" ? "force" : undefined);
@@ -39,7 +48,7 @@ const StopButton: FC<StopButtonProps> = ({ description, label, sessionId, text, 
                 toast.error(t`This computer does not let Neore stop that program.`);
             }
 
-            return queryClient.invalidateQueries({ queryKey: ["device-usage", "now"] });
+            return queryClient.invalidateQueries({ queryKey: ["device-usage", key, "now"] });
         },
     });
     const isForce = asks === "force";
