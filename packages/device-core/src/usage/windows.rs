@@ -10,7 +10,7 @@ use windows_sys::Wdk::System::SystemInformation::{
 };
 use windows_sys::Win32::Foundation::{STATUS_INFO_LENGTH_MISMATCH, STATUS_SUCCESS};
 
-use super::{select, Figures, Identity, Listed, Usage};
+use super::{select, Figures, Identity, Listed, Request, Usage};
 
 /// The start of a `SYSTEM_PROCESS_INFORMATION`, as the kernel fills it on 64-bit Windows. The SDK's own type calls most of these
 /// fields reserved.
@@ -27,7 +27,10 @@ struct Entry {
     created: i64,
     user: i64,
     kernel: i64,
-    name: [usize; 2],
+    /// In bytes, without a NUL at the end.
+    name_length: u16,
+    name_room: u16,
+    name: *const u16,
     priority: i32,
     pid: usize,
     parent: usize,
@@ -92,11 +95,39 @@ fn drop_reused_parents(list: &mut [Listed]) {
     }
 }
 
-pub(super) fn read(roots: &[u32], known: &[Identity]) -> io::Result<Vec<Usage>> {
+/// The name of the program: the text lies in the list too, and is left out if it should not.
+fn name_of(entry: &Entry, buffer: &[u64]) -> String {
+    let bytes = usize::from(entry.name_length);
+    let range = buffer.as_ptr_range();
+    let from = entry.name.addr();
+
+    if entry.name.is_null()
+        || !entry.name.is_aligned()
+        || from < range.start.addr()
+        || from + bytes > range.end.addr()
+    {
+        return String::new();
+    }
+
+    // SAFETY: aligned and inside the buffer, as just checked.
+    let name =
+        String::from_utf16_lossy(unsafe { std::slice::from_raw_parts(entry.name, bytes / 2) });
+
+    match name
+        .len()
+        .checked_sub(4)
+        .and_then(|at| name.split_at_checked(at))
+    {
+        Some((stem, ending)) if ending.eq_ignore_ascii_case(".exe") => stem.to_owned(),
+        _ => name,
+    }
+}
+
+pub(super) fn read(request: &Request) -> io::Result<Vec<Usage>> {
     let buffer = ask()?;
     let size = std::mem::size_of_val(buffer.as_slice());
     let mut list = Vec::new();
-    let mut figures = HashMap::new();
+    let mut details = HashMap::new();
     let mut at = 0;
 
     while at + std::mem::size_of::<Entry>() <= size {
@@ -116,14 +147,18 @@ pub(super) fn read(roots: &[u32], known: &[Identity]) -> io::Result<Vec<Usage>> 
                 started: u64::try_from((entry.created - UNIX_EPOCH) / 10).unwrap_or(0),
             },
             parent: entry.parent as u32,
+            group: 0,
         });
-        figures.insert(
+        details.insert(
             pid,
-            Figures {
-                cpu: (entry.user + entry.kernel) as f64 / UNITS_PER_SECOND,
-                reaped: None,
-                memory_kb: u64::try_from(entry.private_working_set / 1024).unwrap_or(0),
-            },
+            (
+                name_of(&entry, &buffer),
+                Figures {
+                    cpu: (entry.user + entry.kernel) as f64 / UNITS_PER_SECOND,
+                    reaped: None,
+                    memory_kb: u64::try_from(entry.private_working_set / 1024).unwrap_or(0),
+                },
+            ),
         );
 
         if entry.next == 0 {
@@ -135,12 +170,19 @@ pub(super) fn read(roots: &[u32], known: &[Identity]) -> io::Result<Vec<Usage>> 
 
     drop_reused_parents(&mut list);
 
-    Ok(select(&list, roots, known)
+    Ok(select(&list, request)
         .into_iter()
-        .map(|Listed { id, parent }| Usage {
-            id,
-            parent,
-            figures: figures.remove(&id.pid),
+        .map(|Listed { id, parent, group }| {
+            let (name, figures) = details.remove(&id.pid).unzip();
+
+            Usage {
+                id,
+                parent,
+                group,
+                name: name.unwrap_or_default(),
+                within: None,
+                figures,
+            }
         })
         .collect())
 }
@@ -154,6 +196,7 @@ mod tests {
         let line = |pid, parent, started| Listed {
             id: Identity { pid, started },
             parent,
+            group: 0,
         };
         let mut list = [line(10, 1, 50), line(11, 10, 20), line(12, 10, 60)];
 

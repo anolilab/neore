@@ -32,6 +32,7 @@ import { defaultServerTier, networkUnrestricted, serverNeedsAttention, serverSan
 import { routeText, serverRoutes } from "./server-routes";
 import { sudoDetail } from "./sudo-prompt";
 import { touchIdStatus } from "./touch-id-text";
+import { initUsageSwitch } from "./usage-switch";
 
 /** Buttons stay disabled this long after a prompt appears, so a click meant for another window cannot land on "Allow". */
 const CLICK_THROUGH_GUARD_MS = 800;
@@ -1818,4 +1819,5 @@ initLoadCard();
 initMcpCommands();
 initBrowser();
 initPreviewDirect();
+initUsageSwitch();
 initInference();

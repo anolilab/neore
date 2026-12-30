@@ -139,25 +139,25 @@ fn end_run(run: &Arc<Run>, grace: Duration) {
 
 /// Daemons that every program of the person shares, by the name of their program: they outlive whoever happened to need them first,
 /// and hold what the person typed (a passphrase) or has open (a connection).
+pub(crate) const SHARED_DAEMONS: [&[u8]; 7] = [
+    b"dbus-daemon",
+    b"dirmngr",
+    b"gpg-agent",
+    b"keyboxd",
+    b"scdaemon",
+    b"ssh-agent",
+    b"ssh-pkcs11-helper",
+];
+
 #[cfg(any(target_os = "linux", target_os = "android", target_os = "macos"))]
 fn serves_everyone(arguments: &[Vec<u8>]) -> bool {
-    const NAMES: [&[u8]; 7] = [
-        b"dbus-daemon",
-        b"dirmngr",
-        b"gpg-agent",
-        b"keyboxd",
-        b"scdaemon",
-        b"ssh-agent",
-        b"ssh-pkcs11-helper",
-    ];
-
     let Some(first) = arguments.first() else {
         return false;
     };
     let name = first.rsplit(|byte| *byte == b'/').next().unwrap_or(first);
 
     // The master of a shared ssh connection (`ControlPersist`) puts its socket and `[mux]` in its title.
-    NAMES.contains(&name)
+    SHARED_DAEMONS.contains(&name)
         || (first.starts_with(b"ssh: ") && first.windows(5).any(|part| part == b"[mux]"))
 }
 

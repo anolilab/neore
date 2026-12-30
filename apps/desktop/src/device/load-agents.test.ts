@@ -2,13 +2,16 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { descendantsOf } from "../acp/ports/process-table";
-import type { ProcessReader, ProcessUsage } from "./load-agents";
+import type { ProcessReader } from "./load-agents";
 import { createAgentLoadSampler, systemProcessReader } from "./load-agents";
+import type { ProcessUsage } from "./usage/spent";
 
 const CLAUDE = { agentName: "Claude Code", busy: true, commandsEnded: 0, pids: [100], sessionId: "web-1" };
 const CODEX = { agentName: "Codex", busy: true, commandsEnded: 0, pids: [200], sessionId: "web-2" };
 const GIB_IN_KB = 1024 * 1024;
 const SHORT_OF_MEMORY = { highCpu: false, lowDisk: false, lowMemory: true };
+/** What the core says beside the figures, of no matter here. */
+const PLAIN = { group: 0, name: "node", servesEveryone: false };
 const BUSY = { highCpu: true, lowDisk: false, lowMemory: false };
 
 describe("the heaviest coding agent", () => {
@@ -36,7 +39,7 @@ describe("the heaviest coding agent", () => {
     const addProcess = (pid: number, ppid: number, residentKb: number, ticks: [number, number, number, number] = [0, 0, 0, 0], started = 1): void => {
         const [user, system, childUser, childSystem] = ticks;
 
-        processes.set(pid, { cpu: (user + system) / 100, memoryKb: residentKb, pid, ppid, reaped: (childUser + childSystem) / 100, started });
+        processes.set(pid, { ...PLAIN, cpu: (user + system) / 100, memoryKb: residentKb, pid, ppid, reaped: (childUser + childSystem) / 100, started });
     };
 
     beforeEach(() => {
@@ -309,7 +312,7 @@ describe("the heaviest coding agent", () => {
         addProcess(100, 1, 1);
         addProcess(200, 1, 1);
         // `sudo`: the system does not tell what it uses, and it may be the most.
-        processes.set(201, { pid: 201, ppid: 200, started: 1 });
+        processes.set(201, { ...PLAIN, pid: 201, ppid: 200, started: 1 });
         await sample([CLAUDE, CODEX], BUSY);
 
         clock = 30_000;
@@ -334,7 +337,7 @@ describe("the heaviest coding agent", () => {
         let clock = 0;
         const sample = createAgentLoadSampler(computer(), () => clock);
 
-        processes.set(100, { pid: 100, ppid: 1, started: 1 });
+        processes.set(100, { ...PLAIN, pid: 100, ppid: 1, started: 1 });
         await sample([CLAUDE], BUSY);
 
         // 90 of these seconds are from before.
@@ -357,7 +360,7 @@ describe("the heaviest coding agent", () => {
         let clock = 0;
         const sample = createAgentLoadSampler(computer(), () => clock);
         const add = (pid: number, ppid: number, used: number): void => {
-            processes.set(pid, { cpu: used / 100, memoryKb: 1, pid, ppid, started: 1 });
+            processes.set(pid, { ...PLAIN, cpu: used / 100, memoryKb: 1, pid, ppid, started: 1 });
         };
 
         add(100, 1, 0);
@@ -379,7 +382,7 @@ describe("the heaviest coding agent", () => {
             table: async (): Promise<ProcessUsage[]> => {
                 reads += 1;
 
-                return [{ cpu: 0.5, memoryKb: 2048, pid: 100, ppid: 1, started: 1 }];
+                return [{ ...PLAIN, cpu: 0.5, memoryKb: 2048, pid: 100, ppid: 1, started: 1 }];
             },
             totalMemoryKb: 1024,
         };
@@ -406,12 +409,22 @@ describe("the heaviest coding agent", () => {
         await expect(hung).resolves.toStrictEqual({});
     });
 
+    it("counts what runs in a scope once, with the scope", async () => {
+        const sample = createAgentLoadSampler(computer());
+
+        // The root of a scope has the figures of all in it.
+        addProcess(100, 1, 3 * GIB_IN_KB);
+        processes.set(101, { ...PLAIN, cpu: 0, memoryKb: 2 * GIB_IN_KB, pid: 101, ppid: 100, reaped: 0, started: 1, within: 100 });
+
+        await expect(sample([CLAUDE], SHORT_OF_MEMORY)).resolves.toMatchObject({ memory: { amount: 3072 } });
+    });
+
     it("reads the computer through the core, and nothing where the core is missing", async () => {
         const reader = systemProcessReader(() => computer().table);
 
         addProcess(100, 1, 1);
 
-        await expect(reader?.table([100], [])).resolves.toMatchObject([{ pid: 100 }]);
+        await expect(reader?.table([100], [], [])).resolves.toMatchObject([{ pid: 100 }]);
         expect(
             systemProcessReader(() => {
                 throw new Error("no addon");
