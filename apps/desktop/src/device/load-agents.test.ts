@@ -337,7 +337,7 @@ describe("the heaviest coding agent", () => {
         let clock = 0;
         const sample = createAgentLoadSampler(computer(), () => clock);
 
-        processes.set(100, { pid: 100, ppid: 1, started: 1 });
+        processes.set(100, { ...PLAIN, pid: 100, ppid: 1, started: 1 });
         await sample([CLAUDE], BUSY);
 
         // 90 of these seconds are from before.
