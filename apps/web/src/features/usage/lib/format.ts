@@ -44,7 +44,7 @@ export const formatAxis = (value: number, metric: UsageMetric, locale: string): 
 
 export const formatPercent = (share: number, locale: string): string => formatNumber(share, locale, { maximumFractionDigits: 0, style: "percent" });
 
-/** A UTC day key (`2026-12-10`) as "Dec 10" in the reader's language; the gateway files usage by UTC day, so the label is UTC too. */
+/** A day key (`2026-12-10`) as "Dec 10" in the reader's language. The key is a date without a time, read as UTC so that no zone moves it. */
 export const formatDay = (dayKey: string, locale: string): string =>
     formatDate(dayKeyToDate(dayKey), locale, { day: "numeric", month: "short", timeZone: "UTC" });
 

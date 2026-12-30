@@ -29,10 +29,18 @@ export interface UsageSummary {
 /** Days of raw calls kept in `usage_log`, before today. */
 const RETENTION_DAYS = 90;
 
-/** One person's usage on one UTC day with one model. */
+/** Named by the caller, from `from` (included) to `to` (not included), in epoch ms: a day of the person's own time zone, for one. */
+export interface UsageRange {
+    from: number;
+    name: string;
+    to: number;
+}
+
+/** One person's usage on one day with one model. */
 export interface DayModelUsage {
     completionTokens: number;
     costMicrodollars: number;
+    /** The UTC day, or the name of the range it was asked for. */
     date: string;
     modelId: string;
     promptTokens: number;
@@ -94,6 +102,17 @@ export const summarise = (rows: DayModelUsage[], days: number): UsageSummary => 
     return summary;
 };
 
+const dayModelUsageOf = (row: Record<string, unknown>): DayModelUsage => {
+    return {
+        completionTokens: row["total_completion"] as number,
+        costMicrodollars: row["total_cost"] as number,
+        date: row["day"] as string,
+        modelId: row["model_id"] as string,
+        promptTokens: row["total_prompt"] as number,
+        requestCount: row["request_count"] as number,
+    };
+};
+
 export class UsageAggregator {
     private db: D1Database;
 
@@ -135,16 +154,30 @@ export class UsageAggregator {
             .bind(userId, since)
             .all();
 
-        return (result.results ?? []).map((row) => {
-            return {
-                completionTokens: row["total_completion"] as number,
-                costMicrodollars: row["total_cost"] as number,
-                date: row["day"] as string,
-                modelId: row["model_id"] as string,
-                promptTokens: row["total_prompt"] as number,
-                requestCount: row["request_count"] as number,
-            };
-        });
+        return (result.results ?? []).map((row) => dayModelUsageOf(row));
+    }
+
+    /** Usage per range and model. Each range is one read of the index on `(user_id, created_at)`; ranges that overlap each count a call. */
+    async getUserUsageInRanges(userId: string, ranges: UsageRange[]): Promise<DayModelUsage[]> {
+        const result = await this.db
+            .prepare(
+                // One JSON parameter: D1 takes at most 100. `CROSS JOIN` keeps the ranges as the outer loop.
+                `SELECT
+                    json_extract(value, '$[0]') as day,
+                    model_id,
+                    COUNT(*) as request_count,
+                    SUM(prompt_tokens) as total_prompt,
+                    SUM(completion_tokens) as total_completion,
+                    SUM(cost_microdollars) as total_cost
+                 FROM json_each(?2) CROSS JOIN usage_log
+                 WHERE user_id = ?1 AND created_at >= json_extract(value, '$[1]') AND created_at < json_extract(value, '$[2]')
+                 GROUP BY day, model_id
+                 ORDER BY day, model_id`,
+            )
+            .bind(userId, JSON.stringify(ranges.map(({ from, name, to }) => [name, sqliteTime(from), sqliteTime(to)])))
+            .all();
+
+        return (result.results ?? []).map((row) => dayModelUsageOf(row));
     }
 
     /**

@@ -18,6 +18,7 @@ import type { ActionCtx as ActionContext } from "../../_generated/server";
 import { FETCH_TIMEOUT_LONG_MS, FETCH_TIMEOUT_MS, fetchWithDeadline } from "../../lib/fetch-timeout";
 import { gatewayFetch, SERVICE_ORIGIN, type ServicesContext } from "../../lib/services.js";
 import { generateTraceparent } from "../../lib/traceparent.js";
+import type { UsageRange } from "../../saas/usage-ranges";
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
@@ -385,7 +386,7 @@ export const getProviderCacheReadings = async (context: ActionContext, days: 1 |
 
 // ── User Usage ────────────────────────────────────────────────────────────────
 
-/** One UTC day of one model's usage, in microdollars and tokens. */
+/** One range of one model's usage, in microdollars and tokens. `date` is the range's name. */
 export interface UserUsageDayModel {
     completionTokens: number;
     costMicrodollars: number;
@@ -407,14 +408,15 @@ export interface UserUsageSummary {
 }
 
 /**
- * Fetch per-user usage summary from the gateway (last N days).
+ * A person's usage summed over `ranges`, per range and model. A gateway from before it took ranges answers `days` times 24 hours
+ * back, by UTC day.
  */
-export const getUserUsageFromGateway = async (context: ActionContext, userId: string, days: number = 30): Promise<UserUsageSummary> => {
+export const getUserUsageFromGateway = async (context: ActionContext, userId: string, days: number, ranges: UsageRange[]): Promise<UserUsageSummary> => {
     const client = getGatewayClient(context);
 
     const { data, error, response } = await sdkGetUsage({
         client,
-        query: { period: String(days), userId },
+        query: { period: String(days), ranges: ranges.map(({ from, name, to }) => `${name}:${from}:${to}`).join(","), userId },
         signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
     });
 

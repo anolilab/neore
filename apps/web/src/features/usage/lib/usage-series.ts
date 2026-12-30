@@ -4,7 +4,7 @@ import { filled } from "./filled";
 
 export type UsageMetric = "cost" | "tokens";
 
-/** One UTC day of one model's usage, as `getMyUsageByDay` answers it. */
+/** One day of one model's usage, as `getMyUsageByDay` answers it. */
 export interface UsageDayModel {
     completionTokens: number;
     costMicrodollars: number;
@@ -66,7 +66,7 @@ export interface StackBand {
 }
 
 export interface UsageSeries {
-    /** Every UTC day from the first to the last, oldest first, including days without usage. */
+    /** Every day from the first to the last, oldest first, including days without usage. */
     days: string[];
     empty: boolean;
     makers: MakerSummary[];
@@ -80,9 +80,6 @@ export interface UsageSeries {
 }
 
 const valueOf = (row: UsageDayModel, metric: UsageMetric): number => (metric === "cost" ? row.costMicrodollars : row.promptTokens + row.completionTokens);
-
-/** What some rows add up to. */
-export const valueSum = (rows: UsageDayModel[], metric: UsageMetric): number => rows.reduce((sum, row) => sum + valueOf(row, metric), 0);
 
 const byText = (a: string, b: string): number => a.localeCompare(b);
 
@@ -104,15 +101,12 @@ export const makerMeta = (key: MakerKey): { label: string | undefined; token: st
 const STACK_ORDER: MakerKey[] = [...MAKERS.map((maker) => maker.key), OTHER_KEY];
 
 /**
- * The first and last day of the chart. The gateway's window is a rolling `days` times 24 hours, so it reaches into
- * `days + 1` UTC dates, the oldest only in part; that date is drawn only when it has usage. A date outside the window
- * (a clock that is off) widens the axis rather than being left out of the total.
+ * Every day of the chart: the `days` days that end with `today`. A date outside them (the day turned between the answer and
+ * its drawing) widens the axis rather than being left out of the total.
  */
 const axisOf = (rows: UsageDayModel[], today: string, days: number): string[] => {
     const dates = rows.map((row) => row.date).toSorted(byText);
-    const earliest = addDays(today, -days);
-    const startsEarly = dates.some((date) => date <= earliest);
-    const first = [startsEarly ? earliest : addDays(today, -(days - 1)), dates[0] ?? today].toSorted(byText)[0] ?? today;
+    const first = [addDays(today, -(days - 1)), dates[0] ?? today].toSorted(byText)[0] ?? today;
     const last = [today, dates.at(-1) ?? today].toSorted(byText).at(-1) ?? today;
     const axis: string[] = [];
 
@@ -137,7 +131,7 @@ const modelsOf = (rows: UsageDayModel[], metric: UsageMetric, resolve: ResolveMo
         perModel.set(row.modelId, model);
     }
 
-    const total = valueSum(rows, metric);
+    const total = rows.reduce((sum, row) => sum + valueOf(row, metric), 0);
 
     return [...perModel]
         .map(([id, stats]) => {

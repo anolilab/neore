@@ -163,7 +163,7 @@ export const LimitsInTheBrowser: Story = {
 
 /** A person who has not used a model in the period. */
 export const Nothing: Story = {
-    parameters: { msw: { handlers: handlers(lunora(api.saas.usage_functions.getMyUsageByDay, { days: 30, rows: [] })) } },
+    parameters: { msw: { handlers: handlers(lunora(api.saas.usage_functions.getMyUsageByDay, { days: 30, rows: [], today: "2026-12-11" })) } },
     play: async ({ canvas }) => {
         await expect(await canvas.findByText("Nothing yet", undefined, PAGE_WAIT)).toBeVisible();
     },

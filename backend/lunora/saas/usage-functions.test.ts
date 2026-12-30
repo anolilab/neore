@@ -55,8 +55,13 @@ const sessionOf = (activeOrganization: { id: string; role: string } | null = nul
 
 type Handler = (ctx: object, args: object) => Promise<unknown>;
 
+const preferences = vi.fn();
+
 const call = async (procedure: unknown, args: object): Promise<unknown> =>
-    await (procedure as { handler: Handler }).handler({ auth: { getIdentity: async () => null, userId: CALLER }, db: {}, log: { event: vi.fn() } }, args);
+    await (procedure as { handler: Handler }).handler(
+        { auth: { getIdentity: async () => null, userId: CALLER }, db: {}, log: { event: vi.fn() }, runQuery: preferences },
+        args,
+    );
 
 const rule = (overrides: object = {}) => {
     return {
@@ -82,6 +87,7 @@ beforeEach(() => {
     }
 
     session.current = sessionOf();
+    preferences.mockReset().mockResolvedValue({});
     gateway.getUserUsageFromGateway.mockResolvedValue({
         byDayModel: [],
         byModel: {},
@@ -98,7 +104,7 @@ describe("getMyUsage", () => {
     it("reads the caller's usage and ignores any user id in the arguments", async () => {
         await call(getMyUsage, { days: 7, userId: STRANGER });
 
-        expect(gateway.getUserUsageFromGateway).toHaveBeenCalledExactlyOnceWith(expect.anything(), CALLER, 7);
+        expect(gateway.getUserUsageFromGateway).toHaveBeenCalledExactlyOnceWith(expect.anything(), CALLER, 7, expect.any(Array));
     });
 
     it("defaults to a 30-day window", async () => {
@@ -146,7 +152,7 @@ describe("getMyUsageByDay", () => {
     it("reads the caller's usage and ignores any user id in the arguments", async () => {
         await call(getMyUsageByDay, { days: 7, userId: STRANGER });
 
-        expect(gateway.getUserUsageFromGateway).toHaveBeenCalledExactlyOnceWith(expect.anything(), CALLER, 7);
+        expect(gateway.getUserUsageFromGateway).toHaveBeenCalledExactlyOnceWith(expect.anything(), CALLER, 7, expect.any(Array));
     });
 
     it.each([
@@ -160,12 +166,57 @@ describe("getMyUsageByDay", () => {
         expect(gateway.getUserUsageFromGateway.mock.calls[0]?.[2]).toBe(expected);
     });
 
-    it("returns the rows per day and model that the gateway answered", async () => {
+    it("returns the rows per day and model, and what the days before them used", async () => {
         const rows = [dayModel(), dayModel({ costMicrodollars: 7, modelId: "n" })];
+        const earlier = [dayModel({ costMicrodollars: 40, date: "before" }), dayModel({ costMicrodollars: 2, date: "before", modelId: "n" })];
 
-        gateway.getUserUsageFromGateway.mockResolvedValue({ byDayModel: rows, byModel: {} });
+        gateway.getUserUsageFromGateway.mockResolvedValue({ byDayModel: [...rows, ...earlier], byModel: {} });
 
-        await expect(call(getMyUsageByDay, { days: 7 })).resolves.toEqual({ days: 7, rows });
+        await expect(call(getMyUsageByDay, { days: 7 })).resolves.toEqual({
+            before: { costMicrodollars: 42, tokens: 4 },
+            days: 7,
+            rows,
+            today: expect.any(String),
+        });
+    });
+
+    it("compares with nothing when the days before are no longer kept", async () => {
+        await expect(call(getMyUsageByDay, { days: 90 })).resolves.toEqual({ days: 90, rows: [], today: expect.any(String) });
+        expect(gateway.getUserUsageFromGateway.mock.calls[0]?.[3]).toHaveLength(90);
+    });
+});
+
+describe("the days of both reads", () => {
+    it.each([
+        ["getMyUsage", getMyUsage],
+        ["getMyUsageByDay", getMyUsageByDay],
+    ])("%s cuts them in the caller's own time zone", async (_name, procedure) => {
+        vi.useFakeTimers({ now: Date.UTC(2026, 11, 29, 20, 30) });
+        preferences.mockResolvedValue({ timezone: "Asia/Tokyo" });
+
+        try {
+            await call(procedure, { days: 2 });
+        } finally {
+            vi.useRealTimers();
+        }
+
+        // 20:30 UTC is 05:30 the next morning in Tokyo.
+        expect(gateway.getUserUsageFromGateway.mock.calls[0]?.[3].slice(0, 2)).toEqual([
+            { from: Date.UTC(2026, 11, 28, 15), name: "2026-12-29", to: Date.UTC(2026, 11, 29, 15) },
+            { from: Date.UTC(2026, 11, 29, 15), name: "2026-12-30", to: Date.UTC(2026, 11, 30, 15) },
+        ]);
+        expect(preferences).toHaveBeenCalledExactlyOnceWith(expect.anything(), { userId: CALLER });
+    });
+
+    it("getMyUsageByDay names the day it ends with", async () => {
+        vi.useFakeTimers({ now: Date.UTC(2026, 11, 29, 20, 30) });
+        preferences.mockResolvedValue({ timezone: "Asia/Tokyo" });
+
+        try {
+            await expect(call(getMyUsageByDay, { days: 2 })).resolves.toMatchObject({ today: "2026-12-30" });
+        } finally {
+            vi.useRealTimers();
+        }
     });
 });
 
