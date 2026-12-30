@@ -9,7 +9,7 @@ import { mergeComputers } from "./merge";
 import { usageCountFields, vUsageAgent, vUsageOrigin } from "./validators";
 
 /** Rows one read takes: about a year of three computers. */
-export const READ_ROW_LIMIT = 4000;
+const READ_ROW_LIMIT = 4000;
 
 /**
  * What the agents used from `fromDate` on, on all the caller's computers together or on one of them (`deviceId`): a row for each day, agent, model and origin,

@@ -3,7 +3,7 @@
  * the post as a whole; nothing is stripped, so a sender that says too much is noticed and never half believed.
  */
 import { isDayKey } from "../usage/activity-logic";
-import type { UsageDay, UsageRow } from "./validators";
+import { type UsageDay, type UsageRow, usageRowFields } from "./validators";
 
 /** A month: a first report of 400 days takes 13 posts. */
 export const MAX_DAYS_PER_POST = 31;
@@ -25,23 +25,13 @@ const MODEL = /^[\da-z][\d.:_a-z-]{0,63}(?:\[1m\])?$/u;
 const LONG_NUMBER = /\d{9}/u;
 const MAX_TIME_ZONE = 64;
 
-const COUNT_LIMITS = {
-    answers: MOST_ANSWERS,
-    cacheRead: MOST_TOKENS,
-    cacheWrite1h: MOST_TOKENS,
-    cacheWrite5m: MOST_TOKENS,
-    input: MOST_TOKENS,
-    output: MOST_TOKENS,
-    reasoning: MOST_TOKENS,
-} as const;
-
-const ROW_KEYS: ReadonlySet<string> = new Set([...Object.keys(COUNT_LIMITS), "agent", "checkCode", "costMicrodollars", "model", "origin"]);
+const ROW_KEYS: ReadonlySet<string> = new Set(Object.keys(usageRowFields));
 const DAY_KEYS: ReadonlySet<string> = new Set(["date", "rows"]);
 const ENVELOPE = ["deviceId", "issuedAt", "kind", "op", "v"];
 const CLEAR_KEYS: ReadonlySet<string> = new Set(ENVELOPE);
 const DAYS_KEYS: ReadonlySet<string> = new Set([...ENVELOPE, "days", "timeZone"]);
 
-export type AgentUsagePost = { days: UsageDay[]; issuedAt: number; op: "days"; timeZone: string } | { issuedAt: number; op: "clear" };
+type AgentUsagePost = { days: UsageDay[]; issuedAt: number; op: "days"; timeZone: string } | { issuedAt: number; op: "clear" };
 
 /** `value` as an object with no other key than `keys`, or `null`. */
 const recordOf = (value: unknown, keys: ReadonlySet<string>): Record<string, unknown> | null =>
@@ -63,27 +53,35 @@ export const modelIdOf = (value: unknown): string | null => {
 };
 
 const rowOf = (value: unknown): UsageRow | null => {
-    const row = recordOf(value, ROW_KEYS);
-    const model = modelIdOf(row?.["model"]);
-
-    if (row === null || model === null) {
-        return null;
-    }
-
-    const { agent, answers, cacheRead, cacheWrite1h, cacheWrite5m, checkCode, costMicrodollars, input, origin, output, reasoning } = row;
+    const {
+        agent,
+        answers,
+        cacheRead,
+        cacheWrite1h,
+        cacheWrite5m,
+        checkCode,
+        costMicrodollars,
+        input,
+        model: said,
+        origin,
+        output,
+        reasoning,
+    } = recordOf(value, ROW_KEYS) ?? {};
+    const model = modelIdOf(said);
 
     if (
+        model === null ||
         (agent !== "claude" && agent !== "codex") ||
         (origin !== "neore" && origin !== "outside") ||
         typeof checkCode !== "string" ||
         !CHECK_CODE.test(checkCode) ||
-        !isCount(answers, COUNT_LIMITS.answers) ||
-        !isCount(cacheRead, COUNT_LIMITS.cacheRead) ||
-        !isCount(cacheWrite1h, COUNT_LIMITS.cacheWrite1h) ||
-        !isCount(cacheWrite5m, COUNT_LIMITS.cacheWrite5m) ||
-        !isCount(input, COUNT_LIMITS.input) ||
-        !isCount(output, COUNT_LIMITS.output) ||
-        !isCount(reasoning, COUNT_LIMITS.reasoning) ||
+        !isCount(answers, MOST_ANSWERS) ||
+        !isCount(cacheRead, MOST_TOKENS) ||
+        !isCount(cacheWrite1h, MOST_TOKENS) ||
+        !isCount(cacheWrite5m, MOST_TOKENS) ||
+        !isCount(input, MOST_TOKENS) ||
+        !isCount(output, MOST_TOKENS) ||
+        !isCount(reasoning, MOST_TOKENS) ||
         reasoning > output ||
         (costMicrodollars !== undefined && !isCount(costMicrodollars, MOST_MICRODOLLARS))
     ) {
@@ -107,17 +105,16 @@ const rowOf = (value: unknown): UsageRow | null => {
 };
 
 const dayOf = (value: unknown): UsageDay | null => {
-    const day = recordOf(value, DAY_KEYS);
+    const { date, rows: said } = recordOf(value, DAY_KEYS) ?? {};
 
-    if (day === null || typeof day["date"] !== "string" || !isDayKey(day["date"]) || !Array.isArray(day["rows"]) || day["rows"].length > MAX_ROWS_PER_DAY) {
+    if (typeof date !== "string" || !isDayKey(date) || !Array.isArray(said) || said.length > MAX_ROWS_PER_DAY) {
         return null;
     }
 
-    const { date, rows: said } = day;
     const rows: UsageRow[] = [];
     const seen = new Set<string>();
 
-    for (const raw of said as unknown[]) {
+    for (const raw of said) {
         const row = rowOf(raw);
 
         if (row === null) {
@@ -129,7 +126,7 @@ const dayOf = (value: unknown): UsageDay | null => {
     }
 
     // Two rows for one agent, model and origin: one of them is wrong, and nobody can tell which.
-    return seen.size === rows.length ? { date: date as string, rows } : null;
+    return seen.size === rows.length ? { date, rows } : null;
 };
 
 /** The signed payload as a post, or `null` when any part of it is not of the form. The signature, the device and the time are checked before this. */

@@ -11,7 +11,7 @@ export interface ComputerRow extends UsageRow {
 }
 
 /** The sum over the computers. `costMicrodollars` holds the known costs; with `costMissing` it is a floor. */
-export interface MergedRow extends Omit<UsageRow, "checkCode" | "costMicrodollars"> {
+interface MergedRow extends Omit<UsageRow, "checkCode" | "costMicrodollars"> {
     costMicrodollars: number;
     costMissing: boolean;
     date: string;
