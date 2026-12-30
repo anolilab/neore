@@ -13,12 +13,20 @@ const COMMAND = /^\s*\//u;
 const DOLLAR_NAME = /\$([\w:-]+)/gu;
 const LETTER = /[a-z]/iu;
 const PLUGIN_LINK = /\[@[\w:-]+\]\s*\(\s*plugin:/iu;
+const PLUGIN_LINKS = new RegExp(PLUGIN_LINK, "giu");
 /** The variables Codex itself takes for no skill (`is_common_env_var`). */
 const VARIABLES = new Set(["HOME", "LANG", "PATH", "PWD", "SHELL", "TEMP", "TERM", "TMP", "TMPDIR", "USER", "XDG_CONFIG_HOME"]);
 
 export const beginsWithCommand = (text: string): boolean => COMMAND.test(text);
 
 /** An amount of money (`$5`) is no name: one has a letter in it. */
+const isSkillName = (name: string): boolean => LETTER.test(name) && !VARIABLES.has(name.toUpperCase());
+
 export const namesCodexSkill = (text: string): boolean =>
-    PLUGIN_LINK.test(text) ||
-    Array.from(text.matchAll(DOLLAR_NAME), ([, name = ""]) => name).some((name) => LETTER.test(name) && !VARIABLES.has(name.toUpperCase()));
+    PLUGIN_LINK.test(text) || Array.from(text.matchAll(DOLLAR_NAME), ([, name = ""]) => name).some((name) => isSkillName(name));
+
+/** `text` in which no name calls a skill or a plugin of Codex's: a name has to stand right behind its sign, so `$deploy` is written `${deploy}`. */
+export const withoutCodexNames = (text: string): string =>
+    text
+        .replaceAll(DOLLAR_NAME, (whole: string, name: string) => (isSkillName(name) ? `\${${name}}` : whole))
+        .replaceAll(PLUGIN_LINKS, (link) => link.replace("@", "@ "));

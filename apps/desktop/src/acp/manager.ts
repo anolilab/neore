@@ -194,6 +194,8 @@ const STOPPED_MESSAGE = "the prompt was stopped before it was sent";
 
 /** How {@link AcpManager.sendLocal} is told to judge a prompt. */
 interface LocalPromptOptions {
+    /** It holds text the person did not write: a hook's, with the names of files. */
+    asWritten?: boolean;
     onlyIfIdle?: boolean;
     /** Words the person added to this turn from the web or the phone, which the agent handed back. */
     steer?: { onDropped?: () => void; turnId: string };
@@ -728,7 +730,7 @@ export class AcpManager {
                         // A hook's prompt is typed here too: held back while a fork of the chat is being copied. The runner hands over how to build the
                         // prompt, not the prompt: it is built (the hooks file read and checked again) only once the backend has answered.
                         send: async (prepare) => {
-                            await this.sendLocal(created.id, prepare, { onlyIfIdle: true });
+                            await this.sendLocal(created.id, prepare, { asWritten: true, onlyIfIdle: true });
                         },
                     });
                     this.runners.set(created.id, runner);
@@ -867,7 +869,7 @@ export class AcpManager {
      * `context` is the account guidance the backend sent beside the prompt (`acp/context-frame.ts`): the agent's request carries it, nothing else does.
      * `origin` says what sent a prompt that nobody typed (`acp/origin-prompts.ts`).
      */
-    public send(sessionId: string, prompt: string, options: { context?: string; origin: OriginPrompt | undefined; turnId?: string } = NO_ORIGIN): SendResult {
+    public send(sessionId: string, prompt: string, options: { asWritten?: boolean; context?: string; origin: OriginPrompt | undefined; turnId?: string } = NO_ORIGIN): SendResult {
         this.refuseWhileMoving(sessionId);
 
         return this.require(sessionId).send(prompt, options);
@@ -2073,7 +2075,7 @@ export class AcpManager {
 
             sent = {
                 recorded: recording.recorded,
-                result: this.require(sessionId).send(text, { beforeRun: recheck, handoff, onDropped: dropped, onTurn, origin: undefined, typed: options.typed }),
+                result: this.require(sessionId).send(text, { asWritten: options.asWritten, beforeRun: recheck, handoff, onDropped: dropped, onTurn, origin: undefined, typed: options.typed }),
             };
 
             return sent;

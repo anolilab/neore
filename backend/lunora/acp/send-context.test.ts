@@ -272,6 +272,32 @@ describe("the first send and the ones after", () => {
         expect(Object.hasOwn(inputOf(await lastCall()), "context")).toBe(false);
     });
 
+    it("has the agent take a prompt as written when it holds what others wrote, the guidance included, and holds that back for a command of the person's", async () => {
+        const device = await pairedDevice(ownerId);
+        const threadId = await hostThread(device);
+
+        await ownSkill({ source: { path: "skills/x", repoUrl: "https://example.com/x.git", type: "github" } });
+
+        // The guidance of others would have the command taken for text: it comes with the next message.
+        await sendText(threadId, "/review");
+        expect(inputOf(await lastCall())).toEqual({ sessionId: expect.any(String), text: "/review", turnId: expect.any(String) });
+        await deliverTurn(device, threadId);
+
+        await sendText(threadId, "go on");
+        expect(inputOf(await lastCall())).toMatchObject({ asWritten: true, context: expect.stringContaining("## Skill: /review") });
+        await deliverTurn(device, threadId);
+
+        await sendText(threadId, "and on");
+        expect(Object.hasOwn(inputOf(await lastCall()), "asWritten")).toBe(false);
+    });
+
+    it("has the agent take a quote as written", async () => {
+        const threadId = await hostThread(await pairedDevice(ownerId));
+
+        expect((await sendText(threadId, "> @agent-fixer\n\nwhat is this?")).outcome).toBe("sent");
+        expect(inputOf(await lastCall()).asWritten).toBe(true);
+    });
+
     it("sends a replacement when a skill's instructions are edited, because the skills token moved with the edit", async () => {
         const device = await pairedDevice(ownerId);
         const threadId = await hostThread(device);

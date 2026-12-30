@@ -15,7 +15,7 @@ export {
     withSecretLine,
 } from "./held-secrets";
 export { findHiddenText, hasHiddenText, showHidden, stripHiddenText } from "./hidden-text";
-export { beginsWithCommand, namesCodexSkill } from "./named-command";
+export { beginsWithCommand, namesCodexSkill, withoutCodexNames } from "./named-command";
 
 /**
  * Utility exports

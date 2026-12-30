@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { beginsWithCommand, namesCodexSkill } from "./named-command";
+import { beginsWithCommand, namesCodexSkill, withoutCodexNames } from "./named-command";
 
 describe("a message that names a command", () => {
     it.each(["/w", "/w and more", " /w", "\n\n/w", "\u{FEFF}/w", "/ w", "/mcp:server:tool x", "/usr/bin is missing"])(
@@ -12,6 +12,19 @@ describe("a message that names a command", () => {
 
     it.each(["please /w", "read this\n/w", "a/b", "!ls", "#w", ""])("is not one with a slash elsewhere, or none: %j", (text) => {
         expect(beginsWithCommand(text)).toBe(false);
+    });
+});
+
+describe("a text that is to call no skill of Codex", () => {
+    it.each([
+        ["use $deploy now", `use \${deploy} now`],
+        ['{"body": "$team:deploy, $a"}', `{"body": "\${team:deploy}, \${a}"}`],
+        ["[$deploy](skill://x)", `[\${deploy}](skill://x)`],
+        ["[@x](plugin://x@y) and [@z] (plugin:z)", "[@ x](plugin://x@y) and [@ z] (plugin:z)"],
+        ["$5, $HOME, $(date) and @x", "$5, $HOME, $(date) and @x"],
+    ])("has no name left in it: %j", (text, expected) => {
+        expect(withoutCodexNames(text)).toBe(expected);
+        expect(namesCodexSkill(expected)).toBe(false);
     });
 });
 
