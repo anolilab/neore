@@ -239,9 +239,6 @@ export default defineConfig({
                 "{workspaceRoot}/evals/coding/**/*",
                 // The cases a TypeScript rule shares with its twin in the Rust core.
                 "{workspaceRoot}/packages/device-core/tests/common/*.json",
-                // The limits the desktop's dictation shares with its second speech helper (`helper.limits.test.ts`).
-                "{workspaceRoot}/packages/dictation-tinyasr/src/*.rs",
-                "{workspaceRoot}/packages/dictation-tinyasr/upstream.json",
                 { env: "VITEST_SHARD" },
                 { env: "VITEST_RECORD_TIMINGS" },
             ],
@@ -261,9 +258,6 @@ export default defineConfig({
                 "{workspaceRoot}/evals/coding/**/*",
                 // The cases a TypeScript rule shares with its twin in the Rust core.
                 "{workspaceRoot}/packages/device-core/tests/common/*.json",
-                // The limits the desktop's dictation shares with its second speech helper (`helper.limits.test.ts`).
-                "{workspaceRoot}/packages/dictation-tinyasr/src/*.rs",
-                "{workspaceRoot}/packages/dictation-tinyasr/upstream.json",
                 { env: "VITEST_SHARD" },
                 { env: "VITEST_RECORD_TIMINGS" },
             ],

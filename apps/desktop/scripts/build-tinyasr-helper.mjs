@@ -47,7 +47,7 @@ run("cargo", ["build", "--release", "--locked", "--target", triple]);
 
 const built = path.join(crate, "target", triple, "release", executable);
 
-checkHelper(built);
+checkHelper(built, { isStatic: true });
 
 rmSync(out, { force: true, recursive: true });
 mkdirSync(out, { recursive: true });

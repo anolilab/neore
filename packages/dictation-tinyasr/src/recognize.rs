@@ -12,7 +12,7 @@ use crate::{Failure, SAMPLE_RATE};
 
 /// The probability from which the detected language is taken. `guard.py` measures what is right and wrong below and above it; the README
 /// has the numbers.
-const SURE: f32 = 0.25;
+pub const SURE: f32 = 0.25;
 /// Speech, in seconds, that a second listen to a stretch without words has to hear and the first did not, before the stretch is recognised
 /// again.
 const HEARD: f32 = 0.5;
@@ -45,89 +45,102 @@ pub struct Text {
 /// The models of one recognition. With a language in the request everything is loaded by `new`, before the audio is there.
 pub struct Recogniser<'a> {
     folder: &'a Folder,
-    request: &'a Request,
+    words: Vec<&'a str>,
     listener: lid::Model,
-    models: Option<Models>,
+    spoken: Heard<'a>,
+}
+
+enum Heard<'a> {
+    Known(&'static Language, Box<Models>),
+    OneOf {
+        candidates: &'a [&'static Language],
+        fallback: Option<&'static Language>,
+    },
 }
 
 impl<'a> Recogniser<'a> {
     pub fn new(folder: &'a Folder, request: &'a Request) -> Result<Recogniser<'a>, Failure> {
-        let models = match &request.spoken {
-            Spoken::Known(language) => Some(folder.recogniser(language)?),
-            Spoken::OneOf { candidates, .. } => {
+        let spoken = match &request.spoken {
+            Spoken::Known(language) => {
+                Heard::Known(language, Box::new(folder.recogniser(language)?))
+            }
+            Spoken::OneOf {
+                candidates,
+                fallback,
+            } => {
                 candidates
                     .iter()
                     .try_for_each(|language| folder.has(language))?;
-                None
+                Heard::OneOf {
+                    candidates,
+                    fallback: *fallback,
+                }
             }
         };
 
         Ok(Recogniser {
             folder,
-            request,
+            words: request.words.iter().map(String::as_str).collect(),
             listener: folder.listener()?,
-            models,
+            spoken,
         })
     }
 
     pub fn recognise(&self, audio: Vec<f32>) -> Result<Text, Failure> {
-        self.with_pass(audio, |pass, speech| pass.checked(speech))
-    }
-
-    /// The engine's own text, unchecked: what the check is measured against.
-    pub fn engine_alone(&self, audio: Vec<f32>, beam: usize) -> Result<Text, Failure> {
-        self.with_pass(audio, |pass, _| {
+        let done = self.with_pass(audio, |pass, probability, speech| {
             Ok(Text {
-                pieces: pass.words((0.0, pass.end()), beam, 0.0)?,
-                ..Text::default()
+                language: Some(pass.language),
+                probability,
+                ..pass.checked(speech)?
             })
-        })
+        })?;
+
+        Ok(done.unwrap_or_default())
     }
 
-    fn with_pass(
+    /// The engine's own words, unchecked: what the check is measured against.
+    pub fn engine_alone(&self, audio: Vec<f32>, beam: usize) -> Result<Vec<Vec<Word>>, Failure> {
+        let done = self.with_pass(audio, |pass, _, _| pass.words((0.0, pass.end()), beam, 0.0))?;
+
+        Ok(done.unwrap_or_default())
+    }
+
+    /// What `run` makes of the recording, how sure its language is, and where somebody speaks. None when nobody does: the engine can write a
+    /// word for silence.
+    fn with_pass<Made>(
         &self,
         mut audio: Vec<f32>,
-        run: impl FnOnce(Pass, Vec<Span>) -> Result<Text, Failure>,
-    ) -> Result<Text, Failure> {
+        run: impl FnOnce(Pass, Option<f32>, Vec<Span>) -> Result<Made, Failure>,
+    ) -> Result<Option<Made>, Failure> {
         make_louder(&mut audio);
 
         let speech = self.speech(&audio)?;
 
-        // The engine can write a word for silence.
         if speech.is_empty() {
-            return Ok(Text::default());
+            return Ok(None);
         }
 
-        let (language, probability) = match &self.request.spoken {
-            Spoken::Known(language) => (*language, None),
-            Spoken::OneOf {
+        let loaded;
+        let (language, probability, models) = match &self.spoken {
+            Heard::Known(language, models) => (*language, None, &**models),
+            Heard::OneOf {
                 candidates,
                 fallback,
-            } => self.detect(&audio, candidates, *fallback)?,
-        };
-        let loaded;
-        let models = match &self.models {
-            Some(models) => models,
-            None => {
+            } => {
+                let (language, probability) = self.detect(&audio, candidates, *fallback)?;
+
                 loaded = self.folder.recogniser(language)?;
-                &loaded
+                (language, Some(probability), &loaded)
             }
         };
-        let text = run(
-            Pass {
-                listener: self,
-                models,
-                language,
-                audio: &audio,
-            },
-            speech,
-        )?;
+        let pass = Pass {
+            recogniser: self,
+            models,
+            language,
+            audio: &audio,
+        };
 
-        Ok(Text {
-            language: Some(language),
-            probability,
-            ..text
-        })
+        run(pass, probability, speech).map(Some)
     }
 
     /// The stretches where somebody speaks.
@@ -146,7 +159,7 @@ impl<'a> Recogniser<'a> {
         audio: &[f32],
         candidates: &[&'static Language],
         fallback: Option<&'static Language>,
-    ) -> Result<(&'static Language, Option<f32>), Failure> {
+    ) -> Result<(&'static Language, f32), Failure> {
         let codes: Vec<&str> = candidates.iter().map(|language| language.code).collect();
         let (code, probability) = self.listener.detect(audio, &codes).ok_or(Failure::Engine)?;
         let heard = Language::find(&code).ok_or(Failure::Engine)?;
@@ -157,7 +170,7 @@ impl<'a> Recogniser<'a> {
 
         Ok((
             fallback.filter(|_| probability < SURE).unwrap_or(heard),
-            Some(probability),
+            probability,
         ))
     }
 }
@@ -176,7 +189,7 @@ fn make_louder(audio: &mut [f32]) {
 }
 
 struct Pass<'a> {
-    listener: &'a Recogniser<'a>,
+    recogniser: &'a Recogniser<'a>,
     models: &'a Models,
     language: &'static Language,
     audio: &'a [f32],
@@ -191,17 +204,10 @@ impl Pass<'_> {
     fn words(&self, span: Span, beam: usize, silence: f32) -> Result<Vec<Vec<Word>>, Failure> {
         let mut pass = Transcription::new(self.models, self.language.code, beam)
             .map_err(|_| Failure::Engine)?;
-        let words: Vec<&str> = self
-            .listener
-            .request
-            .words
-            .iter()
-            .map(String::as_str)
-            .collect();
         let quiet = vec![0.0; (silence * SAMPLE_RATE as f32) as usize];
         let shift = span.0 - silence;
 
-        pass.set_context_phrases(&words, DEFAULT_CONTEXT_SCORE);
+        pass.set_context_phrases(&self.recogniser.words, DEFAULT_CONTEXT_SCORE);
         pass.push(&quiet);
         pass.push(cover::samples(self.audio, span));
         pass.finish();
@@ -226,10 +232,10 @@ impl Pass<'_> {
         while at <= words.len() {
             let gap = cover::between(&words, at, self.end());
 
-            if gap.1 - gap.0 >= HEARD {
+            if gap.1 - gap.0 >= HEARD || words.is_empty() {
                 // The engine's own voice detection can have missed a voice, which a fresh listen to the stretch alone hears.
                 let heard: Vec<Span> = self
-                    .listener
+                    .recogniser
                     .speech(cover::samples(self.audio, gap))?
                     .into_iter()
                     .map(|(from, to)| (from + gap.0, to + gap.0))
@@ -243,7 +249,7 @@ impl Pass<'_> {
                     speech = cover::joined(speech, &heard);
                 }
 
-                if new >= HEARD || cover::overlap(&speech, gap) > LEFT_OUT {
+                if new >= HEARD || cover::overlap(&speech, gap) > unwritten(&words) {
                     let mut found = self.left_out(&pieces, at, gap, &speech, &heard)?;
 
                     if !found.is_empty() {
@@ -264,7 +270,7 @@ impl Pass<'_> {
 
         let missing = (0..=words.len())
             .map(|at| cover::between(&words, at, self.end()))
-            .filter(|gap| cover::overlap(&speech, *gap) > LEFT_OUT)
+            .filter(|gap| cover::overlap(&speech, *gap) > unwritten(&words))
             .map(|gap| cover::trimmed(&speech, gap))
             .collect();
 
@@ -288,19 +294,19 @@ impl Pass<'_> {
     ) -> Result<Vec<Word>, Failure> {
         let words = pieces.concat();
         let (before, after) = (at.checked_sub(1).map(|at| &words[at]), words.get(at));
-        let edge = |is_clear: bool| if is_clear { Side::Clear } else { Side::Blurred };
         // The voice detection leaves room around what it hears, so speech that does not reach the edge has silence before it.
         let (first, last) = (
             heard.first().map_or(gap.0, |span| span.0),
             heard.last().map_or(gap.1, |span| span.1),
         );
-        let alone_before =
-            edge(before.is_none_or(|word| first > gap.0.max(cover::soonest_end(word))));
-        let alone_after = edge(after.is_none() || last < gap.1);
+        let alone_before = before
+            .is_none_or(|word| first > gap.0.max(cover::soonest_end(word)))
+            .then_some(Side::Clear);
+        let alone_after = (after.is_none() || last < gap.1).then_some(Side::Clear);
         // The sentences beside the gap whole, as the first pass cut them: then the pass can hear the words there again.
         let (from, to) = around(pieces, at, self.end());
-        let with_before = before.map_or(alone_before, Side::Word);
-        let with_after = after.map_or(alone_after, Side::Word);
+        let with_before = before.map(Side::Word).or(alone_before);
+        let with_after = after.map(Side::Word).or(alone_after);
         // Alone it ends with the speech and not with the gap: a word begins a little before the time it is given.
         let windows = [
             ((first, last), alone_before, alone_after),
@@ -310,9 +316,10 @@ impl Pass<'_> {
         ];
 
         for (span, before, after) in windows {
-            if matches!(before, Side::Blurred) || matches!(after, Side::Blurred) {
+            // Inside speech nobody can tell the words of the gap from the rest of the word beside it.
+            let (Some(before), Some(after)) = (before, after) else {
                 continue;
-            }
+            };
 
             for (beam, silence) in OTHER_WAYS {
                 let again = self.words(span, beam, silence)?.concat();
@@ -328,6 +335,12 @@ impl Pass<'_> {
 
         Ok(Vec::new())
     }
+}
+
+/// The most speech, in seconds, that may stand in a gap without counting as left out. Beside a word it can be a breath or the end of the word.
+/// With no word at all there is nothing it could belong to, and "Stop." is as short.
+fn unwritten(words: &[Word]) -> f32 {
+    if words.is_empty() { 0.0 } else { LEFT_OUT }
 }
 
 /// The stretch between two words that were put into a gap, or between one of them and the gap's edge.
@@ -378,4 +391,81 @@ fn insert(pieces: &mut Vec<Vec<Word>>, at: usize, words: Vec<Word>) {
     }
 
     pieces.push(words);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A sentence of words, each half a second long, from the given second on.
+    fn said(from: f32, words: &[&str]) -> Vec<Word> {
+        words
+            .iter()
+            .enumerate()
+            .map(|(at, text)| Word {
+                text: (*text).into(),
+                start: from + at as f32 / 2.0,
+                end: from + (at + 1) as f32 / 2.0,
+                join: false,
+            })
+            .collect()
+    }
+
+    fn sentences(pieces: &[Vec<Word>]) -> Vec<String> {
+        pieces
+            .iter()
+            .map(|piece| {
+                let words: Vec<&str> = piece.iter().map(|word| word.text.as_str()).collect();
+
+                words.join(" ")
+            })
+            .collect()
+    }
+
+    #[test]
+    fn puts_what_was_found_where_it_was_said() {
+        let first = [said(0.0, &["Close", "it."]), said(5.0, &["Then", "go."])];
+
+        for (at, expected) in [
+            // Before the first word, on the boundary of two sentences and behind the last word: a sentence of its own.
+            (0, &["Open up.", "Close it.", "Then go."][..]),
+            (2, &["Close it.", "Open up.", "Then go."]),
+            (4, &["Close it.", "Then go.", "Open up."]),
+            // Inside a sentence: a part of it.
+            (1, &["Close Open up. it.", "Then go."]),
+            (3, &["Close it.", "Then Open up. go."]),
+        ] {
+            let mut pieces = first.to_vec();
+
+            insert(&mut pieces, at, said(2.0, &["Open", "up."]));
+            assert_eq!(sentences(&pieces), expected, "before word {at}");
+        }
+
+        let mut pieces = Vec::new();
+
+        insert(&mut pieces, 0, said(2.0, &["Open", "up."]));
+        assert_eq!(sentences(&pieces), ["Open up."]);
+    }
+
+    #[test]
+    fn takes_the_whole_sentences_beside_a_gap() {
+        let pieces = [
+            said(1.0, &["Close", "it."]),
+            said(5.0, &["Then", "go."]),
+            said(8.0, &["Now."]),
+        ];
+
+        for (at, expected) in [
+            (0, (0.0, 2.0)),
+            (1, (1.0, 2.0)),
+            (2, (1.0, 6.0)),
+            (3, (5.0, 6.0)),
+            (4, (5.0, 8.5)),
+            (5, (8.0, 9.0)),
+        ] {
+            assert_eq!(around(&pieces, at, 9.0), expected, "before word {at}");
+        }
+
+        assert_eq!(around(&[], 0, 9.0), (0.0, 9.0));
+    }
 }

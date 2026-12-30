@@ -7,6 +7,7 @@ pub mod cover;
 pub mod languages;
 pub mod models;
 pub mod place;
+pub mod program;
 pub mod recognize;
 pub mod reply;
 pub mod request;

@@ -12,6 +12,8 @@ import { gunzipSync } from "node:zlib";
 import { check, download, place } from "./download.mjs";
 
 const AT_ONCE = 4;
+// Four packs of 30 MB share the line: this is enough at 1.5 Mbit/s.
+const MODEL_TIMEOUT_MS = 15 * 60_000;
 
 const root = fileURLToPath(new URL(".", import.meta.url));
 const upstream = JSON.parse(readFileSync(path.join(root, "upstream.json"), "utf8"));
@@ -23,7 +25,7 @@ const fetchSource = async ([name, sha256]) => {
 
 const fetchModel = async (folder, [name, model]) => {
     await place(path.join(folder, name), model, async () => {
-        const packed = check(`${name}.gz`, await download(`${raw}/models/${name}.gz`), model.download);
+        const packed = check(`${name}.gz`, await download(`${raw}/models/${name}.gz`, MODEL_TIMEOUT_MS), model.download);
 
         return check(name, gunzipSync(packed, { maxOutputLength: model.bytes }), model);
     });

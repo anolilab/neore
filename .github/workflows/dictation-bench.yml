@@ -18,13 +18,14 @@ on: # yamllint disable-line rule:truthy
             - "apps/desktop/scripts/helper-build.mjs"
             - "apps/desktop/scripts/pe-imports.mjs"
             - "apps/desktop/dictation-licenses/**"
-            - "apps/desktop/src/dictation/catalog.ts"
+            - "apps/desktop/src/dictation/whisper-models.json"
             - ".cargo/config.toml"
             - ".github/scripts/apt-retry.sh"
+            - ".github/scripts/ensure-clang-cl.ps1"
     workflow_dispatch:
         inputs:
             models:
-                description: "Space-separated ids of the whisper.cpp models in catalog.ts (small large-v3-turbo-q5_0)"
+                description: "Space-separated ids of the whisper.cpp models in whisper-models.json (small large-v3-turbo-q5_0)"
                 required: false
                 default: "small"
 
@@ -161,33 +162,34 @@ jobs:
         strategy:
             fail-fast: false
             matrix:
-                # `whisper-clips`: clips of real speech per language for whisper.cpp, which needs seconds for each. Its text is the same on every
-                # platform, so all 30 run on the cheapest runners and a few on the others. The helper always gets all of them.
+                # `whisper-minutes`: for the scored clips of all whisper.cpp models together, which need seconds for each clip; `bench.py` takes
+                # those that say most first. Their text is the same on every platform, so the cheapest runners do nearly all of them and the
+                # others a few. The helper always gets all of them.
                 include:
                     - os: "ubuntu-22.04"
                       arch: "x64"
                       folder: "linux-x64"
-                      whisper-clips: 30
+                      whisper-minutes: 60
                     - os: "ubuntu-22.04-arm"
                       arch: "arm64"
                       folder: "linux-arm64"
-                      whisper-clips: 30
+                      whisper-minutes: 60
                     - os: "windows-latest"
                       arch: "x64"
                       folder: "win-x64"
-                      whisper-clips: 5
+                      whisper-minutes: 10
                     - os: "windows-11-arm"
                       arch: "arm64"
                       folder: "win-arm64"
-                      whisper-clips: 5
+                      whisper-minutes: 10
                     - os: "macos-15"
                       arch: "arm64"
                       folder: "mac-arm64"
-                      whisper-clips: 5
+                      whisper-minutes: 10
                     - os: "macos-15-intel"
                       arch: "x64"
                       folder: "mac-x64"
-                      whisper-clips: 5
+                      whisper-minutes: 10
         defaults:
             run:
                 shell: "bash"
@@ -262,25 +264,13 @@ jobs:
             - name: "Make sure clang-cl is installed (Windows on ARM)"
               if: "matrix.folder == 'win-arm64'"
               shell: "pwsh"
-              run: |
-                  $installer = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer"
-                  $path = & "$installer\vswhere.exe" -latest -products * -property installationPath
-                  $clang = Get-ChildItem -Path $path -Recurse -Filter clang-cl.exe -ErrorAction SilentlyContinue | Select-Object -First 1
-                  if (-not $clang) {
-                      Start-Process -FilePath "$installer\setup.exe" -Wait -ArgumentList @(
-                          "modify", "--installPath", "`"$path`"", "--quiet", "--norestart", "--noUpdateInstaller",
-                          "--add", "Microsoft.VisualStudio.Component.VC.Llvm.Clang",
-                          "--add", "Microsoft.VisualStudio.Component.VC.Llvm.ClangToolset"
-                      )
-                      $clang = Get-ChildItem -Path $path -Recurse -Filter clang-cl.exe -ErrorAction SilentlyContinue | Select-Object -First 1
-                  }
-                  if (-not $clang) { throw "clang-cl.exe is not installed" }
+              run: "./.github/scripts/ensure-clang-cl.ps1"
 
             # The build the app ships, not a build of the benchmark's own.
             - name: "Build the whisper.cpp helper"
               run: 'node apps/desktop/scripts/build-dictation-helper.mjs --work "$BENCH/whisper.cpp"'
 
-            # As `catalog.ts` pins them, so these are the files people get.
+            # As the app pins them (`whisper-models.json`), so these are the files people get.
             - name: "Download the whisper.cpp models"
               env:
                   MODELS: "${{ inputs.models || 'small' }}"
@@ -301,7 +291,7 @@ jobs:
               env:
                   FOLDER: "${{ matrix.folder }}"
                   MODELS: "${{ inputs.models || 'small' }}"
-                  WHISPER_CLIPS: "${{ matrix.whisper-clips }}"
+                  WHISPER_MINUTES: "${{ matrix.whisper-minutes }}"
                   # A hosted Mac's GPU is virtual: Metal there is slower than the CPU on Intel and says nothing about a real one on ARM.
                   WHISPER_ARGS: "${{ runner.os == 'macOS' && '-ng' || '' }}"
               run: |
@@ -311,9 +301,11 @@ jobs:
                   python3 -I tools/dictation-bench/bench.py --platform "$FOLDER" --samples "$BENCH/samples" --out "$BENCH/result-$FOLDER.json" \
                       --tinyasr "$NEORE_DICTATION_BIN" --tinyasr-models "$BENCH/tinyasr-models" \
                       --whisper "$WHISPER_CLI" --whisper-models "$BENCH/whisper-models" \
-                      --whisper-clips "$WHISPER_CLIPS" "${models[@]}"
+                      --whisper-minutes "$WHISPER_MINUTES" "${models[@]}"
 
+            # Also after a failure: a recogniser that finished before it has its numbers in there.
             - name: "Upload the result"
+              if: "${{ !cancelled() }}"
               uses: "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9" # v7.0.2
               with:
                   name: "dictation-bench-${{ matrix.folder }}"

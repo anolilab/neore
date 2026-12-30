@@ -17,15 +17,15 @@ import unicodedata
 from concurrent.futures import ThreadPoolExecutor
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from bench import CHAR_LANGS, amounts_in, edit_distance, normalise  # noqa: E402
-from samples import read, with_gaps, write  # noqa: E402
+from samples import decode, read, with_gaps, write  # noqa: E402
+from scoring import CHAR_LANGS, amounts_in, edit_distance, normalise  # noqa: E402
 
 PROCESSES = 5
-# So many words in a row, or characters of Japanese and Chinese, that are not in the text count as a lost stretch.
+# So many words in a row, or characters of Japanese and Chinese, that are not in the text count as a lost stretch; all of them, where fewer were
+# said.
 LOST_WORDS, LOST_CHARACTERS = 4, 8
 # So many characters in a row that stand for nothing count as a word nobody said, where words cannot be counted.
 INVENTED_CHARACTERS = 4
-SURE = 0.25
 
 
 def longest_loss(reference, heard):
@@ -95,16 +95,10 @@ def recognise(program, models, jobs):
     return [answers[at % PROCESSES][at // PROCESSES] for at in range(len(jobs))]
 
 
-def change(source, target, effect):
-    subprocess.run(
-        ["ffmpeg", "-nostdin", "-v", "error", "-y", "-i", source, "-af", effect, "-ar", "16000", "-ac", "1", "-c:a", "pcm_s16le", target], check=True, timeout=60
-    )
-
-
 def changed(clips, folder, name, effect):
     out = [{**clip, "path": os.path.join(folder, f"{name}-{clip['file']}")} for clip in clips]
     with ThreadPoolExecutor(8) as pool:
-        list(pool.map(lambda pair: change(pair[0]["path"], pair[1]["path"], effect), zip(clips, out)))
+        list(pool.map(lambda pair: decode(pair[0]["path"], pair[1]["path"], effect), zip(clips, out)))
     return out
 
 
@@ -144,10 +138,11 @@ def compare(clips, answers, split):
             total = totals[way].setdefault(language, [0, 0])
             total[0] += edit_distance(reference, heard[way])
             total[1] += len(reference)
-            gone[way] = longest_loss(reference, heard[way]) >= (LOST_WORDS if split is normalise and language not in CHAR_LANGS else LOST_CHARACTERS)
+            most = LOST_WORDS if split is normalise and language not in CHAR_LANGS else LOST_CHARACTERS
+            gone[way] = longest_loss(reference, heard[way]) >= min(most, len(reference))
             lost[way] += gone[way]
-        times = [word[1] for word in answer["checked_words"]]
-        if not_kept(answer["wide_words"], answer["checked_words"]) or times != sorted(times):
+        times = [word[1] for word in answer["checked"]["words"]]
+        if not_kept(answer["wide"]["words"], answer["checked"]["words"]) or times != sorted(times):
             touched.append(clip["file"])
         run = invented_run(reference, heard["checked"])
         # A misheard word of Japanese or Chinese can have a few characters more than the right one.
@@ -190,6 +185,8 @@ def check(given, sets):
         missing = [clip["file"] for clip, answer in zip(clips, answers) if answer["checked"]["missing"]]
         print(f"| {name} | {mean['wide']:.2f} | {mean['checked']:.2f} | {lost['wide']} | {lost['checked']} | {len(silent)} | {repaired} | {len(missing)} | {len(whole)} | {len(touched)} | {len(invented)} |", flush=True)
         failed += touched + invented
+        # A sentence can lose a few words in a way that no check sees. A whole recording cannot.
+        failed += [clip["file"] for clip, answer in zip(clips, answers) if not answer["checked"]["text"] and not answer["checked"]["missing"]]
         if given.details:
             print("   changed", touched, "\n   invented", invented, "\n   lost and not said", silent, "\n   missing", missing, "\n   nothing lost", whole)
     return failed
@@ -204,10 +201,10 @@ def count_languages(given, clips, folder):
             # From where the speech begins: 0.3 s of room before it says nothing about a language.
             heads = changed(clips, folder, f"head{seconds}", f"silenceremove=start_periods=1:start_threshold=-35dB,atrim=end={seconds}")
             jobs = [("auto", clip["path"]) for clip in heads]
-        found = [(clip["language"], answer["checked"]["language"], answer["checked"]["probability"]) for clip, answer in zip(clips, recognise(given.program, given.models, jobs))]
-        wrong = [probability for language, heard, probability in found if heard is not None and heard != language]
-        right = [probability for language, heard, probability in found if heard == language]
-        print(f"| {f'first {seconds} s' if seconds else 'all'} | {len(wrong)} of {len(clips)} | {sum(p < SURE for p in wrong)} | {sum(p < SURE for p in right)} |")
+        found = [(clip["language"], answer["checked"]["language"], answer["checked"]["sure"]) for clip, answer in zip(clips, recognise(given.program, given.models, jobs))]
+        wrong = [sure for language, heard, sure in found if heard is not None and heard != language]
+        right = [sure for language, heard, sure in found if heard == language]
+        print(f"| {f'first {seconds} s' if seconds else 'all'} | {len(wrong)} of {len(clips)} | {wrong.count(False)} | {right.count(False)} |")
 
 
 def main():
@@ -216,7 +213,7 @@ def main():
         arguments.add_argument(name)
     arguments.add_argument("--amounts")
     arguments.add_argument("--plain", action="store_true", help="only the recordings as samples.py made them; needs no ffmpeg")
-    arguments.add_argument("--gaps", type=int, default=100, help="recordings with a quiet or fast sentence, per language")
+    arguments.add_argument("--gaps", type=int, default=150, help="recordings with a quiet or fast sentence, per language")
     arguments.add_argument("--details", action="store_true", help="name the clips that changed")
     given = arguments.parse_args()
 
@@ -227,24 +224,27 @@ def main():
         return [clip for clip in index if clip["set"] == name]
 
     real = of("fleurs")
-    numbers = ("63 clips with numbers and spelled letters (errors in characters)", of("numbers"), characters)
+    others = [
+        (f"{len(of('short'))} recordings of one or two words", of("short"), normalise),
+        (f"{len(of('numbers'))} clips with numbers and spelled letters (errors in characters)", of("numbers"), characters),
+    ]
     print("| Recordings | Error, engine alone | With the check | Lost, engine alone | With the check | Of these not said to be `missing` | Repaired | `missing` | Of these nothing lost | Changed or moved | Invented |")
     print("|" + " --- |" * 11)
     if given.plain:
-        sets = [("270 clips of real speech", real, normalise), (f"{len(of('gaps'))} recordings with a quiet or fast sentence", of("gaps"), normalise), numbers]
+        sets = [(f"{len(real)} clips of real speech", real, normalise), (f"{len(of('gaps'))} recordings with a quiet or fast sentence", of("gaps"), normalise), *others]
         failed = check(given, sets)
     else:
         with tempfile.TemporaryDirectory() as folder:
             faster = changed(real, folder, "fast14", "atempo=1.4")
             sets = [
-                ("270 clips of real speech", real, normalise),
+                (f"{len(real)} clips of real speech", real, normalise),
                 ("the same, 1.4 times as fast", faster, normalise),
                 ("the same, 1.8 times as fast", changed(real, folder, "fast18", "atempo=1.8"), normalise),
                 ("the same, begun 1.5 s late, often inside a word", changed(real, folder, "late", "atrim=start=1.5"), normalise),
                 ("the same, at a tenth of their level", changed(real, folder, "quiet", "volume=0.1"), normalise),
                 (f"{9 * given.gaps} recordings of two to five sentences, one of them quiet or fast", with_paths(with_gaps(folder, given.gaps), folder), normalise),
-                ("45 recordings of six clips, 1.4 times as fast", joined(faster, folder), normalise),
-                numbers,
+                ("recordings of six clips each, 1.4 times as fast", joined(faster, folder), normalise),
+                *others,
             ]
             failed = check(given, sets)
             count_languages(given, real[::2], folder)

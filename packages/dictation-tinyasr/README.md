@@ -75,7 +75,11 @@ The engine can leave out a whole stretch without a word about it, in two ways:
 
 So the check looks for speech between two words (`cover.rs`): a word begins where its first sound was heard, whatever is missing before it. The
 voice detection listens again to each longer pause by itself. Where more than 1.2 s of speech have no word, the stretch is recognised again,
-alone and with the sentences beside it, in up to three ways each.
+alone and with the sentences beside it, in up to three ways each. A recording with speech and no word at all is recognised again however short
+it is: "Stop." is half a second. What stays without a word is in `missing`.
+
+A single word of less than about a quarter of a second can still pass for no speech at all, and then the answer is an empty text like that for
+silence. The app should say that it heard nothing.
 
 **The engine's own words are never changed, removed or moved.** Another pass may only add words, and only where their place is certain
 (`place.rs`): silence parts them from the words beside the gap, or the pass heard those words too, at the same time. Else nothing is added, and
@@ -97,9 +101,11 @@ Two things about the times of the engine:
 | the same, at a tenth of their level                                 | 7.12                | 7.12           | 1                  | 1              | 1                                 | 0        | 2         | 2                     | 0                | 0        |
 | 1350 recordings of two to five sentences, one of them quiet or fast | 12.10               | 9.96           | 123                | 4              | 0                                 | 119      | 4         | 0                     | 0                | 0        |
 | 45 recordings of six clips, 1.4 times as fast                       | 10.82               | 9.42           | 8                  | 4              | 1                                 | 5        | 3         | 0                     | 0                | 0        |
+| 90 recordings of one or two words                                   | 21.52               | 18.56          | 6                  | 0              | 0                                 | 6        | 0         | 0                     | 0                | 0        |
 | 63 clips with numbers and spelled letters (errors in characters)    | 11.88               | 10.28          | 3                  | 1              | 0                                 | 3        | 1         | 0                     | 0                | 0        |
 
-"Lost" is four words in a row, or eight characters of Japanese or Chinese or of the clips with numbers, that are not in the text. In the
+"Lost" is four words in a row, or eight characters of Japanese or Chinese or of the clips with numbers, that are not in the text; or all
+of it, where less was said. In the
 recordings begun late those are mostly the words that were cut off. "Changed or moved" and "invented" must be zero: `guard.py`, which makes
 this table, fails when they are not, and so does the job "Check for left-out speech" of the benchmark.
 
@@ -154,7 +160,7 @@ The narrow search is no remedy: in Spanish and Italian it is wrong wherever the 
 ## Building
 
 `upstream.json` pins the engine by commit, and each of its files and models by SHA-256. `fetch.mjs` gets them; neither is in the repository.
-Never pin a commit older than 2026-12-29, which is under the GPL, and not the crate of that name on crates.io, which is such a version.
+`AGENTS.md` says which commits must not be pinned.
 
 ```sh
 node fetch.mjs source                                       # once, before any cargo command

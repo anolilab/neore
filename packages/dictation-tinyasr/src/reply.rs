@@ -25,12 +25,10 @@ pub fn result(text: &Text) -> String {
         .iter()
         .filter_map(|piece| Some(((piece.first()?.start, piece.last()?.end), written(piece))))
         .collect();
-    let texts: Vec<&str> = segments.iter().map(|(_, text)| text.as_str()).collect();
-    let whole = texts.join(if text.language.is_none_or(|language| language.spaces) {
-        " "
-    } else {
-        ""
-    });
+    let whole = joined(
+        segments.iter().map(|(_, text)| text.clone()),
+        text.language.is_none_or(|language| language.spaces),
+    );
     let segments: Vec<String> = segments
         .iter()
         .map(|((from, to), text)| {
@@ -55,7 +53,14 @@ pub fn result(text: &Text) -> String {
     )
 }
 
-fn written(piece: &[Word]) -> String {
+/// Sentences as one text.
+pub fn joined(sentences: impl Iterator<Item = String>, spaces: bool) -> String {
+    let sentences: Vec<String> = sentences.collect();
+
+    sentences.join(if spaces { " " } else { "" })
+}
+
+pub fn written(piece: &[Word]) -> String {
     let mut out = String::new();
 
     for word in piece {

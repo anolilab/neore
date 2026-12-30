@@ -3,10 +3,11 @@
     ours     prompts of a person at work, read by synthetic voices (recordings/, made by speak.py from recordings.tsv)
     fast     a sentence full of product names, read fast
     numbers  phone numbers, amounts, dates, times, versions, serial numbers and spelled letters
+    short    one or two words: "Stop.", which an engine can leave out whole
     gaps     two to five sentences, one of them quiet or fast so that the engine can leave it out, with the same words before and after it
              and amounts beside it: what a check for left-out speech can get wrong
     fleurs   30 clips of real people per language: the first of FLEURS's test set with a sentence of their own (fleurs.tsv)
-    amounts  100 more clips of FLEURS, with round thousands in them (fleurs-amounts.tsv)
+    amounts  other clips of FLEURS, with round thousands in them (fleurs-amounts.tsv)
     timing   clips of 10 s and 11 s, one minute and ten minutes
 
 FLEURS (Conneau et al., 2022, https://arxiv.org/abs/2205.12446) is licensed under CC BY 4.0. Its clips are fetched and not kept in the
@@ -179,6 +180,7 @@ def main():
         if not name.startswith("sentence-"):
             decode(os.path.join(HERE, "recordings", f"{name}.opus"), os.path.join(folder, f"{name}.wav"))
             index.append({"set": name.split("-")[0], "file": f"{name}.wav", "language": language, "text": text})
+    next(clip for clip in index if clip["set"] == "timing")["length"] = "10s"
     # The control is ten seconds exactly.
     ten = os.path.join(folder, "timing-10s.wav")
     write(ten, (read(ten) + array.array("h", bytes(20 * RATE)))[: 10 * RATE])
@@ -192,7 +194,7 @@ def main():
             file = f"{name}-{language}-{number:02d}.wav"
             wanted.setdefault(config, {}).setdefault(clip, (sha256, []))[1].append(file)
             spoken = {"amounts": [int(amount) for amount in amounts[0].split()]} if amounts else {}
-            index.append({"set": name, "file": file, "language": language, "text": text, **spoken})
+            index.append({"set": name, "file": file, "language": language, "number": number, "text": text, **spoken})
     with ThreadPoolExecutor(len(wanted)) as pool:
         list(pool.map(lambda config: with_retries(fetch_language, config, wanted[config], folder), wanted))
 
@@ -200,7 +202,7 @@ def main():
         out.write(check("jfk.wav", response.read(), JFK_SHA256))
     english = [clip for clip in index if clip["set"] == "fleurs" and clip["language"] == "en"]
     timing = {"11s": JFK_TEXT, "1min": join_until(60, english, folder, "timing-1min.wav"), "10min": join_until(600, english, folder, "timing-10min.wav")}
-    index.extend({"set": "timing", "file": f"timing-{name}.wav", "language": "en", "text": text} for name, text in timing.items())
+    index.extend({"set": "timing", "file": f"timing-{name}.wav", "language": "en", "length": name, "text": text} for name, text in timing.items())
 
     with open(os.path.join(folder, "index.json"), "w", encoding="utf-8") as out:
         json.dump(index, out, ensure_ascii=False, indent=1)

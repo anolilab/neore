@@ -42,27 +42,34 @@ const checkMac = (binary) => {
     }
 };
 
-const checkLinux = (binary, maxGlibc) => {
-    // Only the C library and what ships with it, or nothing for a static build: anything else (libgomp, libstdc++) may be absent on the
-    // user's machine.
+const checkLinux = (binary, { isStatic, maxGlibc }) => {
     const needed = [...execFileSync("readelf", ["-d", binary], { encoding: "utf8" }).matchAll(/\(NEEDED\)\s+Shared library: \[([^\]]+)\]/gu)].map(
         (match) => match[1],
     );
+
+    if (isStatic) {
+        if (needed.length > 0) {
+            throw new Error(`the helper has to be static and depends on ${needed.join(", ")}`);
+        }
+
+        return;
+    }
+
+    // Only the C library and what ships with it: anything else (libgomp, libstdc++) may be absent on the user's machine.
     const unexpected = needed.filter((library) => !/^(?:ld-linux[\w.-]*|libc|libdl|libm|libpthread|librt)\.so(?:\.\d+)*$/u.test(library));
 
     if (unexpected.length > 0) {
         throw new Error(`the helper depends on ${unexpected.join(", ")}, which a user's machine may not have`);
     }
 
-    if (needed.length === 0) {
-        process.stdout.write("the helper is static and needs no glibc\n");
-
-        return;
-    }
-
     const symbols = execFileSync("objdump", ["-T", binary], { encoding: "utf8" });
     const versions = [...symbols.matchAll(/GLIBC_(\d+\.\d+)/gu)].map((match) => match[1]);
-    const newest = versions.reduce((one, other) => (isNewer(other, one) ? other : one), "0.0");
+
+    if (versions.length === 0) {
+        throw new Error("the helper names no glibc version: it is linked with another C library, or static");
+    }
+
+    const newest = versions.reduce((one, other) => (isNewer(other, one) ? other : one));
 
     process.stdout.write(`the helper needs glibc ${newest}\n`);
 
@@ -81,12 +88,15 @@ const checkWindows = (binary) => {
     }
 };
 
-/** Throws when the built program would not start on a clean machine of this system. `maxGlibc` is for a Linux build that is not static. */
-export const checkHelper = (binary, { maxGlibc } = {}) => {
+/**
+ * Throws when the built program would not start on a clean machine of this system. On Linux it is static (`isStatic`), or takes the C library
+ * from the system and needs none newer than `maxGlibc`.
+ */
+export const checkHelper = (binary, linux = {}) => {
     if (process.platform === "darwin") {
         checkMac(binary);
     } else if (process.platform === "linux") {
-        checkLinux(binary, maxGlibc);
+        checkLinux(binary, linux);
     } else {
         checkWindows(binary);
     }

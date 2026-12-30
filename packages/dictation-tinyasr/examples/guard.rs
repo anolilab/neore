@@ -5,31 +5,28 @@
 
 use std::collections::HashMap;
 use std::fs::File;
-use std::io::{BufRead, Write};
+use std::io::BufRead;
 
 use dictation_tinyasr::languages::LANGUAGES;
 use dictation_tinyasr::models::Folder;
-use dictation_tinyasr::recognize::{NARROW, Recogniser, Text, WIDE};
+use dictation_tinyasr::recognize::{NARROW, Recogniser, SURE, WIDE};
 use dictation_tinyasr::request::{Request, Spoken};
 use dictation_tinyasr::{reply, wav};
+use serde_json::{Value, json};
+use tinyasr::Word;
 
-/// Each word with its times, to see whether one of the engine's own was moved, changed or lost.
-fn words(text: &Text) -> String {
-    let words: Vec<String> = text
-        .pieces
+/// The text, and each word with its times: to see whether one of the engine's own was moved, changed or lost.
+fn answer(pieces: &[Vec<Word>], spaces: bool) -> Value {
+    let words: Vec<Value> = pieces
         .iter()
         .flatten()
-        .map(|word| {
-            format!(
-                "[{},{:.2},{:.2}]",
-                reply::quoted(&word.text),
-                word.start,
-                word.end
-            )
-        })
+        .map(|word| json!([word.text, word.start, word.end]))
         .collect();
 
-    words.join(",")
+    json!({
+        "text": reply::joined(pieces.iter().map(|piece| reply::written(piece)), spaces),
+        "words": words,
+    })
 }
 
 fn main() {
@@ -69,22 +66,21 @@ fn main() {
         };
         let (wide, narrow) = (alone(WIDE), alone(NARROW));
         let checked = recogniser.recognise(audio.clone()).expect("a text");
-        let speech = recogniser.speech(&audio).expect("a listen");
-        let speech: Vec<String> = speech
-            .iter()
-            .map(|(from, to)| format!("[{from:.2},{to:.2}]"))
-            .collect();
+        let spaces = checked.language.is_none_or(|language| language.spaces);
+        let mut with_check = answer(&checked.pieces, spaces);
 
-        writeln!(
-            std::io::stdout(),
-            r#"{{"wide":{},"narrow":{},"checked":{},"wide_words":[{}],"checked_words":[{}],"speech":[{}]}}"#,
-            reply::result(&wide),
-            reply::result(&narrow),
-            reply::result(&checked),
-            words(&wide),
-            words(&checked),
-            speech.join(","),
-        )
-        .expect("stdout");
+        with_check["language"] = json!(checked.language.map(|language| language.code));
+        with_check["sure"] = json!(checked.probability.map(|probability| probability >= SURE));
+        with_check["repaired"] = json!(checked.repaired);
+        with_check["missing"] = json!(checked.missing);
+
+        println!(
+            "{}",
+            json!({
+                "wide": answer(&wide, spaces),
+                "narrow": answer(&narrow, spaces),
+                "checked": with_check,
+            })
+        );
     }
 }

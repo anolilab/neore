@@ -2,7 +2,7 @@
     "name": "dictation-tinyasr",
     "$schema": "../../node_modules/@visulima/vis/schemas/project.schema.json",
     "sourceRoot": "packages/dictation-tinyasr/src",
-    "projectType": "application",
+    "projectType": "library",
     "implicitDependencies": [],
     "targets": {
         "fetch": {

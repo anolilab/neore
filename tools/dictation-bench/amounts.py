@@ -1,5 +1,5 @@
 """Makes the recordings that show how often an amount loses a zero: 20 amounts in each language, read by a synthetic voice of macOS.
-`guard.py --amounts` adds them to the 100 clips of real speech. Not in the repository and not part of the benchmark, which runs on every platform.
+`guard.py --amounts` adds them to the clips of real speech. Not in the repository and not part of the benchmark, which runs on every platform.
 
 Usage: python3 -I amounts.py <folder>        (macOS, needs ffmpeg)
 """
@@ -9,6 +9,9 @@ import os
 import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from samples import decode  # noqa: E402
 
 AMOUNTS = [300, 800, 1000, 2000, 4000, 4050, 7300, 8000, 10000, 12500, 15000, 20000, 40000, 60200, 80000, 100000, 300000, 905000, 1000000, 2500000]
 # Language: voice, what stands between groups of three digits, and the sentence.
@@ -37,7 +40,7 @@ def main():
     def make(clip):
         path = os.path.join(folder, clip["file"])
         subprocess.run(["say", "-v", clip["voice"], "-o", f"{path}.aiff", clip["text"]], check=True, stdin=subprocess.DEVNULL)
-        subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-i", f"{path}.aiff", "-ar", "16000", "-ac", "1", "-c:a", "pcm_s16le", path], check=True)
+        decode(f"{path}.aiff", path)
         os.remove(f"{path}.aiff")
 
     with ThreadPoolExecutor(6) as pool:

@@ -53,7 +53,6 @@ fn keeps_every_word_of_the_engine_alone() {
             let alone = recogniser
                 .engine_alone(audio.clone(), WIDE)
                 .unwrap()
-                .pieces
                 .concat();
             let checked = recogniser.recognise(audio).unwrap();
             let words = checked.pieces.concat();

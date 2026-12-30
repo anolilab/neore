@@ -22,6 +22,7 @@ on: # yamllint disable-line rule:truthy
             - "apps/desktop/src/dictation/**"
             - "apps/desktop/scripts/build-dictation-helper.mjs"
             - "apps/desktop/scripts/helper-build.mjs"
+            - ".github/scripts/ensure-clang-cl.ps1"
             - "apps/desktop/scripts/pe-imports.mjs"
             - "apps/desktop/e2e/dictation.spec.ts"
             - "apps/desktop/e2e/fixtures/**"
@@ -54,7 +55,7 @@ permissions:
     contents: "read" # to fetch code (actions/checkout)
 
 env:
-    # The same revision as `MODEL_REVISION` in `apps/desktop/src/dictation/catalog.ts`, so these are the files users download.
+    # The same revision as `revision` in `apps/desktop/src/dictation/whisper-models.json`, so these are the files users download.
     MODEL_REVISION: "5359861c739e955e79d9a303bcbc70fb988958b1"
 
 jobs:
@@ -209,28 +210,11 @@ jobs:
                   echo "node architecture: $actual"
                   [[ "$actual" == "$EXPECTED_ARCH" ]]
 
-            # The Windows on ARM helper is built with clang-cl (ggml cannot build ARM with MSVC without tuning for the build
-            # machine), on its own runner and cross-built on the x64 one, as the release does. The component is part of Visual
-            # Studio's "Desktop development with C++" workload; if the image lacks it, it is added with the installer.
+            # For the Windows on ARM helper, which is built on its own runner and cross-built on the x64 one, as the release does.
             - name: "Make sure clang-cl is installed (Windows)"
               if: "runner.os == 'Windows'"
               shell: "pwsh"
-              run: |
-                  $installer = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer"
-                  $path = & "$installer\vswhere.exe" -latest -products * -property installationPath
-                  Write-Host "Visual Studio: $path"
-                  & "$installer\vswhere.exe" -latest -products * -property catalog_productDisplayVersion
-                  $clang = Get-ChildItem -Path $path -Recurse -Filter clang-cl.exe -ErrorAction SilentlyContinue | Select-Object -First 1
-                  if (-not $clang) {
-                      Start-Process -FilePath "$installer\setup.exe" -Wait -ArgumentList @(
-                          "modify", "--installPath", "`"$path`"", "--quiet", "--norestart", "--noUpdateInstaller",
-                          "--add", "Microsoft.VisualStudio.Component.VC.Llvm.Clang",
-                          "--add", "Microsoft.VisualStudio.Component.VC.Llvm.ClangToolset"
-                      )
-                      $clang = Get-ChildItem -Path $path -Recurse -Filter clang-cl.exe -ErrorAction SilentlyContinue | Select-Object -First 1
-                  }
-                  if (-not $clang) { throw "clang-cl.exe is not installed" }
-                  Write-Host "clang-cl: $($clang.FullName)"
+              run: "./.github/scripts/ensure-clang-cl.ps1"
 
             # Electron's sandbox needs unprivileged user namespaces, which Ubuntu 24.04 restricts through AppArmor. The app is
             # never started with --no-sandbox: the runner is changed instead.

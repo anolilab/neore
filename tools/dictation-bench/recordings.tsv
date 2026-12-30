@@ -154,3 +154,93 @@ sentence-zh-5	zh	1	服务器每小时处理三千个请求。
 sentence-zh-6	zh	1	预算是八万元。
 sentence-zh-7	zh	1	请打开窗户，关上门。
 sentence-zh-8	zh	1	然后再打开窗户。
+short-01-en	en	1	Stop.
+short-02-en	en	1	Undo.
+short-03-en	en	1	Yes.
+short-04-en	en	1	Cancel.
+short-05-en	en	1	Continue.
+short-06-en	en	1	Open settings.
+short-07-en	en	1	Next page.
+short-08-en	en	1	Run tests.
+short-09-en	en	1	Thank you.
+short-10-en	en	1	Try again.
+short-11-de	de	1	Stopp.
+short-12-de	de	1	Löschen.
+short-13-de	de	1	Ja.
+short-14-de	de	1	Abbrechen.
+short-15-de	de	1	Weiter.
+short-16-de	de	1	Einstellungen öffnen.
+short-17-de	de	1	Nächste Seite.
+short-18-de	de	1	Tests starten.
+short-19-de	de	1	Vielen Dank.
+short-20-de	de	1	Noch einmal.
+short-21-es	es	1	Para.
+short-22-es	es	1	Borrar.
+short-23-es	es	1	Sí.
+short-24-es	es	1	Cancelar.
+short-25-es	es	1	Continuar.
+short-26-es	es	1	Abrir ajustes.
+short-27-es	es	1	Página siguiente.
+short-28-es	es	1	Ejecutar pruebas.
+short-29-es	es	1	Muchas gracias.
+short-30-es	es	1	Otra vez.
+short-31-fr	fr	1	Stop.
+short-32-fr	fr	1	Supprimer.
+short-33-fr	fr	1	Oui.
+short-34-fr	fr	1	Annuler.
+short-35-fr	fr	1	Continuer.
+short-36-fr	fr	1	Ouvrir réglages.
+short-37-fr	fr	1	Page suivante.
+short-38-fr	fr	1	Lancer tests.
+short-39-fr	fr	1	Merci beaucoup.
+short-40-fr	fr	1	Encore une.
+short-41-it	it	1	Ferma.
+short-42-it	it	1	Elimina.
+short-43-it	it	1	Sì.
+short-44-it	it	1	Annulla.
+short-45-it	it	1	Continua.
+short-46-it	it	1	Apri impostazioni.
+short-47-it	it	1	Pagina successiva.
+short-48-it	it	1	Esegui test.
+short-49-it	it	1	Grazie mille.
+short-50-it	it	1	Ancora una.
+short-51-pl	pl	1	Stop.
+short-52-pl	pl	1	Usuń.
+short-53-pl	pl	1	Tak.
+short-54-pl	pl	1	Anuluj.
+short-55-pl	pl	1	Dalej.
+short-56-pl	pl	1	Otwórz ustawienia.
+short-57-pl	pl	1	Następna strona.
+short-58-pl	pl	1	Uruchom testy.
+short-59-pl	pl	1	Dziękuję bardzo.
+short-60-pl	pl	1	Jeszcze raz.
+short-61-pt	pt	1	Pare.
+short-62-pt	pt	1	Apagar.
+short-63-pt	pt	1	Sim.
+short-64-pt	pt	1	Cancelar.
+short-65-pt	pt	1	Continuar.
+short-66-pt	pt	1	Abrir configurações.
+short-67-pt	pt	1	Próxima página.
+short-68-pt	pt	1	Executar testes.
+short-69-pt	pt	1	Muito obrigado.
+short-70-pt	pt	1	Outra vez.
+short-71-ja	ja	1	停止。
+short-72-ja	ja	1	削除。
+short-73-ja	ja	1	はい。
+short-74-ja	ja	1	キャンセル。
+short-75-ja	ja	1	続けて。
+short-76-ja	ja	1	設定を開く。
+short-77-ja	ja	1	次のページ。
+short-78-ja	ja	1	テスト実行。
+short-79-ja	ja	1	ありがとう。
+short-80-ja	ja	1	もう一度。
+short-81-zh	zh	1	停止。
+short-82-zh	zh	1	删除。
+short-83-zh	zh	1	是的。
+short-84-zh	zh	1	取消。
+short-85-zh	zh	1	继续。
+short-86-zh	zh	1	打开设置。
+short-87-zh	zh	1	下一页。
+short-88-zh	zh	1	运行测试。
+short-89-zh	zh	1	谢谢你。
+short-90-zh	zh	1	再来一次。

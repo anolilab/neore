@@ -55,10 +55,9 @@ fn is_same(one: &Word, other: &Word) -> bool {
 /// What stands at one side of the gap in another pass.
 #[derive(Clone, Copy, Debug)]
 pub enum Side<'a> {
-    /// The pass begins or ends there, and nothing of the first pass's words can be in it: silence parts them, or there are none.
+    /// The pass begins or ends there, and nothing of the first pass's words can be in it: silence parts them, or there are none. Where it
+    /// begins or ends inside speech, that can be the rest of the word beside it, and there is no side to tell the words by.
     Clear,
-    /// The pass begins or ends there, inside speech that can be the rest of the word beside it.
-    Blurred,
     /// The pass goes on, and has to have heard this word of the first pass at the same time.
     Word(&'a Word),
 }
@@ -67,7 +66,6 @@ pub enum Side<'a> {
 pub fn placed<'a>(again: &'a [Word], before: Side, after: Side) -> &'a [Word] {
     let from = match before {
         Side::Clear => Some(0),
-        Side::Blurred => None,
         Side::Word(word) => again
             .iter()
             .rposition(|other| is_same(word, other))
@@ -75,7 +73,6 @@ pub fn placed<'a>(again: &'a [Word], before: Side, after: Side) -> &'a [Word] {
     };
     let to = match after {
         Side::Clear => Some(again.len()),
-        Side::Blurred => None,
         Side::Word(word) => again.iter().position(|other| is_same(word, other)),
     };
 
@@ -172,8 +169,6 @@ mod tests {
                 []
             );
         }
-
-        assert_eq!(placed(&first, Side::Clear, Side::Blurred), []);
     }
 
     #[test]

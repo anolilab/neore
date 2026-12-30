@@ -35,8 +35,8 @@ describe("the limits of the speech helper", () => {
 
     it("answers before the app stops waiting, however long the recording is", () => {
         // The app's time starts when it hands the audio over; the helper's when it has read it and its models.
-        expect(rustConstant("main.rs", "MINUTE_LIMIT_SECONDS") * 1000).toBeLessThanOrEqual(TRANSCRIBE_TIMEOUT_MS - 20_000);
-        expect(rustConstant("main.rs", "LIMIT_PER_SECOND")).toBe(TIMEOUT_PER_AUDIO_MS);
+        expect(rustConstant("program.rs", "MINUTE_LIMIT_SECONDS") * 1000).toBeLessThanOrEqual(TRANSCRIBE_TIMEOUT_MS - 20_000);
+        expect(rustConstant("program.rs", "LIMIT_PER_SECOND")).toBe(TIMEOUT_PER_AUDIO_MS);
     });
 
     it("knows the languages the settings offer", () => {

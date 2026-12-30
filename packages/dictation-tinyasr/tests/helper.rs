@@ -8,13 +8,15 @@
 //!
 //! `NEORE_DICTATION_BIN` points them at another build of the helper: the one that ships.
 
-use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Command;
 use std::sync::atomic::{AtomicU32, Ordering};
 
+use common::{request, wav};
 use dictation_tinyasr::SAMPLE_RATE;
 use dictation_tinyasr::languages::LANGUAGES;
+
+mod common;
 
 fn folder(variable: &str) -> PathBuf {
     std::env::var_os(variable)
@@ -30,52 +32,29 @@ fn sample(name: &str) -> Vec<u8> {
     std::fs::read(folder("NEORE_DICTATION_SAMPLES").join(name)).unwrap()
 }
 
-fn request(lines: &str) -> Vec<u8> {
-    format!("neore-dictation 1\n{lines}\n\n").into_bytes()
+/// The samples of a recording that `samples.py` made, whose header has 44 bytes.
+fn samples_of(recording: &[u8]) -> Vec<i16> {
+    recording[44..]
+        .as_chunks()
+        .0
+        .iter()
+        .map(|sample| i16::from_le_bytes(*sample))
+        .collect()
 }
 
-fn wav(samples: &[i16]) -> Vec<u8> {
-    let bytes = samples.len() as u32 * 2;
-    let rate = SAMPLE_RATE as u32;
-    let mut out = b"RIFF".to_vec();
-
-    out.extend((36 + bytes).to_le_bytes());
-    out.extend(b"WAVEfmt \x10\0\0\0\x01\0\x01\0");
-    out.extend(rate.to_le_bytes());
-    out.extend((rate * 2).to_le_bytes());
-    out.extend(b"\x02\0\x10\0data");
-    out.extend(bytes.to_le_bytes());
-    out.extend(samples.iter().flat_map(|sample| sample.to_le_bytes()));
-    out
-}
-
-/// The exit code and the one line on stdout. Nothing may be on stderr: the app logs it.
+/// Nothing may be on stderr: the app logs it.
 fn run_in(models: &Path, variables: &[(&str, &str)], input: &[&[u8]]) -> (i32, String) {
     let program = std::env::var_os("NEORE_DICTATION_BIN")
         .unwrap_or_else(|| env!("CARGO_BIN_EXE_neore-tinyasr").into());
-    let mut helper = Command::new(program)
-        .arg(models)
-        .envs(variables.iter().copied())
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .unwrap();
-    let mut stdin = helper.stdin.take().unwrap();
+    let (code, line, log) = common::run(
+        Command::new(program)
+            .arg(models)
+            .envs(variables.iter().copied()),
+        input,
+    );
 
-    for part in input {
-        // A helper that has refused the input no longer reads.
-        let _ = stdin.write_all(part);
-    }
-
-    drop(stdin);
-
-    let output = helper.wait_with_output().unwrap();
-    let line = String::from_utf8(output.stdout).unwrap();
-
-    assert_eq!(String::from_utf8_lossy(&output.stderr), "");
-    assert_eq!(line.matches('\n').count(), 1, "{line}");
-    (output.status.code().unwrap(), line.trim_end().to_owned())
+    assert_eq!(log, "");
+    (code, line)
 }
 
 fn recognise(lines: &str, recording: &[u8]) -> String {
@@ -267,14 +246,30 @@ fn finds_the_language_and_the_words_of_all_nine() {
 
 #[test]
 #[ignore = "needs the models and recordings"]
+fn never_loses_a_single_word_without_saying_so() {
+    // The engine alone writes nothing for some of these.
+    for (recording, language, words) in [
+        ("short-01-en.wav", "en", "Stop"),
+        ("short-15-de.wav", "de", "Weiter"),
+        ("short-24-es.wav", "es", "Cancelar"),
+        ("short-34-fr.wav", "fr", "Annul"),
+    ] {
+        let line = recognise(&format!("language {language}"), &sample(recording));
+
+        assert!(
+            line.contains(words) && line.contains(r#""repaired":1,"missing":[]"#),
+            "{line}"
+        );
+    }
+}
+
+#[test]
+#[ignore = "needs the models and recordings"]
 fn takes_the_fallback_when_the_language_cannot_be_told() {
     // 0.3 s of German, which the detection takes for English.
     let whole = sample("ours-04-de.wav");
-    let start: Vec<i16> = whole[44..]
-        .as_chunks()
-        .0
-        .iter()
-        .map(|sample| i16::from_le_bytes(*sample))
+    let start: Vec<i16> = samples_of(&whole)
+        .into_iter()
         .take(SAMPLE_RATE * 3 / 10)
         .collect();
     let recording = wav(&start);
@@ -308,11 +303,8 @@ fn finds_the_words_of_a_recording_that_begins_inside_a_sentence() {
         ("fleurs-pl-22.wav", "pobliżu akcji"),
     ] {
         let whole = sample(recording);
-        let begun: Vec<i16> = whole[44..]
-            .as_chunks()
-            .0
-            .iter()
-            .map(|sample| i16::from_le_bytes(*sample))
+        let begun: Vec<i16> = samples_of(&whole)
+            .into_iter()
             .skip(SAMPLE_RATE * 3 / 2)
             .collect();
         let line = recognise("language pl", &wav(&begun));

@@ -4,10 +4,10 @@ Measures on-device speech recognisers for the desktop app's dictation: the whisp
 (`packages/dictation-tinyasr`), by the same code on the same recordings. `.github/workflows/dictation-bench.yml` runs it on every platform,
 by hand or when a pull request changes one of the three.
 
-- `samples.py` prepares the recordings, `bench.py` measures, `report.py` makes the tables, fails when a limit does not hold and names what was
-  not checked. `guard.py` compares the helper with the engine alone, and `amounts.py` makes recordings of amounts for it (macOS). Each says in its head how it is run.
+- `samples.py` prepares the recordings, `bench.py` measures, `scoring.py` compares a text with what was said, `report.py` makes the tables, fails
+  when a limit does not hold and names what was not checked. `guard.py` compares the helper with the engine alone, and `amounts.py` makes recordings of amounts for it (macOS). Each says in its head how it is run.
 - `recordings/` are read by synthetic voices from the texts of `recordings.tsv`; `speak.py` makes them.
-- `fleurs.tsv` names 270 clips of real speech, 30 for each of our nine languages, and `fleurs-amounts.tsv` 100 more in which somebody says a
+- `fleurs.tsv` names 270 clips of real speech, 30 for each of our nine languages, and `fleurs-amounts.tsv` 101 more in which somebody says a
   round thousand, with their texts and SHA-256. They are from the test set of [FLEURS](https://huggingface.co/datasets/google/fleurs)
   (Conneau et al., 2022, [arXiv:2205.12446](https://arxiv.org/abs/2205.12446)), licensed under
   [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The clips are fetched and changed only in their number format.

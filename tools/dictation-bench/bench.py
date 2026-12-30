@@ -2,9 +2,10 @@
 of whisper.cpp models and of the tinyasr helper (packages/dictation-tinyasr), scored by the same code on the same recordings.
 
 Usage: python3 -I bench.py --samples <folder of samples.py> --out <result.json> --platform <name>
-           [--whisper <whisper-cli> --whisper-models <folder> [--model small]...]
            [--tinyasr <neore-tinyasr> --tinyasr-models <folder>]
-           [--whisper-clips <FLEURS clips per language for whisper; it needs seconds for each>]
+           [--whisper <whisper-cli> --whisper-models <folder> [--model small]... [--whisper-minutes <for all models together>]]
+
+The result is written after each recogniser: one that is ended from outside loses its own numbers only.
 """
 
 import argparse
@@ -17,31 +18,12 @@ import subprocess
 import sys
 import threading
 import time
-import unicodedata
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from scoring import amounts_in, edit_distance, normalise  # noqa: E402
 
 # A recogniser that hangs must not hold the whole job until its timeout and lose every result.
 CLIP_TIMEOUT_S = 900
-
-CHAR_LANGS = {"ja", "zh"}
-
-
-def normalise(text, lang):
-    text = unicodedata.normalize("NFKC", text).lower()
-    text = re.sub(r"[^\w\s]", " ", text)
-    if lang in CHAR_LANGS:
-        return [c for c in text if not c.isspace()]
-    return text.split()
-
-
-def edit_distance(ref, hyp):
-    prev = list(range(len(hyp) + 1))
-    for i, r in enumerate(ref, 1):
-        cur = [i] + [0] * len(hyp)
-        for j, h in enumerate(hyp, 1):
-            cur[j] = min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (r != h))
-        prev = cur
-    return prev[-1]
-
 
 def _run_measured_windows(cmd, stdin):
     import psutil  # Windows has no /usr/bin/time; the workflow installs psutil there.
@@ -115,52 +97,36 @@ WHISPER_ARGS = os.environ.get("WHISPER_ARGS", "").split()
 # What the helper's engine reads to act as on an older x64 processor (it looks at the processor itself otherwise). `tests/helper.rs` fails when
 # the engine no longer reads it.
 OLDER_X64 = ("TINYASR_X86", ("avx", "sse2"))
-UPSTREAM = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "packages", "dictation-tinyasr", "upstream.json")
+PACKAGES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "packages")
 TIMING_RUNS = 3
 # The ten-minute recording is skipped when the one-minute one says it would take longer than this.
 LONG_LIMIT_S = 600
 
-# What multiplies the digits before it: "30 mil", "10 tysięcy", "33万".
-SCALES = {**dict.fromkeys(("mil", "mila", "mille", "thousand", "tausend", "千"), 1000), "万": 10_000, "萬": 10_000}
-AMOUNT = re.compile(r"(\d+(?:[.,' ]\d{3}(?!\d))*)(?:[.,](\d+))?(?: ?([千万萬]|(?:mila|mille|mil|thousand|tausend|tys\w*|(?:milli?o|milló|milh)\w*)(?!\w)))?")
-# The amounts of fleurs-amounts.tsv as a recogniser can write them in words, which is right too.
-IN_WORDS = {
-    1000: "one thousand|a thousand|(?:ein)?tausend|mil|mille|tysiąc|tysiąca|tysięcznego",
-    6000: "six thousand|sechstausend\\w*|seis mil|six mille|seimila|sześć tysięcy|sześciu tysięcy",
-    10_000: "ten thousand|zehntausend\\w*|diez mil|dix mille|diecimila|dieci mila|dziesięć tysięcy|dziesięciu tysięcy|dez mil",
-    30_000: "thirty thousand|dreißigtausend|treinta mil|trente mille|trentamila|trzydzieści tysięcy|trinta mil",
-    40_000: "forty thousand|vierzigtausend|cuarenta mil|quarante mille|quarantamila|czterdzieści tysięcy|quarenta mil",
-    1_000_000: "(?:one|eine|un|um|jeden)? ?(?:milli?on|millón|milion|milione|milhão)",
-    800_000: "eight hundred thousand|achthunderttausend|ochocientos mil|huit cent mille|ottocentomila|osiemset tysięcy|oitocentos mil",
-}
-
-
-def scale_of(word):
-    if word.startswith("mil") and word not in SCALES:
-        return 1_000_000
-    return 1000 if word.startswith("tys") else SCALES.get(word, 1)
-
-
-def amounts_in(text):
-    """The whole amounts written in a text, as numbers."""
-    text = re.sub(r"\s", " ", unicodedata.normalize("NFKC", text).lower())
-    found = [amount for amount, words in IN_WORDS.items() if re.search(rf"(?<!\w)(?<!\d )(?:{words})(?!\w)", text)]
-    for whole, part, scale in AMOUNT.findall(text):
-        value = float(re.sub(r"\D", "", whole) + (f".{part}" if part else "")) * scale_of(scale)
-        found.append(int(value) if value == int(value) else value)
-    return found
+# The sets of samples.py that are scored, the ones that say most first. `gaps` is not here: `guard.py` compares the helper with the engine alone
+# on it. `timing` always runs.
+SCORED = ("fleurs", "amounts", "ours", "short", "fast", "numbers")
 
 
 class Failed(Exception):
     """A run that did not end with a text. It counts as nothing: a crash is quick."""
 
 
-class Whisper:
-    def __init__(self, cli, models, model):
+class Engine:
+    # The time for the scored clips; None takes them all.
+    minutes = None
+
+    def extras(self, _bench):
+        """What only this recogniser is measured for, by name."""
+        return {}
+
+
+class Whisper(Engine):
+    def __init__(self, cli, models, model, minutes):
         self.name = f"whisper {model}"
         self.path = os.path.join(models, f"ggml-{model}.bin")
         self.cli = cli
         self.download_mb = os.path.getsize(self.path) / 1e6
+        self.minutes = minutes
 
     def run(self, file, language):
         # As the app runs it (`recognizer.ts`), with its timestamps: without them (`-nt`) it leaves out most of a recording over 30 s.
@@ -170,13 +136,13 @@ class Whisper:
         return {"text": text}, *cost
 
 
-class Tinyasr:
+class Tinyasr(Engine):
     name = "tinyasr"
 
     def __init__(self, cli, models):
         self.cli = cli
         self.models = models
-        with open(UPSTREAM, encoding="utf-8") as lines:
+        with open(os.path.join(PACKAGES, "dictation-tinyasr", "upstream.json"), encoding="utf-8") as lines:
             upstream = json.load(lines)
         self.languages = list(upstream["languages"])
         self.download_mb = sum(model["download"]["bytes"] for model in upstream["models"].values()) / 1e6
@@ -187,6 +153,23 @@ class Tinyasr:
             stdin = f"neore-dictation 1\nlanguage {language}\n{candidates}\n".encode() + recording.read()
         out, *cost = measured([self.cli, self.models], stdin)
         return json.loads(out), *cost
+
+    def extras(self, bench):
+        few = [clip for clip in bench.index if clip["set"] == "ours" or (clip["set"] == "fleurs" and clip["number"] % 10 == 0)]
+        ten = bench.timing["10s"]
+        older = {}
+        if platform.machine().lower() in ("x86_64", "amd64"):
+            variable, levels = OLDER_X64
+            for level in levels:
+                os.environ[variable] = level
+                older[level] = bench.timed(ten, "en")[1]
+            del os.environ[variable]
+        return {
+            "language_wrong": [clip["file"] for clip in few if bench.run(clip, "auto")[0]["language"] != clip["language"]],
+            "language_clips": len(few),
+            "auto_10s": bench.timed(ten, "auto")[1],
+            "older_x64_10s": older,
+        }
 
 
 def measured(cmd, stdin=b""):
@@ -199,75 +182,76 @@ def measured(cmd, stdin=b""):
     return out, wall, rss, cpu
 
 
-def errors(clips):
-    """Per language: the errors in all its clips over the length of all its texts, and their mean, so that words and characters are not mixed."""
-    totals = {}
-    for clip in clips:
-        total = totals.setdefault(clip["language"], [0, 0])
-        total[0] += clip["errors"]
-        total[1] += clip["length"]
-    rates = {language: 100 * wrong / length for language, (wrong, length) in totals.items()}
-    return {"mean": sum(rates.values()) / len(rates), **rates}
+def scored(index, seconds, minutes):
+    """The clips to score. In a limited time, by the seconds one clip takes: real speech first, a clip of every language at a time, then as many
+    of the other sets as fit whole, since a part of a set says nothing."""
+    sets = {name: [clip for clip in index if clip["set"] == name] for name in SCORED}
+    if minutes is None:
+        return [clip for clips in sets.values() for clip in clips]
+    room = int(minutes * 60 / seconds)
+    speech = sorted(sets.pop("fleurs"), key=lambda clip: clip["number"])
+    languages = len({clip["language"] for clip in speech})
+    taken = speech[: max(1, room // languages) * languages]
+    if len(taken) < len(speech):
+        return taken
+    for clips in sets.values():
+        if len(taken) + len(clips) <= room:
+            taken += clips
+    return taken
 
 
-def measure(engine, samples, index, fleurs_clips):
-    clips = []
+class Bench:
+    """One recogniser on the recordings of samples.py."""
 
-    def run(clip, language):
+    def __init__(self, engine, samples, index):
+        self.engine = engine
+        self.samples = samples
+        self.index = index
+        self.timing = {clip["length"]: clip for clip in index if clip["set"] == "timing"}
+
+    def run(self, clip, language):
         try:
-            return engine.run(os.path.join(samples, clip["file"]), language)
+            return self.engine.run(os.path.join(self.samples, clip["file"]), language)
         except (Failed, ValueError) as error:
-            sys.exit(f"{engine.name} failed on {clip['file']}: {error}")
+            sys.exit(f"{self.engine.name} failed on {clip['file']}: {error}")
 
-    def timed(clip, language):
+    def timed(self, clip, language):
         """The run in the middle of three, by its time."""
-        return sorted((run(clip, language) for _ in range(TIMING_RUNS)), key=lambda result: result[1])[TIMING_RUNS // 2]
+        return sorted((self.run(clip, language) for _ in range(TIMING_RUNS)), key=lambda result: result[1])[TIMING_RUNS // 2]
 
-    for clip in index:
-        # The recordings for the check of the helper: `guard.py` compares it with the engine alone on them.
-        if clip["set"] == "gaps":
-            continue
-        # What needs minutes for whisper runs whole where it gets all clips, and not at all or in part elsewhere.
-        if clip["set"] == "timing" or (clip["set"] == "amounts" and fleurs_clips < 30) or (clip["set"] == "fleurs" and int(clip["file"].split("-")[2][:2]) >= fleurs_clips):
-            continue
-        result, wall, *_ = run(clip, clip["language"])
+    def times(self):
+        times = {}
+        for name, clip in self.timing.items():
+            if name == "10min" and times["1min"]["seconds"] * 10 > LONG_LIMIT_S:
+                times[name] = None
+                continue
+            result, wall, rss, cpu = self.timed(clip, "en") if name in ("10s", "11s") else self.run(clip, "en")
+            heard = normalise(result["text"], "en")
+            if not heard:
+                sys.exit(f"{self.engine.name} gave no text for the {name} recording")
+            reference = normalise(clip["text"], "en")
+            times[name] = {"seconds": wall, "cpu_seconds": cpu, "peak_mb": rss, "error": 100 * edit_distance(reference, heard) / len(reference)}
+        return times
+
+    def score(self, clip):
+        result, wall, *_ = self.run(clip, clip["language"])
         reference, heard = normalise(clip["text"], clip["language"]), normalise(result["text"], clip["language"])
         extra = {key: result[key] for key in ("repaired", "missing") if key in result}
         if "amounts" in clip:
             found = amounts_in(result["text"])
             extra["amounts_right"] = sum(amount in found for amount in clip["amounts"])
-        clips.append(
-            {**clip, "heard": result["text"].strip(), "errors": edit_distance(reference, heard), "length": len(reference), "seconds": round(wall, 2), **extra}
-        )
+        return {**clip, "heard": result["text"].strip(), "errors": edit_distance(reference, heard), "length": len(reference), "seconds": round(wall, 2), **extra}
 
-    report = {"engine": engine.name, "program_mb": os.path.getsize(engine.cli) / 1e6, "download_mb": engine.download_mb, "timing": {}}
-    timing = {clip["file"].split("-")[1].removesuffix(".wav"): clip for clip in index if clip["set"] == "timing"}
-    for name, clip in timing.items():
-        if name == "10min" and report["timing"]["1min"]["seconds"] * 10 > LONG_LIMIT_S:
-            report["timing"][name] = None
-            continue
-        result, wall, rss, cpu = timed(clip, "en") if name in ("10s", "11s") else run(clip, "en")
-        heard = normalise(result["text"], "en")
-        if not heard:
-            sys.exit(f"{engine.name} gave no text for the {name} recording")
-        report["timing"][name] = {"seconds": wall, "cpu_seconds": cpu, "peak_mb": rss}
-        if clip["text"]:
-            reference = normalise(clip["text"], "en")
-            report["timing"][name]["error"] = 100 * edit_distance(reference, heard) / len(reference)
-
-    if isinstance(engine, Tinyasr):
-        few = [clip for clip in index if clip["set"] == "ours" or (clip["set"] == "fleurs" and clip["file"].endswith("0.wav"))]
-        report["language_wrong"] = [clip["file"] for clip in few if run(clip, "auto")[0]["language"] != clip["language"]]
-        report["language_clips"] = len(few)
-        report["auto_10s"] = timed(timing["10s"], "auto")[1]
-        report["older_x64_10s"] = {}
-        if platform.machine().lower() in ("x86_64", "amd64"):
-            variable, levels = OLDER_X64
-            for level in levels:
-                os.environ[variable] = level
-                report["older_x64_10s"][level] = timed(timing["10s"], "en")[1]
-            del os.environ[variable]
-    return {**report, "clips": clips}
+    def measure(self):
+        times = self.times()
+        return {
+            "engine": self.engine.name,
+            "program_mb": os.path.getsize(self.engine.cli) / 1e6,
+            "download_mb": self.engine.download_mb,
+            "timing": times,
+            **self.engine.extras(self),
+            "clips": [self.score(clip) for clip in scored(self.index, times["10s"]["seconds"], self.engine.minutes)],
+        }
 
 
 def main():
@@ -279,20 +263,19 @@ def main():
     for name in ("--whisper", "--whisper-models", "--tinyasr", "--tinyasr-models"):
         arguments.add_argument(name)
     arguments.add_argument("--model", action="append", default=[])
-    arguments.add_argument("--whisper-clips", type=int, default=30)
+    arguments.add_argument("--whisper-minutes", type=float, default=60)
     given = arguments.parse_args()
 
     with open(os.path.join(given.samples, "index.json"), encoding="utf-8") as lines:
         index = json.load(lines)
+    engines = [Tinyasr(given.tinyasr, given.tinyasr_models)] if given.tinyasr else []
+    engines += [Whisper(given.whisper, given.whisper_models, model, given.whisper_minutes / len(given.model)) for model in given.model]
     results = []
-    if given.tinyasr:
-        results.append(measure(Tinyasr(given.tinyasr, given.tinyasr_models), given.samples, index, 30))
-    for model in given.model:
-        results.append(measure(Whisper(given.whisper, given.whisper_models, model), given.samples, index, given.whisper_clips))
-    with open(given.out, "w", encoding="utf-8") as out:
-        json.dump({"platform": given.platform, "results": results}, out, ensure_ascii=False, indent=1)
-    for result in results:
-        print(result["engine"], json.dumps(result["timing"]))
+    for engine in engines:
+        results.append(Bench(engine, given.samples, index).measure())
+        with open(given.out, "w", encoding="utf-8") as out:
+            json.dump({"platform": given.platform, "results": results}, out, ensure_ascii=False, indent=1)
+        print(engine.name, len(results[-1]["clips"]), "clips", json.dumps(results[-1]["timing"]), flush=True)
 
 
 if __name__ == "__main__":

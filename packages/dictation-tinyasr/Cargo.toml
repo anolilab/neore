@@ -15,6 +15,10 @@ path = "src/lib.rs"
 name = "neore-tinyasr"
 path = "src/main.rs"
 
+[[test]]
+name = "program"
+harness = false
+
 [dependencies]
 sha2 = "0.11"
 # Not in the repository: `node fetch.mjs source` puts the files `upstream.json` pins here, each checked against its SHA-256. Not from
