@@ -641,34 +641,34 @@ describe("whose message a saved one is", () => {
         const { cache } = makeCache();
         const scoped = await owned(cache);
 
-        await scoped.saveMessages("t1", [message("m1", "t1", 1, { isOwn: true }), message("m2", "t1", 2)]);
+        await scoped.saveMessages("t1", [message("m1", "t1", 1, { ownText: "Why?" }), message("m2", "t1", 2)]);
 
         const saved = await scoped.loadMessages("t1");
 
-        expect(saved.map((row) => row.isOwn)).toStrictEqual([true, undefined]);
+        expect(saved.map((row) => row.ownText)).toStrictEqual(["Why?", undefined]);
     });
 
-    it("keeps the messages of a version-eight file, as not known to be the person's until a read says so, whatever their stamps", async () => {
+    it("keeps the messages of a version-eight file, as not known to be the person's until a read says so", async () => {
         const database = createTestDatabase();
 
         open.push(database);
 
         const before = await owned(createOfflineCache(database));
 
-        await before.saveMessages("t1", [message("m1", "t1", 5, { isOwn: true })], { syncedAt: 900 });
-        await database.execAsync("ALTER TABLE cached_messages DROP COLUMN is_own; PRAGMA user_version = 8");
+        await before.saveMessages("t1", [message("m1", "t1", 5, { ownText: "Why?" })], { syncedAt: 100 });
+        await database.execAsync("ALTER TABLE cached_messages DROP COLUMN own_text; PRAGMA user_version = 8");
 
         const after = await owned(createOfflineCache(database));
         const [kept] = await after.loadMessages("t1");
 
         expect(kept?.id).toBe("m1");
-        expect(kept?.isOwn).toBeUndefined();
+        expect(kept?.ownText).toBeUndefined();
 
-        await after.saveMessages("t1", [message("m1", "t1", 5, { isOwn: true })], { syncedAt: 100 });
+        await after.saveMessages("t1", [message("m1", "t1", 5, { ownText: "Why?" })], { syncedAt: 200 });
 
         const [read] = await after.loadMessages("t1");
 
-        expect(read?.isOwn).toBe(true);
+        expect(read?.ownText).toBe("Why?");
     });
 });
 

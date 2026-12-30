@@ -1,36 +1,52 @@
 import { LegendList } from "@legendapp/list/react-native";
-import { useMemo } from "react";
+import { memo, useMemo } from "react";
 import { Modal, Pressable, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { COLORS } from "@/lib/colors";
 
 import type { ShownRow } from "../chunk-batcher";
-import type { OwnMessage } from "./own-messages";
-import { ownMessagesOf } from "./own-messages";
+import type { OwnRow } from "./own-messages";
+import { ownRowsOf, previewOf } from "./own-messages";
 import { ownMessagesText } from "./text";
 
-const keyOf = ({ id }: OwnMessage): string => id;
+const keyOf = ({ id }: OwnRow): string => id;
+
+/** Memoised on the row's identity, as the chat's own rows are: a streamed chunk changes none of these. */
+const OwnMessage = memo(({ isCurrent, onPick, row }: { isCurrent: boolean; onPick: (id: string) => void; row: OwnRow }) => (
+    <Pressable
+        accessibilityRole="button"
+        accessibilityState={{ selected: isCurrent }}
+        onPress={() => onPick(row.id)}
+        style={{ borderColor: COLORS.line, borderTopWidth: 1, justifyContent: "center", minHeight: 52, paddingHorizontal: 16, paddingVertical: 10 }}
+    >
+        <Text numberOfLines={2} style={{ color: COLORS.ink, fontWeight: isCurrent ? "700" : "400" }}>
+            {previewOf(row)}
+        </Text>
+    </Pressable>
+));
+
+OwnMessage.displayName = "OwnMessage";
 
 interface OwnMessagesSheetProps {
     canLoadOlder: boolean;
+    /** The message being read. */
+    currentId: string | undefined;
     isLoadingOlder: boolean;
     /** Whether the list holds all of the chat's: it says so when not. */
     isWhole: boolean;
     onClose: () => void;
     onLoadOlder: () => void;
     onPick: (id: string) => void;
-    /** The message being read, counted from 1. */
-    position: number | undefined;
     rows: ReadonlyArray<ShownRow>;
 }
 
 /** The person's own messages in this chat, oldest first, as loaded. It holds nothing of its own: rows that leave the chat leave it too. */
-export const OwnMessagesSheet = ({ canLoadOlder, isLoadingOlder, isWhole, onClose, onLoadOlder, onPick, position, rows }: OwnMessagesSheetProps) => {
+export const OwnMessagesSheet = ({ canLoadOlder, currentId, isLoadingOlder, isWhole, onClose, onLoadOlder, onPick, rows }: OwnMessagesSheetProps) => {
     const insets = useSafeAreaInsets();
     const text = ownMessagesText();
-    const messages = useMemo(() => ownMessagesOf(rows), [rows]);
-    const currentId = position === undefined ? undefined : messages[position - 1]?.id;
+    const messages = useMemo(() => ownRowsOf(rows), [rows]);
+    const currentIndex = messages.findIndex(({ id }) => id === currentId);
 
     const older = isWhole
         ? undefined
@@ -71,22 +87,11 @@ export const OwnMessagesSheet = ({ canLoadOlder, isLoadingOlder, isWhole, onClos
                     data={messages}
                     estimatedItemSize={64}
                     extraData={currentId}
-                    initialScrollIndex={position === undefined ? undefined : position - 1}
+                    initialScrollIndex={currentIndex === -1 ? undefined : currentIndex}
                     keyExtractor={keyOf}
                     ListHeaderComponent={older}
                     maintainVisibleContentPosition
-                    renderItem={({ item }) => (
-                        <Pressable
-                            accessibilityRole="button"
-                            accessibilityState={{ selected: item.id === currentId }}
-                            onPress={() => onPick(item.id)}
-                            style={{ borderColor: COLORS.line, borderTopWidth: 1, justifyContent: "center", minHeight: 52, paddingHorizontal: 16, paddingVertical: 10 }}
-                        >
-                            <Text numberOfLines={2} style={{ color: COLORS.ink, fontWeight: item.id === currentId ? "700" : "400" }}>
-                                {item.preview}
-                            </Text>
-                        </Pressable>
-                    )}
+                    renderItem={({ item }) => <OwnMessage isCurrent={item.id === currentId} onPick={onPick} row={item} />}
                     style={{ flex: 1 }}
                 />
             </View>

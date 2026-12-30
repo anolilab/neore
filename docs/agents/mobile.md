@@ -325,16 +325,19 @@ The phone's "Add to this turn" (`apps/mobile/src/chat/host-run/add-to-turn.ts`) 
 
 ## Jumps between own messages
 
-`src/chat/own-messages/`, over the message list of `app/chat/[threadId].tsx`.
+`src/chat/own-messages/`, over the message list of `app/chat/[threadId].tsx`. `useMessageList` owns the list's ref, its geometry, whether its end is on screen, and
+the jumps (`message-jump.ts`, without React); `toEnd` is the one way to the end.
 
-- **Whose a message is** — `isOwnPrompt` in `packages/chat-ui/src/utils/message-author.ts`, beside the author checks the web labels its messages with. It needs the
-  message's sender and the marks on its parts, which the saved copy does not hold, so `toRow` decides once and the row keeps the answer (`is_own`; a row saved
-  before the column reads as nobody's until a live read). A prompt a computer saved without saying who typed it counts as the person's: an imported session holds only
+- **Whose a message is** — `isOwnPrompt` (`own-text.ts`), from the backend's own readers of the marks on a part (`attached-parts`, `guest-text`, `not-typed-text`, exported to the
+  clients). Neither a shown nor a saved row has the parts, so `toRow` decides once and the row keeps the answer: `ownText`, what the person typed, or what the message is when
+  they typed nothing (`own_text` in the saved copy; a row saved before the column reads as nobody's until a live read). `shareText` is no stand-in: it holds a document's text
+  and the question the server writes for a file sent alone. A prompt a computer saved without saying who typed it counts as the person's: an imported session holds only
   those, and a file-event hook's prompt has the same mark.
-- **Where a tap goes** — `turnTarget` (chat-ui), as the web's keys do: from inside a long answer, up is first the start of its own question. The place a tap counts from is
-  where the last one went, while its scroll runs or the message is on screen: near the end the list cannot bring a message to its top.
-- **Older messages** — up at the oldest loaded message reads one page after another through the screen's own `loadOlder`, at most `MAX_OLDER_PAGES` a tap, and waits for a
-  fill that runs. The decision reads `readHistory()`, which can be ahead of the render; the scroll waits until the list holds the row.
+- **Where a tap goes** — `placeIn` and `turnTarget` (chat-ui), as the web's rail and keys do: from inside a long answer, up is first the start of its own question. The place a tap
+  counts from is where the last one went, while its scroll runs or the message is on screen: near the end the list cannot bring a message to its top.
+- **Older messages** — up at the oldest loaded message asks for a fill with an `isDone` of its own, through the same runner as the fill after opening: one fill at a time, at most
+  `MAX_FILL_PAGES`, saved once. A refresh that asks for its fill meanwhile keeps that `isDone`. The decision reads `readHistory()`, which can be ahead of the render; the
+  scroll waits until the list holds the row.
 - **The place** — `maintainVisibleContentPosition` keeps what is read in place while rows come in above it, and `anchorVisibleContent` holds the message a jump
-  landed on while heights change. The list lets go of both at a drag, which is also when `readerScrolled` is called.
-- **Not checked on a device:** the look of the row and the sheet, the scroll over long unmeasured rows, VoiceOver and TalkBack.
+  landed on while heights change. The list lets go at the person's scroll and tells of it (`onUserScroll`: a finger, the status bar, and a screen reader's).
+- **Not checked on a device:** the scroll over long unmeasured rows, VoiceOver and TalkBack.

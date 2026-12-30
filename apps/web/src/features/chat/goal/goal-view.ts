@@ -1,5 +1,4 @@
-import { parseGoalReviewNote } from "@neore/backend/chat/goals";
-import { isGoalInstruction } from "@neore/chat-ui/utils/message-author";
+import { GOAL_CONTINUATION_AGENT, parseGoalReviewNote } from "@neore/backend/chat/goals";
 
 import type { UIMessage } from "@/lib/agent";
 
@@ -10,6 +9,10 @@ export interface GoalVerdictView {
     reason: string;
     round: number;
 }
+
+/** Whether a message is the instruction a goal saved to open a round, which nobody typed. */
+export const isGoalInstruction = (message: Pick<UIMessage, "agentName" | "role">): boolean =>
+    message.role === "user" && message.agentName === GOAL_CONTINUATION_AGENT;
 
 /** The thread's messages without the goal's own instructions. The same array when there are none. */
 export const withoutGoalInstructions = (messages: UIMessage[]): UIMessage[] =>

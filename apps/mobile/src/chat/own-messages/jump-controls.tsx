@@ -53,6 +53,8 @@ const Arrow = ({ glyph }: { glyph: string }) => (
 interface JumpControlsProps {
     /** Whether older messages can be read. */
     canLoadOlder: boolean;
+    /** Whether the list is high enough to have the controls over it. */
+    hasRoom: boolean;
     isAtEnd: boolean;
     isLoadingOlder: boolean;
     /** A reply is being written, here or on a computer. */
@@ -61,6 +63,7 @@ interface JumpControlsProps {
     isWorking: boolean;
     jump: MessageJump;
     onLoadOlder: () => void;
+    onToEnd: () => void;
     rows: ReadonlyArray<ShownRow>;
 }
 
@@ -68,14 +71,14 @@ interface JumpControlsProps {
  * Over the end of the list while it is scrolled up: to the person's own message before and after, where they are, and to the end. A chat
  * with none of their messages has the button to the end alone, and so has a reply that is written while its end is on screen.
  */
-export const JumpControls = ({ canLoadOlder, isAtEnd, isLoadingOlder, isStreaming, isWorking, jump, onLoadOlder, rows }: JumpControlsProps) => {
+export const JumpControls = ({ canLoadOlder, hasRoom, isAtEnd, isLoadingOlder, isStreaming, isWorking, jump, onLoadOlder, onToEnd, rows }: JumpControlsProps) => {
     const state = useSyncExternalStore(jump.subscribe, jump.getState);
     const [isListOpen, setIsListOpen] = useState(false);
     const text = ownMessagesText();
     const latestLabel = isWorking ? text.workingLabel : text.toLatestLabel;
     const hasRow = !isAtEnd && state.total > 0;
 
-    if (!hasRow && !isListOpen && !shouldShowScrollToLatest({ isScrolledToEnd: isAtEnd, isStreaming })) {
+    if (!hasRoom || (!hasRow && !isListOpen && !shouldShowScrollToLatest({ isScrolledToEnd: isAtEnd, isStreaming }))) {
         return null;
     }
 
@@ -105,7 +108,7 @@ export const JumpControls = ({ canLoadOlder, isAtEnd, isLoadingOlder, isStreamin
                                 {state.isLooking ? "…" : counterText(state, text)}
                             </Text>
                         </Control>
-                        <Control label={latestLabel} onPress={jump.toEnd}>
+                        <Control label={latestLabel} onPress={onToEnd}>
                             <View style={{ alignItems: "center", borderBottomWidth: 2, borderColor: COLORS.ink }}>
                                 <Arrow glyph="↓" />
                             </View>
@@ -113,7 +116,7 @@ export const JumpControls = ({ canLoadOlder, isAtEnd, isLoadingOlder, isStreamin
                     </>
                     )
                     : (
-                    <Control isWide label={latestLabel} onPress={jump.toEnd}>
+                    <Control isWide label={latestLabel} onPress={onToEnd}>
                         <Text style={{ color: COLORS.ink, fontWeight: "600" }}>{isWorking ? text.working : text.toLatest}</Text>
                     </Control>
                     )}
@@ -122,6 +125,7 @@ export const JumpControls = ({ canLoadOlder, isAtEnd, isLoadingOlder, isStreamin
                 ? (
                 <OwnMessagesSheet
                     canLoadOlder={canLoadOlder}
+                    currentId={state.currentId}
                     isLoadingOlder={isLoadingOlder}
                     isWhole={state.isWhole}
                     onClose={() => setIsListOpen(false)}
@@ -130,7 +134,6 @@ export const JumpControls = ({ canLoadOlder, isAtEnd, isLoadingOlder, isStreamin
                         setIsListOpen(false);
                         settleQuietly(jump.go(id));
                     }}
-                    position={state.position}
                     rows={rows}
                 />
                 )

@@ -17,7 +17,7 @@ const en = {
     looking: "Loading older messages",
     next: "Your next message",
     notFound: "No earlier message of yours in what was just loaded. Tap again to look further.",
-    olderFailed: "Could not load older messages",
+    olderFailed: "Could not load older messages. You appear to be offline.",
     olderMissing: "Older messages are not loaded yet.",
     place: "Your message {position} of {total}",
     placeLoaded: "Your message {position} of {total} loaded",
@@ -46,7 +46,7 @@ const de: OwnMessagesText = {
     looking: "Ältere Nachrichten werden geladen",
     next: "Deine nächste Nachricht",
     notFound: "Keine frühere Nachricht von dir in dem, was gerade geladen wurde. Tippe erneut, um weiterzusuchen.",
-    olderFailed: "Ältere Nachrichten konnten nicht geladen werden",
+    olderFailed: "Ältere Nachrichten konnten nicht geladen werden. Du scheinst offline zu sein.",
     olderMissing: "Ältere Nachrichten sind noch nicht geladen.",
     place: "Deine Nachricht {position} von {total}",
     placeLoaded: "Deine Nachricht {position} von {total} geladenen",
@@ -73,7 +73,7 @@ const es: OwnMessagesText = {
     looking: "Cargando mensajes anteriores",
     next: "Tu mensaje siguiente",
     notFound: "No hay ningún mensaje tuyo anterior en lo que se acaba de cargar. Toca de nuevo para seguir buscando.",
-    olderFailed: "No se pudieron cargar los mensajes anteriores",
+    olderFailed: "No se pudieron cargar los mensajes anteriores. Parece que no tienes conexión.",
     olderMissing: "Los mensajes anteriores aún no están cargados.",
     place: "Tu mensaje {position} de {total}",
     placeLoaded: "Tu mensaje {position} de {total} cargados",
@@ -100,7 +100,7 @@ const fr: OwnMessagesText = {
     looking: "Chargement des messages précédents",
     next: "Votre message suivant",
     notFound: "Aucun message antérieur de votre part dans ce qui vient d’être chargé. Touchez à nouveau pour chercher plus loin.",
-    olderFailed: "Impossible de charger les messages précédents",
+    olderFailed: "Impossible de charger les messages précédents. Vous semblez être hors ligne.",
     olderMissing: "Les messages précédents ne sont pas encore chargés.",
     place: "Votre message {position} sur {total}",
     placeLoaded: "Votre message {position} sur {total} chargés",
@@ -127,7 +127,7 @@ const it: OwnMessagesText = {
     looking: "Caricamento dei messaggi precedenti",
     next: "Il tuo messaggio successivo",
     notFound: "Nessun tuo messaggio precedente in ciò che è stato appena caricato. Tocca di nuovo per cercare oltre.",
-    olderFailed: "Impossibile caricare i messaggi precedenti",
+    olderFailed: "Impossibile caricare i messaggi precedenti. Sembra che tu sia offline.",
     olderMissing: "I messaggi precedenti non sono ancora caricati.",
     place: "Il tuo messaggio {position} di {total}",
     placeLoaded: "Il tuo messaggio {position} di {total} caricati",
@@ -154,7 +154,7 @@ const ja: OwnMessagesText = {
     looking: "以前のメッセージを読み込んでいます",
     next: "次の自分のメッセージ",
     notFound: "読み込んだ範囲に、これより前の自分のメッセージはありません。さらに探すには、もう一度タップしてください。",
-    olderFailed: "以前のメッセージを読み込めませんでした",
+    olderFailed: "以前のメッセージを読み込めませんでした。オフラインのようです。",
     olderMissing: "以前のメッセージはまだ読み込まれていません。",
     place: "自分のメッセージ {total} 件中 {position} 件目",
     placeLoaded: "読み込み済みの自分のメッセージ {total} 件中 {position} 件目",
@@ -181,7 +181,7 @@ const pl: OwnMessagesText = {
     looking: "Wczytywanie starszych wiadomości",
     next: "Twoja następna wiadomość",
     notFound: "W tym, co właśnie wczytano, nie ma Twojej wcześniejszej wiadomości. Dotknij ponownie, aby szukać dalej.",
-    olderFailed: "Nie udało się wczytać starszych wiadomości",
+    olderFailed: "Nie udało się wczytać starszych wiadomości. Wygląda na to, że jesteś offline.",
     olderMissing: "Starsze wiadomości nie są jeszcze wczytane.",
     place: "Twoja wiadomość {position} z {total}",
     placeLoaded: "Twoja wiadomość {position} z {total} wczytanych",
@@ -208,7 +208,7 @@ const pt: OwnMessagesText = {
     looking: "A carregar mensagens anteriores",
     next: "A sua mensagem seguinte",
     notFound: "Nenhuma mensagem anterior sua no que acabou de ser carregado. Toque novamente para procurar mais atrás.",
-    olderFailed: "Não foi possível carregar as mensagens anteriores",
+    olderFailed: "Não foi possível carregar as mensagens anteriores. Parece estar sem ligação.",
     olderMissing: "As mensagens anteriores ainda não estão carregadas.",
     place: "A sua mensagem {position} de {total}",
     placeLoaded: "A sua mensagem {position} de {total} carregadas",
@@ -235,7 +235,7 @@ const zh: OwnMessagesText = {
     looking: "正在加载更早的消息",
     next: "你的下一条消息",
     notFound: "刚加载的内容中没有你更早的消息。再次点按可继续查找。",
-    olderFailed: "无法加载更早的消息",
+    olderFailed: "无法加载更早的消息。你似乎处于离线状态。",
     olderMissing: "更早的消息尚未加载。",
     place: "你的消息，第 {position} 条，共 {total} 条",
     placeLoaded: "你的消息，第 {position} 条，已加载 {total} 条",
@@ -282,9 +282,6 @@ export const placeText = ({ isWhole, position, total }: Place, text: OwnMessages
 /** What a screen reader says after a tap: where it went, or why it went nowhere. `previewOf` gives a message's own words. */
 export const jumpEventText = (event: JumpEvent, previewOf: (id: string) => string, text: OwnMessagesText = ownMessagesText()): string => {
     switch (event.kind) {
-        case "end": {
-            return text.wentToLatest;
-        }
         case "failed": {
             return text.olderFailed;
         }

@@ -1,4 +1,3 @@
-import type { LegendListRef } from "@legendapp/list/react-native";
 import { LegendList } from "@legendapp/list/react-native";
 import type { SavedHostSteer } from "@neore/backend/acp/host-steers";
 import type { HostStop } from "@neore/backend/acp/host-stop";
@@ -7,7 +6,6 @@ import { api } from "@neore/backend/api";
 import type { Id } from "@neore/backend/dataModel";
 import { DELETED_USER_MARKER } from "@neore/backend/gdpr/constants";
 import type { DraftFrom } from "@neore/backend/not-typed-text";
-import { isOwnPrompt } from "@neore/chat-ui/utils/message-author";
 import { promptOriginOf } from "@neore/chat-ui/utils/prompt-origin";
 import { hasClearDivider, installBearer, useRestoredOwnText } from "@neore/client-runtime";
 import { randomUUID } from "expo-crypto";
@@ -80,11 +78,12 @@ import { HISTORY_PAGE_SIZE, readNewestRows } from "@/chat/message-pages";
 import { displayTextOf, shareTextOf, voiceTranscriptOf } from "@/chat/message-parts";
 import { MessageRowView } from "@/chat/message-row";
 import { JumpControls } from "@/chat/own-messages/jump-controls";
-import { useMessageJump } from "@/chat/own-messages/use-message-jump";
+import { isOwnPrompt, ownTextOf } from "@/chat/own-messages/own-text";
+import { ownMessagesText } from "@/chat/own-messages/text";
+import { useMessageList } from "@/chat/own-messages/use-message-list";
 import type { ReturnedPrompt } from "@/chat/returned-prompts";
 import { messageTextOf, returnedPrompts, UNSAVED_CHAT_PREFIX, useIsChatRefused, useKeptPrompts, useResendingPrompts, useReturnedPrompts } from "@/chat/returned-prompts";
 import { ReturnedPromptList } from "@/chat/returned-prompts-list";
-import { isScrolledToEnd, JUMP_CONTROLS_ROOM } from "@/chat/scroll-to-latest";
 import type { SendSession } from "@/chat/send-sessions";
 import { sendSessions } from "@/chat/send-sessions";
 import { abortableSleep, afterStart, clientMessageIdFor, replyStreamOf, startWithRetries } from "@/chat/start-send";
@@ -248,8 +247,7 @@ const toRow = (
         id: message.id,
         ...hasClearDivider(message.parts) && { isClear: true as const },
         ...message.userId === DELETED_USER_MARKER && { isFromDeletedUser: true as const },
-        // Whose chat it is, is not known here: a row that names nobody is not taken for the reader's.
-        ...isOwnPrompt(message, { ownerId: undefined, viewerId: readerId }) && { isOwn: true as const },
+        ...isOwnPrompt(message, readerId) && { ownText: ownTextOf({ files, parts: message.parts, voiceTranscript }) },
         role: message.role,
         shareText: shareTextOf(message.parts),
         status: message.status,
@@ -263,9 +261,6 @@ const toRow = (
 };
 /* eslint-enable no-underscore-dangle */
 
-/** When a read of older messages starts. Read here for the same reason as the ids below. */
-const readStartedAt = (): number => Date.now();
-
 /** The ids of a send's own rows. Made here and not in `send`: the React Compiler takes a clock read there for one of the render. */
 const localRowIds = (): { assistantId: string; userId: string } => {
     const stamp = Date.now();
@@ -277,7 +272,7 @@ const localRowIds = (): { assistantId: string; userId: string } => {
 const localRow = (id: string, role: string, threadId: string, text: string): Row => {
     const now = Date.now();
 
-    return { createdAt: now, id, ...role === "user" && { isOwn: true as const }, role, shareText: text, status: "local", syncedAt: now, text, threadId, updatedAt: now };
+    return { createdAt: now, id, ...role === "user" && { ownText: text }, role, shareText: text, status: "local", syncedAt: now, text, threadId, updatedAt: now };
 };
 
 /**
@@ -457,7 +452,7 @@ const Chat = () => {
     // chat before stops. A newest-page read does not move it: the fill goes on from what that read left.
     const fillEpoch = useRef(0);
     // At most one fill at a time (`createFillRunner`): a refresh that lands mid-fill does not start a second one.
-    const [fillRunner] = useState(createFillRunner<string>);
+    const [fillRunner] = useState(createFillRunner<string, (history: ChatHistory<Row>) => boolean>);
     // Whether this chat is the one on screen: a read that lands after another chat was pushed over it must not save it.
     const isFocusedRef = useRef(false);
     const [threadId, setThreadId] = useState<string | undefined>(routeThreadId === NEW_THREAD ? undefined : routeThreadId);
@@ -514,11 +509,6 @@ const Chat = () => {
     const returned = useReturnedPrompts(returnedPrompts, chatKey);
     const resending = useResendingPrompts(returnedPrompts);
     const kept = useKeptPrompts(returnedPrompts);
-    const listRef = useRef<LegendListRef>(null);
-    // Whether the list shows its last message: the jump button shows whenever it does not, and while a reply streams.
-    const [isAtEnd, setIsAtEnd] = useState(true);
-    // Whether the list is high enough to have the jump controls over it: not in landscape with the keyboard up.
-    const [hasJumpRoom, setHasJumpRoom] = useState(true);
     const insets = useSafeAreaInsets();
     const [keyboardShown, setKeyboardShown] = useState(false);
     // The header sits above this view, so the keyboard offset is the view's distance from the window top.
@@ -696,11 +686,11 @@ const Chat = () => {
     // down to as far back as a chat opened before. "Load older messages" waits meanwhile. It runs through `fillRunner`,
     // which says whether it may go on (`isCurrent`): still this chat, and no fill asked for another.
     const fillOlderRows = useCallback(
-        async (id: string, isCurrent: () => boolean) => {
+        async (id: string, isCurrent: () => boolean, isDone: ((history: ChatHistory<Row>) => boolean) | undefined) => {
             const startedAt = Date.now();
             const end = loadingOwner.begin();
 
-            await withFinally(
+            return await withFinally(
                 async () =>
                     await fillHistory({
                         // A failure of this fill shows as "Load older messages" shows it; one the screen moved on from does not.
@@ -716,6 +706,7 @@ const Chat = () => {
                                 isCurrent,
                             ),
                         isCurrent,
+                        isDone,
                         read: readHistory,
                         save: (run) => {
                             if (isCurrent()) {
@@ -728,6 +719,14 @@ const Chat = () => {
             );
         },
         [cache, loadingOwner, readHistory, readOlderPage, writeHistory],
+    );
+    const requestFill = useCallback(
+        async (id: string, isDone?: (history: ChatHistory<Row>) => boolean) => {
+            const epoch = fillEpoch.current;
+
+            return await fillRunner.request({ fill: fillOlderRows, isCurrent: () => fillEpoch.current === epoch, isDone, key: id });
+        },
+        [fillOlderRows, fillRunner],
     );
 
     // The newest page loads first, in one request, and is painted at once; older pages follow (`fillOlderRows`), and
@@ -796,9 +795,7 @@ const Chat = () => {
                     });
 
                     if (requiresFill(readHistory())) {
-                        const epoch = fillEpoch.current;
-
-                        settleQuietly(fillRunner.request({ fill: fillOlderRows, isCurrent: () => fillEpoch.current === epoch, key: id }));
+                        settleQuietly(requestFill(id));
                     }
 
                     setError(withoutRefusal);
@@ -822,39 +819,32 @@ const Chat = () => {
                 }
             }
         },
-        [accountId, cache, fillOlderRows, fillRunner, readHistory, clearRefusedScreen, reportRead, showRefused, stopWrites, writeHistory],
+        [accountId, cache, readHistory, clearRefusedScreen, reportRead, requestFill, showRefused, stopWrites, writeHistory],
     );
 
-    // One older page: the rest of a hole first, then below the run (`nextOlderCursor`). Answers whether it was read.
-    const loadOlder = async (): Promise<boolean> => {
+    // One older page: the rest of a hole first, then below the run (`nextOlderCursor`).
+    const loadOlder = async () => {
         const cursor = nextOlderCursor(readHistory());
 
         if (!threadId || cursor === null || isLoadingOlder) {
-            return false;
+            return;
         }
 
         const id = threadId;
         const isCurrent = readGate.current.watch();
-        const startedAt = readStartedAt();
+        const startedAt = Date.now();
         const end = loadingOwner.begin();
 
         // `withFinally`, not `try … finally`: the React Compiler skips a component that holds a `finally`.
-        const isRead = await withFinally(async () => {
+        await withFinally(async () => {
             const page = await readOlderPage(id, cursor, setError);
 
-            if (page === undefined) {
-                return false;
+            if (page !== undefined) {
+                // Applied only where it was read from: a newest-page read that landed meanwhile may have moved the history.
+                writeHistory((history) => withOlderPage(history, page, cursor));
             }
-
-            // Applied only where it was read from: a newest-page read that landed meanwhile may have moved the history.
-            writeHistory((history) => withOlderPage(history, page, cursor));
-
-            return true;
         }, end);
-
         saveNewestRun(id, startedAt, isCurrent);
-
-        return isRead;
     };
 
     // The saved messages paint first; live rows replace them, and a cached row never replaces a newer live one.
@@ -1439,22 +1429,6 @@ const Chat = () => {
         );
     };
 
-    const jump = useMessageJump({ announce: announceWhenShown, isLoadingOlder, listRef, loadOlder, readHistory });
-
-    // The last known geometry of the list. The end is recomputed whenever any of it changes, not only on a scroll.
-    const metrics = useRef({ contentHeight: 0, layoutHeight: 0, offsetY: 0 });
-    const updateIsAtEnd = () => {
-        setIsAtEnd(isScrolledToEnd(metrics.current));
-    };
-
-    const onListScroll = (event: { nativeEvent: { contentOffset: { y: number }; contentSize: { height: number }; layoutMeasurement: { height: number } } }) => {
-        const { contentOffset, contentSize, layoutMeasurement } = event.nativeEvent;
-
-        metrics.current = { contentHeight: contentSize.height, layoutHeight: layoutMeasurement.height, offsetY: contentOffset.y };
-        updateIsAtEnd();
-        jump.scrolled();
-    };
-
     const olderHeader
         = canLoadOlder
             ? (
@@ -1462,10 +1436,10 @@ const Chat = () => {
                 accessibilityRole="button"
                 accessibilityState={{ busy: isLoadingOlder, disabled: isLoadingOlder }}
                 disabled={isLoadingOlder}
-                onPress={() => settleQuietly(loadOlder())}
+                onPress={loadOlder}
                 style={{ padding: 12 }}
             >
-                <Text style={{ textAlign: "center" }}>{isLoadingOlder ? "Loading older messages..." : "Load older messages"}</Text>
+                <Text style={{ textAlign: "center" }}>{isLoadingOlder ? ownMessagesText().looking : ownMessagesText().loadOlder}</Text>
             </Pressable>
             )
             : undefined;
@@ -1484,6 +1458,12 @@ const Chat = () => {
         }
     }, []);
     const shownRows = useRestoredOwnText(rows, restoreOwnTexts);
+    const { hasRoom, isAtEnd, jump, listRef, onContentSizeChange, onRoomLayout, onScroll, toEnd } = useMessageList({
+        announce: announceWhenShown,
+        fill: async (isDone) => threadId !== undefined && await requestFill(threadId, isDone) === "filled",
+        readHistory,
+        rows: shownRows,
+    });
     // Stable, so a memoised row is not re-rendered for a new handler.
     const openFile = useCallback(async (file: ChatFile) => await openThreadFile(threadId ?? routeThreadId, file, () => isFocusedRef.current && !isRefused.current), [routeThreadId, threadId]);
     const openChanges = useCallback(
@@ -1551,9 +1531,7 @@ const Chat = () => {
         }
 
         settleQuietly(send({ files: [], isComments: true, text }));
-        // A jump that still runs would hold its own place over the end.
-        jump.readerScrolled();
-        settleQuietly(listRef.current?.scrollToEnd({ animated: false }));
+        toEnd();
     };
 
     // Deleted (or locked) elsewhere while it is open: the server is asked, since a sign-in that lapsed reads the same here. What it says is
@@ -1589,27 +1567,7 @@ const Chat = () => {
             {/* Keyed by the account too: another account's sign-in starts the link afresh, with none of the last one's answers. */}
             {threadId === undefined ? null : <BrowserLink key={`${accountId ?? "none"}:${threadId}`} threadId={threadId} />}
             <KeyboardAvoidingView behavior="padding" keyboardVerticalOffset={topOffset} style={{ flex: 1 }}>
-                <View
-                    onLayout={(event) => {
-                        const { contentHeight, layoutHeight } = metrics.current;
-                        const { height } = event.nativeEvent.layout;
-                        // Without content there is no end to stay at.
-                        // A jump that has just left the end is on its way elsewhere.
-                        const wasAtEnd = contentHeight > 0 && layoutHeight > 0 && isScrolledToEnd(metrics.current) && !jump.isMoving();
-
-                        // The message box opening with the keyboard, or closing, changes this room: a list that was at its end stays there. Its offset
-                        // is set to the end it is moving to, so a second change right behind the first (box, then keyboard) still counts as at the end.
-                        if (wasAtEnd && height !== layoutHeight) {
-                            settleQuietly(listRef.current?.scrollToEnd({ animated: false }));
-                            metrics.current = { ...metrics.current, offsetY: Math.max(0, contentHeight - height) };
-                        }
-
-                        metrics.current = { ...metrics.current, layoutHeight: height };
-                        updateIsAtEnd();
-                        setHasJumpRoom(height >= JUMP_CONTROLS_ROOM);
-                    }}
-                    style={{ flex: 1 }}
-                >
+                <View onLayout={onRoomLayout} style={{ flex: 1 }}>
                     <LegendList
                         data={shownRows}
                         estimatedItemSize={72}
@@ -1629,31 +1587,25 @@ const Chat = () => {
                         ListHeaderComponent={olderHeader}
                         // What is being read stays where it is while older messages come in above it.
                         maintainVisibleContentPosition
-                        onContentSizeChange={(_width, height) => {
-                            metrics.current = { ...metrics.current, contentHeight: height };
-                            updateIsAtEnd();
-                        }}
-                        onScroll={onListScroll}
-                        onScrollBeginDrag={jump.readerScrolled}
-                        onScrollToTop={jump.readerScrolled}
+                        onContentSizeChange={onContentSizeChange}
+                        onScroll={onScroll}
+                        onUserScroll={jump.letGo}
                         ref={listRef}
                         renderItem={renderRow}
                     />
-                    {hasJumpRoom
-                        ? (
-                        <JumpControls
-                            canLoadOlder={canLoadOlder}
-                            isAtEnd={isAtEnd}
-                            isLoadingOlder={isLoadingOlder}
-                            isStreaming={sending || stopping.isHost}
-                            isWorking={sending}
-                            jump={jump}
-                            key={threadId ?? NEW_THREAD}
-                            onLoadOlder={() => settleQuietly(loadOlder())}
-                            rows={shownRows}
-                        />
-                        )
-                        : null}
+                    <JumpControls
+                        canLoadOlder={canLoadOlder}
+                        hasRoom={hasRoom}
+                        isAtEnd={isAtEnd}
+                        isLoadingOlder={isLoadingOlder}
+                        isStreaming={sending || stopping.isHost}
+                        isWorking={sending}
+                        jump={jump}
+                        key={threadId ?? NEW_THREAD}
+                        onLoadOlder={() => settleQuietly(loadOlder())}
+                        onToEnd={() => toEnd({ isAsked: true })}
+                        rows={shownRows}
+                    />
                 </View>
                 {error
                     ? (

@@ -57,7 +57,7 @@ CREATE TABLE IF NOT EXISTS cached_messages (
     created_at INTEGER NOT NULL,
     updated_at INTEGER NOT NULL,
     synced_at INTEGER NOT NULL,
-    is_own INTEGER
+    own_text TEXT
 );
 CREATE INDEX IF NOT EXISTS cached_messages_by_thread ON cached_messages (thread_id, created_at);
 CREATE TABLE IF NOT EXISTS cached_statuses (
@@ -128,11 +128,11 @@ const newerThan = (table: string) =>
     `WHERE excluded.updated_at > ${table}.updated_at OR (excluded.updated_at = ${table}.updated_at AND excluded.synced_at >= ${table}.synced_at)`;
 
 /**
- * A row saved before the share text column or the own-message column existed holds NULL there, whatever its stamps say: a live copy
- * replaces it. Its old stamps could outrank a live read after the device clock moved back. Rows saved since always hold a value, so a
- * current empty share text is kept by the normal stamp rule.
+ * A row saved before the share text column existed has no share text (NULL), whatever its stamps say: a live copy
+ * replaces it. Its old stamps could outrank a live read after the device clock moved back. Rows saved since always hold
+ * a string, so a current empty share text is kept by the normal stamp rule.
  */
-const FILLS_LEGACY_COLUMNS = "OR cached_messages.share_text IS NULL OR cached_messages.is_own IS NULL";
+const FILLS_LEGACY_SHARE_TEXT = "OR cached_messages.share_text IS NULL";
 
 const MESSAGE_ROW_VALUES = "(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
 
@@ -156,7 +156,7 @@ const messageRowParams = (message: SavedMessage, threadId: string, syncedAt: num
     message.createdAt,
     message.updatedAt ?? message.createdAt,
     message.syncedAt ?? syncedAt,
-    message.isOwn === true ? 1 : 0,
+    orNull(message.ownText),
 ];
 
 /** The values of a chunk of message rows, row after row. */
@@ -196,7 +196,7 @@ interface CollectionSql {
 interface MessageSql {
     created_at: number;
     id: string;
-    is_own: number | null;
+    own_text: string | null;
     role: string;
     share_text: string | null;
     status: string;
@@ -398,7 +398,7 @@ export const createOfflineCache = (database: SqlDatabase, { now = Date.now }: { 
             // read as uncollected, not asking and not snoozed, and their messages as nobody's own, until a live read replaces them. The
             // collection table comes from SCHEMA below.
             await addMissingColumns(database, "cached_threads", ADDED_THREAD_COLUMNS);
-            await addMissingColumns(database, "cached_messages", [["is_own", "INTEGER"]]);
+            await addMissingColumns(database, "cached_messages", [["own_text", "TEXT"]]);
         } else if (version !== SCHEMA_VERSION) {
             for (const table of TABLES) {
                 // eslint-disable-next-line no-await-in-loop -- one statement after the other
@@ -586,7 +586,7 @@ export const createOfflineCache = (database: SqlDatabase, { now = Date.now }: { 
                         return {
                             createdAt: row.created_at,
                             id: row.id,
-                            ...row.is_own === 1 && { isOwn: true as const },
+                            ...row.own_text !== null && { ownText: row.own_text },
                             role: row.role,
                             shareText: row.share_text ?? "",
                             status: row.status,
@@ -737,10 +737,10 @@ export const createOfflineCache = (database: SqlDatabase, { now = Date.now }: { 
                             // Each row is upserted on its own terms, as before: the guard compares it with the stored copy.
                             // eslint-disable-next-line no-await-in-loop -- statements of one transaction run in order
                             await database.runAsync(
-                                `INSERT INTO cached_messages (id, thread_id, role, text, share_text, status, created_at, updated_at, synced_at, is_own) VALUES ${messageRowValues(chunk.length)}
+                                `INSERT INTO cached_messages (id, thread_id, role, text, share_text, status, created_at, updated_at, synced_at, own_text) VALUES ${messageRowValues(chunk.length)}
                                  ON CONFLICT(id) DO UPDATE SET role = excluded.role, text = excluded.text, share_text = excluded.share_text, status = excluded.status, created_at = excluded.created_at,
-                                     updated_at = excluded.updated_at, synced_at = excluded.synced_at, is_own = excluded.is_own
-                                 ${newerThan("cached_messages")} ${FILLS_LEGACY_COLUMNS}`,
+                                     updated_at = excluded.updated_at, synced_at = excluded.synced_at, own_text = excluded.own_text
+                                 ${newerThan("cached_messages")} ${FILLS_LEGACY_SHARE_TEXT}`,
                                 params,
                             );
                         }

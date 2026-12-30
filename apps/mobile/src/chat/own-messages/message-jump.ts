@@ -1,29 +1,17 @@
 /**
  * The jumps between a person's own messages in an open chat, without React or the native list: where the reader is, which message a tap goes
- * to, and what happens while a scroll runs or older messages are still being read. One object per screen (`use-message-jump.ts` feeds it).
+ * to, and what happens while a scroll runs or older messages are still being read. One object per screen (`use-message-list.ts` feeds it).
  *
  * - A tap counts from where the last tap went, not from where the list has got to, so two quick taps move two messages.
- * - "Up" at the oldest loaded message reads older ones, a page at a time, until enough of the person's own are there, and goes on.
+ * - "Up" at the oldest loaded message asks for older ones until enough of the person's own are there, and goes on.
  * - The person's own scroll ends all of it: the running scroll, the steps still wanted, and the place the jump held.
  */
-import type { TurnPosition } from "@neore/chat-ui/utils/turn-target";
-import { turnTarget } from "@neore/chat-ui/utils/turn-target";
-
-/** The line that decides which message is being read, as a share of the view's height: the web's own (`minimap-active.ts`). */
-const READING_LINE_RATIO = 0.5;
-
-/** A message this little above the view's edge still counts as at its start: a scroll lands on whole pixels. */
-const EDGE = 8;
-
-/** Older pages one tap reads at most. A tap that found none of the person's messages in them says so; the next one goes on. */
-export const MAX_OLDER_PAGES = 10;
+import type { TurnPosition, TurnView } from "@neore/chat-ui/utils/turn-target";
+import { placeIn, turnTarget } from "@neore/chat-ui/utils/turn-target";
 
 /** The list as it is scrolled now. */
-export interface ListView {
-    height: number;
+export interface ListView extends TurnView {
     isOnScreen: (id: string) => boolean;
-    /** Where a message starts, in points below the top of the view (negative above it); `undefined` for one the list does not hold yet. */
-    topOf: (id: string) => number | undefined;
 }
 
 export interface JumpList {
@@ -34,7 +22,6 @@ export interface JumpList {
     measure: () => ListView | undefined;
     /** Settles once the scroll has ended, also when another one took its place. */
     scrollTo: (id: string) => Promise<void>;
-    scrollToEnd: () => void;
 }
 
 /** The person's own messages among the loaded ones, oldest first, and what is known of the rest. */
@@ -47,42 +34,31 @@ export interface OwnOrder {
 }
 
 /** What a tap came to, for a screen reader. */
-export type JumpEvent = { kind: "end" | "failed" | "first" | "looking" | "notFound" } | { id: string; isWhole: boolean; kind: "went"; position: number; total: number };
+export type JumpEvent = { id: string; isWhole: boolean; kind: "went"; position: number; total: number } | { kind: "failed" | "first" | "looking" | "notFound" };
 
 export interface JumpInput {
-    /** An older page is being read, by this jump or by the screen. */
-    isReadingOlder: boolean;
     list: JumpList;
     onEvent: (event: JumpEvent) => void;
     /** The messages as they are now, which can be ahead of what is rendered. */
     read: () => OwnOrder;
-    /** Reads one older page; `false` when it could not be shown. */
-    readOlder: () => Promise<boolean>;
+    /** Reads older messages until these are enough, as far as one fill goes; `false` when it was stopped or could not read. */
+    readOlder: (isEnough: (ids: ReadonlyArray<string>) => boolean) => Promise<boolean>;
 }
 
 export interface JumpState {
     canGoDown: boolean;
     canGoUp: boolean;
+    /** The message being read; `undefined` above the first one. */
+    currentId: string | undefined;
     /** Older messages are being read for a tap. */
     isLooking: boolean;
     isWhole: boolean;
-    /** The message being read, counted from 1; `undefined` above the first one. */
+    /** The place of `currentId`, counted from 1. */
     position: number | undefined;
     total: number;
 }
 
-const NOTHING: JumpState = { canGoDown: false, canGoUp: false, isLooking: false, isWhole: true, position: undefined, total: 0 };
-
-/** The person's message being read: the last one that starts above the reading line. */
-export const placeIn = (ids: ReadonlyArray<string>, view: ListView): TurnPosition => {
-    const id = ids.findLast((candidate) => {
-        const top = view.topOf(candidate);
-
-        return top !== undefined && top <= view.height * READING_LINE_RATIO;
-    });
-
-    return { id, isStartAbove: id !== undefined && (view.topOf(id) ?? 0) < -EDGE };
-};
+const NOTHING: JumpState = { canGoDown: false, canGoUp: false, currentId: undefined, isLooking: false, isWhole: true, position: undefined, total: 0 };
 
 /** Where `steps` messages up from `from` is among the loaded ones; `undefined` while that many are not loaded. */
 export const stepsUp = (ids: ReadonlyArray<string>, from: string, steps: number): string | undefined => {
@@ -92,14 +68,13 @@ export const stepsUp = (ids: ReadonlyArray<string>, from: string, steps: number)
 };
 
 const isSameState = (a: JumpState, b: JumpState): boolean =>
-    a.canGoDown === b.canGoDown && a.canGoUp === b.canGoUp && a.isLooking === b.isLooking && a.isWhole === b.isWhole && a.position === b.position && a.total === b.total;
-
-/** Steps up past the oldest loaded message, counted from it. */
-interface Search {
-    from: string;
-    pages: number;
-    steps: number;
-}
+    a.canGoDown === b.canGoDown
+    && a.canGoUp === b.canGoUp
+    && a.currentId === b.currentId
+    && a.isLooking === b.isLooking
+    && a.isWhole === b.isWhole
+    && a.position === b.position
+    && a.total === b.total;
 
 export const createMessageJump = () => {
     const listeners = new Set<() => void>();
@@ -107,8 +82,8 @@ export const createMessageJump = () => {
     let state = NOTHING;
     // Where the last jump went: the place the next tap counts from, while the scroll there runs or the message is on screen.
     let target: { id: string; isMoving: boolean; isStarted: boolean } | undefined;
-    let search: Search | undefined;
-    let isReadingPage = false;
+    // Steps up past the oldest loaded message, counted from it.
+    let search: { from: string; steps: number } | undefined;
 
     const placeNow = (ids: ReadonlyArray<string>): TurnPosition => {
         const view = ids.length === 0 ? undefined : input?.list.measure();
@@ -135,6 +110,7 @@ export const createMessageJump = () => {
         return {
             canGoDown: isLooking || turnTarget(ids, place, "next") !== undefined,
             canGoUp: isLooking || hasOlder || turnTarget(ids, place, "previous") !== undefined,
+            currentId: place.id,
             isLooking,
             isWhole,
             position: place.id === undefined ? undefined : ids.indexOf(place.id) + 1,
@@ -154,11 +130,6 @@ export const createMessageJump = () => {
         for (const listener of listeners) {
             listener();
         }
-    };
-
-    const letGo = (): void => {
-        target = undefined;
-        search = undefined;
     };
 
     /** Starts the scroll to the target once the list holds it. */
@@ -194,67 +165,61 @@ export const createMessageJump = () => {
         await startScroll();
     };
 
-    /** Ends a search that got no further: at the oldest of the person's messages it found, or with a word about why nothing moved. */
-    const settleSearch = async ({ from }: Search, kind: "failed" | "first" | "notFound"): Promise<void> => {
-        const [oldest] = input?.read().ids ?? [];
+    /** Ends a search whose message is loaded, by going there, and one whose start is gone: another chat, or one that is locked now. */
+    const endIfFound = async (): Promise<void> => {
+        if (input === undefined || search === undefined) {
+            return;
+        }
 
-        search = undefined;
+        const { ids } = input.read();
+        const found = stepsUp(ids, search.from, search.steps);
 
+        if (found !== undefined) {
+            await go(found);
+        } else if (!ids.includes(search.from)) {
+            search = undefined;
+            publish();
+        }
+    };
+
+    /** Whether nothing more has to be read. Asked before each page, so a tap or a scroll meanwhile counts. */
+    const isEnough = (ids: ReadonlyArray<string>): boolean =>
+        search === undefined || !ids.includes(search.from) || stepsUp(ids, search.from, search.steps) !== undefined;
+
+    const lookUpFrom = async (from: string): Promise<void> => {
+        const asking = { from, steps: 1 };
+
+        search = asking;
+        input?.onEvent({ kind: "looking" });
+        publish();
+
+        const isRead = await input?.readOlder(isEnough) === true;
+
+        await endIfFound();
+
+        if (input === undefined || search !== asking) {
+            return;
+        }
+
+        const { hasOlder, ids } = input.read();
+        const [oldest] = ids;
+
+        // Fewer than asked for: as far up as there is.
         if (oldest !== undefined && oldest !== from) {
             await go(oldest);
 
             return;
         }
 
-        input?.onEvent({ kind });
+        search = undefined;
+
+        if (hasOlder) {
+            input.onEvent({ kind: isRead ? "notFound" : "failed" });
+        } else {
+            input.onEvent({ kind: "first" });
+        }
+
         publish();
-    };
-
-    /** Goes on with a search: to its message when it is loaded, else with the next older page. */
-    const advance = async (): Promise<void> => {
-        const asking = search;
-
-        if (input === undefined || asking === undefined) {
-            return;
-        }
-
-        const { hasOlder, ids } = input.read();
-        const found = stepsUp(ids, asking.from, asking.steps);
-
-        if (found !== undefined) {
-            await go(found);
-
-            return;
-        }
-
-        // The message it counts from is gone: another chat, or one that is locked now.
-        if (!ids.includes(asking.from)) {
-            search = undefined;
-            publish();
-
-            return;
-        }
-
-        // The read that runs ends with a call of its own: below, or `update`.
-        if (isReadingPage || input.isReadingOlder) {
-            return;
-        }
-
-        if (!hasOlder || asking.pages >= MAX_OLDER_PAGES) {
-            await settleSearch(asking, hasOlder ? "notFound" : "first");
-
-            return;
-        }
-
-        asking.pages += 1;
-        isReadingPage = true;
-
-        const isRead = await input.readOlder();
-
-        isReadingPage = false;
-
-        // A search begun meanwhile (the person scrolled, then tapped again) goes on with what this read brought.
-        await (isRead || search !== asking ? advance() : settleSearch(asking, "failed"));
     };
 
     const move = async (direction: "next" | "previous"): Promise<void> => {
@@ -281,10 +246,7 @@ export const createMessageJump = () => {
         if (next !== undefined) {
             await go(next);
         } else if (direction === "previous" && hasOlder && oldest !== undefined) {
-            search = { from: oldest, pages: 0, steps: 1 };
-            input.onEvent({ kind: "looking" });
-            publish();
-            await advance();
+            await lookUpFrom(oldest);
         }
     };
 
@@ -294,13 +256,14 @@ export const createMessageJump = () => {
 
         /** Whether a jump is on its way: its place is not yet the list's. */
         isMoving: (): boolean => target?.isMoving === true,
-        move,
 
-        /** The person moved the list with their own hand. */
-        readerScrolled: (): void => {
-            letGo();
+        /** Ends the jump, its search and its hold: the person scrolled, or the list goes to its end. */
+        letGo: (): void => {
+            target = undefined;
+            search = undefined;
             publish();
         },
+        move,
 
         /** The list moved, by whatever. */
         scrolled: publish,
@@ -311,14 +274,8 @@ export const createMessageJump = () => {
                 listeners.delete(listener);
             };
         },
-        toEnd: (): void => {
-            letGo();
-            input?.list.scrollToEnd();
-            input?.onEvent({ kind: "end" });
-            publish();
-        },
 
-        /** After each render: the rows, the reads and the handlers as they are now. */
+        /** After each render: the rows and the handlers as they are now. */
         update: async (next: JumpInput): Promise<void> => {
             input = next;
 
@@ -329,7 +286,7 @@ export const createMessageJump = () => {
 
             publish();
             await startScroll();
-            await advance();
+            await endIfFound();
         },
     };
 };

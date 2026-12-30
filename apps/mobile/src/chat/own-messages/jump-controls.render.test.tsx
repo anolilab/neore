@@ -9,7 +9,7 @@ import type { ShownRow } from "../chunk-batcher";
 import { JumpControls } from "./jump-controls";
 import type { JumpEvent, JumpInput } from "./message-jump";
 import { createMessageJump } from "./message-jump";
-import { ownIdsOf } from "./own-messages";
+import { ownRowsOf } from "./own-messages";
 
 // eslint-disable-next-line no-restricted-syntax -- react-native's primitives cannot load in Node; there is nothing to inject
 vi.mock(import("react-native"), () => ({
@@ -55,38 +55,35 @@ vi.mock(import("react-native-safe-area-context"), () => ({
 } as never));
 
 const row = (id: string, text: string, isOwn: boolean): ShownRow => {
-    return { createdAt: 1, id, ...isOwn && { isOwn: true as const }, role: isOwn ? "user" : "assistant", shareText: text, status: "success", syncedAt: 1, text, threadId: "t1", updatedAt: 1 };
+    return { createdAt: 1, id, ...isOwn && { ownText: text || "Image" }, role: isOwn ? "user" : "assistant", shareText: text, status: "success", syncedAt: 1, text, threadId: "t1", updatedAt: 1 };
 };
 const ROWS = [row("q1", "Why is it blue?", true), row("a1", "Because.", false), row("q2", "And red?", true), row("a2", "Also.", false), row("q3", "", true)];
 
 const page: { container?: HTMLElement; root?: Root } = {};
-const seen = { events: [] as JumpEvent[], scrolls: [] as string[], toEnd: 0 };
+const seen = { events: [] as JumpEvent[], scrolls: [] as string[] };
 const loadOlder = vi.fn<() => void>();
+const toEnd = vi.fn<() => void>();
 
 const show = (over: { isAtEnd?: boolean; isStreaming?: boolean; isWhole?: boolean; rows?: ShownRow[] } = {}) => {
     const { isAtEnd = false, isStreaming = false, isWhole = true, rows = ROWS } = over;
     const jump = createMessageJump();
     const input: JumpInput = {
-        isReadingOlder: false,
         list: {
             has: () => true,
             hold: () => {},
             // The answer to the second question is on screen.
             measure: () => {
-                return { height: 600, isOnScreen: () => true, topOf: (id) => ({ q1: -2000, q2: -100, q3: 2000 })[id] };
+                return { height: 600, isAtEnd, isOnScreen: () => true, topOf: (id) => ({ q1: -2000, q2: -100, q3: 2000 })[id] };
             },
             scrollTo: async (id) => {
                 seen.scrolls.push(id);
-            },
-            scrollToEnd: () => {
-                seen.toEnd += 1;
             },
         },
         onEvent: (event) => {
             seen.events.push(event);
         },
         read: () => {
-            return { hasOlder: !isWhole, ids: ownIdsOf(rows), isWhole };
+            return { hasOlder: !isWhole, ids: ownRowsOf(rows).map(({ id }) => id), isWhole };
         },
         readOlder: async () => false,
     };
@@ -96,12 +93,14 @@ const show = (over: { isAtEnd?: boolean; isStreaming?: boolean; isWhole?: boolea
         page.root?.render(
             <JumpControls
                 canLoadOlder={!isWhole}
+                hasRoom
                 isAtEnd={isAtEnd}
                 isLoadingOlder={false}
                 isStreaming={isStreaming}
                 isWorking={isStreaming}
                 jump={jump}
                 onLoadOlder={loadOlder}
+                onToEnd={toEnd}
                 rows={rows}
             />,
         );
@@ -118,8 +117,9 @@ const names = () => buttons().map((button) => button.getAttribute("aria-label") 
 describe(JumpControls, () => {
     beforeEach(() => {
         vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
-        Object.assign(seen, { events: [], scrolls: [], toEnd: 0 });
+        Object.assign(seen, { events: [], scrolls: [] });
         loadOlder.mockReset();
+        toEnd.mockReset();
         page.container = document.createElement("div");
         page.root = createRoot(page.container);
     });
@@ -144,8 +144,8 @@ describe(JumpControls, () => {
         await press("Jump to the latest message");
 
         expect(seen.scrolls).toStrictEqual(["q2", "q3"]);
-        expect(seen.toEnd).toBe(1);
-        expect(seen.events.map(({ kind }) => kind)).toStrictEqual(["went", "went", "end"]);
+        expect(toEnd).toHaveBeenCalledOnce();
+        expect(seen.events.map(({ kind }) => kind)).toStrictEqual(["went", "went"]);
     });
 
     it("shows nothing at the end of the chat, and the button alone while a reply is written there", () => {
@@ -174,7 +174,7 @@ describe(JumpControls, () => {
         expect(dialog?.textContent).not.toContain("not loaded");
         expect(named("And red?")?.getAttribute("aria-pressed")).toBe("true");
         // A message with no words says what it is.
-        expect(named("Attachment")).toBeDefined();
+        expect(named("Image")).toBeDefined();
 
         await press("Why is it blue?");
 

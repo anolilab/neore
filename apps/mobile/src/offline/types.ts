@@ -42,8 +42,8 @@ export interface CachedMessage {
     /** The message's files, on a live row only: their signed addresses end, so a save keeps a label in the text instead. */
     files?: ChatFile[];
     id: string;
-    /** The reader's own prompt (`isOwnPrompt` in chat-ui): what the chat's jumps go to. */
-    isOwn?: true;
+    /** On the reader's own prompt alone: what they typed, or what the message is when they typed nothing (`own-messages/own-text.ts`). */
+    ownText?: string;
     role: string;
     /** The text parts only, for the share sheet. `text` also carries labels for attachments. */
     shareText: string;

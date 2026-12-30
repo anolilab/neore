@@ -1,9 +1,6 @@
 import type { TurnPosition } from "@neore/chat-ui/utils/turn-target";
 
-import { activePromptId, scrollerOf } from "./minimap-active";
-
-/** A row this little above the view's edge still counts as at its start: a scroll lands on whole pixels. */
-const EDGE_PX = 8;
+import { placeOfReader } from "./minimap-active";
 
 const rowOf = (id: string): HTMLElement | null => document.querySelector<HTMLElement>(`[data-list-message-id="${CSS.escape(id)}"]`);
 
@@ -23,17 +20,7 @@ export const measureTurnPosition = (order: ReadonlyArray<string>, lastTarget: st
         }
     }
 
-    const id = activePromptId(order);
-    const row = id === undefined ? null : rowOf(id);
-
-    if (row === null) {
-        return { id, isStartAbove: false };
-    }
-
-    const scroller = scrollerOf(row);
-    const viewTop = scroller === document.documentElement ? 0 : scroller.getBoundingClientRect().top;
-
-    return { id, isStartAbove: row.getBoundingClientRect().top < viewTop - EDGE_PX };
+    return placeOfReader(order);
 };
 
 const SCROLL_KEYS: ReadonlySet<string> = new Set(["ArrowDown", "ArrowUp", "End", "Home", "PageDown", "PageUp"]);

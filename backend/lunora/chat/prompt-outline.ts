@@ -37,7 +37,7 @@ export const OUTLINE_TEXT_CHARS = 200;
 
 const WHITESPACE = /\s+/g;
 // `[label](target)` keeps its label, as the rail's preview shows it. Stripped before the cut: a cut inside a target leaves
-// an open link that no later step can recognise. Same shape as the rail's own pattern (`minimap-items.ts`).
+// an open link that no later step can recognise. Same shape as the rail's own pattern (`packages/chat-ui/src/utils/prompt-preview.ts`).
 const MARKDOWN_LINK_RE = /\[((?:\\.|[^[\]\\\n])+)\]\((?:[^()\s]|\([^()\s]*\))*(?:\s+["'][^"'\n]*["'])?\)/g;
 const LABEL_ESCAPE_RE = /\\(.)/g;
 

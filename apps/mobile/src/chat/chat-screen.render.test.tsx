@@ -5,6 +5,7 @@
  * module boundary, and types, sends and streams a reply through its real composer and `send`: what is measured is the
  * screen's own wiring of the draft store, the batcher, the row writes and the memoised rows, not a copy of it.
  */
+import { toUIMessages } from "@neore/backend/agent/ui-messages";
 import type { DiffComment } from "@neore/client-runtime";
 import { composeDiffComments } from "@neore/client-runtime";
 import type { ReactNode, Ref } from "react";
@@ -28,6 +29,8 @@ import { unsentKeeper } from "@/chat/unsent-keeper";
 import { STOPPED_BEFORE_SENDING_MESSAGE } from "@/chat/unsent-send";
 import { incomingShares } from "@/share-in/share-store";
 
+import { documentTextPart } from "../../../../backend/lunora/chat/lib/attached-text";
+import { fileOnlyPromptPart } from "../../../../backend/lunora/chat/lib/first-user-prompt";
 import ChatScreen from "../../app/chat/[threadId]";
 
 const harness = vi.hoisted(() => {
@@ -59,7 +62,7 @@ const harness = vi.hoisted(() => {
             layout: undefined as ((event: { nativeEvent: { layout: { height: number } } }) => void) | undefined,
             onContentSizeChange: undefined as ((width: number, height: number) => void) | undefined,
             onScroll: undefined as ((event: unknown) => void) | undefined,
-            onScrollBeginDrag: undefined as (() => void) | undefined,
+            onUserScroll: undefined as (() => void) | undefined,
             scrollToEnd: vi.fn(),
             scrollToKey: vi.fn<(options: { key: string }) => Promise<void>>(),
             /** How far the list is scrolled: its rows are 100 points high. */
@@ -319,7 +322,7 @@ vi.mock(import("@legendapp/list/react-native"), () => ({
         ListHeaderComponent,
         onContentSizeChange,
         onScroll,
-        onScrollBeginDrag,
+        onUserScroll,
         ref,
         renderItem,
     }: {
@@ -329,14 +332,14 @@ vi.mock(import("@legendapp/list/react-native"), () => ({
         ListHeaderComponent?: ReactNode;
         onContentSizeChange: (width: number, height: number) => void;
         onScroll: (event: unknown) => void;
-        onScrollBeginDrag?: () => void;
+        onUserScroll?: () => void;
         ref?: Ref<unknown>;
         renderItem: (info: { item: unknown }) => ReactNode;
     }) => {
         harness.listRenders.push(1);
         harness.list.onContentSizeChange = onContentSizeChange;
         harness.list.onScroll = onScroll;
-        harness.list.onScrollBeginDrag = onScrollBeginDrag;
+        harness.list.onUserScroll = onUserScroll;
 
         useImperativeHandle(ref, () => {
             const places = new Map(data.map(({ id }, index) => [id, index]));
@@ -1943,8 +1946,25 @@ describe("the chat screen's composer", () => {
                 expect(mounted.container?.textContent).not.toContain("Loading older messages");
             });
 
-            harness.olderPage = async () => {
-                return { continueCursor: null, isDone: true, page: [own("o0", "Long ago"), answer("a0")] };
+            let hasRefreshed = false;
+
+            // Two pages, as a fill reads them: none of the person's in the first, during which the newest page is read again.
+            harness.olderPage = async (cursor) => {
+                if (cursor === "oldest") {
+                    return { continueCursor: null, isDone: true, page: [own("o0", "Long ago"), answer("a0")] };
+                }
+
+                if (!hasRefreshed) {
+                    hasRefreshed = true;
+                    harness.newestPageServed = false;
+                    stable.offline = { ...stable.offline, refreshTick: stable.offline.refreshTick + 1 };
+                    mounted.root?.render(createElement(ChatScreen));
+                    await vi.waitFor(() => {
+                        expect(harness.newestPageServed).toBe(true);
+                    });
+                }
+
+                return { continueCursor: "oldest", isDone: false, page: [answer("b0")] };
             };
             await press("Your previous message");
 
@@ -1954,6 +1974,28 @@ describe("the chat screen's composer", () => {
 
             expect(mounted.container?.textContent).toContain("1 of 2");
             expect(mounted.container?.textContent).not.toContain("1 of 2+");
+            expect(harness.announcements).not.toContain("Could not load older messages. You appear to be offline.");
+        });
+
+        it("lists a picture and a document as they are stored: by what the person asked, or what they sent", async () => {
+            const stored = (id: string, order: number, content: unknown[]) => {
+                return { _creationTime: order, _id: id, message: { content, role: "user" }, order, status: "success", stepOrder: 0, threadId: "t1", tool: false, userId: "u1" };
+            };
+            const picture = { data: "https://lunora/files/a.png", filename: "a.png", mediaType: "image/png", type: "file" };
+            const rows = [
+                stored("o1", 1, [fileOnlyPromptPart(), picture]),
+                stored("o2", 2, [documentTextPart("report.pdf", "Quarterly figures"), { text: "What changed?", type: "text" }]),
+                stored("o3", 3, [documentTextPart("report.pdf", "Quarterly figures"), fileOnlyPromptPart()]),
+            ];
+
+            harness.newerMessages = [...toUIMessages(rows as unknown as Parameters<typeof toUIMessages>[0]) as typeof harness.newerMessages, answer("a2")];
+            await openChat();
+            scrollToRow(5);
+            await press("Your message 3 of 3");
+
+            const listed = [...mounted.container?.querySelectorAll("button") ?? []].map((button) => button.textContent);
+
+            expect(listed).toStrictEqual(expect.arrayContaining(["Image", "What changed?", "File: report.pdf"]));
         });
 
         it("does not go back to the end when the room changes while a jump from there is on its way, until the person scrolls", async () => {
@@ -1968,7 +2010,7 @@ describe("the chat screen's composer", () => {
             layout(400);
             expect(harness.list.scrollToEnd).not.toHaveBeenCalled();
 
-            act(() => harness.list.onScrollBeginDrag?.());
+            act(() => harness.list.onUserScroll?.());
             act(() => harness.list.onScroll?.({ nativeEvent: { contentOffset: { y: 4600 }, contentSize: { height: 5000 }, layoutMeasurement: { height: 400 } } }));
             layout(300);
             expect(harness.list.scrollToEnd).toHaveBeenCalledOnce();
