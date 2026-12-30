@@ -42,6 +42,7 @@
 - **The suggested next prompt** (`src/chat/suggested-prompt/`) — the first of the suggestions the server wrote for the newest reply
   (`getCachedFollowupSuggestions`; nothing here calls a model), above the box while it has been empty since the suggestion came. A tap, or a space alone in the
   empty box, puts it in the draft with `draftFrom: "suggestion"` (`DraftStore.fill`), never sends it. Cloud chats only.
+- **Jumps between the person's own messages** (`src/chat/own-messages/`, [reference](../../docs/agents/mobile.md#jumps-between-own-messages)) — whose a message is comes from `isOwnPrompt` (chat-ui) alone and is saved with the row (`isOwn`). The person's scroll ends a jump, its search and its hold; no total is claimed unless `olderCursor` is `null` and there is no hole (a saved copy has neither).
 - **Files in a chat** (`src/chat/files/`) — a message's file parts are shown below its text: a picture is drawn only from our own storage's origin, any other
   file is a card (a person's own `audio/wav` is a voice note, played by the one `voice-player.ts`, its transcript apart), and one the server holds back (`nsfwStatus`) is neither drawn nor opened. All of it lies under `<cache>/chat-files` and goes at sign-out
   (`emptyDevice`): a picture is drawn from a file there (`pictures.ts`), never by its address, since the image loader's own cache cannot be emptied. They also go with a
@@ -95,5 +96,4 @@
 - **App lock** (`src/app-lock/`, [reference](../../docs/agents/mobile.md#app-lock)) — optional, off by default, this phone only. `AppLockGate` builds nothing of the app before the first unlock of a
   launch, then covers it. An unreadable setting is a lock. Work that takes the person to another app and back (a picker, a permission prompt) goes through
   `appLock.handOff`; an answer from an alert's button waits for `appLock.untilOpen()`. A closed prompt never opens again by itself.
-- **Hardware Enter** (`src/chat/hardware-enter.ts`, same reference) — a send needs the wrapper's submit AND the field's newline within
-  `ENTER_PAIR_WINDOW_MS`; either alone sends nothing. The keyboard dependency is patched and needs a native build.
+- **Hardware Enter** (`src/chat/hardware-enter.ts`, same reference) — a send needs the wrapper's submit AND the field's newline within `ENTER_PAIR_WINDOW_MS`; either alone sends nothing. The keyboard dependency is patched and needs a native build.

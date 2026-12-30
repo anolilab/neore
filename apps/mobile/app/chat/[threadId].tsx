@@ -7,6 +7,7 @@ import { api } from "@neore/backend/api";
 import type { Id } from "@neore/backend/dataModel";
 import { DELETED_USER_MARKER } from "@neore/backend/gdpr/constants";
 import type { DraftFrom } from "@neore/backend/not-typed-text";
+import { isOwnPrompt } from "@neore/chat-ui/utils/message-author";
 import { promptOriginOf } from "@neore/chat-ui/utils/prompt-origin";
 import { hasClearDivider, installBearer, useRestoredOwnText } from "@neore/client-runtime";
 import { randomUUID } from "expo-crypto";
@@ -78,10 +79,12 @@ import { forgetLastThread, rememberLastThread } from "@/chat/last-thread-store";
 import { HISTORY_PAGE_SIZE, readNewestRows } from "@/chat/message-pages";
 import { displayTextOf, shareTextOf, voiceTranscriptOf } from "@/chat/message-parts";
 import { MessageRowView } from "@/chat/message-row";
+import { JumpControls } from "@/chat/own-messages/jump-controls";
+import { useMessageJump } from "@/chat/own-messages/use-message-jump";
 import type { ReturnedPrompt } from "@/chat/returned-prompts";
 import { messageTextOf, returnedPrompts, UNSAVED_CHAT_PREFIX, useIsChatRefused, useKeptPrompts, useResendingPrompts, useReturnedPrompts } from "@/chat/returned-prompts";
 import { ReturnedPromptList } from "@/chat/returned-prompts-list";
-import { isScrolledToEnd, scrollToLatestLabel, scrollToLatestText, shouldShowScrollToLatest } from "@/chat/scroll-to-latest";
+import { isScrolledToEnd, JUMP_CONTROLS_ROOM } from "@/chat/scroll-to-latest";
 import type { SendSession } from "@/chat/send-sessions";
 import { sendSessions } from "@/chat/send-sessions";
 import { abortableSleep, afterStart, clientMessageIdFor, replyStreamOf, startWithRetries } from "@/chat/start-send";
@@ -210,6 +213,7 @@ const withFailure = (text: string, { error, hostStop, status }: { error?: string
 const toRow = (
     message: {
         _creationTime: number;
+        agentName?: string;
         error?: string;
         hostChanges?: AgentChanges;
         hostQuestions?: SavedHostQuestion[];
@@ -244,6 +248,8 @@ const toRow = (
         id: message.id,
         ...hasClearDivider(message.parts) && { isClear: true as const },
         ...message.userId === DELETED_USER_MARKER && { isFromDeletedUser: true as const },
+        // Whose chat it is, is not known here: a row that names nobody is not taken for the reader's.
+        ...isOwnPrompt(message, { ownerId: undefined, viewerId: readerId }) && { isOwn: true as const },
         role: message.role,
         shareText: shareTextOf(message.parts),
         status: message.status,
@@ -257,6 +263,9 @@ const toRow = (
 };
 /* eslint-enable no-underscore-dangle */
 
+/** When a read of older messages starts. Read here for the same reason as the ids below. */
+const readStartedAt = (): number => Date.now();
+
 /** The ids of a send's own rows. Made here and not in `send`: the React Compiler takes a clock read there for one of the render. */
 const localRowIds = (): { assistantId: string; userId: string } => {
     const stamp = Date.now();
@@ -268,7 +277,7 @@ const localRowIds = (): { assistantId: string; userId: string } => {
 const localRow = (id: string, role: string, threadId: string, text: string): Row => {
     const now = Date.now();
 
-    return { createdAt: now, id, role, shareText: text, status: "local", syncedAt: now, text, threadId, updatedAt: now };
+    return { createdAt: now, id, ...role === "user" && { isOwn: true as const }, role, shareText: text, status: "local", syncedAt: now, text, threadId, updatedAt: now };
 };
 
 /**
@@ -508,6 +517,8 @@ const Chat = () => {
     const listRef = useRef<LegendListRef>(null);
     // Whether the list shows its last message: the jump button shows whenever it does not, and while a reply streams.
     const [isAtEnd, setIsAtEnd] = useState(true);
+    // Whether the list is high enough to have the jump controls over it: not in landscape with the keyboard up.
+    const [hasJumpRoom, setHasJumpRoom] = useState(true);
     const insets = useSafeAreaInsets();
     const [keyboardShown, setKeyboardShown] = useState(false);
     // The header sits above this view, so the keyboard offset is the view's distance from the window top.
@@ -814,29 +825,36 @@ const Chat = () => {
         [accountId, cache, fillOlderRows, fillRunner, readHistory, clearRefusedScreen, reportRead, showRefused, stopWrites, writeHistory],
     );
 
-    // One older page: the rest of a hole first, then below the run (`nextOlderCursor`).
-    const loadOlder = async () => {
+    // One older page: the rest of a hole first, then below the run (`nextOlderCursor`). Answers whether it was read.
+    const loadOlder = async (): Promise<boolean> => {
         const cursor = nextOlderCursor(readHistory());
 
         if (!threadId || cursor === null || isLoadingOlder) {
-            return;
+            return false;
         }
 
         const id = threadId;
         const isCurrent = readGate.current.watch();
-        const startedAt = Date.now();
+        const startedAt = readStartedAt();
         const end = loadingOwner.begin();
 
         // `withFinally`, not `try … finally`: the React Compiler skips a component that holds a `finally`.
-        await withFinally(async () => {
+        const isRead = await withFinally(async () => {
             const page = await readOlderPage(id, cursor, setError);
 
-            if (page !== undefined) {
-                // Applied only where it was read from: a newest-page read that landed meanwhile may have moved the history.
-                writeHistory((history) => withOlderPage(history, page, cursor));
+            if (page === undefined) {
+                return false;
             }
+
+            // Applied only where it was read from: a newest-page read that landed meanwhile may have moved the history.
+            writeHistory((history) => withOlderPage(history, page, cursor));
+
+            return true;
         }, end);
+
         saveNewestRun(id, startedAt, isCurrent);
+
+        return isRead;
     };
 
     // The saved messages paint first; live rows replace them, and a cached row never replaces a newer live one.
@@ -1421,6 +1439,8 @@ const Chat = () => {
         );
     };
 
+    const jump = useMessageJump({ announce: announceWhenShown, isLoadingOlder, listRef, loadOlder, readHistory });
+
     // The last known geometry of the list. The end is recomputed whenever any of it changes, not only on a scroll.
     const metrics = useRef({ contentHeight: 0, layoutHeight: 0, offsetY: 0 });
     const updateIsAtEnd = () => {
@@ -1432,6 +1452,7 @@ const Chat = () => {
 
         metrics.current = { contentHeight: contentSize.height, layoutHeight: layoutMeasurement.height, offsetY: contentOffset.y };
         updateIsAtEnd();
+        jump.scrolled();
     };
 
     const olderHeader
@@ -1441,7 +1462,7 @@ const Chat = () => {
                 accessibilityRole="button"
                 accessibilityState={{ busy: isLoadingOlder, disabled: isLoadingOlder }}
                 disabled={isLoadingOlder}
-                onPress={loadOlder}
+                onPress={() => settleQuietly(loadOlder())}
                 style={{ padding: 12 }}
             >
                 <Text style={{ textAlign: "center" }}>{isLoadingOlder ? "Loading older messages..." : "Load older messages"}</Text>
@@ -1530,6 +1551,8 @@ const Chat = () => {
         }
 
         settleQuietly(send({ files: [], isComments: true, text }));
+        // A jump that still runs would hold its own place over the end.
+        jump.readerScrolled();
         settleQuietly(listRef.current?.scrollToEnd({ animated: false }));
     };
 
@@ -1571,7 +1594,8 @@ const Chat = () => {
                         const { contentHeight, layoutHeight } = metrics.current;
                         const { height } = event.nativeEvent.layout;
                         // Without content there is no end to stay at.
-                        const wasAtEnd = contentHeight > 0 && layoutHeight > 0 && isScrolledToEnd(metrics.current);
+                        // A jump that has just left the end is on its way elsewhere.
+                        const wasAtEnd = contentHeight > 0 && layoutHeight > 0 && isScrolledToEnd(metrics.current) && !jump.isMoving();
 
                         // The message box opening with the keyboard, or closing, changes this room: a list that was at its end stays there. Its offset
                         // is set to the end it is moving to, so a second change right behind the first (box, then keyboard) still counts as at the end.
@@ -1582,6 +1606,7 @@ const Chat = () => {
 
                         metrics.current = { ...metrics.current, layoutHeight: height };
                         updateIsAtEnd();
+                        setHasJumpRoom(height >= JUMP_CONTROLS_ROOM);
                     }}
                     style={{ flex: 1 }}
                 >
@@ -1602,37 +1627,31 @@ const Chat = () => {
                             />
                           )}
                         ListHeaderComponent={olderHeader}
+                        // What is being read stays where it is while older messages come in above it.
+                        maintainVisibleContentPosition
                         onContentSizeChange={(_width, height) => {
                             metrics.current = { ...metrics.current, contentHeight: height };
                             updateIsAtEnd();
                         }}
                         onScroll={onListScroll}
+                        onScrollBeginDrag={jump.readerScrolled}
+                        onScrollToTop={jump.readerScrolled}
                         ref={listRef}
                         renderItem={renderRow}
                     />
-                    {shouldShowScrollToLatest({ isScrolledToEnd: isAtEnd, isStreaming: sending || stopping.isHost })
+                    {hasJumpRoom
                         ? (
-                        <Pressable
-                            accessibilityLabel={scrollToLatestLabel(sending)}
-                            accessibilityRole="button"
-                            onPress={() => settleQuietly(listRef.current?.scrollToEnd({ animated: true }))}
-                            style={{
-                                alignItems: "center",
-                                alignSelf: "center",
-                                backgroundColor: COLORS.paper,
-                                borderColor: COLORS.line,
-                                borderRadius: 22,
-                                borderWidth: 1,
-                                bottom: 12,
-                                justifyContent: "center",
-                                minHeight: 44,
-                                minWidth: 44,
-                                paddingHorizontal: 16,
-                                position: "absolute",
-                            }}
-                        >
-                            <Text style={{ fontWeight: "600" }}>{scrollToLatestText(sending)}</Text>
-                        </Pressable>
+                        <JumpControls
+                            canLoadOlder={canLoadOlder}
+                            isAtEnd={isAtEnd}
+                            isLoadingOlder={isLoadingOlder}
+                            isStreaming={sending || stopping.isHost}
+                            isWorking={sending}
+                            jump={jump}
+                            key={threadId ?? NEW_THREAD}
+                            onLoadOlder={() => settleQuietly(loadOlder())}
+                            rows={shownRows}
+                        />
                         )
                         : null}
                 </View>

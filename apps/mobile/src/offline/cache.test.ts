@@ -636,6 +636,42 @@ describe("read-only by construction", () => {
     });
 });
 
+describe("whose message a saved one is", () => {
+    it("is the person's own only when it was saved so", async () => {
+        const { cache } = makeCache();
+        const scoped = await owned(cache);
+
+        await scoped.saveMessages("t1", [message("m1", "t1", 1, { isOwn: true }), message("m2", "t1", 2)]);
+
+        const saved = await scoped.loadMessages("t1");
+
+        expect(saved.map((row) => row.isOwn)).toStrictEqual([true, undefined]);
+    });
+
+    it("keeps the messages of a version-eight file, as not known to be the person's until a read says so, whatever their stamps", async () => {
+        const database = createTestDatabase();
+
+        open.push(database);
+
+        const before = await owned(createOfflineCache(database));
+
+        await before.saveMessages("t1", [message("m1", "t1", 5, { isOwn: true })], { syncedAt: 900 });
+        await database.execAsync("ALTER TABLE cached_messages DROP COLUMN is_own; PRAGMA user_version = 8");
+
+        const after = await owned(createOfflineCache(database));
+        const [kept] = await after.loadMessages("t1");
+
+        expect(kept?.id).toBe("m1");
+        expect(kept?.isOwn).toBeUndefined();
+
+        await after.saveMessages("t1", [message("m1", "t1", 5, { isOwn: true })], { syncedAt: 100 });
+
+        const [read] = await after.loadMessages("t1");
+
+        expect(read?.isOwn).toBe(true);
+    });
+});
+
 describe("the version-one cache", () => {
     /** A database with the tables an installed version-one app left behind: no share text column yet. */
     const openVersionOneDatabase = async () => {
@@ -668,7 +704,7 @@ describe("the version-one cache", () => {
         expect(threads.map((row) => row.title)).toEqual(["Saved chat"]);
         expect(messages.map((row) => row.text)).toEqual(["Saved reply"]);
         expect(messages[0]?.shareText).toBe("");
-        expect(version?.user_version).toBe(8);
+        expect(version?.user_version).toBe(9);
         // The chat state columns were added on the way up: the chat reads as uncollected.
         expect(threads[0]?.collectionId).toBeUndefined();
     });
@@ -746,11 +782,11 @@ describe("message writes", () => {
 
         await scoped.saveMessages("t", messages);
 
-        expect(upserts).toStrictEqual([MAX_MESSAGES_PER_THREAD * 9]);
+        expect(upserts).toStrictEqual([MAX_MESSAGES_PER_THREAD * 10]);
         expect(await scoped.loadMessages("t")).toHaveLength(MAX_MESSAGES_PER_THREAD);
     });
 
-    it("splits a very large save into statements of at most 100 rows", async () => {
+    it("splits a very large save into statements of at most 99 rows", async () => {
         const { cache, upserts } = countingCache();
         const scoped = await owned(cache);
 
@@ -759,7 +795,7 @@ describe("message writes", () => {
             Array.from({ length: 250 }, (_, index) => message(`m${index}`, "t", index + 1)),
         );
 
-        expect(upserts).toStrictEqual([900, 900, 450]);
+        expect(upserts).toStrictEqual([990, 990, 520]);
     });
 
     it("guards each row of one statement against its stored copy, as row-by-row saves did", async () => {

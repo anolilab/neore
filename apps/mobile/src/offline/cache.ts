@@ -56,7 +56,8 @@ CREATE TABLE IF NOT EXISTS cached_messages (
     status TEXT NOT NULL,
     created_at INTEGER NOT NULL,
     updated_at INTEGER NOT NULL,
-    synced_at INTEGER NOT NULL
+    synced_at INTEGER NOT NULL,
+    is_own INTEGER
 );
 CREATE INDEX IF NOT EXISTS cached_messages_by_thread ON cached_messages (thread_id, created_at);
 CREATE TABLE IF NOT EXISTS cached_statuses (
@@ -88,10 +89,10 @@ const MOVED_TABLES = [
  * Stored in the file (`PRAGMA user_version`). A file written under an older version is only a cache: unless setUp
  * has a step for that version, its tables are dropped and recreated. Bump it whenever SCHEMA changes.
  */
-const SCHEMA_VERSION = 8;
+const SCHEMA_VERSION = 9;
 
 /** Older versions whose saved chats stay: `setUp` adds the columns they lack, and `SCHEMA` the tables. */
-const VERSIONS_KEPT: ReadonlySet<number> = new Set([1, 2, 3, 4, 5, 6, 7]);
+const VERSIONS_KEPT: ReadonlySet<number> = new Set([1, 2, 3, 4, 5, 6, 7, 8]);
 
 /** Columns versions three, four and six added to the saved chats, all nullable: a chat saved before them reads as having none of that state. */
 const ADDED_THREAD_COLUMNS: ReadonlyArray<readonly [name: string, type: "INTEGER" | "TEXT"]> = [
@@ -104,6 +105,18 @@ const ADDED_THREAD_COLUMNS: ReadonlyArray<readonly [name: string, type: "INTEGER
     ["snooze_pull_request_since", "INTEGER"],
 ];
 
+/** Adds the columns a table of an older version lacks. A file without the table gets it whole from SCHEMA. */
+const addMissingColumns = async (database: SqlDatabase, table: "cached_messages" | "cached_threads", added: typeof ADDED_THREAD_COLUMNS): Promise<void> => {
+    const columns = await database.getAllAsync<{ name: string }>(`PRAGMA table_info(${table})`);
+
+    for (const [name, type] of added) {
+        if (columns.length > 0 && columns.every((column) => column.name !== name)) {
+            // eslint-disable-next-line no-await-in-loop -- one statement after the other
+            await database.execAsync(`ALTER TABLE ${table} ADD COLUMN ${name} ${type}`);
+        }
+    }
+};
+
 /** The key in `cache_meta` that holds when the saved collection list was read. */
 const COLLECTIONS_SYNCED_KEY = "collections_synced_at";
 
@@ -115,13 +128,13 @@ const newerThan = (table: string) =>
     `WHERE excluded.updated_at > ${table}.updated_at OR (excluded.updated_at = ${table}.updated_at AND excluded.synced_at >= ${table}.synced_at)`;
 
 /**
- * A row saved before the share text column existed has no share text (NULL), whatever its stamps say: a live copy
- * replaces it. Its old stamps could outrank a live read after the device clock moved back. Rows saved since always hold
- * a string, so a current empty share text is kept by the normal stamp rule.
+ * A row saved before the share text column or the own-message column existed holds NULL there, whatever its stamps say: a live copy
+ * replaces it. Its old stamps could outrank a live read after the device clock moved back. Rows saved since always hold a value, so a
+ * current empty share text is kept by the normal stamp rule.
  */
-const FILLS_LEGACY_SHARE_TEXT = "OR cached_messages.share_text IS NULL";
+const FILLS_LEGACY_COLUMNS = "OR cached_messages.share_text IS NULL OR cached_messages.is_own IS NULL";
 
-const MESSAGE_ROW_VALUES = "(?, ?, ?, ?, ?, ?, ?, ?, ?)";
+const MESSAGE_ROW_VALUES = "(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
 
 /** The placeholders of `count` (at least one) message rows in one upsert. */
 const messageRowValues = (count: number): string => MESSAGE_ROW_VALUES + `, ${MESSAGE_ROW_VALUES}`.repeat(count - 1);
@@ -143,14 +156,15 @@ const messageRowParams = (message: SavedMessage, threadId: string, syncedAt: num
     message.createdAt,
     message.updatedAt ?? message.createdAt,
     message.syncedAt ?? syncedAt,
+    message.isOwn === true ? 1 : 0,
 ];
 
 /** The values of a chunk of message rows, row after row. */
 const messageRowsParams = (messages: ReadonlyArray<SavedMessage>, threadId: string, syncedAt: number): SqlParametereter[] =>
     messages.flatMap((message) => messageRowParams(message, threadId, syncedAt));
 
-/** Message rows per upsert statement: 100 rows of 9 values stay under SQLite's oldest limit of 999 bound values. */
-const MESSAGE_ROWS_PER_STATEMENT = 100;
+/** Message rows per upsert statement: 99 rows of 10 values stay under SQLite's oldest limit of 999 bound values. */
+const MESSAGE_ROWS_PER_STATEMENT = 99;
 
 const RECENT_THREAD_IDS = `SELECT id FROM cached_threads ORDER BY updated_at DESC, id DESC LIMIT ${MAX_THREADS_WITH_MESSAGES}`;
 
@@ -182,6 +196,7 @@ interface CollectionSql {
 interface MessageSql {
     created_at: number;
     id: string;
+    is_own: number | null;
     role: string;
     share_text: string | null;
     status: string;
@@ -379,16 +394,11 @@ export const createOfflineCache = (database: SqlDatabase, { now = Date.now }: { 
         }
 
         if (version !== undefined && VERSIONS_KEPT.has(version)) {
-            // They lack some or all of the chat state columns. Add those and keep the saved chats: they read as
-            // uncollected, not asking and not snoozed until a live read replaces them. The collection table comes from SCHEMA below.
-            const columns = await database.getAllAsync<{ name: string }>("PRAGMA table_info(cached_threads)");
-
-            for (const [name, type] of ADDED_THREAD_COLUMNS) {
-                if (columns.every((column) => column.name !== name)) {
-                    // eslint-disable-next-line no-await-in-loop -- one statement after the other
-                    await database.execAsync(`ALTER TABLE cached_threads ADD COLUMN ${name} ${type}`);
-                }
-            }
+            // They lack some or all of the chat state columns, and the one that says whose a message is. Add those and keep the saved chats: they
+            // read as uncollected, not asking and not snoozed, and their messages as nobody's own, until a live read replaces them. The
+            // collection table comes from SCHEMA below.
+            await addMissingColumns(database, "cached_threads", ADDED_THREAD_COLUMNS);
+            await addMissingColumns(database, "cached_messages", [["is_own", "INTEGER"]]);
         } else if (version !== SCHEMA_VERSION) {
             for (const table of TABLES) {
                 // eslint-disable-next-line no-await-in-loop -- one statement after the other
@@ -576,6 +586,7 @@ export const createOfflineCache = (database: SqlDatabase, { now = Date.now }: { 
                         return {
                             createdAt: row.created_at,
                             id: row.id,
+                            ...row.is_own === 1 && { isOwn: true as const },
                             role: row.role,
                             shareText: row.share_text ?? "",
                             status: row.status,
@@ -726,10 +737,10 @@ export const createOfflineCache = (database: SqlDatabase, { now = Date.now }: { 
                             // Each row is upserted on its own terms, as before: the guard compares it with the stored copy.
                             // eslint-disable-next-line no-await-in-loop -- statements of one transaction run in order
                             await database.runAsync(
-                                `INSERT INTO cached_messages (id, thread_id, role, text, share_text, status, created_at, updated_at, synced_at) VALUES ${messageRowValues(chunk.length)}
+                                `INSERT INTO cached_messages (id, thread_id, role, text, share_text, status, created_at, updated_at, synced_at, is_own) VALUES ${messageRowValues(chunk.length)}
                                  ON CONFLICT(id) DO UPDATE SET role = excluded.role, text = excluded.text, share_text = excluded.share_text, status = excluded.status, created_at = excluded.created_at,
-                                     updated_at = excluded.updated_at, synced_at = excluded.synced_at
-                                 ${newerThan("cached_messages")} ${FILLS_LEGACY_SHARE_TEXT}`,
+                                     updated_at = excluded.updated_at, synced_at = excluded.synced_at, is_own = excluded.is_own
+                                 ${newerThan("cached_messages")} ${FILLS_LEGACY_COLUMNS}`,
                                 params,
                             );
                         }

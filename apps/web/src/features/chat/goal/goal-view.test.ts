@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import type { UIMessage } from "@/lib/agent";
 
-import { anchorVerdicts, goalReviewNotes, isGoalInstruction, withoutGoalInstructions, withoutNotedVerdicts } from "./goal-view";
+import { anchorVerdicts, goalReviewNotes, withoutGoalInstructions, withoutNotedVerdicts } from "./goal-view";
 
 const message = (id: string, role: "assistant" | "user", order: number, agentName?: string) => ({ agentName, id, order, role }) as never;
 
@@ -12,8 +12,6 @@ describe("withoutGoalInstructions", () => {
         const list = [message("u1", "user", 0), message("a1", "assistant", 0), message("g1", "user", 1, "neore:goal"), message("a2", "assistant", 1)];
 
         expect(withoutGoalInstructions(list).map((m) => m.id)).toEqual(["u1", "a1", "a2"]);
-        expect(isGoalInstruction(list[2]!)).toBe(true);
-        expect(isGoalInstruction(list[0]!)).toBe(false);
     });
 
     it("returns the same array when there is nothing to drop", () => {
