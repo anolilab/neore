@@ -12,12 +12,12 @@
 import { readdir } from "node:fs/promises";
 import path from "node:path";
 
+import type { SleepLock } from "../keep-awake";
 import { isFirstPartyAgent } from "./agent-platform";
 import { EarlySends, SERVER_REMOVED } from "./early-sends";
 import { gatewayRequests, GatewayTokens } from "./gateway-token";
 import type { RunningTurn } from "./ingest";
 import { HostPoster } from "./ingest";
-import type { SleepLock } from "./keep-awake";
 import { AcpManager } from "./manager";
 import type { PermissionGate } from "./permission";
 import type { QuestionGate } from "./question";

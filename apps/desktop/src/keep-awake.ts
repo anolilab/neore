@@ -14,6 +14,9 @@ export interface SleepBlocker {
     stop: (id: number) => void;
 }
 
+/** What Electron's `powerSaveBlocker` keeps awake. */
+type SleepBlockerType = "prevent-app-suspension" | "prevent-display-sleep";
+
 /** How long a failed start or stop waits before the platform is asked again. */
 const RETRY_MS = 5000;
 
@@ -172,3 +175,20 @@ export class SleepLock {
         this.retryAt = 0;
     }
 }
+
+/** A lock on Electron's `powerSaveBlocker`, handed in so that this file needs no Electron. */
+export const createSleepLock = (
+    blocker: { isStarted: (id: number) => boolean; start: (type: SleepBlockerType) => number; stop: (id: number) => unknown },
+    type: SleepBlockerType,
+    log: (message: string) => void,
+): SleepLock =>
+    new SleepLock(
+        {
+            isStarted: (id) => blocker.isStarted(id),
+            start: () => blocker.start(type),
+            stop: (id) => {
+                blocker.stop(id);
+            },
+        },
+        log,
+    );

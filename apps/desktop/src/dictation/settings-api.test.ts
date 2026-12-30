@@ -30,11 +30,13 @@ let root: string;
 let models: string;
 let fetched: string[];
 let log: string[];
-let cancelled: number;
+let released: string[];
+let isNeeded: boolean;
+let interrupted: number;
 let helper: boolean;
 let unsupported: string | undefined;
 let refused: boolean;
-let beforeCancelDone: (() => Promise<void>) | undefined;
+let beforeRelease: (() => Promise<void>) | undefined;
 let shortcut: boolean[];
 let api: SettingsApi;
 let settingsFile: string;
@@ -45,11 +47,13 @@ beforeEach(async () => {
     settingsFile = path.join(root, "settings.json");
     fetched = [];
     log = [];
-    cancelled = 0;
+    released = [];
+    isNeeded = false;
+    interrupted = 0;
     helper = true;
     unsupported = undefined;
     refused = false;
-    beforeCancelDone = undefined;
+    beforeRelease = undefined;
     shortcut = [];
 
     const settings = createSettingsStore(settingsFile, new Set(OFFERED.map((model) => model.spec.id)));
@@ -63,11 +67,10 @@ beforeEach(async () => {
     });
 
     api = createSettingsApi({
-        cancelDictation: async () => {
-            cancelled += 1;
-            await beforeCancelDone?.();
-        },
         hasHelper: () => helper,
+        interruptDictation: async () => {
+            interrupted += 1;
+        },
         models: store,
         offered: OFFERED,
         onEnabledChange: (enabled) => {
@@ -75,6 +78,12 @@ beforeEach(async () => {
         },
         onNotice: (message) => {
             log.push(message);
+        },
+        releaseModel: async (id) => {
+            released.push(id);
+            await beforeRelease?.();
+
+            return !isNeeded;
         },
         resolveModel: (current) => current.model ?? SMALL.id,
         settings,
@@ -128,6 +137,9 @@ describe("with the switch off", () => {
 
         await api.update({ enabled: false });
 
+        // A recording that runs is finished, not thrown away.
+        expect(interrupted).toBe(1);
+        expect(released).toStrictEqual([]);
         expect(() => api.download("large")).toThrow("turn dictation on");
         expect(fetched).toHaveLength(1);
         expect(shortcut).toStrictEqual([true, false]);
@@ -152,14 +164,15 @@ describe("with the switch off", () => {
         });
         const settings = createSettingsStore(settingsFile, new Set(["large", "small"]));
         const running = createSettingsApi({
-            cancelDictation: async () => {},
             hasHelper: () => true,
+            interruptDictation: async () => {},
             models: slow,
             offered: OFFERED,
             onEnabledChange: () => {},
             onNotice: (message) => {
                 log.push(message);
             },
+            releaseModel: async () => true,
             resolveModel: () => SMALL.id,
             settings,
             shortcut: "x",
@@ -194,20 +207,28 @@ describe("delete", () => {
 
         expect(await files()).toStrictEqual([LARGE.file]);
         expect((await api.view()).models.map(({ state }) => state)).toStrictEqual(["missing", "present"]);
-        expect(cancelled).toBe(1);
+        expect(released).toStrictEqual(["small"]);
         expect(log.at(-1)).toBe("small was deleted from this computer.");
     });
 
     it("waits for the helper to let go before it deletes the file", async () => {
-        let existedWhileCancelling = false;
+        let existedBefore = false;
 
-        beforeCancelDone = async () => {
-            existedWhileCancelling = (await files()).includes(SMALL.file);
+        beforeRelease = async () => {
+            existedBefore = (await files()).includes(SMALL.file);
         };
         await api.remove("small");
 
-        expect(existedWhileCancelling).toBe(true);
+        expect(existedBefore).toBe(true);
         expect(await files()).toStrictEqual([LARGE.file]);
+    });
+
+    it("deletes nothing and says why while a dictation needs the model for what was said", async () => {
+        isNeeded = true;
+
+        await expect(api.remove("small")).rejects.toThrow("finish or cancel your dictation first");
+        expect(await files()).toContain(SMALL.file);
+        expect(log.filter((message) => message.includes("deleted"))).toStrictEqual([]);
     });
 
     it("does not say it deleted a file it could not delete", async () => {

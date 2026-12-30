@@ -14,6 +14,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { APPEARANCE_FILE, SHOW_FALLBACK_MS } from "./appearance.js";
 import { CAPABILITIES_ARG } from "./channels.js";
 import { DICTATION_SHORTCUT } from "./dictation/hold.js";
+import type { DictationOptions } from "./dictation/index.js";
 import { MENU_READY_GRACE_MS } from "./menu-delivery.js";
 import { WINDOW_STATE_FILE } from "./window-state.js";
 
@@ -78,6 +79,10 @@ interface Fake {
     permissionRequest?: (wc: unknown, permission: string, callback: (isAllowed: boolean) => void, details: { mediaTypes?: string[]; requestingUrl: string }) => void;
     /** The templates of the context menus popped up, and the text copied to the clipboard. */
     popped: { click?: () => void; label?: string; role?: string }[][];
+    /** The native questions shown: the window each is on, and its options. */
+    questions: { detail?: string; on: unknown }[];
+    /** Every `before-quit` listener, in order. */
+    quitHandlers: ((event: { defaultPrevented: boolean; preventDefault: () => void }) => void)[];
     shortcuts: Map<string, () => void>;
     /** `nativeTheme.shouldUseDarkColors`. */
     systemDark: boolean;
@@ -85,11 +90,37 @@ interface Fake {
     themeListeners: string[];
     /** Each theme watch a page was given (`pageThemeChangeScript`), unsettled until a case settles it. */
     themeWatches: { reject: (error: Error) => void; resolve: (dark: boolean) => void; window: number }[];
+    /** The tray's icon file and menu, as they are now. */
+    tray: { icon?: string; menu?: { click?: () => void; label?: string }[] };
     trayFails: boolean;
     trays: number;
     userData: string;
     windows: FakeWindow[];
 }
+
+/** What `main.ts` gave the dictation, which stays the real one but for its orders and what it says of itself. */
+const dictation = vi.hoisted(() => {
+    return { cancel: vi.fn(), finish: vi.fn(), isRecording: false, options: undefined as DictationOptions | undefined, window: undefined as unknown };
+});
+
+vi.mock("./dictation/index.js", async (importOriginal) => {
+    const original = await importOriginal<typeof import("./dictation/index.js")>();
+
+    return {
+        ...original,
+        createDictation: (options: DictationOptions) => {
+            dictation.options = options;
+
+            return {
+                ...original.createDictation(options),
+                cancel: dictation.cancel,
+                finish: dictation.finish,
+                isRecording: () => dictation.isRecording,
+                isWindow: (contents: unknown) => contents === dictation.window,
+            };
+        },
+    };
+});
 
 /** No unit test asks the machine's systemd for scopes. */
 vi.mock("./acp/agent-scope", () => {
@@ -113,10 +144,13 @@ vi.mock("electron", () => {
         pageDark: true,
         payloads: [],
         popped: [],
+        questions: [],
+        quitHandlers: [],
         shortcuts: new Map(),
         systemDark: true,
         themeListeners: [],
         themeWatches: [],
+        tray: {},
         trayFails: false,
         trays: 0,
         // This worker's own: the app writes into it, and the teardown removes it.
@@ -244,7 +278,16 @@ vi.mock("electron", () => {
 
         fakeElectron.trays += 1;
 
-        return { on: () => {}, setContextMenu: () => {}, setToolTip: () => {} };
+        return {
+            on: () => {},
+            setContextMenu: (menu: { template: Fake["tray"]["menu"] }) => {
+                fakeElectron.tray.menu = menu.template;
+            },
+            setImage: (image: { file: string }) => {
+                fakeElectron.tray.icon = path.basename(image.file);
+            },
+            setToolTip: () => {},
+        };
     };
 
     const FakeNotification = function FakeNotification(options: { body?: string; title: string }) {
@@ -275,7 +318,13 @@ vi.mock("electron", () => {
             isPackaged: false,
             isReady: () => true,
             name: "Neore",
-            on: (event: string, listener: (...args: unknown[]) => void) => fakeElectron.appHandlers.set(event, listener),
+            on: (event: string, listener: (...args: unknown[]) => void) => {
+                fakeElectron.appHandlers.set(event, listener);
+
+                if (event === "before-quit") {
+                    fakeElectron.quitHandlers.push(listener);
+                }
+            },
             quit: () => {},
             requestSingleInstanceLock: () => !fakeElectron.lockHeldElsewhere,
             setAsDefaultProtocolClient: () => true,
@@ -284,6 +333,14 @@ vi.mock("electron", () => {
         clipboard: {
             writeText: async (text: string) => {
                 fakeElectron.copied.push(text);
+            },
+        },
+        dialog: {
+            // "Keep running", the default.
+            showMessageBox: async (...args: unknown[]) => {
+                fakeElectron.questions.push({ detail: (args.at(-1) as { detail?: string }).detail, on: args.length === 2 ? args[0] : undefined });
+
+                return { response: 0 };
             },
         },
         fakeElectron,
@@ -312,10 +369,10 @@ vi.mock("electron", () => {
             },
         },
         nativeImage: {
-            createFromPath: () => {
+            createFromPath: (file: string) => {
                 return {
                     resize: () => {
-                        return {};
+                        return { file };
                     },
                 };
             },
@@ -330,6 +387,7 @@ vi.mock("electron", () => {
         },
         Notification: FakeNotification,
         powerMonitor: { on: () => {} },
+        powerSaveBlocker: {},
         safeStorage: { isEncryptionAvailable: () => false },
         screen: {
             getAllDisplays: () => [{ workArea: { height: 1080, width: 1920, x: 0, y: 0 } }],
@@ -780,6 +838,88 @@ describe("the microphone", () => {
     it("starts no dictation window or shortcut while the switch in settings is off, which is the default", () => {
         expect(fake().shortcuts.has(DICTATION_SHORTCUT)).toBe(false);
         expect(fake().windows.every((win) => win.loaded.every((url) => !url.includes("dictation")))).toBe(true);
+    });
+
+    it("shows a locked recording in the tray, with its controls, until it is over", () => {
+        const labels = () => fake().tray.menu?.map(({ label }) => label);
+        const click = (name: string) => fake().tray.menu?.find(({ label }) => label === name)?.click?.();
+
+        dictation.options?.onActivity("recording");
+        expect(fake().tray.icon).toBe("icon-recording.png");
+        click("Finish and insert");
+        click("Cancel dictation");
+        expect([dictation.finish.mock.calls.length, dictation.cancel.mock.calls.length]).toStrictEqual([1, 1]);
+
+        dictation.options?.onActivity("transcribing");
+        expect(fake().tray.icon).toBe("icon.png");
+        expect(labels()).toContain("Cancel dictation");
+        expect(labels()).not.toContain("Finish and insert");
+
+        dictation.options?.onActivity(undefined);
+        expect(labels()?.[0]).toBe("Open Neore");
+    });
+
+    it("takes a person for typing in Neore by their keys in the main window, not by its focus", () => {
+        const win = mainWindow();
+        const type = win.webContents.handlers.get("before-input-event") as unknown as (event: unknown, input: { key: string; type: string }) => void;
+        const since = Date.now();
+        const isTyping = () => dictation.options?.isTypingInNeore(since);
+        const wasFocused = win.focused;
+
+        win.focused = true;
+        expect(isTyping()).toBe(false);
+
+        type({}, { key: "Shift", type: "keyDown" });
+        expect(isTyping()).toBe(false);
+
+        type({}, { key: "a", type: "keyDown" });
+        expect(isTyping()).toBe(true);
+
+        // They went on to another app.
+        win.focused = false;
+        expect(isTyping()).toBe(false);
+        win.focused = wasFocused;
+    });
+
+    it("names it in the quit question, which goes on the main window and not on the dictation's own", async () => {
+        const win = mainWindow();
+        const wasShown = win.shown;
+        const own = { webContents: { getURL: () => "file:///dictation.html" } };
+        const platform = Object.getOwnPropertyDescriptor(process, "platform") as PropertyDescriptor;
+        const preventDefault = vi.fn();
+
+        win.shown = true;
+        dictation.options?.onActivity("recording");
+        dictation.isRecording = true;
+        dictation.window = own.webContents;
+        fake().focusedWindow = own as unknown as FakeWindow;
+        fake().questions.length = 0;
+        Object.defineProperty(process, "platform", { value: "darwin" });
+
+        try {
+            // The app's own, registered before every other.
+            fake().quitHandlers[0]?.({ defaultPrevented: false, preventDefault });
+            await vi.waitFor(() => expect(fake().questions).toHaveLength(1));
+        } finally {
+            Object.defineProperty(process, "platform", platform);
+            dictation.options?.onActivity(undefined);
+            Object.assign(dictation, { isRecording: false, window: undefined });
+            win.shown = wasShown;
+            fake().focusedWindow = null;
+        }
+
+        expect(preventDefault).toHaveBeenCalledOnce();
+        expect(fake().questions[0]?.detail).toContain("A dictation is not finished yet.");
+        expect(fake().questions[0]?.on).toBe(win);
+    });
+
+    it("puts a dictation in the main window without bringing it forward when told not to", () => {
+        mainWindow().calls.length = 0;
+        dictation.options?.handOffDraft("words", false);
+
+        expect(mainWindow().sent.at(-1)).toBe("neore:draft");
+        expect(mainWindow().calls).toStrictEqual([]);
+        expect(fake().ipc.get("neore:take-pending-draft")?.(siteSender())).toBe("words");
     });
 
     describe("the dictation settings channels", () => {

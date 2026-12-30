@@ -25,6 +25,25 @@ p {
     margin: 0;
 }
 
+[hidden] {
+    display: none !important;
+}
+
+#time {
+    font-variant-numeric: tabular-nums;
+}
+
+#actions {
+    display: flex;
+    gap: 8px;
+}
+
+button {
+    font: inherit;
+    padding: 3px 12px;
+    -webkit-app-region: no-drag;
+}
+
 .hint {
     opacity: 0.65;
 }

@@ -15,6 +15,7 @@ import { promisify } from "node:util";
 import type { BrowserWindow, IpcMainInvokeEvent } from "electron";
 import { app, dialog, ipcMain, session, View, webContents as allContents, WebContentsView } from "electron";
 
+import { showNative } from "../ask-native.js";
 import { markAsDownloaded } from "../copy-file.js";
 import { guarded } from "../guarded.js";
 import { reportLoadFailure } from "../load-failure.js";
@@ -585,7 +586,7 @@ export const createBrowser = (options: BrowserOptions): Browser => {
         told.isOpen = true;
 
         try {
-            await dialog.showMessageBox({ detail: (error as Error).message, message: "The browser panel was not signed out", type: "error" });
+            await showNative(undefined, { detail: (error as Error).message, message: "The browser panel was not signed out", type: "error" });
         } finally {
             told.isOpen = false;
         }
