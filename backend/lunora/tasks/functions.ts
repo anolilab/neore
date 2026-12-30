@@ -389,12 +389,11 @@ const resolveComputer = async (
     input: TaskDefinitionInput,
     current: Doc<"tasks"> | undefined,
 ): Promise<TaskComputerAgent | undefined> => {
-    // A client that does not know the field must not take the task from the computer, nor hand it to the chat agent.
-    if (input.computerAgent === undefined && current?.computerAgent === undefined) {
-        return undefined;
-    }
+    const kept = current?.computerAgent;
+    // Absent keeps it: a client that does not know the field must not take the task from the computer, nor hand it to the chat agent.
+    const chosen = input.computerAgent === undefined ? kept : input.computerAgent;
 
-    if (input.computerAgent === null) {
+    if (!chosen) {
         return undefined;
     }
 
@@ -414,11 +413,9 @@ const resolveComputer = async (
         );
     }
 
-    const chosen = input.computerAgent;
-    const kept = current?.computerAgent;
     // The same pair is kept as it is: an edit of the words must not fail because the computer's switch is off today. Each run judges that again.
-    const isSame = chosen === undefined || (kept?.agentKey === chosen.agentKey && kept.deviceId === chosen.deviceId && kept.folderId === chosen.folderId);
-    const agent = isSame && kept !== undefined ? kept : await resolveComputerAgent(ctx, userId, chosen as NonNullable<typeof chosen>);
+    const isSame = kept?.agentKey === chosen.agentKey && kept.deviceId === chosen.deviceId && kept.folderId === chosen.folderId;
+    const agent = isSame ? kept : await resolveComputerAgent(ctx, userId, chosen);
 
     refuseCommandNames(agent, {
         instructions: normalizeTaskText(input.instructions),

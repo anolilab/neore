@@ -1,6 +1,6 @@
 /**
  * A round of a task that a coding agent on the person's own computer works on: a new chat in a worktree of its own there, started while nobody is there
- * (`acp/lib/origin.ts`, the kind `unattended`). The state machine (`internal.ts`) claims the round; here it goes to the computer, and ends as its turn does. Nothing
+ * (`acp/lib/origin.ts`, the kind `unattended`). The state machine (`internal.ts`) claims the round and `computer-start.ts` sends it there; here it ends, as its turn does. Nothing
  * checks the result: the agent's answer stays in its chat and on the round, and the person looks at what changed. Rules and reasoning: `docs/agents/unattended-runs.md`.
  */
 import type { Doc, Id } from "../_generated/dataModel";
@@ -23,7 +23,7 @@ type Round = Doc<"taskRuns">;
 type Stream = Doc<"persistentStreams">;
 
 /** How a turn on a computer ended, as the one who ended it knows it (`acp/lib/finish.ts#endHostTurn`). */
-export interface ComputerTurnEnd {
+interface ComputerTurnEnd {
     /** What the computer counted in its own record of the run. */
     counts?: RunCounts;
     /** Why there is no whole answer, as a code and in words for the person; undefined when there is one, or somebody stopped it. */

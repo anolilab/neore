@@ -30,7 +30,7 @@ export interface PermissionRequest {
 export type PermissionOutcome = { optionId: string; outcome: "selected" } | { outcome: "cancelled" };
 
 /** What the core says of a request: also that nobody answered in time, which is a cancel to the agent. */
-export type GateOutcome = PermissionOutcome | { outcome: "expired" };
+type GateOutcome = PermissionOutcome | { outcome: "expired" };
 
 export interface PermissionGate {
     ask: (request: PermissionRequest) => Promise<GateOutcome>;

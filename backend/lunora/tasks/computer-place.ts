@@ -24,7 +24,7 @@ export const COMPUTER_WAIT_MS = 15 * 60_000;
 export const COMPUTER_LOOK_MS = 60_000;
 
 /** As many runs as leave on one computer in {@link DAY_MS}. The computer counts them itself (`MAX_A_DAY` in `unattended/runs.rs`) and has the last word. */
-export const MAX_COMPUTER_RUNS_A_DAY = 24;
+const MAX_COMPUTER_RUNS_A_DAY = 24;
 
 const DAY_MS = 24 * 60 * 60_000;
 
@@ -37,7 +37,7 @@ const FEW_PLACES = 2;
 export type ComputerSkipReason = Extract<TaskSkipReason, `computer_${string}`>;
 
 /** What keeps a run from its computer for now, and may pass within the wait. */
-export type ComputerWaitReason = "computer_busy" | "computer_offline";
+type ComputerWaitReason = "computer_busy" | "computer_offline";
 
 const ASK_THERE = "in the Neore window on that computer, under Coding agents";
 
@@ -73,7 +73,7 @@ export const COMPUTER_SKIPS: Readonly<Record<ComputerSkipReason, { outcome: RunO
 type Place = Pick<TaskComputerAgent, "agentKey" | "folderId">;
 
 /** Why this agent cannot be started in this folder of this computer, whatever the time: what the person has to change there or here first. */
-export const placeRefusal = (device: Doc<"devices"> | null, place: Place): ComputerSkipReason | undefined => {
+const placeRefusal = (device: Doc<"devices"> | null, place: Place): ComputerSkipReason | undefined => {
     if (!device?.encryptedSecret) {
         return "computer_removed";
     }
