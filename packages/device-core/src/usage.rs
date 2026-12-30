@@ -49,6 +49,16 @@ pub struct Figures {
     pub reaped: Option<f64>,
     /// The memory it holds for itself, as the system's own monitor shows it, in KiB.
     pub memory_kb: u64,
+    /// What it has read from and written to disks since its start. `None` where it was not asked for or the system does not tell:
+    /// Windows counts files, pipes and the network as one.
+    pub disk: Option<Disk>,
+}
+
+/// In bytes.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Disk {
+    pub read: u64,
+    pub written: u64,
 }
 
 impl Usage {
@@ -84,6 +94,8 @@ pub struct Request<'a> {
     /// Process groups whose members are taken wherever they stand. Only macOS lists the groups of all processes at no extra cost, so it
     /// alone looks for them. 0 is no group.
     pub groups: &'a [u32],
+    /// Whether to read [`Figures::disk`] where that costs extra (Linux).
+    pub disk: bool,
 }
 
 /// One sample, each process once.
@@ -214,7 +226,7 @@ mod tests {
                 &Request {
                     roots: &[10, 11, 99],
                     known: &known,
-                    groups: &[],
+                    ..Request::default()
                 }
             )),
             [10, 11, 12, 20]

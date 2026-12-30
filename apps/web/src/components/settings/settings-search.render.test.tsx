@@ -35,7 +35,7 @@ vi.mock("@lingui/react/macro", () => {
 const WHITESPACE = /\s/;
 const ENDS_IN_RESULTS = /results$/;
 const NO_LOCKED_TABS: ReadonlySet<SettingsTab> = new Set();
-const everyTab = { activeOrganization: true, apiKey: true, organization: true };
+const everyTab = { activeOrganization: true, apiKey: true, diagnostics: true, organization: true };
 
 const onSelect = vi.fn<(entry: SettingsSearchEntry) => void>();
 const onEscapeReachedDialog = vi.fn();

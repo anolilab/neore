@@ -14,7 +14,7 @@ const FIRST_PAUSE_MS = 60_000;
 const LONGEST_PAUSE_MS = 5 * 60_000;
 
 export const shareReadings = (read: Read, now: () => number = Date.now): Read => {
-    let last: { at: number; roots: ReadonlySet<number>; table: ProcessUsage[] } | undefined;
+    let last: { at: number; hasDisk: boolean; roots: ReadonlySet<number>; table: ProcessUsage[] } | undefined;
     let pause = { ms: 0, until: 0 };
     let pending: Promise<unknown> | undefined;
     /** One that was dropped may still run: it cannot be called off. */
@@ -40,7 +40,7 @@ export const shareReadings = (read: Read, now: () => number = Date.now): Read =>
                 }),
             ]);
 
-            last = { at: now(), roots: new Set(request[0]), table };
+            last = { at: now(), hasDisk: request[3] === true, roots: new Set(request[0]), table };
             pause = { ms: 0, until: 0 };
 
             return table;
@@ -55,7 +55,7 @@ export const shareReadings = (read: Read, now: () => number = Date.now): Read =>
         }
     };
 
-    return async (roots, known, groups) => {
+    return async (roots, known, groups, disk = false) => {
         while (pending !== undefined) {
             // eslint-disable-next-line no-await-in-loop -- another may have begun meanwhile
             await pending;
@@ -63,7 +63,7 @@ export const shareReadings = (read: Read, now: () => number = Date.now): Read =>
 
         const age = last === undefined ? Infinity : now() - last.at;
 
-        if (last !== undefined && age >= 0 && age < FRESH_MS && roots.every((root) => last?.roots.has(root))) {
+        if (last !== undefined && age >= 0 && age < FRESH_MS && (!disk || last.hasDisk) && roots.every((root) => last?.roots.has(root))) {
             return last.table;
         }
 
@@ -72,7 +72,7 @@ export const shareReadings = (read: Read, now: () => number = Date.now): Read =>
             throw new Error("reading what the programs use is held back after a slow one");
         }
 
-        const reading = take(roots, known, groups);
+        const reading = take(roots, known, groups, disk);
 
         pending = (async () => {
             try {

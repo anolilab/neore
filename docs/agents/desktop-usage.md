@@ -29,6 +29,19 @@ span is the difference of two readings, so it is the true average of the time be
 **A gap is a gap.** After a sleep, a longer time than twice the pace, or a clock set back, the next reading only begins a new span. Time that
 was not measured is never a zero, and never an average over a night.
 
+## What the page is told
+
+The Diagnostics tab of the settings (`apps/web/src/features/diagnostics/`) asks over its own channel (`DEVICE_CHANNEL.usage`, `hostLocal.usage`, capability
+`usage`, main window only), never by a signed call: `now`, or a period of the past (`view.ts`). It asks every 2 seconds while it can be seen, and the computer
+measures fast until 15 seconds after the last ask, also with the week switched off: then nothing is kept. The answer has session ids and names of programs, no title: the page
+asks the backend whose chat a session is (`devices/usage-chats.ts`), which keeps a locked chat's title to itself.
+
+- The first answer needs two readings, a second apart, unless there was one within twice the pace.
+- What each program read from and wrote to disks is asked for while a page looks only: on Linux it costs one more file for each. Windows counts files, pipes and
+  the network as one, so there it is left out.
+- "Copy report" (`lib/report.ts`) is built from a fixed list of figures and names; the name of a program is cut to plain characters, so it cannot add a line.
+- The tab is behind the flag `diagnostics-page` until it can also stop what it shows.
+
 ## Whose program it is
 
 `owners.ts` ties a process to a session in this order: it stands below one of the session's roots; it runs in the scope of one; it was once

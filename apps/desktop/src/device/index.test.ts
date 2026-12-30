@@ -1055,6 +1055,14 @@ describe("add-project machines (the site window)", () => {
     });
 });
 
+describe("the figures for the Diagnostics page", () => {
+    it("are for the site's main window alone, and only the views there are", async () => {
+        await expect(invoke(DEVICE_CHANNEL.usage, siteEvent(), "/etc")).rejects.toThrow("that view of the figures does not exist");
+        expect(() => invoke(DEVICE_CHANNEL.usage, foreignEvent(), "now")).toThrow("device: untrusted sender");
+        await expect(invoke(DEVICE_CHANNEL.usage, siteEvent(), "day")).resolves.toMatchObject({ isKept: true, kind: "past", slow: [] });
+    });
+});
+
 describe("the week of figures of what the agents used", () => {
     const history = (): string => path.join(fake.userData, "usage-history.json");
 

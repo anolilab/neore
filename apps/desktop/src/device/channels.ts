@@ -35,6 +35,8 @@ export const DEVICE_CHANNEL = {
     status: "neore:device:status",
     /** The page saw this computer removed on the web: background commands stop. */
     stopShellJobs: "neore:device:stop-shell-jobs",
+    /** The Diagnostics page's own question to this computer, never a signed call: what the coding agents use, now or in the past. */
+    usage: "neore:device:usage",
 } as const;
 
 export const LOCAL_CHANNEL = {

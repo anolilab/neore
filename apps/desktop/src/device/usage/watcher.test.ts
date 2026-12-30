@@ -235,6 +235,78 @@ describe(UsageWatcher, () => {
         expect(vi.getTimerCount()).toBe(0);
     });
 
+    it("answers a page with figures of the last seconds, and goes back to its pace once the page stops asking", async () => {
+        sessions = [];
+
+        const usage = watcher();
+        const first = usage.look();
+
+        await vi.advanceTimersByTimeAsync(1100);
+
+        const { before, reading, span } = await first;
+
+        expect(reading.at - before.at).toBe(1100);
+        expect(span).toMatchObject({ cpu: 0.25, sessions: [] });
+        expect(read).toHaveBeenLastCalledWith([APP], [], [], true);
+
+        await vi.advanceTimersByTimeAsync(10_000);
+        read.mockClear();
+        // One is there already.
+        await usage.look();
+
+        expect(read).not.toHaveBeenCalled();
+
+        await vi.advanceTimersByTimeAsync(15_000);
+        read.mockClear();
+        await vi.advanceTimersByTimeAsync(HOUR);
+
+        expect(read).not.toHaveBeenCalled();
+    });
+
+    it("answers whoever asks behind a locked screen, with no timer for it", async () => {
+        sessions = [];
+
+        const usage = watcher();
+
+        usage.setLocked(true);
+
+        const answer = usage.look();
+
+        await vi.advanceTimersByTimeAsync(1100);
+
+        await expect(answer).resolves.toBeDefined();
+
+        read.mockClear();
+        await vi.advanceTimersByTimeAsync(HOUR);
+
+        expect(read).not.toHaveBeenCalled();
+    });
+
+    it("answers a page with the week switched off, and keeps nothing", async () => {
+        const usage = watcher({ isOn: false });
+        const first = usage.look();
+
+        await vi.advanceTimersByTimeAsync(20_000);
+        await first;
+
+        expect(usage.history.spans).toStrictEqual([]);
+        expect(existsSync(file)).toBe(false);
+    });
+
+    it("tells a page that the system cannot be read, and answers it once it can", async () => {
+        read.mockRejectedValueOnce(new Error("no list"));
+
+        const usage = watcher({ log: () => {} });
+
+        await expect(usage.look()).rejects.toThrow("could not be read");
+
+        const next = usage.look();
+
+        await vi.advanceTimersByTimeAsync(4000);
+
+        await expect(next).resolves.toBeDefined();
+    });
+
     it("measures every five minutes in low power mode, each with the whole time in it", async () => {
         power = { lowPower: true, onBattery: true };
 

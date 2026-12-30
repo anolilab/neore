@@ -10,7 +10,7 @@
  * and the device window cannot reach the relay (`isTrusted` rejects its frame).
  */
 import { randomUUID } from "node:crypto";
-import { arch, homedir, networkInterfaces, platform, release, uptime, userInfo } from "node:os";
+import { arch, homedir, networkInterfaces, platform, release, totalmem, uptime, userInfo } from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -117,6 +117,7 @@ import type { HostTransport } from "./transport";
 import { createLocalTransport } from "./transport";
 import type { CoreEvent, DeviceCore, Prompt, SettingsView } from "./types";
 import { createMeasuringSetting } from "./usage/setting";
+import { nowView, pastView } from "./usage/view";
 import { UsageWatcher } from "./usage/watcher";
 import {
     readAcpUpdate,
@@ -163,6 +164,7 @@ import {
     readSignInMethodId,
     readSshAlias,
     readTouchIdAnswer,
+    readUsageView,
     readWorktreeId,
 } from "./validate";
 
@@ -2074,6 +2076,27 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         await usage.beat();
 
         return requireTransport().loadReport(warnings, await agentLoad(state.acp?.agentProcesses() ?? [], warnings));
+    });
+
+    // Asked by the page while it can be seen; only the main window is given the question (`preload.ts`). The page learns session ids and names of programs, never a path or an argument.
+    relay(DEVICE_CHANNEL.usage, async (_event, view) => {
+        const asked = readUsageView(view);
+        const totalMemoryKb = totalmem() / 1024;
+
+        if (asked !== "now") {
+            return pastView(usage.history, { isKept: isMeasuring.get(), now: Date.now(), period: asked, totalMemoryKb });
+        }
+
+        const { highCpu, lowMemory } = load.current();
+
+        return nowView(await usage.look(), {
+            agents: new Map((state.acp?.agentProcesses() ?? []).map((agent) => [agent.sessionId, agent])),
+            boot: Date.now() - uptime() * 1000,
+            cores: programs?.cores ?? 1,
+            platform: process.platform,
+            short: [...(highCpu ? (["cpu"] as const) : []), ...(lowMemory ? (["memory"] as const) : [])],
+            totalMemoryKb,
+        });
     });
 
     relay(DEVICE_CHANNEL.manifest, async (_event, deviceId, newerKinds) => {

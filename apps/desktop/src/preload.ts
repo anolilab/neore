@@ -62,7 +62,7 @@ const deviceRelay = {
 
 /**
  * The page's own questions to THIS computer, apart from the signed device relay: no result of one is stored on the backend.
- * Each member is exposed only with its own capability (`mcp-import`, `host-files`, `inference-servers`), which only the main
+ * Each member is exposed only with its own capability (`mcp-import`, `host-files`, `inference-servers`, `usage`), which only the main
  * window has; the main process checks the sender again, the person's switch in the local window, and asks them before anything is read.
  */
 const hostLocal = {
@@ -73,6 +73,7 @@ const hostLocal = {
     mcpImport: capabilities.includes("mcp-import")
         ? (request: { scope: "project" | "user"; tools: string[] }) => ipcRenderer.invoke(DEVICE_CHANNEL.mcpImport, request)
         : undefined,
+    usage: capabilities.includes("usage") ? (view: string) => ipcRenderer.invoke(DEVICE_CHANNEL.usage, view) : undefined,
 };
 
 /** Live `onMenuCommand` subscriptions of this document: the main process holds its commands while there are none. */
