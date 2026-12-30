@@ -4,6 +4,7 @@
  */
 
 import type { ModeChoice } from "./asking-mode";
+import type { OriginKind } from "./origin-prompts";
 import type { HostQuestionField } from "./question";
 
 /** What the Rust core returns for `acpSpawnPlanAsync`; the environment holds secrets and stays in the main process. */
@@ -181,12 +182,12 @@ export interface TurnState {
     /** The person's words the agent took into the turn, which are not in `text`: shown after the reply. */
     added?: string[];
     id: string;
-    /** An API key of the person's sent the prompt, by this name: nobody typed it. */
-    keyName?: string;
     /** The agent began the turn itself, between two prompts: `user` is empty. */
     own?: boolean;
     /** For `usage_limit`: when the agent said its account can run again, epoch ms. */
     resetAt?: number;
+    /** What sent the prompt, when nobody typed it. */
+    sentBy?: { kind: OriginKind; name: string };
     /** Set when the agent itself ended the turn (its loop guard, an arm of the eval): the typed reason, apart from the words. */
     stoppedBy?: "loop";
     /** Set once the turn ended; unset while it runs. */

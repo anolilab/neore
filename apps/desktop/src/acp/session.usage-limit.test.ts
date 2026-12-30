@@ -51,7 +51,7 @@ const setup = async (observed: { turnEnded?: SessionObserver["turnEnded"] } = {}
 const failPrompt = async (error: Record<string, unknown>) => {
     const { agent, session } = await setup();
 
-    session.send("say hi", { key: undefined, turnId: "turn-1" });
+    session.send("say hi", { origin: undefined, turnId: "turn-1" });
     await expect.poll(() => agent.written.some((frame) => frame.method === "session/prompt")).toBe(true);
     agent.say({ error, id: agent.written.find((frame) => frame.method === "session/prompt")?.id as number });
     await expect.poll(() => session.snapshot().turns[0]?.stopReason).toBeDefined();
@@ -102,9 +102,9 @@ describe("a usage-limit stop", () => {
         const dropped = vi.fn();
         const promptFrames = () => agent.written.filter((frame) => frame.method === "session/prompt");
 
-        session.send("first", { key: undefined, turnId: "turn-1" });
+        session.send("first", { origin: undefined, turnId: "turn-1" });
         await expect.poll(() => promptFrames().length).toBe(1);
-        expect(session.send("second", { key: undefined, onDropped: dropped })).toEqual({ position: 1, status: "queued" });
+        expect(session.send("second", { onDropped: dropped, origin: undefined })).toEqual({ position: 1, status: "queued" });
 
         agent.say({ error: { code: -32_003, message: "Quota exceeded" }, id: promptFrames()[0]?.id as number });
         await expect.poll(() => session.snapshot().status).toBe("idle");
@@ -119,7 +119,7 @@ describe("a usage-limit stop", () => {
     it("leaves no tool call running", async () => {
         const { agent, session } = await setup();
 
-        session.send("run it", { key: undefined, turnId: "turn-1" });
+        session.send("run it", { origin: undefined, turnId: "turn-1" });
         await expect.poll(() => agent.written.some((frame) => frame.method === "session/prompt")).toBe(true);
         agent.say({
             method: "session/update",
@@ -137,9 +137,9 @@ describe("a usage-limit stop", () => {
         const turnEnded = vi.fn();
         const { agent, session } = await setup({ turnEnded });
 
-        session.send("first", { key: undefined, turnId: "turn-1" });
+        session.send("first", { origin: undefined, turnId: "turn-1" });
         await expect.poll(() => agent.written.some((frame) => frame.method === "session/prompt")).toBe(true);
-        session.send("second", { key: undefined, turnId: "turn-2" });
+        session.send("second", { origin: undefined, turnId: "turn-2" });
         agent.say({
             error: { code: -32_003, data: { resetsAt: RESETS_AT }, message: "Quota exceeded" },
             id: agent.written.find((frame) => frame.method === "session/prompt")?.id as number,
@@ -154,9 +154,9 @@ describe("a usage-limit stop", () => {
         const dropped = vi.fn();
         const promptFrames = () => agent.written.filter((frame) => frame.method === "session/prompt");
 
-        session.send("first", { key: undefined, turnId: "turn-1" });
+        session.send("first", { origin: undefined, turnId: "turn-1" });
         await expect.poll(() => promptFrames().length).toBe(1);
-        session.send("second", { key: undefined, onDropped: dropped });
+        session.send("second", { onDropped: dropped, origin: undefined });
         session.cancel({ keepQueue: true });
         agent.say({ error: { code: -32_003, message: "Quota exceeded" }, id: promptFrames()[0]?.id as number });
         await expect.poll(() => session.snapshot().status).toBe("idle");

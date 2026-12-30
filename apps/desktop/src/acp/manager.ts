@@ -31,8 +31,8 @@ import type { ForkRenewal } from "./host-events";
 import { CHECKPOINT_POSTING } from "./host-events";
 import type { HostSessionInfo, SessionObserver } from "./ingest";
 import { JsonRpcConnection } from "./jsonrpc";
-import type { KeyPrompt } from "./key-prompts";
 import type { MoveRefusal } from "./move/types";
+import type { OriginKind, OriginPrompt } from "./origin-prompts";
 import type { PermissionGate } from "./permission";
 import { declineGate } from "./permission";
 import type { StopResult, StopTarget } from "./ports/ports";
@@ -54,7 +54,7 @@ import type { QuestionGate } from "./question";
 import type { QuotaPool, QuotaSource } from "./quota";
 import { NO_SAVED_RECORD } from "./saved-record";
 import type { SendResult, SessionCheckpoints } from "./session";
-import { AgentSession, NO_KEY } from "./session";
+import { AgentSession, NO_ORIGIN } from "./session";
 import { coveredFolders, coveringFor } from "./session-root";
 import { AgentSignedOutError } from "./signed-out";
 import type { StartModel } from "./start-model";
@@ -236,14 +236,12 @@ export interface ManagerOptions {
     /** Whether the account removed the computer or the server this manager runs agents for (`RemovedDevices`): none starts there then. */
     isRemoved?: () => boolean | "unknown";
 
-    /** Notes a session that opened on this computer and answers whether an API key began its chat (`key_sessions.rs`). Absent on a server, where none can. */
-    keySessionOpened?: (nativeSessionId: string, opened: { byKey: boolean; from: string | undefined; isFork: boolean }) => boolean;
-
     /**
      * The agents linked to a model server of the person's own (`inference/links.ts`). A start of one gets what it is handed here or does not happen:
      * without it the agent would use its own account. Absent (a server's manager): no agent is linked.
      */
     links?: Pick<AgentLinks, "isLinked" | "start">;
+
     /** Where sessions say what they measured (child buffering). */
     log?: (message: string) => void;
     /** A monotonic clock in milliseconds, for the build deadline above (default `performance.now`); a test injects its own. */
@@ -266,6 +264,9 @@ export interface ManagerOptions {
      * agent answered, and closed as soon as it ended or its start failed; the core opens only a session its own check of the start announced.
      */
     openSessions?: { closed: (sessionId: string) => void; opened: (sessionId: string) => boolean };
+
+    /** Notes a session that opened on this computer and answers whether an API key began its chat (`origin_sessions.rs`). Absent on a server, where none can. */
+    originSessionOpened?: (nativeSessionId: string, opened: { byOrigin: boolean; from: string | undefined; isFork: boolean }) => boolean;
 
     /**
      * `device-core`'s `acpSpawnPlanAsync`, parsed. Throws when the agent or folder is not allowed. `gateway` is a minted token and the gateway's address,
@@ -538,9 +539,11 @@ export class AcpManager {
             nativeSessionId?: string;
             sessionId: string;
             /** An API key made the chat with this start. */
-            startedByKey?: boolean;
+            startedByOrigin?: boolean;
             threadId: string;
         },
+        /** Asked in the step that starts the agent's process: throws when the start was called off meanwhile. */
+        assertStillWanted?: () => void,
     ): Promise<string> {
         // Before anything is closed: a start refused for a sign-out, or for a platform that cannot run the agent, must not end
         // the thread's session either.
@@ -583,6 +586,7 @@ export class AcpManager {
                 holding = false;
                 // The plan is made off the main thread: a sign-out or the server's removal can have begun meanwhile.
                 this.refuseSpawn(agentKey);
+                assertStillWanted?.();
 
                 const child = this.spawn(plan, agentKey, ask?.grant);
                 const folderInfo = this.options.hostInfo?.(agentKey, plan.cwd);
@@ -617,10 +621,10 @@ export class AcpManager {
                         forkSourceBusy: (source) => this.sourceTakingTurn(agentKey, source),
                         gate: this.options.gate ?? declineGate,
                         heldForMove: () => this.moving.has(created.id),
-                        ...(this.options.keySessionOpened !== undefined && {
-                            isKeyChat: (native, opened) =>
+                        ...(this.options.originSessionOpened !== undefined && {
+                            isOriginChat: (native, opened) =>
                                 // A start that asks for a saved session makes no chat, whatever the call says.
-                                this.options.keySessionOpened?.(native, { ...opened, byKey: remote?.startedByKey === true && opened.from === undefined }) === true,
+                                this.options.originSessionOpened?.(native, { ...opened, byOrigin: remote?.startedByOrigin === true && opened.from === undefined }) === true,
                         }),
                         ...(this.options.questions !== undefined && { questions: this.options.questions }),
                         lifecycle: {
@@ -813,25 +817,22 @@ export class AcpManager {
 
     /**
      * `context` is the account guidance the backend sent beside the prompt (`acp/context-frame.ts`): the agent's request carries it, nothing else does.
-     * `key` says an API key of the person's sent the prompt (`acp/key-prompts.ts`).
+     * `origin` says what sent a prompt that nobody typed (`acp/origin-prompts.ts`).
      */
-    public send(sessionId: string, prompt: string, options: { context?: string; key: KeyPrompt | undefined; turnId?: string } = NO_KEY): SendResult {
+    public send(sessionId: string, prompt: string, options: { context?: string; origin: OriginPrompt | undefined; turnId?: string } = NO_ORIGIN): SendResult {
         this.refuseWhileMoving(sessionId);
 
         return this.require(sessionId).send(prompt, options);
     }
 
-    /** The turns of API keys that run or wait in the sessions here (`AgentSession.keyTurns`). */
-    public keyTurns(): { sessionId: string; turnId: string }[] {
-        const turns: { sessionId: string; turnId: string }[] = [];
+    /** The turns of this kind of origin that run or wait in the sessions here (`AgentSession.originTurns`). */
+    public originTurns(kind: OriginKind): { sessionId: string; turnId: string }[] {
+        return this.turnsOf((session) => session.originTurns(kind));
+    }
 
-        for (const [sessionId, session] of this.sessions) {
-            for (const turnId of session.keyTurns()) {
-                turns.push({ sessionId, turnId });
-            }
-        }
-
-        return turns;
+    /** All the agents here do or are to do for it (`AgentSession.originWork`). */
+    public originWork(kind: OriginKind): { sessionId: string; turnId: string }[] {
+        return this.turnsOf((session) => session.originWork(kind));
     }
 
     /**
@@ -986,7 +987,7 @@ export class AcpManager {
             const session = this.require(sessionId);
             // A Stop after this point drops the words, whether the agent hands them back or no turn is left to steer into.
             const epoch = session.submissionEpoch;
-            const result = await session.steer(words, NO_KEY, { expectTurnId: turnId, handBack: true, ...(report !== undefined && { report }) });
+            const result = await session.steer(words, NO_ORIGIN, { expectTurnId: turnId, handBack: true, ...(report !== undefined && { report }) });
 
             if (result.status === "handed_back" && session.submissionEpoch === epoch) {
                 // The turn's own Stop leaves the session's submission epoch alone, so `sendLocal` judges it too, as often as it asks the backend.
@@ -1628,6 +1629,14 @@ export class AcpManager {
     }
 
     /** Throws when no session of `agentKey` may start now: its account is changing, or too many agents run. */
+    private turnsOf(read: (session: AgentSession) => string[]): { sessionId: string; turnId: string }[] {
+        return [...this.sessions].flatMap(([sessionId, session]) =>
+            read(session).map((turnId) => {
+                return { sessionId, turnId };
+            }),
+        );
+    }
+
     private refuseStart(agentKey: string): void {
         // Again: a sign-out can have begun while the superseded sessions were closing.
         this.refuseSpawn(agentKey);
@@ -1921,7 +1930,7 @@ export class AcpManager {
 
             sent = {
                 recorded: recording.recorded,
-                result: this.require(sessionId).send(text, { beforeRun: recheck, handoff, key: undefined, onDropped: dropped, onTurn, typed: options.typed }),
+                result: this.require(sessionId).send(text, { beforeRun: recheck, handoff, onDropped: dropped, onTurn, origin: undefined, typed: options.typed }),
             };
 
             return sent;

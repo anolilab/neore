@@ -1,11 +1,11 @@
-//! The agents' saved sessions on this computer that an API key began or wrote to, by the agent's own id of the session.
+//! The agents' saved sessions on this computer that a prompt nobody typed began or reached, by the agent's own id of the session.
 //!
 //! The marks of a session that runs live in memory (`acp_permission.rs`) and are gone with the app, while the agent keeps what it was given. This
 //! record is what is left of them: a start that loads or forks a session listed here is marked again, whatever the backend signs
-//! ([`crate::engine::DeviceState::acp_prepare`]), and a chat a key began is put in the mode in which its agent asks each time its session is opened.
+//! ([`crate::engine::DeviceState::acp_prepare`]), and a chat such a prompt began is put in the mode in which its agent asks each time its session is opened.
 //! Only this computer writes it, from what happened here.
 //!
-//! A record that is damaged or cannot be read says nothing of any session, so each counts as written to by a key. One that cannot be read is tried again at the
+//! A record that is damaged or cannot be read says nothing of any session, so each counts as reached by one. One that cannot be read is tried again at the
 //! next use: a scanner or a backup can hold it for a moment when the app starts.
 
 use std::collections::HashMap;
@@ -23,12 +23,12 @@ const KEEP_MS: u64 = 180 * 24 * 60 * 60 * 1000;
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, Serialize)]
 struct Entry {
-    /// When a key's prompt last left for it, or it was last opened.
+    /// When such a prompt last left for it, or it was last opened.
     at: u64,
-    /// A prompt of a key's left for it, or for the session it goes on from.
+    /// One left for it, or for the session it goes on from.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     prompted: bool,
-    /// A key made the chat it belongs to.
+    /// One made the chat it belongs to.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     started: bool,
 }
@@ -54,20 +54,20 @@ struct Book {
 pub struct Opened<'a> {
     /// The agent's own id of it.
     pub id: &'a str,
-    /// The start came from an API key that made the chat, and asked for no saved session.
-    pub by_key: bool,
+    /// What nobody typed made the chat with this start, and asked for no saved session.
+    pub by_origin: bool,
     /// The saved session the start asked for, whether or not the agent had it still: the chat goes on from it.
     pub from: Option<&'a str>,
     /// `from` was to be forked: a chat of the person's own, beside the one it is of.
     pub is_fork: bool,
 }
 
-pub struct KeySessions {
+pub struct OriginSessions {
     book: Mutex<Book>,
     path: PathBuf,
 }
 
-impl KeySessions {
+impl OriginSessions {
     pub fn open(path: &Path, now: u64) -> Self {
         let mut book = Book {
             record: Record::default(),
@@ -77,7 +77,7 @@ impl KeySessions {
 
         book.read(path, now);
 
-        KeySessions {
+        OriginSessions {
             book: Mutex::new(book),
             path: path.to_owned(),
         }
@@ -92,18 +92,18 @@ impl KeySessions {
         book
     }
 
-    /// Whether a prompt of a key's left for this saved session, or nobody can say that none did.
+    /// Whether a prompt nobody typed left for this saved session, or nobody can say that none did.
     pub fn was_prompted(&self, id: &str, now: u64) -> bool {
         self.book(now).was_prompted(id, now)
     }
 
-    /// Notes what a session that opened goes on from, and answers whether a key began its chat. A write that fails costs the note of this one after a restart,
+    /// Notes what a session that opened goes on from, and answers whether such a prompt began its chat. A write that fails costs the note of this one after a restart,
     /// never the session: [`Self::prompt_leaves`] is what must be on disk.
     pub fn opened(&self, session: &Opened<'_>, now: u64) -> bool {
         let mut book = self.book(now);
         let known = book.record.sessions.get(session.id).copied();
         let from = session.from.and_then(|id| book.record.sessions.get(id));
-        let started = session.by_key
+        let started = session.by_origin
             || known.is_some_and(|entry| entry.started)
             || (!session.is_fork && from.is_some_and(|entry| entry.started));
         let prompted = known.is_some_and(|entry| entry.prompted)
@@ -120,14 +120,16 @@ impl KeySessions {
             );
 
             if let Err(error) = book.save(&self.path) {
-                eprintln!("[device-core] a session of an API key was not noted: {error}");
+                eprintln!(
+                    "[device-core] a session a prompt nobody typed began was not noted: {error}"
+                );
             }
         }
 
         started
     }
 
-    /// Notes that a prompt of a key's leaves for this session. An error means it is not on disk, and the prompt must stay.
+    /// Notes that such a prompt leaves for this session. An error means it is not on disk, and the prompt must stay.
     pub fn prompt_leaves(&self, id: &str, now: u64) -> Result<(), String> {
         if id.is_empty() {
             return Err("the agent gave its session no id".into());
@@ -247,7 +249,7 @@ mod tests {
     fn fresh(id: &str) -> Opened<'_> {
         Opened {
             id,
-            by_key: false,
+            by_origin: false,
             from: None,
             is_fork: false,
         }
@@ -255,14 +257,14 @@ mod tests {
 
     #[test]
     fn a_prompt_is_on_disk_before_it_leaves_and_marks_that_session_alone() {
-        let dir = TestDir::new("key-sessions-prompt");
+        let dir = TestDir::new("origin-sessions-prompt");
         let path = dir.path().join("sessions.json");
-        let sessions = KeySessions::open(&path, 1);
+        let sessions = OriginSessions::open(&path, 1);
 
         assert!(!sessions.was_prompted("a", 1));
         sessions.prompt_leaves("a", 1).unwrap();
 
-        let again = KeySessions::open(&path, 2);
+        let again = OriginSessions::open(&path, 2);
 
         assert!(again.was_prompted("a", 2));
         assert!(!again.was_prompted("b", 2));
@@ -279,18 +281,18 @@ mod tests {
 
     #[test]
     fn a_chat_a_key_began_is_known_each_time_it_goes_on_and_a_fork_of_it_is_the_persons() {
-        let dir = TestDir::new("key-sessions-began");
+        let dir = TestDir::new("origin-sessions-began");
         let path = dir.path().join("sessions.json");
 
-        assert!(KeySessions::open(&path, 1).opened(
+        assert!(OriginSessions::open(&path, 1).opened(
             &Opened {
-                by_key: true,
+                by_origin: true,
                 ..fresh("a")
             },
             1
         ));
 
-        let sessions = KeySessions::open(&path, 2);
+        let sessions = OriginSessions::open(&path, 2);
 
         sessions.prompt_leaves("a", 2).unwrap();
         assert!(sessions.opened(
@@ -325,12 +327,12 @@ mod tests {
 
     #[test]
     fn a_record_that_is_lost_or_cannot_be_read_counts_every_session_as_written_to() {
-        let dir = TestDir::new("key-sessions-lost");
+        let dir = TestDir::new("origin-sessions-lost");
         let path = dir.path().join("sessions.json");
 
         std::fs::write(&path, "{").unwrap();
 
-        let sessions = KeySessions::open(&path, 1);
+        let sessions = OriginSessions::open(&path, 1);
 
         assert!(sessions.was_prompted("a", 1));
         // Never taken for begun by a key: that would change the mode of a chat of the person's.
@@ -343,15 +345,15 @@ mod tests {
         ));
         // A new record does not make up for the one that was lost, for as long as an agent keeps a session.
         sessions.prompt_leaves("b", 1).unwrap();
-        assert!(KeySessions::open(&path, 2).was_prompted("c", 2));
-        assert!(!KeySessions::open(&path, 2).was_prompted("c", 2 + 181 * DAY));
+        assert!(OriginSessions::open(&path, 2).was_prompted("c", 2));
+        assert!(!OriginSessions::open(&path, 2).was_prompted("c", 2 + 181 * DAY));
 
         // A folder in its place cannot be read, and is not written over.
         let folder = dir.path().join("folder.json");
 
         std::fs::create_dir(&folder).unwrap();
 
-        let unread = KeySessions::open(&folder, 1);
+        let unread = OriginSessions::open(&folder, 1);
 
         assert!(unread.was_prompted("a", 1));
         assert!(unread.prompt_leaves("a", 1).is_err());
@@ -361,19 +363,21 @@ mod tests {
     #[test]
     fn a_record_that_could_not_be_read_is_read_at_the_next_use_and_keeps_what_was_noted_meanwhile()
     {
-        let dir = TestDir::new("key-sessions-later");
+        let dir = TestDir::new("origin-sessions-later");
         let path = dir.path().join("sessions.json");
         let kept = dir.path().join("kept.json");
 
-        KeySessions::open(&kept, 1).prompt_leaves("a", 1).unwrap();
+        OriginSessions::open(&kept, 1)
+            .prompt_leaves("a", 1)
+            .unwrap();
         std::fs::create_dir(&path).unwrap();
 
-        let sessions = KeySessions::open(&path, 2);
+        let sessions = OriginSessions::open(&path, 2);
 
         assert!(sessions.was_prompted("b", 2));
         assert!(sessions.opened(
             &Opened {
-                by_key: true,
+                by_origin: true,
                 ..fresh("c")
             },
             2
@@ -388,7 +392,7 @@ mod tests {
         // Noted before the file could be read, and on disk only now.
         sessions.prompt_leaves("c", 3).unwrap();
 
-        let again = KeySessions::open(&path, 4);
+        let again = OriginSessions::open(&path, 4);
 
         assert!(again.was_prompted("a", 4));
         assert!(again.was_prompted("c", 4));
@@ -398,9 +402,9 @@ mod tests {
 
     #[test]
     fn a_prompt_that_could_not_be_noted_is_an_error_each_time_until_it_is() {
-        let dir = TestDir::new("key-sessions-unwritten");
+        let dir = TestDir::new("origin-sessions-unwritten");
         let folder = dir.path().join("gone");
-        let sessions = KeySessions::open(&folder.join("sessions.json"), 1);
+        let sessions = OriginSessions::open(&folder.join("sessions.json"), 1);
 
         // A file where the folder belongs.
         std::fs::write(&folder, "").unwrap();
@@ -412,8 +416,8 @@ mod tests {
 
     #[test]
     fn past_the_most_kept_the_ones_unused_the_longest_go() {
-        let dir = TestDir::new("key-sessions-many");
-        let sessions = KeySessions::open(&dir.path().join("sessions.json"), 1);
+        let dir = TestDir::new("origin-sessions-many");
+        let sessions = OriginSessions::open(&dir.path().join("sessions.json"), 1);
 
         {
             let mut book = sessions.book.lock().unwrap();

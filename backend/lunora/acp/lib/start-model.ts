@@ -94,11 +94,19 @@ const MODEL_PROBLEMS = {
     model_unanswered: "unanswered",
     model_unconfirmed: "unconfirmed",
     model_unlisted: "unlisted",
+    origin_refused: undefined,
     project_untrusted: undefined,
 } as const satisfies Record<NonNullable<Session["startFailure"]>, string | undefined>;
 
 /** Why a session never opened, when it was over its model. */
 export const modelProblemOf = ({ startFailure }: Pick<Session, "startFailure">) => (startFailure === undefined ? undefined : MODEL_PROBLEMS[startFailure]);
+
+/**
+ * Whether a session that never opened ended before its agent was asked for the saved session it was to load, or over something else: the chat's model, what asked for
+ * the start, a project nobody trusts there. The next start asks for the saved session again.
+ */
+export const leavesSavedSession = (session: Pick<Session, "startFailure">): boolean =>
+    session.startFailure === "origin_refused" || session.startFailure === "project_untrusted" || modelProblemOf(session) !== undefined;
 
 /** The model the next session of an agent in a chat starts on: the one its last session there was on. None for a chat started without one. */
 export const carriedModel = async (ctx: Pick<QueryCtx, "db">, threadId: Id<"threads">, agentKey: string): Promise<StartModel | undefined> => {

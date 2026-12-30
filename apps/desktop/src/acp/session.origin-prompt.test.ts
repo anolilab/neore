@@ -6,7 +6,7 @@ import { createInterface } from "node:readline";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { KeyPrompt } from "./key-prompts";
+import type { OriginPrompt } from "./origin-prompts";
 import type { SessionOptions } from "./session";
 import { AgentSession } from "./session";
 import { stubProcess } from "./testing/stub-process";
@@ -41,7 +41,7 @@ const confirmed = (agent: string, value: string): Frame => {
 };
 
 /** An agent that opens in `mode`, answers a change of it as `set` says, and ends each prompt when it is told to (`finish`) or at once. */
-const open = async ({ agent, before = [], behind = [], firstParty, fork, hold = false, isKeyChat, open: opened, resume, set, startModel }: {
+const open = async ({ agent, before = [], behind = [], firstParty, fork, hold = false, isOriginChat, open: opened, resume, set, startModel }: {
     agent: string;
     /** What it says of the session before it answers. */
     before?: Frame[];
@@ -51,7 +51,7 @@ const open = async ({ agent, before = [], behind = [], firstParty, fork, hold = 
     /** The agent's saved session to fork. */
     fork?: string;
     hold?: boolean;
-    isKeyChat?: SessionOptions["isKeyChat"];
+    isOriginChat?: SessionOptions["isOriginChat"];
     open: Frame;
     /** The agent's saved session to load. */
     resume?: string;
@@ -60,7 +60,7 @@ const open = async ({ agent, before = [], behind = [], firstParty, fork, hold = 
 }) => {
     const { child } = stubProcess();
     const sent: { id: number; method: string; params: Frame }[] = [];
-    const ended: { error?: string; keyRefusal?: string; neverSent?: boolean; reason: string; turnId: string }[] = [];
+    const ended: { error?: string; neverSent?: boolean; originRefusal?: string; reason: string; turnId: string }[] = [];
     const started: { typed?: boolean; user: string }[] = [];
     let finish = (): void => {};
     const write = (frame: Frame): void => {
@@ -113,10 +113,10 @@ const open = async ({ agent, before = [], behind = [], firstParty, fork, hold = 
                     break;
                 }
 
-                const { after, ...answer } = said;
+                const { after, before: first, ...answer } = said;
 
                 // In one write: what the agent says right after its answer is heard before anything waits for the answer.
-                child.stdout.write([{ id, ...answer }, ...after === undefined ? [] : [after]].map((frame) => `${JSON.stringify({ jsonrpc: "2.0", ...frame })}\n`).join(""));
+                child.stdout.write([...first === undefined ? [] : [first], { id, ...answer }, ...after === undefined ? [] : [after]].map((frame) => `${JSON.stringify({ jsonrpc: "2.0", ...frame })}\n`).join(""));
                 break;
             }
             default: {
@@ -140,15 +140,15 @@ const open = async ({ agent, before = [], behind = [], firstParty, fork, hold = 
             text: () => {},
             thought: () => {},
             tool: () => {},
-            turnEnded: (_sessionId, turnId, reason, error, { keyRefusal, neverSent } = {}) => {
-                ended.push({ error, keyRefusal, neverSent, reason, turnId });
+            turnEnded: (_sessionId, turnId, reason, error, { neverSent, originRefusal } = {}) => {
+                ended.push({ error, neverSent, originRefusal, reason, turnId });
             },
             turnStarted: (_sessionId, _turnId, user, marks) => {
                 started.push({ typed: marks?.typed, user });
             },
         },
         ...fork !== undefined && { forkSessionId: fork },
-        ...isKeyChat !== undefined && { isKeyChat },
+        ...isOriginChat !== undefined && { isOriginChat },
         onChange: () => {},
         process: child,
         ...resume !== undefined && { resumeSessionId: resume },
@@ -179,10 +179,10 @@ const settle = async (): Promise<void> => {
     }
 };
 
-const key = (more: Partial<KeyPrompt> = {}): KeyPrompt => {
-    return { isAllowed: () => true, leaves: () => undefined, name: "CI", ...more };
+const key = (more: Partial<OriginPrompt> = {}): OriginPrompt => {
+    return { isAllowed: () => true, kind: "api_key", leaves: () => undefined, name: "CI", ...more };
 };
-const send = (session: AgentSession, turnId: string, prompt?: KeyPrompt) => session.send("do it", { key: prompt, turnId });
+const send = (session: AgentSession, turnId: string, prompt?: OriginPrompt) => session.send("do it", { origin: prompt, turnId });
 
 const sessions: AgentSession[] = [];
 const opened = async (options: Parameters<typeof open>[0]) => {
@@ -213,7 +213,7 @@ describe("a key's message to a chat the person has", () => {
         await settle();
 
         expect(rig.prompts()).toBe(1);
-        expect(rig.session.snapshot().turns[0]).toMatchObject({ keyName: "CI" });
+        expect(rig.session.snapshot().turns[0]).toMatchObject({ sentBy: { kind: "api_key", name: "CI" } });
     });
 
     it("reaches Codex in its mode only once the person chose it here: what it reports of a session it loaded does not say who answers its questions", async () => {
@@ -223,7 +223,7 @@ describe("a key's message to a chat the person has", () => {
         send(rig.session, "u1", key());
         await settle();
         expect(rig.prompts()).toBe(0);
-        expect(rig.ended).toMatchObject([{ keyRefusal: "agent_mode" }]);
+        expect(rig.ended).toMatchObject([{ originRefusal: "agent_mode" }]);
         expect(rig.ended[0]?.error).toContain("Choose the mode Read-only for this chat in the Neore window");
 
         await rig.session.pickMode("read-only");
@@ -250,7 +250,7 @@ describe("a key's message to a chat the person has", () => {
         await settle();
 
         expect(rig.prompts()).toBe(0);
-        expect(rig.ended).toMatchObject([{ keyRefusal: "agent_mode" }]);
+        expect(rig.ended).toMatchObject([{ originRefusal: "agent_mode" }]);
     });
 
     it.each(every.flatMap(([agent, { decides }]) => [...decides, "somethingNew"].map((mode) => [agent, mode] as const)))(
@@ -262,7 +262,7 @@ describe("a key's message to a chat the person has", () => {
             await settle();
 
             expect(rig.sent.map(({ method }) => method)).toStrictEqual(["initialize", "session/new"]);
-            expect(rig.ended).toMatchObject([{ keyRefusal: "agent_mode", reason: "failed", turnId: "u1" }]);
+            expect(rig.ended).toMatchObject([{ originRefusal: "agent_mode", reason: "failed", turnId: "u1" }]);
             expect(rig.ended[0]?.error).toContain(`Choose the mode ${LABELS[agent]} for this chat in the Neore window`);
             // The person's own prompt is not held to it.
             send(rig.session, "u2");
@@ -295,7 +295,7 @@ describe("a key's message to a chat the person has", () => {
         await settle();
 
         expect(rig.prompts()).toBe(0);
-        expect(rig.ended).toMatchObject([{ keyRefusal: "agent_mode" }]);
+        expect(rig.ended).toMatchObject([{ originRefusal: "agent_mode" }]);
         // There is no mode to choose for it.
         expect(rig.ended[0]?.error).toContain("Send it from the app.");
     });
@@ -318,7 +318,7 @@ describe("a key's message to a chat the person has", () => {
         await settle();
 
         expect(rig.prompts()).toBe(0);
-        expect(rig.ended).toMatchObject([{ keyRefusal: "agent_mode" }]);
+        expect(rig.ended).toMatchObject([{ originRefusal: "agent_mode" }]);
     });
 
     it("is judged by the answer that opened the session, not by what was said before it", async () => {
@@ -383,11 +383,11 @@ describe("a key's message to a chat the person has", () => {
         await settle();
 
         expect(rig.prompts()).toBe(0);
-        expect(rig.ended).toMatchObject([{ keyRefusal: "agent_mode" }]);
+        expect(rig.ended).toMatchObject([{ originRefusal: "agent_mode" }]);
     });
 
     it("stays when the core does not let it leave, and is told to the core by the agent's own id of the session", async () => {
-        const leaves = vi.fn((): "key_not_recorded" | undefined => "key_not_recorded");
+        const leaves = vi.fn((): "not_recorded" | undefined => "not_recorded");
         const rig = await opened({ agent: CLAUDE, open: { configOptions: [modeOption(CLAUDE, "default")] } });
 
         send(rig.session, "u1", key({ leaves }));
@@ -395,7 +395,7 @@ describe("a key's message to a chat the person has", () => {
 
         expect(leaves).toHaveBeenCalledExactlyOnceWith("native");
         expect(rig.prompts()).toBe(0);
-        expect(rig.ended).toMatchObject([{ keyRefusal: "key_not_recorded", reason: "failed" }]);
+        expect(rig.ended).toMatchObject([{ originRefusal: "not_recorded", reason: "failed" }]);
     });
 
     it("marks nothing when the switch or the mode keeps it back", async () => {
@@ -407,7 +407,7 @@ describe("a key's message to a chat the person has", () => {
         await settle();
 
         expect(leaves).not.toHaveBeenCalled();
-        expect(rig.ended).toMatchObject([{ keyRefusal: "agent_mode" }, { keyRefusal: "key_starts_off" }]);
+        expect(rig.ended).toMatchObject([{ originRefusal: "agent_mode" }, { originRefusal: "key_starts_off" }]);
     });
 
     it("is kept from a listed agent that says no mode", async () => {
@@ -434,8 +434,8 @@ describe("a key's message and the person's own", () => {
     it("is never told to the backend as typed, whatever comes beside it", async () => {
         const rig = await opened({ agent: CLAUDE, open: { configOptions: [modeOption(CLAUDE, "default")] } });
 
-        rig.session.send("of a key", { key: key(), turnId: "u1", typed: true });
-        rig.session.send("typed", { key: undefined, turnId: "u2", typed: true });
+        rig.session.send("of a key", { origin: key(), turnId: "u1", typed: true });
+        rig.session.send("typed", { origin: undefined, turnId: "u2", typed: true });
         await settle();
 
         expect(rig.started).toStrictEqual([
@@ -452,7 +452,7 @@ describe("a key's message that waited", () => {
         send(rig.session, "u1", key());
         await settle();
         send(rig.session, "u2", key());
-        expect(rig.session.keyTurns()).toStrictEqual(["u1", "u2"]);
+        expect(rig.session.originTurns("api_key")).toStrictEqual(["u1", "u2"]);
 
         // The person picks a mode that does not ask, in the window: the agent says so itself before it answers.
         await rig.session.pickMode("auto");
@@ -463,8 +463,8 @@ describe("a key's message that waited", () => {
         await settle();
 
         expect(rig.prompts()).toBe(1);
-        expect(rig.ended).toMatchObject([{ reason: "end_turn", turnId: "u1" }, { keyRefusal: "agent_mode", turnId: "u2" }]);
-        expect(rig.session.keyTurns()).toStrictEqual([]);
+        expect(rig.ended).toMatchObject([{ reason: "end_turn", turnId: "u1" }, { originRefusal: "agent_mode", turnId: "u2" }]);
+        expect(rig.session.originTurns("api_key")).toStrictEqual([]);
     });
 
     it("does not go out once the switch is off", async () => {
@@ -480,7 +480,7 @@ describe("a key's message that waited", () => {
         await settle();
 
         expect(rig.prompts()).toBe(1);
-        expect(rig.ended.at(-1)).toMatchObject({ keyRefusal: "key_starts_off", turnId: "u2" });
+        expect(rig.ended.at(-1)).toMatchObject({ originRefusal: "key_starts_off", turnId: "u2" });
     });
 
     it("can be stopped by its turn while it waits", async () => {
@@ -524,7 +524,7 @@ describe("an agent that leaves the mode in which it asks", () => {
         await settle();
 
         expect(rig.sent.map(({ method }) => method)).toContain("session/cancel");
-        expect(rig.ended).toMatchObject([{ keyRefusal: "agent_mode_left", reason: "failed", turnId: "u1" }]);
+        expect(rig.ended).toMatchObject([{ originRefusal: "agent_mode_left", reason: "failed", turnId: "u1" }]);
         expect(rig.ended[0]?.error).toContain("left the mode in which it asks you first");
         await expect.poll(rig.prompts).toBe(2);
     });
@@ -544,7 +544,7 @@ describe("an agent that leaves the mode in which it asks", () => {
         vi.useRealTimers();
         await settle();
 
-        expect(rig.ended).toMatchObject([{ keyRefusal: "agent_mode_left", turnId: "u1" }]);
+        expect(rig.ended).toMatchObject([{ originRefusal: "agent_mode_left", turnId: "u1" }]);
     });
 
     it("is stopped when it goes to another mode than the one the person chose", async () => {
@@ -558,7 +558,7 @@ describe("an agent that leaves the mode in which it asks", () => {
         rig.say({ ...leave, currentModeId: "bypassPermissions" });
         await settle();
 
-        expect(rig.ended).toMatchObject([{ keyRefusal: "agent_mode_left" }]);
+        expect(rig.ended).toMatchObject([{ originRefusal: "agent_mode_left" }]);
     });
 
     it("goes on when the person typed the message", async () => {
@@ -581,7 +581,39 @@ describe("an agent that leaves the mode in which it asks", () => {
         rig.say({ kind: "execute", sessionUpdate: "tool_call", status: "in_progress", title: "ls", toolCallId: "c1" });
         await expect.poll(() => rig.ended.length).toBe(2);
 
-        expect(rig.ended[1]).toMatchObject({ keyRefusal: "agent_mode_left", reason: "failed" });
+        expect(rig.ended[1]).toMatchObject({ originRefusal: "agent_mode_left", reason: "failed" });
+    });
+
+    it("is stopped in a turn of its own also when the message right before it never reached the agent", async () => {
+        const rig = await opened({ ...asking, hold: false });
+
+        send(rig.session, "u1", key());
+        await settle();
+        send(rig.session, "u2", key({ isAllowed: () => false }));
+        await settle();
+        rig.say(leave);
+        rig.say({ kind: "execute", sessionUpdate: "tool_call", status: "in_progress", title: "ls", toolCallId: "c1" });
+        await expect.poll(() => rig.ended.length).toBe(3);
+
+        expect(rig.ended[2]).toMatchObject({ originRefusal: "agent_mode_left", reason: "failed" });
+    });
+
+    it("has its own turn after a key's message listed as work to stop, and not counted as a message", async () => {
+        const rig = await opened({ ...asking, hold: false });
+
+        send(rig.session, "u1", key());
+        await settle();
+        rig.say({ kind: "execute", sessionUpdate: "tool_call", status: "in_progress", title: "ls", toolCallId: "c1" });
+        await settle();
+
+        const [turnId = ""] = rig.session.originWork("api_key");
+
+        expect(rig.session.originTurns("api_key")).toStrictEqual([]);
+        expect(turnId).not.toBe("");
+        rig.session.cancelTurn(turnId, { keepQueue: true });
+        await settle();
+        expect(rig.session.originWork("api_key")).toStrictEqual([]);
+        expect(rig.sent.map(({ method }) => method)).toContain("session/cancel");
     });
 });
 
@@ -616,7 +648,7 @@ describe("the mode the person picks in the window", () => {
         // A third mode is no choice of theirs.
         rig.say({ currentModeId: "bypassPermissions", sessionUpdate: "current_mode_update" });
         await settle();
-        expect(rig.ended).toMatchObject([{ keyRefusal: "agent_mode_left" }]);
+        expect(rig.ended).toMatchObject([{ originRefusal: "agent_mode_left" }]);
     });
 
     it("is no choice of theirs when the agent refused it, though the agent goes there later", async () => {
@@ -631,7 +663,7 @@ describe("the mode the person picks in the window", () => {
         rig.say({ currentModeId: "auto", sessionUpdate: "current_mode_update" });
         await settle();
 
-        expect(rig.ended).toMatchObject([{ keyRefusal: "agent_mode_left", turnId: "u1" }]);
+        expect(rig.ended).toMatchObject([{ originRefusal: "agent_mode_left", turnId: "u1" }]);
     });
 
     it("counts as unknown when an older change is answered after a newer one", async () => {
@@ -653,7 +685,7 @@ describe("the mode the person picks in the window", () => {
         await settle();
 
         expect(rig.prompts()).toBe(0);
-        expect(rig.ended).toMatchObject([{ keyRefusal: "agent_mode" }]);
+        expect(rig.ended).toMatchObject([{ originRefusal: "agent_mode" }]);
     });
 
     it("is shown with the ones the agent offers, and lets a key's message through once it asks", async () => {
@@ -684,7 +716,7 @@ describe("the mode the person picks in the window", () => {
 });
 
 describe("a chat a key began", () => {
-    const isKeyChat = () => true;
+    const isOriginChat = () => true;
 
     it.each([
         [CLAUDE, "auto", "default"],
@@ -694,7 +726,7 @@ describe("a chat a key began", () => {
     ])(
         "is put in the mode in which %s asks as it opens, for this session alone",
         async (agent, normal, asks) => {
-            const rig = await opened({ agent, isKeyChat, open: { configOptions: [modeOption(agent, normal)] } });
+            const rig = await opened({ agent, isOriginChat, open: { configOptions: [modeOption(agent, normal)] } });
 
             send(rig.session, "u1", key());
             await settle();
@@ -706,7 +738,7 @@ describe("a chat a key began", () => {
             ]);
 
             // The next one opens as the person has it.
-            const next = await opened({ agent, isKeyChat: () => false, open: { configOptions: [modeOption(agent, normal)] } });
+            const next = await opened({ agent, isOriginChat: () => false, open: { configOptions: [modeOption(agent, normal)] } });
 
             send(next.session, "u2");
             await settle();
@@ -714,9 +746,51 @@ describe("a chat a key began", () => {
         },
     );
 
+    // codex-acp writes in this order: the change it makes, then the answer.
+    it("is in the mode it was given also when the agent tells of the change before it answers", async () => {
+        const tells = (value: string): Frame => {
+            return {
+                before: { method: "session/update", params: { sessionId: "native", update: { configOptions: [modeOption(CODEX, value)], sessionUpdate: "config_option_update" } } },
+                result: { configOptions: [modeOption(CODEX, value)] },
+            };
+        };
+        const rig = await opened({ agent: CODEX, isOriginChat, open: { configOptions: [modeOption(CODEX, "agent")] }, set: tells });
+
+        send(rig.session, "u1", key());
+        await settle();
+        expect(rig.prompts()).toBe(1);
+
+        // The person's first pick in a chat of their own counts the same.
+        const own = await opened({ agent: CODEX, open: { configOptions: [modeOption(CODEX, "agent")] }, set: tells });
+
+        await own.session.pickMode("read-only");
+        expect(own.session.snapshot().mode).not.toHaveProperty("needsChoice");
+        send(own.session, "u1", key());
+        await settle();
+        expect(own.prompts()).toBe(1);
+    });
+
+    it("gets no message when the agent told of another mode before it answered with the one it was asked for", async () => {
+        const rig = await opened({
+            agent: CODEX,
+            isOriginChat,
+            open: { configOptions: [modeOption(CODEX, "agent")] },
+            set: (value) => {
+                return {
+                    before: { method: "session/update", params: { sessionId: "native", update: { configOptions: [modeOption(CODEX, "workspace-write")], sessionUpdate: "config_option_update" } } },
+                    result: { configOptions: [modeOption(CODEX, value)] },
+                };
+            },
+        });
+
+        send(rig.session, "u1", key());
+        await settle();
+        expect(rig.prompts()).toBe(0);
+    });
+
     it("is put in it again each time its session is loaded, for a typed message too, and the computer is asked by the agent's own id", async () => {
-        const asked = vi.fn(isKeyChat);
-        const rig = await opened({ agent: CLAUDE, isKeyChat: asked, open: { configOptions: [modeOption(CLAUDE, "auto")] }, resume: "saved" });
+        const asked = vi.fn(isOriginChat);
+        const rig = await opened({ agent: CLAUDE, isOriginChat: asked, open: { configOptions: [modeOption(CLAUDE, "auto")] }, resume: "saved" });
 
         send(rig.session, "u1");
         await settle();
@@ -729,19 +803,19 @@ describe("a chat a key began", () => {
         ["refuses the change", () => { return { error: { code: -32_602, message: "no" } }; }],
         ["says it is in another mode", () => { return { result: { configOptions: [modeOption(CLAUDE, "auto")] } }; }],
     ])("opens, and gets no message of a key's, when the agent %s", async (_case, set) => {
-        const rig = await opened({ agent: CLAUDE, isKeyChat, open: { configOptions: [modeOption(CLAUDE, "auto")] }, set });
+        const rig = await opened({ agent: CLAUDE, isOriginChat, open: { configOptions: [modeOption(CLAUDE, "auto")] }, set });
 
         send(rig.session, "u1", key());
         await settle();
 
         expect(rig.prompts()).toBe(0);
-        expect(rig.ended).toMatchObject([{ keyRefusal: "agent_mode" }]);
+        expect(rig.ended).toMatchObject([{ originRefusal: "agent_mode" }]);
     });
 
     it("gets no message when the agent leaves the mode right after it confirmed it", async () => {
         const rig = await opened({
             agent: CLAUDE,
-            isKeyChat,
+            isOriginChat,
             open: { configOptions: [modeOption(CLAUDE, "auto")] },
             set: (value) => {
                 return {
@@ -758,7 +832,7 @@ describe("a chat a key began", () => {
     });
 
     it("keeps the mode the person chose since, and refuses a key's message in one that does not ask", async () => {
-        const rig = await opened({ agent: CLAUDE, isKeyChat, open: { configOptions: [modeOption(CLAUDE, "auto")] } });
+        const rig = await opened({ agent: CLAUDE, isOriginChat, open: { configOptions: [modeOption(CLAUDE, "auto")] } });
 
         send(rig.session, "u1", key());
         await settle();
@@ -768,6 +842,6 @@ describe("a chat a key began", () => {
 
         expect(rig.sent.filter(({ method }) => method === "session/set_config_option")).toHaveLength(2);
         expect(rig.prompts()).toBe(1);
-        expect(rig.ended.at(-1)).toMatchObject({ keyRefusal: "agent_mode", turnId: "u2" });
+        expect(rig.ended.at(-1)).toMatchObject({ originRefusal: "agent_mode", turnId: "u2" });
     });
 });

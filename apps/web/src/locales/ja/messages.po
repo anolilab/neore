@@ -40450,7 +40450,7 @@ msgstr "<0>{0}</0> から送信"
 msgid "Sent to {device}…"
 msgstr "{device} に送信しました…"
 
-#: src/features/chat/thread/api-key-note.tsx
+#: src/features/chat/thread/prompt-origin-note.tsx
 msgid "Sent with the API key “{name}”"
 msgstr "APIキー「{name}」で送信"
 

@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { HELD } from "./commands";
 import { CONTEXT_CHANGED, CONTEXT_SWITCHED_OFF, EarlySends, HANDOFF_OPEN_WAIT_MS, LEFT_BEHIND, NEVER_OPENED, NOT_OPEN_HERE, UNKNOWN_SESSION_WAIT_MS } from "./early-sends";
-import type { KeyCall } from "./key-prompts";
+import type { OriginCall } from "./origin-prompts";
 import type { SessionStatus } from "./types";
 
 interface Rig {
@@ -17,7 +17,7 @@ interface Rig {
     held: { threadId: string; turnId: string; user: string }[];
     /** Whether the backend was told of each end that the agent never got the message. */
     neverSent: (boolean | undefined)[];
-    sent: { context?: string; key?: KeyCall; sessionId: string; text: string; turnId: string }[];
+    sent: { context?: string; origin?: OriginCall; sessionId: string; text: string; turnId: string }[];
     setStatus: (sessionId: string, status: SessionStatus | undefined) => void;
 }
 
@@ -56,12 +56,12 @@ const rig = (overrides: { contextAllowed?: () => boolean; guidanceEpoch?: () => 
                 result.held.push({ threadId, turnId, user });
             },
         },
-        send: (sessionId, text, { context, key, turnId }) => {
+        send: (sessionId, text, { context, origin, turnId }) => {
             if (overrides.sendFails === true) {
                 throw new Error("8 prompts are already waiting");
             }
 
-            result.sent.push({ ...context !== undefined && { context }, ...key !== undefined && { key }, sessionId, text, turnId });
+            result.sent.push({ ...context !== undefined && { context }, ...origin !== undefined && { origin }, sessionId, text, turnId });
         },
         statusOf: (sessionId) => statuses.get(sessionId),
     });
@@ -70,7 +70,7 @@ const rig = (overrides: { contextAllowed?: () => boolean; guidanceEpoch?: () => 
 };
 
 const call = (callId: string, expiresAt = Date.now() + 60_000) => {
-    return { callId, expiresAt, key: undefined, threadId: "t1" };
+    return { callId, expiresAt, origin: undefined, threadId: "t1" };
 };
 const message = (turnId = "u1") => {
     return { sessionId: "s1", text: "fix it", turnId };
@@ -85,18 +85,18 @@ afterEach(() => {
 });
 
 describe("a message an API key sent", () => {
-    const key: KeyCall = { name: "CI", startsChat: false, switchId: "on-1" };
+    const origin: OriginCall = { kind: "api_key", name: "CI", startsChat: false, switchId: "on-1" };
 
-    it("is handed to an open session with its key, and to one that opens later", () => {
+    it("is handed to an open session with its origin, and to one that opens later", () => {
         const subject = rig();
 
         subject.setStatus("s1", "idle");
-        subject.early.submit(message("u1"), { ...call("c1"), key });
+        subject.early.submit(message("u1"), { ...call("c1"), origin });
         subject.setStatus("s1", "starting");
-        subject.early.submit(message("u2"), { ...call("c2"), key });
+        subject.early.submit(message("u2"), { ...call("c2"), origin });
         subject.early.opened("s1");
 
-        expect(subject.sent).toEqual([{ ...message("u1"), key }, { ...message("u2"), key }]);
+        expect(subject.sent).toEqual([{ ...message("u1"), origin }, { ...message("u2"), origin }]);
     });
 });
 

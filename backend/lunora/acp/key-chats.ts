@@ -3,8 +3,8 @@
  * reaches no procedure of the app itself.
  *
  * Nothing here decides again what a person's own start or send decides: the start is `startHostSessionFor` and the message `sendToHostFor`, in one transaction.
- * What a key adds is its origin (`lib/key-origin.ts`), taken from the key's own row, and what it may not do: no chat others can read or write in, no more than
- * {@link MAX_KEY_TURNS_PER_DEVICE} turns on one computer, no guidance, no steer, no edit of an earlier prompt.
+ * What a key adds is its origin (`lib/origin.ts`), taken from the key's own row, and what it may not do: no chat others can read or write in, no more than
+ * `maxTurns` ({@link ORIGINS}) turns on one computer, no guidance, no steer, no edit of an earlier prompt.
  */
 import type { Infer } from "lunorash/server";
 import { LunoraError, v } from "lunorash/server";
@@ -23,7 +23,8 @@ import { isThreadLocked } from "../lib/thread-lock";
 import { MAX_LENGTH } from "../lib/validators";
 import { firstMessageRefusal, promptRefusal, readPrompt, type SendRefusalOutcome } from "./lib/first-message";
 import { isHostRunThread } from "./lib/host-thread";
-import { KEY_REFUSALS, type KeyOrigin, keyTurnsOn, liveKeyOf, MAX_KEY_TURNS_PER_DEVICE } from "./lib/key-origin";
+import { liveKeyOf } from "./lib/key-origin";
+import { ORIGINS, originTurnsOn, refusalText, type TurnOrigin } from "./lib/origin";
 import { sessionOfThread } from "./lib/sessions";
 import { hostStartError, OUTDATED_NOTICE } from "./lib/start";
 import { startHostSessionFor } from "./remote";
@@ -122,11 +123,11 @@ const vIds = { apiKeyId: v.string().max(MAX_LENGTH.id), requestId: v.string().mi
 /** Hands the message to the chat, as the person's own send does but for its origin. */
 const sendAs = async (
     ctx: MutationCtx,
-    { key, text, threadId, userId }: { key: KeyOrigin; text: string; threadId: string; userId: string },
+    { origin, text, threadId, userId }: { origin: TurnOrigin; text: string; threadId: string; userId: string },
 ): Promise<Sent | { outcome: SendRefusalOutcome }> => {
     const { plan } = await readUserRunPlan(ctx, userId);
     const sent = await sendToHostFor(ctx, {
-        key,
+        origin,
         plan: getUserTier({ plan }) === "premium" ? "premium" : "free",
         requestId: ctx.newId(),
         text,
@@ -157,7 +158,7 @@ export const startWithKey = internalMutation
         const key = await liveKeyOf(ctx, userId, apiKeyId);
 
         if (key === null) {
-            throw keyStartError("key_revoked", KEY_REFUSALS.key_revoked.text);
+            throw keyStartError("key_revoked", refusalText("key_revoked", "api_key"));
         }
 
         const read = readPrompt(args.text);
@@ -201,7 +202,7 @@ export const startWithKey = internalMutation
         const refused = device && (await computerRefusal(ctx, device));
 
         if (refused) {
-            throw refused === "outdated" ? hostStartError(refused, OUTDATED_NOTICE) : keyStartError(refused, KEY_REFUSALS[refused].text);
+            throw refused === "outdated" ? hostStartError(refused, OUTDATED_NOTICE) : keyStartError(refused, refusalText(refused, "api_key"));
         }
 
         const started = await startHostSessionFor(ctx, userId, {
@@ -210,7 +211,7 @@ export const startWithKey = internalMutation
             clientId: `key:${ctx.newId()}`,
             deviceId,
             folderId,
-            key: { ...key, startsChat: true },
+            origin: { ...key, startsChat: true },
             ...(model !== undefined && { model }),
             ...(projectId !== undefined && { projectId }),
         });
@@ -219,7 +220,7 @@ export const startWithKey = internalMutation
             throw hostStartError("busy", "That start is already being made.");
         }
 
-        const sent = await sendAs(ctx, { key, text: read.text, threadId: started.threadId, userId });
+        const sent = await sendAs(ctx, { origin: key, text: read.text, threadId: started.threadId, userId });
 
         if ("outcome" in sent) {
             throw firstMessageRefusal(sent.outcome);
@@ -241,7 +242,7 @@ const computerRefusal = async (ctx: MutationCtx, device: Doc<"devices">): Promis
         return "key_starts_off";
     }
 
-    return (await keyTurnsOn(ctx, device.userId, device._id)) >= MAX_KEY_TURNS_PER_DEVICE ? "key_turns_full" : undefined;
+    return (await originTurnsOn(ctx, "api_key", device.userId, device._id)) >= ORIGINS.api_key.maxTurns ? "key_turns_full" : undefined;
 };
 
 /** Whether a key may write here: a chat of the person's own that runs on a computer, open and theirs alone. Any other reads as missing, but one shared. */
@@ -303,7 +304,7 @@ export const sendWithKey = internalMutation
             return { refused: unavailable };
         }
 
-        const sent = await sendAs(ctx, { key, text: read.text, threadId, userId });
+        const sent = await sendAs(ctx, { origin: key, text: read.text, threadId, userId });
 
         if ("outcome" in sent) {
             return { refused: SEND_OUTCOMES[sent.outcome] };

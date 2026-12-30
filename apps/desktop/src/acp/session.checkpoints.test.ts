@@ -169,7 +169,7 @@ describe("a session that records the folder around its turns", () => {
         const { checkpoints, release, seen } = gated();
         const { promptSent, session } = await open({ checkpoints });
 
-        session.send("say hi", { key: undefined, turnId: "turn-1" });
+        session.send("say hi", { origin: undefined, turnId: "turn-1" });
         await expect.poll(() => seen.length).toBe(1);
 
         expect(session.cancelTurn("turn-1")).toBe(true);
@@ -185,13 +185,13 @@ describe("a session that records the folder around its turns", () => {
 
         session.send("say hi");
         session.send("second", {
-            key: undefined,
             onDropped: () => {
                 dropped.push("onDropped");
             },
             onTurn: (turn) => {
                 dropped.push(turn === undefined ? "dropped" : "ran");
             },
+            origin: undefined,
         });
         await expect.poll(() => seen.length).toBe(1);
         session.cancel();

@@ -3,7 +3,7 @@ import type { CapabilityReport } from "@neore/ai/capabilities";
 
 import type { CheckpointEvent } from "./checkpoints/types";
 import type { ChildEvent } from "./children";
-import type { KeyRefusal } from "./key-prompts";
+import type { OriginRefusal } from "./origin-prompts";
 import type { PlanEntry } from "./plan";
 import type { HostAnswer, HostQuestionField } from "./question";
 import { cutText, QUESTION_LIMITS, QUESTION_WAIT_MS } from "./question";
@@ -146,7 +146,7 @@ export interface TurnEndEvent {
      * Why the agent stopped without a whole answer, as the protocol names it. A field and not a reason of its own, so a backend that does not know it drops it
      * and records the end as before.
      */
-    stop?: KeyRefusal | ReportedStop | typeof NOT_SENT;
+    stop?: OriginRefusal | ReportedStop | typeof NOT_SENT;
     summary?: TurnSummary;
 
     /**
@@ -334,10 +334,10 @@ export type CloseReason = "app_stopped" | "stop_unanswered";
 
 /** What the end of a turn says beside its reason and its error. */
 export interface TurnEndDetails {
-    /** Why a prompt of an API key's never reached the agent. */
-    keyRefusal?: KeyRefusal;
     /** The agent never got the prompt: it was dropped, stopped or refused while it waited here. Said only when it is certain. */
     neverSent?: boolean;
+    /** Why a prompt of an API key's never reached the agent. */
+    originRefusal?: OriginRefusal;
     /** For `usage_limit`: when the agent said its account can run again, epoch ms. */
     resetAt?: number;
     summary?: TurnSummary;

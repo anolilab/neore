@@ -5,7 +5,7 @@ import type { MutationCtx } from "../../_generated/server";
 import { AGENT_SWITCH_UNSUPPORTED } from "../../chat/agent-switch";
 import { HostStartRefused, switchForResume } from "../switch";
 import type { StoppedBy } from "../validators";
-import type { KeyOrigin } from "./key-origin";
+import type { TurnOrigin } from "./origin";
 import { sessionOfThread } from "./sessions";
 import { WORKTREE_UNAVAILABLE_CODE } from "./worktree";
 
@@ -47,9 +47,9 @@ export const resumeStoppedSession = async (
     ctx: MutationCtx,
     args: {
         device: Device;
-        key: KeyOrigin | undefined;
         leaf: Doc<"messages">;
         offer: Offer;
+        origin: TurnOrigin | undefined;
         session: Doc<"acpSessions">;
         stoppedBy: StoppedBy;
         thread: Doc<"threads">;

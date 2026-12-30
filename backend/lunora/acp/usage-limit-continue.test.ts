@@ -57,7 +57,7 @@ const { checkRateLimit } = await import("../lib/rate-limiter");
 registerModule(registry, "acp_calls", await import("./calls"));
 registerModule(registry, "acp_ingest", await import("./ingest"));
 registerModule(registry, "acp_usage_limit_continue", continuing);
-const { apiKeyTextPart } = await import("../chat/lib/attached-text");
+const { originTextPart } = await import("../chat/lib/attached-text");
 
 registerModule(registry, "agent_streams", await import("../agent/streams"));
 registerModule(registry, "chat_streaming_persistent_library", await import("../chat/streaming/persistent/library"));
@@ -251,7 +251,12 @@ describe("continuing a chat when its usage limit resets", () => {
         const waiting = await session(threadId);
         const prompt = (await rows("messages", { threadId })).find((row) => row.message?.role === "user") as Row;
 
-        await run(async (ctx) => await ctx.db.patch("messages", prompt._id, { message: { content: [apiKeyTextPart("fix the build", "CI")], role: "user" } }));
+        await run(
+            async (ctx) =>
+                await ctx.db.patch("messages", prompt._id, {
+                    message: { content: [originTextPart("fix the build", { id: "k1", kind: "api_key", name: "CI" })], role: "user" },
+                }),
+        );
         await runJob(waiting as never);
 
         expect(await acpSends()).toHaveLength(1);
@@ -690,11 +695,11 @@ describe("continuing a chat when its usage limit resets", () => {
                 return await writeSwitch(ctx, {
                     clientId: crypto.randomUUID(),
                     current: { agent, session: (await sessionOfThread(ctx, threadId as never)) as never },
-                    handoff: { keyPrompted: false, text: "" },
-                    key: undefined,
+                    handoff: { originPrompted: false, text: "" },
                     leaf: await leafRowOf(ctx, thread as never),
                     native: undefined,
                     now: Date.now(),
+                    origin: undefined,
                     taintedBy: [],
                     target: { device: (await ctx.db.get("devices", device.deviceId as never)) as never, kind: "host", offer: offered },
                     thread: thread as never,
@@ -764,11 +769,11 @@ describe("continuing a chat when its usage limit resets", () => {
                     },
                     session: left as never,
                 },
-                handoff: { keyPrompted: false, text: "" },
-                key: undefined,
+                handoff: { originPrompted: false, text: "" },
                 leaf: null,
                 native: undefined,
                 now: Date.now(),
+                origin: undefined,
                 taintedBy: [],
                 target: { kind: "model", model: "openai/gpt-4.1-mini" },
                 thread: thread as never,

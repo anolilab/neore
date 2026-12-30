@@ -53,7 +53,7 @@ export interface RequestedStartDependencies {
     log: (message: string, error: unknown) => void;
 
     manager: () => {
-        startSession: (agentKey: string, agentLabel: string, folder: string, remote: { folderId: string; forkSessionId?: string; guidanceMayBeHeld?: boolean; model?: StartModel; nativeSessionId?: string; sessionId: string; startedByKey?: boolean; threadId: string }) => Promise<string>;
+        startSession: (agentKey: string, agentLabel: string, folder: string, remote: { folderId: string; forkSessionId?: string; guidanceMayBeHeld?: boolean; model?: StartModel; nativeSessionId?: string; sessionId: string; startedByOrigin?: boolean; threadId: string }, assertStillWanted?: () => void) => Promise<string>;
         /** Says one of the app's own lines in the thread's session: to the chat, and to the agent with `isForAgent`. */
         tellThread: (threadId: string, note: string, options: { isForAgent: boolean }) => void;
     };
@@ -73,7 +73,7 @@ export interface RequestedStartDependencies {
         starting: (command: StartCommand) => void;
     };
     /** An API key made the chat with this start. */
-    startedByKey: boolean;
+    startedByOrigin: boolean;
     /** Tells the backend the worktree this start asked for could not be made, so the session ends with a phrase instead of waiting out its grace. */
     worktreeFailed: (sessionId: string, phrase: string) => void;
 
@@ -157,9 +157,9 @@ export const runRequestedStart = async (command: StartCommand, dependencies: Req
                 folderId: command.folderId,
                 guidanceMayBeHeld: dependencies.guidanceMayBeHeld,
                 sessionId: command.sessionId,
-                ...(dependencies.startedByKey && { startedByKey: true }),
+                ...(dependencies.startedByOrigin && { startedByOrigin: true }),
                 threadId: command.threadId,
-            });
+            }, () => dependencies.assertStillWanted(command));
         };
         // The folder is resolved and the session registered in one hold of the worktree's lock; a start that asks for no worktree has none to hold.
         const sessionId =

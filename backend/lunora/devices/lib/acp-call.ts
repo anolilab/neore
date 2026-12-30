@@ -11,7 +11,7 @@
 import type { Doc, Id } from "../../_generated/dataModel";
 import { internal } from "../../_generated/internal";
 import type { MutationCtx } from "../../_generated/server";
-import type { KeyOrigin } from "../../acp/lib/key-origin";
+import { ORIGINS, type TurnOrigin } from "../../acp/lib/origin";
 import { HOST_CONTEXT_MAX_BYTES } from "../../acp/lib/constants";
 import { decryptKey } from "../../lib/encryption";
 import {
@@ -46,13 +46,11 @@ import {
     isDeviceOnline,
     isDeviceOutdated,
     isHandoffCapable,
-    isKeyStartCapable,
     isLongRunningAcpCall,
     isMoveCapable,
     isRetireCapable,
     isSteerCapable,
     isUsageCapable,
-    keySwitchOf,
 } from "./state";
 import type { DeviceTaintSource } from "./taint";
 import { mergeTaint } from "./taint";
@@ -226,10 +224,12 @@ export const hasOpenCallRoom = async (ctx: Pick<MutationCtx, "db">, deviceId: Id
 };
 
 /**
- * What a call is, and for the two an API key can make the key behind it or a plain `undefined`: signed into the call, in an envelope of its own version, so neither
- * the page nor an older app can take it for the person's. Said by every caller, since one that forgot it would send a key's prompt as the person's.
+ * What a call is, and for the two that somebody else than the person can make its origin or a plain `undefined`: signed into the call, in an envelope of its own
+ * version, so neither the page nor an older app can take it for the person's. Said by every caller, since one that forgot it would send it as the person's.
  */
-type KindOfCall = { key: KeyOrigin | undefined; kind: "acp_send" | "acp_start" } | { key?: undefined; kind: Exclude<AcpCallKind, "acp_send" | "acp_start"> };
+type KindOfCall =
+    | { kind: "acp_send" | "acp_start"; origin: TurnOrigin | undefined }
+    | { kind: Exclude<AcpCallKind, "acp_send" | "acp_start">; origin?: undefined };
 
 export const createAcpCall = async (
     ctx: Pick<MutationCtx, "db" | "scheduler">,
@@ -246,7 +246,7 @@ export const createAcpCall = async (
     },
     now: number,
 ): Promise<AcpCallResult> => {
-    const { deviceId, key, kind, threadId, userId } = args;
+    const { deviceId, kind, origin, threadId, userId } = args;
 
     // No other call may be made without the chat it belongs to.
     if (threadId === undefined && !isAcpAuthTool(kind) && !isAcpUsageTool(kind)) {
@@ -291,14 +291,14 @@ export const createAcpCall = async (
         return { error: "outdated" };
     }
 
-    const keySwitch = key === undefined ? undefined : keySwitchOf(device);
+    const switchId = origin === undefined ? undefined : ORIGINS[origin.kind].switchOf(device);
 
-    if (key !== undefined && !isKeyStartCapable(device)) {
+    if (origin !== undefined && !ORIGINS[origin.kind].isCapable(device)) {
         return { error: "outdated" };
     }
 
     // The caller judged the switch in this transaction and worded it (`acp/key-chats.ts`): no call is signed without one, whoever forgot to.
-    if (key !== undefined && keySwitch === undefined) {
+    if (origin !== undefined && switchId === undefined) {
         return { error: "ineligible" };
     }
 
@@ -338,7 +338,6 @@ export const createAcpCall = async (
     const deadline = now + (isAcpUsageTool(kind) ? USAGE_CALL_DEADLINE_MS : DEVICE_CALL_DEADLINE_MS);
     // lunora-advisor-exempt owner_field_from_args_not_auth -- a helper, not a procedure: the call is written only for a device `userId` owns (the read above), so the row's owner is the device's
     const callId = await ctx.db.insert("deviceCalls", {
-        ...(key !== undefined && { apiKeyId: key.apiKeyId }),
         createdAt: now,
         deadline,
         deviceId,
@@ -349,6 +348,7 @@ export const createAcpCall = async (
         ...(kind === "acp_send" &&
             Object.hasOwn(args.input, "context") &&
             device.manifestIssuedAt !== undefined && { manifestIssuedAt: device.manifestIssuedAt }),
+        ...(origin !== undefined && { origin: { id: origin.id, kind: origin.kind, name: origin.name } }),
         signature: "",
         status: "pending",
         // The words of a steer are answered for by what the computer reports (`acp/ingest.ts`): the call says it is one.
@@ -366,12 +366,12 @@ export const createAcpCall = async (
         issuedAt: now,
         kind: "call",
         nonce: crypto.randomUUID(),
-        ...(key !== undefined && { origin: { keyName: key.name, kind: "api_key", startsChat: key.startsChat === true, switchId: keySwitch } }),
+        ...(origin !== undefined && { origin: { kind: origin.kind, name: origin.name, startsChat: origin.startsChat === true, switchId } }),
         taintedBy,
         threadId,
         threadTitle: args.withoutTitle === true ? "" : (thread?.title ?? "").slice(0, 200),
         tool: kind,
-        v: key === undefined ? 1 : 2,
+        v: origin === undefined ? 1 : 2,
     });
     const secret = await decryptKey(device.encryptedSecret, "device-secrets");
 

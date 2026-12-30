@@ -5,19 +5,20 @@ import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 import { setActiveLeafHandler } from "../../agent/branches";
 import { addMessagesHandler } from "../../agent/messages";
-import { apiKeyTextPart, appWrittenTextPart, sentAgainTextPart } from "../../chat/lib/attached-text";
+import { originTextPart, appWrittenTextPart, sentAgainTextPart } from "../../chat/lib/attached-text";
 import { createHostStream } from "../../chat/streaming/persistent/host";
 import { createAcpCall, type AcpCallResult } from "../../devices/lib/acp-call";
 import { type DeviceTaintSource, mergeTaint } from "../../devices/lib/taint";
 import { hasNotTypedMarks, type NotTypedMarks, userTextContent } from "../../lib/not-typed-text";
 import type { HostContextForTurn } from "./host-context-send";
-import type { KeyOrigin } from "./key-origin";
+import type { PromptOrigin } from "../validators";
+import type { TurnOrigin } from "./origin";
 import { touchSession } from "./sessions";
 
 /** The saved prompt, marked by who wrote it. */
-const promptContent = (text: string, by: { appWritten?: boolean; key?: KeyOrigin; marks?: NotTypedMarks; sentAgainFrom?: string }) => {
-    if (by.key !== undefined) {
-        return [apiKeyTextPart(text, by.key.name)];
+const promptContent = (text: string, by: { appWritten?: boolean; marks?: NotTypedMarks; origin?: PromptOrigin; sentAgainFrom?: PromptOrigin }) => {
+    if (by.origin !== undefined) {
+        return [originTextPart(text, by.origin)];
     }
 
     if (by.sentAgainFrom !== undefined) {
@@ -51,16 +52,16 @@ export const queueHostTurn = async (
         handoff?: string;
         /** An admin acting as the person began the turn. A prompt the app wrote carries no mark that says so. */
         impersonated?: boolean;
-        /** The API key that sent the prompt, if one did (`key-origin.ts`): saved as an outside agent's text under the key's name, and never as typed. */
-        key: KeyOrigin | undefined;
         /** The not-typed marks of a prompt the person did not type. */
         marks?: NotTypedMarks;
+        /** What sent the prompt, when nobody typed it (`origin.ts`): saved as an outside agent's text under its name, and never as typed. */
+        origin: TurnOrigin | undefined;
         /** An edit or a resend of an earlier prompt: the row the new prompt hangs off (`BRANCH_ROOT` for the first), so it is saved beside the original and becomes the leaf. */
         parentMessageId?: string;
         /** The one fixed notice that files were restored (`restore-notice.ts`), sent with the call after any handoff and never saved as the user's message. */
         restoreNotice?: string;
-        /** The person sends a prompt of an API key's again, or an edit of it: the key's name, which stays on the new one. */
-        sentAgainFrom?: string;
+        /** The person sends a prompt nobody typed again, or an edit of it: what sent it first, which stays on the new one. */
+        sentAgainFrom?: PromptOrigin;
         session: Doc<"acpSessions">;
         /** Untrusted content the text carries; signed into the call so the computer never offers "Always allow" for the turn. */
         taintedBy?: ReadonlyArray<DeviceTaintSource>;
@@ -72,7 +73,7 @@ export const queueHostTurn = async (
     },
     now: number,
 ): Promise<{ error: Extract<AcpCallResult, { error: string }>["error"] } | { messageId: string; streamId: Id<"persistentStreams">; turnId: string }> => {
-    const { appWritten, handoff, key, parentMessageId, restoreNotice, session, taintedBy, text, threadId, userId } = args;
+    const { appWritten, handoff, origin, parentMessageId, restoreNotice, session, taintedBy, text, threadId, userId } = args;
     const turnId = crypto.randomUUID();
     let carried = args.context !== undefined && args.context.text !== "" ? args.context : undefined;
     const send = async (guidance: HostContextForTurn | undefined) => {
@@ -89,8 +90,8 @@ export const queueHostTurn = async (
                     turnId,
                     ...(guidance && { context: guidance.text }),
                 },
-                key,
                 kind: "acp_send",
+                origin,
                 taintedBy: sessionTaint,
                 threadId,
                 userId,
@@ -119,22 +120,22 @@ export const queueHostTurn = async (
     }
 
     const isImpersonated = args.impersonated === true || args.marks?.impersonated === true;
-    // What an API key wrote stays a stranger's, also when the person sends it again.
-    const isOfKey = key !== undefined || args.sentAgainFrom !== undefined;
-    const isTyped = args.typed === true && appWritten !== true && !isOfKey && !isImpersonated && !hasNotTypedMarks(args.marks ?? {});
+    // What nobody typed stays so, also when the person sends it again.
+    const hasOrigin = origin !== undefined || args.sentAgainFrom !== undefined;
+    const isTyped = args.typed === true && appWritten !== true && !hasOrigin && !isImpersonated && !hasNotTypedMarks(args.marks ?? {});
 
     // Before the call can leave: the agent may act on the prompt before its first word is heard here. Taken back when it never got it (`takeBackUnreached`).
-    const marksSession = key !== undefined && session.keyPrompted !== true;
+    const marksSession = origin !== undefined && session.originPrompted !== true;
 
     if (marksSession) {
-        await ctx.db.patch("acpSessions", session._id, { keyPrompted: true });
+        await ctx.db.patch("acpSessions", session._id, { originPrompted: true });
     }
 
     const { messages } = await addMessagesHandler(ctx, {
         fromUser: true,
         messages: [
             {
-                message: { content: promptContent(text, { appWritten, key, marks: args.marks, sentAgainFrom: args.sentAgainFrom }), role: "user" },
+                message: { content: promptContent(text, { appWritten, marks: args.marks, origin, sentAgainFrom: args.sentAgainFrom }), role: "user" },
                 status: "success",
             },
         ],
@@ -162,8 +163,8 @@ export const queueHostTurn = async (
             context: carried && { digest: carried.digest, stamp: carried.stamp },
             hostState: "accepted",
             impersonated: isImpersonated,
-            key: key && { id: key.apiKeyId, marksSession },
             messageId: prompt._id,
+            origin: origin && { marksSession, of: origin },
             threadId,
             turnId,
             userId,

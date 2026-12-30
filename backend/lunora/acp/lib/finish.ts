@@ -20,7 +20,7 @@ import { isAgentCommand } from "./agent-state";
 import type { HostChanges } from "./changes";
 import { HOST_STOP_TEXT, type HostStop } from "./host-stop";
 import { newestHostStream } from "./host-streams";
-import { takeBackUnreached } from "./key-origin";
+import { takeBackUnreached } from "./origin";
 import { readTurnQuestions, savedQuestionsOf } from "./question-record";
 import {
     addMediaToTranscript,
@@ -346,7 +346,8 @@ export const endHostTurn = async (ctx: MutationCtx, stream: Stream, end: HostTur
     }
 
     if (opener) {
-        await recordReceipt(ctx, opener, neverSent || isUnreceived(stream.hostState, end.reason));
+        // A prompt the person typed that waited in vain (for their own model server, for the folder to be recorded) says nothing of the agent's saved session.
+        await recordReceipt(ctx, opener, (neverSent && stream.hostOrigin !== undefined) || isUnreceived(stream.hostState, end.reason));
     }
 
     if (!opener || !isOwnTurnRow(opener)) {
@@ -389,7 +390,7 @@ export const noteLateReceipt = async (ctx: MutationCtx, stream: Stream): Promise
 
     await takeBackUnreached(ctx, stream);
 
-    if (opener) {
+    if (opener && stream.hostOrigin !== undefined) {
         await recordReceipt(ctx, opener, true);
     }
 };

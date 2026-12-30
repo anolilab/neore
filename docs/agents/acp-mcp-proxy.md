@@ -30,7 +30,7 @@ Neore's own agent is the same binary as the bridge, so it speaks to the desktop 
   and the phone's alert, which shows no command, cannot allow it at all. An input's own `command` or `url` never stands in for the rest. A tainted session's
   is answered in the window only. In the window an input over 16 KiB is cut, says so,
   and can still be allowed there, as any request can. A call that holds one of the agent's own secrets is refused: the question would show it masked.
-- **A session that holds what an API key sent asks about every call**, a tool that only reads included, until a `/clear` (`acpSessions.keyPrompted`,
+- **A session that holds what an API key sent asks about every call**, a tool that only reads included, until a `/clear` (`acpSessions.originPrompted`,
   `asksAlways`; `acp-key-chats.md`).
 - **Only while a turn runs**, the person's or one the agent began itself (`desktop-own-turns.md`), which the agent's report of the call opens. With none no
   call is made, asked about or not. Work an admin began stays barred in the agent's own turn after it.

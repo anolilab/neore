@@ -188,12 +188,12 @@ describe("the end of a turn", () => {
         const { agent, session } = await setup();
 
         useSettleClock();
-        session.send("first", { key: undefined, turnId: "turn-1" });
+        session.send("first", { origin: undefined, turnId: "turn-1" });
         await expect.poll(() => agent.written.length).toBe(3);
         session.cancel();
 
         // The agent has not answered the cancel yet: the session is still busy, so the next message waits.
-        expect(session.send("second", { key: undefined, turnId: "turn-2" })).toEqual({ position: 1, status: "queued" });
+        expect(session.send("second", { origin: undefined, turnId: "turn-2" })).toEqual({ position: 1, status: "queued" });
         expect(session.snapshot().status).toBe("busy");
         await vi.advanceTimersByTimeAsync(60);
         expect(agent.written.filter((frame) => frame.method === "session/prompt")).toHaveLength(1);
@@ -209,9 +209,9 @@ describe("the end of a turn", () => {
     it("drops the prompts queued behind a turn the backend cancels by id, as Stop does", async () => {
         const { agent, session } = await setup();
 
-        session.send("first", { key: undefined, turnId: "turn-1" });
+        session.send("first", { origin: undefined, turnId: "turn-1" });
         await expect.poll(() => agent.written.length).toBe(3);
-        expect(session.send("second", { key: undefined, turnId: "turn-2" })).toEqual({ position: 1, status: "queued" });
+        expect(session.send("second", { origin: undefined, turnId: "turn-2" })).toEqual({ position: 1, status: "queued" });
 
         expect(session.cancelTurn("turn-1")).toBe(true);
         expect(session.snapshot().queued).toEqual([]);
@@ -220,9 +220,9 @@ describe("the end of a turn", () => {
     it("keeps the prompts queued behind a turn cancelled with keepQueue: they run after it, even when the backend's end of the turn cancels again", async () => {
         const { agent, session } = await setup();
 
-        session.send("first", { key: undefined, turnId: "turn-1" });
+        session.send("first", { origin: undefined, turnId: "turn-1" });
         await expect.poll(() => agent.written.length).toBe(3);
-        expect(session.send("second", { key: undefined, turnId: "turn-2" })).toEqual({ position: 1, status: "queued" });
+        expect(session.send("second", { origin: undefined, turnId: "turn-2" })).toEqual({ position: 1, status: "queued" });
 
         expect(session.cancelTurn("turn-1", { keepQueue: true })).toBe(true);
         expect(session.cancelTurn("turn-1")).toBe(true);
@@ -236,9 +236,9 @@ describe("the end of a turn", () => {
         const { agent, session } = await setup();
 
         useSettleClock();
-        session.send("first", { key: undefined, turnId: "turn-1" });
+        session.send("first", { origin: undefined, turnId: "turn-1" });
         await expect.poll(() => agent.written.length).toBe(3);
-        session.send("second", { key: undefined, turnId: "turn-2" });
+        session.send("second", { origin: undefined, turnId: "turn-2" });
         session.cancelTurn("turn-1", { keepQueue: true });
 
         agent.say({ id: agent.written[2].id as number, result: { stopReason: "cancelled" } });
@@ -257,14 +257,14 @@ describe("the end of a turn", () => {
         const { agent, session } = await setup();
 
         useSettleClock();
-        session.send("first", { key: undefined, turnId: "turn-1" });
+        session.send("first", { origin: undefined, turnId: "turn-1" });
         await expect.poll(() => agent.written.length).toBe(3);
         session.cancelTurn("turn-1");
         agent.say({ id: agent.written[2].id as number, result: { stopReason: "cancelled" } });
         await expect.poll(() => session.snapshot().status).toBe("idle");
 
         // Nothing was queued when the turn ended; the next prompt arrives just after.
-        session.send("second", { key: undefined, turnId: "turn-2" });
+        session.send("second", { origin: undefined, turnId: "turn-2" });
         await vi.advanceTimersByTimeAsync(30);
         agent.say(update("agent_message_chunk", { content: { text: "late from the first", type: "text" } }));
         await vi.advanceTimersByTimeAsync(PAST_SETTLE_MS);

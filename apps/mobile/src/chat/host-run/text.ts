@@ -4,6 +4,7 @@
  * left no whole answer (`HostStop`).
  */
 import type { HostStop } from "@neore/backend/acp/host-stop";
+import type { PromptOrigin } from "@neore/chat-ui/utils/prompt-origin";
 import type { HostSendError } from "@neore/client-runtime";
 
 import { pickByLocale } from "@/notifications/approval-category";
@@ -697,6 +698,11 @@ const zh: HostRunText = {
 const TEXT: Readonly<Record<string, HostRunText>> & { en: HostRunText } = { de, en, es, fr, it, ja, pl, pt, zh };
 
 export const hostRunText = (locale: string | undefined = new Intl.DateTimeFormat().resolvedOptions().locale): HostRunText => pickByLocale(TEXT, locale);
+
+const SENT_BY: Readonly<Record<PromptOrigin["kind"], (text: HostRunText) => string>> = { api_key: ({ sentWithKey }) => sentWithKey };
+
+/** Under a prompt that nobody typed: what sent it. */
+export const sentByText = ({ kind, name }: PromptOrigin): string => SENT_BY[kind](hostRunText()).replace("{name}", () => name);
 
 /** Why a turn left no whole answer (`HostStop`), or undefined for a word this app is too old to know. */
 export const hostStopText = (stop: string): string | undefined => {

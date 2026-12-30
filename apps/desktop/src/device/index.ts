@@ -41,12 +41,12 @@ import { CHECKPOINT_POSTING } from "../acp/host-events";
 import { AcpImporter } from "../acp/import";
 import { HostPoster } from "../acp/ingest";
 import { AgentInstaller } from "../acp/install";
-import type { KeyCall, KeyPrompt, KeyRefusal } from "../acp/key-prompts";
-import { keyRefusalOf, MAX_KEY_TURNS, refusalWords } from "../acp/key-prompts";
 import { AcpManager } from "../acp/manager";
 import { MoveRefused, runMove } from "../acp/move";
 import type { MoveRun } from "../acp/move/environment";
 import { findNodeTools } from "../acp/node-tools";
+import type { OriginCall, OriginKind, OriginPrompt } from "../acp/origin-prompts";
+import { originRefusalOf, ORIGINS, refusalWords } from "../acp/origin-prompts";
 import { coreGate } from "../acp/permission";
 import type { DirectSetting } from "../acp/preview/direct/setting";
 import { openPreviewWindow } from "../acp/preview/window";
@@ -552,10 +552,10 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         }
     };
 
-    /** An API key begins to work with an agent here: nobody at this computer asked for it, so the person is told. */
-    const announceKeyStart = (key: KeyCall | undefined, { agentLabel, folderLabel }: { agentLabel: string; folderLabel: string }): void => {
-        if (key !== undefined && Notification.isSupported()) {
-            options.notify?.(`Started by the API key “${key.name}”`, `${agentLabel} works in ${folderLabel}. What it asks is answered in the device window only.`, openLocalWindow);
+    /** An agent begins to work here that nobody at this computer asked for, so the person is told. */
+    const announceOriginStart = (origin: OriginCall | undefined, { agentLabel, folderLabel }: { agentLabel: string; folderLabel: string }): void => {
+        if (origin !== undefined && Notification.isSupported()) {
+            options.notify?.(ORIGINS[origin.kind].words.startedBy(origin.name), `${agentLabel} works in ${folderLabel}. What it asks is answered in the device window only.`, openLocalWindow);
         }
     };
 
@@ -755,7 +755,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         return {
             ...view,
             hosts: view.hosts.map((host) => isRemoved || removed.has(host.deviceId) ? { ...host, isRemoved: true } : host),
-            keyTurns: keyTurns().length,
+            keyTurns: originWork("api_key").length,
             ...isRemoved && { isRemoved: true },
             canGoOnWithout: canGoOnWithout(),
             storageNote: [view.storageNote, lostNote()].filter(Boolean).join(" ") || null,
@@ -1029,7 +1029,6 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             hooks: { approvals: requireHookApprovals() },
             hostInfo: (agentKey, folder) => approvedFolder(core, agentKey, folder),
             isRemoved: standing,
-            keySessionOpened: (nativeSessionId, { byKey, from, isFork }) => core.keySessionOpened(nativeSessionId, byKey, from, isFork),
             links: inferenceHost.links,
             log: (message) => console.error(message),
             observer: host,
@@ -1048,6 +1047,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             onQuota: (source, pools) => options.quotas?.note(source, pools),
             onSavedSession: (nativeSessionId) => requireSavedSessions().record(HERE, nativeSessionId),
             openPreviewWindow,
+            originSessionOpened: (nativeSessionId, { byOrigin, from, isFork }) => core.originSessionOpened(nativeSessionId, byOrigin, from, isFork),
             ...previewRelay !== undefined && { previewShare: shareThrough(core, previewRelay) },
             openSessions: { closed: (sessionId) => core.acpSessionClosed(sessionId), opened: (sessionId) => core.acpSessionOpened(sessionId) },
             // Off the main thread: the plan hashes an installed npm agent's files before it answers.
@@ -1091,43 +1091,74 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         return state.importer;
     };
 
-    /** Whether a call an API key made may still run: the person's switch is the one it was signed under, and no unpair has begun. */
-    const isKeyAllowed = (key: KeyCall): boolean => !unpairing && requireCore().keyStartRefusal(key.switchId) === null;
+    /** Whether a call that nobody typed may still run: its origin's switch is the one it was signed under, and no unpair has begun. */
+    const isOriginAllowed = ({ kind, switchId }: OriginCall): boolean => !unpairing && requireCore().originRefusal(kind, switchId) === null;
 
-    /** A key's prompt as its session judges it once more, right before the agent gets it. */
-    const keyPromptOf = (sessionId: string, key: KeyCall): KeyPrompt => {
+    /** Such a prompt as its session judges it once more, right before the agent gets it. */
+    const originPromptOf = (sessionId: string, origin: OriginCall): OriginPrompt => {
         return {
-            isAllowed: () => isKeyAllowed(key),
+            isAllowed: () => isOriginAllowed(origin),
+            kind: origin.kind,
             leaves: (nativeSessionId) => {
-                const reason = requireCore().keyPromptLeaves(sessionId, nativeSessionId, key.switchId);
+                const reason = requireCore().originPromptLeaves(sessionId, nativeSessionId, origin.kind, origin.switchId);
 
                 // A word this app does not know keeps the prompt here too.
-                return reason === null ? undefined : keyRefusalOf(reason) ?? "key_not_recorded";
+                return reason === null ? undefined : originRefusalOf(reason) ?? "not_recorded";
             },
-            name: key.name,
+            name: origin.name,
         };
     };
 
-    /** Every turn of an API key that runs, is queued or waits for its session on this computer. */
-    const keyTurns = (): { sessionId: string; turnId: string }[] => [...state.acp?.keyTurns() ?? [], ...state.early?.keyTurns() ?? []];
+    /** The starts under way that nobody typed, by the session each is to open, and whether the person called it off. */
+    const originStarts = new Map<string, { isCalledOff: boolean; kind: OriginKind }>();
 
-    /** Refuses one more turn of an API key where as many as may be are under way: an agent here can hold a key itself, and start more agents with it. */
-    const refuseKeyTurnsFull = (key: KeyCall | undefined): void => {
-        if (key !== undefined && keyTurns().length >= MAX_KEY_TURNS) {
-            throw new Error("key_turns_full" satisfies KeyRefusal);
+    /** Every turn of this kind of origin that runs, is queued or waits for its session on this computer. */
+    const originTurns = (kind: OriginKind): { sessionId: string; turnId: string }[] => [...state.acp?.originTurns(kind) ?? [], ...state.early?.originTurns(kind) ?? []];
+
+    /** Refuses one more where as many as may be are under way: an agent here can hold an API key itself, and start more agents with it. */
+    const refuseTurnsFull = (origin: OriginCall | undefined): void => {
+        if (origin !== undefined && originTurns(origin.kind).length >= ORIGINS[origin.kind].maxTurns) {
+            throw new Error(ORIGINS[origin.kind].full);
         }
     };
 
-    /** Stops them all. What the person typed behind one stays queued, and runs next. */
-    const stopKeyTurns = (): number => {
-        const turns = keyTurns();
+    /** What the person can end of it: those turns, what an agent goes on with by itself after one, and a start that has no message here yet. */
+    const originWork = (kind: OriginKind): { sessionId: string; turnId?: string }[] => {
+        const turns = [...state.acp?.originWork(kind) ?? [], ...state.early?.originTurns(kind) ?? []];
+        const starts = [...originStarts].filter(([sessionId, start]) => start.kind === kind && !start.isCalledOff && turns.every((turn) => turn.sessionId !== sessionId));
 
-        for (const { sessionId, turnId } of turns) {
+        return [
+            ...turns,
+            ...starts.map(([sessionId]) => {
+                return { sessionId };
+            }),
+        ];
+    };
+
+    /** Stops it all. What the person typed behind a turn stays queued, and runs next; a start such a message waits for goes on. */
+    const stopOriginWork = (kind: OriginKind): number => {
+        const work = originWork(kind);
+
+        for (const { sessionId, turnId } of work) {
+            if (turnId === undefined) {
+                continue;
+            }
+
             state.acp?.cancelTurn(sessionId, turnId, { keepQueue: true });
             state.early?.cancel(sessionId, turnId);
         }
 
-        return turns.length;
+        for (const [sessionId, start] of originStarts) {
+            if (start.kind !== kind || state.early?.holdsTyped(sessionId) === true) {
+                continue;
+            }
+
+            start.isCalledOff = true;
+            // Ends its setup script too, or keeps it from starting.
+            state.setup?.stop(sessionId);
+        }
+
+        return work.length;
     };
 
     /** Messages that arrived before their session opened (`acp/early-sends.ts`). */
@@ -1141,8 +1172,8 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             isLost: (sessionId) => requireHost(core).isLost(sessionId),
             log: (message) => console.error(message),
             observer: requireHost(core),
-            send: (sessionId, text, { context, key, turnId }) => {
-                requireAcp().send(sessionId, text, { context, key: key && keyPromptOf(sessionId, key), turnId });
+            send: (sessionId, text, { context, origin, turnId }) => {
+                requireAcp().send(sessionId, text, { context, origin: origin && originPromptOf(sessionId, origin), turnId });
             },
             statusOf: (sessionId) => state.acp?.statusOf(sessionId),
         });
@@ -1246,6 +1277,17 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             }
         };
 
+        const { origin } = call;
+        // Called off, or its switch is off since: an agent would wait for a message that is refused. Not one the person's own message waits for.
+        const isStartOver = (): boolean =>
+            origin !== undefined
+            && (originStarts.get(command.sessionId)?.isCalledOff === true || !isOriginAllowed(origin))
+            && state.early?.holdsTyped(command.sessionId) !== true;
+
+        if (origin !== undefined) {
+            originStarts.set(command.sessionId, { isCalledOff: false, kind: origin.kind });
+        }
+
         await runRequestedStart(command, {
             agentSignedOut: (sessionId) => {
                 // A server's own start is not reported this way (its session row is the server's); the chat there keeps the agent's words.
@@ -1259,7 +1301,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             assertStillWanted: (start) => {
                 assertPaired();
 
-                if (state.setup?.wasStopped(start.sessionId) === true) {
+                if (state.setup?.wasStopped(start.sessionId) === true || isStartOver()) {
                     throw new StartCalledOff();
                 }
             },
@@ -1300,14 +1342,14 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             log: (message, error) => console.error(message, (error as Error).message),
             manager: () => server?.acp ?? requireAcp(),
             poster: () => server?.poster ?? requireHost(requireCore()),
-            startedByKey: call.key?.startsChat === true,
+            startedByOrigin: call.origin?.startsChat === true,
             // Outside the folder's lock: it can take minutes, and other starts and removals of the repository go on meanwhile.
             ...(server === undefined && {
                 setup: {
                     // An unpair can be over before the run is registered, where it would have stopped it: no script starts for that pairing, nor for a
                     // computer the account removed or may have.
                     begin: async (start, worktree) =>
-                        await requireSetup().begin(start.sessionId, start.folderPath, worktree, () => isStillPaired() && standing() === false),
+                        await requireSetup().begin(start.sessionId, start.folderPath, worktree, () => isStillPaired() && standing() === false && !isStartOver()),
                     starting: (start) => requireSetup().starting(start.sessionId, start.threadId),
                 },
             }),
@@ -1335,6 +1377,8 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             },
             worktreeLock: async (key, work) => await worktreeLocks.run(key, work),
         });
+
+        originStarts.delete(command.sessionId);
     };
 
     /** The clones running now, so a cancel can reach the one it names. */
@@ -1956,7 +2000,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
                 return retireCall(command, call, server !== undefined);
             }
             case "send": {
-                refuseKeyTurnsFull(call.key);
+                refuseTurnsFull(call.origin);
 
                 return sendCommand(command, call, server);
             }
@@ -1972,8 +2016,8 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
                 // The agent takes a while to start. The command is accepted now and stays in the receipt log until the
                 // agent has opened (or failed to); the backend learns the session is open from its own `session_open`. It runs up to its
                 // first wait here: a message replayed after it finds the session starting, not left behind.
-                refuseKeyTurnsFull(call.key);
-                announceKeyStart(call.key, command);
+                refuseTurnsFull(call.origin);
+                announceOriginStart(call.origin, command);
 
                 void startRequestedSession(command, call, server);
 
@@ -2014,12 +2058,12 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             log: (message) => console.error(message),
             receiptFile: path.join(app.getPath("userData"), "acp-host-receipts.json"),
             refused: (held, reason) => {
-                const keyRefusal = keyRefusalOf(reason);
+                const originRefusal = originRefusalOf(reason);
 
                 posterOfHeld(held.deviceId)?.endLapsedTurn(held.sessionId, held.turnId, held.threadId, {
-                    error: keyRefusal === undefined ? `the message was not sent: ${reason}`.slice(0, 1000) : refusalWords(keyRefusal, { agentLabel: "The agent" }),
+                    error: originRefusal === undefined ? `the message was not sent: ${reason}`.slice(0, 1000) : refusalWords(originRefusal, { agentLabel: "The agent" }),
                     reason: "failed",
-                    stop: keyRefusal,
+                    stop: originRefusal,
                 });
             },
         });
@@ -2665,7 +2709,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         return note !== undefined && failure instanceof Error ? new Error(`${failure.message} ${note}`, { cause: failure }) : failure;
     };
 
-    local(LOCAL_CHANNEL.stopKeyTurns, () => stopKeyTurns());
+    local(LOCAL_CHANNEL.stopKeyTurns, () => stopOriginWork("api_key"));
 
     local(LOCAL_CHANNEL.settingsUpdate, async (update) => {
         const json = readSettingsUpdate(update);

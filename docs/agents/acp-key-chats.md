@@ -9,9 +9,10 @@ key -> public API -> acp/key-chats.ts -> signed call (v 2, origin) -> core: swit
 
 ## What is signed
 
-`acp_start` and `acp_send` carry `origin: { kind: "api_key", keyName, startsChat, switchId }` in an envelope of version 2 (`CallOrigin::fits`). An app from before
+`acp_start` and `acp_send` carry `origin: { kind, name, startsChat, switchId }`, of the one kind `api_key`, in an envelope of version 2 (`CallOrigin::fits`). An app from before
 protocol 22 reads version 1 alone and refuses the call; a new field in a version 1 envelope would have been dropped there, and the prompt run as the person's. A
-version and an origin that do not belong together, an origin on any other call, and one with guidance or a steer are refused. `startsChat` is said of a start alone.
+version and an origin that do not belong together, an origin on any other call, and one with guidance or a steer are refused. `startsChat` is said of a start alone: of the one that makes the chat, and of a later one as long as no agent of the chat ever opened
+(`session-reopen.ts#isChatOfOrigin`).
 
 The origin comes from the key's own row (`lib/key-origin.ts#liveKeyOf`), inside the one mutation that starts or sends. A key authenticates nothing but `/api/v1`, so
 it cannot reach the app's own start and send, which sign none.
@@ -23,7 +24,7 @@ has a new random id, which the signed manifest reports and each call names: a ca
 switch off. It keeps the id it switched off (`devices.keyStartsOffFor`), so a manifest that reports the same switch-on again does not bring it back.
 
 It is asked three times: by the backend before anything is written, by the core when it prepares the call, and by the core again right before the agent gets the
-prompt (`key_prompt_leaves`), in the step that notes and marks the session.
+prompt (`origin_prompt_leaves`), in the step that notes and marks the session.
 A server over SSH and a machine paired by code are refused: there is no window to ask in.
 
 ## What the taint does and does not do
@@ -31,21 +32,23 @@ A server over SSH and a machine paired by code are refused: there is no window t
 The core marks the session from the origin itself, whatever `taintedBy` says, **as the prompt leaves and not before**: one that is refused marks nothing, or whoever holds
 a key could hold every idle chat at the computer's window. The mark holds until the agent's process ends. Two things carry it on:
 
-- The backend: `acpSessions.keyPrompted`, set as the call is queued (the agent may act before its first word is heard) and taken back when the prompt is known never to
+- The backend: `acpSessions.originPrompted`, set as the call is queued (the agent may act before its first word is heard) and taken back when the prompt is known never to
   have reached the agent (`takeBackUnreached`, only by the turn that set it). `taintOfSession` reads it, so it is signed for every later session that takes something over.
-  A session that is handed a conversation with a key's words in it is marked too, wherever they come from: `collectHandoffSource` says so (`HandoffSource.keyPrompted`),
-  and the divider keeps it (`AgentSwitchPart.keyPrompted`), so the mark outlives a detour by way of a cloud model. Its start is signed tainted for the mark alone.
-- The computer: `acp-key-sessions.json` (`key_sessions.rs`), by the agent's own id of its session. A start that loads or forks a session listed there is marked whatever the
-  backend signs. The record is on disk before the prompt leaves, or the prompt stays (`key_not_recorded`). A record that is damaged or unreadable counts every saved
+  A session that is handed a conversation with a key's words in it is marked too, wherever they come from: `collectHandoffSource` says so (`HandoffSource.originPrompted`),
+  and the divider keeps it (`AgentSwitchPart.originPrompted`), so the mark outlives a detour by way of a cloud model. Its start is signed tainted for the mark alone.
+- The computer: `acp-origin-sessions.json` (`origin_sessions.rs`), by the agent's own id of its session. A start that loads or forks a session listed there is marked whatever the
+  backend signs. The record is on disk before the prompt leaves, or the prompt stays (`not_recorded`). A record that is damaged or unreadable counts every saved
   session as written to by a key. It keeps 10,000 sessions; past that the ones unused the longest go.
 
+A start refused for what asked for it (`startFailure: "origin_refused"`) says nothing of the agent's saved session: the person's next message loads it (`leavesSavedSession`).
+
 **Whether the agent had the prompt** is one fact, `neverSent` on the end of a turn (`finish.ts#endHostTurn`), and never a guess. It is so when the computer says it: a refusal
-it signed (`AcpCallEnd.signed`), a turn it ended with the word `not_sent` or a refusal that names no agent that had it (`KEY_REFUSALS`), a session it says did not open.
+it signed (`AcpCallEnd.signed`), a turn it ended with the word `not_sent` or a refusal that names no agent that had it (`ORIGIN_REFUSALS`), a session it says did not open.
 And when nobody ever claimed the call: a Stop, the reaper and a start's grace withdraw it first (`withdrawSend`). A call that was claimed, lapsed and then expired,
 was stopped or was refused on a second look may have been carried out: the mark stays, and no refusal is told. A computer that says so only after a Stop is still
 heard (`noteLateReceipt`), while no newer turn ran. The desktop posts `not_sent` for every prompt that did not leave it (`Turn.leave`, `EarlySends`).
 
-A key's prompt that no agent took stays in the chat, and **goes to no agent with the conversation** (`isUnreceivedKeyPrompt`): refused for the agent's mode, its words
+A key's prompt that no agent took stays in the chat, and **goes to no agent with the conversation** (`isUnreceivedOriginPrompt`): refused for the agent's mode, its words
 would otherwise reach the same agent in the next handoff. It does not end the wait for a handoff either, nor keep a saved session from being loaded.
 
 So **a prompt the person types later in the same chat is answered in the device window
@@ -70,7 +73,9 @@ The mark governs what the agent ASKS. An agent in a mode of its own that decides
   person's: the prompt is refused with the mode to choose. The mode is read after everything that waits, with nothing awaited before the prompt leaves.
 - The person picks the mode in the device window, and only there (`AgentSession.pickMode`); the web and the phone are refused.
 - An agent that leaves the asking mode while it works on a key's prompt, or in a turn of its own right after, is stopped and the turn says why (`agent_mode_left`), unless
-  the person picked that mode in the window. That holds for an approved plan too.
+  the person picked that mode in the window. That holds for an approved plan too. "Right after" goes by the last turn the agent worked on: one whose prompt was refused, or
+  still waits to go out, changes nothing (`OriginGuard`, `lastAtWork`).
+- codex-acp tells of a change of mode before it answers the request for it. What it said meanwhile counts as the answer only where all of it names the mode asked for.
 
 In such a session every call to a server of the person's asks, a read-only tool and Neore's own reads included (`asksAlways`).
 
@@ -96,18 +101,36 @@ or by a measurement against a stand-in for the model, never from what the agent 
 | Qwen Code 0.34.0 | `default` | **`auto-edit`** in a trusted folder, which is every one by default: after one question about the start, files are written unasked (measured) | The person | |
 | Gemini CLI | | | | **No**: it changes after an approved plan or an "always" |
 
+## Where nobody typed it, and where it is a key
+
+A prompt nobody typed carries its origin all the way: signed in the call, on its row (`deviceCalls.origin`), on the turn (`persistentStreams.hostOrigin`), on the saved
+prompt (`promptOriginOf`), and as a mark on the session (`originPrompted`). Everything that follows from "nobody typed it" asks whether there is an origin, never which.
+What differs between the kinds stands in a table of its own in each program, by kind, so a new one does not compile until it has an answer to each question:
+
+| What a new kind needs | Where |
+| --- | --- |
+| The word, signed and stored | `OriginKind` in `device-core/src/envelope.rs`, `vPromptOrigin` in `acp/validators.ts`, `OriginKind` in the desktop's `acp/origin-prompts.ts` and in `chat-ui/src/utils/prompt-origin.ts` |
+| Its switch on the computer: a setting, its row in the device window, its id in the manifest, off by a pairing and an unpair | `store.rs`, `engine.rs` (`origin_refusal`, `settings_update`, the manifest), `device.html`, `devices/lib/state.ts` |
+| Its refusals: switched off, not on this machine, too many | `acp_call.rs`, `vOriginRefusal`, `ORIGIN_REFUSALS` in the backend, `REFUSAL_WORDS` in the desktop |
+| Whether it still may, how many at once, what its message is called | `ORIGINS` in `acp/lib/origin.ts`, and in the desktop's `acp/origin-prompts.ts` |
+| Its line under the prompt | `prompt-origin-note.tsx`, the phone's `host-run/text.ts` |
+| What makes the start or the send, inside the mutation that reads its own row | a file beside `key-chats.ts`: it hands `origin` to `startHostSessionFor` and `sendToHostFor` |
+
+Nothing else changes: the mode (`origin-guard.ts`), the mark, the record on disk, what a later handoff leaves out and what is known of a refused prompt hold for every kind.
+
 ## Other rules
 
-- **Never typed.** The prompt is saved with the outside agent's mark, the not-typed mark and the key's name (`apiKeyTextPart`): it is in no prompt search and no
+- **Never typed.** The prompt is saved with the outside agent's mark, the not-typed mark and its origin (`originTextPart`): it is in no prompt search and no
   memory, and it marks the chat for good (`agent/others-words.ts`). An edit, a resend or a "Run it again" by the person is their own act (version 1, no origin), but keeps the
   not-typed mark and the key's name, on a cloud model too (`/chat/start`, `/chat/edit`), and its call is signed tainted: the words are still a stranger's.
-- **Said by every caller.** `key` is a required field from the public API to the signed call, and on the computer from the call to the session: whoever starts or sends
+- **Said by every caller.** `origin` is a required field from the public API to the signed call, and on the computer from the call to the session: whoever starts or sends
   without one says `undefined`. A caller that forgot it would have a key's prompt run as the person's.
 - **Never sent again by itself.** "Continue when the limit resets" is not offered for a prompt a key wrote, and its job refuses one (`stopped-turn.ts`).
 - **At most three turns** of keys run or wait on one computer: an agent there can hold a key and start more agents with it. Counted by the backend
-  (`keyTurnsOn`) and again by the desktop (`MAX_KEY_TURNS`), over all its sessions and held messages.
+  (`originTurnsOn`) and again by the desktop (`ORIGINS`, `maxTurns`), over all its sessions and held messages.
 - **A key that goes.** The key is read again when the computer claims the call: revoked, expired or without the scope, the call is refused and the turn says so. A turn
-  the agent already has goes on until somebody stops it.
+  the agent already has goes on until somebody stops it. "Stop them now" in the device window ends all of it: the turns, what an agent goes on with by itself after one, and a
+  start that is being prepared, its setup script included. A start that a message of the person's waits for goes on.
 - **Whose chats.** The person's own, unlocked, on a computer. One that belongs to a team is refused, though the person can write in it. No chat on a computer can be
   shared, made public, made a group or opened to a guest (`refuseHostThread`).
 - **Seen.** The chat, the phone and the device window name the key beside the prompt, and the computer shows a notice when a key starts an agent.

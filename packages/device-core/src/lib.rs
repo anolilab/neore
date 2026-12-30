@@ -78,8 +78,6 @@ pub mod host;
 pub mod install;
 #[cfg(feature = "keychain")]
 pub mod jobs;
-#[cfg(feature = "keychain")]
-pub mod key_sessions;
 pub mod launch;
 #[cfg(feature = "keychain")]
 pub mod lifecycle;
@@ -93,6 +91,8 @@ pub mod media;
 #[cfg(any(feature = "agent", feature = "mcp-bridge"))]
 pub mod net;
 pub mod origin;
+#[cfg(feature = "keychain")]
+pub mod origin_sessions;
 pub mod outbox;
 pub mod panel_call;
 pub mod powershell;

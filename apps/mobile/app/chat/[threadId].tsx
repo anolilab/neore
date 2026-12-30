@@ -7,7 +7,7 @@ import { api } from "@neore/backend/api";
 import type { Id } from "@neore/backend/dataModel";
 import { DELETED_USER_MARKER } from "@neore/backend/gdpr/constants";
 import type { DraftFrom } from "@neore/backend/not-typed-text";
-import { apiKeyOf } from "@neore/chat-ui/utils/api-key";
+import { promptOriginOf } from "@neore/chat-ui/utils/prompt-origin";
 import { hasClearDivider, installBearer, useRestoredOwnText } from "@neore/client-runtime";
 import { randomUUID } from "expo-crypto";
 import { useFocusEffect, useIsFocused, useLocalSearchParams, useRouter } from "expo-router";
@@ -70,7 +70,7 @@ import { HostTurnView } from "@/chat/host-run/host-turn-view";
 import { postAddToTurn } from "@/chat/host-run/post-add";
 import { RunGroup } from "@/chat/host-run/run-group";
 import { registerWaitingSend } from "@/chat/host-run/stop-host-chat";
-import { hostRunText, hostStopText } from "@/chat/host-run/text";
+import { hostRunText, hostStopText, sentByText } from "@/chat/host-run/text";
 import { useHistoryLoad } from "@/chat/host-run/use-history-load";
 import type { HostSessionState } from "@/chat/host-run/use-host-session";
 import { useHostSession } from "@/chat/host-run/use-host-session";
@@ -229,10 +229,10 @@ const toRow = (
     const voiceTranscript = voiceTranscriptOf(message.parts);
     const text = displayTextOf(message.parts, isFilePart);
     // Beside the agent's own words, never in them; with none, the reason is the row's text (`withFailure`).
-    const keyName = apiKeyOf(message.parts);
+    const origin = promptOriginOf(message.parts);
     const stopNote = text !== "" && message.hostStop !== undefined ? hostStopText(message.hostStop) ?? message.error : undefined;
-    // A prompt an API key sent says so in the same place: nobody typed it.
-    const note = keyName === undefined ? stopNote : hostRunText().sentWithKey.replace("{name}", () => keyName);
+    // A prompt that nobody typed says in the same place what sent it.
+    const note = origin === undefined ? stopNote : sentByText(origin);
 
     return {
         createdAt: message._creationTime,

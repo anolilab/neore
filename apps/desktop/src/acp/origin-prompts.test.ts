@@ -8,7 +8,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 
 import { NOT_SENT } from "./host-events";
-import { KEY_REFUSALS, keyRefusalOf } from "./key-prompts";
+import { ORIGIN_REFUSALS, originRefusalOf } from "./origin-prompts";
 
 const REPOSITORY = path.resolve(import.meta.dirname, "../../../..");
 const read = (file: string): string => readFileSync(path.join(REPOSITORY, file), "utf8");
@@ -16,22 +16,22 @@ const wordsOf = (text: string, pattern: RegExp): string[] => Array.from(text.mat
 
 const alphabetical = (left: string, right: string): number => left.localeCompare(right);
 
-const CORE_WORDS = /pub const KEY_[A-Z_]+: &str = "([a-z_]+)";/gu;
-const BACKEND_UNION = /export const vKeyRefusal = v\.union\((.*?)\n\);/su;
+const CORE_WORDS = /pub const (?:KEY_[A-Z_]+|NOT_RECORDED): &str = "([a-z_]+)";/gu;
+const BACKEND_UNION = /export const vOriginRefusal = v\.union\((.*?)\n\);/su;
 const LITERAL = /v\.literal\("([a-z_]+)"\)/gu;
 
 describe("the words of a refused API key", () => {
     it("holds every word the core signs", () => {
         const words = wordsOf(read("packages/device-core/src/acp_call.rs"), CORE_WORDS);
 
-        expect(words).toStrictEqual(["key_starts_off", "key_starts_not_here", "key_not_recorded"]);
-        expect(words.map((word) => keyRefusalOf(word))).toStrictEqual(words);
+        expect(words).toStrictEqual(["key_starts_off", "key_starts_not_here", "not_recorded"]);
+        expect(words.map((word) => originRefusalOf(word))).toStrictEqual(words);
     });
 
     it("are those the backend knows, beside the one it says itself", () => {
         const [, union = ""] = BACKEND_UNION.exec(read("backend/lunora/acp/validators.ts")) ?? [];
 
-        expect(wordsOf(union, LITERAL).toSorted(alphabetical)).toStrictEqual([...KEY_REFUSALS, "key_revoked"].toSorted(alphabetical));
+        expect(wordsOf(union, LITERAL).toSorted(alphabetical)).toStrictEqual([...ORIGIN_REFUSALS, "key_revoked"].toSorted(alphabetical));
     });
 
     it("says that a message never went out in the word the backend reads", () => {

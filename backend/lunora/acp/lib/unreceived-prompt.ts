@@ -2,7 +2,7 @@ import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { walkPath } from "../../agent/branch-rows";
 import { patchMessage } from "../../agent/table-writes";
-import { apiKeyNameOf, messageCarriesOutsideAgentText } from "../../chat/lib/attached-text";
+import { promptOriginOf, messageCarriesOutsideAgentText } from "../../chat/lib/attached-text";
 import type { HostReplyReason } from "./reply";
 
 /**
@@ -41,19 +41,31 @@ export const recordReceipt = async (ctx: MutationCtx, prompt: Doc<"messages">, u
  * Whether a row is a prompt an API key sent that no agent ever took. It stands in the chat, and goes to no agent with the conversation either: refused for the
  * agent's mode, its words would reach that same agent in a handoff, with nothing that says whose they are. The person's own prompt goes along, taken or not.
  */
-export const isUnreceivedKeyPrompt = (row: Doc<"messages">): boolean => {
+export const isUnreceivedOriginPrompt = (row: Doc<"messages">): boolean => {
     const message = row.message as Parameters<typeof messageCarriesOutsideAgentText>[0];
 
-    return isMarked(row) && messageCarriesOutsideAgentText(message) && apiKeyNameOf(message) !== undefined;
+    return isMarked(row) && messageCarriesOutsideAgentText(message) && promptOriginOf(message) !== undefined;
 };
 
 /** Rows read up from the leaf for the last prompt: its reply, and the few dividers and own turns of the agent that can follow it. */
 const ROWS_AFTER_PROMPT = 20;
+/** How often that many are read again above prompts that are passed over: a hundred of them, with their replies. */
+const MAX_PAGES = 10;
 
 /** Whether the last prompt on the path that ends at `leaf` was never taken by its agent. One of an API key's that nobody took is passed over: it misses nothing. */
 export const isLastPromptUnreceived = async (ctx: Pick<QueryCtx, "db">, threadId: Id<"threads">, leaf: Doc<"messages">): Promise<boolean> => {
-    const { rows } = await walkPath(ctx, threadId, leaf, { limit: ROWS_AFTER_PROMPT });
-    const prompt = rows.find((row) => isPrompt(row) && !isUnreceivedKeyPrompt(row));
+    let from: Doc<"messages"> | null = leaf;
 
-    return prompt !== undefined && isMarked(prompt);
+    for (let page = 0; from && page < MAX_PAGES; page += 1) {
+        const { next, rows } = await walkPath(ctx, threadId, from, { limit: ROWS_AFTER_PROMPT });
+        const prompt = rows.find((row) => isPrompt(row) && !isUnreceivedOriginPrompt(row));
+
+        if (prompt !== undefined) {
+            return isMarked(prompt);
+        }
+
+        from = rows.some((row) => isUnreceivedOriginPrompt(row)) ? next : null;
+    }
+
+    return false;
 };

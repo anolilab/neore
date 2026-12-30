@@ -15,7 +15,7 @@ import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { ACP_CLEARED } from "../acp/lib/constants";
 import { onAcpCallEnded, REFUSAL_PREFIX } from "../acp/lib/calls";
-import { type KeyRefusal, liveKeyOf } from "../acp/lib/key-origin";
+import { type OriginRefusal, ORIGINS } from "../acp/lib/origin";
 import { COMMIT_LOCKED_REASON, COMMIT_OUTDATED_REASON } from "../acp/lib/commit-input";
 import { projectOfContextStamp } from "../acp/lib/context-stamp";
 import { hasOpenCommit } from "../acp/lib/open-commit";
@@ -847,17 +847,15 @@ const retireRefusalNow = async (ctx: MutationCtx, call: Doc<"deviceCalls">, devi
     return session?.retire?.callId === (call._id as string) && session.retire.state === "running" ? undefined : "failed";
 };
 
-/** Why a call an API key made is not handed out now: the key is gone, off, past its time or without the permission, or the switch is off since. */
-const keyRefusalNow = async (ctx: Pick<QueryCtx, "db" | "now">, call: Doc<"deviceCalls">, device: Doc<"devices">): Promise<KeyRefusal | undefined> => {
-    if (call.apiKeyId === undefined) {
+/** Why a call that somebody else than the person made is not handed out now: what is behind it may not do it any more, or its switch is off since. */
+const originRefusalNow = async (ctx: Pick<QueryCtx, "db" | "now">, call: Doc<"deviceCalls">, device: Doc<"devices">): Promise<OriginRefusal | undefined> => {
+    if (call.origin === undefined) {
         return undefined;
     }
 
-    if (keySwitchOf(device) === undefined) {
-        return "key_starts_off";
-    }
+    const { off, refusalNow, switchOf } = ORIGINS[call.origin.kind];
 
-    return (await liveKeyOf(ctx, call.userId, call.apiKeyId)) === null ? "key_revoked" : undefined;
+    return switchOf(device) === undefined ? off : await refusalNow(ctx, call.userId, call.origin.id);
 };
 
 /** Ends a call the computer is not given: failed with `notice`, its payload cleared, its turn told (`onAcpCallEnded`). */
@@ -914,7 +912,7 @@ export const claimDeviceCall = authMutation
 
             // The computer reported its switch off (or an app that cannot take guidance), or was narrowed away from the thread's project,
             // after the first claim: the retry must not run it.
-            const retryRefusal = (await guidanceRefusal(ctx, call, holder)) ?? (await keyRefusalNow(ctx, call, holder));
+            const retryRefusal = (await guidanceRefusal(ctx, call, holder)) ?? (await originRefusalNow(ctx, call, holder));
 
             if (retryRefusal !== undefined) {
                 await refuseClaim(ctx, call, retryRefusal, now);
@@ -948,7 +946,7 @@ export const claimDeviceCall = authMutation
 
         // A guidance-bearing send is never handed out once the computer reported its switch off or was narrowed away from the
         // thread's project. An ordinary send is unaffected.
-        const refusal = (await guidanceRefusal(ctx, call, device)) ?? (await keyRefusalNow(ctx, call, device));
+        const refusal = (await guidanceRefusal(ctx, call, device)) ?? (await originRefusalNow(ctx, call, device));
 
         if (refusal !== undefined) {
             await refuseClaim(ctx, call, refusal, now);
@@ -1122,7 +1120,12 @@ export const recordSignedResult = async (
     await onAcpCallEnded(
         ctx,
         call,
-        { signed: true, status, ...(error !== undefined && { error }), ...((isRestore || carry !== undefined || isPassedOn) && output && { output: output.text }) },
+        {
+            signed: true,
+            status,
+            ...(error !== undefined && { error }),
+            ...((isRestore || carry !== undefined || isPassedOn) && output && { output: output.text }),
+        },
         now,
     );
 

@@ -8,9 +8,10 @@ import { leafRowOf } from "../../agent/agent-switch";
 import { sameAgent } from "../../agent/agent-switch-logic";
 import { readAgentSwitch } from "../../agent/agent-switch-shape";
 import { extractText } from "../../agent/shared";
-import { apiKeyNameOf, messageCarriesAppWrittenText } from "../../chat/lib/attached-text";
+import { promptOriginOf, messageCarriesAppWrittenText } from "../../chat/lib/attached-text";
 import { draftFromOfMarks, notTypedMarksOfMessage } from "../../lib/not-typed-text";
 import { isThreadLocked } from "../../lib/thread-lock";
+import type { PromptOrigin } from "../validators";
 import { reopenableSession } from "./sessions";
 import { readUsageLimit } from "./usage-limit";
 
@@ -56,11 +57,11 @@ export const newestTurnRow = async (ctx: QueryCtx, thread: Doc<"threads">): Prom
     return newest ? await beforeSelfSwitches(ctx, newest) : null;
 };
 
-/** The prompt of the turn `stopped` belongs to, with what marks its text as not typed and the API key that wrote it (`keyName`); null when the turn has none (the agent began it). */
+/** The prompt of the turn `stopped` belongs to, with what marks its text as not typed and what sent it when nobody typed it (`origin`); null when the turn has none (the agent began it). */
 export const promptOfTurn = async (
     ctx: QueryCtx,
     stopped: Row,
-): Promise<{ draftFrom?: ReturnType<typeof draftFromOfMarks>; id: Id<"messages">; keyName?: string; text: string } | null> => {
+): Promise<{ draftFrom?: ReturnType<typeof draftFromOfMarks>; id: Id<"messages">; origin?: PromptOrigin; text: string } | null> => {
     const { page } = await ctx.db.messages.findMany({
         limit: TURN_ROWS,
         orderBy: [{ stepOrder: "asc" }],
@@ -77,9 +78,9 @@ export const promptOfTurn = async (
     // A prompt the app wrote (a pull request's guide) is not typed text on its re-run either.
     const draftFrom = draftFromOfMarks(notTypedMarksOfMessage(message)) ?? (messageCarriesAppWrittenText(message) ? ("assistantText" as const) : undefined);
 
-    const keyName = apiKeyNameOf(message);
+    const origin = promptOriginOf(message);
 
-    return { id: prompt._id, text, ...(draftFrom !== undefined && { draftFrom }), ...(keyName !== undefined && { keyName }) };
+    return { id: prompt._id, text, ...(draftFrom !== undefined && { draftFrom }), ...(origin !== undefined && { origin }) };
 };
 
 /** One id per stopped prompt and row it is run again after, so two presses (or two runs of a job) send one turn. */
@@ -139,5 +140,5 @@ export const continuableResetAt = async (
     const prompt = await promptOfTurn(ctx, reply);
 
     // What an API key wrote goes out again only by the person's own hand: sent by itself it would be theirs, without the key's origin and its checks.
-    return prompt === null || prompt.keyName !== undefined ? undefined : resetAt;
+    return prompt === null || prompt.origin !== undefined ? undefined : resetAt;
 };

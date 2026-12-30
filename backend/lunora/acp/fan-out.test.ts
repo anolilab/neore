@@ -419,9 +419,9 @@ describe("a later session of such a chat", () => {
                 {
                     device,
                     hostSessionId: `next-${nextClick()}`,
-                    key: undefined,
-                    keyPrompted: false,
                     offer: OFFERS[0]!,
+                    origin: undefined,
+                    originPrompted: false,
                     threadId: threadId as never,
                     userId: ownerId,
                 },
@@ -646,9 +646,9 @@ describe("a start on a chosen model", () => {
                     {
                         device: await ctx.db.devices.findFirst({ where: { _id: deviceId } }),
                         hostSessionId: `next-${nextClick()}`,
-                        key: undefined,
-                        keyPrompted: false,
                         offer: OFFERS.find((offer) => offer.agentKey === agentKey)!,
+                        origin: undefined,
+                        originPrompted: false,
                         threadId: threadId as never,
                         userId: ownerId,
                     },

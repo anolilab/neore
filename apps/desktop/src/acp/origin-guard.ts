@@ -1,0 +1,142 @@
+import type { RawOptions } from "./agent-options";
+import { AskingMode } from "./asking-mode";
+import type { OriginPrompt, OriginRefusal } from "./origin-prompts";
+import { ORIGINS, refusalWords } from "./origin-prompts";
+import type { Turn } from "./turn";
+
+/** What the guard uses of the session it is for. */
+export interface GuardedSession {
+    agentLabel: string;
+    /** The agent's own id of its session. */
+    agentSessionId: () => string;
+    changeOption: (optionId: string | undefined, valueId: string) => Promise<void>;
+    current: () => Turn | undefined;
+    /** Ends a turn whose prompt the agent never got. */
+    failTurn: (turn: Turn, reason: string) => void;
+    /** Whether the running turn is being stopped already. */
+    isStopping: () => boolean;
+    /** The last turn the agent worked on: one whose prompt went to it, or one of its own. */
+    lastAtWork: () => Turn | undefined;
+    log: (message: string) => void;
+    /** What the agent offers to choose from now. */
+    offered: () => RawOptions;
+    /** Tells the agent to stop what it does, while the running turn, which it has not heard of yet, goes on. */
+    stopAgent: () => void;
+    /** Stops the running turn. What waits behind it is judged by itself when its turn comes. */
+    stopTurn: () => void;
+}
+
+/**
+ * Holds one session to what is asked of a prompt nobody typed (`origin-prompts.ts`): the agent gets it only in a mode in which it asks the person, and is stopped when
+ * it leaves that mode while it works on it. Rules and reasoning: `docs/agents/acp-key-chats.md`.
+ */
+export class OriginGuard {
+    public readonly mode: AskingMode;
+
+    public constructor(
+        private readonly session: GuardedSession,
+        options: { firstParty: boolean },
+    ) {
+        this.mode = new AskingMode(options);
+    }
+
+    /**
+     * Whether the agent gets the prompt: the person's switch is still the one the call was signed under, the agent asks the person in the mode it is in now, and the
+     * core noted the prompt. Where it may not, the turn ends as failed with the reason, and the agent has heard nothing. Nothing may be awaited between this and the request.
+     */
+    public takesPrompt(turn: Turn, prompt: OriginPrompt): boolean {
+        const refusal = this.refusalOf(prompt);
+
+        if (refusal === undefined) {
+            this.mode.promptLeaves();
+            turn.holdToAsking(prompt.kind);
+
+            return true;
+        }
+
+        turn.refuse(refusal);
+        this.session.failTurn(turn, this.wordsOf(turn, refusal));
+
+        return false;
+    }
+
+    /** What the agent goes on with by itself is still the doing of what it worked on last. */
+    public beginOwnTurn(turn: Turn): void {
+        const kind = this.session.lastAtWork()?.heldTo;
+
+        if (kind !== undefined) {
+            turn.holdToAsking(kind);
+        }
+    }
+
+    /**
+     * Puts a chat that such a prompt began in the mode in which its agent asks, each time its session opens, for this session alone; one whose word on it is not
+     * enough (`AskingMode.needsChoice`) also when it says it is in it. An agent that refuses, or does not answer, is found in the mode it still says, and gets no
+     * such prompt.
+     */
+    public async takeMode(): Promise<void> {
+        const change = this.mode.asks ? undefined : this.mode.changeTo(this.session.offered());
+
+        if (change === undefined) {
+            return;
+        }
+
+        try {
+            await this.session.changeOption(change.optionId, change.valueId);
+        } catch (error) {
+            this.session.log(`the agent did not change to the mode in which it asks: ${(error as Error).message}`);
+        }
+    }
+
+    /** What the agent says of its mode by itself. */
+    public hearMode(update: Record<string, unknown>): void {
+        this.mode.hear(this.session.agentSessionId(), update);
+        this.stopIfModeLeft();
+    }
+
+    /** Stops the agent when it no longer asks while it works on what nobody typed, unless the person chose that mode for it in the device window. */
+    public stopIfModeLeft(): void {
+        const turn = this.session.current();
+
+        if (turn === undefined || this.session.isStopping() || this.mode.isPermitted) {
+            return;
+        }
+
+        // The prompt of this turn has not left yet: what the agent does meanwhile, it does for the turn before. The prompt itself is judged as it leaves.
+        if (!turn.isAtWork) {
+            if (this.session.lastAtWork()?.heldTo !== undefined) {
+                this.session.stopAgent();
+            }
+
+            return;
+        }
+
+        if (turn.heldTo !== undefined && turn.originRefusal === undefined) {
+            turn.refuse("agent_mode_left");
+            this.session.stopTurn();
+        }
+    }
+
+    /** Why a turn was cut for the mode its agent left, which is a failure and no Stop of the person's; undefined for any other. */
+    public cutReasonOf(turn: Turn): string | undefined {
+        return turn.originRefusal === "agent_mode_left" ? this.wordsOf(turn, "agent_mode_left") : undefined;
+    }
+
+    private refusalOf(prompt: OriginPrompt): OriginRefusal | undefined {
+        if (!prompt.isAllowed()) {
+            return ORIGINS[prompt.kind].off;
+        }
+
+        return this.mode.asks ? prompt.leaves(this.session.agentSessionId()) : "agent_mode";
+    }
+
+    private wordsOf(turn: Turn, refusal: OriginRefusal): string {
+        const kind = turn.origin?.kind ?? turn.heldTo;
+
+        return refusalWords(refusal, {
+            agentLabel: this.session.agentLabel,
+            ...(this.mode.label !== undefined && { askingMode: this.mode.label }),
+            ...(kind !== undefined && { kind }),
+        });
+    }
+}

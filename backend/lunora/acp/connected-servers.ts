@@ -183,5 +183,5 @@ export const admitHostMcpRequest = internalMutation
 
         const settings = await ctx.db.userSettings.findFirst({ where: { userId } });
 
-        return { allowed: settings?.codingAgentServers ?? [], asksAlways: session?.keyPrompted === true, outcome: "admitted" as const, threadId };
+        return { allowed: settings?.codingAgentServers ?? [], asksAlways: session?.originPrompted === true, outcome: "admitted" as const, threadId };
     });

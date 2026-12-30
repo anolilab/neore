@@ -158,7 +158,7 @@ const startedSession = async (device: Device, clientId = "tap-1") => {
                 clientId,
                 deviceId: device.deviceId as never,
                 folderId: "f1",
-                key: undefined,
+                origin: undefined,
             }),
     )) as { threadId: string };
     const [session] = await sessionsOf(started.threadId);

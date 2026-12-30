@@ -8,6 +8,7 @@ import { allowSays } from "@neore/ai/utils/permission-options";
 import { markUnseen, REQUEST_KINDS, UNSEEN_WARNING } from "@neore/ai/utils/unseen-text";
 
 import type { HooksView } from "../../acp/hooks/types";
+import { ORIGINS } from "../../acp/origin-prompts";
 import type { PortRow } from "../../acp/preview/controller";
 import type { ShareMark } from "../../acp/preview/share";
 import type { ProcessRow } from "../../acp/processes";
@@ -1307,21 +1308,21 @@ const addedWordsNodes = (words: string): HTMLElement[] => {
     return [label, added];
 };
 
-/** What a turn begins with; a prompt one of the person's API keys sent says so, since nobody typed it. */
+/** What a turn begins with; a prompt that nobody typed says what sent it. */
 const openerNodes = (turn: SessionSnapshot["turns"][number]): HTMLElement[] => {
     const user = document.createElement("p");
 
     user.className = "user";
     user.textContent = openerText(turn);
 
-    if (turn.keyName === undefined) {
+    if (turn.sentBy === undefined) {
         return [user];
     }
 
     const note = document.createElement("p");
 
     note.className = "muted";
-    note.textContent = `Sent with the API key “${turn.keyName}”. Nobody typed it:`;
+    note.textContent = ORIGINS[turn.sentBy.kind].words.sentBy(turn.sentBy.name);
 
     return [note, user];
 };

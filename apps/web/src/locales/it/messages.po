@@ -40450,7 +40450,7 @@ msgstr "Inviato da <0>{0}</0>"
 msgid "Sent to {device}…"
 msgstr "Inviato a {device}…"
 
-#: src/features/chat/thread/api-key-note.tsx
+#: src/features/chat/thread/prompt-origin-note.tsx
 msgid "Sent with the API key “{name}”"
 msgstr "Inviato con la chiave API “{name}”"
 

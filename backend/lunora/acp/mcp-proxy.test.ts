@@ -281,7 +281,7 @@ describe("what a call may do", () => {
         await run(async (ctx) => {
             const { page } = await ctx.db.acpSessions.findMany({ where: {} });
 
-            await ctx.db.patch("acpSessions", page[0]._id, { keyPrompted: true });
+            await ctx.db.patch("acpSessions", page[0]._id, { originPrompted: true });
         });
 
         const asked = await call(device, "search_tickets");

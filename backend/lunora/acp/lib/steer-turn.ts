@@ -50,9 +50,9 @@ export const queueHostSteer = async (
                 // The send's own id: it owns no turn, so no stream carries it, and the computer's receipt log keys it.
                 turnId: crypto.randomUUID(),
             },
-            // Nobody but the person adds words to a running turn.
-            key: undefined,
             kind: "acp_send",
+            // Nobody but the person adds words to a running turn.
+            origin: undefined,
             taintedBy: sessionTaint,
             threadId,
             userId,

@@ -24,7 +24,7 @@ import { isUnlockProofValid } from "../agent/thread-passcode";
 import { getCurrentUserInternal } from "../auth/lib/helper";
 import { requestSignIn, requestSignInIsGrant } from "../auth/lib/request-sign-in";
 import { createStreamToken } from "../chat/streaming/persistent/stream-token";
-import { apiKeyNameOf } from "../chat/lib/attached-text";
+import { promptOriginOf } from "../chat/lib/attached-text";
 import { type DeviceTaintSource, mergeTaint } from "../devices/lib/taint";
 import { mergeNotTypedMarks, type NotTypedMarks, notTypedMarksOfDraftFrom, notTypedMarksOfMessage, parseNotTypedDraft } from "../lib/not-typed-text";
 import { vNotTypedMarks } from "../lib/not-typed-text-validator";
@@ -38,7 +38,7 @@ import { readCappedBody } from "./http";
 import { isGivenUpNow } from "./lib/retire-marker";
 import { liveHostStream } from "./lib/waiting-requests";
 import { isHostRunThread } from "./lib/host-thread";
-import { KEY_TAINT, type KeyOrigin } from "./lib/key-origin";
+import { ORIGIN_TAINT, type TurnOrigin } from "./lib/origin";
 import { hostContextForTurn } from "./lib/host-context-send";
 import { activeMove } from "./lib/move-marker";
 import { hasOpenFileWork } from "./lib/open-calls";
@@ -108,12 +108,12 @@ export interface SendToHostInput {
     hostContext?: boolean;
     /** An admin acting as the person sends it: said here for a prompt the app wrote, which carries no mark. */
     impersonated?: boolean;
-    /** The API key that sends it, if one does (`lib/key-origin.ts`): said by every caller, since a key's prompt sent without it would be the person's. */
-    key: KeyOrigin | undefined;
     /** The marks of text the person did not type, saved on the prompt. */
     notTyped?: NotTypedMarks;
     /** The caller's verified active organization, unset in the personal space. A thread filed under one is capped by that one. */
     organizationId?: string;
+    /** The API key that sends it, if one does (`lib/origin.ts`): said by every caller, since a key's prompt sent without it would be the person's. */
+    origin: TurnOrigin | undefined;
     plan: "free" | "premium";
     requestId: string;
     /** Add the text to the turn that runs instead of starting one (`lib/steer-turn.ts`): refused as `turn_not_running` when none does. */
@@ -384,7 +384,7 @@ export const sendToHostFor = async (ctx: MutationCtx, args: SendToHostInput): Pr
     // new session and its queued start: the failed session's id is in the new session's key, so if that start fails too, a retry of the same request
     // opens another session instead of being told this one is still starting.
     if (reopens) {
-        const reopened = await reopenEndedSession(ctx, { key: args.key, requestId, session, thread }, now);
+        const reopened = await reopenEndedSession(ctx, { origin: args.origin, requestId, session, thread }, now);
 
         if ("outcome" in reopened) {
             return { outcome: reopened.outcome };
@@ -418,7 +418,7 @@ export const sendToHostFor = async (ctx: MutationCtx, args: SendToHostInput): Pr
     const context = args.hostContext === true ? await hostContextForTurn(ctx, { session, thread, userId }, now) : undefined;
     // An edit, a resend or a "Run it again" of what an API key wrote: the person's own act, and still the key's words.
     const sentAgain = target?.outcome === "ok" ? target.row : await rerunPromptOf(ctx, requestId, userId);
-    const sentAgainFrom = args.key === undefined ? apiKeyNameOf(sentAgain?.message as Parameters<typeof apiKeyNameOf>[0]) : undefined;
+    const sentAgainFrom = args.origin === undefined ? promptOriginOf(sentAgain?.message as Parameters<typeof promptOriginOf>[0]) : undefined;
     const queued = await queueHostTurn(
         ctx,
         {
@@ -426,18 +426,18 @@ export const sendToHostFor = async (ctx: MutationCtx, args: SendToHostInput): Pr
             context,
             handoff,
             impersonated: args.impersonated,
-            key: args.key,
             // An edit keeps the marks of the prompt it replaces (`lib/not-typed-text.ts`).
             marks: mergeNotTypedMarks(
                 args.notTyped ?? {},
                 target?.outcome === "ok" ? notTypedMarksOfMessage(target.row.message as { content?: unknown; role?: unknown }) : {},
             ),
+            origin: args.origin,
             parentMessageId: target?.outcome === "ok" ? target.parentId : undefined,
             restoreNotice,
             ...(sentAgainFrom !== undefined && { sentAgainFrom }),
             session,
             // Whoever sends it, the text is a stranger's.
-            taintedBy: mergeTaint(args.taintedBy, sentAgainFrom === undefined ? undefined : KEY_TAINT),
+            taintedBy: mergeTaint(args.taintedBy, sentAgainFrom === undefined ? undefined : ORIGIN_TAINT),
             text,
             threadId,
             // An edit of a prompt that was not typed can keep any of its words.
@@ -507,7 +507,7 @@ export const sendToHost = internalMutation
             return { outcome: "not_allowed" as const };
         }
 
-        return await sendToHostFor(ctx, { ...args, hostContext: impersonated !== true, key: undefined });
+        return await sendToHostFor(ctx, { ...args, hostContext: impersonated !== true, origin: undefined });
     });
 
 const json = (body: unknown, status: number): Response => Response.json(body, { status });

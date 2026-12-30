@@ -25,7 +25,7 @@ use serde_json::{json, Value};
 use crate::acp_usage::UsageView;
 use crate::acp_worktree::{consent_for_id, start_worktree, StartWorktree};
 use crate::engine::{now_ms, usable_pairing, DeviceState, Outcome};
-use crate::envelope::{self, CallEnvelope, Domain, Signed};
+use crate::envelope::{self, CallEnvelope, Domain, OriginKind, Signed};
 use crate::store::Host;
 
 /// Ids the backend mints (session, turn, thread, request) and the agent's own option ids.
@@ -39,11 +39,11 @@ pub const HOST_CONTEXT_MAX_BYTES: usize = 64 * 1024;
 /// The fixed reason of a context that arrives while the person has not switched it on. The backend matches it, so
 /// it is a token, not a sentence.
 pub const CONTEXT_OFF: &str = "context_off";
-/// The fixed reasons a call an API key made is refused with. The backend matches them, so they are tokens, not sentences.
+/// The fixed reasons a call that nobody typed is refused with, those of an API key's first. The backend matches them, so they are tokens, not sentences.
 pub const KEY_STARTS_OFF: &str = "key_starts_off";
 pub const KEY_STARTS_NOT_HERE: &str = "key_starts_not_here";
-/// The prompt could not be noted in [`crate::key_sessions`], so a later start of its session would not know of it.
-pub const KEY_NOT_RECORDED: &str = "key_not_recorded";
+/// The prompt could not be noted in [`crate::origin_sessions`], so a later start of its session would not know of it.
+pub const NOT_RECORDED: &str = "not_recorded";
 /// `acp_start` offers at most this many pairs in the manifest.
 pub const MAX_OFFERS: usize = 50;
 
@@ -314,10 +314,10 @@ pub struct AcpPrepared {
     pub expires_at: u64,
     /// The guidance epoch when the call was prepared: dispatching a command that carries guidance under another is refused.
     pub guidance_epoch: u64,
-    /// The API key the call came from; left out for a call of the person's. Whoever acts on the command asks
-    /// [`DeviceState::key_start_refusal`] again right before the agent gets the prompt.
+    /// What made the call; left out for a call of the person's. Whoever acts on the command asks
+    /// [`DeviceState::origin_refusal`] again right before the agent gets the prompt.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub key: Option<KeyCall>,
+    pub origin: Option<OriginCall>,
     pub refusal: Option<String>,
     /// The server's name when the command is for a server.
     pub server: Option<String>,
@@ -327,10 +327,11 @@ pub struct AcpPrepared {
     pub tainted_by: Vec<String>,
 }
 
-/// The API key behind a call, as the desktop needs it.
+/// What is behind a call that nobody typed, as the desktop needs it.
 #[derive(Debug, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
-pub struct KeyCall {
+pub struct OriginCall {
+    pub kind: OriginKind,
     pub name: String,
     pub starts_chat: bool,
     pub switch_id: String,
@@ -469,7 +470,7 @@ impl DeviceState {
         let guidance_epoch =
             self.guidance_epoch(signer.host.as_ref().map(|host| host.device_id.as_str()));
         let (command, refusal) = match self
-            .judge_key_call(&call, signer.host.as_ref())
+            .judge_origin(&call, signer.host.as_ref())
             .and_then(|()| self.acp_command(&call, signer.host.as_ref()))
         {
             Ok(command) => (Some(command), None),
@@ -488,11 +489,11 @@ impl DeviceState {
         // signs that as the taint, so without one it is marked as resumed only.
         //
         // What an API key sent marks its session too, but not here: the prompt may still be refused, and one the agent never got marks nothing
-        // ([`Self::key_prompt_leaves`]). A saved session one did reach is known from this computer's own record, whatever the backend signs of it.
+        // ([`Self::origin_prompt_leaves`]). A saved session one did reach is known from this computer's own record, whatever the backend signs of it.
         let now = now_ms();
         let is_tainted = !call.tainted_by.is_empty()
             || matches!(&command, Some(AcpCommand::Start { fork_session_id, native_session_id, .. })
-                if [fork_session_id, native_session_id].into_iter().flatten().any(|id| self.key_sessions.was_prompted(id, now)));
+                if [fork_session_id, native_session_id].into_iter().flatten().any(|id| self.origin_sessions.was_prompted(id, now)));
         let marked = match &command {
             Some(AcpCommand::Send { session_id, .. }) if is_tainted => {
                 self.acp_permissions.mark_tainted(session_id)
@@ -555,8 +556,9 @@ impl DeviceState {
             device_id: signer.device_id,
             expires_at: call.expires_at,
             guidance_epoch,
-            key: call.origin.map(|origin| KeyCall {
-                name: origin.key_name,
+            origin: call.origin.map(|origin| OriginCall {
+                kind: origin.kind,
+                name: origin.name,
                 starts_chat: origin.starts_chat,
                 switch_id: origin.switch_id,
             }),
@@ -566,25 +568,29 @@ impl DeviceState {
         })
     }
 
-    /// The last thing before the agent gets a prompt an API key sent. Under the save lock, so no switch-off falls in between: the switch is still the one the call was
+    /// The last thing before the agent gets a prompt nobody typed. Under the save lock, so no switch-off falls in between: the switch is still the one the call was
     /// signed under, the prompt is noted on disk by the agent's own id of the session, and the running session is marked, so each of its requests is
     /// answered in this computer's window from here on. Answers why the prompt must stay, or `None` when it may leave.
-    pub fn key_prompt_leaves(
+    pub fn origin_prompt_leaves(
         &self,
         session_id: &str,
         native_session_id: &str,
+        kind: OriginKind,
         switch_id: &str,
     ) -> Option<&'static str> {
         let held = self.save_lock.lock().unwrap();
 
-        if let Some(reason) = self.key_start_refusal(switch_id) {
+        if let Some(reason) = self.origin_refusal(kind, switch_id) {
             return Some(reason);
         }
 
-        if let Err(error) = self.key_sessions.prompt_leaves(native_session_id, now_ms()) {
-            eprintln!("[device-core] a prompt of an API key was not noted: {error}");
+        if let Err(error) = self
+            .origin_sessions
+            .prompt_leaves(native_session_id, now_ms())
+        {
+            eprintln!("[device-core] a prompt nobody typed was not noted: {error}");
 
-            return Some(KEY_NOT_RECORDED);
+            return Some(NOT_RECORDED);
         }
 
         let marked = self.acp_permissions.mark_tainted(session_id);
@@ -599,18 +605,18 @@ impl DeviceState {
         None
     }
 
-    /// Notes a session that opened ([`crate::key_sessions::KeySessions::opened`]) and answers whether an API key began its chat.
-    pub fn key_session_opened(
+    /// Notes a session that opened ([`crate::origin_sessions::OriginSessions::opened`]) and answers whether a prompt nobody typed began its chat.
+    pub fn origin_session_opened(
         &self,
         id: &str,
-        by_key: bool,
+        by_origin: bool,
         from: Option<&str>,
         is_fork: bool,
     ) -> bool {
-        self.key_sessions.opened(
-            &crate::key_sessions::Opened {
+        self.origin_sessions.opened(
+            &crate::origin_sessions::Opened {
                 id,
-                by_key,
+                by_origin,
                 from,
                 is_fork,
             },
@@ -717,18 +723,21 @@ impl DeviceState {
         ))
     }
 
-    /// Whether a call an API key made may be carried out: never on a server, only while the person's switch is the one the call was signed
+    /// Whether a call with an origin may be carried out: never on a server, only while the person's switch for it is the one the call was signed
     /// under, and never as words added to a running turn or with account guidance, which are the person's own to send.
-    fn judge_key_call(&self, call: &CallEnvelope, host: Option<&Host>) -> Result<(), String> {
+    fn judge_origin(&self, call: &CallEnvelope, host: Option<&Host>) -> Result<(), String> {
         let Some(origin) = &call.origin else {
             return Ok(());
         };
 
         if host.is_some() {
-            return Err(KEY_STARTS_NOT_HERE.into());
+            return Err(match origin.kind {
+                OriginKind::ApiKey => KEY_STARTS_NOT_HERE,
+            }
+            .into());
         }
 
-        if let Some(reason) = self.key_start_refusal(&origin.switch_id) {
+        if let Some(reason) = self.origin_refusal(origin.kind, &origin.switch_id) {
             return Err(reason.into());
         }
 
@@ -736,7 +745,7 @@ impl DeviceState {
             .iter()
             .any(|key| call.input.get(key).is_some())
         {
-            return Err("an API key sends a prompt and nothing beside it".into());
+            return Err("what nobody typed is a prompt and nothing beside it".into());
         }
 
         Ok(())
@@ -3173,7 +3182,7 @@ mod tests {
         let mut envelope = json!({
             "v": 2, "kind": "call", "callId": "k1", "deviceId": "dev1", "tool": tool,
             "input": input, "threadId": "t1", "threadTitle": "T", "taintedBy": [],
-            "origin": { "kind": "api_key", "keyName": "CI", "switchId": "on-1", "startsChat": true },
+            "origin": { "kind": "api_key", "name": "CI", "switchId": "on-1", "startsChat": true },
             "issuedAt": 1, "expiresAt": now_ms() + 60_000, "nonce": "k1"
         });
 
@@ -3249,11 +3258,14 @@ mod tests {
 
         // The switch is another one since: it stays, and marks nothing.
         assert_eq!(
-            state.key_prompt_leaves("s1", "native", "on-0"),
+            state.origin_prompt_leaves("s1", "native", OriginKind::ApiKey, "on-0"),
             Some(KEY_STARTS_OFF)
         );
         assert!(is_open_to_others(&state, "s1"));
-        assert_eq!(state.key_prompt_leaves("s1", "native", "on-1"), None);
+        assert_eq!(
+            state.origin_prompt_leaves("s1", "native", OriginKind::ApiKey, "on-1"),
+            None
+        );
         assert!(!is_open_to_others(&state, "s1"));
     }
 
@@ -3263,8 +3275,8 @@ mod tests {
         let state = Arc::new(state);
 
         assert_eq!(
-            state.key_prompt_leaves("s1", "", "on-1"),
-            Some(KEY_NOT_RECORDED)
+            state.origin_prompt_leaves("s1", "", OriginKind::ApiKey, "on-1"),
+            Some(NOT_RECORDED)
         );
         assert!(is_open_to_others(&state, "s1"));
     }
@@ -3274,7 +3286,10 @@ mod tests {
         let (state, _dir, _) = state_with("key-saved", keys_on);
         let state = Arc::new(state);
 
-        assert_eq!(state.key_prompt_leaves("s1", "native", "on-1"), None);
+        assert_eq!(
+            state.origin_prompt_leaves("s1", "native", OriginKind::ApiKey, "on-1"),
+            None
+        );
 
         for (session, saved, resumed, open) in
             [("s2", "native", true, false), ("s3", "another", true, true)]
@@ -3303,12 +3318,16 @@ mod tests {
             let state = Arc::new(state);
             let prepared = state.acp_prepare(&key_call(tool, input, |_| {})).unwrap();
 
-            assert_eq!(state.key_prompt_leaves("s1", "native", "on-1"), None);
+            assert_eq!(
+                state.origin_prompt_leaves("s1", "native", OriginKind::ApiKey, "on-1"),
+                None
+            );
 
             assert!(prepared.command.is_some(), "{:?}", prepared.refusal);
             assert_eq!(
-                prepared.key,
-                Some(KeyCall {
+                prepared.origin,
+                Some(OriginCall {
+                    kind: OriginKind::ApiKey,
                     name: "CI".into(),
                     starts_chat: true,
                     switch_id: "on-1".into(),
@@ -3319,7 +3338,7 @@ mod tests {
             assert!(state
                 .acp_prepare(&call("acp_send", send_to("s1")))
                 .unwrap()
-                .key
+                .origin
                 .is_none());
 
             let asked = ask_as(&state, "s1", "r1");
@@ -3354,7 +3373,7 @@ mod tests {
         assert!(refused("acp_send", send(), |call| call["origin"]["more"] =
             json!(true)));
         assert!(refused("acp_send", send(), |call| {
-            call["origin"]["keyName"] = json!("a\nb");
+            call["origin"]["name"] = json!("a\nb");
         }));
         assert!(refused(
             "acp_permission_answer",

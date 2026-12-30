@@ -19,7 +19,7 @@ import { internalQuery, type QueryCtx } from "../_generated/server";
 import { leafRowOf } from "../agent/agent-switch";
 import { readAgentSwitch } from "../agent/agent-switch-shape";
 import { requireThreadPermission, resolveThreadReadAccess } from "../agent/thread-read-access";
-import { apiKeyNameOf } from "../chat/lib/attached-text";
+import { promptOriginOf } from "../chat/lib/attached-text";
 import { authQuery } from "../lib/crpc";
 import type { draftFromOfMarks } from "../lib/not-typed-text";
 import { vDraftFrom } from "../lib/not-typed-text-validator";
@@ -29,7 +29,7 @@ import { isHostRunThread } from "./lib/host-thread";
 import { reopenableSession, sessionOfThread } from "./lib/sessions";
 import { CONTINUE_STALE_MS, continuableResetAt, continueBlockOf, newestTurnRow, promptOfTurn, rerunIdOf, rerunPromptOf } from "./lib/stopped-turn";
 import { readUsageLimit } from "./lib/usage-limit";
-import { vLimitContinueReason } from "./validators";
+import { vLimitContinueReason, vPromptOrigin } from "./validators";
 
 type Row = Doc<"messages">;
 
@@ -107,14 +107,14 @@ const rerunOf = async (ctx: QueryCtx, stopped: Row, afterId: string): Promise<Re
     return { id: rerunIdOf(id, afterId), text, ...(draftFrom !== undefined && { draftFrom }) };
 };
 
-/** The API key that wrote the prompt a request runs again, or null: the name stays with it on a cloud model too (`/chat/start`). */
-export const rerunKeyName = internalQuery
+/** What sent the prompt a request runs again, or null when the person typed it: it stays with the prompt on a cloud model too (`/chat/start`). */
+export const rerunOrigin = internalQuery
     .input({ requestId: v.string().max(MAX_LENGTH.id), userId: v.string().max(MAX_LENGTH.id) })
-    .output(v.union(v.string(), v.null()))
+    .output(v.union(vPromptOrigin, v.null()))
     .query(async ({ args, ctx }) => {
         const prompt = await rerunPromptOf(ctx, args.requestId, args.userId);
 
-        return apiKeyNameOf(prompt?.message as Parameters<typeof apiKeyNameOf>[0]) ?? null;
+        return promptOriginOf(prompt?.message as Parameters<typeof promptOriginOf>[0]) ?? null;
     });
 
 /** Read from the chat and its session as they are now, so a wish that can no longer send is not shown as waiting. */

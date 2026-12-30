@@ -52,7 +52,7 @@ import { appendOwnTurnRow, followsImpersonatedTurn } from "./lib/own-turn";
 import { isQuestionPauseId, parseQuestionPause, permissionPauseId, QUESTION_PAUSE_ID_MAX, questionPauseId } from "./lib/question-pause";
 import { questionSlotsAfter } from "./lib/question-record";
 import { isHostRunThread } from "./lib/host-thread";
-import { KEY_REFUSALS, keyRefusalOf, noteKeyRefusal } from "./lib/key-origin";
+import { saysUnreached } from "./lib/origin";
 import { applyImportTurns, isImportEvent, openImport } from "./lib/import";
 import { rememberOpenedRunner } from "./lib/project-runner";
 import { reapExpiredHostStreams } from "./lib/reap";
@@ -64,7 +64,7 @@ import { endPreview } from "./lib/preview";
 import { endStartingSession } from "./lib/calls";
 import { revokeTokensOfSession } from "./lib/gateway-token";
 import { markHandoffFetched } from "./lib/handoff-work";
-import { NOT_SENT, reportedStopOf } from "./lib/host-stop";
+import { reportedStopOf } from "./lib/host-stop";
 import { settleFailedMove } from "./lib/move-end";
 import { chatOfGoneSession, isSessionOver } from "./lib/session-over";
 import { taintOfHandedOver } from "./lib/session-taint";
@@ -736,7 +736,7 @@ const applyTurnPost = async (
             await markHostStreamInterrupted(ctx, stream._id);
         }
 
-        if (events.some((event) => event.kind === "turn_end" && event.stop === NOT_SENT)) {
+        if (events.some((event) => event.kind === "turn_end" && saysUnreached(event.stop))) {
             await noteLateReceipt(ctx, stream);
         }
 
@@ -850,20 +850,13 @@ const applyTurnPost = async (
         const end = fresh.find((event) => event.kind === "turn_end");
 
         if (end?.kind === "turn_end") {
-            const keyRefusal = keyRefusalOf(end.stop);
-            const neverSent = end.stop === NOT_SENT || (keyRefusal !== undefined && !KEY_REFUSALS[keyRefusal].reachedAgent);
-
-            if (keyRefusal !== undefined) {
-                await noteKeyRefusal(ctx, stream, keyRefusal);
-            }
-
             await finishHostTurn(
                 ctx,
                 live,
                 {
                     changes: end.summary?.files.length ? end.summary : undefined,
                     error: end.error,
-                    neverSent,
+                    neverSent: saysUnreached(end.stop),
                     reason: end.reason,
                     stop: reportedStopOf(end.stop),
                     usageLimit: end.usageLimit,

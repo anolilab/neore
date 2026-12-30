@@ -87,30 +87,32 @@ pub struct Signed {
     pub signature: String,
 }
 
-/// Where a call came from when an API key made it. It is part of what is signed, and rides in an envelope of its own version: a build
+/// What made a call that the person did not: nobody typed what it brings. It is part of what is signed, and rides in an envelope of its own version: a build
 /// from before it reads `v: 1` alone and refuses the call, where an unknown field would be dropped and the prompt run as the person's.
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct CallOrigin {
     pub kind: OriginKind,
-    /// The key's name, shown to the person.
-    pub key_name: String,
-    /// The id the computer's "Starts from API keys" switch had when the backend read it: a call signed under an earlier one is refused.
+    /// What it goes by, shown to the person: an API key's name.
+    pub name: String,
+    /// The id the switch for this kind had on the computer when the backend read it: a call signed under an earlier switch-on is refused.
     pub switch_id: String,
-    /// The key made the chat this call belongs to, and the call is part of making it.
+    /// It made the chat this call belongs to, and the call is part of making it.
     #[serde(default)]
     pub starts_chat: bool,
 }
 
-#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
+/// Each has a switch of its own on the computer ([`crate::engine::DeviceState::origin_refusal`]) and refusals of its own (`acp_call.rs`): both match on it, so a new
+/// one does not compile until it has them.
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum OriginKind {
     ApiKey,
 }
 
-/// The calls an API key can be behind.
-const KEY_TOOLS: [&str; 2] = ["acp_send", "acp_start"];
-const KEY_NAME_MAX: usize = 200;
+/// The calls that can have an origin.
+const ORIGIN_TOOLS: [&str; 2] = ["acp_send", "acp_start"];
+const ORIGIN_NAME_MAX: usize = 200;
 
 impl CallOrigin {
     /// Whether the envelope's version, origin and tool belong together: `v: 1` names no origin, `v: 2` names one, and only on a start or a send.
@@ -118,10 +120,10 @@ impl CallOrigin {
         match (call.v, &call.origin) {
             (1, None) => true,
             (2, Some(origin)) => {
-                KEY_TOOLS.contains(&call.tool.as_str())
+                ORIGIN_TOOLS.contains(&call.tool.as_str())
                     && !origin.switch_id.is_empty()
-                    && origin.key_name.len() <= KEY_NAME_MAX
-                    && !origin.key_name.chars().any(char::is_control)
+                    && origin.name.len() <= ORIGIN_NAME_MAX
+                    && !origin.name.chars().any(char::is_control)
             }
             _ => false,
         }
@@ -146,7 +148,7 @@ pub struct CallEnvelope {
     pub shell_jobs: bool,
     pub kind: String,
     pub nonce: String,
-    /// Who asked, when it was not the person in the app: an API key of theirs. Only ever with `v: 2`, see [`CallOrigin::fits`].
+    /// Who asked, when it was not the person in the app. Only ever with `v: 2`, see [`CallOrigin::fits`].
     #[serde(default)]
     pub origin: Option<CallOrigin>,
     #[serde(default)]

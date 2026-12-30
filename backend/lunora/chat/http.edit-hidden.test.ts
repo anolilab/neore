@@ -196,12 +196,12 @@ describe("editMessageHttpAction while a pull request watch is waking the chat", 
 
 describe("editMessageHttpAction of a prompt an API key wrote", () => {
     it("keeps the key's name on the edit, and that nobody typed it", async () => {
-        state.row = { content: [sentAgainTextPart("fix the build", "CI", {})], role: "user" };
+        state.row = { content: [sentAgainTextPart("fix the build", { id: "k1", kind: "api_key", name: "CI" }, {})], role: "user" };
 
         const response = await edit("fix the tests");
 
         expect(response.status).toBe(200);
-        expect(state.saved[0]?.message.content).toStrictEqual([sentAgainTextPart("fix the tests", "CI", {})]);
+        expect(state.saved[0]?.message.content).toStrictEqual([sentAgainTextPart("fix the tests", { id: "k1", kind: "api_key", name: "CI" }, {})]);
     });
 });
 

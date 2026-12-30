@@ -146,7 +146,7 @@ const startIn = async (device: Device, projectId: string | undefined, extra: Row
                 clientId: `tap-${String(taps)}`,
                 deviceId: device.deviceId as never,
                 folderId: "f1",
-                key: undefined,
+                origin: undefined,
                 ...(projectId !== undefined && { projectId: projectId as never }),
                 ...extra,
             }),

@@ -7,6 +7,7 @@
  * Recognised by the label each shape opens with (so history saved before this existed is covered) and, for a page,
  * by its structural marker. A person typing a label by hand is refused too, which only ever asks them.
  */
+import type { PromptOrigin } from "../../acp/validators";
 import { ATTACHED_DOCUMENT_LABEL, DOCUMENT_LABEL_PREFIX, isDocumentLabelLine } from "../../lib/attached-parts";
 import { hasLiveDocumentJob } from "../../lib/document-job-id";
 import { extractionFailureNote } from "../../lib/extraction-reason";
@@ -353,43 +354,48 @@ export const outsideAgentTextPart = (text: string): { providerOptions: { neore: 
 };
 
 /**
- * An outside agent's text ({@link outsideAgentTextPart}) that an API key sent to a chat on a computer: the key's name goes with it, for the person to see who
+ * An outside agent's text ({@link outsideAgentTextPart}) that nobody typed in a chat on a computer: what sent it goes with it, for the person to see who
  * wrote it, and the not-typed mark, which an edit, a resend and a recalled prompt keep. That mark is the one of any text from a sign-in that is not the
  * person's own (`extension`): it only restricts, and a kind of its own would not fit the marks already stored.
  */
-export const apiKeyTextPart = (
+export const originTextPart = (
     text: string,
-    keyName: string,
-): { providerOptions: { neore: { apiKey: string; notTyped: NotTypedMarks; outsideAgent: true } }; text: string; type: "text" } => {
-    return { providerOptions: { neore: { apiKey: keyName, notTyped: { draft: "extension" }, outsideAgent: true } }, text, type: "text" };
+    origin: PromptOrigin,
+): { providerOptions: { neore: { notTyped: NotTypedMarks; origin: PromptOrigin; outsideAgent: true } }; text: string; type: "text" } => {
+    return { providerOptions: { neore: { notTyped: { draft: "extension" }, origin: storedOrigin(origin), outsideAgent: true } }, text, type: "text" };
 };
 
-/** The name of the API key that wrote a stored message, or undefined. */
-export const apiKeyNameOf = (message: { content?: unknown } | undefined): string | undefined =>
+/** An origin without what belongs to one call alone. */
+const storedOrigin = ({ id, kind, name }: PromptOrigin): PromptOrigin => {
+    return { id, kind, name };
+};
+
+/** What sent a stored message, or undefined for one the person sent: the one question whether nobody typed it. A kind this build does not know counts too. */
+export const promptOriginOf = (message: { content?: unknown } | undefined): PromptOrigin | undefined =>
     (Array.isArray(message?.content) ? (message.content as ReadonlyArray<ContentPart>) : [])
-        .map((part) => (part.providerOptions as { neore?: { apiKey?: unknown } } | undefined)?.neore?.apiKey)
-        .find((name): name is string => typeof name === "string");
+        .map((part) => (part.providerOptions as { neore?: { origin?: PromptOrigin } } | undefined)?.neore?.origin)
+        .find((origin) => typeof origin === "object" && origin !== null);
 
 /**
- * A prompt an API key wrote that the person sends again, as it was or edited: their own act, so no outside agent's text, but the key's name stays with it and it
+ * A prompt nobody typed that the person sends again, as it was or edited: their own act, so no outside agent's text, but what sent it first stays with it and it
  * was not typed.
  */
 export const sentAgainTextPart = (
     text: string,
-    keyName: string,
+    origin: PromptOrigin,
     marks: NotTypedMarks,
-): { providerOptions: { neore: { apiKey: string; notTyped: NotTypedMarks } }; text: string; type: "text" } =>
-    withKeyName({ text, type: "text" }, keyName, marks);
+): { providerOptions: { neore: { notTyped: NotTypedMarks; origin: PromptOrigin } }; text: string; type: "text" } =>
+    withOrigin({ text, type: "text" }, origin, marks);
 
 /** `part` as {@link sentAgainTextPart} saves it, with what its `providerOptions.neore` already holds. */
-export const withKeyName = <P extends object>(
+export const withOrigin = <P extends object>(
     part: P,
-    keyName: string,
+    origin: PromptOrigin,
     marks: NotTypedMarks,
-): P & { providerOptions: { neore: { apiKey: string; notTyped: NotTypedMarks } } } => {
+): P & { providerOptions: { neore: { notTyped: NotTypedMarks; origin: PromptOrigin } } } => {
     const { neore } = ((part as { providerOptions?: unknown }).providerOptions ?? {}) as { neore?: Record<string, unknown> };
 
-    return { ...part, providerOptions: { neore: { ...neore, apiKey: keyName, notTyped: { draft: "extension", ...marks } } } };
+    return { ...part, providerOptions: { neore: { ...neore, notTyped: { draft: "extension", ...marks }, origin: storedOrigin(origin) } } };
 };
 
 /** Whether one stored part is an outside agent's text (`outsideAgentTextPart`). */

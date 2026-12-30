@@ -33,7 +33,6 @@ import MessageTranslation from "@/features/chat/translation/message-translation"
 import type { UIMessage } from "@/lib/agent";
 
 import AgentSwitchDivider from "./agent-switch-divider";
-import ApiKeyNote from "./api-key-note";
 import ConnectorStateCard from "./connector-state-card";
 import ContextResetDivider from "./context-reset-divider";
 import HostChangesOfThread from "./host-changes-of-thread";
@@ -48,6 +47,7 @@ import MessageModelBadge from "./message-model-badge";
 import MessageMoreMenu from "./message-more-menu";
 import MessageTimestamp from "./message-timestamp";
 import OwnTurnDivider from "./own-turn-divider";
+import PromptOriginNote from "./prompt-origin-note";
 import { StopReadingAction } from "./read-aloud-controls";
 import ReviewFollowUp from "./review-follow-up";
 import UsageLimitNote from "./usage-limit-note";
@@ -377,7 +377,7 @@ const MessageItem: FC<MessageItemProps> = memo(
             <>
                 {message.role !== "system" && <MessageSelectCheckbox disabled={messageIsStreaming || message.status === "pending"} message={message} />}
                 <MessageContent isStreaming={messageIsStreaming} message={message} />
-                {message.role === "user" && <ApiKeyNote parts={message.parts} />}
+                {message.role === "user" && <PromptOriginNote parts={message.parts} />}
                 {message.role === "assistant" && (
                     // Cards, not message text: they keep out of its typography. The wrapper is no box, so they stay items of the row.
                     <div className="not-prose contents">

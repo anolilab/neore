@@ -5,6 +5,7 @@
  * (`addChunk` stamps its own). The stored `seq` is the claim that makes a redelivered post a no-op.
  */
 import { HOST_STREAM_IDLE_MS, HOST_TURN_MAX_MS } from "../../../acp/lib/constants";
+import type { PromptOrigin } from "../../../acp/validators";
 import { markHostPermissionAlertsRead } from "../../../acp/lib/permission-alert";
 import { sessionOfThread } from "../../../acp/lib/sessions";
 import { dropWorkCheckpoint } from "../../../acp/lib/drop-work-checkpoint";
@@ -44,9 +45,9 @@ export const createHostStream = async (
         impersonated?: boolean;
         /** Nobody asked for the turn, so a chat put away stays away (a request that waits for the person brings it back). */
         keepArchived?: boolean;
-        /** The API key that sent the prompt (`acp/lib/key-origin.ts`), and whether this prompt is what marked the session. */
-        key?: { id: string; marksSession: boolean };
         messageId: string;
+        /** What sent the prompt, when nobody typed it (`acp/lib/origin.ts`), and whether this prompt is what marked the session. */
+        origin?: { marksSession: boolean; of: PromptOrigin };
         regenerate?: boolean;
         threadId: Id<"threads">;
         turnId: string;
@@ -54,7 +55,7 @@ export const createHostStream = async (
     },
     now: number,
 ): Promise<Id<"persistentStreams">> => {
-    const { carriesHandoff, carriesRestoreNotice, context, hostState, impersonated, keepArchived, key, messageId, regenerate, threadId, turnId, userId } =
+    const { carriesHandoff, carriesRestoreNotice, context, hostState, impersonated, keepArchived, messageId, origin, regenerate, threadId, turnId, userId } =
         stream;
     const expiresAt = now + HOST_STREAM_IDLE_MS;
     const runSeq = await takeThreadRunSeq(ctx.db, threadId as Id<"threads">);
@@ -71,8 +72,8 @@ export const createHostStream = async (
         userId,
         ...(regenerate && { hostRegenerate: true }),
         ...(impersonated && { hostImpersonated: true }),
-        ...(key !== undefined && { hostKeyId: key.id }),
-        ...(key?.marksSession === true && { hostKeyMarked: true }),
+        ...(origin !== undefined && { hostOrigin: { id: origin.of.id, kind: origin.of.kind, name: origin.of.name } }),
+        ...(origin?.marksSession === true && { hostOriginMarked: true }),
         ...(carriesHandoff && { carriesHandoff: true }),
         ...(carriesRestoreNotice && { carriesRestoreNotice: true }),
         ...(context && { contextDigest: context.digest, contextStamp: context.stamp }),

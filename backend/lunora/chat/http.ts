@@ -57,13 +57,13 @@ import {
 import { isVoiceTranscriptPart } from "../lib/voice-transcript";
 import { splitAttachedParts } from "../lib/attached-parts";
 import {
-    apiKeyNameOf,
+    promptOriginOf,
     attachmentContentPart,
     guestNoteIdOfMessage,
     guestTextPart,
     outsideAgentTextPart,
     unreadDocumentPart,
-    withKeyName,
+    withOrigin,
 } from "./lib/attached-text";
 import { type ExtractedDocument, readDocumentTexts } from "../lib/extracted-text";
 import { eligibleBackupModels, supportsBackupFallback } from "./lib/backup-model";
@@ -1546,12 +1546,12 @@ const runChatStartOnShard = async (
         throw new Error("The prompt part was not found to mark");
     }
 
-    // "Run it again" of what an API key wrote, on a cloud model: the person's own act, and the key's name stays with its words.
-    const rerunKeyName = isRerunId(body.clientMessageId)
-        ? await context.runQuery(internal.acp.usage_limit_offer.rerunKeyName, { requestId: body.clientMessageId, userId })
+    // "Run it again" of what nobody typed, on a cloud model: the person's own act, and what sent it first stays with its words.
+    const rerunOrigin = isRerunId(body.clientMessageId)
+        ? await context.runQuery(internal.acp.usage_limit_offer.rerunOrigin, { requestId: body.clientMessageId, userId })
         : null;
 
-    messageContent[promptIndex] = rerunKeyName === null ? withNotTypedMarks(promptPart, notTyped) : withKeyName(promptPart, rerunKeyName, notTyped);
+    messageContent[promptIndex] = rerunOrigin === null ? withNotTypedMarks(promptPart, notTyped) : withOrigin(promptPart, rerunOrigin, notTyped);
 
     if (transcriptPart) {
         messageContent[messageContent.indexOf(transcriptPart)] = withNotTypedMarks(transcriptPart, notTyped);
@@ -2473,8 +2473,8 @@ const editMessageAttached = async (
 
         // An edit of a guest's note the owner sent on is still the guest's words: it keeps the mark and the note's id.
         const guestNoteId = guestNoteIdOfMessage(message.message as Parameters<typeof guestNoteIdOfMessage>[0]);
-        // An edit of what an API key wrote keeps the key's name.
-        const keyName = apiKeyNameOf(message.message as Parameters<typeof apiKeyNameOf>[0]);
+        // An edit of what nobody typed keeps what sent it.
+        const origin = promptOriginOf(message.message as Parameters<typeof promptOriginOf>[0]);
         // So does text the owner did not type (`lib/not-typed-text.ts`), and an admin acting as the owner marks the edit.
         const notTyped = mergeNotTypedMarks(
             notTypedMarksOfMessage(message.message as Parameters<typeof notTypedMarksOfMessage>[0]),
@@ -2641,7 +2641,7 @@ const editMessageAttached = async (
 
                     const edited = guestNoteId === undefined ? { text, type: "text" as const } : guestTextPart(text, guestNoteId);
 
-                    messageContent.push(keyName === undefined ? withNotTypedMarks(edited, notTyped) : withKeyName(edited, keyName, notTyped));
+                    messageContent.push(origin === undefined ? withNotTypedMarks(edited, notTyped) : withOrigin(edited, origin, notTyped));
 
                     break;
                 }

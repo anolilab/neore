@@ -163,7 +163,7 @@ describe("the switch", () => {
         await run(async (ctx) => {
             const { page } = await ctx.db.acpSessions.findMany({ where: {} });
 
-            await ctx.db.patch("acpSessions", page[0]._id, { keyPrompted: true });
+            await ctx.db.patch("acpSessions", page[0]._id, { originPrompted: true });
             await ctx.db.insert("aiUserPreferences", {
                 toolPermissions: { "builtin:readFailingChecks": "off", "builtin:readPullRequest": "auto" },
                 userId: state.owner,

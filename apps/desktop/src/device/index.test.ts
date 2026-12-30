@@ -418,9 +418,6 @@ const makeCore = () => {
         hostTerminalAttach: vi.fn(async (_deviceId: string) => JSON.stringify(["-t", "--", "build.example.com"])),
         hostUpgrade: vi.fn(async (_deviceId: string) => JSON.stringify({ alreadyCurrent: false, version: "0.1.0" })),
         keepShellServers: vi.fn(),
-        keyPromptLeaves: vi.fn((_sessionId: string, _nativeSessionId: string, _switchId: string): string | null => null),
-        keySessionOpened: vi.fn((_nativeSessionId: string, _byKey: boolean, _from: string | undefined, _isFork: boolean): boolean => false),
-        keyStartRefusal: vi.fn((_switchId: string): string | null => null),
         manifest: vi.fn(async (_deviceId?: string, _takesSimulators?: boolean) => JSON.stringify({ payload: "{}", signature: "m" })),
         mcpCommandsAdd: vi.fn(async (_id: number, ids: string[]) => JSON.stringify({ added: ids.map(() => "tool"), skipped: [] })),
         mcpCommandsDiscard: vi.fn(),
@@ -449,6 +446,9 @@ const makeCore = () => {
                 },
             ]),
         ),
+        originPromptLeaves: vi.fn((_sessionId: string, _nativeSessionId: string, _switchId: string): string | null => null),
+        originRefusal: vi.fn((_switchId: string): string | null => null),
+        originSessionOpened: vi.fn((_nativeSessionId: string, _byKey: boolean, _from: string | undefined, _isFork: boolean): boolean => false),
         pair: vi.fn(async () => true),
         pairingEpoch: vi.fn((): number => 0),
         promptAnswer: vi.fn(),
@@ -1824,7 +1824,7 @@ describe("coding agents on a server", () => {
             const envelope = JSON.stringify({ callId: id, threadId: `t-${id}`, tool: "acp_send" });
 
             core.acpPrepare.mockReturnValue(
-                JSON.stringify({ callId: id, command: { kind: "send", sessionId: `s-${id}`, text: "go", turnId: `u-${id}` }, deviceId: "desk-1", expiresAt: Date.now() + 60_000, ...isOfKey && { key: { name: "CI", startsChat: false, switchId: "on-1" } }, refusal: null, server: null }),
+                JSON.stringify({ callId: id, command: { kind: "send", sessionId: `s-${id}`, text: "go", turnId: `u-${id}` }, deviceId: "desk-1", expiresAt: Date.now() + 60_000, ...isOfKey && { origin: { kind: "api_key", name: "CI", startsChat: false, switchId: "on-1" } }, refusal: null, server: null }),
             );
             await invoke(DEVICE_CHANNEL.execute, siteEvent(), { envelope, signature: ACP_SIGNATURE });
         };
@@ -1871,7 +1871,7 @@ describe("coding agents on a server", () => {
                     command: { agentKey: "claude", agentLabel: "Claude", folderId: "f1", folderLabel: "neore", folderPath: "/work", kind: "start", sessionId: "s1", threadId: "t1" },
                     deviceId: "desk-1",
                     expiresAt: Date.now() + 60_000,
-                    key: { name: "CI", startsChat: true, switchId: "on-1" },
+                    origin: { kind: "api_key", name: "CI", startsChat: true, switchId: "on-1" },
                     refusal: null,
                     server: null,
                 }),
@@ -1881,6 +1881,65 @@ describe("coding agents on a server", () => {
             expect(notify).toHaveBeenCalledExactlyOnceWith("Started by the API key “CI”", expect.stringContaining("Claude works in neore"), expect.any(Function));
             (notify.mock.lastCall?.[2] as () => void)();
             expect(fake.windows).toHaveLength(before + 1);
+        });
+
+        describe("a start under way", () => {
+            /** A start by a key whose plan the core is still making; answers what lets it go on. */
+            const starting = async (): Promise<() => Promise<void>> => {
+                const command = { agentKey: "claude", agentLabel: "Claude", folderId: "f1", folderLabel: "neore", folderPath: "/work", kind: "start", sessionId: "s-k1", threadId: "t-k1" };
+                let go: (plan: string) => void = () => {};
+
+                core.acpSpawnPlanAsync.mockImplementation(
+                    async () =>
+                        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- this package's `lib` has no `Promise.withResolvers`
+                        await new Promise<string>((resolve) => {
+                            go = resolve;
+                        }),
+                );
+                core.acpPrepare.mockReturnValue(
+                    JSON.stringify({ callId: "start", command, deviceId: "desk-1", expiresAt: Date.now() + 60_000, origin: { kind: "api_key", name: "CI", startsChat: true, switchId: "on-1" }, refusal: null, server: null }),
+                );
+                await invoke(DEVICE_CHANNEL.execute, siteEvent(), { envelope: JSON.stringify({ callId: "start", threadId: "t-k1", tool: "acp_start" }), signature: ACP_SIGNATURE });
+                await vi.waitFor(() => expect(core.acpSpawnPlanAsync).toHaveBeenCalled());
+
+                return async () => {
+                    go(JSON.stringify({ args: [], command: "claude", cwd: "/work", env: {}, firstParty: false, secretNames: [], secrets: {} }));
+                    await new Promise((resolve) => {
+                        setTimeout(resolve, 20);
+                    });
+                };
+            };
+
+            it("is listed as work, and called off with the rest: no agent starts", async () => {
+                const goOn = await starting();
+
+                expect(invoke(LOCAL_CHANNEL.settingsGet, localEvent())).toMatchObject({ keyTurns: 1 });
+                expect(await invoke(LOCAL_CHANNEL.stopKeyTurns, localEvent())).toBe(1);
+                await goOn();
+                expect(spawnAgent).not.toHaveBeenCalled();
+                expect(invoke(LOCAL_CHANNEL.settingsGet, localEvent())).toMatchObject({ keyTurns: 0 });
+            });
+
+            it("starts no agent once the switch is off", async () => {
+                const goOn = await starting();
+
+                core.originRefusal.mockReturnValue("key_starts_off");
+                await goOn();
+                expect(spawnAgent).not.toHaveBeenCalled();
+            });
+
+            it("goes on when a message the person typed waits for it", async () => {
+                const goOn = await starting();
+
+                spawnAgent.mockImplementationOnce(() => {
+                    throw new Error("no agent in this test");
+                });
+                await arrives("k1", false);
+                await invoke(LOCAL_CHANNEL.stopKeyTurns, localEvent());
+                core.originRefusal.mockReturnValue("key_starts_off");
+                await goOn();
+                expect(spawnAgent).toHaveBeenCalledOnce();
+            });
         });
     });
 
@@ -4031,7 +4090,7 @@ describe("a message for a session that is open", () => {
         const kinds = (): string[] => posts.flatMap(({ events = [] }) => events.map(({ kind }) => kind));
         const arrives = async (callId: string, tool: string, command: object): Promise<void> => {
             core.acpPrepare.mockReturnValue(
-                JSON.stringify({ callId, command, deviceId: "dev1", expiresAt: Date.now() + 60_000, ...isOfKey && { key: { name: "CI", startsChat: false, switchId: "on-1" } }, refusal: null, server: null }),
+                JSON.stringify({ callId, command, deviceId: "dev1", expiresAt: Date.now() + 60_000, ...isOfKey && { origin: { kind: "api_key", name: "CI", startsChat: false, switchId: "on-1" } }, refusal: null, server: null }),
             );
             await invoke(DEVICE_CHANNEL.execute, siteEvent(), { envelope: JSON.stringify({ callId, threadId: "thread-7", tool }), signature: ACP_SIGNATURE });
         };

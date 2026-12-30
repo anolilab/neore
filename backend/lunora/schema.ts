@@ -21,7 +21,7 @@ import {
     vCheckpointStateRecord,
     vGatewayTokenState,
     vHostEndReason,
-    vKeyRefusal,
+    vPromptOrigin,
     vHostEvent,
     vHostState,
     vLastRestore,
@@ -427,9 +427,6 @@ export const schema = defineSchema({
         // holds, `importState` whether the host has sent the end. Unset on a session that ran here.
         importedTurns: v.optional(v.number()),
         importState: v.optional(v.union(v.literal("importing"), v.literal("done"))),
-        // An API key of the person's sent something to this session or to one it took over from (`acp/lib/key-origin.ts`): its agent asks about every call to
-        // a server of the person's, one that only reads included. Goes with the taint: a `/clear` ends it.
-        keyPrompted: v.optional(v.literal(true)),
         lastEventAt: v.optional(v.number()),
         // The owner asked for this chat to continue when its usage limit resets (`acp/usage-limit-continue.ts`). Removed by the job,
         // a cancel, the next turn and a switch.
@@ -456,6 +453,9 @@ export const schema = defineSchema({
         openFailed: v.optional(v.boolean()),
         // How the agent answered the last change of one of its options made from the app (`acp_set_config`). Unset until one was made.
         optionResult: v.optional(vAcpOptionResult),
+        // A prompt nobody typed reached this session or one it took over from (`acp/lib/origin.ts`): its agent asks about every call to
+        // a server of the person's, one that only reads included. Goes with the taint: a `/clear` ends it.
+        originPrompted: v.optional(v.literal(true)),
         // The dev server the computer shares with its owner's other devices (`acp/lib/preview.ts`), only while it does: its port, the computer's and the
         // relay's random names for the share, when it began and when the computer was last heard of. Never an address, a path or a title.
         preview: v.optional(vPreviewShare),
@@ -477,7 +477,8 @@ export const schema = defineSchema({
         // The person kept another chat of this one's run (`acp/keep-one.ts`): how giving this one up stands, on the session it ended.
         retire: v.optional(vRetireMarker),
         // Why the session never opened, when the computer reported a code (`start_failed`); unset otherwise. Never the agent's own words.
-        startFailure: v.optional(vStartFailure),
+        // Why the session never opened, in the computer's code. `origin_refused`: the start was refused for what asked for it (`acp/lib/origin.ts`), with no word on the chat.
+        startFailure: v.optional(v.union(vStartFailure, v.literal("origin_refused"))),
         status: vAcpSessionStatus,
         // A session that had opened and ended for want of the app, not by a person's wish: the app on the computer stopped, or the agent did not answer a
         // Stop (`acp/ingest.ts#closeSession`, the reason the computer's close names). The chat goes on: the next message opens a new session for the same
@@ -1457,8 +1458,6 @@ export const schema = defineSchema({
     // record. `envelope`/`signature` are what the device verifies; `input` and
     // `output` are capped copies for the activity list. Pruned after 30 days.
     deviceCalls: defineTable({
-        // The API key that made the call (`acp/lib/key-origin.ts`): judged again when the computer takes it, so a key revoked meanwhile starts nothing.
-        apiKeyId: v.optional(v.string()),
         claimedAt: v.optional(v.number()),
         // Who holds the claim: the relay window that took it names itself, so its own retry (the answer was lost)
         // is told it still holds it, and another window is not.
@@ -1483,6 +1482,8 @@ export const schema = defineSchema({
         // A send that carries the account's guidance: the computer's `manifestIssuedAt` when it was queued. A refusal that says the computer
         // switched sharing off clears the switch only while the row still holds this value, so an opt-in renewed since is left alone.
         manifestIssuedAt: v.optional(v.number()),
+        // What made the call, when it was not the person (`acp/lib/origin.ts`): judged again when the computer takes it, so an API key revoked meanwhile starts nothing.
+        origin: v.optional(vPromptOrigin),
         output: v.optional(v.string()),
         // Where a `claimed` call is on the device, from its SIGNED progress
         // reports (`reportDeviceCallProgress`): the approval window shows it,
@@ -3452,11 +3453,10 @@ export const schema = defineSchema({
         hostEndReason: v.optional(vHostEndReason),
         // An admin acting as the person began this host turn: it calls nothing with the person's accounts (`acp/connected-servers.ts`).
         hostImpersonated: v.optional(v.boolean()),
-        // The API key that sent this turn's prompt, and why the prompt never reached the agent, if it did not (`acp/lib/key-origin.ts`).
-        hostKeyId: v.optional(v.string()),
-        // This prompt is what marked its session (`acpSessions.keyPrompted`), so the mark goes again when the agent never got it.
-        hostKeyMarked: v.optional(v.literal(true)),
-        hostKeyRefusal: v.optional(vKeyRefusal),
+        // What sent this turn's prompt, when nobody typed it (`acp/lib/origin.ts`).
+        hostOrigin: v.optional(vPromptOrigin),
+        // This prompt is what marked its session (`acpSessions.originPrompted`), so the mark goes again when the agent never got it.
+        hostOriginMarked: v.optional(v.literal(true)),
         hostPendingPermissions: v.optional(v.array(v.string())),
         // The `seq` of the newest plan chunk, so the turn's end reads it however long ago it was posted (`acp/lib/work-checkpoint.ts`).
         hostPlanSeq: v.optional(v.number()),

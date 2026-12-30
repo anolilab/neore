@@ -554,19 +554,20 @@ describe("/chat/start with text the owner did not type", () => {
     });
 
     it("keeps the name of the API key on a prompt of its own the person runs again, and asks for it only then", async () => {
-        const rerunKeyName = vi.fn(async (): Promise<string | null> => "CI");
-        const byKey = { "acp_usage_limit_offer:rerunKeyName": rerunKeyName };
+        const origin = { id: "k1", kind: "api_key" as const, name: "CI" };
+        const rerunOrigin = vi.fn(async (): Promise<typeof origin | null> => origin);
+        const byOrigin = { "acp_usage_limit_offer:rerunOrigin": rerunOrigin };
 
-        expect((await start({ clientMessageId: "rerun-p1-r1", draftFrom: "extension" }, byKey)).status).toBe(200);
-        expect(rerunKeyName).toHaveBeenCalledExactlyOnceWith({ requestId: "rerun-p1-r1", userId: expect.any(String) });
+        expect((await start({ clientMessageId: "rerun-p1-r1", draftFrom: "extension" }, byOrigin)).status).toBe(200);
+        expect(rerunOrigin).toHaveBeenCalledExactlyOnceWith({ requestId: "rerun-p1-r1", userId: expect.any(String) });
         expect(saved.prompts[0]?.message.content).toStrictEqual([
-            expect.objectContaining({ providerOptions: { neore: { apiKey: "CI", notTyped: { draft: "extension" } } } }),
+            expect.objectContaining({ providerOptions: { neore: { notTyped: { draft: "extension" }, origin } } }),
         ]);
 
-        rerunKeyName.mockResolvedValue(null);
-        await start({ clientMessageId: "rerun-p2-r2" }, byKey);
-        await start({ clientMessageId: "another-1" }, byKey);
-        expect(rerunKeyName).toHaveBeenCalledTimes(2);
+        rerunOrigin.mockResolvedValue(null);
+        await start({ clientMessageId: "rerun-p2-r2" }, byOrigin);
+        await start({ clientMessageId: "another-1" }, byOrigin);
+        expect(rerunOrigin).toHaveBeenCalledTimes(2);
         expect(JSON.stringify(saved.prompts.slice(1))).not.toContain("apiKey");
     });
 

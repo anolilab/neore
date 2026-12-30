@@ -231,7 +231,7 @@ describe("a chat whose first session never opened", () => {
                     clientId: "tap-1",
                     deviceId: device.deviceId as never,
                     folderId: "f1",
-                    key: undefined,
+                    origin: undefined,
                 }),
         )) as { threadId: string };
 
@@ -434,9 +434,9 @@ describe("what the chat says of the agent and the computer it runs on", () => {
                     {
                         device: deviceRow as never,
                         hostSessionId: "refused-1",
-                        key: undefined,
-                        keyPrompted: false,
                         offer: CODEX as never,
+                        origin: undefined,
+                        originPrompted: false,
                         threadId: threadId as never,
                         userId: ownerId,
                     },
@@ -484,11 +484,11 @@ describe("a switch between two agents of a computer", () => {
                 return await switchModule.writeSwitch(ctx, {
                     clientId: `ask-${JSON.stringify(worktree)}`,
                     current: { agent: ref(CLAUDE) as never, session: (await sessionOfThread(ctx, threadId as never)) ?? undefined },
-                    handoff: { keyPrompted: false, text: "carried" },
-                    key: undefined,
+                    handoff: { originPrompted: false, text: "carried" },
                     leaf: leaf as never,
                     native: undefined,
                     now: Date.now(),
+                    origin: undefined,
                     taintedBy: [],
                     target: { device: deviceRow as never, kind: "host", offer: CODEX },
                     thread: thread as never,

@@ -59,7 +59,7 @@ export const startHostChat = authMutation
         }
 
         const organizationId = ctx.user.activeOrganization?.id;
-        const result = await startHostSessionFor(ctx, ctx.user.userId, { ...start, key: undefined, organizationId });
+        const result = await startHostSessionFor(ctx, ctx.user.userId, { ...start, organizationId, origin: undefined });
 
         if (!result.started || result.threadId === undefined) {
             return result;
@@ -71,9 +71,9 @@ export const startHostChat = authMutation
         const sent = await sendToHostFor(ctx, {
             hostContext: !isImpersonated,
             impersonated: isImpersonated,
-            key: undefined,
             notTyped: mergeNotTypedMarks(callerMarks, notTypedMarksOfDraftFrom(draftFrom)),
             organizationId,
+            origin: undefined,
             plan: getUserTier({ plan: ctx.user.plan ?? null }) === "premium" ? "premium" : "free",
             requestId: ctx.newId(),
             text: read.text,
@@ -149,7 +149,7 @@ const stateOf = async (ctx: Pick<QueryCtx, "db">, session: Doc<"acpSessions">, l
     }
 
     // As the chat's own bar says it: the next message opens a fresh session, so the chat is not over, unless a person has to mend something first.
-    if (session.startFailure === undefined && (await reopenableSession(ctx, session))) {
+    if ((session.startFailure === undefined || session.startFailure === "origin_refused") && (await reopenableSession(ctx, session))) {
         return "ready";
     }
 

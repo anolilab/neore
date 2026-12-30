@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 
 import { cutText } from "@neore/ai/utils/cut-text";
 
-import type { KeyPrompt, KeyRefusal } from "./key-prompts";
+import type { OriginKind, OriginPrompt, OriginRefusal } from "./origin-prompts";
 import type { StopReason, ToolState, TurnState } from "./types";
 
 const MAX_TURN_TEXT = 256_000;
@@ -28,14 +28,14 @@ export class Turn implements TurnState {
 
     public truncated = false;
 
-    /** An API key of the person's sent the prompt: nobody typed it. */
-    public key: KeyPrompt | undefined;
+    /** Nobody typed the prompt: what sent it. */
+    public origin: OriginPrompt | undefined;
 
-    /** Why a key's prompt was never handed to the agent, or why the agent was stopped while it worked on it. */
-    public keyRefusal: KeyRefusal | undefined;
+    /** Why such a prompt was never handed to the agent, or why the agent was stopped while it worked on it. */
+    public originRefusal: OriginRefusal | undefined;
 
-    /** The agent works on what an API key sent, so it has to stay in a mode in which it asks: a key's turn, or one of the agent's own right after. */
-    public mustAsk = false;
+    /** The agent works on what this sent, so it has to stay in a mode in which it asks: the turn of such a prompt, or one of the agent's own right after. */
+    public heldTo: OriginKind | undefined;
 
     /** The prompt went to the agent ({@link leave}). */
     public hasLeft = false;
@@ -109,7 +109,7 @@ export class Turn implements TurnState {
         return {
             ...(this.added.length > 0 && { added: this.added.map((words) => this.scrub(words)) }),
             id: this.id,
-            ...(this.key !== undefined && { keyName: this.key.name }),
+            ...(this.origin !== undefined && { sentBy: { kind: this.origin.kind, name: this.origin.name } }),
             ...(this.own && { own: true }),
             stopReason: this.stopReason,
             ...(this.resetAt !== undefined && { resetAt: this.resetAt }),
@@ -127,14 +127,19 @@ export class Turn implements TurnState {
         this.resetAt = resetAt;
     }
 
-    /** Records why a key's prompt never went to the agent, or why its turn is stopped; {@link end} is what ends the turn. */
-    public refuseKey(refusal: KeyRefusal): void {
-        this.keyRefusal = refusal;
+    /** Whether the agent works on this turn: its prompt went to it, or the agent began the turn itself. */
+    public get isAtWork(): boolean {
+        return this.own || this.hasLeft;
     }
 
-    /** From here on the agent works on what an API key sent ({@link mustAsk}). */
-    public holdToAsking(): void {
-        this.mustAsk = true;
+    /** Records why a prompt nobody typed never went to the agent, or why its turn is stopped; {@link end} is what ends the turn. */
+    public refuse(refusal: OriginRefusal): void {
+        this.originRefusal = refusal;
+    }
+
+    /** From here on the agent works on what nobody typed ({@link heldTo}). */
+    public holdToAsking(kind: OriginKind): void {
+        this.heldTo = kind;
     }
 
     /** The prompt goes to the agent now: whatever ends the turn from here on, the agent may have it. */

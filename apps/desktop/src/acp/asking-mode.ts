@@ -1,5 +1,5 @@
 /**
- * The mode a session is in, as far as it says whether the agent asks the person: judged for what an API key sent (`key-prompts.ts`), which nobody typed. A
+ * The mode a session is in, as far as it says whether the agent asks the person: judged for what an API key sent (`origin-prompts.ts`), which nobody typed. A
  * coding agent in a mode of its own that decides by itself never asks, and the core cannot see that.
  *
  * Which modes ask is a table by the agent's own name (`agentInfo.name`) and the mode's exact id. A mode's display name is free text an adapter may change, and is
@@ -47,6 +47,9 @@ const OWN_AGENT_MODES: AskingModes = { ids: new Set(["default", "plan"]), label:
 
 /** Sessions whose words are kept while one opens: a failed load's, and the one that opened instead. */
 const MAX_SESSIONS = 4;
+
+/** What the agent says of its mode while one change of it is on its way: a word or two. */
+const MAX_HEARD = 20;
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 
@@ -129,6 +132,9 @@ export class AskingMode {
     /** Counts what the agent said of its mode by itself. */
     private saidCount = 0;
 
+    /** The newest of that, with the count it had: an answer that comes behind it may only repeat it ({@link answered}). */
+    private readonly heard: { at: number; ids: unknown[] }[] = [];
+
     /** What the agent said of each session, in the order it said it. Of the one that is open alone, once one is. */
     private readonly sessions = new Map<string, Said>();
 
@@ -180,6 +186,8 @@ export class AskingMode {
         }
 
         this.saidCount += 1;
+        this.heard.push({ at: this.saidCount, ids: word.ids });
+        this.heard.splice(0, this.heard.length - MAX_HEARD);
         this.apply(sessionId, word);
     }
 
@@ -203,7 +211,8 @@ export class AskingMode {
 
     /**
      * The agent answered a change this app asked for: `value` is the mode asked for, unset for a change of something else. What it said of its mode by itself
-     * meanwhile (`since` is {@link said} before) and an answer to an older change (`isNewest` false) can each be the newer word, so then both count.
+     * meanwhile (`since` is {@link said} before) and an answer to an older change (`isNewest` false) can each be the newer word, so then both count, unless all of it
+     * names the mode asked for: codex-acp tells of the change it makes before it answers.
      */
     public answered(answer: unknown, { isNewest, since, value }: { isNewest: boolean; since: number; value: string | undefined }): void {
         const said = this.now;
@@ -214,7 +223,11 @@ export class AskingMode {
             return;
         }
 
-        const isAlone = isNewest && since === this.saidCount;
+        const isAsked = ({ ids }: { ids: unknown[] }): boolean => ids.every((id) => id === value);
+        const meanwhile = this.heard.filter(({ at }) => at > since);
+        // One that is no longer kept may have named another.
+        const isRepeated = value !== undefined && meanwhile.length === this.saidCount - since && [word, ...meanwhile].every((one) => isAsked(one));
+        const isAlone = isNewest && (since === this.saidCount || isRepeated);
         const before = isAlone ? [] : said.ids;
 
         take(said, word);

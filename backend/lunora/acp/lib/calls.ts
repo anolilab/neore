@@ -27,6 +27,7 @@ import type { MutationCtx } from "../../_generated/server";
 import { isForwardHostState, updateHostStream } from "../../chat/streaming/persistent/host";
 import { onAuthCallEnded } from "../../devices/lib/auth-end";
 import { onUsageCallEnded } from "../../devices/lib/usage-end";
+import { patchRow } from "../../lib/patch";
 import { isRecord } from "../../lib/storage-sign";
 import { carriesContext, clearContextPush, isAcpAuthTool, isAcpTool, isAcpUsageTool, OPEN_CALL_PAGE, OPEN_CALL_STATUSES } from "../../devices/lib/state";
 import { HANDOFF_START_GRACE_MS, START_GRACE_MS, WORKTREE_SETUP_MS } from "./constants";
@@ -34,13 +35,13 @@ import { finishHostTurn } from "./finish";
 import { dropBranchLinks } from "./fork-fallback";
 import { onHandoffEnded } from "./handoff-end";
 import { onMoveEnded, settleFailedMove } from "./move-end";
-import { KEY_REFUSALS, type KeyRefusal, keyRefusalOf, noteKeyRefusal } from "./key-origin";
+import { type OriginRefusal, originRefusalOf, refusalText } from "./origin";
 import { markReattachFailed } from "./reattach";
 import { onRestoreEnded } from "./restore-end";
 import { onRetireEnded } from "./retire";
 import { endSessionRow } from "./sessions";
 import { CONTEXT_OFF_NOTICE, CONTEXT_SCOPE_NOTICE } from "./start";
-import { modelProblemOf } from "./start-model";
+import { leavesSavedSession } from "./start-model";
 import { withdrawSend } from "./withdraw";
 import { dropUnstoppedWork } from "./work-checkpoint";
 import { markWorktreeFailed } from "./worktree";
@@ -79,15 +80,15 @@ export const REFUSAL_PREFIX = /^(The device refused the request|refused): ?/u;
 /** Why the computer did not carry a command out, in its own words. */
 const refusedFor = (end: AcpCallEnd): string => (end.error ?? "").replace(REFUSAL_PREFIX, "").trim();
 
-/** The words a thread shows for a command that was not carried out. `keyRefusal`: the reason is one of an API key's (`key-origin.ts`). */
-const reasonOf = (end: AcpCallEnd, reason: string, keyRefusal: KeyRefusal | undefined): string => {
+/** The words a thread shows for a command that was not carried out. `refusal`: the words of one for what sent the prompt (`origin.ts`). */
+const reasonOf = (end: AcpCallEnd, reason: string, refusal: string | undefined): string => {
     // One that was claimed before and is refused only on a second look is no refusal of the first: nobody can say what came of that.
-    if (end.status === "expired" || (keyRefusal === undefined && keyRefusalOf(reason) !== undefined)) {
+    if (end.status === "expired" || (refusal === undefined && originRefusalOf(reason) !== undefined)) {
         return "The host did not answer.";
     }
 
-    if (keyRefusal !== undefined) {
-        return KEY_REFUSALS[keyRefusal].text;
+    if (refusal !== undefined) {
+        return refusal;
     }
 
     return reason === "" ? "The host did not carry out the message." : `The host did not carry out the message: ${reason.slice(0, 300)}.`;
@@ -105,8 +106,8 @@ export const endStartingSession = async (
     deviceId: Id<"devices">,
     hostSessionId: string,
     now: number,
-    /** `neverOpened`: it is known that no agent opened or will. `keyRefusal`: why a start an API key asked for was refused, when that is what ends it. */
-    { keyRefusal, neverOpened = false }: { keyRefusal?: KeyRefusal; neverOpened?: boolean } = {},
+    /** `neverOpened`: it is known that no agent opened or will. `refusal`: why the start was refused for what asked for it, when that is what ends it. */
+    { neverOpened = false, refusal }: { neverOpened?: boolean; refusal?: OriginRefusal } = {},
 ): Promise<void> => {
     const session = await ctx.db.acpSessions.findFirst({ where: { deviceId, hostSessionId } });
 
@@ -115,8 +116,11 @@ export const endStartingSession = async (
     }
 
     await endSessionRow(ctx, session, now);
+
+    const ended = { ...session, ...(refusal !== undefined && session.startFailure === undefined && { startFailure: "origin_refused" as const }) };
+
     // The agent never opened: the chat can go on with a fresh session on the next message (`canReopenSession`).
-    await ctx.db.patch("acpSessions", session._id, { openFailed: true });
+    await patchRow(ctx.db, "acpSessions", session, { openFailed: true, startFailure: ended.startFailure });
 
     // A moved session that never opened: the chat did not move, and the next message starts in the project folder (`move-end.ts#settleFailedMove`).
     await settleFailedMove(ctx, session._id);
@@ -127,9 +131,9 @@ export const endStartingSession = async (
         await dropBranchLinks(ctx, session.threadId);
     }
 
-    // A session that was to load its saved one never did: the divider that asked is no longer a resumed session. One that ended over the chat's model says
-    // nothing of the saved session: the next start asks for it again (`session-reopen.ts`).
-    if (session.nativeSessionId !== undefined && modelProblemOf(session) === undefined) {
+    // A session that was to load its saved one never did: the divider that asked is no longer a resumed session. One that ended before the agent was asked for it
+    // says nothing of the saved session: the next start asks for it again (`session-reopen.ts`).
+    if (session.nativeSessionId !== undefined && !leavesSavedSession(ended)) {
         await markReattachFailed(ctx, session.threadId, "load_failed");
     }
 
@@ -142,15 +146,11 @@ export const endStartingSession = async (
         // Not delivered to a session that is over here: an agent that opens later all the same would run it unseen.
         const withdrawn = held.hostState === "accepted" && (await withdrawSend(ctx, held, now));
 
-        if (keyRefusal !== undefined) {
-            await noteKeyRefusal(ctx, held, keyRefusal);
-        }
-
         await finishHostTurn(
             ctx,
             held,
             {
-                error: keyRefusal === undefined ? SESSION_NEVER_OPENED : KEY_REFUSALS[keyRefusal].text,
+                error: refusal === undefined || held.hostOrigin === undefined ? SESSION_NEVER_OPENED : refusalText(refusal, held.hostOrigin.kind),
                 neverSent: neverOpened || withdrawn,
                 reason: "failed",
             },
@@ -322,18 +322,15 @@ export const onAcpCallEnded = async (ctx: MutationCtx, call: Call, end: AcpCallE
             // The person is told to send again: their text is the saved message. A claim that was refused for the same reason
             // (`refuseClaim`) already carries the notice, which is shown as it is.
             const neverSent = isKnownUndone(call, end);
-            const keyRefusal = neverSent ? keyRefusalOf(reason) : undefined;
-
-            if (keyRefusal !== undefined) {
-                await noteKeyRefusal(ctx, stream, keyRefusal);
-            }
+            const refusal = neverSent && stream.hostOrigin !== undefined ? originRefusalOf(reason) : undefined;
+            const refusalWords = refusal && stream.hostOrigin && refusalText(refusal, stream.hostOrigin.kind);
 
             const refusedAtClaim = end.error === CONTEXT_OFF_NOTICE || end.error === CONTEXT_SCOPE_NOTICE ? end.error : undefined;
 
             await finishHostTurn(
                 ctx,
                 stream,
-                { error: (refusedGuidance ? CONTEXT_OFF_NOTICE : refusedAtClaim) ?? reasonOf(end, reason, keyRefusal), neverSent, reason: "failed" },
+                { error: (refusedGuidance ? CONTEXT_OFF_NOTICE : refusedAtClaim) ?? reasonOf(end, reason, refusalWords), neverSent, reason: "failed" },
                 now,
             );
         }
@@ -366,8 +363,8 @@ export const onAcpCallEnded = async (ctx: MutationCtx, call: Call, end: AcpCallE
         const neverOpened = isKnownUndone(call, end);
 
         await endStartingSession(ctx, call.deviceId, input.sessionId, now, {
-            keyRefusal: neverOpened ? keyRefusalOf(refusedFor(end)) : undefined,
             neverOpened,
+            refusal: neverOpened ? originRefusalOf(refusedFor(end)) : undefined,
         });
     }
 };

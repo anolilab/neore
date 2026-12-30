@@ -5,350 +5,69 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { lunoraTest } from "@lunora/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { REFUSED, SWITCH, WRITE, type Row, state } from "../../test/key-chat-fixtures";
 import { signedIn } from "../../test/signed-in";
 import { MIN_KEY_START_PROTOCOL } from "../devices/lib/constants";
 import { hasNotTypedMarks, notTypedMarksOfMessage } from "../lib/not-typed-text";
-import { MAX_KEY_TURNS_PER_DEVICE } from "./lib/key-origin";
-
-const { sessionFrom } = vi.hoisted(() => {
-    return {
-        sessionFrom: async (context: { auth: { userId?: string | null } }) =>
-            context.auth.userId ? { activeOrganization: null, id: context.auth.userId, isAdmin: false, userId: context.auth.userId } : null,
-    };
-});
 
 vi.mock("../lib/crpc-auth-helpers", async (importOriginal) => {
-    return {
-        ...(await importOriginal<typeof import("../lib/crpc-auth-helpers")>()),
-        getSessionUser: sessionFrom,
-        getSessionUserForQuery: sessionFrom,
-        getSessionUserForQueryLite: sessionFrom,
-    };
+    const fixtures = await import("../../test/key-chat-fixtures");
+
+    return fixtures.authHelpersMock(await importOriginal());
 });
-
-const registry = vi.hoisted(() => new Map<string, unknown>());
-
 vi.mock("../_generated/internal", async (importOriginal) => {
-    const { registeredApi } = await import("../../test/registered-api");
+    const fixtures = await import("../../test/key-chat-fixtures");
 
-    return registeredApi(await importOriginal(), registry);
+    return fixtures.internalMock(await importOriginal());
 });
 
-const keyBytes = new Uint8Array(32);
-
-crypto.getRandomValues(keyBytes);
-vi.stubEnv("ENCRYPTION_KEY", btoa(String.fromCodePoint(...keyBytes)));
-
-const { registerModule } = await import("../../test/registered-api");
-const { default: schema } = await import("../schema");
+const { keyChatFixtures } = await import("../../test/key-chat-fixtures");
+const {
+    answered,
+    callsOf,
+    clear,
+    envelopeOf,
+    firstCall,
+    firstRow,
+    insertKey,
+    insertUser,
+    internally,
+    messageOf,
+    newestSession,
+    patch,
+    patchNewest,
+    post,
+    refusedStart,
+    report,
+    reset,
+    rows,
+    run,
+    send,
+    settle,
+    start,
+    typed,
+} = await keyChatFixtures();
 const devices = await import("../devices/functions");
-const { apiKeyNameOf } = await import("../chat/lib/attached-text");
+const { promptOriginOf } = await import("../chat/lib/attached-text");
 const { patchRow } = await import("../lib/patch");
 const { rerunIdOf, rerunPromptOf } = await import("./lib/stopped-turn");
-const { signDevicePayload } = await import("../devices/lib/signing");
 const { admitHostMcpRequest } = await import("./connected-servers");
 const { applyHostEvents } = await import("./ingest");
-const { sendWithKey, startWithKey } = await import("./key-chats");
 const remote = await import("./remote");
-const { sendToHost } = await import("./send");
-const { clearHostSessionHandler, commitHostSwitchHandler } = await import("./switch");
-const { agentSwitchOf } = await import("../agent/agent-switch-logic");
+const { clearHostSessionHandler } = await import("./switch");
 const { onAcpCallEnded } = await import("./lib/calls");
-const { KEY_REFUSALS } = await import("./lib/key-origin");
+const { ORIGIN_REFUSALS, ORIGINS, refusalText } = await import("./lib/origin");
 const { expireHostStream } = await import("./lib/reap");
 const { endUnopenedSession } = await import("./calls");
 const { queueHostTurn } = await import("./lib/send-turn");
-const { openHostSession } = await import("./lib/start-session");
-const { rerunKeyName } = await import("./usage-limit-offer");
+const { rerunOrigin } = await import("./usage-limit-offer");
 
-registerModule(registry, "acp_calls", await import("./calls"));
-registerModule(registry, "acp_ingest", await import("./ingest"));
-registerModule(registry, "agent_streams", await import("../agent/streams"));
-registerModule(registry, "chat_streaming_persistent_library", await import("../chat/streaming/persistent/library"));
-registerModule(registry, "lib_shard_routes", await import("../lib/shard-routes"));
-registerModule(registry, "lib_shard_housekeeping", await import("../lib/shard-housekeeping"));
-
-type Row = Record<string, any>;
-
-const SWITCH = "ab".repeat(16);
-const WRITE = { computer_chats: ["write"] };
-const OFFERS = [{ agentKey: "claude", agentLabel: "Claude Code", folderId: "f1", folderLabel: "neore" }];
-const CODEX = { agentKey: "codex", agentLabel: "Codex", folderId: "f1", folderLabel: "neore" };
-/** What an agent reports that can load and fork its saved sessions. */
-const CAN_LOAD_AND_FORK = {
-    groups: { sessions: { fork: { degradation: "none", supported: true }, load: { degradation: "none", supported: true } } },
-    reportedAt: 1,
-    version: 1,
-};
-
-let harness: ReturnType<typeof lunoraTest>;
-let ownerId: string;
-let deviceId: string;
-let secret: string;
-let apiKeyId: string;
-let requests = 0;
-let manifests = 0;
-
-const run = async <T>(work: (ctx: any) => Promise<T>): Promise<T> => (await harness.run(work)) as T;
-const rows = async (table: string, where: Row = {}): Promise<Row[]> =>
-    await run(async (ctx) => {
-        const { page } = await ctx.db[table].findMany({ where });
-
-        return page as Row[];
-    });
-/** The oldest row there is. */
-const firstRow = async (table: string, where: Row = {}): Promise<Row> => {
-    const [row] = await rows(table, where);
-
-    return row as Row;
-};
-const patch = async (table: string, id: string, fields: Row): Promise<void> => {
-    await run(async (ctx) => await ctx.db.patch(table, id, fields));
-};
-/** An internal mutation, as another function calls it. */
-const internally = async (procedure: unknown, args: unknown): Promise<unknown> => await run(async (ctx) => await ctx.runMutation(procedure, args));
-const insertUser = async (): Promise<string> =>
-    await run(
-        async (ctx) =>
-            (await ctx.db.insert("user", {
-                createdAt: 0,
-                email: `u${String(Math.random())}@example.com`,
-                emailVerified: true,
-                name: "U",
-                updatedAt: 0,
-            })) as string,
-    );
-const insertKey = async (referenceId: string, permissions: unknown, more: Row = {}): Promise<string> =>
-    await run(
-        async (ctx) =>
-            (await ctx.db.insert("apikey", {
-                configId: "default",
-                createdAt: 0,
-                enabled: true,
-                key: `hash-${String(Math.random())}`,
-                name: "CI",
-                permissions: JSON.stringify(permissions),
-                referenceId,
-                updatedAt: 0,
-                ...more,
-            })) as string,
-    );
-
-/** The computer reports itself, as its app does on every change of a switch. */
-const report = async (fields: Row = {}): Promise<void> => {
-    manifests += 1;
-
-    const payload = JSON.stringify({
-        acpOffers: OFFERS,
-        deviceId,
-        issuedAt: Date.now() + manifests,
-        keyStarts: SWITCH,
-        kind: "manifest",
-        protocol: MIN_KEY_START_PROTOCOL,
-        tools: [],
-        v: 1,
-        ...fields,
-    });
-
-    await signedIn(harness, ownerId).mutation(
-        devices.updateDeviceManifest as never,
-        { deviceId, payload, signature: await signDevicePayload(secret, "manifest", payload) } as never,
-    );
-};
-
-const start = async (fields: Row = {}): Promise<Row> => {
-    requests += 1;
-
-    return (await internally(startWithKey, {
-        agentKey: "claude",
-        apiKeyId,
-        deviceId,
-        folderId: "f1",
-        requestId: `r${String(requests)}`,
-        text: "Fix the build",
-        userId: ownerId,
-        ...fields,
-    } as never)) as Row;
-};
-const send = async (threadId: string, fields: Row = {}): Promise<Row> => {
-    requests += 1;
-
-    return (await internally(sendWithKey, {
-        apiKeyId,
-        requestId: `r${String(requests)}`,
-        text: "And the tests",
-        threadId,
-        userId: ownerId,
-        ...fields,
-    } as never)) as Row;
-};
-const refusedStart = async (fields: Row = {}): Promise<unknown> => {
-    try {
-        await start(fields);
-
-        return undefined;
-    } catch (error) {
-        return (error as { data?: { code?: string } }).data?.code ?? error;
-    }
-};
-const envelopeOf = (call: Row): Row => JSON.parse(call.envelope as string) as Row;
-const callsOf = async (toolName: string): Promise<Row[]> => {
-    const calls = await rows("deviceCalls", { toolName });
-
-    return calls.toSorted((a, b) => a.createdAt - b.createdAt);
-};
-/** The first message of `role` in the chat, but for one already known. */
-const messageOf = async (threadId: string, role: string, known?: string): Promise<Row> => {
-    const messages = await rows("messages", { threadId });
-
-    return messages.find((row) => row._id !== known && row.message?.role === role) as Row;
-};
-
-const firstCall = async (toolName: string): Promise<Row> => {
-    const [call] = await callsOf(toolName);
-
-    return call as Row;
-};
-
-const clear = async (table: string): Promise<void> => {
-    const all = await rows(table);
-
-    for (const { _id } of all) {
-        await run(async (ctx) => await ctx.db.delete(table, _id));
-    }
-};
-
-/** The turn is over and the session free, as after the computer's own `turn_end`; the calls it took are gone. */
-const settle = async (): Promise<void> => {
-    const [streams, sessions] = [await rows("persistentStreams"), await rows("acpSessions")];
-
-    for (const { _id } of streams) {
-        await patch("persistentStreams", _id as string, { hostState: "ended", status: "done" });
-    }
-
-    for (const { _id } of sessions) {
-        await patch("acpSessions", _id as string, { status: "idle" });
-    }
-
-    await clear("deviceCalls");
-};
-
-/** The computer's posts of the turn a send began. */
-const post = async ({ streamId, threadId }: Row, events: Row[], firstSeq = 0): Promise<void> => {
-    const [stream] = await rows("persistentStreams", { _id: streamId });
-    const session = await newestSession(threadId as string);
-
-    await internally(applyHostEvents, {
-        deviceId,
-        events,
-        firstSeq,
-        sessionId: session.hostSessionId,
-        threadId,
-        turnId: stream!.hostTurnId,
-    } as never);
-};
-/** The agent answered the turn, so it holds the prompt. */
-const answered = async (sent: Row): Promise<void> => {
-    await post(sent, [
-        { kind: "turn_start", text: "x" },
-        { kind: "text", text: "Done." },
-        { kind: "turn_end", reason: "finished" },
-    ]);
-    await settle();
-};
-const REFUSED = [
-    { kind: "turn_start", text: "Fix the build" },
-    { error: "Claude Code is in a mode in which it does not ask you first.", kind: "turn_end", reason: "failed", stop: "agent_mode" },
-];
-/** The agent got nothing of the turn: it is in a mode in which it does not ask. */
-const getsRefused = async (sent: Row): Promise<void> => {
-    await post(sent, REFUSED);
-    await settle();
-};
-const newestSession = async (threadId: string): Promise<Row> => {
-    const all = await rows("acpSessions", { threadId });
-
-    return all.toSorted((a, b) => a._creationTime - b._creationTime).at(-1) as Row;
-};
-const patchNewest = async (threadId: string, fields: Row): Promise<void> => {
-    const { _id } = await newestSession(threadId);
-
-    await patch("acpSessions", _id as string, fields);
-};
-/** The person's own message. */
-const typed = async (threadId: string, fields: Row = {}): Promise<Row> => {
-    requests += 1;
-
-    const sent = (await internally(sendToHost, {
-        plan: "free",
-        requestId: `t${String(requests)}`,
-        text: "Now lint it",
-        threadId,
-        userId: ownerId,
-        ...fields,
-    } as never)) as Row;
-
-    return { ...sent, threadId };
-};
-const switchTo = async (threadId: string, target: Row): Promise<string> => {
-    requests += 1;
-
-    return await run(async (ctx) => {
-        const { forkedThreadId } = await commitHostSwitchHandler({ ...ctx, log: { event: () => {} } } as never, {
-            clientId: `s${String(requests)}`,
-            target: target as never,
-            threadId: threadId as never,
-            userId: ownerId,
-        });
-
-        return forkedThreadId ?? threadId;
-    });
-};
-const agent = ({ agentKey, folderId }: Row): Row => {
-    return { agentKey, folderId, hostId: deviceId, kind: "host" };
-};
-const MODEL = { kind: "model", model: "openai/gpt-4.1-mini" };
-const dividersOf = async (threadId: string): Promise<Row[]> => {
-    const all = await rows("messages", { threadId });
-
-    return all.toSorted((a, b) => a.order - b.order || a.stepOrder - b.stepOrder).flatMap((row) => (agentSwitchOf(row as never) as Row | undefined) ?? []);
-};
-const newestDivider = async (threadId: string): Promise<Row> => {
-    const all = await dividersOf(threadId);
-
-    return all.at(-1) as Row;
-};
-const textOf = async (): Promise<string> => {
-    const calls = await callsOf("acp_send");
-
-    return envelopeOf(calls.at(-1) as Row).input.text as string;
-};
-const asksAlways = async (threadId: string): Promise<boolean> => {
-    const { hostSessionId } = await newestSession(threadId);
-    const admitted = (await internally(admitHostMcpRequest, { deviceId, sessionId: hostSessionId } as never)) as Row;
-
-    return admitted.asksAlways as boolean;
-};
-
-beforeEach(async () => {
-    harness = lunoraTest(schema as never, {} as never);
-    ownerId = await insertUser();
-
-    const made = (await signedIn(harness, ownerId).mutation(devices.registerDevice as never, { name: "Laptop", platform: "macos" } as never)) as {
-        deviceId: string;
-        secret: string;
-    };
-
-    ({ deviceId, secret } = made);
-    await report();
-    apiKeyId = await insertKey(ownerId, WRITE);
-});
+beforeEach(reset);
 
 afterEach(() => {
-    harness.close();
+    state.harness.close();
 });
 
 describe("a chat a key starts", () => {
@@ -363,10 +82,10 @@ describe("a chat a key starts", () => {
             // Only the start makes the chat: the computer believes it of nothing else.
             [sent, false],
         ] as const) {
-            expect(envelopeOf(call!)).toMatchObject({ origin: { keyName: "CI", kind: "api_key", startsChat, switchId: SWITCH }, v: 2 });
+            expect(envelopeOf(call!)).toMatchObject({ origin: { kind: "api_key", name: "CI", startsChat, switchId: SWITCH }, v: 2 });
             // The origin says it all, and the computer marks the session once the prompt leaves.
             expect(envelopeOf(call!).taintedBy).toStrictEqual([]);
-            expect(call).toMatchObject({ apiKeyId });
+            expect(call).toMatchObject({ origin: { id: state.apiKeyId, kind: "api_key" } });
         }
     });
 
@@ -376,9 +95,37 @@ describe("a chat a key starts", () => {
         const [thread] = await rows("threads", { _id: threadId });
         const [part] = message!.message.content as Row[];
 
-        expect(part!.providerOptions.neore).toMatchObject({ apiKey: "CI", outsideAgent: true });
+        expect(part!.providerOptions.neore).toMatchObject({ origin: { id: state.apiKeyId, kind: "api_key", name: "CI" }, outsideAgent: true });
         expect(message!.typedText).toBeUndefined();
         expect(thread!.othersWordsAt).toBeTypeOf("number");
+    });
+
+    it("is still the key's to begin when its first start was refused and the next message starts the agent", async () => {
+        const { threadId } = await start();
+        const first = await firstCall("acp_start");
+
+        await run(
+            async (ctx) =>
+                await onAcpCallEnded(
+                    { ...ctx, now: Date.now() } as never,
+                    { ...first, claimedAt: 1, status: "claimed" } as never,
+                    { error: "key_turns_full", signed: true, status: "failed" } as never,
+                    Date.now(),
+                ),
+        );
+        await clear("deviceCalls");
+        await send(threadId as string);
+        expect(envelopeOf(await firstCall("acp_start"))).toMatchObject({ origin: { startsChat: true } });
+
+        // One whose agent opened once is a chat that is there, also when the start after that one was refused.
+        await settle();
+        await patchNewest(threadId as string, { status: "ended", stoppedBy: "app_stopped" });
+        await send(threadId as string);
+        expect(envelopeOf(await firstCall("acp_start"))).toMatchObject({ origin: { startsChat: false } });
+        await settle();
+        await patchNewest(threadId as string, { openFailed: true, status: "ended" });
+        await send(threadId as string);
+        expect(envelopeOf(await firstCall("acp_start"))).toMatchObject({ origin: { startsChat: false } });
     });
 
     it("answers a repeat of the same request with the first chat, and refuses the id for another one", async () => {
@@ -417,13 +164,13 @@ describe("a chat a key starts", () => {
         [
             "the web switched it off",
             async () => {
-                await signedIn(harness, ownerId).mutation(devices.switchOffKeyStarts as never, { deviceId } as never);
+                await signedIn(state.harness, state.ownerId).mutation(devices.switchOffKeyStarts as never, { deviceId: state.deviceId } as never);
             },
             "HOST_START_KEY_STARTS_OFF",
         ],
         ["the app is too old", async () => await report({ protocol: MIN_KEY_START_PROTOCOL - 1 }), "HOST_START_OUTDATED"],
-        ["the computer is a server", async () => await patch("devices", deviceId, { transport: "headless" }), "HOST_START_OUTDATED"],
-        ["the computer is offline", async () => await patch("devices", deviceId, { lastSeenAt: 1 }), "HOST_START_OFFLINE"],
+        ["the computer is a server", async () => await patch("devices", state.deviceId, { transport: "headless" }), "HOST_START_OUTDATED"],
+        ["the computer is offline", async () => await patch("devices", state.deviceId, { lastSeenAt: 1 }), "HOST_START_OFFLINE"],
         [
             "the folder is not approved there",
             async () => {
@@ -434,19 +181,19 @@ describe("a chat a key starts", () => {
         [
             "the key may only read",
             async () => {
-                return { apiKeyId: await insertKey(ownerId, { computer_chats: ["read"] }) };
+                return { apiKeyId: await insertKey(state.ownerId, { computer_chats: ["read"] }) };
             },
             "HOST_START_KEY_REVOKED",
         ],
         [
             "the key has other scopes",
             async () => {
-                return { apiKeyId: await insertKey(ownerId, { chat: ["read", "write"] }) };
+                return { apiKeyId: await insertKey(state.ownerId, { chat: ["read", "write"] }) };
             },
             "HOST_START_KEY_REVOKED",
         ],
-        ["the key has expired", async () => await patch("apikey", apiKeyId, { expiresAt: 1 }), "HOST_START_KEY_REVOKED"],
-        ["the key is switched off", async () => await patch("apikey", apiKeyId, { enabled: false }), "HOST_START_KEY_REVOKED"],
+        ["the key has expired", async () => await patch("apikey", state.apiKeyId, { expiresAt: 1 }), "HOST_START_KEY_REVOKED"],
+        ["the key is switched off", async () => await patch("apikey", state.apiKeyId, { enabled: false }), "HOST_START_KEY_REVOKED"],
         [
             "the key is another account's",
             async () => {
@@ -475,7 +222,7 @@ describe("a chat a key starts", () => {
         const { organizationId, policyId, projectId } = await run(async (ctx) => {
             const organization = (await ctx.db.insert("organization", { createdAt: 0, name: "Acme", slug: "acme" })) as string;
 
-            await ctx.db.insert("member", { createdAt: 0, organizationId: organization, role: "owner", userId: ownerId });
+            await ctx.db.insert("member", { createdAt: 0, organizationId: organization, role: "owner", userId: state.ownerId });
 
             return {
                 organizationId: organization,
@@ -491,7 +238,7 @@ describe("a chat a key starts", () => {
                     organizationId: organization,
                     title: "P",
                     updatedAt: 0,
-                    userId: ownerId,
+                    userId: state.ownerId,
                 })) as string,
             };
         });
@@ -507,7 +254,7 @@ describe("a chat a key starts", () => {
     });
 
     it("comes on again only from the computer's window after the web switched it off", async () => {
-        await signedIn(harness, ownerId).mutation(devices.switchOffKeyStarts as never, { deviceId } as never);
+        await signedIn(state.harness, state.ownerId).mutation(devices.switchOffKeyStarts as never, { deviceId: state.deviceId } as never);
         // The same switch-on, reported again: still off.
         await report();
         await expect(refusedStart()).resolves.toBe("HOST_START_KEY_STARTS_OFF");
@@ -574,9 +321,9 @@ describe("a message a key sends", () => {
 
 describe("how many turns of keys one computer has", () => {
     it("is held to the same number the computer holds", () => {
-        const desktop = readFileSync(join(import.meta.dirname, "../../../apps/desktop/src/acp/key-prompts.ts"), "utf8");
+        const desktop = readFileSync(join(import.meta.dirname, "../../../apps/desktop/src/acp/origin-prompts.ts"), "utf8");
 
-        expect(desktop).toContain(`export const MAX_KEY_TURNS = ${String(MAX_KEY_TURNS_PER_DEVICE)};`);
+        expect(desktop).toContain(`maxTurns: ${String(ORIGINS.api_key.maxTurns)},`);
     });
 
     it("refuses one more start and one more message, and takes them again once a turn is over", async () => {
@@ -584,7 +331,7 @@ describe("how many turns of keys one computer has", () => {
 
         await settle();
 
-        for (let index = 0; index < MAX_KEY_TURNS_PER_DEVICE; index += 1) {
+        for (let index = 0; index < ORIGINS.api_key.maxTurns; index += 1) {
             await start();
 
             // The computer took the calls: only its turns count here, not its open calls.
@@ -601,23 +348,27 @@ describe("how many turns of keys one computer has", () => {
 
 describe("a key that goes while its call waits", () => {
     const claim = async (call: Row): Promise<Row> =>
-        (await signedIn(harness, ownerId).mutation(devices.claimDeviceCall as never, { callId: call._id, deviceId } as never)) as Row;
+        (await signedIn(state.harness, state.ownerId).mutation(
+            devices.claimDeviceCall as never,
+            { callId: call._id, deviceId: state.deviceId } as never,
+        )) as Row;
 
-    it.each<[string, () => Promise<void>, string]>([
-        ["is deleted", async () => await run(async (ctx) => await ctx.db.delete("apikey", apiKeyId)), "key_revoked"],
-        ["loses the scope", async () => await patch("apikey", apiKeyId, { permissions: JSON.stringify({ chat: ["write"] }) }), "key_revoked"],
+    it.each<[string, () => Promise<void>, "key_revoked" | "key_starts_off"]>([
+        ["is deleted", async () => await run(async (ctx) => await ctx.db.delete("apikey", state.apiKeyId)), "key_revoked"],
+        ["loses the scope", async () => await patch("apikey", state.apiKeyId, { permissions: JSON.stringify({ chat: ["write"] }) }), "key_revoked"],
         ["finds the switch off", async () => await report({ keyStarts: null }), "key_starts_off"],
     ])("reaches no computer when it %s, and the turn says why", async (_case, happen, refusal) => {
-        const { streamId } = await start();
+        const { streamId, threadId } = await start();
 
         await happen();
         await expect(claim(await firstCall("acp_send"))).resolves.toStrictEqual({ claimed: false });
 
         const [stream] = await rows("persistentStreams", { _id: streamId });
 
-        expect(stream).toMatchObject({ hostKeyRefusal: refusal, hostState: "ended", status: "error" });
+        expect(stream).toMatchObject({ hostState: "ended", status: "error" });
+        await expect(messageOf(threadId as string, "assistant")).resolves.toMatchObject({ error: refusalText(refusal, "api_key") });
         // Nothing of the key's reached the agent: the chat is as it was.
-        await expect(firstRow("acpSessions")).resolves.not.toHaveProperty("keyPrompted");
+        await expect(firstRow("acpSessions")).resolves.not.toHaveProperty("originPrompted");
     });
 
     it("is handed out while the key holds", async () => {
@@ -631,7 +382,7 @@ describe("what a key's prompt leaves on the chat", () => {
         const all = await rows("acpSessions", { threadId });
         const sessions = all.toSorted((a, b) => a._creationTime - b._creationTime);
 
-        return (await internally(admitHostMcpRequest, { deviceId, sessionId: sessions.at(-1)!.hostSessionId } as never)) as Row;
+        return (await internally(admitHostMcpRequest, { deviceId: state.deviceId, sessionId: sessions.at(-1)!.hostSessionId } as never)) as Row;
     };
 
     it("keeps every request of the session in the computer's window, a typed prompt's too", async () => {
@@ -650,7 +401,7 @@ describe("what a key's prompt leaves on the chat", () => {
         const [stream] = await rows("persistentStreams", { status: "pending" });
 
         await internally(applyHostEvents, {
-            deviceId,
+            deviceId: state.deviceId,
             events: [
                 { kind: "turn_start", text: "Now lint it" },
                 {
@@ -669,11 +420,11 @@ describe("what a key's prompt leaves on the chat", () => {
             turnId: stream!.hostTurnId,
         } as never);
 
-        const pending = (await signedIn(harness, ownerId).query(remote.getHostPendingPermissions as never, { threadId } as never)) as Row[];
+        const pending = (await signedIn(state.harness, state.ownerId).query(remote.getHostPendingPermissions as never, { threadId } as never)) as Row[];
 
         expect(pending).toMatchObject([{ options: [{ optionId: "n" }], tainted: true }]);
         await expect(
-            signedIn(harness, ownerId).mutation(remote.answerHostPermission as never, { optionId: "y", requestId: "q1", threadId } as never),
+            signedIn(state.harness, state.ownerId).mutation(remote.answerHostPermission as never, { optionId: "y", requestId: "q1", threadId } as never),
         ).rejects.toThrow("only be allowed on your computer");
     });
 
@@ -690,7 +441,7 @@ describe("what a key's prompt leaves on the chat", () => {
             await clearHostSessionHandler({ ...ctx, log: { event: () => {} }, now: Date.now() } as never, {
                 clientId: "c1",
                 threadId: thread._id,
-                userId: ownerId,
+                userId: state.ownerId,
             });
         });
         await expect(admitted(threadId)).resolves.toMatchObject({ asksAlways: false });
@@ -708,7 +459,7 @@ describe("what a key's prompt leaves on the chat", () => {
 
         // Not by the computer's word.
         await internally(applyHostEvents, {
-            deviceId,
+            deviceId: state.deviceId,
             events: [{ kind: "turn_start", text: "Fix the build" }],
             firstSeq: 0,
             sessionId: hostSessionId,
@@ -733,16 +484,16 @@ describe("what a key's prompt leaves on the chat", () => {
     it("is not typed by the word of who queues it", async () => {
         const { threadId } = await start();
         const session = await newestSession(threadId);
-        const byKey = { key: { apiKeyId, name: "CI" } };
+        const origin = { id: state.apiKeyId, kind: "api_key", name: "CI" };
 
-        for (const fields of [byKey, { sentAgainFrom: "CI" }]) {
+        for (const fields of [{ origin }, { sentAgainFrom: origin }]) {
             await settle();
 
             const queued = await run(
                 async (ctx) =>
                     await queueHostTurn(
                         ctx as never,
-                        { key: undefined, session, text: "x", threadId, typed: true, userId: ownerId, ...fields } as never,
+                        { origin: undefined, session, text: "x", threadId, typed: true, userId: state.ownerId, ...fields } as never,
                         Date.now(),
                     ),
             );
@@ -763,7 +514,7 @@ describe("what a key's prompt leaves on the chat", () => {
         const edited = await messageOf(threadId, "user", messageId);
 
         expect(hasNotTypedMarks(notTypedMarksOfMessage(edited.message as never))).toBe(true);
-        expect(apiKeyNameOf(edited.message as never)).toBe("CI");
+        expect(promptOriginOf(edited.message as never)).toMatchObject({ kind: "api_key", name: "CI" });
     });
 
     it("stays the key's words when the person runs it again after a usage limit, and is theirs to send", async () => {
@@ -778,7 +529,7 @@ describe("what a key's prompt leaves on the chat", () => {
                     text: "limit",
                     threadId,
                     tool: false,
-                    userId: ownerId,
+                    userId: state.ownerId,
                 })) as string,
         );
 
@@ -786,13 +537,13 @@ describe("what a key's prompt leaves on the chat", () => {
         // Nothing of the key's reached the agent, so only the text itself can mark the session.
         const [session] = await rows("acpSessions", { threadId });
 
-        await run(async (ctx) => await patchRow(ctx.db, "acpSessions", session as never, { keyPrompted: undefined }));
+        await run(async (ctx) => await patchRow(ctx.db, "acpSessions", session as never, { originPrompted: undefined }));
         await typed(threadId, { notTyped: undefined, requestId: rerunIdOf(messageId, reply), text: "Fix the build" });
 
         const again = await messageOf(threadId, "user", messageId);
         const envelope = envelopeOf(await firstCall("acp_send"));
 
-        expect(apiKeyNameOf(again.message as never)).toBe("CI");
+        expect(promptOriginOf(again.message as never)).toMatchObject({ kind: "api_key", name: "CI" });
         expect(hasNotTypedMarks(notTypedMarksOfMessage(again.message as never))).toBe(true);
         expect(envelope).toMatchObject({ taintedBy: ["web"], v: 1 });
         expect(envelope.origin).toBeUndefined();
@@ -804,11 +555,11 @@ describe("what a key's prompt leaves on the chat", () => {
 
         // A cloud model that runs it again asks for the name alone.
         const nameFor = async (requestId: string, userId: string): Promise<unknown> =>
-            await run(async (ctx) => await ctx.runQuery(rerunKeyName, { requestId, userId }));
+            await run(async (ctx) => await ctx.runQuery(rerunOrigin, { requestId, userId }));
 
-        await expect(nameFor(rerunIdOf(messageId, reply), ownerId)).resolves.toBe("CI");
+        await expect(nameFor(rerunIdOf(messageId, reply), state.ownerId)).resolves.toMatchObject({ kind: "api_key", name: "CI" });
         await expect(nameFor(rerunIdOf(messageId, reply), stranger)).resolves.toBeNull();
-        await expect(nameFor("another", ownerId)).resolves.toBeNull();
+        await expect(nameFor("another", state.ownerId)).resolves.toBeNull();
     });
 });
 
@@ -823,7 +574,7 @@ describe("a prompt the computer did not hand over", () => {
         const [ended] = await rows("persistentStreams", { _id: sent.streamId });
         const reply = await messageOf(sent.threadId, "assistant");
 
-        expect(ended).toMatchObject({ hostKeyRefusal: "agent_mode", status: "error" });
+        expect(ended).toMatchObject({ status: "error" });
         expect(reply.error).toContain("does not ask you first");
     });
 
@@ -831,15 +582,15 @@ describe("a prompt the computer did not hand over", () => {
         const first = await start();
         const { threadId } = first;
 
-        await expect(sessionOf(threadId)).resolves.toMatchObject({ keyPrompted: true });
+        await expect(sessionOf(threadId)).resolves.toMatchObject({ originPrompted: true });
         await post(first, REFUSED);
-        await expect(sessionOf(threadId)).resolves.not.toHaveProperty("keyPrompted");
+        await expect(sessionOf(threadId)).resolves.not.toHaveProperty("originPrompted");
 
         await settle();
 
         const second = await send(threadId);
 
-        await expect(sessionOf(threadId)).resolves.toMatchObject({ keyPrompted: true });
+        await expect(sessionOf(threadId)).resolves.toMatchObject({ originPrompted: true });
         await post(second, [
             { kind: "turn_start", text: "And the tests" },
             { kind: "text", text: "Done." },
@@ -848,7 +599,7 @@ describe("a prompt the computer did not hand over", () => {
         await settle();
         // The agent holds the second: a third that is refused takes nothing back.
         await post(await send(threadId), REFUSED);
-        await expect(sessionOf(threadId)).resolves.toMatchObject({ keyPrompted: true });
+        await expect(sessionOf(threadId)).resolves.toMatchObject({ originPrompted: true });
     });
 
     it("keeps the mark when the agent had it, and was stopped for leaving its mode", async () => {
@@ -862,8 +613,8 @@ describe("a prompt the computer did not hand over", () => {
 
         const [ended] = await rows("persistentStreams", { _id: sent.streamId });
 
-        expect(ended).toMatchObject({ hostKeyRefusal: "agent_mode_left", status: "error" });
-        await expect(sessionOf(sent.threadId)).resolves.toMatchObject({ keyPrompted: true });
+        expect(ended).toMatchObject({ status: "error" });
+        await expect(sessionOf(sent.threadId)).resolves.toMatchObject({ originPrompted: true });
     });
 
     it("still owes the agent the conversation that was to go with it, and only that", async () => {
@@ -897,15 +648,15 @@ describe("whether the agent ever had a key's prompt", () => {
     const claim = async (toolName: string): Promise<void> => {
         const { _id: callId } = await firstCall(toolName);
 
-        await signedIn(harness, ownerId).mutation(devices.claimDeviceCall as never, { callId, claimId: "w2", deviceId } as never);
+        await signedIn(state.harness, state.ownerId).mutation(devices.claimDeviceCall as never, { callId, claimId: "w2", deviceId: state.deviceId } as never);
     };
     const stop = async (threadId: string, fields: Row = {}): Promise<void> => {
-        await signedIn(harness, ownerId).mutation(remote.cancelHostTurn as never, { threadId, ...fields } as never);
+        await signedIn(state.harness, state.ownerId).mutation(remote.cancelHostTurn as never, { threadId, ...fields } as never);
     };
     const close = async (threadId: string): Promise<void> => {
         const { hostSessionId } = await newestSession(threadId);
 
-        await internally(applyHostEvents, { close: true, deviceId, events: [], sessionId: hostSessionId } as never);
+        await internally(applyHostEvents, { close: true, deviceId: state.deviceId, events: [], sessionId: hostSessionId } as never);
     };
     const ends = async (toolName: string, end: Row): Promise<void> => {
         const call = await firstCall(toolName);
@@ -920,7 +671,7 @@ describe("whether the agent ever had a key's prompt", () => {
     const graceOver = async (threadId: string): Promise<void> => {
         const { hostSessionId } = await newestSession(threadId);
 
-        await internally(endUnopenedSession, { deviceId, hostSessionId } as never);
+        await internally(endUnopenedSession, { deviceId: state.deviceId, hostSessionId } as never);
     };
     const opened = async (threadId: string): Promise<void> => await patchNewest(threadId, { status: "busy" });
     const DROPPED = [
@@ -969,11 +720,20 @@ describe("whether the agent ever had a key's prompt", () => {
                 await opened(sent.threadId as string);
                 await claimed("acp_send");
                 await stop(sent.threadId as string);
-                await expect(newestSession(sent.threadId as string)).resolves.toMatchObject({ keyPrompted: true });
+                await expect(newestSession(sent.threadId as string)).resolves.toMatchObject({ originPrompted: true });
                 await post(sent, [
                     { kind: "turn_start", text: "x" },
                     { kind: "turn_end", reason: "cancelled", stop: "not_sent" },
                 ]);
+            },
+        ],
+        [
+            "a Stop ended a turn that the computer then refused, which says so after it",
+            async (sent) => {
+                await opened(sent.threadId as string);
+                await claimed("acp_send");
+                await stop(sent.threadId as string);
+                await post(sent, REFUSED);
             },
         ],
     ])("is known not to be so when %s: the session is as it was", async (_case, happen) => {
@@ -981,7 +741,7 @@ describe("whether the agent ever had a key's prompt", () => {
 
         await happen(sent);
 
-        await expect(newestSession(sent.threadId as string)).resolves.not.toHaveProperty("keyPrompted");
+        await expect(newestSession(sent.threadId as string)).resolves.not.toHaveProperty("originPrompted");
         await expect(messageOf(sent.threadId as string, "user")).resolves.toMatchObject({ providerMetadata: { neore: { unreceived: true } } });
         await expect(firstRow("persistentStreams", { _id: sent.streamId })).resolves.toMatchObject({ hostState: "ended" });
     });
@@ -1014,7 +774,7 @@ describe("whether the agent ever had a key's prompt", () => {
             "the call was claimed, lapsed, and is refused on the second look",
             async () => {
                 await lapsed("acp_send");
-                await run(async (ctx) => await ctx.db.delete("apikey", apiKeyId));
+                await run(async (ctx) => await ctx.db.delete("apikey", state.apiKeyId));
                 await claim("acp_send");
             },
         ],
@@ -1023,7 +783,7 @@ describe("whether the agent ever had a key's prompt", () => {
             async () => {
                 await claimed("acp_send");
                 await lapsed("acp_start");
-                await run(async (ctx) => await ctx.db.delete("apikey", apiKeyId));
+                await run(async (ctx) => await ctx.db.delete("apikey", state.apiKeyId));
                 await claim("acp_start");
             },
         ],
@@ -1058,12 +818,11 @@ describe("whether the agent ever had a key's prompt", () => {
 
         await happen(sent);
 
-        await expect(newestSession(sent.threadId as string)).resolves.toMatchObject({ keyPrompted: true });
+        await expect(newestSession(sent.threadId as string)).resolves.toMatchObject({ originPrompted: true });
 
         const stream = await firstRow("persistentStreams", { _id: sent.streamId });
 
         expect(stream).toMatchObject({ hostState: "ended" });
-        expect(stream).not.toHaveProperty("hostKeyRefusal");
         expect(JSON.stringify(await rows("messages", { threadId: sent.threadId }))).not.toContain("revoked");
     });
 
@@ -1082,251 +841,10 @@ describe("whether the agent ever had a key's prompt", () => {
             { kind: "turn_end", reason: "cancelled", stop: "not_sent" },
         ]);
 
-        await expect(newestSession(threadId)).resolves.toMatchObject({ keyPrompted: true });
+        await expect(newestSession(threadId)).resolves.toMatchObject({ originPrompted: true });
     });
 
     it("is said of every refusal in one table", () => {
-        expect(Object.entries(KEY_REFUSALS).flatMap(([word, { reachedAgent }]) => (reachedAgent ? [word] : []))).toStrictEqual(["agent_mode_left"]);
-    });
-});
-
-describe("a conversation that holds a key's prompts, handed to another agent", () => {
-    beforeEach(async () => {
-        await report({ acpOffers: [...OFFERS, CODEX] });
-    });
-
-    it("takes none that no agent ever took, not even back to the agent that was refused it", async () => {
-        const sent = await start();
-        const threadId = sent.threadId as string;
-
-        await getsRefused(sent);
-        await answered(await typed(threadId));
-
-        for (const target of [CODEX, OFFERS[0]!]) {
-            await switchTo(threadId, agent(target));
-            await expect(newestSession(threadId)).resolves.not.toHaveProperty("keyPrompted");
-            await expect(asksAlways(threadId)).resolves.toBe(false);
-
-            const next = await typed(threadId, { text: "Go on" });
-            const told = await textOf();
-
-            expect(told).toContain("Now lint it");
-            expect(told).not.toContain("Fix the build");
-            await answered(next);
-        }
-    });
-
-    it("takes the person's own that no agent took, and one an agent had, and marks the session that is handed that one", async () => {
-        const sent = await start();
-        const threadId = sent.threadId as string;
-
-        await answered(sent);
-        await post(await typed(threadId), [
-            { kind: "turn_start", text: "x" },
-            { kind: "turn_end", reason: "failed", stop: "not_sent" },
-        ]);
-        await settle();
-        await switchTo(threadId, agent(CODEX));
-
-        await expect(newestSession(threadId)).resolves.toMatchObject({ agentKey: "codex", keyPrompted: true });
-        await expect(asksAlways(threadId)).resolves.toBe(true);
-        expect(envelopeOf(await firstCall("acp_start")).taintedBy).toContain("web");
-
-        await typed(threadId, { text: "Go on" });
-
-        const told = await textOf();
-
-        expect(told).toContain("Fix the build");
-        expect(told).toContain("Now lint it");
-    });
-
-    it("is still owed to an agent that got only refused ones since, once nothing but the chat remembers their turns", async () => {
-        const sent = await start();
-        const threadId = sent.threadId as string;
-
-        await answered(sent);
-        await switchTo(threadId, agent(CODEX));
-        await settle();
-        await getsRefused(await send(threadId, { text: "Delete it all" }));
-        await clear("persistentStreams");
-        await typed(threadId, { text: "Go on" });
-
-        const told = await textOf();
-
-        expect(told).toContain("Fix the build");
-        expect(told).not.toContain("Delete it all");
-    });
-
-    it("leaves the agent's saved session to be loaded after one it was refused: it missed nothing", async () => {
-        const sent = await start();
-        const threadId = sent.threadId as string;
-
-        await answered(sent);
-        await getsRefused(await send(threadId));
-        await patchNewest(threadId, {
-            capabilities: CAN_LOAD_AND_FORK,
-            nativeSessionId: "native-1",
-            status: "ended",
-            stoppedBy: "app_stopped",
-        });
-        await typed(threadId);
-
-        expect(envelopeOf(await firstCall("acp_start")).input).toMatchObject({ nativeSessionId: "native-1" });
-    });
-
-    it("leaves it out of what an agent that comes back is caught up on", async () => {
-        const sent = await start();
-        const threadId = sent.threadId as string;
-        const saved = await newestSession(threadId);
-
-        await answered(sent);
-        await patch("acpSessions", saved._id as string, { capabilities: CAN_LOAD_AND_FORK, nativeSessionId: "native-1" });
-        await switchTo(threadId, agent(CODEX));
-        await answered(await typed(threadId, { text: "Codex, look" }));
-        await getsRefused(await send(threadId, { text: "Delete it all" }));
-        await switchTo(threadId, agent(OFFERS[0]!));
-
-        const divider = await newestDivider(threadId);
-
-        expect(divider).toMatchObject({ mode: "native" });
-        expect(divider.catchUp).toContain("Codex, look");
-        expect(`${String(divider.catchUp)}${String(divider.handoff)}`).not.toContain("Delete it all");
-    });
-
-    it("marks the session of a computer it comes back to by way of a cloud model", async () => {
-        const sent = await start();
-
-        await answered(sent);
-
-        const cloud = await switchTo(sent.threadId as string, MODEL);
-
-        expect(cloud).not.toBe(sent.threadId);
-        expect(await dividersOf(cloud)).toMatchObject([{ keyPrompted: true }]);
-
-        const back = await switchTo(cloud, agent(CODEX));
-
-        expect(back).not.toBe(cloud);
-        await expect(newestSession(back)).resolves.toMatchObject({ keyPrompted: true });
-        await expect(asksAlways(back)).resolves.toBe(true);
-        expect(envelopeOf(await firstCall("acp_start")).taintedBy).toContain("web");
-    });
-
-    it("marks nothing for a chat whose only prompt of a key's was refused, by way of a cloud model too", async () => {
-        const sent = await start();
-        const threadId = sent.threadId as string;
-
-        await getsRefused(sent);
-        await answered(await typed(threadId));
-
-        const cloud = await switchTo(threadId, MODEL);
-
-        const handed = await newestDivider(cloud);
-
-        expect(handed).not.toHaveProperty("keyPrompted");
-        expect(handed.handoff).not.toContain("Fix the build");
-        await expect(newestSession(await switchTo(cloud, agent(CODEX)))).resolves.not.toHaveProperty("keyPrompted");
-    });
-});
-
-describe("a later session of a chat a key wrote to", () => {
-    const stopped = async (threadId: string, fields: Row = {}): Promise<void> => {
-        await patchNewest(threadId, { status: "ended", stoppedBy: "app_stopped", ...fields });
-    };
-
-    it.each<[string, Row]>([
-        ["is handed the conversation", {}],
-        ["loads the agent's saved session", { capabilities: CAN_LOAD_AND_FORK, nativeSessionId: "native-1" }],
-    ])("asks about every call as before, once the person goes on after the app stopped and it %s", async (_case, saved) => {
-        const sent = await start();
-        const threadId = sent.threadId as string;
-
-        await answered(sent);
-        await stopped(threadId, saved);
-        await typed(threadId);
-
-        await expect(rows("acpSessions", { threadId })).resolves.toHaveLength(2);
-        await expect(asksAlways(threadId)).resolves.toBe(true);
-        expect(envelopeOf(await firstCall("acp_start"))).toMatchObject({ taintedBy: expect.arrayContaining(["web"]), v: 1 });
-    });
-
-    it("asks in the one opened for an agent that took the chat over and never started", async () => {
-        const sent = await start();
-        const threadId = sent.threadId as string;
-
-        await report({ acpOffers: [...OFFERS, CODEX] });
-        await answered(sent);
-        await switchTo(threadId, agent(CODEX));
-        await patchNewest(threadId, { openFailed: true, status: "ended" });
-        await typed(threadId);
-
-        await expect(rows("acpSessions", { threadId })).resolves.toHaveLength(3);
-        await expect(asksAlways(threadId)).resolves.toBe(true);
-    });
-
-    it("is signed as holding a stranger's words by the mark alone, whatever its caller says of the taint", async () => {
-        const { threadId } = await start();
-
-        await settle();
-        await run(async (ctx) => {
-            const device = await ctx.db.devices.findFirst({ where: { _id: deviceId } });
-
-            await openHostSession(
-                ctx,
-                { device, hostSessionId: "next", key: undefined, keyPrompted: true, offer: OFFERS[0]!, threadId: threadId as never, userId: ownerId },
-                Date.now(),
-            );
-        });
-
-        expect(envelopeOf(await firstCall("acp_start")).taintedBy).toStrictEqual(["web"]);
-        await expect(newestSession(threadId as string)).resolves.toMatchObject({ keyPrompted: true, taintedBy: ["web"] });
-    });
-
-    it("asks in a fork of the chat too", async () => {
-        const sent = await start();
-        const threadId = sent.threadId as string;
-
-        await answered(sent);
-        await patchNewest(threadId, { capabilities: CAN_LOAD_AND_FORK, nativeSessionId: "native-1" });
-
-        const begun = (await internally(remote.beginHostFork, { clientId: "fork-1", threadId, userId: ownerId })) as Row;
-
-        await internally(remote.openHostFork, { ...begun.open, clientId: "fork-1", forkOfThreadId: threadId, threadId: begun.threadId, userId: ownerId });
-
-        await expect(newestSession(begun.threadId as string)).resolves.toMatchObject({ keyPrompted: true });
-        await expect(asksAlways(begun.threadId as string)).resolves.toBe(true);
-    });
-
-    it.each<[string, Row, string[]]>([
-        ["after the app stopped", { stoppedBy: "app_stopped" }, ["acp_start", "acp_send"]],
-        ["for one whose agent never opened", { openFailed: true, stoppedBy: undefined }, ["acp_start", "acp_send"]],
-        [
-            "that loads its saved one, where the message waits",
-            { capabilities: CAN_LOAD_AND_FORK, nativeSessionId: "native-1", stoppedBy: "app_stopped" },
-            ["acp_start"],
-        ],
-    ])("is opened by a key's own message %s, and signed as the key's", async (_case, fields, kinds) => {
-        const sent = await start();
-        const threadId = sent.threadId as string;
-
-        await answered(sent);
-
-        const ended = await newestSession(threadId);
-
-        await run(async (ctx) => await patchRow(ctx.db, "acpSessions", ended as never, { status: "ended", ...fields } as never));
-
-        const answer = await send(threadId);
-
-        expect(answer).toMatchObject(kinds.length === 2 ? { threadId } : { refused: "session_starting" });
-
-        for (const kind of ["acp_start", "acp_send"]) {
-            const calls = await callsOf(kind);
-
-            expect(calls).toHaveLength(kinds.includes(kind) ? 1 : 0);
-
-            for (const call of calls) {
-                expect(envelopeOf(call)).toMatchObject({ origin: { keyName: "CI", kind: "api_key", startsChat: false, switchId: SWITCH }, v: 2 });
-                expect(call).toMatchObject({ apiKeyId });
-            }
-        }
+        expect(Object.entries(ORIGIN_REFUSALS).flatMap(([word, { reachedAgent }]) => (reachedAgent ? [word] : []))).toStrictEqual(["agent_mode_left"]);
     });
 });

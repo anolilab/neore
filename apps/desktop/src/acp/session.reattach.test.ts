@@ -344,25 +344,25 @@ describe("a resumed session with a long history", () => {
             manager = new AcpManager({
                 appVersion: "9.9.9",
                 gate,
-                keySessionOpened: (...args) => {
+                onChange: () => {},
+                originSessionOpened: (...args) => {
                     noted.push(args);
 
                     return false;
                 },
-                onChange: () => {},
                 plan: (_key, folder) => scratch.plan({ FAKE_AGENT_SESSIONS: "list,load,fork" }, folder),
                 spawn: spawnAgent,
             });
             // eslint-disable-next-line no-await-in-loop -- one agent after the other
-            await manager.startSession("fake", "Fake Agent", scratch.work, { folderId: "f1", ...saved, sessionId: "web-1", startedByKey: true, threadId: "t-1" });
+            await manager.startSession("fake", "Fake Agent", scratch.work, { folderId: "f1", ...saved, sessionId: "web-1", startedByOrigin: true, threadId: "t-1" });
             // eslint-disable-next-line no-await-in-loop -- see above
             await manager.closeAll();
         }
 
         expect(noted).toMatchObject([
-            [expect.any(String), { byKey: true, isFork: false }],
-            ["s-new", { byKey: false, from: "s-new", isFork: false }],
-            [expect.any(String), { byKey: false, from: "s-new", isFork: true }],
+            [expect.any(String), { byOrigin: true, isFork: false }],
+            ["s-new", { byOrigin: false, from: "s-new", isFork: false }],
+            [expect.any(String), { byOrigin: false, from: "s-new", isFork: true }],
         ]);
     });
 });

@@ -18,7 +18,7 @@
 import type { AppliedCall, Held } from "./commands";
 import { ACCEPTED, HELD } from "./commands";
 import type { SessionObserver } from "./host-events";
-import type { KeyCall } from "./key-prompts";
+import type { OriginCall, OriginKind } from "./origin-prompts";
 import type { SessionStatus } from "./types";
 
 export const NEVER_OPENED = "the agent did not open its session in time, so the message was not sent";
@@ -51,8 +51,8 @@ interface HeldSend {
     expiresAt: number;
     /** The consent epoch of its target the call was accepted under (`AppliedCall.guidanceEpoch`). */
     guidanceEpoch?: number;
-    /** The API key of the person's that sent it, if one did. */
-    key: KeyCall | undefined;
+    /** What sent it, when nobody typed it. */
+    origin: OriginCall | undefined;
     sessionId: string;
     text: string;
     timer: ReturnType<typeof setTimeout>;
@@ -72,7 +72,7 @@ export interface EarlySendsOptions {
     now?: () => number;
     observer: Pick<SessionObserver, "turnEnded"> & { turnHeld?: (sessionId: string, turnId: string, user: string, threadId: string) => void };
     /** Hands the message to an open session, with its account guidance when it came with some. Throws when it cannot take it. */
-    send: (sessionId: string, text: string, options: { context?: string; key: KeyCall | undefined; turnId: string }) => void;
+    send: (sessionId: string, text: string, options: { context?: string; origin: OriginCall | undefined; turnId: string }) => void;
     /** What the manager knows of the session. `undefined`: it has not heard of it (yet). */
     statusOf: (sessionId: string) => SessionStatus | undefined;
 }
@@ -94,7 +94,7 @@ export class EarlySends {
     }
 
     /** Sends the message now, or holds it. Throws to refuse one for a session that has ended. */
-    public submit(command: { context?: string; sessionId: string; text: string; turnId: string }, call: Pick<AppliedCall, "callId" | "expiresAt" | "guidanceEpoch" | "key" | "threadId">): Held | typeof ACCEPTED {
+    public submit(command: { context?: string; sessionId: string; text: string; turnId: string }, call: Pick<AppliedCall, "callId" | "expiresAt" | "guidanceEpoch" | "origin" | "threadId">): Held | typeof ACCEPTED {
         const { context, sessionId, text, turnId } = command;
         const status = this.options.statusOf(sessionId);
 
@@ -103,7 +103,7 @@ export class EarlySends {
         }
 
         if (status === "idle" || status === "busy") {
-            this.options.send(sessionId, text, { context, key: call.key, turnId });
+            this.options.send(sessionId, text, { context, origin: call.origin, turnId });
 
             return ACCEPTED;
         }
@@ -130,7 +130,7 @@ export class EarlySends {
             ...context !== undefined && { context },
             expiresAt,
             ...call.guidanceEpoch !== undefined && { guidanceEpoch: call.guidanceEpoch },
-            key: call.key,
+            origin: call.origin,
             sessionId,
             text,
             // A session nobody has heard of is waited for briefly; one that is starting, until the envelope expires.
@@ -192,7 +192,7 @@ export class EarlySends {
             }
 
             try {
-                this.options.send(entry.sessionId, entry.text, { context: entry.context, key: entry.key, turnId: entry.turnId });
+                this.options.send(entry.sessionId, entry.text, { context: entry.context, origin: entry.origin, turnId: entry.turnId });
                 void this.options.finished(entry.callId);
             } catch (error) {
                 void this.end(entry, `the agent could not take the message: ${(error as Error).message}`);
@@ -214,19 +214,18 @@ export class EarlySends {
         }
     }
 
-    /** The turns of API keys that wait for their session, as the manager counts those that run or are queued. */
-    public keyTurns(): { sessionId: string; turnId: string }[] {
-        const turns: { sessionId: string; turnId: string }[] = [];
+    /** The turns of this kind of origin that wait for their session, as the manager counts those that run or are queued. */
+    public originTurns(kind: OriginKind): { sessionId: string; turnId: string }[] {
+        const turns = [...this.held].flatMap(([, waiting]) => waiting).filter(({ origin }) => origin?.kind === kind);
 
-        for (const waiting of this.held.values()) {
-            for (const { key, sessionId, turnId } of waiting) {
-                if (key !== undefined) {
-                    turns.push({ sessionId, turnId });
-                }
-            }
-        }
+        return turns.map(({ sessionId, turnId }) => {
+            return { sessionId, turnId };
+        });
+    }
 
-        return turns;
+    /** Whether a message the person typed waits for this session. */
+    public holdsTyped(sessionId: string): boolean {
+        return this.held.get(sessionId)?.some(({ origin }) => origin === undefined) === true;
     }
 
     /** Whether a message waits for this session. */

@@ -28,7 +28,7 @@ vi.mock("../lib/cross-shard", async () => {
 });
 
 const { WORDS_MARK_VERSION } = await import("../agent/others-words");
-const { apiKeyTextPart } = await import("../chat/lib/attached-text");
+const { originTextPart } = await import("../chat/lib/attached-text");
 const { ownToolsFixtures } = await import("../../test/own-tools-fixtures");
 const { call, chat, listedIds, output, ready, reset, say } = await ownToolsFixtures();
 
@@ -62,9 +62,11 @@ describe("a chat that runs on a computer", () => {
         });
         await say(mine, 3, "user", "Another account's", state.other, typedHere);
         // An API key's, as it is saved, and one whose row says typed all the same.
-        await say(mine, 5, "user", "Whoever holds a key", state.owner, { message: { content: [apiKeyTextPart("Whoever holds a key", "CI")], role: "user" } });
+        await say(mine, 5, "user", "Whoever holds a key", state.owner, {
+            message: { content: [originTextPart("Whoever holds a key", { id: "k1", kind: "api_key", name: "CI" })], role: "user" },
+        });
         await say(mine, 6, "user", "Whoever holds a key", state.owner, {
-            message: { content: [apiKeyTextPart("Whoever holds a key", "CI")], role: "user" },
+            message: { content: [originTextPart("Whoever holds a key", { id: "k1", kind: "api_key", name: "CI" })], role: "user" },
             ...typedHere,
         });
         await say(mine, 4, "user", "And the docs", state.owner, typedHere);

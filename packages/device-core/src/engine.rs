@@ -27,7 +27,7 @@ use crate::actions::{
 use crate::approval::{Answer, By, Given, Prompt, PromptBody, Prompts, SandboxState};
 use crate::browser_call;
 use crate::computer_skills;
-use crate::envelope::{self, Domain, NonceSet, Signed};
+use crate::envelope::{self, Domain, NonceSet, OriginKind, Signed};
 use crate::global_instructions;
 use crate::install::{Bundle, Root};
 use crate::jobs::Jobs;
@@ -141,8 +141,8 @@ pub struct DeviceState {
     /// The coding-agent sessions open in this app now, bound to what the core read from their signed start.
     pub(crate) acp_sessions: crate::acp_sessions::OpenSessions,
     agent_usage_reading: agent_usage::Reading,
-    /// The agents' saved sessions that an API key began or wrote to, kept on disk.
-    pub(crate) key_sessions: crate::key_sessions::KeySessions,
+    /// The agents' saved sessions that a prompt nobody typed began or reached, kept on disk.
+    pub(crate) origin_sessions: crate::origin_sessions::OriginSessions,
     audit_path: PathBuf,
     /// How much of the files view this computer serves at once and per moment (`engine/folder_files.rs`).
     files_limiter: folder_files::FilesLimiter,
@@ -311,8 +311,8 @@ impl DeviceState {
             acp_repo_keys: Mutex::new(BTreeMap::new()),
             acp_sessions: crate::acp_sessions::OpenSessions::default(),
             agent_usage_reading: agent_usage::Reading::default(),
-            key_sessions: crate::key_sessions::KeySessions::open(
-                &data_dir.join("acp-key-sessions.json"),
+            origin_sessions: crate::origin_sessions::OriginSessions::open(
+                &data_dir.join("acp-origin-sessions.json"),
                 now_ms(),
             ),
             audit_path: data_dir.join("device-audit.jsonl"),
@@ -671,10 +671,14 @@ impl DeviceState {
         }
     }
 
-    /// Why a call an API key made may not run now, or `None` when it may: the switch is off, or was switched off since the call was signed.
-    pub fn key_start_refusal(&self, switch_id: &str) -> Option<&'static str> {
-        (self.settings().key_starts.as_deref() != Some(switch_id))
-            .then_some(crate::acp_call::KEY_STARTS_OFF)
+    /// Why a call that nobody typed may not run now, or `None` when it may: the switch for its kind of origin is off, or was switched off since the call was signed.
+    pub fn origin_refusal(&self, kind: OriginKind, switch_id: &str) -> Option<&'static str> {
+        let settings = self.settings();
+        let (switch, off) = match kind {
+            OriginKind::ApiKey => (&settings.key_starts, crate::acp_call::KEY_STARTS_OFF),
+        };
+
+        (switch.as_deref() != Some(switch_id)).then_some(off)
     }
 
     /// The epoch that moves with every pairing and unpair (`SettingsView::pairing_epoch` without building the view).
@@ -4998,16 +5002,23 @@ mod tests {
         update(json!({ "keyStarts": true, "expectPairingEpoch": epoch })).unwrap();
         let first = reported();
         assert!(first.as_str().is_some_and(|id| id.len() == 32));
-        assert_eq!(state.key_start_refusal(first.as_str().unwrap()), None);
+        assert_eq!(
+            state.origin_refusal(OriginKind::ApiKey, first.as_str().unwrap()),
+            None
+        );
 
         // Saying yes again changes nothing; off and on again is another switch-on.
         update(json!({ "keyStarts": true, "expectPairingEpoch": epoch })).unwrap();
         assert_eq!(reported(), first);
         update(json!({ "keyStarts": false })).unwrap();
-        assert!(state.key_start_refusal(first.as_str().unwrap()).is_some());
+        assert!(state
+            .origin_refusal(OriginKind::ApiKey, first.as_str().unwrap())
+            .is_some());
         update(json!({ "keyStarts": true, "expectPairingEpoch": epoch })).unwrap();
         assert_ne!(reported(), first);
-        assert!(state.key_start_refusal(first.as_str().unwrap()).is_some());
+        assert!(state
+            .origin_refusal(OriginKind::ApiKey, first.as_str().unwrap())
+            .is_some());
 
         update(json!({ "unpair": true })).unwrap();
         assert!(!state.settings_view().key_starts);

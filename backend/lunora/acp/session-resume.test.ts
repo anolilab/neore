@@ -159,7 +159,7 @@ describe("the close that says the app stopped", () => {
                     clientId: "tap-1",
                     deviceId: device.deviceId as never,
                     folderId: "f1",
-                    key: undefined,
+                    origin: undefined,
                 }),
         )) as { threadId: string };
 

@@ -172,7 +172,7 @@ describe("words added to the turn that runs", () => {
         await run(
             async (ctx) =>
                 await send.sendToHostFor(ctx, {
-                    key: undefined,
+                    origin: undefined,
                     plan: "free",
                     requestId: crypto.randomUUID(),
                     steer: true,
