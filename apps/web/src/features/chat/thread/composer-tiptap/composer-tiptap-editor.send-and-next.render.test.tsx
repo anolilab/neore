@@ -14,53 +14,14 @@ import { defaultKeyboardShortcuts, useUIStateStore } from "@/features/layout/sto
 import { watchComposerAutofocus } from "../composer-autofocus";
 import type { ComposerTiptapEditorRef } from "./composer-tiptap-editor";
 
-vi.mock("@lingui/react/macro", () => {
-    return {
-        useLingui: () => {
-            return {
-                i18n: { _: (descriptor: { id: string }) => descriptor.id, locale: "en" },
-                t: (strings: TemplateStringsArray, ...values: unknown[]) => String.raw({ raw: strings }, ...values),
-            };
-        },
-    };
-});
+const kit = await vi.hoisted(async () => await import("./composer-tiptap-editor-test-kit"));
 
-vi.mock("@/features/auth/hooks/use-user-settings", () => {
-    return {
-        useUserSettings: () => {
-            return { data: null };
-        },
-    };
-});
-
-vi.mock("@/features/chat/core/hooks/use-favorite-models", () => {
-    return {
-        default: () => {
-            return { favoriteModelIds: [] };
-        },
-    };
-});
-
-vi.mock("@/hooks/use-feature-flagged-models", () => {
-    return { default: () => [] };
-});
-
-vi.mock("@lingui/core/macro", () => {
-    return {
-        msg: (strings: TemplateStringsArray) => {
-            return { id: strings.join("") };
-        },
-        plural: (value: number, forms: { one: string; other: string }) => forms.other.split("#").join(String(value)),
-    };
-});
-
-vi.mock("@/features/chat/core/context/chat-context", () => {
-    return {
-        useChatMessages: () => {
-            return { messages: [] };
-        },
-    };
-});
+vi.mock("@lingui/react/macro", () => kit.lingui);
+vi.mock("@/features/auth/hooks/use-user-settings", () => kit.noUserSettings);
+vi.mock("@/features/chat/core/hooks/use-favorite-models", () => kit.noFavoriteModels);
+vi.mock("@/hooks/use-feature-flagged-models", () => kit.noFlaggedModels);
+vi.mock("@lingui/core/macro", () => kit.linguiCore);
+vi.mock("@/features/chat/core/context/chat-context", () => kit.noChatMessages);
 
 // The slash list reports itself open as the real one does; a test sets whether it is.
 const lists = vi.hoisted(() => {
@@ -81,13 +42,8 @@ vi.mock("./slash-command-popup", async () => {
     return { default: SlashListStub };
 });
 
-vi.mock("./file-mention-popup", () => {
-    return { default: () => null };
-});
-
-vi.mock("./use-mention-prefetch", () => {
-    return { default: () => false };
-});
+vi.mock("./file-mention-popup", () => kit.noPopup);
+vi.mock("./use-mention-prefetch", () => kit.noMentionPrefetch);
 
 const { ComposerTiptapEditor } = await import("./composer-tiptap-editor");
 

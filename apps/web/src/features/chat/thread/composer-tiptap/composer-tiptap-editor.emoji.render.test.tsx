@@ -15,22 +15,10 @@ import type { ComposerTiptapEditorRef } from "./composer-tiptap-editor";
 import { loadEmojiIndex } from "./emoji-shortcode/emoji-index";
 import { searchEmojiShortcodes } from "./emoji-shortcode/search";
 
-vi.mock("@lingui/react/macro", () => {
-    return {
-        useLingui: () => {
-            return { t: (strings: TemplateStringsArray, ...values: unknown[]) => String.raw({ raw: strings }, ...values) };
-        },
-    };
-});
+const kit = await vi.hoisted(async () => await import("./composer-tiptap-editor-test-kit"));
 
-vi.mock("@lingui/core/macro", () => {
-    return {
-        msg: (strings: TemplateStringsArray) => {
-            return { id: strings.join("") };
-        },
-        plural: (value: number, forms: { one: string; other: string }) => forms.other.split("#").join(String(value)),
-    };
-});
+vi.mock("@lingui/react/macro", () => kit.lingui);
+vi.mock("@lingui/core/macro", () => kit.linguiCore);
 
 // A test that needs the Vim setting on sets it here, and clears it after.
 const settings = vi.hoisted(() => {
@@ -45,34 +33,14 @@ vi.mock("@/features/auth/hooks/use-user-settings", () => {
     };
 });
 
-vi.mock("@/features/chat/core/hooks/use-favorite-models", () => {
-    return {
-        default: () => {
-            return { favoriteModelIds: [] };
-        },
-    };
-});
-
-vi.mock("@/hooks/use-feature-flagged-models", () => {
-    return { default: () => [] };
-});
-
-vi.mock("./slash-command-popup", () => {
-    return { default: () => null };
-});
-
-vi.mock("./file-mention-popup", () => {
-    return { default: () => null };
-});
-
-vi.mock("./variable-autocomplete-popup", () => {
-    return { default: () => null };
-});
+vi.mock("@/features/chat/core/hooks/use-favorite-models", () => kit.noFavoriteModels);
+vi.mock("@/hooks/use-feature-flagged-models", () => kit.noFlaggedModels);
+vi.mock("./slash-command-popup", () => kit.noPopup);
+vi.mock("./file-mention-popup", () => kit.noPopup);
+vi.mock("./variable-autocomplete-popup", () => kit.noPopup);
 
 // Its reads are covered in `file-mention-popup.prefetch.render.test.tsx`; here it would need a query client and auth.
-vi.mock("./use-mention-prefetch", () => {
-    return { default: () => false };
-});
+vi.mock("./use-mention-prefetch", () => kit.noMentionPrefetch);
 
 const { ComposerTiptapEditor } = await import("./composer-tiptap-editor");
 
