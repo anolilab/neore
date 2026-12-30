@@ -21,8 +21,8 @@ interface CinemaVerticalPickerProps<T extends string | number> {
     value?: T;
 }
 
-const ITEM_HEIGHT = 68;
-const CONTAINER_HEIGHT = 252; // ~3.7 items visible
+const ITEM_HEIGHT = 80;
+const CONTAINER_HEIGHT = 252; // ~3.2 items visible
 
 const CinemaVerticalPicker = <T extends string | number>({ isOpen, onChange, options, title, value }: CinemaVerticalPickerProps<T>) => {
     const { t } = useLingui();
@@ -282,7 +282,7 @@ const CinemaVerticalPicker = <T extends string | number>({ isOpen, onChange, opt
                                 <div className="flex min-w-0 flex-1 flex-col gap-0.5">
                                     <span
                                         className={cn(
-                                            "truncate text-xs leading-tight font-semibold transition-colors duration-200",
+                                            "line-clamp-2 text-xs leading-tight font-semibold transition-colors duration-200",
                                             isActive ? "text-foreground" : "text-muted-foreground/40",
                                         )}
                                     >
@@ -291,7 +291,7 @@ const CinemaVerticalPicker = <T extends string | number>({ isOpen, onChange, opt
                                     {option.description && (
                                         <span
                                             className={cn(
-                                                "truncate text-xs leading-tight transition-colors duration-200",
+                                                "line-clamp-3 text-xs leading-tight transition-colors duration-200",
                                                 isActive ? "text-muted-foreground" : "text-muted-foreground/25",
                                             )}
                                         >
