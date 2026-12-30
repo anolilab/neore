@@ -172,8 +172,8 @@ const DataGridCellWrapper = <TData extends RowData>({
                     "cursor-default": !isEditing,
                     "ring-ring ring-1 ring-inset": isFocused,
                 },
-                // After the object, so a match shows on a selected cell too.
-                isSearchMatch && (isActiveSearchMatch ? "bg-foreground/20" : "bg-muted"),
+                // After the object, so a match shows on a selected cell too. The other matches have an edge: their grey alone is that of a selected cell.
+                isSearchMatch && (isActiveSearchMatch ? "bg-foreground/20" : "bg-muted inset-ring-foreground/40 inset-ring-1"),
                 className,
             )}
             onClick={onClick}

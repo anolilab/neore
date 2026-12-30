@@ -125,51 +125,21 @@ const SkillItem = ({
             <CardContent className="space-y-3 pt-0">
                 {/* Metadata */}
                 <div className="flex flex-wrap gap-2">
-                    {skill.category && (
-                        <Badge className="text-xs" variant="secondary">
-                            {skill.category}
-                        </Badge>
-                    )}
-                    <Badge className="text-xs" variant="outline">
-                        {sourceLabel}
-                    </Badge>
+                    {skill.category && <Badge variant="secondary">{skill.category}</Badge>}
+                    <Badge variant="outline">{sourceLabel}</Badge>
                     {skill.isInstalled && (
-                        <Badge className="text-xs" variant="secondary">
+                        <Badge variant="secondary">
                             <DownloadSimpleIcon aria-hidden="true" className="mr-1 size-3" />
                             {t`Installed`}
                         </Badge>
                     )}
-                    {skill.visibility === "public" && !skill.isInstalled && (
-                        <Badge className="text-xs" variant="outline">
-                            {t`Public`}
-                        </Badge>
-                    )}
-                    {skill.visibility === "organization" && (
-                        <Badge className="text-xs" variant="outline">
-                            {t`Organization`}
-                        </Badge>
-                    )}
+                    {skill.visibility === "public" && !skill.isInstalled && <Badge variant="outline">{t`Public`}</Badge>}
+                    {skill.visibility === "organization" && <Badge variant="outline">{t`Organization`}</Badge>}
                     {/* Who may edit it, where the owner said so. */}
-                    {skill.visibility === "organization" && skill.orgAccess === "edit" && (
-                        <Badge className="text-xs" variant="outline">
-                            {t`Members can edit`}
-                        </Badge>
-                    )}
-                    {skill.visibility === "organization" && skill.orgAccess === "suggest" && (
-                        <Badge className="text-xs" variant="outline">
-                            {t`Members can suggest changes`}
-                        </Badge>
-                    )}
-                    {skill.visibility === "organization" && skill.orgAccess === "view" && (
-                        <Badge className="text-xs" variant="outline">
-                            {t`View only for members`}
-                        </Badge>
-                    )}
-                    {skill.config?.searchMode && (
-                        <Badge className="text-xs" variant="outline">
-                            {skill.config.searchMode}
-                        </Badge>
-                    )}
+                    {skill.visibility === "organization" && skill.orgAccess === "edit" && <Badge variant="outline">{t`Members can edit`}</Badge>}
+                    {skill.visibility === "organization" && skill.orgAccess === "suggest" && <Badge variant="outline">{t`Members can suggest changes`}</Badge>}
+                    {skill.visibility === "organization" && skill.orgAccess === "view" && <Badge variant="outline">{t`View only for members`}</Badge>}
+                    {skill.config?.searchMode && <Badge variant="outline">{skill.config.searchMode}</Badge>}
                 </div>
 
                 {/* Suggestions: offered to members who may not edit, decided by those who may. */}

@@ -530,7 +530,7 @@ const ComposerVoiceInput: FC<ComposerVoiceInputProps> = ({ compact, disabled, hi
                                 buttonVariants({ size: "icon", variant: isListening ? "default" : "ghost" }),
                                 compact ? "my-1.5 size-[30px]" : "size-9 rounded-full max-sm:size-11",
                                 isBlocked && "cursor-not-allowed opacity-50",
-                                status === "listening" && "bg-destructive text-background hover:bg-destructive/90 animate-pulse",
+                                status === "listening" && "bg-destructive text-destructive-foreground hover:bg-destructive/90 animate-pulse",
                             )}
                             // A live microphone stays in view with its Stop (`composer-fold.tsx`).
                             data-keeps-open={status === "idle" ? undefined : true}
@@ -540,8 +540,8 @@ const ComposerVoiceInput: FC<ComposerVoiceInputProps> = ({ compact, disabled, hi
                             type="button"
                         >
                             {isPending && <CircleNotchIcon aria-hidden="true" className="size-4 animate-spin" />}
-                            {status === "listening" && <MicrophoneSlashIcon aria-hidden="true" className="size-4 text-white" />}
-                            {status === "idle" && <MicrophoneIcon aria-hidden="true" className="text-foreground size-4 dark:text-white" />}
+                            {status === "listening" && <MicrophoneSlashIcon aria-hidden="true" className="size-4" />}
+                            {status === "idle" && <MicrophoneIcon aria-hidden="true" className="text-foreground size-4" />}
                         </button>
                     }
                 />

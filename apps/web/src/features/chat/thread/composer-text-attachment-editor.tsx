@@ -739,8 +739,8 @@ const TextAttachmentEditorDialog: FC<TextAttachmentEditorDialogProps> = ({ file,
                                             {...props}
                                             className={clsx(
                                                 "bg-background rounded border px-2 py-1 text-base font-semibold",
-                                                "focus:ring-2 focus:outline-none",
-                                                filenameError ? "border-destructive/50 focus:ring-destructive" : "border-input focus:ring-ring",
+                                                "focus:ring-ring focus:ring-2 focus:outline-none",
+                                                filenameError ? "border-destructive/50" : "border-input",
                                             )}
                                             onChange={(e) => {
                                                 props.onChange(e);

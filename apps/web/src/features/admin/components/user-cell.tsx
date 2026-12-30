@@ -81,19 +81,19 @@ const UserCell = ({ classNames, hideActions, onUserUpdated, user }: UserCellProp
                         <div className="flex flex-wrap items-center gap-2">
                             <span className="text-sm font-medium">{user.name || t`No name`}</span>
                             {user.isAnonymous && (
-                                <Badge className="text-xs" variant="outline">
+                                <Badge variant="outline">
                                     <GhostIcon className="mr-1 size-3" />
                                     {t`Anonymous`}
                                 </Badge>
                             )}
                             {user.isAdmin && (
-                                <Badge className="text-xs" variant="secondary">
+                                <Badge variant="secondary">
                                     <ShieldIcon className="mr-1 size-3" />
                                     {t`Admin`}
                                 </Badge>
                             )}
                             {user.isBanned && (
-                                <Badge className="text-xs" variant="destructive">
+                                <Badge variant="destructive">
                                     <ProhibitIcon className="mr-1 size-3" />
                                     {t`Banned`}
                                 </Badge>

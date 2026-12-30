@@ -343,10 +343,13 @@ const inStrings = (pattern) => (node, _parents, file) => {
 const PALETTE_CLASS =
     /(?<![\w-])(?:text|bg|border(?:-[trblxyse])?|ring(?:-offset)?|inset-ring|inset-shadow|drop-shadow|shadow|fill|stroke|from|via|to|outline|decoration|divide|placeholder|caret|accent)-(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-\d{2,3}(?![\w-])/gu;
 
+/** The colours a person picks from for a tag: content, not the app's own. */
+const TAG_COLORS = "apps/web/src/features/chat/tags/thread-tag-colors.ts";
+
 /** A colour picked from Tailwind's palette does not follow the theme and, in the app, says nothing (DESIGN.md). */
 export const rawPaletteClass = {
     enter: inStrings(PALETTE_CLASS),
-    files: inProduct,
+    files: (path) => inProduct(path) && path !== TAG_COLORS,
     id: "raw-palette-class",
     message:
         "Use a design token, not a palette colour: a state (`destructive`, `warning-foreground`, `success-foreground`, `info-foreground`), `muted` / `foreground` / `border` for anything else, `chart-1` to `chart-5` for series. See DESIGN.md.",

@@ -5,6 +5,8 @@ import { CalculatorIcon } from "@phosphor-icons/react";
 import type { FC } from "react";
 import { useState } from "react";
 
+import WidgetError from "./widget-error";
+
 export interface WolframData {
     pods: {
         isPrimary: boolean;
@@ -29,11 +31,7 @@ const WolframWidget: FC<WolframWidgetProps> = ({ output }) => {
     const { suggestion } = output;
 
     if (!output.success || (!output.shortAnswer && output.pods.length === 0)) {
-        return (
-            <div className="border-destructive/30 bg-destructive/10 my-2 w-full max-w-sm overflow-hidden rounded-xl border p-4">
-                <p className="text-destructive text-sm">{suggestion ? t`Did you mean: ${suggestion}?` : t`No results found.`}</p>
-            </div>
-        );
+        return <WidgetError>{suggestion ? t`Did you mean: ${suggestion}?` : t`No results found.`}</WidgetError>;
     }
 
     const primaryPod = output.pods.find((p) => p.isPrimary);

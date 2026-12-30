@@ -337,7 +337,7 @@ const KnowledgeBaseSettings: FC = () => {
                                         <span className="truncate text-sm font-medium" title={file.sourceUrl ?? file.relativePath ?? file.name}>
                                             {file.name}
                                         </span>
-                                        <Badge className={`px-1.5 py-0 text-xs ${STATUS_COLORS[file.status] ?? STATUS_COLORS.pending}`} variant="secondary">
+                                        <Badge className={`px-1.5 py-0 ${STATUS_COLORS[file.status] ?? STATUS_COLORS.pending}`} variant="secondary">
                                             {file.status}
                                         </Badge>
                                     </div>

@@ -7,6 +7,9 @@ import { ArrowDownIcon, ArrowUpIcon, MinusIcon } from "@phosphor-icons/react";
 import type { FC } from "react";
 import { memo } from "react";
 
+import getTrendTextClass from "./trend-text-class";
+import WidgetError from "./widget-error";
+
 export interface CryptoData {
     data?: {
         id: string;
@@ -50,14 +53,6 @@ const formatPrice = (value: number, locale: string): string => {
     return formatNumber(value, locale, { maximumFractionDigits: 6, minimumFractionDigits: 2 });
 };
 
-const getTrendTextClass = (isNeutral: boolean, isPositive: boolean): string => {
-    if (isNeutral) {
-        return "text-muted-foreground";
-    }
-
-    return isPositive ? "text-success-foreground" : "text-destructive";
-};
-
 const ChangeChip: FC<{ label: string; locale: string; value?: number }> = ({ label, locale, value }) => {
     if (value == null) {
         return null;
@@ -87,11 +82,7 @@ const CryptoWidget: FC<CryptoWidgetProps> = memo(({ output }) => {
     const { i18n, t } = useLingui();
 
     if (!output.success || !output.data) {
-        return (
-            <div className="border-destructive/30 bg-destructive/10 my-2 w-full max-w-sm overflow-hidden rounded-xl border p-4">
-                <p className="text-destructive text-sm">{output.error ?? t`Failed to fetch cryptocurrency data.`}</p>
-            </div>
-        );
+        return <WidgetError>{output.error ?? t`Failed to fetch cryptocurrency data.`}</WidgetError>;
     }
 
     const { data } = output;

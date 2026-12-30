@@ -378,7 +378,7 @@ const McpImportDialog: FC<McpImportDialogProps> = ({ servers }) => {
                                         <li className="border-border/50 flex flex-col gap-0.5 border-b py-2 text-sm" key={`${String(index)}:${row.name}`}>
                                             <span className="flex flex-wrap items-center gap-2">
                                                 <span className="font-medium break-words">{row.name === "" ? t`(no name)` : row.name}</span>
-                                                <Badge className="px-1.5 py-0 text-xs" variant="outline">
+                                                <Badge className="px-1.5 py-0" variant="outline">
                                                     {row.protocol.toUpperCase()}
                                                 </Badge>
                                             </span>

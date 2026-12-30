@@ -563,7 +563,6 @@
         "apps/web/src/features/settings/components/chat/models-settings.tsx": 7
     },
     "raw-palette-class": {
-        "apps/web/src/features/chat/tags/thread-tag-colors.ts": 81,
         "apps/web/src/features/settings/components/chat/models-settings.tsx": 12
     },
     "real-delay-in-test": {

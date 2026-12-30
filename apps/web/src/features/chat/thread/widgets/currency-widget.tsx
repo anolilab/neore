@@ -5,6 +5,8 @@ import { formatNumber } from "@neore/ui/utils/locale-format";
 import { ArrowsLeftRightIcon, TrendUpIcon } from "@phosphor-icons/react";
 import type { FC } from "react";
 
+import WidgetError from "./widget-error";
+
 export interface CurrencyData {
     conversion?: {
         amount: number;
@@ -50,11 +52,7 @@ const CurrencyWidget: FC<CurrencyWidgetProps> = ({ output }) => {
     const { i18n, t } = useLingui();
 
     if (!output.success || !output.conversion) {
-        return (
-            <div className="border-destructive/30 bg-destructive/10 my-2 w-full max-w-sm overflow-hidden rounded-xl border p-4">
-                <p className="text-destructive text-sm">{output.error ?? t`Failed to fetch currency conversion data.`}</p>
-            </div>
-        );
+        return <WidgetError>{output.error ?? t`Failed to fetch currency conversion data.`}</WidgetError>;
     }
 
     const { amount, convertedAmount, from, rate, relatedRates, reverseRate, timestamp, to } = output.conversion;

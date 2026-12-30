@@ -437,7 +437,7 @@ const PromptList = ({ onUsePrompt }: PromptListProps) => {
             {favoritePrompts.length > 0 && (
                 <div className="space-y-4">
                     <h2 className="flex items-center gap-2 text-sm font-semibold">
-                        <StarIcon aria-hidden="true" className="text-warning size-4" weight="fill" />
+                        <StarIcon aria-hidden="true" className="text-foreground size-4" weight="fill" />
                         {t`Favorites`}
                     </h2>
                     <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">

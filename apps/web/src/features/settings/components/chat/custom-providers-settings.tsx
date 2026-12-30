@@ -458,25 +458,17 @@ const CustomProvidersSettings: FC = () => {
                                         <div className="flex flex-wrap items-center gap-2">
                                             <HardDrivesIcon aria-hidden="true" className="text-muted-foreground size-4" />
                                             <span className="text-sm font-medium">{provider.name}</span>
-                                            <Badge className="text-xs" variant="secondary">
+                                            <Badge variant="secondary">
                                                 <Plural one="# model" other="# models" value={provider.models.length} />
                                             </Badge>
-                                            {provider.type === "anthropic" && (
-                                                <Badge className="text-xs" variant="outline">
-                                                    {t`Anthropic API`}
-                                                </Badge>
-                                            )}
+                                            {provider.type === "anthropic" && <Badge variant="outline">{t`Anthropic API`}</Badge>}
                                             {provider.type === "local-browser" && (
-                                                <Badge className="text-xs" variant="outline">
+                                                <Badge variant="outline">
                                                     <HardDriveIcon aria-hidden="true" className="mr-1 size-3" />
                                                     {t`This computer`}
                                                 </Badge>
                                             )}
-                                            {provider.supportsTools && (
-                                                <Badge className="text-xs" variant="outline">
-                                                    {t`Tools`}
-                                                </Badge>
-                                            )}
+                                            {provider.supportsTools && <Badge variant="outline">{t`Tools`}</Badge>}
                                         </div>
                                         <p className="text-muted-foreground mt-0.5 truncate font-mono text-xs">{provider.baseUrl}</p>
                                     </div>

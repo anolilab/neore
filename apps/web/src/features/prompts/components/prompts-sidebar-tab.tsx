@@ -567,7 +567,7 @@ const PromptsSidebarTab = ({ threadId }: PromptsSidebarTabProps) => {
                     <div className="flex items-center gap-2">
                         <span className="text-foreground text-sm font-medium">{t`Prompts`}</span>
                         {promptCount && !promptCount.isPremium && (
-                            <Badge className="text-xs" variant="secondary">
+                            <Badge variant="secondary">
                                 {promptCount.count}/{promptCount.limit}
                             </Badge>
                         )}

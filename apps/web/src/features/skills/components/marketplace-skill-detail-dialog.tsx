@@ -121,7 +121,7 @@ const MarketplaceSkillDetailDialog = ({ onClose, onForked, skillId }: Marketplac
                             <dl className="text-muted-foreground flex flex-wrap gap-x-6 gap-y-1 text-sm">
                                 <div className="flex items-center gap-1">
                                     <dt className="sr-only">{t`Rating`}</dt>
-                                    <StarIcon aria-hidden="true" className="text-warning size-4" weight="fill" />
+                                    <StarIcon aria-hidden="true" className="text-foreground size-4" weight="fill" />
                                     <dd>{skill.ratingCount > 0 ? t`${formatRating(skill.rating)} from ${skill.ratingCount} ratings` : t`No ratings yet`}</dd>
                                 </div>
                                 <div className="flex items-center gap-1">

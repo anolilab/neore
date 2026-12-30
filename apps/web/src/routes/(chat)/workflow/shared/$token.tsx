@@ -107,11 +107,7 @@ const SharedWorkflowPage = () => {
 
                     <div className="flex items-center gap-3">
                         <div className="text-muted-foreground flex items-center gap-2 text-xs">
-                            {workflow.galleryCategory && (
-                                <Badge className="text-xs" variant="secondary">
-                                    {categoryLabel ? i18n._(categoryLabel) : workflow.galleryCategory}
-                                </Badge>
-                            )}
+                            {workflow.galleryCategory && <Badge variant="secondary">{categoryLabel ? i18n._(categoryLabel) : workflow.galleryCategory}</Badge>}
                             <span className="flex items-center gap-1">
                                 <EyeIcon className="size-3" />
                                 {workflow.galleryViewCount}

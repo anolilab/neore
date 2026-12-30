@@ -89,7 +89,7 @@ const PresentationSlideCard = ({
             <div className={`group bg-background relative overflow-hidden rounded-xl border ${className}`}>
                 <div className="border-border/40 bg-muted/20 flex items-center justify-between border-b px-3 py-2">
                     <div className="flex items-center gap-2">
-                        <Badge className="h-6 px-2 font-mono text-xs" variant="outline">
+                        <Badge className="h-6 px-2 font-mono" variant="outline">
                             #{slide.slideNumber}
                         </Badge>
                         {slide.title && <span className="text-muted-foreground truncate text-sm">{slide.title}</span>}
@@ -114,7 +114,7 @@ const PresentationSlideCard = ({
             {/* Slide header */}
             <div className="border-border/40 bg-muted/20 flex items-center justify-between border-b px-3 py-2">
                 <div className="flex items-center gap-2">
-                    <Badge className="h-6 px-2 font-mono text-xs" variant="outline">
+                    <Badge className="h-6 px-2 font-mono" variant="outline">
                         #{slide.slideNumber}
                     </Badge>
                     {slide.title && <span className="text-muted-foreground truncate text-sm">{slide.title}</span>}

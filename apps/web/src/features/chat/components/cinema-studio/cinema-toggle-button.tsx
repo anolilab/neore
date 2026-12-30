@@ -94,8 +94,8 @@ const CinemaToggleButton: FC<CinemaToggleButtonProps> = ({ compact, disabled, va
                         {/* Label */}
                         <span
                             className={cn(
-                                menu ? "text-xs" : "text-xs font-semibold tracking-wider uppercase",
-                                "transition-colors duration-150",
+                                "text-xs transition-colors duration-150",
+                                !menu && "font-semibold tracking-wider uppercase",
                                 cinemaPanelOpen && "text-foreground",
                             )}
                         >

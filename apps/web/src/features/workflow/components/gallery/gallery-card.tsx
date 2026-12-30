@@ -48,7 +48,7 @@ const GalleryCard = ({ onClick, workflow }: GalleryCardProps) => {
         <Card className="hover:bg-muted/40 group relative cursor-pointer transition-colors" onClick={() => onClick?.(workflow)}>
             {workflow.galleryFeatured && (
                 <div className="absolute top-2 right-2">
-                    <SparkleIcon aria-hidden="true" className="text-warning size-4" />
+                    <SparkleIcon aria-hidden="true" className="text-muted-foreground size-4" />
                 </div>
             )}
 
@@ -70,11 +70,11 @@ const GalleryCard = ({ onClick, workflow }: GalleryCardProps) => {
 
             <CardContent className="space-y-2">
                 <div className="flex flex-wrap items-center gap-2">
-                    <Badge className={`px-1.5 py-0 text-xs ${categoryColor}`} variant="secondary">
+                    <Badge className={`px-1.5 py-0 ${categoryColor}`} variant="secondary">
                         {categoryLabel ? i18n._(categoryLabel) : workflow.galleryCategory}
                     </Badge>
                     {workflow.galleryTags.slice(0, 3).map((tag) => (
-                        <Badge className="px-1.5 py-0 text-xs" key={tag} variant="outline">
+                        <Badge className="px-1.5 py-0" key={tag} variant="outline">
                             {tag}
                         </Badge>
                     ))}

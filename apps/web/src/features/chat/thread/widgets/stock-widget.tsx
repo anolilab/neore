@@ -6,6 +6,9 @@ import { formatFixed, formatNumber } from "@neore/ui/utils/locale-format";
 import { ArrowDownIcon, ArrowUpIcon, ChartBarIcon, MinusIcon } from "@phosphor-icons/react";
 import type { FC } from "react";
 
+import getTrendTextClass from "./trend-text-class";
+import WidgetError from "./widget-error";
+
 export interface StockData {
     error?: string;
     historical?: {
@@ -53,14 +56,6 @@ const formatLargeNumber = (value: number, locale: string): string => {
 const formatPrice = (value: number, locale: string): string => formatNumber(value, locale, { maximumFractionDigits: 2, minimumFractionDigits: 2 });
 
 /** Mini sparkline SVG from historical data. */
-const getTrendTextClass = (isNeutral: boolean, isPositive: boolean): string => {
-    if (isNeutral) {
-        return "text-muted-foreground";
-    }
-
-    return isPositive ? "text-success-foreground" : "text-destructive";
-};
-
 const getTrendBadgeClass = (isNeutral: boolean, isPositive: boolean): string => {
     if (isNeutral) {
         return "bg-muted text-muted-foreground";
@@ -106,11 +101,7 @@ const StockWidget: FC<StockWidgetProps> = ({ output }) => {
     const { i18n, t } = useLingui();
 
     if (!output.success || !output.quote) {
-        return (
-            <div className="border-destructive/30 bg-destructive/10 my-2 w-full max-w-sm overflow-hidden rounded-xl border p-4">
-                <p className="text-destructive text-sm">{output.error ?? t`Failed to fetch stock data.`}</p>
-            </div>
-        );
+        return <WidgetError>{output.error ?? t`Failed to fetch stock data.`}</WidgetError>;
     }
 
     const { historical, quote } = output;

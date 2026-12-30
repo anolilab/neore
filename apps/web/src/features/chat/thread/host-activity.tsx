@@ -228,7 +228,7 @@ const HostToolCall: FC<{ tool: HostToolRow }> = memo(({ tool }) => {
                 // whose output it is.
                 <pre
                     aria-label={t`Output of ${title}`}
-                    className="bg-muted text-foreground mt-2 max-h-48 overflow-auto rounded p-2 font-mono text-xs whitespace-pre-wrap"
+                    className="bg-card text-foreground mt-2 max-h-48 overflow-auto rounded p-2 font-mono text-xs whitespace-pre-wrap"
                     onBlur={() => {
                         inOutputRef.current = false;
                     }}

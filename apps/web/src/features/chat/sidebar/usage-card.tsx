@@ -53,7 +53,7 @@ const UsageCard: FC<{ className?: string }> = ({ className }) => {
         <HoverCard>
             <HoverCardTrigger
                 className={clsx(
-                    "group border-surface-edge relative flex w-10 shrink-0 cursor-pointer flex-col items-center overflow-hidden rounded-lg border",
+                    "group border-surface-edge relative flex w-10 shrink-0 rail-names:w-15 cursor-pointer flex-col items-center overflow-hidden rounded-lg border",
                     className,
                 )}
                 render={<Link search={{ view: "limits" }} to="/usage" />}

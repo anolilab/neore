@@ -190,16 +190,8 @@ const MessengerPlatformCard: FC<MessengerPlatformCardProps> = ({ beta, connectio
                             <Icon aria-hidden="true" className="size-4 text-white" />
                         </span>
                         <span>{name}</span>
-                        {beta && (
-                            <Badge className="text-xs" variant="secondary">
-                                {t`Beta`}
-                            </Badge>
-                        )}
-                        {isPaused && (
-                            <Badge className="text-xs" variant="secondary">
-                                {t`Paused`}
-                            </Badge>
-                        )}
+                        {beta && <Badge variant="secondary">{t`Beta`}</Badge>}
+                        {isPaused && <Badge variant="secondary">{t`Paused`}</Badge>}
                         {isConnected && (
                             <CheckCircleIcon aria-hidden={false} aria-label={t`Connected`} className="text-success-foreground size-4 shrink-0" role="img" />
                         )}

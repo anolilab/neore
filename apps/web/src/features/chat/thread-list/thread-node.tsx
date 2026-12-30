@@ -1116,7 +1116,7 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
                     )}
                     {hasTags && node.tags && <ThreadTagChips tags={node.tags} />}
                     {hasCategory && (
-                        <Badge className="h-4 px-1.5 text-xs capitalize" variant="secondary">
+                        <Badge className="h-4 px-1.5 capitalize" variant="secondary">
                             {categoryLabel ? i18n._(categoryLabel) : node.category}
                         </Badge>
                     )}

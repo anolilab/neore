@@ -95,9 +95,7 @@ const ExecutionRow = ({ execution, projectId }: { execution: ExecutionRecord; pr
                 )}
                 <span className={`shrink-0 ${config.color}`}>{config.icon}</span>
                 <span className="min-w-0 flex-1 truncate text-xs">{formatExecutionTime(execution.startedAt ?? execution._creationTime, i18n.locale)}</span>
-                <Badge className="text-xs" variant={STATUS_BADGE_VARIANTS[execution.status] ?? "secondary"}>
-                    {i18n._(config.label)}
-                </Badge>
+                <Badge variant={STATUS_BADGE_VARIANTS[execution.status] ?? "secondary"}>{i18n._(config.label)}</Badge>
                 <span className="text-muted-foreground shrink-0 text-xs">{formatDuration(execution.startedAt, execution.completedAt)}</span>
             </button>
 

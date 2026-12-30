@@ -238,7 +238,7 @@ const TemporaryChatDropdown: FC<TemporaryChatDropdownProps> = ({ className, thre
     };
 
     // The countdown alone does not say what the button does, so name its purpose and add the status.
-    // A chat that has not started has no countdown; the button is orange when the next one is temporary, so say so.
+    // A chat that has not started has no countdown; the button has the warning colour when the next one is temporary, so say so.
     const getAriaLabel = () => {
         if (isTemporary) {
             return t`Temporary chat settings, ${formatExpiresAt(temporaryStatus.expiresAt)}`;

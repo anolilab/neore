@@ -118,7 +118,7 @@ const GalleryPage = () => {
                     {featured.length > 0 && (
                         <div className="mb-8">
                             <div className="mb-4 flex items-center gap-2">
-                                <SparkleIcon aria-hidden="true" className="text-warning size-4" />
+                                <SparkleIcon aria-hidden="true" className="text-muted-foreground size-4" />
                                 <h2 className="text-sm font-semibold">
                                     <Trans>Featured</Trans>
                                 </h2>

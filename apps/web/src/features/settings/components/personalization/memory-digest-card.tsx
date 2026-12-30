@@ -61,7 +61,7 @@ const MemoryDigestCard: FC = () => {
                     {digest.learned.map((item) => (
                         <li className="flex items-start gap-1.5 text-xs" key={item.memoryId}>
                             {isMemoryType(item.type) && (
-                                <Badge className="shrink-0 px-1.5 py-0 text-xs" variant="secondary">
+                                <Badge className="shrink-0 px-1.5 py-0" variant="secondary">
                                     {typeLabels[item.type]}
                                 </Badge>
                             )}

@@ -281,7 +281,7 @@ const PromptItem = ({
                     <div className="flex flex-wrap gap-1.5">
                         {prompt.tags &&
                             prompt.tags.slice(0, 3).map((tag: string) => (
-                                <Badge className="h-5 px-1.5 text-xs font-normal" key={tag} variant="secondary">
+                                <Badge className="h-5 px-1.5 font-normal" key={tag} variant="secondary">
                                     {tag}
                                 </Badge>
                             ))}
@@ -290,12 +290,12 @@ const PromptItem = ({
 
                     <div className="flex items-center gap-2">
                         {variables.length > 0 && (
-                            <Badge className="h-5 gap-1 px-1.5 text-xs font-normal" variant="outline">
+                            <Badge className="h-5 gap-1 px-1.5 font-normal" variant="outline">
                                 <BracketsCurlyIcon className="size-3" />
                                 {variables.length}
                             </Badge>
                         )}
-                        {prompt.isFavorite && <StarIcon aria-hidden="true" className="text-warning size-3" weight="fill" />}
+                        {prompt.isFavorite && <StarIcon aria-hidden="true" className="text-foreground size-3" weight="fill" />}
                     </div>
                 </div>
             </CardContent>

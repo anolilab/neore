@@ -57,7 +57,7 @@ const MemoryUsagePopover: FC<MemoryUsagePopoverProps> = ({ anchor, onOpenChange,
                             <li className="space-y-0.5" key={item.memoryId}>
                                 <div className="flex items-center gap-1.5">
                                     {item.type && (
-                                        <Badge className="px-1.5 py-0 text-xs" variant="secondary">
+                                        <Badge className="px-1.5 py-0" variant="secondary">
                                             {typeLabels[item.type]}
                                         </Badge>
                                     )}

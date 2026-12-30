@@ -7,7 +7,7 @@
  * Features:
  * - Expand/collapse nodes
  * - Copy value on click
- * - Type-aware coloring (strings=green, numbers=blue, booleans=purple, null=gray)
+ * - Type-aware coloring (`TYPE_COLORS`)
  * - Large array/object truncation with "show more" button
  * - Search/filter functionality
  */
@@ -48,7 +48,7 @@ const TYPE_COLORS = {
     count: "text-muted-foreground text-xs",
     key: "text-chart-5",
     null: "text-muted-foreground",
-    number: "text-chart-1",
+    number: "text-info-foreground",
     string: "text-foreground",
 };
 

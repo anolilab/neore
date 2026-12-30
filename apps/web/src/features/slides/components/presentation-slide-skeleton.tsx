@@ -58,7 +58,7 @@ const PresentationSlideSkeleton = ({ className = "", isGenerating = false, slide
             {/* Slide header */}
             <div className="border-border/40 bg-muted/20 flex items-center justify-between border-b px-3 py-2">
                 <div className="flex items-center gap-2">
-                    <Badge className={cn("h-6 px-2 font-mono text-xs", isGenerating && "border-info/30 bg-info/10")} variant="outline">
+                    <Badge className={cn("h-6 px-2 font-mono", isGenerating && "border-info/30 bg-info/10")} variant="outline">
                         #{slideNumber}
                     </Badge>
                     {slideTitle ? (

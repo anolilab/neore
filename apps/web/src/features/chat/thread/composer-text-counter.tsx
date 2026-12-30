@@ -43,15 +43,15 @@ const ComposerTextCounter: FC<ComposerTextCounterProps> = ({ text, threshold = 3
                 >
                     <div
                         className={clsx(
-                            "flex items-center gap-2 rounded-md px-2 py-1 text-xs font-medium",
+                            "flex items-center gap-2 rounded-md px-2 py-1 text-xs font-medium text-muted-foreground",
                             "bg-card/90 backdrop-blur-sm",
                             "border-border border",
                             "shadow-sm",
                         )}
                     >
-                        <span className="text-muted-foreground">{t`${stats.chars} chars`}</span>
-                        <span className="text-muted-foreground">•</span>
-                        <span className="text-muted-foreground">{t`${stats.lines} lines`}</span>
+                        <span>{t`${stats.chars} chars`}</span>
+                        <span>•</span>
+                        <span>{t`${stats.lines} lines`}</span>
                     </div>
                 </motion.div>
             )}

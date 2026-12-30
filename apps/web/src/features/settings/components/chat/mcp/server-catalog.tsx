@@ -61,12 +61,12 @@ const CatalogCard: FC<{ disabled: boolean; isAdded: boolean; onInstall: (server:
                 <div className="flex flex-wrap items-center gap-1.5">
                     <span className="truncate text-sm font-medium">{server.title}</span>
                     {remote && (
-                        <Badge className="px-1.5 py-0 text-xs" variant="outline">
+                        <Badge className="px-1.5 py-0" variant="outline">
                             {remote.protocol.toUpperCase()}
                         </Badge>
                     )}
                     {needsSetup(server) && (
-                        <Badge className="px-1.5 py-0 text-xs" variant="outline">
+                        <Badge className="px-1.5 py-0" variant="outline">
                             {server.authRequired ? t`API key` : t`Setup required`}
                         </Badge>
                     )}

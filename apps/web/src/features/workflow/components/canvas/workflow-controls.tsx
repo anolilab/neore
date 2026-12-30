@@ -38,7 +38,7 @@ import VersionHistory from "../version-history";
 /** Execution states from which the workflow may be started again. */
 const RUNNABLE_STATUSES = new Set(["cancelled", "completed", "failed", "idle"]);
 
-/** Status-dot colour per execution state; anything unlisted falls back to amber. */
+/** Status-dot colour per execution state; anything unlisted falls back to the warning colour. */
 const STATUS_DOT_CLASSES: Record<string, string> = {
     completed: "bg-success",
     failed: "bg-destructive",

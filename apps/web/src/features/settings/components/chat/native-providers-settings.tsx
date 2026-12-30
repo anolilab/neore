@@ -414,10 +414,8 @@ const NativeProvidersSettings: FC = () => {
                                         <div className="flex flex-wrap items-center gap-2">
                                             <CloudIcon aria-hidden="true" className="text-muted-foreground size-4" />
                                             <span className="text-sm font-medium">{provider.name}</span>
-                                            <Badge className="text-xs" variant="outline">
-                                                {labels[provider.type]}
-                                            </Badge>
-                                            <Badge className="text-xs" variant="secondary">
+                                            <Badge variant="outline">{labels[provider.type]}</Badge>
+                                            <Badge variant="secondary">
                                                 <Plural one="# model" other="# models" value={provider.models.length} />
                                             </Badge>
                                         </div>

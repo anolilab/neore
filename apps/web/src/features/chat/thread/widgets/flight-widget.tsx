@@ -8,6 +8,8 @@ import { formatDate, formatTime } from "@neore/ui/utils/locale-format";
 import { AirplaneTiltIcon, ArrowRightIcon, ClockIcon } from "@phosphor-icons/react";
 import type { FC } from "react";
 
+import WidgetError from "./widget-error";
+
 export interface FlightData {
     error?: string;
     flight?: {
@@ -82,11 +84,7 @@ const FlightWidget: FC<FlightWidgetProps> = ({ output }) => {
     const { i18n, t } = useLingui();
 
     if (!output.success || !output.flight) {
-        return (
-            <div className="border-destructive/30 bg-destructive/10 my-2 w-full max-w-sm overflow-hidden rounded-xl border p-4">
-                <p className="text-destructive text-sm">{output.error ?? t`Failed to fetch flight data.`}</p>
-            </div>
-        );
+        return <WidgetError>{output.error ?? t`Failed to fetch flight data.`}</WidgetError>;
     }
 
     const { flight } = output;
