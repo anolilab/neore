@@ -21,6 +21,8 @@ on: # yamllint disable-line rule:truthy
             - ".github/workflows/dictation-desktop.yml"
             - "apps/desktop/src/dictation/**"
             - "apps/desktop/scripts/build-dictation-helper.mjs"
+            - "apps/desktop/scripts/helper-build.mjs"
+            - "apps/desktop/scripts/pe-imports.mjs"
             - "apps/desktop/e2e/dictation.spec.ts"
             - "apps/desktop/e2e/fixtures/**"
             - "apps/desktop/dictation-licenses/**"

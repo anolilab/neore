@@ -61,7 +61,7 @@ export const peImports = (file) => {
  * `msvcp140`, ...), which a clean Windows install lacks, and the Universal CRT's forwarders (`api-ms-win-crt-*`). The
  * `api-ms-win-core-*` set is not here: those are the operating system's own and every Windows has them.
  */
-const RUNTIME_IMPORT = /^(?:vcruntime140|msvcp140|api-ms-win-crt-)/iu;
+const RUNTIME_IMPORT = /^(?:concrt|msvcp|vcomp|vcruntime|api-ms-win-crt-)/iu;
 
 /** The imports of `file` that need a C or C++ runtime DLL a clean Windows may not have. */
 export const runtimeImports = (file) => peImports(file).filter((name) => RUNTIME_IMPORT.test(name));

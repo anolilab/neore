@@ -22,6 +22,7 @@ Neore Chat v2 — AI chat app: React + TypeScript frontend, a **Lunora** backend
 │   ├── client-runtime/     # Framework-free client runtime shared by web and mobile
 │   ├── device-core/        # Rust core of device execution, `neore-host`
 │   ├── device-core-node/   # N-API addon around device-core for the Electron shell
+│   ├── dictation-tinyasr/   # Speech to text for desktop dictation, a program of its own (Rust); not shipped yet
 │   ├── preview-wire/       # What a computer, the relay and the backend agree on for a shared preview
 │   ├── service-sdk/        # Typed client for the Workers services
 │   └── ui/                 # Base UI component library

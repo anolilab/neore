@@ -11,9 +11,9 @@ import { wavBytes } from "./wav.js";
 import { normalizeWords, WORD_JOINER } from "./words.js";
 
 /** Waiting for the text of up to a minute of audio: model load is mostly done by then, so this covers only the decode. */
-const TRANSCRIBE_TIMEOUT_MS = 120_000;
+export const TRANSCRIBE_TIMEOUT_MS = 120_000;
 /** What each millisecond of audio past the first minute adds: the large model on a computer without a GPU takes several times the length of the audio. */
-const TIMEOUT_PER_AUDIO_MS = 4;
+export const TIMEOUT_PER_AUDIO_MS = 4;
 /** The waiting time is counted in steps of this, so the hours a computer slept through count as one step. */
 const TIMEOUT_STEP_MS = 1000;
 /** Ten minutes of speech are about 15 KB of text. */
