@@ -2,11 +2,8 @@
 import type { DeviceWindowApi } from "./api";
 import { confirmThenUpdate } from "./confirm-then-update";
 
-/** Whether the window shows the switch and its help. Not before something can start a run: it would promise what does not happen. */
-export const OFFERS_UNATTENDED: boolean = false;
-
 const question = (agentLabel: string, folderLabel: string): string =>
-    `Let schedules, webhooks and pull request watches of yours start ${agentLabel} in “${folderLabel}” while you are away? What it asks waits for you in this window, unless you tick a rule for it below. `
+    `Let your tasks in Neore start ${agentLabel} in “${folderLabel}” while you are away? What it asks waits for you in this window, unless you tick a rule for it below. `
     + "What the agent's own settings allow, it does without asking, and Neore cannot see those rules.";
 
 const stopQuestion = (count: number, agentLabel: string, folderLabel: string): string =>

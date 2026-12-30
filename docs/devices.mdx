@@ -1057,6 +1057,86 @@ not run.
 It works on a computer with the desktop app, not on a server you added
 over SSH or a machine paired by code.
 
+## Starts from your tasks
+
+A [task](/docs/triggers) can be worked by a coding agent on your own
+computer, also while you are away: by its schedule, when you press
+**Run**, or when the tasks it waited for are done. This is off until you
+allow it, for each agent in each folder:
+
+1. In the desktop app's device window, on that computer, open **Coding
+   agents** and approve the folder for the agent.
+2. Turn on **Worktrees** for the folder, under **Folder features**.
+3. Tick **May be started without me** beside the folder.
+4. In the web app, open **Tasks**, make a task, and choose **An agent on
+   my computer** under **Assigned to**. Pairs that cannot be chosen are
+   listed too, each with what is missing.
+
+In the web app you can see the switch under **Settings → Chat →
+Devices** and turn it off, but not on. Pairing or unpairing the computer
+turns it off.
+
+What a run is like:
+
+- **Each run is a new chat and does not know the earlier ones.** Write
+  what it needs into the instructions. It must not name a slash command
+  or a skill.
+- **It works in a worktree of its own**, so it does not touch what you
+  have open in the folder.
+- **It works without the project's own settings:** its hooks, MCP
+  servers, commands, skills and agents are not loaded. The agent is told
+  to read `CLAUDE.md` and `AGENTS.md` itself.
+- **What it asks waits for you in the device window on that computer.**
+  You cannot allow it from the web or your phone. If nobody answers for
+  30 minutes, the run is stopped, and you can go on in its chat.
+- **Nothing checks the result.** The task says **Finished, not checked**
+  and how many files your rules let the agent change. Look at the changes in the chat before you
+  build or run anything there. You can commit them or open a pull request
+  there too.
+- **Only you can set up, change or start such a task**, signed in to the
+  Neore app. An API key, the browser extension or an admin acting as you
+  cannot. A task that waited for others starts by itself only when a
+  schedule or you yourself began them.
+
+### Let a run change files without asking
+
+Below the switch you can tick rules for that agent and folder. They hold
+only in a chat that a run started, only for its first message, and only in
+the run's own worktree.
+
+- **Change files without asking** is there for Claude Code and for
+  Neore's own agent. Settings, keys, hooks and other files that act by
+  themselves still wait for you.
+- **Run commands** and **Read the linked pull request** cannot be ticked
+  yet. The window says why beside each one.
+
+What you allowed an agent yourself, in its own settings, it does without
+asking, here as in any chat. Neore cannot see those rules.
+
+### When a run is skipped
+
+A computer that is off, or has three runs at work, is waited for up to 15
+minutes. After that the run is skipped and not made up for. It is skipped
+at once when the switch or the worktrees are off, when 24 runs have
+started on that computer within 24 hours, or when the folder has no place
+left for another worktree. Runs that are skipped in a row for the same
+reason give you one notice, and one row in the task's history. When only
+you can solve the reason, the schedule pauses at the third one.
+
+### Where the worktrees go
+
+A folder has room for ten worktrees, and each run that changed something
+keeps one. The task shows how many places are left. To make room, open the
+chats of earlier runs and commit or discard what they changed, or delete
+the chats you do not need. A worktree goes by itself a day after its run
+when nobody wrote in the chat and nothing is in it. The branch stays.
+
+The agent of a run is ended after an hour without work, so that other
+agents find a place. You can go on in its chat at any time.
+
+It works on a computer with the desktop app, not on a server you added
+over SSH or a machine paired by code.
+
 ## Where devices work
 
 Device tools are only offered in **your own private chats**, while
@@ -1069,7 +1149,8 @@ you are in the chat. They are never offered in:
   runs
 
 This keeps other people's text, and runs nobody is watching, away
-from your computer.
+from your computer. The one exception is a coding agent that you allowed
+[your tasks](#starts-from-your-tasks) to start.
 
 ## Activity
 

@@ -148,6 +148,10 @@ msgstr "“始终”是给助手的指引，而不是硬性规则。让它亲自
 msgid "“Clause 14b: after the first year, with four weeks’ notice.” Now you know which page to read again."
 msgstr "“第 14b 条：第一年之后，提前四周通知。”现在你知道该重读哪一页了。"
 
+#: src/features/tasks/components/task-computer-fields.tsx
+msgid "“May be started without me” is off. Turn it on in the Neore window on that computer, under Coding agents."
+msgstr "“May be started without me”已关闭。请在那台电脑的 Neore 窗口中，于“Coding agents”下开启。"
+
 #: src/features/settings/components/chat/native-providers-settings.tsx
 msgid "\"v1\" for the current Azure OpenAI API. A dated version such as 2024-10-21 uses the older per-deployment URLs."
 msgstr "当前的 Azure OpenAI API 请使用 \"v1\"。带日期的版本（如 2024-10-21）使用旧的按部署划分的 URL。"
@@ -584,6 +588,11 @@ msgstr "{0, plural, other {# 张幻灯片}}"
 #: src/features/develop/components/files-tab.tsx
 msgid "{0, plural, one {# thread} other {# threads}}"
 msgstr "{0, plural, other {# 个讨论串}}"
+
+#. placeholder {0}: run.skipped.count
+#: src/features/tasks/components/task-detail-dialog.tsx
+msgid "{0, plural, one {# time in a row} other {# times in a row}}"
+msgstr "{0, plural, other {连续 # 次}}"
 
 #. placeholder {0}: stats.estimatedTokens
 #. placeholder {0}: step.usage.totalTokens
@@ -1309,6 +1318,10 @@ msgstr "{cellsUpdated, plural, other {已粘贴 # 个单元格，跳过 {cellsSk
 #: ../../packages/ui/src/hooks/use-data-grid.ts
 msgid "{cellsUpdated, plural, one {# cell pasted} other {# cells pasted}}"
 msgstr "{cellsUpdated, plural, other {已粘贴 # 个单元格}}"
+
+#: src/features/tasks/components/task-computer.tsx
+msgid "{changed, plural, one {Changed # file by your rules.} other {Changed # files by your rules.}}"
+msgstr "{changed, plural, other {按你的规则更改了 # 个文件。}}"
 
 #: src/features/develop/components/readiness-card.tsx
 msgid "{changesRequested, plural, one {# reviewer asks for changes.} other {# reviewers ask for changes.}}"
@@ -2470,6 +2483,14 @@ msgstr "{rowsNeeded, plural, other {向表格添加 # 个新行并粘贴全部�
 msgid "{rowsNeeded, plural, one {We need # additional row to paste everything from your clipboard.} other {We need # additional rows to paste everything from your clipboard.}}"
 msgstr "{rowsNeeded, plural, other {需要再添加 # 行才能粘贴剪贴板中的全部内容。}}"
 
+#: src/features/tasks/components/task-computer.tsx
+#~ msgid "{runLater, plural, one {# of them is run later by something else.} other {# of them are run later by something else.}}"
+#~ msgstr ""
+
+#: src/features/tasks/components/task-computer.tsx
+msgid "{runLater, plural, one {Something runs # of them later.} other {Something runs # of them later.}}"
+msgstr "{runLater, plural, other {其中 # 个稍后会被运行。}}"
+
 #: ../../packages/chat-ui/src/chat/tool-group.tsx
 msgid "{secondLabel} ×{secondCount}"
 msgstr "{secondLabel} ×{secondCount}"
@@ -3287,6 +3308,10 @@ msgstr "如果你允许 Neore 在你的电脑上共享它们，那里的编程�
 #: src/features/usage/components/usage-limits-tab.tsx
 msgid "A coding agent that reports its plan, such as Claude Code or Codex, shows here after its next reply."
 msgstr "会报告其套餐的编程智能体(例如 Claude Code 或 Codex)将在下一次回复后显示在此处。"
+
+#: src/features/tasks/components/task-form-dialog.tsx
+msgid "A coding agent works the task in a folder on your own computer, also while you are away. Nothing checks the result: you look at the changes yourself."
+msgstr "编程智能体会在你自己电脑的文件夹中处理任务，你不在时也会进行。结果不会被自动检查，需要你自己查看更改。"
 
 #: src/features/chat/sharing/organization-share.tsx
 msgid "A coding-agent chat runs on your computer and cannot be shared."
@@ -5090,6 +5115,10 @@ msgstr "智能体选项"
 msgid "Agent settings updated"
 msgstr "智能体设置已更新"
 
+#: src/features/tasks/components/task-computer-fields.tsx
+msgid "Agent, computer and folder"
+msgstr "智能体、电脑和文件夹"
+
 #: src/features/marketing/data/models-data.ts
 msgid "agentic"
 msgstr "智能体式"
@@ -5113,6 +5142,10 @@ msgstr "此消息的代理"
 #: src/features/chat/handoff/handoff-dialog.tsx
 msgid "Agents on your other computers"
 msgstr "你其他电脑上的代理"
+
+#: src/features/devices/components/device-unattended.tsx
+msgid "Agents that may be started without you on {name}"
+msgstr "在 {name} 上可以在你不在时启动的智能体"
 
 #: src/features/chat/fan-out/fan-out-bar.tsx
 msgid "Agents this message goes to"
@@ -5824,8 +5857,16 @@ msgid "An agent (skill)"
 msgstr "智能体（技能）"
 
 #: src/features/tasks/components/task-form-dialog.tsx
+msgid "An agent on my computer"
+msgstr "我电脑上的智能体"
+
+#: src/features/tasks/components/task-form-dialog.tsx
 msgid "An agent works the task on its own, then a verifier checks the result against your success criteria."
 msgstr "智能体会自主处理任务，然后由验证器根据你的成功标准检查结果。"
+
+#: src/features/tasks/components/task-form-dialog.tsx
+msgid "An agent works the task on your computer. You look at the result yourself."
+msgstr "智能体会在你的电脑上处理任务。结果由你自己查看。"
 
 #: src/features/projects/components/project-rule-files.tsx
 msgid "An AGENTS.md, CLAUDE.md or GEMINI.md file, or other Markdown files"
@@ -7030,6 +7071,7 @@ msgid "Assertion consumer service (ACS) address"
 msgstr "断言使用者服务 (ACS) 地址"
 
 #: src/features/tasks/components/task-changed-note.tsx
+#: src/features/tasks/components/task-computer.tsx
 #: src/features/tasks/components/task-detail-dialog.tsx
 #: src/features/tasks/components/task-form-dialog.tsx
 msgid "Assigned to"
@@ -7107,6 +7149,10 @@ msgstr "按此速度用完：{at}"
 #: src/features/usage/components/usage-limits-tab.tsx
 msgid "At this pace, it lasts until the reset"
 msgstr "按此速度可用到重置"
+
+#: src/features/tasks/components/task-computer.tsx
+msgid "At work on {deviceName}"
+msgstr "正在 {deviceName} 上工作"
 
 #: src/features/chat/thread/attach-secret-dialog.tsx
 #: src/features/chat/thread/composer-input-area.tsx
@@ -9843,6 +9889,10 @@ msgstr "选择一个 Token，生成 EncodingAESKey，并将消息加解密方式
 #: src/features/auth/components/settings/account/update-username-card.tsx
 msgid "Choose a unique username"
 msgstr "选择一个唯一的用户名"
+
+#: src/features/tasks/components/task-form-dialog.tsx
+msgid "Choose an agent on one of your computers"
+msgstr "请选择你某台电脑上的智能体"
 
 #: src/features/chat/collections/collection-form-dialog.tsx
 msgid "Choose an icon"
@@ -13409,6 +13459,7 @@ msgid "Could not try reading this document again. Try again in a moment."
 msgstr "无法重新读取此文档。请稍后再试。"
 
 #: src/features/devices/components/device-key-starts.tsx
+#: src/features/devices/components/device-unattended.tsx
 msgid "Could not turn it off. Try again."
 msgstr "无法关闭。请重试。"
 
@@ -16349,9 +16400,17 @@ msgstr "每次运行都会追加到上次运行的聊天中，智能体可以看
 msgid "Each run is shown the sender, subject and a short excerpt of each new message, never the whole message. The excerpt may contain private mail. It is kept in the run log for 28 days, and in the run's chat until you delete that chat. Before the run it is also held while the run is queued, usually for moments; if the queue's answer is lost, that copy stays until a later check of this trigger, or switching it off or its being paused, clears it, even when the run was delivered. A run that cannot be delivered can keep a copy that the 28-day clean-up does not remove."
 msgstr "每次运行只会看到每封新邮件的发件人、主题和一小段摘录，绝不会看到完整邮件。摘录可能包含私人邮件内容。它会在运行日志中保留 28 天，并保留在该运行的聊天中，直到你删除该聊天。在运行之前，它还会在运行排队期间暂存，通常只有片刻；如果队列的响应丢失，即使运行已送达，该副本也会一直保留，直到对此触发器的后续检查，或关闭或暂停触发器时将其清除。无法送达的运行可能会保留一份 28 天清理不会删除的副本。"
 
+#: src/features/tasks/components/task-computer-fields.tsx
+msgid "Each run starts a new chat and does not know the earlier ones. Write what it needs into the instructions."
+msgstr "每次运行都会开始一个新聊天，不了解之前的运行。请把所需信息写进指令。"
+
 #: src/features/tasks/components/task-form-dialog.tsx
 msgid "Each run starts its own chat."
 msgstr "每次运行都会新建自己的聊天。"
+
+#: src/features/tasks/components/task-computer.tsx
+msgid "Each run that changed something keeps one. Open the chats of the runs below and commit or discard what they changed, or delete the ones you do not need."
+msgstr "每次有更改的运行都会占用一个。请打开下方运行的聊天，提交或放弃其更改，或删除不需要的聊天。"
 
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "Each speaker runs as a full agent reply in the same chat, and a marker shows who is talking."
@@ -24260,6 +24319,10 @@ msgstr "未保存。请再次粘贴并保存。"
 msgid "It will be visible once approved by a moderator"
 msgstr "经审核员批准后即可显示"
 
+#: src/features/tasks/components/task-computer-fields.tsx
+msgid "It works in a worktree of its own, without the project's own skills, commands, servers and hooks. The agent is told to read CLAUDE.md and AGENTS.md itself."
+msgstr "它在自己的工作树中工作，不使用项目自带的技能、命令、服务器和钩子。智能体会被告知自行阅读 CLAUDE.md 和 AGENTS.md。"
+
 #: src/features/chat/host/host-worktree.tsx
 msgid "It works in its own copy of the folder, so another chat in the same repository does not change its files. The branch is kept when the copy is removed."
 msgstr "它在文件夹的独立副本中工作，因此同一仓库中的其他聊天不会更改它的文件。删除副本后，分支仍会保留。"
@@ -25448,8 +25511,8 @@ msgid "Let replies use tools"
 msgstr "允许回复使用工具"
 
 #: src/features/devices/components/devices-settings.tsx
-msgid "Let the agent use files, a terminal and local MCP servers on your own computer through the Neore desktop app. Every action asks you on that computer first, and nothing runs from shared chats or background tasks."
-msgstr "通过 Neore 桌面应用，让智能体使用你自己电脑上的文件、终端和本地 MCP 服务器。每个操作都会先在那台电脑上征求你的同意，共享聊天或后台任务不会运行任何操作。"
+msgid "Let the agent use files, a terminal and local MCP servers on your own computer through the Neore desktop app. Every action asks you on that computer first, and shared chats and background tasks cannot use them."
+msgstr "通过 Neore 桌面应用，让智能体使用你自己电脑上的文件、终端和本地 MCP 服务器。每个操作都会先在那台电脑上征求你的同意，共享聊天和后台任务无法使用它们。"
 
 #: src/features/devices/components/devices-settings.tsx
 msgid "Let the agent work on a server you reach over SSH, with your own SSH client and keys. Neore asks you to trust the server's key the first time, and every action asks you on this computer before it is sent. The server holds no secret of yours."
@@ -26246,6 +26309,10 @@ msgstr "正在加载你共享的内容"
 msgid "Loading workflow..."
 msgstr "正在加载工作流..."
 
+#: src/features/tasks/components/task-computer-fields.tsx
+msgid "Loading your computers…"
+msgstr "正在加载你的电脑…"
+
 #: src/features/skills/components/bundle-export-dialog.tsx
 msgid "Loading your items…"
 msgstr "正在加载你的项目…"
@@ -26575,6 +26642,10 @@ msgstr "答案允许的最长耗时，单位为毫秒"
 #: src/features/skills/components/computer-skills-dialog.tsx
 msgid "Look again"
 msgstr "再次查找"
+
+#: src/features/tasks/components/task-computer.tsx
+msgid "Look at the changes in the chat before you build or run anything there."
+msgstr "在那里构建或运行任何内容之前，请先在聊天中查看更改。"
 
 #: src/features/marketing/landing-chat/hero.tsx
 msgid "Look at the prices of three other bakeries and tell me what changed"
@@ -30029,6 +30100,10 @@ msgstr "还没有清理记录"
 msgid "No code block in the latest reply"
 msgstr "最新回复中没有代码块"
 
+#: src/features/tasks/components/task-computer-fields.tsx
+msgid "No coding agent is approved on a computer of yours yet. In the Neore app on that computer, open Coding agents, approve a folder for an agent, and tick “May be started without me” beside it."
+msgstr "你的电脑上还没有获准的编程智能体。请在那台电脑的 Neore 应用中打开“Coding agents”，为智能体批准一个文件夹，并勾选旁边的“May be started without me”。"
+
 #: src/features/chat/fan-out/fan-out-dialog.tsx
 msgid "No coding agent is approved on an online computer. Approve one in the Neore desktop app."
 msgstr "在线电脑上没有已批准的编程代理。请在 Neore 桌面应用中批准一个。"
@@ -31408,6 +31483,10 @@ msgstr "无需停止：该运行已结束。"
 msgid "Nothing was archived. Try again."
 msgstr "没有任何对话被归档，请重试。"
 
+#: src/features/tasks/components/task-computer.tsx
+msgid "Nothing was changed by your rules."
+msgstr "没有按你的规则进行任何更改。"
+
 #: src/features/develop/components/approve-action.tsx
 msgid "Nothing was posted. Try again in a moment."
 msgstr "未发布任何内容。请稍后重试。"
@@ -31584,6 +31663,10 @@ msgstr "默认关闭。当聊天上下文达到模型窗口的这一比例时，
 msgid "Off by default. While a long chat sits idle, condense its older messages into notes so the assistant keeps them in mind. Uses a small amount of credits. Turning it off deletes the summaries already made."
 msgstr "默认关闭。长聊天闲置时，会将较早的消息浓缩为笔记，让助手始终记得。会消耗少量积分。关闭后会删除已生成的摘要。"
 
+#: src/features/tasks/components/task-computer-fields.tsx
+msgid "Off or not connected right now. A run waits a while for it and is skipped then."
+msgstr "目前已关机或未连接。运行会等待一段时间，然后跳过。"
+
 #: src/features/settings/components/chat/archived-retention-card.tsx
 msgid "Off unless you turn it on. You get a notice a week before any chat is deleted, and can keep each one."
 msgstr "默认关闭，需要你手动开启。任何聊天删除前一周你都会收到通知，并可逐个保留。"
@@ -31607,6 +31690,10 @@ msgstr "关闭：不允许工具调用"
 #: src/features/organization-security/components/sso-card.tsx
 msgid "Off: none of your domains is verified."
 msgstr "已关闭：你的域名均未验证。"
+
+#: src/features/devices/components/device-unattended.tsx
+msgid "Off. A run that is already at work goes on until you stop it in its chat."
+msgstr "已关闭。正在进行的运行会继续，直到你在其聊天中将其停止。"
 
 #: src/features/devices/components/device-key-starts.tsx
 msgid "Off. What an API key already started goes on until you stop it in its chat."
@@ -32217,6 +32304,10 @@ msgstr "只有你可以查看，有效期至 {until}。它不在聊天中。"
 #: src/features/skills/components/skill-form-dialog.tsx
 msgid "Only you can see and use it."
 msgstr "只有你可以查看和使用。"
+
+#: src/features/tasks/components/task-computer-fields.tsx
+msgid "Only you can set up, change or start such a task, signed in to the Neore app."
+msgstr "只有你本人登录 Neore 应用后，才能设置、更改或启动这样的任务。"
 
 #: src/features/projects/components/team-note-sharing.tsx
 msgid "Only you see the team notes until you turn sharing on."
@@ -34431,6 +34522,10 @@ msgstr "占位符：{PAYLOAD_TOKEN} 插入整个正文，按原始文本处理�
 #: src/features/layout/components/mobile-places.tsx
 msgid "Places"
 msgstr "栏目"
+
+#: src/features/tasks/components/task-computer.tsx
+msgid "Places left for worktrees"
+msgstr "剩余工作树空位"
 
 #: src/features/settings/lib/settings-keywords.ts
 msgid "plan"
@@ -39899,6 +39994,10 @@ msgstr "查看新功能 →"
 msgid "See which skills your AI tools keep on a computer, and take the ones you want into your account. The computer asks you before it tells or sends anything, and nothing on it is changed."
 msgstr "查看你的 AI 工具在电脑上保存了哪些技能，并把想要的导入你的账户。电脑在告知或发送任何内容之前都会先询问你，并且不会更改电脑上的任何内容。"
 
+#: src/features/tasks/components/task-computer-fields.tsx
+msgid "See your devices"
+msgstr "查看你的设备"
+
 #: src/features/settings/components/chat/usage-settings.tsx
 msgid "See your usage over time"
 msgstr "查看你的用量变化"
@@ -40466,6 +40565,10 @@ msgstr "所有者已发送"
 #: src/features/sub-agents/components/worker-run-log.tsx
 msgid "Sent by you"
 msgstr "由你发送"
+
+#: src/features/chat/thread/prompt-origin-note.tsx
+msgid "Sent by your task “{name}”"
+msgstr "由你的任务“{name}”发送"
 
 #. placeholder {0}: item.pagePath
 #: src/features/admin/components/feedback-admin-page.tsx
@@ -41947,11 +42050,11 @@ msgstr "已跳过 {tooLarge} 份文档：编码后超过 {REQUEST_DOCUMENT_KB} K
 msgid "Skipped files that are not chat exports: {0}"
 msgstr "已跳过不是对话导出的文件：{0}"
 
-#: src/features/tasks/components/task-skipped-slot.tsx
+#: src/features/tasks/hooks/use-skip-reasons.ts
 msgid "skipped: “May be started without me” is off on the computer"
 msgstr "已跳过：电脑上的“可以在我不在时启动”已关闭"
 
-#: src/features/tasks/components/task-skipped-slot.tsx
+#: src/features/tasks/hooks/use-skip-reasons.ts
 msgid "skipped: a change it had nothing to do for"
 msgstr "已跳过：有变化，但无事可做"
 
@@ -41959,19 +42062,19 @@ msgstr "已跳过：有变化，但无事可做"
 msgid "Skipped: another server has this name"
 msgstr "已跳过：已有另一个服务器使用此名称"
 
-#: src/features/tasks/components/task-skipped-slot.tsx
+#: src/features/tasks/hooks/use-skip-reasons.ts
 msgid "skipped: its sources could not be checked, it looks again at the next run"
 msgstr "已跳过：无法查看其来源，下次运行时会再次查看"
 
-#: src/features/tasks/components/task-skipped-slot.tsx
+#: src/features/tasks/hooks/use-skip-reasons.ts
 msgid "skipped: nothing new in what it checks first"
 msgstr "已跳过：先查看的内容没有更新"
 
-#: src/features/tasks/components/task-skipped-slot.tsx
+#: src/features/tasks/hooks/use-skip-reasons.ts
 msgid "skipped: paused"
 msgstr "已跳过：已暂停"
 
-#: src/features/tasks/components/task-skipped-slot.tsx
+#: src/features/tasks/hooks/use-skip-reasons.ts
 msgid "skipped: still running"
 msgstr "已跳过：仍在运行"
 
@@ -41983,59 +42086,59 @@ msgstr "已跳过：仍在运行"
 msgid "Skipped: the address may carry a key"
 msgstr "已跳过：该地址可能包含密钥"
 
-#: src/features/tasks/components/task-skipped-slot.tsx
+#: src/features/tasks/hooks/use-skip-reasons.ts
 msgid "skipped: the agent is not approved for the folder any more"
 msgstr "已跳过：该代理不再获准用于此文件夹"
 
-#: src/features/tasks/components/task-skipped-slot.tsx
+#: src/features/tasks/hooks/use-skip-reasons.ts
 msgid "skipped: the computer already had as many runs at work as it takes"
 msgstr "已跳过：电脑上正在进行的运行已达到其接受的上限"
 
-#: src/features/tasks/components/task-skipped-slot.tsx
+#: src/features/tasks/hooks/use-skip-reasons.ts
 msgid "skipped: the computer could not start the agent in time"
 msgstr "已跳过：电脑未能及时启动代理"
 
-#: src/features/tasks/components/task-skipped-slot.tsx
+#: src/features/tasks/hooks/use-skip-reasons.ts
 msgid "skipped: the computer had started as many runs as it takes in one day"
 msgstr "已跳过：该电脑一天内启动的运行已达到其接受的上限"
 
-#: src/features/tasks/components/task-skipped-slot.tsx
+#: src/features/tasks/hooks/use-skip-reasons.ts
 msgid "skipped: the computer may only be used in some projects"
 msgstr "已跳过：该电脑只能在部分项目中使用"
 
-#: src/features/tasks/components/task-skipped-slot.tsx
+#: src/features/tasks/hooks/use-skip-reasons.ts
 msgid "skipped: the computer was off or not connected"
 msgstr "已跳过：电脑已关机或未连接"
 
-#: src/features/tasks/components/task-skipped-slot.tsx
+#: src/features/tasks/hooks/use-skip-reasons.ts
 msgid "skipped: the computer was removed"
 msgstr "已跳过：该电脑已被移除"
 
-#: src/features/tasks/components/task-skipped-slot.tsx
+#: src/features/tasks/hooks/use-skip-reasons.ts
 msgid "skipped: the folder has no room for another worktree"
 msgstr "已跳过：该文件夹没有空间再放一个工作树"
 
-#: src/features/tasks/components/task-skipped-slot.tsx
+#: src/features/tasks/hooks/use-skip-reasons.ts
 msgid "skipped: the Neore app on the computer is too old"
 msgstr "已跳过：电脑上的 Neore 应用版本过旧"
 
-#: src/features/tasks/components/task-skipped-slot.tsx
+#: src/features/tasks/hooks/use-skip-reasons.ts
 msgid "skipped: the task was edited while it was being checked"
 msgstr "已跳过：检查期间任务被编辑"
 
-#: src/features/tasks/components/task-skipped-slot.tsx
+#: src/features/tasks/hooks/use-skip-reasons.ts
 msgid "skipped: waiting for your review"
 msgstr "已跳过：等待你的审核"
 
-#: src/features/tasks/components/task-skipped-slot.tsx
+#: src/features/tasks/hooks/use-skip-reasons.ts
 msgid "skipped: waiting on its dependencies"
 msgstr "已跳过：等待其依赖项"
 
-#: src/features/tasks/components/task-skipped-slot.tsx
+#: src/features/tasks/hooks/use-skip-reasons.ts
 msgid "skipped: worktrees are off for the folder"
 msgstr "已跳过：该文件夹的工作树已关闭"
 
-#: src/features/tasks/components/task-skipped-slot.tsx
+#: src/features/tasks/hooks/use-skip-reasons.ts
 msgid "skipped: your account was suspended"
 msgstr "已跳过：你的账号当时已被停用"
 
@@ -45642,6 +45745,10 @@ msgstr "智能体仍在打开会话。请稍后重试。"
 msgid "The agent is still working on the last message."
 msgstr "智能体仍在处理上一条消息。"
 
+#: src/features/tasks/components/task-form-dialog.tsx
+msgid "The agent is told them. Nothing checks that they are met."
+msgstr "会告知智能体，但不会检查是否达到。"
+
 #: src/features/chat/browser-live-view/browser-live-view.tsx
 msgid "The agent is using a browser"
 msgstr "智能体正在使用浏览器"
@@ -46212,6 +46319,10 @@ msgstr "保存该工作的电脑不在线。请在该电脑上打开 Neore 以�
 msgid "The computer this chat runs on cannot save its files. A server, or a computer paired by code, cannot."
 msgstr "运行此聊天的电脑无法保存其文件。服务器或通过代码配对的电脑不支持此操作。"
 
+#: src/features/tasks/components/task-computer-fields.tsx
+msgid "The computer was removed, or the agent is not approved for this folder any more. Choose another one."
+msgstr "该电脑已被移除，或智能体不再获准用于此文件夹。请选择其他的。"
+
 #: src/features/devices/lib/agent-sign-in-text.ts
 msgid "The computer's answer could not be read."
 msgstr "无法读取电脑的回复。"
@@ -46552,6 +46663,10 @@ msgstr "无法创建工作树文件夹。"
 #: src/features/chat/host/worktree-reasons.ts
 msgid "The folder for worktrees is not one this app made."
 msgstr "该工作树文件夹不是此应用创建的。"
+
+#: src/features/tasks/components/task-computer-fields.tsx
+msgid "The folder has no room for another worktree. Commit or discard the changes in the chats of earlier runs, or delete the chats you do not need."
+msgstr "该文件夹没有空间再放一个工作树。请在之前运行的聊天中提交或放弃更改，或删除不需要的聊天。"
 
 #: src/features/knowledge/hooks/use-knowledge-import.ts
 msgid "The folder has no supported documents."
@@ -47089,6 +47204,10 @@ msgstr "那台电脑上的 Neore 应用版本过旧。请更新后重试。"
 #: src/features/chat/fan-out/use-retire-words.ts
 msgid "The Neore app on that computer is too old for this."
 msgstr "那台电脑上的 Neore 应用版本过旧，不支持此操作。"
+
+#: src/features/tasks/components/task-computer-fields.tsx
+msgid "The Neore app on that computer is too old for this. Update it there."
+msgstr "那台电脑上的 Neore 应用版本过旧。请在该电脑上更新。"
 
 #. placeholder {0}: data.user.email
 #: src/routes/auth/extension.tsx
@@ -48891,6 +49010,10 @@ msgstr "此计算机只能在部分项目中使用，而这些项目你都无法
 #: src/features/devices/components/devices-settings.tsx
 msgid "This computer may only be used in some projects. Choose the project to start the agent in."
 msgstr "此计算机只能在部分项目中使用。请选择要启动代理的项目。"
+
+#: src/features/tasks/components/task-computer-fields.tsx
+msgid "This computer may only be used in some projects. Let it be used everywhere in its settings under Devices."
+msgstr "这台电脑只能在部分项目中使用。请在“设备”下的设置中允许在任何地方使用。"
 
 #: src/features/chat/host/host-guidance.tsx
 msgid "This computer may only work on other projects, so its agent is told nothing here."
@@ -50994,6 +51117,7 @@ msgstr "开启"
 
 #: src/features/develop/components/merge-panel.tsx
 #: src/features/devices/components/device-key-starts.tsx
+#: src/features/devices/components/device-unattended.tsx
 #: src/features/organization-security/components/turn-off-for-good-dialog.tsx
 msgid "Turn off"
 msgstr "关闭"
@@ -51022,6 +51146,10 @@ msgstr "在此聊天中关闭"
 #: src/features/devices/components/device-key-starts.tsx
 msgid "Turn off starts from API keys on {name}"
 msgstr "在 {name} 上关闭 API 密钥启动"
+
+#: src/features/devices/components/device-unattended.tsx
+msgid "Turn off starts of {agentLabel} without you in {folderLabel} on {name}"
+msgstr "关闭在 {name} 的 {folderLabel} 中于你不在时启动 {agentLabel}"
 
 #: src/features/settings/components/chat/precheck-fields.tsx
 msgid "Turn off the bot's computer to check first: text from a page or a shared chat must never drive a shell."
@@ -53391,10 +53519,22 @@ msgstr "正在等待你的批准"
 msgid "Waiting for your model server, place {0} in line"
 msgstr "正在等待你的模型服务器，排在第 {0} 位"
 
+#: src/features/tasks/components/task-computer.tsx
+msgid "Waits for your answer in the Neore window on {deviceName}, until {until}"
+msgstr "正在等待你在 {deviceName} 的 Neore 窗口中答复，截至 {until}"
+
 #. placeholder {0}: dependencyTitles.join(", ")
 #: src/features/tasks/components/task-card.tsx
 msgid "Waits on: {0}"
 msgstr "等待：{0}"
+
+#: src/features/tasks/components/task-computer.tsx
+msgid "Waits until {until} for {deviceName} to come online"
+msgstr "等待 {deviceName} 上线，截至 {until}"
+
+#: src/features/tasks/components/task-computer.tsx
+msgid "Waits until {until} for the other runs on {deviceName}"
+msgstr "等待 {deviceName} 上的其他运行，截至 {until}"
 
 #: src/features/chat/thread/teammate-steer-panel.tsx
 msgid "Waits until you add it."
@@ -53766,6 +53906,10 @@ msgstr "限额剩余情况以及各自的重置时间"
 #: src/features/marketing/landing-chat/more-answer.tsx
 msgid "What is the canvas?"
 msgstr "画布是什么？"
+
+#: src/features/tasks/components/task-computer-fields.tsx
+msgid "What it asks waits for you in the Neore window on that computer, unless you ticked a rule for it there. When nobody answers in time the run is stopped, and its chat can go on."
+msgstr "它的请求会在那台电脑的 Neore 窗口中等你处理，除非你在那里勾选了相应规则。若无人及时答复，运行会停止，其聊天仍可继续。"
 
 #: src/features/settings/components/chat/models-settings.tsx
 msgid "What it can do"
@@ -54532,6 +54676,10 @@ msgstr "此文件夹已关闭工作树。"
 #: src/features/chat/move/move-copy.ts
 msgid "Worktrees are off for this folder. Turn on Worktrees for it under Folder features, in the Neore desktop app on that computer."
 msgstr "此文件夹的工作树已关闭。请在那台电脑的 Neore 桌面应用中，于“文件夹功能”下为其开启工作树。"
+
+#: src/features/tasks/components/task-computer-fields.tsx
+msgid "Worktrees are off for this folder. Turn them on in the Neore window on that computer, under Coding agents."
+msgstr "该文件夹的工作树已关闭。请在那台电脑的 Neore 窗口中，于“Coding agents”下开启。"
 
 #: src/features/chat/fan-out/use-retire-words.ts
 msgid "Worktrees are switched off for that folder."
@@ -55570,6 +55718,10 @@ msgstr "你的电脑已离线。"
 msgid "Your computers could not be loaded."
 msgstr "无法加载你的电脑。"
 
+#: src/features/tasks/components/task-computer-fields.tsx
+msgid "Your computers could not be loaded. Close the form and open it again."
+msgstr "无法加载你的电脑。请关闭表单后重新打开。"
+
 #: src/features/settings/components/chat/event-trigger-fields.tsx
 msgid "Your connected accounts could not be loaded."
 msgstr "无法加载你已连接的账号。"
@@ -56100,6 +56252,10 @@ msgstr "你的标签"
 #: src/features/tasks/components/tasks-page.tsx
 msgid "Your task is waiting"
 msgstr "你的任务在等你"
+
+#: src/features/devices/components/device-unattended.tsx
+msgid "Your tasks can start these agents on this computer while you are away. To turn one on again later, use the Neore app there."
+msgstr "你不在时，你的任务可以在这台电脑上启动这些智能体。以后要重新开启，请使用该电脑上的 Neore 应用。"
 
 #: src/features/projects/components/project-form-dialog.tsx
 msgid "Your team note is still saving."

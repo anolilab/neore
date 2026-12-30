@@ -198,6 +198,9 @@ export const areDependenciesDone = (dependsOn: ReadonlyArray<string>, statusById
 export const initialRunStatus = (dependsOn: ReadonlyArray<string>, statusById: ReadonlyMap<string, TaskStatus>): "blocked" | "queued" =>
     areDependenciesDone(dependsOn, statusById) ? "queued" : "blocked";
 
+/** Where the details of a task and its runs are, for a notice to open (`apps/web/src/features/tasks/lib/tasks-search.ts`). */
+export const taskLink = (taskId: string): string => `/tasks?task=${encodeURIComponent(taskId)}`;
+
 /**
  * Blocked tasks that `completedTaskId` finishing unblocks: they depend on it and
  * every other dependency is done too. `statusById` must already record the

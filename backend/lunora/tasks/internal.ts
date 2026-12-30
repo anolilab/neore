@@ -62,6 +62,7 @@ import {
     STUCK_OWNER_RECHECK_MS,
     STUCK_RETRY_MS,
     stuckNoticeDue,
+    taskLink,
 } from "./logic";
 import { failedTaskPatch, failTask, finishTask, nextWait, notifyTaskRound, summarise } from "./round-end";
 import { afterStart } from "./schedule-pause";
@@ -263,7 +264,7 @@ const escalateStuckTasks = async (ctx: MutationCtx, now: number): Promise<void> 
                     // lock screen shows nothing more than the title (`notifications/AGENTS.md`).
                     await notify(ctx, {
                         dedupeKey: `task-stuck:${task._id}:${task.updatedAt}:${days}`,
-                        link: "/tasks",
+                        link: taskLink(task._id),
                         title: task.title,
                         type: "task_stuck",
                         userId: task.userId,
@@ -893,7 +894,7 @@ export const checkDueTasks = internalMutation
                 body: message,
                 dedupeKey: `task-stale:${task._id}:${cycle ?? String(task.updatedAt)}`,
                 emailOutcome: true,
-                link: "/tasks",
+                link: taskLink(task._id),
                 outcome: "failure",
                 title: task.title,
                 type: "task",

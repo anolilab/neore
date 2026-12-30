@@ -39,6 +39,7 @@ import {
     exceedsInstructionsLimit,
     getTaskFormDefaults,
     INSTRUCTIONS_MAX,
+    isCloudAgent,
     isRepeating,
     limitsAnything,
     MAX_REPAIR_ROUNDS,
@@ -55,6 +56,7 @@ import { DEFAULT_WAIT_MINUTES, MIN_WAIT_MINUTES } from "../lib/wait-after-run";
 import InstructionsLimitNote from "./instructions-limit-note";
 import ScheduleFields from "./schedule-fields";
 import TaskChangedNote from "./task-changed-note";
+import TaskComputerFields from "./task-computer-fields";
 import TaskScopeFields from "./task-scope-fields";
 import WaitAfterRunField from "./wait-after-run-field";
 
@@ -157,6 +159,9 @@ const TaskFormDialogBody = ({ defaultGoalId, editingTask, finalFocus, goals, not
 
     const messageFor = (key: TaskFormErrorKey | undefined): string | undefined => {
         switch (key) {
+            case "computerRequired": {
+                return t`Choose an agent on one of your computers`;
+            }
             case "criteriaTooLong": {
                 return t`Success criteria must be ${CRITERIA_MAX} characters or less`;
             }
@@ -225,6 +230,22 @@ const TaskFormDialogBody = ({ defaultGoalId, editingTask, finalFocus, goals, not
         chat: t`Chat agent`,
         claude_code: t`Claude Code (coding agent)`,
         codex: t`OpenAI Codex (coding agent)`,
+        computer: t`An agent on my computer`,
+    };
+    const assigneeHint = (assignee: TaskAssignee): string => {
+        switch (assignee) {
+            case "chat": {
+                return t`The chat agent works the task with its tools, optionally following a skill.`;
+            }
+            case "computer": {
+                return t`A coding agent works the task in a folder on your own computer, also while you are away. Nothing checks the result: you look at the changes yourself.`;
+            }
+            default: {
+                const keyProvider = assignee === "codex" ? "OpenAI" : "Anthropic";
+
+                return t`Runs in a cloud sandbox for up to 20 minutes on your own ${keyProvider} API key (Settings → API keys). A private repository needs its host connected in Settings.`;
+            }
+        }
     };
     const destinationLabels: Record<TaskRunDestination, string> = {
         continue_thread: t`Continue the same chat`,
@@ -237,7 +258,7 @@ const TaskFormDialogBody = ({ defaultGoalId, editingTask, finalFocus, goals, not
         new_thread: t`Each run starts its own chat.`,
     };
     const isCodingAgent = values.assignee !== "chat";
-    const keyProvider = values.assignee === "codex" ? "OpenAI" : "Anthropic";
+    const isOnComputer = values.assignee === "computer";
 
     // The note belongs to the prefill: once the person picks another project, it no longer describes what the field shows.
     const showNotice = notice !== undefined && values.projectId === (prefill?.projectId ?? "");
@@ -316,7 +337,11 @@ const TaskFormDialogBody = ({ defaultGoalId, editingTask, finalFocus, goals, not
         <DialogContent className="max-w-2xl" finalFocus={finalFocus}>
             <DialogHeader>
                 <DialogTitle>{editingTask ? t`Edit task` : t`New task`}</DialogTitle>
-                <DialogDescription>{t`An agent works the task on its own, then a verifier checks the result against your success criteria.`}</DialogDescription>
+                <DialogDescription>
+                    {isOnComputer
+                        ? t`An agent works the task on your computer. You look at the result yourself.`
+                        : t`An agent works the task on its own, then a verifier checks the result against your success criteria.`}
+                </DialogDescription>
             </DialogHeader>
             <form
                 autoComplete="off"
@@ -394,7 +419,10 @@ const TaskFormDialogBody = ({ defaultGoalId, editingTask, finalFocus, goals, not
                                 value={values.successCriteria}
                             />
                             <p className="text-muted-foreground text-xs" id={`${ids.criteria}-hint`}>
-                                {fieldError("successCriteria") ?? t`The verifier passes the result only if every criterion is met.`}
+                                {fieldError("successCriteria") ??
+                                    (isOnComputer
+                                        ? t`The agent is told them. Nothing checks that they are met.`
+                                        : t`The verifier passes the result only if every criterion is met.`)}
                             </p>
                         </div>
 
@@ -420,7 +448,8 @@ const TaskFormDialogBody = ({ defaultGoalId, editingTask, finalFocus, goals, not
                                 >
                                     <SelectValue />
                                 </SelectTrigger>
-                                <SelectContent>
+                                {/* Laid over the trigger, the list has no size inside a phone's drawer when it is opened with a mouse. */}
+                                <SelectContent alignItemWithTrigger={false}>
                                     {(Object.keys(assigneeLabels) as TaskAssignee[]).map((key) => (
                                         <SelectItem key={key} value={key}>
                                             {assigneeLabels[key]}
@@ -429,13 +458,20 @@ const TaskFormDialogBody = ({ defaultGoalId, editingTask, finalFocus, goals, not
                                 </SelectContent>
                             </Select>
                             <p className="text-muted-foreground text-xs" id={ids.assigneeHint}>
-                                {isCodingAgent
-                                    ? t`Runs in a cloud sandbox for up to 20 minutes on your own ${keyProvider} API key (Settings → API keys). A private repository needs its host connected in Settings.`
-                                    : t`The chat agent works the task with its tools, optionally following a skill.`}
+                                {assigneeHint(values.assignee)}
                             </p>
                         </div>
 
-                        {isCodingAgent && (
+                        {isOnComputer && (
+                            <TaskComputerFields
+                                error={fieldError("computer")}
+                                onChange={(computer) => set("computer", computer)}
+                                saved={base?.computerAgent ?? null}
+                                value={values.computer}
+                            />
+                        )}
+
+                        {isCloudAgent(values.assignee) && (
                             <div className="grid gap-4 sm:grid-cols-2">
                                 <ProjectRepoPicker
                                     branch={values.branch}
@@ -802,11 +838,11 @@ const TaskFormDialogBody = ({ defaultGoalId, editingTask, finalFocus, goals, not
                             </div>
 
                             {/* Offered from what is SAVED, not the draft (the server checks the saved task): a recurring task no coding agent works; kept while one has a destination, so it can be seen and cleared. */}
-                            {editingTask && ((isRepeating(editingTask) && editingTask.codingAgent === null) || deliverTo !== null) && (
-                                <DeliverToSelect kind="task" onSaved={setDeliverTo} taskId={editingTask._id} value={deliverTo} />
-                            )}
+                            {editingTask &&
+                                ((isRepeating(editingTask) && editingTask.codingAgent === null && editingTask.computerAgent === null) ||
+                                    deliverTo !== null) && <DeliverToSelect kind="task" onSaved={setDeliverTo} taskId={editingTask._id} value={deliverTo} />}
 
-                            <div className="space-y-2">
+                            <div className="space-y-2" hidden={isOnComputer}>
                                 <Label htmlFor={ids.repairs}>{t`Repair rounds`}</Label>
                                 <Input
                                     aria-describedby={ids.repairsHint}

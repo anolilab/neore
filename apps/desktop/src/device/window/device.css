@@ -639,6 +639,20 @@ li:last-child {
     border-bottom: 0;
 }
 
+/* A rule of the switch above it. */
+#acp-agents .rule {
+    padding-left: 28px;
+    word-break: normal;
+}
+
+#acp-agents .rule label {
+    flex-shrink: 0;
+}
+
+#acp-agents .rule > span {
+    color: var(--muted);
+}
+
 .audit li {
     display: block;
     font-size: 12px;

@@ -8,6 +8,7 @@ import { useScheduleLabel } from "../hooks/use-schedule-label";
 import { useWaitLabel } from "../hooks/use-wait-label";
 import type { BoardTask } from "../lib/task-board";
 import { isInFlight } from "../lib/task-board";
+import { TaskComputerLines } from "./task-computer";
 import TaskSchedulePaused from "./task-schedule-paused";
 import { TaskStatusBadge } from "./task-status";
 
@@ -65,6 +66,7 @@ const TaskCard = ({
 
             <ul className="text-muted-foreground space-y-1 text-xs">
                 {task.createdBy === "agent" && <li>{t`Set up by the assistant, with your approval`}</li>}
+                {task.computerAgent && <TaskComputerLines agent={task.computerAgent} run={task.computerRun} />}
                 {parentTitle && (
                     <li className="flex items-center gap-1">
                         <GitBranchIcon aria-hidden className="size-3" />

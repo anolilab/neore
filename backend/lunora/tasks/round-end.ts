@@ -11,7 +11,7 @@ import { notifyQuietly } from "../notifications/notify";
 import type { RunOutcome } from "../triggers/failure-streak";
 import { committedCheck, RELEASED_CHECK } from "./check-state";
 import { promoteDependents } from "./cycle";
-import { firstStuckCheckAt, waitEndsAt } from "./logic";
+import { firstStuckCheckAt, waitEndsAt, taskLink } from "./logic";
 import { isByPerson, judgeRun } from "./schedule-pause";
 
 const RESULT_SUMMARY_MAX = 600;
@@ -91,7 +91,7 @@ export const notifyTaskRound = async (
     await notifyQuietly(ctx, {
         dedupeKey: ["task", run._id, news].filter(Boolean).join(":"),
         emailOutcome: Boolean(detail),
-        link: opensChat && threadId ? `/chat/${threadId}` : "/tasks",
+        link: opensChat && threadId ? `/chat/${threadId}` : taskLink(task._id),
         outcome,
         title: task.title,
         type: "task",

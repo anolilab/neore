@@ -14,6 +14,7 @@ import { precheckFormFromRow, precheckFromForm, precheckIsIncomplete } from "@/f
 import type { TimeZoneMode } from "@/features/time-zone/lib/zones";
 import { isKnownTimeZone } from "@/features/time-zone/lib/zones";
 
+import type { ComputerChoice } from "./computer-places";
 import { parseSchedule } from "./schedule-text";
 import { isValidWait } from "./wait-after-run";
 
@@ -77,8 +78,8 @@ export const groupByStatus = (tasks: ReadonlyArray<BoardTask>): Map<TaskStatus, 
 
 // ─── Form ────────────────────────────────────────────────────────────────────
 
-/** Who works the task: the chat agent (optionally a skill), or a coding agent on a repository. */
-export type TaskAssignee = "chat" | "claude_code" | "codex";
+/** Who works the task: the chat agent (optionally a skill), a coding agent on a repository in the cloud, or one on the person's own computer. */
+export type TaskAssignee = "chat" | "claude_code" | "codex" | "computer";
 
 /** Where a recurring task's run goes (`backend/lunora/tasks/AGENTS.md`). */
 export type TaskRunDestination = NonNullable<BoardTask["runDestination"]>;
@@ -89,6 +90,8 @@ export interface TaskFormValues {
     assignee: TaskAssignee;
     /** Coding-agent assignee only: the branch to check out; empty for the default branch. */
     branch: string;
+    /** For an agent on the person's computer only: which one, and where. */
+    computer: ComputerChoice | undefined;
     cronExpression: string;
     dependsOn: Id<"tasks">[];
     goalId: Id<"goals"> | "";
@@ -142,6 +145,13 @@ export const isRepeating = (task: Pick<BoardTask, "cronExpression" | "waitAfterR
 /** The first line of a text, as the title of the task it describes. */
 export const titleFromText = (text: string): string => cutText(text.trim().split("\n", 1)[0] ?? "", TITLE_MAX);
 
+const choiceOf = ({ agentKey, deviceId, folderId }: ComputerChoice): ComputerChoice => {
+    return { agentKey, deviceId, folderId };
+};
+
+/** A coding agent in the cloud, on a repository. */
+export const isCloudAgent = (assignee: TaskAssignee): assignee is "claude_code" | "codex" => assignee === "claude_code" || assignee === "codex";
+
 /** `personZone`: what a schedule starts in, on a task that has none yet. A schedule stored without a zone runs in UTC, and the form says so. */
 export const getTaskFormDefaults = (
     task: BoardTask | null | undefined,
@@ -152,8 +162,9 @@ export const getTaskFormDefaults = (
     const unsetZone = task?.cronExpression ? "UTC" : personZone;
 
     return {
-        assignee: task?.codingAgent?.agent ?? "chat",
+        assignee: task?.computerAgent ? "computer" : (task?.codingAgent?.agent ?? "chat"),
         branch: task?.codingAgent?.branch ?? "",
+        computer: task?.computerAgent ? choiceOf(task.computerAgent) : undefined,
         cronExpression: task?.cronExpression ?? "",
         dependsOn: task?.dependsOn ?? [],
         goalId: task?.goalId ?? goalId ?? "",
@@ -179,6 +190,7 @@ export const getTaskFormDefaults = (
 };
 
 export type TaskFormErrorKey =
+    | "computerRequired"
     | "cronInvalid"
     | "instructionsRequired"
     | "instructionsTooLong"
@@ -247,7 +259,11 @@ export const validateTaskForm = (values: TaskFormValues): Partial<Record<keyof T
         errors.precheck = "precheckIncomplete";
     }
 
-    if (values.assignee !== "chat") {
+    if (values.assignee === "computer" && values.computer === undefined) {
+        errors.computer = "computerRequired";
+    }
+
+    if (isCloudAgent(values.assignee)) {
         const repoUrl = values.repoUrl.trim();
 
         if (!repoUrl) {
@@ -300,16 +316,18 @@ const zonePayload = (values: TaskFormValues, saved?: BoardTask | null): { timezo
 
 /**
  * The mutation payload: empty optionals become absent, which the backend reads as "unset".
- * A coding-agent assignee sends no skill or model — the backend refuses the combination.
+ * A coding agent, here or in the cloud, is sent no skill or model: the backend refuses the combination.
  */
 export const toTaskPayload = (values: TaskFormValues, { effortApplies = true, saved }: { effortApplies?: boolean; saved?: BoardTask | null } = {}) => {
     const isCodingAgent = values.assignee !== "chat";
+    // `null` takes a saved task from its computer; a payload without it would leave it there.
+    const notOnComputer = saved ? null : undefined;
 
     return {
-        codingAgent:
-            values.assignee === "chat"
-                ? undefined
-                : { agent: values.assignee, branch: values.branch.trim() || undefined, openPr: values.openPr, repoUrl: values.repoUrl.trim() },
+        codingAgent: isCloudAgent(values.assignee)
+            ? { agent: values.assignee, branch: values.branch.trim() || undefined, openPr: values.openPr, repoUrl: values.repoUrl.trim() }
+            : undefined,
+        computerAgent: values.assignee === "computer" ? values.computer : notOnComputer,
         cronExpression: values.cronExpression.trim() || undefined,
         dependsOn: values.dependsOn,
         goalId: values.goalId || undefined,

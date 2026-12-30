@@ -5,11 +5,17 @@ export type PromptOrigin =
           /** The key's name. */
           name: string;
       }
+    | {
+          /** A run nobody was there for. */
+          kind: "unattended";
+          /** What started it: the name of a task. */
+          name: string;
+      }
     /** Something this app does not know: an installed app can be older than what a message names. */
     | { kind: "other" };
 
 const readOrigin = ({ kind, name }: { kind?: unknown; name?: unknown }): PromptOrigin => {
-    if (kind === "api_key" && typeof name === "string") {
+    if ((kind === "api_key" || kind === "unattended") && typeof name === "string") {
         return { kind, name };
     }
 

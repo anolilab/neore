@@ -18,7 +18,7 @@ import { ACCOUNT_GONE_MESSAGE, chargeRound, DAILY_LIMIT_MESSAGE, DAILY_LIMIT_SCH
 import { RELEASED_CHECK } from "./check-state";
 import { isTaskPaused } from "./cycle";
 import type { TaskStatus } from "./logic";
-import { firstStuckCheckAt, isTaskModelAllowed } from "./logic";
+import { firstStuckCheckAt, isTaskModelAllowed, taskLink } from "./logic";
 import { failedTaskPatch, nextWait } from "./round-end";
 import { isByPerson, judgeRefusal } from "./schedule-pause";
 import type { TaskRunOrigin, TaskStartRefusal } from "./validators";
@@ -78,7 +78,7 @@ const refuseRound = async (
             body: notice,
             dedupeKey: `task-refused:${task._id}:${cycle}`,
             emailOutcome: true,
-            link: "/tasks",
+            link: taskLink(task._id),
             outcome: "failure",
             title: task.title,
             type: "task",
@@ -157,7 +157,7 @@ export const admitRound = async (
             await notifyQuietly(ctx, {
                 body: CLOSED_WHEN_DUE_MESSAGE,
                 dedupeKey: `task-refused:${task._id}:${cycle}`,
-                link: "/tasks",
+                link: taskLink(task._id),
                 outcome: "failure",
                 title: task.title,
                 type: "task",

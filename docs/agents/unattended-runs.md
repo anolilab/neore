@@ -26,9 +26,10 @@ on names the pairing it was confirmed under.
 - Its value is the id of the switch-on. The manifest lists the pairs that are on (`unattended: [{ agentKey, folderId, switchId }]`), beside the offers and not in them.
 - The backend keeps the list with the device (`devices.unattended`, read through `unattendedSwitchOf`). The web can only switch a pair off (`switchOffUnattended`): it keeps the id it did
   that for (`unattendedOffFor`), so only the computer's window turns it on again, with a new id.
-- **Hidden for now** (`OFFERS_UNATTENDED` in `unattended-switch.ts`): the window shows neither the switch nor its help until a task can be set up in the app. The change that
-  brings that form turns it on.
 - Off stops what comes next. For what is at work for that pair the window asks (`unattended-switch.ts`), as it does for keys.
+
+**On the web.** The task form lists every approved pair of the person's computers, those that cannot be chosen too, each with its reason (`apps/web/src/features/tasks/lib/computer-places.ts`). It only spares the
+person a refusal: the backend judges the choice again (`placeRefusal`). The page of the devices switches a pair off. A notice of a run opens the task's own history (`/tasks?task=<id>`, `taskLink`).
 
 ## When it is judged
 

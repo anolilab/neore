@@ -11,7 +11,7 @@ import { patchById } from "../lib/patch";
 import { noteShardDue } from "../lib/shard-housekeeping";
 import { notifyQuietly } from "../notifications/notify";
 import type { TaskStatus } from "./logic";
-import { canTransition, findUnblockedDependents, firstStuckCheckAt, initialRunStatus, MAX_TASKS_PER_USER } from "./logic";
+import { canTransition, findUnblockedDependents, firstStuckCheckAt, initialRunStatus, MAX_TASKS_PER_USER, taskLink } from "./logic";
 import type { TaskBegunBy, TaskRunOrigin } from "./validators";
 import { startsBehind } from "./worker";
 
@@ -104,7 +104,7 @@ const holdForPerson = async (ctx: MutationCtx, task: Doc<"tasks">, now: number):
     await notifyQuietly(ctx, {
         body: "Nothing holds this task back any more. Start it yourself: it works on your computer, and what it waited for was started, approved or deleted from another sign-in than your own.",
         dedupeKey: `task-held:${task._id}:${String(now)}`,
-        link: "/tasks",
+        link: taskLink(task._id),
         outcome: "failure",
         title: task.title,
         type: "task",

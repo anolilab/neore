@@ -39,7 +39,13 @@ type PendingDelete = { goal: BoardGoal; kind: "goal" } | { kind: "task"; task: B
 /** How often the board re-reads while a task is queued or running. */
 const BOARD_POLL_MS = 3000;
 
-const TasksPage = () => {
+interface TasksPageProps {
+    /** Shows the details of a task, or none: the page's address says which, so a notice can link to one. */
+    onOpenTask: (taskId: string | undefined) => void;
+    openTaskId: string | undefined;
+}
+
+const TasksPage = ({ onOpenTask, openTaskId }: TasksPageProps) => {
     const { t } = useLingui();
     const crpc = useCRPC();
     const headingId = useId();
@@ -69,7 +75,6 @@ const TasksPage = () => {
     const [selectedGoalId, setSelectedGoalId] = useState<Id<"goals"> | null>(null);
     const [taskDialog, setTaskDialog] = useState<{ open: boolean; prefill?: Partial<TaskFormValues>; task: BoardTask | null }>({ open: false, task: null });
     const [goalDialog, setGoalDialog] = useState<{ goal: BoardGoal | null; open: boolean }>({ goal: null, open: false });
-    const [openTaskId, setOpenTaskId] = useState<Id<"tasks"> | null>(null);
     const [pendingDelete, setPendingDelete] = useState<PendingDelete | null>(null);
     const [busyTaskId, setBusyTaskId] = useState<Id<"tasks"> | null>(null);
 
@@ -119,7 +124,7 @@ const TasksPage = () => {
     const goals = useMemo(() => board?.goals ?? [], [board?.goals]);
     const allTasks = useMemo(() => tasks ?? [], [tasks]);
 
-    useTaskNotifications(tasks, setOpenTaskId);
+    useTaskNotifications(tasks, onOpenTask);
 
     const titleById = useMemo(() => new Map(allTasks.map((task) => [task._id as string, task.title])), [allTasks]);
     const goalTitleById = useMemo(() => new Map(goals.map((goal) => [goal._id as string, goal.title])), [goals]);
@@ -127,7 +132,7 @@ const TasksPage = () => {
 
     const visibleTasks = useMemo(() => (selectedGoalId ? allTasks.filter((task) => task.goalId === selectedGoalId) : allTasks), [allTasks, selectedGoalId]);
     const grouped = useMemo(() => groupByStatus(visibleTasks), [visibleTasks]);
-    const openTask = openTaskId ? (allTasks.find((task) => task._id === openTaskId) ?? null) : null;
+    const openTask = allTasks.find((task) => task._id === openTaskId) ?? null;
     const reviewCount = grouped.get("needs_review")?.length ?? 0;
     let deleteTitle = "";
 
@@ -176,7 +181,7 @@ const TasksPage = () => {
                 await deleteTask.mutateAsync({ taskId: pendingDelete.task._id });
 
                 if (openTaskId === pendingDelete.task._id) {
-                    setOpenTaskId(null);
+                    onOpenTask(undefined);
                 }
             } else {
                 await deleteGoal.mutateAsync({ goalId: pendingDelete.goal._id });
@@ -214,7 +219,7 @@ const TasksPage = () => {
             onCancel={() => handleCancel(task)}
             onDelete={() => setPendingDelete({ kind: "task", task })}
             onEdit={() => setTaskDialog({ open: true, task })}
-            onOpen={() => setOpenTaskId(task._id)}
+            onOpen={() => onOpenTask(task._id)}
             onRun={() => handleRun(task)}
             parentTitle={task.parentTaskId ? titleById.get(task.parentTaskId) : undefined}
             showStatus={showStatus}
@@ -386,7 +391,7 @@ const TasksPage = () => {
                 open={goalDialog.open}
             />
 
-            <TaskDetailDialog onClose={() => setOpenTaskId(null)} task={openTask} />
+            <TaskDetailDialog onClose={() => onOpenTask(undefined)} task={openTask} />
 
             <ConfirmDialog
                 confirmLabel={t`Delete`}

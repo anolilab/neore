@@ -124,6 +124,7 @@ describe("task form", () => {
 
         expect(payload).toStrictEqual({
             codingAgent: undefined,
+            computerAgent: undefined,
             cronExpression: undefined,
             dependsOn: [],
             goalId: undefined,
@@ -141,6 +142,28 @@ describe("task form", () => {
             title: "T",
             waitAfterRunMinutes: null,
         });
+    });
+
+    it("sends a task to the chosen agent on a computer without what only our own runs know, and takes a saved one away again", () => {
+        const computer = { agentKey: "claude", deviceId: "d1", folderId: "f1" };
+        const names = { agentLabel: "Claude Code", deviceName: "Laptop", folderLabel: "neore" };
+        const saved = task("a", { computerAgent: { ...computer, ...names } as never, model: "m", scope: { tools: [] } });
+        const values = getTaskFormDefaults(saved, ZONE);
+
+        expect(values).toMatchObject({ assignee: "computer", computer });
+        expect(toTaskPayload({ ...values, projectId: "p1" as Id<"projects">, repoUrl: "a/b" }, { saved })).toMatchObject({
+            codingAgent: undefined,
+            computerAgent: computer,
+            model: undefined,
+            precheck: null,
+            projectId: undefined,
+            scope: null,
+        });
+        expect(toTaskPayload({ ...values, assignee: "chat" }, { saved }).computerAgent).toBeNull();
+        expect(toTaskPayload({ ...values, assignee: "chat" }, {}).computerAgent).toBeUndefined();
+        // No repository is asked for, and an agent has to be chosen.
+        expect(validateTaskForm(values)).toStrictEqual({});
+        expect(validateTaskForm({ ...values, computer: undefined })).toStrictEqual({ computer: "computerRequired" });
     });
 
     it("keeps a wait after each run through an edit, removes it with the repeat, and refuses one out of range", () => {

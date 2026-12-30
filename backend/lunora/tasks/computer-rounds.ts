@@ -13,7 +13,7 @@ import { noteShardDue } from "../lib/shard-housekeeping";
 import { notifyQuietly } from "../notifications/notify";
 import { RELEASED_CHECK } from "./check-state";
 import type { TaskSkipReason } from "./logic";
-import { firstStuckCheckAt } from "./logic";
+import { firstStuckCheckAt, taskLink } from "./logic";
 import { failedTaskPatch, nextWait } from "./round-end";
 import { isByPerson, judgeRun } from "./schedule-pause";
 import type { TaskComputerRun, TaskRunOrigin } from "./validators";
@@ -94,7 +94,7 @@ export const skipComputerRound = async (
             body: pause?.notice ?? text,
             dedupeKey: `task-skipped:${task._id}:${cycle}`,
             emailOutcome: true,
-            link: "/tasks",
+            link: taskLink(task._id),
             outcome: "failure",
             title: task.title,
             type: "task",

@@ -399,7 +399,7 @@ export const promptsFixtures = (prompts: PromptRow[] = PROMPTS): LunoraFixture[]
 
 type TaskBoard = ReturnOf<typeof api.tasks.functions.getTaskBoard>;
 
-const task = (
+export const boardTask = (
     overrides: Record<string, unknown> & { _id: string; status: TaskBoard["tasks"][number]["status"]; title: string },
 ): TaskBoard["tasks"][number] => {
     return {
@@ -465,17 +465,17 @@ export const TASK_BOARD: TaskBoard = {
         },
     ] as unknown as TaskBoard["goals"],
     tasks: [
-        task({
+        boardTask({
             _id: "task_1",
             goalId: "goal_1",
             resultSummary: "Three open questions remain on the refund wording.",
             status: "needs_review",
             title: "Review the pricing page copy",
         }),
-        task({ _id: "task_2", goalId: "goal_1", status: "running", title: "Compile the weekly metrics", attemptCount: 1 }),
-        task({ _id: "task_3", status: "queued", title: "Archive last quarter's threads" }),
-        task({ _id: "task_4", dependsOn: ["task_2"], status: "blocked", title: "Send the metrics digest" }),
-        task({
+        boardTask({ _id: "task_2", goalId: "goal_1", status: "running", title: "Compile the weekly metrics", attemptCount: 1 }),
+        boardTask({ _id: "task_3", status: "queued", title: "Archive last quarter's threads" }),
+        boardTask({ _id: "task_4", dependsOn: ["task_2"], status: "blocked", title: "Send the metrics digest" }),
+        boardTask({
             _id: "task_5",
             cronExpression: "0 8 * * 1",
             lastSkippedAt: ago(2 * DAY),
@@ -485,8 +485,14 @@ export const TASK_BOARD: TaskBoard = {
             status: "todo",
             title: "Monday planning brief",
         }),
-        task({ _id: "task_6", lastError: "The connector returned 401 for the calendar.", status: "failed", title: "Sync the team calendar", attemptCount: 2 }),
-        task({
+        boardTask({
+            _id: "task_6",
+            lastError: "The connector returned 401 for the calendar.",
+            status: "failed",
+            title: "Sync the team calendar",
+            attemptCount: 2,
+        }),
+        boardTask({
             _id: "task_7",
             goalId: "goal_1",
             resultSummary: "Macros updated and linked from the help centre.",
