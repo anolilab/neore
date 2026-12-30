@@ -4,7 +4,7 @@ use std::io::{BufRead, BufReader, Read};
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 use std::time::{Duration, Instant};
 
-use device_core::usage::{self, Identity, Request, Usage};
+use device_core::usage::{self, stop, Identity, Request, Stopped, Usage};
 
 fn read(roots: &[u32], known: &[Identity]) -> std::io::Result<Vec<Usage>> {
     usage::read(&Request {
@@ -254,6 +254,52 @@ fn reads_a_scope_as_one_with_what_ended_in_it() {
     assert_eq!(rows.len(), 2, "each process once: {rows:?}");
     assert_eq!(known.len(), 2, "each process once: {known:?}");
     assert_eq!(row(&known, holder).within, Some(root.id()));
+}
+
+#[test]
+fn stops_the_process_that_was_meant_and_no_other() {
+    let (mut tree, holder) = tree("root");
+    let rows = read(&[tree.root.id()], &[]).unwrap();
+    let (root, holder) = (row(&rows, tree.root.id()).id, row(&rows, holder).id);
+    // The same pid, given to another process: what a list from a moment ago would name.
+    let another = Identity {
+        started: holder.started + 1,
+        ..holder
+    };
+
+    assert_eq!(stop(another, false), Stopped::Gone);
+    assert_eq!(stop(another, true), Stopped::Gone);
+    assert_eq!(read(&[root.pid], &[]).unwrap().len(), 2, "both still run");
+
+    // This process never, and nothing that every process stands below.
+    let own = read(&[std::process::id()], &[]).unwrap()[0].id;
+
+    assert_eq!(stop(own, true), Stopped::Refused);
+    assert_eq!(
+        stop(Identity { pid: 1, started: 0 }, true),
+        Stopped::Refused
+    );
+    assert_eq!(
+        stop(Identity { pid: 0, started: 0 }, true),
+        Stopped::Refused
+    );
+
+    assert_eq!(stop(holder, false), Stopped::Signalled);
+
+    let begun = Instant::now();
+
+    while read(&[], &[holder])
+        .unwrap()
+        .iter()
+        .any(|row| !row.has_ended)
+    {
+        assert!(begun.elapsed() < Duration::from_secs(10), "it still runs");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+
+    assert_eq!(stop(root, true), Stopped::Signalled);
+    assert!(!tree.root.wait().unwrap().success());
+    assert_eq!(stop(root, true), Stopped::Gone);
 }
 
 #[test]

@@ -1,6 +1,6 @@
 import { api } from "@neore/backend/api";
 
-import type { Period, SlowTime, UsageBar, UsageNow, UsagePast, UsageProgram, UsageSession } from "@/lib/native/device-usage";
+import type { Period, SlowTime, StopOutcome, UsageBar, UsageNow, UsagePast, UsageProgram, UsageSession } from "@/lib/native/device-usage";
 import { ago, DAY, HOUR, MINUTE } from "@/storybook/clock";
 import type { LunoraFixture } from "@/storybook/lunora";
 import { lunora } from "@/storybook/lunora";
@@ -38,6 +38,7 @@ const QUEUES = session("s-queues", [program(510, 1, "codex", 0.02, 0.7, 6 * MINU
 });
 const NOTES = session("s-notes", [program(610, 1, "claude", 0, 0.6, 2 * HOUR)], { agentName: "Claude Code" });
 const LEFT = session("s-landing", [program(710, 1, "node", 0.03, 1.2, 5 * HOUR)], { isLeft: true });
+const LEFT_BROWSER = session("s-search", [program(810, 1, "chrome-headless-shell", 0, 0.5, 21 * HOUR)], { isLeft: true });
 const APP_PROGRAMS = [program(10, 1, "Neore", 0.02, 0.5, 6 * HOUR), program(11, 10, "Neore Helper (Renderer)", 0.02, 1.2, 6 * HOUR)];
 
 const nowOf = (sessions: UsageSession[], usedGib: number, more: Partial<UsageNow> = {}): UsageNow => {
@@ -52,7 +53,7 @@ const nowOf = (sessions: UsageSession[], usedGib: number, more: Partial<UsageNow
     };
 };
 
-export const MEMORY_FULL = nowOf([TESTS, QUEUES, NOTES, LEFT], 30.4, { short: ["memory"] });
+export const MEMORY_FULL = nowOf([TESTS, QUEUES, NOTES, LEFT, LEFT_BROWSER], 30.4, { short: ["memory"] });
 export const ALL_FINE = nowOf([QUEUES, NOTES], 14.2);
 /** The chats idle while another app keeps the processor busy. */
 export const OTHERS_BUSY = nowOf([NOTES], 14.2, { computer: { cpu: 0.97, memoryKb: 14.2 * GIB, totalMemoryKb: 32 * GIB }, short: ["cpu"] });
@@ -135,9 +136,18 @@ export const pastEmpty = async (period: Period): Promise<UsagePast> => {
     };
 };
 
-/** A `beforeEach` that makes the page run in the desktop app, whose shell answers what the coding agents use. */
+/** Without the session that was stopped. */
+export const withoutSession = (now: UsageNow, sessionId: string): UsageNow => {
+    return { ...now, sessions: now.sessions.filter(({ id }) => id !== sessionId) };
+};
+
+/** A `beforeEach` that makes the page run in the desktop app, whose shell answers what the coding agents use and what became of a Stop. */
 export const withDeviceUsage =
-    (now: () => Promise<UsageNow>, past: (period: Period) => Promise<UsagePast> = pastWithSlowTimes) =>
+    (
+        now: () => Promise<UsageNow>,
+        past: (period: Period) => Promise<UsagePast> = pastWithSlowTimes,
+        stop: (request: { force: boolean; sessionId?: string }) => Promise<StopOutcome> = async () => "ended",
+    ) =>
     () => {
         const page = globalThis as { neoreNative?: unknown };
 
@@ -145,7 +155,7 @@ export const withDeviceUsage =
         page.neoreNative = {
             capabilities: ["device", "usage"],
             device: { execute: async () => {}, status: async () => ({ accountLabel: "ada", deviceId: "device_laptop", platform: "macos" }) },
-            hostLocal: { usage: async (view: Period | "now") => (view === "now" ? await now() : await past(view)) },
+            hostLocal: { usage: async (view: Period | "now") => (view === "now" ? await now() : await past(view)), usageStop: stop },
             notify: async () => {},
             onCompose: () => () => {},
             takePendingCompose: async () => false,
@@ -160,6 +170,7 @@ const TITLES: Record<string, { agentLabel: string; isLocked?: true; title?: stri
     "s-landing": { agentLabel: "Claude Code", title: "Landing page tweaks" },
     "s-notes": { agentLabel: "Claude Code", isLocked: true },
     "s-queues": { agentLabel: "Codex", title: "Move billing to queues" },
+    "s-search": { agentLabel: "Codex", title: "Search page tests" },
     "s-tests": { agentLabel: "Claude Code", title: "Fix flaky checkout test" },
 };
 

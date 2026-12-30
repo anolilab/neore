@@ -16,6 +16,8 @@ export interface ProcessUsage extends ProcessIdentity {
     diskWritten?: number;
     /** Its process group; 0 on Windows, which has none. */
     group: number;
+    /** It has ended, and its parent has not asked how yet: what it used is still to be counted, and nothing of it runs. */
+    hasEnded: boolean;
     memoryKb?: number;
     /** The name of its program: no path and no argument. */
     name: string;

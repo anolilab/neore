@@ -93,3 +93,19 @@ const ask = async (view: Period | "now"): Promise<unknown> => {
 export const readUsageNow = async (): Promise<UsageNow> => nowSchema.parse(await ask("now"));
 
 export const readUsagePast = async (period: Period): Promise<UsagePast> => pastSchema.parse(await ask(period));
+
+const stopSchema = z.enum(["ended", "gone", "refused", "running"]);
+
+/** `gone`: it had ended already. `running`: some of it did not end when it was asked, and may be forced. */
+export type StopOutcome = z.infer<typeof stopSchema>;
+
+/** Stops a session's agent, or what an ended session left running; without a session, what all ended ones left. */
+export const stopDeviceUsage = async (request: { force: boolean; sessionId?: string }): Promise<StopOutcome> => {
+    const stop = getNative()?.hostLocal?.usageStop;
+
+    if (stop === undefined) {
+        throw new Error("this app cannot stop what the coding agents run");
+    }
+
+    return stopSchema.parse(await stop(request));
+};

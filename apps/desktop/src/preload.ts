@@ -74,6 +74,9 @@ const hostLocal = {
         ? (request: { scope: "project" | "user"; tools: string[] }) => ipcRenderer.invoke(DEVICE_CHANNEL.mcpImport, request)
         : undefined,
     usage: capabilities.includes("usage") ? (view: string) => ipcRenderer.invoke(DEVICE_CHANNEL.usage, view) : undefined,
+    usageStop: capabilities.includes("usage")
+        ? (request: { force: boolean; sessionId?: string }) => ipcRenderer.invoke(DEVICE_CHANNEL.usageStop, request)
+        : undefined,
 };
 
 /** Live `onMenuCommand` subscriptions of this document: the main process holds its commands while there are none. */

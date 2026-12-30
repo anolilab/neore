@@ -37,6 +37,9 @@ export const UsageTable: FC<{ children: ReactNode; isPlain?: boolean; label: str
                     <th className="hidden w-20 py-1.5 ps-3 text-end font-normal sm:table-cell" scope="col">
                         {t`Running`}
                     </th>
+                    <th className="hidden w-20 sm:table-cell" scope="col">
+                        <span className="sr-only">{t`Stop`}</span>
+                    </th>
                 </tr>
             </thead>
             {children}
@@ -45,6 +48,8 @@ export const UsageTable: FC<{ children: ReactNode; isPlain?: boolean; label: str
 };
 
 interface UsageRowProps {
+    /** The button that stops it: beside the figures, or under the name on a phone. */
+    action?: ReactNode;
     at: number;
     color: string;
     cpu: number;
@@ -58,7 +63,7 @@ interface UsageRowProps {
 }
 
 /** One chat, leftover or the app: its figures, and under it on demand what they are made of. */
-export const UsageRow: FC<UsageRowProps> = ({ at, color, cpu, detail, memoryKb, name, programs, sortBy, title }) => {
+export const UsageRow: FC<UsageRowProps> = ({ action, at, color, cpu, detail, memoryKb, name, programs, sortBy, title }) => {
     const { i18n, t } = useLingui();
     const locale = i18n.locale || "en";
     const [isOpen, setIsOpen] = useState(false);
@@ -95,12 +100,14 @@ export const UsageRow: FC<UsageRowProps> = ({ at, color, cpu, detail, memoryKb, 
                             <span className="min-w-0 space-y-0.5 ps-0.5">
                                 <span className="block text-sm font-medium wrap-anywhere">{title}</span>
                                 {detail !== undefined && <span className="text-muted-foreground block text-xs">{detail}</span>}
+                                {action !== undefined && <span className="block pt-1 sm:hidden">{action}</span>}
                             </span>
                         </span>
                     </th>
                     <td className={FIGURE}>{formatShare(cpu, locale)}</td>
                     <td className={FIGURE}>{formatMemory(memoryKb, locale)}</td>
                     <td className={cn(FIGURE, RUNNING)}>{programs.length > 0 && formatLasting(at - startedAt, locale)}</td>
+                    <td className="hidden w-20 py-1.5 ps-3 text-end align-top sm:table-cell">{action}</td>
                 </tr>
             </tbody>
             <tbody hidden={!isOpen} id={groupsId}>

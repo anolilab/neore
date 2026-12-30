@@ -164,6 +164,7 @@ vi.mock("./addon", () => {
             return CoreStub;
         },
         loadLowPowerMode: () => () => false,
+        loadProcessStop: () => () => "refused",
         loadProcessUsage: () => async () => [],
         loadToolIdentity: () => (file: string) => `identity of ${file}`,
     };
@@ -1060,6 +1061,13 @@ describe("the figures for the Diagnostics page", () => {
         await expect(invoke(DEVICE_CHANNEL.usage, siteEvent(), "/etc")).rejects.toThrow("that view of the figures does not exist");
         expect(() => invoke(DEVICE_CHANNEL.usage, foreignEvent(), "now")).toThrow("device: untrusted sender");
         await expect(invoke(DEVICE_CHANNEL.usage, siteEvent(), "day")).resolves.toMatchObject({ isKept: true, kind: "past", slow: [] });
+    });
+
+    it("take a Stop from there alone, by the id of a session, and signal nothing when there is nothing", async () => {
+        expect(() => invoke(DEVICE_CHANNEL.usageStop, foreignEvent(), { force: false })).toThrow("device: untrusted sender");
+        await expect(invoke(DEVICE_CHANNEL.usageStop, siteEvent(), { pid: 1 })).rejects.toThrow("a stop says whether it is forced");
+        await expect(invoke(DEVICE_CHANNEL.usageStop, siteEvent(), { force: true, sessionId: 1 })).rejects.toThrow("session");
+        await expect(invoke(DEVICE_CHANNEL.usageStop, siteEvent(), { force: true, sessionId: "web-nobody" })).resolves.toBe("gone");
     });
 });
 

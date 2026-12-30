@@ -513,3 +513,14 @@ export const readUsageView = (value: unknown): Period | "now" => {
 
     return view;
 };
+
+/** A Stop on the Diagnostics page: of one session, or without one of all that ended ones left running. */
+export const readUsageStop = (value: unknown): { force: boolean; sessionId?: string } => {
+    const { force, sessionId } = (value ?? {}) as { force?: unknown; sessionId?: unknown };
+
+    if (typeof force !== "boolean") {
+        throw new TypeError("device: a stop says whether it is forced");
+    }
+
+    return { force, ...(sessionId !== undefined && { sessionId: readSessionId(sessionId) }) };
+};

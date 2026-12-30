@@ -14,7 +14,7 @@ import type { LiveSession, Owned } from "./owners";
 import { Owners } from "./owners";
 import type { PaceState } from "./pace";
 import { paceOf } from "./pace";
-import type { ProcessUsage } from "./spent";
+import type { ProcessIdentity, ProcessUsage } from "./spent";
 import { identity, spentSince } from "./spent";
 
 export interface UsageWatcherOptions {
@@ -30,6 +30,8 @@ export interface UsageWatcherOptions {
     power: () => Pick<PaceState, "lowPower" | "onBattery">;
     /** `undefined` without the core's addon: nothing is measured. */
     read: ProcessReader["table"] | undefined;
+    /** As `read`, but never shared or held back. */
+    readNow: ProcessReader["table"] | undefined;
     sessions: () => LiveSession[];
     /** For how long the computer has been up, in milliseconds. */
     uptime: () => number;
@@ -126,7 +128,13 @@ const spanOf = (appPid: number, before: Reading, reading: Reading, available: nu
     const commands = endedCommands(appPid, before, reading, available);
     const shareOf = (rows: ProcessUsage[], earlier: ProcessUsage[] = [], more = 0): Share => {
         const counted = rows.filter((row) => isCounted(row));
-        const { seconds } = spentSince(counted, earlier.filter((row) => isCounted(row)), before.table, living, available);
+        const { seconds } = spentSince(
+            counted,
+            earlier.filter((row) => isCounted(row)),
+            before.table,
+            living,
+            available,
+        );
 
         return { cpu: Math.min(1, (seconds + more) / available), memoryKb: counted.reduce((sum, row) => sum + (row.memoryKb ?? 0), 0) };
     };
@@ -143,9 +151,11 @@ const spanOf = (appPid: number, before: Reading, reading: Reading, available: nu
         cpu: total > 0 ? Math.min(1, Math.max(0, busy / total)) : 0,
         from: before.at,
         memoryKb: memory === undefined ? 0 : memory.totalKb - memory.availableKb,
-        sessions: Array.from(reading.owned.sessions, ([id, { isLeft, rows }]) => {
-            return { id, isLeft, ...shareOf(rows, before.owned.sessions.get(id)?.rows, id === commands.sessionId ? commands.seconds : 0) };
-        }),
+        sessions: [...reading.owned.sessions]
+            .filter(([, { isLeft, rows }]) => !isLeft || rows.some((row) => !row.hasEnded))
+            .map(([id, { isLeft, rows }]) => {
+                return { id, isLeft, ...shareOf(rows, before.owned.sessions.get(id)?.rows, id === commands.sessionId ? commands.seconds : 0) };
+            }),
         to: reading.at,
     };
 };
@@ -246,6 +256,26 @@ export class UsageWatcher {
         }
 
         return this.#latest;
+    }
+
+    /**
+     * What ended sessions left running, by session, as the system says now: for a Stop, which must not go by what a page last saw. It takes
+     * a reading of its own, however long that is: a slow computer is where a Stop is needed, and there the shared one is held back.
+     */
+    public async leftovers(): Promise<Map<string, ProcessIdentity[]>> {
+        const { readNow } = this.#options;
+
+        if (readNow === undefined) {
+            return new Map();
+        }
+
+        const { owners } = this.#keep();
+        const table = await readNow(...owners.request(this.#options.sessions()));
+        // The sessions of after the reading: one that began again meanwhile has left nothing.
+        const owned = owners.look(table, this.#options.sessions());
+        const left = [...owned.sessions].filter(([, { isLeft }]) => isLeft);
+
+        return new Map(left.map(([id, { rows }]) => [id, rows.filter((row) => !row.hasEnded)]));
     }
 
     /** A page that shows the figures can be seen, or no longer. */

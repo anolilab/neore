@@ -96,7 +96,7 @@ import type { SimulatorQuestion } from "../simulator/agent-simulators";
 import { backendOrigin, gatewayOrigin, previewDomain, siteOrigin } from "../site";
 import { canGoOnWithout, goOnWithout, lostNote } from "../state-file";
 import type { TerminalOpener } from "../terminal/index";
-import { loadAgentRuns, loadGitReceive, loadLowPowerMode, loadSecretPath } from "./addon";
+import { loadAgentRuns, loadGitReceive, loadLowPowerMode, loadProcessStop, loadProcessUsage, loadSecretPath } from "./addon";
 import { DEVICE_CHANNEL, LOCAL_CHANNEL, LOCAL_EVENT } from "./channels";
 import { interruptedRestores, resumeRestore } from "./checkpoint-resume";
 import { tooLargeFolders } from "./checkpoints-too-large";
@@ -117,6 +117,8 @@ import type { HostTransport } from "./transport";
 import { createLocalTransport } from "./transport";
 import type { CoreEvent, DeviceCore, Prompt, SettingsView } from "./types";
 import { createMeasuringSetting } from "./usage/setting";
+import type { StopOutcome } from "./usage/stop";
+import { stopLeftovers } from "./usage/stop";
 import { nowView, pastView } from "./usage/view";
 import { UsageWatcher } from "./usage/watcher";
 import {
@@ -164,6 +166,7 @@ import {
     readSignInMethodId,
     readSshAlias,
     readTouchIdAnswer,
+    readUsageStop,
     readUsageView,
     readWorktreeId,
 } from "./validate";
@@ -259,6 +262,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             return { lowPower: loadLowPowerMode()(), onBattery: options.power?.isOnBatteryPower() ?? false };
         },
         read: programs?.table,
+        readNow: programs === undefined ? undefined : loadProcessUsage(),
         sessions: () => state.acp?.agentProcesses() ?? [],
         uptime: () => uptime() * 1000,
         warnings: () => load.current(),
@@ -2097,6 +2101,19 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             short: [...(highCpu ? (["cpu"] as const) : []), ...(lowMemory ? (["memory"] as const) : [])],
             totalMemoryKb,
         });
+    });
+
+    relay(DEVICE_CHANNEL.usageStop, async (_event, request): Promise<StopOutcome> => {
+        const { force, sessionId } = readUsageStop(request);
+
+        const hasRested = sessionId !== undefined && (await state.acp?.rest(sessionId)) === true;
+        // Also after an agent ended: what it started goes with it but for what got away, and the question promised that too.
+        const outcome = await stopLeftovers({ leftovers: async () => await usage.leftovers() }, loadProcessStop(), {
+            force,
+            ...(sessionId !== undefined && { sessionId }),
+        });
+
+        return hasRested && outcome === "gone" ? "ended" : outcome;
     });
 
     relay(DEVICE_CHANNEL.manifest, async (_event, deviceId, newerKinds) => {

@@ -21,7 +21,6 @@ import { useAuthActiveOrganization, useAuthSession } from "@/features/auth/hooks
 import useInviteOnly from "@/features/auth/hooks/use-invite-only";
 import { hasNoAccount } from "@/features/auth/lib/account-state";
 import { useAuth } from "@/features/auth/lib/auth-ui-provider";
-import { useDiagnosticsShown } from "@/features/diagnostics/hooks/use-diagnostics-shown";
 import { useModalState } from "@/features/layout/hooks/use-ui-state";
 import { jumpToSettingsRow } from "@/features/settings/lib/settings-jump";
 import { scrollToAnchorWhenRendered } from "@/features/settings/lib/settings-link";
@@ -30,6 +29,7 @@ import { isSettingsTab, resolveSettingsNavigation, SETTINGS_NAVIGATION } from "@
 import { useSettingsRequest } from "@/features/settings/lib/settings-request";
 import type { SettingsSearchEntry } from "@/features/settings/lib/settings-search";
 import { useCRPC } from "@/lib/lunora/crpc";
+import { hasNativeCapability } from "@/lib/native/bridge";
 
 // Lazy load settings components
 const AccountSettingsCards = lazy(() => import("@/features/auth/components/settings/account-settings-cards"));
@@ -215,7 +215,6 @@ export const SettingsModal: FC = () => {
     const crpc = useCRPC();
     const { apiKey, organization } = useAuth();
     const { data: activeOrganization } = useAuthActiveOrganization();
-    const isDiagnosticsShown = useDiagnosticsShown();
     // A guest, or signed out (the chat is reachable signed out under invite-only), locks the account tabs. A session
     // read still pending or failed is unknown, not signed out, so it locks nothing.
     const session = useAuthSession();
@@ -301,12 +300,12 @@ export const SettingsModal: FC = () => {
         const flags = {
             activeOrganization: Boolean(activeOrganization),
             apiKey: Boolean(apiKey),
-            diagnostics: isDiagnosticsShown,
+            diagnostics: hasNativeCapability("usage"),
             organization: Boolean(organization),
         };
 
         return resolveSettingsNavigation(flags, t);
-    }, [t, apiKey, organization, activeOrganization, isDiagnosticsShown]);
+    }, [t, apiKey, organization, activeOrganization]);
     const settingsSearch = useSettingsSearch(navigationGroups);
     const { query: searchQuery, setQuery: setSearchQuery } = settingsSearch;
     const searchInputRef = useRef<HTMLInputElement>(null);

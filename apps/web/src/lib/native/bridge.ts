@@ -142,6 +142,8 @@ export interface NativeHostLocal {
     mcpImport?: (request: NativeMcpImportRequest) => Promise<unknown>;
     /** What the coding agents here use, now or in the past week (`device-usage.ts`). Only with the `usage` capability. */
     usage?: (view: string) => Promise<unknown>;
+    /** Ends the agent of a session, or what an ended one left running; without a session, all of what ended ones left. */
+    usageStop?: (request: { force: boolean; sessionId?: string }) => Promise<unknown>;
 }
 
 /** A reply shorter than this finished while the user was probably still watching. */

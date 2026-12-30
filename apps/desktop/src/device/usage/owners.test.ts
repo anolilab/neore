@@ -11,11 +11,14 @@ const CHAT = { commandsEnded: 0, pids: [100], sessionId: "chat" };
 /** Processes as `[pid, ppid, what differs]`. */
 const table = (...rows: [pid: number, ppid: number, more?: Partial<ProcessUsage>][]): ProcessUsage[] =>
     rows.map(([pid, ppid, more]) => {
-        return { cpu: 0, group: 0, memoryKb: 1, name: "node", pid, ppid, reaped: 0, servesEveryone: false, started: 1, ...more };
+        return { cpu: 0, group: 0, hasEnded: false, memoryKb: 1, name: "node", pid, ppid, reaped: 0, servesEveryone: false, started: 1, ...more };
     });
 
 const pidsOf = ({ app, sessions }: Owned): Record<string, number[]> =>
-    Object.fromEntries([["app", app.map(({ pid }) => pid)], ...Array.from(sessions, ([id, { isLeft, rows }]) => [isLeft ? `${id} left` : id, rows.map(({ pid }) => pid)] as const)]);
+    Object.fromEntries([
+        ["app", app.map(({ pid }) => pid)],
+        ...Array.from(sessions, ([id, { isLeft, rows }]) => [isLeft ? `${id} left` : id, rows.map(({ pid }) => pid)] as const),
+    ]);
 
 describe(Owners, () => {
     it("ties a tree to its session and the rest of the app's tree to the app", () => {
@@ -97,6 +100,18 @@ describe(Owners, () => {
         const owned = owners.assign(table([101, 1, { name: "gpg-agent", servesEveryone: true }]), []);
 
         expect(pidsOf(owned)).toStrictEqual({ app: [] });
+    });
+
+    it("looks without remembering, for a reading beside the watcher's own", () => {
+        const owners = new Owners(APP);
+
+        owners.assign(table([100, APP], [101, 100]), [CHAT]);
+        // One that saw less must not make it forget the other.
+        owners.look(table([100, APP]), [CHAT]);
+
+        const left = owners.look(table([101, 1]), []);
+
+        expect(pidsOf(left)).toStrictEqual({ app: [], "chat left": [101] });
     });
 
     it("ties what runs in a scope to the scope's session, wherever it stands", () => {

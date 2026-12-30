@@ -77,26 +77,31 @@ const startedAt = (started: number, { boot, platform }: NowContext): number => M
 export const nowView = ({ before, reading, span }: Compared, context: NowContext): UsageNow => {
     const seconds = (reading.at - before.at) / 1000;
     const programs = (rows: ProcessUsage[]): ProgramView[] =>
-        rows.map((row) => {
-            const earlier = before.table.get(identity(row));
-            const since = (total: number | undefined, from: number | undefined): number => Math.max(0, (total ?? 0) - (from ?? 0));
-            const others = rows.filter(({ within }) => within === row.pid);
-            // The root of a Linux scope has the figures of all in it: what is left without the others is its own.
-            const cpu = others.reduce((sum, other) => sum - since(other.cpu, before.table.get(identity(other))?.cpu), since(row.cpu, earlier?.cpu));
-            const memoryKb = others.reduce((sum, other) => sum - (other.memoryKb ?? 0), row.memoryKb ?? 0);
-            // Of a program that was not there before, everything is new, but its reads of the first moment would look like a flood.
-            const isKnown = earlier !== undefined && row.diskRead !== undefined && earlier.diskRead !== undefined;
+        rows
+            .filter(({ hasEnded }) => !hasEnded)
+            .map((row) => {
+                const earlier = before.table.get(identity(row));
+                const since = (total: number | undefined, from: number | undefined): number => Math.max(0, (total ?? 0) - (from ?? 0));
+                const others = rows.filter(({ within }) => within === row.pid);
+                // The root of a Linux scope has the figures of all in it: what is left without the others is its own.
+                const cpu = others.reduce((sum, other) => sum - since(other.cpu, before.table.get(identity(other))?.cpu), since(row.cpu, earlier?.cpu));
+                const memoryKb = others.reduce((sum, other) => sum - (other.memoryKb ?? 0), row.memoryKb ?? 0);
+                // Of a program that was not there before, everything is new, but its reads of the first moment would look like a flood.
+                const isKnown = earlier !== undefined && row.diskRead !== undefined && earlier.diskRead !== undefined;
 
-            return {
-                cpu: Math.min(1, Math.max(0, cpu) / (seconds * context.cores)),
-                memoryKb: Math.max(0, memoryKb),
-                name: row.name,
-                pid: row.pid,
-                ppid: row.ppid,
-                ...(isKnown && { readRate: since(row.diskRead, earlier.diskRead) / seconds, writeRate: since(row.diskWritten, earlier.diskWritten) / seconds }),
-                startedAt: startedAt(row.started, context),
-            };
-        });
+                return {
+                    cpu: Math.min(1, Math.max(0, cpu) / (seconds * context.cores)),
+                    memoryKb: Math.max(0, memoryKb),
+                    name: row.name,
+                    pid: row.pid,
+                    ppid: row.ppid,
+                    ...(isKnown && {
+                        readRate: since(row.diskRead, earlier.diskRead) / seconds,
+                        writeRate: since(row.diskWritten, earlier.diskWritten) / seconds,
+                    }),
+                    startedAt: startedAt(row.started, context),
+                };
+            });
     const programsOf = (id: string): ProgramView[] => programs(reading.owned.sessions.get(id)?.rows ?? []);
 
     return {

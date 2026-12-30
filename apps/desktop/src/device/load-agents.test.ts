@@ -11,7 +11,7 @@ const CODEX = { agentName: "Codex", busy: true, commandsEnded: 0, pids: [200], s
 const GIB_IN_KB = 1024 * 1024;
 const SHORT_OF_MEMORY = { highCpu: false, lowDisk: false, lowMemory: true };
 /** What the core says beside the figures, of no matter here. */
-const PLAIN = { group: 0, name: "node", servesEveryone: false };
+const PLAIN = { group: 0, hasEnded: false, name: "node", servesEveryone: false };
 const BUSY = { highCpu: true, lowDisk: false, lowMemory: false };
 
 describe("the heaviest coding agent", () => {

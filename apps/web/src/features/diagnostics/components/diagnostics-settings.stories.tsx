@@ -12,6 +12,7 @@ import {
     pastWithoutSlowTimes,
     usageChatFixtures,
     withDeviceUsage,
+    withoutSession,
 } from "@/storybook/fixtures/device-usage";
 import { shellFixtures } from "@/storybook/fixtures/shell";
 import { userFixtures } from "@/storybook/fixtures/user";
@@ -77,6 +78,57 @@ export const OthersAreBusy: Story = {
     beforeEach: withDeviceUsage(async () => OTHERS_BUSY),
     play: async ({ canvas }) => {
         await expect(await canvas.findByText("No chat uses enough to be the cause. Other apps use more than Neore.", undefined, WAIT)).toBeVisible();
+    },
+};
+
+/** A Stop asks first, and the chat is gone from the list with the next look. */
+export const StopAChat: Story = {
+    beforeEach: () => {
+        let now = MEMORY_FULL;
+
+        return withDeviceUsage(
+            async () => now,
+            undefined,
+            async ({ sessionId = "" }) => {
+                now = withoutSession(now, sessionId);
+
+                return "ended";
+            },
+        )();
+    },
+    play: async ({ canvas }) => {
+        await userEvent.click(await canvas.findByRole("button", { name: "Stop Move billing to queues" }, WAIT));
+
+        const question = await screen.findByRole("alertdialog", { name: "Stop “Move billing to queues”?" });
+
+        await expect(question).toHaveTextContent("This stops the reply and ends 2 programs, which frees about 2.4 GB.");
+        await userEvent.click(within(question).getByRole("button", { name: "Stop" }));
+        await waitFor(() => expect(canvas.queryByRole("link", { name: "Move billing to queues" })).toBeNull());
+        await expect(canvas.getByRole("link", { name: "Fix flaky checkout test" })).toBeVisible();
+    },
+};
+
+/** Leftovers that do not end when they are asked to are forced only after another question. */
+export const ForceLeftovers: Story = {
+    beforeEach: withDeviceUsage(
+        async () => MEMORY_FULL,
+        undefined,
+        async ({ force, sessionId }) => {
+            if (sessionId !== undefined) {
+                throw new Error("all of them were meant");
+            }
+
+            return force ? "ended" : "running";
+        },
+    ),
+    play: async ({ canvas }) => {
+        await userEvent.click(await canvas.findByRole("button", { name: "Stop all leftovers" }, WAIT));
+        await userEvent.click(within(await screen.findByRole("alertdialog", { name: "Stop all leftovers?" })).getByRole("button", { name: "Stop" }));
+
+        const again = await screen.findByRole("alertdialog", { name: "Still running. Force stop?" });
+
+        await userEvent.click(within(again).getByRole("button", { name: "Force stop" }));
+        await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
     },
 };
 

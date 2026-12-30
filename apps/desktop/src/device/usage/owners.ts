@@ -61,28 +61,44 @@ export class Owners {
     /** Ties each process of an answer to {@link request} to its session, and remembers it. */
     public assign(table: ProcessUsage[], sessions: LiveSession[]): Owned {
         const owner = this.#ownersIn(table, sessions);
-        const live = new Set(sessions.map(({ sessionId }) => sessionId));
-        const owned: Owned = { app: [], sessions: new Map() };
+        const owned = this.#owned(table, sessions, owner);
 
         this.#seen = new Map();
+
+        for (const [sessionId, { rows }] of owned.sessions) {
+            for (const row of rows) {
+                this.#seen.set(identity(row), { pid: row.pid, sessionId, started: row.started });
+            }
+        }
+
+        this.#keepGroups(table, owner);
+
+        return owned;
+    }
+
+    /** As {@link assign}, and remembers nothing: a second reading beside the watcher's must not replace what that one knows. */
+    public look(table: ProcessUsage[], sessions: LiveSession[]): Owned {
+        return this.#owned(table, sessions, this.#ownersIn(table, sessions));
+    }
+
+    #owned(table: ProcessUsage[], sessions: LiveSession[], owner: ReadonlyMap<number, string>): Owned {
+        const live = new Set(sessions.map(({ sessionId }) => sessionId));
+        const owned: Owned = { app: [], sessions: new Map() };
 
         for (const row of table) {
             const sessionId = owner.get(row.pid);
 
             if (sessionId !== undefined) {
-                const { pid, started } = row;
                 const entry = owned.sessions.get(sessionId) ?? { isLeft: !live.has(sessionId), rows: [] };
 
                 entry.rows.push(row);
                 owned.sessions.set(sessionId, entry);
-                this.#seen.set(identity(row), { pid, sessionId, started });
             }
         }
 
         const app = new Set([this.appPid, ...descendantsOf(table, this.appPid).map(({ pid }) => pid)]);
 
         owned.app = table.filter(({ pid }) => app.has(pid) && !owner.has(pid));
-        this.#keepGroups(table, owner);
 
         return owned;
     }

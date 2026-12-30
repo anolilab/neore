@@ -20279,6 +20279,10 @@ msgstr "このモデル用"
 msgid "For you"
 msgstr "対象: あなた"
 
+#: src/features/diagnostics/components/stop-button.tsx
+msgid "Force stop"
+msgstr "強制停止"
+
 #: src/features/appearance/components/appearance-controls.tsx
 msgid "Forest"
 msgstr "フォレスト"
@@ -23858,6 +23862,10 @@ msgstr "送信や支払いができるため、「自動」には設定できま
 msgid "It conflicts with its base branch."
 msgstr "ベースブランチと競合しています。"
 
+#: src/features/diagnostics/components/stop-button.tsx
+msgid "It did not end when it was asked to. A forced stop loses what it has not saved."
+msgstr "終了の要求に応じませんでした。強制停止すると、保存されていない内容は失われます。"
+
 #: src/features/skills/components/computer-skills-dialog.tsx
 msgid "It did not fit beside the others. Import it again on its own."
 msgstr "他のスキルと一緒には収まりませんでした。単独でもう一度インポートしてください。"
@@ -23870,6 +23878,10 @@ msgstr "存在しないか、お使いの {hostLabel} アカウントでは表�
 #: src/features/develop/lib/use-review-messages.ts
 msgid "It does not exist, or your {label} account cannot see it."
 msgstr "存在しないか、お使いの {label} アカウントでは表示できません。"
+
+#: src/features/diagnostics/components/stop-button.tsx
+msgid "It had already ended."
+msgstr "すでに終了していました。"
 
 #: src/features/chat/files/use-files-words.ts
 msgid "It has another name elsewhere on the computer, so it is not opened here."
@@ -42848,6 +42860,10 @@ msgstr "実行中"
 msgid "Still running in the background on {device}"
 msgstr "{device} でバックグラウンド実行中です"
 
+#: src/features/diagnostics/components/stop-button.tsx
+msgid "Still running. Force stop?"
+msgstr "まだ実行中です。強制停止しますか？"
+
 #: src/features/chat/thread/composer-search-mode.tsx
 msgid "Stock and currency information"
 msgstr "株価と為替の情報"
@@ -42871,6 +42887,9 @@ msgstr "株式"
 #: src/features/chat/thread/rate-limit-pause-notice.tsx
 #: src/features/develop/components/watched-repositories.tsx
 #: src/features/devices/components/device-load-warnings.tsx
+#: src/features/diagnostics/components/stop-button.tsx
+#: src/features/diagnostics/components/usage-now.tsx
+#: src/features/diagnostics/components/usage-table.tsx
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
 #: src/features/sub-agents/components/sub-agent-tool-view.tsx
 #: src/features/sub-agents/components/worker-stop-bar.tsx
@@ -42879,11 +42898,16 @@ msgstr "株式"
 msgid "Stop"
 msgstr "停止"
 
+#: src/features/diagnostics/components/usage-now.tsx
+msgid "Stop “{name}”?"
+msgstr "「{name}」を停止しますか？"
+
 #. placeholder {0}: shortcutLabels[key]
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
 msgid "Stop {0}"
 msgstr "{0}の記録を停止"
 
+#: src/features/diagnostics/components/usage-now.tsx
 #: src/features/sub-agents/components/sub-agents-panel.tsx
 #: src/features/sub-agents/components/worker-list.tsx
 msgid "Stop {name}"
@@ -42894,8 +42918,17 @@ msgid "Stop after the current speaker"
 msgstr "現在の話者の後に停止"
 
 #: src/features/chat/fan-out/run-group.tsx
+#: src/features/diagnostics/components/usage-now.tsx
 msgid "Stop all"
 msgstr "すべて停止"
+
+#: src/features/diagnostics/components/usage-now.tsx
+msgid "Stop all leftovers"
+msgstr "残りをすべて停止"
+
+#: src/features/diagnostics/components/usage-now.tsx
+msgid "Stop all leftovers?"
+msgstr "残りをすべて停止しますか？"
 
 #: src/features/sub-agents/components/worker-stop-bar.tsx
 msgid "Stop and clear the queue"
@@ -42965,6 +42998,14 @@ msgstr "{person}との{title}の共有を停止"
 msgid "Stop watching {0}"
 msgstr "{0} の監視を停止"
 
+#: src/features/diagnostics/components/usage-now.tsx
+msgid "Stop what “{name}” left running"
+msgstr "「{name}」が残したものを停止"
+
+#: src/features/diagnostics/components/usage-now.tsx
+msgid "Stop what “{name}” left running?"
+msgstr "「{name}」が残したものを停止しますか？"
+
 #: ../../packages/chat-ui/src/chat/message-content.tsx
 #: src/features/chat/goal/goal-notes.tsx
 #: src/features/sub-agents/components/sub-agent-tool-view.tsx
@@ -43020,6 +43061,10 @@ msgstr "停止: 新しいメッセージを送信しました"
 #: src/features/local-models/lib/local-errors.ts
 msgid "Stopped."
 msgstr "停止しました。"
+
+#: src/features/diagnostics/components/usage-now.tsx
+msgid "Stopping leftovers would free {left}."
+msgstr "残りを停止すると {left} が解放されます。"
 
 #: src/features/devices/components/device-tool-call.tsx
 msgid "Stopping the background command…"
@@ -44749,6 +44794,10 @@ msgstr "このコンピューターは一部のプロジェクトでのみ使用
 #: src/features/chat/header/direct-commit.tsx
 msgid "That computer may only be used in some projects, and this chat is not in one of them. Change this in the computer's settings."
 msgstr "そのコンピューターは一部のプロジェクトでしか使えず、このチャットはそのどれにも含まれていません。コンピューターの設定で変更してください。"
+
+#: src/features/diagnostics/components/stop-button.tsx
+msgid "That could not be stopped."
+msgstr "停止できませんでした。"
 
 #: src/features/chat/fan-out/keep-one.tsx
 msgid "That did not go through. Look at the other chats, then try again."
@@ -48280,6 +48329,10 @@ msgstr "このコンピュータはその設定を読み取れませんでした
 msgid "This computer did not resume its own session, so the conversation was handed over"
 msgstr "このコンピュータは自身のセッションを再開しなかったため、会話を引き継ぎました"
 
+#: src/features/diagnostics/components/stop-button.tsx
+msgid "This computer does not let Neore stop that program."
+msgstr "このコンピューターでは、Neore がそのプログラムを停止することは許可されていません。"
+
 #: src/features/chat/host/host-guidance.tsx
 msgid "This computer does not share your skills and rule files with its agents. To change that, open the Neore app there, go to This computer, and turn on “Let Neore send my skills and project rules to coding agents on this computer”."
 msgstr "このコンピューターは、スキルとルールファイルをエージェントと共有していません。変更するには、そのコンピューターで Neore アプリを開き、「This computer」で「Let Neore send my skills and project rules to coding agents on this computer」をオンにしてください。"
@@ -48457,6 +48510,14 @@ msgstr "このダウンロードは利用できなくなりました。"
 #: src/features/local-models/components/ollama-model-manager.tsx
 msgid "This endpoint is not Ollama. Model management is available for Ollama only — in LM Studio, download models in the app."
 msgstr "このエンドポイントは Ollama ではありません。モデル管理は Ollama でのみ利用できます。LM Studio ではアプリ内でモデルをダウンロードしてください。"
+
+#: src/features/diagnostics/components/usage-now.tsx
+msgid "This ends {count, plural, one {# program} other {# programs}}, which frees about {memory}. A page or server that runs in it closes."
+msgstr "プログラム {count, plural, other {# 個}}を終了し、約 {memory} を解放します。そこで動いているページやサーバーは閉じられます。"
+
+#: src/features/diagnostics/components/usage-now.tsx
+msgid "This ends the idle agent and {count, plural, one {its # program} other {its # programs}}, which frees about {memory}. The chat and its files stay, and your next message starts the agent again."
+msgstr "待機中のエージェントとそのプログラム {count, plural, other {# 個}}を終了し、約 {memory} を解放します。チャットとファイルは残り、次のメッセージでエージェントが再び起動します。"
 
 #: src/features/chat/files/host-file-panel.tsx
 msgid "This file cannot be shown"
@@ -49248,6 +49309,10 @@ msgstr "このスプレッドシートは空か、解析できませんでした
 #: src/features/workflow/components/nodes/predicate-fields.tsx
 msgid "This step's input"
 msgstr "このステップの入力"
+
+#: src/features/diagnostics/components/usage-now.tsx
+msgid "This stops the reply and ends {count, plural, one {# program} other {# programs}}, which frees about {memory}. The chat and its files stay, and your next message starts the agent again."
+msgstr "返信を停止し、プログラム {count, plural, other {# 個}}を終了して、約 {memory} を解放します。チャットとファイルは残り、次のメッセージでエージェントが再び起動します。"
 
 #: src/features/sub-agents/components/sub-agent-approvals.tsx
 msgid "This sub-agent has other requests waiting. Answering this one lets it continue, and the others close unanswered."

@@ -8,9 +8,16 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use windows_sys::Wdk::System::SystemInformation::{
     NtQuerySystemInformation, SystemProcessInformation,
 };
-use windows_sys::Win32::Foundation::{STATUS_INFO_LENGTH_MISMATCH, STATUS_SUCCESS};
+use windows_sys::Win32::Foundation::{
+    ERROR_INVALID_PARAMETER, FILETIME, STATUS_INFO_LENGTH_MISMATCH, STATUS_SUCCESS, STILL_ACTIVE,
+};
+use windows_sys::Win32::System::Threading::{
+    GetExitCodeProcess, GetProcessTimes, OpenProcess, TerminateProcess,
+    PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_TERMINATE,
+};
 
-use super::{select, Figures, Identity, Listed, Request, Usage};
+use super::{select, Figures, Identity, Listed, Request, Stopped, Usage};
+use crate::winsys::Owned;
 
 /// The start of a `SYSTEM_PROCESS_INFORMATION`, as the kernel fills it on 64-bit Windows. The SDK's own type calls most of these
 /// fields reserved.
@@ -76,6 +83,11 @@ fn ask() -> io::Result<Vec<u64>> {
     Err(io::Error::other(
         "the process list grew faster than it was read",
     ))
+}
+
+/// A time of the kernel in the units of [`Identity::started`].
+fn started(created: i64) -> u64 {
+    u64::try_from((created - UNIX_EPOCH) / 10).unwrap_or(0)
 }
 
 /// Windows keeps the number of a parent that is gone, and gives it to another process. One that began later is no parent.
@@ -144,10 +156,11 @@ pub(super) fn read(request: &Request) -> io::Result<Vec<Usage>> {
         list.push(Listed {
             id: Identity {
                 pid,
-                started: u64::try_from((entry.created - UNIX_EPOCH) / 10).unwrap_or(0),
+                started: started(entry.created),
             },
             parent: entry.parent as u32,
             group: 0,
+            has_ended: false,
         });
         details.insert(
             pid,
@@ -173,19 +186,80 @@ pub(super) fn read(request: &Request) -> io::Result<Vec<Usage>> {
 
     Ok(select(&list, request)
         .into_iter()
-        .map(|Listed { id, parent, group }| {
-            let (name, figures) = details.remove(&id.pid).unzip();
+        .map(
+            |Listed {
+                 id,
+                 parent,
+                 group,
+                 has_ended,
+             }| {
+                let (name, figures) = details.remove(&id.pid).unzip();
 
-            Usage {
-                id,
-                parent,
-                group,
-                name: name.unwrap_or_default(),
-                within: None,
-                figures,
-            }
-        })
+                Usage {
+                    id,
+                    parent,
+                    group,
+                    name: name.unwrap_or_default(),
+                    within: None,
+                    has_ended,
+                    figures,
+                }
+            },
+        )
         .collect())
+}
+
+/// The one place that opens a process, and only one that an agent of ours started.
+pub(super) fn stop(id: Identity, _force: bool) -> Stopped {
+    // SAFETY: a plain call; the handle is owned once.
+    let process = Owned(unsafe {
+        OpenProcess(
+            PROCESS_TERMINATE | PROCESS_QUERY_LIMITED_INFORMATION,
+            0,
+            id.pid,
+        )
+    });
+
+    if process.0.is_null() {
+        return if crate::winsys::last_error() == ERROR_INVALID_PARAMETER {
+            Stopped::Gone
+        } else {
+            Stopped::Refused
+        };
+    }
+
+    let mut times = [FILETIME {
+        dwLowDateTime: 0,
+        dwHighDateTime: 0,
+    }; 4];
+    let [created, ended, kernel, user] = &mut times;
+
+    // SAFETY: an open process and four out-parameters.
+    let read = unsafe { GetProcessTimes(process.0, created, ended, kernel, user) } != 0;
+    let created = i64::from(times[0].dwHighDateTime) << 32 | i64::from(times[0].dwLowDateTime);
+
+    // The handle holds the process: what it says of its start is true for what is ended below.
+    if !read || started(created) != id.started {
+        return Stopped::Gone;
+    }
+
+    let mut code = 0;
+
+    // SAFETY: an open process and an out-parameter.
+    let has_ended =
+        unsafe { GetExitCodeProcess(process.0, &mut code) } != 0 && code != STILL_ACTIVE as u32;
+
+    // One that has ended stays known while anybody holds a handle of it, and cannot be ended again.
+    if has_ended {
+        return Stopped::Gone;
+    }
+
+    // SAFETY: an open process.
+    if unsafe { TerminateProcess(process.0, 1) } != 0 {
+        Stopped::Signalled
+    } else {
+        Stopped::Refused
+    }
 }
 
 #[cfg(test)]
@@ -198,6 +272,7 @@ mod tests {
             id: Identity { pid, started },
             parent,
             group: 0,
+            has_ended: false,
         };
         let mut list = [line(10, 1, 50), line(11, 10, 20), line(12, 10, 60)];
 
