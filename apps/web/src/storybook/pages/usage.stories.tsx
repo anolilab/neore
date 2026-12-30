@@ -68,7 +68,8 @@ export const Cost: Story = {
 export const Tokens: Story = {
     play: async ({ canvas }) => {
         await userEvent.click(await canvas.findByRole("tab", { name: "Tokens" }, PAGE_WAIT));
-        await expect(await canvas.findByText(/^tokens in \d+ requests$/, undefined, PAGE_WAIT)).toBeVisible();
+        // Followed by how it compares with the thirty days before.
+        await expect(await canvas.findByText(/^tokens in \d+ requests · /, undefined, PAGE_WAIT)).toBeVisible();
     },
 };
 
