@@ -206,6 +206,8 @@ fn reads_a_scope_as_one_with_what_ended_in_it() {
         .unwrap();
     let holder = heard(&mut BufReader::new(root.stdout.take().unwrap()), "root ");
     let rows = read(&[root.id(), holder], &[]).unwrap();
+    // The child was seen by itself before: it is in the figures of the scope all the same, and only there.
+    let known = read(&[root.id()], &[row(&rows, holder).id]).unwrap();
 
     drop(root.stdin.take());
     root.wait().unwrap();
@@ -219,6 +221,7 @@ fn reads_a_scope_as_one_with_what_ended_in_it() {
     );
     assert!((0.2..2.0).contains(&whole.cpu), "{whole:?}");
     assert_eq!((again.cpu, again.memory_kb), (0.0, 0), "counted once");
+    assert_eq!(known.len(), 1, "{known:?}");
 }
 
 #[test]

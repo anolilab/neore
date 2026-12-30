@@ -330,6 +330,25 @@ describe("the heaviest coding agent", () => {
         await expect(sample([CLAUDE, CODEX], BUSY)).resolves.toStrictEqual({});
     });
 
+    it("does not charge a process with its whole life after a reading without its figures", async () => {
+        let clock = 0;
+        const sample = createAgentLoadSampler(computer(), () => clock);
+
+        processes.set(100, { pid: 100, ppid: 1, started: 1 });
+        await sample([CLAUDE], BUSY);
+
+        // 90 of these seconds are from before.
+        clock = 30_000;
+        addProcess(100, 1, 1, [9000, 0, 0, 0]);
+
+        await expect(sample([CLAUDE], BUSY)).resolves.toStrictEqual({});
+
+        clock = 60_000;
+        addProcess(100, 1, 1, [15_000, 0, 0, 0]);
+
+        await expect(sample([CLAUDE], BUSY)).resolves.toMatchObject({ cpu: { amount: 50 } });
+    });
+
     it.each([
         ["names it alone, for the least it can have used", [CLAUDE], 1500, { cpu: { agent: "Claude Code", amount: 13, sessionId: "web-1" } }],
         ["does not name it beside another, which may have used more", [CLAUDE, CODEX], 5900, {}],
