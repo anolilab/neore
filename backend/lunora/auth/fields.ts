@@ -102,6 +102,8 @@ export const userSettingsFieldsWithoutUserId = {
     density: v.optional(v.union(v.literal("compact"), v.literal("comfortable"), v.literal("spacious"))),
     dictationLanguage: v.optional(v.string().max(MAX_LENGTH.short)), // Default dictation language for new threads (BCP 47 code, e.g., "en-US", "es-ES")
     disableExternalLinkWarning: v.optional(v.boolean()),
+    // Keep text typed and not sent on the server for the person's other devices (`drafts/`). Absent = `DRAFT_SYNC_DEFAULT`; off deletes what is there.
+    draftSyncEnabled: v.optional(v.boolean()),
     enableFollowupSuggestions: v.optional(v.boolean()), // Enable/disable follow-up suggestions after assistant messages
     favoriteModels: v.optional(v.array(v.string().max(MAX_LENGTH.short))),
     followUpsEnabled: v.optional(v.boolean()), // The agent may propose a reminder or a recurring task from a chat, created only after the person approves it. OPT-IN: absent means off.
