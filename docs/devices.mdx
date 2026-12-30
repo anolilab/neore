@@ -599,6 +599,40 @@ On a Mac with Touch ID you can save the password and give it with your finger. T
 - **Forget the saved password** deletes it. It is also deleted when you turn off either switch, when you pair or unpair, when a fingerprint is added or removed, and when `sudo` fails with it.
 - Saving, deleting and every use are written to the activity log on your computer, never the password.
 
+### Show what your agents used on your usage page
+
+Turn on **Show what Claude Code and Codex used on this computer** in the desktop
+app's settings window to have your usage page count these two, also when you use them
+in a terminal, outside Neore. It is off by default, each computer has its own switch,
+and only that window can turn it on: not the web app and not Neore's servers.
+
+While it is on:
+
+- **It reads** the usage lines of the logs the two agents keep themselves, in `.claude`
+  and `.codex` in your home folder. If you moved those folders with `CLAUDE_CONFIG_DIR`
+  or `CODEX_HOME` in your shell, set the same variable for coding agents in the settings
+  window too, since the app does not see your shell's.
+- **It sends** numbers for each day and model: tokens, answers, an estimated cost at the
+  makers' list prices, whether they were used in Neore or outside it, and a check code,
+  with which the same logs on two of your computers count once. A model that is not on the public price list is sent as "other".
+- **It never sends** what you or an agent wrote, file names, folders, projects or the ids
+  of sessions.
+
+The first time it goes back 90 days, and then it looks every hour while the app runs. The
+agents delete their old logs (Claude Code after 30 days, unless you changed that), so
+older days may be missing. The window shows when it last sent, and how many files and lines
+could not be read; **Count and send now** does it at once.
+
+Sessions you started in Neore are counted as Neore's, and so is one you began in a
+terminal and continued in Neore. Sessions from before this version of the app, and from
+before you paired the computer with another account, count as outside Neore.
+
+Turning the switch off stops a count that is running and deletes what this computer sent.
+If the computer is offline, the app asks again until your account confirms it, also after a
+restart, and the window says so meanwhile. It stops asking after 30 days in which your
+account only answered that it does not know this computer, and at the latest 400 days
+after you turned the switch off, when the numbers are deleted by themselves. Pairing or unpairing turns it off as well.
+
 ## Approving actions
 
 Every action the assistant wants to take on your computer opens the
@@ -1005,7 +1039,11 @@ You can end a pairing from either side:
 - **From the computer** — click **Unpair this computer** in the
   desktop app's settings window. The saved agent sessions the app
   opened, on this computer and on the servers it can reach, are
-  deleted.
+  deleted, and so is what it sent about
+  [the use of your coding agents](#show-what-your-agents-used-on-your-usage-page).
+  For that last part the app keeps the pairing's key, and uses it for nothing
+  else, until your account confirms the deletion or the app
+  [stops asking](#show-what-your-agents-used-on-your-usage-page).
 
 ## Troubleshooting
 

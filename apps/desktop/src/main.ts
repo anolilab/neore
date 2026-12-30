@@ -1777,10 +1777,11 @@ const registerIpc = (): void => {
     state.quotas = quotas;
 
     const userData = app.getPath("userData");
-    const prices = new AgentPrices({ file: path.join(userData, PRICES_FILE), gatewayUrl: gatewayOrigin(), log });
-    const estimates = new CostEstimates({ file: path.join(userData, ESTIMATES_FILE), log, prices });
+    const agentPrices = new AgentPrices({ file: path.join(userData, PRICES_FILE), gatewayUrl: gatewayOrigin(), log });
+    const estimates = new CostEstimates({ file: path.join(userData, ESTIMATES_FILE), log, prices: agentPrices });
 
     state.deviceReady = registerDeviceIpc({
+        agentPrices,
         browser: state.browser,
         directPreviews,
         estimates,

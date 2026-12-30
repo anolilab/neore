@@ -12,9 +12,11 @@ mod clock;
 mod codex;
 mod merge;
 mod prices;
+mod quiet;
 #[cfg(test)]
 mod tests;
 mod walk;
+pub(crate) mod wire;
 
 use std::collections::HashSet;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -22,6 +24,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 pub use merge::{Agent, Origin, Row, Tokens};
 pub use prices::Prices;
+pub use quiet::give_way;
 pub use walk::Folders;
 
 use clock::Clock;
@@ -230,7 +233,12 @@ impl Context<'_> {
 
         std::thread::scope(|scope| {
             let threads: Vec<_> = (1..THREADS.min(files.len()))
-                .map(|_| scope.spawn(work))
+                .map(|_| {
+                    scope.spawn(|| {
+                        give_way();
+                        work()
+                    })
+                })
                 .collect();
             let mut seen = work()?;
 

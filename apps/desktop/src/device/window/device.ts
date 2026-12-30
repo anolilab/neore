@@ -14,6 +14,7 @@ import { promptHeading, promptOrigin } from "../prompt-origin";
 import { deletedNote, removalNote } from "../saved-sessions";
 import type { FileEntry, HostView, McpServer, McpServerStatus, NetworkTier, Prompt, SettingsView, TouchIdAnswer } from "../types";
 import { initAcp } from "./acp-page";
+import { initAgentUsage } from "./agent-usage-card";
 import { initBrowser } from "./browser-card";
 import { ipcMessage } from "./dom";
 import type { ConfirmedUnder } from "./guidance-switch";
@@ -1079,6 +1080,12 @@ const AGENT_SWITCHES = [
         setting: "acpSshAgent",
         withoutPairing: true,
     },
+    {
+        id: "agent-usage",
+        question:
+            "Show what Claude Code and Codex used on this computer on your usage page? Neore then reads the logs these two keep here, and sends your account numbers for each day and model: tokens, answers and an estimated cost, and whether they were used in Neore or outside it. No text, no file names and no folders. Switching it off deletes what this computer sent.",
+        setting: "agentUsage",
+    },
 ] as const;
 
 const renderAgentSwitches = (view: SettingsView): void => {
@@ -1092,6 +1099,9 @@ const renderAgentSwitches = (view: SettingsView): void => {
         setHidden(`${id}-error`, failed === undefined);
     }
 };
+
+/** The state below the switch for what coding agents used. */
+const renderAgentUsage = initAgentUsage();
 
 const pairingText = (view: SettingsView): string => {
     if (!view.paired) {
@@ -1145,6 +1155,7 @@ const renderSettings = (): void => {
     renderSudoSwitch(view);
     renderTouchIdSwitch(view);
     renderAgentSwitches(view);
+    void renderAgentUsage();
 
     const shellNetwork = $("shell-network") as HTMLSelectElement;
 

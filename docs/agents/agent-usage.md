@@ -1,7 +1,7 @@
 # USE OF THE CODING AGENTS, FROM THEIR OWN LOGS — REFERENCE
 
 The rules are in `packages/device-core/src/token_usage/AGENTS.md`; this file holds the reasons. `token_usage::read` is the reader behind the
-switch that shows Claude Code and Codex use on the usage page, also use outside Neore. It has no caller yet.
+switch that shows Claude Code and Codex use on the usage page, also use outside Neore. Its one caller is `engine/agent_usage.rs`.
 
 ## Why a sum of the lines is wrong
 
@@ -88,3 +88,42 @@ Two threads. A line is searched for `"usage"` and parsed only when it has it. On
 with 11 GB of Claude Code logs in 2,900 files, all of them took 2 to 4 seconds from the system's file cache and 13 seconds on a busy
 computer, about 4 seconds of processor time, and about 110 MiB of memory. The sum was equal to that of a separate count written for
 the check. Memory is what the answers of the files read take and the longest line, never a file.
+
+## Consent, in the core
+
+The switch (`Settings::agent_usage_since`) lives with the pairing in the core's settings, not in a file of the desktop. So the two calls that matter, the reading and the
+signature of a row, ask the saved settings themselves, and a mistake in the desktop's timing can neither read a log nor send a row. It holds the time it was
+switched on, which tells one switching on from another: what the desktop noted of the days it told belongs to that one.
+
+**The signature is the last guard** (`token_usage/wire.rs#judge`). The post is parsed into types that know every key, so a text under an unknown key, a key that is there twice
+(a plain JSON value would keep the last one and sign both) and any value that is not of its form refuse it. A model's name and the time zone are the only texts with room
+in them, and both have a narrow form.
+
+## A switch-off that always arrives
+
+- **Switching off and owing the deletion are one save** (`agent_usage::end`), so no crash leaves rows on the backend that nobody will ask to delete.
+- **An unpair in the window tells the backend nothing**: the device's row stays there until it is removed on the web, and with it what the computer sent. So an unpair and a pairing
+  to another account owe a deletion too. Only the pairing's secret can sign it, so it is kept, for this alone, in the keychain, until the backend confirms.
+- **What confirms it**: `cleared: true`, or the backend's signed notice that the computer was removed. That notice is given by `/hosts/ingest` alone, so a 401 is asked
+  about there with the same post; that route looks the computer up before it judges the signature.
+- **Order.** While a deletion is owed for a computer, no row of it is signed: a deletion that arrives later would take new rows with it. Posts of one computer are signed later than
+  the one before, and the backend refuses an older one.
+- **Two limits**, kept beside the owed deletion so that they hold over restarts (`agent_usage_unsettled`). An account that was erased leaves no notice, so a deletion is given up after 30 days
+  in which every answer was a bare 401 (`UNKNOWN_FOR`): the first is noted, any other answer starts the 30 days anew, and no answer does neither. And at the latest 400 days after the
+  switch-off (`ROWS_LAST`), when the backend's retention has deleted the rows by itself. The key goes with it, and the app logs `the deletion was given up`.
+
+## Which days are told
+
+`agent-usage/progress.ts` keeps it. The agents delete their logs, so a day read again later has lower numbers, never better ones.
+
+- The first report asks for the time zone with one day, today, since months of logs would otherwise be read twice. It asks in `UTC`: this computer's own zone is nothing the person was told of.
+- After that: today and yesterday, the days the app was closed on, and what the last run could not send. The last day told of was not over, so it is told of once more, unless it is
+  14 days old or more.
+- A day without use is told of only if it is today, yesterday, or one of the last 14 after the account's time zone changed.
+- With the file damaged, nobody knows which days were told of, so only the last 14 are.
+
+## Whose session it is
+
+The desktop lists the agents' own id of every session it opens (`agent-usage/session-ids.ts`), whether or not the switch is on. Nothing else on the computer is complete:
+`saved-session-ids.json` has only those of Neore's own agent, the running-turns file drops a session with its end, and the cost estimates know Codex alone. A session the list lost, or from
+before it, counts as outside. One that began in a terminal and went on in Neore counts as Neore's as a whole, since the logs name sessions and not who asked.

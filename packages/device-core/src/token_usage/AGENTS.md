@@ -10,7 +10,7 @@
 - An id is hashed as its line is read (`merge::id`) and dropped. The one exception is the id of a Codex session's parent, kept to find that file.
 - **The check code never covers a time.** It leaves the computer, and a code over one answer could be tried out for the time. `Answer::id` holds the log's random ids only; the time may be in the key that counts an answer once, which stays inside.
 - Fixtures are written by hand with invented ids. Never put a line, a name or a total of a real log into a test, a commit or a pull request.
-- Consent is the caller's: nothing here asks, and nothing here may be called before the person said yes.
+- Consent is the caller's, and `engine/agent_usage.rs` is the only one: it reads and signs nothing while the switch is off. `wire.rs` turns rows into the backend's words and is the last look at a post before it is signed: a new field goes into its closed types, never past them.
 
 ## READING (`walk.rs`)
 

@@ -63,6 +63,8 @@ const api: DeviceWindowApi = {
     acpWorktreeOpen: (folderId, id) => ipcRenderer.invoke(LOCAL_CHANNEL.acpWorktreeOpen, folderId, id),
     acpWorktreeRemove: (folderId, id) => ipcRenderer.invoke(LOCAL_CHANNEL.acpWorktreeRemove, folderId, id),
     acpWorktreeRunCleanup: (asOf) => ipcRenderer.invoke(LOCAL_CHANNEL.acpWorktreeRunCleanup, asOf),
+    agentUsageGet: () => ipcRenderer.invoke(LOCAL_CHANNEL.agentUsageGet),
+    agentUsageSend: () => ipcRenderer.invoke(LOCAL_CHANNEL.agentUsageSend),
     auditTail: () => ipcRenderer.invoke(LOCAL_CHANNEL.auditTail),
     browserClearProfile: (profile) => ipcRenderer.invoke(LOCAL_CHANNEL.browserClearProfile, profile),
     browserGet: () => ipcRenderer.invoke(LOCAL_CHANNEL.browserGet),
@@ -109,6 +111,13 @@ const api: DeviceWindowApi = {
         ipcRenderer.on(LOCAL_EVENT.acp, listener);
 
         return () => ipcRenderer.removeListener(LOCAL_EVENT.acp, listener);
+    },
+    onAgentUsage: (handler) => {
+        const listener = () => handler();
+
+        ipcRenderer.on(LOCAL_EVENT.agentUsage, listener);
+
+        return () => ipcRenderer.off(LOCAL_EVENT.agentUsage, listener);
     },
     onBrowserRecordings: (handler) => {
         const listener = () => handler();

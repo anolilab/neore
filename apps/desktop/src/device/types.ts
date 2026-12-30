@@ -235,6 +235,8 @@ export interface SettingsView {
     acpSshAgent: boolean;
     /** Whether Neore's own agent on this computer starts with steering: a message sent while a turn runs reaches it at its next safe point. Off until the person turns it on here. */
     agentSteering: boolean;
+    /** Whether this computer tells the person's account what Claude Code and Codex used here (`agent-usage/sender.ts`). Off until the person turns it on here. */
+    agentUsage: boolean;
     allowRules: string[];
     /** `shellNetwork === "on"`; kept for the Rust view's older readers. */
     allowShellNetwork: boolean;
@@ -392,6 +394,16 @@ export interface DeviceCore {
     agentSessionsForget: (ids: string[]) => Promise<number>;
     /** Deletes every saved session of Neore's own agent on this computer, whoever opened it: how many went. */
     agentSessionsForgetAll: () => Promise<number>;
+    /** Ends the reading under way, if any. */
+    agentUsageCancel: () => void;
+    /** Counts what the agents' logs hold for the days of `request` (JSON), on a thread of its own. Rejects with a fixed word, `off` while the switch is off. */
+    agentUsageRead: (request: string) => Promise<string>;
+    /** The backend confirmed the deletion of what `deviceId` sent, or (`removed`) proved that the computer was removed from the account. */
+    agentUsageSettled: (deviceId: string, removed: boolean) => void;
+    /** The switch, and the deletions still owed to the backend (JSON `{ deviceId, since, owed }`). */
+    agentUsageStatus: () => string;
+    /** `deviceId`'s deletion was asked for and is still owed: `isUnknown` for the bare 401 of a computer the backend does not know, absent for no answer. Whether it was given up. */
+    agentUsageUnsettled: (deviceId: string, isUnknown?: boolean) => boolean;
     auditTail: () => string[];
     /** The confined writer of file checkpoints (`checkpoint*`): the folder comes from the approval, never from the caller, and only while its switch is on. Each throws a fixed phrase. */
     checkpointPutBack: (folderId: string, worktreeId: string | undefined, relativePath: string, expect: string, isReplaced: boolean) => boolean;
@@ -476,6 +488,9 @@ export interface DeviceCore {
     settingsUpdate: (update: string) => string;
     /** The shell commands started as servers that still run: `[{ id, threadId }]`, JSON. */
     shellServers: () => string;
+
+    /** Signs one post to the backend's usage route; refuses anything but numbers of this computer while the switch is on, and a deletion while one is owed. */
+    signAgentUsage: (payload: string) => string;
 
     /**
      * The signed load warnings of this computer (`{ payload, signature }`, JSON): three booleans, and the heaviest coding

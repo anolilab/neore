@@ -634,6 +634,71 @@ impl DeviceCore {
             .map_err(Error::from_reason)
     }
 
+    /// The switch that lets this computer tell the account what Claude Code and Codex used here, and what it owes the backend:
+    /// `{ deviceId, since, owed }`, JSON.
+    #[napi]
+    pub fn agent_usage_status(&self) -> Result<String> {
+        to_json(&self.state.agent_usage_status())
+    }
+
+    /// Counts what the agents' own logs hold for the days of `request` (JSON: `{ days: [{ from, to, key }], neoreSessions, prices }`) and
+    /// resolves with the rows as the backend takes them (`{ days, unreadFiles, unreadLines }`, JSON). Rejects with one fixed word, `off`
+    /// while the switch is off. It can take minutes, so it has a thread of its own and no other work waits for it; `agentUsageCancel` ends it.
+    #[napi]
+    pub fn agent_usage_read<'env>(
+        &self,
+        env: &'env Env,
+        request: String,
+    ) -> Result<PromiseRaw<'env, String>> {
+        let state = Arc::clone(&self.state);
+        let (done, answer) = napi::tokio::sync::oneshot::channel();
+
+        std::thread::Builder::new()
+            .name("agent-usage".into())
+            .spawn(move || done.send(state.agent_usage_read(&request)))
+            .map_err(|_| Error::from_reason("no_thread"))?;
+
+        env.spawn_future(async move {
+            // Dropped without a word when the thread panicked.
+            answer
+                .await
+                .unwrap_or_else(|_| Err("failed".to_owned()))
+                .map_err(Error::from_reason)
+        })
+    }
+
+    /// Ends the reading under way, if any: its promise rejects with `cancelled`.
+    #[napi]
+    pub fn agent_usage_cancel(&self) {
+        self.state.agent_usage_cancel();
+    }
+
+    /// The backend holds nothing of `device_id` any more: it confirmed the deletion, or (`removed`) the computer was removed from the account.
+    #[napi]
+    pub fn agent_usage_settled(&self, device_id: String, removed: bool) -> Result<()> {
+        self.state
+            .agent_usage_settled(&device_id, removed)
+            .map_err(Error::from_reason)
+    }
+
+    /// The deletion of what `device_id` sent was asked for and is still owed. `unknown`: whether the backend answered as for a computer it does not
+    /// know (a bare 401); absent for no answer. True when the deletion is given up now, and its key with it.
+    #[napi]
+    pub fn agent_usage_unsettled(&self, device_id: String, unknown: Option<bool>) -> Result<bool> {
+        self.state
+            .agent_usage_unsettled(&device_id, unknown)
+            .map_err(Error::from_reason)
+    }
+
+    /// Signs one post to the backend's usage route (hex HMAC under the `agent_usage` domain). Refuses everything but rows of numbers of this
+    /// computer while the switch is on, and a deletion while one is owed.
+    #[napi]
+    pub fn sign_agent_usage(&self, payload: String) -> Result<String> {
+        self.state
+            .sign_agent_usage(&payload)
+            .map_err(Error::from_reason)
+    }
+
     /// Signs one post about a dev server this computer shares (hex HMAC under the `preview` domain). Refuses a payload that is not one for
     /// this paired computer, or that holds anything but the ids of the session and the share and a port.
     #[napi]

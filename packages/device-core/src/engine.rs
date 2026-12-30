@@ -41,6 +41,7 @@ use crate::state_file::{Kept, State};
 use crate::store::{self, Host, Pairing, Settings};
 use crate::unseen::{self, TextKind};
 
+mod agent_usage;
 mod folder_files;
 mod host_agents;
 mod hosts;
@@ -139,6 +140,7 @@ pub struct DeviceState {
     pub(crate) acp_repo_keys: Mutex<BTreeMap<String, String>>,
     /// The coding-agent sessions open in this app now, bound to what the core read from their signed start.
     pub(crate) acp_sessions: crate::acp_sessions::OpenSessions,
+    agent_usage_reading: agent_usage::Reading,
     audit_path: PathBuf,
     /// How much of the files view this computer serves at once and per moment (`engine/folder_files.rs`).
     files_limiter: folder_files::FilesLimiter,
@@ -306,6 +308,7 @@ impl DeviceState {
             acp_questions: crate::acp_question::AcpQuestions::default(),
             acp_repo_keys: Mutex::new(BTreeMap::new()),
             acp_sessions: crate::acp_sessions::OpenSessions::default(),
+            agent_usage_reading: agent_usage::Reading::default(),
             audit_path: data_dir.join("device-audit.jsonl"),
             files_limiter: folder_files::FilesLimiter::default(),
             jobs: Jobs::default(),
@@ -616,11 +619,13 @@ impl DeviceState {
                     settings.hosts.clear();
                 }
 
+                agent_usage::end(settings);
                 settings.pairing = Some(Pairing {
                     account_label,
                     device_id: device_id.to_owned(),
                     secret: secret.to_owned(),
                 });
+                agent_usage::repaired(settings);
                 settings.allow_rules.clear();
                 // Consent to send an account's skills and rules to local agents is that account's: a new pairing asks again, for
                 // this computer and for the servers it keeps (a re-pair of the same device keeps them).
@@ -635,6 +640,7 @@ impl DeviceState {
                 self.jobs.revoke();
             },
         )?;
+        self.agent_usage_changed();
         self.stop_panels_unless_allowed();
         self.drop_stale_connections();
         self.end_saved_sudo(sudo_prompts::SudoEnd::Pairing);
@@ -846,6 +852,7 @@ impl DeviceState {
             acp_remote_sign_in: settings.acp_remote_sign_in,
             acp_ssh_agent: settings.acp_ssh_agent,
             agent_steering: settings.agent_steering,
+            agent_usage: settings.agent_usage_since.is_some(),
             allow_rules: settings.allow_rules.clone(),
             allow_shell_network: settings.shell_network_tier() == NetworkTier::On,
             audit_path: self.audit_path.to_string_lossy().into_owned(),
@@ -970,25 +977,11 @@ impl DeviceState {
             )
         };
         let policy_before = shell_policy(&self.settings());
+        let turned_on = turned_on(&update);
 
         self.change_settings_committed(
             true,
             |settings| {
-            // Guidance confirmed in the window while one pairing was in force is not switched on under another: the update
-            // names the epoch the window read before it asked, and a pairing or unpair since has moved it.
-            let enabling = update.acp_context == Some(true)
-                || update.mcp_import == Some(true)
-                || update.acp_remote_sign_in == Some(true)
-                || update.agent_steering == Some(true)
-                || update.acp_ssh_agent == Some(true)
-                || update.sudo_prompts == Some(true)
-                || update.sudo_touch_id == Some(true)
-                || update.browser_tools == Some(true)
-                || update.simulator_tools == Some(true)
-                || update
-                    .host
-                    .as_ref()
-                    .is_some_and(|host| host.acp_context == Some(true));
             let enabling_folder = update
                 .folder_features
                 .as_ref()
@@ -998,27 +991,9 @@ impl DeviceState {
                 .expect_pairing_epoch
                 .is_some_and(|expected| expected != self.pairing_epoch.load(Ordering::SeqCst));
 
-            if enabling && pairing_moved {
-                let stays = if update.mcp_import == Some(true) {
-                    "importing MCP servers"
-                } else if update.acp_remote_sign_in == Some(true) {
-                    "signing in from other devices"
-                } else if update.agent_steering == Some(true) {
-                    "sending a message into a running turn"
-                } else if update.acp_ssh_agent == Some(true) {
-                    "the use of your SSH keys"
-                } else if update.sudo_prompts == Some(true) {
-                    "asking for your password"
-                } else if update.sudo_touch_id == Some(true) {
-                    "Touch ID for sudo"
-                } else if update.browser_tools == Some(true) {
-                    "the agents' browser"
-                } else if update.simulator_tools == Some(true) {
-                    "the simulators"
-                } else {
-                    "guidance"
-                };
-
+            // A switch confirmed in the window while one pairing was in force is not switched on under another: the update
+            // names the epoch the window read before it asked, and a pairing or unpair since has moved it.
+            if let Some(stays) = turned_on.filter(|_| pairing_moved) {
                 return Err(format!(
                     "the pairing changed while you were confirming, so {stays} stays off; confirm again"
                 ));
@@ -1113,6 +1088,10 @@ impl DeviceState {
                 settings.simulator_tools = allowed;
             }
 
+            if let Some(on) = update.agent_usage {
+                agent_usage::switch(settings, on, update.expect_pairing_epoch.is_some())?;
+            }
+
             if let Some(features) = &update.folder_features {
                 acp_worktree::apply_features(settings, features)?;
             }
@@ -1142,6 +1121,7 @@ impl DeviceState {
 
             if update.unpair {
                 self.prompts.deny_all();
+                agent_usage::end(settings);
                 settings.pairing = None;
                 settings.hosts.clear();
                 settings.allow_rules.clear();
@@ -1160,6 +1140,7 @@ impl DeviceState {
                 self.consent_changed(changed);
             },
         )?;
+        self.agent_usage_changed();
         self.mcp.forget(&wipe);
         self.stop_panels_unless_allowed();
         self.drop_stale_connections();
@@ -1486,9 +1467,18 @@ impl DeviceState {
             signature: signature.to_owned(),
         };
 
-        self.signer_for(&signed).is_ok_and(|signer| {
+        if self.signer_for(&signed).is_ok_and(|signer| {
             signer.device_id == device_id
                 && envelope::removal_notice_holds(&signer.secret, device_id, &signed)
+        }) {
+            return true;
+        }
+
+        // A pairing that is gone here and still owes the backend a deletion: its removal there ends that.
+        self.settings().agent_usage_owed.iter().any(|owed| {
+            owed.device_id == device_id
+                && !owed.secret.is_empty()
+                && envelope::removal_notice_holds(&owed.secret, device_id, &signed)
         })
     }
 
@@ -2342,6 +2332,8 @@ pub struct SettingsView {
     pub acp_ssh_agent: bool,
     /// Whether Neore's own agent on this computer starts with steering (the `s11` arm).
     pub agent_steering: bool,
+    /// Whether this computer tells the person's account what Claude Code and Codex used here.
+    pub agent_usage: bool,
     pub allow_rules: Vec<String>,
     /// `shell_network == On`; kept for a window that predates the tiers.
     pub allow_shell_network: bool,
@@ -2436,6 +2428,9 @@ pub struct SettingsUpdate {
     /// Lets Neore's own agent on this computer take a message while a turn runs (the `s11` arm). Local window only; turning it on names
     /// `expect_pairing_epoch`.
     pub agent_steering: Option<bool>,
+    /// Lets this computer tell the person's account what Claude Code and Codex used here (`engine/agent_usage.rs`). Only the local window sends a
+    /// settings update; turning it on names `expect_pairing_epoch`.
+    pub agent_usage: Option<bool>,
     pub allow_rules: Option<Vec<String>>,
     /// The legacy switch: `true` is `On`, `false` is `Off`. `shell_network` wins when both are given.
     pub allow_shell_network: Option<bool>,
@@ -2495,6 +2490,31 @@ fn are_places(value: &Value) -> bool {
     value
         .as_array()
         .is_some_and(|places| places.len() <= 8 && places.iter().all(is_place))
+}
+
+/// The words for a switch `update` turns on that was agreed to under one pairing, if it turns on any. A new switch of an account goes here and into
+/// [`revoke_account_consents`].
+fn turned_on(update: &SettingsUpdate) -> Option<&'static str> {
+    let on_server = update.host.as_ref().and_then(|host| host.acp_context);
+
+    [
+        (update.mcp_import, "importing MCP servers"),
+        (update.acp_remote_sign_in, "signing in from other devices"),
+        (
+            update.agent_steering,
+            "sending a message into a running turn",
+        ),
+        (update.acp_ssh_agent, "the use of your SSH keys"),
+        (update.sudo_prompts, "asking for your password"),
+        (update.sudo_touch_id, "Touch ID for sudo"),
+        (update.browser_tools, "the agents' browser"),
+        (update.simulator_tools, "the simulators"),
+        (update.agent_usage, "showing what coding agents used"),
+        (update.acp_context, "guidance"),
+        (on_server, "guidance"),
+    ]
+    .into_iter()
+    .find_map(|(on, words)| (on == Some(true)).then_some(words))
 }
 
 /// What the person agreed to for one account's app is not agreed to for the next: guidance for this computer and each of its

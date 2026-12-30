@@ -328,6 +328,29 @@
                 </label>
                 <p id="ssh-agent-error" class="error" hidden></p>
 
+                <h2 id="agent-usage-heading">Coding agents on your usage page</h2>
+                <div id="agent-usage-help" class="muted">
+                    <p>
+                        Off by default. When on, Neore counts what Claude Code and Codex used on this computer, also outside Neore: the last 90 days once, then every hour while the
+                        app runs.
+                    </p>
+                    <p>
+                        It reads the usage lines of the logs these two keep in their own folders (<code>.claude</code> and <code>.codex</code> in your home folder, or where you
+                        set them to be). It sends your account numbers for each day and model: tokens, answers, an estimated cost, whether it was used in Neore or outside it,
+                        and a check code that finds the same logs on two of your computers. What you or an agent wrote, file names, folders and projects never leave this
+                        computer, and a model that is not on the public price list is sent as "other". Nothing is read while this is off.
+                    </p>
+                    <p>Turning this off, or unpairing here, deletes what this computer sent.</p>
+                </div>
+                <label class="check touch">
+                    <input type="checkbox" id="agent-usage" aria-describedby="agent-usage-help" disabled />
+                    Show what Claude Code and Codex used on this computer
+                </label>
+                <p id="agent-usage-error" class="error" hidden></p>
+                <p id="agent-usage-status" class="muted" role="status" hidden></p>
+                <button type="button" id="agent-usage-now" hidden>Count and send now</button>
+                <p id="agent-usage-now-error" class="error" role="alert"></p>
+
                 <div id="preview-direct-section" hidden>
                     <h2 id="preview-direct-heading">Shared previews</h2>
                     <p id="preview-direct-help" class="muted">

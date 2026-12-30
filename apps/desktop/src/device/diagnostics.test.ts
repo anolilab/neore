@@ -75,6 +75,7 @@ const view: SettingsView = {
     acpRemoteSignIn: false,
     acpSshAgent: false,
     agentSteering: false,
+    agentUsage: false,
     allowRules: ["shell_run:git push --token=ghp_abcdefghijklmnopqrstuvwxyz0123456789"],
     allowShellNetwork: false,
     auditPath: "/Users/ada/Library/Application Support/Neore/audit.log",

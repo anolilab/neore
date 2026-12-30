@@ -95,6 +95,8 @@ export const LOCAL_CHANNEL = {
     acpWorktreeOpen: "neore:device-local:acp-worktree-open",
     acpWorktreeRemove: "neore:device-local:acp-worktree-remove",
     acpWorktreeRunCleanup: "neore:device-local:acp-worktree-run-cleanup",
+    agentUsageGet: "neore:device-local:agent-usage-get",
+    agentUsageSend: "neore:device-local:agent-usage-send",
     auditTail: "neore:device-local:audit-tail",
     browserClearProfile: "neore:device-local:browser-clear-profile",
     browserGet: "neore:device-local:browser-get",
@@ -157,6 +159,8 @@ export const LOCAL_CHANNEL = {
 export const LOCAL_EVENT = {
     /** A coding-agent session changed: read the sessions again. */
     acp: "neore:device-local:acp",
+    /** What this computer told of the coding agents' use changed: read `agentUsageGet`. */
+    agentUsage: "neore:device-local:agent-usage-changed",
     /** A recording of the browser panel was kept or deleted: read `browserRecordings`. */
     browserRecordings: "neore:device-local:browser-recordings-changed",
     changed: "neore:device-local:changed",

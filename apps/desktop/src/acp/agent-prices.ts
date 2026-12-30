@@ -65,6 +65,9 @@ export class AgentPrices {
 
     private notBefore = 0;
 
+    /** The list as the gateway wrote it. */
+    private text: string | undefined;
+
     /** `gatewayUrl` is undefined in a build that names no gateway: no price is then known. */
     public constructor(
         private readonly options: { fetch?: typeof fetch; file: string; gatewayUrl: string | undefined; log: (message: string) => void; now?: () => number },
@@ -73,18 +76,30 @@ export class AgentPrices {
         this.restore();
     }
 
+    /** The list as the gateway wrote it, for a reader that takes more of it than two prices, asking for it first when the kept one is old. */
+    public async list(): Promise<string | undefined> {
+        await this.refresh();
+
+        return this.text;
+    }
+
     /** The rates of a model by the maker's name for it, asking for the list first when the kept one is old. */
     public async ratesOf(model: string): Promise<ModelRates | undefined> {
+        await this.refresh();
+
+        return this.models.get(model);
+    }
+
+    /** Asks for the list when the kept one is old. */
+    private async refresh(): Promise<void> {
         const now = this.now();
 
         if (this.asking === undefined && now - this.at >= FRESH_MS && now >= this.notBefore) {
-            this.asking = this.refresh();
+            this.asking = this.askOnce();
         }
 
-        // Also for a session that comes while another one's question is out: both are then priced from the same list.
+        // Also for one that comes while another one's question is out: both then have the same list.
         await this.asking;
-
-        return this.models.get(model);
     }
 
     private async ask(): Promise<void> {
@@ -108,6 +123,7 @@ export class AgentPrices {
             }
 
             this.models = models;
+            this.text = text;
             this.at = this.now();
             this.file.write(JSON.stringify({ at: this.at, list: JSON.parse(text) as unknown }));
         } catch (error) {
@@ -119,7 +135,7 @@ export class AgentPrices {
         return (this.options.now ?? Date.now)();
     }
 
-    private async refresh(): Promise<void> {
+    private async askOnce(): Promise<void> {
         await this.ask();
         this.asking = undefined;
     }
@@ -129,7 +145,14 @@ export class AgentPrices {
             const stored: unknown = JSON.parse(this.file.text ?? "null");
 
             if (isRecord(stored) && typeof stored.at === "number") {
-                this.models = parse(JSON.stringify(stored.list)) ?? this.models;
+                const text = JSON.stringify(stored.list);
+                const models = parse(text);
+
+                if (models !== undefined) {
+                    this.models = models;
+                    this.text = text;
+                }
+
                 this.at = Math.min(stored.at, this.now());
             }
         } catch {

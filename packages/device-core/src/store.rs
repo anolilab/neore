@@ -35,6 +35,21 @@ pub struct Pairing {
     pub secret: String,
 }
 
+/// A deletion the backend has to confirm, and the key that signs it: that of a pairing that may be gone from this computer by now. It signs nothing else.
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct OwedErasure {
+    pub device_id: String,
+    /// Empty once the keychain holds it; present in the file only as a fallback.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub secret: String,
+    /// When the switch went off, in milliseconds since 1970.
+    pub since: u64,
+    /// The first of the answers since which the backend has said nothing but that it does not know this computer.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unknown_since: Option<u64>,
+}
+
 /// A server this desktop reaches over SSH and speaks for. It is a device of its own on the backend, so it has
 /// its own secret; the server itself never sees it.
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
@@ -168,6 +183,13 @@ pub struct Settings {
     /// The same for the iOS simulators and Android emulators of this computer.
     #[serde(default)]
     pub simulator_tools: bool,
+    /// When the person switched on, in the local window, that this computer tells their account what Claude Code and Codex used here
+    /// (`engine/agent_usage.rs`), in milliseconds since 1970. Off unless switched on there, and off again by a pairing or an unpair.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agent_usage_since: Option<u64>,
+    /// What it told of before it was switched off, which the backend has not confirmed to have deleted yet.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub agent_usage_owed: Vec<OwedErasure>,
     #[serde(default)]
     pub mcp_servers: Vec<McpServerConfig>,
     #[serde(default)]
@@ -226,7 +248,7 @@ fn keychain_delete(device_id: &str) {
     }
 }
 
-/// Every secret a settings value holds, by the device id it belongs to: the pairing's and each server's.
+/// Every secret a settings value holds, by the device id it belongs to: the pairing's, each server's and each owed deletion's.
 fn secrets_mut(settings: &mut Settings) -> Vec<(&str, &mut String)> {
     let paired = settings
         .pairing
@@ -236,8 +258,12 @@ fn secrets_mut(settings: &mut Settings) -> Vec<(&str, &mut String)> {
         .hosts
         .iter_mut()
         .map(|host| (host.device_id.as_str(), &mut host.secret));
+    let owed = settings
+        .agent_usage_owed
+        .iter_mut()
+        .map(|owed| (owed.device_id.as_str(), &mut owed.secret));
 
-    paired.chain(hosts).collect()
+    paired.chain(hosts).chain(owed).collect()
 }
 
 /// The device ids whose secrets a settings value keeps in the keychain.
@@ -247,6 +273,12 @@ fn device_ids(settings: &Settings) -> Vec<&str> {
         .iter()
         .map(|pairing| pairing.device_id.as_str())
         .chain(settings.hosts.iter().map(|host| host.device_id.as_str()))
+        .chain(
+            settings
+                .agent_usage_owed
+                .iter()
+                .map(|owed| owed.device_id.as_str()),
+        )
         .collect()
 }
 
@@ -380,11 +412,8 @@ fn save_over_with(
             .or_default()
             .extend(removed);
 
-        *overwritten.lock().unwrap() = stored
-            .pairing
-            .iter()
-            .map(|pairing| pairing.device_id.as_str())
-            .chain(stored.hosts.iter().map(|host| host.device_id.as_str()))
+        *overwritten.lock().unwrap() = device_ids(&stored)
+            .into_iter()
             .filter(|device_id| before.contains(device_id))
             .filter_map(|device_id| {
                 keychain_get(device_id)

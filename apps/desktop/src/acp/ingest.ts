@@ -44,7 +44,7 @@ import { OwedSessions, owedSessionsOf } from "./owed-sessions";
 import type { PlanEntry } from "./plan";
 import type { RemovedDevices } from "./removed-devices";
 import { SessionLink } from "./session-link";
-import { answerFields, isRecord, postSigned } from "./signed-post";
+import { answerFields, isRecord, postSigned, provesRemoval } from "./signed-post";
 import type { StartModelError } from "./start-model";
 import { MAX_TOOL_OUTPUT_CHARS } from "./tool-output";
 import type { ChannelHost } from "./turn-channel";
@@ -155,13 +155,13 @@ export interface PosterOptions {
 
     /**
      * What a removal of this computer from the account does. `holds` checks the backend's signed notice (`DeviceCore.removalNoticeHolds`); only one that holds
-     * puts the device among the `removed` ones, for which nothing is posted, and then calls `onRemoved`, once for a pairing. No other answer does: not a bare
+     * calls `onRemoved`, once for a pairing, which puts the device among the `removed` ones, for which nothing is posted. No other answer does: not a bare
      * 401, an error, a timeout or a body that says so without the signature.
      */
     removal?: {
         holds: (deviceId: string, payload: string, signature: string) => boolean;
         onRemoved: (deviceId: string) => void;
-        removed: RemovedDevices;
+        removed: Pick<RemovedDevices, "has">;
     };
     /** Ends the agent of a session whose chat is gone (`AcpManager.closeIdle`). Without it, nothing is asked. */
     sessionOver?: (sessionId: string) => Promise<void>;
@@ -1484,14 +1484,15 @@ export class HostPoster implements SessionObserver {
     private noteRemoval(answer: Record<string, unknown>): boolean {
         const { removal } = this.options;
         const deviceId = this.options.deviceId();
-        const { error, payload, signature } = answer;
 
-        if (removal === undefined || deviceId === undefined || error !== "device_removed" || typeof payload !== "string" || typeof signature !== "string") {
+        if (removal === undefined || deviceId === undefined) {
             return false;
         }
 
-        if (!removal.holds(deviceId, payload, signature)) {
-            this.options.log?.("[acp-host] an answer said that this computer was removed without a signature that holds; it is not believed");
+        if (!provesRemoval(answer, deviceId, removal.holds)) {
+            if (answer.error === "device_removed") {
+                this.options.log?.("[acp-host] an answer said that this computer was removed without a signature that holds; it is not believed");
+            }
 
             return false;
         }
@@ -1499,7 +1500,6 @@ export class HostPoster implements SessionObserver {
         // Two posts can be out at once: the agents are stopped for the first answer.
         if (!removal.removed.has(deviceId)) {
             this.options.log?.("[acp-host] this computer was removed from the account; its coding agents are stopped");
-            removal.removed.add(deviceId);
             removal.onRemoved(deviceId);
         }
 
