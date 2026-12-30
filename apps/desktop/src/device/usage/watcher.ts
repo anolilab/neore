@@ -386,10 +386,15 @@ export class UsageWatcher {
             return;
         }
 
+        const step = async (): Promise<void> => {
+            await this.#take(everyMs);
+            this.#schedule();
+        };
+
+        // `#take` says what failed and never throws.
         this.#timer = setTimeout(
-            async () => {
-                await this.#take(everyMs);
-                this.#schedule();
+            () => {
+                void step();
             },
             isDue ? 0 : everyMs,
         );
