@@ -641,6 +641,10 @@ overrides:
   minimatch@>=7.0.0 <11.0.8: ^11.0.8
   # Releases before 4.20.4 import `makeRe` from minimatch, and `@anolilab/eslint-config` pins 4.17.1.
   eslint-plugin-import-x: ^4.20.4
+  # html-minifier-next is deprecated: its author goes on as html-minifier, where 5.6.1 fixes GHSA-8hjf-fpv2-qp3w,
+  # GHSA-rhj3-8v7v-9x9v, GHSA-64vc-xmc6-68xc and GHSA-w94h-pxwq-2r67, which html-minifier-next will not get. Only
+  # @visulima/packem and its rollup plugin ask for it, at build time, and only for `minify`, which both export.
+  html-minifier-next: "npm:html-minifier@5.6.5"
   # parse5 >=7.0.0 <8.1.1 carries GHSA-wp8c-jm64-5g84 (denial of service through incorrect low-surrogate pairing),
   # fixed in 8.1.1. The 7.x copy was jsdom 26's `^7.2.1` (fabric's optional Node-side dependency). parse5 8 is
   # ESM-only: jsdom 26 `require()`s it, which needs Node >= 22.12 (CI runs 22 and 24), and the calls it makes
