@@ -59,45 +59,43 @@ const entriesOf = async function* (file: string): AsyncGenerator<{ after: string
     }
 };
 
+/** The entries of a worktree's own log. None where the person's git keeps no logs: nothing but the branches remembers any commit then. */
+const ownEntries = async function* (log: string): ReturnType<typeof entriesOf> {
+    try {
+        yield* entriesOf(log);
+    } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
+            throw new WorktreeSaveRefused(SAVE_PHRASES.other);
+        }
+    }
+};
+
 /** The commits that were made in this worktree, by its own log, oldest first. One that was amended since is replaced by what it became. */
 export const madeHere = async (log: string): Promise<Set<string>> => {
     const made = new Set<string>();
 
-    try {
-        for await (const { after, before, did } of entriesOf(log)) {
-            // The first entry of a worktree says nothing of the commit it was made on.
-            const isStart = did === "" && NO_COMMIT.test(before);
+    for await (const { after, before, did } of ownEntries(log)) {
+        // The first entry of a worktree says nothing of the commit it was made on.
+        const isStart = did === "" && NO_COMMIT.test(before);
 
-            if (did.startsWith(AMENDED)) {
-                made.delete(before);
-            }
-
-            if (!isStart && !REBASED.test(did) && !MOVED.test(did)) {
-                made.add(after);
-            }
+        if (did.startsWith(AMENDED)) {
+            made.delete(before);
         }
-    } catch (error) {
-        // The person's git keeps no logs: nothing but the branches remembers any commit.
-        if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
-            throw new WorktreeSaveRefused(SAVE_PHRASES.other);
+
+        if (!isStart && !REBASED.test(did) && !MOVED.test(did)) {
+            made.add(after);
         }
     }
 
     return made;
 };
 
-/** Every commit the worktree was ever at, by its own log. None where git keeps no log. */
+/** Every commit the worktree was ever at, by its own log. */
 export const everAt = async (log: string): Promise<Set<string>> => {
     const commits = new Set<string>();
 
-    try {
-        for await (const { after } of entriesOf(log)) {
-            commits.add(after);
-        }
-    } catch (error) {
-        if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
-            throw new WorktreeSaveRefused(SAVE_PHRASES.other);
-        }
+    for await (const { after } of ownEntries(log)) {
+        commits.add(after);
     }
 
     return commits;

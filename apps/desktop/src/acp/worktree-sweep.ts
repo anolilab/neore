@@ -490,10 +490,6 @@ export class WorktreeSweep {
     }
 
     private async clearRun(folderId: string, id: string, now: number): Promise<void> {
-        if (await this.options.keeps.has(folderId, id)) {
-            return;
-        }
-
         await this.remove(folderId, id, {
             automatic: true,
             before: async (worktree, folderPath) =>
