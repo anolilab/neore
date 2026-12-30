@@ -142,7 +142,7 @@ it("leaves the session it opens for the person alive: here, on the backend and i
 it("starts none when only what nobody typed waits", async () => {
     const early = await start(false);
 
-    expect(early.failed).toHaveBeenCalledExactlyOnceWith("s1", expect.stringContaining("Choose “Look again”"), "project_untrusted");
+    expect(early.failed).toHaveBeenCalledExactlyOnceWith("s1", expect.stringContaining("Choose “Look again”"), { refusal: "project_untrusted" });
     expect(scratch.methods()).not.toContain("session/new");
     expect(manager.statusOf("s1")).toBe("ended");
 });

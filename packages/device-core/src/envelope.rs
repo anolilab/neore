@@ -147,6 +147,7 @@ impl CallOrigin {
             (1, None) => true,
             (2, Some(origin)) => {
                 ORIGIN_TOOLS.contains(&call.tool.as_str())
+                    && (1..=crate::acp_call::ID_MAX).contains(&call.call_id.len())
                     && !origin.switch_id.is_empty()
                     && origin.name.len() <= ORIGIN_NAME_MAX
                     && !origin.name.chars().any(char::is_control)

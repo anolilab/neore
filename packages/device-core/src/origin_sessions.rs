@@ -88,6 +88,17 @@ impl OriginSessions {
             Record::join,
         );
 
+        // Dated by a clock that was ahead: what was lost then is of no use from now on, not from that day on. Written, or the next start would begin the time anew.
+        if book.record().lost_at.is_some_and(|at| at > now) {
+            book.record_mut().lost_at = Some(now);
+
+            if let Err(error) = book.save() {
+                eprintln!(
+                    "[device-core] when the sessions of API keys were lost was not saved: {error}"
+                );
+            }
+        }
+
         book
     }
 
@@ -179,6 +190,17 @@ impl OriginSessions {
         book.save().inspect_err(|_| {
             book.record_mut().calls.pop();
         })
+    }
+
+    /// Forgets a call that was noted and whose prompt then stayed. The mark of its session stays, which costs a question more.
+    pub fn take_back(&self, call_id: &str, now: u64) {
+        let mut book = self.book(now);
+
+        book.record_mut().calls.retain(|id| id != call_id);
+
+        if let Err(error) = book.save() {
+            eprintln!("[device-core] a prompt that stayed is still noted: {error}");
+        }
     }
 }
 
@@ -374,6 +396,22 @@ mod tests {
             .is_err());
         again
             .prompt_leaves("b", "call", 1 + MAX_ENVELOPE_AHEAD_MS)
+            .unwrap();
+
+        // One dated by a clock that was ahead counts from the first look at it, over a start of the app too.
+        let ahead = dir.path().join("ahead.json");
+
+        std::fs::write(&ahead, "{").unwrap();
+        drop(OriginSessions::open(&ahead, 1000 * DAY));
+        drop(OriginSessions::open(&ahead, DAY));
+
+        let later = DAY + MAX_ENVELOPE_AHEAD_MS;
+
+        assert!(OriginSessions::open(&ahead, later - 1)
+            .prompt_leaves("b", "call", later - 1)
+            .is_err());
+        OriginSessions::open(&ahead, later)
+            .prompt_leaves("b", "call", later)
             .unwrap();
 
         // A folder in its place cannot be read, and is not written over.

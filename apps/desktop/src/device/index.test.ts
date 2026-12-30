@@ -1957,10 +1957,10 @@ describe("coding agents on a server", () => {
             const PAIR = ["claude", "0123456789abcdef"] as const;
             const nightly = { kind: "unattended", leaveBy: 5, name: "Nightly", source: "schedule", startsChat: true, switchId: "on-2" };
 
-            const starts = async (id: string): Promise<void> => {
+            const starts = async (id: string, plan: Promise<string> = new Promise(() => {})): Promise<void> => {
                 const command = { agentKey: PAIR[0], agentLabel: "Claude", folderId: PAIR[1], folderLabel: "neore", folderPath: "/work", kind: "start", sessionId: `s-${id}`, threadId: `t-${id}` };
 
-                core.acpSpawnPlanAsync.mockReturnValue(new Promise(() => {}));
+                core.acpSpawnPlanAsync.mockReturnValue(plan);
                 core.acpPrepare.mockReturnValue(JSON.stringify({ callId: id, command, deviceId: "desk-1", expiresAt: Date.now() + 60_000, origin: nightly, refusal: null, server: null }));
                 await invoke(DEVICE_CHANNEL.execute, siteEvent(), { envelope: JSON.stringify({ callId: id, threadId: `t-${id}`, tool: "acp_start" }), signature: ACP_SIGNATURE });
             };
@@ -1984,6 +1984,26 @@ describe("coding agents on a server", () => {
 
                 expect(await invoke(LOCAL_CHANNEL.stopUnattendedWork, localEvent(), ...PAIR)).toBe(1);
                 expect(await invoke(LOCAL_CHANNEL.unattendedWork, localEvent(), ...PAIR)).toBe(0);
+            });
+
+            it("goes on when a message of an API key waits for it, also once it may not run any more itself", async () => {
+                let go: (plan: string) => void = () => {};
+
+                await starts(
+                    "r2",
+                    // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- this package's `lib` has no `Promise.withResolvers`
+                    new Promise((resolve) => {
+                        go = resolve;
+                    }),
+                );
+                await vi.waitFor(() => expect(core.acpSpawnPlanAsync).toHaveBeenCalled());
+                spawnAgent.mockImplementationOnce(() => {
+                    throw new Error("no agent in this test");
+                });
+                await arrives("k1", true, "s-r2");
+                core.originRefusal.mockReturnValue("unattended_late");
+                go(JSON.stringify({ args: [], command: "claude", cwd: "/work", env: {}, firstParty: false, secretNames: [], secrets: {} }));
+                await vi.waitFor(() => expect(spawnAgent).toHaveBeenCalledOnce());
             });
 
             it("is stopped in the sessions that are open too, in the folder and in its worktrees", async () => {

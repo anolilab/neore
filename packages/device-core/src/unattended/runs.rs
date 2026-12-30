@@ -115,6 +115,16 @@ impl Runs {
         record.record().is_full(clock).then_some(DAY_FULL)
     }
 
+    /// Whether the run of this call may have been noted: not where the record says what it holds, and it is not among it.
+    pub fn may_have(&self, call_id: &str, clock: Clock) -> bool {
+        let held = self.record(clock);
+        let record = held.record();
+
+        held.is_unread()
+            || record.lost.is_some()
+            || record.runs.iter().any(|entry| entry.run.call_id == call_id)
+    }
+
     /// Notes a run of this pairing whose prompt leaves. An error means it is not on disk, and the prompt must stay.
     pub fn leaves(&self, run: Run, device_id: &str, clock: Clock) -> Result<(), String> {
         let mut held = self.record(clock);
@@ -135,8 +145,10 @@ impl Runs {
             .collect();
 
         for entry in &mut runs {
-            // Dated by a clock that was ahead.
-            entry.left.at = entry.left.at.min(clock.wall);
+            // Dated by a clock that was ahead, and not by one that is right while this one is behind: the other clock would still count it.
+            if !entry.left.is_today(clock) {
+                entry.left.at = entry.left.at.min(clock.wall);
+            }
         }
 
         runs.push(Entry {
@@ -147,7 +159,8 @@ impl Runs {
 
         let next = Record {
             device_id: Some(device_id.to_owned()),
-            lost: record.lost,
+            // Its day is over, or the check above had refused.
+            lost: None,
             runs,
         };
 

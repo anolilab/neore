@@ -34,7 +34,7 @@ import { ReplacedNotSyncedError, writeFileAtomic } from "../atomic-file";
 import type { Signed } from "../device/types";
 import type { Period } from "../device/usage/view";
 import type { HandoffRequest } from "./handoff/types";
-import type { OriginCall } from "./origin-prompts";
+import type { OriginCall, OriginRefusal } from "./origin-prompts";
 import type { HostAnswer } from "./question";
 import type { RetireRequest } from "./retire";
 import type { StartModel } from "./start-model";
@@ -248,6 +248,9 @@ const renamedError = (cause: unknown): Error => Object.assign(new Error("the rec
 const isRenamed = (error: unknown): boolean => error instanceof Error && "renamed" in error;
 
 export const ACCEPTED = "accepted";
+/** The core's word for a call whose prompt the agent had already. */
+const ALREADY_SENT: OriginRefusal = "already_sent";
+
 /** The reason a send with account guidance is refused while the person's switch for it is off; the core refuses with the same token. */
 export const CONTEXT_OFF = "context_off";
 /** What a redelivered option change is refused with when the app went down before the agent answered it. */
@@ -790,7 +793,7 @@ export class HostCommands {
         const refusal = send === undefined ? undefined : refusedStarts.get(send.sessionId);
 
         if (send !== undefined && refusal !== undefined) {
-            this.options.refused?.(send, refusal);
+            this.options.refused?.(send, this.wasSent(envelope, signature) ? ALREADY_SENT : refusal);
             await this.finished(callId);
 
             return;
@@ -809,6 +812,19 @@ export class HostCommands {
         if (refused !== undefined && started !== "") {
             opening.delete(started);
             refusedStarts.set(started, refused);
+        }
+    }
+
+    /** Whether the core knows that the agent had this message, which nobody typed, before the app stopped: no other reason may be told of it then. */
+    private wasSent(envelope: string, signature: string): boolean {
+        if (parsedEnvelope(envelope).origin === undefined) {
+            return false;
+        }
+
+        try {
+            return prepare(this.options.core, envelope, signature).refusal === ALREADY_SENT;
+        } catch {
+            return false;
         }
     }
 

@@ -1179,7 +1179,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         };
     };
 
-    /** Stops it all. What the person typed behind a turn stays queued, and runs next; a start such a message waits for goes on. */
+    /** Stops it all. What the person typed behind a turn stays queued, and runs next; a start that another's message waits for goes on. */
     const stopOriginWork = (kind: OriginKind, isMeant: (sessionId: string) => boolean = () => true): number => {
         const work = originWork(kind, isMeant);
 
@@ -1193,7 +1193,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         }
 
         for (const [sessionId, start] of originStarts) {
-            if (start.kind !== kind || !isMeant(sessionId) || state.early?.holdsTyped(sessionId) === true) {
+            if (start.kind !== kind || !isMeant(sessionId) || state.early?.holdsOther(sessionId, kind) === true) {
                 continue;
             }
 
@@ -1322,15 +1322,19 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         };
 
         const { origin } = call;
-        // Called off, or its switch is off since: an agent would wait for a message that is refused. Not one the person's own message waits for.
-        const overReason = (): OriginRefusal | "called_off" | undefined => {
-            if (origin === undefined || state.early?.holdsTyped(command.sessionId) === true) {
+        // Called off, or its switch is off since: an agent would wait for a message that is refused. Not one that a message of the person's, or of another kind of origin, waits for.
+        const overReason = (): StartCalledOff | undefined => {
+            if (origin === undefined || state.early?.holdsOther(command.sessionId, origin.kind) === true) {
                 return undefined;
             }
 
-            return originStarts.get(command.sessionId)?.isCalledOff === true
-                ? "called_off"
-                : originRefusalNow(origin, { agentKey: command.agentKey, folder: command.folderPath });
+            if (originStarts.get(command.sessionId)?.isCalledOff === true) {
+                return new StartCalledOff();
+            }
+
+            const refusal = originRefusalNow(origin, { agentKey: command.agentKey, folder: command.folderPath });
+
+            return refusal && new StartCalledOff({ kind: origin.kind, refusal });
         };
 
         if (origin !== undefined) {
@@ -1350,10 +1354,10 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             assertStillWanted: (start) => {
                 assertPaired();
 
-                const over = state.setup?.wasStopped(start.sessionId) === true ? "called_off" : overReason();
+                const over = state.setup?.wasStopped(start.sessionId) === true ? new StartCalledOff() : overReason();
 
                 if (over !== undefined) {
-                    throw new StartCalledOff(over === "called_off" ? undefined : over);
+                    throw over;
                 }
             },
             early: () => server?.early ?? requireEarly(),

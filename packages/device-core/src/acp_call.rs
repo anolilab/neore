@@ -31,7 +31,7 @@ use crate::unattended::clock::Clock;
 use crate::unattended::OriginPlace;
 
 /// Ids the backend mints (session, turn, thread, request) and the agent's own option ids.
-const ID_MAX: usize = 128;
+pub(crate) const ID_MAX: usize = 128;
 /// The longest prompt one command carries. The backend caps a call's whole input at 32 KiB; this is the same
 /// limit on the prompt alone, in characters, with room to spare for the rest of the input.
 const TEXT_MAX: usize = 32 * 1024;
@@ -587,7 +587,7 @@ impl DeviceState {
         let at = OriginPlace::of_session(origin, agent_key, folder);
         let held = self.save_lock.lock().unwrap();
 
-        if self.origin_sessions.had_call(call_id, now_ms()) {
+        if self.was_sent(call_id, origin) {
             return Some(ALREADY_SENT);
         }
 
@@ -601,9 +601,9 @@ impl DeviceState {
             .and_then(|()| match origin.kind {
                 OriginKind::ApiKey => Ok(()),
                 // Last, so what counts as a run did leave.
-                OriginKind::Unattended => {
-                    self.unattended_leaves(origin, &at, call_id, native_session_id)
-                }
+                OriginKind::Unattended => self
+                    .unattended_leaves(origin, &at, call_id, native_session_id)
+                    .inspect_err(|_| self.origin_sessions.take_back(call_id, now_ms())),
             });
 
         if let Err(error) = noted {
@@ -622,6 +622,16 @@ impl DeviceState {
         }
 
         None
+    }
+
+    /// Whether the agent had the prompt of this call. A run is noted in two files, one after the other: an app that stopped between them noted a prompt that never left,
+    /// so both have to hold it.
+    fn was_sent(&self, call_id: &str, origin: &CallOrigin) -> bool {
+        self.origin_sessions.had_call(call_id, now_ms())
+            && match origin.kind {
+                OriginKind::ApiKey => true,
+                OriginKind::Unattended => self.unattended_runs.may_have(call_id, Clock::read()),
+            }
     }
 
     /// Notes a session that opened ([`crate::origin_sessions::OriginSessions::opened`]) and answers whether a prompt nobody typed began its chat.
@@ -763,7 +773,7 @@ impl DeviceState {
         }
 
         // Before the switch is asked: the agent had this one, and the answer has to say so.
-        if self.origin_sessions.had_call(&call.call_id, now_ms()) {
+        if self.was_sent(&call.call_id, origin) {
             return Err(ALREADY_SENT.into());
         }
 

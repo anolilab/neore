@@ -44,6 +44,24 @@ export const HANDOFF_OPEN_WAIT_MS = 6 * 60_000;
 const FAILURE_KEEP_MS = 5 * 60_000;
 const MAX_FAILURES = 64;
 
+/** What a start that failed is to a prompt nobody typed. */
+export interface FailedForOrigin {
+    /** The one kind of origin it is so for; every kind where this is left out. */
+    kind?: OriginKind;
+    refusal: OriginRefusal;
+    /** What such a message fails with, in place of the reason for all others. */
+    words?: string;
+}
+
+interface StartFailure {
+    forOrigin: FailedForOrigin | undefined;
+    reason: string;
+}
+
+/** What the failure of its start is to a message from `origin`, where it has a reason of its own for that. */
+const ownFailureOf = ({ forOrigin }: StartFailure, origin: OriginCall | undefined): FailedForOrigin | undefined =>
+    (origin !== undefined && (forOrigin?.kind === undefined || forOrigin.kind === origin.kind) ? forOrigin : undefined);
+
 interface HeldSend {
     callId: string;
     /** The account guidance that came with the message, kept in memory beside it for the hold and handed over with it. */
@@ -84,7 +102,7 @@ export class EarlySends {
     private readonly expected = new Map<string, number>();
 
     /** sessionId → why its start failed, for the messages that arrive after it. */
-    private readonly failures = new Map<string, { originRefusal: OriginRefusal | undefined; reason: string; until: number }>();
+    private readonly failures = new Map<string, StartFailure & { until: number }>();
 
     public constructor(private readonly options: EarlySendsOptions) {}
 
@@ -119,7 +137,7 @@ export class EarlySends {
         const failure = status === undefined ? this.failureOf(sessionId) : undefined;
 
         if (failure !== undefined) {
-            throw new Error(call.origin !== undefined && failure.originRefusal !== undefined ? failure.originRefusal : `the agent did not start: ${failure.reason}`);
+            throw new Error(ownFailureOf(failure, call.origin)?.refusal ?? `the agent did not start: ${failure.reason}`);
         }
 
         const until = this.expected.get(sessionId);
@@ -200,17 +218,20 @@ export class EarlySends {
         }
     }
 
-    /** The session did not open: every message waiting for it fails with the reason. `originRefusal`: what that is to one an API key sent. */
-    public failed(sessionId: string, reason: string, originRefusal?: OriginRefusal): void {
+    /** The session did not open: every message waiting for it fails with the reason, or with what it is to one nobody typed. */
+    public failed(sessionId: string, reason: string, forOrigin?: FailedForOrigin): void {
         const waiting = this.held.get(sessionId) ?? [];
 
         this.held.delete(sessionId);
         this.expected.delete(sessionId);
-        this.remember(sessionId, reason, originRefusal);
+        this.remember(sessionId, { forOrigin, reason });
 
         for (const entry of waiting) {
             clearTimeout(entry.timer);
-            void this.end(entry, `the agent did not start, so the message was not sent: ${reason}`, { originRefusal });
+
+            const own = ownFailureOf({ forOrigin, reason }, entry.origin);
+
+            void this.end(entry, `the agent did not start, so the message was not sent: ${own?.words ?? reason}`, { originRefusal: own?.refusal });
         }
     }
 
@@ -221,6 +242,11 @@ export class EarlySends {
         return turns.map(({ sessionId, turnId }) => {
             return { sessionId, turnId };
         });
+    }
+
+    /** Whether a message waits for this session that another than this kind of origin sent: the person, or another kind. */
+    public holdsOther(sessionId: string, kind: OriginKind): boolean {
+        return this.held.get(sessionId)?.some(({ origin }) => origin?.kind !== kind) === true;
     }
 
     /** Whether a message the person typed waits for this session. */
@@ -283,7 +309,7 @@ export class EarlySends {
         return this.options.finished(entry.callId, strict);
     }
 
-    private remember(sessionId: string, reason: string, originRefusal: OriginRefusal | undefined): void {
+    private remember(sessionId: string, failure: StartFailure): void {
         const now = this.now();
 
         for (const [id, { until }] of this.failures) {
@@ -293,14 +319,14 @@ export class EarlySends {
         }
 
         this.failures.delete(sessionId);
-        this.failures.set(sessionId, { originRefusal, reason, until: now + FAILURE_KEEP_MS });
+        this.failures.set(sessionId, { ...failure, until: now + FAILURE_KEEP_MS });
 
         while (this.failures.size > MAX_FAILURES) {
             this.failures.delete(this.failures.keys().next().value as string);
         }
     }
 
-    private failureOf(sessionId: string): { originRefusal: OriginRefusal | undefined; reason: string } | undefined {
+    private failureOf(sessionId: string): StartFailure | undefined {
         const known = this.failures.get(sessionId);
 
         return known !== undefined && known.until > this.now() ? known : undefined;

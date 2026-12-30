@@ -387,6 +387,19 @@ fn an_origin_names_what_its_kind_needs_and_nothing_else() {
         |origin| origin["leaveBy"] = json!(now_ms() + DAY + HOUR)
     ));
     assert!(!is_read(|origin| origin["leaveBy"] = json!(u64::MAX)));
+    // The id of a call is kept, so it has a length.
+    for (call_id, is_taken) in [
+        ("", false),
+        (&*"c".repeat(128), true),
+        (&*"c".repeat(129), false),
+    ] {
+        let call = world.call("acp_start", "claude", &id, |call| {
+            call["callId"] = json!(call_id);
+        });
+
+        assert_eq!(world.state.acp_prepare(&call).is_ok(), is_taken);
+    }
+
     // A key's call says neither.
     assert!(!is_read(|origin| origin["kind"] = json!("api_key")));
 }
@@ -531,6 +544,76 @@ fn a_full_day_refuses_a_run_when_it_arrives_and_before_it_leaves_and_an_unpair_e
 }
 
 #[test]
+fn the_last_run_of_a_day_is_known_to_have_left_though_the_day_is_full() {
+    let mut world = world("last-of-day");
+    let id = world.switch_on("claude");
+    let start = world.call("acp_start", "claude", &id, |_| {});
+    let last = world.call("acp_send", "claude", &id, |_| {});
+
+    for _ in 1..MAX_A_DAY {
+        assert_eq!(world.leaves("claude", "native", &origin(&id)), None);
+    }
+
+    let call_id = world.state.acp_prepare(&last).unwrap().call_id;
+
+    assert_eq!(
+        world.leaves_of(&call_id, &world.folder, "claude", "native", &origin(&id)),
+        None
+    );
+    world.restart();
+
+    // The start it came with is refused for that very run.
+    assert_eq!(world.refusal_of(&start).as_deref(), Some(DAY_FULL));
+    assert_eq!(world.refusal_of(&last).as_deref(), Some(ALREADY_SENT));
+}
+
+#[test]
+fn a_run_noted_in_one_of_the_two_files_alone_has_not_left() {
+    let mut world = world("two-files");
+    let id = world.switch_on("claude");
+    let sent = world.call("acp_send", "claude", &id, |_| {});
+    let call_id = world.state.acp_prepare(&sent).unwrap().call_id;
+    let leaves =
+        |world: &World| world.leaves_of(&call_id, &world.folder, "claude", "native", &origin(&id));
+
+    // The app stopped after the first.
+    world
+        .state
+        .origin_sessions
+        .prompt_leaves("native", &call_id, now_ms())
+        .unwrap();
+    world.restart();
+    assert_eq!(world.refusal_of(&sent), None);
+    assert_eq!(leaves(&world), None);
+    assert_eq!(world.refusal_of(&sent).as_deref(), Some(ALREADY_SENT));
+
+    // Where the runs were lost, nobody can say that it did not leave.
+    std::fs::write(world.runs_file(), "{").unwrap();
+    world.restart();
+    assert_eq!(world.refusal_of(&sent).as_deref(), Some(ALREADY_SENT));
+}
+
+#[cfg(unix)]
+#[test]
+fn a_call_whose_run_could_not_be_written_is_taken_back() {
+    let world = world("taken-back");
+    let id = world.switch_on("claude");
+    let call_id = world
+        .state
+        .acp_prepare(&world.call("acp_send", "claude", &id, |_| {}))
+        .unwrap()
+        .call_id;
+
+    // Read already, so only the write fails: a folder stands in its place.
+    std::fs::create_dir_all(world.runs_file().join("x")).unwrap();
+    assert_eq!(
+        world.leaves_of(&call_id, &world.folder, "claude", "native", &origin(&id)),
+        Some(NOT_RECORDED)
+    );
+    assert!(!world.state.origin_sessions.had_call(&call_id, now_ms()));
+}
+
+#[test]
 fn a_new_pairing_turns_the_switch_off_and_erases_the_runs() {
     let (told, prompts) = std::sync::mpsc::channel();
     let mut world = world("paired-anew");
@@ -596,6 +679,20 @@ fn the_time_a_prompt_has_is_held_to_a_clock_that_cannot_be_set() {
     assert!(deadlines.is_over("c2", clock(noon - DAY, 2 * HOUR)));
     // One that never came has none.
     assert!(deadlines.is_over("c3", clock(noon, HOUR)));
+
+    // Past the most that are kept, the one that is over first goes.
+    let late = clock(noon, 3 * DAY);
+
+    deadlines.received("first", noon + 1, noon, late);
+
+    for nth in 1..MAX_DEADLINES {
+        deadlines.received(&format!("n{nth}"), noon + HOUR, noon, late);
+    }
+
+    deadlines.received("last", noon + HOUR, noon, late);
+    assert!(deadlines.is_over("first", late));
+    assert!(!deadlines.is_over("n1", late));
+    assert!(!deadlines.is_over("last", late));
 }
 
 /// Runs of a full day, all at `now`.
@@ -686,6 +783,48 @@ fn runs_dated_by_a_clock_that_was_ahead_hold_the_day_for_24_hours_and_are_dated_
     let text = std::fs::read_to_string(&path).unwrap();
 
     assert!(!text.contains(&ahead.to_string()));
+}
+
+#[test]
+fn a_run_noted_while_the_clock_is_behind_leaves_the_others_as_they_were_dated() {
+    let start = 400 * DAY;
+    let dir = TestDir::at("unattended-behind");
+    let path = dir.join("runs.json");
+    let runs = Runs::open(&path, clock(start, HOUR));
+
+    for _ in 1..MAX_A_DAY {
+        runs.leaves(run(), "dev1", clock(start, HOUR)).unwrap();
+    }
+
+    runs.leaves(run(), "dev1", clock(start - 300 * DAY, 2 * HOUR))
+        .unwrap();
+
+    // The clock is right again, and the app starts again: only the one it dated wrongly is not seen.
+    let right = clock(start + 2 * HOUR, 3 * HOUR);
+    let again = Runs::open(&path, right);
+
+    assert_eq!(again.refusal(right), None);
+    again.leaves(run(), "dev1", right).unwrap();
+    assert_eq!(again.refusal(right), Some(DAY_FULL));
+}
+
+#[test]
+fn a_day_that_was_lost_is_over_once_a_run_left_after_it() {
+    let dir = TestDir::at("unattended-lost-ahead");
+    let path = dir.join("runs.json");
+    let ahead = clock(1000 * DAY, HOUR);
+
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(&path, "{").unwrap();
+    assert_eq!(Runs::open(&path, ahead).refusal(ahead), Some(DAY_FULL));
+
+    // The clock was ahead as it was lost.
+    let runs = Runs::open(&path, clock(10 * DAY, 2 * HOUR));
+    let next = clock(11 * DAY, 26 * HOUR);
+
+    assert_eq!(runs.refusal(clock(10 * DAY, 2 * HOUR)), Some(DAY_FULL));
+    runs.leaves(run(), "dev1", next).unwrap();
+    assert_eq!(Runs::open(&path, next).refusal(next), None);
 }
 
 #[test]

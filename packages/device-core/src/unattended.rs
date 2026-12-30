@@ -137,6 +137,9 @@ fn approval(settings: &Settings, switch_id: &str, at: &OriginPlace) -> Option<Ac
     .filter(is_on)
 }
 
+/// Far more calls than come in a day.
+const MAX_DEADLINES: usize = 1000;
+
 /// Until when the prompt of each call has to leave, by the clock that cannot be set, from when the call came: a time on the wall that goes back gives a run no
 /// second chance.
 #[derive(Default)]
@@ -154,9 +157,21 @@ impl Deadlines {
 
         // Kept beyond its time, so the same call does not get a new one.
         by_call.retain(|_, until| clock.up < until.saturating_add(crate::envelope::RUN_AHEAD_MS));
-        by_call
-            .entry(call_id.to_owned())
-            .or_insert(clock.up.saturating_add(left));
+
+        if by_call.contains_key(call_id) {
+            return;
+        }
+
+        // A call is kept before anything else is judged of it. Past the most, the one that is over first goes, and counts as over.
+        if by_call.len() >= MAX_DEADLINES {
+            let first = by_call.iter().min_by_key(|(_, until)| **until);
+
+            if let Some(first) = first.map(|(id, _)| id.clone()) {
+                by_call.remove(&first);
+            }
+        }
+
+        by_call.insert(call_id.to_owned(), clock.up.saturating_add(left));
     }
 
     /// Whether the time is over, or the call never came.
