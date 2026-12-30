@@ -1,10 +1,9 @@
 "use client";
 
-import { Trans, useLingui } from "@lingui/react/macro";
+import { useLingui } from "@lingui/react/macro";
 import { Button } from "@neore/ui/components/button";
 import { RadioGroup, RadioGroupItem } from "@neore/ui/components/radio-group";
 import { Switch } from "@neore/ui/components/switch";
-import { InfoIcon } from "@phosphor-icons/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { FC } from "react";
 import { toast } from "sonner";
@@ -27,10 +26,7 @@ const toBrowserClickMode = (value: unknown): BrowserClickMode => {
     return "page";
 };
 
-/**
- * Agent Settings Component
- * Controls advanced AI agent capabilities for systematic task execution.
- */
+/** How the agent works on a task, whose name its commits carry, how its browser clicks, and what a project's setup may run. */
 const AgentSettings: FC = () => {
     const { t } = useLingui();
     const { requestNoun, requestNouns } = useRequestWords();
@@ -107,17 +103,7 @@ const AgentSettings: FC = () => {
 
     return (
         <div className="space-y-8">
-            <p className="text-muted-foreground flex items-start gap-1.5 px-1 text-xs leading-normal">
-                <InfoIcon aria-hidden="true" className="mt-0.5 size-3 shrink-0" />
-                <span>
-                    <Trans>
-                        The agent loop is always enabled for systematic task execution. These settings control additional specialized modules that enhance the
-                        AI&apos;s capabilities for specific task types.
-                    </Trans>
-                </span>
-            </p>
-
-            <SettingsCard description={t`Enable specialized modules to enhance AI capabilities`} title={t`Agent Modules`}>
+            <SettingsCard description={t`The first three add about 100 to 200 tokens each to a chat.`} title={t`How the agent works`}>
                 <SettingsRow
                     control={
                         <Switch
@@ -127,9 +113,9 @@ const AgentSettings: FC = () => {
                             onCheckedChange={(checked: boolean) => handleToggle("enablePlanner", checked)}
                         />
                     }
-                    description={t`Break down complex tasks into numbered steps with progress tracking. Ideal for multi-step projects and development tasks.`}
+                    description={t`Splits a big task into steps and shows how far it is.`}
                     htmlFor="enablePlanner"
-                    title={t`Task Planning Module`}
+                    title={t`Make a plan first`}
                 />
                 <SettingsRow
                     control={
@@ -140,9 +126,9 @@ const AgentSettings: FC = () => {
                             onCheckedChange={(checked: boolean) => handleToggle("enableKnowledge", checked)}
                         />
                     }
-                    description={t`Apply best practices, patterns, and domain-specific guidelines. Enhances responses with expert knowledge and proven approaches.`}
+                    description={t`Works by proven methods and guidelines of the field you ask about.`}
                     htmlFor="enableKnowledge"
-                    title={t`Knowledge Module`}
+                    title={t`Follow best practices`}
                 />
                 <SettingsRow
                     control={
@@ -153,9 +139,9 @@ const AgentSettings: FC = () => {
                             onCheckedChange={(checked: boolean) => handleToggle("enableDatasource", checked)}
                         />
                     }
-                    description={t`Validate data quality and prioritize authoritative sources. Essential for research tasks and fact-checking.`}
+                    description={t`Prefers reliable sources and checks facts. Good for research.`}
                     htmlFor="enableDatasource"
-                    title={t`Data Source Module`}
+                    title={t`Check sources`}
                 />
                 <SettingsRow
                     control={
@@ -166,13 +152,10 @@ const AgentSettings: FC = () => {
                             onCheckedChange={(checked: boolean) => handleToggle("autoMediaEnrichment", checked)}
                         />
                     }
-                    description={t`Automatically include relevant images and videos alongside text responses when using search modes.`}
+                    description={t`When the agent searches, matching pictures and videos show in the reply.`}
                     htmlFor="autoMediaEnrichment"
-                    title={t`Auto Media Enrichment`}
+                    title={t`Add pictures and videos`}
                 />
-            </SettingsCard>
-
-            <SettingsCard description={t`Automatically enable modules based on task complexity`} title={t`Automation`}>
                 <SettingsRow
                     control={
                         <Switch
@@ -182,14 +165,9 @@ const AgentSettings: FC = () => {
                             onCheckedChange={(checked: boolean) => handleToggle("autoDetectComplexity", checked)}
                         />
                     }
-                    description={
-                        <Trans>
-                            Automatically enable appropriate modules based on detected task type. Simplifies usage by intelligently activating features when
-                            needed.
-                        </Trans>
-                    }
+                    description={t`Turns on planning, best practices and source checks for a hard task, also when they are off above.`}
                     htmlFor="autoDetectComplexity"
-                    title={t`Auto-Detect Task Complexity`}
+                    title={t`Decide by itself`}
                 />
             </SettingsCard>
 
@@ -222,7 +200,7 @@ const AgentSettings: FC = () => {
 
             <SettingsCard
                 description={t`How the agent's browser presses buttons and links`}
-                title={<span id="browserClickModeTitle">{t`Browser Clicks`}</span>}
+                title={<span id="browserClickModeTitle">{t`Browser clicks`}</span>}
             >
                 <div className="py-3">
                     <RadioGroup
@@ -246,20 +224,6 @@ const AgentSettings: FC = () => {
             </SettingsCard>
 
             <SetupApprovalsSettings />
-
-            <SettingsCard description={t`Estimated token cost per conversation`} title={t`Token Cost Impact`}>
-                <div className="text-muted-foreground py-3 text-sm">
-                    <ul className="list-disc space-y-2 pl-5">
-                        <li>{t`Base (agent loop only): ~2,300 tokens`}</li>
-                        <li>{t`+ Task Planning: ~2,500 tokens (+200)`}</li>
-                        <li>{t`+ Knowledge: ~2,600 tokens (+100)`}</li>
-                        <li>{t`+ Data Source: ~2,700 tokens (+100)`}</li>
-                    </ul>
-                    <p className="mt-4 text-xs">
-                        {t`Note: Modules are applied per conversation, not per message. Enable only the modules you need to optimize token usage.`}
-                    </p>
-                </div>
-            </SettingsCard>
         </div>
     );
 };

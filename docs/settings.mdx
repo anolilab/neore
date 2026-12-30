@@ -16,7 +16,7 @@ Settings open in a modal with four groups in the sidebar:
 | Group | Pages |
 |---|---|
 | **App** | Customization, Keyboard Shortcuts |
-| **Chat** | Personalization, System Prompts, Knowledge Base, Default Models, Models, Agent, MCP Servers, API Keys |
+| **Chat** | Personalization, System Prompts, Knowledge Base, Models, Agent, MCP Servers, API Keys |
 | **Account** | Account, Security, API Keys, Organizations, Organization, Billing, Members |
 | **Privacy** | Privacy & Data, Shared by you |
 
@@ -129,23 +129,31 @@ A library of named system prompts you can reuse. Access at
 
 See [Prompts](/docs/prompts#system-prompt-presets) for details.
 
+### Models
+
+**Settings → Chat → Models** has three parts:
+
+- **Your models**: which models show in the model picker, and the order and nicknames of your favorites
+- **Defaults**: which model is used for what
+- **Restrictions**: which models and providers may not be used
+
 ### Default Models
 
 Pick which model is used by default for each kind of generation. Access at
-**Settings → Chat → Default Models**.
+**Settings → Chat → Models → Defaults**.
 
 Separate defaults are configurable for **text**, **image** and **video**. Leaving
 one unset falls back to the system default.
 
-### Model Filters
+### Model Restrictions
 
 Restrict which models and providers may be used. Reached at
-**Settings → Chat → Model Restrictions** (`/dashboard/settings/chat/model-filters`).
+**Settings → Chat → Models → Restrictions** (`/dashboard/settings/chat/model-filters`).
 
 **Features:**
 - Region restrictions — limit which regions models may be hosted in, for GDPR and data-residency requirements
 - Block specific models or providers outright
-- Hide a whole lab from the model picker: use the hide button on a lab in the picker, and restore it under **Hidden in Model Picker** on this page. Hidden labs are removed from the picker only; a current or default model from a hidden lab still works.
+- Hide a whole lab from the model picker: use the hide button on a lab in the picker, and restore it under **Hidden in the model picker** on this page. Hidden labs are removed from the picker only; a current or default model from a hidden lab still works.
 - Clear all rules at once
 
 ### Usage
@@ -276,58 +284,27 @@ additional tools and interactive UIs. Access at **Settings → Chat → MCP Serv
 
 See [MCP Servers](/docs/mcp) for full setup and configuration instructions.
 
-### Agent Capabilities
+### Agent
 
-Configure advanced AI agent modules that enhance response quality for complex tasks. Access at **Settings → Chat → Agent Capabilities**.
+Choose how the agent works. Access at **Settings → Chat → Agent**. The agent always works in steps, also with all of these off.
 
-:::info
-The agent loop is always active for all conversations — it provides systematic task execution (analyze → plan → execute → validate). The settings below control optional specialized modules layered on top.
-:::
-
-**Task Planning Module**
-
-Breaks complex tasks into numbered steps with progress tracking. The AI will create an explicit plan before executing multi-step work.
-
-- Best for: multi-step development tasks, feature implementation, refactoring, system design
-- Enable when: your request has 3+ distinct steps or dependencies between steps
-
-**Knowledge Module**
-
-Applies domain-specific best practices, patterns, and proven approaches to responses.
-
-- Best for: technical work requiring expertise (coding, architecture, data modeling)
-- Enable when: you want the AI to follow established patterns and apply professional standards
-
-**Data Source Module**
-
-Prioritizes authoritative sources and validates data quality. The AI cross-references information and is more rigorous about factual accuracy.
-
-- Best for: research tasks, fact-checking, competitive analysis, data gathering
-- Enable when: accuracy and source quality matter
-
-**Auto-Detect Task Complexity**
-
-When enabled, the system automatically analyzes your message and enables the appropriate modules — you don't need to configure them manually. Manual module toggles act as a minimum baseline that auto-detection can only add to, never remove.
-
-| Your message | Auto-detected | Result |
+| Setting | What it does | Good for |
 |---|---|---|
-| "What is 2+2?" | Simple | No extra modules |
-| "Build an auth system" | Coding, complex | Planner + Knowledge |
-| "Research AI trends" | Research | Knowledge + Data Source |
+| **Make a plan first** | Splits a big task into steps and shows how far it is | Work with three or more steps |
+| **Follow best practices** | Works by proven methods and guidelines of the field | Code, architecture, data |
+| **Check sources** | Prefers reliable sources and checks facts | Research and comparisons |
+| **Add pictures and videos** | Shows matching pictures and videos when the agent searches | Search answers |
+| **Decide by itself** | Turns on the first three for a task that needs them, also when they are off | Most people |
 
-**Token Cost**
+**Decide by itself** only adds: what you turned on yourself stays on.
 
-Modules add tokens to each conversation's system prompt (applied once, not per message):
-
-| Configuration | System tokens |
+| Your message | What it turns on |
 |---|---|
-| Base (agent loop only) | ~2,300 |
-| + Task Planning | ~2,500 |
-| + Knowledge | ~2,600 |
-| + Data Source | ~2,700 |
-| All modules | ~2,900 |
+| "What is 2+2?" | Nothing |
+| "Build an auth system" | Plan and best practices |
+| "Research AI trends" | Best practices and sources |
 
-Enable only what you need — Auto-Detect Task Complexity is the most efficient approach for most users.
+The first three settings add about 100 to 200 tokens each to a chat, once, not for every message.
 
 ### Triggers
 
@@ -673,12 +650,11 @@ Each row says who can reach it, with what access, since when and until when, and
 3. Set default model for new chats
 4. Configure model-specific settings
 
-### Configuring Agent Capabilities
+### Setting up the agent
 
-1. Go to Settings → Chat → Agent Capabilities
-2. Enable **Auto-Detect Task Complexity** for hands-free module management
-3. Or manually enable specific modules (Planner, Knowledge, Data Source) as your baseline
-4. Both can be active — manual toggles set the minimum, auto-detection adds on top
+1. Go to Settings → Chat → Agent
+2. Turn on **Decide by itself**, so a hard task gets what it needs
+3. Turn on the others only if you want them for every task
 
 ### Customizing Keyboard Shortcuts
 

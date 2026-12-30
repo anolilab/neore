@@ -475,9 +475,9 @@ const DefaultModelsSettings: FC = () => {
     return (
         <div className="space-y-6 pb-6">
             {/* Text */}
-            <SettingsCard description={t`Choose default text models`} title={t`Text`}>
+            <SettingsCard description={t`The model a new chat starts with, and who helps when it cannot answer.`} title={t`Text`}>
                 <ModelSelect
-                    description={t`Default model for chat and text generation`}
+                    description={t`For chats and for writing`}
                     disabled={isPending}
                     field="textToText"
                     label={t`Text to text`}
@@ -488,7 +488,7 @@ const DefaultModelsSettings: FC = () => {
                     value={defaults.textToText}
                 />
                 <ModelSelect
-                    description={t`Default model for image understanding and analysis`}
+                    description={t`Looks at a picture you attach`}
                     disabled={isPending}
                     field="imageToText"
                     label={t`Image to text`}
@@ -499,7 +499,7 @@ const DefaultModelsSettings: FC = () => {
                     value={defaults.imageToText}
                 />
                 <ModelSelect
-                    description={t`Default model for video understanding and transcription`}
+                    description={t`Watches a video you attach and writes down what is said`}
                     disabled={isPending}
                     field="videoToText"
                     label={t`Video to text`}
@@ -514,9 +514,9 @@ const DefaultModelsSettings: FC = () => {
             </SettingsCard>
 
             {/* Image */}
-            <SettingsCard description={t`Choose default image models`} title={t`Image`}>
+            <SettingsCard description={t`The model that makes or changes a picture.`} title={t`Image`}>
                 <ModelSelect
-                    description={t`Default model for generating images from text prompts`}
+                    description={t`Makes a picture from your words`}
                     disabled={isPending}
                     field="textToImage"
                     label={t`Text to image`}
@@ -527,7 +527,7 @@ const DefaultModelsSettings: FC = () => {
                     value={defaults.textToImage}
                 />
                 <ModelSelect
-                    description={t`Default model for transforming existing images`}
+                    description={t`Changes a picture you give it`}
                     disabled={isPending}
                     field="imageToImage"
                     label={t`Image to image`}
@@ -538,7 +538,7 @@ const DefaultModelsSettings: FC = () => {
                     value={defaults.imageToImage}
                 />
                 <ModelSelect
-                    description={t`Default model for combining multiple reference images`}
+                    description={t`Makes one picture from several`}
                     disabled={isPending}
                     field="imagesToImage"
                     label={t`Images to image`}
@@ -551,9 +551,9 @@ const DefaultModelsSettings: FC = () => {
             </SettingsCard>
 
             {/* Video */}
-            <SettingsCard description={t`Choose default video models`} title={t`Video`}>
+            <SettingsCard description={t`The model that makes or changes a video.`} title={t`Video`}>
                 <ModelSelect
-                    description={t`Default model for generating video from text prompts`}
+                    description={t`Makes a video from your words`}
                     disabled={isPending}
                     field="textToVideo"
                     label={t`Text to video`}
@@ -564,7 +564,7 @@ const DefaultModelsSettings: FC = () => {
                     value={defaults.textToVideo}
                 />
                 <ModelSelect
-                    description={t`Default model for animating a single image`}
+                    description={t`Brings one picture to life`}
                     disabled={isPending}
                     field="imageToVideo"
                     label={t`Image to video`}
@@ -575,7 +575,7 @@ const DefaultModelsSettings: FC = () => {
                     value={defaults.imageToVideo}
                 />
                 <ModelSelect
-                    description={t`Default model for generating video from multiple images`}
+                    description={t`Makes a video from several pictures`}
                     disabled={isPending}
                     field="imagesToVideo"
                     label={t`Images to video`}
@@ -586,7 +586,7 @@ const DefaultModelsSettings: FC = () => {
                     value={defaults.imagesToVideo}
                 />
                 <ModelSelect
-                    description={t`Default model for editing or transforming existing video`}
+                    description={t`Changes a video you give it`}
                     disabled={isPending}
                     field="videoToVideo"
                     label={t`Video to video`}
@@ -597,7 +597,7 @@ const DefaultModelsSettings: FC = () => {
                     value={defaults.videoToVideo}
                 />
                 <ModelSelect
-                    description={t`Default model for video generation from mixed inputs`}
+                    description={t`Makes a video from pictures, videos and sound together`}
                     disabled={isPending}
                     field="mixedToVideo"
                     label={t`Mixed to video`}

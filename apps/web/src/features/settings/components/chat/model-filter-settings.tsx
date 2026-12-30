@@ -135,12 +135,12 @@ const ModelFilterSettings: FC = () => {
             <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
                 <SettingsCard
                     className="min-w-0 flex-1 basis-64"
-                    description={t`Control which AI models and providers can be used based on geographic region, compliance requirements, and privacy preferences.`}
-                    title={t`Model Restrictions`}
+                    description={t`Rules for all your chats. A model that breaks one cannot be picked or used.`}
+                    title={t`Restrictions`}
                 />
                 {hasAnyRules && (
                     <Button disabled={!isLoaded} onClick={resetAll} size="sm" variant="outline">
-                        {t`Clear All`}
+                        {t`Clear all rules`}
                     </Button>
                 )}
             </div>
@@ -149,11 +149,11 @@ const ModelFilterSettings: FC = () => {
             <SettingsCard
                 description={
                     <>
-                        {t`Restrict which regions models can be hosted in. Useful for GDPR, data residency, and compliance requirements.`}{" "}
-                        {t`Cloudflare Workers AI models run wherever Cloudflare has capacity, so any region rule hides them.`}
+                        {t`The part of the world a model runs in, for example for GDPR.`}{" "}
+                        {t`Any rule here hides the Cloudflare Workers AI models, as they can run anywhere.`}
                     </>
                 }
-                title={t`Region Restrictions`}
+                title={t`Where models run`}
             >
                 <SettingsRow
                     control={
@@ -172,14 +172,14 @@ const ModelFilterSettings: FC = () => {
                                         variant={isSelected ? "default" : "outline"}
                                     >
                                         {i18n._(region.label)}
-                                        {isSelected && <Badge className="bg-background text-foreground ml-1.5 h-4 px-1 text-[10px]">{t`Active`}</Badge>}
+                                        {isSelected && <Badge className="bg-background text-foreground ml-1.5 h-4 px-1 text-xs">{t`On`}</Badge>}
                                     </Button>
                                 );
                             })}
                         </>
                     }
-                    description={t`When set, only models hosted in these regions will be available.`}
-                    title={t`Allowed Regions`}
+                    description={t`Pick none to allow every region.`}
+                    title={t`Only these regions`}
                 />
                 <SettingsRow
                     control={
@@ -198,20 +198,20 @@ const ModelFilterSettings: FC = () => {
                                         variant={isSelected ? "destructive" : "outline"}
                                     >
                                         {i18n._(region.label)}
-                                        {isSelected && <Badge className="bg-background text-foreground ml-1.5 h-4 px-1 text-[10px]">{t`Blocked`}</Badge>}
+                                        {isSelected && <Badge className="bg-background text-foreground ml-1.5 h-4 px-1 text-xs">{t`Blocked`}</Badge>}
                                     </Button>
                                 );
                             })}
                         </>
                     }
-                    description={t`Models hosted exclusively in these regions will be unavailable.`}
-                    title={t`Blocked Regions`}
+                    description={t`A model that runs in no other region cannot be used.`}
+                    title={t`Never these regions`}
                 />
             </SettingsCard>
 
             {/* Provider Filtering */}
-            <SettingsCard description={t`Control which AI providers can serve your requests.`} title={t`Provider Restrictions`}>
-                <SettingsRow description={t`When set, only these providers will be used. Leave empty to allow all.`} title={t`Allowed Providers`}>
+            <SettingsCard description={t`The companies that run the models and see your requests.`} title={t`Providers`}>
+                <SettingsRow description={t`Pick none to allow every provider.`} title={t`Only these providers`}>
                     <div className="flex flex-wrap gap-2">
                         {PROVIDERS.map((provider) => {
                             const isSelected = rules.allowedProviders?.includes(provider.id) ?? false;
@@ -226,13 +226,13 @@ const ModelFilterSettings: FC = () => {
                                     variant={isSelected ? "default" : "outline"}
                                 >
                                     {provider.label}
-                                    {isSelected && <Badge className="bg-background text-foreground ml-1.5 h-4 px-1 text-[10px]">{t`Active`}</Badge>}
+                                    {isSelected && <Badge className="bg-background text-foreground ml-1.5 h-4 px-1 text-xs">{t`On`}</Badge>}
                                 </Button>
                             );
                         })}
                     </div>
                 </SettingsRow>
-                <SettingsRow description={t`These providers will never be used for your requests.`} title={t`Blocked Providers`}>
+                <SettingsRow description={t`They never get a request of yours.`} title={t`Never these providers`}>
                     <div className="flex flex-wrap gap-2">
                         {PROVIDERS.map((provider) => {
                             const isSelected = rules.blockedProviders?.includes(provider.id) ?? false;
@@ -247,7 +247,7 @@ const ModelFilterSettings: FC = () => {
                                     variant={isSelected ? "destructive" : "outline"}
                                 >
                                     {provider.label}
-                                    {isSelected && <Badge className="bg-background text-foreground ml-1.5 h-4 px-1 text-[10px]">{t`Blocked`}</Badge>}
+                                    {isSelected && <Badge className="bg-background text-foreground ml-1.5 h-4 px-1 text-xs">{t`Blocked`}</Badge>}
                                 </Button>
                             );
                         })}
@@ -256,10 +256,7 @@ const ModelFilterSettings: FC = () => {
             </SettingsCard>
 
             {/* Hidden labs: written by the model picker's "Hide" action, restored here */}
-            <SettingsCard
-                description={t`Labs hidden from the model picker only. Models already selected or set as defaults keep working.`}
-                title={t`Hidden in Model Picker`}
-            >
+            <SettingsCard description={t`They only leave the model picker. A model you already use keeps working.`} title={t`Hidden in the model picker`}>
                 <div className="py-3">
                     {blockedCreators.length === 0 ? (
                         <p className="text-muted-foreground text-sm">{t`No labs are hidden.`}</p>
@@ -289,7 +286,7 @@ const ModelFilterSettings: FC = () => {
             </SettingsCard>
 
             {/* Model Block List */}
-            <SettingsCard description={t`Block specific models by their ID. These models will never be used.`} title={t`Blocked Models`}>
+            <SettingsCard description={t`Add a model by its ID. It is never used.`} title={t`Blocked models`}>
                 <div className="space-y-3 py-3">
                     <div className="flex gap-2">
                         <Input
@@ -305,7 +302,7 @@ const ModelFilterSettings: FC = () => {
                                     addBlockedModel();
                                 }
                             }}
-                            placeholder={t`Enter model ID (e.g., "llama-4-scout")...`}
+                            placeholder={t`Model ID, such as llama-4-scout`}
                             value={modelInput}
                         />
                         <Button disabled={!isLoaded || !modelInput.trim()} onClick={addBlockedModel} size="sm" variant="outline">
@@ -338,8 +335,8 @@ const ModelFilterSettings: FC = () => {
             <SettingsCard
                 description={
                     <>
-                        {t`Control data handling and retention policies for AI providers. Privacy settings are currently enforced for models routed through OpenRouter.`}{" "}
-                        {t`Either setting also hides the Cloudflare Workers AI models, which cannot guarantee it.`}
+                        {t`What a provider may do with your prompts. Works for models that run through OpenRouter.`}{" "}
+                        {t`Both hide the Cloudflare Workers AI models, which cannot promise it.`}
                     </>
                 }
                 title={t`Privacy`}
@@ -347,7 +344,7 @@ const ModelFilterSettings: FC = () => {
                 <SettingsRow
                     control={
                         <Switch
-                            aria-label={t`Zero Data Retention (ZDR)`}
+                            aria-label={t`Never store my prompts`}
                             checked={rules.requireZDR ?? false}
                             disabled={!isLoaded}
                             id="filter-require-zdr"
@@ -358,14 +355,14 @@ const ModelFilterSettings: FC = () => {
                             }
                         />
                     }
-                    description={t`Only use providers that guarantee zero data retention — your prompts are never stored.`}
+                    description={t`Only providers that promise to keep nothing (zero data retention, ZDR).`}
                     htmlFor="filter-require-zdr"
-                    title={t`Zero Data Retention (ZDR)`}
+                    title={t`Never store my prompts`}
                 />
                 <SettingsRow
                     control={
                         <Switch
-                            aria-label={t`Deny Data Collection`}
+                            aria-label={t`Never train on my data`}
                             checked={rules.denyDataCollection ?? false}
                             disabled={!isLoaded}
                             id="filter-deny-data-collection"
@@ -376,9 +373,9 @@ const ModelFilterSettings: FC = () => {
                             }
                         />
                     }
-                    description={t`Block providers that may use your data for training or collect usage data.`}
+                    description={t`Leaves out providers that may train on your data or collect how you use it.`}
                     htmlFor="filter-deny-data-collection"
-                    title={t`Deny Data Collection`}
+                    title={t`Never train on my data`}
                 />
             </SettingsCard>
         </div>

@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, screen, userEvent, waitFor } from "storybook/test";
+import { expect, screen, userEvent, waitFor, within } from "storybook/test";
 
 import { SettingsModal } from "@/components/settings/settings-modal";
 import { useUIStateStore } from "@/features/layout/stores/ui-state-store";
@@ -142,7 +142,7 @@ export const DefaultModels: Story = {
     },
     play: async () => {
         await settingsDialog();
-        await expect(await screen.findAllByRole("combobox", undefined, PAGE_WAIT)).not.toHaveLength(0);
+        await expect(await screen.findByRole("combobox", { name: "Text to text" }, PAGE_WAIT)).toBeVisible();
     },
 };
 
@@ -199,6 +199,27 @@ export const ModelFilters: Story = {
     play: async () => {
         await settingsDialog();
         await expect(await screen.findAllByRole("switch", undefined, PAGE_WAIT)).not.toHaveLength(0);
+    },
+};
+
+/** A link to one part of the Models page opens that part, and the buttons above it switch to the others. */
+export const ModelsPartsSwitch: Story = {
+    args: openAt("chat-model-filters"),
+    play: async () => {
+        await settingsDialog();
+
+        const parts = within(await screen.findByRole("navigation", { name: "Models" }, PAGE_WAIT));
+
+        await expect(parts.getByRole("button", { name: "Restrictions" })).toHaveAttribute("aria-current", "page");
+
+        await userEvent.click(parts.getByRole("button", { name: "Defaults" }));
+        await waitFor(async () => {
+            await expect(parts.getByRole("button", { name: "Defaults" })).toHaveAttribute("aria-current", "page");
+        }, PAGE_WAIT);
+        await expect(parts.getByRole("button", { name: "Restrictions" })).not.toHaveAttribute("aria-current");
+        // The switch stays on screen, also on a phone, so focus stays on it.
+        await expect(parts.getByRole("button", { name: "Defaults" })).toHaveFocus();
+        await expect(await screen.findByRole("combobox", { name: "Text to text" }, PAGE_WAIT)).toBeVisible();
     },
 };
 

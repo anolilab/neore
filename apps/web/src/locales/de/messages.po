@@ -2803,16 +2803,16 @@ msgid "+ {0, plural, one {# favorite} other {# favorites}}"
 msgstr "+ {0, plural, one {# Favorit} other {# Favoriten}}"
 
 #: src/features/settings/components/chat/agent-settings.tsx
-msgid "+ Data Source: ~2,700 tokens (+100)"
-msgstr "+ Datenquelle: ~2.700 Tokens (+100)"
+#~ msgid "+ Data Source: ~2,700 tokens (+100)"
+#~ msgstr "+ Datenquelle: ~2.700 Tokens (+100)"
 
 #: src/features/settings/components/chat/agent-settings.tsx
-msgid "+ Knowledge: ~2,600 tokens (+100)"
-msgstr "+ Wissen: ~2.600 Tokens (+100)"
+#~ msgid "+ Knowledge: ~2,600 tokens (+100)"
+#~ msgstr "+ Wissen: ~2.600 Tokens (+100)"
 
 #: src/features/settings/components/chat/agent-settings.tsx
-msgid "+ Task Planning: ~2,500 tokens (+200)"
-msgstr "+ Aufgabenplanung: ~2.500 Tokens (+200)"
+#~ msgid "+ Task Planning: ~2,500 tokens (+200)"
+#~ msgstr "+ Aufgabenplanung: ~2.500 Tokens (+200)"
 
 #: src/features/chat/header/thread-stats-dialog.tsx
 msgid "+ unpriced replies, not counted in this total"
@@ -3567,6 +3567,15 @@ msgstr "Ein Modell, das keine Aufnahmen hören kann, bekommt stattdessen das Tra
 msgid "A model that cannot hear recordings gets the transcript instead."
 msgstr "Ein Modell, das keine Aufnahmen hören kann, bekommt stattdessen das Transkript."
 
+#. placeholder {0}: models.length
+#: src/features/settings/components/chat/models-settings.tsx
+msgid "A model that is on shows in the model picker. {enabledCount} of {0} are on."
+msgstr "Eingeschaltete Modelle erscheinen in der Modellauswahl. {enabledCount} von {0} sind eingeschaltet."
+
+#: src/features/settings/components/chat/model-filter-settings.tsx
+msgid "A model that runs in no other region cannot be used."
+msgstr "Ein Modell, das in keiner anderen Region läuft, kann nicht verwendet werden."
+
 #: src/features/evals/components/run-dialog.tsx
 msgid "A model with a system prompt"
 msgstr "Ein Modell mit einem System-Prompt"
@@ -4229,7 +4238,6 @@ msgstr "aktiv"
 #: src/features/chat/thread-list/section-bar.tsx
 #: src/features/chat/thread/widgets/flight-widget.tsx
 #: src/features/marketing/coding-agents/app-window.tsx
-#: src/features/settings/components/chat/model-filter-settings.tsx
 #: src/features/settings/components/chat/trigger-settings.tsx
 #: src/features/tasks/components/goal-form-dialog.tsx
 #: src/features/tasks/components/goal-list.tsx
@@ -4316,6 +4324,10 @@ msgstr "Domain hinzufügen"
 #: src/features/auth/components/team/add-team-member-dialog.tsx
 msgid "Add a member from your organization to <0>{0}</0>"
 msgstr "Füge ein Mitglied aus deiner Organisation zu <0>{0}</0> hinzu"
+
+#: src/features/settings/components/chat/model-filter-settings.tsx
+msgid "Add a model by its ID. It is never used."
+msgstr "Füge ein Modell über seine ID hinzu. Es wird nie verwendet."
 
 #: src/features/auth/components/organization/billing-settings-card.tsx
 #: src/features/auth/components/team/team-settings-dialog.tsx
@@ -4541,6 +4553,11 @@ msgstr "Passkey hinzufügen"
 #: src/features/workflow/components/nodes/video-frames-section.tsx
 msgid "Add picked frame as image node"
 msgstr "Gewähltes Bild als Bildknoten hinzufügen"
+
+#: src/features/settings/components/chat/agent-settings.tsx
+#: src/features/settings/lib/settings-keywords.ts
+msgid "Add pictures and videos"
+msgstr "Bilder und Videos hinzufügen"
 
 #: src/features/chat/signed-out/signed-out-chat.tsx
 #: src/features/chat/thread-list/thread-list-tools.tsx
@@ -5062,8 +5079,8 @@ msgstr "Agent-Builder"
 
 #: src/features/settings/components/chat/agent-settings.tsx
 #: src/features/settings/lib/settings-keywords.ts
-msgid "Agent Modules"
-msgstr "Agent-Module"
+#~ msgid "Agent Modules"
+#~ msgstr "Agent-Module"
 
 #: src/features/chat/host/host-options.tsx
 msgid "Agent options"
@@ -5330,7 +5347,6 @@ msgstr "Vertikal ausrichten (V)"
 #: src/features/chat/search/search-results.tsx
 #: src/features/chat/thread-list/thread-list-filter-menu.tsx
 #: src/features/develop/components/issue-filters.tsx
-#: src/features/settings/components/chat/models-settings.tsx
 #: src/features/settings/connectors/connectors-page.tsx
 #: src/routes/(chat)/workflow/gallery.tsx
 msgid "All"
@@ -5451,6 +5467,7 @@ msgstr "Alle MCP-Server aktiv"
 #: ../../packages/chat-ui/src/model-picker/model-picker.tsx
 #: src/components/model-picker/model-picker.tsx
 #: src/features/marketing/components/model-detail-page.tsx
+#: src/features/settings/components/chat/models-settings.tsx
 msgid "All models"
 msgstr "Alle Modelle"
 
@@ -5638,19 +5655,27 @@ msgstr "Erlaubte Modell-IDs, eine pro Zeile"
 msgid "Allowed models"
 msgstr "Erlaubte Modelle"
 
+#: src/features/settings/lib/settings-keywords.ts
+msgid "allowed providers"
+msgstr "erlaubte Anbieter"
+
 #: src/features/auth/components/organization/organization-policy-card.tsx
 msgid "Allowed providers"
 msgstr "Erlaubte Anbieter"
 
 #: src/features/settings/components/chat/model-filter-settings.tsx
 #: src/features/settings/lib/settings-keywords.ts
-msgid "Allowed Providers"
-msgstr "Erlaubte Anbieter"
+#~ msgid "Allowed Providers"
+#~ msgstr "Erlaubte Anbieter"
+
+#: src/features/settings/lib/settings-keywords.ts
+msgid "allowed regions"
+msgstr "erlaubte Regionen"
 
 #: src/features/settings/components/chat/model-filter-settings.tsx
 #: src/features/settings/lib/settings-keywords.ts
-msgid "Allowed Regions"
-msgstr "Erlaubte Regionen"
+#~ msgid "Allowed Regions"
+#~ msgstr "Erlaubte Regionen"
 
 #: src/features/settings/components/chat/bot-tool-selection.tsx
 #: src/features/tasks/components/task-scope-fields.tsx
@@ -6187,6 +6212,10 @@ msgstr "Alle meine Chats"
 msgid "Any other self-contained task."
 msgstr "Jede andere in sich abgeschlossene Aufgabe."
 
+#: src/features/settings/components/chat/model-filter-settings.tsx
+msgid "Any rule here hides the Cloudflare Workers AI models, as they can run anywhere."
+msgstr "Jede Regel hier blendet die Modelle von Cloudflare Workers AI aus, da sie überall laufen können."
+
 #: src/features/settings/components/chat/api-keys-settings.tsx
 msgid "Any string you choose; enter the same value as the webhook Verify token in the Meta app"
 msgstr "Eine beliebige Zeichenfolge deiner Wahl; gib denselben Wert als Webhook-Verify-Token in der Meta-App ein"
@@ -6364,8 +6393,8 @@ msgid "Apply artistic style"
 msgstr "Künstlerischen Stil anwenden"
 
 #: src/features/settings/components/chat/agent-settings.tsx
-msgid "Apply best practices, patterns, and domain-specific guidelines. Enhances responses with expert knowledge and proven approaches."
-msgstr "Best Practices, Muster und domänenspezifische Richtlinien anwenden. Bereichert Antworten mit Expertenwissen und bewährten Ansätzen."
+#~ msgid "Apply best practices, patterns, and domain-specific guidelines. Enhances responses with expert knowledge and proven approaches."
+#~ msgstr "Best Practices, Muster und domänenspezifische Richtlinien anwenden. Bereichert Antworten mit Expertenwissen und bewährten Ansätzen."
 
 #: src/features/pages/components/page-agent-dialog.tsx
 msgid "Apply changes"
@@ -7251,8 +7280,8 @@ msgstr "Automatisch"
 
 #: src/features/settings/components/chat/agent-settings.tsx
 #: src/features/settings/lib/settings-keywords.ts
-msgid "Auto Media Enrichment"
-msgstr "Automatische Medienanreicherung"
+#~ msgid "Auto Media Enrichment"
+#~ msgstr "Automatische Medienanreicherung"
 
 #: src/features/chat/thread/composer-model-selector.tsx
 msgid "Auto model"
@@ -7291,10 +7320,14 @@ msgstr "Automatisches Löschen aktiv"
 msgid "Auto-detect"
 msgstr "Automatisch erkennen"
 
+#: src/features/settings/lib/settings-keywords.ts
+msgid "auto-detect task complexity"
+msgstr "Aufgabenkomplexität automatisch erkennen"
+
 #: src/features/settings/components/chat/agent-settings.tsx
 #: src/features/settings/lib/settings-keywords.ts
-msgid "Auto-Detect Task Complexity"
-msgstr "Aufgabenkomplexität automatisch erkennen"
+#~ msgid "Auto-Detect Task Complexity"
+#~ msgstr "Aufgabenkomplexität automatisch erkennen"
 
 #: src/features/workflow/components/canvas/keyboard-shortcuts-dialog.tsx
 #: src/features/workflow/components/canvas/workflow-controls.tsx
@@ -7375,16 +7408,16 @@ msgstr "Automatisch"
 #~ msgstr "Automatische Anfrageklassifizierung (Simple/Standard/Complex/Reasoning) leitet jede Anfrage an das optimale Modell weiter. Zustandsbewusstes Fallback mit Circuit-Breaker-Muster sorgt für 99,9 % Verfügbarkeit."
 
 #: src/features/settings/components/chat/agent-settings.tsx
-msgid "Automatically enable appropriate modules based on detected task type. Simplifies usage by intelligently activating features when needed."
-msgstr "Passende Module automatisch anhand des erkannten Aufgabentyps aktivieren. Vereinfacht die Nutzung, indem Funktionen bei Bedarf intelligent aktiviert werden."
+#~ msgid "Automatically enable appropriate modules based on detected task type. Simplifies usage by intelligently activating features when needed."
+#~ msgstr "Passende Module automatisch anhand des erkannten Aufgabentyps aktivieren. Vereinfacht die Nutzung, indem Funktionen bei Bedarf intelligent aktiviert werden."
 
 #: src/features/settings/components/chat/agent-settings.tsx
-msgid "Automatically enable modules based on task complexity"
-msgstr "Module automatisch anhand der Aufgabenkomplexität aktivieren"
+#~ msgid "Automatically enable modules based on task complexity"
+#~ msgstr "Module automatisch anhand der Aufgabenkomplexität aktivieren"
 
 #: src/features/settings/components/chat/agent-settings.tsx
-msgid "Automatically include relevant images and videos alongside text responses when using search modes."
-msgstr "Bei Suchmodi automatisch relevante Bilder und Videos zu Textantworten hinzufügen."
+#~ msgid "Automatically include relevant images and videos alongside text responses when using search modes."
+#~ msgstr "Bei Suchmodi automatisch relevante Bilder und Videos zu Textantworten hinzufügen."
 
 #: src/features/admin/components/admin-cleanup-dashboard.tsx
 msgid "Automatically run cleanup based on configuration"
@@ -7394,8 +7427,6 @@ msgstr "Bereinigung automatisch gemäß Konfiguration ausführen"
 msgid "automation"
 msgstr "Automatisierung"
 
-#: src/features/settings/components/chat/agent-settings.tsx
-#: src/features/settings/lib/settings-keywords.ts
 #: src/features/skills/components/skill-form-dialog.tsx
 #: src/features/workflow/components/gallery/gallery-card.tsx
 #: src/features/workflow/components/gallery/publish-dialog.tsx
@@ -7650,8 +7681,8 @@ msgid "Base"
 msgstr "Basis"
 
 #: src/features/settings/components/chat/agent-settings.tsx
-msgid "Base (agent loop only): ~2,300 tokens"
-msgstr "Basis (nur Agent-Loop): ~2.300 Tokens"
+#~ msgid "Base (agent loop only): ~2,300 tokens"
+#~ msgstr "Basis (nur Agent-Loop): ~2.300 Tokens"
 
 #: src/features/develop/components/readiness-card.tsx
 msgid "Base branch"
@@ -7912,16 +7943,16 @@ msgid "Block"
 msgstr "Blockieren"
 
 #: src/features/settings/components/chat/model-filter-settings.tsx
-msgid "Block providers that may use your data for training or collect usage data."
-msgstr "Anbieter blockieren, die deine Daten für Training verwenden oder Nutzungsdaten erfassen könnten."
+#~ msgid "Block providers that may use your data for training or collect usage data."
+#~ msgstr "Anbieter blockieren, die deine Daten für Training verwenden oder Nutzungsdaten erfassen könnten."
 
 #: src/features/settings/components/chat/usage-settings.tsx
 msgid "Block requests"
 msgstr "Anfragen blockieren"
 
 #: src/features/settings/components/chat/model-filter-settings.tsx
-msgid "Block specific models by their ID. These models will never be used."
-msgstr "Bestimmte Modelle anhand ihrer ID blockieren. Diese Modelle werden nie verwendet."
+#~ msgid "Block specific models by their ID. These models will never be used."
+#~ msgstr "Bestimmte Modelle anhand ihrer ID blockieren. Diese Modelle werden nie verwendet."
 
 #: src/features/settings/components/chat/model-filter-settings.tsx
 #: src/features/tasks/components/task-status.tsx
@@ -7930,18 +7961,31 @@ msgstr "Blockiert"
 
 #: src/features/settings/components/chat/model-filter-settings.tsx
 #: src/features/settings/lib/settings-keywords.ts
-msgid "Blocked Models"
-msgstr "Blockierte Modelle"
+msgid "Blocked models"
+msgstr "Gesperrte Modelle"
 
 #: src/features/settings/components/chat/model-filter-settings.tsx
 #: src/features/settings/lib/settings-keywords.ts
-msgid "Blocked Providers"
-msgstr "Blockierte Anbieter"
+#~ msgid "Blocked Models"
+#~ msgstr "Blockierte Modelle"
+
+#: src/features/settings/lib/settings-keywords.ts
+msgid "blocked providers"
+msgstr "gesperrte Anbieter"
 
 #: src/features/settings/components/chat/model-filter-settings.tsx
 #: src/features/settings/lib/settings-keywords.ts
-msgid "Blocked Regions"
-msgstr "Blockierte Regionen"
+#~ msgid "Blocked Providers"
+#~ msgstr "Blockierte Anbieter"
+
+#: src/features/settings/lib/settings-keywords.ts
+msgid "blocked regions"
+msgstr "gesperrte Regionen"
+
+#: src/features/settings/components/chat/model-filter-settings.tsx
+#: src/features/settings/lib/settings-keywords.ts
+#~ msgid "Blocked Regions"
+#~ msgstr "Blockierte Regionen"
 
 #: src/features/settings/components/chat/chat-lifecycle-settings.tsx
 msgid "Blocked websites for web search"
@@ -8045,6 +8089,10 @@ msgstr "Bot-Token von @BotFather für deinen Telegram-Bot"
 msgid "Bot token from the Discord Developer Portal"
 msgstr "Bot-Token aus dem Discord Developer Portal"
 
+#: src/features/settings/components/chat/model-filter-settings.tsx
+msgid "Both hide the Cloudflare Workers AI models, which cannot promise it."
+msgstr "Beides blendet die Modelle von Cloudflare Workers AI aus, die das nicht zusagen können."
+
 #: src/features/settings/lib/settings-navigation.ts
 msgid "Bots"
 msgstr "Bots"
@@ -8125,8 +8173,8 @@ msgid "Brazil"
 msgstr "Brasilien"
 
 #: src/features/settings/components/chat/agent-settings.tsx
-msgid "Break down complex tasks into numbered steps with progress tracking. Ideal for multi-step projects and development tasks."
-msgstr "Komplexe Aufgaben in nummerierte Schritte mit Fortschrittsverfolgung aufteilen. Ideal für mehrstufige Projekte und Entwicklungsaufgaben."
+#~ msgid "Break down complex tasks into numbered steps with progress tracking. Ideal for multi-step projects and development tasks."
+#~ msgstr "Komplexe Aufgaben in nummerierte Schritte mit Fortschrittsverfolgung aufteilen. Ideal für mehrstufige Projekte und Entwicklungsaufgaben."
 
 #: src/features/projects/components/project-form-dialog.tsx
 msgid "Brief description of this project"
@@ -8189,6 +8237,10 @@ msgstr "Eigene Schlüssel verwenden"
 msgid "Bringing back…"
 msgstr "Wird zurückgeholt…"
 
+#: src/features/settings/components/chat/default-models-settings.tsx
+msgid "Brings one picture to life"
+msgstr "Erweckt ein Bild zum Leben"
+
 #: src/features/marketing/data/models-data.ts
 msgid "Broad style range from photorealism to illustration"
 msgstr "Breites Stilspektrum von Fotorealismus bis Illustration"
@@ -8228,8 +8280,12 @@ msgid "Browser click settings updated"
 msgstr "Browser-Klick-Einstellungen aktualisiert"
 
 #: src/features/settings/components/chat/agent-settings.tsx
-msgid "Browser Clicks"
-msgstr "Browser-Klicks"
+msgid "Browser clicks"
+msgstr "Klicks im Browser"
+
+#: src/features/settings/components/chat/agent-settings.tsx
+#~ msgid "Browser Clicks"
+#~ msgstr "Browser-Klicks"
 
 #: ../../packages/chat-ui/src/chat/message-content.tsx
 msgid "Browser error"
@@ -9081,6 +9137,10 @@ msgstr "Wird von einem Git-Filter verändert, etwa verschlüsselt"
 msgid "Changed by an admin"
 msgstr "Von einem Admin geändert"
 
+#: src/features/settings/components/chat/models-settings.tsx
+msgid "Changed by you"
+msgstr "Von dir geändert"
+
 #: src/features/chat/thread/host-diff-viewer.tsx
 #: src/features/chat/thread/review-follow-up.tsx
 #: src/features/develop/components/files-tab.tsx
@@ -9114,6 +9174,14 @@ msgstr "Dort und in Neore geändert"
 #: src/features/tasks/components/task-changed-note.tsx
 msgid "Changed: {list}. Look at the newer version before you save. What you typed is kept."
 msgstr "Geändert: {list}. Sieh dir die neuere Version an, bevor du speicherst. Was du eingegeben hast, bleibt erhalten."
+
+#: src/features/settings/components/chat/default-models-settings.tsx
+msgid "Changes a picture you give it"
+msgstr "Verändert ein Bild, das du vorgibst"
+
+#: src/features/settings/components/chat/default-models-settings.tsx
+msgid "Changes a video you give it"
+msgstr "Verändert ein Video, das du vorgibst"
 
 #: src/features/chat/move/move-dialog.tsx
 msgid "Changes carried over to the worktree"
@@ -9571,6 +9639,11 @@ msgstr "Nach alten Paketen suchen"
 msgid "Check now"
 msgstr "Jetzt prüfen"
 
+#: src/features/settings/components/chat/agent-settings.tsx
+#: src/features/settings/lib/settings-keywords.ts
+msgid "Check sources"
+msgstr "Quellen prüfen"
+
 #: src/features/devices/lib/agent-sign-in-text.ts
 msgid "Check the agent first, then start the sign-in."
 msgstr "Prüfe zuerst den Agent und starte dann die Anmeldung."
@@ -9780,16 +9853,16 @@ msgid "Choose bundle file"
 msgstr "Bundle-Datei auswählen"
 
 #: src/features/settings/components/chat/default-models-settings.tsx
-msgid "Choose default image models"
-msgstr "Standard-Bildmodelle auswählen"
+#~ msgid "Choose default image models"
+#~ msgstr "Standard-Bildmodelle auswählen"
 
 #: src/features/settings/components/chat/default-models-settings.tsx
-msgid "Choose default text models"
-msgstr "Standard-Textmodelle auswählen"
+#~ msgid "Choose default text models"
+#~ msgstr "Standard-Textmodelle auswählen"
 
 #: src/features/settings/components/chat/default-models-settings.tsx
-msgid "Choose default video models"
-msgstr "Standard-Videomodelle auswählen"
+#~ msgid "Choose default video models"
+#~ msgstr "Standard-Videomodelle auswählen"
 
 #: src/features/notifications/components/notification-settings.tsx
 msgid "Choose how Neore tells you about finished work and things that need you."
@@ -10036,8 +10109,8 @@ msgid "Clear all"
 msgstr "Alle löschen"
 
 #: src/features/settings/components/chat/model-filter-settings.tsx
-msgid "Clear All"
-msgstr "Alle löschen"
+#~ msgid "Clear All"
+#~ msgstr "Alle löschen"
 
 #: src/features/settings/components/personalization/memory-settings.tsx
 msgid "Clear All Memories"
@@ -10046,6 +10119,10 @@ msgstr "Alle Erinnerungen löschen"
 #: src/features/settings/components/personalization/memory-settings.tsx
 msgid "Clear all memories?"
 msgstr "Alle Erinnerungen löschen?"
+
+#: src/features/settings/components/chat/model-filter-settings.tsx
+msgid "Clear all rules"
+msgstr "Alle Regeln löschen"
 
 #: src/features/chat/thread/composer-draw-dialog.tsx
 msgid "Clear canvas"
@@ -10396,8 +10473,8 @@ msgid "Cloud Provider Accounts"
 msgstr "Cloud-Anbieterkonten"
 
 #: src/features/settings/components/chat/model-filter-settings.tsx
-msgid "Cloudflare Workers AI models run wherever Cloudflare has capacity, so any region rule hides them."
-msgstr "Cloudflare-Workers-AI-Modelle laufen dort, wo Cloudflare gerade Kapazität hat, daher blendet jede Regionsregel sie aus."
+#~ msgid "Cloudflare Workers AI models run wherever Cloudflare has capacity, so any region rule hides them."
+#~ msgstr "Cloudflare-Workers-AI-Modelle laufen dort, wo Cloudflare gerade Kapazität hat, daher blendet jede Regionsregel sie aus."
 
 #: ../../packages/chat-ui/src/chat/document-artifact.tsx
 #: ../../packages/ui/src/components/tiptap-canvas-editor.tsx
@@ -11986,8 +12063,8 @@ msgid "Contrast updated"
 msgstr "Kontrast aktualisiert"
 
 #: src/features/settings/components/chat/model-filter-settings.tsx
-msgid "Control data handling and retention policies for AI providers. Privacy settings are currently enforced for models routed through OpenRouter."
-msgstr "Lege Richtlinien für Datenverarbeitung und -aufbewahrung bei KI-Anbietern fest. Datenschutzeinstellungen werden derzeit für Modelle durchgesetzt, die über OpenRouter geleitet werden."
+#~ msgid "Control data handling and retention policies for AI providers. Privacy settings are currently enforced for models routed through OpenRouter."
+#~ msgstr "Lege Richtlinien für Datenverarbeitung und -aufbewahrung bei KI-Anbietern fest. Datenschutzeinstellungen werden derzeit für Modelle durchgesetzt, die über OpenRouter geleitet werden."
 
 #: src/features/chat/components/cinema-studio/cinema-studio-controls.tsx
 msgid "Control depth of field with aperture setting"
@@ -12026,12 +12103,12 @@ msgid "Control when the ControlNet influence applies during generation"
 msgstr "Festlegen, wann der ControlNet-Einfluss während der Generierung wirkt"
 
 #: src/features/settings/components/chat/model-filter-settings.tsx
-msgid "Control which AI models and providers can be used based on geographic region, compliance requirements, and privacy preferences."
-msgstr "Lege fest, welche KI-Modelle und Anbieter je nach geografischer Region, Compliance-Anforderungen und Datenschutzpräferenzen genutzt werden dürfen."
+#~ msgid "Control which AI models and providers can be used based on geographic region, compliance requirements, and privacy preferences."
+#~ msgstr "Lege fest, welche KI-Modelle und Anbieter je nach geografischer Region, Compliance-Anforderungen und Datenschutzpräferenzen genutzt werden dürfen."
 
 #: src/features/settings/components/chat/model-filter-settings.tsx
-msgid "Control which AI providers can serve your requests."
-msgstr "Lege fest, welche KI-Anbieter deine Anfragen bearbeiten dürfen."
+#~ msgid "Control which AI providers can serve your requests."
+#~ msgstr "Lege fest, welche KI-Anbieter deine Anfragen bearbeiten dürfen."
 
 #: src/features/marketing/data/models-data.ts
 msgid "controlled"
@@ -14126,18 +14203,22 @@ msgstr "Datenraster"
 msgid "Data Protection Officer"
 msgstr "Datenschutzbeauftragter"
 
+#: src/features/settings/lib/settings-keywords.ts
+msgid "data source"
+msgstr "Datenquelle"
+
 #: src/features/settings/components/chat/agent-settings.tsx
 #: src/features/settings/lib/settings-keywords.ts
-msgid "Data Source Module"
-msgstr "Datenquellen-Modul"
+#~ msgid "Data Source Module"
+#~ msgstr "Datenquellen-Modul"
 
 #: src/features/settings/components/privacy/data-access.tsx
 msgid "Data Summary"
 msgstr "Datenzusammenfassung"
 
 #: src/features/settings/lib/settings-keywords.ts
-msgid "database"
-msgstr "Datenbank"
+#~ msgid "database"
+#~ msgstr "Datenbank"
 
 #: src/features/evals/components/save-eval-case-dialog.tsx
 msgid "Dataset"
@@ -14210,6 +14291,11 @@ msgstr "Debattenrunden"
 #: src/features/skills/components/bundle-import-dialog.tsx
 msgid "Debates for {0} rounds."
 msgstr "Debattiert {0} Runden lang."
+
+#: src/features/settings/components/chat/agent-settings.tsx
+#: src/features/settings/lib/settings-keywords.ts
+msgid "Decide by itself"
+msgstr "Selbst entscheiden"
 
 #: src/features/projects/components/team-note-form.tsx
 msgid "Decided on"
@@ -14406,56 +14492,60 @@ msgid "Default Model"
 msgstr "Standardmodell"
 
 #: src/features/settings/components/chat/default-models-settings.tsx
-msgid "Default model for animating a single image"
-msgstr "Standardmodell zum Animieren eines einzelnen Bildes"
+#~ msgid "Default model for animating a single image"
+#~ msgstr "Standardmodell zum Animieren eines einzelnen Bildes"
 
 #: src/features/settings/components/chat/default-models-settings.tsx
-msgid "Default model for chat and text generation"
-msgstr "Standardmodell für Chat und Textgenerierung"
+#~ msgid "Default model for chat and text generation"
+#~ msgstr "Standardmodell für Chat und Textgenerierung"
 
 #: src/features/settings/components/chat/default-models-settings.tsx
-msgid "Default model for combining multiple reference images"
-msgstr "Standardmodell zum Kombinieren mehrerer Referenzbilder"
+#~ msgid "Default model for combining multiple reference images"
+#~ msgstr "Standardmodell zum Kombinieren mehrerer Referenzbilder"
 
 #: src/features/settings/components/chat/default-models-settings.tsx
-msgid "Default model for editing or transforming existing video"
-msgstr "Standardmodell zum Bearbeiten oder Umwandeln vorhandener Videos"
+#~ msgid "Default model for editing or transforming existing video"
+#~ msgstr "Standardmodell zum Bearbeiten oder Umwandeln vorhandener Videos"
 
 #: src/features/settings/components/chat/default-models-settings.tsx
-msgid "Default model for generating images from text prompts"
-msgstr "Standardmodell zum Generieren von Bildern aus Text-Prompts"
+#~ msgid "Default model for generating images from text prompts"
+#~ msgstr "Standardmodell zum Generieren von Bildern aus Text-Prompts"
 
 #: src/features/settings/components/chat/default-models-settings.tsx
-msgid "Default model for generating video from multiple images"
-msgstr "Standardmodell zum Generieren von Videos aus mehreren Bildern"
+#~ msgid "Default model for generating video from multiple images"
+#~ msgstr "Standardmodell zum Generieren von Videos aus mehreren Bildern"
 
 #: src/features/settings/components/chat/default-models-settings.tsx
-msgid "Default model for generating video from text prompts"
-msgstr "Standardmodell zum Generieren von Videos aus Text-Prompts"
+#~ msgid "Default model for generating video from text prompts"
+#~ msgstr "Standardmodell zum Generieren von Videos aus Text-Prompts"
 
 #: src/features/settings/components/chat/default-models-settings.tsx
-msgid "Default model for image understanding and analysis"
-msgstr "Standardmodell für Bildverständnis und -analyse"
+#~ msgid "Default model for image understanding and analysis"
+#~ msgstr "Standardmodell für Bildverständnis und -analyse"
 
 #: src/features/settings/components/chat/default-models-settings.tsx
-msgid "Default model for transforming existing images"
-msgstr "Standardmodell zum Umwandeln vorhandener Bilder"
+#~ msgid "Default model for transforming existing images"
+#~ msgstr "Standardmodell zum Umwandeln vorhandener Bilder"
 
 #: src/features/settings/components/chat/default-models-settings.tsx
-msgid "Default model for video generation from mixed inputs"
-msgstr "Standardmodell für Videogenerierung aus gemischten Eingaben"
+#~ msgid "Default model for video generation from mixed inputs"
+#~ msgstr "Standardmodell für Videogenerierung aus gemischten Eingaben"
 
 #: src/features/settings/components/chat/default-models-settings.tsx
-msgid "Default model for video understanding and transcription"
-msgstr "Standardmodell für Videoverständnis und Transkription"
+#~ msgid "Default model for video understanding and transcription"
+#~ msgstr "Standardmodell für Videoverständnis und Transkription"
 
 #: src/features/settings/components/chat/default-models-settings.tsx
 msgid "Default model updated"
 msgstr "Standardmodell aktualisiert"
 
 #: src/features/settings/lib/settings-navigation.ts
-msgid "Default Models"
+msgid "Default models"
 msgstr "Standardmodelle"
+
+#: src/features/settings/lib/settings-navigation.ts
+#~ msgid "Default Models"
+#~ msgstr "Standardmodelle"
 
 #: src/components/model-picker/model-picker.tsx
 msgid "Default order"
@@ -14468,6 +14558,10 @@ msgstr "Standardwert"
 #: src/features/skills/components/skill-form-dialog.tsx
 msgid "Default voice"
 msgstr "Standardstimme"
+
+#: src/features/settings/lib/settings-navigation.ts
+msgid "Defaults"
+msgstr "Standards"
 
 #: src/features/prompts/components/variable-definitions.tsx
 msgid "Define default values and descriptions for variables used in your prompt. These help others understand what values to provide."
@@ -14994,10 +15088,14 @@ msgstr "Ablehnen"
 msgid "Deny {tool}"
 msgstr "{tool} ablehnen"
 
+#: src/features/settings/lib/settings-keywords.ts
+msgid "deny data collection"
+msgstr "Datenerhebung ablehnen"
+
 #: src/features/settings/components/chat/model-filter-settings.tsx
 #: src/features/settings/lib/settings-keywords.ts
-msgid "Deny Data Collection"
-msgstr "Datenerfassung verweigern"
+#~ msgid "Deny Data Collection"
+#~ msgstr "Datenerfassung verweigern"
 
 #: src/features/auth/components/device-approval.tsx
 #: src/features/chat/thread-list/components/review-approval.tsx
@@ -15393,8 +15491,8 @@ msgid "Disable 2FA"
 msgstr "2FA deaktivieren"
 
 #: src/features/settings/components/chat/models-settings.tsx
-msgid "Disable All"
-msgstr "Alle deaktivieren"
+#~ msgid "Disable All"
+#~ msgstr "Alle deaktivieren"
 
 #: ../../packages/chat-ui/src/chat/composer.tsx
 #~ msgid "Disable deep work mode"
@@ -15670,8 +15768,8 @@ msgid "Documentation"
 msgstr "Dokumentation"
 
 #: src/features/settings/lib/settings-keywords.ts
-msgid "documents"
-msgstr "Dokumente"
+#~ msgid "documents"
+#~ msgstr "Dokumente"
 
 #: src/features/marketing/search-pages/compare-questions.ts
 msgid "Does every answer count?"
@@ -16696,8 +16794,8 @@ msgid "Egypt"
 msgstr "Ägypten"
 
 #: src/features/settings/components/chat/model-filter-settings.tsx
-msgid "Either setting also hides the Cloudflare Workers AI models, which cannot guarantee it."
-msgstr "Beide Einstellungen blenden außerdem die Cloudflare-Workers-AI-Modelle aus, da Workers AI das nicht garantieren kann."
+#~ msgid "Either setting also hides the Cloudflare Workers AI models, which cannot guarantee it."
+#~ msgstr "Beide Einstellungen blenden außerdem die Cloudflare-Workers-AI-Modelle aus, da Workers AI das nicht garantieren kann."
 
 #: src/features/chat/core/utils/language-utilities.ts
 msgid "El Salvador"
@@ -16826,8 +16924,8 @@ msgid "Enable a skill first — only enabled skills can be evaluated."
 msgstr "Aktiviere zuerst einen Skill – nur aktivierte Skills können evaluiert werden."
 
 #: src/features/settings/components/chat/models-settings.tsx
-msgid "Enable All"
-msgstr "Alle aktivieren"
+#~ msgid "Enable All"
+#~ msgstr "Alle aktivieren"
 
 #: src/features/chat/group/create-group-chat-button.tsx
 msgid "Enable at least two skills in Settings → Skills to start a group chat."
@@ -16868,16 +16966,16 @@ msgid "Enable memory"
 msgstr "Erinnerungen aktivieren"
 
 #: src/features/settings/components/chat/models-settings.tsx
-msgid "Enable or disable models to control which ones appear in the model selector."
-msgstr "Aktiviere oder deaktiviere Modelle, um festzulegen, welche in der Modellauswahl erscheinen."
+#~ msgid "Enable or disable models to control which ones appear in the model selector."
+#~ msgstr "Aktiviere oder deaktiviere Modelle, um festzulegen, welche in der Modellauswahl erscheinen."
 
 #: src/features/chat/group/group-participant-bar.tsx
 msgid "Enable skills in Settings to add them as participants."
 msgstr "Aktiviere Skills in den Einstellungen, um sie als Teilnehmer hinzuzufügen."
 
 #: src/features/settings/components/chat/agent-settings.tsx
-msgid "Enable specialized modules to enhance AI capabilities"
-msgstr "Spezialisierte Module aktivieren, um die KI-Fähigkeiten zu erweitern"
+#~ msgid "Enable specialized modules to enhance AI capabilities"
+#~ msgstr "Spezialisierte Module aktivieren, um die KI-Fähigkeiten zu erweitern"
 
 #. placeholder {0}: tool.name
 #: src/features/skills/components/skill-builder-review.tsx
@@ -17193,8 +17291,8 @@ msgid "Enter its passcode to read it in this browser. Closing the tab or staying
 msgstr "Gib den Passcode ein, um den Chat in diesem Browser zu lesen. Wenn du den Tab schließt oder untätig bleibst, wird er wieder gesperrt."
 
 #: src/features/settings/components/chat/model-filter-settings.tsx
-msgid "Enter model ID (e.g., \"llama-4-scout\")..."
-msgstr "Modell-ID eingeben (z. B. \"llama-4-scout\")..."
+#~ msgid "Enter model ID (e.g., \"llama-4-scout\")..."
+#~ msgstr "Modell-ID eingeben (z. B. \"llama-4-scout\")..."
 
 #: src/features/auth/components/auth/forms/reset-password-form.tsx
 #: src/features/auth/components/settings/security/change-password-card.tsx
@@ -17535,8 +17633,8 @@ msgid "Estimated provider cost {display}, billed to your own API key"
 msgstr "Geschätzte Anbieterkosten {display}, abgerechnet über deinen eigenen API-Schlüssel"
 
 #: src/features/settings/components/chat/agent-settings.tsx
-msgid "Estimated token cost per conversation"
-msgstr "Geschätzte Token-Kosten pro Unterhaltung"
+#~ msgid "Estimated token cost per conversation"
+#~ msgstr "Geschätzte Token-Kosten pro Unterhaltung"
 
 #: src/features/chat/core/utils/language-utilities.ts
 msgid "Estonia"
@@ -17664,6 +17762,10 @@ msgstr "Werktags jede Stunde von {from} bis {to} ({zone})"
 msgid "Every hour in a time window"
 msgstr "Jede Stunde in einem Zeitfenster"
 
+#: src/features/settings/components/chat/models-settings.tsx
+msgid "Every kind"
+msgstr "Jede Art"
+
 #: src/features/shared-items/components/shared-items-settings.tsx
 msgid "Every link, invite and person that can reach something of yours, and what you published. Projects and prompts in an organization's space are not listed: every member can open them."
 msgstr "Alle Links, Einladungen und Personen, die etwas von dir erreichen können, und was du veröffentlicht hast. Projekte und Prompts im Bereich einer Organisation stehen nicht hier: Jedes Mitglied kann sie öffnen."
@@ -17729,6 +17831,10 @@ msgstr "Jeder Teilnehmer antwortet für sich, ohne die anderen zu sehen; ein Syn
 msgid "Every plan, counted in what you can make in a day. Free to start, and no credit card."
 msgstr "Jeder Tarif, gezählt in dem, was du an einem Tag machen kannst. Kostenlos starten, ohne Kreditkarte."
 
+#: src/features/settings/components/chat/models-settings.tsx
+msgid "Every provider"
+msgstr "Jeder Anbieter"
+
 #: src/features/marketing/components/gateway-landing-page.tsx
 #~ msgid "Every provider. One SDK."
 #~ msgstr "Jeder Anbieter. Ein SDK."
@@ -17748,6 +17854,10 @@ msgstr "Jeder Server und jede App, auch später hinzugefügte"
 #: src/features/projects/components/project-skills-option.tsx
 msgid "Every skill I have switched on, including ones I add later"
 msgstr "Jeder Skill, den ich eingeschaltet habe, auch später hinzugefügte"
+
+#: src/features/settings/components/chat/models-settings.tsx
+msgid "Every status"
+msgstr "Jeder Status"
 
 #: src/features/settings/components/chat/trigger-settings.tsx
 msgid "Every Sunday at midnight"
@@ -18313,6 +18423,10 @@ msgstr "Verwaltung und Analyse von Facebook- und Instagram-Werbekampagnen"
 #: src/features/canvas/components/design-preset-selector.tsx
 msgid "Facebook Post"
 msgstr "Facebook-Beitrag"
+
+#: src/features/settings/lib/settings-keywords.ts
+msgid "fact check"
+msgstr "Faktenprüfung"
 
 #: src/features/chat/thread/thread-welcome-suggestions.tsx
 msgid "Fact Check"
@@ -19890,7 +20004,6 @@ msgstr "Filtern"
 
 #: src/features/canvas/canvas-panel.tsx
 #: src/features/develop/components/issue-filters.tsx
-#: src/features/settings/components/chat/models-settings.tsx
 msgid "Filters"
 msgstr "Filter"
 
@@ -20174,6 +20287,11 @@ msgstr "Ordner bleibt"
 msgid "Folders"
 msgstr "Ordner"
 
+#: src/features/settings/components/chat/agent-settings.tsx
+#: src/features/settings/lib/settings-keywords.ts
+msgid "Follow best practices"
+msgstr "Bewährten Methoden folgen"
+
 #: src/features/chat/thread-list/thread-options-menu.tsx
 msgid "Follow chat"
 msgstr "Chat folgen"
@@ -20248,6 +20366,10 @@ msgstr "Für eine Weile"
 #: src/features/sharing-history/lib/describe-event.ts
 msgid "For another member"
 msgstr "Für ein anderes Mitglied"
+
+#: src/features/settings/components/chat/default-models-settings.tsx
+msgid "For chats and for writing"
+msgstr "Für Chats und zum Schreiben"
 
 #: src/features/settings/components/privacy/data-access.tsx
 msgid "For detailed information including conversations and messages, please use the Data Export feature."
@@ -21742,6 +21864,10 @@ msgstr "Leitfaden"
 msgid "Guide generation with pose, depth, or edge detection"
 msgstr "Generierung mit Pose-, Tiefen- oder Kantenerkennung steuern"
 
+#: src/features/settings/lib/settings-keywords.ts
+msgid "guidelines"
+msgstr "Richtlinien"
+
 #: src/features/chat/core/utils/language-utilities.ts
 msgid "Gujarati"
 msgstr "Gujarati"
@@ -21938,8 +22064,17 @@ msgstr "Vor Git versteckt"
 
 #: src/features/settings/components/chat/model-filter-settings.tsx
 #: src/features/settings/lib/settings-keywords.ts
-msgid "Hidden in Model Picker"
+#~ msgid "Hidden in Model Picker"
+#~ msgstr "In der Modellauswahl ausgeblendet"
+
+#: src/features/settings/components/chat/model-filter-settings.tsx
+#: src/features/settings/lib/settings-keywords.ts
+msgid "Hidden in the model picker"
 msgstr "In der Modellauswahl ausgeblendet"
+
+#: src/features/settings/lib/settings-keywords.ts
+msgid "hidden labs"
+msgstr "ausgeblendete Labore"
 
 #: src/features/chat/host/host-preview.tsx
 #: src/features/chat/thread/sent-secret-card.tsx
@@ -22364,6 +22499,11 @@ msgstr "Wie oft der Agent es mit dem Feedback des Prüfers erneut versucht, bevo
 #: src/features/settings/lib/settings-keywords.ts
 msgid "How should titles be written?"
 msgstr "Wie sollen Titel geschrieben werden?"
+
+#: src/features/settings/components/chat/agent-settings.tsx
+#: src/features/settings/lib/settings-keywords.ts
+msgid "How the agent works"
+msgstr "So arbeitet der Agent"
 
 #: src/features/settings/components/chat/agent-settings.tsx
 msgid "How the agent's browser presses buttons and links"
@@ -24515,6 +24655,10 @@ msgstr "Khmer"
 msgid "Khmer (Cambodia)"
 msgstr "Khmer (Kambodscha)"
 
+#: src/features/settings/components/chat/models-settings.tsx
+msgid "Kind"
+msgstr "Art"
+
 #: src/features/marketing/components/model-detail-page.tsx
 msgctxt "fact about a model"
 msgid "Kind"
@@ -24533,6 +24677,10 @@ msgstr "Art des Werts"
 #: src/lib/model-descriptions.ts
 msgid "Kling 2.6 text-to-video with native audio via direct API"
 msgstr "Kling 2.6 Text-zu-Video mit nativem Audio über die direkte API"
+
+#: src/features/settings/lib/settings-keywords.ts
+msgid "knowledge"
+msgstr "Wissen"
 
 #: src/features/auth/components/settings/api-key/api-key-scope-picker.tsx
 #: src/features/chat/header/chat-header.tsx
@@ -24570,8 +24718,8 @@ msgstr "Zu durchsuchende Wissensdateien"
 
 #: src/features/settings/components/chat/agent-settings.tsx
 #: src/features/settings/lib/settings-keywords.ts
-msgid "Knowledge Module"
-msgstr "Wissensmodul"
+#~ msgid "Knowledge Module"
+#~ msgstr "Wissensmodul"
 
 #: src/features/evals/components/dataset-form-dialog.tsx
 msgid "Knowledge retrieval"
@@ -24659,8 +24807,8 @@ msgid "Labs"
 msgstr "Labs"
 
 #: src/features/settings/components/chat/model-filter-settings.tsx
-msgid "Labs hidden from the model picker only. Models already selected or set as defaults keep working."
-msgstr "Labs werden nur in der Modellauswahl ausgeblendet. Bereits ausgewählte oder als Standard gesetzte Modelle funktionieren weiter."
+#~ msgid "Labs hidden from the model picker only. Models already selected or set as defaults keep working."
+#~ msgstr "Labs werden nur in der Modellauswahl ausgeblendet. Bereits ausgewählte oder als Standard gesetzte Modelle funktionieren weiter."
 
 #: src/features/workflow/components/nodes/object-editor-node.tsx
 msgid "LAMA uses AI to seamlessly remove objects"
@@ -25146,6 +25294,10 @@ msgstr "Auswahl oder Navigation verlassen"
 #: src/features/auth/components/team/team-cell.tsx
 msgid "Leave Team"
 msgstr "Team verlassen"
+
+#: src/features/settings/components/chat/model-filter-settings.tsx
+msgid "Leaves out providers that may train on your data or collect how you use it."
+msgstr "Schließt Anbieter aus, die mit deinen Daten trainieren oder deine Nutzung erfassen können."
 
 #: src/features/workflow/hooks/use-canvas-aria-labels.ts
 msgid "left"
@@ -26457,6 +26609,10 @@ msgstr "Es wird geprüft, was sich ändern würde …"
 msgid "Looking..."
 msgstr "Wird gesucht..."
 
+#: src/features/settings/components/chat/default-models-settings.tsx
+msgid "Looks at a picture you attach"
+msgstr "Sieht sich ein angehängtes Bild an"
+
 #: src/features/settings/components/chat/precheck-fields.tsx
 msgid "Looks at the sources below before each scheduled run and skips the run when nothing is new. A skipped run creates no chat, sends no notification and costs nothing. A source that cannot be read never counts as nothing new: the routine runs."
 msgstr "Prüft die Quellen unten vor jedem geplanten Lauf und überspringt den Lauf, wenn nichts neu ist. Ein übersprungener Lauf erstellt keinen Chat, sendet keine Benachrichtigung und kostet nichts. Eine Quelle, die nicht gelesen werden kann, gilt nie als „nichts Neues“: Die Routine läuft."
@@ -26659,6 +26815,11 @@ msgstr "Neues Token erstellen?"
 msgid "Make a picture for our 2.0 release: one big number on green."
 msgstr "Mach ein Bild für unser Release 2.0: eine große Zahl auf Grün."
 
+#: src/features/settings/components/chat/agent-settings.tsx
+#: src/features/settings/lib/settings-keywords.ts
+msgid "Make a plan first"
+msgstr "Zuerst einen Plan machen"
+
 #: src/features/marketing/landing-chat/make-bands.tsx
 msgid "Make a poster for our second bakery. It opens on 1 March. Yellow and black."
 msgstr "Mach ein Plakat für unsere zweite Bäckerei. Sie öffnet am 1. März. Gelb und Schwarz."
@@ -26690,6 +26851,26 @@ msgstr "Kürzer machen"
 #: src/features/auth/components/settings/two-factor/two-factor-card.tsx
 msgid "Make sure you have access to your authenticator app and backup codes before disabling 2FA."
 msgstr "Stelle sicher, dass du Zugriff auf deine Authentifikator-App und Backup-Codes hast, bevor du die 2FA deaktivierst."
+
+#: src/features/settings/components/chat/default-models-settings.tsx
+msgid "Makes a picture from your words"
+msgstr "Erstellt ein Bild aus deinen Worten"
+
+#: src/features/settings/components/chat/default-models-settings.tsx
+msgid "Makes a video from pictures, videos and sound together"
+msgstr "Erstellt ein Video aus Bildern, Videos und Ton zusammen"
+
+#: src/features/settings/components/chat/default-models-settings.tsx
+msgid "Makes a video from several pictures"
+msgstr "Erstellt ein Video aus mehreren Bildern"
+
+#: src/features/settings/components/chat/default-models-settings.tsx
+msgid "Makes a video from your words"
+msgstr "Erstellt ein Video aus deinen Worten"
+
+#: src/features/settings/components/chat/default-models-settings.tsx
+msgid "Makes one picture from several"
+msgstr "Erstellt ein Bild aus mehreren"
 
 #: src/features/chat/host/host-worktree.tsx
 msgid "Making a worktree…"
@@ -27104,8 +27285,12 @@ msgid "Mechanical changes"
 msgstr "Mechanische Änderungen"
 
 #: src/features/settings/lib/settings-keywords.ts
-msgid "media"
-msgstr "Medien"
+#~ msgid "media"
+#~ msgstr "Medien"
+
+#: src/features/settings/lib/settings-keywords.ts
+msgid "media enrichment"
+msgstr "Medienanreicherung"
 
 #: ../../packages/ui/src/components/canvas-editor/canvas-property-panel.tsx
 #: ../../packages/ui/src/components/data-grid/data-grid-row-height-menu.tsx
@@ -27994,8 +28179,8 @@ msgid "Mode {0}, on {1}. Nothing starts when it is created."
 msgstr "Modus {0}, auf {1}. Beim Erstellen startet nichts."
 
 #: src/features/settings/components/chat/models-settings.tsx
-msgid "Mode:"
-msgstr "Modus:"
+#~ msgid "Mode:"
+#~ msgstr "Modus:"
 
 #. placeholder {0}: labels[mode]
 #: src/features/chat/thread/composer-permission-mode.tsx
@@ -28065,6 +28250,10 @@ msgstr "Modell aktiviert"
 msgid "Model filter"
 msgstr "Modellfilter"
 
+#: src/features/settings/components/chat/model-filter-settings.tsx
+msgid "Model ID, such as llama-4-scout"
+msgstr "Modell-ID, zum Beispiel llama-4-scout"
+
 #: src/components/model-picker/model-picker.tsx
 msgid "Model info"
 msgstr "Modellinfo"
@@ -28082,10 +28271,14 @@ msgstr "Modell je Art von Arbeit"
 #~ msgid "Model pricing from models.dev, KV-cached for 24 hours. Automatic cost calculation in microdollars."
 #~ msgstr "Modellpreise von models.dev, 24 Stunden im KV zwischengespeichert. Automatische Kostenberechnung in Mikrodollar."
 
+#: src/features/settings/lib/settings-navigation.ts
+msgid "Model restrictions"
+msgstr "Modelleinschränkungen"
+
 #: src/features/settings/components/chat/model-filter-settings.tsx
 #: src/features/settings/lib/settings-navigation.ts
-msgid "Model Restrictions"
-msgstr "Modellbeschränkungen"
+#~ msgid "Model Restrictions"
+#~ msgstr "Modellbeschränkungen"
 
 #: src/features/local-models/components/local-setup-guide.tsx
 msgid "Model server"
@@ -28117,7 +28310,6 @@ msgstr "Modell: OpenAI Whisper"
 #: src/features/marketing/landing-chat/site-header.tsx
 #: src/features/marketing/search-pages/pricing-page.tsx
 #: src/features/settings/components/chat/custom-providers-settings.tsx
-#: src/features/settings/components/chat/models-settings.tsx
 #: src/features/settings/components/chat/native-providers-settings.tsx
 #: src/features/settings/lib/settings-navigation.ts
 #: src/features/usage/components/usage-models.tsx
@@ -28133,8 +28325,8 @@ msgid "Models enabled in your AWS account, in one region. Bedrock API key or IAM
 msgstr "In deinem AWS-Konto freigeschaltete Modelle in einer Region. Bedrock-API-Schlüssel oder IAM-Zugriffsschlüssel."
 
 #: src/features/settings/components/chat/model-filter-settings.tsx
-msgid "Models hosted exclusively in these regions will be unavailable."
-msgstr "Modelle, die ausschließlich in diesen Regionen gehostet werden, sind nicht verfügbar."
+#~ msgid "Models hosted exclusively in these regions will be unavailable."
+#~ msgstr "Modelle, die ausschließlich in diesen Regionen gehostet werden, sind nicht verfügbar."
 
 #: src/features/settings/components/chat/model-filter-settings.tsx
 msgid "Models hosted in EU data centers (GDPR compliant)"
@@ -29165,6 +29357,26 @@ msgstr "Läuft nie ab"
 msgid "Never given to the bot, even when allowed above."
 msgstr "Wird dem Bot nie gegeben, auch wenn oben erlaubt."
 
+#: src/features/settings/components/chat/model-filter-settings.tsx
+#: src/features/settings/lib/settings-keywords.ts
+msgid "Never store my prompts"
+msgstr "Meine Prompts nie speichern"
+
+#: src/features/settings/components/chat/model-filter-settings.tsx
+#: src/features/settings/lib/settings-keywords.ts
+msgid "Never these providers"
+msgstr "Diese Anbieter nie"
+
+#: src/features/settings/components/chat/model-filter-settings.tsx
+#: src/features/settings/lib/settings-keywords.ts
+msgid "Never these regions"
+msgstr "Diese Regionen nie"
+
+#: src/features/settings/components/chat/model-filter-settings.tsx
+#: src/features/settings/lib/settings-keywords.ts
+msgid "Never train on my data"
+msgstr "Nie mit meinen Daten trainieren"
+
 #: src/features/auth/components/settings/api-key/api-key-cell.tsx
 msgid "Never used"
 msgstr "Nie verwendet"
@@ -30168,6 +30380,10 @@ msgstr "Kein Mikrofon gefunden."
 msgid "No microphone found. Connect one, then try again."
 msgstr "Kein Mikrofon gefunden. Schließe eines an und versuche es dann erneut."
 
+#: src/features/settings/components/chat/models-settings.tsx
+msgid "No model fits these filters."
+msgstr "Kein Modell passt zu diesen Filtern."
+
 #: src/features/local-models/components/local-server-finder.tsx
 msgid "No model server answered. Start Ollama, LM Studio or llama.cpp and search again, or add an endpoint with its address."
 msgstr "Kein Modellserver hat geantwortet. Starte Ollama, LM Studio oder llama.cpp und suche erneut oder füge einen Endpunkt mit seiner Adresse hinzu."
@@ -30177,8 +30393,8 @@ msgid "No models available"
 msgstr "Keine Modelle verfügbar"
 
 #: src/features/settings/components/chat/models-settings.tsx
-msgid "No models found matching your filters."
-msgstr "Keine Modelle gefunden, die deinen Filtern entsprechen."
+#~ msgid "No models found matching your filters."
+#~ msgstr "Keine Modelle gefunden, die deinen Filtern entsprechen."
 
 #: ../../packages/chat-ui/src/model-picker/model-picker.tsx
 #: src/components/model-picker/model-picker.tsx
@@ -31040,8 +31256,8 @@ msgid "Note for: {0}"
 msgstr "Notiz zu: {0}"
 
 #: src/features/settings/components/chat/agent-settings.tsx
-msgid "Note: Modules are applied per conversation, not per message. Enable only the modules you need to optimize token usage."
-msgstr "Hinweis: Module werden pro Unterhaltung angewendet, nicht pro Nachricht. Aktiviere nur die Module, die du brauchst, um den Token-Verbrauch zu optimieren."
+#~ msgid "Note: Modules are applied per conversation, not per message. Enable only the modules you need to optimize token usage."
+#~ msgstr "Hinweis: Module werden pro Unterhaltung angewendet, nicht pro Nachricht. Aktiviere nur die Module, die du brauchst, um den Token-Verbrauch zu optimieren."
 
 #: src/features/develop/components/conversation.tsx
 msgid "Notes {hostLabel} wrote itself are not listed here: {notes}."
@@ -31489,6 +31705,10 @@ msgstr "Ollama antwortet nur Websites, die in OLLAMA_ORIGINS aufgeführt sind. F
 msgid "Ollama or LM Studio on localhost, called by your browser. Text only, not billed."
 msgstr "Ollama oder LM Studio auf localhost, direkt von deinem Browser aufgerufen. Nur Text, wird nicht abgerechnet."
 
+#: src/features/settings/components/chat/model-filter-settings.tsx
+msgid "On"
+msgstr "Ein"
+
 #. placeholder {0}: day(memory.eventStart)
 #: src/features/settings/components/personalization/memory-item.tsx
 msgid "On {0}"
@@ -31814,6 +32034,10 @@ msgstr "Nur PNG-, JPEG-, WEBP- oder GIF-Bilder sowie PDFs bis 10 MB, insgesamt h
 msgid "Only post when there is something to report"
 msgstr "Nur posten, wenn es etwas zu berichten gibt"
 
+#: src/features/settings/components/chat/model-filter-settings.tsx
+msgid "Only providers that promise to keep nothing (zero data retention, ZDR)."
+msgstr "Nur Anbieter, die zusagen, nichts zu behalten (Zero Data Retention, ZDR)."
+
 #: src/features/settings/components/chat/webhook-trigger-fields.tsx
 msgid "Only run when every filter matches the JSON body. Use dotted paths such as pull_request.user.login or labels.0.name. A delivery that does not match is accepted, shown as Skipped in the history, and does not run or count against your quota."
 msgstr "Nur ausführen, wenn jeder Filter zum JSON-Body passt. Verwende Punktpfade wie pull_request.user.login oder labels.0.name. Eine Zustellung, die nicht passt, wird akzeptiert, im Verlauf als Übersprungen angezeigt und weder ausgeführt noch auf dein Kontingent angerechnet."
@@ -31916,6 +32140,16 @@ msgstr "Nur diese"
 msgid "Only these projects"
 msgstr "Nur diese Projekte"
 
+#: src/features/settings/components/chat/model-filter-settings.tsx
+#: src/features/settings/lib/settings-keywords.ts
+msgid "Only these providers"
+msgstr "Nur diese Anbieter"
+
+#: src/features/settings/components/chat/model-filter-settings.tsx
+#: src/features/settings/lib/settings-keywords.ts
+msgid "Only these regions"
+msgstr "Nur diese Regionen"
+
 #: src/features/develop/components/checks-tab.tsx
 msgid "Only this check is started again on {hostLabel}, not the rest of its workflow."
 msgstr "Nur dieser Check wird auf {hostLabel} erneut gestartet, nicht der Rest seines Workflows."
@@ -31925,8 +32159,8 @@ msgid "Only this part (optional)"
 msgstr "Nur dieser Teil (optional)"
 
 #: src/features/settings/components/chat/model-filter-settings.tsx
-msgid "Only use providers that guarantee zero data retention — your prompts are never stored."
-msgstr "Nur Anbieter nutzen, die keine Datenspeicherung garantieren – deine Prompts werden nie gespeichert."
+#~ msgid "Only use providers that guarantee zero data retention — your prompts are never stored."
+#~ msgstr "Nur Anbieter nutzen, die keine Datenspeicherung garantieren – deine Prompts werden nie gespeichert."
 
 #: src/features/marketing/components/developers-page.tsx
 msgid "Only what you allow"
@@ -33180,16 +33414,16 @@ msgid "Outside Neore"
 msgstr "Außerhalb von Neore"
 
 #: src/features/settings/components/chat/models-settings.tsx
-msgid "Overridden"
-msgstr "Überschrieben"
+#~ msgid "Overridden"
+#~ msgstr "Überschrieben"
 
 #: src/features/settings/components/chat/models-settings.tsx
-msgid "Overridden: Disabled"
-msgstr "Überschrieben: Deaktiviert"
+#~ msgid "Overridden: Disabled"
+#~ msgstr "Überschrieben: Deaktiviert"
 
 #: src/features/settings/components/chat/models-settings.tsx
-msgid "Overridden: Enabled"
-msgstr "Überschrieben: Aktiviert"
+#~ msgid "Overridden: Enabled"
+#~ msgstr "Überschrieben: Aktiviert"
 
 #: src/features/settings/components/chat/api-keys-settings.tsx
 msgid "Override the default AI provider with your own API key. Your key will be used for all requests on models from that provider."
@@ -33985,6 +34219,14 @@ msgstr "Wähle ein Ablaufdatum zwischen 7 und 365 Tagen oder gar keins. Ein wide
 msgid "Pick color"
 msgstr "Farbe wählen"
 
+#: src/features/settings/components/chat/model-filter-settings.tsx
+msgid "Pick none to allow every provider."
+msgstr "Wähle keinen, um jeden Anbieter zu erlauben."
+
+#: src/features/settings/components/chat/model-filter-settings.tsx
+msgid "Pick none to allow every region."
+msgstr "Wähle keine, um jede Region zu erlauben."
+
 #: src/features/develop/components/develop-page.tsx
 msgid "Pick one from the inbox to read it."
 msgstr "Wähle einen aus dem Posteingang, um ihn zu lesen."
@@ -34458,6 +34700,10 @@ msgstr "Bevorzugtes Modell: {0}"
 #: src/features/marketing/use-cases/visuals/memory-visual.tsx
 msgid "Prefers metric units"
 msgstr "Bevorzugt metrische Einheiten"
+
+#: src/features/settings/components/chat/agent-settings.tsx
+msgid "Prefers reliable sources and checks facts. Good for research."
+msgstr "Bevorzugt verlässliche Quellen und prüft Fakten. Gut für Recherchen."
 
 #: src/features/marketing/use-cases/visuals/memory-visual.tsx
 msgid "Prefers short answers"
@@ -35411,6 +35657,7 @@ msgstr "Bewährte Zuverlässigkeit der Vorgängergeneration"
 
 #: src/components/model-picker/model-picker.tsx
 #: src/features/admin/components/admin-provider-cache-row.tsx
+#: src/features/settings/components/chat/models-settings.tsx
 #: src/features/settings/components/chat/native-providers-settings.tsx
 #: src/routes/admin/gateway/index.tsx
 msgid "Provider"
@@ -35440,18 +35687,27 @@ msgstr "Prompt-Cache der Anbieter"
 msgid "Provider removed"
 msgstr "Anbieter entfernt"
 
+#: src/features/settings/lib/settings-keywords.ts
+msgid "provider restrictions"
+msgstr "Anbieterbeschränkungen"
+
 #: src/features/settings/components/chat/model-filter-settings.tsx
 #: src/features/settings/lib/settings-keywords.ts
-msgid "Provider Restrictions"
-msgstr "Anbieterbeschränkungen"
+#~ msgid "Provider Restrictions"
+#~ msgstr "Anbieterbeschränkungen"
 
 #: src/features/settings/components/chat/native-providers-settings.tsx
 msgid "Provider updated"
 msgstr "Anbieter aktualisiert"
 
 #: src/features/settings/components/chat/models-settings.tsx
-msgid "Provider:"
-msgstr "Anbieter:"
+#~ msgid "Provider:"
+#~ msgstr "Anbieter:"
+
+#: src/features/settings/components/chat/model-filter-settings.tsx
+#: src/features/settings/lib/settings-keywords.ts
+msgid "Providers"
+msgstr "Anbieter"
 
 #: src/features/workflow/components/nodes/advanced-controls-node.tsx
 msgid "Pseudo numerical diffusion"
@@ -35849,8 +36105,8 @@ msgid "Radius"
 msgstr "Radius"
 
 #: src/features/settings/lib/settings-keywords.ts
-msgid "rag"
-msgstr "rag"
+#~ msgid "rag"
+#~ msgstr "rag"
 
 #: src/features/keyboard/hooks/use-shortcut-labels.ts
 msgid "Raise reasoning effort"
@@ -36590,10 +36846,14 @@ msgstr "Regex"
 msgid "region"
 msgstr "Region"
 
+#: src/features/settings/lib/settings-keywords.ts
+msgid "region restrictions"
+msgstr "Regionsbeschränkungen"
+
 #: src/features/settings/components/chat/model-filter-settings.tsx
 #: src/features/settings/lib/settings-keywords.ts
-msgid "Region Restrictions"
-msgstr "Regionsbeschränkungen"
+#~ msgid "Region Restrictions"
+#~ msgstr "Regionsbeschränkungen"
 
 #: src/features/settings/connectors/messenger/messenger-setup-dialog.tsx
 msgid "Register it with Telegram's setWebhook, passing your webhook secret as secret_token."
@@ -37484,9 +37744,9 @@ msgstr "erfordert ein Konto"
 msgid "Requires an account"
 msgstr "Erfordert ein Konto"
 
-#: src/features/marketing/data/models-data.ts
-#~ msgid "research"
-#~ msgstr "Recherche"
+#: src/features/settings/lib/settings-keywords.ts
+msgid "research"
+msgstr "Recherche"
 
 #: src/features/chat/tags/thread-categories.ts
 #: src/features/chat/thread/thread-welcome-suggestions.tsx
@@ -37558,7 +37818,6 @@ msgstr "Sortierung zurücksetzen"
 msgid "Reset to defaults"
 msgstr "Auf Standard zurücksetzen"
 
-#: src/features/settings/components/chat/models-settings.tsx
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
 msgid "Reset to Defaults"
 msgstr "Auf Standardwerte zurücksetzen"
@@ -37716,8 +37975,13 @@ msgid "Restoring..."
 msgstr "Wird wiederhergestellt..."
 
 #: src/features/settings/components/chat/model-filter-settings.tsx
-msgid "Restrict which regions models can be hosted in. Useful for GDPR, data residency, and compliance requirements."
-msgstr "Beschränke, in welchen Regionen Modelle gehostet werden dürfen. Nützlich für DSGVO, Datenresidenz und Compliance-Anforderungen."
+#~ msgid "Restrict which regions models can be hosted in. Useful for GDPR, data residency, and compliance requirements."
+#~ msgstr "Beschränke, in welchen Regionen Modelle gehostet werden dürfen. Nützlich für DSGVO, Datenresidenz und Compliance-Anforderungen."
+
+#: src/features/settings/components/chat/model-filter-settings.tsx
+#: src/features/settings/lib/settings-navigation.ts
+msgid "Restrictions"
+msgstr "Einschränkungen"
 
 #: src/features/settings/lib/settings-keywords.ts
 msgid "restyle"
@@ -37826,8 +38090,8 @@ msgid "retried after review"
 msgstr "nach Prüfung erneut versucht"
 
 #: src/features/settings/lib/settings-keywords.ts
-msgid "retrieval"
-msgstr "Retrieval"
+#~ msgid "retrieval"
+#~ msgstr "Retrieval"
 
 #: src/features/evals/components/dataset-panel.tsx
 msgid "Retrieval"
@@ -38293,6 +38557,10 @@ msgstr "Regeldateien: {title}"
 #: src/features/settings/components/chat/usage-settings.tsx
 msgid "Rule name is required"
 msgstr "Regelname ist erforderlich"
+
+#: src/features/settings/components/chat/model-filter-settings.tsx
+msgid "Rules for all your chats. A model that breaks one cannot be picked or used."
+msgstr "Regeln für alle deine Chats. Ein Modell, das gegen eine verstößt, kann weder gewählt noch verwendet werden."
 
 #: src/features/evals/components/dataset-panel.tsx
 #: src/features/tasks/components/task-card.tsx
@@ -39178,6 +39446,10 @@ msgstr "Die Suche nach Bedeutung ist nach den Modellregeln deines Kontos nicht v
 msgid "Search by name or email..."
 msgstr "Nach Name oder E-Mail suchen..."
 
+#: src/features/settings/components/chat/models-settings.tsx
+msgid "Search by name, ID or provider"
+msgstr "Nach Name, ID oder Anbieter suchen"
+
 #: src/features/chat/thread-list/search-bar.tsx
 #~ msgid "Search chat titles and summaries"
 #~ msgstr "Chat-Titel und Zusammenfassungen durchsuchen"
@@ -39310,8 +39582,8 @@ msgid "Search mode: {currentLabel}"
 msgstr "Suchmodus: {currentLabel}"
 
 #: src/features/settings/components/chat/models-settings.tsx
-msgid "Search models by name, ID, or provider..."
-msgstr "Modelle nach Name, ID oder Anbieter suchen..."
+#~ msgid "Search models by name, ID, or provider..."
+#~ msgstr "Modelle nach Name, ID oder Anbieter suchen..."
 
 #: ../../packages/chat-ui/src/model-picker/model-picker.tsx
 #: src/components/model-picker/model-picker.tsx
@@ -42413,6 +42685,10 @@ msgstr "Die geteilte Ansicht ist voll. Schließe zuerst einen Chat."
 msgid "Split view is on, not typing in a field"
 msgstr "Geteilte Ansicht ist an, nicht beim Tippen in einem Feld"
 
+#: src/features/settings/components/chat/agent-settings.tsx
+msgid "Splits a big task into steps and shows how far it is."
+msgstr "Teilt eine große Aufgabe in Schritte auf und zeigt, wie weit sie ist."
+
 #: src/features/chat/thread/composer-search-mode.tsx
 msgid "Spotify"
 msgstr "Spotify"
@@ -42428,8 +42704,8 @@ msgid "Spreadsheet imported successfully."
 msgstr "Tabellenkalkulation erfolgreich importiert."
 
 #: src/features/settings/lib/settings-keywords.ts
-msgid "sql"
-msgstr "sql"
+#~ msgid "sql"
+#~ msgstr "sql"
 
 #: src/features/canvas/components/design-preset-selector.tsx
 #: src/features/chat/thread/composer-video-settings.tsx
@@ -42864,8 +43140,8 @@ msgid "State-of-the-art performance across all benchmarks"
 msgstr "Spitzenleistung in allen Benchmarks"
 
 #: src/features/settings/components/chat/models-settings.tsx
-msgid "State:"
-msgstr "Status:"
+#~ msgid "State:"
+#~ msgstr "Status:"
 
 #: src/features/settings/components/personalization/memory-item.tsx
 msgid "Stated by you"
@@ -42882,6 +43158,7 @@ msgstr "Zustandsloser Modus"
 
 #: src/features/code/components/host-details.tsx
 #: src/features/evals/components/dataset-panel.tsx
+#: src/features/settings/components/chat/models-settings.tsx
 #: src/features/tasks/components/goal-form-dialog.tsx
 #: src/features/tasks/components/task-changed-note.tsx
 #: src/routes/admin/gateway/index.tsx
@@ -44292,10 +44569,14 @@ msgstr "Aufgabenliste"
 msgid "Task needs your review: {title}"
 msgstr "Aufgabe wartet auf deine Prüfung: {title}"
 
+#: src/features/settings/lib/settings-keywords.ts
+msgid "task planning"
+msgstr "Aufgabenplanung"
+
 #: src/features/settings/components/chat/agent-settings.tsx
 #: src/features/settings/lib/settings-keywords.ts
-msgid "Task Planning Module"
-msgstr "Aufgabenplanungsmodul"
+#~ msgid "Task Planning Module"
+#~ msgstr "Aufgabenplanungsmodul"
 
 #: src/features/tasks/components/task-detail-dialog.tsx
 msgid "Task queued for another run"
@@ -45296,8 +45577,8 @@ msgid "The agent keeps the facts you share and uses them in later chats, such as
 msgstr "Der Agent behält die Fakten, die du teilst, und nutzt sie in späteren Chats, etwa deine bevorzugten Einheiten oder das Projekt, an dem du arbeitest. Du kannst die Erinnerungen in den Einstellungen ansehen, bearbeiten, anheften oder löschen."
 
 #: src/features/settings/components/chat/agent-settings.tsx
-msgid "The agent loop is always enabled for systematic task execution. These settings control additional specialized modules that enhance the AI's capabilities for specific task types."
-msgstr "Die Agentenschleife ist für eine systematische Aufgabenausführung immer aktiv. Diese Einstellungen steuern zusätzliche spezialisierte Module, die die Fähigkeiten der KI für bestimmte Aufgabentypen erweitern."
+#~ msgid "The agent loop is always enabled for systematic task execution. These settings control additional specialized modules that enhance the AI's capabilities for specific task types."
+#~ msgstr "Die Agentenschleife ist für eine systematische Aufgabenausführung immer aktiv. Diese Einstellungen steuern zusätzliche spezialisierte Module, die die Fähigkeiten der KI für bestimmte Aufgabentypen erweitern."
 
 #: src/features/coding-agents/components/coding-agent-run-view.tsx
 msgid "The agent made no file changes."
@@ -45787,6 +46068,10 @@ msgstr "Der Commit wurde hier erstellt, aber der Push wurde abgelehnt oder ist f
 msgid "The commit was refused: a hook of the repository or signing may have stopped it."
 msgstr "Der Commit wurde abgelehnt: Ein Hook des Repositorys oder das Signieren hat ihn möglicherweise verhindert."
 
+#: src/features/settings/components/chat/model-filter-settings.tsx
+msgid "The companies that run the models and see your requests."
+msgstr "Die Unternehmen, die die Modelle betreiben und deine Anfragen sehen."
+
 #: src/features/evals/components/model-comparison.tsx
 msgid "The comparison could not be loaded."
 msgstr "Der Vergleich konnte nicht geladen werden."
@@ -46156,6 +46441,10 @@ msgstr "Die Filter und die Signatur stammen vom Ereignis. Es laufen nur die eige
 #: src/features/local-models/components/local-setup-guide.tsx
 msgid "The finished text of each turn, and the images you attach, are saved to your chat history, like any other chat."
 msgstr "Der fertige Text jeder Runde und die Bilder, die du anhängst, werden wie in jedem anderen Chat in deinem Chatverlauf gespeichert."
+
+#: src/features/settings/components/chat/agent-settings.tsx
+msgid "The first three add about 100 to 200 tokens each to a chat."
+msgstr "Die ersten drei fügen einem Chat jeweils etwa 100 bis 200 Tokens hinzu."
 
 #: src/features/chat/group/group-mode-options.tsx
 msgid "The first two other participants debate, for and against, in list order."
@@ -46604,6 +46893,10 @@ msgstr "Das Modell „{model}“ unterstützt die Funktion „{feature}“ nicht
 msgid "The model “{model}” is no longer available. Pick another."
 msgstr "Das Modell „{model}“ ist nicht mehr verfügbar. Wähle ein anderes."
 
+#: src/features/settings/components/chat/default-models-settings.tsx
+msgid "The model a new chat starts with, and who helps when it cannot answer."
+msgstr "Das Modell, mit dem ein neuer Chat beginnt, und welches einspringt, wenn es nicht antworten kann."
+
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "The model asks to use a tool you set to Ask. The run stops before the tool executes."
 msgstr "Das Modell fragt, ob ein Tool verwendet werden darf, das du auf Fragen eingestellt hast. Der Lauf stoppt, bevor das Tool ausgeführt wird."
@@ -46633,6 +46926,14 @@ msgstr "Die Modellauswahl listet jetzt {0} Modelle von {1}"
 #: src/features/chat/thread/composer-input.tsx
 msgid "The model selection changed while the uploads ran, so the message was not sent. Press send to send it."
 msgstr "Die Modellauswahl hat sich während der Uploads geändert, daher wurde die Nachricht nicht gesendet. Drücke auf Senden, um sie zu senden."
+
+#: src/features/settings/components/chat/default-models-settings.tsx
+msgid "The model that makes or changes a picture."
+msgstr "Das Modell, das ein Bild erstellt oder verändert."
+
+#: src/features/settings/components/chat/default-models-settings.tsx
+msgid "The model that makes or changes a video."
+msgstr "Das Modell, das ein Video erstellt oder verändert."
 
 #: src/features/settings/components/chat/background-model-setting.tsx
 msgid "The model you chose is no longer one of your local models, so new chats are named after your first message. Pick another one, or let Neore write them."
@@ -46819,6 +47120,10 @@ msgstr "Die Seite, alle Unterseiten, ihre Kommentare und ihr Versionsverlauf wer
 #: src/features/chat/header/commit-reasons.ts
 msgid "The pairing changed before the commit started, so it was not made."
 msgstr "Die Kopplung hat sich geändert, bevor der Commit begann, deshalb wurde er nicht erstellt."
+
+#: src/features/settings/components/chat/model-filter-settings.tsx
+msgid "The part of the world a model runs in, for example for GDPR."
+msgstr "Der Teil der Welt, in dem ein Modell läuft, zum Beispiel wegen der DSGVO."
 
 #: src/features/auth/lib/error-messages.ts
 msgid "The passkey did not work. Try again."
@@ -47724,8 +48029,8 @@ msgid "These memories were added to the AI's context for this reply because they
 msgstr "Diese Erinnerungen wurden für diese Antwort in den Kontext der KI aufgenommen, weil sie zu deiner Nachricht passten."
 
 #: src/features/settings/components/chat/model-filter-settings.tsx
-msgid "These providers will never be used for your requests."
-msgstr "Diese Anbieter werden nie für deine Anfragen verwendet."
+#~ msgid "These providers will never be used for your requests."
+#~ msgstr "Diese Anbieter werden nie für deine Anfragen verwendet."
 
 #: src/features/projects/components/project-rule-files.tsx
 msgid "These rule files were changed meanwhile. Discard your changes to see the saved ones, then edit again."
@@ -47754,6 +48059,14 @@ msgstr "Diese Tools laufen bis zur angezeigten Zeit ohne Nachfrage. Widerrufe ei
 #: src/features/chat/thread-list/thread-list-drop-zone.tsx
 msgid "They are attached; nothing is sent until you send it."
 msgstr "Sie werden angehängt; nichts wird gesendet, bis du es sendest."
+
+#: src/features/settings/components/chat/model-filter-settings.tsx
+msgid "They never get a request of yours."
+msgstr "Sie erhalten nie eine Anfrage von dir."
+
+#: src/features/settings/components/chat/model-filter-settings.tsx
+msgid "They only leave the model picker. A model you already use keeps working."
+msgstr "Sie fehlen nur in der Modellauswahl. Ein Modell, das du schon verwendest, funktioniert weiter."
 
 #: src/features/chat/fan-out/fan-out-dialog.tsx
 msgid "They work at the same time. A setup script you approved for the folder runs once for each of them."
@@ -49817,8 +50130,8 @@ msgid "Token budget"
 msgstr "Token-Budget"
 
 #: src/features/settings/components/chat/agent-settings.tsx
-msgid "Token Cost Impact"
-msgstr "Auswirkung auf Token-Kosten"
+#~ msgid "Token Cost Impact"
+#~ msgstr "Auswirkung auf Token-Kosten"
 
 #: src/features/settings/components/chat/usage-settings.tsx
 msgid "Token count"
@@ -50216,6 +50529,10 @@ msgstr "Tracking"
 #~ msgid "Trained with RL on reasoning traces"
 #~ msgstr "Mit RL auf Reasoning-Verläufen trainiert"
 
+#: src/features/settings/lib/settings-keywords.ts
+msgid "training"
+msgstr "Training"
+
 #: src/features/workflow/components/prompt-to-workflow-dialog.tsx
 msgid "Transcribe an audio file, summarize the text with AI, then convert back to speech"
 msgstr "Eine Audiodatei transkribieren, den Text mit KI zusammenfassen und dann wieder in Sprache umwandeln"
@@ -50571,6 +50888,14 @@ msgstr "Türkisch (Türkei)"
 msgid "Turn {name} back on for this chat"
 msgstr "{name} für diesen Chat wieder einschalten"
 
+#: src/features/settings/components/chat/models-settings.tsx
+msgid "Turn all off"
+msgstr "Alle ausschalten"
+
+#: src/features/settings/components/chat/models-settings.tsx
+msgid "Turn all on"
+msgstr "Alle einschalten"
+
 #: src/features/settings/components/chat/mcp/popular-servers.ts
 msgid "Turn any GitHub repository into a remote MCP endpoint"
 msgstr "Verwandle jedes GitHub-Repository in einen Remote-MCP-Endpunkt"
@@ -50653,6 +50978,10 @@ msgstr "Ausschalten?"
 #: src/features/chat/thread/composer-mcp-selector.tsx
 msgid "Turned off for this chat"
 msgstr "Für diesen Chat ausgeschaltet"
+
+#: src/features/settings/components/chat/agent-settings.tsx
+msgid "Turns on planning, best practices and source checks for a hard task, also when they are off above."
+msgstr "Schaltet Planung, bewährte Methoden und Quellenprüfung für eine schwierige Aufgabe ein, auch wenn sie oben aus sind."
 
 #: src/features/skills/components/bundle-import-dialog.tsx
 msgid "Turns these tools off:"
@@ -52094,8 +52423,8 @@ msgid "Valid JSON"
 msgstr "Gültiges JSON"
 
 #: src/features/settings/components/chat/agent-settings.tsx
-msgid "Validate data quality and prioritize authoritative sources. Essential for research tasks and fact-checking."
-msgstr "Datenqualität prüfen und maßgebliche Quellen priorisieren. Unverzichtbar für Rechercheaufgaben und Faktenchecks."
+#~ msgid "Validate data quality and prioritize authoritative sources. Essential for research tasks and fact-checking."
+#~ msgstr "Datenqualität prüfen und maßgebliche Quellen priorisieren. Unverzichtbar für Rechercheaufgaben und Faktenchecks."
 
 #: src/features/organization-security/components/domains-card.tsx
 #: src/features/workflow/components/nodes/predicate-fields.tsx
@@ -53011,6 +53340,10 @@ msgstr "Nur diesen Teil beobachten (optional)"
 msgid "Watched repositories"
 msgstr "Beobachtete Repositories"
 
+#: src/features/settings/components/chat/default-models-settings.tsx
+msgid "Watches a video you attach and writes down what is said"
+msgstr "Sieht sich ein angehängtes Video an und schreibt auf, was gesagt wird"
+
 #: src/features/organization-security/lib/describe-audit.ts
 msgid "Way to sign in added"
 msgstr "Anmeldeweg hinzugefügt"
@@ -53213,6 +53546,10 @@ msgstr "Walisisch (UK)"
 msgid "What a key can reach"
 msgstr "Worauf ein Schlüssel zugreifen kann"
 
+#: src/features/settings/components/chat/model-filter-settings.tsx
+msgid "What a provider may do with your prompts. Works for models that run through OpenRouter."
+msgstr "Was ein Anbieter mit deinen Prompts tun darf. Gilt für Modelle, die über OpenRouter laufen."
+
 #: src/features/workflow/components/nodes/input-node.tsx
 msgid "What a run is started with. Every later step can use these fields."
 msgstr "Womit ein Lauf gestartet wird. Jeder spätere Schritt kann diese Felder nutzen."
@@ -53337,6 +53674,10 @@ msgstr "Was von deinen Limits übrig ist und wann sie zurückgesetzt werden"
 #: src/features/marketing/landing-chat/more-answer.tsx
 msgid "What is the canvas?"
 msgstr "Was ist der Canvas?"
+
+#: src/features/settings/components/chat/models-settings.tsx
+msgid "What it can do"
+msgstr "Was es kann"
 
 #: src/features/evals/components/dataset-form-dialog.tsx
 msgid "What it evaluates"
@@ -53578,12 +53919,12 @@ msgid "When on, only these models run. Off: every model is allowed."
 msgstr "Wenn an, laufen nur diese Modelle. Aus: Alle Modelle sind erlaubt."
 
 #: src/features/settings/components/chat/model-filter-settings.tsx
-msgid "When set, only models hosted in these regions will be available."
-msgstr "Wenn gesetzt, sind nur Modelle verfügbar, die in diesen Regionen gehostet werden."
+#~ msgid "When set, only models hosted in these regions will be available."
+#~ msgstr "Wenn gesetzt, sind nur Modelle verfügbar, die in diesen Regionen gehostet werden."
 
 #: src/features/settings/components/chat/model-filter-settings.tsx
-msgid "When set, only these providers will be used. Leave empty to allow all."
-msgstr "Wenn gesetzt, werden nur diese Anbieter verwendet. Leer lassen, um alle zu erlauben."
+#~ msgid "When set, only these providers will be used. Leave empty to allow all."
+#~ msgstr "Wenn gesetzt, werden nur diese Anbieter verwendet. Leer lassen, um alle zu erlauben."
 
 #: src/features/skills/components/skill-form-dialog.tsx
 msgid "When should the assistant use this skill?"
@@ -53592,6 +53933,10 @@ msgstr "Wann soll der Assistent diesen Skill verwenden?"
 #: src/features/settings/components/account/teammate-steer-window-row.tsx
 msgid "When someone you share a chat with adds a message to your running reply, you see it first and can stop it. It is added only while you are looking at the chat."
 msgstr "Wenn jemand, mit dem du einen Chat teilst, deiner laufenden Antwort eine Nachricht hinzufügt, siehst du sie zuerst und kannst es verhindern. Sie wird nur hinzugefügt, während du den Chat ansiehst."
+
+#: src/features/settings/components/chat/agent-settings.tsx
+msgid "When the agent searches, matching pictures and videos show in the reply."
+msgstr "Wenn der Agent sucht, zeigt die Antwort passende Bilder und Videos."
 
 #: src/features/settings/components/chat/sub-agent-roles-settings.tsx
 msgid "When to delegate"
@@ -53652,6 +53997,11 @@ msgstr "Wo es läuft: {place}"
 #: src/features/chat/thread/composer-runs-on.tsx
 #~ msgid "Where it runs: Cloud"
 #~ msgstr "Wo es läuft: Cloud"
+
+#: src/features/settings/components/chat/model-filter-settings.tsx
+#: src/features/settings/lib/settings-keywords.ts
+msgid "Where models run"
+msgstr "Wo Modelle laufen"
 
 #: src/features/develop/components/guide-tab.tsx
 msgid "Where the guide is written"
@@ -54037,6 +54387,10 @@ msgstr "Arbeit am Ziel: Runde {nextRound} von {0}"
 #: src/features/pages/components/page-agent-dialog.tsx
 msgid "Working…"
 msgstr "Wird bearbeitet…"
+
+#: src/features/settings/components/chat/agent-settings.tsx
+msgid "Works by proven methods and guidelines of the field you ask about."
+msgstr "Arbeitet nach bewährten Methoden und Richtlinien des Fachs, nach dem du fragst."
 
 #: src/features/marketing/coding-agents/coding-agents-page.tsx
 msgid "Works today"
@@ -55333,6 +55687,10 @@ msgstr "Dein Modellserver ist nicht erreichbar. Prüfe, ob er eingeschaltet und 
 msgid "Your model server had no free place in time. Try again, or let it take more requests at once in the Neore window of this computer."
 msgstr "Dein Modellserver hatte nicht rechtzeitig einen Platz frei. Versuche es erneut oder erlaube ihm im Neore-Fenster dieses Computers mehr gleichzeitige Anfragen."
 
+#: src/features/settings/lib/settings-navigation.ts
+msgid "Your models"
+msgstr "Deine Modelle"
+
 #: src/features/chat/header/temporary-chat-dropdown.tsx
 msgid "Your next chat is temporary. Turn this off in Settings to keep it."
 msgstr "Dein nächster Chat ist temporär. Schalte dies in den Einstellungen aus, um ihn zu behalten."
@@ -55771,10 +56129,18 @@ msgstr "Z.AIs leistungsstärkstes Flaggschiff-Modell"
 #~ msgid "Z.AI's vision-enhanced flagship model"
 #~ msgstr "Z.AIs Flaggschiff-Modell mit erweitertem Bildverständnis"
 
+#: src/features/settings/lib/settings-keywords.ts
+msgid "zdr"
+msgstr "zdr"
+
+#: src/features/settings/lib/settings-keywords.ts
+msgid "zero data retention"
+msgstr "Zero Data Retention"
+
 #: src/features/settings/components/chat/model-filter-settings.tsx
 #: src/features/settings/lib/settings-keywords.ts
-msgid "Zero Data Retention (ZDR)"
-msgstr "Keine Datenspeicherung (ZDR)"
+#~ msgid "Zero Data Retention (ZDR)"
+#~ msgstr "Keine Datenspeicherung (ZDR)"
 
 #: src/lib/model-descriptions.ts
 #~ msgid "Zhipu AI's fast vision reasoning LLM"
