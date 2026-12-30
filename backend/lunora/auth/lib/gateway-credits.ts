@@ -24,6 +24,9 @@ void [validatorMatchesContract, columnMatchesContract];
 
 const creditsOfMicrodollars = (microdollars: number): number => Math.round(microdollars) / MICRODOLLARS_PER_CREDIT;
 
+/** Credits as whole microdollars. */
+export const microdollarsOf = (credits: number | null | undefined): number => Math.round((credits ?? 0) * MICRODOLLARS_PER_CREDIT);
+
 const isValidRate = (rate: unknown): rate is number => typeof rate === "number" && Number.isFinite(rate) && rate >= 0 && rate <= 1;
 
 /**
@@ -70,4 +73,7 @@ export const computeGatewayCredits = ({
  * every write to a balance goes through here.
  */
 export const addCredits = (credits: number | null | undefined, change: number): number =>
-    creditsOfMicrodollars((credits ?? 0) * MICRODOLLARS_PER_CREDIT + change * MICRODOLLARS_PER_CREDIT);
+    creditsOfMicrodollars(microdollarsOf(credits) + microdollarsOf(change));
+
+/** What is left of `limit` once `used` is taken from it, exact to a thousandth; below zero when more was used. */
+export const creditsLeftOf = (limit: number, used: number | null | undefined): number => addCredits(limit, -(used ?? 0));

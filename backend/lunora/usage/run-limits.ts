@@ -11,7 +11,7 @@ import { internalQuery } from "../_generated/server";
 import { getMemberByOrganizationAndUser } from "../auth/lib/better-auth-queries";
 import { policyOrganizationOf } from "../auth/lib/run-settings";
 import { readChargedCredits } from "../auth/billing";
-import { addCredits } from "../auth/lib/gateway-credits";
+import { creditsLeftOf } from "../auth/lib/gateway-credits";
 import type { CreditsLeft, DelegationLeft, LimitName, LimitRow } from "../chat/lib/limits-output";
 import { ownNumbersRefusal } from "../chat/lib/private-chat";
 import { readCodingAgentStanding, TOO_MANY_RUNS_MESSAGE } from "../coding-agents/functions";
@@ -179,7 +179,7 @@ const readCredits = async (ctx: QueryCtx, organizationId: string | null, userId:
     }
 
     const { limit, resetsAt, used } = read.credits;
-    const left = Math.max(0, addCredits(limit, -used));
+    const left = Math.max(0, creditsLeftOf(limit, used));
 
     return { cap: limit, left, ...(resetsAt !== undefined && { resetsAt }), state: left > 0 ? "available" : "used_up", used };
 };

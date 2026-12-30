@@ -21,7 +21,7 @@ import { getMemberByOrganizationAndUser, getOrganization, getUser } from "./lib/
 import { isOwnerRole } from "./lib/owner-role";
 import { getUserEffectiveSettings } from "./lib/settings-resolver";
 import { resolveUserPlan } from "./lib/plan";
-import { addCredits, computeGatewayCredits, vBillingMode } from "./lib/gateway-credits";
+import { addCredits, computeGatewayCredits, creditsLeftOf, vBillingMode } from "./lib/gateway-credits";
 import { applyGatewayDeduction } from "./lib/gateway-deduction";
 import { creemTierPatch } from "../billing/plans";
 import { queueTeamEndedMail, teamEndingPatch } from "../billing/team-ended";
@@ -424,7 +424,7 @@ export const creditsLeftQuery = internalQuery
     .query(async ({ args: { orgId, userId }, ctx: context }) => {
         const credits = await readChargedCredits(context, orgId, userId);
 
-        return { creditsLeft: credits && addCredits(credits.limit, -credits.used) };
+        return { creditsLeft: credits && creditsLeftOf(credits.limit, credits.used) };
     });
 
 /**
@@ -516,7 +516,7 @@ export const reserveGatewayCredits = internalMutation
             const settings = await getUserEffectiveSettings(context, args.userId, args.orgId);
             const credits = computeGatewayCredits({ billingMode: "platform", costMicrodollars: args.costMicrodollars });
 
-            if (credits > addCredits(settings.credits, -(record.usedCredits ?? 0))) {
+            if (credits > creditsLeftOf(settings.credits, record.usedCredits)) {
                 return { outcome: "refused" };
             }
         }

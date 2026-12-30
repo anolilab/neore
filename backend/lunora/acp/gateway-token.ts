@@ -23,6 +23,7 @@ import { v } from "lunorash/server";
 import { internal } from "../_generated/internal";
 import type { MutationCtx } from "../_generated/server";
 import { internalAction, internalMutation, internalQuery } from "../_generated/server";
+import { creditsLeftOf } from "../auth/lib/gateway-credits";
 import { getUserEffectiveSettings } from "../auth/lib/settings-resolver";
 import { DEVICE_SIGNATURE_WINDOW_MS } from "../devices/lib/constants";
 import { isAccountDeletionUnderway } from "../gdpr/deletion-guard";
@@ -238,7 +239,7 @@ export const recordHostGatewayMint = internalMutation
         // after this moment is not believed.
         const readAt = Math.min(args.readAt, now);
         const budget = budgetFor(
-            settings.credits - (credits.usedCredits ?? 0),
+            creditsLeftOf(settings.credits, credits.usedCredits),
             held.reduce((sum, row) => sum + holdOf(row, read.get(row.keyHash), now, readAt), 0),
         );
 

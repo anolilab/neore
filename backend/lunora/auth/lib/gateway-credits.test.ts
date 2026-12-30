@@ -60,7 +60,7 @@ describe(addCredits, () => {
         }
 
         expect(balance).toBe(1000);
-        expect(addCredits(0.3, -0.1)).toBeCloseTo(0.2, 12);
-        expect(addCredits(undefined, 0.001)).toBeCloseTo(0.001, 12);
+        // Exact, not close: plain subtraction gives 0.19999999999999998 here.
+        expect([addCredits(0.3, -0.1), addCredits(undefined, 0.001)]).toEqual([0.2, 0.001]);
     });
 });
