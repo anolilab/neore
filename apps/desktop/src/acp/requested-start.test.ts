@@ -195,7 +195,7 @@ describe("a start the backend asked for", () => {
         await runRequestedStart(COMMAND, deps);
 
         expect(projectUntrusted).toHaveBeenCalledExactlyOnceWith(COMMAND, "untrusted");
-        expect(early.failed).toHaveBeenCalledWith("s1", UNTRUSTED_FOR_CHAT, "project_untrusted");
+        expect(early.failed).toHaveBeenCalledWith("s1", UNTRUSTED_FOR_CHAT, { refusal: "project_untrusted" });
         expect(finished).toHaveBeenCalledTimes(1);
     });
 
@@ -208,7 +208,7 @@ describe("a start the backend asked for", () => {
 
         expect(startSession.mock.calls[0]?.[3]).toMatchObject({ unwatched: true });
         expect(projectUntrusted).toHaveBeenCalledExactlyOnceWith(COMMAND, "changed");
-        expect(early.failed).toHaveBeenCalledExactlyOnceWith("s1", expect.stringContaining("Choose “Look again”"), "project_untrusted");
+        expect(early.failed).toHaveBeenCalledExactlyOnceWith("s1", expect.stringContaining("Choose “Look again”"), { refusal: "project_untrusted" });
         expect(startSession).toHaveBeenCalledOnce();
     });
 
@@ -327,6 +327,26 @@ describe("the repository's setup script in a start's worktree", () => {
         expect(worktreeFailed).not.toHaveBeenCalled();
         expect(poster.startCalledOff).toHaveBeenCalledExactlyOnceWith("s1");
         expect(early.failed).toHaveBeenCalledWith("s1", "the start was stopped before the agent began");
+    });
+
+    it.each([
+        ["a person's Stop, which has no reason of its own", undefined, ""],
+        ["a run that came too late", "unattended_late" as const, "in time, so this run was left out"],
+        ["a day that is full", "unattended_day_full" as const, "within 24 hours have started"],
+    ])("tells the messages that wait of %s", async (_name, refusal, words) => {
+        const { deps, early, poster } = dependenciesFor(newCheckout);
+
+        deps.assertStillWanted.mockImplementation(() => {
+            throw new StartCalledOff(refusal && { kind: "unattended", refusal });
+        });
+        await runRequestedStart(WORKTREE_COMMAND, deps);
+
+        expect(early.failed).toHaveBeenCalledExactlyOnceWith(
+            "s1",
+            "the start was stopped before the agent began",
+            ...(refusal === undefined ? [] : [{ kind: "unattended", refusal, words: expect.stringContaining(words) }]),
+        );
+        expect(poster.startCalledOff).toHaveBeenCalledExactlyOnceWith("s1");
     });
 
     it.each([

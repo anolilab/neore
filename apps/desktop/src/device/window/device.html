@@ -486,6 +486,11 @@
                 <!-- Form questions an agent is waiting on. Rendered with textContent only: everything in them came from the agent. -->
                 <div id="acp-questions" role="region" aria-label="Questions from coding agents waiting for you" aria-live="assertive" hidden></div>
                 <ul id="acp-agents" aria-labelledby="acp-heading"></ul>
+                <p id="acp-unattended-help" class="muted" hidden>
+                    May be started without me: schedules, webhooks and pull request watches of yours can start that agent in that folder while you are away, at most 24 times in 24
+                    hours on this computer. What it asks waits for you in this window. What the agent's own settings allow, it does without asking, and Neore cannot see those rules.
+                    Off by default. Pairing or unpairing turns this off.
+                </p>
                 <h2 id="acp-folders-heading">Folder features</h2>
                 <p class="muted">
                     Switches for each folder you approved, all off until you turn one on. Worktrees: a coding agent's thread can work in its own git worktree of the folder, on its

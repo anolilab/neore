@@ -615,6 +615,50 @@ describe("a command held until its session opens", () => {
         expect(open()).not.toContain("fix it");
     });
 
+    it("asks the core for a message nobody typed before it fails with its start's reason: the agent may have had it", async () => {
+        const first = make([], { apply: () => HELD });
+        const untyped = (callId: string, command: AcpCommand): string =>
+            JSON.stringify({ ...(JSON.parse(heldEnvelope(callId, command)) as Record<string, unknown>), origin: { kind: "unattended" } });
+        const envelopes = {
+            left: untyped("left", SEND),
+            other: untyped("other", { ...SEND, turnId: "u2" } as AcpCommand),
+            start: untyped("start", START),
+            typed: heldEnvelope("typed", { ...SEND, turnId: "u3" } as AcpCommand),
+        };
+
+        for (const envelope of [envelopes.start, envelopes.left, envelopes.other, envelopes.typed]) {
+            // eslint-disable-next-line no-await-in-loop -- one after the other, as they arrive
+            await first.execute(envelope, "sig");
+        }
+
+        // The run of `left` was the last of the day, and its start is refused for it now.
+        const refusals: Record<string, string> = { left: "already_sent", other: "unattended_late", start: "unattended_day_full" };
+        const refused: { reason: string; send: { turnId: string } }[] = [];
+        const again = new HostCommands({
+            apply: () => "accepted",
+            core: {
+                ...fakeCore({}),
+                acpPrepare: (envelope: string): string => {
+                    const { callId } = JSON.parse(envelope) as { callId: string };
+
+                    return fakeCore({ command: null, refusal: refusals[callId] }).acpPrepare(envelope);
+                },
+            },
+            log: () => undefined,
+            receiptFile,
+            refused: (sent, reason) => {
+                refused.push({ reason, send: sent });
+            },
+        });
+
+        await again.recover();
+        expect(refused.map(({ reason, send }) => [send.turnId, reason])).toEqual([
+            ["u1", "already_sent"],
+            ["u2", "unattended_day_full"],
+            ["u3", "unattended_day_full"],
+        ]);
+    });
+
     it("ends a replayed send's turn when apply throws during the replay", async () => {
         const first = make([], { apply: () => HELD });
 

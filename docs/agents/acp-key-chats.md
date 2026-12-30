@@ -11,7 +11,7 @@ prompt: -> core: project's files (not in a chat of its own) -> desktop: names, m
 
 ## What is signed
 
-`acp_start` and `acp_send` carry `origin: { kind, name, startsChat, switchId }`, of the one kind `api_key`, in an envelope of version 2 (`CallOrigin::fits`). An app from before
+`acp_start` and `acp_send` carry `origin: { kind, name, startsChat, switchId }`, of the kind `api_key` (the other kind, a run nobody is there for: [unattended-runs.md](unattended-runs.md)), in an envelope of version 2 (`CallOrigin::fits`). An app from before
 protocol 22 reads version 1 alone and refuses the call; a new field in a version 1 envelope would have been dropped there, and the prompt run as the person's. A
 version and an origin that do not belong together, an origin on any other call, and one with guidance or a steer are refused. `startsChat` is said of a start alone: of the one that makes the chat, and of a later one as long as no agent of the chat ever opened
 (`session-reopen.ts#isChatOfOrigin`).
@@ -41,6 +41,10 @@ a key could hold every idle chat at the computer's window. The mark holds until 
 - The computer: `acp-origin-sessions.json` (`origin_sessions.rs`), by the agent's own id of its session. A start that loads or forks a session listed there is marked whatever the
   backend signs. The record is on disk before the prompt leaves, or the prompt stays (`not_recorded`). A record that is damaged or unreadable counts every saved
   session as written to by a key. It keeps 10,000 sessions; past that the ones unused the longest go.
+
+**No prompt twice.** The same record keeps the id of each call whose prompt left (the newest 1,000). An app that stops after that, and before its receipt log is told, finds the
+call in the log again as it starts: the core then refuses it with `already_sent`, for every kind of origin. The agent had that one, so the mark stays (`ORIGIN_REFUSALS`, `reachedAgent`). A record that was damaged may have
+held any call that is still good, so for the 15 minutes one can be, no prompt leaves (`not_recorded`).
 
 A start made for such a prompt (`acpSessions.startedForOrigin`) can be refused or called off at any point, so however it ends it says nothing of the agent's saved session: the
 person's next message asks for it once more, at once (`leavesSavedSession`).
@@ -196,7 +200,7 @@ What differs between the kinds stands in a table of its own in each program, by 
 | --- | --- |
 | The word, signed and stored | `OriginKind` in `device-core/src/envelope.rs`, `vPromptOrigin` in `acp/validators.ts`, `OriginKind` in the desktop's `acp/origin-prompts.ts` and in `chat-ui/src/utils/prompt-origin.ts` |
 | Its switch on the computer: a setting, its row in the device window, its id in the manifest, off by a pairing and an unpair | `store.rs`, `engine.rs` (`origin_refusal`, `settings_update`, the manifest), `device.html`, `devices/lib/state.ts` |
-| Its refusals: switched off, not on this machine, too many | `acp_call.rs`, `vOriginRefusal`, `ORIGIN_REFUSALS` in the backend, `REFUSAL_WORDS` in the desktop |
+| Its refusals: switched off, not on this machine, too many | `acp_call.rs`, `unattended.rs`, `vOriginRefusal`, `ORIGIN_REFUSALS` in the backend, `REFUSAL_WORDS` in the desktop |
 | Whether it still may, how many at once, what its message is called | `ORIGINS` in `acp/lib/origin.ts`, and in the desktop's `acp/origin-prompts.ts` |
 | Its line under the prompt | `prompt-origin-note.tsx`, the phone's `host-run/text.ts` |
 | What makes the start or the send, inside the mutation that reads its own row | a file beside `key-chats.ts`: it hands `origin` to `startHostSessionFor` and `sendToHostFor` |
@@ -212,7 +216,8 @@ Nothing else changes: the mode (`origin-guard.ts`), the mark, the record on disk
   without one says `undefined`. A caller that forgot it would have a key's prompt run as the person's.
 - **Never sent again by itself.** "Continue when the limit resets" is not offered for a prompt a key wrote, and its job refuses one (`stopped-turn.ts`).
 - **At most three turns** of keys run or wait on one computer: an agent there can hold a key and start more agents with it. Counted by the backend
-  (`originTurnsOn`) and again by the desktop (`ORIGINS`, `maxTurns`), over all its sessions and held messages.
+  (`originTurnsOn`) and again by the desktop (`ORIGINS`, `maxTurns`), over all its sessions and held messages. The desktop also counts what an agent goes on with by itself
+  after one, which the backend does not know of, but not against a message for that very session.
 - **How a run ended** is judged by the one function a worker's lead is told by (`lib/host-stop.ts#turnFailureOf`) and kept on the turn (`hostKeyFailure`) as it ends, so
   the caller reads what was judged then. `not_sent` and the refusals alone say that the agent never got the prompt. A declined, cut or lost answer is an error. The computer
   sends the name of the mode to choose as a field of its own (`askingMode`), and nothing is read out of its sentences.

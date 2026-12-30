@@ -137,6 +137,7 @@ fn the_rule_gives_the_answers_the_desktop_reads_it_to_give() {
                 folder_id: "f1".into(),
                 folder_label: "repo".into(),
                 folder_path: "/code/repo".into(),
+                starts_unattended: None,
             });
         }
 
@@ -781,6 +782,8 @@ fn every_place_that_turns_a_folder_into_an_approval_goes_through_one_function() 
         // a server's grant, revoke, and its session's approval; the trust in one of its projects, which needs an approval of the folder and goes
         // with the last one; and the path of an approved folder, to look at its project
         ("engine/host_agents.rs", 6),
+        // the switch of one approval, which manages the list as a grant does
+        ("unattended.rs", 1),
     ];
     let compare = [
         "folder_path ==",

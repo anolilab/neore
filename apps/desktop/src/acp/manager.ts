@@ -853,9 +853,9 @@ export class AcpManager {
         return this.turnsOf((session) => session.originTurns(kind));
     }
 
-    /** All the agents here do or are to do for it (`AgentSession.originWork`). */
-    public originWork(kind: OriginKind): { sessionId: string; turnId: string }[] {
-        return this.turnsOf((session) => session.originWork(kind));
+    /** The turns the agents here go on with by themselves after one (`AgentSession.originOwnTurns`). */
+    public originOwnTurns(kind: OriginKind): { sessionId: string; turnId: string }[] {
+        return this.turnsOf((session) => session.originOwnTurns(kind));
     }
 
     /**

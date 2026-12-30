@@ -1114,9 +1114,9 @@ export class AgentSession {
         ];
     }
 
-    /** All the agent does or is to do for it: those, and a turn of the agent's own that goes on with one. */
-    public originWork(kind: OriginKind): string[] {
-        return [...(this.current?.own === true && this.current.heldTo === kind ? [this.current.id] : []), ...this.originTurns(kind)];
+    /** The turn of the agent's own that goes on with one, if it runs. */
+    public originOwnTurns(kind: OriginKind): string[] {
+        return this.current?.own === true && this.current.heldTo === kind ? [this.current.id] : [];
     }
 
     /** Stops the running turn. Prompts still waiting are dropped, so a stop releases nothing later, unless `keepQueue` keeps them to run after it. */

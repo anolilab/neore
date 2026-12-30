@@ -11,6 +11,7 @@ import type { OriginCall } from "./origin-prompts";
 import type { SessionStatus } from "./types";
 
 const ONLY_THE_WORD = /^project_untrusted$/u;
+const ONLY_THE_LATE_WORD = /^unattended_late$/u;
 
 interface Rig {
     early: EarlySends;
@@ -87,7 +88,7 @@ afterEach(() => {
 });
 
 describe("a message an API key sent", () => {
-    const origin: OriginCall = { kind: "api_key", name: "CI", startsChat: false, switchId: "on-1" };
+    const origin: OriginCall = { callId: "c1", kind: "api_key", name: "CI", startsChat: false, switchId: "on-1" };
 
     it("is handed to an open session with its origin, and to one that opens later", () => {
         const subject = rig();
@@ -238,16 +239,39 @@ describe("a message for a session that is not open", () => {
 
     it("says of a start refused over an API key why, to the messages of keys alone", () => {
         const subject = rig();
-        const origin: OriginCall = { kind: "api_key", name: "CI", startsChat: true, switchId: "on-1" };
+        const origin: OriginCall = { callId: "c1", kind: "api_key", name: "CI", startsChat: true, switchId: "on-1" };
 
         subject.early.submit(message(), { ...call("c1"), origin });
         subject.early.submit({ ...message(), turnId: "u2" }, call("c2"));
-        subject.early.failed("s1", "it changed", "project_untrusted");
+        subject.early.failed("s1", "it changed", { refusal: "project_untrusted" });
 
         expect(subject.ended).toMatchObject([{ originRefusal: "project_untrusted", turnId: "u1" }, { turnId: "u2" }]);
         expect(subject.ended[1]).not.toHaveProperty("originRefusal");
         expect(() => subject.early.submit(message(), { ...call("c3"), origin })).toThrow(ONLY_THE_WORD);
         expect(() => subject.early.submit(message(), call("c4"))).toThrow("the agent did not start: it changed");
+    });
+
+    it("says of a start called off for one kind of origin why, to the messages of that kind alone", () => {
+        const subject = rig();
+        const run: OriginCall = { callId: "c1", kind: "unattended", leaveBy: 5, name: "Nightly", source: "schedule", startsChat: true, switchId: "on-2" };
+        const key: OriginCall = { callId: "c2", kind: "api_key", name: "CI", startsChat: false, switchId: "on-1" };
+
+        subject.early.submit(message("u1"), { ...call("c1"), origin: run });
+        expect(subject.early.holdsOther("s1", "unattended")).toBe(false);
+        expect(subject.early.holdsOther("s1", "api_key")).toBe(true);
+        subject.early.submit(message("u2"), { ...call("c2"), origin: key });
+        expect(subject.early.holdsOther("s1", "unattended")).toBe(true);
+
+        subject.early.failed("s1", "it was stopped", { kind: "unattended", refusal: "unattended_late", words: "It came too late." });
+
+        expect(subject.ended).toMatchObject([
+            { error: "the agent did not start, so the message was not sent: It came too late.", originRefusal: "unattended_late", turnId: "u1" },
+            { error: "the agent did not start, so the message was not sent: it was stopped", turnId: "u2" },
+        ]);
+        expect(subject.ended[1]).not.toHaveProperty("originRefusal");
+        // And to those that come after it.
+        expect(() => subject.early.submit(message("u3"), { ...call("c3"), origin: key })).toThrow("the agent did not start: it was stopped");
+        expect(() => subject.early.submit(message("u4"), { ...call("c4"), origin: run })).toThrow(ONLY_THE_LATE_WORD);
     });
 
     it("forgets a failed start once its envelope lifetime has passed", () => {

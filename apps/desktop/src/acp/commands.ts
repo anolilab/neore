@@ -24,7 +24,8 @@
  * agent has opened, or failed to. {@link HostCommands.recover}, at app start, runs the ones a dead process left in
  * that state, once: it checks the envelope with the core again (consent revoked meanwhile, expiry), and a command
  * that has been acted on has its envelope removed, so the prompt text does not stay on disk. The window between a
- * command being acted on and that write is not atomic: a process killed inside it acts on the command twice.
+ * command being acted on and that write is not atomic: a process killed inside it acts on the command twice. Not on a prompt nobody typed: the core
+ * keeps the id of each such call whose prompt left, and refuses it from then on (`already_sent`).
  */
 import { mkdir, readFile, rename } from "node:fs/promises";
 import path from "node:path";
@@ -33,7 +34,7 @@ import { ReplacedNotSyncedError, writeFileAtomic } from "../atomic-file";
 import type { Signed } from "../device/types";
 import type { Period } from "../device/usage/view";
 import type { HandoffRequest } from "./handoff/types";
-import type { OriginCall } from "./origin-prompts";
+import type { OriginCall, OriginRefusal } from "./origin-prompts";
 import type { HostAnswer } from "./question";
 import type { RetireRequest } from "./retire";
 import type { StartModel } from "./start-model";
@@ -164,7 +165,7 @@ interface Prepared {
     /** The core's guidance epoch when the call was prepared; absent for a core that does not say. */
     guidanceEpoch?: number;
     /** What made the call, when it was not the person. */
-    origin?: OriginCall;
+    origin?: Omit<OriginCall, "callId">;
     pairingEpoch: number;
     refusal: string | null;
     /** The server's name when the command is for a server; null for this computer. */
@@ -247,6 +248,9 @@ const renamedError = (cause: unknown): Error => Object.assign(new Error("the rec
 const isRenamed = (error: unknown): boolean => error instanceof Error && "renamed" in error;
 
 export const ACCEPTED = "accepted";
+/** The core's word for a call whose prompt the agent had already. */
+const ALREADY_SENT: OriginRefusal = "already_sent";
+
 /** The reason a send with account guidance is refused while the person's switch for it is off; the core refuses with the same token. */
 export const CONTEXT_OFF = "context_off";
 /** What a redelivered option change is refused with when the app went down before the agent answered it. */
@@ -352,7 +356,7 @@ const appliedOf = (prepared: Prepared, envelope: string): AppliedCall => {
         ...(prepared.server != null && prepared.deviceId !== undefined && { deviceId: prepared.deviceId, server: prepared.server }),
         expiresAt: prepared.expiresAt,
         ...(prepared.guidanceEpoch !== undefined && { guidanceEpoch: prepared.guidanceEpoch }),
-        origin: prepared.origin,
+        origin: prepared.origin && { ...prepared.origin, callId: prepared.callId },
         pairingEpoch: prepared.pairingEpoch,
         threadId: threadOf(envelope),
     };
@@ -789,7 +793,7 @@ export class HostCommands {
         const refusal = send === undefined ? undefined : refusedStarts.get(send.sessionId);
 
         if (send !== undefined && refusal !== undefined) {
-            this.options.refused?.(send, refusal);
+            this.options.refused?.(send, this.wasSent(envelope, signature) ? ALREADY_SENT : refusal);
             await this.finished(callId);
 
             return;
@@ -808,6 +812,19 @@ export class HostCommands {
         if (refused !== undefined && started !== "") {
             opening.delete(started);
             refusedStarts.set(started, refused);
+        }
+    }
+
+    /** Whether the core knows that the agent had this message, which nobody typed, before the app stopped: no other reason may be told of it then. */
+    private wasSent(envelope: string, signature: string): boolean {
+        if (parsedEnvelope(envelope).origin === undefined) {
+            return false;
+        }
+
+        try {
+            return prepare(this.options.core, envelope, signature).refusal === ALREADY_SENT;
+        } catch {
+            return false;
         }
     }
 

@@ -37,8 +37,11 @@ describe("the codes a run ends with", () => {
         .map((row) => row.split(" | ", 2) as [string, string]);
     const rowOf = (code: string): string | undefined => rows.find(([codes]) => codes.includes(`\`${code}\``))?.[1];
 
+    /** The refusals a key's run can end with. Those of a run nobody is there for (`docs/agents/unattended-runs.md`) are told to no caller. */
+    const refusals = Object.entries(ORIGIN_REFUSALS).filter(([code]) => !code.startsWith("unattended_"));
+
     // The only code that is no error: the agent ended without a word.
-    it.each([...Object.keys(ORIGIN_REFUSALS), ...Object.keys(RUN_FAILURE_TEXT)].filter((code) => code !== "empty"))(
+    it.each([...refusals.map(([code]) => code), ...Object.keys(RUN_FAILURE_TEXT)].filter((code) => code !== "empty"))(
         "are each in the documentation: %s",
         (code) => {
             expect(rowOf(code)).toBeDefined();
@@ -46,13 +49,14 @@ describe("the codes a run ends with", () => {
     );
 
     it("are said to be safe to send again where the agent never had the message, and nowhere else", () => {
-        const unreached = Object.entries(ORIGIN_REFUSALS)
-            .filter(([, { reachedAgent }]) => !reachedAgent)
-            .map(([code]) => code);
+        const unreached = refusals.filter(([, { reachedAgent }]) => !reachedAgent).map(([code]) => code);
 
         for (const code of [...unreached, "not_sent"]) {
             expect(rowOf(code), code).toContain("The agent never got");
         }
+
+        // The agent had it, though the call was refused.
+        expect(rowOf("already_sent")).toContain("Do not send it again");
 
         expect(rows.filter(([, meaning]) => meaning.includes("The agent never got")).flatMap(([codes]) => codes.match(/[a-z_]+/gu))).toStrictEqual(
             expect.arrayContaining([...unreached, "not_sent"]),

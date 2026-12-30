@@ -75,6 +75,11 @@ export const ORIGIN_REFUSALS: Readonly<Record<OriginRefusal, { reachedAgent: boo
         reachedAgent: true,
         text: (message) => `The agent left the mode in which it asks you first while it worked on ${message}, so it was stopped.`,
     },
+    already_sent: {
+        reachedAgent: true,
+        text: (message) =>
+            `The app on the computer stopped just as the agent got ${message}, so it was not sent a second time. What the agent did until then stays.`,
+    },
     key_revoked: { reachedAgent: false, text: () => "The API key was revoked, or may no longer use computer chats, before the computer took the message." },
     key_starts_not_here: { reachedAgent: false, text: () => "API keys cannot start agents on that machine." },
     key_starts_off: { reachedAgent: false, text: () => "Starts from API keys are switched off on this computer, so the message was not sent." },
@@ -90,6 +95,17 @@ export const ORIGIN_REFUSALS: Readonly<Record<OriginRefusal, { reachedAgent: boo
         text: (message) =>
             `The project tells coding agents to run something, or allows it in advance, in files that the person has not trusted on the computer as they are now, or that could not all be looked at, so ${message} was not sent.`,
     },
+    unattended_day_full: {
+        reachedAgent: false,
+        text: () => "As many runs as may start on this computer within 24 hours have started, so this one was left out.",
+    },
+    unattended_late: { reachedAgent: false, text: () => "The computer could not give the agent the message in time, so this run was left out." },
+    unattended_not_here: { reachedAgent: false, text: () => "Agents on that machine cannot be started while nobody is there." },
+    unattended_off: {
+        reachedAgent: false,
+        text: () => "“May be started without me” is switched off for this agent and folder on the computer, so the message was not sent.",
+    },
+    unattended_turns_full: { reachedAgent: false, text: () => "As many runs that nobody is there for as may work at once are at work on this computer." },
 };
 
 export const originRefusalOf = (word: unknown): OriginRefusal | undefined =>

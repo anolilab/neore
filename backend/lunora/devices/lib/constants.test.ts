@@ -23,6 +23,7 @@ import {
     MIN_MOVE_PROTOCOL,
     MIN_WORKTREE_COMMIT_PROTOCOL,
     MIN_RETIRE_PROTOCOL,
+    MIN_UNATTENDED_PROTOCOL,
     MIN_USAGE_PROTOCOL,
     MIN_START_MODEL_PROTOCOL,
     MIN_WORKTREE_ONLY_PROTOCOL,
@@ -35,6 +36,7 @@ import {
     isAuthCapable,
     isCheckpointCapable,
     isRetireCapable,
+    isUnattendedCapable,
     isUsageCapable,
     isStartModelCapable,
     isComputerSkillsCapable,
@@ -94,6 +96,21 @@ describe("key start protocol floor", () => {
         expect(isKeyStartCapable({})).toBe(false);
         expect(isKeyStartCapable({ hostProtocol: MIN_KEY_START_PROTOCOL, transport: "headless" })).toBe(false);
         expect(isKeyStartCapable({ hostProtocol: MIN_KEY_START_PROTOCOL, viaDeviceId: "d1" as never })).toBe(false);
+    });
+});
+
+describe("unattended protocol floor", () => {
+    it("is the protocol the desktop reports now, on the desktop app itself, and above every one before the kind was known", () => {
+        const reported = Number(REPORTED.exec(rust("envelope.rs"))?.[1]);
+
+        expect(MIN_UNATTENDED_PROTOCOL).toBeLessThanOrEqual(reported);
+        expect(MIN_UNATTENDED_PROTOCOL).toBeGreaterThan(MIN_USAGE_PROTOCOL);
+        expect(MIN_UNATTENDED_PROTOCOL).toBeGreaterThan(MIN_KEY_START_PROTOCOL);
+        expect(isUnattendedCapable({ hostProtocol: MIN_UNATTENDED_PROTOCOL })).toBe(true);
+        expect(isUnattendedCapable({ hostProtocol: MIN_UNATTENDED_PROTOCOL - 1 })).toBe(false);
+        expect(isUnattendedCapable({})).toBe(false);
+        expect(isUnattendedCapable({ hostProtocol: MIN_UNATTENDED_PROTOCOL, transport: "headless" })).toBe(false);
+        expect(isUnattendedCapable({ hostProtocol: MIN_UNATTENDED_PROTOCOL, viaDeviceId: "d1" as never })).toBe(false);
     });
 });
 

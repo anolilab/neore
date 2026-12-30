@@ -9,6 +9,9 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, LazyLock, Mutex};
 use std::time::Duration;
 
+use serde::de::DeserializeOwned;
+use serde::Serialize;
+
 /// How long a state file that could not be read is given before the next try. A backup, a virus scanner or a waking disk holds one for a moment.
 const READ_PAUSES: &[Duration] = if cfg!(test) {
     &[Duration::ZERO; 2]
@@ -77,16 +80,20 @@ impl std::fmt::Display for Kept {
     }
 }
 
+fn aside_of(path: &Path) -> PathBuf {
+    let mut aside = path.as_os_str().to_owned();
+
+    aside.push(".damaged");
+
+    PathBuf::from(aside)
+}
+
 /// Reads a state file; `parse` says why one is damaged.
 pub fn read<T>(
     path: &Path,
     parse: impl FnOnce(&[u8]) -> Result<T, String>,
 ) -> Result<State<T>, Kept> {
-    let mut aside = path.as_os_str().to_owned();
-
-    aside.push(".damaged");
-
-    let aside = PathBuf::from(aside);
+    let aside = aside_of(path);
     let Some(bytes) = read_state(path).map_err(Kept::Unread)? else {
         return Ok(if aside.exists() {
             State::Damaged
@@ -109,6 +116,119 @@ pub fn read<T>(
 
             Ok(State::Damaged)
         }
+    }
+}
+
+/// A record in memory and in its state file, of a kind of which a lost one must not pass for an empty one: whoever keeps it writes into a new one that an earlier
+/// one was lost.
+pub struct Ledger<T> {
+    path: PathBuf,
+    record: T,
+    /// The file is there and could not be read yet: nothing is written over it.
+    is_unread: bool,
+}
+
+impl<T: Default + DeserializeOwned + Serialize> Ledger<T> {
+    /// Holds nothing until [`Self::read`].
+    pub fn new(path: &Path) -> Self {
+        Ledger {
+            path: path.to_owned(),
+            record: T::default(),
+            is_unread: true,
+        }
+    }
+
+    /// Reads the file unless it was read. `lost` makes the record that follows a damaged one: it is written at once, so it begins one time and not at each start
+    /// of the app. `join` puts what was noted before the file could be read into what it holds.
+    pub fn read(&mut self, lost: impl FnOnce() -> T, join: impl FnOnce(&mut T, T)) {
+        if !self.is_unread {
+            return;
+        }
+
+        let found = read(&self.path, |bytes| {
+            serde_json::from_slice::<T>(bytes).map_err(|_| "not the record it should be".into())
+        });
+        let (mut record, is_lost) = match found {
+            Ok(State::Read(record)) => {
+                // One that a damaged file could not be taken away after goes now.
+                let _ = self.drop_aside();
+
+                (record, false)
+            }
+            Ok(State::Absent) => (T::default(), false),
+            Ok(State::Damaged) => (lost(), true),
+            Err(error) => {
+                eprintln!("[device-core] a record could not be read: {error}");
+
+                return;
+            }
+        };
+
+        join(&mut record, std::mem::take(&mut self.record));
+        self.record = record;
+        self.is_unread = false;
+
+        if is_lost {
+            if let Err(error) = self.save().and_then(|()| self.drop_aside()) {
+                eprintln!(
+                    "[device-core] a record that follows a damaged one was not saved: {error}"
+                );
+            }
+        }
+    }
+
+    pub fn is_unread(&self) -> bool {
+        self.is_unread
+    }
+
+    /// What is held: while the file is unread, only what was noted since.
+    pub fn record(&self) -> &T {
+        &self.record
+    }
+
+    /// The same, to change before [`Self::save`].
+    pub fn record_mut(&mut self) -> &mut T {
+        &mut self.record
+    }
+
+    /// Writes what is held.
+    pub fn save(&mut self) -> Result<(), String> {
+        self.write(&self.record)
+    }
+
+    /// Writes `record` and holds it once it is on disk: what cannot be written is not held either.
+    pub fn replace(&mut self, record: T) -> Result<(), String> {
+        self.write(&record)?;
+        self.record = record;
+
+        Ok(())
+    }
+
+    /// Holds nothing any more, and neither does the disk unless this is an error. Over a file that could not be read as well.
+    pub fn clear(&mut self) -> Result<(), String> {
+        self.record = T::default();
+        self.is_unread = false;
+
+        self.write(&self.record)?;
+        self.drop_aside()
+    }
+
+    /// The damaged file goes once a record that says so is there.
+    fn drop_aside(&self) -> Result<(), String> {
+        match fs::remove_file(aside_of(&self.path)) {
+            Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error.to_string()),
+            _ => Ok(()),
+        }
+    }
+
+    fn write(&self, record: &T) -> Result<(), String> {
+        if self.is_unread {
+            return Err("the record could not be read, so nothing is written over it".into());
+        }
+
+        let text = serde_json::to_string(record).map_err(|error| error.to_string())?;
+
+        write_owner_only(&self.path, || Ok(text), || {}, Wait::Here, REAL_FILES).map(|_| ())
     }
 }
 

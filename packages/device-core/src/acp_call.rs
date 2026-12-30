@@ -25,11 +25,13 @@ use serde_json::{json, Value};
 use crate::acp_usage::UsageView;
 use crate::acp_worktree::{consent_for_id, start_worktree, StartWorktree};
 use crate::engine::{now_ms, usable_pairing, DeviceState, Outcome};
-use crate::envelope::{self, CallEnvelope, Domain, OriginKind, Signed};
+use crate::envelope::{self, CallEnvelope, CallOrigin, Domain, OriginKind, Signed};
 use crate::store::Host;
+use crate::unattended::clock::Clock;
+use crate::unattended::OriginPlace;
 
 /// Ids the backend mints (session, turn, thread, request) and the agent's own option ids.
-const ID_MAX: usize = 128;
+pub(crate) const ID_MAX: usize = 128;
 /// The longest prompt one command carries. The backend caps a call's whole input at 32 KiB; this is the same
 /// limit on the prompt alone, in characters, with room to spare for the rest of the input.
 const TEXT_MAX: usize = 32 * 1024;
@@ -44,6 +46,8 @@ pub const KEY_STARTS_OFF: &str = "key_starts_off";
 pub const KEY_STARTS_NOT_HERE: &str = "key_starts_not_here";
 /// The prompt could not be noted in [`crate::origin_sessions`], so a later start of its session would not know of it.
 pub const NOT_RECORDED: &str = "not_recorded";
+/// The agent had the prompt of this call already, before the app stopped: it is not given again.
+pub const ALREADY_SENT: &str = "already_sent";
 /// `acp_start` offers at most this many pairs in the manifest.
 pub const MAX_OFFERS: usize = 50;
 
@@ -317,7 +321,7 @@ pub struct AcpPrepared {
     /// What made the call; left out for a call of the person's. Whoever acts on the command asks
     /// [`DeviceState::origin_refusal`] again right before the agent gets the prompt.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub origin: Option<OriginCall>,
+    pub origin: Option<CallOrigin>,
     pub refusal: Option<String>,
     /// The server's name when the command is for a server.
     pub server: Option<String>,
@@ -327,14 +331,16 @@ pub struct AcpPrepared {
     pub tainted_by: Vec<String>,
 }
 
-/// What is behind a call that nobody typed, as the desktop needs it.
-#[derive(Debug, Serialize, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
-pub struct OriginCall {
-    pub kind: OriginKind,
-    pub name: String,
-    pub starts_chat: bool,
-    pub switch_id: String,
+/// A running session a prompt nobody typed is about to reach.
+pub struct OriginSession<'a> {
+    pub agent_key: &'a str,
+    /// The id of the call that brought the prompt.
+    pub call_id: &'a str,
+    /// The folder it runs in, as the desktop started it.
+    pub folder: &'a str,
+    /// The agent's own id of it.
+    pub native_session_id: &'a str,
+    pub session_id: &'a str,
 }
 
 /// Whose secret verifies and signs a call: this computer's pairing, or a server's own.
@@ -556,12 +562,7 @@ impl DeviceState {
             device_id: signer.device_id,
             expires_at: call.expires_at,
             guidance_epoch,
-            origin: call.origin.map(|origin| OriginCall {
-                kind: origin.kind,
-                name: origin.name,
-                starts_chat: origin.starts_chat,
-                switch_id: origin.switch_id,
-            }),
+            origin: call.origin,
             refusal,
             server: signer.host.map(|host| host.name),
             tainted_by: call.tainted_by,
@@ -573,21 +574,39 @@ impl DeviceState {
     /// answered in this computer's window from here on. Answers why the prompt must stay, or `None` when it may leave.
     pub fn origin_prompt_leaves(
         &self,
-        session_id: &str,
-        native_session_id: &str,
-        kind: OriginKind,
-        switch_id: &str,
+        session: &OriginSession,
+        origin: &CallOrigin,
     ) -> Option<&'static str> {
+        let OriginSession {
+            agent_key,
+            call_id,
+            folder,
+            native_session_id,
+            session_id,
+        } = session;
+        let at = OriginPlace::of_session(origin, agent_key, folder);
         let held = self.save_lock.lock().unwrap();
 
-        if let Some(reason) = self.origin_refusal(kind, switch_id) {
+        if self.was_sent(call_id, origin) {
+            return Some(ALREADY_SENT);
+        }
+
+        if let Some(reason) = self.origin_refusal(call_id, origin, &at) {
             return Some(reason);
         }
 
-        if let Err(error) = self
+        let noted = self
             .origin_sessions
-            .prompt_leaves(native_session_id, now_ms())
-        {
+            .prompt_leaves(native_session_id, call_id, now_ms())
+            .and_then(|()| match origin.kind {
+                OriginKind::ApiKey => Ok(()),
+                // Last, so what counts as a run did leave.
+                OriginKind::Unattended => self
+                    .unattended_leaves(origin, &at, call_id, native_session_id)
+                    .inspect_err(|_| self.origin_sessions.take_back(call_id, now_ms())),
+            });
+
+        if let Err(error) = noted {
             eprintln!("[device-core] a prompt nobody typed was not noted: {error}");
 
             return Some(NOT_RECORDED);
@@ -603,6 +622,16 @@ impl DeviceState {
         }
 
         None
+    }
+
+    /// Whether the agent had the prompt of this call. A run is noted in two files, one after the other: an app that stopped between them noted a prompt that never left,
+    /// so both have to hold it.
+    fn was_sent(&self, call_id: &str, origin: &CallOrigin) -> bool {
+        self.origin_sessions.had_call(call_id, now_ms())
+            && match origin.kind {
+                OriginKind::ApiKey => true,
+                OriginKind::Unattended => self.unattended_runs.may_have(call_id, Clock::read()),
+            }
     }
 
     /// Notes a session that opened ([`crate::origin_sessions::OriginSessions::opened`]) and answers whether a prompt nobody typed began its chat.
@@ -738,11 +767,41 @@ impl DeviceState {
         if host.is_some() {
             return Err(match origin.kind {
                 OriginKind::ApiKey => KEY_STARTS_NOT_HERE,
+                OriginKind::Unattended => crate::unattended::NOT_HERE,
             }
             .into());
         }
 
-        if let Some(reason) = self.origin_refusal(origin.kind, &origin.switch_id) {
+        // Before the switch is asked: the agent had this one, and the answer has to say so.
+        if self.was_sent(&call.call_id, origin) {
+            return Err(ALREADY_SENT.into());
+        }
+
+        if let Some(leave_by) = origin.leave_by {
+            self.unattended_deadlines.received(
+                &call.call_id,
+                leave_by,
+                call.issued_at,
+                Clock::read(),
+            );
+        }
+
+        // A send names its session alone. Where that runs is judged before the prompt leaves.
+        let (agent_key, folder_id) = (
+            id_of(&call.input, "agentKey"),
+            id_of(&call.input, "folderId"),
+        );
+        let at = match (&agent_key, &folder_id) {
+            (Some(agent_key), Some(folder_id)) if call.tool == "acp_start" => {
+                OriginPlace::Approval {
+                    agent_key,
+                    folder_id,
+                }
+            }
+            _ => OriginPlace::Any,
+        };
+
+        if let Some(reason) = self.origin_refusal(&call.call_id, origin, &at) {
             return Err(reason.into());
         }
 
@@ -1281,6 +1340,7 @@ mod tests {
                 folder_id: "f1".into(),
                 folder_label: "neore".into(),
                 folder_path: "/home/me/neore".into(),
+                starts_unattended: None,
             }],
             pairing: Some(Pairing {
                 account_label: "me".into(),
@@ -3196,6 +3256,27 @@ mod tests {
         envelope::sign_value(&secret(), Domain::Call, &envelope)
     }
 
+    fn key_origin(switch_id: &str) -> CallOrigin {
+        CallOrigin {
+            kind: OriginKind::ApiKey,
+            leave_by: None,
+            name: "CI".into(),
+            source: None,
+            starts_chat: false,
+            switch_id: switch_id.into(),
+        }
+    }
+
+    fn session_of(native_session_id: &str) -> OriginSession<'_> {
+        OriginSession {
+            agent_key: "claude",
+            call_id: "k0",
+            folder: "/code/app",
+            native_session_id,
+            session_id: "s1",
+        }
+    }
+
     fn keys_on(settings: &mut Settings) {
         settings.key_starts = Some("on-1".into());
     }
@@ -3263,12 +3344,12 @@ mod tests {
 
         // The switch is another one since: it stays, and marks nothing.
         assert_eq!(
-            state.origin_prompt_leaves("s1", "native", OriginKind::ApiKey, "on-0"),
+            state.origin_prompt_leaves(&session_of("native"), &key_origin("on-0")),
             Some(KEY_STARTS_OFF)
         );
         assert!(is_open_to_others(&state, "s1"));
         assert_eq!(
-            state.origin_prompt_leaves("s1", "native", OriginKind::ApiKey, "on-1"),
+            state.origin_prompt_leaves(&session_of("native"), &key_origin("on-1")),
             None
         );
         assert!(!is_open_to_others(&state, "s1"));
@@ -3280,7 +3361,7 @@ mod tests {
         let state = Arc::new(state);
 
         assert_eq!(
-            state.origin_prompt_leaves("s1", "", OriginKind::ApiKey, "on-1"),
+            state.origin_prompt_leaves(&session_of(""), &key_origin("on-1")),
             Some(NOT_RECORDED)
         );
         assert!(is_open_to_others(&state, "s1"));
@@ -3292,7 +3373,7 @@ mod tests {
         let state = Arc::new(state);
 
         assert_eq!(
-            state.origin_prompt_leaves("s1", "native", OriginKind::ApiKey, "on-1"),
+            state.origin_prompt_leaves(&session_of("native"), &key_origin("on-1")),
             None
         );
 
@@ -3324,18 +3405,16 @@ mod tests {
             let prepared = state.acp_prepare(&key_call(tool, input, |_| {})).unwrap();
 
             assert_eq!(
-                state.origin_prompt_leaves("s1", "native", OriginKind::ApiKey, "on-1"),
+                state.origin_prompt_leaves(&session_of("native"), &key_origin("on-1")),
                 None
             );
 
             assert!(prepared.command.is_some(), "{:?}", prepared.refusal);
             assert_eq!(
                 prepared.origin,
-                Some(OriginCall {
-                    kind: OriginKind::ApiKey,
-                    name: "CI".into(),
+                Some(CallOrigin {
                     starts_chat: true,
-                    switch_id: "on-1".into(),
+                    ..key_origin("on-1")
                 })
             );
 

@@ -83,7 +83,7 @@ describe("the question", () => {
         expect(question).toMatchObject({ buttons: ["Cancel", "Trust the project"], cancelId: 0, defaultId: 0, message: "Trust the agent settings of /work/app?" });
         expect(question.detail).toContain("\n.mcp.json\n");
         expect(question.detail).toContain("later changes to these files are trusted too");
-        expect(question.detail).toContain("A message from one of your API keys is refused after a change");
+        expect(question.detail).toContain("is refused after a change, until you choose “Look again”");
         expect(question.detail).not.toContain("could be read");
         // Nothing about keys for somebody who has let none in.
         expect(trustQuestion("/work/app", ".mcp.json").detail).not.toContain("API key");
@@ -99,8 +99,8 @@ describe("the question", () => {
     });
 
     it("says that messages of API keys stay out when not all of the files could be read", () => {
-        expect(trustQuestion("/work/app", ".mcp.json", { forOrigins: "unread" }).detail).toContain("messages from your API keys stay out of this project");
-        expect(changesQuestion("/work/app", ["a (new)"], false).detail).toContain("messages from your API keys stay out of this project");
+        expect(trustQuestion("/work/app", ".mcp.json", { forOrigins: "unread" }).detail).toContain("stay out of this project");
+        expect(changesQuestion("/work/app", ["a (new)"], false).detail).toContain("stay out of this project");
     });
 
     it("of a trusted project names each file that is new or changed, and says how many it leaves out", () => {

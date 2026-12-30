@@ -17,6 +17,7 @@ vi.mock("../_generated/internal", async (importOriginal) => {
 
 const { keyChatFixtures } = await import("../../test/key-chat-fixtures");
 const {
+    clear,
     envelopeOf,
     firstCall,
     firstRow,
@@ -121,6 +122,35 @@ describe("what a caller reads and stops", () => {
 
         await expect(readRun(ids)).resolves.toMatchObject({
             error: { code: "agent_mode", message: expect.stringContaining("was not sent. Choose the mode Manual for this chat in the Neore window") },
+            status: "error",
+        });
+    });
+
+    it("does not call a prompt unsent that the agent had before the app stopped, whether the computer posts it or signs it", async () => {
+        const posted = await start();
+
+        await post(posted, [
+            { kind: "turn_start", text: "Fix the build" },
+            { kind: "turn_end", reason: "failed", stop: "already_sent" },
+        ]);
+        await expect(readRun(posted)).resolves.toMatchObject({ error: { code: "already_sent" }, status: "error" });
+        await settle();
+        await clear("deviceCalls");
+
+        const signed = await start();
+        const call = await firstCall("acp_send");
+
+        await run(
+            async (ctx) =>
+                await onAcpCallEnded(
+                    { ...ctx, now: Date.now() } as never,
+                    call as never,
+                    { error: "already_sent", signed: true, status: "failed" } as never,
+                    Date.now(),
+                ),
+        );
+        await expect(readRun(signed)).resolves.toMatchObject({
+            error: { code: "already_sent", message: expect.stringContaining("was not sent a second time") },
             status: "error",
         });
     });

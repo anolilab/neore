@@ -27,7 +27,7 @@ use crate::actions::{
 use crate::approval::{Answer, By, Given, Prompt, PromptBody, Prompts, SandboxState};
 use crate::browser_call;
 use crate::computer_skills;
-use crate::envelope::{self, Domain, NonceSet, OriginKind, Signed};
+use crate::envelope::{self, CallOrigin, Domain, NonceSet, OriginKind, Signed};
 use crate::global_instructions;
 use crate::install::{Bundle, Root};
 use crate::jobs::Jobs;
@@ -40,6 +40,8 @@ use crate::ssh::{HostLink, RunningAgents, SshPaths, Target};
 use crate::state_file::{Kept, State};
 use crate::store::{self, Host, Pairing, Settings};
 use crate::token_usage::Source;
+use crate::unattended::clock::Clock;
+use crate::unattended::{OriginPlace, UnattendedUpdate};
 use crate::unseen::{self, TextKind};
 
 mod agent_usage;
@@ -144,6 +146,8 @@ pub struct DeviceState {
     agent_usage_reading: agent_usage::Reading,
     /// The agents' saved sessions that a prompt nobody typed began or reached, kept on disk.
     pub(crate) origin_sessions: crate::origin_sessions::OriginSessions,
+    pub(crate) unattended_deadlines: crate::unattended::Deadlines,
+    pub(crate) unattended_runs: crate::unattended::runs::Runs,
     audit_path: PathBuf,
     /// How much of the files view this computer serves at once and per moment (`engine/folder_files.rs`).
     files_limiter: folder_files::FilesLimiter,
@@ -305,6 +309,18 @@ impl DeviceState {
                 .join(crate::acp_install::INSTALLING_DIR),
         );
 
+        let unattended_runs = crate::unattended::runs::Runs::open(
+            &data_dir.join("acp-unattended-runs.json"),
+            Clock::read(),
+        );
+
+        // Settings that could not be read say nothing of the pairing.
+        if storage == Storage::Ok {
+            let device_id = settings.pairing.as_ref().map(|pairing| &*pairing.device_id);
+
+            unattended_runs.keep_for(device_id, Clock::read());
+        }
+
         DeviceState {
             panels: panel::PanelLink::default(),
             acp_permissions: AcpPermissions::default(),
@@ -316,6 +332,8 @@ impl DeviceState {
                 &data_dir.join("acp-origin-sessions.json"),
                 now_ms(),
             ),
+            unattended_deadlines: crate::unattended::Deadlines::default(),
+            unattended_runs,
             audit_path: data_dir.join("device-audit.jsonl"),
             files_limiter: folder_files::FilesLimiter::default(),
             jobs: Jobs::default(),
@@ -644,6 +662,7 @@ impl DeviceState {
                 self.pairing_epoch.fetch_add(1, Ordering::SeqCst);
                 self.acp_repo_keys.lock().unwrap().clear();
                 self.acp_sessions.clear();
+                self.unattended_runs.clear();
                 self.jobs.revoke();
             },
         )?;
@@ -673,13 +692,19 @@ impl DeviceState {
     }
 
     /// Why a call that nobody typed may not run now, or `None` when it may: the switch for its kind of origin is off, or was switched off since the call was signed.
-    pub fn origin_refusal(&self, kind: OriginKind, switch_id: &str) -> Option<&'static str> {
+    pub fn origin_refusal(
+        &self,
+        call_id: &str,
+        origin: &CallOrigin,
+        at: &OriginPlace,
+    ) -> Option<&'static str> {
         let settings = self.settings();
-        let (switch, off) = match kind {
-            OriginKind::ApiKey => (&settings.key_starts, crate::acp_call::KEY_STARTS_OFF),
-        };
 
-        (switch.as_deref() != Some(switch_id)).then_some(off)
+        match origin.kind {
+            OriginKind::ApiKey => (settings.key_starts.as_deref() != Some(&origin.switch_id))
+                .then_some(crate::acp_call::KEY_STARTS_OFF),
+            OriginKind::Unattended => self.unattended_refusal(&settings, call_id, origin, at),
+        }
     }
 
     /// The epoch that moves with every pairing and unpair (`SettingsView::pairing_epoch` without building the view).
@@ -1078,11 +1103,12 @@ impl DeviceState {
                     // It lets text the person did not type reach an agent: never without the pairing the person said yes under.
                     return Err("starts from API keys are turned on from the device window, which names the pairing it read".into());
                 } else if settings.key_starts.is_none() {
-                    settings.key_starts = Some(
-                        crate::random::hex::<16>()
-                            .map_err(|_| "no random number could be read".to_owned())?,
-                    );
+                    settings.key_starts = Some(envelope::new_switch_id()?);
                 }
+            }
+
+            if let Some(unattended) = &update.unattended {
+                unattended.apply(settings, update.expect_pairing_epoch.is_some())?;
             }
 
             if let Some(allowed) = update.acp_ssh_agent {
@@ -1172,6 +1198,7 @@ impl DeviceState {
                     self.pairing_epoch.fetch_add(1, Ordering::SeqCst);
                     self.acp_repo_keys.lock().unwrap().clear();
                     self.acp_sessions.clear();
+                    self.unattended_runs.clear();
                 }
 
                 self.consent_changed(changed);
@@ -1779,6 +1806,8 @@ impl DeviceState {
                 "acpSignIn": self.settings().acp_remote_sign_in,
                 // The id of the person's switch for starts from API keys, or null while it is off: a call made with a key names it.
                 "keyStarts": self.settings().key_starts,
+                // The approved pairs that may be started while nobody is there, each with the id of its switch: a run names it.
+                "unattended": crate::unattended::reported(&self.settings()),
                 // The approved folders whose files view the person switched on: ids only, so the backend can tell a ticket
                 // for such a folder from one the computer would refuse.
                 "filesFolders": self.files_folders(),
@@ -2478,6 +2507,8 @@ pub struct SettingsUpdate {
     /// Lets an API key of the person's start a coding agent on this computer and send it messages. Local window only; turning it on names
     /// `expect_pairing_epoch`.
     pub key_starts: Option<bool>,
+    /// Lets one approved agent be started in its folder while the person is away. Local window only; turning it on names `expect_pairing_epoch`.
+    pub unattended: Option<UnattendedUpdate>,
     pub allow_rules: Option<Vec<String>>,
     /// The legacy switch: `true` is `On`, `false` is `Off`. `shell_network` wins when both are given.
     pub allow_shell_network: Option<bool>,
@@ -2556,6 +2587,10 @@ fn turned_on(update: &SettingsUpdate) -> Option<&'static str> {
             "sending a message into a running turn",
         ),
         (update.key_starts, "starting agents with an API key"),
+        (
+            update.unattended.as_ref().map(|update| update.allowed),
+            "starting an agent without you",
+        ),
         (update.acp_ssh_agent, "the use of your SSH keys"),
         (update.sudo_prompts, "asking for your password"),
         (update.sudo_touch_id, "Touch ID for sudo"),
@@ -2586,6 +2621,10 @@ fn revoke_account_consents(settings: &mut Settings) {
     // The folders' switches are that account's consent too. The worktrees stay listed.
     settings.folder_features.clear();
     settings.acp_project_files.clear();
+
+    for consent in &mut settings.acp_consents {
+        consent.starts_unattended = None;
+    }
 
     for host in &mut settings.hosts {
         host.acp_context = false;
@@ -4995,6 +5034,18 @@ mod tests {
         assert!(!state.settings().agent_steering);
     }
 
+    /// The origin of a key's call that was signed while the switch had this id.
+    fn signed_under(switch_id: &Value) -> CallOrigin {
+        CallOrigin {
+            kind: OriginKind::ApiKey,
+            leave_by: None,
+            name: "CI".into(),
+            source: None,
+            starts_chat: false,
+            switch_id: switch_id.as_str().unwrap().into(),
+        }
+    }
+
     #[test]
     fn starts_from_keys_are_off_until_switched_on_names_its_pairing_and_get_a_new_id_each_time() {
         let (state, _dir, _) = paired_state_as("key-starts", "dev-key-starts");
@@ -5018,7 +5069,7 @@ mod tests {
         let first = reported();
         assert!(first.as_str().is_some_and(|id| id.len() == 32));
         assert_eq!(
-            state.origin_refusal(OriginKind::ApiKey, first.as_str().unwrap()),
+            state.origin_refusal("c1", &signed_under(&first), &OriginPlace::Any),
             None
         );
 
@@ -5027,12 +5078,12 @@ mod tests {
         assert_eq!(reported(), first);
         update(json!({ "keyStarts": false })).unwrap();
         assert!(state
-            .origin_refusal(OriginKind::ApiKey, first.as_str().unwrap())
+            .origin_refusal("c1", &signed_under(&first), &OriginPlace::Any)
             .is_some());
         update(json!({ "keyStarts": true, "expectPairingEpoch": epoch })).unwrap();
         assert_ne!(reported(), first);
         assert!(state
-            .origin_refusal(OriginKind::ApiKey, first.as_str().unwrap())
+            .origin_refusal("c1", &signed_under(&first), &OriginPlace::Any)
             .is_some());
 
         update(json!({ "unpair": true })).unwrap();

@@ -171,8 +171,10 @@ const api: DeviceWindowApi = {
     settingsGet: () => ipcRenderer.invoke(LOCAL_CHANNEL.settingsGet),
     settingsUpdate: (update) => ipcRenderer.invoke(LOCAL_CHANNEL.settingsUpdate, update),
     stopKeyTurns: () => ipcRenderer.invoke(LOCAL_CHANNEL.stopKeyTurns),
+    stopUnattendedWork: (agentKey, folderId) => ipcRenderer.invoke(LOCAL_CHANNEL.stopUnattendedWork, agentKey, folderId),
     terminalAvailability: () => ipcRenderer.invoke(LOCAL_CHANNEL.terminalAvailability),
     terminalSshAvailability: () => ipcRenderer.invoke(LOCAL_CHANNEL.terminalSshAvailability),
+    unattendedWork: (agentKey, folderId) => ipcRenderer.invoke(LOCAL_CHANNEL.unattendedWork, agentKey, folderId),
     usageMeasuringGet: () => ipcRenderer.invoke(LOCAL_CHANNEL.usageMeasuringGet),
     usageMeasuringSet: (isOn) => ipcRenderer.invoke(LOCAL_CHANNEL.usageMeasuringSet, isOn),
 };

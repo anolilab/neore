@@ -238,6 +238,7 @@ export type PromptOrigin = Infer<typeof vPromptOrigin>;
 export const vOriginRefusal = v.union(
     v.literal("agent_mode"),
     v.literal("agent_mode_left"),
+    v.literal("already_sent"),
     v.literal("key_revoked"),
     v.literal("key_starts_not_here"),
     v.literal("key_starts_off"),
@@ -245,6 +246,11 @@ export const vOriginRefusal = v.union(
     v.literal("names_command"),
     v.literal("not_recorded"),
     v.literal("project_untrusted"),
+    v.literal("unattended_day_full"),
+    v.literal("unattended_late"),
+    v.literal("unattended_not_here"),
+    v.literal("unattended_off"),
+    v.literal("unattended_turns_full"),
 );
 
 /**

@@ -380,11 +380,14 @@ describe("a message a key sends", () => {
     });
 });
 
+/** The number in the entry of API keys: each kind of origin has one of its own. */
+const DESKTOP_KEY_TURNS = /^ {4}api_key: \{\n(?: {8}.*\n)*? {8}maxTurns: (\d+),$/mu;
+
 describe("how many turns of keys one computer has", () => {
     it("is held to the same number the computer holds", () => {
         const desktop = readFileSync(join(import.meta.dirname, "../../../apps/desktop/src/acp/origin-prompts.ts"), "utf8");
 
-        expect(desktop).toContain(`maxTurns: ${String(ORIGINS.api_key.maxTurns)},`);
+        expect(DESKTOP_KEY_TURNS.exec(desktop)?.[1]).toBe(String(ORIGINS.api_key.maxTurns));
     });
 
     it("refuses one more start and one more message, and takes them again once a turn is over", async () => {
@@ -698,6 +701,33 @@ describe("a prompt the computer did not hand over", () => {
         await expect(sessionOf(sent.threadId)).resolves.toMatchObject({ originPrompted: true });
     });
 
+    it("keeps the mark when the computer posts that the agent had it before the app stopped", async () => {
+        const posted = await start();
+
+        await post(posted, [
+            { kind: "turn_start", text: "Fix the build" },
+            { error: "It was sent already.", kind: "turn_end", reason: "failed", stop: "already_sent" },
+        ]);
+        await expect(sessionOf(posted.threadId)).resolves.toMatchObject({ originPrompted: true });
+    });
+
+    it("keeps it too when that is the computer's answer to the call, which says of every other word that the agent had nothing", async () => {
+        const { threadId } = await start();
+        const call = await firstCall("acp_send");
+
+        await run(
+            async (ctx) =>
+                await onAcpCallEnded(
+                    { ...ctx, now: Date.now() } as never,
+                    call as never,
+                    { error: "already_sent", signed: true, status: "failed" } as never,
+                    Date.now(),
+                ),
+        );
+        await expect(sessionOf(threadId)).resolves.toMatchObject({ originPrompted: true });
+        await expect(messageOf(threadId, "assistant")).resolves.toMatchObject({ error: expect.stringContaining("was not sent a second time") });
+    });
+
     it("still owes the agent the conversation that was to go with it, and only that", async () => {
         const sent = await start();
 
@@ -934,6 +964,9 @@ describe("whether the agent ever had a key's prompt", () => {
     });
 
     it("is said of every refusal in one table", () => {
-        expect(Object.entries(ORIGIN_REFUSALS).flatMap(([word, { reachedAgent }]) => (reachedAgent ? [word] : []))).toStrictEqual(["agent_mode_left"]);
+        expect(Object.entries(ORIGIN_REFUSALS).flatMap(([word, { reachedAgent }]) => (reachedAgent ? [word] : []))).toStrictEqual([
+            "agent_mode_left",
+            "already_sent",
+        ]);
     });
 });

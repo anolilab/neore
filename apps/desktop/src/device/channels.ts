@@ -151,8 +151,10 @@ export const LOCAL_CHANNEL = {
     settingsUpdate: "neore:device-local:settings-update",
     simulatorsOpen: "neore:device-local:simulators-open",
     stopKeyTurns: "neore:device-local:stop-key-turns",
+    stopUnattendedWork: "neore:device-local:stop-unattended-work",
     terminalAvailability: "neore:device-local:terminal-availability",
     terminalSshAvailability: "neore:device-local:terminal-ssh-availability",
+    unattendedWork: "neore:device-local:unattended-work",
     usageMeasuringGet: "neore:device-local:usage-measuring-get",
     usageMeasuringSet: "neore:device-local:usage-measuring-set",
 } as const;

@@ -1,6 +1,8 @@
 import type { AcpCommand } from "./commands";
+import type { FailedForOrigin } from "./early-sends";
 import { HANDOFF_OPEN_WAIT_MS } from "./early-sends";
-import type { OriginRefusal } from "./origin-prompts";
+import type { OriginKind, OriginRefusal } from "./origin-prompts";
+import { refusalWords } from "./origin-prompts";
 import type { SetupStart } from "./setup/worktree-setup";
 import { SETUP_OPEN_WAIT_MS, SETUP_SKIPPED_NOTES } from "./setup/worktree-setup";
 import { AgentSignedOutError } from "./signed-out";
@@ -14,12 +16,12 @@ import { WorktreeStartFailed } from "./worktree-start";
 export type StartCommand = Extract<AcpCommand, { kind: "start" }>;
 
 /**
- * A start called off before its agent: the pairing it was asked under went, or a Stop came while its worktree was being made or while it waited
- * for its setup or for the worktree. Neither the worktree nor the agent failed, so its session is closed as one that never opened. The message is
+ * A start called off before its agent: the pairing it was asked under went, a Stop came while its worktree was being made or while it waited
+ * for its setup or for the worktree, or what nobody typed may not run any more (`because` says why). Neither the worktree nor the agent failed, so its session is closed as one that never opened. The message is
  * the app's own.
  */
 export class StartCalledOff extends Error {
-    public constructor() {
+    public constructor(public readonly because?: { kind: OriginKind; refusal: OriginRefusal }) {
         super("the start was stopped before the agent began");
         this.name = "StartCalledOff";
     }
@@ -38,7 +40,7 @@ export interface RequestedStartDependencies {
     /** Looked up when needed, inside the start: a platform that cannot run agents fails this start, as any other, and its receipt still leaves the log. */
     early: () => {
         expect: (sessionId: string, waitMs: number) => void;
-        failed: (sessionId: string, reason: string, originRefusal?: OriginRefusal) => void;
+        failed: (sessionId: string, reason: string, forOrigin?: FailedForOrigin) => void;
         /** Whether a message the person typed waits for this session. */
         holdsTyped: (sessionId: string) => boolean;
         opened: (sessionId: string) => void;
@@ -134,6 +136,13 @@ const setUpWorktree = async (command: StartCommand, folder: string, dependencies
     }
 };
 
+/** What a start that was called off is to the kind of message it was made for; nothing for one the person stopped. */
+const calledOffFor = ({ agentLabel }: StartCommand, error: unknown): FailedForOrigin | undefined => {
+    const because = error instanceof StartCalledOff ? error.because : undefined;
+
+    return because && { ...because, words: refusalWords(because.refusal, { agentLabel, kind: because.kind }) };
+};
+
 /** Tells the backend, the messages that wait and, over the project, the person here why no agent was started. */
 const reportFailure = (command: StartCommand, dependencies: RequestedStartDependencies, error: unknown): void => {
     dependencies.log("[neore-desktop] a requested coding agent did not start:", error);
@@ -157,10 +166,12 @@ const reportFailure = (command: StartCommand, dependencies: RequestedStartDepend
         dependencies.projectUntrusted(command, standing);
     }
 
+    const forOrigin = standing === false ? calledOffFor(command, error) : { refusal: "project_untrusted" as const };
+
     dependencies.early().failed(
         command.sessionId,
         isRefusedByCore ? UNTRUSTED_FOR_CHAT : (error as Error).message,
-        ...(standing === false ? [] : ["project_untrusted" as const]),
+        ...(forOrigin === undefined ? [] : [forOrigin]),
     );
     dependencies.poster().startFailed(command.sessionId);
 

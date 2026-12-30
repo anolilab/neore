@@ -211,7 +211,7 @@ const settle = async (): Promise<void> => {
 };
 
 const key = (more: Partial<OriginPrompt> = {}): OriginPrompt => {
-    return { isAllowed: () => true, kind: "api_key", leaves: () => undefined, name: "CI", project: async () => "same", ...more };
+    return { kind: "api_key", leaves: () => undefined, name: "CI", project: async () => "same", refusal: () => undefined, ...more };
 };
 const send = (session: AgentSession, turnId: string, prompt?: OriginPrompt, text = "do it") => session.send(text, { origin: prompt, turnId });
 
@@ -245,6 +245,33 @@ describe("a key's message to a chat the person has", () => {
 
         expect(rig.prompts()).toBe(1);
         expect(rig.session.snapshot().turns[0]).toMatchObject({ sentBy: { kind: "api_key", name: "CI" } });
+    });
+
+    it("is judged by where its session works, and names what started a run nobody is there for", async () => {
+        const rig = await opened({ agent: CLAUDE, open: { configOptions: [modeOption(CLAUDE, "default")] } });
+        const leaves = vi.fn(() => undefined);
+        const refusal = vi.fn(() => undefined);
+
+        send(rig.session, "u1", key({ kind: "unattended", leaves, name: "Nightly", refusal, source: "schedule" }));
+        await settle();
+
+        expect(refusal).toHaveBeenCalledWith({ agentKey: "a", folder: "/work" });
+        expect(leaves).toHaveBeenCalledExactlyOnceWith("native", { agentKey: "a", folder: "/work" });
+        expect(rig.session.snapshot().turns[0]?.sentBy).toEqual({ kind: "unattended", name: "Nightly", source: "schedule" });
+    });
+
+    it("ends as refused when it cannot be judged, and the session takes the next one", async () => {
+        const rig = await opened({ agent: CLAUDE, open: { configOptions: [modeOption(CLAUDE, "default")] } });
+        const refusal = (): undefined => {
+            throw new Error("the core is gone");
+        };
+
+        send(rig.session, "u1", key({ refusal }));
+        send(rig.session, "u2", key());
+        await settle();
+
+        expect(rig.ended[0]).toMatchObject({ neverSent: true, originRefusal: "not_recorded", reason: "failed", turnId: "u1" });
+        expect(rig.prompts()).toBe(1);
     });
 
     it("reaches Codex in its mode only once the person chose it here: what it reports of a session it loaded does not say who answers its questions", async () => {
@@ -424,7 +451,7 @@ describe("a key's message to a chat the person has", () => {
         send(rig.session, "u1", key({ leaves }));
         await settle();
 
-        expect(leaves).toHaveBeenCalledExactlyOnceWith("native");
+        expect(leaves).toHaveBeenCalledExactlyOnceWith("native", { agentKey: "a", folder: "/work" });
         expect(rig.prompts()).toBe(0);
         expect(rig.ended).toMatchObject([{ originRefusal: "not_recorded", reason: "failed" }]);
     });
@@ -434,7 +461,7 @@ describe("a key's message to a chat the person has", () => {
         const rig = await opened({ agent: CLAUDE, open: { configOptions: [modeOption(CLAUDE, "auto")] } });
 
         send(rig.session, "u1", key({ leaves }));
-        send(rig.session, "u2", key({ isAllowed: () => false, leaves }));
+        send(rig.session, "u2", key({ leaves, refusal: () => "key_starts_off" }));
         await settle();
 
         expect(leaves).not.toHaveBeenCalled();
@@ -739,7 +766,7 @@ describe("a key's message that waited", () => {
     it("does not go out once the switch is off", async () => {
         let isOn = true;
         const rig = await opened({ agent: CLAUDE, hold: true, open: { configOptions: [modeOption(CLAUDE, "default")] } });
-        const prompt = key({ isAllowed: () => isOn });
+        const prompt = key({ refusal: () => (isOn ? undefined : "key_starts_off") });
 
         send(rig.session, "u1", prompt);
         await settle();
@@ -858,7 +885,7 @@ describe("an agent that leaves the mode in which it asks", () => {
 
         send(rig.session, "u1", key());
         await settle();
-        send(rig.session, "u2", key({ isAllowed: () => false }));
+        send(rig.session, "u2", key({ refusal: () => "key_starts_off" }));
         await settle();
         rig.say(leave);
         rig.say({ kind: "execute", sessionUpdate: "tool_call", status: "in_progress", title: "ls", toolCallId: "c1" });
@@ -875,13 +902,13 @@ describe("an agent that leaves the mode in which it asks", () => {
         rig.say({ kind: "execute", sessionUpdate: "tool_call", status: "in_progress", title: "ls", toolCallId: "c1" });
         await settle();
 
-        const [turnId = ""] = rig.session.originWork("api_key");
+        const [turnId = ""] = rig.session.originOwnTurns("api_key");
 
         expect(rig.session.originTurns("api_key")).toStrictEqual([]);
         expect(turnId).not.toBe("");
         rig.session.cancelTurn(turnId, { keepQueue: true });
         await settle();
-        expect(rig.session.originWork("api_key")).toStrictEqual([]);
+        expect(rig.session.originOwnTurns("api_key")).toStrictEqual([]);
         expect(rig.sent.map(({ method }) => method)).toContain("session/cancel");
     });
 });

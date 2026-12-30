@@ -13,6 +13,7 @@ fn settings() -> Settings {
         folder_id: "f1".into(),
         folder_label: "app".into(),
         folder_path: "/code/app".into(),
+        starts_unattended: None,
     });
     settings.folder_features.insert(
         "f1".into(),

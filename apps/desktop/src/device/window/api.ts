@@ -234,9 +234,13 @@ export interface DeviceWindowApi extends InferenceWindowApi {
     settingsUpdate: (update: Record<string, unknown>) => Promise<SettingsView>;
     /** Stops the turns of API keys that run or wait on this computer; answers how many it stopped. */
     stopKeyTurns: () => Promise<number>;
+    /** Stops the runs nobody is there for of one agent in one approved folder; answers how many it stopped. */
+    stopUnattendedWork: (agentKey: string, folderId: string) => Promise<number>;
     terminalAvailability: () => Promise<Availability>;
     /** Whether a terminal on a server is offered (not on Windows yet). */
     terminalSshAvailability: () => Promise<Availability>;
+    /** How many runs nobody is there for this agent works on, or is to, in this approved folder. */
+    unattendedWork: (agentKey: string, folderId: string) => Promise<number>;
     /** Whether this computer keeps a week of what the coding agents used. */
     usageMeasuringGet: () => Promise<boolean>;
     usageMeasuringSet: (isOn: boolean) => Promise<void>;

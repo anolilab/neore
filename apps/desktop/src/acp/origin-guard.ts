@@ -1,6 +1,6 @@
 import type { RawOptions } from "./agent-options";
 import { AskingMode } from "./asking-mode";
-import type { OriginPrompt, OriginRefusal } from "./origin-prompts";
+import type { OriginPlace, OriginPrompt, OriginRefusal } from "./origin-prompts";
 import { ORIGINS, refusalWords } from "./origin-prompts";
 import type { Turn } from "./turn";
 import type { UnacceptedStanding } from "./untrusted-project";
@@ -49,7 +49,7 @@ export class OriginGuard {
 
     /** What the project is found to be before such a prompt, when that keeps it here. Reads files, so it comes before {@link takesPrompt}. */
     public async lookAtProject(prompt: OriginPrompt): Promise<UnacceptedStanding | undefined> {
-        return this.session.isWithoutProject() ? undefined : unaccepted(await prompt.project({ agentKey: this.session.agentKey, folder: this.session.folder }));
+        return this.session.isWithoutProject() ? undefined : unaccepted(await prompt.project(this.place));
     }
 
     /** Says behind the reply to such a prompt that the project is no longer known to be what it was before it. */
@@ -66,9 +66,7 @@ export class OriginGuard {
      * core noted the prompt. `given` is all the agent would get, `project` what {@link lookAtProject} found. Where it may not, the turn ends as failed with the reason, and the agent has heard nothing. Nothing may be awaited between this and the request.
      */
     public takesPrompt(turn: Turn, prompt: OriginPrompt, { given, project }: { given: string; project: UnacceptedStanding | undefined }): boolean {
-        // The typed text by itself too: behind a note or a handoff the agent would not take its slash for a command, but the message still names one.
-        const isCommand = this.mode.namesCommand(turn.user, given);
-        const refusal = this.refusalOf(prompt, isCommand ? "names_command" : project && "project_untrusted");
+        const refusal = this.refusalOf(turn, prompt, { given, project });
 
         if (refusal === undefined) {
             this.mode.promptLeaves();
@@ -145,17 +143,23 @@ export class OriginGuard {
         return turn.originRefusal === "agent_mode_left" ? this.wordsOf(turn, "agent_mode_left") : undefined;
     }
 
-    /** `found`: what was already found against the prompt or the project. */
-    private refusalOf(prompt: OriginPrompt, found: OriginRefusal | undefined): OriginRefusal | undefined {
-        if (!prompt.isAllowed()) {
-            return ORIGINS[prompt.kind].off;
-        }
+    private get place(): OriginPlace {
+        return { agentKey: this.session.agentKey, folder: this.session.folder };
+    }
 
-        if (!this.mode.asks) {
-            return "agent_mode";
-        }
+    private refusalOf(turn: Turn, prompt: OriginPrompt, { given, project }: { given: string; project: UnacceptedStanding | undefined }): OriginRefusal | undefined {
+        try {
+            // The typed text by itself too: behind a note or a handoff the agent would not take its slash for a command, but the message still names one.
+            const isCommand = this.mode.namesCommand(turn.user, given);
+            const found = isCommand ? "names_command" : project && "project_untrusted";
 
-        return found ?? prompt.leaves(this.session.agentSessionId());
+            return prompt.refusal(this.place) ?? (this.mode.asks ? found : "agent_mode") ?? prompt.leaves(this.session.agentSessionId(), this.place);
+        } catch (error) {
+            // Nobody can say then that the prompt may go, or that it was noted. Thrown on, it would leave the session busy for good.
+            this.session.log(`a prompt nobody typed could not be judged: ${(error as Error).message}`);
+
+            return "not_recorded";
+        }
     }
 
     private wordsOf(turn: Turn, refusal: OriginRefusal, standing?: UnacceptedStanding): string {

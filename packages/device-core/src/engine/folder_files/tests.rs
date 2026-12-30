@@ -49,6 +49,7 @@ fn fixture(name: &str, change: impl FnOnce(&mut Settings)) -> Fixture {
             folder_id: "f1".into(),
             folder_label: "neore".into(),
             folder_path: folder.to_string_lossy().into_owned(),
+            starts_unattended: None,
         }],
         folder_features: [(
             "f1".to_owned(),
@@ -292,6 +293,7 @@ fn a_ticket_is_for_the_folder_and_worktree_of_its_own_session_only() {
             folder_id: "f2".into(),
             folder_label: "other".into(),
             folder_path: settings.acp_consents[0].folder_path.clone(),
+            starts_unattended: None,
         });
         settings.folder_features.insert(
             "f2".into(),

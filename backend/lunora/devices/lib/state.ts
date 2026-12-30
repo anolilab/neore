@@ -27,6 +27,7 @@ import {
     MIN_RETIRE_PROTOCOL,
     MIN_STEER_EVENT_PROTOCOL,
     MIN_STEER_PROTOCOL,
+    MIN_UNATTENDED_PROTOCOL,
     MIN_USAGE_PROTOCOL,
     MIN_WORKTREE_COMMIT_PROTOCOL,
     MIN_WORKTREE_ONLY_PROTOCOL,
@@ -125,6 +126,10 @@ export const isSteerReporting = (device: DeviceKind): boolean =>
 /** Whether the computer takes a call an API key made: the desktop app itself, with a protocol that knows its envelope. Unreported is NOT capable. */
 export const isKeyStartCapable = (device: DeviceKind): boolean =>
     isDesktopApp(device) && device.hostProtocol !== undefined && device.hostProtocol >= MIN_KEY_START_PROTOCOL;
+
+/** Whether the computer takes a run nobody is there for: the desktop app itself, with a protocol that knows the kind. Unreported is NOT capable. */
+export const isUnattendedCapable = (device: DeviceKind): boolean =>
+    isDesktopApp(device) && device.hostProtocol !== undefined && device.hostProtocol >= MIN_UNATTENDED_PROTOCOL;
 
 /** The id of the switch-on that lets API keys start agents on this computer, or undefined while it is off, there or by the web. */
 export const keySwitchOf = (device: Pick<Doc<"devices">, "keyStarts" | "keyStartsOffFor">): string | undefined =>
