@@ -64,7 +64,10 @@ export const failedTaskPatch = (lastError: string, now: number) => {
     };
 };
 
-/** A run ended before it was done, and nothing about the task is broken: it is free for its next one. The stuck sweep watches it as a failed one, so what waits behind it is not forgotten. `lastError`: why, where nobody stopped it themselves. */
+/**
+ * A run ended before it was done, and nothing about the task is broken: it is free for its next one. The stuck sweep watches it as a failed one, so what waits behind it is not
+ * forgotten. `lastError`: why, where nobody stopped it themselves.
+ */
 export const stoppedTaskPatch = (task: Doc<"tasks">, lastError: string | undefined, now: number) => {
     return {
         ...failedTaskPatch("", now),
