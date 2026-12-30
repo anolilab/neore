@@ -9281,8 +9281,8 @@ msgstr "chat"
 #: src/features/chat/thread/composer.tsx
 #: src/features/diagnostics/components/chat-name.tsx
 #: src/features/keyboard/hooks/use-shortcut-labels.ts
-#: src/features/layout/components/sidebar-shortcut.tsx
 #: src/features/layout/components/workspace-switch.tsx
+#: src/features/layout/lib/nav-places.ts
 #: src/features/marketing/coding-agents/app-window.tsx
 #: src/features/marketing/components/developers-page.tsx
 #: src/features/onboarding/components/onboarding-dialog.tsx
@@ -15358,7 +15358,7 @@ msgid "dev.azure.com/ and the name of your organization."
 msgstr "dev.azure.com/ and the name of your organization."
 
 #: src/features/develop/components/develop-header.tsx
-#: src/features/layout/components/sidebar-shortcut.tsx
+#: src/features/layout/lib/nav-places.ts
 msgid "Develop"
 msgstr "Develop"
 
@@ -17672,7 +17672,7 @@ msgid "Eval run finished"
 msgstr "Eval run finished"
 
 #: src/features/evals/components/evals-page.tsx
-#: src/features/layout/components/sidebar-shortcut.tsx
+#: src/features/layout/lib/nav-places.ts
 msgid "Evals"
 msgstr "Evals"
 
@@ -22034,7 +22034,6 @@ msgstr "Height"
 #~ msgstr "Hello {0}! What would you like to do today?"
 
 #: src/features/chat/signed-out/signed-out-chat.tsx
-#: src/features/layout/components/mobile-section-nav.tsx
 #: src/features/layout/components/sidebar-shortcut.tsx
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
 msgid "Help"
@@ -22380,7 +22379,7 @@ msgstr "Holds until"
 
 #: src/components/error-boundaries/route-error-boundary.tsx
 #: src/features/home/components/home-page.tsx
-#: src/features/layout/components/sidebar-shortcut.tsx
+#: src/features/layout/lib/nav-places.ts
 msgid "Home"
 msgstr "Home"
 
@@ -25479,6 +25478,11 @@ msgstr "Letter to the landlord"
 msgid "Level"
 msgstr "Level"
 
+#. Place that holds the prompts, skills, pages and files a person keeps
+#: src/features/layout/lib/nav-places.ts
+msgid "Library"
+msgstr "Library"
+
 #: ../../packages/ui/src/components/canvas-editor/canvas-property-panel.tsx
 #: src/features/appearance/components/color-mode-picker.tsx
 msgid "Light"
@@ -26432,7 +26436,7 @@ msgstr "Log out"
 
 #: src/features/auth/components/auth/login-modal.tsx
 #: src/features/chat/signed-out/signed-out-chat.tsx
-#: src/features/layout/components/app-sidebar.tsx
+#: src/features/layout/components/app-sidebar-panel.tsx
 #: src/features/marketing/landing-chat/header-parts.tsx
 #: src/features/marketing/landing-chat/site-header.tsx
 msgid "Login"
@@ -32401,6 +32405,7 @@ msgid "Open links"
 msgstr "Open links"
 
 #: src/features/admin/components/user-cell.tsx
+#: src/features/layout/components/page-bar.tsx
 msgid "Open menu"
 msgstr "Open menu"
 
@@ -33553,7 +33558,7 @@ msgstr "Page: invite link"
 msgid "Page: public link"
 msgstr "Page: public link"
 
-#: src/features/layout/components/sidebar-shortcut.tsx
+#: src/features/layout/lib/nav-places.ts
 #: src/features/pages/components/pages-layout.tsx
 #: src/features/pages/components/pages-sidebar.tsx
 #: src/routes/_shortcut/pages/index.tsx
@@ -34417,6 +34422,10 @@ msgstr "place"
 #: src/features/settings/components/chat/trigger-settings.tsx
 msgid "Placeholders: {PAYLOAD_TOKEN} inserts the whole body, framed as raw text. {WEBHOOK_BODY_TOKEN} inserts a JSON field, {WEBHOOK_HEADER_TOKEN} a header and {WEBHOOK_QUERY_TOKEN} a query parameter, each as quoted data. Headers and the query are not signed, and a credential-looking name is never read. With every value at its longest ({bodyLimit} characters for the body, {fieldLimit} for a field), a template must fit in {promptLimit} characters."
 msgstr "Placeholders: {PAYLOAD_TOKEN} inserts the whole body, framed as raw text. {WEBHOOK_BODY_TOKEN} inserts a JSON field, {WEBHOOK_HEADER_TOKEN} a header and {WEBHOOK_QUERY_TOKEN} a query parameter, each as quoted data. Headers and the query are not signed, and a credential-looking name is never read. With every value at its longest ({bodyLimit} characters for the body, {fieldLimit} for a field), a template must fit in {promptLimit} characters."
+
+#: src/features/layout/components/mobile-places.tsx
+msgid "Places"
+msgstr "Places"
 
 #: src/features/settings/lib/settings-keywords.ts
 msgid "plan"
@@ -35615,7 +35624,7 @@ msgid "Prompt Variables"
 msgstr "Prompt Variables"
 
 #: src/features/chat/sidebar/thread-sidebar.tsx
-#: src/features/layout/components/sidebar-shortcut.tsx
+#: src/features/layout/lib/nav-places.ts
 #: src/features/prompts/components/prompt-header.tsx
 #: src/features/prompts/components/prompts-sidebar-tab.tsx
 msgid "Prompts"
@@ -37646,6 +37655,7 @@ msgstr "Report copied. It holds no chat titles and no paths."
 msgid "Repos, issues, PRs, and code search"
 msgstr "Repos, issues, PRs, and code search"
 
+#: src/features/layout/lib/nav-places.ts
 #: src/features/projects/components/project-repositories.tsx
 msgid "Repositories"
 msgstr "Repositories"
@@ -39824,8 +39834,8 @@ msgid "Secret rotated"
 msgstr "Secret rotated"
 
 #: src/features/layout/components/mobile-section-nav.tsx
-msgid "Sections"
-msgstr "Sections"
+#~ msgid "Sections"
+#~ msgstr "Sections"
 
 #: src/features/organization-security/components/security-card.tsx
 #: src/features/settings/components/chat/sub-agent-roles-settings.tsx
@@ -40676,7 +40686,7 @@ msgstr "Set up two-factor sign-in"
 
 #: ../../packages/chat-ui/src/org-switcher/org-switcher.tsx
 #: src/components/settings/settings-modal.tsx
-#: src/features/layout/components/mobile-section-nav.tsx
+#: src/features/layout/components/mobile-places.tsx
 msgid "Settings"
 msgstr "Settings"
 
@@ -41852,7 +41862,7 @@ msgid "skills"
 msgstr "skills"
 
 #: src/features/auth/components/settings/api-key/api-key-scope-picker.tsx
-#: src/features/layout/components/sidebar-shortcut.tsx
+#: src/features/layout/lib/nav-places.ts
 #: src/features/marketing/components/developers-page.tsx
 #: src/features/settings/components/chat/bot-skills-dialog.tsx
 #: src/features/settings/components/chat/bots-settings.tsx
@@ -44626,7 +44636,7 @@ msgid "Task, repeating"
 msgstr "Task, repeating"
 
 #: src/features/auth/components/settings/api-key/api-key-scope-picker.tsx
-#: src/features/layout/components/sidebar-shortcut.tsx
+#: src/features/layout/lib/nav-places.ts
 #: src/features/marketing/components/developers-page.tsx
 #: src/features/tasks/components/tasks-page.tsx
 msgid "Tasks"
@@ -52506,7 +52516,7 @@ msgstr "Variables starting with \"context.\" or \"user.\" are system-managed and
 msgid "Variables:"
 msgstr "Variables:"
 
-#: src/features/layout/components/sidebar-shortcut.tsx
+#: src/features/layout/lib/nav-places.ts
 #: src/features/vault/components/header.tsx
 msgid "Vault"
 msgstr "Vault"
@@ -53857,6 +53867,7 @@ msgid "What your coding agents use shows here after the next report of a compute
 msgstr "What your coding agents use shows here after the next report of a computer."
 
 #: src/features/changelog/components/changelog-panel.tsx
+#: src/features/layout/components/mobile-places.tsx
 #: src/features/layout/components/sidebar-shortcut.tsx
 msgid "What's New"
 msgstr "What's New"
@@ -54386,7 +54397,7 @@ msgid "Workflow: in the gallery"
 msgstr "Workflow: in the gallery"
 
 #: src/features/auth/components/settings/api-key/api-key-scope-picker.tsx
-#: src/features/layout/components/sidebar-shortcut.tsx
+#: src/features/layout/lib/nav-places.ts
 #: src/features/marketing/components/developers-page.tsx
 #: src/routes/(chat)/workflow/index.tsx
 msgid "Workflows"

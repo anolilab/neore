@@ -400,7 +400,6 @@
         "apps/web/src/features/keyboard/components/keyboard-shortcuts-manager.test.tsx": 23,
         "apps/web/src/features/keyboard/components/keyboard-shortcuts-sheet.test.tsx": 1,
         "apps/web/src/features/keyboard/hooks/thread-search-shortcut.test.tsx": 1,
-        "apps/web/src/features/layout/components/mobile-section-nav.render.test.tsx": 1,
         "apps/web/src/features/layout/components/nav-user.test.tsx": 7,
         "apps/web/src/features/layout/components/shell-rail-top.render.test.tsx": 6,
         "apps/web/src/features/layout/components/shell-top-bar.render.test.tsx": 5,

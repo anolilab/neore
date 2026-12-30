@@ -73,8 +73,8 @@ vi.mock("@/features/chat/thread/thread-welcome-suggestions", () => {
     return { default: () => null };
 });
 
-vi.mock("@/features/layout/components/sidebar-shortcut", () => {
-    return { NAV_LINK_DEFS: [] };
+vi.mock("@/features/layout/lib/nav-places", () => {
+    return { visiblePlaces: () => [] };
 });
 
 vi.mock("./slash-command-popup", () => {

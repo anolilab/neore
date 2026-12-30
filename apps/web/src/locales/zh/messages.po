@@ -9282,8 +9282,8 @@ msgstr "聊天"
 #: src/features/chat/thread/composer.tsx
 #: src/features/diagnostics/components/chat-name.tsx
 #: src/features/keyboard/hooks/use-shortcut-labels.ts
-#: src/features/layout/components/sidebar-shortcut.tsx
 #: src/features/layout/components/workspace-switch.tsx
+#: src/features/layout/lib/nav-places.ts
 #: src/features/marketing/coding-agents/app-window.tsx
 #: src/features/marketing/components/developers-page.tsx
 #: src/features/onboarding/components/onboarding-dialog.tsx
@@ -15359,7 +15359,7 @@ msgid "dev.azure.com/ and the name of your organization."
 msgstr "dev.azure.com/ 加上你的组织名称。"
 
 #: src/features/develop/components/develop-header.tsx
-#: src/features/layout/components/sidebar-shortcut.tsx
+#: src/features/layout/lib/nav-places.ts
 msgid "Develop"
 msgstr "开发"
 
@@ -17673,7 +17673,7 @@ msgid "Eval run finished"
 msgstr "评测运行完成"
 
 #: src/features/evals/components/evals-page.tsx
-#: src/features/layout/components/sidebar-shortcut.tsx
+#: src/features/layout/lib/nav-places.ts
 msgid "Evals"
 msgstr "评测"
 
@@ -22035,7 +22035,6 @@ msgstr "高度"
 #~ msgstr "你好，{0}！今天想做点什么？"
 
 #: src/features/chat/signed-out/signed-out-chat.tsx
-#: src/features/layout/components/mobile-section-nav.tsx
 #: src/features/layout/components/sidebar-shortcut.tsx
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
 msgid "Help"
@@ -22381,7 +22380,7 @@ msgstr "有效期至"
 
 #: src/components/error-boundaries/route-error-boundary.tsx
 #: src/features/home/components/home-page.tsx
-#: src/features/layout/components/sidebar-shortcut.tsx
+#: src/features/layout/lib/nav-places.ts
 msgid "Home"
 msgstr "首页"
 
@@ -25480,6 +25479,11 @@ msgstr "给房东的信"
 msgid "Level"
 msgstr "级别"
 
+#. Place that holds the prompts, skills, pages and files a person keeps
+#: src/features/layout/lib/nav-places.ts
+msgid "Library"
+msgstr "资料库"
+
 #: ../../packages/ui/src/components/canvas-editor/canvas-property-panel.tsx
 #: src/features/appearance/components/color-mode-picker.tsx
 msgid "Light"
@@ -26433,7 +26437,7 @@ msgstr "退出登录"
 
 #: src/features/auth/components/auth/login-modal.tsx
 #: src/features/chat/signed-out/signed-out-chat.tsx
-#: src/features/layout/components/app-sidebar.tsx
+#: src/features/layout/components/app-sidebar-panel.tsx
 #: src/features/marketing/landing-chat/header-parts.tsx
 #: src/features/marketing/landing-chat/site-header.tsx
 msgid "Login"
@@ -32402,6 +32406,7 @@ msgid "Open links"
 msgstr "打开链接"
 
 #: src/features/admin/components/user-cell.tsx
+#: src/features/layout/components/page-bar.tsx
 msgid "Open menu"
 msgstr "打开菜单"
 
@@ -33554,7 +33559,7 @@ msgstr "页面：邀请链接"
 msgid "Page: public link"
 msgstr "页面：公开链接"
 
-#: src/features/layout/components/sidebar-shortcut.tsx
+#: src/features/layout/lib/nav-places.ts
 #: src/features/pages/components/pages-layout.tsx
 #: src/features/pages/components/pages-sidebar.tsx
 #: src/routes/_shortcut/pages/index.tsx
@@ -34418,6 +34423,10 @@ msgstr "位置"
 #: src/features/settings/components/chat/trigger-settings.tsx
 msgid "Placeholders: {PAYLOAD_TOKEN} inserts the whole body, framed as raw text. {WEBHOOK_BODY_TOKEN} inserts a JSON field, {WEBHOOK_HEADER_TOKEN} a header and {WEBHOOK_QUERY_TOKEN} a query parameter, each as quoted data. Headers and the query are not signed, and a credential-looking name is never read. With every value at its longest ({bodyLimit} characters for the body, {fieldLimit} for a field), a template must fit in {promptLimit} characters."
 msgstr "占位符：{PAYLOAD_TOKEN} 插入整个正文，按原始文本处理。{WEBHOOK_BODY_TOKEN} 插入一个 JSON 字段，{WEBHOOK_HEADER_TOKEN} 插入一个请求头，{WEBHOOK_QUERY_TOKEN} 插入一个查询参数，均作为带引号的数据。请求头和查询参数未签名，看起来像凭据的名称绝不会被读取。当每个值都取最大长度时（正文 {bodyLimit} 个字符，字段 {fieldLimit} 个字符），模板必须不超过 {promptLimit} 个字符。"
+
+#: src/features/layout/components/mobile-places.tsx
+msgid "Places"
+msgstr "栏目"
 
 #: src/features/settings/lib/settings-keywords.ts
 msgid "plan"
@@ -35616,7 +35625,7 @@ msgid "Prompt Variables"
 msgstr "提示词变量"
 
 #: src/features/chat/sidebar/thread-sidebar.tsx
-#: src/features/layout/components/sidebar-shortcut.tsx
+#: src/features/layout/lib/nav-places.ts
 #: src/features/prompts/components/prompt-header.tsx
 #: src/features/prompts/components/prompts-sidebar-tab.tsx
 msgid "Prompts"
@@ -37647,6 +37656,7 @@ msgstr "报告已复制。其中不含对话标题和路径。"
 msgid "Repos, issues, PRs, and code search"
 msgstr "仓库、Issue、PR 和代码搜索"
 
+#: src/features/layout/lib/nav-places.ts
 #: src/features/projects/components/project-repositories.tsx
 msgid "Repositories"
 msgstr "仓库"
@@ -39825,8 +39835,8 @@ msgid "Secret rotated"
 msgstr "密钥已轮换"
 
 #: src/features/layout/components/mobile-section-nav.tsx
-msgid "Sections"
-msgstr "分区"
+#~ msgid "Sections"
+#~ msgstr "分区"
 
 #: src/features/organization-security/components/security-card.tsx
 #: src/features/settings/components/chat/sub-agent-roles-settings.tsx
@@ -40677,7 +40687,7 @@ msgstr "设置双重验证登录"
 
 #: ../../packages/chat-ui/src/org-switcher/org-switcher.tsx
 #: src/components/settings/settings-modal.tsx
-#: src/features/layout/components/mobile-section-nav.tsx
+#: src/features/layout/components/mobile-places.tsx
 msgid "Settings"
 msgstr "设置"
 
@@ -41853,7 +41863,7 @@ msgid "skills"
 msgstr "技能"
 
 #: src/features/auth/components/settings/api-key/api-key-scope-picker.tsx
-#: src/features/layout/components/sidebar-shortcut.tsx
+#: src/features/layout/lib/nav-places.ts
 #: src/features/marketing/components/developers-page.tsx
 #: src/features/settings/components/chat/bot-skills-dialog.tsx
 #: src/features/settings/components/chat/bots-settings.tsx
@@ -44627,7 +44637,7 @@ msgid "Task, repeating"
 msgstr "任务（重复）"
 
 #: src/features/auth/components/settings/api-key/api-key-scope-picker.tsx
-#: src/features/layout/components/sidebar-shortcut.tsx
+#: src/features/layout/lib/nav-places.ts
 #: src/features/marketing/components/developers-page.tsx
 #: src/features/tasks/components/tasks-page.tsx
 msgid "Tasks"
@@ -52507,7 +52517,7 @@ msgstr "以“context.”或“user.”开头的变量由系统管理，无法�
 msgid "Variables:"
 msgstr "变量："
 
-#: src/features/layout/components/sidebar-shortcut.tsx
+#: src/features/layout/lib/nav-places.ts
 #: src/features/vault/components/header.tsx
 msgid "Vault"
 msgstr "保险库"
@@ -53858,6 +53868,7 @@ msgid "What your coding agents use shows here after the next report of a compute
 msgstr "电脑下次报告后，这里会显示你的编程智能体的用量。"
 
 #: src/features/changelog/components/changelog-panel.tsx
+#: src/features/layout/components/mobile-places.tsx
 #: src/features/layout/components/sidebar-shortcut.tsx
 msgid "What's New"
 msgstr "新功能"
@@ -54387,7 +54398,7 @@ msgid "Workflow: in the gallery"
 msgstr "工作流：在图库中"
 
 #: src/features/auth/components/settings/api-key/api-key-scope-picker.tsx
-#: src/features/layout/components/sidebar-shortcut.tsx
+#: src/features/layout/lib/nav-places.ts
 #: src/features/marketing/components/developers-page.tsx
 #: src/routes/(chat)/workflow/index.tsx
 msgid "Workflows"

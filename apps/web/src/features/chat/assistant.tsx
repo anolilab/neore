@@ -63,7 +63,7 @@ const ShellFrame: FC<{ children: ReactNode }> = ({ children }) => (
     <div className="animate-in fade-in flex h-dvh w-full flex-col duration-150">
         <ShellTopBar />
         <div className="flex min-h-0 flex-1">
-            <AppSidebar content={<ThreadList />} footer={<ThreadListDock />} header={<ThreadListHeader />} name="assistant" railTop={<ShellRailTop />} />
+            <AppSidebar content={<ThreadList />} footer={<ThreadListDock />} header={<ThreadListHeader />} railTop={<ShellRailTop />} />
             {children}
         </div>
     </div>

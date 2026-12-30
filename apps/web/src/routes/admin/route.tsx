@@ -126,7 +126,7 @@ const RouteComponent = () => {
             >
                 {/* The inset's margins sit inside the viewport height; clip them so the page does not scroll. */}
                 <div className="flex h-dvh w-full overflow-hidden">
-                    <AppSidebar content={sidebarContent} header={sidebarHeader} name="overlay" />
+                    <AppSidebar content={sidebarContent} header={sidebarHeader} />
                     <SidebarInset className="bg-surface-main">
                         <SiteHeader themeToggle={<ModeToggle className="text-foreground" />} trigger={<SidebarTrigger className="ml-2" name="left" />}>
                             <Breadcrumb>

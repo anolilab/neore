@@ -9282,8 +9282,8 @@ msgstr "チャット"
 #: src/features/chat/thread/composer.tsx
 #: src/features/diagnostics/components/chat-name.tsx
 #: src/features/keyboard/hooks/use-shortcut-labels.ts
-#: src/features/layout/components/sidebar-shortcut.tsx
 #: src/features/layout/components/workspace-switch.tsx
+#: src/features/layout/lib/nav-places.ts
 #: src/features/marketing/coding-agents/app-window.tsx
 #: src/features/marketing/components/developers-page.tsx
 #: src/features/onboarding/components/onboarding-dialog.tsx
@@ -15359,7 +15359,7 @@ msgid "dev.azure.com/ and the name of your organization."
 msgstr "dev.azure.com/ の後に組織名を続けます。"
 
 #: src/features/develop/components/develop-header.tsx
-#: src/features/layout/components/sidebar-shortcut.tsx
+#: src/features/layout/lib/nav-places.ts
 msgid "Develop"
 msgstr "開発"
 
@@ -17673,7 +17673,7 @@ msgid "Eval run finished"
 msgstr "評価の実行が完了しました"
 
 #: src/features/evals/components/evals-page.tsx
-#: src/features/layout/components/sidebar-shortcut.tsx
+#: src/features/layout/lib/nav-places.ts
 msgid "Evals"
 msgstr "評価"
 
@@ -22035,7 +22035,6 @@ msgstr "高さ"
 #~ msgstr "こんにちは、{0} さん！今日は何をしますか？"
 
 #: src/features/chat/signed-out/signed-out-chat.tsx
-#: src/features/layout/components/mobile-section-nav.tsx
 #: src/features/layout/components/sidebar-shortcut.tsx
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
 msgid "Help"
@@ -22381,7 +22380,7 @@ msgstr "有効期限"
 
 #: src/components/error-boundaries/route-error-boundary.tsx
 #: src/features/home/components/home-page.tsx
-#: src/features/layout/components/sidebar-shortcut.tsx
+#: src/features/layout/lib/nav-places.ts
 msgid "Home"
 msgstr "ホーム"
 
@@ -25480,6 +25479,11 @@ msgstr "大家への手紙"
 msgid "Level"
 msgstr "レベル"
 
+#. Place that holds the prompts, skills, pages and files a person keeps
+#: src/features/layout/lib/nav-places.ts
+msgid "Library"
+msgstr "ライブラリ"
+
 #: ../../packages/ui/src/components/canvas-editor/canvas-property-panel.tsx
 #: src/features/appearance/components/color-mode-picker.tsx
 msgid "Light"
@@ -26433,7 +26437,7 @@ msgstr "サインアウト"
 
 #: src/features/auth/components/auth/login-modal.tsx
 #: src/features/chat/signed-out/signed-out-chat.tsx
-#: src/features/layout/components/app-sidebar.tsx
+#: src/features/layout/components/app-sidebar-panel.tsx
 #: src/features/marketing/landing-chat/header-parts.tsx
 #: src/features/marketing/landing-chat/site-header.tsx
 msgid "Login"
@@ -32402,6 +32406,7 @@ msgid "Open links"
 msgstr "リンクを開く"
 
 #: src/features/admin/components/user-cell.tsx
+#: src/features/layout/components/page-bar.tsx
 msgid "Open menu"
 msgstr "メニューを開く"
 
@@ -33554,7 +33559,7 @@ msgstr "ページ: 招待リンク"
 msgid "Page: public link"
 msgstr "ページ: 公開リンク"
 
-#: src/features/layout/components/sidebar-shortcut.tsx
+#: src/features/layout/lib/nav-places.ts
 #: src/features/pages/components/pages-layout.tsx
 #: src/features/pages/components/pages-sidebar.tsx
 #: src/routes/_shortcut/pages/index.tsx
@@ -34418,6 +34423,10 @@ msgstr "場所"
 #: src/features/settings/components/chat/trigger-settings.tsx
 msgid "Placeholders: {PAYLOAD_TOKEN} inserts the whole body, framed as raw text. {WEBHOOK_BODY_TOKEN} inserts a JSON field, {WEBHOOK_HEADER_TOKEN} a header and {WEBHOOK_QUERY_TOKEN} a query parameter, each as quoted data. Headers and the query are not signed, and a credential-looking name is never read. With every value at its longest ({bodyLimit} characters for the body, {fieldLimit} for a field), a template must fit in {promptLimit} characters."
 msgstr "プレースホルダー: {PAYLOAD_TOKEN} は本文全体を生テキストとして挿入します。{WEBHOOK_BODY_TOKEN} は JSON フィールド、{WEBHOOK_HEADER_TOKEN} はヘッダー、{WEBHOOK_QUERY_TOKEN} はクエリパラメータを、それぞれ引用されたデータとして挿入します。ヘッダーとクエリは署名されず、認証情報のように見える名前は読み取られません。すべての値が最大の長さ（本文は {bodyLimit} 文字、フィールドは {fieldLimit} 文字）の場合でも、テンプレートは {promptLimit} 文字以内に収める必要があります。"
+
+#: src/features/layout/components/mobile-places.tsx
+msgid "Places"
+msgstr "セクション"
 
 #: src/features/settings/lib/settings-keywords.ts
 msgid "plan"
@@ -35616,7 +35625,7 @@ msgid "Prompt Variables"
 msgstr "プロンプト変数"
 
 #: src/features/chat/sidebar/thread-sidebar.tsx
-#: src/features/layout/components/sidebar-shortcut.tsx
+#: src/features/layout/lib/nav-places.ts
 #: src/features/prompts/components/prompt-header.tsx
 #: src/features/prompts/components/prompts-sidebar-tab.tsx
 msgid "Prompts"
@@ -37647,6 +37656,7 @@ msgstr "レポートをコピーしました。チャットのタイトルやパ
 msgid "Repos, issues, PRs, and code search"
 msgstr "リポジトリ、Issue、PR、コード検索"
 
+#: src/features/layout/lib/nav-places.ts
 #: src/features/projects/components/project-repositories.tsx
 msgid "Repositories"
 msgstr "リポジトリ"
@@ -39825,8 +39835,8 @@ msgid "Secret rotated"
 msgstr "シークレットをローテーションしました"
 
 #: src/features/layout/components/mobile-section-nav.tsx
-msgid "Sections"
-msgstr "セクション"
+#~ msgid "Sections"
+#~ msgstr "セクション"
 
 #: src/features/organization-security/components/security-card.tsx
 #: src/features/settings/components/chat/sub-agent-roles-settings.tsx
@@ -40677,7 +40687,7 @@ msgstr "二要素サインインを設定"
 
 #: ../../packages/chat-ui/src/org-switcher/org-switcher.tsx
 #: src/components/settings/settings-modal.tsx
-#: src/features/layout/components/mobile-section-nav.tsx
+#: src/features/layout/components/mobile-places.tsx
 msgid "Settings"
 msgstr "設定"
 
@@ -41853,7 +41863,7 @@ msgid "skills"
 msgstr "スキル"
 
 #: src/features/auth/components/settings/api-key/api-key-scope-picker.tsx
-#: src/features/layout/components/sidebar-shortcut.tsx
+#: src/features/layout/lib/nav-places.ts
 #: src/features/marketing/components/developers-page.tsx
 #: src/features/settings/components/chat/bot-skills-dialog.tsx
 #: src/features/settings/components/chat/bots-settings.tsx
@@ -44627,7 +44637,7 @@ msgid "Task, repeating"
 msgstr "タスク（繰り返し）"
 
 #: src/features/auth/components/settings/api-key/api-key-scope-picker.tsx
-#: src/features/layout/components/sidebar-shortcut.tsx
+#: src/features/layout/lib/nav-places.ts
 #: src/features/marketing/components/developers-page.tsx
 #: src/features/tasks/components/tasks-page.tsx
 msgid "Tasks"
@@ -52507,7 +52517,7 @@ msgstr "「context.」または「user.」で始まる変数はシステムで�
 msgid "Variables:"
 msgstr "変数："
 
-#: src/features/layout/components/sidebar-shortcut.tsx
+#: src/features/layout/lib/nav-places.ts
 #: src/features/vault/components/header.tsx
 msgid "Vault"
 msgstr "Vault"
@@ -53858,6 +53868,7 @@ msgid "What your coding agents use shows here after the next report of a compute
 msgstr "コーディングエージェントの使用量は、コンピュータの次の報告後にここに表示されます。"
 
 #: src/features/changelog/components/changelog-panel.tsx
+#: src/features/layout/components/mobile-places.tsx
 #: src/features/layout/components/sidebar-shortcut.tsx
 msgid "What's New"
 msgstr "新機能"
@@ -54387,7 +54398,7 @@ msgid "Workflow: in the gallery"
 msgstr "ワークフロー: ギャラリーに公開"
 
 #: src/features/auth/components/settings/api-key/api-key-scope-picker.tsx
-#: src/features/layout/components/sidebar-shortcut.tsx
+#: src/features/layout/lib/nav-places.ts
 #: src/features/marketing/components/developers-page.tsx
 #: src/routes/(chat)/workflow/index.tsx
 msgid "Workflows"
