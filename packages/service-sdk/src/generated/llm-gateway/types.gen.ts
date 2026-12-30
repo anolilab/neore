@@ -905,6 +905,10 @@ export type GetUsageData = {
          * Period in days
          */
         period?: string;
+        /**
+         * Instead of `period`: the ranges to sum, as comma-separated `name:from:to` in epoch milliseconds (`to` not included). Rows carry the name as their `date`.
+         */
+        ranges?: string;
     };
     url: "/v1/usage";
 };

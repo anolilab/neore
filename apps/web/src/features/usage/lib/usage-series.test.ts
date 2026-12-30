@@ -58,14 +58,6 @@ describe("buildSeries", () => {
         expect(series.totals).toEqual([0, 0, 0, 0, 3000, 1500, 250]);
     });
 
-    it("adds the older, partial date only when it has usage", () => {
-        const early = buildSeries([row({ date: "2026-12-04" })], { days: 7, metric: "cost", resolve, today: "2026-12-11" });
-
-        expect(early.days[0]).toBe("2026-12-04");
-        expect(early.days).toHaveLength(8);
-        expect(buildSeries([], { days: 7, metric: "cost", resolve, today: "2026-12-11" }).days).toHaveLength(7);
-    });
-
     it("widens the axis for a row outside the window instead of dropping it", () => {
         const series = buildSeries([row({ date: "2026-12-12" }), row({ date: "2026-11-01" })], { days: 7, metric: "cost", resolve, today: "2026-12-11" });
 

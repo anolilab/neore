@@ -68,11 +68,6 @@ vi.mock("@/lib/lunora/crpc", () => {
     return { useAction: () => gateway.fetch };
 });
 
-// "Today" is the 11th of December 2026, UTC.
-vi.mock("@/lib/reference-time", () => {
-    return { referenceNow: () => Date.UTC(2026, 11, 11, 9, 0, 0) };
-});
-
 const DEC_10_ROW = /Dec 10, 2026 .*\$1\.00.*\$0\.25.*\$1\.25/;
 
 const rows = [
@@ -95,7 +90,7 @@ const Page = () => {
 beforeEach(() => {
     gateway.fetch.mockReset();
     gateway.fetch.mockImplementation(async ({ days }: { days: number }) => {
-        return { days, rows };
+        return { days, rows, today: "2026-12-11" };
     });
 });
 
@@ -207,15 +202,10 @@ describe("UsagePage", () => {
         [4_250_000, "in 7 requests"],
         [4_260_000, "in 7 requests"],
     ])("compares the period with the one before it (%d in both)", async (both, words) => {
-        gateway.fetch.mockImplementation(async ({ days }: { days: number }) => {
-            const before = { ...rows[0], costMicrodollars: both - 4_250_000, date: "2026-10-20" };
-
-            return { days, rows: days === 60 ? [...rows, before] : rows };
-        });
+        gateway.fetch.mockResolvedValue({ before: { costMicrodollars: both - 4_250_000, tokens: 1 }, days: 30, rows, today: "2026-12-11" });
         render(<Page />, { wrapper });
 
         expect(await screen.findByText(words)).toBeDefined();
-        await waitFor(() => expect(gateway.fetch).toHaveBeenCalledWith({ days: 60 }));
     });
 
     it("compares 90 days with nothing: the gateway keeps no more", async () => {
@@ -224,7 +214,8 @@ describe("UsagePage", () => {
         render(<Page />, { wrapper });
         await user.click(await screen.findByRole("button", { name: "90 days" }));
         await waitFor(() => expect(gateway.fetch).toHaveBeenCalledWith({ days: 90 }));
-        expect(gateway.fetch).not.toHaveBeenCalledWith({ days: 180 });
+
+        expect(await screen.findByText("in 7 requests")).toBeDefined();
     });
 
     it("counts tokens, input and output together, on the Tokens tab", async () => {
@@ -240,7 +231,7 @@ describe("UsagePage", () => {
     });
 
     it("says there is nothing yet, instead of an empty chart", async () => {
-        gateway.fetch.mockResolvedValue({ days: 30, rows: [] });
+        gateway.fetch.mockResolvedValue({ days: 30, rows: [], today: "2026-12-11" });
         render(<Page />, { wrapper });
 
         expect(await screen.findByText("Nothing yet")).toBeDefined();
@@ -257,7 +248,7 @@ describe("UsagePage", () => {
         const alert = await screen.findByRole("alert", undefined, { timeout: 4000 });
 
         expect(alert.textContent).toContain("Could not load your usage.");
-        gateway.fetch.mockResolvedValue({ days: 30, rows });
+        gateway.fetch.mockResolvedValue({ days: 30, rows, today: "2026-12-11" });
         await user.click(screen.getByRole("button", { name: "Try again" }));
         expect(await screen.findByText("$4.25")).toBeDefined();
     });

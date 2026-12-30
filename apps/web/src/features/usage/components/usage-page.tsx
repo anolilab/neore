@@ -13,12 +13,11 @@ import { useMemo, useState } from "react";
 import UsageProjectBreakdown from "@/features/settings/components/chat/usage-project-breakdown";
 import UsageSkillBreakdown from "@/features/settings/components/chat/usage-skill-breakdown";
 import { useUsageBackfill } from "@/features/settings/hooks/use-usage-backfill";
-import { referenceNow } from "@/lib/reference-time";
 
-import { useUsageByDay, useUsageOfTwice } from "../hooks/use-usage-by-day";
+import { useUsageByDay } from "../hooks/use-usage-by-day";
 import { formatDay, formatDayLong, formatPercent } from "../lib/format";
 import type { ModelInfo, UsageDayModel, UsageMetric } from "../lib/usage-series";
-import { bucketsOf, buildSeries, modelsWithin, valueSum } from "../lib/usage-series";
+import { bucketsOf, buildSeries, modelsWithin } from "../lib/usage-series";
 import type { UsageView } from "../lib/usage-view";
 import { usageViewOf } from "../lib/usage-view";
 import UsageChart from "./usage-chart";
@@ -61,6 +60,8 @@ const Loading: FC = () => {
 };
 
 interface OverviewProps {
+    /** What the period before used, up to the same time of day; absent when it is no longer kept. */
+    before?: { costMicrodollars: number; tokens: number };
     days: Period;
     metric: UsageMetric;
     rows: UsageDayModel[];
@@ -68,10 +69,8 @@ interface OverviewProps {
 }
 
 /** How a total compares with the period of `days` days before it, in words; nothing without anything to compare it with. */
-const useComparison = (total: number, days: Period, metric: UsageMetric): string | undefined => {
+const useComparison = (total: number, before: number, days: Period): string | undefined => {
     const { i18n, t } = useLingui();
-    const rows = useUsageOfTwice(days);
-    const before = rows === undefined ? 0 : valueSum(rows, metric) - total;
 
     if (before <= 0) {
         return undefined;
@@ -92,12 +91,12 @@ const useComparison = (total: number, days: Period, metric: UsageMetric): string
 };
 
 /** The numbers and drawings of one metric over one window. Pointing at a column turns all of them to its days. */
-const Overview: FC<OverviewProps> = ({ days, metric, rows, today }) => {
+const Overview: FC<OverviewProps> = ({ before, days, metric, rows, today }) => {
     const { i18n, t } = useLingui();
     const locale = i18n.locale || "en";
     const series = useMemo(() => buildSeries(rows, { days, metric, resolve: resolveModel, today }), [rows, days, metric, today]);
     const buckets = useMemo(() => bucketsOf(series, series.days.length > MOST_DAY_COLUMNS ? 7 : 1), [series]);
-    const comparison = useComparison(series.total, days, metric);
+    const comparison = useComparison(series.total, (metric === "cost" ? before?.costMicrodollars : before?.tokens) ?? 0, days);
     const [start, setStart] = useState<string | undefined>();
     const picked = buckets.find((bucket) => bucket.start === start);
     const models = useMemo(
@@ -132,12 +131,9 @@ const UsagePage: FC<{ onViewChange: (view: UsageView) => void; view: UsageView }
     const { i18n, t } = useLingui();
     const locale = i18n.locale || "en";
     const [days, setDays] = useState<Period>(30);
-    // Frozen per mount: the window is counted back from the day the page was opened.
-    const [now] = useState(referenceNow);
-    const today = new Date(now).toISOString().slice(0, 10);
     const { backfilling } = useUsageBackfill();
     const query = useUsageByDay(days);
-    const rows = query.data?.rows;
+    const { before, rows, today } = query.data ?? {};
 
     return (
         <div className="mx-auto grid w-full max-w-5xl grid-cols-1 gap-8">
@@ -165,7 +161,7 @@ const UsagePage: FC<{ onViewChange: (view: UsageView) => void; view: UsageView }
                     {/* Limits are as they are now: they have no period. */}
                     {view !== "limits" && (
                         <div className="flex items-center gap-3">
-                            {rows && rows.length > 0 && (
+                            {rows && rows.length > 0 && today !== undefined && (
                                 <span className="text-muted-foreground text-xs">
                                     {t`${formatDay(firstDay(rows) ?? today, locale)} to ${formatDay(today, locale)}`}
                                 </span>
@@ -212,7 +208,7 @@ const UsagePage: FC<{ onViewChange: (view: UsageView) => void; view: UsageView }
                                         </Button>
                                     </div>
                                 )}
-                                {rows && <Overview days={days} metric={value} rows={rows} today={today} />}
+                                {rows && today !== undefined && <Overview before={before} days={days} metric={value} rows={rows} today={today} />}
                             </>
                         )}
                     </TabsContent>
