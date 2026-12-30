@@ -124,7 +124,7 @@ describe("resolveAutoModel", () => {
     it("runs the routed model and sends the filter rules, user, thread and plan tier", async () => {
         routeViaGateway.mockResolvedValue(route(target.id));
 
-        await expect(resolveAutoModel(ctx, request)).resolves.toBe(target.id);
+        await expect(resolveAutoModel(ctx, request)).resolves.toEqual({ model: target.id });
         expect(routeViaGateway).toHaveBeenCalledWith(
             ctx,
             {
@@ -140,23 +140,32 @@ describe("resolveAutoModel", () => {
         );
     });
 
+    it("asks GPT-5.1 for medium effort when the reasoning tier picked it, since it does not think unasked", async () => {
+        const gpt = { ...route("gpt-5.1"), modelApiId: "openai/gpt-5.1" };
+
+        routeViaGateway.mockResolvedValueOnce({ ...gpt, tier: "reasoning" }).mockResolvedValueOnce({ ...gpt, tier: "standard" });
+
+        await expect(resolveAutoModel(ctx, request)).resolves.toEqual({ effort: 50, model: "openai/gpt-5.1" });
+        await expect(resolveAutoModel(ctx, request)).resolves.toEqual({ model: "openai/gpt-5.1" });
+    });
+
     it("keeps the fallback when the routed id is not a registry model", async () => {
         routeViaGateway.mockResolvedValue({ ...route("mistral-nemo"), modelApiId: "mistralai/mistral-nemo" });
 
-        await expect(resolveAutoModel(ctx, request)).resolves.toBe(fallback.id);
+        await expect(resolveAutoModel(ctx, request)).resolves.toEqual({ model: fallback.id });
     });
 
     it("keeps the fallback when the plan cannot run the routed model", async () => {
         routeViaGateway.mockResolvedValue(route(target.id));
         canRunPaidModel.mockResolvedValue(false);
 
-        await expect(resolveAutoModel(ctx, request)).resolves.toBe(fallback.id);
+        await expect(resolveAutoModel(ctx, request)).resolves.toEqual({ model: fallback.id });
     });
 
     it("keeps the fallback when the filters exclude the routed model", async () => {
         routeViaGateway.mockResolvedValue(route(target.id));
 
-        await expect(resolveAutoModel(ctx, { ...request, filterRules: { blockedModels: [target.id] } })).resolves.toBe(fallback.id);
+        await expect(resolveAutoModel(ctx, { ...request, filterRules: { blockedModels: [target.id] } })).resolves.toEqual({ model: fallback.id });
     });
 
     it("keeps the fallback when images are in the conversation and the routed model cannot see them", async () => {
@@ -169,7 +178,7 @@ describe("resolveAutoModel", () => {
                     return { contextTokens: 0, files: false, images: true };
                 },
             }),
-        ).resolves.toBe(fallback.id);
+        ).resolves.toEqual({ model: fallback.id });
     });
 
     it("accepts a model that reads files but not images when only files are in the conversation", async () => {
@@ -188,7 +197,7 @@ describe("resolveAutoModel", () => {
                     return { contextTokens: 0, files: true, images: false };
                 },
             }),
-        ).resolves.toBe(filesOnly.id);
+        ).resolves.toEqual({ model: filesOnly.id });
     });
 
     it("accepts a model that sees images but not files when only images are in the conversation", async () => {
@@ -201,7 +210,7 @@ describe("resolveAutoModel", () => {
                     return { contextTokens: 0, files: false, images: true };
                 },
             }),
-        ).resolves.toBe(imagesOnly.id);
+        ).resolves.toEqual({ model: imagesOnly.id });
     });
 
     it("keeps the fallback when files are in the conversation and the routed model cannot read them", async () => {
@@ -214,7 +223,7 @@ describe("resolveAutoModel", () => {
                     return { contextTokens: 0, files: true, images: false };
                 },
             }),
-        ).resolves.toBe(fallback.id);
+        ).resolves.toEqual({ model: fallback.id });
     });
 
     it("passes the size of a long conversation to the gateway", async () => {
@@ -263,14 +272,14 @@ describe("resolveAutoModel", () => {
                     throw new Error("plan unavailable");
                 },
             }),
-        ).resolves.toBe(fallback.id);
+        ).resolves.toEqual({ model: fallback.id });
         expect(routeViaGateway).not.toHaveBeenCalled();
     });
 
     it("keeps the fallback when the gateway fails", async () => {
         routeViaGateway.mockRejectedValue(new Error("Gateway route failed (403)"));
 
-        await expect(resolveAutoModel(ctx, request)).resolves.toBe(fallback.id);
+        await expect(resolveAutoModel(ctx, request)).resolves.toEqual({ model: fallback.id });
     });
 });
 

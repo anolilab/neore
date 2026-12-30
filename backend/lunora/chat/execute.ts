@@ -455,6 +455,7 @@ export const runStreamingAgent = internalAction
                 // skill's model stands, and so does a switched thread's agent (`shouldRouteAuto`). A resume continues a reply that
                 // already has a model: the one recorded in its job arguments below.
                 let routedModel: string | undefined;
+                let routedEffort: number | undefined;
                 // The plan Auto authorized its route with (the run's organization). The model gate checks the same plan.
                 let autoPlan: Awaited<ReturnType<typeof readRunPlan>> | undefined;
 
@@ -490,7 +491,7 @@ export const runStreamingAgent = internalAction
                         { autoMediaEnrichment: agentModulePrefs.autoMediaEnrichment },
                     );
 
-                    routedModel = await resolveAutoModel(ctx, {
+                    const route = await resolveAutoModel(ctx, {
                         conversation: async () => {
                             const [history, run, fallbackAgent] = await Promise.all([
                                 ctx.runQuery(internal.chat.auto_model_context.getAutoRouteContext, {
@@ -524,6 +525,9 @@ export const runStreamingAgent = internalAction
                         toolCount: Object.keys(fallbackTools).length,
                         userId,
                     });
+
+                    routedModel = route.model;
+                    routedEffort = route.effort;
                     model = routedModel;
                 };
 
@@ -755,7 +759,8 @@ export const runStreamingAgent = internalAction
                 // A chat saved on a removed thinking variant keeps thinking: the send resolves that id before the run, so the
                 // thread's own saved model is the one that still names it. It is read only when the run is on that saved model,
                 // as the compaction window above decides it: a bot, a switched agent, Auto or a skill picked the model
-                // otherwise, and gets no effort it did not ask for. Any effort the message, skill or thread sets wins.
+                // otherwise, and gets no effort it did not ask for (Auto's route may name one, `effortForRoute`). Any effort the
+                // message, skill or thread sets wins.
                 const onSavedModel =
                     model === requestedModel &&
                     liveBot === null &&
@@ -765,14 +770,15 @@ export const runStreamingAgent = internalAction
                     routedModel === undefined;
                 const savedVariant =
                     onSavedModel && appThread?.model !== undefined && resolveRetiredModelId(appThread.model) === model ? appThread.model : model;
-                const threadReasoningEffort = effortForRun(
-                    savedVariant,
-                    resolveReasoningEffort({
-                        messageEffort: reasoningEffort,
-                        skillEffort: invokedSkill?.config?.reasoningEffort,
-                        threadEffort: appThread?.reasoningEffort,
-                    }),
-                );
+                const threadReasoningEffort =
+                    effortForRun(
+                        savedVariant,
+                        resolveReasoningEffort({
+                            messageEffort: reasoningEffort,
+                            skillEffort: invokedSkill?.config?.reasoningEffort,
+                            threadEffort: appThread?.reasoningEffort,
+                        }),
+                    ) ?? routedEffort;
 
                 measured = {
                     feature: measured.feature,
@@ -892,7 +898,15 @@ export const runStreamingAgent = internalAction
                     origin,
                     ...(goalSkill && { skill: goalSkill }),
                     streamId,
-                    streamingConfig: routedModel === undefined ? streamingConfig : { ...streamingConfig, model: routedModel },
+                    // A resumed Auto reply is not routed again: it keeps the model and the effort of the route.
+                    streamingConfig:
+                        routedModel === undefined
+                            ? streamingConfig
+                            : {
+                                  ...streamingConfig,
+                                  model: routedModel,
+                                  ...(threadReasoningEffort !== undefined && { reasoningEffort: threadReasoningEffort }),
+                              },
                     systemContext,
                     threadId,
                     userId,

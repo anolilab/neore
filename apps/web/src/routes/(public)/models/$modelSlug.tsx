@@ -1,8 +1,9 @@
 import { msg } from "@lingui/core/macro";
-import { createFileRoute, notFound } from "@tanstack/react-router";
+import { createFileRoute, notFound, redirect } from "@tanstack/react-router";
 
 import ModelDetailPage from "@/features/marketing/components/model-detail-page";
 import type { MarketingModel } from "@/features/marketing/data/models-data";
+import { MOVED_MODEL_SLUGS } from "@/features/marketing/data/moved-models";
 import env from "@/lib/env";
 import { localizedPage } from "@/lib/localized-page";
 import { jsonLd, seo } from "@/lib/seo";
@@ -25,6 +26,14 @@ export const Route = createFileRoute("/(public)/models/$modelSlug")({
     loader: async ({ context, params }): Promise<ModelDetailLoaderData> => {
         const { getModelBySlug } = await import("@/features/marketing/data/models-data");
         const model = getModelBySlug(params.modelSlug);
+
+        if (!model && Object.hasOwn(MOVED_MODEL_SLUGS, params.modelSlug)) {
+            const successor = getModelBySlug(MOVED_MODEL_SLUGS[params.modelSlug] ?? "");
+
+            throw successor
+                ? redirect({ params: { modelSlug: successor.slug }, replace: true, statusCode: 308, to: "/models/$modelSlug" })
+                : redirect({ replace: true, statusCode: 308, to: "/models" });
+        }
 
         if (!model) {
             throw notFound();

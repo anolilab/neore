@@ -13,6 +13,7 @@ import { streamLogger } from "../../lib/logger";
 import { canRunPaidModel, type RunPlan } from "./agent-run";
 import { backupCapabilities, backupFilterRejection } from "./backup-model";
 import { routeViaGateway } from "./gateway-client";
+import { effortForRoute } from "./reasoning-options";
 
 /** The gateway's `userTier` strings that open the expensive pools (`routing/tier-override.ts`). */
 const routingTierOf = (plan: RunPlan): "admin" | "free" | "pro" => {
@@ -125,19 +126,25 @@ const gatewayRules = (rules: ModelFilterRules): ModelFilterRules => {
     return { ...rules, ...(allowedModels && { allowedModels }), ...(blockedModels && { blockedModels }) };
 };
 
+/** The model Auto picked, and the effort to ask it for when the message, skill and thread set none. */
+export interface AutoRoute {
+    effort?: number;
+    model: string;
+}
+
 /**
  * The model this send runs on: the routed one when it is a registry model the user may run (filters, plan, and the
  * capabilities the conversation needs), else `fallbackModel`. Auto must never fail a send the fallback could serve,
  * so every read it needs is inside the guard.
  */
-export const resolveAutoModel = async (ctx: ActionCtx, request: AutoRequest): Promise<string> => {
+export const resolveAutoModel = async (ctx: ActionCtx, request: AutoRequest): Promise<AutoRoute> => {
     const { fallbackModel, filterRules, prompt, threadId, userId } = request;
 
     // Auto is optional and has a fallback ready, so a slow route gives up early rather than delaying the reply.
-    const keepFallback = (reason: string) => {
+    const keepFallback = (reason: string): AutoRoute => {
         streamLogger.info(`[AutoModel] keeping ${fallbackModel}: ${reason}`);
 
-        return fallbackModel;
+        return { model: fallbackModel };
     };
 
     try {
@@ -182,10 +189,10 @@ export const resolveAutoModel = async (ctx: ActionCtx, request: AutoRequest): Pr
 
         streamLogger.info(`[AutoModel] routed to ${definition.id} (was ${fallbackModel})`);
 
-        return definition.id;
+        return { effort: effortForRoute(definition.id, routed.tier), model: definition.id };
     } catch (error) {
         streamLogger.warn(`[AutoModel] routing failed; keeping ${fallbackModel}:`, error);
 
-        return fallbackModel;
+        return { model: fallbackModel };
     }
 };

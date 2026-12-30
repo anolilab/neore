@@ -59,6 +59,16 @@ describe("effortForRun", () => {
         expect(effortForRun("qwen/qwen3-next-80b-a3b:thinking", undefined)).toBeUndefined();
     });
 
+    it("keeps a chat saved on a removed model that always reasoned thinking, where the successor takes an effort", () => {
+        for (const model of ["o3", "openai/o3", "openai/o4-mini", "openai/gpt-5-medium"]) {
+            expect(effortForRun(model, undefined), model).toBe(50);
+            expect(effortForRun(model, 0), model).toBe(0);
+        }
+
+        expect(effortForRun("openai/gpt-5.1", undefined)).toBeUndefined();
+        expect(effortForRun("deepseek/deepseek-r1", undefined)).toBeUndefined();
+    });
+
     it("sends the stored effort over the default, and nothing for any other id without one", () => {
         expect(effortForRun("anthropic/claude-sonnet-4.6:thinking", 0)).toBe(0);
         expect(effortForRun("anthropic/claude-sonnet-4.6", undefined)).toBeUndefined();
