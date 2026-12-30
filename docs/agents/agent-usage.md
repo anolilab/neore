@@ -86,5 +86,5 @@ have different codes and are added up.
 
 Two threads. A line is searched for `"usage"` and parsed only when it has it. On an 18-core Mac
 with 11 GB of Claude Code logs in 2,900 files, all of them took 2 to 4 seconds from the system's file cache and 13 seconds on a busy
-computer, about 4 seconds of processor time, and 80 to 90 MiB of memory. The sum was equal to that of a separate count written for
+computer, about 4 seconds of processor time, and about 110 MiB of memory. The sum was equal to that of a separate count written for
 the check. Memory is what the answers of the files read take and the longest line, never a file.
